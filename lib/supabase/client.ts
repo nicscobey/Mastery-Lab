@@ -1,0 +1,12 @@
+import { createBrowserClient } from "@supabase/ssr";
+import { getSupabaseEnv } from "@/lib/supabase/env";
+
+/**
+ * Supabase client for Client Components ("use client").
+ * createBrowserClient returns a shared singleton in the browser and stores
+ * the session in cookies so the server can read it too.
+ */
+export function createClient() {
+  const { url, publishableKey } = getSupabaseEnv();
+  return createBrowserClient(url, publishableKey);
+}
