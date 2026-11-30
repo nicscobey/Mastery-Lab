@@ -1,0 +1,100 @@
+// Small inline SVG icon set (outline style) so we avoid an icon dependency.
+
+type IconProps = { className?: string };
+
+function Svg({
+  className = "size-5",
+  children,
+}: IconProps & { children: React.ReactNode }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      {children}
+    </svg>
+  );
+}
+
+export function DashboardIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
+      <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
+      <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
+      <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
+    </Svg>
+  );
+}
+
+export function ClassesIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="9" cy="8" r="3.25" />
+      <path d="M3 19.5c.6-3.2 3-5 6-5s5.4 1.8 6 5" />
+      <path d="M15.5 5.2a3 3 0 0 1 0 5.6M18 14.8c1.5.7 2.6 2.3 3 4.7" />
+    </Svg>
+  );
+}
+
+export function ReviewsIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M7 3.5h7.5L19 8v12.5H7a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2Z" />
+      <path d="M14.5 3.5V8H19" />
+      <path d="m9 14 2 2 4-4.5" />
+    </Svg>
+  );
+}
+
+export function QuestionBankIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M4 6.5 12 3l8 3.5-8 3.5-8-3.5Z" />
+      <path d="m4 12 8 3.5 8-3.5" />
+      <path d="m4 17.5 8 3.5 8-3.5" />
+    </Svg>
+  );
+}
+
+export function ReportsIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M4 20.5h16" />
+      <path d="M7 16.5V11M12 16.5V6.5M17 16.5v-3.5" />
+    </Svg>
+  );
+}
+
+export function PlusIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M12 5v14M5 12h14" />
+    </Svg>
+  );
+}
+
+export function TargetIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="4.5" />
+      <circle cx="12" cy="12" r="0.75" fill="currentColor" />
+    </Svg>
+  );
+}
+
+export function ChevronRightIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="m9.5 6 6 6-6 6" />
+    </Svg>
+  );
+}
