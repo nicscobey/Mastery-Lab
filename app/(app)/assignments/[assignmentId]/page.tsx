@@ -9,7 +9,9 @@ import { LocalTime } from "@/app/ui/local-time";
 import { ModeBadge } from "@/app/ui/review-status";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { assignmentAction } from "@/lib/assignment-actions";
-import { requireTeacher } from "@/lib/auth";
+import { requireUser } from "@/lib/auth";
+import { PracticeOverview } from "@/app/ui/practice-overview";
+import { getPracticeOverview } from "@/lib/practice";
 import { getAssignment } from "@/lib/reviews";
 
 export const metadata: Metadata = {
@@ -37,10 +39,16 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
+// The owning teacher manages the assignment; an enrolled student practices it.
+// (A teacher can also be enrolled as a student in someone else's class.)
 async function Assignment({ assignmentId }: { assignmentId: string }) {
-  const user = await requireTeacher();
-  const a = await getAssignment(user.id, assignmentId);
-  if (!a) notFound();
+  const user = await requireUser();
+  const a = user.isTeacher ? await getAssignment(user.id, assignmentId) : null;
+  if (!a) {
+    const overview = await getPracticeOverview(user.id, assignmentId);
+    if (!overview) notFound();
+    return <PracticeOverview overview={overview} />;
+  }
   const act = (op: "archive" | "unarchive" | "delete") => assignmentAction.bind(null, op, a.id, a.classId, a.reviewId);
   const className = a.classSection ? `${a.className} · ${a.classSection}` : a.className;
 
@@ -123,7 +131,7 @@ async function Assignment({ assignmentId }: { assignmentId: string }) {
               <h2 className="text-base font-semibold text-slate-900">Settings</h2>
               {a.hasAttempts ? (
                 <p className="mt-2 text-sm text-slate-600">
-                  Students have started practising, so the opening time and questions per attempt are locked.
+                  Students have started practicing, so the opening time and questions per attempt are locked.
                 </p>
               ) : (
                 <div className="mt-4">
@@ -168,7 +176,7 @@ async function Assignment({ assignmentId }: { assignmentId: string }) {
                   action={act("archive")}
                   label="Archive assignment"
                   pendingLabel="Archiving…"
-                  confirmMessage="Archive this assignment? Students won't be able to practise it."
+                  confirmMessage="Archive this assignment? Students won't be able to practice it."
                 />
               </>
             )}

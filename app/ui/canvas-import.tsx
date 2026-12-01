@@ -85,7 +85,7 @@ function CanvasImportSteps({
   const bank = banks?.[bankIndex] ?? null;
 
   async function onFile(file: File | undefined) {
-    // Cancelling the file picker keeps the current selection.
+    // Canceling the file picker keeps the current selection.
     if (!file) return;
     setBanks(null);
     setParseError(null);

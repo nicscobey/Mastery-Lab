@@ -3,6 +3,11 @@ import { Card } from "@/app/ui/card";
 import { JoinClassForm } from "@/app/ui/join-class-form";
 import { StudentClassList } from "@/app/ui/student-class-list";
 import { getStudentClasses } from "@/lib/classes";
+import { getMyAssignments, type MyAssignment } from "@/lib/practice";
+import { ChevronRightIcon } from "@/app/ui/icons";
+import { LocalTime } from "@/app/ui/local-time";
+import { ProgressBar } from "@/app/ui/progress-bar";
+import { ModeBadge } from "@/app/ui/review-status";
 
 // Rendered inside the dashboard's <Suspense> boundary.
 export async function StudentHome({
@@ -12,7 +17,7 @@ export async function StudentHome({
   userId: string;
   displayName: string;
 }) {
-  const classes = await getStudentClasses(userId);
+  const [classes, assignments] = await Promise.all([getStudentClasses(userId), getMyAssignments()]);
 
   return (
     <>
@@ -20,14 +25,18 @@ export async function StudentHome({
         Welcome, {displayName}
       </h1>
       <p className="mt-2 max-w-xl text-slate-600">
-        Your classes are below. Practice reviews will appear here once your
-        teachers assign them.
+        Practice until you&rsquo;ve mastered every objective.
       </p>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_20rem]">
-        <Card title="Your classes">
-          <StudentClassList classes={classes} />
-        </Card>
+        <div className="space-y-6">
+          <Card title="Your assignments">
+            <AssignmentCards assignments={assignments} />
+          </Card>
+          <Card title="Your classes">
+            <StudentClassList classes={classes} />
+          </Card>
+        </div>
 
         <div className="space-y-6">
           <Card className="p-6">
@@ -55,5 +64,54 @@ export async function StudentHome({
         </div>
       </div>
     </>
+  );
+}
+
+function AssignmentCards({ assignments }: { assignments: MyAssignment[] }) {
+  if (assignments.length === 0) {
+    return (
+      <p className="px-5 py-6 text-sm text-slate-500">
+        Nothing to practice yet. Assignments from your teachers will appear here.
+      </p>
+    );
+  }
+  return (
+    <ul className="divide-y divide-slate-100">
+      {assignments.map((a) => (
+        <li key={a.id}>
+          <Link href={`/assignments/${a.id}`} className="block px-5 py-4 hover:bg-slate-50" data-testid="my-assignment">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate font-medium text-slate-900">{a.reviewTitle}</p>
+                <p className="mt-0.5 text-sm text-slate-500">
+                  {a.className}
+                  {a.dueAt && (
+                    <>
+                      {" "}
+                      · due <LocalTime value={a.dueAt} />
+                    </>
+                  )}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                {a.inProgressAttemptId && (
+                  <span className="text-xs font-medium text-indigo-700">In progress</span>
+                )}
+                <ModeBadge mode={a.mode} />
+                <ChevronRightIcon className="size-4 text-slate-400" />
+              </div>
+            </div>
+            <div className="mt-3 flex items-center gap-3">
+              <div className="flex-1">
+                <ProgressBar value={a.currentPct} label={`${a.reviewTitle}: ${Math.round(a.currentPct)}% mastered`} />
+              </div>
+              <span className="w-10 text-right text-sm font-medium text-slate-700 tabular-nums">
+                {Math.round(a.currentPct)}%
+              </span>
+            </div>
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }

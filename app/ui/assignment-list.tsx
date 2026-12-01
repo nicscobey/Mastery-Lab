@@ -5,7 +5,7 @@ import { ModeBadge } from "@/app/ui/review-status";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import type { AssignmentSummary } from "@/lib/reviews";
 
-/** Assignments, labelled by class (on a review page) or by review (on a class page). */
+/** Assignments, labeled by class (on a review page) or by review (on a class page). */
 export function AssignmentList({
   assignments,
   show = "class",

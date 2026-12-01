@@ -42,7 +42,7 @@ export function explain(error: DbError): string {
     return "Every objective needs at least 10 active questions and can't be archived.";
   }
   if (error.message.includes("settings are locked after the first attempt")) {
-    return "Students have started practising, so these settings can no longer change.";
+    return "Students have started practicing, so these settings can no longer change.";
   }
   if (error.message.includes("due_after_open") || error.message.includes("assignments_due_after_open")) {
     return "The due date must be after the opening time.";

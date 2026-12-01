@@ -2,7 +2,7 @@
 //
 // Why not fflate's unzipSync: Canvas writes every entry with ZIP64 size
 // fields (sizes 0xFFFFFFFF plus a ZIP64 "extra" record) even in small
-// archives. fflate only honours those records in archives that also have a
+// archives. fflate only honors those records in archives that also have a
 // ZIP64 end-of-central-directory, so it takes 0xFFFFFFFF as the real size
 // and tries to allocate 4 GB per file, which fails in browsers. This reader
 // follows the ZIP spec (APPNOTE 4.5.3) for the central directory and uses

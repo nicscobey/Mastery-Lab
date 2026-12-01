@@ -1,0 +1,252 @@
+import { io } from "next/cache";
+import { isUuid } from "@/lib/classes";
+import { createClient } from "@/lib/supabase/server";
+
+// Student-side reads. RLS limits everything to the signed-in student's own
+// rows (design §9); question content and answers only ever come from the
+// get_attempt RPC, which never returns the answer to an unanswered item.
+
+export type MyAssignment = {
+  id: string;
+  classId: string;
+  className: string;
+  classSection: string | null;
+  reviewTitle: string;
+  mode: "formative" | "graded";
+  opensAt: string;
+  dueAt: string | null;
+  objectiveCount: number;
+  currentPct: number;
+  bestPctBeforeDue: number | null;
+  finalized: boolean;
+  effectivePct: number | null;
+  inProgressAttemptId: string | null;
+};
+
+export type ObjectiveProgress = {
+  id: string;
+  code: string | null;
+  title: string;
+  distinctAnswered: number;
+  windowCorrect: number;
+  recent5Correct: number;
+  mastered: boolean;
+};
+
+export type AttemptSummary = {
+  id: string;
+  status: "in_progress" | "completed" | "abandoned";
+  endedReason: string | null;
+  startedAt: string;
+  answered: number;
+  items: number;
+};
+
+export type PracticeOverview = MyAssignment & {
+  objectives: ObjectiveProgress[];
+  attempts: AttemptSummary[];
+};
+
+export type AttemptItem = {
+  itemId: string;
+  position: number;
+  objectiveId: string;
+  prompt: string;
+  choices: { id: string; body: string }[];
+  answered: boolean;
+  selectedChoiceId?: string;
+  isCorrect?: boolean;
+  correctChoiceId?: string;
+  explanation?: string | null;
+};
+
+export type AttemptView = {
+  attemptId: string;
+  assignmentId: string;
+  status: "in_progress" | "completed" | "abandoned";
+  readOnly: boolean;
+  unansweredCount: number;
+  items: AttemptItem[];
+  objectives: { id: string; title: string }[];
+  reviewTitle: string;
+};
+
+const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+
+type MyAssignmentRow = {
+  assignment_id: string;
+  class_id: string;
+  class_name: string;
+  class_section: string | null;
+  review_title: string;
+  mode: "formative" | "graded";
+  opens_at: string;
+  due_at: string | null;
+  objective_count: number;
+  current_pct: number | string | null;
+  best_pct_before_due: number | string | null;
+  finalized: boolean;
+  effective_pct: number | string | null;
+};
+
+function toMyAssignment(row: MyAssignmentRow, inProgress: Map<string, string>): MyAssignment {
+  return {
+    id: row.assignment_id,
+    classId: row.class_id,
+    className: row.class_name,
+    classSection: row.class_section,
+    reviewTitle: row.review_title,
+    mode: row.mode,
+    opensAt: row.opens_at,
+    dueAt: row.due_at,
+    objectiveCount: Number(row.objective_count),
+    currentPct: num(row.current_pct) ?? 0,
+    bestPctBeforeDue: num(row.best_pct_before_due),
+    finalized: row.finalized,
+    effectivePct: num(row.effective_pct),
+    inProgressAttemptId: inProgress.get(row.assignment_id) ?? null,
+  };
+}
+
+async function inProgressAttempts(supabase: Awaited<ReturnType<typeof createClient>>) {
+  const { data, error } = await supabase
+    .from("my_attempt_history")
+    .select("attempt_id, assignment_id")
+    .eq("status", "in_progress");
+  if (error) throw new Error("Could not load your practice.");
+  return new Map((data ?? []).map((r) => [r.assignment_id as string, r.attempt_id as string]));
+}
+
+/** Assignments the student can practice now (open, active enrollment). */
+export async function getMyAssignments(): Promise<MyAssignment[]> {
+  await io();
+  const supabase = await createClient();
+  const [rows, inProgress] = await Promise.all([
+    supabase.from("my_assignments").select("*").order("due_at", { ascending: true, nullsFirst: false }),
+    inProgressAttempts(supabase),
+  ]);
+  if (rows.error) throw new Error("Could not load your assignments.");
+  return ((rows.data ?? []) as MyAssignmentRow[]).map((r) => toMyAssignment(r, inProgress));
+}
+
+/** One open assignment with objective progress and attempt history, or null. */
+export async function getPracticeOverview(studentId: string, assignmentId: string): Promise<PracticeOverview | null> {
+  if (!isUuid(assignmentId)) return null;
+  await io();
+  const supabase = await createClient();
+  const [row, inProgress, links, progress, attempts] = await Promise.all([
+    supabase.from("my_assignments").select("*").eq("assignment_id", assignmentId).maybeSingle(),
+    inProgressAttempts(supabase),
+    supabase.from("assignment_objectives").select("objective_id, position").eq("assignment_id", assignmentId).order("position"),
+    supabase
+      .from("student_objective_progress")
+      .select("objective_id, distinct_answered, window_correct, recent5_correct, is_mastered")
+      .eq("assignment_id", assignmentId)
+      .eq("student_id", studentId),
+    supabase
+      .from("my_attempt_history")
+      .select("attempt_id, status, ended_reason, started_at, answered_count, item_count")
+      .eq("assignment_id", assignmentId)
+      .order("started_at", { ascending: false }),
+  ]);
+  if (row.error || links.error || progress.error || attempts.error) throw new Error("Could not load this assignment.");
+  if (!row.data) return null;
+
+  const ids = (links.data ?? []).map((l) => l.objective_id);
+  const { data: titles, error } = ids.length
+    ? await supabase.from("learning_objectives").select("id, code, title").in("id", ids)
+    : { data: [], error: null };
+  if (error) throw new Error("Could not load this assignment.");
+  const titleFor = new Map((titles ?? []).map((t) => [t.id, t]));
+  const progressFor = new Map((progress.data ?? []).map((p) => [p.objective_id, p]));
+
+  return {
+    ...toMyAssignment(row.data as MyAssignmentRow, inProgress),
+    objectives: ids.map((id) => {
+      const p = progressFor.get(id);
+      const t = titleFor.get(id);
+      return {
+        id,
+        code: t?.code ?? null,
+        title: t?.title ?? "Objective",
+        distinctAnswered: p?.distinct_answered ?? 0,
+        windowCorrect: p?.window_correct ?? 0,
+        recent5Correct: p?.recent5_correct ?? 0,
+        mastered: p?.is_mastered ?? false,
+      };
+    }),
+    attempts: (attempts.data ?? []).map((a) => ({
+      id: a.attempt_id,
+      status: a.status,
+      endedReason: a.ended_reason,
+      startedAt: a.started_at,
+      answered: Number(a.answered_count),
+      items: Number(a.item_count),
+    })),
+  };
+}
+
+type AttemptPayload = {
+  attempt_id: string;
+  assignment_id: string;
+  status: "in_progress" | "completed" | "abandoned";
+  read_only: boolean;
+  unanswered_count: number;
+  items: {
+    item_id: string;
+    position: number;
+    objective_id: string;
+    prompt: string;
+    choices: { id: string; body: string }[];
+    answered: boolean;
+    selected_choice_id?: string;
+    is_correct?: boolean;
+    correct_choice_id?: string;
+    explanation?: string | null;
+  }[];
+};
+
+/** The student's own attempt (get_attempt RPC), or null. */
+export async function getAttempt(attemptId: string): Promise<AttemptView | null> {
+  if (!isUuid(attemptId)) return null;
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("get_attempt", { p_attempt_id: attemptId });
+  if (error) {
+    if (error.code === "42501") return null;
+    throw new Error("Could not load this practice.");
+  }
+  const p = data as AttemptPayload;
+
+  const [links, history] = await Promise.all([
+    supabase.from("assignment_objectives").select("objective_id, position").eq("assignment_id", p.assignment_id).order("position"),
+    supabase.from("my_attempt_history").select("review_title").eq("attempt_id", attemptId).maybeSingle(),
+  ]);
+  const ids = (links.data ?? []).map((l) => l.objective_id);
+  const { data: titles } = ids.length
+    ? await supabase.from("learning_objectives").select("id, title").in("id", ids)
+    : { data: [] };
+  const titleFor = new Map((titles ?? []).map((t) => [t.id, t.title]));
+
+  return {
+    attemptId: p.attempt_id,
+    assignmentId: p.assignment_id,
+    status: p.status,
+    readOnly: p.read_only,
+    unansweredCount: Number(p.unanswered_count),
+    reviewTitle: history.data?.review_title ?? "Practice",
+    objectives: ids.map((id) => ({ id, title: titleFor.get(id) ?? "Objective" })),
+    items: p.items.map((i) => ({
+      itemId: i.item_id,
+      position: i.position,
+      objectiveId: i.objective_id,
+      prompt: i.prompt,
+      choices: i.choices,
+      answered: i.answered,
+      selectedChoiceId: i.selected_choice_id,
+      isCorrect: i.is_correct,
+      correctChoiceId: i.correct_choice_id,
+      explanation: i.explanation,
+    })),
+  };
+}

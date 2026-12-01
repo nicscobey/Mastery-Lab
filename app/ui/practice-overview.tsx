@@ -1,0 +1,140 @@
+import Link from "next/link";
+import { Card } from "@/app/ui/card";
+import { LocalTime } from "@/app/ui/local-time";
+import { PracticeButton } from "@/app/ui/practice-button";
+import { ProgressBar } from "@/app/ui/progress-bar";
+import { ModeBadge } from "@/app/ui/review-status";
+import { StatusBadge } from "@/app/ui/student-class-list";
+import { MASTERY_RULE } from "@/lib/mastery-rule";
+import type { ObjectiveProgress, PracticeOverview as Overview } from "@/lib/practice";
+
+function Meter({ value, of, need, label }: { value: number; of: number; need: number; label: string }) {
+  const met = value >= need;
+  return (
+    <div className="min-w-0">
+      <p className="text-xs text-slate-500">{label}</p>
+      <p className={`text-sm font-medium ${met ? "text-emerald-700" : "text-slate-800"}`}>
+        {value} <span className="font-normal text-slate-500">/ {of} (need {need})</span>
+      </p>
+    </div>
+  );
+}
+
+function ObjectiveRow({ o }: { o: ObjectiveProgress }) {
+  const status = o.mastered ? (
+    <StatusBadge tone="emerald">Mastered</StatusBadge>
+  ) : o.distinctAnswered === 0 ? (
+    <StatusBadge tone="slate">Not started</StatusBadge>
+  ) : (
+    <StatusBadge tone="amber">In progress</StatusBadge>
+  );
+  return (
+    <li className="px-5 py-4" data-testid="objective-progress">
+      <div className="flex items-start justify-between gap-3">
+        <p className="font-medium text-slate-900">{o.code ? `${o.code} · ${o.title}` : o.title}</p>
+        {status}
+      </div>
+      <div className="mt-2 grid grid-cols-3 gap-3">
+        <Meter
+          value={Math.min(o.distinctAnswered, MASTERY_RULE.distinct)}
+          of={MASTERY_RULE.distinct}
+          need={MASTERY_RULE.distinct}
+          label="Different questions"
+        />
+        <Meter value={o.windowCorrect} of={MASTERY_RULE.window} need={MASTERY_RULE.windowRequired} label="Last 10 correct" />
+        <Meter value={o.recent5Correct} of={MASTERY_RULE.recent} need={MASTERY_RULE.recentRequired} label="Last 5 correct" />
+      </div>
+    </li>
+  );
+}
+
+const attemptStatus: Record<string, string> = {
+  in_progress: "In progress",
+  completed: "Finished",
+  abandoned: "Ended",
+};
+
+/** The student's view of an assignment: progress per objective and practice. */
+export function PracticeOverview({ overview: a }: { overview: Overview }) {
+  const mastered = a.objectives.filter((o) => o.mastered).length;
+  return (
+    <>
+      <p className="text-sm text-slate-600">{a.classSection ? `${a.className} · ${a.classSection}` : a.className}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{a.reviewTitle}</h1>
+        <ModeBadge mode={a.mode} />
+      </div>
+      <p className="mt-1 text-slate-600">
+        {a.dueAt ? (
+          <>
+            Due <LocalTime value={a.dueAt} />
+          </>
+        ) : (
+          "No due date"
+        )}
+      </p>
+
+      <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_18rem]">
+        <div className="space-y-6">
+          <Card title="Your mastery" description={MASTERY_RULE.sentence}>
+            <div className="border-b border-slate-100 px-5 py-4">
+              <div className="flex items-baseline justify-between">
+                <p className="text-sm text-slate-600">
+                  {mastered} of {a.objectives.length} {a.objectives.length === 1 ? "objective" : "objectives"} mastered
+                </p>
+                <p className="text-lg font-semibold text-slate-900 tabular-nums" data-testid="overall-mastery">
+                  {Math.round(a.currentPct)}%
+                </p>
+              </div>
+              <div className="mt-2">
+                <ProgressBar value={a.currentPct} label={`Overall mastery ${Math.round(a.currentPct)}%`} />
+              </div>
+              {a.mode === "graded" && a.bestPctBeforeDue !== null && !a.finalized && (
+                <p className="mt-2 text-sm text-slate-500">
+                  Best before the deadline so far: {Math.round(a.bestPctBeforeDue)}%. Your grade is your best mastery
+                  reached by the deadline.
+                </p>
+              )}
+              {a.finalized && a.effectivePct !== null && (
+                <p className="mt-2 text-sm font-medium text-slate-800">Final grade: {Math.round(a.effectivePct)}%</p>
+              )}
+            </div>
+            <ul className="divide-y divide-slate-100">
+              {a.objectives.map((o) => (
+                <ObjectiveRow key={o.id} o={o} />
+              ))}
+            </ul>
+          </Card>
+        </div>
+
+        <div className="space-y-6">
+          <Card className="p-5">
+            <h2 className="text-base font-semibold text-slate-900">Practice</h2>
+            <p className="mt-1 mb-4 text-sm text-slate-600">
+              Each session has a few questions. Practice as often as you like; questions you got wrong come back.
+            </p>
+            <PracticeButton assignmentId={a.id} resume={a.inProgressAttemptId !== null} />
+          </Card>
+          {a.attempts.length > 0 && (
+            <Card title="Past sessions">
+              <ul className="divide-y divide-slate-100">
+                {a.attempts.map((t) => (
+                  <li key={t.id}>
+                    <Link href={`/attempts/${t.id}`} className="flex items-center justify-between gap-3 px-5 py-3 text-sm hover:bg-slate-50">
+                      <span className="text-slate-700">
+                        <LocalTime value={t.startedAt} />
+                      </span>
+                      <span className="text-slate-500">
+                        {t.answered}/{t.items} · {attemptStatus[t.status]}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}

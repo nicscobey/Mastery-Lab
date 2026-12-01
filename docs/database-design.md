@@ -123,7 +123,7 @@ Teachers can turn off choice shuffling for a question whose choices must
 stay in order, such as "All of the above". Shuffling remains the default.
 
 - `questions.shuffle_choices boolean NOT NULL DEFAULT true`. Existing
-  questions keep their previous behaviour.
+  questions keep their previous behavior.
 - `private.issue_questions` orders an item's `choice_order` by position when
   `shuffle_choices` is false, and randomly otherwise.
 - `create_question` gains `p_shuffle_choices` (default `true`).
@@ -523,7 +523,7 @@ every new function through a *global* default. A schema-level
 `ALTER DEFAULT PRIVILEGES … REVOKE` can't remove a global default, so a new
 function in `public` starts executable by everyone, including `anon`. The
 original text of this section, and the comment in migration 11, overstated
-this. The catalog test documents the behaviour.
+this. The catalog test documents the behavior.
 
 I didn't change the global default for `postgres`. That would also strip
 `EXECUTE` from functions in extensions that `postgres` installs later, which
@@ -739,7 +739,7 @@ then checks the final database state. Every session sets
 | 4a | Removal during `start_attempt` | The removal waits, then abandons the new attempt (`student_removed`) |
 | 4b | Submission during removal | The submission waits, then is rejected; no response is written |
 | 5a | Removal during `create_assignment` | The removal waits on the class row and covers the new assignment |
-| 5b | `create_assignment` during removal | It waits; the removed student can't practise, but an active student can |
+| 5b | `create_assignment` during removal | It waits; the removed student can't practice, but an active student can |
 | 6 | Two finalizations | Three results, one per student; the second call finalizes none |
 | 7a | Individual extension during finalization | The extension is rejected; the result keeps the original deadline; no audit rows |
 | 7b | Finalization during an individual extension | That student is left pending; the others are finalized; the deadline and progress are updated |
@@ -752,7 +752,7 @@ throwaway PostgreSQL **17.12** (real binaries) in a temporary directory. It
 applies `lib/supabase-stub.sql`, a minimal stand-in for Supabase's roles,
 `auth` schema and default privileges with a non-superuser `postgres`, then
 applies every migration as `postgres`. The server is deleted afterwards.
-`MASTERY_MIGRATIONS_SKIP` or `MASTERY_MIGRATIONS_UNTIL` reproduce behaviour
+`MASTERY_MIGRATIONS_SKIP` or `MASTERY_MIGRATIONS_UNTIL` reproduce behavior
 from before a fix.
 
 **Results on the embedded server:**

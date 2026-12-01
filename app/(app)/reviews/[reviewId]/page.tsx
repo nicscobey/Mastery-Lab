@@ -72,8 +72,8 @@ async function Review({ reviewId }: { reviewId: string }) {
           title="Objectives"
           description={
             review.status === "published"
-              ? "Students practise these in order. A published review must keep every objective ready (10 active questions)."
-              : "Students practise these in order. Each needs at least 10 active questions before you can publish."
+              ? "Students practice these in order. A published review must keep every objective ready (10 active questions)."
+              : "Students practice these in order. Each needs at least 10 active questions before you can publish."
           }
         >
           <div className="p-5">

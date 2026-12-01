@@ -16,14 +16,15 @@ type NavItem = {
   /** Items without an href are shown but not yet navigable. */
   href?: string;
   icon: React.ComponentType<{ className?: string }>;
+  teacherOnly?: boolean;
 };
 
 const navItems: NavItem[] = [
   { label: "Dashboard", href: "/", icon: DashboardIcon },
   { label: "My Classes", href: "/classes", icon: ClassesIcon },
-  { label: "Reviews", href: "/reviews", icon: ReviewsIcon },
-  { label: "Question Bank", href: "/question-bank", icon: QuestionBankIcon },
-  { label: "Reports", icon: ReportsIcon },
+  { label: "Reviews", href: "/reviews", icon: ReviewsIcon, teacherOnly: true },
+  { label: "Question Bank", href: "/question-bank", icon: QuestionBankIcon, teacherOnly: true },
+  { label: "Reports", icon: ReportsIcon, teacherOnly: true },
 ];
 
 function isActive(href: string | undefined, pathname: string | null) {
@@ -75,29 +76,38 @@ function NavLink({
   );
 }
 
-function NavItems({ compact, pathname }: { compact: boolean; pathname: string | null }) {
+function NavItems({
+  compact,
+  pathname,
+  teacher,
+}: {
+  compact: boolean;
+  pathname: string | null;
+  teacher: boolean;
+}) {
   return (
     <>
-      {navItems.map((item) => (
+      {navItems.filter((item) => teacher || !item.teacherOnly).map((item) => (
         <NavLink key={item.label} item={item} compact={compact} pathname={pathname} />
       ))}
     </>
   );
 }
 
-function CurrentNavItems({ compact }: { compact: boolean }) {
-  return <NavItems compact={compact} pathname={usePathname()} />;
+function CurrentNavItems({ compact, teacher }: { compact: boolean; teacher: boolean }) {
+  return <NavItems compact={compact} pathname={usePathname()} teacher={teacher} />;
 }
 
 /**
- * Main navigation links; `compact` renders the small-screen variant.
+ * Main navigation links; `compact` renders the small-screen variant and
+ * `teacher` adds the teacher-only items.
  * On dynamic routes the pathname is only known at request time, so the
  * prerendered shell shows the links without an active item.
  */
-export function NavLinks({ compact = false }: { compact?: boolean }) {
+export function NavLinks({ compact = false, teacher = false }: { compact?: boolean; teacher?: boolean }) {
   return (
-    <Suspense fallback={<NavItems compact={compact} pathname={null} />}>
-      <CurrentNavItems compact={compact} />
+    <Suspense fallback={<NavItems compact={compact} pathname={null} teacher={teacher} />}>
+      <CurrentNavItems compact={compact} teacher={teacher} />
     </Suspense>
   );
 }

@@ -40,6 +40,13 @@ async function CompactSignOut() {
   return <SignOutButton className="px-3 py-1.5" />;
 }
 
+// The role comes from the session, so the role-specific links stream in; the
+// shell shows the links everyone has.
+async function RoleNav({ compact = false }: { compact?: boolean }) {
+  const user = await getCurrentUser();
+  return <NavLinks compact={compact} teacher={Boolean(user?.isTeacher)} />;
+}
+
 function UserCardSkeleton() {
   return (
     <div className="border-t border-slate-200 px-6 py-4" aria-hidden="true">
@@ -70,7 +77,9 @@ export function Sidebar() {
           aria-label="Main"
           className="flex gap-1 overflow-x-auto px-3 pb-2 sm:px-5"
         >
-          <NavLinks compact />
+          <Suspense fallback={<NavLinks compact />}>
+            <RoleNav compact />
+          </Suspense>
         </nav>
       </header>
 
@@ -80,7 +89,9 @@ export function Sidebar() {
           <Logo />
         </div>
         <nav aria-label="Main" className="flex flex-1 flex-col gap-1 px-3 py-4">
-          <NavLinks />
+          <Suspense fallback={<NavLinks />}>
+            <RoleNav />
+          </Suspense>
         </nav>
         <Suspense fallback={<UserCardSkeleton />}>
           <UserCard />

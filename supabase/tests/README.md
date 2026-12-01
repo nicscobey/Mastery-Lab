@@ -33,7 +33,7 @@ npm run test:concurrency     # about 1 minute; includes real deadline waits
 npm run test:shuffle
 ```
 
-**Reproduce behaviour before a fix** (embedded mode only):
+**Reproduce behavior before a fix** (embedded mode only):
 
 ```bash
 # Before the response-order correction:
