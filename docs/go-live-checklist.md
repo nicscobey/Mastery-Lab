@@ -16,18 +16,18 @@ From the project folder, in your terminal:
 git push -u origin main
 ```
 
-`main` already contains everything (merged from the `auth` branch).
+`main` already contains everything.
 
 ## 2. Database: push the migrations to hosted Supabase
 
 > These commands change your hosted database. They create all Mastery Lab
-> tables, functions and security rules (15 migrations). Run them on a project
+> tables, functions and security rules (16 migrations). Run them on a project
 > with no data you care about.
 
 ```bash
 npx supabase login                               # opens the browser once
 npx supabase link --project-ref <project-ref>    # asks for the database password
-npx supabase db push --dry-run                   # lists the 15 migrations; changes nothing
+npx supabase db push --dry-run                   # lists the 16 migrations; changes nothing
 npx supabase db push                             # applies them (asks to confirm)
 ```
 
