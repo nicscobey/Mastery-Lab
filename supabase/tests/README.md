@@ -30,6 +30,7 @@ npm run test:catalog
 npm run test:functional
 npm run test:response-order
 npm run test:concurrency     # about 1 minute; includes real deadline waits
+npm run test:shuffle
 ```
 
 **Reproduce behaviour before a fix** (embedded mode only):

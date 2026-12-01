@@ -85,6 +85,7 @@ async function EditQuestion({ objectiveId, questionId }: { objectiveId: string; 
             choices: question.choices.map((c) => c.body),
             correctIndex: correctIndex >= 0 ? correctIndex + 1 : null,
             explanation: question.explanation ?? "",
+            shuffleChoices: question.shuffleChoices,
           }}
         />
       </Card>

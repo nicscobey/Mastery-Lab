@@ -8,7 +8,8 @@
     "test:catalog": "node run-tests.mjs catalog.test.mjs",
     "test:functional": "node run-tests.mjs functional.test.mjs",
     "test:response-order": "node run-tests.mjs response-order.test.mjs",
-    "test:concurrency": "node run-tests.mjs concurrency.test.mjs"
+    "test:concurrency": "node run-tests.mjs concurrency.test.mjs",
+    "test:shuffle": "node run-tests.mjs shuffle.test.mjs"
   },
   "devDependencies": {
     "embedded-postgres": "17.12.0-beta.19",

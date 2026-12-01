@@ -17,7 +17,13 @@ type EditorProps = {
   objectiveId: string;
   /** Objectives the question can be saved into (shown when editing). */
   objectives: { id: string; label: string }[];
-  initial?: { prompt: string; choices: string[]; correctIndex: number | null; explanation: string };
+  initial?: {
+    prompt: string;
+    choices: string[];
+    correctIndex: number | null;
+    explanation: string;
+    shuffleChoices: boolean;
+  };
   status: "draft" | "active" | "archived" | null;
 };
 
@@ -48,9 +54,11 @@ function EditorFields({
   const [choices, setChoices] = useState<Choice[]>(() =>
     (initial?.choices.length ? initial.choices : ["", "", "", ""]).map((body, key) => ({ key, body })),
   );
-  // Index into `choices`; null until the teacher marks one.
+  const [shuffle, setShuffle] = useState(initial?.shuffleChoices ?? true);
+  // Index into `choices`. A new question starts with A marked correct: choices
+  // are shuffled for students by default, so A is as good a place as any.
   const [correct, setCorrect] = useState<number | null>(
-    initial?.correctIndex != null ? initial.correctIndex - 1 : null,
+    initial ? (initial.correctIndex != null ? initial.correctIndex - 1 : null) : 0,
   );
 
   function updateChoice(index: number, body: string) {
@@ -108,7 +116,10 @@ function EditorFields({
       <fieldset>
         <legend className="text-sm font-medium text-slate-700">Answer choices</legend>
         <p className="mt-0.5 text-sm text-slate-500">
-          Select the correct answer. Students see the choices in a random order.
+          Select the correct answer.{" "}
+          {shuffle
+            ? "Students see the choices in a random order."
+            : "Students see the choices in this order."}
         </p>
         <ol className="mt-3 space-y-2">
           {choices.map((choice, index) => (
@@ -156,6 +167,21 @@ function EditorFields({
             Add choice
           </button>
         )}
+        <label className="mt-4 flex items-start gap-3 text-sm text-slate-700">
+          <input
+            type="checkbox"
+            name="shuffle"
+            checked={shuffle}
+            onChange={(e) => setShuffle(e.target.checked)}
+            className="mt-0.5 size-4 shrink-0 accent-indigo-600"
+          />
+          <span>
+            <span className="font-medium">Shuffle answer choices</span>
+            <span className="block text-slate-500">
+              Turn off for choices that must stay in order, such as &ldquo;All of the above&rdquo;.
+            </span>
+          </span>
+        </label>
       </fieldset>
 
       <div>

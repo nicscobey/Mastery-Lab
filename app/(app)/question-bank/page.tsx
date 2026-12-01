@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Card } from "@/app/ui/card";
-import { primaryButtonClass } from "@/app/ui/form-styles";
+import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { ChevronRightIcon, PlusIcon } from "@/app/ui/icons";
 import { PoolStatus } from "@/app/ui/pool-status";
 import { requireTeacher } from "@/lib/auth";
@@ -24,10 +24,15 @@ export default function QuestionBankPage() {
             in a review.
           </p>
         </div>
-        <Link href="/question-bank/new" className={`${primaryButtonClass} self-start sm:self-auto`}>
-          <PlusIcon className="size-4" />
-          New objective
-        </Link>
+        <div className="flex flex-wrap gap-2 self-start sm:self-auto">
+          <Link href="/question-bank/import" className={secondaryButtonClass}>
+            Import from Canvas
+          </Link>
+          <Link href="/question-bank/new" className={primaryButtonClass}>
+            <PlusIcon className="size-4" />
+            New objective
+          </Link>
+        </div>
       </div>
       <Suspense fallback={<div className="mt-8 h-48 rounded-xl border border-slate-200 bg-white" />}>
         <Objectives />

@@ -121,7 +121,8 @@ export async function setObjectiveArchived(
 /**
  * Creates (questionId null) or updates a question. The form posts:
  * prompt, choice (2-6, in order), correct (1-based), explanation,
- * objectiveId (the objective to save into) and intent ("draft" or "activate").
+ * objectiveId (the objective to save into), shuffle ("on" when checked) and
+ * intent ("draft" or "activate").
  */
 export async function saveQuestion(
   questionId: string | null,
@@ -134,6 +135,7 @@ export async function saveQuestion(
   const correct = Number(formData.get("correct"));
   const explanation = String(formData.get("explanation") ?? "").trim();
   const activate = formData.get("intent") === "activate";
+  const shuffle = formData.get("shuffle") === "on";
 
   if (!isUuid(objectiveId) || (questionId !== null && !isUuid(questionId))) {
     return { error: "Invalid request." };
@@ -158,6 +160,7 @@ export async function saveQuestion(
       p_choices: choices,
       p_correct_index: correct,
       p_explanation: explanation,
+      p_shuffle_choices: shuffle,
     });
     if (error || typeof data !== "string") return { error: error ? explain(error) : "Something went wrong." };
     id = data;
@@ -175,6 +178,7 @@ export async function saveQuestion(
       p_choices: choices,
       p_correct_index: correct,
       p_explanation: explanation,
+      p_shuffle_choices: shuffle,
     });
     if (error) return { error: explain(error) };
   }

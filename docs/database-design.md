@@ -65,6 +65,7 @@ and constraints are a backstop for every invariant.
 
 | `20261201120000_mastery_lab_response_order_verification.sql` | Correction 1: lets finalization record corrupted response ordering instead of failing (§2.1) |
 | `20261201120100_mastery_lab_deferred_trigger_security.sql` | Correction 2: makes the deferred constraint-trigger functions `SECURITY DEFINER` (§2.1) |
+| `20261201130000_mastery_lab_question_shuffle_option.sql` | Change 1: per-question `shuffle_choices` option (§2.2) |
 
 Views are created before grants so that they can be granted. Revision 7
 listed grants before views; only the file order differs. The migration
@@ -112,6 +113,27 @@ All 12 deferred-trigger functions are now `SECURITY DEFINER`, with no
 grants. The original PGlite validation missed this because PGlite connects
 as a superuser, which bypasses privilege checks. The test suite now runs
 migrations as a non-superuser `postgres`, as on Supabase (§15).
+
+### 2.2 Approved changes after Revision 11
+
+**Change 1: per-question choice shuffling** (migration `20261201130000`,
+approved 2026-12-01). A requirement change, not a defect.
+
+Teachers can turn off choice shuffling for a question whose choices must
+stay in order, such as "All of the above". Shuffling remains the default.
+
+- `questions.shuffle_choices boolean NOT NULL DEFAULT true`. Existing
+  questions keep their previous behaviour.
+- `private.issue_questions` orders an item's `choice_order` by position when
+  `shuffle_choices` is false, and randomly otherwise.
+- `create_question` gains `p_shuffle_choices` (default `true`).
+  `update_question` gains `p_shuffle_choices` (default `null`, which keeps the
+  current value). `duplicate_question` copies it. Both re-created functions
+  are re-granted to `authenticated` only, so there are still 47 RPCs.
+- I6: `shuffle_choices` is frozen once a question is issued, like the prompt.
+
+Grading never depends on choice order, so mastery, replay and finalization
+are unchanged.
 
 ## 3. Security model
 
@@ -208,7 +230,8 @@ been answered. A question is never issued twice in one attempt.
 
 Across objectives the selection is **round-robin, unmastered objectives first**
 (in review order); mastered objectives fill any remaining slots (§13, decision
-1). Choice order is shuffled for every issued item.
+1). Choice order is shuffled for every issued item, unless the question's
+`shuffle_choices` is false; then the authored order is used (§2.2).
 
 ### 4.4 Availability, deadlines and modes
 
@@ -429,8 +452,8 @@ All 47 are in the `public` schema, `SECURITY DEFINER`, and executable by
 | | `remove_student(class_id, student_id)` | owner | |
 | | `restore_student(class_id, student_id)` | owner | |
 | Objectives | `create_objective`, `update_objective`, `archive_objective`, `unarchive_objective` | teacher / owner | |
-| Questions | `create_question(objective_id, prompt, choices[], correct_index, explanation) → uuid` | owner | Created as a draft; `correct_index` is 1-based |
-| | `update_question(question_id, objective_id, prompt, choices[], correct_index, explanation)` | owner | Never-issued questions only |
+| Questions | `create_question(objective_id, prompt, choices[], correct_index, explanation, shuffle_choices = true) → uuid` | owner | Created as a draft; `correct_index` is 1-based |
+| | `update_question(question_id, objective_id, prompt, choices[], correct_index, explanation, shuffle_choices = null)` | owner | Never-issued questions only; a null `shuffle_choices` keeps the current value |
 | | `activate_question`, `archive_question`, `reactivate_question` | owner | |
 | | `duplicate_question(question_id) → uuid` | owner | Draft copy linked through `revised_from_id` |
 | | `delete_question(question_id)` | owner | Never-issued questions only |
@@ -695,6 +718,7 @@ untouched. Full instructions are in `supabase/tests/README.md`.
 | `functional.test.mjs` | Sign-up (including firing the trigger as `supabase_auth_admin`), invitations, cross-teacher isolation, practice and rotation, the pool and freeze backstops, finalization (including a 0% all-wrong result), overrides, removal and history, extensions, formative rules, the rate limit |
 | `response-order.test.mjs` | Ordinary inserts can't create gaps, duplicates or out-of-order rows. Three deliberately corrupted histories (a gap, a backwards `answered_at`, a flipped `is_correct`) are finalized and flagged with the expected discrepancies; valid history isn't flagged. The relaxed check still rejects an unflagged inconsistent result. |
 | `concurrency.test.mjs` | 15 scenarios on separate connections (below) |
+| `shuffle.test.mjs` | Change 1: the default, fixed-order issuance in authored order (and shuffled issuance otherwise), `update_question` keeping or changing the setting, `duplicate_question` copying it, the freeze after issue, and the privileges of the re-created RPCs |
 
 **Concurrency method.** Session A runs an RPC and keeps its transaction open.
 Session B starts a competing RPC on its own connection. A monitor connection
@@ -733,7 +757,7 @@ from before a fix.
 
 **Results on the embedded server:**
 
-- All 38 tests pass.
+- All 42 tests pass (38, plus 4 for change 1).
 - The concurrency file passed four times in a row.
 - With `MASTERY_MIGRATIONS_SKIP=20261201120000`, finalization fails with
   `violates check constraint "assignment_results_last_seq_is_count"`,

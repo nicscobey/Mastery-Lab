@@ -144,6 +144,7 @@ function QuestionCard({ question: q, objective }: { question: BankQuestion; obje
           {q.status === "archived" && <StatusBadge tone="slate">Archived</StatusBadge>}
           {q.issued && <StatusBadge tone="slate">Seen by students</StatusBadge>}
           {q.revisedFromId && <StatusBadge tone="slate">Revised copy</StatusBadge>}
+          {!q.shuffleChoices && <StatusBadge tone="slate">Fixed order</StatusBadge>}
         </div>
         <p className="mt-2 whitespace-pre-wrap text-slate-900">{q.prompt}</p>
         <ul className="mt-3 space-y-1.5">

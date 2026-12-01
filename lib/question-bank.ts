@@ -29,6 +29,8 @@ export type BankQuestion = {
   /** Another question was duplicated from this one (blocks deletion). */
   hasRevisions: boolean;
   revisedFromId: string | null;
+  /** False: students see the choices in the authored order. */
+  shuffleChoices: boolean;
   choices: { id: string; body: string; position: number }[];
   correctChoiceId: string | null;
   explanation: string | null;
@@ -90,7 +92,7 @@ export async function getObjective(
       .maybeSingle(),
     supabase
       .from("questions")
-      .select("id, prompt, status, first_issued_at, revised_from_id, created_at")
+      .select("id, prompt, status, first_issued_at, revised_from_id, shuffle_choices, created_at")
       .eq("objective_id", objectiveId)
       .eq("teacher_id", teacherId)
       .order("created_at"),
@@ -124,7 +126,7 @@ export async function getQuestion(
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("questions")
-    .select("id, objective_id, prompt, status, first_issued_at, revised_from_id, created_at")
+    .select("id, objective_id, prompt, status, first_issued_at, revised_from_id, shuffle_choices, created_at")
     .eq("id", questionId)
     .eq("teacher_id", teacherId)
     .maybeSingle();
@@ -140,6 +142,7 @@ type QuestionRow = {
   status: string;
   first_issued_at: string | null;
   revised_from_id: string | null;
+  shuffle_choices: boolean;
 };
 
 async function loadQuestions(
@@ -177,6 +180,7 @@ async function loadQuestions(
     issued: q.first_issued_at !== null,
     hasRevisions: revised.has(q.id),
     revisedFromId: q.revised_from_id,
+    shuffleChoices: q.shuffle_choices,
     choices: (choices.data ?? [])
       .filter((c) => c.question_id === q.id)
       .map((c) => ({ id: c.id, body: c.body, position: c.position })),

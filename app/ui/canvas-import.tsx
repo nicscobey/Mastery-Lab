@@ -1,0 +1,428 @@
+"use client";
+
+import Link from "next/link";
+import { useId, useState, useTransition } from "react";
+import { Card } from "@/app/ui/card";
+import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { StatusBadge } from "@/app/ui/student-class-list";
+import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
+import { parseCanvasExport, type ImportBank } from "@/lib/canvas-qti";
+import { importQuestionBatch, type ImportTarget } from "@/lib/import-actions";
+import { IMPORT_BATCH_SIZE } from "@/lib/import-limits";
+
+type Objective = { id: string; label: string };
+
+type Summary = {
+  objectiveId: string;
+  imported: number;
+  duplicates: string[];
+  failed: { prompt: string; reason: string }[];
+  skipped: number;
+  activated: boolean;
+};
+
+export function CanvasImport(props: { objectives: Objective[] }) {
+  const { generation, markSubmitted } = useFreshAfterSubmit();
+  return <CanvasImportSteps key={generation} {...props} onImportStart={markSubmitted} />;
+}
+
+function CanvasImportSteps({
+  objectives,
+  onImportStart,
+}: {
+  objectives: Objective[];
+  onImportStart: () => void;
+}) {
+  const id = useId();
+  const [fileName, setFileName] = useState<string | null>(null);
+  const [banks, setBanks] = useState<ImportBank[] | null>(null);
+  const [bankIndex, setBankIndex] = useState(0);
+  const [parseError, setParseError] = useState<string | null>(null);
+  const [destination, setDestination] = useState<"new" | "existing">("new");
+  const [title, setTitle] = useState("");
+  const [code, setCode] = useState("");
+  const [existingId, setExistingId] = useState(objectives[0]?.id ?? "");
+  const [activate, setActivate] = useState(true);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  const bank = banks?.[bankIndex] ?? null;
+
+  async function onFile(file: File | undefined) {
+    setBanks(null);
+    setParseError(null);
+    setFileName(file?.name ?? null);
+    if (!file) return;
+    try {
+      const result = parseCanvasExport(new Uint8Array(await file.arrayBuffer()));
+      setBanks(result.banks);
+      setBankIndex(0);
+      setTitle(result.banks[0].title.slice(0, 200));
+    } catch (error) {
+      setParseError(error instanceof Error ? error.message : "That file couldn't be read.");
+    }
+  }
+
+  function runImport() {
+    if (!bank || bank.questions.length === 0) return;
+    if (destination === "new" && !title.trim()) {
+      setImportError("Enter a title for the new objective.");
+      return;
+    }
+    if (destination === "existing" && !existingId) {
+      setImportError("Choose an objective.");
+      return;
+    }
+    onImportStart();
+    setImportError(null);
+
+    startTransition(async () => {
+      const items = bank.questions.map((q) => ({
+        prompt: q.prompt,
+        choices: q.choices,
+        correctIndex: q.correctIndex,
+        explanation: q.explanation,
+      }));
+      let target: ImportTarget =
+        destination === "new"
+          ? { kind: "new", title: title.trim(), code: code.trim() }
+          : { kind: "existing", objectiveId: existingId };
+      const total: Summary = {
+        objectiveId: "",
+        imported: 0,
+        duplicates: [],
+        failed: [],
+        skipped: bank.skipped.length,
+        activated: activate,
+      };
+      setProgress({ done: 0, total: items.length });
+
+      for (let i = 0; i < items.length; i += IMPORT_BATCH_SIZE) {
+        const batch = items.slice(i, i + IMPORT_BATCH_SIZE);
+        let result;
+        try {
+          result = await importQuestionBatch(target, activate, batch);
+        } catch {
+          result = { ok: false as const, error: "The connection was interrupted." };
+        }
+        if (!result.ok) {
+          setImportError(
+            total.imported > 0
+              ? `${result.error} ${total.imported} questions were imported before this happened; importing the file again skips them.`
+              : result.error,
+          );
+          if (total.objectiveId) setSummary(total);
+          setProgress(null);
+          return;
+        }
+        // Later batches go into the objective the first batch created.
+        target = { kind: "existing", objectiveId: result.objectiveId };
+        total.objectiveId = result.objectiveId;
+        total.imported += result.imported;
+        total.duplicates.push(...result.duplicates);
+        total.failed.push(...result.failed);
+        setProgress({ done: Math.min(i + batch.length, items.length), total: items.length });
+      }
+      setProgress(null);
+      setSummary(total);
+    });
+  }
+
+  if (summary) return <ImportSummary summary={summary} error={importError} />;
+
+  return (
+    <div className="space-y-6">
+      <Card className="p-6">
+        <label htmlFor={`${id}-file`} className="block text-sm font-medium text-slate-700">
+          Canvas export (.zip)
+        </label>
+        <input
+          id={`${id}-file`}
+          name="file"
+          type="file"
+          accept=".zip,application/zip"
+          disabled={pending}
+          onChange={(e) => onFile(e.target.files?.[0])}
+          className="mt-2 block w-full text-sm text-slate-700 file:mr-4 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
+        />
+        <p className="mt-3 text-sm text-slate-500">
+          In Canvas, open a New Quiz that uses your item bank, then choose <strong>Build</strong> →{" "}
+          <strong>Exports</strong> → <strong>Create Export</strong> and download the .zip. Upload it here
+          without unzipping it. The file is read in your browser; only the questions you import are sent.
+        </p>
+        {parseError && (
+          <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+            {parseError}
+          </p>
+        )}
+      </Card>
+
+      {bank && (
+        <>
+          <Card className="p-6">
+            {banks!.length > 1 && (
+              <div className="mb-4">
+                <label htmlFor={`${id}-bank`} className="block text-sm font-medium text-slate-700">
+                  This file contains {banks!.length} sets of questions. Import:
+                </label>
+                <select
+                  id={`${id}-bank`}
+                  value={bankIndex}
+                  onChange={(e) => {
+                    const index = Number(e.target.value);
+                    setBankIndex(index);
+                    setTitle(banks![index].title.slice(0, 200));
+                  }}
+                  className={inputClass}
+                >
+                  {banks!.map((b, i) => (
+                    <option key={i} value={i}>
+                      {b.title} ({b.questions.length} ready)
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <h2 className="text-base font-semibold text-slate-900">{bank.title}</h2>
+            <p className="mt-1 text-sm text-slate-600" data-testid="import-counts">
+              Found {bank.questions.length + bank.skipped.length} questions in {fileName}:{" "}
+              <strong>{bank.questions.length} ready to import</strong>
+              {bank.skipped.length > 0 && <>, {bank.skipped.length} skipped</>}.
+            </p>
+
+            {bank.skipped.length > 0 && (
+              <details className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
+                <summary className="cursor-pointer font-medium text-amber-900">
+                  {bank.skipped.length} questions will be skipped
+                </summary>
+                <ul className="mt-2 space-y-2 text-amber-900">
+                  {bank.skipped.map((s) => (
+                    <li key={s.sourceId}>
+                      <span className="font-medium">{s.reason}.</span>{" "}
+                      <span className="text-amber-800">&ldquo;{s.preview}&rdquo;</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+
+            {bank.questions.length > 0 && (
+              <details className="mt-4 rounded-lg border border-slate-200 p-3 text-sm">
+                <summary className="cursor-pointer font-medium text-slate-800">
+                  Preview the {bank.questions.length} questions to import
+                </summary>
+                <ol className="mt-3 space-y-4">
+                  {bank.questions.map((q) => (
+                    <li key={q.sourceId}>
+                      <p className="whitespace-pre-wrap text-slate-900">{q.prompt}</p>
+                      <ul className="mt-1.5 space-y-1">
+                        {q.choices.map((c, i) => (
+                          <li
+                            key={i}
+                            className={`rounded px-2 py-1 whitespace-pre-wrap ${
+                              i + 1 === q.correctIndex ? "bg-emerald-50 text-emerald-900" : "text-slate-700"
+                            }`}
+                          >
+                            {"ABCDEF"[i]}. {c}
+                            {i + 1 === q.correctIndex && " ✓"}
+                          </li>
+                        ))}
+                      </ul>
+                      {q.explanation && (
+                        <p className="mt-1.5 border-l-2 border-slate-200 pl-2 whitespace-pre-wrap text-slate-600">
+                          {q.explanation}
+                        </p>
+                      )}
+                      {q.warnings.map((w) => (
+                        <p key={w} className="mt-1 text-amber-700">
+                          Check after importing: {w}.
+                        </p>
+                      ))}
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            )}
+          </Card>
+
+          {bank.questions.length > 0 && (
+            <Card className="space-y-5 p-6">
+              <fieldset>
+                <legend className="text-sm font-medium text-slate-700">Add the questions to</legend>
+                <div className="mt-2 space-y-3">
+                  <label className="flex items-start gap-3 text-sm">
+                    <input
+                      type="radio"
+                      name="destination"
+                      checked={destination === "new"}
+                      onChange={() => setDestination("new")}
+                      className="mt-0.5 accent-indigo-600"
+                    />
+                    <span className="flex-1">
+                      <span className="font-medium text-slate-800">A new objective</span>
+                      {destination === "new" && (
+                        <span className="mt-2 grid gap-3 sm:grid-cols-[1fr_10rem]">
+                          <input
+                            aria-label="New objective title"
+                            value={title}
+                            maxLength={200}
+                            onChange={(e) => setTitle(e.target.value)}
+                            className={`${inputClass} mt-0`}
+                          />
+                          <input
+                            aria-label="New objective code (optional)"
+                            placeholder="Code (optional)"
+                            value={code}
+                            maxLength={40}
+                            onChange={(e) => setCode(e.target.value)}
+                            className={`${inputClass} mt-0`}
+                          />
+                        </span>
+                      )}
+                    </span>
+                  </label>
+                  <label className="flex items-start gap-3 text-sm">
+                    <input
+                      type="radio"
+                      name="destination"
+                      checked={destination === "existing"}
+                      disabled={objectives.length === 0}
+                      onChange={() => setDestination("existing")}
+                      className="mt-0.5 accent-indigo-600"
+                    />
+                    <span className="flex-1">
+                      <span className={`font-medium ${objectives.length ? "text-slate-800" : "text-slate-400"}`}>
+                        An existing objective
+                      </span>
+                      {destination === "existing" && (
+                        <select
+                          aria-label="Existing objective"
+                          value={existingId}
+                          onChange={(e) => setExistingId(e.target.value)}
+                          className={inputClass}
+                        >
+                          {objectives.map((o) => (
+                            <option key={o.id} value={o.id}>
+                              {o.label}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </span>
+                  </label>
+                </div>
+              </fieldset>
+
+              <fieldset>
+                <legend className="text-sm font-medium text-slate-700">Imported questions are</legend>
+                <div className="mt-2 flex flex-wrap gap-6 text-sm">
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name="status"
+                      checked={activate}
+                      onChange={() => setActivate(true)}
+                      className="accent-indigo-600"
+                    />
+                    Active (students can get them)
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name="status"
+                      checked={!activate}
+                      onChange={() => setActivate(false)}
+                      className="accent-indigo-600"
+                    />
+                    Drafts (review them first)
+                  </label>
+                </div>
+              </fieldset>
+
+              <p className="text-sm text-slate-500">
+                Answer choices will be shuffled for students. Questions already in the objective are skipped,
+                so importing the same file twice is safe.
+              </p>
+
+              {importError && (
+                <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+                  {importError}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center gap-4">
+                <button type="button" onClick={runImport} disabled={pending} className={primaryButtonClass}>
+                  {progress
+                    ? `Importing ${progress.done} of ${progress.total}…`
+                    : `Import ${bank.questions.length} questions`}
+                </button>
+                <Link href="/question-bank" className="text-sm font-medium text-slate-600 hover:text-slate-900">
+                  Cancel
+                </Link>
+              </div>
+            </Card>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function ImportSummary({ summary, error }: { summary: Summary; error: string | null }) {
+  return (
+    <Card className="space-y-4 p-6">
+      <div className="flex items-center gap-3">
+        <h2 className="text-base font-semibold text-slate-900">Import finished</h2>
+        {summary.failed.length === 0 && !error ? (
+          <StatusBadge tone="emerald">Done</StatusBadge>
+        ) : (
+          <StatusBadge tone="amber">Needs attention</StatusBadge>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+      <ul className="space-y-1 text-sm text-slate-700">
+        <li>
+          <strong>{summary.imported}</strong> imported{" "}
+          {summary.imported > 0 && (summary.activated ? "as active questions" : "as drafts")}
+        </li>
+        {summary.duplicates.length > 0 && (
+          <li>
+            <strong>{summary.duplicates.length}</strong> already in this objective, so not imported again
+          </li>
+        )}
+        {summary.skipped > 0 && (
+          <li>
+            <strong>{summary.skipped}</strong> skipped (not multiple choice, or not supported yet)
+          </li>
+        )}
+      </ul>
+      {summary.failed.length > 0 && (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+          <p className="font-medium">These couldn&rsquo;t be imported:</p>
+          <ul className="mt-1 list-disc space-y-1 pl-5">
+            {summary.failed.map((f, i) => (
+              <li key={i}>
+                {f.reason}: &ldquo;{f.prompt}&rdquo;
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="flex flex-wrap gap-3">
+        {summary.objectiveId && (
+          <Link href={`/question-bank/${summary.objectiveId}`} className={primaryButtonClass}>
+            Open the objective
+          </Link>
+        )}
+        <Link href="/question-bank" className={secondaryButtonClass}>
+          Back to Question Bank
+        </Link>
+      </div>
+    </Card>
+  );
+}
