@@ -48,7 +48,13 @@ first.**
 
 ## Tech
 
-- **2D SVG graphics.** No 3D libraries.
+- **2D SVG graphics** for the current bench (`/labs/titration`).
+- **3D prototype (2026-12-01):** to judge Labster-level quality, a 3D bench
+  at `/labs/titration/prototype` uses `three`, `@react-three/fiber`,
+  `@react-three/drei`, `@react-three/postprocessing` (+ `postprocessing`) and
+  `@types/three` (all approved). Code in `app/ui/labs/3d/`; HDRI in
+  `public/labs/titration/` (CC0, see `CREDITS.md`). The 2D bench and engine
+  are unchanged. Whether the real lab is 2D or 3D is still to be decided.
 - Must work at **1280×800** in **Chrome, Safari and Edge**.
 - Must be **keyboard-usable**.
 
@@ -65,6 +71,9 @@ first.**
   screens, no database): unknown generator, pH calculator, indicator colors,
   burette, attempt record. 32 tests with Node's built-in runner; the command
   is in `lib/labs/titration/README.md`.
+- **3D prototype** at `/labs/titration/prototype` (`?dev=1` for the test
+  panel, `&quality=high|low` to force a quality level): three camera views,
+  drops with ripples and phenolphthalein swirls, automatic quality.
 - **Waiting on the user:** the scoring rubric (being finalized with the PM),
   the guided script and Salty's dialogue, and the mascot art. Scoring isn't
   built until the rubric arrives.
