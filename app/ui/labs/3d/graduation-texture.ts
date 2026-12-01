@@ -32,7 +32,7 @@ export function createGraduationTexture(height: 4096 | 8192, anisotropy: number)
 
   const yFor = (mL: number) => ((DECAL_TOP_MARGIN + mL * ML_LENGTH) / DECAL_HEIGHT) * height;
   const xFor = (u: number) => u * width;
-  const ink = "rgba(10, 14, 20, 0.95)";
+  const ink = "rgba(4, 8, 14, 1)";
   ctx.fillStyle = ink;
 
   // 0.2 mm lines.
@@ -47,9 +47,9 @@ export function createGraduationTexture(height: 4096 | 8192, anisotropy: number)
   }
 
   // Numbers (about 3 mm tall) to the left of each mL line.
-  const digitHeightM = 0.0028;
+  const digitHeightM = 0.0042;
   const fontPx = digitHeightM / mPerPxX / 0.72;
-  ctx.font = `600 ${fontPx}px ui-sans-serif, system-ui, -apple-system, "Segoe UI", Arial, sans-serif`;
+  ctx.font = `700 ${fontPx}px ui-sans-serif, system-ui, -apple-system, "Segoe UI", Arial, sans-serif`;
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
   // Digits are placed one by one by their inked width, so "21" doesn't get
@@ -65,7 +65,7 @@ export function createGraduationTexture(height: 4096 | 8192, anisotropy: number)
     const chars = String(mL).split("").map((ch) => ({ ch, ...inked(ch) }));
     const total = chars.reduce((s, c) => s + c.width, 0) + gap * (chars.length - 1);
     ctx.save();
-    ctx.translate(xFor(0.455), y);
+    ctx.translate(xFor(0.44), y);
     ctx.scale(1, squash);
     let x = -total;
     for (const c of chars) {

@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useFrame } from "@react-three/fiber";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { RGBA } from "@/lib/labs/titration/indicators";
 import { hoverCursor, type View } from "./burette";
 import { TILE_TOP, flaskInnerRadius, flaskLiquidProfile, flaskLiquidTop, flaskShellProfile } from "./geometry";
 import { useGlass } from "./materials";
+import type { SwirlMotion } from "./flow";
 import type { Quality } from "./quality";
 
 const v2 = (pts: [number, number][]) => pts.map(([x, y]) => new THREE.Vector2(x, y));
@@ -84,12 +86,22 @@ export function Flask({
   color,
   quality,
   onView,
+  motion,
 }: {
   volumeML: number;
   color: RGBA | null;
   quality: Quality;
   onView: (v: View) => void;
+  /** Swirling moves the flask in small circles on the tile. */
+  motion: SwirlMotion;
 }) {
+  const group = useRef<THREE.Group>(null);
+  useFrame(() => {
+    if (!group.current) return;
+    group.current.position.set(motion.x, TILE_TOP, motion.z);
+    // A slight tilt in the direction of travel.
+    group.current.rotation.set(motion.z * 3, 0, -motion.x * 3);
+  });
   const glass = useGlass(quality, 0.003);
   const shell = useMemo(() => v2(flaskShellProfile()), []);
   const top = flaskLiquidTop(volumeML);
@@ -117,6 +129,7 @@ export function Flask({
 
   return (
     <group
+      ref={group}
       name="flask"
       position={[0, TILE_TOP, 0]}
       onClick={(e) => {

@@ -1,147 +1,265 @@
 "use client";
 
-import { RoundedBox } from "@react-three/drei";
-import { useFrame } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { useGLTF } from "@react-three/drei";
+import { useFrame, useThree } from "@react-three/fiber";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { BURETTE, TILE_TOP } from "./geometry";
+import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+import type { SwirlMotion } from "./flow";
+import { TILE_TOP } from "./geometry";
 
-// First-person hands, built from capsules: a palm, three-segment fingers
-// and an opposed thumb, a glove cuff and a lab-coat sleeve. Local frame:
-// fingers point along +y, the palm faces +z, the forearm runs along −y.
-// Right hands are drawn as-is; left hands are mirrored in x.
+// First-person hands: the MIT-licensed WebXR "generic-hand" models
+// (public/labs/titration/hands, see CREDITS.md), posed by bending the finger
+// joints, in nitrile gloves or bare, with a lab-coat cuff. They ride with
+// the camera at the bottom corners, like a first-person game.
+//
+// The models' joints are all direct children of the armature, in hand space
+// (as WebXR hand tracking drives them). Bending a joint rotates it, and
+// every joint beyond it, about the joint's own x axis.
 
-type Curl = [number, number, number];
-type Pose = { fingers: [Curl, Curl, Curl, Curl]; spread: number; thumb: { yaw: number; curl: Curl } };
+const FINGERS = {
+  thumb: ["thumb-metacarpal", "thumb-phalanx-proximal", "thumb-phalanx-distal", "thumb-tip"],
+  index: ["index-finger-metacarpal", "index-finger-phalanx-proximal", "index-finger-phalanx-intermediate", "index-finger-phalanx-distal", "index-finger-tip"],
+  middle: ["middle-finger-metacarpal", "middle-finger-phalanx-proximal", "middle-finger-phalanx-intermediate", "middle-finger-phalanx-distal", "middle-finger-tip"],
+  ring: ["ring-finger-metacarpal", "ring-finger-phalanx-proximal", "ring-finger-phalanx-intermediate", "ring-finger-phalanx-distal", "ring-finger-tip"],
+  pinky: ["pinky-finger-metacarpal", "pinky-finger-phalanx-proximal", "pinky-finger-phalanx-intermediate", "pinky-finger-phalanx-distal", "pinky-finger-tip"],
+} as const;
+type Finger = keyof typeof FINGERS;
 
-const POSES: Record<"grip" | "pinch" | "relaxed", Pose> = {
-  // Wrapped around a flask neck.
-  grip: { fingers: [[1.15, 1.0, 0.55], [1.2, 1.05, 0.6], [1.2, 1.05, 0.6], [1.15, 1.0, 0.5]], spread: 0.05, thumb: { yaw: 0.95, curl: [0.35, 0.45, 0.3] } },
-  // Thumb and index pinching a stopcock handle.
-  pinch: { fingers: [[0.55, 0.55, 0.35], [0.8, 0.9, 0.5], [1.0, 1.0, 0.55], [1.1, 1.0, 0.5]], spread: 0.08, thumb: { yaw: 0.65, curl: [0.25, 0.35, 0.25] } },
-  relaxed: { fingers: [[0.3, 0.35, 0.2], [0.35, 0.4, 0.2], [0.4, 0.4, 0.25], [0.45, 0.45, 0.25]], spread: 0.1, thumb: { yaw: 0.5, curl: [0.15, 0.2, 0.15] } },
+/** Bend (radians, + = toward the palm) at each joint of each finger, from the base. */
+type Pose = Record<Finger, number[]>;
+const RELAXED: Pose = {
+  thumb: [0.1, 0.2, 0.25],
+  index: [0, 0.32, 0.42, 0.25],
+  middle: [0, 0.4, 0.5, 0.3],
+  ring: [0, 0.48, 0.55, 0.32],
+  pinky: [0, 0.56, 0.6, 0.34],
 };
 
-// Index, middle, ring, pinky: segment lengths (m) and base x.
-const FINGERS: { x: number; lengths: [number, number, number]; r: number }[] = [
-  { x: -0.027, lengths: [0.044, 0.026, 0.021], r: 0.0088 },
-  { x: -0.009, lengths: [0.048, 0.029, 0.022], r: 0.009 },
-  { x: 0.009, lengths: [0.045, 0.027, 0.021], r: 0.0086 },
-  { x: 0.026, lengths: [0.035, 0.021, 0.018], r: 0.0077 },
-];
+/** Fingers wrapped round a flask neck. */
+const GRIP: Pose = {
+  thumb: [0.35, 0.45, 0.35],
+  index: [0, 1.0, 1.05, 0.6],
+  middle: [0, 1.05, 1.1, 0.6],
+  ring: [0, 1.1, 1.1, 0.6],
+  pinky: [0, 1.15, 1.1, 0.55],
+};
 
-function Segment({ length, radius, curl, material, children }: { length: number; radius: number; curl: number; material: THREE.Material; children?: React.ReactNode }) {
-  return (
-    <group rotation={[curl, 0, 0]}>
-      <mesh position={[0, length / 2, 0]} material={material} castShadow>
-        <capsuleGeometry args={[radius, Math.max(0.001, length - radius), 6, 12]} />
-      </mesh>
-      <group position={[0, length, 0]}>{children}</group>
-    </group>
-  );
+const lerpPose = (a: Pose, b: Pose, k: number): Pose =>
+  Object.fromEntries((Object.keys(a) as Finger[]).map((f) => [f, a[f].map((v, i) => v + ((b[f][i] ?? 0) - v) * k)])) as Pose;
+
+/** Render layer for the hands (the main camera enables it). */
+export const HANDS_LAYER = 1;
+
+/** Sign that makes "+" bend toward the palm in these models. */
+const FLEX_SIGN = -1;
+
+function poseHand(root: THREE.Object3D, pose: Pose) {
+  const bones = new Map<string, THREE.Object3D>();
+  root.traverse((o) => bones.set(o.name, o));
+  // Always pose from the model's rest pose (stored the first time).
+  const rest = (root.userData.rest ??= Object.fromEntries(
+    [...bones].map(([name, b]) => [name, { p: b.position.clone(), q: b.quaternion.clone() }]),
+  )) as Record<string, { p: THREE.Vector3; q: THREE.Quaternion }>;
+  bones.forEach((b, name) => {
+    const r = rest[name];
+    if (r) {
+      b.position.copy(r.p);
+      b.quaternion.copy(r.q);
+    }
+  });
+  const axis = new THREE.Vector3();
+  const turn = new THREE.Quaternion();
+  for (const finger of Object.keys(FINGERS) as Finger[]) {
+    const chain = FINGERS[finger].map((n) => bones.get(n)).filter((b): b is THREE.Object3D => !!b);
+    pose[finger].forEach((angle, i) => {
+      if (!angle || i >= chain.length - 1) return;
+      const joint = chain[i];
+      axis.set(1, 0, 0).applyQuaternion(joint.quaternion).normalize();
+      turn.setFromAxisAngle(axis, FLEX_SIGN * angle);
+      const pivot = joint.position.clone();
+      for (let m = i; m < chain.length; m += 1) {
+        const b = chain[m];
+        if (m > i) b.position.sub(pivot).applyQuaternion(turn).add(pivot);
+        b.quaternion.premultiply(turn);
+      }
+    });
+  }
 }
 
-function Finger({ lengths, r, curl, material }: { lengths: [number, number, number]; r: number; curl: Curl; material: THREE.Material }) {
-  return (
-    <Segment length={lengths[0]} radius={r} curl={curl[0]} material={material}>
-      <Segment length={lengths[1]} radius={r * 0.93} curl={curl[1]} material={material}>
-        <Segment length={lengths[2]} radius={r * 0.86} curl={curl[2]} material={material} />
-      </Segment>
-    </Segment>
-  );
+/** Rotation taking the model's finger direction (−y) to `fingers` and the back of the hand (+x) to `back`. */
+function aim(fingers: THREE.Vector3, back: THREE.Vector3): THREE.Quaternion {
+  const y = fingers.clone().normalize().negate();
+  const x = back.clone().sub(y.clone().multiplyScalar(back.dot(y))).normalize();
+  const z = new THREE.Vector3().crossVectors(x, y);
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
 }
 
-export function Hand({ pose, gloved, sleeve = 0.15 }: { pose: keyof typeof POSES; gloved: boolean; sleeve?: number }) {
-  const p = POSES[pose];
-  const skin = useMemo(
+function HandModel({ side, gloved, grip }: { side: "left" | "right"; gloved: boolean; grip?: SwirlMotion }) {
+  const { scene } = useGLTF(`/labs/titration/hands/${side}.glb`);
+  const model = useMemo(() => {
+    const m = cloneSkinned(scene);
+    poseHand(m, RELAXED);
+    return m;
+  }, [scene]);
+  const material = useMemo(
     () =>
       gloved
-        ? new THREE.MeshPhysicalMaterial({ color: "#4a68d8", roughness: 0.55, sheen: 0.6, sheenColor: new THREE.Color("#9fb4ff"), sheenRoughness: 0.5, clearcoat: 0.15 })
-        : new THREE.MeshPhysicalMaterial({ color: "#d9a88c", roughness: 0.6, sheen: 0.3, sheenColor: new THREE.Color("#ffd9c4") }),
+        ? new THREE.MeshPhysicalMaterial({ color: "#4f6ad0", roughness: 0.5, sheen: 0.7, sheenColor: new THREE.Color("#a8b8ff"), sheenRoughness: 0.45, clearcoat: 0.2, clearcoatRoughness: 0.4 })
+        : new THREE.MeshPhysicalMaterial({ color: "#d8a487", roughness: 0.55, sheen: 0.35, sheenColor: new THREE.Color("#ffd2bf"), sheenRoughness: 0.6 }),
     [gloved],
   );
-  const coat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#f4f6f8", roughness: 0.85 }), []);
+  useEffect(() => {
+    model.traverse((o) => {
+      const mesh = o as THREE.SkinnedMesh;
+      if ((o as THREE.Mesh).isMesh) {
+        // Drawn close to the camera at reduced scale, so a cast shadow would land in the wrong place.
+        o.castShadow = false;
+        o.receiveShadow = false;
+      }
+      if (mesh.isSkinnedMesh) {
+        mesh.material = material;
+        mesh.frustumCulled = false; // posed bones move it outside its rest bounds
+      }
+    });
+  }, [model, material]);
+  useEffect(() => () => material.dispose(), [material]);
+  // Curl the fingers as the hand takes hold of the flask.
+  const applied = useRef(0);
+  useFrame(() => {
+    if (!grip) return;
+    const k = Math.round(grip.grip * 50) / 50;
+    if (k === applied.current) return;
+    applied.current = k;
+    poseHand(model, lerpPose(RELAXED, GRIP, k));
+  });
+  // Wrist joint in model space: the pivot for the cuff and the placement.
+  const wrist = useMemo(() => model.getObjectByName("wrist")?.position.clone() ?? new THREE.Vector3(), [model]);
+  // Hands live on their own layer: the main camera draws it, but the shadow
+  // cameras don't, so the (close, scaled-down) hands never cast shadows.
+  const root = useRef<THREE.Group>(null);
+  useEffect(() => {
+    root.current?.traverse((o) => o.layers.set(HANDS_LAYER));
+  }, [model, gloved]);
   return (
-    <group>
-      {/* Palm */}
-      <RoundedBox args={[0.078, 0.088, 0.027]} radius={0.012} smoothness={4} material={skin} castShadow />
-      {/* Fingers along the top of the palm */}
-      {FINGERS.map((f, i) => (
-        <group key={i} position={[f.x, 0.04, 0.002]} rotation={[0, 0, (i - 1.5) * -p.spread * 0.6]}>
-          <Finger lengths={f.lengths} r={f.r} curl={p.fingers[i]} material={skin} />
-        </group>
-      ))}
-      {/* Thumb from the lower index side, swung in front of the palm */}
-      <group position={[-0.036, -0.018, 0.008]} rotation={[0.2, -p.thumb.yaw, 0.9]}>
-        <Segment length={0.036} radius={0.0105} curl={p.thumb.curl[0]} material={skin}>
-          <Segment length={0.03} radius={0.0098} curl={p.thumb.curl[1]} material={skin}>
-            <Segment length={0.025} radius={0.0092} curl={p.thumb.curl[2]} material={skin} />
-          </Segment>
-        </Segment>
-      </group>
-      {/* Wrist, glove cuff, lab-coat sleeve */}
-      <mesh position={[0, -0.055, 0]} rotation={[0, 0, 0]} material={skin} castShadow>
-        <capsuleGeometry args={[0.026, 0.03, 6, 16]} />
-      </mesh>
-      {gloved && (
-        <mesh position={[0, -0.085, 0]} material={skin}>
-          <cylinderGeometry args={[0.031, 0.029, 0.04, 24]} />
+    <group ref={root} position={wrist.clone().negate()}>
+      <primitive object={model} />
+      {/* Glove cuff and lab-coat sleeve, running back from the wrist (+y in the model) */}
+      <group position={wrist}>
+        {gloved && (
+          <mesh position={[0, 0.03, 0]} material={material}>
+            <cylinderGeometry args={[0.034, 0.03, 0.05, 28]} />
+          </mesh>
+        )}
+        <mesh position={[0.004, 0.095, 0]}>
+          <cylinderGeometry args={[0.046, 0.04, 0.1, 28]} />
+          <meshStandardMaterial color="#eef1f4" roughness={0.85} />
         </mesh>
-      )}
-      <mesh position={[0, -0.1 - sleeve / 2, 0]} material={coat} castShadow>
-        <cylinderGeometry args={[0.045, 0.05, sleeve, 24]} />
-      </mesh>
+      </group>
     </group>
   );
 }
 
-/** A rotation from a palm-normal and finger direction (world), for the local frame above. */
-function orient(fingers: THREE.Vector3, palm: THREE.Vector3): THREE.Euler {
-  const y = fingers.clone().normalize();
-  const z = palm.clone().sub(y.clone().multiplyScalar(palm.dot(y))).normalize();
-  const x = new THREE.Vector3().crossVectors(y, z);
-  return new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+// Where the hands sit in front of the camera (camera space: x right, y up,
+// −z forward). They're drawn small and close so they stay in front of
+// nearby objects: a hand 0.3 m away drawn 0.13 m away at 0.44 scale looks
+// the same.
+const NEAR = 0.44;
+type Placement = { wrist: THREE.Vector3; fingers: THREE.Vector3; back: THREE.Vector3 };
+const DEFAULT_PLACEMENT: Record<"left" | "right", Placement> = {
+  right: { wrist: new THREE.Vector3(0.21, -0.15, -0.4), fingers: new THREE.Vector3(-0.3, 0.82, -0.48), back: new THREE.Vector3(0.35, 0.1, 0.93) },
+  left: { wrist: new THREE.Vector3(-0.21, -0.15, -0.4), fingers: new THREE.Vector3(0.3, 0.82, -0.48), back: new THREE.Vector3(-0.35, 0.1, 0.93) },
+};
+
+/** Dev tuning: ?hand=wx,wy,wz,fx,fy,fz,bx,by,bz (right hand; the left mirrors it). */
+function placement(): Record<"left" | "right", Placement> {
+  if (typeof window === "undefined") return DEFAULT_PLACEMENT;
+  const raw = new URLSearchParams(window.location.search).get("hand");
+  const n = raw?.split(",").map(Number);
+  if (!n || n.length !== 9 || n.some((v) => !Number.isFinite(v))) return DEFAULT_PLACEMENT;
+  const v = (i: number, mirror = false) => new THREE.Vector3(mirror ? -n[i] : n[i], n[i + 1], n[i + 2]);
+  return {
+    right: { wrist: v(0), fingers: v(3), back: v(6) },
+    left: { wrist: v(0, true), fingers: v(3, true), back: v(6, true) },
+  };
+}
+
+/** Right hand on the flask neck: wrist offset from the neck center, finger and back directions (world). */
+type GripPlacement = { offset: THREE.Vector3; fingers: THREE.Vector3; back: THREE.Vector3 };
+const DEFAULT_GRIP: GripPlacement = {
+  offset: new THREE.Vector3(0.04, -0.035, 0.05),
+  fingers: new THREE.Vector3(-0.15, 0.25, -0.95),
+  back: new THREE.Vector3(1, 0, 0.15),
+};
+const NECK_Y = TILE_TOP + 0.128;
+
+/** Dev tuning: ?grip=ox,oy,oz,fx,fy,fz,bx,by,bz. */
+function gripPlacement(): GripPlacement {
+  if (typeof window === "undefined") return DEFAULT_GRIP;
+  const n = new URLSearchParams(window.location.search).get("grip")?.split(",").map(Number);
+  if (!n || n.length !== 9 || n.some((v) => !Number.isFinite(v))) return DEFAULT_GRIP;
+  return { offset: new THREE.Vector3(n[0], n[1], n[2]), fingers: new THREE.Vector3(n[3], n[4], n[5]), back: new THREE.Vector3(n[6], n[7], n[8]) };
 }
 
 /**
- * The student's hands at the titration: right hand holding the flask neck
- * (ready to swirl), left hand on the stopcock handle (turns while drops fall).
+ * Both hands, always visible. The left rests at the lower left, following
+ * the camera. The right rests at the lower right and, while swirling, moves
+ * to the flask neck, wraps its fingers round it and moves with the flask.
  */
-export function TitrationHands({ gloved, flowing }: { gloved: boolean; flowing: boolean }) {
-  // Right hand: palm against the right of the neck, fingers wrapping round
-  // behind it (their curl axis runs up the neck), forearm down toward the
-  // front. Left hand: palm toward the burette, thumb and index on the
-  // stopcock paddle, forearm down to the front-left.
-  const right = useMemo(() => orient(new THREE.Vector3(-0.5, 0.5, -0.71), new THREE.Vector3(-0.85, 0, -0.5)), []);
-  const left = useMemo(() => orient(new THREE.Vector3(0.3, 0.55, -0.78), new THREE.Vector3(1, 0, 0.1)), []);
-  const leftRef = useRef<THREE.Group>(null);
-  const rightRef = useRef<THREE.Group>(null);
+export function FirstPersonHands({ gloved, motion }: { gloved: boolean; motion: SwirlMotion }) {
+  const camera = useThree((s) => s.camera);
+  const leftRig = useRef<THREE.Group>(null);
+  const right = useRef<THREE.Group>(null);
   const t = useRef(0);
+  const place = useMemo(() => placement(), []);
+  const grip = useMemo(() => gripPlacement(), []);
+  // The left model is a mirror image: its back of the hand is −x, not +x.
+  const rotations = useMemo(
+    () => ({
+      right: aim(place.right.fingers, place.right.back),
+      left: aim(place.left.fingers, place.left.back.clone().negate()),
+      grip: aim(grip.fingers, grip.back),
+    }),
+    [place, grip],
+  );
+  const tmp = useMemo(
+    () => ({ idlePos: new THREE.Vector3(), idleQuat: new THREE.Quaternion(), gripPos: new THREE.Vector3(), sway: new THREE.Vector3() }),
+    [],
+  );
+
   useFrame((_, dt) => {
     t.current += dt;
-    // Left hand rolls slightly with the stopcock; right hand swirls gently while drops fall.
-    if (leftRef.current) {
-      const goal = flowing ? -0.18 : 0;
-      leftRef.current.rotation.z += (goal - leftRef.current.rotation.z) * (1 - Math.exp(-dt * 8));
+    // A slight idle sway, like breathing (in camera space).
+    tmp.sway.set(0, Math.sin(t.current * 1.3) * 0.0012, 0).applyQuaternion(camera.quaternion);
+    if (leftRig.current) {
+      leftRig.current.position.copy(camera.position).add(tmp.sway);
+      leftRig.current.quaternion.copy(camera.quaternion);
     }
-    if (rightRef.current) {
-      const a = flowing ? 0.004 : 0;
-      rightRef.current.position.set(Math.cos(t.current * 6) * a, 0, Math.sin(t.current * 6) * a);
-    }
+    if (!right.current) return;
+    // Resting: in front of the camera, drawn close and small.
+    tmp.idlePos.copy(place.right.wrist).multiplyScalar(NEAR).applyQuaternion(camera.quaternion).add(camera.position).add(tmp.sway);
+    tmp.idleQuat.copy(camera.quaternion).multiply(rotations.right);
+    // Gripping: at the flask neck, true size, moving with the flask.
+    tmp.gripPos.set(motion.x, NECK_Y, motion.z).add(grip.offset);
+    const k = motion.grip * motion.grip * (3 - 2 * motion.grip); // smoothstep
+    right.current.position.lerpVectors(tmp.idlePos, tmp.gripPos, k);
+    right.current.quaternion.slerpQuaternions(tmp.idleQuat, rotations.grip, k);
+    right.current.scale.setScalar(NEAR + (1 - NEAR) * k);
   });
-  const neckY = TILE_TOP + 0.13;
+
   return (
-    <group>
-      <group ref={rightRef}>
-        <group position={[0.036, neckY - 0.012, 0.014]} rotation={right} scale={0.88}>
-          <Hand pose="grip" gloved={gloved} />
+    <>
+      <group ref={leftRig}>
+        <group position={place.left.wrist.clone().multiplyScalar(NEAR)} quaternion={rotations.left} scale={NEAR}>
+          <HandModel side="left" gloved={gloved} />
         </group>
       </group>
-      <group position={[-0.046, BURETTE.stopcockY - 0.024, 0.024]} rotation={left} scale={0.88}>
-        <group ref={leftRef} scale={[-1, 1, 1]}>
-          <Hand pose="pinch" gloved={gloved} />
-        </group>
+      <group ref={right}>
+        <HandModel side="right" gloved={gloved} grip={motion} />
       </group>
-    </group>
+    </>
   );
 }
+
+useGLTF.preload("/labs/titration/hands/right.glb");
+useGLTF.preload("/labs/titration/hands/left.glb");

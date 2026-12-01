@@ -3,15 +3,15 @@
 import { ContactShadows, Environment, PerformanceMonitor } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { DepthOfField, EffectComposer, N8AO, Vignette } from "@react-three/postprocessing";
-import { useEffect, useMemo, useRef } from "react";
+import { Suspense, useEffect, useMemo, useRef } from "react";
 import type { DepthOfFieldEffect } from "postprocessing";
 import * as THREE from "three";
-import { DROP_ML } from "@/lib/labs/titration/constants";
 import type { RGBA } from "@/lib/labs/titration/indicators";
 import { Burette, type View } from "./burette";
 import { Flask } from "./flask";
-import { TitrationHands } from "./hands";
-import { BURETTE, TILE_TOP, flaskLiquidTop, meniscusY } from "./geometry";
+import { FlowSystem, SwirlDriver, useSwirlMotion } from "./flow";
+import { FirstPersonHands, HANDS_LAYER } from "./hands";
+import { TILE_TOP, meniscusY } from "./geometry";
 import { MONITOR, Monitor, type ResultsProps } from "./monitor";
 import type { Quality } from "./quality";
 import { RingStand } from "./ring-stand";
@@ -21,11 +21,13 @@ export type { View };
 
 export type LabCanvasProps = {
   readingML: number;
-  /** NaOH asked for so far (the slider). Drops fall until the flask has it all. */
-  targetML: number;
-  /** NaOH that has landed in the flask. */
-  landedML: number;
+  /** How far open the stopcock is (0…1), read every frame. */
+  stopcock: React.RefObject<number>;
+  /** Whole drops (0.05 mL) left in the burette. */
+  remainingDrops: number;
   flaskVolumeML: number;
+  /** Held while the student swirls the flask. */
+  swirling: React.RefObject<boolean>;
   liquidColor: RGBA | null;
   /** Phenolphthalein: each drop makes a pink swirl where it lands. */
   swirls: boolean;
@@ -33,8 +35,7 @@ export type LabCanvasProps = {
   onView: (view: View) => void;
   quality: Quality;
   onDecline: () => void;
-  onLand: (mL: number, last: boolean) => void;
-  onReset: () => void;
+  onFlow: (dispensedDrops: number, landedDrops: number) => void;
   fpsRef: React.RefObject<HTMLSpanElement | null>;
   results: ResultsProps;
   /** Look-around state, shared with keyboard controls in the page. */
@@ -52,9 +53,11 @@ export function LabCanvas(props: LabCanvasProps) {
       dpr={quality === "high" ? [1, 2] : 1}
       gl={{ antialias: quality === "low", powerPreference: "high-performance", preserveDrawingBuffer: true }}
       camera={{ fov: 32, near: 0.01, far: 30, position: OVERVIEW.pos.toArray() }}
-      onCreated={({ gl }) => {
-        gl.toneMapping = THREE.ACESFilmicToneMapping;
-        gl.toneMappingExposure = 1.08;
+      onCreated={({ gl, camera }) => {
+        camera.layers.enable(HANDS_LAYER);
+        // AgX: softer highlights and more natural color than ACES.
+        gl.toneMapping = THREE.AgXToneMapping;
+        gl.toneMappingExposure = 0.95;
       }}
     >
       <PerformanceMonitor onDecline={props.onDecline} flipflops={1} />
@@ -67,13 +70,13 @@ function Scene(props: LabCanvasProps) {
   const focus = useMemo(() => new THREE.Vector3(0, 0.38, 0), []);
   const dof = useRef<DepthOfFieldEffect>(null);
   const high = props.quality === "high";
-  const flowing = props.targetML > props.landedML + 1e-9;
+  const motion = useSwirlMotion();
   return (
     <>
-      <Environment files={HDRI} environmentIntensity={0.85} />
+      <Environment files={HDRI} environmentIntensity={0.62} />
       <directionalLight
         position={[-0.7, 1.6, 0.9]}
-        intensity={1.4}
+        intensity={1.15}
         castShadow
         shadow-mapSize={high ? [2048, 2048] : [1024, 1024]}
         shadow-camera-left={-0.9}
@@ -83,17 +86,28 @@ function Scene(props: LabCanvasProps) {
         shadow-bias={-0.0004}
         shadow-normalBias={0.015}
       />
-      <color attach="background" args={["#eef2f6"]} />
-      <hemisphereLight args={["#f2f8ff", "#c9d2db", 0.55]} />
+      <color attach="background" args={["#dfe4ea"]} />
+      <hemisphereLight args={["#eef3f8", "#b9c2cb", 0.3]} />
       <Room quality={props.quality} />
       <RingStand />
-      <Burette readingML={props.readingML} flowing={flowing} quality={props.quality} onView={props.onView} />
-      <Flask volumeML={props.flaskVolumeML} color={props.liquidColor} quality={props.quality} onView={props.onView} />
+      <Burette readingML={props.readingML} stopcock={props.stopcock} quality={props.quality} onView={props.onView} />
+      <Flask volumeML={props.flaskVolumeML} color={props.liquidColor} quality={props.quality} onView={props.onView} motion={motion} />
+      <SwirlDriver swirling={props.swirling} motion={motion} />
       <Monitor show={props.view === "monitor"} onView={props.onView} results={props.results} />
-      <DropSystem {...props} />
-      <ContactShadows position={[0.1, 0.0004, -0.05]} scale={[2.8, 0.8]} far={0.6} blur={2.4} opacity={0.4} resolution={high ? 1024 : 512} />
+      <FlowSystem
+        stopcock={props.stopcock}
+        remainingDrops={props.remainingDrops}
+        flaskVolumeML={props.flaskVolumeML}
+        swirls={props.swirls}
+        swirling={props.swirling}
+        motion={motion}
+        onFlow={props.onFlow}
+      />
+      <ContactShadows position={[0.1, 0.0004, -0.05]} scale={[2.8, 0.8]} far={0.4} blur={2.4} opacity={0.4} resolution={high ? 1024 : 512} />
       <CameraRig view={props.view} readingML={props.readingML} focus={focus} dof={dof} orbit={props.orbit} />
-      {(props.view === "flask" || props.view === "burette") && <TitrationHands gloved={props.gloved} flowing={flowing} />}
+      <Suspense fallback={null}>
+        <FirstPersonHands gloved={props.gloved} motion={motion} />
+      </Suspense>
       <FpsMeter fpsRef={props.fpsRef} />
       {high && (
         <EffectComposer multisampling={4}>
@@ -108,188 +122,6 @@ function Scene(props: LabCanvasProps) {
 }
 
 const OVERVIEW = { pos: new THREE.Vector3(0.22, 0.66, 1.9), target: new THREE.Vector3(0.2, 0.3, -0.08) };
-
-// ---------------------------------------------------------------- drops, ripples, swirls
-
-type Falling = { y: number; v: number; vol: number; last: boolean };
-const POOL = 16;
-
-function swirlTexture(): THREE.CanvasTexture {
-  const size = 256;
-  const c = document.createElement("canvas");
-  c.width = size;
-  c.height = size;
-  const ctx = c.getContext("2d")!;
-  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  g.addColorStop(0, "rgba(236, 64, 160, 0.95)");
-  g.addColorStop(0.45, "rgba(236, 64, 160, 0.45)");
-  g.addColorStop(1, "rgba(236, 64, 160, 0)");
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, size, size);
-  // Spiral streaks.
-  ctx.strokeStyle = "rgba(214, 40, 140, 0.8)";
-  ctx.lineCap = "round";
-  for (let arm = 0; arm < 3; arm += 1) {
-    ctx.beginPath();
-    for (let t = 0; t < 1; t += 0.01) {
-      const angle = arm * ((Math.PI * 2) / 3) + t * Math.PI * 2.2;
-      const r = t * size * 0.46;
-      const x = size / 2 + Math.cos(angle) * r;
-      const y = size / 2 + Math.sin(angle) * r;
-      if (t === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.lineWidth = 7;
-    ctx.stroke();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function DropSystem({ targetML, landedML, flaskVolumeML, swirls, onLand, onReset }: LabCanvasProps) {
-  const queue = useRef<{ vol: number; last: boolean }[]>([]);
-  const falling = useRef<(Falling | null)[]>(Array.from({ length: POOL }, () => null));
-  const ripples = useRef<{ t: number; active: boolean }[]>(Array.from({ length: 8 }, () => ({ t: 0, active: false })));
-  const swirlState = useRef<{ t: number; active: boolean; spin: number }[]>(
-    Array.from({ length: 8 }, () => ({ t: 0, active: false, spin: 0 })),
-  );
-  const scheduled = useRef(0); // mL queued or in the air
-  const sinceSpawn = useRef(0);
-  const landedRef = useRef(landedML);
-  const surfaceRef = useRef(0);
-  const swirlsRef = useRef(swirls);
-  const dropMeshes = useRef<(THREE.Mesh | null)[]>([]);
-  const rippleMeshes = useRef<(THREE.Mesh | null)[]>([]);
-  const swirlMeshes = useRef<(THREE.Mesh | null)[]>([]);
-  const tex = useMemo(() => swirlTexture(), []);
-  useEffect(() => () => tex.dispose(), [tex]);
-
-  useEffect(() => {
-    landedRef.current = landedML;
-    surfaceRef.current = TILE_TOP + flaskLiquidTop(flaskVolumeML);
-    swirlsRef.current = swirls;
-  });
-
-  // Turn slider changes into drops (at most 12 per change; a big jump is a stream).
-  useEffect(() => {
-    const unscheduled = targetML - (landedRef.current + scheduled.current);
-    if (unscheduled > 1e-9) {
-      const n = Math.max(1, Math.min(12, Math.round(unscheduled / DROP_ML)));
-      for (let i = 0; i < n; i += 1) queue.current.push({ vol: unscheduled / n, last: false });
-      scheduled.current += unscheduled;
-    } else if (unscheduled < -1e-9) {
-      queue.current = [];
-      falling.current = falling.current.map(() => null);
-      scheduled.current = 0;
-      onReset();
-    }
-  }, [targetML, onReset]);
-
-  useFrame((_, dt) => {
-    const step = Math.min(dt, 0.05);
-    sinceSpawn.current += step;
-    if (queue.current.length && sinceSpawn.current > 0.13) {
-      const slot = falling.current.findIndex((f) => f === null);
-      if (slot >= 0) {
-        const next = queue.current.shift()!;
-        next.last = queue.current.length === 0;
-        falling.current[slot] = { y: BURETTE.tipY - 0.0025, v: 0, vol: next.vol, last: next.last };
-        sinceSpawn.current = 0;
-      }
-    }
-    falling.current.forEach((f, i) => {
-      const mesh = dropMeshes.current[i];
-      if (!mesh) return;
-      if (!f) {
-        mesh.visible = false;
-        return;
-      }
-      f.v += 9.8 * step;
-      f.y -= f.v * step;
-      mesh.visible = true;
-      mesh.position.set(0, f.y, 0);
-      mesh.scale.set(1, 1 + Math.min(0.5, f.v * 0.25), 1);
-      if (f.y <= surfaceRef.current) {
-        falling.current[i] = null;
-        mesh.visible = false;
-        scheduled.current = Math.max(0, scheduled.current - f.vol);
-        if (f.last) scheduled.current = 0;
-        onLand(f.vol, f.last);
-        const r = ripples.current.find((x) => !x.active);
-        if (r) Object.assign(r, { t: 0, active: true });
-        if (swirlsRef.current) {
-          const s = swirlState.current.find((x) => !x.active);
-          if (s) Object.assign(s, { t: 0, active: true, spin: Math.random() * Math.PI * 2 });
-        }
-      }
-    });
-    ripples.current.forEach((r, i) => {
-      const mesh = rippleMeshes.current[i];
-      if (!mesh) return;
-      if (!r.active) {
-        mesh.visible = false;
-        return;
-      }
-      r.t += step;
-      const k = r.t / 0.7;
-      if (k >= 1) {
-        r.active = false;
-        mesh.visible = false;
-        return;
-      }
-      mesh.visible = true;
-      mesh.position.y = surfaceRef.current + 0.0003;
-      const s = 0.003 + k * 0.024;
-      mesh.scale.set(s, s, s);
-      (mesh.material as THREE.MeshBasicMaterial).opacity = 0.55 * (1 - k);
-    });
-    swirlState.current.forEach((s, i) => {
-      const mesh = swirlMeshes.current[i];
-      if (!mesh) return;
-      if (!s.active) {
-        mesh.visible = false;
-        return;
-      }
-      s.t += step;
-      const k = s.t / 1.6;
-      if (k >= 1) {
-        s.active = false;
-        mesh.visible = false;
-        return;
-      }
-      mesh.visible = true;
-      mesh.position.y = surfaceRef.current - 0.0006;
-      const size = 0.012 + k * 0.05;
-      mesh.scale.set(size, size, size);
-      mesh.rotation.z = s.spin + k * 2.4;
-      (mesh.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - k) ** 1.5;
-    });
-  });
-
-  return (
-    <group>
-      {Array.from({ length: POOL }, (_, i) => (
-        <mesh key={`d${i}`} ref={(m) => void (dropMeshes.current[i] = m)} visible={false} renderOrder={4}>
-          <sphereGeometry args={[0.0023, 16, 12]} />
-          <meshPhysicalMaterial color="#f2f8ff" transparent opacity={0.55} roughness={0} clearcoat={1} depthWrite={false} />
-        </mesh>
-      ))}
-      {Array.from({ length: 8 }, (_, i) => (
-        <mesh key={`r${i}`} ref={(m) => void (rippleMeshes.current[i] = m)} rotation={[-Math.PI / 2, 0, 0]} visible={false} renderOrder={5}>
-          <ringGeometry args={[0.82, 1, 64]} />
-          <meshBasicMaterial color="#ffffff" transparent opacity={0} depthWrite={false} />
-        </mesh>
-      ))}
-      {Array.from({ length: 8 }, (_, i) => (
-        <mesh key={`s${i}`} ref={(m) => void (swirlMeshes.current[i] = m)} rotation={[-Math.PI / 2, 0, 0]} visible={false} renderOrder={5}>
-          <circleGeometry args={[1, 48]} />
-          <meshBasicMaterial map={tex} transparent opacity={0} depthWrite={false} />
-        </mesh>
-      ))}
-    </group>
-  );
-}
 
 // ---------------------------------------------------------------- camera
 
@@ -306,7 +138,7 @@ function viewFor(view: View, readingML: number): { pos: THREE.Vector3; target: T
       // Square-on to the screen.
       const center = new THREE.Vector3(MONITOR.position.x, MONITOR.screenY, MONITOR.position.z);
       const normal = new THREE.Vector3(Math.sin(MONITOR.rotationY), 0, Math.cos(MONITOR.rotationY));
-      return { pos: center.clone().addScaledVector(normal, 0.62), target: center };
+      return { pos: center.clone().addScaledVector(normal, 0.74), target: center };
     }
     default:
       return { pos: OVERVIEW.pos.clone(), target: OVERVIEW.target.clone() };
@@ -318,7 +150,7 @@ function easeFocusRange(effect: DepthOfFieldEffect, goal: number, k: number) {
 }
 
 /** Depth of field: how many meters around the focus point stay sharp. */
-const FOCUS_RANGE: Record<View, number> = { overview: 1.6, burette: 0.14, flask: 0.32, monitor: 0.4 };
+const FOCUS_RANGE: Record<View, number> = { overview: 3.5, burette: 0.16, flask: 0.36, monitor: 0.6 };
 
 /** Where the student is looking from: yaw/pitch (radians) and zoom around the current view. */
 export type Orbit = { yaw: number; pitch: number; zoom: number };

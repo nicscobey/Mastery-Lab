@@ -103,23 +103,26 @@ export function Monitor({ show, onView, results }: { show: boolean; onView: (v: 
  */
 function ScreenImage({ trials, calculated }: { trials: TrialData[]; calculated: number[] }) {
   const tex = useMemo(() => {
-    const w = 1024;
+    const w = 2048;
     const h = Math.round((w * MONITOR.screenH) / MONITOR.screenW);
+    const s = w / 1024; // drawn at 2× for a sharper screen from the bench
     const c = document.createElement("canvas");
     c.width = w;
     c.height = h;
     const ctx = c.getContext("2d")!;
+    ctx.scale(s, s);
+    const W = w / s;
     ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillRect(0, 0, W, h / s);
     ctx.fillStyle = "#003260";
-    ctx.fillRect(0, 0, w, 64);
+    ctx.fillRect(0, 0, W, 64);
     ctx.fillStyle = "#ffffff";
     ctx.font = "600 30px ui-sans-serif, system-ui, Arial, sans-serif";
     ctx.textBaseline = "middle";
     ctx.fillText("Titration results", 28, 33);
     const x0 = 28;
     const labelW = 330;
-    const colW = (w - 56 - labelW) / COLUMNS.length;
+    const colW = (W - 56 - labelW) / COLUMNS.length;
     const rowH = 58;
     const y0 = 96;
     const rows = ["Trial", "Initial burette reading (mL)", "Final burette reading (mL)", "Titre (mL)"];
@@ -154,7 +157,7 @@ function ScreenImage({ trials, calculated }: { trials: TrialData[]; calculated: 
     });
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
+    t.anisotropy = 16;
     return t;
   }, [trials, calculated]);
   useEffect(() => () => tex.dispose(), [tex]);

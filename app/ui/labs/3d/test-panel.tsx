@@ -39,7 +39,7 @@ export function TestPanel({ fpsRef, ...props }: {
       <p className="w-full text-xs font-semibold tracking-wide text-amber-800 uppercase">Test panel (temporary)</p>
       <div className="min-w-56 flex-1">
         <label htmlFor={`${ids}-naoh`} className="block font-medium text-slate-700">
-          NaOH added: <span className="font-mono">{formatReading(props.baseML)} mL</span>
+          Jump to NaOH added: <span className="font-mono">{formatReading(props.baseML)} mL</span>
         </label>
         <input
           id={`${ids}-naoh`}

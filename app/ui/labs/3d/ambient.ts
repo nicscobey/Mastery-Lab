@@ -1,103 +1,151 @@
-// Ambient sound for the lab, generated in the browser (Web Audio): a quiet
-// room hum (filtered brown noise) and a slow, soft pad cycling through four
-// chords. Nothing is downloaded. Browsers only allow sound after the user
+// Gentle ambient music for the lab, generated in the browser (Web Audio):
+// a soft pad moving slowly through four chords, and sparse electric-piano
+// notes chosen from each chord's pentatonic notes, all through a spacious
+// reverb. Nothing is downloaded. Browsers only allow sound after the user
 // clicks or presses a key, so start() is called from such an event.
 
-type Nodes = { ctx: AudioContext; master: GainNode; stop: () => void };
+const midi = (n: number) => 440 * 2 ** ((n - 69) / 12);
 
-const CHORDS = [
-  [220.0, 277.18, 329.63, 415.3], // Amaj7
-  [184.997, 246.94, 293.66, 369.99], // F#m7
-  [146.83, 220.0, 277.18, 329.63], // Dmaj9 (no root doubling)
-  [164.81, 246.94, 311.13, 369.99], // E6/9-ish
+// Cmaj9 → Am9 → Fmaj9 → G6/9: pad voicings and melody notes (MIDI).
+const PROGRESSION = [
+  { pad: [48, 55, 64, 71, 74], melody: [72, 74, 76, 79, 81, 84] },
+  { pad: [45, 52, 60, 67, 71], melody: [69, 72, 74, 76, 79, 81] },
+  { pad: [41, 48, 57, 64, 67], melody: [69, 72, 74, 76, 77, 81] },
+  { pad: [43, 50, 59, 64, 69], melody: [71, 74, 76, 79, 81, 83] },
 ];
+const CHORD_SECONDS = 9;
+
+function impulse(ctx: AudioContext, seconds: number, decay: number) {
+  const length = Math.floor(ctx.sampleRate * seconds);
+  const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch += 1) {
+    const data = buffer.getChannelData(ch);
+    for (let i = 0; i < length; i += 1) data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** decay;
+  }
+  return buffer;
+}
 
 export class AmbientSound {
-  private nodes: Nodes | null = null;
+  private ctx: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private timers: number[] = [];
 
   get running() {
-    return this.nodes !== null;
+    return this.ctx !== null;
   }
 
   start(volume = 0.5) {
-    if (this.nodes || typeof window === "undefined") return;
+    if (this.ctx || typeof window === "undefined") return;
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctx) return;
     const ctx = new Ctx();
+    this.ctx = ctx;
+
     const master = ctx.createGain();
     master.gain.value = 0;
-    master.gain.linearRampToValueAtTime(volume, ctx.currentTime + 2.5);
-    master.connect(ctx.destination);
+    master.gain.linearRampToValueAtTime(volume, ctx.currentTime + 3);
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -18;
+    limiter.ratio.value = 4;
+    master.connect(limiter).connect(ctx.destination);
+    this.master = master;
 
-    // Room tone: brown noise through a low-pass filter.
-    const seconds = 4;
-    const buffer = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    let last = 0;
-    for (let i = 0; i < data.length; i += 1) {
-      last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02;
-      data[i] = last * 3.2;
-    }
-    const noise = ctx.createBufferSource();
-    noise.buffer = buffer;
-    noise.loop = true;
-    const hushed = ctx.createBiquadFilter();
-    hushed.type = "lowpass";
-    hushed.frequency.value = 420;
-    const noiseGain = ctx.createGain();
-    noiseGain.gain.value = 0.1;
-    noise.connect(hushed).connect(noiseGain).connect(master);
-    noise.start();
+    const reverb = ctx.createConvolver();
+    reverb.buffer = impulse(ctx, 4.5, 2.8);
+    const wet = ctx.createGain();
+    wet.gain.value = 0.55;
+    reverb.connect(wet).connect(master);
+    const dry = ctx.createGain();
+    dry.gain.value = 0.6;
+    dry.connect(master);
+    const send = (node: AudioNode, amount: number) => {
+      const g = ctx.createGain();
+      g.gain.value = amount;
+      node.connect(g).connect(reverb);
+      node.connect(dry);
+    };
 
-    // Pad: four voices, each two slightly detuned triangle waves, gently filtered.
-    const padFilter = ctx.createBiquadFilter();
-    padFilter.type = "lowpass";
-    padFilter.frequency.value = 900;
-    const padGain = ctx.createGain();
-    padGain.gain.value = 0.05;
-    padFilter.connect(padGain).connect(master);
-    const voices = Array.from({ length: 4 }, () => {
-      const gain = ctx.createGain();
-      gain.gain.value = 0.25;
-      gain.connect(padFilter);
-      const oscs = [-4, 4].map((cents) => {
+    // Pad: each note two slightly detuned sines, gently filtered.
+    const padBus = ctx.createGain();
+    padBus.gain.value = 0.018;
+    const padTone = ctx.createBiquadFilter();
+    padTone.type = "lowpass";
+    padTone.frequency.value = 1400;
+    padBus.connect(padTone);
+    send(padTone, 0.8);
+    const padVoices = Array.from({ length: 5 }, () => {
+      const oscs = [-6, 6].map((cents) => {
         const o = ctx.createOscillator();
-        o.type = "triangle";
+        o.type = "sine";
         o.detune.value = cents;
-        o.connect(gain);
+        o.connect(padBus);
         o.start();
         return o;
       });
-      return { gain, oscs };
+      return oscs;
     });
-    const step = 8; // seconds per chord
+
     let chord = 0;
-    const play = () => {
+    const setChord = () => {
       const now = ctx.currentTime;
-      CHORDS[chord % CHORDS.length].forEach((f, i) => {
-        voices[i].oscs.forEach((o) => o.frequency.setTargetAtTime(f, now, 1.2));
-      });
+      PROGRESSION[chord % PROGRESSION.length].pad.forEach((n, i) =>
+        padVoices[i].forEach((o) => o.frequency.setTargetAtTime(midi(n), now, 1.6)),
+      );
       chord += 1;
     };
-    play();
-    const timer = window.setInterval(play, step * 1000);
+    setChord();
+    this.timers.push(window.setInterval(setChord, CHORD_SECONDS * 1000));
 
-    this.nodes = {
-      ctx,
-      master,
-      stop: () => {
-        window.clearInterval(timer);
-        const now = ctx.currentTime;
-        master.gain.cancelScheduledValues(now);
-        master.gain.setValueAtTime(master.gain.value, now);
-        master.gain.linearRampToValueAtTime(0, now + 0.6);
-        window.setTimeout(() => void ctx.close(), 700);
-      },
+    // Electric-piano notes: a sine with a soft bell overtone, quick attack, long decay.
+    const note = (n: number, when: number, velocity: number) => {
+      const out = ctx.createGain();
+      out.gain.setValueAtTime(0, when);
+      out.gain.linearRampToValueAtTime(0.1 * velocity, when + 0.012);
+      out.gain.exponentialRampToValueAtTime(0.0008, when + 3.2);
+      send(out, 0.7);
+      const parts: [number, number][] = [
+        [1, 1],
+        [2, 0.22],
+        [3.01, 0.06],
+      ];
+      for (const [ratio, level] of parts) {
+        const o = ctx.createOscillator();
+        o.type = "sine";
+        o.frequency.value = midi(n) * ratio;
+        const g = ctx.createGain();
+        g.gain.value = level;
+        o.connect(g).connect(out);
+        o.start(when);
+        o.stop(when + 3.4);
+      }
     };
+    let nextAt = ctx.currentTime + 2.5;
+    const tick = () => {
+      if (!this.ctx) return;
+      while (nextAt < ctx.currentTime + 0.5) {
+        const notes = PROGRESSION[(chord + PROGRESSION.length - 1) % PROGRESSION.length].melody;
+        const n = notes[Math.floor(Math.random() * notes.length)];
+        note(n, nextAt, 0.6 + Math.random() * 0.4);
+        if (Math.random() < 0.25) note(notes[Math.floor(Math.random() * notes.length)], nextAt + 0.18, 0.5);
+        nextAt += 1.2 + Math.random() * 2.2;
+      }
+    };
+    this.timers.push(window.setInterval(tick, 200));
   }
 
   stop() {
-    this.nodes?.stop();
-    this.nodes = null;
+    const ctx = this.ctx;
+    if (!ctx) return;
+    this.timers.forEach((t) => window.clearInterval(t));
+    this.timers = [];
+    const now = ctx.currentTime;
+    if (this.master) {
+      this.master.gain.cancelScheduledValues(now);
+      this.master.gain.setValueAtTime(this.master.gain.value, now);
+      this.master.gain.linearRampToValueAtTime(0, now + 0.8);
+    }
+    window.setTimeout(() => void ctx.close(), 900);
+    this.ctx = null;
+    this.master = null;
   }
 }

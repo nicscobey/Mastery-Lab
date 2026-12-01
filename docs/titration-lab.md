@@ -79,14 +79,25 @@ first.**
   - everything modeled in code (no purchased assets): detailed ring stand
     and extension clamp, burette with Schellbach stripe and cusp, PTFE
     stopcock (turns while drops fall), flask with printed markings;
+  - the lab opens in full screen only ("Enter the lab"; Esc or "Leave lab"
+    returns to the start card; a full-window fallback where full screen
+    isn't available);
+  - a real stopcock: its opening sets the flow (slow drops → fast drops →
+    stream). Liquid is counted in whole 0.05 mL drops, so the burette and
+    flask stay in step (the flask lags only by the drops in mid-air). Keys:
+    [ and ] open/close, \ closes;
+  - hold to swirl (button or Space): the right hand takes the flask neck and
+    the flask circles with it; swirling mixes the pink away faster;
   - views: bench, burette (eye level), flask, computer; drag, arrow keys or
     scroll to look around within limits;
   - a lab computer with a results table (Rough + trials 1–3; Record and
     Calculate) that fills the attempt record;
-  - gloved hands (right on the flask neck, left on the stopcock) in the close
-    views; gloves can be switched off in the test panel;
-  - ambient sound (room tone + soft pad, generated in the browser), on by
-    default with a toggle; it starts at the first click or key press.
+  - first-person hands in every view (MIT-licensed WebXR hand models, posed
+    in code; see public/labs/titration/CREDITS.md), gloved by default, with
+    a gloves switch in the test panel;
+  - gentle generative ambient music (pad + soft electric-piano notes with
+    reverb, made in the browser), on by default with a toggle; it starts at
+    the first click or key press.
 - **Waiting on the user:** the scoring rubric (being finalized with the PM),
   the guided script and Salty's dialogue, and the mascot art. Scoring isn't
   built until the rubric arrives.

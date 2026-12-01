@@ -18,12 +18,13 @@ export const ROOM = { x0: -4.5, x1: 4.5, z0: -3.2, z1: 3.2, floor: -0.9, ceiling
 export const ISLAND = { x0: -1.3, x1: 1.5, z0: -0.45, z1: 0.35 };
 const TOP_T = 0.03;
 const BACK_COUNTER = { x0: -3.4, x1: 3.4, z0: ROOM.z0, z1: ROOM.z0 + 0.72 };
+// Softer than pure white so the room isn't glaring.
 const COLORS = {
-  top: "#e3e8ee",
-  edge: "#1f4fa8",
-  cabinet: "#f5f7f9",
-  wall: "#eef2f6",
-  sky: "#5ec2ef",
+  top: "#cfd6de",
+  edge: "#21468f",
+  cabinet: "#e4e8ec",
+  wall: "#dde2e7",
+  sky: "#5aaed6",
 };
 
 const v2 = (pts: [number, number][]) => pts.map(([x, y]) => new THREE.Vector2(x, y));
@@ -72,7 +73,7 @@ export function Room({ quality }: { quality: Quality }) {
       {/* Polished floor */}
       <mesh position={[roomCx, ROOM.floor, roomCz]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[roomW, roomD]} />
-        <meshPhysicalMaterial map={floor} roughness={0.28} clearcoat={0.4} clearcoatRoughness={0.2} />
+        <meshPhysicalMaterial map={floor} color="#b9c1c9" roughness={0.34} clearcoat={0.3} clearcoatRoughness={0.25} />
       </mesh>
       {/* Ceiling with light panels and sky-blue accents */}
       <mesh position={[roomCx, ROOM.ceiling, roomCz]} rotation={[Math.PI / 2, 0, 0]}>
@@ -86,7 +87,7 @@ export function Room({ quality }: { quality: Quality }) {
             <meshStandardMaterial
               color={(x + z) % 2 === 0 ? COLORS.sky : "#ffffff"}
               emissive={(x + z) % 2 === 0 ? COLORS.sky : "#ffffff"}
-              emissiveIntensity={(x + z) % 2 === 0 ? 0.55 : 1.4}
+              emissiveIntensity={(x + z) % 2 === 0 ? 0.35 : 0.85}
               toneMapped={false}
             />
           </mesh>
@@ -156,7 +157,7 @@ function WindowWall({ wall }: { wall: THREE.Material }) {
       {/* Daylight outside */}
       <mesh position={[0, (sill + head) / 2, z - 0.25]}>
         <planeGeometry args={[x1 - x0 + 0.6, head - sill + 0.4]} />
-        <meshBasicMaterial map={view} toneMapped={false} />
+        <meshBasicMaterial map={view} color="#c9d1d8" />
       </mesh>
       {/* Mullions and frame */}
       {Array.from({ length: panes + 1 }, (_, i) => (
@@ -170,7 +171,7 @@ function WindowWall({ wall }: { wall: THREE.Material }) {
         </mesh>
       ))}
       {/* A soft window light so the room feels daylit */}
-      <rectAreaLight position={[0, (sill + head) / 2, z + 0.1]} width={x1 - x0} height={head - sill} intensity={2.2} color="#eaf4ff" />
+      <rectAreaLight position={[0, (sill + head) / 2, z + 0.1]} width={x1 - x0} height={head - sill} intensity={1.1} color="#eaf4ff" />
     </group>
   );
 }
@@ -574,7 +575,7 @@ function FumeHood({ quality }: { quality: Quality }) {
       </mesh>
       <mesh position={[0, 1.295, cz]} rotation={[Math.PI / 2, 0, 0]}>
         <planeGeometry args={[w - 0.2, depth - 0.2]} />
-        <meshStandardMaterial color="#ffffff" emissive="#fff6e8" emissiveIntensity={1.6} toneMapped={false} />
+        <meshStandardMaterial color="#ffffff" emissive="#fff6e8" emissiveIntensity={0.9} />
       </mesh>
       <mesh position={[0, 0.65, 0.03]} material={inner}>
         <planeGeometry args={[w - 0.16, 1.3]} />

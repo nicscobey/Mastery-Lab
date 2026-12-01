@@ -32,13 +32,13 @@ const STRIPE_R = BURETTE.rOuter + 0.00008;
 
 export function Burette({
   readingML,
-  flowing,
+  stopcock,
   quality,
   onView,
 }: {
   readingML: number;
-  /** Drops are falling: the stopcock handle turns partly open. */
-  flowing: boolean;
+  /** How far open the stopcock is (0…1): turns the handle. */
+  stopcock: React.RefObject<number>;
   quality: Quality;
   onView: (v: View) => void;
 }) {
@@ -171,13 +171,13 @@ export function Burette({
         <cylinderGeometry args={[DECAL_RADIUS, DECAL_RADIUS, DECAL_HEIGHT, 128, 1, true]} />
         <meshBasicMaterial map={texture} transparent depthWrite={false} toneMapped={false} />
       </mesh>
-      <Stopcock quality={quality} flowing={flowing} />
+      <Stopcock quality={quality} stopcock={stopcock} />
     </group>
   );
 }
 
 /** PTFE stopcock: flared glass barrel, tapered PTFE plug, paddle handle, washer and retaining nut. */
-function Stopcock({ quality, flowing }: { quality: Quality; flowing: boolean }) {
+function Stopcock({ quality, stopcock }: { quality: Quality; stopcock: React.RefObject<number> }) {
   const glass = useGlass(quality, 0.002);
   const ptfe = useMaterial("ptfe");
   const nut = useMaterial("blueNut");
@@ -216,7 +216,7 @@ function Stopcock({ quality, flowing }: { quality: Quality; flowing: boolean }) 
   // Closed: paddle across the tube (along z). Open: along the tube (y).
   useFrame((_, dt) => {
     if (!handle.current) return;
-    const goal = flowing ? Math.PI * 0.32 : 0;
+    const goal = (stopcock.current ?? 0) * (Math.PI / 2);
     handle.current.rotation.x += (goal - handle.current.rotation.x) * (1 - Math.exp(-dt * 10));
   });
 
