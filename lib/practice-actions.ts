@@ -127,15 +127,25 @@ export async function submitAnswer(itemId: string, choiceId: string): Promise<Ac
   };
 }
 
-/** Ends the attempt. Unanswered questions come back first next time. */
-export async function finishAttempt(attemptId: string, assignmentId: string): Promise<{ error?: string }> {
+/**
+ * Ends the session and returns its final counts from the server (the
+ * browser's tally can miss a card voided as the page reloaded).
+ */
+export async function finishAttempt(
+  attemptId: string,
+  assignmentId: string,
+): Promise<{ error?: string; counts?: { answered: number; correct: number; voided: number } }> {
   if (!isUuid(attemptId) || !isUuid(assignmentId)) return { error: "Invalid request." };
   const supabase = await createClient();
   const { error } = await supabase.rpc("complete_attempt", { p_attempt_id: attemptId });
   // Already ended is fine: the goal state is reached.
   if (error && !/already ended/.test(error.message)) return { error: practiceError(error.message) };
   refresh(assignmentId);
-  return {};
+  const { data } = await supabase.rpc("get_attempt", { p_attempt_id: attemptId });
+  const p = data as { answered_count?: number; correct_count?: number; voided_count?: number } | null;
+  return p
+    ? { counts: { answered: Number(p.answered_count), correct: Number(p.correct_count), voided: Number(p.voided_count) } }
+    : {};
 }
 
 /** Refreshes the overview pages after answers were submitted. */

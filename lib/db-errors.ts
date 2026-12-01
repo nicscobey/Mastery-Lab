@@ -59,6 +59,18 @@ export function explain(error: DbError): string {
   if (error.message.includes("after any result is finalized")) {
     return "Grades have already been finalized for this assignment, so the class deadline can't change.";
   }
+  if (error.message.includes("only gain objectives before any student has practiced")) {
+    return "Students have already practiced this graded assignment, so its objectives can't change. Duplicate the review and assign the copy instead.";
+  }
+  if (error.message.includes("only be removed before any student has practiced")) {
+    return "Students have already practiced this assignment, so objectives can't be removed.";
+  }
+  if (error.message.includes("already in this assignment")) {
+    return "That objective is already in this assignment.";
+  }
+  if (error.message.includes("needs at least one objective")) {
+    return "An assignment needs at least one objective.";
+  }
   if (error.message.includes("questions_per_attempt")) {
     return "Questions per attempt must be between 1 and 50.";
   }

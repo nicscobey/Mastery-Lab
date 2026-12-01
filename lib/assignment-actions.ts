@@ -127,6 +127,34 @@ export async function extendDeadline(
   return { saved: true };
 }
 
+/** Adds objectives to an assignment (rules: docs/assignment-objectives-design.md). */
+export async function addAssignmentObjectives(assignmentId: string, objectiveIds: string[]): Promise<FormState> {
+  if (!isUuid(assignmentId) || !Array.isArray(objectiveIds) || objectiveIds.length === 0 || !objectiveIds.every(isUuid)) {
+    return { error: "Choose at least one objective." };
+  }
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("add_assignment_objectives", {
+    p_assignment_id: assignmentId,
+    p_objective_ids: objectiveIds,
+  });
+  if (error) return { error: explain(error) };
+  refresh({ id: assignmentId });
+  revalidatePath("/");
+  return { saved: true };
+}
+
+export async function removeAssignmentObjective(assignmentId: string, objectiveId: string): Promise<FormState> {
+  if (!isUuid(assignmentId) || !isUuid(objectiveId)) return { error: "Invalid request." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("remove_assignment_objective", {
+    p_assignment_id: assignmentId,
+    p_objective_id: objectiveId,
+  });
+  if (error) return { error: explain(error) };
+  refresh({ id: assignmentId });
+  return undefined;
+}
+
 type AssignmentOp = "archive" | "unarchive" | "delete";
 
 const rpcFor: Record<AssignmentOp, string> = {

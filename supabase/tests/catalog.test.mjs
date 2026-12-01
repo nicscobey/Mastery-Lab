@@ -5,12 +5,12 @@ import assert from 'node:assert/strict';
 import { Session } from './lib/db.mjs';
 
 const RPCS = [
-  'acknowledge_result_discrepancy', 'activate_question', 'archive_assignment', 'archive_class',
+  'acknowledge_result_discrepancy', 'activate_question', 'add_assignment_objectives', 'archive_assignment', 'archive_class',
   'archive_objective', 'archive_question', 'archive_review', 'complete_attempt', 'create_assignment',
   'create_class', 'create_objective', 'create_question', 'create_review', 'create_teacher_invite',
   'delete_assignment', 'delete_question', 'dismiss_watch', 'duplicate_question', 'duplicate_review', 'extend_deadline',
   'extend_student_deadline', 'finalize_assignment', 'get_attempt', 'join_class', 'next_card', 'override_grade',
-  'publish_review', 'reactivate_question', 'record_practice_event', 'redeem_teacher_invite', 'remove_student', 'restore_student',
+  'publish_review', 'reactivate_question', 'record_practice_event', 'redeem_teacher_invite', 'remove_assignment_objective', 'remove_student', 'restore_student',
   'revoke_teacher_invite', 'rotate_join_code', 'set_formative_due_date', 'set_join_code_status',
   'set_review_objectives', 'start_attempt', 'submit_response', 'unarchive_assignment', 'unarchive_class',
   'unarchive_objective', 'unarchive_review', 'unpublish_review', 'update_assignment', 'update_class',
@@ -97,7 +97,7 @@ test('anon and service_role: no table, column, sequence, function or private-sch
   }
 });
 
-test('authenticated can execute exactly the 50 RPCs and 9 RLS helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 52 RPCs and 9 RLS helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

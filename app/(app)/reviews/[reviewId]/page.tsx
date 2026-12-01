@@ -86,6 +86,29 @@ async function Review({ reviewId }: { reviewId: string }) {
           </div>
         </Card>
 
+        {review.assignments.length > 0 && (
+          <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900" data-testid="assigned-note">
+            <p>
+              <strong>Changes to the objectives apply to new assignments.</strong> Classes this review is already
+              assigned to keep the objectives they were assigned with.
+            </p>
+            {Object.keys(review.missingFromAssignment).length > 0 && (
+              <ul className="mt-2 list-disc space-y-1 pl-5">
+                {review.assignments
+                  .filter((a) => review.missingFromAssignment[a.id])
+                  .map((a) => (
+                    <li key={a.id}>
+                      <Link href={`/assignments/${a.id}`} className="font-medium underline">
+                        {a.classSection ? `${a.className} · ${a.classSection}` : a.className}
+                      </Link>{" "}
+                      doesn&rsquo;t have: {review.missingFromAssignment[a.id].map((o) => o.title).join(", ")}
+                    </li>
+                  ))}
+              </ul>
+            )}
+          </div>
+        )}
+
         {!review.archived && <Publishing review={review} act={act} />}
 
         <Card title="Assignments" description="Classes this review is assigned to.">

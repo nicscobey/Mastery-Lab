@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { ActionButton } from "@/app/ui/action-button";
 import { AssignmentSettingsForm, ExtendDeadlineForm, PracticeDueForm } from "@/app/ui/assignment-forms";
 import { Card } from "@/app/ui/card";
+import { AddMissingObjectivesButton, AssignmentObjectivesEditor } from "@/app/ui/assignment-objectives-editor";
 import { LocalTime } from "@/app/ui/local-time";
 import { ModeBadge } from "@/app/ui/review-status";
 import { StatusBadge } from "@/app/ui/student-class-list";
@@ -78,6 +79,42 @@ async function Assignment({ assignmentId }: { assignmentId: string }) {
       </div>
       <p className="mt-1 text-slate-600">Assigned to {className}</p>
 
+      {a.reviewObjectivesNotAssigned.length > 0 && (
+        <div className="mt-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-testid="objectives-drift">
+          <p>
+            <strong>The review now includes objectives this assignment doesn&rsquo;t have:</strong>{" "}
+            {a.reviewObjectivesNotAssigned.map((o) => (o.code ? `${o.code} · ${o.title}` : o.title)).join(", ")}.
+          </p>
+          <p className="mt-1">
+            An assignment keeps the objectives it was assigned with ({a.objectiveCount}). Students only practice
+            those.
+          </p>
+          {(() => {
+            const ready = a.reviewObjectivesNotAssigned.filter((o) => a.addableObjectives.some((x) => x.id === o.id));
+            const allowed = a.live && (a.mode === "formative" || a.deletable);
+            if (!allowed) {
+              return a.live && a.mode === "graded" ? (
+                <p className="mt-1">
+                  Students have already practiced this graded assignment, so its objectives are locked. Duplicate the
+                  review and assign the copy instead.
+                </p>
+              ) : null;
+            }
+            return ready.length > 0 ? (
+              <AddMissingObjectivesButton
+                assignmentId={a.id}
+                mode={a.mode}
+                studentsWithProgress={a.studentsWithProgress}
+                currentCount={a.objectiveCount}
+                objectiveIds={ready.map((o) => o.id)}
+              />
+            ) : (
+              <p className="mt-1">They need at least 10 active questions before they can be added.</p>
+            );
+          })()}
+        </div>
+      )}
+
       <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-6">
           <Card title="Details">
@@ -97,13 +134,6 @@ async function Assignment({ assignmentId }: { assignmentId: string }) {
                   </span>
                 )}
               </Row>
-              <Row label="Objectives">
-                <ol className="list-decimal space-y-0.5 pl-5">
-                  {a.objectives.map((o) => (
-                    <li key={o.id}>{o.code ? `${o.code} · ${o.title}` : o.title}</li>
-                  ))}
-                </ol>
-              </Row>
               <Row label="Question pool">{a.activePoolSize} active questions</Row>
               {a.mode === "graded" && (
                 <Row label="Extensions">
@@ -111,6 +141,28 @@ async function Assignment({ assignmentId }: { assignmentId: string }) {
                 </Row>
               )}
             </dl>
+          </Card>
+
+          <Card
+            title="Objectives"
+            description={
+              a.mode === "formative"
+                ? "You can add objectives at any time. Removing is only possible before anyone has practiced."
+                : "Objectives can change only until a student starts practicing."
+            }
+          >
+            <div className="p-5">
+              <AssignmentObjectivesEditor
+                assignmentId={a.id}
+                reviewId={a.reviewId}
+                mode={a.mode}
+                live={a.live}
+                historyExists={!a.deletable}
+                studentsWithProgress={a.studentsWithProgress}
+                objectives={a.objectives}
+                addable={a.addableObjectives}
+              />
+            </div>
           </Card>
 
           {gradebook && (

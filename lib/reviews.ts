@@ -56,6 +56,11 @@ export type ReviewDetail = {
   /** Non-archived objectives that could be added. */
   available: ReviewObjective[];
   assignments: AssignmentSummary[];
+  /**
+   * Per assignment: review objectives it doesn't have. An assignment keeps the
+   * objectives it was assigned with; later review edits don't change it.
+   */
+  missingFromAssignment: Record<string, { id: string; title: string }[]>;
   /** Live classes this review isn't assigned to yet. */
   assignableClasses: { id: string; label: string }[];
 };
@@ -125,6 +130,19 @@ export async function getReview(teacherId: string, reviewId: string): Promise<Re
   const chosen = (links.data ?? []).map((l) => byId.get(l.objective_id)).filter((o) => o !== undefined);
   const chosenIds = new Set(chosen.map((o) => o.id));
   const assignedClassIds = new Set(assignments.map((a) => a.classId));
+  const { data: assignedObjectives, error: aoError } = assignments.length
+    ? await supabase
+        .from("assignment_objectives")
+        .select("assignment_id, objective_id")
+        .in("assignment_id", assignments.map((a) => a.id))
+    : { data: [], error: null };
+  if (aoError) throw new Error("Could not load this review.");
+  const missingFromAssignment: Record<string, { id: string; title: string }[]> = {};
+  for (const a of assignments) {
+    const has = new Set((assignedObjectives ?? []).filter((x) => x.assignment_id === a.id).map((x) => x.objective_id));
+    const missing = chosen.filter((o) => !has.has(o.id)).map((o) => ({ id: o.id, title: o.title }));
+    if (missing.length) missingFromAssignment[a.id] = missing;
+  }
 
   return {
     id: review.data.id,
@@ -135,6 +153,7 @@ export async function getReview(teacherId: string, reviewId: string): Promise<Re
     objectives: chosen.map(toObjective),
     available: (objectives.data ?? []).filter((o) => !o.archived_at && !chosenIds.has(o.id)).map(toObjective),
     assignments,
+    missingFromAssignment,
     assignableClasses: (classes.data ?? [])
       .filter((c) => !c.archived_at && !assignedClassIds.has(c.id))
       .map((c) => ({ id: c.id, label: c.section ? `${c.name} · ${c.section}` : c.name })),
@@ -212,11 +231,17 @@ function toAssignment(row: SummaryRow): AssignmentSummary {
 }
 
 export type AssignmentDetail = AssignmentSummary & {
+  /** Objectives now in the review that this assignment doesn't have. */
+  reviewObjectivesNotAssigned: { id: string; code: string | null; title: string }[];
   questionsPerAttempt: number;
   hasAttempts: boolean;
   /** No history of any kind, so delete_assignment will accept it (design §5.5). */
   deletable: boolean;
-  objectives: { id: string; code: string | null; title: string }[];
+  objectives: { id: string; code: string | null; title: string; addedAt: string | null }[];
+  /** The teacher's other ready objectives (not archived, 10+ active questions), review ones first. */
+  addableObjectives: { id: string; code: string | null; title: string; inReview: boolean }[];
+  /** Students with a progress row (their mastery recalculates when objectives are added). */
+  studentsWithProgress: number;
   classExtensions: { previousDueAt: string; newDueAt: string; reason: string; changedAt: string }[];
 };
 
@@ -238,7 +263,7 @@ export async function getAssignment(teacherId: string, assignmentId: string): Pr
     supabase.from("assignments").select("questions_per_attempt, first_finalized_at").eq("id", assignmentId).maybeSingle(),
     supabase
       .from("assignment_objectives")
-      .select("objective_id, position")
+      .select("objective_id, position, added_at")
       .eq("assignment_id", assignmentId)
       .order("position"),
     supabase.from("practice_attempts").select("id", { count: "exact", head: true }).eq("assignment_id", assignmentId),
@@ -260,11 +285,27 @@ export async function getAssignment(teacherId: string, assignmentId: string): Pr
   if (!summary.data || !settings.data) return null;
 
   const ids = (objectives.data ?? []).map((o) => o.objective_id);
-  const { data: titles, error: titlesError } = ids.length
-    ? await supabase.from("learning_objectives").select("id, code, title").in("id", ids)
-    : { data: [], error: null };
-  if (titlesError) throw new Error("Could not load this assignment.");
-  const titleFor = new Map((titles ?? []).map((t) => [t.id, t]));
+  const { data: reviewLinks, error: reviewLinksError } = await supabase
+    .from("review_objectives")
+    .select("objective_id, position")
+    .eq("review_id", summary.data.review_id)
+    .order("position");
+  if (reviewLinksError) throw new Error("Could not load this assignment.");
+  const notAssigned = (reviewLinks ?? []).map((r) => r.objective_id).filter((id) => !ids.includes(id));
+  // All the teacher's objectives (for titles and for what could be added).
+  const [{ data: titles, error: titlesError }, { data: active, error: activeError }] = await Promise.all([
+    supabase.from("learning_objectives").select("id, code, title, archived_at").eq("teacher_id", teacherId),
+    supabase.from("questions").select("objective_id").eq("teacher_id", teacherId).eq("status", "active"),
+  ]);
+  if (titlesError || activeError) throw new Error("Could not load this assignment.");
+  const titleFor = new Map((titles ?? []).map((t) => [t.id, { id: t.id, code: t.code, title: t.title }]));
+  const activeCount = new Map<string, number>();
+  for (const q of active ?? []) activeCount.set(q.objective_id, (activeCount.get(q.objective_id) ?? 0) + 1);
+  const addedAtFor = new Map((objectives.data ?? []).map((o) => [o.objective_id, o.added_at as string | null]));
+  const addableObjectives = (titles ?? [])
+    .filter((t) => !t.archived_at && !ids.includes(t.id) && (activeCount.get(t.id) ?? 0) >= MIN_ACTIVE_QUESTIONS)
+    .map((t) => ({ id: t.id, code: t.code, title: t.title, inReview: notAssigned.includes(t.id) }))
+    .sort((a, b) => Number(b.inReview) - Number(a.inReview) || a.title.localeCompare(b.title));
 
   return {
     ...toAssignment(summary.data as SummaryRow),
@@ -274,7 +315,13 @@ export async function getAssignment(teacherId: string, assignmentId: string): Pr
       (attempts.count ?? 0) === 0 &&
       counts.every((c) => (c.count ?? 0) === 0) &&
       settings.data.first_finalized_at === null,
-    objectives: ids.map((id) => titleFor.get(id)).filter((o) => o !== undefined),
+    objectives: ids
+      .map((id) => titleFor.get(id))
+      .filter((o) => o !== undefined)
+      .map((o) => ({ ...o, addedAt: addedAtFor.get(o.id) ?? null })),
+    addableObjectives,
+    studentsWithProgress: progress.count ?? 0,
+    reviewObjectivesNotAssigned: notAssigned.map((id) => titleFor.get(id)).filter((o) => o !== undefined),
     classExtensions: (changes.data ?? []).map((c) => ({
       previousDueAt: c.previous_due_at,
       newDueAt: c.new_due_at,

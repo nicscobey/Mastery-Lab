@@ -67,6 +67,7 @@ and constraints are a backstop for every invariant.
 | `20261201120100_mastery_lab_deferred_trigger_security.sql` | Correction 2: makes the deferred constraint-trigger functions `SECURITY DEFINER` (§2.1) |
 | `20261201130000_mastery_lab_question_shuffle_option.sql` | Change 1: per-question `shuffle_choices` option (§2.2) |
 | `20261202120000_mastery_lab_practice_loop_integrity.sql` | Change 2: practice loop, integrity events, timing, Fluent, watch list (§2.2) |
+| `20261202130000_mastery_lab_assignment_objective_changes.sql` | Change 3: adding and removing an assignment's objectives (§2.2) |
 
 Views are created before grants so that they can be granted. Revision 7
 listed grants before views; only the file order differs. The migration
@@ -166,6 +167,23 @@ approved 2026-12-01). Full design: `docs/practice-integrity-design.md`.
   `watch_dismissals` and `dismiss_watch` support dismissing flags.
 - 50 RPCs, 32 tables, 10 views. Mastery, replay, finalization and grading are
   unchanged.
+
+**Change 3: changing an assignment's objectives** (migration
+`20261202130000`, approved 2026-12-01). Design:
+`docs/assignment-objectives-design.md`.
+
+- `add_assignment_objectives(assignment_id, objective_ids[])`:
+  - practice assignments any time while live; graded assignments only before
+    any history;
+  - every student with progress is recalculated over the new total (L1 sh, L3
+    x, L4 sh, L5 sorted).
+- `remove_assignment_objective(assignment_id, objective_id)`: only before any
+  history, and never the last objective.
+- `assignment_objectives.added_at` and `added_by` (null = assigned with the
+  review).
+- I10 now reads: the objective list is never edited in place; it grows by
+  explicit teacher action (practice, or graded before history), and shrinks
+  only before history. 52 RPCs.
 
 ## 3. Security model
 
@@ -656,7 +674,7 @@ Every invariant has a function-level check and a database-level backstop.
 | I7 | Active questions are valid | Deferred triggers on all three tables |
 | I8 | Pool invariant P | Deferred triggers on questions, assignment objectives, assignments, classes and objectives |
 | I9 | Review integrity R | Deferred triggers on review objectives, reviews and objectives |
-| I10 | Assignment objective list is fixed and non-empty | Update/delete trigger; deferred "at least one" check |
+| I10 | Assignment objective list is never edited in place and never empty; it grows only through `add_assignment_objectives` (practice any time; graded before history) and shrinks only before history (change 3) | Update/delete trigger; deferred "at least one" check; RPC rules |
 | I11 | Formative and graded kept separate | Foreign keys on `(…, mode)` plus fixed-value checks |
 | I12 | Assignment locks | Immutable columns; graded `due_at` changes only under the extension flag; settings locked after the first attempt |
 | I13 | Extension rules | Checks; the N2 branch trigger; deferred consistency checks |
@@ -789,8 +807,9 @@ from before a fix.
 
 **Results on the embedded server:**
 
-- All 54 tests pass (38, plus 4 for change 1, plus 10 for change 2; the
-  earlier suites were adapted to dealing one card at a time).
+- All 59 tests pass (38, plus 4 for change 1, plus 10 for change 2, plus 5
+  for change 3; the earlier suites were adapted to dealing one card at a
+  time).
 - The concurrency file passed four times in a row.
 - With `MASTERY_MIGRATIONS_SKIP=20261201120000`, finalization fails with
   `violates check constraint "assignment_results_last_seq_is_count"`,

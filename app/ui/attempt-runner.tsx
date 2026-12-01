@@ -241,8 +241,11 @@ export function AttemptRunner({ attempt }: { attempt: AttemptView }) {
       return;
     }
     awayRef.current = false;
-    if (shown && !shown.feedback) setPhase("card");
-    else deal();
+    // Always ask the server: the card this page loaded with may have been
+    // voided as the previous page closed (pagehide), and next_card returns
+    // the current card or deals a new one.
+    setShown(null);
+    deal();
   }
 
   function check() {
@@ -299,6 +302,7 @@ export function AttemptRunner({ attempt }: { attempt: AttemptView }) {
         return;
       }
       phaseRef.current = "summary";
+      if (r.counts) setCounts(r.counts);
       if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
       setShown(null);
       setPhase("summary");
