@@ -8,3 +8,26 @@ separate scoring module.
 
 Decisions and scope rules: `docs/titration-lab.md`. v1 doesn't save to the
 database.
+
+## Files
+
+| File | What it does |
+|---|---|
+| `constants.ts` | Lab ID and version, 25.00 mL sample, 0.100 M NaOH, unknown range, burette size, drop size, Kw |
+| `unknown.ts` (+ `random.ts`) | Random unknown HCl, 0.080–0.120 M, 3 decimal places; a seed makes it repeatable |
+| `ph.ts` | pH of the flask from the exact charge balance, including water (smooth through the endpoint); ready for a weak acid later |
+| `indicators.ts` | Indicator colors that blend across each range: phenolphthalein, bromothymol blue, methyl orange |
+| `burette.ts` | 50.00 mL burette, 0.05 mL drops, readings to the nearest 0.05 mL, can't go below empty |
+| `attempt.ts` | The attempt record (header, event log, trials, answers) and the functions that add to it |
+| `index.ts` | Exports all of the above |
+
+## Tests
+
+Node's built-in test runner, nothing to install. From the project folder:
+
+```bash
+node --import ./lib/labs/titration/test/register.mjs --test "lib/labs/titration/test/*.test.ts"
+```
+
+`test/register.mjs` lets Node load this folder's TypeScript (the app's
+imports leave out the `.ts` extension, as Next.js expects).

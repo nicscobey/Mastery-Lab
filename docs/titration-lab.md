@@ -1,6 +1,6 @@
 # Titration Lab: decisions
 
-Status: **setup only** (placeholder page). Branch: `titration-lab`.
+Status: **milestone 1 (chemistry engine) done**; no screens yet. Branch: `titration-lab`.
 Decided 2026-12-01.
 
 ## Goal
@@ -56,3 +56,10 @@ first.**
 
 - `/labs/titration` is a placeholder page ("Coming soon: Salty's titration
   lab.") inside the normal signed-in layout. It isn't in the navigation yet.
+- **Milestone 1, the chemistry engine, is done** (`lib/labs/titration/`, no
+  screens, no database): unknown generator, pH calculator, indicator colors,
+  burette, attempt record. 32 tests with Node's built-in runner; the command
+  is in `lib/labs/titration/README.md`.
+- **Waiting on the user:** the scoring rubric (being finalized with the PM),
+  the guided script and Salty's dialogue, and the mascot art. Scoring isn't
+  built until the rubric arrives.
