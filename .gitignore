@@ -42,3 +42,6 @@ next-env.d.ts
 
 # Canvas exports and other local sample files
 /samples/
+
+# Local review bundle (keep the file, never commit it)
+/mastery-lab-review.zip

@@ -128,8 +128,8 @@ whose verified roles include Canvas's **Teacher** role (LTI
   grant". The Canvas grant records the issuer, Canvas user and course it came
   from (`canvas_teacher_grants`), so every teacher role still has a traceable
   source.
-- **Ask the Canvas admin:** if students can create their own Canvas courses,
-  they'd be "Teacher" there. Many schools disable that setting.
+- **Checked with the Canvas admin (2026-12-01):** students can't create their
+  own Canvas courses, so a Canvas Teacher role is a reliable signal.
 
 1. In Canvas, a new assignment with submission type **External Tool**, then
    **Find**, then **Mastery Lab**. Canvas sends an `LtiDeepLinkingRequest`.
