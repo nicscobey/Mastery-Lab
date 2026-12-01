@@ -1,4 +1,4 @@
-# Mastery Lab database tests
+# STEMwise database tests
 
 These tests exercise the migrations in `../migrations` against a **local**
 PostgreSQL database. They never touch a hosted Supabase project: the runner

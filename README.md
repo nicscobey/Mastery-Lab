@@ -1,3 +1,7 @@
+# STEMwise
+
+A mastery-based practice platform for STEM classes: teachers build question banks and reviews; students practice until they master each objective. Built with Next.js and Supabase.
+
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
 ## Getting Started

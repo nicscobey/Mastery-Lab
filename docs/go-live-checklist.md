@@ -6,7 +6,7 @@ Canvas integration yet. That comes after this is live.
 
 Placeholders: `<project-ref>` is your Supabase project ID (the
 `https://<project-ref>.supabase.co` part of its URL). `<app-domain>` is the
-address Vercel gives you, e.g. `mastery-lab.vercel.app`.
+address Vercel gives you, e.g. `stemwise.vercel.app`.
 
 > **Already live?** Later changes add migrations. After `git push`, run
 > `npx supabase db push --remote --dry-run`; it lists only the new ones. Then
@@ -24,7 +24,7 @@ git push -u origin main
 
 ## 2. Database: push the migrations to hosted Supabase
 
-> These commands change your hosted database. They create all Mastery Lab
+> These commands change your hosted database. They create all STEMwise
 > tables, functions and security rules (18 migrations). Run them on a project
 > with no data you care about.
 

@@ -1,4 +1,4 @@
-# Mastery Lab database design
+# STEMwise database design
 
 This document describes the database implemented by the migrations in
 `supabase/migrations/` (files `20261130120000` to `20261201120100`). It
@@ -590,7 +590,7 @@ only about the caller.
 | Role | Privileges |
 |---|---|
 | `anon` | `EXECUTE` on `public.keep_alive()` only (change 4) |
-| `service_role` | None on Mastery Lab tables, sequences or functions |
+| `service_role` | None on STEMwise tables, sequences or functions |
 | `authenticated` | `SELECT` on 27 tables, plus every column of `teacher_invitations` except `code_hash` (28 tables in total). `SELECT` on the 7 views. `EXECUTE` on the 47 RPCs and 9 RLS helpers. `USAGE` on `private`. |
 | `postgres` | Owner of everything |
 
@@ -881,13 +881,13 @@ The migrations don't change any of these:
    helpers, which are executable by `authenticated`, would become callable
    endpoints.
 2. **Data API → Extra search path:** leave the default (`public, extensions`).
-   No Mastery Lab function depends on it.
+   No STEMwise function depends on it.
 3. **Authentication → Email → Confirm email** must be **on**.
    `redeem_teacher_invite` requires `email_confirmed_at`. With confirmation
    off, Auth sets it at sign-up, so anyone who registers with an invited
    teacher's email first could redeem that invitation.
 4. **The service-role key** must never reach the app or `.env.local`. The
-   database grants `service_role` nothing on Mastery Lab objects, but the key
+   database grants `service_role` nothing on STEMwise objects, but the key
    still has Auth admin powers.
 5. **GraphQL (`pg_graphql`):** if it's enabled, the same grants and RLS apply,
    so reads are limited to what RLS allows and only the RPCs can write. If
