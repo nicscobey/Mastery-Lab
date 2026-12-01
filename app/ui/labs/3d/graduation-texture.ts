@@ -65,7 +65,7 @@ export function createGraduationTexture(height: 4096 | 8192, anisotropy: number)
     const chars = String(mL).split("").map((ch) => ({ ch, ...inked(ch) }));
     const total = chars.reduce((s, c) => s + c.width, 0) + gap * (chars.length - 1);
     ctx.save();
-    ctx.translate(xFor(0.492), y);
+    ctx.translate(xFor(0.455), y);
     ctx.scale(1, squash);
     let x = -total;
     for (const c of chars) {

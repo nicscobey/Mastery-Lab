@@ -72,8 +72,21 @@ first.**
   burette, attempt record. 32 tests with Node's built-in runner; the command
   is in `lib/labs/titration/README.md`.
 - **3D prototype** at `/labs/titration/prototype` (`?dev=1` for the test
-  panel, `&quality=high|low` to force a quality level): three camera views,
-  drops with ripples and phenolphthalein swirls, automatic quality.
+  panel, `&quality=high|low` to force a quality level):
+  - a bright, modern lab (white and light-gray surfaces, royal-blue edge
+    bands, sky-blue accents): free-standing island, window wall with a sink
+    counter, fume hood, glass-door cabinet, poster, overhead reagent rack;
+  - everything modeled in code (no purchased assets): detailed ring stand
+    and extension clamp, burette with Schellbach stripe and cusp, PTFE
+    stopcock (turns while drops fall), flask with printed markings;
+  - views: bench, burette (eye level), flask, computer; drag, arrow keys or
+    scroll to look around within limits;
+  - a lab computer with a results table (Rough + trials 1–3; Record and
+    Calculate) that fills the attempt record;
+  - gloved hands (right on the flask neck, left on the stopcock) in the close
+    views; gloves can be switched off in the test panel;
+  - ambient sound (room tone + soft pad, generated in the browser), on by
+    default with a toggle; it starts at the first click or key press.
 - **Waiting on the user:** the scoring rubric (being finalized with the PM),
   the guided script and Salty's dialogue, and the mascot art. Scoring isn't
   built until the rubric arrives.

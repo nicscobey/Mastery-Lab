@@ -7,7 +7,10 @@ import { dispense, fillBurette, formatReading, readBurette } from "@/lib/labs/ti
 import { ANALYTE_VOLUME_ML } from "@/lib/labs/titration/constants";
 import { INDICATORS, indicatorColor } from "@/lib/labs/titration/indicators";
 import { flaskPH } from "@/lib/labs/titration/ph";
-import { LabCanvas, type View } from "./lab-canvas";
+import { logEvent, recordTrial, startAttempt, trialVolumeML, type AttemptRecord } from "@/lib/labs/titration/attempt";
+import { AmbientSound } from "./ambient";
+import { LabCanvas, clampOrbit, type Orbit, type View } from "./lab-canvas";
+import type { Cell } from "./monitor";
 import { initialQuality, type Quality } from "./quality";
 import { TestPanel, type IndicatorChoice } from "./test-panel";
 
@@ -19,6 +22,7 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "overview", label: "Bench" },
   { id: "burette", label: "Burette" },
   { id: "flask", label: "Flask" },
+  { id: "monitor", label: "Computer" },
 ];
 
 export default function TitrationPrototype() {
@@ -34,6 +38,53 @@ export default function TitrationPrototype() {
   const [indicator, setIndicator] = useState<IndicatorChoice>("none");
   const [concentrationText, setConcentrationText] = useState("0.100");
   const fpsRef = useRef<HTMLSpanElement>(null);
+  // The attempt record (lib/labs/titration/attempt): the results table fills it.
+  const [attempt, setAttempt] = useState<AttemptRecord>(() =>
+    startAttempt({ unknown: { concentrationM: 0.1, seed: 0 }, mode: "free_play" }),
+  );
+  const [calculated, setCalculated] = useState<number[]>([]);
+  const [selected, setSelected] = useState<Cell | null>({ column: 0, field: "initialReadingML" });
+  const [gloved, setGloved] = useState(true);
+  const orbit = useRef<Orbit>({ yaw: 0, pitch: 0, zoom: 1 });
+
+  // Ambient sound: on by default (remembered), starting at the first click or key press.
+  const [soundOn, setSoundOn] = useState(() => typeof window === "undefined" || window.localStorage.getItem("lab.sound") !== "off");
+  const sound = useRef<AmbientSound | null>(null);
+  useEffect(() => {
+    window.localStorage.setItem("lab.sound", soundOn ? "on" : "off");
+    if (!sound.current) sound.current = new AmbientSound();
+    const s = sound.current;
+    if (!soundOn) {
+      s.stop();
+      return;
+    }
+    const begin = () => s.start(0.5);
+    window.addEventListener("pointerdown", begin, { once: true });
+    window.addEventListener("keydown", begin, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", begin);
+      window.removeEventListener("keydown", begin);
+    };
+  }, [soundOn]);
+  useEffect(() => () => sound.current?.stop(), []);
+
+  const onLookKey = (e: React.KeyboardEvent) => {
+    const o = orbit.current;
+    const keys: Record<string, Partial<Orbit>> = {
+      ArrowLeft: { yaw: o.yaw + 0.08 },
+      ArrowRight: { yaw: o.yaw - 0.08 },
+      ArrowUp: { pitch: o.pitch + 0.06 },
+      ArrowDown: { pitch: o.pitch - 0.06 },
+      "+": { zoom: o.zoom * 0.9 },
+      "=": { zoom: o.zoom * 0.9 },
+      "-": { zoom: o.zoom / 0.9 },
+      "0": { yaw: 0, pitch: 0, zoom: 1 },
+    };
+    const change = keys[e.key];
+    if (!change) return;
+    e.preventDefault();
+    Object.assign(orbit.current, clampOrbit(view, { ...o, ...change }));
+  };
   const targetRef = useRef(targetML);
   useEffect(() => {
     targetRef.current = targetML;
@@ -56,10 +107,35 @@ export default function TitrationPrototype() {
     if (!forced) setQuality("low");
   }, [forced]);
 
+  const onRecord = () => {
+    if (!selected) return;
+    const trial = selected.column + 1;
+    setAttempt((a) =>
+      logEvent(recordTrial(a, { trial, rough: selected.column === 0, [selected.field]: reading }), "record_reading", {
+        trial,
+        field: selected.field,
+        readingML: reading,
+      }),
+    );
+    setCalculated((c) => c.filter((n) => n !== trial));
+    // Next: the final reading of the same trial.
+    if (selected.field === "initialReadingML") setSelected({ column: selected.column, field: "finalReadingML" });
+  };
+  const onCalculate = () => {
+    if (!selected) return;
+    const trial = selected.column + 1;
+    const t = attempt.trials.find((x) => x.trial === trial);
+    const titre = t ? trialVolumeML(t) : null;
+    if (titre === null) return;
+    setAttempt((a) => logEvent(a, "calculate_titre", { trial, titreML: titre }));
+    setCalculated((c) => (c.includes(trial) ? c : [...c, trial]));
+    if (selected.column < 3) setSelected({ column: selected.column + 1, field: "initialReadingML" });
+  };
+
   // For screenshots and checks: the current state.
   useEffect(() => {
-    (window as unknown as { __labState?: object }).__labState = { reading, landedML, pH, color, view, quality };
-  }, [reading, landedML, pH, color, view, quality]);
+    (window as unknown as { __labState?: object }).__labState = { reading, landedML, pH, color, view, quality, attempt };
+  }, [reading, landedML, pH, color, view, quality, attempt]);
 
   const description =
     `3D titration bench. The burette reads ${formatReading(reading)} mL. The flask holds ${flaskVolume.toFixed(2)} mL` +
@@ -82,12 +158,16 @@ export default function TitrationPrototype() {
           landedML={landedML}
           quality={quality}
           fpsRef={fpsRef}
+          gloved={gloved}
+          onGloved={setGloved}
         />
       )}
       <div
         className="relative min-h-0 flex-1 overflow-hidden rounded-xl border border-slate-200 bg-slate-900 shadow-xs"
-        role="img"
-        aria-label={description}
+        role="application"
+        aria-label={`${description} Arrow keys look around, plus and minus zoom, 0 resets the view.`}
+        tabIndex={0}
+        onKeyDown={onLookKey}
         data-testid="lab-3d"
       >
         <div className="absolute inset-0">
@@ -105,6 +185,9 @@ export default function TitrationPrototype() {
             onLand={onLand}
             onReset={onReset}
             fpsRef={fpsRef}
+            results={{ trials: attempt.trials, calculated, selected, onSelect: setSelected, onRecord, onCalculate }}
+            orbit={orbit}
+            gloved={gloved}
           />
         </div>
         <nav aria-label="Camera views" className="absolute top-3 left-3 flex gap-2">
@@ -126,6 +209,18 @@ export default function TitrationPrototype() {
             </button>
           ))}
         </nav>
+        <button
+          type="button"
+          onClick={() => setSoundOn((on) => !on)}
+          aria-pressed={soundOn}
+          className={`${secondaryButtonClass} absolute top-3 right-3`}
+          data-testid="sound-toggle"
+        >
+          {soundOn ? "🔊 Sound on" : "🔇 Sound off"}
+        </button>
+        <p className="pointer-events-none absolute bottom-3 left-3 rounded-md bg-white/80 px-2 py-1 text-xs text-slate-600">
+          Drag to look around · scroll to step closer · click the burette, flask or computer
+        </p>
       </div>
     </div>
   );

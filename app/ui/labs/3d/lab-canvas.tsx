@@ -1,31 +1,23 @@
 "use client";
 
 import { ContactShadows, Environment, PerformanceMonitor } from "@react-three/drei";
-import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { DepthOfField, EffectComposer, N8AO, Vignette } from "@react-three/postprocessing";
 import { useEffect, useMemo, useRef } from "react";
 import type { DepthOfFieldEffect } from "postprocessing";
 import * as THREE from "three";
 import { DROP_ML } from "@/lib/labs/titration/constants";
 import type { RGBA } from "@/lib/labs/titration/indicators";
-import {
-  BASE_PLATE,
-  BURETTE,
-  BURETTE_TOP,
-  BURETTE_Y0,
-  ROD,
-  TILE,
-  TILE_TOP,
-  flaskInnerRadius,
-  flaskLiquidProfile,
-  flaskLiquidTop,
-  flaskShellProfile,
-  meniscusY,
-} from "./geometry";
-import { DECAL_HEIGHT, DECAL_RADIUS, DECAL_TOP_MARGIN, createGraduationTexture } from "./graduation-texture";
+import { Burette, type View } from "./burette";
+import { Flask } from "./flask";
+import { TitrationHands } from "./hands";
+import { BURETTE, TILE_TOP, flaskLiquidTop, meniscusY } from "./geometry";
+import { MONITOR, Monitor, type ResultsProps } from "./monitor";
 import type { Quality } from "./quality";
+import { RingStand } from "./ring-stand";
+import { Room } from "./room";
 
-export type View = "overview" | "burette" | "flask";
+export type { View };
 
 export type LabCanvasProps = {
   readingML: number;
@@ -44,10 +36,13 @@ export type LabCanvasProps = {
   onLand: (mL: number, last: boolean) => void;
   onReset: () => void;
   fpsRef: React.RefObject<HTMLSpanElement | null>;
+  results: ResultsProps;
+  /** Look-around state, shared with keyboard controls in the page. */
+  orbit: React.RefObject<Orbit>;
+  gloved: boolean;
 };
 
 const HDRI = "/labs/titration/studio_small_08_1k.hdr";
-const v2 = (pts: [number, number][]) => pts.map(([x, y]) => new THREE.Vector2(x, y));
 
 export function LabCanvas(props: LabCanvasProps) {
   const { quality } = props;
@@ -56,10 +51,10 @@ export function LabCanvas(props: LabCanvasProps) {
       shadows="soft"
       dpr={quality === "high" ? [1, 2] : 1}
       gl={{ antialias: quality === "low", powerPreference: "high-performance", preserveDrawingBuffer: true }}
-      camera={{ fov: 32, near: 0.01, far: 20, position: [0.36, 0.56, 1.62] }}
+      camera={{ fov: 32, near: 0.01, far: 30, position: OVERVIEW.pos.toArray() }}
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping;
-        gl.toneMappingExposure = 1.0;
+        gl.toneMappingExposure = 1.08;
       }}
     >
       <PerformanceMonitor onDecline={props.onDecline} flipflops={1} />
@@ -72,40 +67,39 @@ function Scene(props: LabCanvasProps) {
   const focus = useMemo(() => new THREE.Vector3(0, 0.38, 0), []);
   const dof = useRef<DepthOfFieldEffect>(null);
   const high = props.quality === "high";
+  const flowing = props.targetML > props.landedML + 1e-9;
   return (
     <>
       <Environment files={HDRI} environmentIntensity={0.85} />
       <directionalLight
-        position={[-0.7, 1.5, 0.9]}
+        position={[-0.7, 1.6, 0.9]}
         intensity={1.4}
         castShadow
         shadow-mapSize={high ? [2048, 2048] : [1024, 1024]}
-        shadow-camera-left={-0.6}
-        shadow-camera-right={0.6}
-        shadow-camera-top={1.1}
-        shadow-camera-bottom={-0.3}
+        shadow-camera-left={-0.9}
+        shadow-camera-right={1.1}
+        shadow-camera-top={1.2}
+        shadow-camera-bottom={-0.4}
         shadow-bias={-0.0004}
         shadow-normalBias={0.015}
       />
-      <ambientLight intensity={0.08} />
-      <Room />
+      <color attach="background" args={["#eef2f6"]} />
+      <hemisphereLight args={["#f2f8ff", "#c9d2db", 0.55]} />
+      <Room quality={props.quality} />
       <RingStand />
-      <Burette readingML={props.readingML} quality={props.quality} onView={props.onView} />
-      <Flask
-        volumeML={props.flaskVolumeML}
-        color={props.liquidColor}
-        quality={props.quality}
-        onView={props.onView}
-      />
+      <Burette readingML={props.readingML} flowing={flowing} quality={props.quality} onView={props.onView} />
+      <Flask volumeML={props.flaskVolumeML} color={props.liquidColor} quality={props.quality} onView={props.onView} />
+      <Monitor show={props.view === "monitor"} onView={props.onView} results={props.results} />
       <DropSystem {...props} />
-      <ContactShadows position={[0, 0.0004, 0]} scale={1.4} far={0.6} blur={2.4} opacity={0.45} resolution={high ? 1024 : 512} />
-      <CameraRig view={props.view} readingML={props.readingML} focus={focus} dof={dof} />
+      <ContactShadows position={[0.1, 0.0004, -0.05]} scale={[2.8, 0.8]} far={0.6} blur={2.4} opacity={0.4} resolution={high ? 1024 : 512} />
+      <CameraRig view={props.view} readingML={props.readingML} focus={focus} dof={dof} orbit={props.orbit} />
+      {(props.view === "flask" || props.view === "burette") && <TitrationHands gloved={props.gloved} flowing={flowing} />}
       <FpsMeter fpsRef={props.fpsRef} />
       {high && (
         <EffectComposer multisampling={4}>
-          <N8AO aoRadius={0.04} distanceFalloff={0.5} intensity={1.6} quality="medium" />
+          <N8AO aoRadius={0.05} distanceFalloff={0.6} intensity={1.6} quality="medium" />
           {/* focusRange (meters in focus) is eased per view by CameraRig. */}
-          <DepthOfField ref={dof} target={focus} focusRange={0.9} bokehScale={1.6} />
+          <DepthOfField ref={dof} target={focus} focusRange={1.4} bokehScale={1.6} />
           <Vignette offset={0.3} darkness={0.45} />
         </EffectComposer>
       )}
@@ -113,359 +107,7 @@ function Scene(props: LabCanvasProps) {
   );
 }
 
-// ---------------------------------------------------------------- materials
-
-function useGlass(quality: Quality, thickness: number) {
-  return useMemo(() => {
-    const m =
-      quality === "high"
-        ? new THREE.MeshPhysicalMaterial({
-            transmission: 1,
-            thickness,
-            roughness: 0.02,
-            ior: 1.5,
-            color: new THREE.Color("#ffffff"),
-            attenuationColor: new THREE.Color("#e6f2ec"),
-            attenuationDistance: 0.6,
-            specularIntensity: 1,
-            clearcoat: 1,
-            clearcoatRoughness: 0.02,
-            envMapIntensity: 1.2,
-            side: THREE.DoubleSide,
-          })
-        : new THREE.MeshPhysicalMaterial({
-            color: new THREE.Color("#eef5f8"),
-            transparent: true,
-            opacity: 0.16,
-            roughness: 0.02,
-            clearcoat: 1,
-            envMapIntensity: 1.4,
-            side: THREE.DoubleSide,
-          });
-    // Transparent liquid, drops and the printed scale render after the glass;
-    // the glass mustn't hide them in the depth buffer.
-    m.depthWrite = false;
-    return m;
-  }, [quality, thickness]);
-}
-
-// ---------------------------------------------------------------- room
-
-/** Painted cinder-block wall: 400 × 200 mm blocks, running bond, recessed mortar. */
-function blockWallTexture(): THREE.CanvasTexture {
-  const w = 1024;
-  const h = 1024; // 4 blocks wide × 8 courses tall = 1.6 m × 1.6 m
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext("2d")!;
-  ctx.fillStyle = "#e6e8e6";
-  ctx.fillRect(0, 0, w, h);
-  // Paint over block texture: faint speckle.
-  for (let i = 0; i < 9000; i += 1) {
-    const v = 214 + Math.floor(Math.random() * 30);
-    ctx.fillStyle = `rgba(${v}, ${v + 2}, ${v}, 0.35)`;
-    ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2);
-  }
-  ctx.strokeStyle = "#c9ccca";
-  ctx.lineWidth = 6;
-  const bw = w / 4;
-  const bh = h / 8;
-  for (let row = 0; row <= 8; row += 1) {
-    ctx.beginPath();
-    ctx.moveTo(0, row * bh);
-    ctx.lineTo(w, row * bh);
-    ctx.stroke();
-    const offset = row % 2 ? bw / 2 : 0;
-    for (let col = 0; col <= 4; col += 1) {
-      const x = col * bw + offset;
-      ctx.beginPath();
-      ctx.moveTo(x, row * bh);
-      ctx.lineTo(x, (row + 1) * bh);
-      ctx.stroke();
-    }
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(4 / 1.6, 2.4 / 1.6);
-  tex.anisotropy = 8;
-  return tex;
-}
-
-function Room() {
-  const wall = useMemo(() => blockWallTexture(), []);
-  useEffect(() => () => wall.dispose(), [wall]);
-  return (
-    <group>
-      {/* Black epoxy countertop */}
-      <mesh position={[0, -0.015, -0.05]} receiveShadow>
-        <boxGeometry args={[3, 0.03, 0.8]} />
-        <meshPhysicalMaterial
-          color="#060708"
-          roughness={0.42}
-          clearcoat={0.35}
-          clearcoatRoughness={0.35}
-          envMapIntensity={0.55}
-        />
-      </mesh>
-      {/* Painted block wall */}
-      <mesh position={[0, 1.2, -0.45]} receiveShadow>
-        <planeGeometry args={[4, 2.4]} />
-        <meshStandardMaterial
-          map={wall}
-          bumpMap={wall}
-          bumpScale={-0.6}
-          color="#c9ccc9"
-          roughness={0.95}
-          envMapIntensity={0.35}
-        />
-      </mesh>
-    </group>
-  );
-}
-
-function RingStand() {
-  const arm = useRef<THREE.Group>(null);
-  const clampY = 0.62;
-  useEffect(() => {
-    arm.current?.lookAt(0, clampY, 0);
-  }, []);
-  const armLength = Math.hypot(ROD.x, ROD.z) - 0.012;
-  return (
-    <group>
-      {/* Painted cast-iron base and chrome rod */}
-      <mesh position={[BASE_PLATE.x, BASE_PLATE.h / 2, BASE_PLATE.z]} castShadow receiveShadow>
-        <boxGeometry args={[BASE_PLATE.w, BASE_PLATE.h, BASE_PLATE.d]} />
-        <meshStandardMaterial color="#23272d" roughness={0.55} metalness={0.25} />
-      </mesh>
-      <mesh position={[ROD.x, ROD.h / 2 + BASE_PLATE.h, ROD.z]} castShadow>
-        <cylinderGeometry args={[ROD.r, ROD.r, ROD.h, 32]} />
-        <meshStandardMaterial color="#c9ced3" roughness={0.12} metalness={1} />
-      </mesh>
-      {/* White tile */}
-      <mesh position={[0, BASE_PLATE.h + TILE.h / 2, 0]} castShadow receiveShadow>
-        <boxGeometry args={[TILE.size, TILE.h, TILE.size]} />
-        <meshPhysicalMaterial color="#f7f7f5" roughness={0.18} clearcoat={0.8} />
-      </mesh>
-      {/* Boss head and burette clamp */}
-      <mesh position={[ROD.x, clampY, ROD.z]} castShadow>
-        <boxGeometry args={[0.026, 0.03, 0.026]} />
-        <meshStandardMaterial color="#3b4048" roughness={0.4} metalness={0.6} />
-      </mesh>
-      <group ref={arm} position={[ROD.x, clampY, ROD.z]}>
-        <mesh position={[0, 0, armLength / 2]} castShadow>
-          <boxGeometry args={[0.007, 0.009, armLength]} />
-          <meshStandardMaterial color="#aeb5bc" roughness={0.25} metalness={1} />
-        </mesh>
-        {[-1, 1].map((side) => (
-          <group key={side} position={[side * 0.0098, 0, armLength + 0.012]}>
-            <mesh castShadow>
-              <boxGeometry args={[0.004, 0.022, 0.03]} />
-              <meshStandardMaterial color="#aeb5bc" roughness={0.25} metalness={1} />
-            </mesh>
-            <mesh position={[-side * 0.0026, 0, 0]}>
-              <boxGeometry args={[0.0012, 0.02, 0.024]} />
-              <meshStandardMaterial color="#1c1f22" roughness={0.9} />
-            </mesh>
-          </group>
-        ))}
-      </group>
-    </group>
-  );
-}
-
-// ---------------------------------------------------------------- burette
-
-function hoverCursor() {
-  return {
-    onPointerOver: (e: ThreeEvent<PointerEvent>) => {
-      e.stopPropagation();
-      document.body.style.cursor = "pointer";
-    },
-    onPointerOut: () => {
-      document.body.style.cursor = "";
-    },
-  };
-}
-
-function Burette({ readingML, quality, onView }: { readingML: number; quality: Quality; onView: (v: View) => void }) {
-  const gl = useThree((s) => s.gl);
-  const glass = useGlass(quality, 0.0015);
-  const texture = useMemo(
-    () => createGraduationTexture(quality === "high" ? 8192 : 4096, gl.capabilities.getMaxAnisotropy()),
-    [quality, gl],
-  );
-  useEffect(() => () => texture.dispose(), [texture]);
-
-  const { rInner, rOuter, tubeBottom, taperBottom, stemBottom, tipY, stopcockY } = BURETTE;
-  const stemR = 0.0042;
-  const stemIn = 0.0024;
-  const shell = useMemo(
-    () =>
-      v2([
-        [stemR, stemBottom],
-        [stemR, taperBottom],
-        [rOuter, tubeBottom],
-        [rOuter, BURETTE_TOP - 0.004],
-        [rOuter + 0.0009, BURETTE_TOP - 0.001],
-        [rOuter + 0.0006, BURETTE_TOP],
-        [rInner, BURETTE_TOP],
-        [rInner, tubeBottom + 0.0005],
-        [stemIn, taperBottom + 0.0003],
-        [stemIn, stemBottom],
-      ]),
-    [rInner, rOuter, tubeBottom, taperBottom, stemBottom],
-  );
-  const tip = useMemo(
-    () =>
-      v2([
-        [0.0036, stemBottom],
-        [0.0019, tipY],
-        [0.0009, tipY],
-        [0.0021, stemBottom],
-      ]),
-    [stemBottom, tipY],
-  );
-
-  // Liquid column with a concave meniscus whose bottom is at the reading.
-  const level = meniscusY(readingML);
-  const rise = 0.0011;
-  const rLiq = rInner - 0.00015;
-  const curve: [number, number][] = Array.from({ length: 13 }, (_, i) => {
-    const r = rLiq * (1 - i / 12);
-    return [r, level + rise * (r / rLiq) ** 3] as [number, number];
-  });
-  const liquid = v2([
-    [0, stemBottom],
-    [stemIn - 0.0001, stemBottom],
-    [stemIn - 0.0001, taperBottom + 0.0004],
-    [rLiq, tubeBottom + 0.0007],
-    ...curve,
-  ]);
-  const meniscus = v2(curve.map(([r, y]) => [r, y + 0.00004]));
-  const tipLiquid = v2([
-    [0, tipY + 0.0012],
-    [0.0007, tipY + 0.0012],
-    [0.002, stemBottom],
-    [0, stemBottom],
-  ]);
-  const decalCenter = BURETTE_Y0 + DECAL_TOP_MARGIN - DECAL_HEIGHT / 2;
-
-  return (
-    <group
-      name="burette"
-      onClick={(e) => {
-        e.stopPropagation();
-        onView("burette");
-      }}
-      {...hoverCursor()}
-    >
-      {/* NaOH: faint, so the glass and meniscus read as in a real burette */}
-      <mesh renderOrder={1}>
-        <latheGeometry args={[liquid, 48]} />
-        <meshPhysicalMaterial color="#eaf3fb" transparent opacity={0.22} roughness={0.05} depthWrite={false} />
-      </mesh>
-      <mesh renderOrder={1}>
-        <latheGeometry args={[tipLiquid, 24]} />
-        <meshPhysicalMaterial color="#eaf3fb" transparent opacity={0.22} roughness={0.05} depthWrite={false} />
-      </mesh>
-      {/* The meniscus seen edge-on is a dark curved band */}
-      <mesh renderOrder={2}>
-        <latheGeometry args={[meniscus, 48]} />
-        <meshBasicMaterial color="#132231" transparent opacity={0.55} side={THREE.DoubleSide} depthWrite={false} />
-      </mesh>
-      <mesh material={glass} castShadow>
-        <latheGeometry args={[shell, 64]} />
-      </mesh>
-      <mesh material={glass}>
-        <latheGeometry args={[tip, 32]} />
-      </mesh>
-      {/* Printed scale */}
-      <mesh position={[0, decalCenter, 0]} rotation={[0, Math.PI, 0]} renderOrder={3}>
-        <cylinderGeometry args={[DECAL_RADIUS, DECAL_RADIUS, DECAL_HEIGHT, 128, 1, true]} />
-        <meshBasicMaterial map={texture} transparent depthWrite={false} toneMapped={false} />
-      </mesh>
-      {/* PTFE stopcock: glass barrel, white PTFE key and handle (closed: across the tube) */}
-      <mesh position={[0, stopcockY, 0]} rotation={[0, 0, Math.PI / 2]} material={glass}>
-        <cylinderGeometry args={[0.0068, 0.0058, 0.03, 32]} />
-      </mesh>
-      <mesh position={[0, stopcockY, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[0.0049, 0.0042, 0.04, 32]} />
-        <meshPhysicalMaterial color="#f3f2ee" roughness={0.42} sheen={0.3} />
-      </mesh>
-      <mesh position={[0.024, stopcockY, 0]} castShadow>
-        <boxGeometry args={[0.005, 0.008, 0.026]} />
-        <meshPhysicalMaterial color="#f3f2ee" roughness={0.42} />
-      </mesh>
-      <mesh position={[-0.0215, stopcockY, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[0.0055, 0.0055, 0.006, 6]} />
-        <meshStandardMaterial color="#e9e7e1" roughness={0.5} />
-      </mesh>
-    </group>
-  );
-}
-
-// ---------------------------------------------------------------- flask
-
-function Flask({
-  volumeML,
-  color,
-  quality,
-  onView,
-}: {
-  volumeML: number;
-  color: RGBA | null;
-  quality: Quality;
-  onView: (v: View) => void;
-}) {
-  const glass = useGlass(quality, 0.003);
-  const shell = useMemo(() => v2(flaskShellProfile()), []);
-  const top = flaskLiquidTop(volumeML);
-  const liquid = useMemo(() => v2(flaskLiquidProfile(top)), [top]);
-
-  // Colorless: a faint watery tint. With an indicator, blend toward its color.
-  const a = color?.a ?? 0;
-  const tint = new THREE.Color(
-    `rgb(${Math.round(235 + ((color?.r ?? 235) - 235) * Math.min(1, a * 1.15))}, ${Math.round(
-      243 + ((color?.g ?? 243) - 243) * Math.min(1, a * 1.15),
-    )}, ${Math.round(250 + ((color?.b ?? 250) - 250) * Math.min(1, a * 1.15))})`,
-  );
-
-  const rTop = Math.max(0, flaskInnerRadius(top) - 0.0004);
-  return (
-    <group
-      name="flask"
-      position={[0, TILE_TOP, 0]}
-      onClick={(e) => {
-        e.stopPropagation();
-        onView("flask");
-      }}
-      {...hoverCursor()}
-    >
-      <mesh renderOrder={1}>
-        <latheGeometry args={[liquid, 72]} />
-        <meshPhysicalMaterial
-          color={tint}
-          transparent
-          opacity={0.2 + 0.55 * a}
-          roughness={0.04}
-          clearcoat={1}
-          depthWrite={false}
-        />
-      </mesh>
-      {/* The liquid's edge against the glass reads as a thin bright-and-dark line */}
-      <mesh position={[0, top, 0]} rotation={[Math.PI / 2, 0, 0]} renderOrder={2}>
-        <torusGeometry args={[rTop, 0.0006, 8, 96]} />
-        <meshBasicMaterial color="#7d93a3" transparent opacity={0.65} depthWrite={false} />
-      </mesh>
-      <mesh material={glass} castShadow>
-        <latheGeometry args={[shell, 96]} />
-      </mesh>
-    </group>
-  );
-}
+const OVERVIEW = { pos: new THREE.Vector3(0.22, 0.66, 1.9), target: new THREE.Vector3(0.2, 0.3, -0.08) };
 
 // ---------------------------------------------------------------- drops, ripples, swirls
 
@@ -659,9 +301,15 @@ function viewFor(view: View, readingML: number): { pos: THREE.Vector3; target: T
       return { pos: new THREE.Vector3(0, y, 0.17), target: new THREE.Vector3(0, y, 0) };
     }
     case "flask":
-      return { pos: new THREE.Vector3(0.14, 0.2, 0.36), target: new THREE.Vector3(0, TILE_TOP + 0.078, 0) };
+      return { pos: new THREE.Vector3(-0.04, 0.22, 0.5), target: new THREE.Vector3(0, TILE_TOP + 0.09, 0) };
+    case "monitor": {
+      // Square-on to the screen.
+      const center = new THREE.Vector3(MONITOR.position.x, MONITOR.screenY, MONITOR.position.z);
+      const normal = new THREE.Vector3(Math.sin(MONITOR.rotationY), 0, Math.cos(MONITOR.rotationY));
+      return { pos: center.clone().addScaledVector(normal, 0.62), target: center };
+    }
     default:
-      return { pos: new THREE.Vector3(0.36, 0.56, 1.62), target: new THREE.Vector3(0.03, 0.44, -0.02) };
+      return { pos: OVERVIEW.pos.clone(), target: OVERVIEW.target.clone() };
   }
 }
 
@@ -670,36 +318,118 @@ function easeFocusRange(effect: DepthOfFieldEffect, goal: number, k: number) {
 }
 
 /** Depth of field: how many meters around the focus point stay sharp. */
-const FOCUS_RANGE: Record<View, number> = { overview: 1.2, burette: 0.14, flask: 0.32 };
+const FOCUS_RANGE: Record<View, number> = { overview: 1.6, burette: 0.14, flask: 0.32, monitor: 0.4 };
+
+/** Where the student is looking from: yaw/pitch (radians) and zoom around the current view. */
+export type Orbit = { yaw: number; pitch: number; zoom: number };
+
+/** How far each view lets the student turn, tilt and step in or out. */
+export const ORBIT_LIMITS: Record<View, { yaw: number; pitchMin: number; pitchMax: number; zoomMin: number; zoomMax: number }> = {
+  overview: { yaw: 1.3, pitchMin: -0.2, pitchMax: 0.55, zoomMin: 0.55, zoomMax: 1.25 },
+  flask: { yaw: 0.7, pitchMin: -0.25, pitchMax: 0.45, zoomMin: 0.7, zoomMax: 1.4 },
+  // Eye level is kept at the burette (no parallax error): turn only.
+  burette: { yaw: 0.6, pitchMin: 0, pitchMax: 0, zoomMin: 0.75, zoomMax: 1.6 },
+  monitor: { yaw: 0.35, pitchMin: -0.15, pitchMax: 0.15, zoomMin: 0.8, zoomMax: 1.4 },
+};
+
+export function clampOrbit(view: View, o: Orbit): Orbit {
+  const l = ORBIT_LIMITS[view];
+  return {
+    yaw: Math.max(-l.yaw, Math.min(l.yaw, o.yaw)),
+    pitch: Math.max(l.pitchMin, Math.min(l.pitchMax, o.pitch)),
+    zoom: Math.max(l.zoomMin, Math.min(l.zoomMax, o.zoom)),
+  };
+}
 
 function CameraRig({
   view,
   readingML,
   focus,
   dof,
+  orbit,
 }: {
   view: View;
   readingML: number;
   focus: THREE.Vector3;
   dof: React.RefObject<DepthOfFieldEffect | null>;
+  orbit: React.RefObject<Orbit>;
 }) {
   const camera = useThree((s) => s.camera);
-  const target = useRef(new THREE.Vector3(0, 0.38, -0.02));
-  const look = useMemo(() => new THREE.Vector3(), []);
+  const dom = useThree((s) => s.gl.domElement);
+  const target = useRef(OVERVIEW.target.clone());
+  const eased = useRef<Orbit>({ yaw: 0, pitch: 0, zoom: 1 });
+  const tmp = useMemo(() => ({ offset: new THREE.Vector3(), pos: new THREE.Vector3(), right: new THREE.Vector3() }), []);
+  const viewRef = useRef(view);
 
-  useFrame((state, dt) => {
+  // A new view starts looking straight at its subject.
+  useEffect(() => {
+    viewRef.current = view;
+    setOrbit(orbit, { yaw: 0, pitch: 0, zoom: 1 });
+  }, [view, orbit]);
+
+  // Drag to look around, scroll to step in or out.
+  useEffect(() => {
+    let dragging: { x: number; y: number } | null = null;
+    const down = (e: PointerEvent) => {
+      dragging = { x: e.clientX, y: e.clientY };
+    };
+    const move = (e: PointerEvent) => {
+      if (!dragging) return;
+      const dx = e.clientX - dragging.x;
+      const dy = e.clientY - dragging.y;
+      dragging = { x: e.clientX, y: e.clientY };
+      const o = orbit.current;
+      setOrbit(orbit, clampOrbit(viewRef.current, { yaw: o.yaw - dx * 0.005, pitch: o.pitch + dy * 0.004, zoom: o.zoom }));
+    };
+    const up = () => {
+      dragging = null;
+    };
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const o = orbit.current;
+      setOrbit(orbit, clampOrbit(viewRef.current, { ...o, zoom: o.zoom * Math.exp(e.deltaY * 0.0012) }));
+    };
+    dom.addEventListener("pointerdown", down);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    dom.addEventListener("wheel", wheel, { passive: false });
+    return () => {
+      dom.removeEventListener("pointerdown", down);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      dom.removeEventListener("wheel", wheel);
+    };
+  }, [dom, orbit]);
+
+  useFrame((_, dt) => {
     const goal = viewFor(view, readingML);
     const k = 1 - Math.exp(-Math.min(dt, 0.1) * 3.2);
-    camera.position.lerp(goal.pos, k);
+    const ko = 1 - Math.exp(-Math.min(dt, 0.1) * 9);
+    const o = orbit.current;
+    const e = eased.current;
+    e.yaw += (o.yaw - e.yaw) * ko;
+    e.pitch += (o.pitch - e.pitch) * ko;
+    e.zoom += (o.zoom - e.zoom) * ko;
+    // Turn the base camera position around the subject: yaw about the
+    // vertical, pitch about the camera's horizontal axis, then zoom.
+    const { offset, pos, right } = tmp;
+    offset.copy(goal.pos).sub(goal.target);
+    offset.applyAxisAngle(THREE.Object3D.DEFAULT_UP, e.yaw);
+    right.set(offset.z, 0, -offset.x).normalize();
+    if (right.lengthSq() > 0) offset.applyAxisAngle(right, -e.pitch);
+    offset.multiplyScalar(e.zoom);
+    pos.copy(goal.target).add(offset);
+    camera.position.lerp(pos, k);
     target.current.lerp(goal.target, k);
-    // Light mouse look (not at the burette, where the eye must stay level).
-    const amount = view === "burette" ? 0 : view === "flask" ? 0.012 : 0.03;
-    look.set(state.pointer.x * amount, state.pointer.y * amount * 0.6, 0).add(target.current);
-    camera.lookAt(look);
+    camera.lookAt(target.current);
     focus.copy(target.current);
-    if (dof.current) easeFocusRange(dof.current, FOCUS_RANGE[view], k);
+    if (dof.current) easeFocusRange(dof.current, FOCUS_RANGE[view] * e.zoom, k);
   });
   return null;
+}
+
+function setOrbit(ref: React.RefObject<Orbit>, value: Orbit) {
+  Object.assign(ref.current, value);
 }
 
 // ---------------------------------------------------------------- frame rate
