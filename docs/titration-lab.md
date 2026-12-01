@@ -6,7 +6,7 @@ Decided 2026-12-01.
 ## Goal
 
 - An immersive, Labster-style virtual acid-base titration lab for honors
-  chemistry students, built inside Mastery Lab.
+  chemistry students, built inside STEMwise.
 - **Guided mode first, then free play.**
 - **Salty**, a lab assistant character (the school's wolf mascot), guides
   students with **scripted dialogue**.
