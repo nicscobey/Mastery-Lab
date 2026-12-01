@@ -43,7 +43,7 @@ export type LabCanvasProps = {
   gloved: boolean;
 };
 
-const HDRI = "/labs/titration/studio_small_08_1k.hdr";
+const HDRI = "/labs/titration/empty_play_room_1k.hdr";
 
 export function LabCanvas(props: LabCanvasProps) {
   const { quality } = props;
@@ -88,7 +88,9 @@ function Scene(props: LabCanvasProps) {
       />
       <color attach="background" args={["#dfe4ea"]} />
       <hemisphereLight args={["#eef3f8", "#b9c2cb", 0.3]} />
-      <Room quality={props.quality} />
+      <Suspense fallback={null}>
+        <Room quality={props.quality} />
+      </Suspense>
       <RingStand />
       <Burette readingML={props.readingML} stopcock={props.stopcock} quality={props.quality} onView={props.onView} />
       <Flask volumeML={props.flaskVolumeML} color={props.liquidColor} quality={props.quality} onView={props.onView} motion={motion} />

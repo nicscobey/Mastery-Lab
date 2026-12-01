@@ -1,12 +1,12 @@
 "use client";
 
-import { RoundedBox } from "@react-three/drei";
+import { RoundedBox, useTexture } from "@react-three/drei";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLightUniformsLib.js";
 import { useGlass, useMaterial } from "./materials";
 import type { Quality } from "./quality";
-import { labelTexture, noiseTexture, polishedFloorTexture, posterTexture, windowViewTexture } from "./textures";
+import { labelTexture, posterTexture, windowViewTexture } from "./textures";
 
 // A bright, modern teaching lab. The titration happens on a free-standing
 // island (bench top y = 0, front edge z = 0.35). Behind it: a window wall
@@ -38,29 +38,64 @@ function useAreaLights() {
   }
 }
 
+// CC0 material scans from Poly Haven (public/labs/titration/CREDITS.md).
+const TEX = "/labs/titration/textures";
+const PBR = {
+  wall: { normalMap: `${TEX}/plastered_wall_04_nor_1k.jpg`, roughnessMap: `${TEX}/plastered_wall_04_rough_1k.jpg` },
+  floor: { map: `${TEX}/interior_tiles_diff_1k.jpg`, normalMap: `${TEX}/interior_tiles_nor_1k.jpg`, roughnessMap: `${TEX}/interior_tiles_rough_1k.jpg` },
+  // Only the surface detail of the counter scan (its color is too dark): a light quartz-composite top.
+  top: { normalMap: `${TEX}/concrete_floor_01_nor_1k.jpg`, roughnessMap: `${TEX}/concrete_floor_01_rough_1k.jpg` },
+};
+
+function tile<T extends Record<string, THREE.Texture>>(maps: T, repeat: [number, number]): T {
+  for (const [key, tex] of Object.entries(maps)) {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(...repeat);
+    tex.anisotropy = 8;
+    tex.colorSpace = key === "map" ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    tex.needsUpdate = true;
+  }
+  return maps;
+}
+
 function useSurfaceMaterials() {
+  const wallMaps = useTexture(PBR.wall);
+  const topMaps = useTexture(PBR.top);
   return useMemo(() => {
-    const rough = noiseTexture(512, 110, 50, [4, 2]);
+    tile(wallMaps, [3, 1.6]);
+    tile(topMaps, [3, 1]);
     return {
-      top: new THREE.MeshPhysicalMaterial({ color: COLORS.top, roughness: 0.42, roughnessMap: rough, clearcoat: 0.25, clearcoatRoughness: 0.3 }),
+      top: new THREE.MeshPhysicalMaterial({
+        color: COLORS.top,
+        roughness: 0.55,
+        roughnessMap: topMaps.roughnessMap,
+        normalMap: topMaps.normalMap,
+        normalScale: new THREE.Vector2(0.18, 0.18),
+        clearcoat: 0.3,
+        clearcoatRoughness: 0.35,
+      }),
       edge: new THREE.MeshStandardMaterial({ color: COLORS.edge, roughness: 0.4 }),
       cabinet: new THREE.MeshStandardMaterial({ color: COLORS.cabinet, roughness: 0.5 }),
       carcass: new THREE.MeshStandardMaterial({ color: "#dfe4e9", roughness: 0.7 }),
       kick: new THREE.MeshStandardMaterial({ color: "#2a3340", roughness: 0.7 }),
-      wall: new THREE.MeshStandardMaterial({ color: COLORS.wall, roughness: 0.9 }),
+      // Only the plaster's surface detail: its scanned color is a dark warm gray.
+      wall: new THREE.MeshStandardMaterial({
+        color: COLORS.wall,
+        normalMap: wallMaps.normalMap,
+        normalScale: new THREE.Vector2(0.5, 0.5),
+        roughnessMap: wallMaps.roughnessMap,
+        roughness: 1,
+      }),
     };
-  }, []);
+  }, [wallMaps, topMaps]);
 }
 type Surfaces = ReturnType<typeof useSurfaceMaterials>;
 
 export function Room({ quality }: { quality: Quality }) {
   const m = useSurfaceMaterials();
-  const floor = useMemo(() => {
-    const t = polishedFloorTexture();
-    t.repeat.set((ROOM.x1 - ROOM.x0) / 2.4, (ROOM.z1 - ROOM.z0) / 2.4);
-    return t;
-  }, []);
-  useEffect(() => () => floor.dispose(), [floor]);
+  const floorMaps = useTexture(PBR.floor);
+  useMemo(() => tile(floorMaps, [(ROOM.x1 - ROOM.x0) / 2.2, (ROOM.z1 - ROOM.z0) / 2.2]), [floorMaps]);
   const roomCx = (ROOM.x0 + ROOM.x1) / 2;
   const roomCz = (ROOM.z0 + ROOM.z1) / 2;
   const roomW = ROOM.x1 - ROOM.x0;
@@ -73,7 +108,15 @@ export function Room({ quality }: { quality: Quality }) {
       {/* Polished floor */}
       <mesh position={[roomCx, ROOM.floor, roomCz]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[roomW, roomD]} />
-        <meshPhysicalMaterial map={floor} color="#b9c1c9" roughness={0.34} clearcoat={0.3} clearcoatRoughness={0.25} />
+        <meshPhysicalMaterial
+          map={floorMaps.map}
+          normalMap={floorMaps.normalMap}
+          roughnessMap={floorMaps.roughnessMap}
+          color="#c4cad1"
+          roughness={0.85}
+          clearcoat={0.35}
+          clearcoatRoughness={0.3}
+        />
       </mesh>
       {/* Ceiling with light panels and sky-blue accents */}
       <mesh position={[roomCx, ROOM.ceiling, roomCz]} rotation={[Math.PI / 2, 0, 0]}>
