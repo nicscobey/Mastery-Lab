@@ -14,6 +14,8 @@ import { PracticeOverview } from "@/app/ui/practice-overview";
 import { getPracticeOverview } from "@/lib/practice";
 import { getAssignment } from "@/lib/reviews";
 import { getAssignmentStudents } from "@/lib/dashboard";
+import { getGradebook } from "@/lib/grading";
+import { Gradebook } from "@/app/ui/gradebook";
 import { StudentProgressTable } from "@/app/ui/student-progress-table";
 
 export const metadata: Metadata = {
@@ -22,7 +24,7 @@ export const metadata: Metadata = {
 
 export default function AssignmentPage({ params }: PageProps<"/assignments/[assignmentId]">) {
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
       <Suspense fallback={<div className="h-64 rounded-xl border border-slate-200 bg-white" />}>
         {params.then(({ assignmentId }) => (
           <Assignment assignmentId={assignmentId} />
@@ -51,7 +53,10 @@ async function Assignment({ assignmentId }: { assignmentId: string }) {
     if (!overview) notFound();
     return <PracticeOverview overview={overview} />;
   }
-  const students = await getAssignmentStudents(a.id, a.classId);
+  const [students, gradebook] = await Promise.all([
+    getAssignmentStudents(a.id, a.classId),
+    a.mode === "graded" ? getGradebook(a.id, a.classId) : Promise.resolve(null),
+  ]);
   const act = (op: "archive" | "unarchive" | "delete") => assignmentAction.bind(null, op, a.id, a.classId, a.reviewId);
   const className = a.classSection ? `${a.className} · ${a.classSection}` : a.className;
 
@@ -73,8 +78,8 @@ async function Assignment({ assignmentId }: { assignmentId: string }) {
       </div>
       <p className="mt-1 text-slate-600">Assigned to {className}</p>
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_20rem]">
-        <div className="space-y-6">
+      <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="min-w-0 space-y-6">
           <Card title="Details">
             <dl className="divide-y divide-slate-100 px-5 py-1">
               <Row label="Type">
@@ -108,6 +113,12 @@ async function Assignment({ assignmentId }: { assignmentId: string }) {
               )}
             </dl>
           </Card>
+
+          {gradebook && (
+            <Card title="Grades" description="Finalize after each student's deadline. Extensions and adjustments are recorded with your reason.">
+              <Gradebook assignmentId={a.id} data={gradebook} />
+            </Card>
+          )}
 
           <Card
             title="Student progress"
@@ -162,11 +173,12 @@ async function Assignment({ assignmentId }: { assignmentId: string }) {
             </Card>
           )}
 
-          {a.live && a.mode === "graded" && a.dueAt && (
+          {/* Class-wide extensions stop once any grade is finalized (design §4.4). */}
+          {a.live && a.mode === "graded" && a.dueAt && !gradebook?.firstFinalizedAt && (
             <Card className="p-5">
               <h2 className="text-base font-semibold text-slate-900">Extend the deadline</h2>
               <p className="mt-1 mb-4 text-sm text-slate-600">
-                For the whole class. Individual extensions come with grading.
+                For the whole class. To extend for one student, use Extend in the Grades table.
               </p>
               <ExtendDeadlineForm assignmentId={a.id} dueAt={a.dueAt} />
             </Card>

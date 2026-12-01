@@ -62,6 +62,24 @@ export function explain(error: DbError): string {
   if (error.message.includes("questions_per_attempt")) {
     return "Questions per attempt must be between 1 and 50.";
   }
+  if (error.message.includes("result is already finalized")) {
+    return "This student's grade is already finalized, so their deadline can't change. You can adjust the grade instead.";
+  }
+  if (error.message.includes("later than the student's current effective deadline")) {
+    return "The new deadline must be later than the student's current deadline.";
+  }
+  if (error.message.includes("student is not actively enrolled")) {
+    return "That student isn't in the class anymore.";
+  }
+  if (error.message.includes("only finalized results can be overridden")) {
+    return "Finalize this student's grade before adjusting it.";
+  }
+  if (error.message.includes("not flagged for review")) {
+    return "This grade isn't flagged for review.";
+  }
+  if (error.message.includes("formative assignments are never finalized")) {
+    return "Practice assignments don't have grades.";
+  }
   if (error.message.startsWith("mastery_lab: ")) {
     const text = error.message.slice("mastery_lab: ".length);
     return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;

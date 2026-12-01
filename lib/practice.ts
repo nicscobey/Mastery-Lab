@@ -45,6 +45,8 @@ export type AttemptSummary = {
 export type PracticeOverview = MyAssignment & {
   objectives: ObjectiveProgress[];
   attempts: AttemptSummary[];
+  /** Finalized grade details (graded assignments), from my_grade_history. */
+  grade: { finalPct: number; adjustedPct: number | null; note: string | null } | null;
 };
 
 export type AttemptItem = {
@@ -134,7 +136,7 @@ export async function getPracticeOverview(studentId: string, assignmentId: strin
   if (!isUuid(assignmentId)) return null;
   await io();
   const supabase = await createClient();
-  const [row, inProgress, links, progress, attempts] = await Promise.all([
+  const [row, inProgress, links, progress, attempts, grade] = await Promise.all([
     supabase.from("my_assignments").select("*").eq("assignment_id", assignmentId).maybeSingle(),
     inProgressAttempts(supabase),
     supabase.from("assignment_objectives").select("objective_id, position").eq("assignment_id", assignmentId).order("position"),
@@ -148,8 +150,13 @@ export async function getPracticeOverview(studentId: string, assignmentId: strin
       .select("attempt_id, status, ended_reason, started_at, answered_count, item_count")
       .eq("assignment_id", assignmentId)
       .order("started_at", { ascending: false }),
+    supabase
+      .from("my_grade_history")
+      .select("final_pct, adjusted_pct, student_explanation")
+      .eq("assignment_id", assignmentId)
+      .maybeSingle(),
   ]);
-  if (row.error || links.error || progress.error || attempts.error) throw new Error("Could not load this assignment.");
+  if (row.error || links.error || progress.error || attempts.error || grade.error) throw new Error("Could not load this assignment.");
   if (!row.data) return null;
 
   const ids = (links.data ?? []).map((l) => l.objective_id);
@@ -175,6 +182,13 @@ export async function getPracticeOverview(studentId: string, assignmentId: strin
         mastered: p?.is_mastered ?? false,
       };
     }),
+    grade: grade.data
+      ? {
+          finalPct: Number(grade.data.final_pct),
+          adjustedPct: num(grade.data.adjusted_pct),
+          note: grade.data.student_explanation,
+        }
+      : null,
     attempts: (attempts.data ?? []).map((a) => ({
       id: a.attempt_id,
       status: a.status,

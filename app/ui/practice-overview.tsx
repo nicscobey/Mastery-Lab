@@ -95,8 +95,20 @@ export function PracticeOverview({ overview: a }: { overview: Overview }) {
                   reached by the deadline.
                 </p>
               )}
-              {a.finalized && a.effectivePct !== null && (
-                <p className="mt-2 text-sm font-medium text-slate-800">Final grade: {Math.round(a.effectivePct)}%</p>
+              {a.grade && (
+                <div className="mt-3 rounded-lg bg-slate-50 px-4 py-3" data-testid="final-grade">
+                  <p className="text-sm font-medium text-slate-900">
+                    Final grade: {Math.round(a.grade.adjustedPct ?? a.grade.finalPct)}%
+                    {a.grade.adjustedPct !== null && (
+                      <span className="font-normal text-slate-500">
+                        {" "}
+                        (adjusted by your teacher from {Math.round(a.grade.finalPct)}%)
+                      </span>
+                    )}
+                  </p>
+                  {a.grade.note && <p className="mt-1 text-sm text-slate-600">&ldquo;{a.grade.note}&rdquo;</p>}
+                  <p className="mt-1 text-xs text-slate-500">You can keep practicing; it won&rsquo;t change this grade.</p>
+                </div>
               )}
             </div>
             <ul className="divide-y divide-slate-100">

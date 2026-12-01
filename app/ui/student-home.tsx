@@ -94,6 +94,9 @@ function AssignmentCards({ assignments }: { assignments: MyAssignment[] }) {
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
+                {a.finalized && a.effectivePct !== null && (
+                  <span className="text-xs font-semibold text-slate-700">Grade {Math.round(a.effectivePct)}%</span>
+                )}
                 {a.inProgressAttemptId && (
                   <span className="text-xs font-medium text-indigo-700">In progress</span>
                 )}
