@@ -1,0 +1,285 @@
+import { io } from "next/cache";
+import { isUuid } from "@/lib/classes";
+import { createClient } from "@/lib/supabase/server";
+import { MIN_ACTIVE_QUESTIONS } from "@/lib/question-bank";
+
+// Read-only review and assignment queries for the signed-in teacher (RLS:
+// own rows only). Call after requireTeacher(), inside <Suspense>.
+
+export type ReviewStatus = "draft" | "published";
+
+export type ReviewSummary = {
+  id: string;
+  title: string;
+  status: ReviewStatus;
+  archived: boolean;
+  objectiveCount: number;
+  assignmentCount: number;
+};
+
+export type ReviewObjective = {
+  id: string;
+  code: string | null;
+  title: string;
+  archived: boolean;
+  activeQuestions: number;
+  ready: boolean;
+};
+
+export type AssignmentSummary = {
+  id: string;
+  classId: string;
+  className: string;
+  classSection: string | null;
+  reviewId: string;
+  reviewTitle: string;
+  mode: "formative" | "graded";
+  live: boolean;
+  archived: boolean;
+  opensAt: string;
+  originalDueAt: string | null;
+  dueAt: string | null;
+  objectiveCount: number;
+  activePoolSize: number;
+  classExtensionCount: number;
+  individualExtensionCount: number;
+  pctFullyMastered: number | null;
+};
+
+export type ReviewDetail = {
+  id: string;
+  title: string;
+  description: string | null;
+  status: ReviewStatus;
+  archived: boolean;
+  objectives: ReviewObjective[];
+  /** Non-archived objectives that could be added. */
+  available: ReviewObjective[];
+  assignments: AssignmentSummary[];
+  /** Live classes this review isn't assigned to yet. */
+  assignableClasses: { id: string; label: string }[];
+};
+
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+export async function getReviews(teacherId: string): Promise<ReviewSummary[]> {
+  await io();
+  const supabase = await createClient();
+  const [reviews, links, assignments] = await Promise.all([
+    supabase.from("reviews").select("id, title, status, archived_at").eq("teacher_id", teacherId).order("title"),
+    supabase.from("review_objectives").select("review_id").eq("teacher_id", teacherId),
+    supabase.from("assignments").select("review_id").eq("teacher_id", teacherId),
+  ]);
+  if (reviews.error || links.error || assignments.error) throw new Error("Could not load your reviews.");
+  const count = (rows: { review_id: string }[] | null, id: string) =>
+    (rows ?? []).filter((r) => r.review_id === id).length;
+
+  return (reviews.data ?? [])
+    .map((r) => ({
+      id: r.id,
+      title: r.title,
+      status: r.status as ReviewStatus,
+      archived: r.archived_at !== null,
+      objectiveCount: count(links.data, r.id),
+      assignmentCount: count(assignments.data, r.id),
+    }))
+    .sort((a, b) => Number(a.archived) - Number(b.archived));
+}
+
+export async function getReview(teacherId: string, reviewId: string): Promise<ReviewDetail | null> {
+  if (!isUuid(reviewId)) return null;
+  await io();
+  const supabase = await createClient();
+  const [review, links, objectives, questions, assignments, classes] = await Promise.all([
+    supabase
+      .from("reviews")
+      .select("id, title, description, status, archived_at")
+      .eq("id", reviewId)
+      .eq("teacher_id", teacherId)
+      .maybeSingle(),
+    supabase.from("review_objectives").select("objective_id, position").eq("review_id", reviewId).order("position"),
+    supabase.from("learning_objectives").select("id, code, title, archived_at").eq("teacher_id", teacherId).order("title"),
+    supabase.from("questions").select("objective_id").eq("teacher_id", teacherId).eq("status", "active"),
+    loadAssignments(supabase, teacherId, { reviewId }),
+    supabase.from("classes").select("id, name, section, archived_at").eq("teacher_id", teacherId).order("name"),
+  ]);
+  if (review.error || links.error || objectives.error || questions.error || classes.error) {
+    throw new Error("Could not load this review.");
+  }
+  if (!review.data) return null;
+
+  const active = new Map<string, number>();
+  for (const q of questions.data ?? []) active.set(q.objective_id, (active.get(q.objective_id) ?? 0) + 1);
+  const toObjective = (o: { id: string; code: string | null; title: string; archived_at: string | null }) => {
+    const n = active.get(o.id) ?? 0;
+    return {
+      id: o.id,
+      code: o.code,
+      title: o.title,
+      archived: o.archived_at !== null,
+      activeQuestions: n,
+      ready: o.archived_at === null && n >= MIN_ACTIVE_QUESTIONS,
+    };
+  };
+  const byId = new Map((objectives.data ?? []).map((o) => [o.id, o]));
+  const chosen = (links.data ?? []).map((l) => byId.get(l.objective_id)).filter((o) => o !== undefined);
+  const chosenIds = new Set(chosen.map((o) => o.id));
+  const assignedClassIds = new Set(assignments.map((a) => a.classId));
+
+  return {
+    id: review.data.id,
+    title: review.data.title,
+    description: review.data.description,
+    status: review.data.status as ReviewStatus,
+    archived: review.data.archived_at !== null,
+    objectives: chosen.map(toObjective),
+    available: (objectives.data ?? []).filter((o) => !o.archived_at && !chosenIds.has(o.id)).map(toObjective),
+    assignments,
+    assignableClasses: (classes.data ?? [])
+      .filter((c) => !c.archived_at && !assignedClassIds.has(c.id))
+      .map((c) => ({ id: c.id, label: c.section ? `${c.name} · ${c.section}` : c.name })),
+  };
+}
+
+/** Assignments for a review or a class (teacher's own). */
+export async function getAssignments(
+  teacherId: string,
+  filter: { reviewId?: string; classId?: string },
+): Promise<AssignmentSummary[]> {
+  await io();
+  return loadAssignments(await createClient(), teacherId, filter);
+}
+
+async function loadAssignments(
+  supabase: Supabase,
+  teacherId: string,
+  filter: { reviewId?: string; classId?: string },
+): Promise<AssignmentSummary[]> {
+  let query = supabase
+    .from("assignment_summary")
+    .select(
+      "assignment_id, class_id, class_name, class_section, review_id, review_title, mode, live, archived_at, opens_at, original_due_at, class_due_at, objective_count, active_pool_size, class_extension_count, individual_extension_count, pct_students_fully_mastered",
+    )
+    .eq("teacher_id", teacherId)
+    .order("opens_at", { ascending: false });
+  if (filter.reviewId) query = query.eq("review_id", filter.reviewId);
+  if (filter.classId) query = query.eq("class_id", filter.classId);
+  const { data, error } = await query;
+  if (error) throw new Error("Could not load assignments.");
+  return (data ?? []).map(toAssignment);
+}
+
+type SummaryRow = {
+  assignment_id: string;
+  class_id: string;
+  class_name: string;
+  class_section: string | null;
+  review_id: string;
+  review_title: string;
+  mode: "formative" | "graded";
+  live: boolean;
+  archived_at: string | null;
+  opens_at: string;
+  original_due_at: string | null;
+  class_due_at: string | null;
+  objective_count: number;
+  active_pool_size: number;
+  class_extension_count: number;
+  individual_extension_count: number;
+  pct_students_fully_mastered: number | string | null;
+};
+
+function toAssignment(row: SummaryRow): AssignmentSummary {
+  return {
+    id: row.assignment_id,
+    classId: row.class_id,
+    className: row.class_name,
+    classSection: row.class_section,
+    reviewId: row.review_id,
+    reviewTitle: row.review_title,
+    mode: row.mode,
+    live: row.live,
+    archived: row.archived_at !== null,
+    opensAt: row.opens_at,
+    originalDueAt: row.original_due_at,
+    dueAt: row.class_due_at,
+    objectiveCount: Number(row.objective_count),
+    activePoolSize: Number(row.active_pool_size),
+    classExtensionCount: Number(row.class_extension_count),
+    individualExtensionCount: Number(row.individual_extension_count),
+    pctFullyMastered: row.pct_students_fully_mastered === null ? null : Number(row.pct_students_fully_mastered),
+  };
+}
+
+export type AssignmentDetail = AssignmentSummary & {
+  questionsPerAttempt: number;
+  hasAttempts: boolean;
+  /** No history of any kind, so delete_assignment will accept it (design §5.5). */
+  deletable: boolean;
+  objectives: { id: string; code: string | null; title: string }[];
+  classExtensions: { previousDueAt: string; newDueAt: string; reason: string; changedAt: string }[];
+};
+
+export async function getAssignment(teacherId: string, assignmentId: string): Promise<AssignmentDetail | null> {
+  if (!isUuid(assignmentId)) return null;
+  await io();
+  const supabase = await createClient();
+  const count = (table: string) =>
+    supabase.from(table).select("assignment_id", { count: "exact", head: true }).eq("assignment_id", assignmentId);
+  const [summary, settings, objectives, attempts, changes, progress, results, studentDeadlines, allChanges] = await Promise.all([
+    supabase
+      .from("assignment_summary")
+      .select(
+        "assignment_id, class_id, class_name, class_section, review_id, review_title, mode, live, archived_at, opens_at, original_due_at, class_due_at, objective_count, active_pool_size, class_extension_count, individual_extension_count, pct_students_fully_mastered",
+      )
+      .eq("assignment_id", assignmentId)
+      .eq("teacher_id", teacherId)
+      .maybeSingle(),
+    supabase.from("assignments").select("questions_per_attempt, first_finalized_at").eq("id", assignmentId).maybeSingle(),
+    supabase
+      .from("assignment_objectives")
+      .select("objective_id, position")
+      .eq("assignment_id", assignmentId)
+      .order("position"),
+    supabase.from("practice_attempts").select("id", { count: "exact", head: true }).eq("assignment_id", assignmentId),
+    supabase
+      .from("assignment_deadline_changes")
+      .select("previous_due_at, new_due_at, reason, changed_at")
+      .eq("assignment_id", assignmentId)
+      .is("student_id", null)
+      .order("changed_at"),
+    count("assignment_progress"),
+    count("assignment_results"),
+    count("assignment_student_deadlines"),
+    count("assignment_deadline_changes"),
+  ]);
+  const counts = [progress, results, studentDeadlines, allChanges];
+  if (summary.error || settings.error || objectives.error || attempts.error || changes.error || counts.some((c) => c.error)) {
+    throw new Error("Could not load this assignment.");
+  }
+  if (!summary.data || !settings.data) return null;
+
+  const ids = (objectives.data ?? []).map((o) => o.objective_id);
+  const { data: titles, error: titlesError } = ids.length
+    ? await supabase.from("learning_objectives").select("id, code, title").in("id", ids)
+    : { data: [], error: null };
+  if (titlesError) throw new Error("Could not load this assignment.");
+  const titleFor = new Map((titles ?? []).map((t) => [t.id, t]));
+
+  return {
+    ...toAssignment(summary.data as SummaryRow),
+    questionsPerAttempt: settings.data.questions_per_attempt,
+    hasAttempts: (attempts.count ?? 0) > 0,
+    deletable:
+      (attempts.count ?? 0) === 0 &&
+      counts.every((c) => (c.count ?? 0) === 0) &&
+      settings.data.first_finalized_at === null,
+    objectives: ids.map((id) => titleFor.get(id)).filter((o) => o !== undefined),
+    classExtensions: (changes.data ?? []).map((c) => ({
+      previousDueAt: c.previous_due_at,
+      newDueAt: c.new_due_at,
+      reason: c.reason,
+      changedAt: c.changed_at,
+    })),
+  };
+}

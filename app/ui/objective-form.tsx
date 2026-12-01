@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useId } from "react";
+import { useActionState, useId, useState } from "react";
 import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
 import { saveObjective } from "@/lib/question-bank-actions";
 import { inputClass, primaryButtonClass } from "@/app/ui/form-styles";
@@ -25,6 +25,10 @@ function ObjectiveFields({
     saveObjective.bind(null, objective?.id ?? null),
     undefined,
   );
+  // Controlled, so a server-side error doesn't wipe what was typed.
+  const [title, setTitle] = useState(objective?.title ?? "");
+  const [code, setCode] = useState(objective?.code ?? "");
+  const [description, setDescription] = useState(objective?.description ?? "");
   const cancelHref = objective ? `/question-bank/${objective.id}` : "/question-bank";
 
   return (
@@ -40,7 +44,8 @@ function ObjectiveFields({
           required
           maxLength={200}
           placeholder="e.g. Solve two-step linear equations"
-          defaultValue={objective?.title}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
           className={inputClass}
         />
       </div>
@@ -54,7 +59,8 @@ function ObjectiveFields({
           type="text"
           maxLength={40}
           placeholder="e.g. A.REI.3"
-          defaultValue={objective?.code ?? ""}
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
           className={inputClass}
         />
       </div>
@@ -67,7 +73,8 @@ function ObjectiveFields({
           name="description"
           rows={3}
           maxLength={2000}
-          defaultValue={objective?.description ?? ""}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
           className={inputClass}
         />
       </div>

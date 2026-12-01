@@ -1,0 +1,310 @@
+"use client";
+
+import { useActionState, useId, useState } from "react";
+import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { isoToLocalInput, localInputToIso, useInBrowser } from "@/app/ui/local-time";
+import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
+import {
+  createAssignment,
+  extendDeadline,
+  setPracticeDueDate,
+  updateAssignment,
+} from "@/lib/assignment-actions";
+
+type State = { error?: string; saved?: boolean } | undefined;
+
+const DEFAULT_QUESTIONS_PER_ATTEMPT = 10;
+
+function ErrorText({ state }: { state: State }) {
+  if (state?.error) {
+    return (
+      <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+        {state.error}
+      </p>
+    );
+  }
+  return state?.saved ? (
+    <p role="status" className="text-sm text-emerald-700">
+      Saved.
+    </p>
+  ) : null;
+}
+
+/** A datetime-local input whose ISO value is submitted under `name`. */
+function DateTimeField({
+  name,
+  label,
+  hint,
+  initial = null,
+  required = false,
+}: {
+  name: string;
+  label: string;
+  hint?: string;
+  initial?: string | null;
+  required?: boolean;
+}) {
+  const id = useId();
+  const [local, setLocal] = useState(() => isoToLocalInput(initial));
+  return (
+    <div>
+      <label htmlFor={id} className="block text-sm font-medium text-slate-700">
+        {label}
+      </label>
+      {hint && <p className="mt-0.5 text-sm text-slate-500">{hint}</p>}
+      <input
+        id={id}
+        type="datetime-local"
+        required={required}
+        value={local}
+        onChange={(e) => setLocal(e.target.value)}
+        className={`${inputClass} max-w-xs`}
+      />
+      <input type="hidden" name={name} value={localInputToIso(local)} />
+    </div>
+  );
+}
+
+// Inputs are controlled: React resets uncontrolled fields after every form
+// action, which would wipe what the teacher typed when the server says no.
+function QuestionsPerAttemptField({ initial }: { initial: number }) {
+  const id = useId();
+  const [value, setValue] = useState(String(initial));
+  return (
+    <div>
+      <label htmlFor={id} className="block text-sm font-medium text-slate-700">
+        Questions per attempt
+      </label>
+      <p className="mt-0.5 text-sm text-slate-500">1 to 50. Students can start as many attempts as they like.</p>
+      <input
+        id={id}
+        name="questionsPerAttempt"
+        type="number"
+        min={1}
+        max={50}
+        required
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        className={`${inputClass} w-28`}
+      />
+    </div>
+  );
+}
+
+function BrowserOnly({ children }: { children: React.ReactNode }) {
+  // Time inputs use the viewer's time zone, which the server doesn't know.
+  return useInBrowser() ? <>{children}</> : <div className="h-40" aria-busy="true" />;
+}
+
+// ---------------------------------------------------------------------------
+
+export function AssignForm(props: { reviewId: string; classes: { id: string; label: string }[] }) {
+  const { generation, markSubmitted } = useFreshAfterSubmit();
+  return (
+    <BrowserOnly>
+      <AssignFields key={generation} {...props} onSubmit={markSubmitted} />
+    </BrowserOnly>
+  );
+}
+
+function AssignFields({
+  reviewId,
+  classes,
+  onSubmit,
+}: {
+  reviewId: string;
+  classes: { id: string; label: string }[];
+  onSubmit: () => void;
+}) {
+  const id = useId();
+  const [state, action, pending] = useActionState(createAssignment.bind(null, reviewId), undefined);
+  const [classId, setClassId] = useState(classes[0]?.id ?? "");
+  const [mode, setMode] = useState<"formative" | "graded">("formative");
+  const [opensNow, setOpensNow] = useState(true);
+
+  return (
+    <form action={action} onSubmit={onSubmit} className="space-y-5">
+      <div>
+        <label htmlFor={`${id}-class`} className="block text-sm font-medium text-slate-700">
+          Class
+        </label>
+        <select
+          id={`${id}-class`}
+          name="classId"
+          required
+          value={classId}
+          onChange={(e) => setClassId(e.target.value)}
+          className={`${inputClass} max-w-sm`}
+        >
+          {classes.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <fieldset>
+        <legend className="text-sm font-medium text-slate-700">Type</legend>
+        <input type="hidden" name="mode" value={mode} />
+        <div className="mt-2 grid gap-3 sm:grid-cols-2">
+          {(
+            [
+              ["formative", "Practice", "No grade. The due date is just a guide and can change any time."],
+              ["graded", "Graded", "Needs a due date. Grades are finalized after it; the deadline can only be extended."],
+            ] as const
+          ).map(([value, title, text]) => (
+            <label
+              key={value}
+              className={`flex cursor-pointer gap-3 rounded-lg border p-3 text-sm ${
+                mode === value ? "border-indigo-500 bg-indigo-50" : "border-slate-200"
+              }`}
+            >
+              <input
+                type="radio"
+                name={`${id}-mode`}
+                checked={mode === value}
+                onChange={() => setMode(value)}
+                className="mt-0.5 accent-indigo-600"
+              />
+              <span>
+                <span className="font-medium text-slate-900">{title}</span>
+                <span className="block text-slate-600">{text}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+        <p className="mt-2 text-sm text-slate-500">The type can&rsquo;t be changed after assigning.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend className="text-sm font-medium text-slate-700">Opens</legend>
+        <div className="mt-2 flex flex-wrap gap-6 text-sm">
+          <label className="flex items-center gap-2">
+            <input type="radio" name={`${id}-opens`} checked={opensNow} onChange={() => setOpensNow(true)} className="accent-indigo-600" />
+            Now
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="radio" name={`${id}-opens`} checked={!opensNow} onChange={() => setOpensNow(false)} className="accent-indigo-600" />
+            At a later time
+          </label>
+        </div>
+        {opensNow ? (
+          <input type="hidden" name="opensAt" value="" />
+        ) : (
+          <div className="mt-3">
+            <DateTimeField name="opensAt" label="Opening time" required />
+          </div>
+        )}
+      </fieldset>
+
+      <DateTimeField
+        name="dueAt"
+        label={mode === "graded" ? "Due" : "Due (optional)"}
+        hint={mode === "graded" ? "Grades are based on the best mastery reached by this time." : undefined}
+        required={mode === "graded"}
+      />
+
+      <QuestionsPerAttemptField initial={DEFAULT_QUESTIONS_PER_ATTEMPT} />
+
+      <ErrorText state={state} />
+      <button type="submit" disabled={pending} className={primaryButtonClass}>
+        {pending ? "Assigning…" : "Assign"}
+      </button>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+export function AssignmentSettingsForm({
+  assignmentId,
+  opensAt,
+  questionsPerAttempt,
+}: {
+  assignmentId: string;
+  opensAt: string;
+  questionsPerAttempt: number;
+}) {
+  const [state, action, pending] = useActionState(updateAssignment.bind(null, assignmentId), undefined);
+  return (
+    <BrowserOnly>
+      <form action={action} className="space-y-4">
+        <DateTimeField name="opensAt" label="Opens" initial={opensAt} required />
+        <QuestionsPerAttemptField initial={questionsPerAttempt} />
+        <ErrorText state={state} />
+        <button type="submit" disabled={pending} className={secondaryButtonClass}>
+          {pending ? "Saving…" : "Save settings"}
+        </button>
+      </form>
+    </BrowserOnly>
+  );
+}
+
+export function PracticeDueForm({ assignmentId, dueAt }: { assignmentId: string; dueAt: string | null }) {
+  const [state, action, pending] = useActionState(setPracticeDueDate.bind(null, assignmentId), undefined);
+  return (
+    <BrowserOnly>
+      <form action={action} className="space-y-4">
+        <DateTimeField
+          name="dueAt"
+          label="Due date"
+          hint="A guide for students. Leave empty for no due date."
+          initial={dueAt}
+        />
+        <ErrorText state={state} />
+        <button type="submit" disabled={pending} className={secondaryButtonClass}>
+          {pending ? "Saving…" : "Save due date"}
+        </button>
+      </form>
+    </BrowserOnly>
+  );
+}
+
+export function ExtendDeadlineForm(props: { assignmentId: string; dueAt: string }) {
+  const { generation, markSubmitted } = useFreshAfterSubmit();
+  return (
+    <BrowserOnly>
+      <ExtendFields key={generation} {...props} onSubmit={markSubmitted} />
+    </BrowserOnly>
+  );
+}
+
+function ExtendFields({
+  assignmentId,
+  dueAt,
+  onSubmit,
+}: {
+  assignmentId: string;
+  dueAt: string;
+  onSubmit: () => void;
+}) {
+  const id = useId();
+  const [state, action, pending] = useActionState(extendDeadline.bind(null, assignmentId), undefined);
+  const [reason, setReason] = useState("");
+  return (
+    <form action={action} onSubmit={onSubmit} className="space-y-4">
+      <DateTimeField name="dueAt" label="New deadline" hint="Must be later than the current one." initial={dueAt} required />
+      <div>
+        <label htmlFor={`${id}-reason`} className="block text-sm font-medium text-slate-700">
+          Reason
+        </label>
+        <p className="mt-0.5 text-sm text-slate-500">Kept in the audit trail. Students never see it.</p>
+        <input
+          id={`${id}-reason`}
+          name="reason"
+          type="text"
+          required
+          maxLength={1000}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          className={inputClass}
+        />
+      </div>
+      <ErrorText state={state} />
+      <button type="submit" disabled={pending} className={secondaryButtonClass}>
+        {pending ? "Extending…" : "Extend for the whole class"}
+      </button>
+    </form>
+  );
+}

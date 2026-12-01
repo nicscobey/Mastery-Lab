@@ -14,6 +14,8 @@ import {
   setJoinCodeEnabled,
 } from "@/lib/class-actions";
 import { getTeacherClass, type TeacherClassDetail } from "@/lib/classes";
+import { getAssignments } from "@/lib/reviews";
+import { AssignmentList } from "@/app/ui/assignment-list";
 
 export const metadata: Metadata = {
   title: "Class",
@@ -40,6 +42,7 @@ async function ClassDetail({ id }: { id: string }) {
   const user = await requireTeacher();
   const detail = await getTeacherClass(user.id, id);
   if (!detail) notFound();
+  const assignments = await getAssignments(user.id, { classId: detail.id });
 
   const label = classLabel(detail);
   const active = detail.roster.filter((s) => s.status === "active").length;
@@ -63,6 +66,19 @@ async function ClassDetail({ id }: { id: string }) {
           <Roster detail={detail} />
         </Card>
       </div>
+
+      <Card
+        className="mt-6"
+        title="Assignments"
+        description="Assign a published review from its page."
+        action={
+          <Link href="/reviews" className="text-sm font-medium text-indigo-700 hover:text-indigo-800">
+            Go to Reviews
+          </Link>
+        }
+      >
+        <AssignmentList assignments={assignments} show="review" />
+      </Card>
     </>
   );
 }

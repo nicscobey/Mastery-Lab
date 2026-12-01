@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Card } from "@/app/ui/card";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { StatusBadge } from "@/app/ui/student-class-list";
@@ -47,14 +47,49 @@ function CanvasImportSteps({
   const [importError, setImportError] = useState<string | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [pending, startTransition] = useTransition();
+  const [dragging, setDragging] = useState(false);
+  // dragenter/dragleave fire for every child element; count them so the
+  // highlight doesn't flicker while the file moves across the drop zone.
+  const dragDepth = useRef(0);
+
+  // A file dropped just outside the drop zone would otherwise make the
+  // browser leave the page and open the .zip.
+  useEffect(() => {
+    const block = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+    };
+    window.addEventListener("dragover", block);
+    window.addEventListener("drop", block);
+    return () => {
+      window.removeEventListener("dragover", block);
+      window.removeEventListener("drop", block);
+    };
+  }, []);
+
+  function onDrop(e: React.DragEvent) {
+    e.preventDefault();
+    dragDepth.current = 0;
+    setDragging(false);
+    if (pending) return;
+    const files = Array.from(e.dataTransfer.files);
+    if (files.length === 0) return;
+    if (files.length > 1) {
+      setBanks(null);
+      setFileName(null);
+      setParseError("Drop one .zip file at a time.");
+      return;
+    }
+    void onFile(files[0]);
+  }
 
   const bank = banks?.[bankIndex] ?? null;
 
   async function onFile(file: File | undefined) {
+    // Cancelling the file picker keeps the current selection.
+    if (!file) return;
     setBanks(null);
     setParseError(null);
-    setFileName(file?.name ?? null);
-    if (!file) return;
+    setFileName(file.name);
     try {
       const result = parseCanvasExport(new Uint8Array(await file.arrayBuffer()));
       setBanks(result.banks);
@@ -135,18 +170,61 @@ function CanvasImportSteps({
   return (
     <div className="space-y-6">
       <Card className="p-6">
-        <label htmlFor={`${id}-file`} className="block text-sm font-medium text-slate-700">
-          Canvas export (.zip)
-        </label>
-        <input
-          id={`${id}-file`}
-          name="file"
-          type="file"
-          accept=".zip,application/zip"
-          disabled={pending}
-          onChange={(e) => onFile(e.target.files?.[0])}
-          className="mt-2 block w-full text-sm text-slate-700 file:mr-4 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
-        />
+        <h2 className="text-sm font-medium text-slate-700">Canvas export (.zip)</h2>
+        <div
+          data-testid="drop-zone"
+          onDragEnter={(e) => {
+            if (!e.dataTransfer.types.includes("Files")) return;
+            dragDepth.current += 1;
+            setDragging(true);
+          }}
+          onDragLeave={() => {
+            dragDepth.current = Math.max(0, dragDepth.current - 1);
+            if (dragDepth.current === 0) setDragging(false);
+          }}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "copy";
+          }}
+          onDrop={onDrop}
+          className={`mt-2 flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed px-6 py-8 text-center transition-colors ${
+            dragging ? "border-indigo-500 bg-indigo-50" : "border-slate-300 bg-slate-50"
+          }`}
+        >
+          <p className="text-sm text-slate-600">
+            {dragging ? (
+              <span className="font-medium text-indigo-700">Drop the file to read it</span>
+            ) : (
+              <>
+                <span className="font-medium text-slate-800">Drag and drop your Canvas .zip here</span>, or
+              </>
+            )}
+          </p>
+          <input
+            id={`${id}-file`}
+            name="file"
+            type="file"
+            accept=".zip,application/zip"
+            disabled={pending}
+            onChange={(e) => {
+              void onFile(e.target.files?.[0]);
+              // Allow choosing the same file again later.
+              e.target.value = "";
+            }}
+            className="peer sr-only"
+          />
+          <label
+            htmlFor={`${id}-file`}
+            className={`${secondaryButtonClass} cursor-pointer peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-indigo-600`}
+          >
+            Choose a file
+          </label>
+          {fileName && (
+            <p className="text-sm text-slate-600" data-testid="file-name">
+              Selected: <span className="font-medium text-slate-800">{fileName}</span>
+            </p>
+          )}
+        </div>
         <p className="mt-3 text-sm text-slate-500">
           In Canvas, open a New Quiz that uses your item bank, then choose <strong>Build</strong> →{" "}
           <strong>Exports</strong> → <strong>Create Export</strong> and download the .zip. Upload it here

@@ -6,8 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 // table to the teacher's own rows (design §9). Call only after
 // requireTeacher(), inside a <Suspense> boundary.
 
-/** An objective needs this many active questions before it can be used. */
-export const MIN_ACTIVE_QUESTIONS = 10;
+export { MIN_ACTIVE_QUESTIONS } from "@/lib/pool-rules";
 
 export type QuestionStatus = "draft" | "active" | "archived";
 

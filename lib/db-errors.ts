@@ -1,0 +1,70 @@
+// Database errors (messages start with "mastery_lab:", design §7) turned into
+// sentences a teacher can act on.
+
+export type DbError = { code?: string; message: string };
+
+/** Turns a database error into something a teacher can act on. */
+export function explain(error: DbError): string {
+  if (error.code === "42501") return "You don't have permission to do that.";
+  if (error.message.includes("pool invariant P")) {
+    return "This would leave a live assignment with fewer than 10 active questions on this objective. Add or activate another question first.";
+  }
+  if (error.message.includes("used by a live assignment")) {
+    return "This objective is used by a live assignment, so it can't be archived.";
+  }
+  if (error.message.includes("used by a published review")) {
+    return "This objective is used by a published review, so it can't be archived.";
+  }
+  if (error.message.includes("objective is archived")) {
+    return "This objective is archived. Unarchive it first.";
+  }
+  if (error.message.includes("issued questions cannot be edited")) {
+    return "Students have already seen this question, so it can't be changed. Duplicate it and edit the copy instead.";
+  }
+  if (error.message.includes("issued questions cannot be deleted")) {
+    return "Students have already seen this question, so it can't be deleted. Archive it instead.";
+  }
+  if (error.message.includes("revision of this one")) {
+    return "Another question was copied from this one, so it can't be deleted. Archive it instead.";
+  }
+  if (error.message.includes("review cannot be published") || error.message.includes("must stay publishable")) {
+    return error.message.includes("has no objectives")
+      ? "Add at least one objective before publishing."
+      : "Every objective in a published review needs at least 10 active questions and can't be archived.";
+  }
+  if (error.message.includes("already assigned to this class")) {
+    return "This review is already assigned to that class. Duplicate the review to assign it again, for example as a retake.";
+  }
+  if (error.message.includes("only published, non-archived reviews can be assigned")) {
+    return "Publish the review before assigning it.";
+  }
+  if (error.message.includes("are archived or have fewer than 10 active questions")) {
+    return "Every objective needs at least 10 active questions and can't be archived.";
+  }
+  if (error.message.includes("settings are locked after the first attempt")) {
+    return "Students have started practising, so these settings can no longer change.";
+  }
+  if (error.message.includes("due_after_open") || error.message.includes("assignments_due_after_open")) {
+    return "The due date must be after the opening time.";
+  }
+  if (error.message.includes("assignment_has_history")) {
+    return "This assignment has history (practice, grades or deadline changes), so it can't be deleted. Archive it instead.";
+  }
+  if (error.message.includes("can be archived only after every effective deadline")) {
+    return "A graded assignment can be archived only after every deadline, including extensions, has passed.";
+  }
+  if (error.message.includes("must be later than the current one")) {
+    return "The new deadline must be later than the current one.";
+  }
+  if (error.message.includes("after any result is finalized")) {
+    return "Grades have already been finalized for this assignment, so the class deadline can't change.";
+  }
+  if (error.message.includes("questions_per_attempt")) {
+    return "Questions per attempt must be between 1 and 50.";
+  }
+  if (error.message.startsWith("mastery_lab: ")) {
+    const text = error.message.slice("mastery_lab: ".length);
+    return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+  }
+  return "Something went wrong. Please try again.";
+}

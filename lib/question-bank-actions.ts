@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
+import { explain } from "@/lib/db-errors";
 import { createClient } from "@/lib/supabase/server";
 
 // Every write goes through a database RPC, which checks ownership, question
@@ -10,39 +11,6 @@ import { createClient } from "@/lib/supabase/server";
 // validate input shape and translate database errors into messages.
 
 export type FormState = { error?: string } | undefined;
-
-type DbError = { code?: string; message: string };
-
-/** Turns a database error into something a teacher can act on. */
-function explain(error: DbError): string {
-  if (error.code === "42501") return "You don't have permission to do that.";
-  if (error.message.includes("pool invariant P")) {
-    return "This would leave a live assignment with fewer than 10 active questions on this objective. Add or activate another question first.";
-  }
-  if (error.message.includes("used by a live assignment")) {
-    return "This objective is used by a live assignment, so it can't be archived.";
-  }
-  if (error.message.includes("used by a published review")) {
-    return "This objective is used by a published review, so it can't be archived.";
-  }
-  if (error.message.includes("objective is archived")) {
-    return "This objective is archived. Unarchive it first.";
-  }
-  if (error.message.includes("issued questions cannot be edited")) {
-    return "Students have already seen this question, so it can't be changed. Duplicate it and edit the copy instead.";
-  }
-  if (error.message.includes("issued questions cannot be deleted")) {
-    return "Students have already seen this question, so it can't be deleted. Archive it instead.";
-  }
-  if (error.message.includes("revision of this one")) {
-    return "Another question was copied from this one, so it can't be deleted. Archive it instead.";
-  }
-  if (error.message.startsWith("mastery_lab: ")) {
-    const text = error.message.slice("mastery_lab: ".length);
-    return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
-  }
-  return "Something went wrong. Please try again.";
-}
 
 function refresh(objectiveId?: string) {
   revalidatePath("/question-bank");
