@@ -1,7 +1,7 @@
 import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import { createClient } from "@/lib/supabase/server";
-import { MIN_ACTIVE_QUESTIONS } from "@/lib/question-bank";
+import { MIN_ACTIVE_QUESTIONS, getObjective } from "@/lib/question-bank";
 
 // Read-only review and assignment queries for the signed-in teacher (RLS:
 // own rows only). Call after requireTeacher(), inside <Suspense>.
@@ -327,6 +327,52 @@ export async function getAssignment(teacherId: string, assignmentId: string): Pr
       newDueAt: c.new_due_at,
       reason: c.reason,
       changedAt: c.changed_at,
+    })),
+  };
+}
+
+export type PreviewQuestion = {
+  id: string;
+  prompt: string;
+  shuffleChoices: boolean;
+  choices: { id: string; body: string }[];
+  correctChoiceId: string;
+  explanation: string | null;
+};
+
+export type ReviewPreview = {
+  id: string;
+  title: string;
+  status: ReviewStatus;
+  objectives: { id: string; title: string; questions: PreviewQuestion[] }[];
+};
+
+/**
+ * Everything the teacher's "Try it" preview needs: the review's objectives
+ * and their active questions with answers. Teacher-only (RLS: own rows).
+ * Nothing is written; the preview checks answers in the browser.
+ */
+export async function getReviewPreview(teacherId: string, reviewId: string): Promise<ReviewPreview | null> {
+  const review = await getReview(teacherId, reviewId);
+  if (!review) return null;
+  const details = await Promise.all(review.objectives.map((o) => getObjective(teacherId, o.id)));
+  return {
+    id: review.id,
+    title: review.title,
+    status: review.status,
+    objectives: review.objectives.map((o, i) => ({
+      id: o.id,
+      title: o.title,
+      questions: (details[i]?.questions ?? [])
+        .filter((q) => q.status === "active" && q.correctChoiceId)
+        .map((q) => ({
+          id: q.id,
+          prompt: q.prompt,
+          shuffleChoices: q.shuffleChoices,
+          choices: [...q.choices].sort((a, b) => a.position - b.position).map((c) => ({ id: c.id, body: c.body })),
+          correctChoiceId: q.correctChoiceId!,
+          explanation: q.explanation,
+        })),
     })),
   };
 }

@@ -18,7 +18,7 @@ const label = (o: Objective) => (o.code ? `${o.code} · ${o.title}` : o.title);
 
 function Readiness({ o }: { o: Objective }) {
   return o.ready ? (
-    <span className="shrink-0 text-xs font-medium text-emerald-700">{o.activeQuestions} active</span>
+    <span className="shrink-0 text-xs font-medium text-accent-700">{o.activeQuestions} active</span>
   ) : (
     <span className="shrink-0 text-xs font-medium text-amber-700">
       {o.activeQuestions} of {MIN_ACTIVE_QUESTIONS} active
@@ -127,7 +127,7 @@ export function ObjectivePicker({
                       type="button"
                       onClick={() => change([...ids, o.id])}
                       aria-label={`Add ${o.title}`}
-                      className="shrink-0 rounded px-2 py-0.5 text-sm font-medium text-indigo-700 hover:bg-indigo-50"
+                      className="shrink-0 rounded px-2 py-0.5 text-sm font-medium text-brand-700 hover:bg-brand-50"
                     >
                       Add
                     </button>
@@ -138,7 +138,7 @@ export function ObjectivePicker({
           ) : (
             <p className="text-sm text-slate-500">
               {all.size === 0 ? "You don't have any objectives yet. " : "All your objectives are in this review. "}
-              <Link href="/question-bank" className="font-medium text-indigo-700 hover:text-indigo-800">
+              <Link href="/question-bank" className="font-medium text-brand-700 hover:text-brand-800">
                 Go to the Question Bank
               </Link>
             </p>
@@ -153,7 +153,7 @@ export function ObjectivePicker({
               {pending ? "Saving…" : "Save objectives"}
             </button>
             {saved && !dirty && (
-              <span role="status" className="text-sm text-emerald-700">
+              <span role="status" className="text-sm text-accent-700">
                 Saved
               </span>
             )}

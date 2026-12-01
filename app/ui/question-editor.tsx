@@ -130,7 +130,7 @@ function EditorFields({
                 aria-label={`Choice ${letters[index]} is correct`}
                 checked={correct === index}
                 onChange={() => setCorrect(index)}
-                className="size-4 shrink-0 accent-emerald-600"
+                className="size-4 shrink-0 accent-accent-600"
               />
               <span className="w-4 shrink-0 text-sm font-medium text-slate-500">{letters[index]}</span>
               <input
@@ -141,7 +141,7 @@ function EditorFields({
                 maxLength={1000}
                 value={choice.body}
                 onChange={(e) => updateChoice(index, e.target.value)}
-                className={`${inputClass} mt-0 ${correct === index ? "border-emerald-500" : ""}`}
+                className={`${inputClass} mt-0 ${correct === index ? "border-accent-500" : ""}`}
               />
               <button
                 type="button"
@@ -173,7 +173,7 @@ function EditorFields({
             name="shuffle"
             checked={shuffle}
             onChange={(e) => setShuffle(e.target.checked)}
-            className="mt-0.5 size-4 shrink-0 accent-indigo-600"
+            className="mt-0.5 size-4 shrink-0 accent-brand-600"
           />
           <span>
             <span className="font-medium">Shuffle answer choices</span>

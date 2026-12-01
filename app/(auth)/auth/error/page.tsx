@@ -19,7 +19,7 @@ export default function AuthErrorPage() {
       </p>
       <Link
         href="/login"
-        className="mt-6 inline-block text-sm font-medium text-indigo-700 hover:text-indigo-800"
+        className="mt-6 inline-block text-sm font-medium text-brand-700 hover:text-brand-800"
       >
         Go to sign in &rarr;
       </Link>

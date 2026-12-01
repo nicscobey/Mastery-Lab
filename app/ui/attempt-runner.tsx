@@ -6,6 +6,8 @@ import { Card as Panel } from "@/app/ui/card";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { useInBrowser } from "@/app/ui/local-time";
 import { ProgressBar } from "@/app/ui/progress-bar";
+import { GuidedTour } from "@/app/ui/guided-tour";
+import { STUDENT_PRACTICE_TOUR } from "@/app/ui/tutorial-steps";
 import { MASTERY_RULE } from "@/lib/mastery-rule";
 import type { AttemptItem, AttemptView } from "@/lib/practice";
 import {
@@ -70,7 +72,7 @@ function sendEvent(
     .catch(() => null);
 }
 
-export function AttemptRunner({ attempt }: { attempt: AttemptView }) {
+export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptView; showTour?: boolean }) {
   const inBrowser = useInBrowser();
   const titleFor = new Map(attempt.objectives.map((o) => [o.id, o.title]));
   const startCard = attempt.items.find((i) => i.itemId === attempt.currentItemId);
@@ -234,11 +236,15 @@ export function AttemptRunner({ attempt }: { attempt: AttemptView }) {
 
   async function enterFullscreen() {
     setError(null);
-    try {
-      await document.documentElement.requestFullscreen();
-    } catch {
-      setError("Your browser didn't allow full screen. Try again, or use a different browser.");
-      return;
+    // Already full screen (e.g. on a Mac the window stayed full screen while
+    // the student switched desktops): asking again fails, so just continue.
+    if (!document.fullscreenElement) {
+      try {
+        await document.documentElement.requestFullscreen();
+      } catch {
+        setError("Your browser didn't allow full screen. Try again, or use a different browser.");
+        return;
+      }
     }
     awayRef.current = false;
     // Always ask the server: the card this page loaded with may have been
@@ -426,24 +432,35 @@ export function AttemptRunner({ attempt }: { attempt: AttemptView }) {
           type="button"
           onClick={endSession}
           disabled={pending}
-          className="rounded-md px-2 py-1 text-sm font-medium text-slate-600 hover:bg-slate-100"
+          className={secondaryButtonClass}
+          data-tour="end-session"
         >
           End session
         </button>
       </div>
-      <p className="text-sm text-slate-600" data-testid="session-tally">
+      <p className="text-sm text-slate-600" data-testid="session-tally" data-tour="session-tally">
         This session: {counts.answered} answered, {counts.correct} right
         {counts.voided > 0 && <>, {counts.voided} didn&rsquo;t count</>}
       </p>
 
+      {/* The practice tour runs on the gate, before any question is showing. */}
+      {phase === "gate" && (
+        <GuidedTour tourKey="student_practice" steps={STUDENT_PRACTICE_TOUR} show={showTour} />
+      )}
       {phase === "gate" && (
         <Panel className="p-6 text-center">
           <h2 className="text-lg font-semibold text-slate-900">Practice in full screen</h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">
             Stay on this screen while a question is showing. If you switch tabs, open another window or leave full
-            screen, that question won&rsquo;t count, and your teacher can see that you left.
+            screen, that question won&rsquo;t count, and your teacher will be notified.
           </p>
-          <button type="button" onClick={enterFullscreen} disabled={pending} className={`${primaryButtonClass} mt-5`}>
+          <button
+            type="button"
+            onClick={enterFullscreen}
+            disabled={pending}
+            className={`${primaryButtonClass} mt-5`}
+            data-tour="enter-fullscreen"
+          >
             {pending ? "Loading…" : "Enter full screen"}
           </button>
           {errorBox && <div className="mt-4">{errorBox}</div>}
@@ -455,13 +472,14 @@ export function AttemptRunner({ attempt }: { attempt: AttemptView }) {
           <div data-testid="voided-notice">
             <h2 className="text-lg font-semibold text-amber-800">That question won&rsquo;t count</h2>
             <p className="mt-2 text-sm text-slate-700">
-              You left the review while a question was showing. It won&rsquo;t count, and your teacher can see this.
-              The question will come back later.
+              You left the review while a question was showing. It won&rsquo;t count, and your teacher will be
+              notified. The question will come back later.
             </p>
           </div>
           <button type="button" onClick={enterFullscreen} disabled={pending} className={`${primaryButtonClass} mt-5`}>
-            Continue in full screen
+            {pending ? "Loading…" : "Continue in full screen"}
           </button>
+          {errorBox && <div className="mt-4">{errorBox}</div>}
         </Panel>
       )}
 
@@ -480,12 +498,12 @@ export function AttemptRunner({ attempt }: { attempt: AttemptView }) {
                 const isCorrect = f?.correctChoiceId === c.id;
                 const tone = f
                   ? isCorrect
-                    ? "border-emerald-500 bg-emerald-50"
+                    ? "border-accent-500 bg-accent-50"
                     : isSelected
                       ? "border-red-400 bg-red-50"
                       : "border-slate-200 opacity-70"
                   : isSelected
-                    ? "border-indigo-500 bg-indigo-50"
+                    ? "border-brand-500 bg-brand-50"
                     : "border-slate-200 hover:border-slate-300 hover:bg-slate-50";
                 return (
                   <label key={c.id} className={`flex cursor-pointer items-start gap-3 rounded-lg border-2 px-4 py-3 transition-colors ${tone}`}>
@@ -505,7 +523,7 @@ export function AttemptRunner({ attempt }: { attempt: AttemptView }) {
                       {LETTERS[i]}
                     </span>
                     <span className="min-w-0 flex-1 whitespace-pre-wrap text-slate-900">{c.body}</span>
-                    {f && isCorrect && <span className="text-sm font-medium text-emerald-700">Correct answer</span>}
+                    {f && isCorrect && <span className="text-sm font-medium text-accent-700">Correct answer</span>}
                     {f && isSelected && !isCorrect && <span className="text-sm font-medium text-red-700">Your answer</span>}
                   </label>
                 );
@@ -528,14 +546,9 @@ export function AttemptRunner({ attempt }: { attempt: AttemptView }) {
                 objectiveTitle={titleFor.get(shown.objectiveId) ?? "this objective"}
                 overallPct={overallPct}
               >
-                <div className="flex flex-wrap gap-3">
-                  <button ref={nextRef} type="button" onClick={next} disabled={pending} className={primaryButtonClass}>
-                    {pending ? "Loading…" : "Next card"}
-                  </button>
-                  <button type="button" onClick={endSession} disabled={pending} className={secondaryButtonClass}>
-                    End session
-                  </button>
-                </div>
+                <button ref={nextRef} type="button" onClick={next} disabled={pending} className={primaryButtonClass}>
+                  {pending ? "Loading…" : "Next card"}
+                </button>
                 {errorBox}
               </Feedback>
             )
@@ -564,7 +577,7 @@ function Feedback({
   const speed = speedText(f);
   return (
     <div className="mt-5 space-y-4" role="status">
-      <p className={`text-base font-semibold ${f.isCorrect ? "text-emerald-700" : "text-red-700"}`}>
+      <p className={`text-base font-semibold ${f.isCorrect ? "text-accent-700" : "text-red-700"}`}>
         {f.isCorrect ? "Correct!" : `Not quite. The answer is ${letter}.`}
       </p>
       {speed && (
@@ -578,7 +591,7 @@ function Feedback({
       {o && (
         <p className="text-sm text-slate-600" data-testid="objective-feedback">
           {o.mastered ? (
-            <strong className="text-emerald-700">You&rsquo;ve mastered {objectiveTitle}!</strong>
+            <strong className="text-accent-700">You&rsquo;ve mastered {objectiveTitle}!</strong>
           ) : (
             <>
               <span className="font-medium text-slate-800">{objectiveTitle}:</span>{" "}
@@ -607,7 +620,7 @@ function AnswerReview({ items, titleFor }: { items: AttemptItem[]; titleFor: Map
               </p>
             ) : (
               <div className="flex items-start gap-3">
-                <span className={`mt-0.5 text-sm font-semibold ${it.isCorrect ? "text-emerald-700" : "text-red-700"}`}>
+                <span className={`mt-0.5 text-sm font-semibold ${it.isCorrect ? "text-accent-700" : "text-red-700"}`}>
                   {it.isCorrect ? "✓" : "✗"}
                 </span>
                 <div className="min-w-0 flex-1">
@@ -622,7 +635,7 @@ function AnswerReview({ items, titleFor }: { items: AttemptItem[]; titleFor: Map
                         key={c.id}
                         className={
                           c.id === it.correctChoiceId
-                            ? "font-medium text-emerald-800"
+                            ? "font-medium text-accent-800"
                             : c.id === it.selectedChoiceId
                               ? "text-red-700 line-through"
                               : "text-slate-600"

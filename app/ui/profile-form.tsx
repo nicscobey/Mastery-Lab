@@ -39,7 +39,7 @@ export function ProfileForm({ displayName, isTeacher }: { displayName: string; i
         </p>
       )}
       {state?.saved && (
-        <p role="status" className="text-sm text-emerald-700">
+        <p role="status" className="text-sm text-accent-700">
           Saved.
         </p>
       )}

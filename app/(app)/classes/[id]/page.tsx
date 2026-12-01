@@ -3,17 +3,20 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Card } from "@/app/ui/card";
+import { CopyCode } from "@/app/ui/copy-code";
 import { ConfirmButton, SubmitButton } from "@/app/ui/confirm-button";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { StatusBadge, classLabel } from "@/app/ui/student-class-list";
-import { requireTeacher } from "@/lib/auth";
+import { requireUser } from "@/lib/auth";
 import {
   removeStudent,
   restoreStudent,
   rotateJoinCode,
   setJoinCodeEnabled,
 } from "@/lib/class-actions";
-import { getTeacherClass, type TeacherClassDetail } from "@/lib/classes";
+import { getStudentClasses, getTeacherClass, isUuid, type TeacherClassDetail } from "@/lib/classes";
+import { getMyAssignments } from "@/lib/practice";
+import { AssignmentCards } from "@/app/ui/student-home";
 import { getAssignments } from "@/lib/reviews";
 import { AssignmentList } from "@/app/ui/assignment-list";
 
@@ -39,7 +42,8 @@ export default function ClassPage({ params }: PageProps<"/classes/[id]">) {
 }
 
 async function ClassDetail({ id }: { id: string }) {
-  const user = await requireTeacher();
+  const user = await requireUser();
+  if (!user.isTeacher) return <StudentClassDetail userId={user.id} id={id} />;
   const detail = await getTeacherClass(user.id, id);
   if (!detail) notFound();
   const assignments = await getAssignments(user.id, { classId: detail.id });
@@ -72,7 +76,7 @@ async function ClassDetail({ id }: { id: string }) {
         title="Assignments"
         description="Assign a published review from its page."
         action={
-          <Link href="/reviews" className="text-sm font-medium text-indigo-700 hover:text-indigo-800">
+          <Link href="/reviews" className="text-sm font-medium text-brand-700 hover:text-brand-800">
             Go to Reviews
           </Link>
         }
@@ -93,20 +97,13 @@ function JoinCodeCard({ detail }: { detail: TeacherClassDetail }) {
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-base font-semibold text-slate-900">Join code</h2>
         {usable ? (
-          <StatusBadge tone="emerald">On</StatusBadge>
+          <StatusBadge tone="accent">On</StatusBadge>
         ) : (
           <StatusBadge tone="slate">{expired ? "Expired" : "Off"}</StatusBadge>
         )}
       </div>
       {code ? (
-        <p
-          data-testid="join-code"
-          className={`mt-4 rounded-lg bg-slate-50 py-3 text-center font-mono text-2xl font-semibold tracking-[0.25em] ${
-            usable ? "text-slate-900" : "text-slate-400 line-through"
-          }`}
-        >
-          {code.code}
-        </p>
+        <CopyCode code={code.code} testId="join-code" muted={!usable} className="mt-4" />
       ) : (
         <p className="mt-4 text-sm text-slate-500">This class has no join code.</p>
       )}
@@ -186,7 +183,7 @@ function Roster({ detail }: { detail: TeacherClassDetail }) {
             <form action={restoreStudent.bind(null, detail.id, student.studentId)}>
               <SubmitButton
                 pendingLabel="Restoring…"
-                className="rounded-md px-2 py-1 text-sm font-medium text-indigo-700 hover:bg-indigo-50"
+                className="rounded-md px-2 py-1 text-sm font-medium text-brand-700 hover:bg-brand-50"
               >
                 Add back
               </SubmitButton>
@@ -207,5 +204,43 @@ function DetailSkeleton() {
         <div className="h-56 rounded-xl border border-slate-200 bg-white" />
       </div>
     </div>
+  );
+}
+
+// A student's view of one class: its live assignments (my_assignments only
+// lists active enrollments and non-archived assignments).
+async function StudentClassDetail({ userId, id }: { userId: string; id: string }) {
+  if (!isUuid(id)) notFound();
+  const [classes, assignments] = await Promise.all([getStudentClasses(userId), getMyAssignments()]);
+  const c = classes.find((x) => x.id === id);
+  if (!c) notFound();
+  const mine = assignments.filter((a) => a.classId === c.id);
+  const label = [c.teacherName, classLabel(c)].filter(Boolean).join(" · ");
+
+  return (
+    <>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{c.name}</h1>
+        {c.status === "removed" ? (
+          <StatusBadge tone="slate">Removed</StatusBadge>
+        ) : c.archived ? (
+          <StatusBadge tone="slate">Archived</StatusBadge>
+        ) : null}
+      </div>
+      {label && <p className="mt-1 text-slate-600">{label}</p>}
+
+      <Card className="mt-8" title="Assignments">
+        {c.status === "removed" ? (
+          <p className="px-5 py-6 text-sm text-slate-500">
+            You&rsquo;re no longer in this class, so its assignments aren&rsquo;t available.
+          </p>
+        ) : (
+          <AssignmentCards
+            assignments={mine}
+            emptyText="No assignments in this class yet. They'll appear here when your teacher assigns a review."
+          />
+        )}
+      </Card>
+    </>
   );
 }

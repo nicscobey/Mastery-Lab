@@ -69,6 +69,7 @@ and constraints are a backstop for every invariant.
 | `20261202120000_mastery_lab_practice_loop_integrity.sql` | Change 2: practice loop, integrity events, timing, Fluent, watch list (§2.2) |
 | `20261202130000_mastery_lab_assignment_objective_changes.sql` | Change 3: adding and removing an assignment's objectives (§2.2) |
 | `20261203120000_mastery_lab_keep_alive.sql` | Change 4: `keep_alive()`, callable by `anon` (§2.2) |
+| `20261204120000_mastery_lab_struggling_and_tutorials.sql` | Changes 5 and 6: `student_struggling` view; `user_tutorials`, `complete_tutorial`, `reset_tutorials` (§2.2) |
 
 Views are created before grants so that they can be granted. Revision 7
 listed grants before views; only the file order differs. The migration
@@ -196,6 +197,28 @@ database request.
 - It's the only function `anon` can execute. `anon` still has no table, view,
   sequence or `private` access, and `authenticated`'s 52 RPCs are unchanged.
 - §8 now reads: `anon` may execute `keep_alive()` and nothing else.
+
+**Change 5: "struggling" on the watch list** (migration `20261204120000`,
+approved 2026-12-01).
+
+- View `student_struggling` (`security_invoker`, teachers of the class only):
+  a student is flagged for an assignment when their last 20 answers there
+  are under 50% correct (fewer than 10 right).
+- Only answers after the teacher's last **Ignore** for that student and
+  assignment count (the same `watch_dismissals` row clears both this flag and
+  the integrity events), so after Ignore it takes 20 new answers to flag again.
+- The dashboard shows it on the same row as any integrity flags for that
+  student and assignment: "Struggling: 7 of the last 20 right".
+
+**Change 6: guided tutorials** (same migration).
+
+- Table `user_tutorials (user_id, tutorial_key, completed_at)`, RLS: the
+  owner only (classmates and teachers can't see it). Keys match
+  `^[a-z][a-z_]{0,39}$`; the app uses `student_home`, `student_practice` and
+  `teacher_home`.
+- `complete_tutorial(key)` (idempotent) and `reset_tutorials()` ("Show
+  tutorials again" in Profile).
+- 33 tables, 11 views, 54 RPCs.
 
 ## 3. Security model
 
@@ -820,8 +843,8 @@ from before a fix.
 
 **Results on the embedded server:**
 
-- All 60 tests pass (38, plus 4 for change 1, plus 10 for change 2, plus 5
-  for change 3, plus 1 for change 4; the earlier suites were adapted to dealing one card at a
+- All 64 tests pass (38, plus 4 for change 1, plus 10 for change 2, plus 5
+  for change 3, plus 1 for change 4, plus 4 for changes 5 and 6; the earlier suites were adapted to dealing one card at a
   time).
 - The concurrency file passed four times in a row.
 - With `MASTERY_MIGRATIONS_SKIP=20261201120000`, finalization fails with

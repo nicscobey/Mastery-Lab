@@ -25,6 +25,7 @@ async function UserCard() {
       <Link
         href="/profile"
         title="Your profile"
+        data-tour="nav-profile"
         className="flex items-center gap-3 rounded-md px-2 py-1 hover:bg-slate-50"
       >
         <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-medium text-slate-700">
@@ -49,6 +50,7 @@ async function CompactSignOut() {
     <div className="flex items-center gap-1">
       <Link
         href="/profile"
+        data-tour="nav-profile"
         className="rounded-md px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
       >
         Profile

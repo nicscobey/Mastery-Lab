@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { AttemptRunner } from "@/app/ui/attempt-runner";
 import { requireUser } from "@/lib/auth";
 import { getAttempt } from "@/lib/practice";
+import { getCompletedTutorials } from "@/lib/tutorials";
 
 export const metadata: Metadata = {
   title: "Practice",
@@ -24,8 +25,8 @@ export default function AttemptPage({ params }: PageProps<"/attempts/[attemptId]
 async function Attempt({ attemptId }: { attemptId: string }) {
   await requireUser();
   // get_attempt only returns the caller's own attempts.
-  const attempt = await getAttempt(attemptId);
+  const [attempt, tutorials] = await Promise.all([getAttempt(attemptId), getCompletedTutorials()]);
   if (!attempt) notFound();
   // Keyed by attempt so a new attempt never reuses an old one's state.
-  return <AttemptRunner key={attempt.attemptId} attempt={attempt} />;
+  return <AttemptRunner key={attempt.attemptId} attempt={attempt} showTour={!tutorials.has("student_practice")} />;
 }

@@ -19,7 +19,7 @@ const pct = (n: number | null) => (n === null ? "—" : `${Number.isInteger(n) ?
 function Status({ row }: { row: GradebookRow }) {
   if (row.status === "finalized") {
     if (row.flagged && !row.reviewed) return <StatusBadge tone="amber">Needs review</StatusBadge>;
-    return <StatusBadge tone="emerald">Finalized</StatusBadge>;
+    return <StatusBadge tone="accent">Finalized</StatusBadge>;
   }
   if (row.status === "not_due") return <StatusBadge tone="slate">Not due yet</StatusBadge>;
   if (row.status === "ready") return <StatusBadge tone="amber">Ready to finalize</StatusBadge>;
@@ -35,7 +35,7 @@ function Message({ state }: { state: FormState }) {
     );
   }
   return state?.saved ? (
-    <p role="status" className="text-sm text-emerald-700">
+    <p role="status" className="text-sm text-accent-700">
       Saved.
     </p>
   ) : null;
@@ -76,7 +76,7 @@ export function Gradebook({ assignmentId, data }: { assignmentId: string; data: 
                   <td className="px-3 py-3 text-slate-700">
                     {r.effectiveDueAt ? <LocalTime value={r.effectiveDueAt} /> : "—"}
                     {r.individualDeadline && (
-                      <span className="ml-1.5 text-xs font-medium text-indigo-700">extended</span>
+                      <span className="ml-1.5 text-xs font-medium text-brand-700">extended</span>
                     )}
                   </td>
                   <td className="px-3 py-3 text-right text-slate-700 tabular-nums">{pct(r.bestPctBeforeDue)}</td>
@@ -97,12 +97,12 @@ export function Gradebook({ assignmentId, data }: { assignmentId: string; data: 
                   </td>
                   <td className="px-5 py-3 text-right whitespace-nowrap">
                     {(r.status === "not_due" || r.status === "ready") && r.enrollment === "active" && (
-                      <button type="button" onClick={() => toggle(r.studentId, "extend")} className="rounded px-2 py-1 font-medium text-indigo-700 hover:bg-indigo-50">
+                      <button type="button" onClick={() => toggle(r.studentId, "extend")} className="rounded px-2 py-1 font-medium text-brand-700 hover:bg-brand-50">
                         Extend
                       </button>
                     )}
                     {r.status === "finalized" && (
-                      <button type="button" onClick={() => toggle(r.studentId, "adjust")} className="rounded px-2 py-1 font-medium text-indigo-700 hover:bg-indigo-50">
+                      <button type="button" onClick={() => toggle(r.studentId, "adjust")} className="rounded px-2 py-1 font-medium text-brand-700 hover:bg-brand-50">
                         Change grade
                       </button>
                     )}
@@ -161,7 +161,7 @@ function FinalizeBar({ assignmentId, data }: { assignmentId: string; data: Grade
         {pending ? "Finalizing…" : counts.ready === 0 ? "Nothing to finalize" : `Finalize ${counts.ready} ${counts.ready === 1 ? "grade" : "grades"}`}
       </button>
       {summary && (
-        <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800" data-testid="finalize-summary">
+        <p role="status" className="rounded-lg bg-accent-50 px-3 py-2 text-sm text-accent-800" data-testid="finalize-summary">
           Finalized {summary.finalized}.{summary.pending > 0 && ` ${summary.pending} not due yet.`}
           {summary.ineligible > 0 && ` ${summary.ineligible} not enrolled during the assignment, so not graded.`}
           {summary.mismatches > 0 && ` ${summary.mismatches} flagged for review.`}

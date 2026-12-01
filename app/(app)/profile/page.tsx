@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Card } from "@/app/ui/card";
 import { ProfileForm } from "@/app/ui/profile-form";
+import { ReplayTutorialsButton } from "@/app/ui/replay-tutorials-button";
 import { requireUser } from "@/lib/auth";
 
 export const metadata: Metadata = {
@@ -38,6 +39,11 @@ async function Profile() {
             <dd className="text-slate-900">{roles}</dd>
           </div>
         </dl>
+      </Card>
+      <Card title="Tutorials" description="The guided popups that explain where things are.">
+        <div className="px-5 py-4">
+          <ReplayTutorialsButton />
+        </div>
       </Card>
     </div>
   );

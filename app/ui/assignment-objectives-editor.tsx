@@ -116,10 +116,10 @@ export function AssignmentObjectivesEditor({
                             return next;
                           })
                         }
-                        className="accent-indigo-600"
+                        className="accent-brand-600"
                       />
                       {label(o)}
-                      {o.inReview && <span className="text-xs text-indigo-700">in the review</span>}
+                      {o.inReview && <span className="text-xs text-brand-700">in the review</span>}
                     </label>
                   </li>
                 ))}
@@ -151,7 +151,7 @@ export function AssignmentObjectivesEditor({
           <p className="text-sm text-slate-600">
             Students have practiced this graded assignment, so its objectives are locked (grades are checked against
             them).{" "}
-            <Link href={`/reviews/${reviewId}`} className="font-medium text-indigo-700 hover:text-indigo-800">
+            <Link href={`/reviews/${reviewId}`} className="font-medium text-brand-700 hover:text-brand-800">
               Duplicate the review
             </Link>{" "}
             and assign the copy to add objectives.

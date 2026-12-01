@@ -1,0 +1,246 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { Card } from "@/app/ui/card";
+import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { ProgressBar } from "@/app/ui/progress-bar";
+import { MASTERY_RULE } from "@/lib/mastery-rule";
+import type { PreviewQuestion, ReviewPreview } from "@/lib/reviews";
+
+// The teacher's "Try it" preview: the practice screen students see, run
+// entirely in the browser. Nothing is saved, there's no full screen, and no
+// class is affected. Dealing approximates the real loop (unmastered
+// objectives in turn, every 4th card from a mastered one, no repeat within
+// 5 cards); mastery uses the same rule as the database.
+
+const LETTERS = "ABCDEF";
+
+type Answer = { questionId: string; correct: boolean };
+type DealtCard = { objectiveId: string; question: PreviewQuestion; choices: { id: string; body: string }[] };
+
+function isMastered(answers: Answer[]) {
+  const distinct = new Set(answers.map((a) => a.questionId)).size;
+  const right = (n: number) => answers.slice(-n).filter((a) => a.correct).length;
+  return (
+    distinct >= MASTERY_RULE.distinct &&
+    answers.length >= MASTERY_RULE.window &&
+    right(MASTERY_RULE.window) >= MASTERY_RULE.windowRequired &&
+    right(MASTERY_RULE.recent) >= MASTERY_RULE.recentRequired
+  );
+}
+
+function shuffle<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+export function ReviewPreviewRunner({ preview }: { preview: ReviewPreview }) {
+  const objectives = useMemo(() => preview.objectives.filter((o) => o.questions.length > 0), [preview]);
+  const [answers, setAnswers] = useState<Record<string, Answer[]>>({});
+  const [recent, setRecent] = useState<string[]>([]);
+  const [dealt, setDealt] = useState(0);
+  const [turn, setTurn] = useState(0);
+  const [card, setCard] = useState<DealtCard | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [checked, setChecked] = useState(false);
+  const [tally, setTally] = useState({ answered: 0, correct: 0 });
+
+  const mastered = (id: string) => isMastered(answers[id] ?? []);
+  const masteredCount = objectives.filter((o) => mastered(o.id)).length;
+  const overallPct = objectives.length ? (100 * masteredCount) / objectives.length : 0;
+
+  function deal() {
+    const open = objectives.filter((o) => !mastered(o.id));
+    const done = objectives.filter((o) => mastered(o.id));
+    const reviewTurn = done.length > 0 && (open.length === 0 || (dealt + 1) % 4 === 0);
+    const pool = reviewTurn ? done : open;
+    const objective = pool[turn % pool.length];
+    const fresh = objective.questions.filter((q) => !recent.includes(q.id));
+    const choices = fresh.length > 0 ? fresh : objective.questions;
+    const question = choices[Math.floor(Math.random() * choices.length)];
+    setCard({
+      objectiveId: objective.id,
+      question,
+      choices: question.shuffleChoices ? shuffle(question.choices) : question.choices,
+    });
+    setRecent((r) => [...r, question.id].slice(-5));
+    setDealt((d) => d + 1);
+    setTurn((t) => t + 1);
+    setSelected(null);
+    setChecked(false);
+  }
+
+  function check() {
+    if (!card || !selected) return;
+    const correct = selected === card.question.correctChoiceId;
+    setAnswers((a) => ({
+      ...a,
+      [card.objectiveId]: [...(a[card.objectiveId] ?? []), { questionId: card.question.id, correct }],
+    }));
+    setTally((t) => ({ answered: t.answered + 1, correct: t.correct + (correct ? 1 : 0) }));
+    setChecked(true);
+  }
+
+  function restart() {
+    setAnswers({});
+    setRecent([]);
+    setDealt(0);
+    setTurn(0);
+    setCard(null);
+    setTally({ answered: 0, correct: 0 });
+  }
+
+  const exit = (
+    <Link href={`/reviews/${preview.id}`} className={secondaryButtonClass}>
+      Exit preview
+    </Link>
+  );
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="truncate text-xl font-semibold text-slate-900">Preview: {preview.title}</h1>
+          <p className="mt-1 text-sm text-slate-600" data-testid="preview-tally">
+            {tally.answered} answered, {tally.correct} right · {masteredCount} of {objectives.length} objectives
+            mastered
+          </p>
+        </div>
+        <div className="flex gap-2">
+          {tally.answered > 0 && (
+            <button type="button" onClick={restart} className={secondaryButtonClass}>
+              Start over
+            </button>
+          )}
+          {exit}
+        </div>
+      </div>
+
+      <p className="rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-900" data-testid="preview-note">
+        This is what students see. Nothing is saved, and no class is affected. Students also have to stay in full
+        screen, and leaving mid-question voids that card.
+        {preview.status === "draft" && " This review is still a draft."}
+      </p>
+
+      {objectives.length === 0 ? (
+        <Card className="p-6">
+          <p className="text-slate-700">
+            None of this review&rsquo;s objectives have active questions yet, so there&rsquo;s nothing to preview.
+          </p>
+        </Card>
+      ) : !card ? (
+        <Card className="p-6 text-center">
+          <h2 className="text-lg font-semibold text-slate-900">Try this review as a student</h2>
+          <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">{MASTERY_RULE.sentence}</p>
+          <button type="button" onClick={deal} className={`${primaryButtonClass} mt-5`}>
+            Start preview
+          </button>
+        </Card>
+      ) : (
+        <Card className="p-6">
+          <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">
+            {objectives.find((o) => o.id === card.objectiveId)?.title}
+          </p>
+          <p className="mt-2 text-lg whitespace-pre-wrap text-slate-900" data-testid="preview-prompt">
+            {card.question.prompt}
+          </p>
+          <fieldset className="mt-5" disabled={checked}>
+            <legend className="sr-only">Choose an answer</legend>
+            <div className="space-y-2">
+              {card.choices.map((c, i) => {
+                const isSelected = selected === c.id;
+                const isCorrect = c.id === card.question.correctChoiceId;
+                const tone = checked
+                  ? isCorrect
+                    ? "border-accent-500 bg-accent-50"
+                    : isSelected
+                      ? "border-red-400 bg-red-50"
+                      : "border-slate-200 opacity-70"
+                  : isSelected
+                    ? "border-brand-500 bg-brand-50"
+                    : "border-slate-200 hover:border-slate-300 hover:bg-slate-50";
+                return (
+                  <label
+                    key={c.id}
+                    className={`flex cursor-pointer items-start gap-3 rounded-lg border-2 px-4 py-3 transition-colors ${tone}`}
+                  >
+                    <input
+                      type="radio"
+                      name={`preview-${card.question.id}-${dealt}`}
+                      value={c.id}
+                      checked={isSelected}
+                      onChange={() => setSelected(c.id)}
+                      className="sr-only"
+                    />
+                    <span
+                      className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                        isSelected || (checked && isCorrect) ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {LETTERS[i]}
+                    </span>
+                    <span className="min-w-0 flex-1 whitespace-pre-wrap text-slate-900">{c.body}</span>
+                    {checked && isCorrect && <span className="text-sm font-medium text-accent-700">Correct answer</span>}
+                    {checked && isSelected && !isCorrect && (
+                      <span className="text-sm font-medium text-red-700">Your answer</span>
+                    )}
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+
+          {!checked ? (
+            <button type="button" onClick={check} disabled={!selected} className={`${primaryButtonClass} mt-5`}>
+              Check answer
+            </button>
+          ) : (
+            <div className="mt-5 space-y-4" role="status">
+              <p
+                className={`text-base font-semibold ${
+                  selected === card.question.correctChoiceId ? "text-accent-700" : "text-red-700"
+                }`}
+              >
+                {selected === card.question.correctChoiceId
+                  ? "Correct!"
+                  : `Not quite. The answer is ${LETTERS[card.choices.findIndex((c) => c.id === card.question.correctChoiceId)]}.`}
+              </p>
+              {card.question.explanation && (
+                <p className="rounded-lg bg-slate-50 px-4 py-3 text-sm whitespace-pre-wrap text-slate-700">
+                  {card.question.explanation}
+                </p>
+              )}
+              <div className="max-w-sm">
+                <p className="text-sm text-slate-600">
+                  Overall mastery: <strong className="text-slate-900">{Math.round(overallPct)}%</strong>
+                </p>
+                <div className="mt-1.5">
+                  <ProgressBar value={overallPct} label={`Overall mastery ${Math.round(overallPct)}%`} />
+                </div>
+              </div>
+              <button type="button" onClick={deal} className={primaryButtonClass}>
+                Next card
+              </button>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {preview.objectives.some((o) => o.questions.length === 0) && (
+        <p className="text-sm text-amber-700">
+          Skipped (no active questions):{" "}
+          {preview.objectives
+            .filter((o) => o.questions.length === 0)
+            .map((o) => o.title)
+            .join(", ")}
+          .
+        </p>
+      )}
+    </div>
+  );
+}

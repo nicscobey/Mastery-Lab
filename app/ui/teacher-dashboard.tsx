@@ -7,6 +7,9 @@ import { ProgressBar } from "@/app/ui/progress-bar";
 import { ModeBadge } from "@/app/ui/review-status";
 import { StatCard } from "@/app/ui/stat-card";
 import { WatchList } from "@/app/ui/watch-list";
+import { GuidedTour } from "@/app/ui/guided-tour";
+import { TEACHER_HOME_TOUR } from "@/app/ui/tutorial-steps";
+import { getCompletedTutorials } from "@/lib/tutorials";
 import { getTeacherDashboard, type DashboardAssignment, type DashboardClass, type TeacherDashboardData } from "@/lib/dashboard";
 
 const pct = (n: number | null) => (n === null ? "—" : `${Math.round(n)}%`);
@@ -14,11 +17,13 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 // Rendered inside the dashboard's <Suspense> boundary.
 export async function TeacherDashboard({ userId, displayName }: { userId: string; displayName: string }) {
-  const data = await getTeacherDashboard(userId);
+  const [data, tutorials] = await Promise.all([getTeacherDashboard(userId), getCompletedTutorials()]);
   const { totals } = data;
+  const showTour = !tutorials.has("teacher_home");
 
   return (
     <>
+      <GuidedTour key={`teacher_home:${showTour}`} tourKey="teacher_home" steps={TEACHER_HOME_TOUR} show={showTour} />
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
@@ -30,7 +35,7 @@ export async function TeacherDashboard({ userId, displayName }: { userId: string
               : "Here's where your classes stand."}
           </p>
         </div>
-        <Link href="/reviews/new" className={`${primaryButtonClass} self-start sm:self-auto`}>
+        <Link href="/reviews/new" className={`${primaryButtonClass} self-start sm:self-auto`} data-tour="create-review">
           <PlusIcon className="size-4" />
           Create review
         </Link>
@@ -90,7 +95,7 @@ function GettingStarted({ setup }: { setup: TeacherDashboardData["setup"] }) {
           <li key={s.label} className="flex items-center gap-3 text-sm">
             <span
               className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
-                s.done ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-600"
+                s.done ? "bg-accent-100 text-accent-700" : "bg-slate-100 text-slate-600"
               }`}
             >
               {s.done ? "✓" : i + 1}
@@ -98,7 +103,7 @@ function GettingStarted({ setup }: { setup: TeacherDashboardData["setup"] }) {
             {s.done ? (
               <span className="text-slate-500 line-through">{s.label}</span>
             ) : (
-              <Link href={s.href} className="font-medium text-indigo-700 hover:text-indigo-800">
+              <Link href={s.href} className="font-medium text-brand-700 hover:text-brand-800">
                 {s.label}
               </Link>
             )}
@@ -164,7 +169,7 @@ function ClassProgress({ classes }: { classes: DashboardClass[] }) {
       {classes.length === 0 ? (
         <p className="px-5 py-6 text-sm text-slate-500">
           No classes yet.{" "}
-          <Link href="/classes/new" className="font-medium text-indigo-700 hover:text-indigo-800">
+          <Link href="/classes/new" className="font-medium text-brand-700 hover:text-brand-800">
             Create one
           </Link>
         </p>

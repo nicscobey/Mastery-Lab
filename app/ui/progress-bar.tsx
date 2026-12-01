@@ -25,7 +25,7 @@ export function ProgressBar({
     >
       <div
         className={`h-full rounded-full ${
-          meetsTarget ? "bg-indigo-600" : "bg-indigo-400"
+          meetsTarget ? "bg-accent-600" : "bg-accent-400"
         }`}
         style={{ width: `${clamped}%` }}
       />

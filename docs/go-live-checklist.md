@@ -8,6 +8,10 @@ Placeholders: `<project-ref>` is your Supabase project ID (the
 `https://<project-ref>.supabase.co` part of its URL). `<app-domain>` is the
 address Vercel gives you, e.g. `mastery-lab.vercel.app`.
 
+> **Already live?** Later changes add migrations. After `git push`, run
+> `npx supabase db push --remote --dry-run`; it lists only the new ones. Then
+> `npx supabase db push --remote`. Vercel redeploys from GitHub by itself.
+
 ## 1. Code on GitHub
 
 From the project folder, in your terminal:
@@ -21,13 +25,13 @@ git push -u origin main
 ## 2. Database: push the migrations to hosted Supabase
 
 > These commands change your hosted database. They create all Mastery Lab
-> tables, functions and security rules (17 migrations). Run them on a project
+> tables, functions and security rules (18 migrations). Run them on a project
 > with no data you care about.
 
 ```bash
 npx supabase login                               # opens the browser once
 npx supabase link --project-ref <project-ref>    # asks for the database password
-npx supabase db push --remote --dry-run          # lists the 17 migrations; changes nothing
+npx supabase db push --remote --dry-run          # lists the 18 migrations; changes nothing
 npx supabase db push --remote                    # applies them (asks to confirm)
 ```
 
@@ -36,7 +40,7 @@ database and just reports "Local database is up to date". The first line of
 the output names the target; it should say `project mastery-lab`.
 
 **Check:** in the Supabase dashboard's **Table Editor**, schema `public`
-should list 32 tables (`classes`, `questions`, `practice_events`, …).
+should list 33 tables (`classes`, `questions`, `practice_events`, …).
 
 ## 3. Supabase dashboard settings
 

@@ -188,12 +188,12 @@ function CanvasImportSteps({
           }}
           onDrop={onDrop}
           className={`mt-2 flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed px-6 py-8 text-center transition-colors ${
-            dragging ? "border-indigo-500 bg-indigo-50" : "border-slate-300 bg-slate-50"
+            dragging ? "border-brand-500 bg-brand-50" : "border-slate-300 bg-slate-50"
           }`}
         >
           <p className="text-sm text-slate-600">
             {dragging ? (
-              <span className="font-medium text-indigo-700">Drop the file to read it</span>
+              <span className="font-medium text-brand-700">Drop the file to read it</span>
             ) : (
               <>
                 <span className="font-medium text-slate-800">Drag and drop your Canvas .zip here</span>, or
@@ -215,7 +215,7 @@ function CanvasImportSteps({
           />
           <label
             htmlFor={`${id}-file`}
-            className={`${secondaryButtonClass} cursor-pointer peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-indigo-600`}
+            className={`${secondaryButtonClass} cursor-pointer peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-600`}
           >
             Choose a file
           </label>
@@ -287,34 +287,50 @@ function CanvasImportSteps({
             )}
 
             {bank.questions.length > 0 && (
-              <details className="mt-4 rounded-lg border border-slate-200 p-3 text-sm">
+              <details className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
                 <summary className="cursor-pointer font-medium text-slate-800">
                   Preview the {bank.questions.length} questions to import
                 </summary>
-                <ol className="mt-3 space-y-4">
-                  {bank.questions.map((q) => (
-                    <li key={q.sourceId}>
-                      <p className="whitespace-pre-wrap text-slate-900">{q.prompt}</p>
-                      <ul className="mt-1.5 space-y-1">
-                        {q.choices.map((c, i) => (
-                          <li
-                            key={i}
-                            className={`rounded px-2 py-1 whitespace-pre-wrap ${
-                              i + 1 === q.correctIndex ? "bg-emerald-50 text-emerald-900" : "text-slate-700"
-                            }`}
-                          >
-                            {"ABCDEF"[i]}. {c}
-                            {i + 1 === q.correctIndex && " ✓"}
-                          </li>
-                        ))}
+                <ol className="mt-3 space-y-3">
+                  {bank.questions.map((q, n) => (
+                    <li
+                      key={q.sourceId}
+                      className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
+                      data-testid="import-preview-question"
+                    >
+                      <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                        Question {n + 1}
+                      </p>
+                      <p className="mt-1 whitespace-pre-wrap text-slate-900">{q.prompt}</p>
+                      <ul className="mt-3 space-y-1.5">
+                        {q.choices.map((c, i) => {
+                          const correct = i + 1 === q.correctIndex;
+                          return (
+                            <li
+                              key={i}
+                              className={`flex items-start gap-2 rounded-md border px-3 py-1.5 whitespace-pre-wrap ${
+                                correct
+                                  ? "border-accent-300 bg-accent-50 text-accent-900"
+                                  : "border-slate-200 text-slate-700"
+                              }`}
+                            >
+                              <span className="font-semibold">{"ABCDEF"[i]}.</span>
+                              <span className="min-w-0 flex-1">{c}</span>
+                              {correct && <span className="shrink-0 text-xs font-semibold text-accent-700">Correct</span>}
+                            </li>
+                          );
+                        })}
                       </ul>
                       {q.explanation && (
-                        <p className="mt-1.5 border-l-2 border-slate-200 pl-2 whitespace-pre-wrap text-slate-600">
-                          {q.explanation}
-                        </p>
+                        <div className="mt-3 rounded-md bg-slate-50 px-3 py-2" data-testid="import-preview-feedback">
+                          <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                            Feedback shown after answering
+                          </p>
+                          <p className="mt-1 whitespace-pre-wrap text-slate-700">{q.explanation}</p>
+                        </div>
                       )}
                       {q.warnings.map((w) => (
-                        <p key={w} className="mt-1 text-amber-700">
+                        <p key={w} className="mt-2 text-amber-700">
                           Check after importing: {w}.
                         </p>
                       ))}
@@ -336,7 +352,7 @@ function CanvasImportSteps({
                       name="destination"
                       checked={destination === "new"}
                       onChange={() => setDestination("new")}
-                      className="mt-0.5 accent-indigo-600"
+                      className="mt-0.5 accent-brand-600"
                     />
                     <span className="flex-1">
                       <span className="font-medium text-slate-800">A new objective</span>
@@ -368,7 +384,7 @@ function CanvasImportSteps({
                       checked={destination === "existing"}
                       disabled={objectives.length === 0}
                       onChange={() => setDestination("existing")}
-                      className="mt-0.5 accent-indigo-600"
+                      className="mt-0.5 accent-brand-600"
                     />
                     <span className="flex-1">
                       <span className={`font-medium ${objectives.length ? "text-slate-800" : "text-slate-400"}`}>
@@ -402,7 +418,7 @@ function CanvasImportSteps({
                       name="status"
                       checked={activate}
                       onChange={() => setActivate(true)}
-                      className="accent-indigo-600"
+                      className="accent-brand-600"
                     />
                     Active (students can get them)
                   </label>
@@ -412,7 +428,7 @@ function CanvasImportSteps({
                       name="status"
                       checked={!activate}
                       onChange={() => setActivate(false)}
-                      className="accent-indigo-600"
+                      className="accent-brand-600"
                     />
                     Drafts (review them first)
                   </label>
@@ -453,7 +469,7 @@ function ImportSummary({ summary, error }: { summary: Summary; error: string | n
       <div className="flex items-center gap-3">
         <h2 className="text-base font-semibold text-slate-900">Import finished</h2>
         {summary.failed.length === 0 && !error ? (
-          <StatusBadge tone="emerald">Done</StatusBadge>
+          <StatusBadge tone="accent">Done</StatusBadge>
         ) : (
           <StatusBadge tone="amber">Needs attention</StatusBadge>
         )}

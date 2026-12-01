@@ -13,6 +13,38 @@
 }
 
 /*
+  Brand colors. Primary: navy #003260 (brand-600: buttons, logo, links).
+  Accent: green #009041 (accent-600: mastery bars, correct answers,
+  success). White is the surface color. Use brand-* and accent-* rather
+  than Tailwind's indigo/emerald.
+*/
+@theme {
+  --color-brand-50: #eef4fa;
+  --color-brand-100: #d9e6f2;
+  --color-brand-200: #b3cde5;
+  --color-brand-300: #80aad0;
+  --color-brand-400: #4d84b8;
+  --color-brand-500: #1f5f99;
+  --color-brand-600: #003260;
+  --color-brand-700: #002a52;
+  --color-brand-800: #002345;
+  --color-brand-900: #001c38;
+  --color-brand-950: #00122a;
+
+  --color-accent-50: #e8f7ee;
+  --color-accent-100: #c9ecd7;
+  --color-accent-200: #96d9b1;
+  --color-accent-300: #5cc285;
+  --color-accent-400: #2aa960;
+  --color-accent-500: #009a49;
+  --color-accent-600: #009041;
+  --color-accent-700: #007535;
+  --color-accent-800: #005c2a;
+  --color-accent-900: #004a22;
+  --color-accent-950: #002a13;
+}
+
+/*
   The dashboard is light-only for now. A dark theme can be added later
   once the design system is settled.
 */

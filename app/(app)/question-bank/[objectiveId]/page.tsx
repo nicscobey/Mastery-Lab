@@ -154,14 +154,14 @@ function QuestionCard({ question: q, objective }: { question: BankQuestion; obje
               <li
                 key={c.id}
                 className={`flex gap-2 rounded-md px-3 py-1.5 text-sm ${
-                  correct ? "bg-emerald-50 text-emerald-900" : "text-slate-700"
+                  correct ? "bg-accent-50 text-accent-900" : "text-slate-700"
                 }`}
               >
                 <span className="w-4 shrink-0 font-medium text-slate-500">
                   {"ABCDEF"[c.position - 1]}
                 </span>
                 <span className="min-w-0 flex-1 whitespace-pre-wrap">{c.body}</span>
-                {correct && <span className="shrink-0 font-medium text-emerald-700">Correct</span>}
+                {correct && <span className="shrink-0 font-medium text-accent-700">Correct</span>}
               </li>
             );
           })}

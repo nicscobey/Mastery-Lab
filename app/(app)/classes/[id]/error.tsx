@@ -11,7 +11,7 @@ export default function ClassError({ retry }: { error: unknown; retry: () => voi
         It may have changed in the meantime.
       </p>
       <div className="mt-6 flex justify-center gap-4 text-sm font-medium">
-        <button type="button" onClick={() => retry()} className="text-indigo-700 hover:text-indigo-800">
+        <button type="button" onClick={() => retry()} className="text-brand-700 hover:text-brand-800">
           Try again
         </button>
         <Link href="/classes" className="text-slate-600 hover:text-slate-900">

@@ -39,7 +39,7 @@ function JoinClassFormFields({ onSubmit }: { onSubmit: () => void }) {
         </p>
       )}
       {state?.joined && (
-        <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+        <p role="status" className="rounded-lg bg-accent-50 px-3 py-2 text-sm text-accent-800">
           You joined {state.joined}.
         </p>
       )}

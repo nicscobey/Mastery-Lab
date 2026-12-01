@@ -22,7 +22,7 @@ export default function SignupPage() {
       </div>
       <p className="mt-6 text-center text-sm text-slate-500">
         Already have an account?{" "}
-        <Link href="/login" className="font-medium text-indigo-700 hover:text-indigo-800">
+        <Link href="/login" className="font-medium text-brand-700 hover:text-brand-800">
           Sign in
         </Link>
       </p>

@@ -13,7 +13,7 @@ export async function WatchList({ teacherId }: { teacherId: string }) {
     <Card
       className="mt-8"
       title="Students on watch"
-      description="Left a question mid-way, tried to copy, possible browser extensions, or consistently very fast answers. These are signals to look into, not proof."
+      description="Left a question mid-way, tried to copy, possible browser extensions, consistently very fast answers, or struggling (under half right in their last 20 answers). These are signals to look into, not proof."
     >
       <ul className="divide-y divide-slate-100">
         {items.map((item) => (
@@ -35,7 +35,7 @@ export async function WatchList({ teacherId }: { teacherId: string }) {
               {item.detailsAssignmentId && (
                 <Link
                   href={`/assignments/${item.detailsAssignmentId}/students/${item.studentId}`}
-                  className="rounded-md px-2 py-1 text-sm font-medium text-indigo-700 hover:bg-indigo-50"
+                  className="rounded-md px-2 py-1 text-sm font-medium text-brand-700 hover:bg-brand-50"
                 >
                   Details
                 </Link>

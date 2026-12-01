@@ -230,18 +230,25 @@ export type WatchItem = {
 export async function getWatchList(teacherId: string): Promise<WatchItem[]> {
   await io();
   const supabase = await createClient();
-  const [events, speed] = await Promise.all([
+  const [events, speed, struggling] = await Promise.all([
     supabase
       .from("student_watch_list")
       .select("assignment_id, student_id, voided_cards, copy_attempts, page_modifications, latest_event_at")
       .eq("teacher_id", teacherId)
       .order("latest_event_at", { ascending: false }),
     supabase.from("student_speed_flags").select("student_id, answers, assignments, median_ratio"),
+    // Last 20 answers on an assignment under 50% correct (migration 18).
+    supabase
+      .from("student_struggling")
+      .select("assignment_id, student_id, recent_answers, recent_correct, latest_answer_at")
+      .eq("teacher_id", teacherId),
   ]);
-  if (events.error || speed.error) throw new Error("Could not load the watch list.");
+  if (events.error || speed.error || struggling.error) throw new Error("Could not load the watch list.");
 
-  const studentIds = [...new Set([...(events.data ?? []), ...(speed.data ?? [])].map((r) => r.student_id))];
-  const assignmentIds = [...new Set((events.data ?? []).map((r) => r.assignment_id))];
+  const studentIds = [
+    ...new Set([...(events.data ?? []), ...(speed.data ?? []), ...(struggling.data ?? [])].map((r) => r.student_id)),
+  ];
+  const assignmentIds = [...new Set([...(events.data ?? []), ...(struggling.data ?? [])].map((r) => r.assignment_id))];
   const [profiles, assignments, latest] = await Promise.all([
     studentIds.length
       ? supabase.from("profiles").select("id, display_name").in("id", studentIds)
@@ -281,6 +288,33 @@ export async function getWatchList(teacherId: string): Promise<WatchItem[]> {
       latestAt: r.latest_event_at,
     };
   });
+  // Struggling joins the same student-and-assignment row when there is one.
+  const byKey = new Map(items.map((i) => [i.key, i]));
+  for (const r of struggling.data ?? []) {
+    const key = `${r.assignment_id}:${r.student_id}`;
+    const reason = `Struggling: ${r.recent_correct} of the last ${r.recent_answers} right`;
+    const existing = byKey.get(key);
+    if (existing) {
+      existing.reasons.push(reason);
+      if (!existing.latestAt || r.latest_answer_at > existing.latestAt) existing.latestAt = r.latest_answer_at;
+      continue;
+    }
+    const a = assignmentFor.get(r.assignment_id);
+    const item: WatchItem = {
+      key,
+      studentId: r.student_id,
+      studentName: nameFor.get(r.student_id) ?? "Unknown student",
+      assignmentId: r.assignment_id,
+      detailsAssignmentId: r.assignment_id,
+      context: a ? `${a.review_title} · ${a.class_name}` : "Assignment",
+      reasons: [reason],
+      latestAt: r.latest_answer_at,
+    };
+    items.push(item);
+    byKey.set(key, item);
+  }
+  items.sort((x, y) => (y.latestAt ?? "").localeCompare(x.latestAt ?? ""));
+
   for (const r of speed.data ?? []) {
     const times = Number(r.median_ratio) > 0 ? Math.round(1 / Number(r.median_ratio)) : null;
     items.push({

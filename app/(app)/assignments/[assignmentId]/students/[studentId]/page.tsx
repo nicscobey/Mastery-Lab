@@ -29,7 +29,7 @@ export default function ActivityPage({ params }: PageProps<"/assignments/[assign
 
 const toneClass = {
   normal: "text-slate-700",
-  good: "text-emerald-700",
+  good: "text-accent-700",
   bad: "text-red-700",
   warn: "font-medium text-amber-800",
 };

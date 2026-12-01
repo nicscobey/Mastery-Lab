@@ -51,6 +51,11 @@ async function Review({ reviewId }: { reviewId: string }) {
           )}
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {review.objectives.length > 0 && (
+            <Link href={`/reviews/${review.id}/preview`} className={secondaryButtonClass} data-testid="preview-review">
+              Try it
+            </Link>
+          )}
           {!review.archived && (
             <Link href={`/reviews/${review.id}/edit`} className={secondaryButtonClass}>
               Edit
@@ -87,7 +92,7 @@ async function Review({ reviewId }: { reviewId: string }) {
         </Card>
 
         {review.assignments.length > 0 && (
-          <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900" data-testid="assigned-note">
+          <div className="rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-900" data-testid="assigned-note">
             <p>
               <strong>Changes to the objectives apply to new assignments.</strong> Classes this review is already
               assigned to keep the objectives they were assigned with.
@@ -125,7 +130,7 @@ async function Review({ reviewId }: { reviewId: string }) {
                   {review.assignments.length > 0
                     ? "It's assigned to all your classes. To assign it again (for example as a retake), duplicate the review."
                     : "You don't have any active classes yet."}{" "}
-                  <Link href="/classes/new" className="font-medium text-indigo-700 hover:text-indigo-800">
+                  <Link href="/classes/new" className="font-medium text-brand-700 hover:text-brand-800">
                     Create a class
                   </Link>
                 </p>

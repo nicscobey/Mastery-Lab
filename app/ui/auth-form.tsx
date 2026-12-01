@@ -5,7 +5,7 @@ import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
 import { login, signup } from "@/lib/auth-actions";
 
 const inputClass =
-  "mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-xs placeholder:text-slate-400 focus:border-indigo-500 focus:outline-2 focus:outline-indigo-500/30";
+  "mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-xs placeholder:text-slate-400 focus:border-brand-500 focus:outline-2 focus:outline-brand-500/30";
 
 export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const { generation, markSubmitted } = useFreshAfterSubmit();
@@ -30,7 +30,7 @@ function AuthFormFields({
     return (
       <p
         role="status"
-        className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800"
+        className="rounded-lg border border-accent-200 bg-accent-50 p-4 text-sm text-accent-800"
       >
         {state.message}
       </p>
@@ -76,7 +76,7 @@ function AuthFormFields({
       <button
         type="submit"
         disabled={pending}
-        className="w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:opacity-60"
+        className="w-full rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:opacity-60"
       >
         {pending
           ? isLogin

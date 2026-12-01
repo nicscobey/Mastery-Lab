@@ -43,6 +43,7 @@ function NavLink({
 }) {
   const Icon = item.icon;
   const active = isActive(item.href, pathname);
+  const tour = `nav-${item.label.toLowerCase().replace(/\s+/g, "-")}`;
   const base = `flex shrink-0 items-center gap-3 rounded-md text-sm font-medium transition-colors ${
     compact ? "px-3 py-1.5" : "px-3 py-2"
   }`;
@@ -52,6 +53,7 @@ function NavLink({
       <span
         aria-disabled="true"
         title="Coming soon"
+        data-tour={tour}
         className={`${base} cursor-default text-slate-400`}
       >
         <Icon className="size-5 shrink-0" />
@@ -64,9 +66,10 @@ function NavLink({
     <Link
       href={item.href}
       aria-current={active ? "page" : undefined}
+      data-tour={tour}
       className={`${base} ${
         active
-          ? "bg-indigo-50 text-indigo-700"
+          ? "bg-brand-50 text-brand-700"
           : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
       }`}
     >

@@ -13,7 +13,7 @@ function Meter({ value, of, need, label }: { value: number; of: number; need: nu
   return (
     <div className="min-w-0">
       <p className="text-xs text-slate-500">{label}</p>
-      <p className={`text-sm font-medium ${met ? "text-emerald-700" : "text-slate-800"}`}>
+      <p className={`text-sm font-medium ${met ? "text-accent-700" : "text-slate-800"}`}>
         {value} <span className="font-normal text-slate-500">/ {of} (need {need})</span>
       </p>
     </div>
@@ -23,11 +23,11 @@ function Meter({ value, of, need, label }: { value: number; of: number; need: nu
 function ObjectiveRow({ o }: { o: ObjectiveProgress }) {
   const status = o.fluent ? (
     <span className="flex gap-1.5">
-      <StatusBadge tone="emerald">Mastered</StatusBadge>
-      <StatusBadge tone="emerald">Fluent</StatusBadge>
+      <StatusBadge tone="accent">Mastered</StatusBadge>
+      <StatusBadge tone="accent">Fluent</StatusBadge>
     </span>
   ) : o.mastered ? (
-    <StatusBadge tone="emerald">Mastered</StatusBadge>
+    <StatusBadge tone="accent">Mastered</StatusBadge>
   ) : o.distinctAnswered === 0 ? (
     <StatusBadge tone="slate">Not started</StatusBadge>
   ) : (

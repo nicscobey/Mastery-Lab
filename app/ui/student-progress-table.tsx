@@ -53,7 +53,7 @@ export function StudentProgressTable({
               </td>
               <td className="px-3 py-3 text-right tabular-nums">
                 {r.started ? (
-                  <span className={r.currentPct === 100 ? "font-semibold text-emerald-700" : "font-medium text-slate-900"}>
+                  <span className={r.currentPct === 100 ? "font-semibold text-accent-700" : "font-medium text-slate-900"}>
                     {Math.round(r.currentPct)}%
                   </span>
                 ) : (

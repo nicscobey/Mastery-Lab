@@ -24,7 +24,7 @@ function ErrorText({ state }: { state: State }) {
     );
   }
   return state?.saved ? (
-    <p role="status" className="text-sm text-emerald-700">
+    <p role="status" className="text-sm text-accent-700">
       Saved.
     </p>
   ) : null;
@@ -131,7 +131,7 @@ function AssignFields({
             <label
               key={value}
               className={`flex cursor-pointer gap-3 rounded-lg border p-3 text-sm ${
-                mode === value ? "border-indigo-500 bg-indigo-50" : "border-slate-200"
+                mode === value ? "border-brand-500 bg-brand-50" : "border-slate-200"
               }`}
             >
               <input
@@ -139,7 +139,7 @@ function AssignFields({
                 name={`${id}-mode`}
                 checked={mode === value}
                 onChange={() => setMode(value)}
-                className="mt-0.5 accent-indigo-600"
+                className="mt-0.5 accent-brand-600"
               />
               <span>
                 <span className="font-medium text-slate-900">{title}</span>
@@ -155,11 +155,11 @@ function AssignFields({
         <legend className="text-sm font-medium text-slate-700">Opens</legend>
         <div className="mt-2 flex flex-wrap gap-6 text-sm">
           <label className="flex items-center gap-2">
-            <input type="radio" name={`${id}-opens`} checked={opensNow} onChange={() => setOpensNow(true)} className="accent-indigo-600" />
+            <input type="radio" name={`${id}-opens`} checked={opensNow} onChange={() => setOpensNow(true)} className="accent-brand-600" />
             Now
           </label>
           <label className="flex items-center gap-2">
-            <input type="radio" name={`${id}-opens`} checked={!opensNow} onChange={() => setOpensNow(false)} className="accent-indigo-600" />
+            <input type="radio" name={`${id}-opens`} checked={!opensNow} onChange={() => setOpensNow(false)} className="accent-brand-600" />
             At a later time
           </label>
         </div>

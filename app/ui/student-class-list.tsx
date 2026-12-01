@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { ChevronRightIcon } from "@/app/ui/icons";
 import type { StudentClass } from "@/lib/classes";
 
 function classLabel(c: { section: string | null; schoolYear: string | null }) {
@@ -17,7 +19,12 @@ export function StudentClassList({ classes }: { classes: StudentClass[] }) {
   return (
     <ul className="divide-y divide-slate-100">
       {classes.map((c) => (
-        <li key={c.id} className="flex items-start justify-between gap-4 px-5 py-4">
+        <li key={c.id}>
+          <Link
+            href={`/classes/${c.id}`}
+            className="flex items-start justify-between gap-4 px-5 py-4 hover:bg-slate-50"
+            data-testid="student-class-link"
+          >
           <div className="min-w-0">
             <p className="truncate font-medium text-slate-900">{c.name}</p>
             <p className="mt-0.5 truncate text-sm text-slate-500">
@@ -29,8 +36,12 @@ export function StudentClassList({ classes }: { classes: StudentClass[] }) {
           ) : c.archived ? (
             <StatusBadge tone="slate">Archived</StatusBadge>
           ) : (
-            <StatusBadge tone="emerald">Enrolled</StatusBadge>
+            <span className="flex shrink-0 items-center gap-2">
+              <StatusBadge tone="accent">Enrolled</StatusBadge>
+              <ChevronRightIcon className="size-4 text-slate-400" />
+            </span>
           )}
+          </Link>
         </li>
       ))}
     </ul>
@@ -41,11 +52,11 @@ export function StatusBadge({
   tone,
   children,
 }: {
-  tone: "emerald" | "slate" | "amber";
+  tone: "accent" | "slate" | "amber";
   children: React.ReactNode;
 }) {
   const tones = {
-    emerald: "bg-emerald-50 text-emerald-700 ring-emerald-600/20",
+    accent: "bg-accent-50 text-accent-700 ring-accent-600/20",
     slate: "bg-slate-100 text-slate-600 ring-slate-500/20",
     amber: "bg-amber-50 text-amber-700 ring-amber-600/20",
   };

@@ -6,7 +6,7 @@ type State = { error?: string } | undefined;
 
 const tones = {
   default: "text-slate-700 hover:bg-slate-100",
-  primary: "text-indigo-700 hover:bg-indigo-50",
+  primary: "text-brand-700 hover:bg-brand-50",
   danger: "text-red-700 hover:bg-red-50",
 };
 

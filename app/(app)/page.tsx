@@ -23,11 +23,11 @@ export default function DashboardPage() {
 async function Dashboard() {
   const user = await requireUser();
   const nameBanner = user.hasDefaultName && (
-    <p className="mb-6 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900" data-testid="name-banner">
+    <p className="mb-6 rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-900" data-testid="name-banner">
       {user.isTeacher
         ? "Add your name so your students recognize you."
         : "Add your name so your teachers recognize you."}{" "}
-      <Link href="/profile" className="font-semibold underline hover:text-indigo-700">
+      <Link href="/profile" className="font-semibold underline hover:text-brand-700">
         Update your profile
       </Link>
     </p>

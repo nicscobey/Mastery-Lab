@@ -26,7 +26,7 @@ function InviteFormFields({ onSubmit }: { onSubmit: () => void }) {
           autoComplete="off"
           spellCheck={false}
           required
-          className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 shadow-xs focus:border-indigo-500 focus:outline-2 focus:outline-indigo-500/30"
+          className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 shadow-xs focus:border-brand-500 focus:outline-2 focus:outline-brand-500/30"
         />
       </div>
       {state?.error && (
@@ -37,7 +37,7 @@ function InviteFormFields({ onSubmit }: { onSubmit: () => void }) {
       <button
         type="submit"
         disabled={pending}
-        className="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700 disabled:opacity-60"
+        className="rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 disabled:opacity-60"
       >
         {pending ? "Checking…" : "Redeem invitation"}
       </button>
