@@ -68,6 +68,7 @@ and constraints are a backstop for every invariant.
 | `20261201130000_mastery_lab_question_shuffle_option.sql` | Change 1: per-question `shuffle_choices` option (§2.2) |
 | `20261202120000_mastery_lab_practice_loop_integrity.sql` | Change 2: practice loop, integrity events, timing, Fluent, watch list (§2.2) |
 | `20261202130000_mastery_lab_assignment_objective_changes.sql` | Change 3: adding and removing an assignment's objectives (§2.2) |
+| `20261203120000_mastery_lab_keep_alive.sql` | Change 4: `keep_alive()`, callable by `anon` (§2.2) |
 
 Views are created before grants so that they can be granted. Revision 7
 listed grants before views; only the file order differs. The migration
@@ -185,13 +186,24 @@ approved 2026-12-01). Full design: `docs/practice-integrity-design.md`.
   explicit teacher action (practice, or graded before history), and shrinks
   only before history. 52 RPCs.
 
+**Change 4: keep-alive for the free plan** (migration `20261203120000`,
+approved 2026-12-01). Free Supabase projects pause after a week of low
+activity, so a daily Vercel Cron job (`/api/keep-alive`) makes one real
+database request.
+
+- `public.keep_alive()` returns `true`. It reads and writes nothing, and it's
+  `SECURITY INVOKER`, so it runs with `anon`'s own privileges, which are none.
+- It's the only function `anon` can execute. `anon` still has no table, view,
+  sequence or `private` access, and `authenticated`'s 52 RPCs are unchanged.
+- §8 now reads: `anon` may execute `keep_alive()` and nothing else.
+
 ## 3. Security model
 
 ### 3.1 Layers
 
 | Layer | Responsibility |
 |---|---|
-| Privileges | `anon` and `service_role`: nothing. `authenticated`: `SELECT` on 28 tables and 7 views, `EXECUTE` on 47 RPCs and 9 RLS helpers. |
+| Privileges | `anon`: only `keep_alive()` (change 4). `service_role`: nothing. `authenticated`: `SELECT` on 28 tables and 7 views, `EXECUTE` on 47 RPCs and 9 RLS helpers. |
 | RPC functions | All writes. `SECURITY DEFINER`, owned by `postgres`, `search_path = ''`, fully qualified names, `READ COMMITTED`. They bypass RLS, so the explicit checks are what authorize them. |
 | Trigger functions | Immediate triggers fire inside the definer RPCs and run as `postgres`. Deferred constraint triggers fire at `COMMIT` as the caller's role, so their 12 functions are `SECURITY DEFINER` too (§2.1). None of them can be executed by an API role. |
 | RLS | Enabled on all 29 tables, with `SELECT` policies only. |
@@ -554,7 +566,7 @@ only about the caller.
 
 | Role | Privileges |
 |---|---|
-| `anon` | None |
+| `anon` | `EXECUTE` on `public.keep_alive()` only (change 4) |
 | `service_role` | None on Mastery Lab tables, sequences or functions |
 | `authenticated` | `SELECT` on 27 tables, plus every column of `teacher_invitations` except `code_hash` (28 tables in total). `SELECT` on the 7 views. `EXECUTE` on the 47 RPCs and 9 RLS helpers. `USAGE` on `private`. |
 | `postgres` | Owner of everything |
@@ -583,7 +595,8 @@ risks breaking them. Instead:
   `revoke all on function … from public, anon, authenticated, service_role;`,
   plus an explicit `grant execute … to authenticated` if it's an RPC.
 - `catalog.test.mjs` fails if any function in `public` or `private` is
-  executable by `PUBLIC`, `anon` or `service_role`, or if `authenticated` can
+  executable by `PUBLIC` or `service_role`, by `anon` (other than
+  `keep_alive()`), or if `authenticated` can
   execute anything outside the 47 RPCs and 9 RLS helpers.
 
 ## 9. Row-level security
@@ -807,8 +820,8 @@ from before a fix.
 
 **Results on the embedded server:**
 
-- All 59 tests pass (38, plus 4 for change 1, plus 10 for change 2, plus 5
-  for change 3; the earlier suites were adapted to dealing one card at a
+- All 60 tests pass (38, plus 4 for change 1, plus 10 for change 2, plus 5
+  for change 3, plus 1 for change 4; the earlier suites were adapted to dealing one card at a
   time).
 - The concurrency file passed four times in a row.
 - With `MASTERY_MIGRATIONS_SKIP=20261201120000`, finalization fails with
@@ -828,7 +841,7 @@ from before a fix.
 | `SECURITY DEFINER` | RPCs and deferred-trigger functions run as `postgres`, the table owner, which bypasses RLS (`postgres` also has `BYPASSRLS` on Supabase). Authorization is explicit. | Tested as `authenticated` with RLS in force |
 | Deferred triggers | Fire at `COMMIT` as the caller's role (PostgREST commits as `authenticated`) | Fixed by correction 2 and tested |
 | Grants and default privileges | Supabase's `public` defaults are neutralised for tables and sequences, but not for `PUBLIC EXECUTE` on future functions | Tested; §8.1 |
-| RLS | Policies apply to `authenticated`; `anon` and `service_role` have no privileges | Tested |
+| RLS | Policies apply to `authenticated`; `anon` and `service_role` have no table privileges (`anon` can execute only `keep_alive()`) | Tested |
 | `security_invoker` views | Need PostgreSQL 15 or later; RLS applies to the reader | Tested on 17.12. Confirm your project runs 15 or later. |
 | `auth.uid()` | Reads `request.jwt.claims` (or `request.jwt.claim.sub`), as Supabase's definition does | The stub copies Supabase's definition. Confirm on local Supabase. |
 | `auth.users` | `postgres` needs `REFERENCES` (profile foreign key), `TRIGGER` (sign-up trigger) and `SELECT` (redeeming invitations) | Assumed, and granted in the stub. **Confirm with `supabase db reset`:** a missing privilege makes migration 1, 2 or 4 fail loudly. |

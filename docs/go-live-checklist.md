@@ -21,13 +21,13 @@ git push -u origin main
 ## 2. Database: push the migrations to hosted Supabase
 
 > These commands change your hosted database. They create all Mastery Lab
-> tables, functions and security rules (16 migrations). Run them on a project
+> tables, functions and security rules (17 migrations). Run them on a project
 > with no data you care about.
 
 ```bash
 npx supabase login                               # opens the browser once
 npx supabase link --project-ref <project-ref>    # asks for the database password
-npx supabase db push --dry-run                   # lists the 16 migrations; changes nothing
+npx supabase db push --dry-run                   # lists the 17 migrations; changes nothing
 npx supabase db push                             # applies them (asks to confirm)
 ```
 
@@ -74,6 +74,10 @@ should list 32 tables (`classes`, `questions`, `practice_events`, …).
    |---|---|
    | `NEXT_PUBLIC_SUPABASE_URL` | `https://<project-ref>.supabase.co` |
    | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | the `sb_publishable_…` key |
+   | `CRON_SECRET` | any long random string, e.g. from `openssl rand -hex 32` (Production only) |
+
+   `CRON_SECRET` protects the daily keep-alive (step 7): Vercel sends it
+   automatically, and other callers are refused.
 
 4. **Deploy.** Note the production address (`<app-domain>`) and, if it
    differs from what you used in step 3, update the Site URL and Redirect URLs
@@ -130,8 +134,13 @@ Back as the teacher:
 
 ## 7. Afterwards
 
-- **Free Supabase projects pause after a week without activity.** For real
-  classes, use a paid plan, or keep it in mind.
+- **Keep-alive:** free Supabase projects pause after a week of low
+  activity. `vercel.json` schedules a daily job (12:00 UTC) that calls
+  `/api/keep-alive`, which makes one tiny database request. **Check** after a
+  day: Vercel → your project → **Settings → Cron Jobs** lists
+  `/api/keep-alive`, and its logs show status 200.
+- **Before real classes, upgrade Supabase to Pro** anyway: the free plan has
+  no restorable backups, and real grades will live there.
 - Local development keeps using your local Supabase (`.env.development.local`
   overrides `.env.local`).
 - **Next:** the Canvas integration (`docs/canvas-integration-design.md`). Its

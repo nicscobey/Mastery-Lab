@@ -82,7 +82,7 @@ test('authenticated: SELECT on 30 tables + teacher_invitations without code_hash
   assert.deepEqual(writes, []);
 });
 
-test('anon and service_role: no table, column, sequence, function or private-schema access', async () => {
+test('anon and service_role: no table, column, sequence or private-schema access; anon executes only keep_alive', async () => {
   for (const role of ['anon', 'service_role']) {
     const tables = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where n.nspname in ('public', 'private') and c.relkind in ('r', 'v', 'S')
@@ -91,7 +91,7 @@ test('anon and service_role: no table, column, sequence, function or private-sch
     assert.deepEqual(tables, [], `${role} has table access`);
     const fns = await s.query(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname in ('public', 'private') and has_function_privilege($1, p.oid, 'EXECUTE')`, [role]);
-    assert.deepEqual(fns, [], `${role} can execute functions`);
+    assert.deepEqual(fns.map((f) => f.proname), role === 'anon' ? ['keep_alive'] : [], `${role} can execute functions`);
     const [{ usage }] = await s.query(`select has_schema_privilege($1, 'private', 'USAGE') as usage`, [role]);
     assert.equal(usage, false);
   }
@@ -107,6 +107,20 @@ test('authenticated can execute exactly the 52 RPCs and 9 RLS helpers; no functi
     cross join lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
     where n.nspname in ('public', 'private') and a.grantee = 0 and a.privilege_type = 'EXECUTE'`);
   assert.deepEqual(publicExec, []);
+});
+
+test('keep_alive: anon can call it, and it runs as the caller (security invoker)', async () => {
+  await s.begin();
+  try {
+    await s.query('set local role anon');
+    const [{ keep_alive }] = await s.query('select public.keep_alive()');
+    assert.equal(keep_alive, true);
+  } finally {
+    await s.rollback();
+  }
+  const [{ prosecdef }] = await s.query(`select p.prosecdef from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'keep_alive'`);
+  assert.equal(prosecdef, false);
 });
 
 test('function security configuration', async () => {
