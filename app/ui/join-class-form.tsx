@@ -1,20 +1,27 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useId } from "react";
 import { joinClass } from "@/lib/class-actions";
 import { inputClass, primaryButtonClass } from "@/app/ui/form-styles";
+import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
 
 export function JoinClassForm() {
+  const { generation, markSubmitted } = useFreshAfterSubmit();
+  return <JoinClassFormFields key={generation} onSubmit={markSubmitted} />;
+}
+
+function JoinClassFormFields({ onSubmit }: { onSubmit: () => void }) {
+  const id = useId();
   const [state, action, pending] = useActionState(joinClass, undefined);
 
   return (
-    <form action={action} className="space-y-3">
+    <form action={action} onSubmit={onSubmit} className="space-y-3">
       <div>
-        <label htmlFor="class-code" className="block text-sm font-medium text-slate-700">
+        <label htmlFor={`${id}-class-code`} className="block text-sm font-medium text-slate-700">
           Class code
         </label>
         <input
-          id="class-code"
+          id={`${id}-class-code`}
           name="code"
           type="text"
           autoComplete="off"

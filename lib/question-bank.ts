@@ -1,0 +1,186 @@
+import { io } from "next/cache";
+import { isUuid } from "@/lib/classes";
+import { createClient } from "@/lib/supabase/server";
+
+// Read-only question bank queries for the signed-in teacher. RLS limits every
+// table to the teacher's own rows (design §9). Call only after
+// requireTeacher(), inside a <Suspense> boundary.
+
+/** An objective needs this many active questions before it can be used. */
+export const MIN_ACTIVE_QUESTIONS = 10;
+
+export type QuestionStatus = "draft" | "active" | "archived";
+
+export type ObjectiveSummary = {
+  id: string;
+  code: string | null;
+  title: string;
+  description: string | null;
+  archived: boolean;
+  counts: Record<QuestionStatus, number>;
+};
+
+export type BankQuestion = {
+  id: string;
+  prompt: string;
+  status: QuestionStatus;
+  /** Shown to a student at least once: frozen, can't be edited or deleted. */
+  issued: boolean;
+  /** Another question was duplicated from this one (blocks deletion). */
+  hasRevisions: boolean;
+  revisedFromId: string | null;
+  choices: { id: string; body: string; position: number }[];
+  correctChoiceId: string | null;
+  explanation: string | null;
+};
+
+export type ObjectiveDetail = ObjectiveSummary & { questions: BankQuestion[] };
+
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+const emptyCounts = (): Record<QuestionStatus, number> => ({ draft: 0, active: 0, archived: 0 });
+
+export async function getObjectives(teacherId: string): Promise<ObjectiveSummary[]> {
+  await io();
+  const supabase = await createClient();
+  const [objectives, questions] = await Promise.all([
+    supabase
+      .from("learning_objectives")
+      .select("id, code, title, description, archived_at")
+      .eq("teacher_id", teacherId)
+      .order("title"),
+    supabase.from("questions").select("objective_id, status").eq("teacher_id", teacherId),
+  ]);
+  if (objectives.error || questions.error) throw new Error("Could not load your question bank.");
+
+  const counts = new Map<string, Record<QuestionStatus, number>>();
+  for (const q of questions.data ?? []) {
+    const c = counts.get(q.objective_id) ?? emptyCounts();
+    c[q.status as QuestionStatus] += 1;
+    counts.set(q.objective_id, c);
+  }
+
+  return (objectives.data ?? [])
+    .map((o) => ({
+      id: o.id,
+      code: o.code,
+      title: o.title,
+      description: o.description,
+      archived: o.archived_at !== null,
+      counts: counts.get(o.id) ?? emptyCounts(),
+    }))
+    .sort((a, b) => Number(a.archived) - Number(b.archived));
+}
+
+/** One of the teacher's objectives with all its questions, or null. */
+export async function getObjective(
+  teacherId: string,
+  objectiveId: string,
+): Promise<ObjectiveDetail | null> {
+  if (!isUuid(objectiveId)) return null;
+  await io();
+  const supabase = await createClient();
+
+  const [objective, questions] = await Promise.all([
+    supabase
+      .from("learning_objectives")
+      .select("id, code, title, description, archived_at")
+      .eq("id", objectiveId)
+      .eq("teacher_id", teacherId)
+      .maybeSingle(),
+    supabase
+      .from("questions")
+      .select("id, prompt, status, first_issued_at, revised_from_id, created_at")
+      .eq("objective_id", objectiveId)
+      .eq("teacher_id", teacherId)
+      .order("created_at"),
+  ]);
+  if (objective.error || questions.error) throw new Error("Could not load this objective.");
+  if (!objective.data) return null;
+
+  const loaded = await loadQuestions(supabase, teacherId, questions.data ?? []);
+  const counts = emptyCounts();
+  for (const q of loaded) counts[q.status] += 1;
+
+  const o = objective.data;
+  return {
+    id: o.id,
+    code: o.code,
+    title: o.title,
+    description: o.description,
+    archived: o.archived_at !== null,
+    counts,
+    questions: loaded,
+  };
+}
+
+/** One of the teacher's questions, or null. */
+export async function getQuestion(
+  teacherId: string,
+  questionId: string,
+): Promise<(BankQuestion & { objectiveId: string }) | null> {
+  if (!isUuid(questionId)) return null;
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("questions")
+    .select("id, objective_id, prompt, status, first_issued_at, revised_from_id, created_at")
+    .eq("id", questionId)
+    .eq("teacher_id", teacherId)
+    .maybeSingle();
+  if (error) throw new Error("Could not load this question.");
+  if (!data) return null;
+  const [question] = await loadQuestions(supabase, teacherId, [data]);
+  return { ...question, objectiveId: data.objective_id };
+}
+
+type QuestionRow = {
+  id: string;
+  prompt: string;
+  status: string;
+  first_issued_at: string | null;
+  revised_from_id: string | null;
+};
+
+async function loadQuestions(
+  supabase: Supabase,
+  teacherId: string,
+  rows: QuestionRow[],
+): Promise<BankQuestion[]> {
+  if (rows.length === 0) return [];
+  const ids = rows.map((q) => q.id);
+  const [choices, keys, revisions] = await Promise.all([
+    supabase
+      .from("question_choices")
+      .select("id, question_id, body, position")
+      .in("question_id", ids)
+      .order("position"),
+    supabase
+      .from("question_answer_keys")
+      .select("question_id, correct_choice_id, explanation")
+      .in("question_id", ids),
+    supabase
+      .from("questions")
+      .select("revised_from_id")
+      .eq("teacher_id", teacherId)
+      .in("revised_from_id", ids),
+  ]);
+  if (choices.error || keys.error || revisions.error) throw new Error("Could not load questions.");
+
+  const revised = new Set((revisions.data ?? []).map((r) => r.revised_from_id));
+  const keyFor = new Map((keys.data ?? []).map((k) => [k.question_id, k]));
+
+  return rows.map((q) => ({
+    id: q.id,
+    prompt: q.prompt,
+    status: q.status as QuestionStatus,
+    issued: q.first_issued_at !== null,
+    hasRevisions: revised.has(q.id),
+    revisedFromId: q.revised_from_id,
+    choices: (choices.data ?? [])
+      .filter((c) => c.question_id === q.id)
+      .map((c) => ({ id: c.id, body: c.body, position: c.position })),
+    correctChoiceId: keyFor.get(q.id)?.correct_choice_id ?? null,
+    explanation: keyFor.get(q.id)?.explanation ?? null,
+  }));
+}

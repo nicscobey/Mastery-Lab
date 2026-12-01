@@ -1,21 +1,28 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useId } from "react";
 import { createClass } from "@/lib/class-actions";
 import { inputClass, primaryButtonClass } from "@/app/ui/form-styles";
+import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
 
 export function CreateClassForm() {
+  const { generation, markSubmitted } = useFreshAfterSubmit();
+  return <CreateClassFormFields key={generation} onSubmit={markSubmitted} />;
+}
+
+function CreateClassFormFields({ onSubmit }: { onSubmit: () => void }) {
+  const id = useId();
   const [state, action, pending] = useActionState(createClass, undefined);
 
   return (
-    <form action={action} className="space-y-4">
+    <form action={action} onSubmit={onSubmit} className="space-y-4">
       <div>
-        <label htmlFor="name" className="block text-sm font-medium text-slate-700">
+        <label htmlFor={`${id}-name`} className="block text-sm font-medium text-slate-700">
           Class name
         </label>
         <input
-          id="name"
+          id={`${id}-name`}
           name="name"
           type="text"
           required
@@ -27,11 +34,11 @@ export function CreateClassForm() {
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <label htmlFor="section" className="block text-sm font-medium text-slate-700">
+          <label htmlFor={`${id}-section`} className="block text-sm font-medium text-slate-700">
             Section <span className="font-normal text-slate-400">(optional)</span>
           </label>
           <input
-            id="section"
+            id={`${id}-section`}
             name="section"
             type="text"
             maxLength={60}
@@ -41,11 +48,11 @@ export function CreateClassForm() {
           />
         </div>
         <div>
-          <label htmlFor="schoolYear" className="block text-sm font-medium text-slate-700">
+          <label htmlFor={`${id}-schoolYear`} className="block text-sm font-medium text-slate-700">
             School year <span className="font-normal text-slate-400">(optional)</span>
           </label>
           <input
-            id="schoolYear"
+            id={`${id}-schoolYear`}
             name="schoolYear"
             type="text"
             maxLength={20}

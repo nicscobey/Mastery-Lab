@@ -1,0 +1,47 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { Card } from "@/app/ui/card";
+import { QuestionEditor } from "@/app/ui/question-editor";
+import { requireTeacher } from "@/lib/auth";
+import { getObjective } from "@/lib/question-bank";
+
+export const metadata: Metadata = {
+  title: "New question",
+};
+
+export default function NewQuestionPage({
+  params,
+}: PageProps<"/question-bank/[objectiveId]/questions/new">) {
+  return (
+    <main className="mx-auto max-w-2xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+      <Suspense fallback={<div className="h-96 rounded-xl border border-slate-200 bg-white" />}>
+        {params.then(({ objectiveId }) => (
+          <NewQuestion objectiveId={objectiveId} />
+        ))}
+      </Suspense>
+    </main>
+  );
+}
+
+async function NewQuestion({ objectiveId }: { objectiveId: string }) {
+  const user = await requireTeacher();
+  const objective = await getObjective(user.id, objectiveId);
+  if (!objective || objective.archived) notFound();
+
+  return (
+    <>
+      <Link
+        href={`/question-bank/${objective.id}`}
+        className="text-sm font-medium text-slate-600 hover:text-slate-900"
+      >
+        &larr; {objective.title}
+      </Link>
+      <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900">New question</h1>
+      <Card className="mt-6 p-6">
+        <QuestionEditor questionId={null} objectiveId={objective.id} objectives={[]} status={null} />
+      </Card>
+    </>
+  );
+}

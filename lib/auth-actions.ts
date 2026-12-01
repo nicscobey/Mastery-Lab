@@ -76,10 +76,11 @@ export async function signup(
   };
 }
 
+// The caller then does a full page load of /login (see SignOutButton), so no
+// page from the signed-out session stays mounted in the browser.
 export async function signOut() {
   const supabase = await createClient();
   await supabase.auth.signOut();
-  redirect("/login");
 }
 
 export async function redeemInvite(

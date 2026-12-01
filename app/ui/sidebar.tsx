@@ -2,25 +2,12 @@ import { Suspense } from "react";
 import { Logo } from "@/app/ui/logo";
 import { NavLinks } from "@/app/ui/nav-link";
 import { getCurrentUser } from "@/lib/auth";
-import { signOut } from "@/lib/auth-actions";
+import { SignOutButton } from "@/app/ui/sign-out-button";
 
 function roleLabel(user: { isAdmin: boolean; isTeacher: boolean }) {
   if (user.isTeacher) return "Teacher";
   if (user.isAdmin) return "Admin";
   return "Student";
-}
-
-function SignOutButton({ className = "" }: { className?: string }) {
-  return (
-    <form action={signOut}>
-      <button
-        type="submit"
-        className={`rounded-md text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 ${className}`}
-      >
-        Sign out
-      </button>
-    </form>
-  );
 }
 
 // Reads the session, so it always renders inside <Suspense>.

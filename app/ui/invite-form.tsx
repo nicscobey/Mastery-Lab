@@ -1,19 +1,26 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useId } from "react";
 import { redeemInvite } from "@/lib/auth-actions";
+import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
 
 export function InviteForm() {
+  const { generation, markSubmitted } = useFreshAfterSubmit();
+  return <InviteFormFields key={generation} onSubmit={markSubmitted} />;
+}
+
+function InviteFormFields({ onSubmit }: { onSubmit: () => void }) {
+  const id = useId();
   const [state, action, pending] = useActionState(redeemInvite, undefined);
 
   return (
-    <form action={action} className="space-y-4">
+    <form action={action} onSubmit={onSubmit} className="space-y-4">
       <div>
-        <label htmlFor="code" className="block text-sm font-medium text-slate-700">
+        <label htmlFor={`${id}-code`} className="block text-sm font-medium text-slate-700">
           Invitation code
         </label>
         <input
-          id="code"
+          id={`${id}-code`}
           name="code"
           type="text"
           autoComplete="off"

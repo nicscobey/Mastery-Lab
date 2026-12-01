@@ -22,7 +22,7 @@ const navItems: NavItem[] = [
   { label: "Dashboard", href: "/", icon: DashboardIcon },
   { label: "My Classes", href: "/classes", icon: ClassesIcon },
   { label: "Reviews", icon: ReviewsIcon },
-  { label: "Question Bank", icon: QuestionBankIcon },
+  { label: "Question Bank", href: "/question-bank", icon: QuestionBankIcon },
   { label: "Reports", icon: ReportsIcon },
 ];
 
