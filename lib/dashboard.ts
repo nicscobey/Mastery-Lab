@@ -1,0 +1,210 @@
+import { io } from "next/cache";
+import { isUuid } from "@/lib/classes";
+import { MIN_ACTIVE_QUESTIONS } from "@/lib/pool-rules";
+import { createClient } from "@/lib/supabase/server";
+
+// Teacher progress reads. RLS limits everything to the teacher's own classes
+// (design §9). Call after requireTeacher(), inside <Suspense>.
+//
+// "Mastery" is the database's overall %: objectives mastered ÷ objectives
+// assigned (design §4.2). Students who haven't started count as 0%, as in the
+// class_progress_summary view.
+
+export type DashboardAssignment = {
+  id: string;
+  reviewTitle: string;
+  classId: string;
+  className: string;
+  mode: "formative" | "graded";
+  dueAt: string | null;
+  activeStudents: number;
+  averagePct: number;
+  fullyMastered: number;
+  notStarted: number;
+};
+
+export type DashboardClass = {
+  id: string;
+  name: string;
+  section: string | null;
+  activeStudents: number;
+  liveAssignments: number;
+  averagePct: number | null;
+  fullyMastered: number;
+};
+
+export type TeacherDashboardData = {
+  setup: { hasClass: boolean; hasReadyObjective: boolean; hasPublishedReview: boolean; hasAssignment: boolean };
+  classes: DashboardClass[];
+  assignments: DashboardAssignment[];
+  totals: { students: number; liveAssignments: number; practice: number; graded: number; averagePct: number | null };
+};
+
+export async function getTeacherDashboard(teacherId: string): Promise<TeacherDashboardData> {
+  await io();
+  const supabase = await createClient();
+  const [classRows, assignmentRows, activeQuestions, published, anyAssignment] = await Promise.all([
+    supabase
+      .from("class_progress_summary")
+      .select("class_id, name, section, archived, active_students, live_assignments, students_fully_mastered, average_current_pct")
+      .eq("teacher_id", teacherId)
+      .eq("archived", false)
+      .order("name"),
+    supabase
+      .from("assignment_summary")
+      .select("assignment_id, review_title, class_id, class_name, class_section, mode, class_due_at, opens_at")
+      .eq("teacher_id", teacherId)
+      .eq("live", true),
+    supabase.from("questions").select("objective_id").eq("teacher_id", teacherId).eq("status", "active"),
+    supabase.from("reviews").select("id", { count: "exact", head: true }).eq("teacher_id", teacherId).eq("status", "published"),
+    supabase.from("assignments").select("id", { count: "exact", head: true }).eq("teacher_id", teacherId),
+  ]);
+  if (classRows.error || assignmentRows.error || activeQuestions.error || published.error || anyAssignment.error) {
+    throw new Error("Could not load your dashboard.");
+  }
+
+  const assignmentIds = (assignmentRows.data ?? []).map((a) => a.assignment_id);
+  const classIds = [...new Set((assignmentRows.data ?? []).map((a) => a.class_id))];
+  const [progress, enrollments] = await Promise.all([
+    assignmentIds.length
+      ? supabase.from("assignment_progress").select("assignment_id, student_id, current_pct").in("assignment_id", assignmentIds)
+      : Promise.resolve({ data: [], error: null }),
+    classIds.length
+      ? supabase.from("class_enrollments").select("class_id, student_id").eq("status", "active").in("class_id", classIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (progress.error || enrollments.error) throw new Error("Could not load your dashboard.");
+
+  const activeByClass = new Map<string, Set<string>>();
+  for (const e of enrollments.data ?? []) {
+    if (!activeByClass.has(e.class_id)) activeByClass.set(e.class_id, new Set());
+    activeByClass.get(e.class_id)!.add(e.student_id);
+  }
+  const pctFor = new Map<string, number>();
+  for (const p of progress.data ?? []) pctFor.set(`${p.assignment_id}:${p.student_id}`, Number(p.current_pct));
+
+  const assignments: DashboardAssignment[] = (assignmentRows.data ?? []).map((a) => {
+    const students = [...(activeByClass.get(a.class_id) ?? [])];
+    const pcts = students.map((s) => pctFor.get(`${a.assignment_id}:${s}`));
+    const started = pcts.filter((p) => p !== undefined) as number[];
+    return {
+      id: a.assignment_id,
+      reviewTitle: a.review_title,
+      classId: a.class_id,
+      className: a.class_section ? `${a.class_name} · ${a.class_section}` : a.class_name,
+      mode: a.mode,
+      dueAt: a.class_due_at,
+      activeStudents: students.length,
+      averagePct: students.length ? started.reduce((x, y) => x + y, 0) / students.length : 0,
+      fullyMastered: started.filter((p) => p === 100).length,
+      notStarted: students.length - started.length,
+    };
+  });
+  // Soonest due first; no due date last; then by title.
+  assignments.sort(
+    (a, b) =>
+      (a.dueAt ? Date.parse(a.dueAt) : Infinity) - (b.dueAt ? Date.parse(b.dueAt) : Infinity) ||
+      a.reviewTitle.localeCompare(b.reviewTitle),
+  );
+
+  const classes: DashboardClass[] = (classRows.data ?? []).map((c) => ({
+    id: c.class_id,
+    name: c.name,
+    section: c.section,
+    activeStudents: Number(c.active_students),
+    liveAssignments: Number(c.live_assignments),
+    averagePct: c.average_current_pct === null ? null : Number(c.average_current_pct),
+    fullyMastered: Number(c.students_fully_mastered),
+  }));
+
+  // Average over every (active student, live assignment) pair.
+  const pairs = assignments.reduce((n, a) => n + a.activeStudents, 0);
+  const sum = assignments.reduce((n, a) => n + a.averagePct * a.activeStudents, 0);
+  const perObjective = new Map<string, number>();
+  for (const q of activeQuestions.data ?? []) perObjective.set(q.objective_id, (perObjective.get(q.objective_id) ?? 0) + 1);
+
+  return {
+    setup: {
+      hasClass: classes.length > 0,
+      hasReadyObjective: [...perObjective.values()].some((n) => n >= MIN_ACTIVE_QUESTIONS),
+      hasPublishedReview: (published.count ?? 0) > 0,
+      hasAssignment: (anyAssignment.count ?? 0) > 0,
+    },
+    classes,
+    assignments,
+    totals: {
+      students: classes.reduce((n, c) => n + c.activeStudents, 0),
+      liveAssignments: assignments.length,
+      practice: assignments.filter((a) => a.mode === "formative").length,
+      graded: assignments.filter((a) => a.mode === "graded").length,
+      averagePct: pairs ? sum / pairs : null,
+    },
+  };
+}
+
+export type StudentProgressRow = {
+  studentId: string;
+  name: string;
+  removed: boolean;
+  started: boolean;
+  currentPct: number;
+  bestPctBeforeDue: number | null;
+  objectivesMastered: number;
+  sessions: number;
+  lastActivityAt: string | null;
+};
+
+/** Every student in the assignment's class (removed students only if they have progress). */
+export async function getAssignmentStudents(
+  assignmentId: string,
+  classId: string,
+): Promise<StudentProgressRow[]> {
+  if (!isUuid(assignmentId) || !isUuid(classId)) return [];
+  await io();
+  const supabase = await createClient();
+  const [enrollments, progress, mastered, attempts] = await Promise.all([
+    supabase.from("class_enrollments").select("student_id, status").eq("class_id", classId),
+    supabase
+      .from("assignment_progress")
+      .select("student_id, current_pct, best_pct_before_due, last_activity_at")
+      .eq("assignment_id", assignmentId),
+    supabase.from("objective_mastery").select("student_id").eq("assignment_id", assignmentId).eq("is_mastered", true),
+    supabase.from("practice_attempts").select("student_id").eq("assignment_id", assignmentId),
+  ]);
+  if (enrollments.error || progress.error || mastered.error || attempts.error) {
+    throw new Error("Could not load student progress.");
+  }
+  const progressFor = new Map((progress.data ?? []).map((p) => [p.student_id, p]));
+  const count = (rows: { student_id: string }[] | null) => {
+    const m = new Map<string, number>();
+    for (const r of rows ?? []) m.set(r.student_id, (m.get(r.student_id) ?? 0) + 1);
+    return m;
+  };
+  const masteredFor = count(mastered.data);
+  const sessionsFor = count(attempts.data);
+
+  const students = (enrollments.data ?? []).filter((e) => e.status === "active" || progressFor.has(e.student_id));
+  const ids = students.map((s) => s.student_id);
+  const { data: profiles, error } = ids.length
+    ? await supabase.from("profiles").select("id, display_name").in("id", ids)
+    : { data: [], error: null };
+  if (error) throw new Error("Could not load student progress.");
+  const nameFor = new Map((profiles ?? []).map((p) => [p.id, p.display_name]));
+
+  return students
+    .map((s) => {
+      const p = progressFor.get(s.student_id);
+      return {
+        studentId: s.student_id,
+        name: nameFor.get(s.student_id) ?? "Unknown student",
+        removed: s.status === "removed",
+        started: Boolean(p),
+        currentPct: p ? Number(p.current_pct) : 0,
+        bestPctBeforeDue: p?.best_pct_before_due == null ? null : Number(p.best_pct_before_due),
+        objectivesMastered: masteredFor.get(s.student_id) ?? 0,
+        sessions: sessionsFor.get(s.student_id) ?? 0,
+        lastActivityAt: p?.last_activity_at ?? null,
+      };
+    })
+    .sort((a, b) => Number(a.removed) - Number(b.removed) || a.name.localeCompare(b.name));
+}

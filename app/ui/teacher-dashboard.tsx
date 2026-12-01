@@ -1,86 +1,199 @@
 import Link from "next/link";
-import { ClassProgress } from "@/app/ui/class-progress";
-import { ClassesIcon, PlusIcon, ReviewsIcon, TargetIcon } from "@/app/ui/icons";
+import { Card } from "@/app/ui/card";
+import { primaryButtonClass } from "@/app/ui/form-styles";
+import { ChevronRightIcon, ClassesIcon, PlusIcon, ReviewsIcon, TargetIcon } from "@/app/ui/icons";
+import { LocalTime } from "@/app/ui/local-time";
 import { ProgressBar } from "@/app/ui/progress-bar";
-import { RecentReviews } from "@/app/ui/recent-reviews";
+import { ModeBadge } from "@/app/ui/review-status";
 import { StatCard } from "@/app/ui/stat-card";
-import {
-  classes,
-  getDashboardTotals,
-  masteryTarget,
-  recentReviews,
-} from "@/lib/sample-data";
+import { getTeacherDashboard, type DashboardAssignment, type DashboardClass, type TeacherDashboardData } from "@/lib/dashboard";
 
-// The figures are still fictional sample data; real class data replaces
-// them in a later milestone.
-export function TeacherDashboard({ displayName }: { displayName: string }) {
-  const totals = getDashboardTotals();
-  const activeReviewCount = recentReviews.filter(
-    (r) => r.status === "Active",
-  ).length;
+const pct = (n: number | null) => (n === null ? "—" : `${Math.round(n)}%`);
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+// Rendered inside the dashboard's <Suspense> boundary.
+export async function TeacherDashboard({ userId, displayName }: { userId: string; displayName: string }) {
+  const data = await getTeacherDashboard(userId);
+  const { totals } = data;
 
   return (
     <>
-      {/* Welcome */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="inline-flex items-center rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-amber-600/20 ring-inset">
-            Sample data
-          </p>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
             Welcome back, {displayName}
           </h1>
           <p className="mt-2 max-w-xl text-slate-600">
-            You have {activeReviewCount} reviews in progress across{" "}
-            {totals.activeClasses} classes. Here&rsquo;s where your students
-            stand.
+            {totals.liveAssignments > 0
+              ? `${plural(totals.liveAssignments, "assignment is", "assignments are")} live across ${plural(data.classes.length, "class", "classes")}. Here's where your students stand.`
+              : "Here's where your classes stand."}
           </p>
         </div>
-        <Link
-          href="/reviews/new"
-          className="inline-flex items-center justify-center gap-2 self-start rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 sm:self-auto"
-        >
+        <Link href="/reviews/new" className={`${primaryButtonClass} self-start sm:self-auto`}>
           <PlusIcon className="size-4" />
           Create review
         </Link>
       </div>
 
-      {/* Summary */}
+      <GettingStarted setup={data.setup} />
+
       <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <StatCard
           label="Active classes"
-          value={String(totals.activeClasses)}
-          detail={`${totals.totalStudents} students enrolled`}
+          value={String(data.classes.length)}
+          detail={`${plural(totals.students, "student", "students")} enrolled`}
           icon={ClassesIcon}
         />
         <StatCard
-          label="Assigned reviews"
-          value={String(totals.assignedReviews)}
-          detail={`${activeReviewCount} open for practice`}
+          label="Live assignments"
+          value={String(totals.liveAssignments)}
+          detail={`${totals.practice} practice · ${totals.graded} graded`}
           icon={ReviewsIcon}
         />
         <StatCard
-          label="Students at mastery target"
-          value={`${totals.percentAtTarget}%`}
-          detail={`${totals.studentsAtTarget} of ${totals.totalStudents} students at ${masteryTarget}% or above`}
+          label="Average mastery"
+          value={pct(totals.averagePct)}
+          detail={totals.averagePct === null ? "No live assignments yet" : "Across your students' live assignments"}
           icon={TargetIcon}
         >
-          <ProgressBar
-            value={totals.percentAtTarget}
-            label="Share of students at mastery target"
-          />
+          {totals.averagePct !== null && <ProgressBar value={totals.averagePct} label="Average mastery" />}
         </StatCard>
       </div>
 
-      {/* Detail sections */}
       <div className="mt-8 grid gap-6 xl:grid-cols-3">
         <div className="min-w-0 xl:col-span-2">
-          <RecentReviews reviews={recentReviews} />
+          <Assignments assignments={data.assignments} />
         </div>
         <div className="min-w-0">
-          <ClassProgress classes={classes} target={masteryTarget} />
+          <ClassProgress classes={data.classes} />
         </div>
       </div>
     </>
+  );
+}
+
+function GettingStarted({ setup }: { setup: TeacherDashboardData["setup"] }) {
+  const steps = [
+    { done: setup.hasClass, label: "Create a class and share its join code", href: "/classes/new" },
+    { done: setup.hasReadyObjective, label: "Add at least 10 active questions to an objective", href: "/question-bank" },
+    { done: setup.hasPublishedReview, label: "Build and publish a review", href: "/reviews" },
+    { done: setup.hasAssignment, label: "Assign the review to a class", href: "/reviews" },
+  ];
+  if (steps.every((s) => s.done)) return null;
+  return (
+    <Card className="mt-8 p-5">
+      <h2 className="text-base font-semibold text-slate-900">Getting started</h2>
+      <ol className="mt-3 space-y-2">
+        {steps.map((s, i) => (
+          <li key={s.label} className="flex items-center gap-3 text-sm">
+            <span
+              className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                s.done ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-600"
+              }`}
+            >
+              {s.done ? "✓" : i + 1}
+            </span>
+            {s.done ? (
+              <span className="text-slate-500 line-through">{s.label}</span>
+            ) : (
+              <Link href={s.href} className="font-medium text-indigo-700 hover:text-indigo-800">
+                {s.label}
+              </Link>
+            )}
+          </li>
+        ))}
+      </ol>
+    </Card>
+  );
+}
+
+function Assignments({ assignments }: { assignments: DashboardAssignment[] }) {
+  return (
+    <Card title="Live assignments" description="Soonest due first. Mastery counts students who haven't started as 0%.">
+      {assignments.length === 0 ? (
+        <p className="px-5 py-6 text-sm text-slate-500">
+          Nothing assigned yet. Publish a review, then assign it to a class from its page.
+        </p>
+      ) : (
+        <ul className="divide-y divide-slate-100">
+          {assignments.map((a) => (
+            <li key={a.id}>
+              <Link href={`/assignments/${a.id}`} className="block px-5 py-4 hover:bg-slate-50" data-testid="dashboard-assignment">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-slate-900">{a.reviewTitle}</p>
+                    <p className="mt-0.5 text-sm text-slate-500">
+                      {a.className}
+                      {a.dueAt && (
+                        <>
+                          {" "}
+                          · due <LocalTime value={a.dueAt} />
+                        </>
+                      )}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <ModeBadge mode={a.mode} />
+                    <ChevronRightIcon className="size-4 text-slate-400" />
+                  </div>
+                </div>
+                <div className="mt-3 flex items-center gap-3">
+                  <div className="flex-1">
+                    <ProgressBar value={a.averagePct} label={`${a.reviewTitle}: average mastery ${pct(a.averagePct)}`} />
+                  </div>
+                  <span className="w-10 text-right text-sm font-semibold text-slate-900 tabular-nums">{pct(a.averagePct)}</span>
+                </div>
+                <p className="mt-1.5 text-xs text-slate-500">
+                  {a.fullyMastered} of {plural(a.activeStudents, "student", "students")} fully mastered
+                  {a.notStarted > 0 && <> · {a.notStarted} not started</>}
+                </p>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+function ClassProgress({ classes }: { classes: DashboardClass[] }) {
+  return (
+    <Card title="Class progress" description="Average mastery across each class's live assignments.">
+      {classes.length === 0 ? (
+        <p className="px-5 py-6 text-sm text-slate-500">
+          No classes yet.{" "}
+          <Link href="/classes/new" className="font-medium text-indigo-700 hover:text-indigo-800">
+            Create one
+          </Link>
+        </p>
+      ) : (
+        <ul className="divide-y divide-slate-100">
+          {classes.map((c) => (
+            <li key={c.id}>
+              <Link href={`/classes/${c.id}`} className="block px-5 py-4 hover:bg-slate-50" data-testid="dashboard-class">
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="truncate font-medium text-slate-900">
+                    {c.name}
+                    {c.section && <span className="font-normal text-slate-500"> · {c.section}</span>}
+                  </p>
+                  <p className="shrink-0 text-sm font-semibold text-slate-900 tabular-nums">
+                    {c.liveAssignments > 0 ? pct(c.averagePct ?? 0) : "—"}
+                  </p>
+                </div>
+                {c.liveAssignments > 0 && (
+                  <div className="mt-2.5">
+                    <ProgressBar value={c.averagePct ?? 0} label={`${c.name}: average mastery ${pct(c.averagePct ?? 0)}`} />
+                  </div>
+                )}
+                <p className="mt-2 text-xs text-slate-500">
+                  {plural(c.activeStudents, "student", "students")} · {plural(c.liveAssignments, "live assignment", "live assignments")}
+                  {c.liveAssignments > 0 && <> · {c.fullyMastered} fully mastered</>}
+                </p>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }

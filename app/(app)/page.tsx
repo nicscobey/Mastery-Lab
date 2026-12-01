@@ -22,7 +22,7 @@ export default function DashboardPage() {
 async function Dashboard() {
   const user = await requireUser();
   return user.isTeacher ? (
-    <TeacherDashboard displayName={user.displayName} />
+    <TeacherDashboard userId={user.id} displayName={user.displayName} />
   ) : (
     <StudentHome userId={user.id} displayName={user.displayName} />
   );

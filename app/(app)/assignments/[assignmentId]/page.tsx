@@ -13,6 +13,8 @@ import { requireUser } from "@/lib/auth";
 import { PracticeOverview } from "@/app/ui/practice-overview";
 import { getPracticeOverview } from "@/lib/practice";
 import { getAssignment } from "@/lib/reviews";
+import { getAssignmentStudents } from "@/lib/dashboard";
+import { StudentProgressTable } from "@/app/ui/student-progress-table";
 
 export const metadata: Metadata = {
   title: "Assignment",
@@ -49,6 +51,7 @@ async function Assignment({ assignmentId }: { assignmentId: string }) {
     if (!overview) notFound();
     return <PracticeOverview overview={overview} />;
   }
+  const students = await getAssignmentStudents(a.id, a.classId);
   const act = (op: "archive" | "unarchive" | "delete") => assignmentAction.bind(null, op, a.id, a.classId, a.reviewId);
   const className = a.classSection ? `${a.className} · ${a.classSection}` : a.className;
 
@@ -104,6 +107,13 @@ async function Assignment({ assignmentId }: { assignmentId: string }) {
                 </Row>
               )}
             </dl>
+          </Card>
+
+          <Card
+            title="Student progress"
+            description="Mastery = objectives mastered ÷ objectives assigned. Updates as students practice."
+          >
+            <StudentProgressTable rows={students} objectiveCount={a.objectiveCount} graded={a.mode === "graded"} />
           </Card>
 
           {a.classExtensions.length > 0 && (
