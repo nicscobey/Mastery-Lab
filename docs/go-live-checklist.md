@@ -27,9 +27,13 @@ git push -u origin main
 ```bash
 npx supabase login                               # opens the browser once
 npx supabase link --project-ref <project-ref>    # asks for the database password
-npx supabase db push --dry-run                   # lists the 17 migrations; changes nothing
-npx supabase db push                             # applies them (asks to confirm)
+npx supabase db push --remote --dry-run          # lists the 17 migrations; changes nothing
+npx supabase db push --remote                    # applies them (asks to confirm)
 ```
+
+**Use `--remote`.** Without it, this version of the CLI targets your *local*
+database and just reports "Local database is up to date". The first line of
+the output names the target; it should say `project mastery-lab`.
 
 **Check:** in the Supabase dashboard's **Table Editor**, schema `public`
 should list 32 tables (`classes`, `questions`, `practice_events`, …).
@@ -56,8 +60,10 @@ should list 32 tables (`classes`, `questions`, `practice_events`, …).
   not be listed.**
 
 **Project Settings → API Keys:**
-- Copy the **Project URL** and the **publishable key** (`sb_publishable_…`)
-  for step 4.
+- Copy the **publishable key** (`sb_publishable_…`) for step 4.
+- The **Project URL** isn't on this page. It's `https://<project-ref>.supabase.co`
+  (also shown under **Project Settings → Data API** and the **Connect**
+  button). Nothing after `.co`: not `/rest/v1`, not a trailing `/`.
 - **Don't copy the secret or service-role key into the app yet.** It's only
   needed later, for Canvas.
 
@@ -68,20 +74,32 @@ should list 32 tables (`classes`, `questions`, `practice_events`, …).
 1. In Vercel: **Add New… → Project → Import** `nicscobey/Mastery-Lab`.
 2. **Framework preset:** Next.js (detected). Root directory: the repository
    root. Build and output settings: the defaults.
-3. **Environment Variables** (Production and Preview):
+3. **Optional Integrations → Supabase: don't click Add.** It would create or
+   connect a separate Supabase project and copy secret keys (service-role,
+   database passwords) into Vercel. The app doesn't use them.
+4. **Environment Variables** (Production and Preview):
 
-   | Name | Value |
-   |---|---|
-   | `NEXT_PUBLIC_SUPABASE_URL` | `https://<project-ref>.supabase.co` |
-   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | the `sb_publishable_…` key |
-   | `CRON_SECRET` | any long random string, e.g. from `openssl rand -hex 32` (Production only) |
+   | Name | Value | Type |
+   |---|---|---|
+   | `NEXT_PUBLIC_SUPABASE_URL` | `https://<project-ref>.supabase.co`, nothing after `.co` | **Config** |
+   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | the `sb_publishable_…` key | **Config** |
+   | `CRON_SECRET` | any long random string, e.g. from `openssl rand -hex 32` | Sensitive (Production only) |
 
-   `CRON_SECRET` protects the daily keep-alive (step 7): Vercel sends it
-   automatically, and other callers are refused.
+   - Vercel warns that `NEXT_PUBLIC_` values are visible in the browser. That's
+     intended for these two (the browser needs them to sign in), so keep the
+     names and choose **Config**. A variable saved as a secret can't be
+     switched to Config: remove it and add it again.
+   - `CRON_SECRET` protects the daily keep-alive (step 7): Vercel sends it
+     automatically, and other callers are refused.
+   - **After changing any variable, redeploy** (Deployments → **⋯** →
+     **Redeploy**). `NEXT_PUBLIC_` values are built into the site, so a saved
+     change has no effect until then.
+   - **"Invalid path specified in request URL"** when signing up means the
+     Supabase URL has something after `.co`. Fix it and redeploy.
 
-4. **Deploy.** Note the production address (`<app-domain>`) and, if it
-   differs from what you used in step 3, update the Site URL and Redirect URLs
-   there.
+5. **Deploy.** The production address (`<app-domain>`) is under **Domains**
+   on the project page (and is what **Visit** opens). Use that, not the longer
+   per-deployment address. Then set the Site URL and Redirect URLs in step 3.
 
 ## 5. Your admin account (production)
 
@@ -96,20 +114,26 @@ should list 32 tables (`classes`, `questions`, `practice_events`, …).
    ```
 
 3. **To also be a teacher** (before Canvas makes this automatic), create an
-   invitation for yourself in the same SQL editor. It prints a 32-character
+   invitation for yourself in the same SQL editor. Replace **both** emails.
+   The **Results** tab shows one row, `invitation_code`, with a 32-character
    code; redeem it at `https://<app-domain>/invite`.
 
    ```sql
    do $$
    declare v_admin uuid := (select id from auth.users where email = 'you@yourschool.org');
    begin
+     if v_admin is null then
+       raise exception 'No account with that email';
+     end if;
      perform set_config('request.jwt.claims', json_build_object('sub', v_admin)::text, true);
      set local role authenticated;
-     raise notice 'Invitation code: %', public.create_teacher_invite('you@yourschool.org');
+     perform set_config('mastery_lab.invite_code', public.create_teacher_invite('you@yourschool.org'), false);
    end $$;
+   select current_setting('mastery_lab.invite_code') as invitation_code;
    ```
 
-   (The code appears under **Messages/Notices**.)
+   Running it again cancels the unused code and makes a new one. A
+   permission error means step 2 (admin) hasn't run.
 
 ## 6. Smoke test (about 10 minutes)
 
