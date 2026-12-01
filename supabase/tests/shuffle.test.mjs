@@ -3,7 +3,7 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { Session } from './lib/db.mjs';
 import {
-  createAdmin, createAssignment, createClass, createPublishedReview, createTeacher, enrollStudent, startAttempt,
+  createAdmin, createAssignment, createClass, createPublishedReview, createTeacher, enrollStudent, practice,
 } from './lib/fixtures.mjs';
 
 let s;
@@ -57,13 +57,13 @@ test('fixed-order questions are issued in authored order; shuffled ones are perm
   // Several students, so a shuffled question is very unlikely to keep its order every time.
   for (let n = 0; n < 4; n += 1) {
     const student = await enrollStudent(s, code);
-    await startAttempt(s, student, assignmentId);
+    const { itemIds } = await practice(s, student, assignmentId, 10, true);
     const items = await s.owner(
       `select ai.question_id,
               array(select ch.position from unnest(ai.choice_order) with ordinality o(cid, i)
                     join public.question_choices ch on ch.id = o.cid order by o.i) as positions
-         from public.attempt_items ai where ai.assignment_id = $1 and ai.student_id = $2`,
-      [assignmentId, student],
+         from public.attempt_items ai where ai.id = any($1::uuid[])`,
+      [itemIds],
     );
     assert.equal(items.length, 10);
     for (const item of items) {
@@ -99,7 +99,7 @@ test('update keeps the setting unless given; duplicate copies it; issued questio
   const reviewId = await createPublishedReview(s, teacher, [objectiveId]);
   const assignmentId = await createAssignment(s, teacher, { reviewId, classId, mode: 'formative', questionsPerAttempt: 10 });
   const student = await enrollStudent(s, code);
-  await startAttempt(s, student, assignmentId);
+  await practice(s, student, assignmentId, 10, true); // deals every question, including the fixed one
   await assert.rejects(
     s.as(teacher, `select public.update_question($1, $2, 'Q0 edited', $3::text[], 2, null, true)`, [fixed, objectiveId, CHOICES]),
     /issued questions cannot be edited/,

@@ -96,9 +96,29 @@ export async function enrollStudent(s, code, label = 'student') {
   return id;
 }
 
+// Opens (or resumes) a session. Since migration 15 it deals no cards.
 export async function startAttempt(s, studentId, assignmentId) {
   const [{ p }] = await s.as(studentId, 'select public.start_attempt($1) as p', [assignmentId]);
   return p;
+}
+
+// The session's current card, dealing one if needed (next_card).
+export async function dealCard(s, studentId, attemptId) {
+  const [{ c }] = await s.as(studentId, 'select public.next_card($1) as c', [attemptId]);
+  return c;
+}
+
+// Opens a session and answers `count` cards one at a time. `correct` is a
+// boolean or (index) => boolean. Returns the attempt id and the item ids.
+export async function practice(s, studentId, assignmentId, count, correct = true) {
+  const attempt = await startAttempt(s, studentId, assignmentId);
+  const itemIds = [];
+  for (let i = 0; i < count; i += 1) {
+    const card = await dealCard(s, studentId, attempt.attempt_id);
+    await answer(s, studentId, card.item_id, typeof correct === 'function' ? correct(i) : correct);
+    itemIds.push(card.item_id);
+  }
+  return { attemptId: attempt.attempt_id, itemIds };
 }
 
 // Correct or a wrong choice for an issued item (read as postgres; the student

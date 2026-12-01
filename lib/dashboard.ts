@@ -150,6 +150,7 @@ export type StudentProgressRow = {
   currentPct: number;
   bestPctBeforeDue: number | null;
   objectivesMastered: number;
+  objectivesFluent: number;
   sessions: number;
   lastActivityAt: string | null;
 };
@@ -162,7 +163,7 @@ export async function getAssignmentStudents(
   if (!isUuid(assignmentId) || !isUuid(classId)) return [];
   await io();
   const supabase = await createClient();
-  const [enrollments, progress, mastered, attempts] = await Promise.all([
+  const [enrollments, progress, mastered, attempts, fluent] = await Promise.all([
     supabase.from("class_enrollments").select("student_id, status").eq("class_id", classId),
     supabase
       .from("assignment_progress")
@@ -170,8 +171,9 @@ export async function getAssignmentStudents(
       .eq("assignment_id", assignmentId),
     supabase.from("objective_mastery").select("student_id").eq("assignment_id", assignmentId).eq("is_mastered", true),
     supabase.from("practice_attempts").select("student_id").eq("assignment_id", assignmentId),
+    supabase.from("student_objective_fluency").select("student_id").eq("assignment_id", assignmentId).eq("is_fluent", true),
   ]);
-  if (enrollments.error || progress.error || mastered.error || attempts.error) {
+  if (enrollments.error || progress.error || mastered.error || attempts.error || fluent.error) {
     throw new Error("Could not load student progress.");
   }
   const progressFor = new Map((progress.data ?? []).map((p) => [p.student_id, p]));
@@ -182,6 +184,7 @@ export async function getAssignmentStudents(
   };
   const masteredFor = count(mastered.data);
   const sessionsFor = count(attempts.data);
+  const fluentFor = count(fluent.data);
 
   const students = (enrollments.data ?? []).filter((e) => e.status === "active" || progressFor.has(e.student_id));
   const ids = students.map((s) => s.student_id);
@@ -202,9 +205,94 @@ export async function getAssignmentStudents(
         currentPct: p ? Number(p.current_pct) : 0,
         bestPctBeforeDue: p?.best_pct_before_due == null ? null : Number(p.best_pct_before_due),
         objectivesMastered: masteredFor.get(s.student_id) ?? 0,
+        objectivesFluent: fluentFor.get(s.student_id) ?? 0,
         sessions: sessionsFor.get(s.student_id) ?? 0,
         lastActivityAt: p?.last_activity_at ?? null,
       };
     })
     .sort((a, b) => Number(a.removed) - Number(b.removed) || a.name.localeCompare(b.name));
+}
+
+export type WatchItem = {
+  key: string;
+  studentId: string;
+  studentName: string;
+  /** Null for the cross-review "consistently fast" flag. */
+  assignmentId: string | null;
+  /** Where Details goes (the flagged assignment, or the latest one practiced). */
+  detailsAssignmentId: string | null;
+  context: string;
+  reasons: string[];
+  latestAt: string | null;
+};
+
+/** Students on watch (design §4.4): integrity events since dismissal, plus consistently fast students. */
+export async function getWatchList(teacherId: string): Promise<WatchItem[]> {
+  await io();
+  const supabase = await createClient();
+  const [events, speed] = await Promise.all([
+    supabase
+      .from("student_watch_list")
+      .select("assignment_id, student_id, voided_cards, copy_attempts, page_modifications, latest_event_at")
+      .eq("teacher_id", teacherId)
+      .order("latest_event_at", { ascending: false }),
+    supabase.from("student_speed_flags").select("student_id, answers, assignments, median_ratio"),
+  ]);
+  if (events.error || speed.error) throw new Error("Could not load the watch list.");
+
+  const studentIds = [...new Set([...(events.data ?? []), ...(speed.data ?? [])].map((r) => r.student_id))];
+  const assignmentIds = [...new Set((events.data ?? []).map((r) => r.assignment_id))];
+  const [profiles, assignments, latest] = await Promise.all([
+    studentIds.length
+      ? supabase.from("profiles").select("id, display_name").in("id", studentIds)
+      : Promise.resolve({ data: [], error: null }),
+    assignmentIds.length
+      ? supabase.from("assignment_summary").select("assignment_id, review_title, class_name").in("assignment_id", assignmentIds)
+      : Promise.resolve({ data: [], error: null }),
+    (speed.data ?? []).length
+      ? supabase
+          .from("practice_attempts")
+          .select("student_id, assignment_id, started_at")
+          .in("student_id", (speed.data ?? []).map((r) => r.student_id))
+          .order("started_at", { ascending: false })
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  const nameFor = new Map((profiles.data ?? []).map((p) => [p.id, p.display_name]));
+  const assignmentFor = new Map((assignments.data ?? []).map((a) => [a.assignment_id, a]));
+  const latestFor = new Map<string, string>();
+  for (const row of latest.data ?? []) if (!latestFor.has(row.student_id)) latestFor.set(row.student_id, row.assignment_id);
+
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const items: WatchItem[] = (events.data ?? []).map((r) => {
+    const a = assignmentFor.get(r.assignment_id);
+    const reasons = [
+      r.voided_cards > 0 && `Left ${plural(r.voided_cards, "question", "questions")} mid-question`,
+      r.copy_attempts > 0 && plural(r.copy_attempts, "copy attempt", "copy attempts"),
+      r.page_modifications > 0 && "Possible browser extension",
+    ].filter(Boolean) as string[];
+    return {
+      key: `${r.assignment_id}:${r.student_id}`,
+      studentId: r.student_id,
+      studentName: nameFor.get(r.student_id) ?? "Unknown student",
+      assignmentId: r.assignment_id,
+      detailsAssignmentId: r.assignment_id,
+      context: a ? `${a.review_title} · ${a.class_name}` : "Assignment",
+      reasons,
+      latestAt: r.latest_event_at,
+    };
+  });
+  for (const r of speed.data ?? []) {
+    const times = Number(r.median_ratio) > 0 ? Math.round(1 / Number(r.median_ratio)) : null;
+    items.push({
+      key: `speed:${r.student_id}`,
+      studentId: r.student_id,
+      studentName: nameFor.get(r.student_id) ?? "Unknown student",
+      assignmentId: null,
+      detailsAssignmentId: latestFor.get(r.student_id) ?? null,
+      context: `Across ${plural(r.assignments, "assignment", "assignments")}`,
+      reasons: [`Consistently very fast${times ? ` (about ${times}× faster than classmates)` : ""} over ${r.answers} answers`],
+      latestAt: null,
+    });
+  }
+  return items;
 }

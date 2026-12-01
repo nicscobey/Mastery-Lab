@@ -8,8 +8,8 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { Session, settle, settlesWithin, sleep, waitUntilBlocked } from './lib/db.mjs';
 import {
-  answer, buildCourse, choiceFor, createAdmin, createPublishedReview, createUser, enrollStudent,
-  masteryMismatches, responseOrder, startAttempt,
+  buildCourse, choiceFor, createAdmin, createPublishedReview, createUser, enrollStudent,
+  dealCard, masteryMismatches, practice, responseOrder, startAttempt,
 } from './lib/fixtures.mjs';
 
 let fx; // fixture / inspection session (postgres)
@@ -62,32 +62,57 @@ async function waitForDeadline(assignmentId) {
   if (wait > 0) await sleep(wait);
 }
 
-test('1a. two simultaneous submissions (different items) for the same student and assignment', async () => {
+test('1a. answer and void racing on the same card: the answer wins, the void is a no-op', async () => {
   const course = await buildCourse(fx, admin, { questionsPerObjective: 10 });
   const student = await enrollStudent(fx, course.code);
   const attempt = await startAttempt(fx, student, course.assignmentId);
-  const [i1, i2] = attempt.items;
+  const card = await dealCard(fx, student, attempt.attempt_id);
 
   const { outcomeB, waitEvent } = await interleave({
-    uidA: student, sqlA: 'select public.submit_response($1, $2)', paramsA: [i1.item_id, await choiceFor(fx, i1.item_id, true)],
-    uidB: student, sqlB: 'select public.submit_response($1, $2)', paramsB: [i2.item_id, await choiceFor(fx, i2.item_id, false)],
+    uidA: student, sqlA: 'select public.submit_response($1, $2)', paramsA: [card.item_id, await choiceFor(fx, card.item_id, true)],
+    uidB: student, sqlB: `select public.record_practice_event($1, 'left', $2, '{"reason":"tab_hidden"}') as r`,
+    paramsB: [attempt.attempt_id, card.item_id],
   });
   assert.ok(outcomeB.ok, outcomeB.error?.message);
   assert.equal(waitEvent, 'advisory', 'B waits on the per-(assignment, student) L5 lock');
-
-  const order = await responseOrder(fx, course.assignmentId, student);
-  assert.deepEqual(order.seqs, [1, 2]);
-  assert.ok(order.monotonic);
-  const [{ n }] = await fx.owner('select count(*)::int as n from public.mastery_snapshots where student_id = $1', [student]);
-  assert.equal(n, 2);
+  assert.equal(outcomeB.value[0].r.voided, false, 'an answered card is no longer current, so nothing is voided');
+  const [state] = await fx.owner(
+    `select (select count(*)::int from public.question_responses where attempt_item_id = $1) as responses,
+            (select count(*)::int from public.attempt_item_voids where attempt_item_id = $1) as voids,
+            (select detail->>'during_card' from public.practice_events where attempt_id = $2 and kind = 'left') as during_card`,
+    [card.item_id, attempt.attempt_id],
+  );
+  assert.deepEqual(state, { responses: 1, voids: 0, during_card: 'false' });
   assert.deepEqual(await masteryMismatches(fx, course.assignmentId, student), []);
 });
 
-test('1b. the same item submitted twice at once: exactly one response', async () => {
+test('1d. void and answer racing on the same card: the void wins, the answer is rejected', async () => {
   const course = await buildCourse(fx, admin, { questionsPerObjective: 10 });
   const student = await enrollStudent(fx, course.code);
   const attempt = await startAttempt(fx, student, course.assignmentId);
-  const item = attempt.items[0];
+  const card = await dealCard(fx, student, attempt.attempt_id);
+
+  const { resultA, outcomeB } = await interleave({
+    uidA: student, sqlA: `select public.record_practice_event($1, 'left', $2, '{"reason":"window_blur"}') as r`,
+    paramsA: [attempt.attempt_id, card.item_id],
+    uidB: student, sqlB: 'select public.submit_response($1, $2)', paramsB: [card.item_id, await choiceFor(fx, card.item_id, true)],
+  });
+  assert.equal(resultA[0].r.voided, true);
+  assert.equal(outcomeB.ok, false);
+  assert.match(outcomeB.error.message, /voided/);
+  const [state] = await fx.owner(
+    `select (select count(*)::int from public.question_responses where attempt_item_id = $1) as responses,
+            (select reason::text from public.attempt_item_voids where attempt_item_id = $1) as reason`,
+    [card.item_id],
+  );
+  assert.deepEqual(state, { responses: 0, reason: 'window_blur' });
+});
+
+test('1b. the same card submitted twice at once: exactly one response', async () => {
+  const course = await buildCourse(fx, admin, { questionsPerObjective: 10 });
+  const student = await enrollStudent(fx, course.code);
+  const attempt = await startAttempt(fx, student, course.assignmentId);
+  const item = await dealCard(fx, student, attempt.attempt_id);
   const choice = await choiceFor(fx, item.item_id, true);
 
   const { outcomeB } = await interleave({
@@ -105,19 +130,19 @@ test('1c. different students in the same class do not block each other', async (
   const course = await buildCourse(fx, admin, { questionsPerObjective: 10 });
   const s1 = await enrollStudent(fx, course.code);
   const s2 = await enrollStudent(fx, course.code);
-  const p1 = await startAttempt(fx, s1, course.assignmentId);
-  const p2 = await startAttempt(fx, s2, course.assignmentId);
+  const c1 = await dealCard(fx, s1, (await startAttempt(fx, s1, course.assignmentId)).attempt_id);
+  const c2 = await dealCard(fx, s2, (await startAttempt(fx, s2, course.assignmentId)).attempt_id);
 
   await a.begin(s1);
-  await a.query('select public.submit_response($1, $2)', [p1.items[0].item_id, await choiceFor(fx, p1.items[0].item_id, true)]);
-  const pendingB = settle(b.as(s2, 'select public.submit_response($1, $2)', [p2.items[0].item_id, await choiceFor(fx, p2.items[0].item_id, true)]));
+  await a.query('select public.submit_response($1, $2)', [c1.item_id, await choiceFor(fx, c1.item_id, true)]);
+  const pendingB = settle(b.as(s2, 'select public.submit_response($1, $2)', [c2.item_id, await choiceFor(fx, c2.item_id, true)]));
   assert.ok(await settlesWithin(pendingB, 3000), 'B completed while A held its locks');
   await a.commit();
   assert.ok((await pendingB).ok);
 });
 
-test('2. two simultaneous start_attempt calls: one attempt, no duplicate items', async () => {
-  const course = await buildCourse(fx, admin, { questionsPerObjective: 10, questionsPerAttempt: 8 });
+test('2. two simultaneous start_attempt calls: one session, no cards dealt', async () => {
+  const course = await buildCourse(fx, admin, { questionsPerObjective: 10 });
   const student = await enrollStudent(fx, course.code);
 
   const { resultA, outcomeB } = await interleave({
@@ -125,59 +150,81 @@ test('2. two simultaneous start_attempt calls: one attempt, no duplicate items',
     uidB: student, sqlB: 'select public.start_attempt($1) as p', paramsB: [course.assignmentId],
   });
   assert.ok(outcomeB.ok, outcomeB.error?.message);
-  assert.equal(outcomeB.value[0].p.attempt_id, resultA[0].p.attempt_id, 'B returns the attempt A created');
+  assert.equal(outcomeB.value[0].p.attempt_id, resultA[0].p.attempt_id, 'B returns the session A created');
   const [counts] = await fx.owner(
     `select (select count(*)::int from public.practice_attempts where assignment_id = $1 and student_id = $2) as attempts,
             (select count(*)::int from public.attempt_items where assignment_id = $1 and student_id = $2) as items,
-            (select count(distinct question_id)::int from public.attempt_items where assignment_id = $1 and student_id = $2) as questions,
             (select count(*)::int from public.assignment_progress where assignment_id = $1 and student_id = $2) as progress`,
     [course.assignmentId, student],
   );
-  assert.deepEqual(counts, { attempts: 1, items: 8, questions: 8, progress: 1 });
+  assert.deepEqual(counts, { attempts: 1, items: 0, progress: 1 });
 });
 
-test('3a. a question archived while start_attempt is issuing it is not issued', async () => {
-  // One objective with 11 active questions and 11 per attempt: every active
-  // question is a candidate, and archiving one still leaves the required 10.
-  const course = await buildCourse(fx, admin, { questionsPerObjective: 11, questionsPerAttempt: 11 });
+test('2b. two simultaneous next_card calls: one card, both get it', async () => {
+  const course = await buildCourse(fx, admin, { questionsPerObjective: 10 });
   const student = await enrollStudent(fx, course.code);
-  const victim = course.objectives[0].questionIds[10];
+  const attempt = await startAttempt(fx, student, course.assignmentId);
+
+  const { resultA, outcomeB, waitEvent } = await interleave({
+    uidA: student, sqlA: 'select public.next_card($1) as c', paramsA: [attempt.attempt_id],
+    uidB: student, sqlB: 'select public.next_card($1) as c', paramsB: [attempt.attempt_id],
+  });
+  assert.ok(outcomeB.ok, outcomeB.error?.message);
+  assert.equal(waitEvent, 'advisory');
+  assert.equal(outcomeB.value[0].c.item_id, resultA[0].c.item_id, 'B gets the card A dealt');
+  const [{ n }] = await fx.owner('select count(*)::int as n from public.attempt_items where attempt_id = $1', [attempt.attempt_id]);
+  assert.equal(n, 1);
+});
+
+// Answers 10 of 11 questions, leaving one never-answered question: dealing
+// always picks it next (unanswered questions come first), so it can be the
+// deterministic target of a concurrent archive.
+async function oneLeftUnanswered() {
+  const course = await buildCourse(fx, admin, { questionsPerObjective: 11 });
+  const student = await enrollStudent(fx, course.code);
+  const { attemptId } = await practice(fx, student, course.assignmentId, 10, true);
+  const [{ id: victim }] = await fx.owner(
+    `select q.id from public.questions q where q.objective_id = $1
+        and not exists (select 1 from public.question_responses r where r.question_id = q.id and r.student_id = $2)`,
+    [course.objectives[0].objectiveId, student],
+  );
+  return { course, student, attemptId, victim };
+}
+
+test('3a. a question archived while next_card is dealing it is not dealt', async () => {
+  const { course, student, attemptId, victim } = await oneLeftUnanswered();
 
   const { outcomeB } = await interleave({
     uidA: course.teacherId, sqlA: 'select public.archive_question($1)', paramsA: [victim],
-    uidB: student, sqlB: 'select public.start_attempt($1) as p', paramsB: [course.assignmentId],
+    uidB: student, sqlB: 'select public.next_card($1) as c', paramsB: [attemptId],
   });
   assert.ok(outcomeB.ok, outcomeB.error?.message);
-  const issued = outcomeB.value[0].p.items;
-  assert.equal(issued.length, 10);
   const [state] = await fx.owner(
     `select (select status from public.questions where id = $1) as status,
             (select first_issued_at from public.questions where id = $1) as first_issued,
-            (select count(*)::int from public.attempt_items ai join public.questions q on q.id = ai.question_id
-              where ai.assignment_id = $2 and ai.student_id = $3 and q.status <> 'active') as inactive_issued,
-            (select count(*)::int from public.attempt_items where question_id = $1) as victim_items`,
-    [victim, course.assignmentId, student],
+            (select count(*)::int from public.attempt_items where question_id = $1) as victim_items,
+            (select question_id <> $1 from public.attempt_items where id = $2) as dealt_other`,
+    [victim, outcomeB.value[0].c.item_id],
   );
-  assert.deepEqual(state, { status: 'archived', first_issued: null, inactive_issued: 0, victim_items: 0 });
+  assert.deepEqual(state, { status: 'archived', first_issued: null, victim_items: 0, dealt_other: true });
 });
 
-test('3b. archiving a question that start_attempt is issuing waits, then archives the (now issued) question', async () => {
-  const course = await buildCourse(fx, admin, { questionsPerObjective: 12, questionsPerAttempt: 12 });
-  const student = await enrollStudent(fx, course.code);
-  const victim = course.objectives[0].questionIds[0];
+test('3b. archiving a question that next_card is dealing waits, then archives the (now dealt) question', async () => {
+  const { course, student, attemptId, victim } = await oneLeftUnanswered();
 
-  const { outcomeB } = await interleave({
-    uidA: student, sqlA: 'select public.start_attempt($1)', paramsA: [course.assignmentId],
+  const { resultA, outcomeB } = await interleave({
+    uidA: student, sqlA: 'select public.next_card($1) as c', paramsA: [attemptId],
     uidB: course.teacherId, sqlB: 'select public.archive_question($1)', paramsB: [victim],
   });
   assert.ok(outcomeB.ok, outcomeB.error?.message);
   const [state] = await fx.owner(
     `select status, first_issued_at is not null as issued,
-            (select count(*)::int from public.attempt_items where question_id = $1) as items
+            (select count(*)::int from public.attempt_items where question_id = $1) as items,
+            (select question_id = $1 from public.attempt_items where id = $2) as dealt_victim
        from public.questions where id = $1`,
-    [victim],
+    [victim, resultA[0].c.item_id],
   );
-  assert.deepEqual(state, { status: 'archived', issued: true, items: 1 });
+  assert.deepEqual(state, { status: 'archived', issued: true, items: 1, dealt_victim: true });
 });
 
 test('4a. removal waits for an in-flight start_attempt, then abandons the new attempt', async () => {
@@ -203,7 +250,7 @@ test('4b. a submission waiting on an in-flight removal is rejected afterwards', 
   const course = await buildCourse(fx, admin, { questionsPerObjective: 10 });
   const student = await enrollStudent(fx, course.code);
   const attempt = await startAttempt(fx, student, course.assignmentId);
-  const item = attempt.items[0];
+  const item = await dealCard(fx, student, attempt.attempt_id);
 
   const { outcomeB } = await interleave({
     uidA: course.teacherId, sqlA: 'select public.remove_student($1, $2)', paramsA: [course.classId, student],
@@ -253,7 +300,8 @@ test('5b. create_assignment waits for an in-flight removal; the removed student 
   assert.ok(outcomeB.ok, outcomeB.error?.message);
   const newAssignment = outcomeB.value[0].id;
   await assert.rejects(startAttempt(fx, student, newAssignment), /not found or not permitted/);
-  assert.equal((await startAttempt(fx, stays, newAssignment)).items.length, 10, 'an active student can practise');
+  const session = await startAttempt(fx, stays, newAssignment);
+  assert.ok((await dealCard(fx, stays, session.attempt_id)).item_id, 'an active student can practice');
 });
 
 test('6. two simultaneous finalizations: one result per student, second call finalizes nothing', async () => {
@@ -261,8 +309,7 @@ test('6. two simultaneous finalizations: one result per student, second call fin
   const students = [];
   for (let i = 0; i < 3; i += 1) {
     const student = await enrollStudent(fx, course.code);
-    const attempt = await startAttempt(fx, student, course.assignmentId);
-    for (const item of attempt.items.slice(0, 4)) await answer(fx, student, item.item_id, i % 2 === 0);
+    await practice(fx, student, course.assignmentId, 4, i % 2 === 0);
     students.push(student);
   }
   await waitForDeadline(course.assignmentId);
@@ -288,8 +335,7 @@ test('6. two simultaneous finalizations: one result per student, second call fin
 test('7a. an individual extension waiting on finalization is rejected; the result keeps the original deadline', async () => {
   const course = await buildCourse(fx, admin, { questionsPerObjective: 10, dueInSeconds: 15 });
   const student = await enrollStudent(fx, course.code);
-  const attempt = await startAttempt(fx, student, course.assignmentId);
-  await answer(fx, student, attempt.items[0].item_id, true);
+  await practice(fx, student, course.assignmentId, 1, true);
   await waitForDeadline(course.assignmentId);
   const originalDue = await deadline(course.assignmentId);
 
@@ -315,8 +361,7 @@ test('7b. finalization waiting on an individual extension leaves that student pe
   const extended = await enrollStudent(fx, course.code);
   const other = await enrollStudent(fx, course.code);
   for (const student of [extended, other]) {
-    const attempt = await startAttempt(fx, student, course.assignmentId);
-    await answer(fx, student, attempt.items[0].item_id, true);
+    await practice(fx, student, course.assignmentId, 1, true);
   }
   await waitForDeadline(course.assignmentId);
 

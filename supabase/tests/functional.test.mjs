@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { Session, sleep } from './lib/db.mjs';
 import {
   answer, buildCourse, createAdmin, createAssignment, createClass, createPublishedReview, createTeacher,
-  createUser, enrollStudent, masteryMismatches, responseOrder, startAttempt,
+  createUser, dealCard, enrollStudent, masteryMismatches, practice, responseOrder, startAttempt,
 } from './lib/fixtures.mjs';
 
 let s;
@@ -65,43 +65,57 @@ test('cross-teacher isolation, including direct SQL', async () => {
   await assert.rejects(s.as(course.teacherId, `update public.classes set name = 'x'`), /permission denied/);
 });
 
-test('practice: no answers before submission, rotation, contiguous sequence, consistent mastery', async () => {
-  const course = await buildCourse(s, admin, { objectives: 2, questionsPerObjective: 10, questionsPerAttempt: 12 });
+test('practice: no answers before submission, interleaved loop, contiguous sequence, consistent mastery', async () => {
+  const course = await buildCourse(s, admin, { objectives: 2, questionsPerObjective: 10 });
   const student = await enrollStudent(s, course.code.toLowerCase());
   assert.equal((await s.as(student, 'select count(*)::int as n from public.question_answer_keys'))[0].n, 0);
   assert.equal((await s.as(student, 'select count(*)::int as n from public.questions'))[0].n, 0);
   await assert.rejects(s.as(student, `insert into public.classes (teacher_id, name) values ($1, 'x')`, [student]), /permission denied/);
 
-  const first = await startAttempt(s, student, course.assignmentId);
-  assert.equal(first.items.length, 12);
-  assert.ok(first.items.every((i) => !('correct_choice_id' in i) && !('explanation' in i)));
-  const perObjective = Object.values(first.items.reduce((m, i) => ({ ...m, [i.objective_id]: (m[i.objective_id] ?? 0) + 1 }), {}));
-  assert.deepEqual(perObjective, [6, 6]);
-  for (const item of first.items) await answer(s, student, item.item_id, true);
-  await s.as(student, 'select public.complete_attempt($1)', [first.attempt_id]);
-
-  const second = await startAttempt(s, student, course.assignmentId);
-  assert.equal(second.items.length, 8, 'only never-answered questions are issued while any remain');
-  for (const item of second.items) await answer(s, student, item.item_id, true);
+  const session = await startAttempt(s, student, course.assignmentId);
+  assert.equal(session.items.length, 0, 'a new session deals no cards');
+  const dealt = [];
+  for (let i = 0; i < 21; i += 1) {
+    const card = await dealCard(s, student, session.attempt_id);
+    assert.ok(!('correct_choice_id' in card) && !('explanation' in card), 'a card never carries its answer');
+    const again = await dealCard(s, student, session.attempt_id);
+    assert.equal(again.item_id, card.item_id, 'next_card returns the open card until it is answered');
+    const [row] = await s.owner('select question_id as q, objective_id as o from public.attempt_items where id = $1', [card.item_id]);
+    dealt.push(row);
+    await answer(s, student, card.item_id, true);
+  }
+  const first19 = dealt.slice(0, 19);
+  assert.equal(new Set(first19.map((d) => d.q)).size, 19, 'never-answered questions come first: 19 distinct');
+  assert.ok(first19.every((d, i) => i === 0 || d.o !== first19[i - 1].o), 'objectives alternate (interleaved)');
+  // Card 19 completes objective A's 10th question (mastered). Card 20 is a
+  // "4th card" with both kinds present, so it comes from mastered A: a repeat
+  // spaced at least 5 cards after its last deal. Card 21 is B's 10th.
+  const [a1] = dealt;
+  assert.equal(dealt[19].o, a1.o, 'card 20 comes from the mastered objective');
+  assert.ok(first19.some((d) => d.q === dealt[19].q), 'card 20 is a repeat');
+  const lastSeen = first19.map((d) => d.q).lastIndexOf(dealt[19].q);
+  assert.ok(19 - lastSeen > 5, 'spacing: at least 5 other cards since it was last dealt');
+  assert.notEqual(dealt[20].o, a1.o, 'card 21 returns to the unmastered objective');
+  assert.equal(new Set(dealt.map((d) => d.q)).size, 20);
+  await s.as(student, 'select public.complete_attempt($1)', [session.attempt_id]);
 
   const [progress] = await s.as(student, 'select current_pct, best_pct_before_due from public.assignment_progress');
   assert.equal(Number(progress.current_pct), 100);
   assert.equal(Number(progress.best_pct_before_due), 100);
   const order = await responseOrder(s, course.assignmentId, student);
-  assert.ok(order.contiguous && order.monotonic && order.seqs.length === 20);
+  assert.ok(order.contiguous && order.monotonic && order.seqs.length === 21);
   assert.deepEqual(await masteryMismatches(s, course.assignmentId, student), []);
 });
 
 test('pool invariant, frozen questions and append-only history', async () => {
   const course = await buildCourse(s, admin, { questionsPerObjective: 10 });
   const student = await enrollStudent(s, course.code);
-  const attempt = await startAttempt(s, student, course.assignmentId);
-  await answer(s, student, attempt.items[0].item_id, true);
+  const { itemIds } = await practice(s, student, course.assignmentId, 1, true);
   const q = course.objectives[0].questionIds[0];
   await assert.rejects(s.as(course.teacherId, 'select public.archive_question($1)', [q]), /pool invariant P/);
   await assert.rejects(s.owner(`update public.questions set status = 'archived' where id = $1`, [q]), /pool invariant P/);
   const [{ issued }] = await s.owner(
-    'select question_id as issued from public.attempt_items where id = $1', [attempt.items[0].item_id]);
+    'select question_id as issued from public.attempt_items where id = $1', [itemIds[0]]);
   await assert.rejects(s.owner(`update public.questions set prompt = 'x' where id = $1`, [issued]), /frozen/);
   await assert.rejects(s.owner(`update public.question_choices set body = 'x' where question_id = $1`, [issued]), /frozen/);
   await assert.rejects(s.owner('delete from public.question_responses where student_id = $1', [student]), /append-only/);
@@ -114,9 +128,8 @@ test('finalization, all-wrong 0% result, overrides, removal and history', async 
   const good = await enrollStudent(s, course.code);
   const poor = await enrollStudent(s, course.code);
   for (const [student, correct] of [[good, true], [poor, false]]) {
-    const attempt = await startAttempt(s, student, course.assignmentId);
-    for (const item of attempt.items) await answer(s, student, item.item_id, correct);
-    await s.as(student, 'select public.complete_attempt($1)', [attempt.attempt_id]);
+    const { attemptId } = await practice(s, student, course.assignmentId, 10, correct);
+    await s.as(student, 'select public.complete_attempt($1)', [attemptId]);
   }
   const early = (await s.as(course.teacherId, 'select public.finalize_assignment($1) as r', [course.assignmentId]))[0].r;
   assert.equal(early.pending, 2);
@@ -145,7 +158,7 @@ test('finalization, all-wrong 0% result, overrides, removal and history', async 
   assert.equal((await s.as(poor, 'select count(*)::int as n from public.grade_override_internal_notes'))[0].n, 0);
 
   const late = await startAttempt(s, poor, course.assignmentId);
-  assert.ok(late.items.length > 0, 'practice continues after finalization');
+  assert.ok((await dealCard(s, poor, late.attempt_id)).item_id, 'practice continues after finalization');
   await s.as(course.teacherId, 'select public.remove_student($1, $2)', [course.classId, poor]);
   assert.equal((await s.as(poor, 'select count(*)::int as n from public.my_grade_history'))[0].n, 1);
   assert.equal((await s.as(poor, 'select count(*)::int as n from public.my_attempt_history'))[0].n, 2);

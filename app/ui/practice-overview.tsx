@@ -21,7 +21,12 @@ function Meter({ value, of, need, label }: { value: number; of: number; need: nu
 }
 
 function ObjectiveRow({ o }: { o: ObjectiveProgress }) {
-  const status = o.mastered ? (
+  const status = o.fluent ? (
+    <span className="flex gap-1.5">
+      <StatusBadge tone="emerald">Mastered</StatusBadge>
+      <StatusBadge tone="emerald">Fluent</StatusBadge>
+    </span>
+  ) : o.mastered ? (
     <StatusBadge tone="emerald">Mastered</StatusBadge>
   ) : o.distinctAnswered === 0 ? (
     <StatusBadge tone="slate">Not started</StatusBadge>
@@ -44,6 +49,11 @@ function ObjectiveRow({ o }: { o: ObjectiveProgress }) {
         <Meter value={o.windowCorrect} of={MASTERY_RULE.window} need={MASTERY_RULE.windowRequired} label="Last 10 correct" />
         <Meter value={o.recent5Correct} of={MASTERY_RULE.recent} need={MASTERY_RULE.recentRequired} label="Last 5 correct" />
       </div>
+      {o.mastered && !o.fluent && (
+        <p className="mt-2 text-xs text-slate-500">
+          Fluent: {Math.min(o.qualifyingRepeats, 3)} of 3 repeat answers as fast as or faster than before.
+        </p>
+      )}
     </li>
   );
 }
@@ -123,7 +133,8 @@ export function PracticeOverview({ overview: a }: { overview: Overview }) {
           <Card className="p-5">
             <h2 className="text-base font-semibold text-slate-900">Practice</h2>
             <p className="mt-1 mb-4 text-sm text-slate-600">
-              Each session has a few questions. Practice as often as you like; questions you got wrong come back.
+              Cards keep coming until you end the session, mixing your objectives. Questions come back so you can
+              show you&rsquo;ve got them, and get faster.
             </p>
             <PracticeButton assignmentId={a.id} resume={a.inProgressAttemptId !== null} />
           </Card>
@@ -137,7 +148,7 @@ export function PracticeOverview({ overview: a }: { overview: Overview }) {
                         <LocalTime value={t.startedAt} />
                       </span>
                       <span className="text-slate-500">
-                        {t.answered}/{t.items} · {attemptStatus[t.status]}
+                        {t.answered} answered · {attemptStatus[t.status]}
                       </span>
                     </Link>
                   </li>

@@ -65,32 +65,6 @@ function DateTimeField({
   );
 }
 
-// Inputs are controlled: React resets uncontrolled fields after every form
-// action, which would wipe what the teacher typed when the server says no.
-function QuestionsPerAttemptField({ initial }: { initial: number }) {
-  const id = useId();
-  const [value, setValue] = useState(String(initial));
-  return (
-    <div>
-      <label htmlFor={id} className="block text-sm font-medium text-slate-700">
-        Questions per attempt
-      </label>
-      <p className="mt-0.5 text-sm text-slate-500">1 to 50. Students can start as many attempts as they like.</p>
-      <input
-        id={id}
-        name="questionsPerAttempt"
-        type="number"
-        min={1}
-        max={50}
-        required
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        className={`${inputClass} w-28`}
-      />
-    </div>
-  );
-}
-
 function BrowserOnly({ children }: { children: React.ReactNode }) {
   // Time inputs use the viewer's time zone, which the server doesn't know.
   return useInBrowser() ? <>{children}</> : <div className="h-40" aria-busy="true" />;
@@ -205,7 +179,8 @@ function AssignFields({
         required={mode === "graded"}
       />
 
-      <QuestionsPerAttemptField initial={DEFAULT_QUESTIONS_PER_ATTEMPT} />
+      {/* Practice is a continuous loop: the stored per-attempt count is unused. */}
+      <input type="hidden" name="questionsPerAttempt" value={DEFAULT_QUESTIONS_PER_ATTEMPT} />
 
       <ErrorText state={state} />
       <button type="submit" disabled={pending} className={primaryButtonClass}>
@@ -231,7 +206,7 @@ export function AssignmentSettingsForm({
     <BrowserOnly>
       <form action={action} className="space-y-4">
         <DateTimeField name="opensAt" label="Opens" initial={opensAt} required />
-        <QuestionsPerAttemptField initial={questionsPerAttempt} />
+        <input type="hidden" name="questionsPerAttempt" value={questionsPerAttempt} />
         <ErrorText state={state} />
         <button type="submit" disabled={pending} className={secondaryButtonClass}>
           {pending ? "Saving…" : "Save settings"}

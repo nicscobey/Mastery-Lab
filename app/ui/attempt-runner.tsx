@@ -1,113 +1,328 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useTransition } from "react";
-import { Card } from "@/app/ui/card";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { Card as Panel } from "@/app/ui/card";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { useInBrowser } from "@/app/ui/local-time";
 import { ProgressBar } from "@/app/ui/progress-bar";
+import { MASTERY_RULE } from "@/lib/mastery-rule";
+import type { AttemptItem, AttemptView } from "@/lib/practice";
 import {
   finishAttempt,
+  nextCard,
   startPractice,
   submitAnswer,
   type AnswerFeedback,
+  type Card,
 } from "@/lib/practice-actions";
-import type { AttemptItem, AttemptView } from "@/lib/practice";
-import { MASTERY_RULE } from "@/lib/mastery-rule";
+
+// One practice session: a continuous loop of cards dealt by the server.
+// Integrity rules (docs/practice-integrity-design.md §4.5–4.8): full screen
+// is required; leaving while a card is on screen voids it; copying is blocked;
+// injected page elements are reported. Everything here is a deterrent: the
+// server decides what counts.
 
 const LETTERS = "ABCDEF";
 
-type Answered = {
-  selectedChoiceId: string;
-  isCorrect: boolean;
-  correctChoiceId: string;
-  explanation: string | null;
-  objective?: AnswerFeedback["objective"];
-};
+type Phase =
+  | "loading"
+  | "device" // can't go full screen
+  | "gate" // must enter full screen before the next card
+  | "card" // card on screen, unanswered
+  | "feedback" // answered; feedback on screen
+  | "voided" // left while a card was on screen
+  | "idle" // session closed after 30 minutes without activity
+  | "summary" // ended
+  | "closed"; // assignment not open for practice
 
-function initialAnswers(items: AttemptItem[]): Record<string, Answered> {
-  const out: Record<string, Answered> = {};
-  for (const i of items) {
-    if (i.answered && i.selectedChoiceId && i.correctChoiceId) {
-      out[i.itemId] = {
-        selectedChoiceId: i.selectedChoiceId,
-        isCorrect: Boolean(i.isCorrect),
-        correctChoiceId: i.correctChoiceId,
-        explanation: i.explanation ?? null,
-      };
-    }
-  }
-  return out;
+type Shown = Card & { feedback?: AnswerFeedback; selected?: string };
+
+function formatSeconds(ms: number) {
+  const s = Math.round(ms / 1000);
+  if (s < 60) return `${s} s`;
+  return `${Math.floor(s / 60)} min ${s % 60} s`;
 }
 
-/** One practice attempt: answer each question, get feedback, see a summary. */
+function speedText(f: AnswerFeedback) {
+  if (f.responseMs === null) return null;
+  const base = `Answered in ${formatSeconds(f.responseMs)}`;
+  if (f.previousResponseMs === null) return `${base}.`;
+  const diff = f.previousResponseMs - f.responseMs;
+  if (Math.abs(diff) < 1000) return `${base}, about the same as last time.`;
+  return `${base}, ${formatSeconds(Math.abs(diff))} ${diff > 0 ? "faster" : "slower"} than last time.`;
+}
+
+function sendEvent(
+  attemptId: string,
+  kind: string,
+  itemId: string | null,
+  detail: Record<string, unknown> = {},
+  keepalive = false,
+): Promise<{ voided?: boolean } | null> {
+  return fetch("/api/practice-events", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ attemptId, kind, itemId, detail }),
+    keepalive,
+  })
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null);
+}
+
 export function AttemptRunner({ attempt }: { attempt: AttemptView }) {
-  const items = attempt.items;
-  const [answers, setAnswers] = useState(() => initialAnswers(items));
-  const firstOpen = items.findIndex((i) => !answers[i.itemId]);
-  const [index, setIndex] = useState(firstOpen === -1 ? items.length : firstOpen);
-  const [selected, setSelected] = useState<string | null>(null);
+  const inBrowser = useInBrowser();
+  const titleFor = new Map(attempt.objectives.map((o) => [o.id, o.title]));
+  const startCard = attempt.items.find((i) => i.itemId === attempt.currentItemId);
+
+  const [storedPhase, setPhase] = useState<Phase>(() =>
+    attempt.status !== "in_progress" ? "summary" : attempt.readOnly ? "closed" : "loading",
+  );
+  const [shown, setShown] = useState<Shown | null>(() =>
+    startCard && startCard.prompt
+      ? { itemId: startCard.itemId, objectiveId: startCard.objectiveId, prompt: startCard.prompt, choices: startCard.choices }
+      : null,
+  );
+  const [history, setHistory] = useState<AttemptItem[]>(() =>
+    attempt.items.filter((i) => i.itemId !== attempt.currentItemId),
+  );
+  const [counts, setCounts] = useState({
+    answered: attempt.answeredCount,
+    correct: attempt.correctCount,
+    voided: attempt.voidedCount,
+  });
   const [overallPct, setOverallPct] = useState<number | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [finished, setFinished] = useState(attempt.status !== "in_progress");
   const [pending, startTransition] = useTransition();
   const nextRef = useRef<HTMLButtonElement>(null);
-  const titleFor = new Map(attempt.objectives.map((o) => [o.id, o.title]));
 
-  const item = index < items.length ? items[index] : null;
-  const answer = item ? answers[item.itemId] : undefined;
-  const answeredCount = Object.keys(answers).length;
-  const correctCount = Object.values(answers).filter((a) => a.isCorrect).length;
+  // Until the first action, the screen depends on the device (browser only).
+  const phase: Phase =
+    storedPhase === "loading" && inBrowser ? (document.fullscreenEnabled ? "gate" : "device") : storedPhase;
 
-  // Move keyboard focus to "Next" once feedback appears.
+  // Live values for event listeners.
+  const phaseRef = useRef(phase);
+  const shownRef = useRef(shown);
+  const awayRef = useRef(false);
+  const copyLogged = useRef(new Set<string>());
   useEffect(() => {
-    if (answer) nextRef.current?.focus();
-  }, [answer]);
+    phaseRef.current = phase;
+    shownRef.current = shown;
+  }, [phase, shown]);
 
-  function check() {
-    if (!item || !selected) return;
+  const fullscreen = () => typeof document !== "undefined" && Boolean(document.fullscreenElement);
+
+  // Log once when the device can't go full screen.
+  useEffect(() => {
+    if (phase === "device") {
+      void sendEvent(attempt.attemptId, "fullscreen_unavailable", null, { userAgent: navigator.userAgent.slice(0, 200) });
+    }
+  }, [phase, attempt.attemptId]);
+
+  const deal = useCallback(() => {
     setError(null);
     startTransition(async () => {
-      const result = await submitAnswer(item.itemId, selected);
+      const r = await nextCard(attempt.attemptId);
+      if (!r.ok) {
+        setError(r.error);
+        return;
+      }
+      if ("sessionEnded" in r.value) {
+        setShown(null);
+        setPhase("idle");
+        return;
+      }
+      setSelected(null);
+      setShown(r.value);
+      setPhase(fullscreen() ? "card" : "gate");
+    });
+  }, [attempt.attemptId]);
+
+  // Leaving: void the card on screen, or just log it.
+  const depart = useCallback(
+    (reason: "tab_hidden" | "window_blur" | "fullscreen_exit" | "page_left", keepalive = false) => {
+      if (awayRef.current && reason !== "page_left") return;
+      awayRef.current = true;
+      const current = shownRef.current;
+      if (phaseRef.current === "card" && current) {
+        // Hide the card at once; the server records the void.
+        setHistory((h) => [
+          ...h,
+          {
+            itemId: current.itemId,
+            position: 0,
+            objectiveId: current.objectiveId,
+            prompt: null,
+            choices: [],
+            answered: false,
+            voided: true,
+          },
+        ]);
+        setCounts((c) => ({ ...c, voided: c.voided + 1 }));
+        setShown(null);
+        phaseRef.current = "voided";
+        setPhase("voided");
+        void sendEvent(attempt.attemptId, "left", current.itemId, { reason }, keepalive);
+      } else if (phaseRef.current !== "summary" && phaseRef.current !== "closed") {
+        void sendEvent(attempt.attemptId, "left", null, { reason }, keepalive);
+      }
+    },
+    [attempt.attemptId],
+  );
+
+  const comeBack = useCallback(() => {
+    if (!awayRef.current) return;
+    awayRef.current = false;
+    if (phaseRef.current !== "summary") void sendEvent(attempt.attemptId, "returned", null);
+  }, [attempt.attemptId]);
+
+  // Departure detection.
+  const watching = phase === "gate" || phase === "card" || phase === "feedback" || phase === "voided";
+  useEffect(() => {
+    if (!watching) return;
+    const onVisibility = () => (document.hidden ? depart("tab_hidden") : comeBack());
+    const onBlur = () => depart("window_blur");
+    const onFocus = () => comeBack();
+    const onFullscreen = () => (document.fullscreenElement ? comeBack() : depart("fullscreen_exit"));
+    const onPageHide = () => depart("page_left", true);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("fullscreenchange", onFullscreen);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("fullscreenchange", onFullscreen);
+      window.removeEventListener("pagehide", onPageHide);
+    };
+  }, [watching, depart, comeBack]);
+
+  // Possible extension activity: elements the app didn't render.
+  useEffect(() => {
+    if (!watching) return;
+    const known = new Set(Array.from(document.body.children));
+    const ignore = new Set(["SCRIPT", "STYLE", "LINK", "NEXT-ROUTE-ANNOUNCER", "NEXTJS-PORTAL", "TEMPLATE"]);
+    let reported = false;
+    const observer = new MutationObserver((mutations) => {
+      if (reported) return;
+      const tags: string[] = [];
+      for (const m of mutations) {
+        for (const node of Array.from(m.addedNodes)) {
+          if (!(node instanceof Element) || ignore.has(node.tagName)) continue;
+          const topLevel = node.parentElement === document.body || node.parentElement === document.documentElement;
+          if ((topLevel && !known.has(node)) || node.tagName === "IFRAME" || node.tagName.includes("-")) {
+            tags.push(node.tagName.toLowerCase());
+          }
+        }
+      }
+      if (tags.length > 0) {
+        reported = true;
+        void sendEvent(attempt.attemptId, "page_modified", null, { tags: [...new Set(tags)].slice(0, 5) });
+      }
+    });
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [watching, attempt.attemptId]);
+
+  // Move keyboard focus to "Next card" once feedback appears.
+  useEffect(() => {
+    if (phase === "feedback") nextRef.current?.focus();
+  }, [phase]);
+
+  async function enterFullscreen() {
+    setError(null);
+    try {
+      await document.documentElement.requestFullscreen();
+    } catch {
+      setError("Your browser didn't allow full screen. Try again, or use a different browser.");
+      return;
+    }
+    awayRef.current = false;
+    if (shown && !shown.feedback) setPhase("card");
+    else deal();
+  }
+
+  function check() {
+    const card = shown;
+    const choice = selected;
+    if (!card || !choice) return;
+    setError(null);
+    startTransition(async () => {
+      const result = await submitAnswer(card.itemId, choice);
       if (!result.ok) {
         setError(result.error);
         return;
       }
       const f = result.value;
-      setAnswers((all) => ({
-        ...all,
-        [item.itemId]: {
-          selectedChoiceId: selected,
+      setShown({ ...card, feedback: f, selected: choice });
+      setHistory((h) => [
+        ...h,
+        {
+          itemId: card.itemId,
+          position: 0,
+          objectiveId: card.objectiveId,
+          prompt: card.prompt,
+          choices: card.choices,
+          answered: true,
+          voided: false,
+          selectedChoiceId: choice,
           isCorrect: f.isCorrect,
           correctChoiceId: f.correctChoiceId,
           explanation: f.explanation,
-          objective: f.objective,
+          responseMs: f.responseMs,
         },
-      }));
+      ]);
+      setCounts((c) => ({ ...c, answered: c.answered + 1, correct: c.correct + (f.isCorrect ? 1 : 0) }));
       setOverallPct(f.currentPct);
+      setPhase("feedback");
     });
   }
 
   function next() {
-    setSelected(null);
-    setError(null);
-    setIndex((i) => i + 1);
+    setShown(null);
+    if (!fullscreen()) {
+      setPhase("gate");
+      return;
+    }
+    deal();
   }
 
-  function finish() {
+  function endSession() {
     setError(null);
     startTransition(async () => {
-      const result = await finishAttempt(attempt.attemptId, attempt.assignmentId);
-      if (result.error) setError(result.error);
-      else setFinished(true);
+      const r = await finishAttempt(attempt.attemptId, attempt.assignmentId);
+      if (r.error) {
+        setError(r.error);
+        return;
+      }
+      phaseRef.current = "summary";
+      if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+      setShown(null);
+      setPhase("summary");
     });
   }
 
   function practiceAgain() {
     setError(null);
     startTransition(async () => {
-      const result = await startPractice(attempt.assignmentId);
-      if (result?.error) setError(result.error);
+      const r = await startPractice(attempt.assignmentId);
+      if (r?.error) setError(r.error);
     });
+  }
+
+  // Block copying on the practice page (logged once per action per card).
+  const BLOCKED: Record<string, string> = { copy: "copy", cut: "cut", contextmenu: "context_menu", dragstart: "drag" };
+  function handleBlocked(e: React.SyntheticEvent) {
+    e.preventDefault();
+    const action = BLOCKED[e.type] ?? e.type;
+    const itemId = shownRef.current?.itemId ?? null;
+    const key = `${itemId ?? "none"}:${action}`;
+    if (copyLogged.current.has(key)) return;
+    copyLogged.current.add(key);
+    void sendEvent(attempt.attemptId, "copy_blocked", itemId, { action });
   }
 
   const back = (
@@ -121,35 +336,51 @@ export function AttemptRunner({ attempt }: { attempt: AttemptView }) {
     </p>
   );
 
-  // The assignment closed while this attempt was open (archived, removed, …).
-  if (attempt.readOnly && attempt.status === "in_progress" && !finished) {
+  if (phase === "loading") {
+    return <div className="h-96 rounded-xl border border-slate-200 bg-white" aria-busy="true" />;
+  }
+
+  if (phase === "device") {
     return (
       <div className="space-y-6">
         {back}
-        <Card className="p-6">
-          <p className="text-slate-700">This assignment isn&rsquo;t open for practice right now.</p>
-        </Card>
-        <AnswerReview items={items} answers={answers} titleFor={titleFor} />
+        <Panel className="p-6">
+          <h1 className="text-xl font-semibold text-slate-900">Practice needs full screen</h1>
+          <p className="mt-2 text-slate-600">
+            This device can&rsquo;t show practice in full screen. Use a laptop, Chromebook or iPad.
+          </p>
+        </Panel>
       </div>
     );
   }
 
-  // Finished (now or earlier), or every question answered but not yet finished.
-  if (finished || !item) {
-    // Once an attempt has ended, get_attempt returns only the answered items,
-    // and reports the rest as unanswered_count.
-    const unanswered = attempt.readOnly ? attempt.unansweredCount : items.length - answeredCount;
+  if (phase === "closed") {
     return (
       <div className="space-y-6">
         {back}
-        <Card className="p-6">
+        <Panel className="p-6">
+          <p className="text-slate-700">This assignment isn&rsquo;t open for practice right now.</p>
+        </Panel>
+        <AnswerReview items={history} titleFor={titleFor} />
+      </div>
+    );
+  }
+
+  if (phase === "summary" || phase === "idle") {
+    return (
+      <div className="space-y-6">
+        {back}
+        <Panel className="p-6">
           <h1 className="text-xl font-semibold text-slate-900">
-            {finished ? "Practice complete" : "All questions answered"}
+            {phase === "idle" ? "This session ended" : "Session complete"}
           </h1>
+          {phase === "idle" && <p className="mt-2 text-slate-600">It ended after 30 minutes without activity.</p>}
           <p className="mt-2 text-slate-700" data-testid="attempt-score">
-            You got <strong>{correctCount}</strong> of <strong>{answeredCount}</strong>{" "}
-            {answeredCount === 1 ? "answer" : "answers"} right
-            {unanswered > 0 ? `. ${unanswered} unanswered ${unanswered === 1 ? "question comes" : "questions come"} back first next time.` : "."}
+            You got <strong>{counts.correct}</strong> of <strong>{counts.answered}</strong>{" "}
+            {counts.answered === 1 ? "answer" : "answers"} right
+            {counts.voided > 0
+              ? `. ${counts.voided} ${counts.voided === 1 ? "question" : "questions"} didn't count because you left the review.`
+              : "."}
           </p>
           {overallPct !== null && (
             <div className="mt-4 max-w-sm">
@@ -162,162 +393,183 @@ export function AttemptRunner({ attempt }: { attempt: AttemptView }) {
             </div>
           )}
           <div className="mt-6 flex flex-wrap gap-3">
-            {finished ? (
-              <button type="button" onClick={practiceAgain} disabled={pending} className={primaryButtonClass}>
-                {pending ? "Starting…" : "Practice again"}
-              </button>
-            ) : (
-              <button type="button" onClick={finish} disabled={pending} className={primaryButtonClass}>
-                {pending ? "Saving…" : "Finish"}
-              </button>
-            )}
+            <button type="button" onClick={practiceAgain} disabled={pending} className={primaryButtonClass}>
+              {pending ? "Starting…" : phase === "idle" ? "Start a new session" : "Practice again"}
+            </button>
             <Link href={`/assignments/${attempt.assignmentId}`} className={secondaryButtonClass}>
               See my progress
             </Link>
           </div>
           {errorBox && <div className="mt-4">{errorBox}</div>}
-        </Card>
-        <AnswerReview items={items} answers={answers} titleFor={titleFor} />
+        </Panel>
+        <AnswerReview items={history} titleFor={titleFor} />
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
+    <div
+      className="space-y-6 select-none"
+      onCopy={handleBlocked}
+      onCut={handleBlocked}
+      onContextMenu={handleBlocked}
+      onDragStart={handleBlocked}
+      data-testid="practice-area"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         {back}
         <button
           type="button"
-          onClick={finish}
+          onClick={endSession}
           disabled={pending}
           className="rounded-md px-2 py-1 text-sm font-medium text-slate-600 hover:bg-slate-100"
         >
-          End practice
+          End session
         </button>
       </div>
+      <p className="text-sm text-slate-600" data-testid="session-tally">
+        This session: {counts.answered} answered, {counts.correct} right
+        {counts.voided > 0 && <>, {counts.voided} didn&rsquo;t count</>}
+      </p>
 
-      <div>
-        <p className="text-sm font-medium text-slate-600" data-testid="question-counter">
-          Question {index + 1} of {items.length}
-        </p>
-        <div className="mt-2 flex gap-1.5" aria-hidden="true">
-          {items.map((it, i) => {
-            const a = answers[it.itemId];
-            return (
-              <span
-                key={it.itemId}
-                className={`h-1.5 flex-1 rounded-full ${
-                  a ? (a.isCorrect ? "bg-emerald-500" : "bg-red-400") : i === index ? "bg-indigo-400" : "bg-slate-200"
-                }`}
-              />
-            );
-          })}
-        </div>
-      </div>
+      {phase === "gate" && (
+        <Panel className="p-6 text-center">
+          <h2 className="text-lg font-semibold text-slate-900">Practice in full screen</h2>
+          <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">
+            Stay on this screen while a question is showing. If you switch tabs, open another window or leave full
+            screen, that question won&rsquo;t count, and your teacher can see that you left.
+          </p>
+          <button type="button" onClick={enterFullscreen} disabled={pending} className={`${primaryButtonClass} mt-5`}>
+            {pending ? "Loading…" : "Enter full screen"}
+          </button>
+          {errorBox && <div className="mt-4">{errorBox}</div>}
+        </Panel>
+      )}
 
-      <Card className="p-6">
-        <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">{titleFor.get(item.objectiveId)}</p>
-        <p className="mt-2 text-lg whitespace-pre-wrap text-slate-900" data-testid="prompt">
-          {item.prompt}
-        </p>
+      {phase === "voided" && (
+        <Panel className="p-6">
+          <div data-testid="voided-notice">
+            <h2 className="text-lg font-semibold text-amber-800">That question won&rsquo;t count</h2>
+            <p className="mt-2 text-sm text-slate-700">
+              You left the review while a question was showing. It won&rsquo;t count, and your teacher can see this.
+              The question will come back later.
+            </p>
+          </div>
+          <button type="button" onClick={enterFullscreen} disabled={pending} className={`${primaryButtonClass} mt-5`}>
+            Continue in full screen
+          </button>
+        </Panel>
+      )}
 
-        <fieldset className="mt-5" disabled={Boolean(answer) || pending}>
-          <legend className="sr-only">Choose an answer</legend>
-          <div className="space-y-2">
-            {item.choices.map((c, i) => {
-              const isSelected = (answer?.selectedChoiceId ?? selected) === c.id;
-              const isCorrect = answer?.correctChoiceId === c.id;
-              const tone = answer
-                ? isCorrect
-                  ? "border-emerald-500 bg-emerald-50"
+      {(phase === "card" || phase === "feedback") && shown && (
+        <Panel className="p-6">
+          <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">{titleFor.get(shown.objectiveId)}</p>
+          <p className="mt-2 text-lg whitespace-pre-wrap text-slate-900" data-testid="prompt">
+            {shown.prompt}
+          </p>
+          <fieldset className="mt-5" disabled={phase === "feedback" || pending}>
+            <legend className="sr-only">Choose an answer</legend>
+            <div className="space-y-2">
+              {shown.choices.map((c, i) => {
+                const f = shown.feedback;
+                const isSelected = (shown.selected ?? selected) === c.id;
+                const isCorrect = f?.correctChoiceId === c.id;
+                const tone = f
+                  ? isCorrect
+                    ? "border-emerald-500 bg-emerald-50"
+                    : isSelected
+                      ? "border-red-400 bg-red-50"
+                      : "border-slate-200 opacity-70"
                   : isSelected
-                    ? "border-red-400 bg-red-50"
-                    : "border-slate-200 opacity-70"
-                : isSelected
-                  ? "border-indigo-500 bg-indigo-50"
-                  : "border-slate-200 hover:border-slate-300 hover:bg-slate-50";
-              return (
-                <label
-                  key={c.id}
-                  className={`flex cursor-pointer items-start gap-3 rounded-lg border-2 px-4 py-3 transition-colors ${tone}`}
-                >
-                  <input
-                    type="radio"
-                    name={`choice-${item.itemId}`}
-                    value={c.id}
-                    checked={isSelected}
-                    onChange={() => setSelected(c.id)}
-                    className="sr-only"
-                  />
-                  <span
-                    className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
-                      isSelected || isCorrect ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600"
-                    }`}
-                  >
-                    {LETTERS[i]}
-                  </span>
-                  <span className="min-w-0 flex-1 whitespace-pre-wrap text-slate-900">{c.body}</span>
-                  {answer && isCorrect && <span className="text-sm font-medium text-emerald-700">Correct answer</span>}
-                  {answer && isSelected && !isCorrect && <span className="text-sm font-medium text-red-700">Your answer</span>}
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
+                    ? "border-indigo-500 bg-indigo-50"
+                    : "border-slate-200 hover:border-slate-300 hover:bg-slate-50";
+                return (
+                  <label key={c.id} className={`flex cursor-pointer items-start gap-3 rounded-lg border-2 px-4 py-3 transition-colors ${tone}`}>
+                    <input
+                      type="radio"
+                      name={`choice-${shown.itemId}`}
+                      value={c.id}
+                      checked={isSelected}
+                      onChange={() => setSelected(c.id)}
+                      className="sr-only"
+                    />
+                    <span
+                      className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                        isSelected || isCorrect ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {LETTERS[i]}
+                    </span>
+                    <span className="min-w-0 flex-1 whitespace-pre-wrap text-slate-900">{c.body}</span>
+                    {f && isCorrect && <span className="text-sm font-medium text-emerald-700">Correct answer</span>}
+                    {f && isSelected && !isCorrect && <span className="text-sm font-medium text-red-700">Your answer</span>}
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
 
-        {!answer ? (
-          <div className="mt-5 space-y-3">
-            {errorBox}
-            <button type="button" onClick={check} disabled={!selected || pending} className={primaryButtonClass}>
-              {pending ? "Checking…" : "Check answer"}
-            </button>
-          </div>
-        ) : (
-          <Feedback
-            answer={answer}
-            choices={item.choices}
-            objectiveTitle={titleFor.get(item.objectiveId) ?? "this objective"}
-            overallPct={overallPct}
-          >
-            {index + 1 < items.length ? (
-              <button ref={nextRef} type="button" onClick={next} className={primaryButtonClass}>
-                Next question
+          {phase === "card" ? (
+            <div className="mt-5 space-y-3">
+              {errorBox}
+              <button type="button" onClick={check} disabled={!selected || pending} className={primaryButtonClass}>
+                {pending ? "Checking…" : "Check answer"}
               </button>
-            ) : (
-              <button ref={nextRef} type="button" onClick={finish} disabled={pending} className={primaryButtonClass}>
-                {pending ? "Saving…" : "See results"}
-              </button>
-            )}
-            {errorBox}
-          </Feedback>
-        )}
-      </Card>
+            </div>
+          ) : (
+            shown.feedback && (
+              <Feedback
+                feedback={shown.feedback}
+                choices={shown.choices}
+                objectiveTitle={titleFor.get(shown.objectiveId) ?? "this objective"}
+                overallPct={overallPct}
+              >
+                <div className="flex flex-wrap gap-3">
+                  <button ref={nextRef} type="button" onClick={next} disabled={pending} className={primaryButtonClass}>
+                    {pending ? "Loading…" : "Next card"}
+                  </button>
+                  <button type="button" onClick={endSession} disabled={pending} className={secondaryButtonClass}>
+                    End session
+                  </button>
+                </div>
+                {errorBox}
+              </Feedback>
+            )
+          )}
+        </Panel>
+      )}
     </div>
   );
 }
 
 function Feedback({
-  answer,
+  feedback: f,
   choices,
   objectiveTitle,
   overallPct,
   children,
 }: {
-  answer: Answered;
+  feedback: AnswerFeedback;
   choices: { id: string }[];
   objectiveTitle: string;
   overallPct: number | null;
   children: React.ReactNode;
 }) {
-  const letter = LETTERS[choices.findIndex((c) => c.id === answer.correctChoiceId)];
-  const o = answer.objective;
+  const letter = LETTERS[choices.findIndex((c) => c.id === f.correctChoiceId)];
+  const o = f.objective;
+  const speed = speedText(f);
   return (
     <div className="mt-5 space-y-4" role="status">
-      <p className={`text-base font-semibold ${answer.isCorrect ? "text-emerald-700" : "text-red-700"}`}>
-        {answer.isCorrect ? "Correct!" : `Not quite. The answer is ${letter}.`}
+      <p className={`text-base font-semibold ${f.isCorrect ? "text-emerald-700" : "text-red-700"}`}>
+        {f.isCorrect ? "Correct!" : `Not quite. The answer is ${letter}.`}
       </p>
-      {answer.explanation && (
-        <p className="rounded-lg bg-slate-50 px-4 py-3 text-sm whitespace-pre-wrap text-slate-700">{answer.explanation}</p>
+      {speed && (
+        <p className="text-sm text-slate-600" data-testid="speed-feedback">
+          {speed}
+        </p>
+      )}
+      {f.explanation && (
+        <p className="rounded-lg bg-slate-50 px-4 py-3 text-sm whitespace-pre-wrap text-slate-700">{f.explanation}</p>
       )}
       {o && (
         <p className="text-sm text-slate-600" data-testid="objective-feedback">
@@ -325,9 +577,9 @@ function Feedback({
             <strong className="text-emerald-700">You&rsquo;ve mastered {objectiveTitle}!</strong>
           ) : (
             <>
-              <span className="font-medium text-slate-800">{objectiveTitle}:</span> {o.distinctAnswered} of{" "}
-              {MASTERY_RULE.distinct} different questions answered · {o.windowCorrect} of your last 10 correct (need{" "}
-              {MASTERY_RULE.windowRequired})
+              <span className="font-medium text-slate-800">{objectiveTitle}:</span>{" "}
+              {Math.min(o.distinctAnswered, MASTERY_RULE.distinct)} of {MASTERY_RULE.distinct} different questions
+              answered · {o.windowCorrect} of your last 10 correct (need {MASTERY_RULE.windowRequired})
             </>
           )}
           {overallPct !== null && <> · Overall mastery {Math.round(overallPct)}%</>}
@@ -338,39 +590,36 @@ function Feedback({
   );
 }
 
-function AnswerReview({
-  items,
-  answers,
-  titleFor,
-}: {
-  items: AttemptItem[];
-  answers: Record<string, Answered>;
-  titleFor: Map<string, string>;
-}) {
-  const answered = items.filter((i) => answers[i.itemId]);
-  if (answered.length === 0) return null;
+function AnswerReview({ items, titleFor }: { items: AttemptItem[]; titleFor: Map<string, string> }) {
+  if (items.length === 0) return null;
   return (
-    <Card title="Your answers">
+    <Panel title="This session">
       <ol className="divide-y divide-slate-100">
-        {answered.map((it) => {
-          const a = answers[it.itemId];
-          return (
-            <li key={it.itemId} className="px-5 py-4">
+        {items.map((it, index) => (
+          <li key={`${it.itemId}-${index}`} className="px-5 py-4">
+            {it.voided ? (
+              <p className="text-sm text-amber-800">
+                A question was shown, but you left the review, so it didn&rsquo;t count.
+              </p>
+            ) : (
               <div className="flex items-start gap-3">
-                <span className={`mt-0.5 text-sm font-semibold ${a.isCorrect ? "text-emerald-700" : "text-red-700"}`}>
-                  {a.isCorrect ? "✓" : "✗"}
+                <span className={`mt-0.5 text-sm font-semibold ${it.isCorrect ? "text-emerald-700" : "text-red-700"}`}>
+                  {it.isCorrect ? "✓" : "✗"}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs text-slate-500">{titleFor.get(it.objectiveId)}</p>
+                  <p className="text-xs text-slate-500">
+                    {titleFor.get(it.objectiveId)}
+                    {it.responseMs != null && <> · {formatSeconds(it.responseMs)}</>}
+                  </p>
                   <p className="whitespace-pre-wrap text-slate-900">{it.prompt}</p>
                   <ul className="mt-2 space-y-1 text-sm">
                     {it.choices.map((c, i) => (
                       <li
                         key={c.id}
                         className={
-                          c.id === a.correctChoiceId
+                          c.id === it.correctChoiceId
                             ? "font-medium text-emerald-800"
-                            : c.id === a.selectedChoiceId
+                            : c.id === it.selectedChoiceId
                               ? "text-red-700 line-through"
                               : "text-slate-600"
                         }
@@ -379,13 +628,13 @@ function AnswerReview({
                       </li>
                     ))}
                   </ul>
-                  {a.explanation && <p className="mt-2 text-sm whitespace-pre-wrap text-slate-600">{a.explanation}</p>}
+                  {it.explanation && <p className="mt-2 text-sm whitespace-pre-wrap text-slate-600">{it.explanation}</p>}
                 </div>
               </div>
-            </li>
-          );
-        })}
+            )}
+          </li>
+        ))}
       </ol>
-    </Card>
+    </Panel>
   );
 }

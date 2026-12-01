@@ -6,7 +6,7 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { Session, sleep } from './lib/db.mjs';
 import {
-  answer, buildCourse, createAdmin, enrollStudent, responseOrder, startAttempt,
+  answer, buildCourse, createAdmin, dealCard, enrollStudent, responseOrder, startAttempt,
 } from './lib/fixtures.mjs';
 
 const DUE_IN_SECONDS = 25;
@@ -46,14 +46,17 @@ async function corrupt(statements) {
 before(async () => {
   s = await Session.open('response-order');
   const admin = await createAdmin(s);
-  course = await buildCourse(s, admin, { dueInSeconds: DUE_IN_SECONDS, questionsPerAttempt: 10 });
+  course = await buildCourse(s, admin, { dueInSeconds: DUE_IN_SECONDS });
   [{ due_at: dueAt }] = await s.owner('select due_at from public.assignments where id = $1', [course.assignmentId]);
 
   for (const name of ['valid', 'gap', 'disorder', 'regrade']) {
     students[name] = await enrollStudent(s, course.code, name);
     attempts[name] = await startAttempt(s, students[name], course.assignmentId);
-    for (const item of attempts[name].items.slice(0, 5)) {
-      await answer(s, students[name], item.item_id, true);
+    attempts[name].items = [];
+    for (let i = 0; i < 5; i += 1) {
+      const card = await dealCard(s, students[name], attempts[name].attempt_id);
+      await answer(s, students[name], card.item_id, true);
+      attempts[name].items.push(card);
     }
   }
 });
@@ -64,7 +67,8 @@ after(async () => {
 
 test('normal inserts cannot create a gap, a duplicate or an out-of-order response', async () => {
   const student = students.valid;
-  const item = attempts.valid.items[5];
+  // A sixth card, dealt but not answered through the RPC.
+  const item = await dealCard(s, student, attempts.valid.attempt_id);
   const [{ question_id: questionId, objective_id: objectiveId, choice }] = await s.owner(
     `select ai.question_id, ai.objective_id, k.correct_choice_id as choice
        from public.attempt_items ai join public.question_answer_keys k on k.question_id = ai.question_id

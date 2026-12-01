@@ -97,7 +97,6 @@ async function Assignment({ assignmentId }: { assignmentId: string }) {
                   </span>
                 )}
               </Row>
-              <Row label="Questions per attempt">{a.questionsPerAttempt}</Row>
               <Row label="Objectives">
                 <ol className="list-decimal space-y-0.5 pl-5">
                   {a.objectives.map((o) => (
@@ -124,7 +123,12 @@ async function Assignment({ assignmentId }: { assignmentId: string }) {
             title="Student progress"
             description="Mastery = objectives mastered ÷ objectives assigned. Updates as students practice."
           >
-            <StudentProgressTable rows={students} objectiveCount={a.objectiveCount} graded={a.mode === "graded"} />
+            <StudentProgressTable
+              rows={students}
+              objectiveCount={a.objectiveCount}
+              graded={a.mode === "graded"}
+              assignmentId={a.id}
+            />
           </Card>
 
           {a.classExtensions.length > 0 && (
@@ -152,7 +156,7 @@ async function Assignment({ assignmentId }: { assignmentId: string }) {
               <h2 className="text-base font-semibold text-slate-900">Settings</h2>
               {a.hasAttempts ? (
                 <p className="mt-2 text-sm text-slate-600">
-                  Students have started practicing, so the opening time and questions per attempt are locked.
+                  Students have started practicing, so the opening time is locked.
                 </p>
               ) : (
                 <div className="mt-4">

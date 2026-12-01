@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { LocalTime } from "@/app/ui/local-time";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import type { StudentProgressRow } from "@/lib/dashboard";
@@ -7,10 +8,12 @@ export function StudentProgressTable({
   rows,
   objectiveCount,
   graded,
+  assignmentId,
 }: {
   rows: StudentProgressRow[];
   objectiveCount: number;
   graded: boolean;
+  assignmentId: string;
 }) {
   if (rows.length === 0) {
     return <p className="px-5 py-5 text-sm text-slate-500">No students in this class yet.</p>;
@@ -25,7 +28,8 @@ export function StudentProgressTable({
             {graded && (
               <th scope="col" className="px-3 py-2.5 text-right font-medium">Best by deadline</th>
             )}
-            <th scope="col" className="px-3 py-2.5 text-right font-medium">Objectives</th>
+            <th scope="col" className="px-3 py-2.5 text-right font-medium">Mastered</th>
+            <th scope="col" className="px-3 py-2.5 text-right font-medium">Fluent</th>
             <th scope="col" className="px-3 py-2.5 text-right font-medium">Sessions</th>
             <th scope="col" className="px-5 py-2.5 font-medium">Last active</th>
           </tr>
@@ -34,7 +38,13 @@ export function StudentProgressTable({
           {rows.map((r) => (
             <tr key={r.studentId} data-testid="student-progress-row">
               <td className="px-5 py-3">
-                <span className={r.removed ? "text-slate-500" : "font-medium text-slate-900"}>{r.name}</span>
+                <Link
+                  href={`/assignments/${assignmentId}/students/${r.studentId}`}
+                  title="Activity log"
+                  className={`hover:underline ${r.removed ? "text-slate-500" : "font-medium text-slate-900"}`}
+                >
+                  {r.name}
+                </Link>
                 {r.removed && (
                   <span className="ml-2">
                     <StatusBadge tone="slate">Removed</StatusBadge>
@@ -57,6 +67,9 @@ export function StudentProgressTable({
               )}
               <td className="px-3 py-3 text-right text-slate-700 tabular-nums">
                 {r.objectivesMastered}/{objectiveCount}
+              </td>
+              <td className="px-3 py-3 text-right text-slate-700 tabular-nums">
+                {r.objectivesFluent}/{objectiveCount}
               </td>
               <td className="px-3 py-3 text-right text-slate-700 tabular-nums">{r.sessions}</td>
               <td className="px-5 py-3 text-slate-600">

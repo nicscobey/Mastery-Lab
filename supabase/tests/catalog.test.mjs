@@ -8,9 +8,9 @@ const RPCS = [
   'acknowledge_result_discrepancy', 'activate_question', 'archive_assignment', 'archive_class',
   'archive_objective', 'archive_question', 'archive_review', 'complete_attempt', 'create_assignment',
   'create_class', 'create_objective', 'create_question', 'create_review', 'create_teacher_invite',
-  'delete_assignment', 'delete_question', 'duplicate_question', 'duplicate_review', 'extend_deadline',
-  'extend_student_deadline', 'finalize_assignment', 'get_attempt', 'join_class', 'override_grade',
-  'publish_review', 'reactivate_question', 'redeem_teacher_invite', 'remove_student', 'restore_student',
+  'delete_assignment', 'delete_question', 'dismiss_watch', 'duplicate_question', 'duplicate_review', 'extend_deadline',
+  'extend_student_deadline', 'finalize_assignment', 'get_attempt', 'join_class', 'next_card', 'override_grade',
+  'publish_review', 'reactivate_question', 'record_practice_event', 'redeem_teacher_invite', 'remove_student', 'restore_student',
   'revoke_teacher_invite', 'rotate_join_code', 'set_formative_due_date', 'set_join_code_status',
   'set_review_objectives', 'start_attempt', 'submit_response', 'unarchive_assignment', 'unarchive_class',
   'unarchive_objective', 'unarchive_review', 'unpublish_review', 'update_assignment', 'update_class',
@@ -28,7 +28,8 @@ const DEFERRED_TRIGGER_FUNCTIONS = [
 ];
 const VIEWS = [
   'assignment_summary', 'class_progress_summary', 'my_assignments', 'my_attempt_history',
-  'my_grade_history', 'student_assignment_grades', 'student_objective_progress',
+  'my_grade_history', 'student_assignment_grades', 'student_objective_fluency', 'student_objective_progress',
+  'student_speed_flags', 'student_watch_list',
 ];
 
 let s;
@@ -39,10 +40,10 @@ after(async () => {
   await s.close();
 });
 
-test('29 tables, all with RLS enabled', async () => {
+test('32 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 29);
+  assert.equal(rows.length, 32);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -56,10 +57,10 @@ test('RLS policies are SELECT-only and cover every table except enrollment_code_
   assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts']);
 });
 
-test('authenticated: SELECT on 27 tables + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 30 tables + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 27);
+  assert.equal(full.length, 30);
   assert.ok(!full.some((r) => ['enrollment_code_attempts', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
@@ -96,7 +97,7 @@ test('anon and service_role: no table, column, sequence, function or private-sch
   }
 });
 
-test('authenticated can execute exactly the 47 RPCs and 9 RLS helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 50 RPCs and 9 RLS helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);
@@ -138,7 +139,7 @@ test('every deferrable constraint trigger runs a SECURITY DEFINER function', asy
   assert.ok(rows.every((r) => r.prosecdef));
 });
 
-test('7 views, all security_invoker and readable by authenticated only', async () => {
+test('10 views, all security_invoker and readable by authenticated only', async () => {
   const rows = await s.query(`select c.relname, c.reloptions, has_table_privilege('authenticated', c.oid, 'SELECT') as sel
     from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'v' order by 1`);
   assert.deepEqual(rows.map((r) => r.relname), VIEWS);

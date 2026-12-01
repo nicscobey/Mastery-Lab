@@ -6,6 +6,7 @@ import { LocalTime } from "@/app/ui/local-time";
 import { ProgressBar } from "@/app/ui/progress-bar";
 import { ModeBadge } from "@/app/ui/review-status";
 import { StatCard } from "@/app/ui/stat-card";
+import { WatchList } from "@/app/ui/watch-list";
 import { getTeacherDashboard, type DashboardAssignment, type DashboardClass, type TeacherDashboardData } from "@/lib/dashboard";
 
 const pct = (n: number | null) => (n === null ? "—" : `${Math.round(n)}%`);
@@ -36,6 +37,7 @@ export async function TeacherDashboard({ userId, displayName }: { userId: string
       </div>
 
       <GettingStarted setup={data.setup} />
+      <WatchList teacherId={userId} />
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <StatCard

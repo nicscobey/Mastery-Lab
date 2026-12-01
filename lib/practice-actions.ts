@@ -21,6 +21,17 @@ export type AnswerFeedback = {
     mastered: boolean;
   } | null;
   currentPct: number;
+  /** Server-measured time for this answer (null for pre-loop sessions). */
+  responseMs: number | null;
+  /** The student's previous time on this question in this assignment. */
+  previousResponseMs: number | null;
+};
+
+export type Card = {
+  itemId: string;
+  objectiveId: string;
+  prompt: string;
+  choices: { id: string; body: string }[];
 };
 
 export type ActionResult<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -30,6 +41,8 @@ function practiceError(message: string): string {
     return "This assignment isn't open for practice right now.";
   }
   if (message.includes("already been answered")) return "You've already answered this question.";
+  if (message.includes("was voided")) return "You left the review while this question was on screen, so it won't count.";
+  if (message.includes("no questions to practice")) return "There aren't any questions to practice right now. Ask your teacher.";
   if (message.includes("attempt has ended") || message.includes("already ended")) {
     return "This practice session has ended. Start a new one from the assignment page.";
   }
@@ -47,12 +60,28 @@ export async function startPractice(assignmentId: string): Promise<{ error?: str
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("start_attempt", { p_assignment_id: assignmentId });
   if (error || !data) return { error: practiceError(error?.message ?? "") };
-  const attempt = data as { attempt_id: string; items: unknown[] };
-  if (attempt.items.length === 0) {
-    return { error: "There aren't any questions to practice right now. Ask your teacher." };
-  }
+  const attempt = data as { attempt_id: string };
   refresh(assignmentId);
   redirect(`/attempts/${attempt.attempt_id}`);
+}
+
+/** The card on screen, or a newly dealt one (one at a time, server-chosen). */
+export async function nextCard(
+  attemptId: string,
+): Promise<ActionResult<Card | { sessionEnded: true }>> {
+  if (!isUuid(attemptId)) return { ok: false, error: "Invalid request." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("next_card", { p_attempt_id: attemptId });
+  if (error || !data) return { ok: false, error: practiceError(error?.message ?? "") };
+  const c = data as {
+    session_ended?: boolean;
+    item_id: string;
+    objective_id: string;
+    prompt: string;
+    choices: { id: string; body: string }[];
+  };
+  if (c.session_ended) return { ok: true, value: { sessionEnded: true } };
+  return { ok: true, value: { itemId: c.item_id, objectiveId: c.objective_id, prompt: c.prompt, choices: c.choices } };
 }
 
 export async function submitAnswer(itemId: string, choiceId: string): Promise<ActionResult<AnswerFeedback>> {
@@ -75,6 +104,8 @@ export async function submitAnswer(itemId: string, choiceId: string): Promise<Ac
       is_mastered: boolean;
     } | null;
     current_pct: number | string | null;
+    response_ms: number | null;
+    previous_response_ms: number | null;
   };
   return {
     ok: true,
@@ -90,6 +121,8 @@ export async function submitAnswer(itemId: string, choiceId: string): Promise<Ac
         mastered: r.objective.is_mastered,
       },
       currentPct: Number(r.current_pct ?? 0),
+      responseMs: r.response_ms,
+      previousResponseMs: r.previous_response_ms,
     },
   };
 }

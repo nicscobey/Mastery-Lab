@@ -31,6 +31,8 @@ export type ObjectiveProgress = {
   windowCorrect: number;
   recent5Correct: number;
   mastered: boolean;
+  fluent: boolean;
+  qualifyingRepeats: number;
 };
 
 export type AttemptSummary = {
@@ -49,17 +51,20 @@ export type PracticeOverview = MyAssignment & {
   grade: { finalPct: number; adjustedPct: number | null; note: string | null } | null;
 };
 
+/** A dealt card. Content is absent for voided cards. */
 export type AttemptItem = {
   itemId: string;
   position: number;
   objectiveId: string;
-  prompt: string;
+  prompt: string | null;
   choices: { id: string; body: string }[];
   answered: boolean;
+  voided: boolean;
   selectedChoiceId?: string;
   isCorrect?: boolean;
   correctChoiceId?: string;
   explanation?: string | null;
+  responseMs?: number | null;
 };
 
 export type AttemptView = {
@@ -67,7 +72,11 @@ export type AttemptView = {
   assignmentId: string;
   status: "in_progress" | "completed" | "abandoned";
   readOnly: boolean;
-  unansweredCount: number;
+  answeredCount: number;
+  correctCount: number;
+  voidedCount: number;
+  /** The card on screen (dealt, not answered, not voided), if any. */
+  currentItemId: string | null;
   items: AttemptItem[];
   objectives: { id: string; title: string }[];
   reviewTitle: string;
@@ -136,7 +145,7 @@ export async function getPracticeOverview(studentId: string, assignmentId: strin
   if (!isUuid(assignmentId)) return null;
   await io();
   const supabase = await createClient();
-  const [row, inProgress, links, progress, attempts, grade] = await Promise.all([
+  const [row, inProgress, links, progress, attempts, grade, fluency] = await Promise.all([
     supabase.from("my_assignments").select("*").eq("assignment_id", assignmentId).maybeSingle(),
     inProgressAttempts(supabase),
     supabase.from("assignment_objectives").select("objective_id, position").eq("assignment_id", assignmentId).order("position"),
@@ -155,8 +164,13 @@ export async function getPracticeOverview(studentId: string, assignmentId: strin
       .select("final_pct, adjusted_pct, student_explanation")
       .eq("assignment_id", assignmentId)
       .maybeSingle(),
+    supabase
+      .from("student_objective_fluency")
+      .select("objective_id, is_fluent, qualifying_repeats")
+      .eq("assignment_id", assignmentId)
+      .eq("student_id", studentId),
   ]);
-  if (row.error || links.error || progress.error || attempts.error || grade.error) throw new Error("Could not load this assignment.");
+  if (row.error || links.error || progress.error || attempts.error || grade.error || fluency.error) throw new Error("Could not load this assignment.");
   if (!row.data) return null;
 
   const ids = (links.data ?? []).map((l) => l.objective_id);
@@ -166,6 +180,7 @@ export async function getPracticeOverview(studentId: string, assignmentId: strin
   if (error) throw new Error("Could not load this assignment.");
   const titleFor = new Map((titles ?? []).map((t) => [t.id, t]));
   const progressFor = new Map((progress.data ?? []).map((p) => [p.objective_id, p]));
+  const fluencyFor = new Map((fluency.data ?? []).map((f) => [f.objective_id, f]));
 
   return {
     ...toMyAssignment(row.data as MyAssignmentRow, inProgress),
@@ -180,6 +195,8 @@ export async function getPracticeOverview(studentId: string, assignmentId: strin
         windowCorrect: p?.window_correct ?? 0,
         recent5Correct: p?.recent5_correct ?? 0,
         mastered: p?.is_mastered ?? false,
+        fluent: fluencyFor.get(id)?.is_fluent ?? false,
+        qualifyingRepeats: fluencyFor.get(id)?.qualifying_repeats ?? 0,
       };
     }),
     grade: grade.data
@@ -200,25 +217,49 @@ export async function getPracticeOverview(studentId: string, assignmentId: strin
   };
 }
 
+type PayloadItem = {
+  item_id: string;
+  position: number;
+  objective_id: string;
+  answered: boolean;
+  voided: boolean;
+  prompt?: string;
+  choices?: { id: string; body: string }[] | null;
+  selected_choice_id?: string;
+  is_correct?: boolean;
+  correct_choice_id?: string;
+  explanation?: string | null;
+  response_ms?: number | null;
+};
+
 type AttemptPayload = {
   attempt_id: string;
   assignment_id: string;
   status: "in_progress" | "completed" | "abandoned";
   read_only: boolean;
-  unanswered_count: number;
-  items: {
-    item_id: string;
-    position: number;
-    objective_id: string;
-    prompt: string;
-    choices: { id: string; body: string }[];
-    answered: boolean;
-    selected_choice_id?: string;
-    is_correct?: boolean;
-    correct_choice_id?: string;
-    explanation?: string | null;
-  }[];
+  answered_count: number;
+  correct_count: number;
+  voided_count: number;
+  current_item_id: string | null;
+  items: PayloadItem[];
 };
+
+export function toAttemptItem(i: PayloadItem): AttemptItem {
+  return {
+    itemId: i.item_id,
+    position: i.position,
+    objectiveId: i.objective_id,
+    prompt: i.prompt ?? null,
+    choices: i.choices ?? [],
+    answered: i.answered,
+    voided: i.voided,
+    selectedChoiceId: i.selected_choice_id,
+    isCorrect: i.is_correct,
+    correctChoiceId: i.correct_choice_id,
+    explanation: i.explanation,
+    responseMs: i.response_ms ?? null,
+  };
+}
 
 /** The student's own attempt (get_attempt RPC), or null. */
 export async function getAttempt(attemptId: string): Promise<AttemptView | null> {
@@ -247,20 +288,12 @@ export async function getAttempt(attemptId: string): Promise<AttemptView | null>
     assignmentId: p.assignment_id,
     status: p.status,
     readOnly: p.read_only,
-    unansweredCount: Number(p.unanswered_count),
+    answeredCount: Number(p.answered_count),
+    correctCount: Number(p.correct_count),
+    voidedCount: Number(p.voided_count),
+    currentItemId: p.current_item_id,
     reviewTitle: history.data?.review_title ?? "Practice",
     objectives: ids.map((id) => ({ id, title: titleFor.get(id) ?? "Objective" })),
-    items: p.items.map((i) => ({
-      itemId: i.item_id,
-      position: i.position,
-      objectiveId: i.objective_id,
-      prompt: i.prompt,
-      choices: i.choices,
-      answered: i.answered,
-      selectedChoiceId: i.selected_choice_id,
-      isCorrect: i.is_correct,
-      correctChoiceId: i.correct_choice_id,
-      explanation: i.explanation,
-    })),
+    items: p.items.map(toAttemptItem),
   };
 }

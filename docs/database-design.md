@@ -66,6 +66,7 @@ and constraints are a backstop for every invariant.
 | `20261201120000_mastery_lab_response_order_verification.sql` | Correction 1: lets finalization record corrupted response ordering instead of failing (§2.1) |
 | `20261201120100_mastery_lab_deferred_trigger_security.sql` | Correction 2: makes the deferred constraint-trigger functions `SECURITY DEFINER` (§2.1) |
 | `20261201130000_mastery_lab_question_shuffle_option.sql` | Change 1: per-question `shuffle_choices` option (§2.2) |
+| `20261202120000_mastery_lab_practice_loop_integrity.sql` | Change 2: practice loop, integrity events, timing, Fluent, watch list (§2.2) |
 
 Views are created before grants so that they can be granted. Revision 7
 listed grants before views; only the file order differs. The migration
@@ -134,6 +135,37 @@ stay in order, such as "All of the above". Shuffling remains the default.
 
 Grading never depends on choice order, so mastery, replay and finalization
 are unchanged.
+
+**Change 2: practice loop and integrity** (migration `20261202120000`,
+approved 2026-12-01). Full design: `docs/practice-integrity-design.md`.
+
+- Practice is a continuous loop. `start_attempt` deals no cards. The new
+  `next_card` deals one at a time via `private.deal_card`:
+  - unmastered objectives are interleaved;
+  - every 4th card comes from a mastered objective;
+  - a question can't return within 5 cards.
+
+  It replaces `private.issue_questions`, and the per-session question count and
+  the "never twice in one session" rule (`attempt_items_attempt_question_key`,
+  dropped) no longer apply. `assignments.questions_per_attempt` is kept but
+  unused.
+- A session idle for 30 minutes is closed (as `completed`, with
+  `ended_at` = last activity) the next time the student practices.
+- `attempt_item_voids`: a card the student left while it was on screen. It
+  can't be answered and never counts.
+- `practice_events`: an append-only activity log. `record_practice_event`
+  accepts browser-reported events (capped at 500 per session).
+- `question_responses.response_ms`: server-measured time from dealing to
+  answering.
+- Views:
+  - `student_objective_fluency`: Fluent = mastered plus 3 repeats no more than
+    10% slower;
+  - `student_watch_list`;
+  - `student_speed_flags`.
+
+  `watch_dismissals` and `dismiss_watch` support dismissing flags.
+- 50 RPCs, 32 tables, 10 views. Mastery, replay, finalization and grading are
+  unchanged.
 
 ## 3. Security model
 
@@ -757,7 +789,8 @@ from before a fix.
 
 **Results on the embedded server:**
 
-- All 42 tests pass (38, plus 4 for change 1).
+- All 54 tests pass (38, plus 4 for change 1, plus 10 for change 2; the
+  earlier suites were adapted to dealing one card at a time).
 - The concurrency file passed four times in a row.
 - With `MASTERY_MIGRATIONS_SKIP=20261201120000`, finalization fails with
   `violates check constraint "assignment_results_last_seq_is_count"`,
