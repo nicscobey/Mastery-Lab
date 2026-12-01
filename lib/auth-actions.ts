@@ -125,3 +125,21 @@ export async function redeemInvite(
       };
   }
 }
+
+export type ProfileFormState = { error?: string; saved?: boolean; name?: string } | undefined;
+
+export async function updateDisplayName(
+  _previous: ProfileFormState,
+  formData: FormData,
+): Promise<ProfileFormState> {
+  const name = String(formData.get("displayName") ?? "").replace(/\s+/g, " ").trim();
+  if (!name) return { error: "Enter your name.", name };
+  if (name.length > 80) return { error: "Keep your name to 80 characters or fewer.", name };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("update_my_profile", { p_display_name: name });
+  if (error) return { error: "Your name couldn't be saved. Please try again.", name };
+  // The name appears in the sidebar and on every page under the root layout.
+  revalidatePath("/", "layout");
+  return { saved: true, name };
+}

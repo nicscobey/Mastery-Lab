@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { StudentHome } from "@/app/ui/student-home";
 import { TeacherDashboard } from "@/app/ui/teacher-dashboard";
+import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 
 export const metadata: Metadata = {
@@ -21,10 +22,25 @@ export default function DashboardPage() {
 // Reads the session, so it streams in behind the Suspense boundary.
 async function Dashboard() {
   const user = await requireUser();
-  return user.isTeacher ? (
-    <TeacherDashboard userId={user.id} displayName={user.displayName} />
-  ) : (
-    <StudentHome userId={user.id} displayName={user.displayName} />
+  const nameBanner = user.hasDefaultName && (
+    <p className="mb-6 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900" data-testid="name-banner">
+      {user.isTeacher
+        ? "Add your name so your students recognize you."
+        : "Add your name so your teachers recognize you."}{" "}
+      <Link href="/profile" className="font-semibold underline hover:text-indigo-700">
+        Update your profile
+      </Link>
+    </p>
+  );
+  return (
+    <>
+      {nameBanner}
+      {user.isTeacher ? (
+        <TeacherDashboard userId={user.id} displayName={user.displayName} />
+      ) : (
+        <StudentHome userId={user.id} displayName={user.displayName} />
+      )}
+    </>
   );
 }
 

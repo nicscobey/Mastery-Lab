@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { Logo } from "@/app/ui/logo";
 import { NavLinks } from "@/app/ui/nav-link";
@@ -14,11 +15,18 @@ function roleLabel(user: { isAdmin: boolean; isTeacher: boolean }) {
 async function UserCard() {
   const user = await getCurrentUser();
   if (!user) return null;
-  const initials = user.displayName.slice(0, 2).toUpperCase();
+  const words = user.displayName.trim().split(/\s+/);
+  const initials = (
+    words.length > 1 ? `${words[0][0]}${words[words.length - 1][0]}` : user.displayName.slice(0, 2)
+  ).toUpperCase();
 
   return (
     <div className="border-t border-slate-200 px-4 py-4">
-      <div className="flex items-center gap-3 px-2">
+      <Link
+        href="/profile"
+        title="Your profile"
+        className="flex items-center gap-3 rounded-md px-2 py-1 hover:bg-slate-50"
+      >
         <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-medium text-slate-700">
           {initials}
         </span>
@@ -28,7 +36,7 @@ async function UserCard() {
           </p>
           <p className="truncate text-xs text-slate-500">{roleLabel(user)}</p>
         </div>
-      </div>
+      </Link>
       <SignOutButton className="mt-3 w-full px-2 py-1.5 text-left" />
     </div>
   );
@@ -37,7 +45,17 @@ async function UserCard() {
 async function CompactSignOut() {
   const user = await getCurrentUser();
   if (!user) return null;
-  return <SignOutButton className="px-3 py-1.5" />;
+  return (
+    <div className="flex items-center gap-1">
+      <Link
+        href="/profile"
+        className="rounded-md px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+      >
+        Profile
+      </Link>
+      <SignOutButton className="px-3 py-1.5" />
+    </div>
+  );
 }
 
 // The role comes from the session, so the role-specific links stream in; the

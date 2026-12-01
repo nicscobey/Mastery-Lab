@@ -9,6 +9,8 @@ export type CurrentUser = {
   id: string;
   email: string | null;
   displayName: string;
+  /** Still the name sign-up derived from the email address. */
+  hasDefaultName: boolean;
   roles: AppRole[];
   isTeacher: boolean;
   isAdmin: boolean;
@@ -44,10 +46,13 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const email = typeof claims.email === "string" ? claims.email : null;
   const roleList = (roles.data ?? []).map((row: { role: AppRole }) => row.role);
 
+  const displayName = profile.data?.display_name ?? email ?? "Your account";
   return {
     id: claims.sub,
     email,
-    displayName: profile.data?.display_name ?? email ?? "Your account",
+    displayName,
+    // Mirrors private.handle_new_user: the part of the email before "@".
+    hasDefaultName: email !== null && displayName === email.split("@")[0].trim().slice(0, 80),
     roles: roleList,
     isTeacher: roleList.includes("teacher"),
     isAdmin: roleList.includes("admin"),

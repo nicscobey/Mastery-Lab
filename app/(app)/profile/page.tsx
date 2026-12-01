@@ -1,0 +1,44 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { Card } from "@/app/ui/card";
+import { ProfileForm } from "@/app/ui/profile-form";
+import { requireUser } from "@/lib/auth";
+
+export const metadata: Metadata = {
+  title: "Profile",
+};
+
+export default function ProfilePage() {
+  return (
+    <main className="mx-auto max-w-2xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+      <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Profile</h1>
+      <Suspense fallback={<div className="mt-6 h-64 rounded-xl border border-slate-200 bg-white" />}>
+        <Profile />
+      </Suspense>
+    </main>
+  );
+}
+
+async function Profile() {
+  const user = await requireUser();
+  const roles = [user.isTeacher && "Teacher", user.isAdmin && "Admin", "Student"].filter(Boolean).join(", ");
+  return (
+    <div className="mt-6 space-y-6">
+      <Card className="p-6">
+        <ProfileForm displayName={user.displayName} isTeacher={user.isTeacher} />
+      </Card>
+      <Card title="Account">
+        <dl className="divide-y divide-slate-100 px-5 py-1 text-sm">
+          <div className="flex gap-4 py-3">
+            <dt className="w-24 shrink-0 text-slate-500">Email</dt>
+            <dd className="text-slate-900">{user.email ?? "—"}</dd>
+          </div>
+          <div className="flex gap-4 py-3">
+            <dt className="w-24 shrink-0 text-slate-500">Roles</dt>
+            <dd className="text-slate-900">{roles}</dd>
+          </div>
+        </dl>
+      </Card>
+    </div>
+  );
+}
