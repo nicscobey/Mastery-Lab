@@ -1,0 +1,176 @@
+// Catalog checks: RLS, grants, function security configuration and the exact
+// object inventory (design §3, §8, §9).
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { Session } from './lib/db.mjs';
+
+const RPCS = [
+  'acknowledge_result_discrepancy', 'activate_question', 'archive_assignment', 'archive_class',
+  'archive_objective', 'archive_question', 'archive_review', 'complete_attempt', 'create_assignment',
+  'create_class', 'create_objective', 'create_question', 'create_review', 'create_teacher_invite',
+  'delete_assignment', 'delete_question', 'duplicate_question', 'duplicate_review', 'extend_deadline',
+  'extend_student_deadline', 'finalize_assignment', 'get_attempt', 'join_class', 'override_grade',
+  'publish_review', 'reactivate_question', 'redeem_teacher_invite', 'remove_student', 'restore_student',
+  'revoke_teacher_invite', 'rotate_join_code', 'set_formative_due_date', 'set_join_code_status',
+  'set_review_objectives', 'start_attempt', 'submit_response', 'unarchive_assignment', 'unarchive_class',
+  'unarchive_objective', 'unarchive_review', 'unpublish_review', 'update_assignment', 'update_class',
+  'update_my_profile', 'update_objective', 'update_question', 'update_review',
+];
+const RLS_HELPERS = [
+  'can_read_assignment', 'can_read_objective', 'can_read_review', 'has_enrollment', 'has_history',
+  'is_active_student', 'is_admin', 'is_class_teacher', 'is_teacher',
+];
+const DEFERRED_TRIGGER_FUNCTIONS = [
+  'tg_check_assignment_has_objectives', 'tg_check_deadline_consistency', 'tg_check_enrollment_events',
+  'tg_check_join_code_archived', 'tg_check_objective_archive', 'tg_check_override_note',
+  'tg_check_pool_assignment', 'tg_check_pool_assignment_objectives', 'tg_check_pool_class',
+  'tg_check_pool_questions', 'tg_check_question_valid', 'tg_check_review_integrity',
+];
+const VIEWS = [
+  'assignment_summary', 'class_progress_summary', 'my_assignments', 'my_attempt_history',
+  'my_grade_history', 'student_assignment_grades', 'student_objective_progress',
+];
+
+let s;
+before(async () => {
+  s = await Session.open('catalog');
+});
+after(async () => {
+  await s.close();
+});
+
+test('29 tables, all with RLS enabled', async () => {
+  const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
+  assert.equal(rows.length, 29);
+  assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
+});
+
+test('RLS policies are SELECT-only and cover every table except enrollment_code_attempts', async () => {
+  const nonSelect = await s.query(`select tablename, policyname, cmd from pg_policies
+    where schemaname = 'public' and cmd <> 'SELECT'`);
+  assert.deepEqual(nonSelect, []);
+  const uncovered = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind = 'r'
+      and not exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname)`);
+  assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts']);
+});
+
+test('authenticated: SELECT on 27 tables + teacher_invitations without code_hash; no other table privilege', async () => {
+  const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
+  assert.equal(full.length, 27);
+  assert.ok(!full.some((r) => ['enrollment_code_attempts', 'teacher_invitations'].includes(r.relname)));
+  const cols = await s.query(`select column_name from information_schema.column_privileges
+    where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
+      and privilege_type = 'SELECT' order by 1`);
+  assert.equal(cols.length, 8);
+  assert.ok(!cols.some((c) => c.column_name === 'code_hash'));
+  const writes = await s.query(`
+    select c.relname, p.privilege from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      cross join unnest(array['INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) as p(privilege)
+     where n.nspname in ('public', 'private') and c.relkind in ('r', 'v')
+       and has_table_privilege('authenticated', c.oid, p.privilege)
+    union all
+    select c.relname, 'column ' || p.privilege from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      cross join unnest(array['INSERT','UPDATE','REFERENCES']) as p(privilege)
+     where n.nspname in ('public', 'private') and c.relkind in ('r', 'v')
+       and has_any_column_privilege('authenticated', c.oid, p.privilege)`);
+  assert.deepEqual(writes, []);
+});
+
+test('anon and service_role: no table, column, sequence, function or private-schema access', async () => {
+  for (const role of ['anon', 'service_role']) {
+    const tables = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname in ('public', 'private') and c.relkind in ('r', 'v', 'S')
+        and (has_table_privilege($1, c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+             or has_any_column_privilege($1, c.oid, 'SELECT,INSERT,UPDATE,REFERENCES'))`, [role]);
+    assert.deepEqual(tables, [], `${role} has table access`);
+    const fns = await s.query(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname in ('public', 'private') and has_function_privilege($1, p.oid, 'EXECUTE')`, [role]);
+    assert.deepEqual(fns, [], `${role} can execute functions`);
+    const [{ usage }] = await s.query(`select has_schema_privilege($1, 'private', 'USAGE') as usage`, [role]);
+    assert.equal(usage, false);
+  }
+});
+
+test('authenticated can execute exactly the 47 RPCs and 9 RLS helpers; no function is executable by PUBLIC', async () => {
+  const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
+    order by 1, 2`);
+  assert.deepEqual(rows.filter((r) => r.nspname === 'public').map((r) => r.proname), RPCS);
+  assert.deepEqual(rows.filter((r) => r.nspname === 'private').map((r) => r.proname), RLS_HELPERS);
+  const publicExec = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    cross join lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+    where n.nspname in ('public', 'private') and a.grantee = 0 and a.privilege_type = 'EXECUTE'`);
+  assert.deepEqual(publicExec, []);
+});
+
+test('function security configuration', async () => {
+  const fns = await s.query(`select n.nspname, p.proname, p.prosecdef, p.proconfig, pg_get_userbyid(p.proowner) as owner
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'private')`);
+  assert.ok(fns.every((f) => f.owner === 'postgres'), 'every function is owned by postgres');
+  assert.deepEqual(
+    fns.filter((f) => !(f.proconfig || []).some((c) => c === 'search_path=""')).map((f) => f.proname),
+    [],
+    "every function sets search_path = ''",
+  );
+  const definers = fns.filter((f) => f.prosecdef).map((f) => `${f.nspname}.${f.proname}`).sort();
+  const expected = [
+    ...RPCS.map((n) => `public.${n}`),
+    ...RLS_HELPERS.map((n) => `private.${n}`),
+    'private.handle_new_user',
+    ...DEFERRED_TRIGGER_FUNCTIONS.map((n) => `private.${n}`),
+  ].sort();
+  assert.deepEqual(definers, expected);
+});
+
+// Deferred constraint triggers fire at COMMIT, outside the definer RPC, as the
+// caller's role. Their functions must be SECURITY DEFINER (migration 13).
+test('every deferrable constraint trigger runs a SECURITY DEFINER function', async () => {
+  const rows = await s.query(`select distinct p.proname, p.prosecdef from pg_trigger t
+    join pg_proc p on p.oid = t.tgfoid
+    join pg_class c on c.oid = t.tgrelid join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and t.tgdeferrable order by 1`);
+  assert.deepEqual(rows.map((r) => r.proname), [...DEFERRED_TRIGGER_FUNCTIONS].sort());
+  assert.ok(rows.every((r) => r.prosecdef));
+});
+
+test('7 views, all security_invoker and readable by authenticated only', async () => {
+  const rows = await s.query(`select c.relname, c.reloptions, has_table_privilege('authenticated', c.oid, 'SELECT') as sel
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'v' order by 1`);
+  assert.deepEqual(rows.map((r) => r.relname), VIEWS);
+  assert.ok(rows.every((r) => (r.reloptions || []).includes('security_invoker=true') && r.sel));
+});
+
+test('a new table created by postgres in public gets no API privileges (Supabase defaults neutralised)', async () => {
+  await s.begin();
+  try {
+    await s.query('create table public.zz_default_privilege_probe (id int)');
+    const [{ granted }] = await s.query(`select
+      has_table_privilege('anon', 'public.zz_default_privilege_probe', 'SELECT')
+      or has_table_privilege('authenticated', 'public.zz_default_privilege_probe', 'SELECT')
+      or has_table_privilege('service_role', 'public.zz_default_privilege_probe', 'SELECT') as granted`);
+    assert.equal(granted, false);
+  } finally {
+    await s.rollback();
+  }
+});
+
+// Documents a PostgreSQL rule rather than a Mastery Lab choice: schema-level
+// ALTER DEFAULT PRIVILEGES cannot revoke the global default EXECUTE-to-PUBLIC,
+// so a NEW function still starts executable by everyone. Every future migration
+// that adds a function must revoke it explicitly (docs §8.1); the allowlist
+// test above fails if one is missed.
+test('known limitation: a new function still starts with EXECUTE for PUBLIC', async () => {
+  await s.begin();
+  try {
+    await s.query('create function public.zz_default_privilege_probe() returns int language sql as $$ select 1 $$');
+    const [{ anon }] = await s.query(`select has_function_privilege('anon', 'public.zz_default_privilege_probe()', 'EXECUTE') as anon`);
+    assert.equal(anon, true);
+  } finally {
+    await s.rollback();
+  }
+});

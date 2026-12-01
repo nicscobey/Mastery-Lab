@@ -1,0 +1,17 @@
+{
+  "name": "mastery-lab-db-tests",
+  "private": true,
+  "description": "Database tests for the Mastery Lab Supabase migrations (functional, response-order verification, catalog and concurrent-session tests).",
+  "type": "module",
+  "scripts": {
+    "test": "node run-tests.mjs",
+    "test:catalog": "node run-tests.mjs catalog.test.mjs",
+    "test:functional": "node run-tests.mjs functional.test.mjs",
+    "test:response-order": "node run-tests.mjs response-order.test.mjs",
+    "test:concurrency": "node run-tests.mjs concurrency.test.mjs"
+  },
+  "devDependencies": {
+    "embedded-postgres": "17.12.0-beta.19",
+    "pg": "^8.16.0"
+  }
+}
