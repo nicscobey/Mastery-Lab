@@ -1,6 +1,6 @@
 # Titration Lab: decisions
 
-Status: **milestone 1 (chemistry engine) done**; no screens yet. Branch: `titration-lab`.
+Status: **milestones 1 (chemistry engine) and 2 (static bench) done**. Branch: `titration-lab`.
 Decided 2026-12-01.
 
 ## Goal
@@ -54,8 +54,13 @@ first.**
 
 ## Current state
 
-- `/labs/titration` is a placeholder page ("Coming soon: Salty's titration
-  lab.") inside the normal signed-in layout. It isn't in the navigation yet.
+- **Milestone 2, the static bench, is done:** `/labs/titration` draws the lab
+  in SVG (`app/ui/labs/titration-scene.tsx`), wired to the engine
+  (`app/ui/labs/titration-bench.tsx`). The left of the scene is left empty for
+  Salty. A "burette close-up" on the wall magnifies the scale around the
+  meniscus, since 0.1 mL lines are under a pixel apart at full-bench scale.
+  `?dev=1` shows a temporary test panel (NaOH slider, indicator, HCl
+  concentration). Not in the navigation yet.
 - **Milestone 1, the chemistry engine, is done** (`lib/labs/titration/`, no
   screens, no database): unknown generator, pH calculator, indicator colors,
   burette, attempt record. 32 tests with Node's built-in runner; the command

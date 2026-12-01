@@ -1,20 +1,23 @@
 import type { Metadata } from "next";
-import { Card } from "@/app/ui/card";
+import { Suspense } from "react";
+import { TitrationBench } from "@/app/ui/labs/titration-bench";
 
 export const metadata: Metadata = {
   title: "Titration Lab",
 };
 
-// Placeholder for Salty's titration lab (docs/titration-lab.md). Inside the
-// signed-in layout; the proxy sends signed-out visitors to /login. Not in
-// the navigation yet.
+// Salty's titration lab (docs/titration-lab.md). Inside the signed-in layout;
+// the proxy sends signed-out visitors to /login. Not in the navigation yet.
+// The page is exactly one screen tall so the bench fits at 1280×800 without
+// scrolling; the scene scales to the space left.
 export default function TitrationLabPage() {
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Titration Lab</h1>
-      <Card className="mt-6 p-6">
-        <p className="text-slate-600">Coming soon: Salty&rsquo;s titration lab.</p>
-      </Card>
+    <main className="flex h-dvh flex-col px-4 py-4 sm:px-6 lg:px-8">
+      <h1 className="mb-3 text-xl font-semibold tracking-tight text-slate-900">Titration Lab</h1>
+      {/* useSearchParams (?dev=1) needs a Suspense boundary. */}
+      <Suspense fallback={<div className="min-h-0 flex-1 rounded-xl border border-slate-200 bg-white" aria-busy="true" />}>
+        <TitrationBench />
+      </Suspense>
     </main>
   );
 }
