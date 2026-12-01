@@ -1,17 +1,66 @@
-import Link from "next/link";
+import { Suspense } from "react";
+import { Logo } from "@/app/ui/logo";
 import { NavLinks } from "@/app/ui/nav-link";
-import { teacher } from "@/lib/sample-data";
+import { getCurrentUser } from "@/lib/auth";
+import { signOut } from "@/lib/auth-actions";
 
-function Logo() {
+function roleLabel(user: { isAdmin: boolean; isTeacher: boolean }) {
+  if (user.isTeacher) return "Teacher";
+  if (user.isAdmin) return "Admin";
+  return "Student";
+}
+
+function SignOutButton({ className = "" }: { className?: string }) {
   return (
-    <Link href="/" className="flex items-center gap-2.5">
-      <span className="flex size-8 items-center justify-center rounded-lg bg-indigo-600 text-sm font-semibold text-white">
-        M
-      </span>
-      <span className="text-[15px] font-semibold tracking-tight text-slate-900">
-        Mastery Lab
-      </span>
-    </Link>
+    <form action={signOut}>
+      <button
+        type="submit"
+        className={`rounded-md text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 ${className}`}
+      >
+        Sign out
+      </button>
+    </form>
+  );
+}
+
+// Reads the session, so it always renders inside <Suspense>.
+async function UserCard() {
+  const user = await getCurrentUser();
+  if (!user) return null;
+  const initials = user.displayName.slice(0, 2).toUpperCase();
+
+  return (
+    <div className="border-t border-slate-200 px-4 py-4">
+      <div className="flex items-center gap-3 px-2">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-medium text-slate-700">
+          {initials}
+        </span>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium text-slate-900">
+            {user.displayName}
+          </p>
+          <p className="truncate text-xs text-slate-500">{roleLabel(user)}</p>
+        </div>
+      </div>
+      <SignOutButton className="mt-3 w-full px-2 py-1.5 text-left" />
+    </div>
+  );
+}
+
+async function CompactSignOut() {
+  const user = await getCurrentUser();
+  if (!user) return null;
+  return <SignOutButton className="px-3 py-1.5" />;
+}
+
+function UserCardSkeleton() {
+  return (
+    <div className="border-t border-slate-200 px-6 py-4" aria-hidden="true">
+      <div className="flex items-center gap-3">
+        <span className="size-9 rounded-full bg-slate-100" />
+        <span className="h-3 w-28 rounded bg-slate-100" />
+      </div>
+    </div>
   );
 }
 
@@ -20,14 +69,15 @@ function Logo() {
  * top bar with horizontally scrollable links on smaller screens.
  */
 export function Sidebar() {
-  const initials = `${teacher.firstName[0]}${teacher.lastName[0]}`;
-
   return (
     <>
       {/* Small screens: top bar */}
       <header className="border-b border-slate-200 bg-white lg:hidden">
-        <div className="flex h-14 items-center px-4 sm:px-6">
+        <div className="flex h-14 items-center justify-between px-4 sm:px-6">
           <Logo />
+          <Suspense fallback={null}>
+            <CompactSignOut />
+          </Suspense>
         </div>
         <nav
           aria-label="Main"
@@ -45,17 +95,9 @@ export function Sidebar() {
         <nav aria-label="Main" className="flex flex-1 flex-col gap-1 px-3 py-4">
           <NavLinks />
         </nav>
-        <div className="flex items-center gap-3 border-t border-slate-200 px-6 py-4">
-          <span className="flex size-9 items-center justify-center rounded-full bg-slate-100 text-sm font-medium text-slate-700">
-            {initials}
-          </span>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-medium text-slate-900">
-              {teacher.firstName} {teacher.lastName}
-            </p>
-            <p className="truncate text-xs text-slate-500">{teacher.school}</p>
-          </div>
-        </div>
+        <Suspense fallback={<UserCardSkeleton />}>
+          <UserCard />
+        </Suspense>
       </aside>
     </>
   );

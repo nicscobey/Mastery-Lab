@@ -6,8 +6,9 @@ import { getSupabaseEnv } from "@/lib/supabase/env";
  * Refreshes the Supabase auth session for an incoming request and returns a
  * response carrying any updated auth cookies. Called from the root proxy.ts.
  *
- * This only keeps the session fresh. It does not redirect or protect routes;
- * authorization checks belong next to the data they guard.
+ * It also redirects optimistically: anonymous visitors to /login, signed-in
+ * users away from /login and /signup. Real authorization stays next to the
+ * data (pages, Server Actions, RLS and the database functions).
  */
 export async function updateSession(request: NextRequest) {
   const { url, publishableKey } = getSupabaseEnv();
@@ -41,9 +42,43 @@ export async function updateSession(request: NextRequest) {
   // Don't add logic between createServerClient and getClaims(): getClaims()
   // validates the token and triggers a refresh when it has expired.
   // Never rely on getSession() in server code; its data isn't verified.
-  await supabase.auth.getClaims();
+  const { data } = await supabase.auth.getClaims();
+  const signedIn = Boolean(data?.claims?.sub);
 
-  // Return this exact response object. If you ever need a different one
-  // (e.g. a redirect), copy over its cookies and cache headers first.
+  // Optimistic routing only. Pages, Server Actions and the database still
+  // check the user themselves; this just avoids rendering pages that would
+  // immediately bounce.
+  const path = request.nextUrl.pathname;
+  const isAuthPage = path === "/login" || path === "/signup";
+  const isPublic = isAuthPage || path.startsWith("/auth/");
+  if (!signedIn && !isPublic) {
+    return redirectPreservingSession(request, response, "/login");
+  }
+  if (signedIn && isAuthPage) {
+    return redirectPreservingSession(request, response, "/");
+  }
+
+  // Return this exact response object (it carries refreshed cookies).
   return response;
+}
+
+// A redirect must carry the refreshed auth cookies and Supabase's no-cache
+// headers from `response`, or the session can be lost or cached.
+function redirectPreservingSession(
+  request: NextRequest,
+  response: NextResponse,
+  pathname: string,
+) {
+  const url = request.nextUrl.clone();
+  url.pathname = pathname;
+  url.search = "";
+  const redirect = NextResponse.redirect(url);
+  response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
+  for (const header of ["cache-control", "expires", "pragma"]) {
+    const value = response.headers.get(header);
+    if (value) {
+      redirect.headers.set(header, value);
+    }
+  }
+  return redirect;
 }

@@ -43,14 +43,14 @@ MASTERY_MIGRATIONS_UNTIL=20261130121000 node run-tests.mjs
 
 ## Option B: local Supabase (Docker + Supabase CLI)
 
-This repository doesn't contain `supabase/config.toml` yet. Don't run
+The local stack is configured by `supabase/config.jsonc`. Don't run
 `supabase link` or `supabase db push`; those target the hosted project.
+If the CLI isn't installed globally, prefix the commands with `npx`.
 
 ```bash
 # From the repository root.
-supabase init              # once; creates supabase/config.toml, keeps the migrations
-supabase start             # local stack in Docker
-supabase db reset          # applies every migration to the LOCAL database
+supabase start             # local stack in Docker (applies migrations on first start)
+supabase db reset          # optional: re-apply every migration to a clean LOCAL database
 
 cd supabase/tests
 npm install

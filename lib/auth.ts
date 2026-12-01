@@ -1,0 +1,73 @@
+import { cache } from "react";
+import { io } from "next/cache";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+
+export type AppRole = "student" | "teacher" | "admin";
+
+export type CurrentUser = {
+  id: string;
+  email: string | null;
+  displayName: string;
+  roles: AppRole[];
+  isTeacher: boolean;
+  isAdmin: boolean;
+};
+
+/**
+ * The signed-in user, or null. Reads the session cookie, so call it only
+ * inside a <Suspense> boundary (Cache Components) or in a Server Action /
+ * Route Handler. Deduplicated per request with React's cache().
+ *
+ * getClaims() verifies the JWT; never trust getSession() on the server.
+ * Roles come from public.user_roles through RLS (a user can read their own
+ * rows), so they reflect the database, not anything the client sent.
+ */
+export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
+  // The Supabase client reads the clock (Date.now()) when it loads and checks
+  // the session. With Cache Components, io() marks that as request-time work
+  // so it isn't evaluated while prerendering. It resolves immediately during
+  // requests, Server Actions and Route Handlers.
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.getClaims();
+  const claims = data?.claims;
+  if (error || !claims?.sub) {
+    return null;
+  }
+
+  const [profile, roles] = await Promise.all([
+    supabase.from("profiles").select("display_name").eq("id", claims.sub).maybeSingle(),
+    supabase.from("user_roles").select("role").eq("user_id", claims.sub),
+  ]);
+
+  const email = typeof claims.email === "string" ? claims.email : null;
+  const roleList = (roles.data ?? []).map((row: { role: AppRole }) => row.role);
+
+  return {
+    id: claims.sub,
+    email,
+    displayName: profile.data?.display_name ?? email ?? "Your account",
+    roles: roleList,
+    isTeacher: roleList.includes("teacher"),
+    isAdmin: roleList.includes("admin"),
+  };
+});
+
+/** The signed-in user; redirects to /login otherwise. */
+export async function requireUser(): Promise<CurrentUser> {
+  const user = await getCurrentUser();
+  if (!user) {
+    redirect("/login");
+  }
+  return user;
+}
+
+/** A signed-in teacher; others are sent to the dashboard. */
+export async function requireTeacher(): Promise<CurrentUser> {
+  const user = await requireUser();
+  if (!user.isTeacher) {
+    redirect("/");
+  }
+  return user;
+}

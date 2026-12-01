@@ -1,0 +1,126 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+
+export type AuthFormState =
+  | { error?: string; message?: string; email?: string }
+  | undefined;
+
+export type InviteFormState = { error?: string } | undefined;
+
+function readCredentials(formData: FormData) {
+  return {
+    email: String(formData.get("email") ?? "").trim(),
+    password: String(formData.get("password") ?? ""),
+  };
+}
+
+export async function login(
+  _previous: AuthFormState,
+  formData: FormData,
+): Promise<AuthFormState> {
+  const { email, password } = readCredentials(formData);
+  if (!email || !password) {
+    return { error: "Enter your email and password.", email };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) {
+    // Deliberately vague: don't reveal which accounts exist.
+    return {
+      error:
+        error.code === "email_not_confirmed"
+          ? "Confirm your email address first. Check your inbox for the link."
+          : "Incorrect email or password.",
+      email,
+    };
+  }
+  redirect("/");
+}
+
+export async function signup(
+  _previous: AuthFormState,
+  formData: FormData,
+): Promise<AuthFormState> {
+  const { email, password } = readCredentials(formData);
+  if (!email || !password) {
+    return { error: "Enter an email address and a password.", email };
+  }
+
+  // Confirmation links come back to /auth/confirm on this site. The origin
+  // must be listed in Supabase Auth's allowed redirect URLs.
+  const origin = (await headers()).get("origin");
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: origin ? { emailRedirectTo: `${origin}/auth/confirm?next=/` } : undefined,
+  });
+  if (error) {
+    // Supabase's messages here (e.g. password too short) are safe to show.
+    return { error: error.message, email };
+  }
+
+  // Email confirmation off (local development): signed in immediately.
+  if (data.session) {
+    redirect("/");
+  }
+  return {
+    message:
+      "Check your email for a confirmation link to finish creating your account.",
+    email,
+  };
+}
+
+export async function signOut() {
+  const supabase = await createClient();
+  await supabase.auth.signOut();
+  redirect("/login");
+}
+
+export async function redeemInvite(
+  _previous: InviteFormState,
+  formData: FormData,
+): Promise<InviteFormState> {
+  const code = String(formData.get("code") ?? "").trim();
+  if (!code) {
+    return { error: "Enter your invitation code." };
+  }
+
+  const supabase = await createClient();
+  const { data: auth } = await supabase.auth.getClaims();
+  if (!auth?.claims?.sub) {
+    redirect("/login");
+  }
+
+  // All checks (email match, expiry, rate limit) happen in the database.
+  const { data, error } = await supabase.rpc("redeem_teacher_invite", {
+    p_code: code,
+  });
+  if (error) {
+    return {
+      error: error.message.includes("already a teacher")
+        ? "Your account already has teacher access."
+        : "Something went wrong. Please try again.",
+    };
+  }
+
+  switch ((data as { status?: string } | null)?.status) {
+    case "redeemed":
+      // The role changed: re-render everything under the root layout,
+      // including the sidebar, instead of reusing the client's copy.
+      revalidatePath("/", "layout");
+      redirect("/");
+    case "rate_limited":
+      return { error: "Too many attempts. Wait 15 minutes and try again." };
+    default:
+      return {
+        error:
+          "That code isn't valid for this account. Check the code, and make sure you're signed in with the email address the invitation was sent to.",
+      };
+  }
+}

@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { ClassProgress } from "@/app/ui/class-progress";
 import { ClassesIcon, PlusIcon, ReviewsIcon, TargetIcon } from "@/app/ui/icons";
@@ -10,27 +9,26 @@ import {
   getDashboardTotals,
   masteryTarget,
   recentReviews,
-  teacher,
 } from "@/lib/sample-data";
 
-export const metadata: Metadata = {
-  title: "Dashboard",
-};
-
-export default function DashboardPage() {
+// The figures are still fictional sample data; real class data replaces
+// them in a later milestone.
+export function TeacherDashboard({ displayName }: { displayName: string }) {
   const totals = getDashboardTotals();
   const activeReviewCount = recentReviews.filter(
     (r) => r.status === "Active",
   ).length;
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <>
       {/* Welcome */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-sm font-medium text-slate-500">{teacher.school}</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
-            Welcome back, {teacher.firstName}
+          <p className="inline-flex items-center rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-amber-600/20 ring-inset">
+            Sample data
+          </p>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
+            Welcome back, {displayName}
           </h1>
           <p className="mt-2 max-w-xl text-slate-600">
             You have {activeReviewCount} reviews in progress across{" "}
@@ -83,6 +81,6 @@ export default function DashboardPage() {
           <ClassProgress classes={classes} target={masteryTarget} />
         </div>
       </div>
-    </main>
+    </>
   );
 }
