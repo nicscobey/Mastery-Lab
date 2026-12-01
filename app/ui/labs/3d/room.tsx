@@ -65,18 +65,30 @@ function useSurfaceMaterials() {
   return useMemo(() => {
     tile(wallMaps, [3, 1.6]);
     tile(topMaps, [3, 1]);
+    // Cabinets: the plaster detail at a much finer scale reads as the
+    // orange-peel finish of laminate; separate copies keep their own repeat.
+    const cab = tile({ normalMap: wallMaps.normalMap.clone(), roughnessMap: wallMaps.roughnessMap.clone() }, [6, 6]);
     return {
+      // Quartz-composite top: the scan's relief, and its roughness map as fine speckle.
       top: new THREE.MeshPhysicalMaterial({
         color: COLORS.top,
         roughness: 0.55,
         roughnessMap: topMaps.roughnessMap,
         normalMap: topMaps.normalMap,
-        normalScale: new THREE.Vector2(0.18, 0.18),
+        normalScale: new THREE.Vector2(0.32, 0.32),
+        aoMap: topMaps.roughnessMap,
+        aoMapIntensity: 0.45,
         clearcoat: 0.3,
         clearcoatRoughness: 0.35,
       }),
       edge: new THREE.MeshStandardMaterial({ color: COLORS.edge, roughness: 0.4 }),
-      cabinet: new THREE.MeshStandardMaterial({ color: COLORS.cabinet, roughness: 0.5 }),
+      cabinet: new THREE.MeshStandardMaterial({
+        color: COLORS.cabinet,
+        roughness: 0.62,
+        roughnessMap: cab.roughnessMap,
+        normalMap: cab.normalMap,
+        normalScale: new THREE.Vector2(0.25, 0.25),
+      }),
       carcass: new THREE.MeshStandardMaterial({ color: "#dfe4e9", roughness: 0.7 }),
       kick: new THREE.MeshStandardMaterial({ color: "#2a3340", roughness: 0.7 }),
       // Only the plaster's surface detail: its scanned color is a dark warm gray.

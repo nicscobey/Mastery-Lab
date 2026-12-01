@@ -115,14 +115,14 @@ export function flaskLiquidTop(volumeML: number): number {
   return FLASK_FLOOR + (lo + frac) * STEP;
 }
 
-/** Lathe outline of the liquid: follows the inside wall up to `top`, then a flat surface. */
-export function flaskLiquidProfile(top: number, inset = 0.0003): [number, number][] {
+/** Lathe outline of the liquid: follows the inside wall up to `top`, then (if `cap`) a flat surface. */
+export function flaskLiquidProfile(top: number, inset = 0.0003, cap = true): [number, number][] {
   const pts: [number, number][] = [[0, FLASK_FLOOR + inset]];
   const samples = 24;
   for (let i = 0; i <= samples; i += 1) {
     const y = FLASK_FLOOR + inset + ((top - FLASK_FLOOR - inset) * i) / samples;
     pts.push([Math.max(0, flaskInnerRadius(y) - inset), y]);
   }
-  pts.push([0, top]);
+  if (cap) pts.push([0, top]);
   return pts;
 }

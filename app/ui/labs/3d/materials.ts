@@ -8,23 +8,25 @@ export function useGlass(quality: Quality, thickness: number) {
     const m =
       quality === "high"
         ? new THREE.MeshPhysicalMaterial({
+            // Thicker optical path and a faint green edge tint, like real
+            // borosilicate: the glass bends the background enough to see.
             transmission: 1,
-            thickness,
-            roughness: 0.02,
-            ior: 1.47,
-            color: new THREE.Color("#ffffff"),
-            attenuationColor: new THREE.Color("#e6f2ec"),
-            attenuationDistance: 0.6,
+            thickness: thickness * 2.5,
+            roughness: 0.035,
+            ior: 1.5,
+            color: new THREE.Color("#f4f8f6"),
+            attenuationColor: new THREE.Color("#cfe3da"),
+            attenuationDistance: 0.12,
             specularIntensity: 1,
             clearcoat: 1,
-            clearcoatRoughness: 0.02,
-            envMapIntensity: 1.2,
+            clearcoatRoughness: 0.03,
+            envMapIntensity: 1.7,
             side: THREE.DoubleSide,
           })
         : new THREE.MeshPhysicalMaterial({
             color: new THREE.Color("#eef5f8"),
             transparent: true,
-            opacity: 0.16,
+            opacity: 0.26,
             roughness: 0.02,
             clearcoat: 1,
             envMapIntensity: 1.4,

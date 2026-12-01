@@ -37,7 +37,8 @@ function markingsTexture(): THREE.CanvasTexture {
   ctx.fillStyle = "rgba(250, 250, 248, 1)";
   ctx.strokeStyle = "rgba(250, 250, 248, 1)";
 
-  const text = (s: string, x: number, y: number, sizeM: number, weight = 600, align: CanvasTextAlign = "left") => {
+  // White enamel with a faint dark edge, so it reads on light and dark backgrounds.
+  const text = (s: string, x: number, y: number, sizeM: number, weight = 700, align: CanvasTextAlign = "left") => {
     const sizePx = sizeM / mPerPxY;
     ctx.save();
     ctx.translate(x, pxY(y));
@@ -45,6 +46,11 @@ function markingsTexture(): THREE.CanvasTexture {
     ctx.font = `${weight} ${sizePx}px ui-sans-serif, system-ui, Arial, sans-serif`;
     ctx.textAlign = align;
     ctx.textBaseline = "middle";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = sizePx * 0.12;
+    ctx.strokeStyle = "rgba(40, 52, 64, 0.55)";
+    ctx.strokeText(s, 0, 0);
+    ctx.fillStyle = "rgba(252, 252, 250, 1)";
     ctx.fillText(s, 0, 0);
     ctx.restore();
   };
@@ -52,16 +58,19 @@ function markingsTexture(): THREE.CanvasTexture {
   // Graduations: a line and its number for each mark (left of center).
   for (const mL of [50, 100, 150, 200]) {
     const y = TILE_TOP * 0 + flaskLiquidTop(mL); // height above the tile (same frame as the decal)
-    const len = pxX(0.012, y);
-    const thick = 0.0006 / mPerPxY;
+    const len = pxX(0.014, y);
+    const thick = 0.0009 / mPerPxY;
     const right = cx - pxX(0.004, y);
+    ctx.fillStyle = "rgba(40, 52, 64, 0.5)";
+    ctx.fillRect(right - len - 2, pxY(y) - thick / 2 - 2, len + 4, thick + 4);
+    ctx.fillStyle = "rgba(252, 252, 250, 1)";
     ctx.fillRect(right - len, pxY(y) - thick / 2, len, thick);
-    text(String(mL), right - len - pxX(0.0025, y), y, 0.0042, 600, "right");
+    text(String(mL), right - len - pxX(0.0025, y), y, 0.0058, 700, "right");
   }
   // Capacity and tolerance (right of center).
-  text("250 mL", cx + pxX(0.004, 0.07), 0.07, 0.0068, 700);
-  text("±5%", cx + pxX(0.004, 0.06), 0.06, 0.0042, 600);
-  text("APPROX. VOL.", cx + pxX(0.004, 0.0525), 0.0525, 0.0028, 600);
+  text("250 mL", cx + pxX(0.004, 0.072), 0.072, 0.0092, 800);
+  text("±5%", cx + pxX(0.004, 0.0595), 0.0595, 0.0055, 700);
+  text("APPROX. VOL.", cx + pxX(0.004, 0.05), 0.05, 0.0034, 700);
   // Frosted writing patch (lower right).
   const py0 = 0.022;
   const py1 = 0.038;
@@ -81,6 +90,24 @@ function markingsTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/** A soft radial falloff for the colored glow under the flask. */
+function glowTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const c = document.createElement("canvas");
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext("2d")!;
+  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  g.addColorStop(0, "rgba(255,255,255,1)");
+  g.addColorStop(0.55, "rgba(255,255,255,0.7)");
+  g.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export function Flask({
   volumeML,
   color,
@@ -96,16 +123,35 @@ export function Flask({
   motion: SwirlMotion;
 }) {
   const group = useRef<THREE.Group>(null);
+  const surfaceMesh = useRef<THREE.Mesh>(null);
+  const topRef = useRef(0);
+  const rTopRef = useRef(0);
   useFrame(() => {
-    if (!group.current) return;
-    group.current.position.set(motion.x, TILE_TOP, motion.z);
-    // A slight tilt in the direction of travel.
-    group.current.rotation.set(motion.z * 3, 0, -motion.x * 3);
+    if (group.current) {
+      group.current.position.set(motion.x, TILE_TOP, motion.z);
+      // A slight tilt in the direction of travel.
+      group.current.rotation.set(motion.z * 3, 0, -motion.x * 3);
+    }
+    const s = surfaceMesh.current;
+    if (s) {
+      // Swirling pulls a whirlpool into the surface and tips it toward the motion.
+      const dip = 0.00035 + motion.amp * 0.007;
+      s.position.y = topRef.current + 0.0011;
+      s.scale.set(rTopRef.current, dip, rTopRef.current);
+      s.rotation.set(-motion.z * 5, 0, motion.x * 5);
+    }
   });
   const glass = useGlass(quality, 0.003);
   const shell = useMemo(() => v2(flaskShellProfile()), []);
   const top = flaskLiquidTop(volumeML);
-  const liquid = useMemo(() => v2(flaskLiquidProfile(top)), [top]);
+  const liquid = useMemo(() => v2(flaskLiquidProfile(top, 0.0003, false)), [top]);
+  // Unit liquid surface: rim at 0, center at −1 (scaled each frame for the whirlpool).
+  const surface = useMemo(() => v2(Array.from({ length: 17 }, (_, i) => {
+    const r = 1 - i / 16;
+    return [r, -(1 - r * r)] as [number, number];
+  })), []);
+  const glow = useMemo(() => glowTexture(), []);
+  useEffect(() => () => glow.dispose(), [glow]);
   const markings = useMemo(() => markingsTexture(), []);
   useEffect(() => () => markings.dispose(), [markings]);
   const decal = useMemo(
@@ -117,15 +163,20 @@ export function Flask({
     [],
   );
 
-  // Colorless: a faint watery tint. With an indicator, blend toward its color.
+  // Colorless: a faint blue-gray, like water. With an indicator, blend toward its color.
   const a = color?.a ?? 0;
   const k = Math.min(1, a * 1.15);
+  const base = { r: 214, g: 230, b: 242 };
   const tint = new THREE.Color(
-    `rgb(${Math.round(235 + ((color?.r ?? 235) - 235) * k)}, ${Math.round(243 + ((color?.g ?? 243) - 243) * k)}, ${Math.round(
-      250 + ((color?.b ?? 250) - 250) * k,
+    `rgb(${Math.round(base.r + ((color?.r ?? base.r) - base.r) * k)}, ${Math.round(base.g + ((color?.g ?? base.g) - base.g) * k)}, ${Math.round(
+      base.b + ((color?.b ?? base.b) - base.b) * k,
     )})`,
   );
   const rTop = Math.max(0, flaskInnerRadius(top) - 0.0004);
+  useEffect(() => {
+    topRef.current = top;
+    rTopRef.current = rTop;
+  }, [top, rTop]);
 
   return (
     <group
@@ -139,10 +190,33 @@ export function Flask({
       }}
       {...hoverCursor()}
     >
+      {/* Liquid body (open-topped; both sides drawn, so deeper looks richer) */}
       <mesh renderOrder={1}>
         <latheGeometry args={[liquid, 72]} />
-        <meshPhysicalMaterial color={tint} transparent opacity={0.2 + 0.55 * a} roughness={0.04} clearcoat={1} depthWrite={false} />
+        <meshPhysicalMaterial color={tint} transparent opacity={0.16 + 0.5 * a} roughness={0.05} side={THREE.DoubleSide} depthWrite={false} />
       </mesh>
+      {/* Surface: glossy, catches reflections, dips into a whirlpool when swirled */}
+      <mesh ref={surfaceMesh} renderOrder={2}>
+        <latheGeometry args={[surface, 72]} />
+        <meshPhysicalMaterial
+          color={tint}
+          transparent
+          opacity={0.32 + 0.45 * a}
+          roughness={0.02}
+          clearcoat={1}
+          clearcoatRoughness={0.02}
+          envMapIntensity={1.7}
+          side={THREE.DoubleSide}
+          depthWrite={false}
+        />
+      </mesh>
+      {/* Colored light through the liquid, glowing on the white tile */}
+      {a > 0.05 && (
+        <mesh position={[0, 0.0004, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
+          <circleGeometry args={[0.075, 48]} />
+          <meshBasicMaterial map={glow} color={tint} transparent opacity={0.45 * a} depthWrite={false} />
+        </mesh>
+      )}
       {/* The liquid's edge against the glass */}
       <mesh position={[0, top, 0]} rotation={[Math.PI / 2, 0, 0]} renderOrder={2}>
         <torusGeometry args={[rTop, 0.0006, 8, 96]} />

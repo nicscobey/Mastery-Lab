@@ -226,7 +226,7 @@ export default function TitrationPrototype() {
               The lab opens in full screen. Turn the stopcock to add NaOH, swirl the flask, and record your burette
               readings on the computer.
             </p>
-            <button type="button" onClick={enterLab} className={`${primaryButtonClass} mt-6 bg-white text-brand-700 hover:bg-brand-50`} data-testid="enter-lab">
+            <button type="button" onClick={enterLab} className="mt-6 inline-flex items-center justify-center rounded-lg bg-white px-6 py-3 text-base font-semibold text-brand-700 shadow-md transition-colors hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white" data-testid="enter-lab">
               Enter the lab
             </button>
             <p className="mt-3 text-xs text-slate-300">Press Esc to leave full screen at any time.</p>

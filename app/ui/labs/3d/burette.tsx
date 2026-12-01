@@ -149,7 +149,7 @@ export function Burette({
       {/* NaOH: faint, so the glass and meniscus read as in a real burette */}
       <mesh renderOrder={1}>
         <latheGeometry args={[liquid, 48]} />
-        <meshPhysicalMaterial color="#eaf3fb" transparent opacity={0.2} roughness={0.05} depthWrite={false} />
+        <meshPhysicalMaterial color="#d6e6f2" transparent opacity={0.26} roughness={0.04} clearcoat={1} depthWrite={false} />
       </mesh>
       <mesh renderOrder={1}>
         <latheGeometry args={[tipLiquid, 24]} />
@@ -159,6 +159,11 @@ export function Burette({
       <mesh renderOrder={2}>
         <latheGeometry args={[meniscus, 48]} />
         <meshBasicMaterial color="#132231" transparent opacity={0.5} side={THREE.DoubleSide} depthWrite={false} />
+      </mesh>
+      {/* A thin bright rim where the meniscus meets the glass */}
+      <mesh position={[0, level + rise + 0.0002, 0]} rotation={[Math.PI / 2, 0, 0]} renderOrder={2}>
+        <torusGeometry args={[rLiq, 0.00025, 6, 48]} />
+        <meshBasicMaterial color="#ffffff" transparent opacity={0.7} depthWrite={false} />
       </mesh>
       <mesh material={glass} castShadow>
         <latheGeometry args={[shell, 64]} />

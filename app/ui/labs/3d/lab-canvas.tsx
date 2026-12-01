@@ -108,7 +108,7 @@ function Scene(props: LabCanvasProps) {
       <ContactShadows position={[0.1, 0.0004, -0.05]} scale={[2.8, 0.8]} far={0.4} blur={2.4} opacity={0.4} resolution={high ? 1024 : 512} />
       <CameraRig view={props.view} readingML={props.readingML} focus={focus} dof={dof} orbit={props.orbit} />
       <Suspense fallback={null}>
-        <FirstPersonHands gloved={props.gloved} motion={motion} />
+        <FirstPersonHands gloved={props.gloved} motion={motion} lowered={props.view === "monitor"} />
       </Suspense>
       <FpsMeter fpsRef={props.fpsRef} />
       {high && (

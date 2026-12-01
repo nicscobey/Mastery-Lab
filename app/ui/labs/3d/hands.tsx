@@ -165,10 +165,12 @@ function HandModel({ side, gloved, grip }: { side: "left" | "right"; gloved: boo
 // nearby objects: a hand 0.3 m away drawn 0.13 m away at 0.44 scale looks
 // the same.
 const NEAR = 0.44;
+/** The resting hands are drawn a bit smaller than life so they don't crowd the view. */
+const REST_SIZE = 0.7;
 type Placement = { wrist: THREE.Vector3; fingers: THREE.Vector3; back: THREE.Vector3 };
 const DEFAULT_PLACEMENT: Record<"left" | "right", Placement> = {
-  right: { wrist: new THREE.Vector3(0.21, -0.15, -0.4), fingers: new THREE.Vector3(-0.3, 0.82, -0.48), back: new THREE.Vector3(0.35, 0.1, 0.93) },
-  left: { wrist: new THREE.Vector3(-0.21, -0.15, -0.4), fingers: new THREE.Vector3(0.3, 0.82, -0.48), back: new THREE.Vector3(-0.35, 0.1, 0.93) },
+  right: { wrist: new THREE.Vector3(0.2, -0.128, -0.42), fingers: new THREE.Vector3(-0.32, 0.82, -0.46), back: new THREE.Vector3(0.35, 0.1, 0.93) },
+  left: { wrist: new THREE.Vector3(-0.2, -0.128, -0.42), fingers: new THREE.Vector3(0.32, 0.82, -0.46), back: new THREE.Vector3(-0.35, 0.1, 0.93) },
 };
 
 /** Dev tuning: ?hand=wx,wy,wz,fx,fy,fz,bx,by,bz (right hand; the left mirrors it). */
@@ -206,11 +208,12 @@ function gripPlacement(): GripPlacement {
  * the camera. The right rests at the lower right and, while swirling, moves
  * to the flask neck, wraps its fingers round it and moves with the flask.
  */
-export function FirstPersonHands({ gloved, motion }: { gloved: boolean; motion: SwirlMotion }) {
+export function FirstPersonHands({ gloved, motion, lowered }: { gloved: boolean; motion: SwirlMotion; lowered: boolean }) {
   const camera = useThree((s) => s.camera);
   const leftRig = useRef<THREE.Group>(null);
   const right = useRef<THREE.Group>(null);
   const t = useRef(0);
+  const drop = useRef(0);
   const place = useMemo(() => placement(), []);
   const grip = useMemo(() => gripPlacement(), []);
   // The left model is a mirror image: its back of the hand is −x, not +x.
@@ -229,8 +232,10 @@ export function FirstPersonHands({ gloved, motion }: { gloved: boolean; motion: 
 
   useFrame((_, dt) => {
     t.current += dt;
-    // A slight idle sway, like breathing (in camera space).
-    tmp.sway.set(0, Math.sin(t.current * 1.3) * 0.0012, 0).applyQuaternion(camera.quaternion);
+    // Lowered out of view at the computer (its on-screen table draws above the scene).
+    drop.current += ((lowered ? 1 : 0) - drop.current) * (1 - Math.exp(-dt * 6));
+    // A slight idle sway, like breathing, plus the lowering (camera space).
+    tmp.sway.set(0, Math.sin(t.current * 1.3) * 0.0012 - drop.current * 0.09, 0).applyQuaternion(camera.quaternion);
     if (leftRig.current) {
       leftRig.current.position.copy(camera.position).add(tmp.sway);
       leftRig.current.quaternion.copy(camera.quaternion);
@@ -244,13 +249,13 @@ export function FirstPersonHands({ gloved, motion }: { gloved: boolean; motion: 
     const k = motion.grip * motion.grip * (3 - 2 * motion.grip); // smoothstep
     right.current.position.lerpVectors(tmp.idlePos, tmp.gripPos, k);
     right.current.quaternion.slerpQuaternions(tmp.idleQuat, rotations.grip, k);
-    right.current.scale.setScalar(NEAR + (1 - NEAR) * k);
+    right.current.scale.setScalar(NEAR * REST_SIZE + (1 - NEAR * REST_SIZE) * k);
   });
 
   return (
     <>
       <group ref={leftRig}>
-        <group position={place.left.wrist.clone().multiplyScalar(NEAR)} quaternion={rotations.left} scale={NEAR}>
+        <group position={place.left.wrist.clone().multiplyScalar(NEAR)} quaternion={rotations.left} scale={NEAR * REST_SIZE}>
           <HandModel side="left" gloved={gloved} />
         </group>
       </group>
