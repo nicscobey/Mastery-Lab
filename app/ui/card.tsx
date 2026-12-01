@@ -1,4 +1,7 @@
-/** Bordered surface used for dashboard sections. */
+/**
+ * Bordered surface used for dashboard sections. Contents are clipped to the
+ * rounded corners, so full-width rows' hover backgrounds stay inside them.
+ */
 export function Card({
   title,
   description,
@@ -14,7 +17,7 @@ export function Card({
 }) {
   return (
     <section
-      className={`rounded-xl border border-slate-200 bg-white shadow-xs ${className}`}
+      className={`overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs ${className}`}
     >
       {title && (
         <header className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
