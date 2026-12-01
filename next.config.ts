@@ -2,6 +2,11 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
+  // `npm run dev` serves "localhost" and blocks its dev-only scripts for other
+  // hostnames. Local Supabase Auth uses 127.0.0.1 (site_url in
+  // supabase/config.jsonc), so allow the app to be used there in development.
+  // Has no effect on production builds.
+  allowedDevOrigins: ["127.0.0.1"],
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
