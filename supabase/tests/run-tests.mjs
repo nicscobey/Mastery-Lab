@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Runs the Mastery Lab database tests.
+// Runs the STEMwise database tests.
 //
 //   node run-tests.mjs                     all *.test.mjs files
 //   node run-tests.mjs concurrency.test.mjs one file

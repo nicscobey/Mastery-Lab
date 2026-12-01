@@ -131,7 +131,7 @@ function parseItem(item: Element, sourceId: string): ImportQuestion | SkippedQue
     choices.push({ ident: label.getAttribute("ident") ?? "", text: t.text });
   }
   if (choices.length < LIMITS.minChoices || choices.length > LIMITS.maxChoices) {
-    return skip(`Has ${choices.length} answer choices; Mastery Lab needs ${LIMITS.minChoices} to ${LIMITS.maxChoices}`);
+    return skip(`Has ${choices.length} answer choices; STEMwise needs ${LIMITS.minChoices} to ${LIMITS.maxChoices}`);
   }
 
   // The correct choice: the condition that sets SCORE to 100 with a single,
@@ -147,7 +147,7 @@ function parseItem(item: Element, sourceId: string): ImportQuestion | SkippedQue
   const correctIndex = choices.findIndex((c) => correctIdents.has(c.ident));
   if (correctIdents.size !== 1 || correctIndex < 0) return skip("Couldn't find exactly one correct answer");
 
-  // Feedback: Mastery Lab shows one explanation after any answer. Use the
+  // Feedback: STEMwise shows one explanation after any answer. Use the
   // general feedback, then the feedback for wrong answers.
   const feedback: string[] = [];
   for (const ident of ["general_fb", "general_incorrect_fb"]) {

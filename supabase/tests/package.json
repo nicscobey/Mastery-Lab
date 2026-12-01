@@ -1,7 +1,7 @@
 {
   "name": "mastery-lab-db-tests",
   "private": true,
-  "description": "Database tests for the Mastery Lab Supabase migrations (functional, response-order verification, catalog and concurrent-session tests).",
+  "description": "Database tests for the STEMwise Supabase migrations (functional, response-order verification, catalog and concurrent-session tests).",
   "type": "module",
   "scripts": {
     "test": "node run-tests.mjs",

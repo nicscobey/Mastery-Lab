@@ -7,13 +7,13 @@ starts after go-live (§2).
 
 Students do everything from Canvas:
 
-- opening a Mastery Lab assignment from Canvas **creates or finds their
-  account and signs them in**, with no Mastery Lab password;
+- opening a STEMwise assignment from Canvas **creates or finds their
+  account and signs them in**, with no STEMwise password;
 - it **enrolls them in the class** automatically;
 - their mastery **flows into the Canvas gradebook**.
 
 Teachers create the Canvas assignment from inside Canvas by picking the
-Mastery Lab assignment.
+STEMwise assignment.
 
 ### Decisions this design implements (2026-12-01)
 
@@ -22,8 +22,8 @@ Mastery Lab assignment.
 | Mechanism | LTI 1.3 Advantage: launches, deep linking, and Assignment and Grade Services (AGS); installed by the Canvas admin |
 | Student accounts | **Automatic.** A verified Canvas launch creates or finds the account and signs the student in. Canvas shares name and email. |
 | Privileged key | The Supabase **service-role key** is used **only** in the server-side launch handler, **only** for Supabase Auth admin calls (§6) |
-| Enrollment | **Automatic.** A student launching from a Canvas course linked to a Mastery Lab class is enrolled in it. |
-| Teachers | **Automatic.** A verified launch with Canvas's *Teacher* role (LTI `Instructor`) grants the Mastery Lab teacher role. TAs and designers don't count. |
+| Enrollment | **Automatic.** A student launching from a Canvas course linked to a STEMwise class is enrolled in it. |
+| Teachers | **Automatic.** A verified launch with Canvas's *Teacher* role (LTI `Instructor`) grants the STEMwise teacher role. TAs and designers don't count. |
 | Existing accounts | An existing account with the Canvas email is connected automatically |
 | Launch target | **Always a new tab** (keeps full screen reliable; no Chromebooks at the school) |
 | Graded Live mode | Sends the best mastery so far before the deadline |
@@ -34,7 +34,7 @@ Mastery Lab assignment.
 
 ## 2. Prerequisite: go live first
 
-Canvas must reach Mastery Lab at a public HTTPS address:
+Canvas must reach STEMwise at a public HTTPS address:
 
 1. Deploy to Vercel (environment variables in §9).
 2. Push all migrations to the hosted Supabase project, and do the checks in
@@ -51,8 +51,8 @@ Canvas ──(3) POST id_token (signed JWT)──▶ /lti/launch (verify)
           │   (5) create a session for that user; set the session cookies
           │   (6) as that user: link the Canvas identity, sync the name, enroll (ticket-verified RPCs)
           └──▶ redirect to the assignment (students) or the picker (deep linking)
-Mastery Lab ──(7) client-credentials JWT──▶ Canvas token endpoint
-Mastery Lab ──(8) POST score──▶ {lineitem}/scores
+STEMwise ──(7) client-credentials JWT──▶ Canvas token endpoint
+STEMwise ──(8) POST score──▶ {lineitem}/scores
 ```
 
 ### 3.1 Verifying the launch
@@ -88,7 +88,7 @@ roles. The steps:
    user.
 
 Accounts created this way have no password and are entered through Canvas.
-Visiting the site directly shows "Open Mastery Lab from your Canvas course."
+Visiting the site directly shows "Open STEMwise from your Canvas course."
 
 ### 3.3 Linking, names and enrollment, as the signed-in user
 
@@ -100,9 +100,9 @@ in **Supabase Vault**, and the RPCs verify it with `pgcrypto`.
 
 - `link_canvas_user(ticket)`: records `(iss, sub) ↔ profile`.
 - `sync_canvas_name(ticket)`: sets the display name from Canvas, unless the
-  user has since changed it themselves in Mastery Lab.
+  user has since changed it themselves in STEMwise.
 - `enroll_from_canvas(ticket)`: if the ticket's Canvas course is linked to a
-  Mastery Lab class (§4), enrolls the student. It writes the same enrollment
+  STEMwise class (§4), enrolls the student. It writes the same enrollment
   row and `joined` event as `join_class`, without a code or the code rate
   limit. A student the teacher removed **stays removed** (the teacher's
   decision wins, as with join codes).
@@ -117,7 +117,7 @@ Safari and iPad), and full-screen practice works exactly as it does today.
 
 Teachers sign in through Canvas too, with the same automatic account. A launch
 whose verified roles include Canvas's **Teacher** role (LTI
-`…/membership#Instructor`) grants the Mastery Lab teacher role, through
+`…/membership#Instructor`) grants the STEMwise teacher role, through
 `grant_teacher_from_canvas(ticket)`.
 
 - **Roles are permanent** (as today): the role stays even if they're later
@@ -132,19 +132,19 @@ whose verified roles include Canvas's **Teacher** role (LTI
   own Canvas courses, so a Canvas Teacher role is a reliable signal.
 
 1. In Canvas, a new assignment with submission type **External Tool**, then
-   **Find**, then **Mastery Lab**. Canvas sends an `LtiDeepLinkingRequest`.
-2. **Once per Canvas course:** choose which Mastery Lab class it is, or create
+   **Find**, then **STEMwise**. Canvas sends an `LtiDeepLinkingRequest`.
+2. **Once per Canvas course:** choose which STEMwise class it is, or create
    one named after the course. This writes `canvas_course_links`, which is
    what makes automatic enrollment possible.
 3. Pick one of that class's assignments and the **sync mode** (§5).
-4. Mastery Lab returns a signed `LtiDeepLinkingResponse` (RS256, the tool's
+4. STEMwise returns a signed `LtiDeepLinkingResponse` (RS256, the tool's
    key) with one `ltiResourceLink`: title, `lineItem` with `scoreMaximum:
    100`, and `resourceId` = the assignment id. Canvas creates the gradebook
    column.
 5. The first launch of the link records the resource link id → AGS line item
    URL → assignment mapping.
 
-The Canvas due date is managed in Canvas. Mastery Lab's own deadline governs
+The Canvas due date is managed in Canvas. STEMwise's own deadline governs
 grading. The teacher screen shows both.
 
 ## 5. What is sent, and when
@@ -189,7 +189,7 @@ got in), so every student can be synced.
   launch is verified.
 - It's used only for **Supabase Auth admin** operations: look up a user, create
   a user, generate a sign-in token.
-- **It can't reach Mastery Lab data.** The grants migration revokes every
+- **It can't reach STEMwise data.** The grants migration revokes every
   table, view, sequence and function privilege from `service_role`, and the
   catalog test enforces that. Even a leaked key couldn't read or change
   classes, questions, responses or grades through the API. It could only
@@ -205,7 +205,7 @@ got in), so every student can be synced.
 | Table | Purpose | RLS (SELECT) |
 |---|---|---|
 | `canvas_user_links` | profile ↔ (issuer, `sub`), unique both ways; whether the name came from Canvas | own; teachers: their classes' students |
-| `canvas_course_links` | Mastery Lab class ↔ Canvas context id (one each way) | the class's teacher |
+| `canvas_course_links` | STEMwise class ↔ Canvas context id (one each way) | the class's teacher |
 | `canvas_assignment_links` | assignment ↔ resource link id, line item URL, sync mode | the teacher; enrolled students |
 | `canvas_score_syncs` | append-only log: assignment, student, score, trigger, status, HTTP status, short error, time | the teacher; own rows |
 | `canvas_teacher_grants` | the source of each Canvas-granted teacher role: issuer, Canvas user, course, time | own; admins |
@@ -278,7 +278,7 @@ one-page guide:
 ## 10. Decisions log
 
 1. Launch target: **always a new tab**.
-2. Teachers: **Canvas Teacher role ⇒ Mastery Lab teacher**, automatically.
+2. Teachers: **Canvas Teacher role ⇒ STEMwise teacher**, automatically.
 3. Existing accounts with the same email: **connected automatically**.
 4. Graded Live mode: **best mastery so far before the deadline**.
 
@@ -289,4 +289,4 @@ one-page guide:
   course.
 - Several schools' Canvas instances.
 - Canvas reminder assignments for review and decay (tabled idea).
-- Syncing Canvas due dates into Mastery Lab.
+- Syncing Canvas due dates into STEMwise.

@@ -174,7 +174,7 @@ test('a new table created by postgres in public gets no API privileges (Supabase
   }
 });
 
-// Documents a PostgreSQL rule rather than a Mastery Lab choice: schema-level
+// Documents a PostgreSQL rule rather than a STEMwise choice: schema-level
 // ALTER DEFAULT PRIVILEGES cannot revoke the global default EXECUTE-to-PUBLIC,
 // so a NEW function still starts executable by everyone. Every future migration
 // that adds a function must revoke it explicitly (docs §8.1); the allowlist

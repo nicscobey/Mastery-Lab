@@ -1,5 +1,5 @@
 -- =============================================================================
--- Minimal stand-in for the parts of Supabase the Mastery Lab migrations depend
+-- Minimal stand-in for the parts of Supabase the STEMwise migrations depend
 -- on. Used ONLY by the embedded test server (lib/embedded.mjs); never applied
 -- to a Supabase project. Run as the superuser "supabase_admin".
 --

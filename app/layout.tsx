@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "Mastery Lab",
-    template: "%s · Mastery Lab",
+    default: "STEMwise",
+    template: "%s · STEMwise",
   },
   description:
     "Practice and demonstrate mastery of learning objectives with immediate feedback.",
