@@ -1,7 +1,9 @@
 // Calm background music for the lab, generated in the browser (Web Audio).
-// A steady, major-key loop: a soft marimba plays a repeating pattern over
-// each chord (C – F – Am – G), with a warm bass note and a quiet pad, and a
-// light touch of reverb. Nothing is downloaded. Browsers only allow sound
+// A steady, major-key loop: a nylon-string guitar picks a repeating pattern
+// over each chord (C – F – Am – G), with a warm bass note and a quiet pad,
+// and a light touch of reverb. The guitar is synthesized with the
+// Karplus–Strong plucked-string method (a burst of noise through a short,
+// damped delay loop), computed once per note into a buffer. Nothing is downloaded. Browsers only allow sound
 // after the user clicks or presses a key, so start() is called from such an
 // event.
 
@@ -68,31 +70,49 @@ export class AmbientSound {
       node.connect(g).connect(reverb);
     };
 
-    // Marimba: a sine with a quiet 4th partial, quick attack, short decay.
-    const mallet = (n: number, when: number, velocity: number) => {
-      const env = ctx.createGain();
-      env.gain.setValueAtTime(0, when);
-      env.gain.linearRampToValueAtTime(0.09 * velocity, when + 0.006);
-      env.gain.exponentialRampToValueAtTime(0.0005, when + 0.9);
-      const tone = ctx.createBiquadFilter();
-      tone.type = "lowpass";
-      tone.frequency.value = 3200;
-      env.connect(tone);
-      out(tone, 0.35);
-      for (const [ratio, level, decay] of [
-        [1, 1, 0.9],
-        [3.93, 0.18, 0.12],
-      ] as const) {
-        const o = ctx.createOscillator();
-        o.type = "sine";
-        o.frequency.value = midi(n) * ratio;
-        const g = ctx.createGain();
-        g.gain.setValueAtTime(level, when);
-        g.gain.exponentialRampToValueAtTime(0.001, when + decay);
-        o.connect(g).connect(env);
-        o.start(when);
-        o.stop(when + 1);
+    // Nylon guitar: Karplus–Strong plucks, cached per note.
+    const plucks = new Map<number, AudioBuffer>();
+    const pluckBuffer = (n: number) => {
+      const cached = plucks.get(n);
+      if (cached) return cached;
+      const rate = ctx.sampleRate;
+      const seconds = 2.2;
+      const buffer = ctx.createBuffer(1, Math.floor(rate * seconds), rate);
+      const data = buffer.getChannelData(0);
+      const period = Math.max(2, Math.round(rate / midi(n)));
+      // A soft pluck: noise smoothed a little (finger, not pick) …
+      const line = new Float32Array(period);
+      let prev = 0;
+      for (let i = 0; i < period; i += 1) {
+        prev = prev * 0.55 + (Math.random() * 2 - 1) * 0.45;
+        line[i] = prev;
       }
+      // … circulating through a damped averaging loop (the string).
+      const damping = 0.996;
+      for (let i = 0; i < data.length; i += 1) {
+        const j = i % period;
+        const next = line[(j + 1) % period];
+        const v = line[j];
+        data[i] = v;
+        line[j] = damping * 0.5 * (v + next);
+      }
+      plucks.set(n, buffer);
+      return buffer;
+    };
+    const guitar = (n: number, when: number, velocity: number) => {
+      const src = ctx.createBufferSource();
+      src.buffer = pluckBuffer(n);
+      const body = ctx.createBiquadFilter(); // warm, wooden body
+      body.type = "lowpass";
+      body.frequency.value = 2600;
+      body.Q.value = 0.6;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.5 * velocity, when);
+      env.gain.setTargetAtTime(0, when + 1.4, 0.35);
+      src.connect(body).connect(env);
+      out(env, 0.3);
+      src.start(when);
+      src.stop(when + 2.2);
     };
 
     // Bass: a warm, rounded note held for the bar.
@@ -152,7 +172,8 @@ export class AmbientSound {
         chord.pattern.forEach((n, i) => {
           if (bar % 4 === 3 && i >= 6) return;
           const accent = i === 0 ? 1 : i % 2 === 0 ? 0.8 : 0.6;
-          mallet(n, nextBar + i * EIGHTH, accent);
+          // A touch of human timing.
+          guitar(n - 12, nextBar + i * EIGHTH + Math.random() * 0.012, accent);
         });
         nextBar += barSeconds;
         bar += 1;

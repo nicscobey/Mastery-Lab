@@ -13,7 +13,7 @@ import { FlowSystem, SwirlDriver, useSwirlMotion } from "./flow";
 import { FirstPersonHands, HANDS_LAYER } from "./hands";
 import { TILE_TOP, meniscusY } from "./geometry";
 import { MONITOR, Monitor, type ResultsProps } from "./monitor";
-import type { Quality } from "./quality";
+import { isRich, type Quality } from "./quality";
 import { RingStand } from "./ring-stand";
 import { Room } from "./room";
 
@@ -50,7 +50,7 @@ export function LabCanvas(props: LabCanvasProps) {
   return (
     <Canvas
       shadows="soft"
-      dpr={quality === "high" ? [1, 2] : 1}
+      dpr={quality === "high" ? [1, 2] : quality === "medium" ? [1, 1.35] : 1}
       gl={{ antialias: quality === "low", powerPreference: "high-performance", preserveDrawingBuffer: true }}
       camera={{ fov: 32, near: 0.01, far: 30, position: OVERVIEW.pos.toArray() }}
       onCreated={({ gl, camera }) => {
@@ -60,7 +60,8 @@ export function LabCanvas(props: LabCanvasProps) {
         gl.toneMappingExposure = 0.95;
       }}
     >
-      <PerformanceMonitor onDecline={props.onDecline} flipflops={1} />
+      {/* Sustained frames under ~40 fps (over about 3 s) count as a decline. */}
+      <PerformanceMonitor onDecline={props.onDecline} bounds={() => [40, 58]} ms={300} iterations={10} flipflops={3} />
       <Scene {...props} />
     </Canvas>
   );
@@ -70,6 +71,7 @@ function Scene(props: LabCanvasProps) {
   const focus = useMemo(() => new THREE.Vector3(0, 0.38, 0), []);
   const dof = useRef<DepthOfFieldEffect>(null);
   const high = props.quality === "high";
+  const rich = isRich(props.quality);
   const motion = useSwirlMotion();
   return (
     <>
@@ -78,7 +80,7 @@ function Scene(props: LabCanvasProps) {
         position={[-0.7, 1.6, 0.9]}
         intensity={1.15}
         castShadow
-        shadow-mapSize={high ? [2048, 2048] : [1024, 1024]}
+        shadow-mapSize={rich ? [2048, 2048] : [1024, 1024]}
         shadow-camera-left={-0.9}
         shadow-camera-right={1.1}
         shadow-camera-top={1.2}
@@ -105,15 +107,15 @@ function Scene(props: LabCanvasProps) {
         motion={motion}
         onFlow={props.onFlow}
       />
-      <ContactShadows position={[0.1, 0.0004, -0.05]} scale={[2.8, 0.8]} far={0.4} blur={2.4} opacity={0.4} resolution={high ? 1024 : 512} />
+      <ContactShadows position={[0.1, 0.0004, -0.05]} scale={[2.8, 0.8]} far={0.4} blur={2.4} opacity={0.4} resolution={rich ? 1024 : 512} />
       <CameraRig view={props.view} readingML={props.readingML} focus={focus} dof={dof} orbit={props.orbit} />
       <Suspense fallback={null}>
         <FirstPersonHands gloved={props.gloved} motion={motion} lowered={props.view === "monitor"} />
       </Suspense>
       <FpsMeter fpsRef={props.fpsRef} />
-      {high && (
-        <EffectComposer multisampling={4}>
-          <N8AO aoRadius={0.05} distanceFalloff={0.6} intensity={1.6} quality="medium" />
+      {rich && (
+        <EffectComposer multisampling={high ? 4 : 2}>
+          <N8AO aoRadius={0.05} distanceFalloff={0.6} intensity={1.6} quality={high ? "medium" : "performance"} halfRes={!high} />
           {/* focusRange (meters in focus) is eased per view by CameraRig. */}
           <DepthOfField ref={dof} target={focus} focusRange={1.4} bokehScale={1.6} />
           <Vignette offset={0.3} darkness={0.45} />

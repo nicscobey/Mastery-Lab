@@ -1,12 +1,12 @@
 import { useMemo } from "react";
 import * as THREE from "three";
-import type { Quality } from "./quality";
+import { isRich, type Quality } from "./quality";
 
 /** Borosilicate glass. High quality refracts (transmission); low is see-through. */
 export function useGlass(quality: Quality, thickness: number) {
   return useMemo(() => {
     const m =
-      quality === "high"
+      isRich(quality)
         ? new THREE.MeshPhysicalMaterial({
             // Thicker optical path and a faint green edge tint, like real
             // borosilicate: the glass bends the background enough to see.

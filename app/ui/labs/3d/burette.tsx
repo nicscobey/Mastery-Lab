@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { BURETTE, BURETTE_TOP, BURETTE_Y0, meniscusY } from "./geometry";
 import { DECAL_HEIGHT, DECAL_RADIUS, DECAL_TOP_MARGIN, createGraduationTexture } from "./graduation-texture";
 import { useGlass, useMaterial } from "./materials";
-import type { Quality } from "./quality";
+import { isRich, type Quality } from "./quality";
 import { cuspTexture, schellbachTexture } from "./textures";
 
 export type View = "overview" | "burette" | "flask" | "monitor";
@@ -45,7 +45,7 @@ export function Burette({
   const gl = useThree((s) => s.gl);
   const glass = useGlass(quality, 0.0015);
   const texture = useMemo(
-    () => createGraduationTexture(quality === "high" ? 8192 : 4096, gl.capabilities.getMaxAnisotropy()),
+    () => createGraduationTexture(isRich(quality) ? 8192 : 4096, gl.capabilities.getMaxAnisotropy()),
     [quality, gl],
   );
   const stripe = useMemo(() => {

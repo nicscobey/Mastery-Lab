@@ -12,7 +12,7 @@ import { AmbientSound } from "./ambient";
 import { DROP_ML, flowLabel } from "./flow";
 import { LabCanvas, clampOrbit, type Orbit, type View } from "./lab-canvas";
 import type { Cell } from "./monitor";
-import { initialQuality, type Quality } from "./quality";
+import { initialQuality, stepDown, type GraphicsSetting, type Quality } from "./quality";
 import { TestPanel, type IndicatorChoice } from "./test-panel";
 
 // 3D prototype of the titration lab (docs/titration-lab.md), browser only.
@@ -31,8 +31,19 @@ const CAPACITY_DROPS = Math.round(BURETTE_CAPACITY_ML / DROP_ML);
 export default function TitrationPrototype() {
   const params = useSearchParams();
   const dev = params.get("dev") === "1";
-  const forced = dev ? (params.get("quality") as Quality | null) : null;
-  const [quality, setQuality] = useState<Quality>(() => (forced === "high" || forced === "low" ? forced : initialQuality()));
+  const forcedParam = dev ? params.get("quality") : null;
+  const forced = forcedParam === "high" || forcedParam === "medium" || forcedParam === "low" ? forcedParam : null;
+  // Graphics: Auto (starts from the device, steps down if frames are slow) or a fixed level (remembered).
+  const [graphics, setGraphics] = useState<GraphicsSetting>(() => {
+    const saved = typeof window === "undefined" ? null : window.localStorage.getItem("lab.graphics");
+    return saved === "high" || saved === "medium" || saved === "low" ? saved : "auto";
+  });
+  const [autoQuality, setAutoQuality] = useState<Quality>(() => initialQuality());
+  const quality: Quality = forced ?? (graphics === "auto" ? autoQuality : graphics);
+  useEffect(() => {
+    window.localStorage.setItem("lab.graphics", graphics);
+  }, [graphics]);
+  const enteredAt = useRef(0);
   const [view, setView] = useState<View>("overview");
   const [indicator, setIndicator] = useState<IndicatorChoice>("none");
   const [concentrationText, setConcentrationText] = useState("0.100");
@@ -81,6 +92,7 @@ export default function TitrationPrototype() {
   useEffect(() => {
     const onChange = () => {
       const inside = document.fullscreenElement === shell.current;
+      if (inside) enteredAt.current = performance.now();
       setImmersive(inside);
       if (!inside) setSwirl(false);
     };
@@ -97,6 +109,7 @@ export default function TitrationPrototype() {
         // fall through to the full-window fallback
       }
     }
+    enteredAt.current = performance.now();
     setFallback(true);
     setImmersive(true);
   };
@@ -138,9 +151,12 @@ export default function TitrationPrototype() {
   const color = indicator === "none" ? null : indicatorColor(indicator, pH);
   const flaskVolume = ANALYTE_VOLUME_ML + landedML;
 
+  // Ignore the loading stutter: no step-down in the first 6 seconds in the lab.
   const onDecline = useCallback(() => {
-    if (!forced) setQuality("low");
-  }, [forced]);
+    if (forced || graphics !== "auto") return;
+    if (performance.now() - enteredAt.current < 6000) return;
+    setAutoQuality((q) => stepDown(q));
+  }, [forced, graphics]);
 
   const onRecord = () => {
     if (!selected) return;
@@ -288,6 +304,24 @@ export default function TitrationPrototype() {
                 {panelOpen ? "Hide test panel" : "Test panel"}
               </button>
             )}
+            <label className={`${secondaryButtonClass} gap-2`}>
+              Graphics
+              <select
+                value={graphics}
+                onChange={(e) => {
+                  const v = e.target.value as GraphicsSetting;
+                  setGraphics(v);
+                  if (v === "auto") setAutoQuality(initialQuality());
+                }}
+                className="bg-transparent font-semibold text-brand-700 outline-none"
+                data-testid="graphics"
+              >
+                <option value="auto">Auto{graphics === "auto" ? ` (${quality})` : ""}</option>
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+              </select>
+            </label>
             <button type="button" onClick={() => setSoundOn((on) => !on)} aria-pressed={soundOn} className={secondaryButtonClass} data-testid="sound-toggle">
               {soundOn ? "🔊 Sound on" : "🔇 Sound off"}
             </button>

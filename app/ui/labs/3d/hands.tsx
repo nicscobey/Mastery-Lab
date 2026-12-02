@@ -166,11 +166,11 @@ function HandModel({ side, gloved, grip }: { side: "left" | "right"; gloved: boo
 // the same.
 const NEAR = 0.44;
 /** The resting hands are drawn a bit smaller than life so they don't crowd the view. */
-const REST_SIZE = 0.7;
+const REST_SIZE = 0.58;
 type Placement = { wrist: THREE.Vector3; fingers: THREE.Vector3; back: THREE.Vector3 };
 const DEFAULT_PLACEMENT: Record<"left" | "right", Placement> = {
-  right: { wrist: new THREE.Vector3(0.2, -0.128, -0.42), fingers: new THREE.Vector3(-0.32, 0.82, -0.46), back: new THREE.Vector3(0.35, 0.1, 0.93) },
-  left: { wrist: new THREE.Vector3(-0.2, -0.128, -0.42), fingers: new THREE.Vector3(0.32, 0.82, -0.46), back: new THREE.Vector3(-0.35, 0.1, 0.93) },
+  right: { wrist: new THREE.Vector3(0.205, -0.125, -0.42), fingers: new THREE.Vector3(-0.32, 0.82, -0.46), back: new THREE.Vector3(0.35, 0.1, 0.93) },
+  left: { wrist: new THREE.Vector3(-0.205, -0.125, -0.42), fingers: new THREE.Vector3(0.32, 0.82, -0.46), back: new THREE.Vector3(-0.35, 0.1, 0.93) },
 };
 
 /** Dev tuning: ?hand=wx,wy,wz,fx,fy,fz,bx,by,bz (right hand; the left mirrors it). */
