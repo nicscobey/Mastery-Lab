@@ -1,0 +1,105 @@
+"use client";
+
+import { useProgress } from "@react-three/drei";
+import { useFrame } from "@react-three/fiber";
+import { useEffect, useRef } from "react";
+
+// The lab takes a few seconds to open: the room's lighting, textures and the
+// gloves download, then Salty is built and the shaders compile. Until it's all
+// done, a card over the lab says what's happening, with a progress bar; then
+// it says the lab is ready, and the student starts when they are.
+//
+// Ready means: nothing is downloading, everything that started has finished,
+// and the lab has drawn a run of frames since (so the first-frame shader
+// compiles and Salty's build are behind us).
+
+/** Frames to draw, with nothing loading, before the lab counts as ready. */
+const SETTLE_FRAMES = 24;
+/** If nothing ever reports loading (all cached), ready after this long anyway. */
+const FALLBACK_SECONDS = 8;
+
+/** Inside the canvas: calls onReady once the lab has loaded and settled. */
+export function ReadyProbe({ onReady }: { onReady: () => void }) {
+  const calm = useRef(0);
+  const elapsed = useRef(0);
+  const done = useRef(false);
+  useFrame((_, dt) => {
+    if (done.current) return;
+    elapsed.current += dt;
+    const { active, loaded, total } = useProgress.getState();
+    const settled = !active && (total > 0 ? loaded >= total : elapsed.current > FALLBACK_SECONDS);
+    calm.current = settled ? calm.current + 1 : 0;
+    if (calm.current >= SETTLE_FRAMES) {
+      done.current = true;
+      onReady();
+    }
+  });
+  return null;
+}
+
+function stepFor(item: string, pct: number, guided: boolean) {
+  if (pct >= 100) return guided ? "Almost ready: Salty is putting his goggles on…" : "Almost ready: setting out the glassware…";
+  if (/\.hdr$/i.test(item)) return "Turning on the lights…";
+  if (/\.(glb|gltf)$/i.test(item)) return "Finding your gloves…";
+  return "Setting up the lab bench…";
+}
+
+export function LabLoading({ ready, guided, onStart }: { ready: boolean; guided: boolean; onStart: () => void }) {
+  const { loaded, total, item } = useProgress();
+  // Downloads are most of the wait; the last stretch is building and compiling.
+  const pct = total > 0 ? Math.round((loaded / total) * 100) : 0;
+  const shown = ready ? 100 : Math.min(92, Math.max(6, pct * 0.92));
+  const start = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (ready) start.current?.focus();
+  }, [ready]);
+
+  return (
+    <div className="absolute inset-0 z-50 flex items-center justify-center bg-slate-900/80 backdrop-blur-sm" data-testid="lab-loading">
+      <div
+        className="w-[26rem] max-w-[calc(100vw-2rem)] rounded-2xl bg-white p-6 text-center shadow-2xl"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="lab-loading-title"
+        aria-busy={!ready}
+      >
+        {ready ? (
+          <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-emerald-100 text-xl text-emerald-700" aria-hidden>
+            ✓
+          </span>
+        ) : (
+          <span className="mx-auto block h-11 w-11 animate-spin rounded-full border-4 border-brand-100 border-t-brand-600" aria-hidden />
+        )}
+        <h2 id="lab-loading-title" className="mt-4 text-lg font-semibold text-slate-900">
+          {ready ? "Your lab is ready" : "Loading your lab"}
+        </h2>
+        <p className="mt-1 text-sm text-slate-600" role="status" aria-live="polite" data-testid="lab-loading-status">
+          {ready ? (guided ? "Salty is waiting for you at the bench." : "Everything is set out on the bench.") : "This can take a few seconds the first time."}
+        </p>
+
+        <div
+          className="mt-5 h-2 overflow-hidden rounded-full bg-slate-100"
+          role="progressbar"
+          aria-label="Loading progress"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(shown)}
+        >
+          <div className={`h-full rounded-full transition-[width] duration-500 ${ready ? "bg-emerald-500" : "bg-brand-600"}`} style={{ width: `${shown}%` }} />
+        </div>
+        <p className="mt-2 h-4 text-xs text-slate-500">{ready ? "" : stepFor(item, pct, guided)}</p>
+
+        <button
+          ref={start}
+          type="button"
+          onClick={onStart}
+          disabled={!ready}
+          className="mt-5 w-full rounded-lg bg-brand-600 px-5 py-2.5 text-base font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
+          data-testid="lab-start"
+        >
+          {ready ? "Start the lab" : "Loading…"}
+        </button>
+      </div>
+    </div>
+  );
+}

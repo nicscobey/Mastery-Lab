@@ -17,6 +17,7 @@ import { BURETTE, TILE_TOP, meniscusY } from "./geometry";
 import { MONITOR, Monitor, type ResultsProps } from "./monitor";
 import { isRich, type Quality } from "./quality";
 import { RingStand } from "./ring-stand";
+import { ReadyProbe } from "./lab-loading";
 import { Room } from "./room";
 import { MainRender, Portrait } from "./salty/portrait";
 import { SALTY_LAYER, Salty } from "./salty/salty";
@@ -49,6 +50,8 @@ export type LabCanvasProps = {
   bench: BenchPropsProps;
   /** Salty, in guided mode. */
   salty: SaltyCue | null;
+  /** Called once, when everything has loaded and the lab has settled. */
+  onReady: () => void;
 };
 
 export type SaltyCue = {
@@ -171,6 +174,7 @@ function Scene(props: LabCanvasProps) {
         </Suspense>
       )}
       <FpsMeter fpsRef={props.fpsRef} />
+      <ReadyProbe onReady={props.onReady} />
       {rich && (
         <EffectComposer multisampling={high ? 4 : 2}>
           <N8AO aoRadius={0.05} distanceFalloff={0.6} intensity={1.6} quality={high ? "medium" : "performance"} halfRes={!high} />

@@ -15,6 +15,7 @@ import { AmbientSound } from "./ambient";
 import { DROP_ML, flowLabel } from "./flow";
 import { createGuideStore } from "./guide-store";
 import { LabCanvas, clampOrbit, type Orbit, type View } from "./lab-canvas";
+import { LabLoading } from "./lab-loading";
 import type { Cell } from "./monitor";
 import { initialQuality, stepDown, type GraphicsSetting, type Quality } from "./quality";
 import { SaltyPanel } from "./salty-panel";
@@ -123,12 +124,26 @@ export default function TitrationPrototype() {
   const shell = useRef<HTMLDivElement>(null);
   const [immersive, setImmersive] = useState(false);
   const [fallback, setFallback] = useState(false);
+  // Loading: the lab is drawn (hidden under a card) until it's ready; then the student starts.
+  const [ready, setReady] = useState(false);
+  const [started, setStarted] = useState(false);
+  const labRef = useRef<HTMLDivElement>(null);
+  const onReady = useCallback(() => setReady(true), []);
+  const startLab = () => {
+    setStarted(true);
+    enteredAt.current = performance.now();
+    labRef.current?.focus();
+  };
   useEffect(() => {
     const onChange = () => {
       const inside = document.fullscreenElement === shell.current;
       if (inside) enteredAt.current = performance.now();
       setImmersive(inside);
-      if (!inside) setSwirl(false);
+      if (!inside) {
+        setSwirl(false);
+        setReady(false);
+        setStarted(false);
+      }
     };
     document.addEventListener("fullscreenchange", onChange);
     return () => document.removeEventListener("fullscreenchange", onChange);
@@ -156,6 +171,8 @@ export default function TitrationPrototype() {
     setFallback(false);
     setImmersive(false);
     setSwirl(false);
+    setReady(false);
+    setStarted(false);
   };
 
   // Ambient music: on by default (remembered), starting at the first click or key press.
@@ -207,8 +224,8 @@ export default function TitrationPrototype() {
   const [store] = useState(() => createGuideStore(SALTY_SCRIPT, snapshot));
   const { guide, said } = useSyncExternalStore(store.subscribe, store.getState, store.getState);
   useEffect(() => {
-    if (guided && immersive) store.observe(snapshot);
-  }, [store, snapshot, guided, immersive]);
+    if (guided && immersive && started) store.observe(snapshot);
+  }, [store, snapshot, guided, immersive, started]);
   const line = guided ? currentLine(SALTY_SCRIPT, guide) : null;
   const task = guided ? currentTask(SALTY_SCRIPT, guide) : null;
   const voice = useRef(0);
@@ -245,12 +262,12 @@ export default function TitrationPrototype() {
     showToast("Fresh 25.00 mL sample in a clean flask; burette refilled to 0.00 mL.");
   };
 
-  // Ignore the loading stutter: no step-down in the first 6 seconds in the lab.
+  // Ignore the loading stutter: no step-down while loading, or in the first 6 seconds after.
   const onDecline = useCallback(() => {
-    if (forced || graphics !== "auto") return;
+    if (forced || graphics !== "auto" || !started) return;
     if (performance.now() - enteredAt.current < 6000) return;
     setAutoQuality((q) => stepDown(q));
-  }, [forced, graphics]);
+  }, [forced, graphics, started]);
 
   const onRecord = () => {
     if (!selected) return;
@@ -361,6 +378,7 @@ export default function TitrationPrototype() {
         </div>
       ) : (
         <div
+          ref={labRef}
           className="relative h-full w-full overflow-hidden"
           role="application"
           aria-label={`${description} Arrow keys look around; [ and ] open or close the stopcock; hold Space to swirl.`}
@@ -386,6 +404,7 @@ export default function TitrationPrototype() {
               fpsRef={fpsRef}
               results={{ trials: attempt.trials, calculated, selected, onSelect: setSelected, onRecord, onCalculate }}
               orbit={orbit}
+              onReady={onReady}
               gloved
               bench={{
                 gogglesOnBench: !goggles,
@@ -537,7 +556,8 @@ export default function TitrationPrototype() {
               New trial
             </button>
           </div>
-          {guided ? (
+          {!started && <LabLoading ready={ready} guided={guided} onStart={startLab} />}
+          {!started ? null : guided ? (
             <SaltyPanel
               text={line && said ? said.text : null}
               lastText={said?.text ?? null}

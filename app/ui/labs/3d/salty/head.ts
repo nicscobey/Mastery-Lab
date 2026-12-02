@@ -43,15 +43,18 @@ const gauss = (d2: number, r: number) => Math.exp(-d2 / (r * r));
 function headSdf(): Sdf {
   const cranium = ellipsoid([0, 0.012, -0.008], [0.077, 0.073, 0.088]);
   // The muzzle: a tapering, slightly narrow cone, its underside cut flat at the mouth line.
-  const muzzleCone = scaled(roundCone([0, -0.012, 0.045], [0, -0.03, 0.158], 0.047, 0.025), [0, -0.02, 0.1], [0.9, 0.92, 1]);
+  const muzzleCone = scaled(roundCone([0, -0.012, 0.045], [0, -0.03, 0.158], 0.047, 0.025), [0, -0.02, 0.1], [0.98, 0.92, 1]);
   const muzzle: Sdf = (x, y, z) => smax(muzzleCone(x, y, z), MOUTH_Y - y, 0.006);
   const cheek = mirrored(ellipsoid([0.056, -0.03, 0.018], [0.045, 0.046, 0.054]));
+  // Ruffs: thick fur flaring out and down below the cheeks, mascot style.
+  const ruff = mirrored(ellipsoid([0.078, -0.05, -0.004], [0.04, 0.042, 0.046]));
   const brow = mirrored(ellipsoid([0.034, 0.029, 0.063], [0.03, 0.019, 0.026]));
   const throat = ellipsoid([0, -0.058, -0.03], [0.058, 0.05, 0.062]);
   const socket = mirrored(sphere([EYE.x, EYE.y, EYE.z], EYE.r + 0.0022));
   return (x, y, z) => {
     let d = smin(cranium(x, y, z), muzzle(x, y, z), 0.045);
     d = smin(d, cheek(x, y, z), 0.035);
+    d = smin(d, ruff(x, y, z), 0.03);
     d = smin(d, brow(x, y, z), 0.03);
     d = smin(d, throat(x, y, z), 0.04);
     return smax(d, -socket(x, y, z), 0.007);
@@ -100,6 +103,7 @@ function paintHead(p: THREE.Vector3, n: THREE.Vector3) {
   length = mix(length, 0.0022, smoothstep(0.13, 0.165, z));
   length = mix(length, 0.017, smoothstep(0.05, 0.085, ax) * (1 - smoothstep(-0.005, 0.02, y)) * (1 - smoothstep(0.04, 0.08, z)));
   length = mix(length, 0.013, smoothstep(-0.06, -0.09, y));
+  length = mix(length, 0.024, smoothstep(0.075, 0.1, ax) * (1 - smoothstep(0.03, 0.06, z)));
   length = mix(length, 0.003, 1 - smoothstep(EYE.r + 0.004, EYE.r + 0.012, toEye));
   length *= 1 - bare;
   // The way it lies: back from the nose, up and back over the forehead, out and down on the cheeks.
@@ -215,10 +219,11 @@ function paintEar(p: THREE.Vector3, n: THREE.Vector3) {
   const inner = front * (1 - edge);
   let color = blend(COLORS.cap, COLORS.dark, smoothstep(0.035, 0.07, p.y));
   color = blend(color, COLORS.white, front * edge);
-  color = blend(color, COLORS.innerEar, inner);
-  const length = mix(0.0035, mix(0.004, 0.012, edge) * (1 - smoothstep(0.055, 0.07, p.y) * 0.6), front);
+  // Inside: pink skin deep in, filled with white fur toward the opening.
+  color = blend(color, blend(COLORS.innerEar, COLORS.white, smoothstep(0.004, 0.02, p.z) * 0.85 + 0.15), inner);
+  const length = mix(0.0035, mix(0.008, 0.014, edge) * (1 - smoothstep(0.055, 0.07, p.y) * 0.6), front);
   const flow = along(n, Math.sign(p.x) * 0.4, 1, 0, 0.7);
-  return { color, length: length * (1 - inner * 0.85), flow };
+  return { color, length: length * (1 - inner * 0.4), flow };
 }
 
 export function earGeometry() {

@@ -115,6 +115,13 @@ first.**
     goggles over his eyes, like the student (a good safety example). Arms
     are placed by IK, so he can point at things on the bench, wave, cheer,
     think and so on. He looks at the student, or at what he's talking about.
+    His build follows the mascot sheet: an athlete's torso (broad shoulders,
+    deep chest, lats tapering to the waist, heavy traps and a thick, ruffed
+    neck) and muscled arms (deltoids, biceps, triceps, thick forearms), all
+    sculpted as distance fields (`body.ts`); a big head with flared cheek
+    ruffs, white-furred ears and large paws. The jersey is a tank top fitted
+    over the torso, with real armholes, and "00" on the back too. Not yet
+    built: shorts and tail (below the bench, unseen in the lab).
   - **Dialogue panel** (bottom left): his live 3D portrait (rendered from a
     second camera, so he's seen talking from any view) and his line, typed
     out (Next or Enter skips the typing, then moves on; no typing with
@@ -135,6 +142,12 @@ first.**
     frame at the edges of the view), three indicator dropper bottles in a
     rack (2 drops each; one indicator per flask), and **New trial** (a fresh
     25.00 mL sample and the burette refilled to 0.00 mL).
+- **Loading**: entering the lab shows a "Loading your lab" card with a
+  progress bar (downloads, then building Salty and compiling shaders). When
+  nothing is loading and the lab has drawn a run of frames, it changes to
+  "Your lab is ready" with **Start the lab** (focused, so Enter starts).
+  Salty's first line, the guide and the automatic graphics step-down wait
+  for Start.
 - **Waiting on the user:** the scoring rubric (being finalized with the PM)
   and edits to Salty's draft script. Scoring isn't built until the rubric
   arrives.

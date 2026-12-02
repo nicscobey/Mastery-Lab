@@ -131,14 +131,27 @@ export function useFurMaterials(quality: Quality): FurMaterials {
  * A furry part: the skin casts shadows; the shells only receive them. `morph`
  * (expression weights) is shared by skin and shells, so they move together.
  */
-export function FurMesh({ geometry, fur, shadow = true, morph }: { geometry: THREE.BufferGeometry; fur: FurMaterials; shadow?: boolean; morph?: number[] }) {
+export function FurMesh({
+  geometry,
+  shellGeometry = geometry,
+  fur,
+  shadow = true,
+  morph,
+}: {
+  geometry: THREE.BufferGeometry;
+  /** The furry part of the skin, if not all of it (see furryPart). */
+  shellGeometry?: THREE.BufferGeometry;
+  fur: FurMaterials;
+  shadow?: boolean;
+  morph?: number[];
+}) {
   const share = (m: THREE.Mesh | null) => {
     if (m && morph) m.morphTargetInfluences = morph;
   };
   return (
     <>
       <mesh ref={share} geometry={geometry} material={fur.base} castShadow={shadow} receiveShadow />
-      <instancedMesh ref={(m: THREE.InstancedMesh | null) => (share(m), bound(m))} key={fur.shells} args={[geometry, fur.shell, fur.shells]} receiveShadow />
+      <instancedMesh ref={(m: THREE.InstancedMesh | null) => (share(m), bound(m))} key={fur.shells} args={[shellGeometry, fur.shell, fur.shells]} receiveShadow />
     </>
   );
 }
@@ -175,4 +188,26 @@ export function furAttributes(
   geometry.setAttribute("furLen", new THREE.BufferAttribute(lengths, 1));
   geometry.setAttribute("furFlow", new THREE.BufferAttribute(flows, 3));
   return geometry;
+}
+
+/**
+ * The same skin with only its furry triangles (any corner with fur): shells
+ * over bare or covered skin (under clothes) would only cost fill rate.
+ */
+export function furryPart(geometry: THREE.BufferGeometry, min = 0.0004) {
+  const len = geometry.getAttribute("furLen");
+  const index = geometry.getIndex();
+  if (!index) return geometry;
+  const kept: number[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const a = index.getX(i);
+    const b = index.getX(i + 1);
+    const c = index.getX(i + 2);
+    if (Math.max(len.getX(a), len.getX(b), len.getX(c)) > min) kept.push(a, b, c);
+  }
+  const part = new THREE.BufferGeometry();
+  for (const [name, attr] of Object.entries(geometry.attributes)) part.setAttribute(name, attr);
+  part.setIndex(kept);
+  part.computeBoundingSphere();
+  return part;
 }
