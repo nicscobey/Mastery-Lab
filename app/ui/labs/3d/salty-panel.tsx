@@ -129,7 +129,7 @@ export function SaltyPanel(props: SaltyPanelProps) {
       </button>
 
       {!minimized && (
-        <div className="pointer-events-auto w-[23rem] max-w-[calc(100vw-10rem)] rounded-2xl bg-white/95 p-4 shadow-xl ring-1 ring-slate-200 backdrop-blur-sm">
+        <div className="pointer-events-auto w-[23rem] max-w-[calc(100vw-10rem)] rounded-2xl bg-white p-4 shadow-xl ring-1 ring-slate-200">
           <div className="flex items-center gap-2">
             <span className="text-sm font-semibold text-slate-900">Salty</span>
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600" data-testid="salty-stage">

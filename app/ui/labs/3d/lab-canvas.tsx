@@ -19,8 +19,9 @@ import { isRich, type Quality } from "./quality";
 import { RingStand } from "./ring-stand";
 import { ReadyProbe } from "./lab-loading";
 import { Room } from "./room";
+import type { FurStyle } from "./salty/fur";
 import { MainRender, Portrait } from "./salty/portrait";
-import { SALTY_LAYER, Salty } from "./salty/salty";
+import { SALTY_LAYER, Salty, type PortraitPose } from "./salty/salty";
 
 export type { View };
 
@@ -55,6 +56,7 @@ export type LabCanvasProps = {
 };
 
 export type SaltyCue = {
+  furStyle: FurStyle;
   mood: Mood;
   gesture: Gesture;
   at: Target | null;
@@ -108,7 +110,7 @@ function Scene(props: LabCanvasProps) {
   const high = props.quality === "high";
   const rich = isRich(props.quality);
   const motion = useSwirlMotion();
-  const saltyHead = useRef<THREE.Object3D | null>(null);
+  const saltyHead = useRef<PortraitPose | null>(null);
   const salty = props.salty;
   return (
     <>
@@ -158,6 +160,7 @@ function Scene(props: LabCanvasProps) {
         <Suspense fallback={null}>
           <Salty
             quality={props.quality}
+            furStyle={salty.furStyle}
             mood={salty.mood}
             gesture={salty.gesture}
             at={salty.at}

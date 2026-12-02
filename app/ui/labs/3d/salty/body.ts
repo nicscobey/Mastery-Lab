@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { furAttributes, furryPart } from "./fur";
 import { COLORS } from "./head";
-import { ellipsoid, meshSdf, mirrored, mix, roundCone, smin, smoothstep, sphere, type Sdf } from "./sdf";
+import { ellipsoid, meshSdf, mirrored, mix, roundCone, smax, smin, smoothstep, sphere, type Sdf } from "./sdf";
 
 // Salty's build, after the mascot sheet: an athlete's torso (broad shoulders,
 // a deep chest with pecs, lats that taper to the waist, heavy traps up to a
@@ -10,6 +10,10 @@ import { ellipsoid, meshSdf, mirrored, mix, roundCone, smin, smoothstep, sphere,
 // fields and furred. The jersey is a shell fitted over the torso: it follows
 // the chest, hangs a little loose below it, and has real armholes, so the
 // deltoids and arms come out through them.
+//
+// With plush fur, the torso and both arms are one skinned surface (and each
+// paw another, blended into the forearm at the wrist): see skin.ts. Strand
+// fur keeps separate rigid parts (shells can't be skinned).
 //
 // Torso space: y up from the waist (hidden below the bench), +z to the front.
 
@@ -25,7 +29,7 @@ export const VNECK = { pointY: 0.33, half: 0.052 };
 const CLOTH = 0.008;
 
 /** The torso without the shoulder caps: what the jersey is fitted to. */
-function trunkSdf(): Sdf {
+export function trunkSdf(): Sdf {
   const ribs = ellipsoid([0, 0.245, -0.008], [0.172, 0.165, 0.118]);
   const waist = ellipsoid([0, 0.03, -0.004], [0.138, 0.2, 0.098]);
   const pec = mirrored(ellipsoid([0.074, 0.292, 0.058], [0.08, 0.058, 0.064]));
@@ -44,7 +48,7 @@ function trunkSdf(): Sdf {
 function bodySdf(): Sdf {
   const trunk = trunkSdf();
   // Round shoulder caps: the arms' deltoids sit over them.
-  const cap = mirrored(sphere([SHOULDER.x - 0.012, SHOULDER.y, SHOULDER.z], 0.062));
+  const cap = mirrored(sphere([SHOULDER.x - 0.016, SHOULDER.y - 0.004, SHOULDER.z], 0.064));
   return (x, y, z) => smin(trunk(x, y, z), cap(x, y, z), 0.05);
 }
 
@@ -65,7 +69,7 @@ function covered(p: THREE.Vector3) {
   return (1 - smoothstep(JERSEY.y1 - 0.004, JERSEY.y1 + 0.012, p.y)) * (1 - armhole) * (1 - vee);
 }
 
-function paintBody(p: THREE.Vector3, n: THREE.Vector3) {
+export function paintBody(p: THREE.Vector3, n: THREE.Vector3) {
   const ax = Math.abs(p.x);
   // White down the front of the throat and chest; gray elsewhere, darker over the back and shoulders.
   const front = smoothstep(0.15, 0.55, n.z) * (1 - smoothstep(0.07, 0.11, ax - 0.25 * Math.max(0, p.y - 0.4)));
@@ -92,19 +96,24 @@ export function bodyGeometry(detail: number) {
 // Each arm part hangs from its top joint (the origin) down −y; +z is the
 // front of the arm (the IK turns it to face forward).
 
-function upperArmSdf(): Sdf {
-  const deltoid = ellipsoid([0.006, -0.03, 0], [0.068, 0.085, 0.066]);
+/** The deltoid: the cap of the shoulder, over the top of the upper arm. */
+export const deltoidSdf = (): Sdf => ellipsoid([0.006, -0.03, 0], [0.068, 0.085, 0.066]);
+
+/** The upper arm below the deltoid: shaft, biceps and triceps. */
+export function upperShaftSdf(): Sdf {
   const shaft = roundCone([0, -0.03, 0], [0, -UPPER, 0], 0.05, 0.04);
   const biceps = ellipsoid([0, -0.125, 0.017], [0.047, 0.075, 0.045]);
   const triceps = ellipsoid([0, -0.1, -0.017], [0.046, 0.088, 0.044]);
-  return (x, y, z) => {
-    let d = smin(deltoid(x, y, z), shaft(x, y, z), 0.04);
-    d = smin(d, biceps(x, y, z), 0.03);
-    return smin(d, triceps(x, y, z), 0.03);
-  };
+  return (x, y, z) => smin(smin(shaft(x, y, z), biceps(x, y, z), 0.03), triceps(x, y, z), 0.03);
 }
 
-function forearmSdf(): Sdf {
+function upperArmSdf(): Sdf {
+  const deltoid = deltoidSdf();
+  const rest = upperShaftSdf();
+  return (x, y, z) => smin(deltoid(x, y, z), rest(x, y, z), 0.04);
+}
+
+export function forearmSdf(): Sdf {
   const shaft = roundCone([0, -0.004, -0.004], [0, -FORE + 0.004, 0], 0.044, 0.031);
   // The thick of the forearm, just below the elbow and toward the thumb side.
   const muscle = ellipsoid([0, -0.068, 0.006], [0.052, 0.085, 0.046]);
@@ -135,7 +144,7 @@ export function armGeometry(detail: number) {
  * (back center at 0, front center at 0.5), so lettering isn't stretched; v
  * runs up, linear in height.
  */
-export function jerseyGeometry() {
+export function jerseyGeometry(under?: Sdf) {
   const trunk = trunkSdf();
   const ROWS = 72;
   const COLS = 160;
@@ -165,21 +174,36 @@ export function jerseyGeometry() {
     return (lo + hi) / 2;
   };
 
-  // Below the chest the cloth hangs from it, narrowing only a little to the waist.
-  const HANG = 0.24;
-  const chest = Array.from({ length: M + 1 }, (_, k) => outline(HANG, phi(k)));
-  const rings = ys.map((y) => {
-    const r = Array.from({ length: M + 1 }, (_, k) => {
-      let rr = outline(y, phi(k));
-      if (y < HANG) rr = Math.max(rr, chest[k] * mix(1, 0.9, (HANG - y) / (HANG - JERSEY.y0)));
-      return rr;
-    });
-    // Smooth round the ring: cloth bridges the dip between the pecs.
-    const sm = r.map((_, k) => {
-      let sum = 0;
-      for (let i = -4; i <= 4; i += 1) sum += r[(k + i + M) % M];
-      return Math.max(r[k], sum / 9);
-    });
+  // The cloth hangs from the widest point above it (the pecs, the lats), as
+  // cloth drapes off a chest, and falls part of the way (HANG_FALL) back
+  // toward the body as it goes down, narrowing a little to the waist.
+  const HANG_FALL = 0.6;
+  const body = ys.map((y) => Array.from({ length: M + 1 }, (_, k) => outline(y, phi(k))));
+  const widest = body.map((r) => [...r]);
+  // Only from below the armpits (above that are the traps and shoulders).
+  const DRAPE_FROM = 0.33;
+  for (let j = ROWS - 1; j >= 0; j -= 1) {
+    if (ys[j] >= DRAPE_FROM) continue;
+    for (let k = 0; k <= M; k += 1) widest[j][k] = Math.max(body[j][k], widest[j + 1][k] * 0.997);
+  }
+  const draped = body.map((r, j) =>
+    r.map((rr, k) => {
+      const taper = mix(0.88, 1, smoothstep(JERSEY.y0, 0.26, ys[j]));
+      return rr + HANG_FALL * Math.max(0, widest[j][k] * taper - rr);
+    }),
+  );
+  // Smooth it like cloth: blurred up, down and round (so there are no creases
+  // where the drape leaves the body, which show as bands in the light), then
+  // kept clear of the body with a smooth max (no crease there either). The
+  // blur also bridges the dip between the pecs.
+  let field = draped;
+  for (let pass = 0; pass < 6; pass += 1) {
+    const f = field;
+    const across = f.map((r) => r.map((_, k) => (r[(k - 1 + M) % M] + 2 * r[k] + r[(k + 1) % M]) / 4));
+    field = across.map((r, j) => r.map((rr, k) => (across[Math.max(0, j - 1)][k] + 2 * rr + across[Math.min(ROWS, j + 1)][k]) / 4));
+  }
+  const rings = ys.map((y, j) => {
+    const sm = field[j].map((rr, k) => smax(rr, body[j][k] + 0.001, 0.012));
     sm[M] = sm[0];
     // Soft folds in the hanging part.
     const fold = smoothstep(0.2, 0.02, y);
@@ -216,6 +240,36 @@ export function jerseyGeometry() {
       uvs.set([i / COLS, j / ROWS], (j * (COLS + 1) + i) * 2);
     }
   });
+  // Armholes (u around, y up): by default where the old rigid arms came
+  // through. Given the body underneath (plush), sized to clear everything that
+  // reaches out through the cloth (shoulders, arms), with room for the trim.
+  let armhole = { u: sideU, y: 0.31, hu: 0.068 / (perimeter || 1), hy: 0.122 };
+  if (under) {
+    const pts: [number, number][] = [];
+    for (let j = 0; j <= ROWS; j += 1) {
+      if (ys[j] > JERSEY.y1 - 0.012) continue;
+      for (let i = 0; i <= COLS / 2; i += 1) {
+        const o = (j * (COLS + 1) + i) * 3;
+        if (Math.abs(positions[o]) < 0.09) continue;
+        if (under(positions[o], positions[o + 1], positions[o + 2]) < -0.001) pts.push([i / COLS, ys[j]]);
+      }
+    }
+    if (pts.length) {
+      const u0 = Math.min(...pts.map((q) => q[0]));
+      const u1 = Math.max(...pts.map((q) => q[0]));
+      const y0 = Math.min(...pts.map((q) => q[1]));
+      const y1 = Math.max(...pts.map((q) => q[1]));
+      const c = { u: (u0 + u1) / 2, y: (y0 + y1) / 2 };
+      let hu = Math.max((u1 - u0) / 2, 0.01);
+      let hy = Math.max((y1 - y0) / 2, 0.02);
+      // Grow the ellipse until it holds every point, then add the trim's width and a little room.
+      const fit = Math.max(1, ...pts.map(([u, y]) => Math.hypot((u - c.u) / hu, (y - c.y) / hy)));
+      hu = hu * fit + 0.02 / (perimeter || 1);
+      hy = hy * fit + 0.02;
+      armhole = { u: c.u, y: c.y, hu, hy };
+    }
+  }
+
   const index: number[] = [];
   for (let j = 0; j < ROWS; j += 1) {
     for (let i = 0; i < COLS; i += 1) {
@@ -231,6 +285,6 @@ export function jerseyGeometry() {
   geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
-  return { geometry, layout: { perimeter, sideU, collar } };
+  return { geometry, layout: { perimeter, sideU, collar, armhole } };
 }
 export type JerseyLayout = ReturnType<typeof jerseyGeometry>["layout"];

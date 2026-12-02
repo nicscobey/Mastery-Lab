@@ -11,8 +11,27 @@ import { ellipsoid, meshSdf, mirrored, mix, roundCone, scaled, smax, smin, smoot
 export const EYE = { x: 0.0375, y: 0.013, z: 0.072, r: 0.0165 };
 /** Where the lower jaw hinges. */
 export const HINGE: V3 = [0, -0.045, -0.012];
-/** The mouth line (top of the lower jaw, bottom of the upper). */
-const MOUTH_Y = -0.0585;
+/**
+ * The muzzle is sculpted at a base size, then enlarged as a unit about its
+ * root (MUZZLE), mascot style: everything on it (nose, mouth, jaw, teeth,
+ * tongue) goes through mz() so it all stays together.
+ */
+const MUZZLE = { base: [0, -0.03, 0.035] as V3, scale: [1.1, 1.07, 1.13] as V3 };
+/** A point on the base-size muzzle, moved to where it is on Salty's. */
+export function mz(p: V3): V3 {
+  const { base: b, scale: k } = MUZZLE;
+  return [b[0] + (p[0] - b[0]) * k[0], b[1] + (p[1] - b[1]) * k[1], b[2] + (p[2] - b[2]) * k[2]];
+}
+/** The muzzle's own size, for parts sized in base units. */
+export const MUZZLE_SCALE = MUZZLE.scale;
+/** A muzzle-shaped distance field, enlarged like the rest of the muzzle. */
+const onMuzzle = (sdf: Sdf) => scaled(sdf, MUZZLE.base, MUZZLE.scale);
+/** Back to base-size muzzle coordinates (for painting by the base sizes). */
+const baseZ = (z: number) => MUZZLE.base[2] + (z - MUZZLE.base[2]) / MUZZLE.scale[2];
+
+/** The mouth line (top of the lower jaw, bottom of the upper), before and after enlarging. */
+const MOUTH_Y0 = -0.0585;
+const MOUTH_Y = mz([0, MOUTH_Y0, 0.1])[1];
 
 export const COLORS = {
   white: new THREE.Color("#e9e7e1"),
@@ -44,7 +63,7 @@ function headSdf(): Sdf {
   const cranium = ellipsoid([0, 0.012, -0.008], [0.077, 0.073, 0.088]);
   // The muzzle: a tapering, slightly narrow cone, its underside cut flat at the mouth line.
   const muzzleCone = scaled(roundCone([0, -0.012, 0.045], [0, -0.03, 0.158], 0.047, 0.025), [0, -0.02, 0.1], [0.98, 0.92, 1]);
-  const muzzle: Sdf = (x, y, z) => smax(muzzleCone(x, y, z), MOUTH_Y - y, 0.006);
+  const muzzle = onMuzzle((x, y, z) => smax(muzzleCone(x, y, z), MOUTH_Y0 - y, 0.006));
   const cheek = mirrored(ellipsoid([0.056, -0.03, 0.018], [0.045, 0.046, 0.054]));
   // Ruffs: thick fur flaring out and down below the cheeks, mascot style.
   const ruff = mirrored(ellipsoid([0.078, -0.05, -0.004], [0.04, 0.042, 0.046]));
@@ -65,6 +84,8 @@ function headSdf(): Sdf {
 function paintHead(p: THREE.Vector3, n: THREE.Vector3) {
   const ax = Math.abs(p.x);
   const { x, y, z } = p;
+  /** z on the base-size muzzle (the thresholds below are in its units). */
+  const zm = baseZ(z);
   const sx = Math.sign(x) || 1;
   // White mask: around the eyes, the cheeks, muzzle, chin and throat.
   const eyeMask = 1 - smoothstep(0.75, 1.05, Math.hypot((ax - 0.04) / 0.034, (y - 0.016) / 0.03));
@@ -74,8 +95,8 @@ function paintHead(p: THREE.Vector3, n: THREE.Vector3) {
   // The back of the head and behind the eyes stay gray.
   white *= smoothstep(-0.06, -0.02, z - 0.6 * Math.max(0, -y - 0.03));
   // Gray stripe down the bridge of the nose, wide at the forehead.
-  const stripeW = mix(0.026, 0.007, smoothstep(0.04, 0.15, z));
-  const stripe = (1 - smoothstep(stripeW * 0.75, stripeW * 1.2, ax)) * smoothstep(0.0, 0.25, n.y) * (1 - smoothstep(0.148, 0.16, z)) * smoothstep(-0.01, 0.01, y + 0.012 - 0.1 * (z - 0.05));
+  const stripeW = mix(0.026, 0.007, smoothstep(0.04, 0.15, zm));
+  const stripe = (1 - smoothstep(stripeW * 0.75, stripeW * 1.2, ax)) * smoothstep(0.0, 0.25, n.y) * (1 - smoothstep(0.148, 0.16, zm)) * smoothstep(-0.01, 0.01, y + 0.012 - 0.1 * (z - 0.05));
   white *= 1 - stripe;
   let color = blend(COLORS.gray, COLORS.white, white);
   // Darker cap on top and down the back.
@@ -99,8 +120,8 @@ function paintHead(p: THREE.Vector3, n: THREE.Vector3) {
 
   // Fur: longest on the cheek ruffs and throat, short on the muzzle and round the eyes.
   let length = 0.0085;
-  length = mix(length, 0.0035, smoothstep(0.06, 0.11, z) * (1 - smoothstep(-0.02, -0.04, y)));
-  length = mix(length, 0.0022, smoothstep(0.13, 0.165, z));
+  length = mix(length, 0.0035, smoothstep(0.06, 0.11, zm) * (1 - smoothstep(-0.02, -0.04, y)));
+  length = mix(length, 0.0022, smoothstep(0.13, 0.165, zm));
   length = mix(length, 0.017, smoothstep(0.05, 0.085, ax) * (1 - smoothstep(-0.005, 0.02, y)) * (1 - smoothstep(0.04, 0.08, z)));
   length = mix(length, 0.013, smoothstep(-0.06, -0.09, y));
   length = mix(length, 0.024, smoothstep(0.075, 0.1, ax) * (1 - smoothstep(0.03, 0.06, z)));
@@ -161,7 +182,7 @@ export function headGeometry(detail: number) {
 
 function jawSdf(): Sdf {
   const cone = scaled(roundCone([0, -0.071, 0.035], [0, -0.068, 0.136], 0.03, 0.0155), [0, -0.07, 0.08], [0.93, 1, 1]);
-  return (x, y, z) => smax(cone(x, y, z), y - MOUTH_Y, 0.005);
+  return onMuzzle((x, y, z) => smax(cone(x, y, z), y - MOUTH_Y0, 0.005));
 }
 
 function paintJaw(p: THREE.Vector3, n: THREE.Vector3) {
@@ -170,12 +191,12 @@ function paintJaw(p: THREE.Vector3, n: THREE.Vector3) {
   let color = blend(COLORS.white, COLORS.cream, smoothstep(-0.07, -0.095, p.y) * 0.5);
   color = blend(color, COLORS.black, lip);
   color = blend(color, COLORS.palate, top);
-  const length = 0.0055 * (1 - Math.max(top, lip)) * mix(1, 0.6, smoothstep(0.09, 0.14, p.z));
+  const length = 0.0055 * (1 - Math.max(top, lip)) * mix(1, 0.6, smoothstep(0.09, 0.14, baseZ(p.z)));
   return { color, length, flow: along(n, 0, -0.4, -1, 0.8) };
 }
 
 export function jawGeometry(detail: number) {
-  const surface = meshSdf(jawSdf(), [0, -0.07, 0.08], 0.12, detail);
+  const surface = meshSdf(jawSdf(), mz([0, -0.07, 0.08]), 0.14, detail);
   const g = furAttributes(surface.geometry, paintJaw);
   // Jaw space: origin at the hinge.
   g.translate(-HINGE[0], -HINGE[1], -HINGE[2]);
@@ -184,10 +205,12 @@ export function jawGeometry(detail: number) {
 
 // ---------------------------------------------------------------- nose
 
-export const NOSE_CENTER: V3 = [0, -0.021, 0.176];
+/** The nose, sculpted at base size about NOSE_BASE, then moved and enlarged with the muzzle. */
+const NOSE_BASE: V3 = [0, -0.021, 0.176];
+export const NOSE_CENTER: V3 = mz(NOSE_BASE);
 
 function noseSdf(): Sdf {
-  const [cx, cy, cz] = NOSE_CENTER;
+  const [cx, cy, cz] = NOSE_BASE;
   const body = ellipsoid([cx, cy, cz], [0.0172, 0.0122, 0.0128]);
   const top = ellipsoid([cx, cy + 0.004, cz - 0.004], [0.0155, 0.009, 0.013]);
   // Comma-shaped slits at the sides of the nose, not round holes.
@@ -201,7 +224,9 @@ function noseSdf(): Sdf {
 }
 
 export function noseGeometry() {
-  return meshSdf(noseSdf(), NOSE_CENTER, 0.04, 28).geometry;
+  const g = meshSdf(noseSdf(), NOSE_BASE, 0.04, 28).geometry;
+  const k = MUZZLE.scale[0];
+  return g.translate(-NOSE_BASE[0], -NOSE_BASE[1], -NOSE_BASE[2]).scale(k, k, k).translate(...NOSE_CENTER);
 }
 
 // ---------------------------------------------------------------- ears
@@ -287,14 +312,17 @@ export function gogglesGeometry() {
   const A = 1.18;
   const nA = 64;
   const nV = 10;
-  const top = (a: number) => EYE.y + 0.031 - 0.006 * a * a;
+  const top = (a: number) => EYE.y + 0.025 - 0.006 * a * a;
   const bottom = (a: number) => EYE.y - 0.021 + 0.024 * Math.exp(-((a / 0.26) ** 2)) + 0.006 * a * a;
   const angles = Array.from({ length: nA + 1 }, (_, i) => -A + (2 * A * i) / nA);
-  // Stand-off: the farthest the face reaches over the lens's height, plus the fur, then smoothed.
+  // Stand-off: the farthest the face reaches from just under the lens to
+  // above the brow bar (the brows lift with his expressions), plus room for
+  // the fur, which is longest over the brows and the bridge of the muzzle,
+  // then smoothed.
   const raw = angles.map((a) => {
     let r = 0;
-    for (let k = 0; k <= 6; k += 1) r = Math.max(r, surfaceAt(sdf, a, mix(bottom(a), top(a), k / 6)));
-    return r + 0.012;
+    for (let k = 0; k <= 10; k += 1) r = Math.max(r, surfaceAt(sdf, a, mix(bottom(a) - 0.004, top(a) + 0.014, k / 10)));
+    return r + 0.015 + 0.004 * Math.exp(-((a / 0.5) ** 2));
   });
   const radius = raw.map((_, i) => {
     let sum = 0;

@@ -210,11 +210,76 @@ const steps: Step[] = [
   },
 ];
 
+/** Steps before a trial's titration: NaOH shouldn't go into the flask yet. */
+const SETUP_STEPS = ["welcome", "goggles", "tour", ...[ROUGH, ...ACCURATE].flatMap((t) => [`fresh-${t}`, `initial-${t}`, `indicator-${t}`])];
+
 const interjections: Interjection[] = [
+  // Mistakes: Salty stops to call them out, and the student puts them right before going on.
   {
-    id: "no-goggles-stopcock",
-    when: (s) => s.stopcockOpen && !s.goggles,
-    say: [{ text: "Whoa, goggles first! Splashes of NaOH are bad news for eyes.", mood: "worried", gesture: "scratch", at: "goggles" }],
+    id: "no-goggles",
+    urgent: true,
+    // Each time the student does something with the chemicals without
+    // goggles (not just the first time), so a repeat gets called out too.
+    once: false,
+    when: (s, b) =>
+      !s.goggles &&
+      ((s.stopcockOpen && !b.stopcockOpen) ||
+        (s.swirling && !b.swirling) ||
+        (s.indicator !== null && b.indicator === null) ||
+        // Took them off mid-titration.
+        (b.goggles && (s.stopcockOpen || s.swirling))),
+    say: [
+      { text: "Whoa, stop! Goggles first. Never handle chemicals without eye protection: a splash of NaOH can damage your eyes.", mood: "worried", gesture: "point", at: "goggles" },
+    ],
+    again: [
+      [{ text: "Hey, still no goggles! Nothing else until they're on. They're right there on the bench.", mood: "worried", gesture: "point", at: "goggles" }],
+      [{ text: "I can't let you keep going like that. Put the goggles on first, then we'll carry on together.", mood: "worried", gesture: "point", at: "goggles" }],
+      [{ text: "Goggles! Your eyes only get one chance. Put them on before you touch anything else.", mood: "worried", gesture: "point", at: "goggles" }],
+    ],
+    fix: {
+      label: (s) => (s.stopcockOpen ? "Close the stopcock, then put on the safety goggles from the bench" : "Put on the safety goggles from the bench"),
+      at: "goggles",
+      done: (s) => s.goggles && !s.stopcockOpen,
+    },
+    fixed: [{ text: "That's better. Goggles go on before anything else, every time.", mood: "happy", gesture: "thumbs", at: "student" }],
+  },
+  {
+    id: "too-early",
+    urgent: true,
+    once: false,
+    during: SETUP_STEPS,
+    // Goggles on, but NaOH going in before the setup is done (or found
+    // already in when the goggles go on).
+    when: (s, b) =>
+      s.goggles &&
+      ((s.stopcockOpen && !b.stopcockOpen) ||
+        (s.landedML > b.landedML && b.landedML === 0) ||
+        (!b.goggles && (s.stopcockOpen || s.landedML > 0))),
+    say: [
+      {
+        text: "Hold on, we're not ready for that yet! Before any NaOH goes in, we record the starting burette reading and add the indicator. Otherwise we can't measure how much we used.",
+        mood: "worried",
+        gesture: "scratch",
+        at: "stopcock",
+      },
+    ],
+    again: [
+      [{ text: "Not yet! Let's reset first: close the stopcock and click New trial, then we'll set up properly.", mood: "worried", gesture: "point", at: "stopcock" }],
+      [{ text: "Hang on, we still need a fresh start before any NaOH goes in. Stopcock closed, then New trial.", mood: "worried", gesture: "scratch", at: "stopcock" }],
+    ],
+    fix: {
+      label: (s) =>
+        !s.goggles
+          ? "Put on the safety goggles from the bench"
+          : s.stopcockOpen
+            ? "Close the stopcock, then click New trial for a fresh flask and a refilled burette"
+            : "Click New trial for a fresh flask and a refilled burette",
+      highlight: "new-trial",
+      done: (s) => s.goggles && !s.stopcockOpen && freshFlask(s) && s.readingML === 0,
+    },
+    fixed: [{ text: "Fresh start. Let's take it one step at a time.", mood: "happy", at: "student" }],
+    // Its fix also needs the goggles on and the stopcock closed.
+    covers: ["no-goggles"],
   },
   {
     id: "no-indicator",
@@ -235,6 +300,22 @@ const interjections: Interjection[] = [
     say: [{ text: "You're getting close. Slow down to single drops now.", mood: "focused", at: "stopcock" }],
   },
 ];
+
+// Recording a trial's final reading before titrating it.
+for (const trial of [ROUGH, ...ACCURATE]) {
+  interjections.push({
+    id: `final-too-soon-${trial}`,
+    during: [`fresh-${trial}`, `initial-${trial}`, `indicator-${trial}`, `titrate-${trial}`],
+    when: (s) => recorded(s, trial, "finalReadingML"),
+    say: [
+      {
+        text: "Careful: that's the final reading's cell, and we haven't finished titrating. Record the final reading after the endpoint; recording again replaces it.",
+        mood: "thinking",
+        at: "computer",
+      },
+    ],
+  });
+}
 
 export const SALTY_SCRIPT: Script = { steps, interjections };
 

@@ -3,18 +3,20 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
-import { SALTY_LAYER, SALTY_POSITION } from "./salty";
+import { SALTY_LAYER, SALTY_POSITION, type PortraitPose } from "./salty";
 
 // Salty's live portrait in the dialogue panel. Each frame, after the lab is
 // drawn, a second camera in front of his face renders just Salty (his own
 // layer) over a soft studio backdrop into an antialiased target, which is
 // then drawn into the panel's portrait slot (a transparent hole in the
 // panel). So he's seen talking and reacting even from the close-up views.
+// In the portrait he faces the viewer with his own gentle head movement,
+// whatever he's doing in the room (see PortraitPose).
 
 /** Runs after the main render (the effect composer renders at priority 1). */
 export const PORTRAIT_PRIORITY = 2;
 
-export function Portrait({ slot, head }: { slot: React.RefObject<HTMLElement | null>; head: React.RefObject<THREE.Object3D | null> }) {
+export function Portrait({ slot, head }: { slot: React.RefObject<HTMLElement | null>; head: React.RefObject<PortraitPose | null> }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const parts = useMemo(() => {
@@ -102,19 +104,21 @@ function drawPortrait(
   scene: THREE.Scene,
   parts: Parts,
   el: HTMLElement | null,
-  h: THREE.Object3D | null,
+  pose: PortraitPose | null,
   tmp: { head: THREE.Vector3; size: THREE.Vector2 },
 ) {
-  if (!el || !h) return;
+  if (!el || !pose) return;
+  const h = pose.head;
   const canvas = gl.domElement.getBoundingClientRect();
   const r = el.getBoundingClientRect();
   if (r.width < 4 || r.height < 4 || r.bottom < canvas.top || r.top > canvas.bottom) return;
   const { camera, key, rim, target } = parts;
 
-  // In front of his face (square to his body, not his head: he turns to the student).
+  // In front of his face, square to his body.
   h.getWorldPosition(tmp.head);
-  camera.position.set(SALTY_POSITION.x + 0.04, tmp.head.y + 0.01, SALTY_POSITION.z + 0.78);
-  camera.lookAt(tmp.head.x, tmp.head.y - 0.012, tmp.head.z);
+  // Far enough back for his whole head, ears to collar, with a little room round it.
+  camera.position.set(SALTY_POSITION.x + 0.03, tmp.head.y + 0.015, SALTY_POSITION.z + 1.3);
+  camera.lookAt(tmp.head.x, tmp.head.y - 0.03, tmp.head.z);
   camera.aspect = r.width / r.height;
   camera.updateProjectionMatrix();
   key.position.set(tmp.head.x + 0.5, tmp.head.y + 0.6, tmp.head.z + 0.9);
@@ -137,7 +141,9 @@ function drawPortrait(
   gl.clearDepth();
   const background = scene.background;
   scene.background = null;
+  pose.face();
   gl.render(scene, camera);
+  pose.restore();
   scene.background = background;
 
   // Into the slot (WebGL's y runs up from the bottom).

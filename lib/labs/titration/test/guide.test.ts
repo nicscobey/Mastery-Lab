@@ -9,6 +9,7 @@ const base: LabSnapshot = {
   goggles: false,
   indicator: null,
   stopcockOpen: false,
+  swirling: false,
   landedML: 0,
   equivalenceML: 24,
   readingML: 0,
@@ -128,4 +129,106 @@ test("salty script: a student who follows along reaches the end", () => {
   assert.ok(said.some((t) => t.includes("Spot on")));
   assert.ok(said.some((t) => t.includes("24.00, 24.00, 24.00 mL")));
   assert.ok(said.every((t) => !/colour|behaviour|centre|metre|litre/i.test(t)), "US spelling");
+});
+
+test("guide: an urgent mistake interrupts, must be fixed, then the line resumes", () => {
+  const script: Script = {
+    ...tiny,
+    interjections: [
+      {
+        id: "m",
+        urgent: true,
+        when: (s) => s.stopcockOpen && !s.goggles,
+        say: [{ text: "stop!", mood: "worried" }],
+        fix: { label: "close it", done: (s) => !s.stopcockOpen },
+        fixed: [{ text: "thanks", mood: "happy" }],
+      },
+    ],
+  };
+  const open = { ...base, stopcockOpen: true };
+  let g = startGuide();
+  g = observe(script, g, open, base);
+  assert.equal(text(script, g), "stop!", "interrupts the scripted line");
+  g = advance(script, g, open);
+  assert.equal(currentLine(script, g), null, "waits for the fix");
+  assert.equal(currentTask(script, g)?.label, "close it");
+  assert.equal(advance(script, g, open), g, "Next does nothing until it's fixed");
+  g = observe(script, g, base, open);
+  assert.equal(text(script, g), "thanks");
+  g = advance(script, g, base);
+  assert.equal(text(script, g), "one", "back where he left off");
+});
+
+test("salty script: opening the stopcock during the welcome is called out and corrected", () => {
+  let s: LabSnapshot = { ...base };
+  let g = startGuide();
+  const set = (patch: Partial<LabSnapshot>) => {
+    const before = s;
+    s = { ...s, ...patch };
+    g = observe(SALTY_SCRIPT, g, s, before);
+  };
+  set({ stopcockOpen: true, landedML: 0.5, readingML: 0.5 });
+  assert.match(text(SALTY_SCRIPT, g, s) ?? "", /Goggles first/);
+  g = advance(SALTY_SCRIPT, g, s);
+  assert.match(resolve(currentTask(SALTY_SCRIPT, g)!.label, s), /Close the stopcock/);
+  set({ stopcockOpen: false });
+  set({ goggles: true });
+  assert.match(text(SALTY_SCRIPT, g, s) ?? "", /Goggles go on before anything else/);
+  g = advance(SALTY_SCRIPT, g, s);
+  // Goggles on, but NaOH went in before the setup: start over with a fresh flask.
+  assert.match(text(SALTY_SCRIPT, g, s) ?? "", /not ready for that yet/);
+  g = advance(SALTY_SCRIPT, g, s);
+  assert.match(resolve(currentTask(SALTY_SCRIPT, g)!.label, s), /New trial/);
+  set({ landedML: 0, readingML: 0 });
+  assert.match(text(SALTY_SCRIPT, g, s) ?? "", /Fresh start/);
+  g = advance(SALTY_SCRIPT, g, s);
+  assert.match(text(SALTY_SCRIPT, g, s) ?? "", /welcome to the lab/, "then the welcome carries on");
+  assert.deepEqual(g.fired, ["no-goggles", "too-early"]);
+});
+
+test("salty script: repeating a mistake before fixing it gets a fresh warning, not silence", () => {
+  let s: LabSnapshot = { ...base };
+  let g = startGuide();
+  const set = (patch: Partial<LabSnapshot>) => {
+    const before = s;
+    s = { ...s, ...patch };
+    g = observe(SALTY_SCRIPT, g, s, before);
+  };
+  set({ stopcockOpen: true, landedML: 0.5, readingML: 0.5 });
+  const first = text(SALTY_SCRIPT, g, s);
+  assert.match(first ?? "", /Goggles first/);
+  // Closes the stopcock, then opens it again, still without goggles.
+  set({ stopcockOpen: false });
+  set({ stopcockOpen: true });
+  const second = text(SALTY_SCRIPT, g, s);
+  assert.ok(second && second !== first, "a different warning");
+  assert.match(second, /goggles/i);
+  // The first warning isn't queued up to be said again after it.
+  g = advance(SALTY_SCRIPT, g, s);
+  assert.equal(currentLine(SALTY_SCRIPT, g), null);
+  // And again: swirling without goggles.
+  set({ swirling: true });
+  const third = text(SALTY_SCRIPT, g, s);
+  assert.ok(third && third !== second, "another different warning");
+});
+
+test("salty script: goggles put on with NaOH already in still needs the fresh start", () => {
+  let s: LabSnapshot = { ...base };
+  let g = startGuide();
+  const set = (patch: Partial<LabSnapshot>) => {
+    const before = s;
+    s = { ...s, ...patch };
+    g = observe(SALTY_SCRIPT, g, s, before);
+  };
+  set({ stopcockOpen: true, landedML: 0.5, readingML: 0.5 });
+  // Goggles on while the stopcock is still open: now it's "too early" too.
+  set({ goggles: true });
+  assert.match(text(SALTY_SCRIPT, g, s) ?? "", /not ready for that yet/);
+  g = advance(SALTY_SCRIPT, g, s);
+  set({ stopcockOpen: false });
+  assert.equal(g.fixing?.id, "too-early", "closing the stopcock isn't enough");
+  assert.match(resolve(currentTask(SALTY_SCRIPT, g)?.label ?? "", s), /New trial/);
+  set({ landedML: 0, readingML: 0 });
+  assert.match(text(SALTY_SCRIPT, g, s) ?? "", /Fresh start/);
+  assert.equal(g.fixing, null);
 });

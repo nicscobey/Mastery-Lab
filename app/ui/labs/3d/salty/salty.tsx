@@ -5,10 +5,31 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { Gesture, Mood, Target } from "@/lib/labs/titration/guide";
 import type { Quality } from "../quality";
-import { FurMesh, furAttributes, useFurMaterials, type FurMaterials } from "./fur";
-import { COLORS, EYE, HINGE, MORPHS, aroundHead, earGeometry, gogglesGeometry, headGeometry, jawGeometry, noseGeometry } from "./head";
-import { FORE, SHOULDER, UPPER, armGeometry, bodyGeometry, jerseyGeometry, type JerseyLayout } from "./body";
-import { JERSEY_BLUE, jerseyTextures } from "./jersey";
+import { FurMesh, furAttributes, useFurMaterials, type FurMaterials, type FurStyle } from "./fur";
+import { COLORS, EYE, HINGE, MORPHS, MUZZLE_SCALE, aroundHead, earGeometry, gogglesGeometry, headGeometry, jawGeometry, mz, noseGeometry } from "./head";
+import { SHOULDER, armGeometry, bodyGeometry, jerseyGeometry, type JerseyLayout } from "./body";
+import {
+  ARM_BONE,
+  ARM_SIDES,
+  PAW_SCALE,
+  POSES,
+  boneOf,
+  createSkeleton,
+  newArmPose,
+  plushBodyGeometry,
+  plushBodySdf,
+  plushPawGeometry,
+  poseArmBones,
+  posePaw as posePawBones,
+  restGoal,
+  restPose,
+  solveArm,
+  type ArmGoal,
+  type ArmPose,
+  type PawPose,
+} from "./rig";
+import { bar } from "../bench-props";
+import { jerseyTextures } from "./jersey";
 
 // Salty, the Pacifica wolf: the student's lab partner in guided mode. He
 // stands across the island from the student, paws resting on the service
@@ -27,13 +48,14 @@ export const SALTY_POSITION = new THREE.Vector3(-0.6, 0, -0.71);
 const SALTY_SCALE = 0.92;
 /** Head pivot (top of the neck) and head center, in his torso's space. */
 const NECK_PIVOT = new THREE.Vector3(0, 0.5, 0.02);
-const HEAD_OFFSET = new THREE.Vector3(0, 0.068, 0.024);
-/** His head is big, mascot style, and his paws are large. */
-const HEAD_SCALE = 1.2;
-const PAW_SCALE = 1.3;
+const HEAD_OFFSET = new THREE.Vector3(0, 0.09, 0.03);
+/** His head is big, mascot style (like the suit's). */
+const HEAD_SCALE = 1.55;
 
 export type SaltyProps = {
   quality: Quality;
+  /** Strand fur (shells) or plush (one smooth surface: much lighter). */
+  furStyle: FurStyle;
   mood: Mood;
   gesture: Gesture;
   /** Where he points or looks while saying the current line. */
@@ -49,7 +71,8 @@ export type SaltyProps = {
   /** World positions of the things he can point at (the student is the camera). */
   targets: Record<Exclude<Target, "student">, THREE.Vector3>;
   /** His head, for the portrait camera. */
-  headRef: React.RefObject<THREE.Object3D | null>;
+  /** Filled in with his head and the portrait's own pose (see PortraitPose). */
+  headRef: React.RefObject<PortraitPose | null>;
   onClick: () => void;
 };
 
@@ -72,26 +95,18 @@ const GESTURE_TIME: Record<Gesture, number> = { rest: 0, wave: 2.4, point: 2.8, 
 
 // ---------------------------------------------------------------- paws
 
-type Digit = [number, number];
-type PawPose = { index: Digit; fingers: Digit; thumb: [number, number, number] };
-const POSES = {
-  relaxed: { index: [0.45, 0.4], fingers: [0.5, 0.45], thumb: [0.45, 0.25, 0.2] },
-  drape: { index: [0.85, 0.5], fingers: [0.95, 0.55], thumb: [0.3, 0.35, 0.25] },
-  open: { index: [0.06, 0.04], fingers: [0.08, 0.05], thumb: [0.9, 0.05, 0] },
-  fist: { index: [1.45, 1.6], fingers: [1.5, 1.6], thumb: [0.25, 0.85, 0.7] },
-  point: { index: [0.02, 0.02], fingers: [1.5, 1.6], thumb: [0.3, 0.75, 0.55] },
-  thumbs: { index: [1.45, 1.6], fingers: [1.5, 1.6], thumb: [1.5, 0, 0] },
-  chin: { index: [1.0, 1.1], fingers: [1.15, 1.2], thumb: [0.4, 0.45, 0.3] },
-  scratch: { index: [0.7, 0.8], fingers: [0.75, 0.85], thumb: [0.5, 0.3, 0.2] },
-} satisfies Record<string, PawPose>;
-
-type ArmGoal = { wrist: THREE.Vector3; fingers: THREE.Vector3; palm: THREE.Vector3; pole: THREE.Vector3; pose: PawPose };
-
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-
-function restGoal(s: number): ArmGoal {
-  return { wrist: v(s * 0.2, 0.136, 0.312), fingers: v(s * 0.08, -0.75, 0.66), palm: v(0, -0.9, -0.35), pole: v(s * 0.8, -0.3, -0.5), pose: POSES.drape };
-}
+/**
+ * Fangs (head space, on the enlarged muzzle): upper ones hang down, lower
+ * ones (jaw space) stand up. The lower ones sit further in (nearer the
+ * middle) and both are short, so seen from the front they interlock side by
+ * side instead of lining up into one tooth from lip to lip.
+ */
+const upperFang = (s: number) => mz([s * 0.0128, -0.0606, 0.124]);
+const lowerFang = (s: number) => {
+  const [x, y, z] = mz([s * 0.0072, -0.0572, 0.119]);
+  return [x - HINGE[0], y - HINGE[1], z - HINGE[2]] as [number, number, number];
+};
 
 /** Where a hand goes for a gesture (his space: x to his left, y up, z toward the student). */
 function armGoal(gesture: Gesture, s: number, t: number, target: THREE.Vector3 | null, shoulder: THREE.Vector3): ArmGoal {
@@ -144,29 +159,6 @@ function armGoal(gesture: Gesture, s: number, t: number, target: THREE.Vector3 |
   }
 }
 
-/** Two-bone IK: the elbow, given shoulder, wrist target, bone lengths and the way the elbow should point. */
-function solveElbow(shoulder: THREE.Vector3, target: THREE.Vector3, pole: THREE.Vector3, outWrist: THREE.Vector3, outElbow: THREE.Vector3) {
-  const d = target.clone().sub(shoulder);
-  const dist = THREE.MathUtils.clamp(d.length(), Math.abs(UPPER - FORE) + 0.01, UPPER + FORE - 0.002);
-  const dir = d.normalize();
-  outWrist.copy(shoulder).addScaledVector(dir, dist);
-  const along = (UPPER * UPPER - FORE * FORE + dist * dist) / (2 * dist);
-  const h = Math.sqrt(Math.max(0, UPPER * UPPER - along * along));
-  const bend = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
-  outElbow.copy(shoulder).addScaledVector(dir, along).addScaledVector(bend, h);
-}
-
-const tmpM = new THREE.Matrix4();
-/** Rotation taking local −y to `down` (and local +z as near `front` as it can). */
-function aimDown(q: THREE.Quaternion, down: THREE.Vector3, front: THREE.Vector3) {
-  const y = down.clone().normalize().negate();
-  const z = front.clone().addScaledVector(y, -front.dot(y));
-  if (z.lengthSq() < 1e-8) z.set(0, 0, 1).addScaledVector(y, -y.z);
-  z.normalize();
-  const x = new THREE.Vector3().crossVectors(y, z);
-  return q.setFromRotationMatrix(tmpM.makeBasis(x, y, z));
-}
-
 // ---------------------------------------------------------------- geometry
 
 type Paint = (p: THREE.Vector3, n: THREE.Vector3) => { color: THREE.Color; length: number; flow: THREE.Vector3 };
@@ -179,7 +171,21 @@ const plain = (color: THREE.Color, length: number, flow = v(0, -1, 0)): Paint =>
 const limb = (r: number, length: number, paint: Paint, radial = 20) =>
   furAttributes(new THREE.CapsuleGeometry(r, length, 6, radial, 4).translate(0, -length / 2, 0), paint);
 
-function useSaltyGeometry(quality: Quality) {
+/** The skinned body and paws (plush), sculpted in the skeleton's rest pose. */
+function plushGeometry(quality: Quality) {
+  const { matrices } = restPose(createSkeleton());
+  const { sdf } = plushBodySdf(matrices);
+  const cell = quality === "high" ? 0.004 : quality === "medium" ? 0.0048 : 0.006;
+  const pawCell = quality === "high" ? 0.0012 : quality === "medium" ? 0.0015 : 0.002;
+  return {
+    body: plushBodyGeometry(matrices, cell),
+    paws: ARM_SIDES.map((_, arm) => plushPawGeometry(matrices, arm, pawCell)),
+    /** What's under the jersey. */
+    under: (x: number, y: number, z: number) => sdf(x, y, z, null),
+  };
+}
+
+function useSaltyGeometry(quality: Quality, furStyle: FurStyle) {
   const detail = quality === "high" ? 84 : quality === "medium" ? 68 : 52;
   return useMemo(() => {
     const white = COLORS.white;
@@ -188,10 +194,15 @@ function useSaltyGeometry(quality: Quality) {
     const nose = noseGeometry();
     const ear = earGeometry();
 
-    // Torso, arms and jersey (body.ts).
-    const body = bodyGeometry(quality === "high" ? 64 : quality === "medium" ? 52 : 40);
-    const { upper, fore } = armGeometry(quality === "low" ? 24 : 32);
-    const jersey = jerseyGeometry();
+    // Torso, arms and jersey (body.ts). Strand fur: rigid parts (shells can't
+    // be skinned). Plush: the torso and arms one skinned surface, and each
+    // paw another, so shoulders, elbows, wrists and knuckles bend smoothly (rig.ts).
+    const strands = furStyle === "strands";
+    const body = strands ? bodyGeometry(quality === "high" ? 64 : quality === "medium" ? 52 : 40) : null;
+    const { upper, fore } = strands ? armGeometry(quality === "low" ? 24 : 32) : { upper: null, fore: null };
+    const plush = strands ? null : plushGeometry(quality);
+    // Fitted to the plush body, its armholes clear the shoulders.
+    const jersey = jerseyGeometry(plush?.under);
     const palm = furAttributes(new THREE.SphereGeometry(1, 28, 18).scale(0.029, 0.033, 0.016).translate(0, -0.026, 0), plain(white, 0.004));
     const finger1 = limb(0.0092, 0.019, plain(white, 0.003), 14);
     const finger2 = limb(0.0084, 0.014, plain(white, 0.0026), 14);
@@ -226,24 +237,35 @@ function useSaltyGeometry(quality: Quality) {
     const upperLid = lid(true);
     const lowerLid = lid(false);
     // Mouth: dark inside, tongue, fangs.
-    const mouth = new THREE.SphereGeometry(1, 32, 16).scale(0.025, 0.009, 0.058).translate(0, -0.057, 0.07);
-    const tongue = new THREE.SphereGeometry(1, 32, 16).scale(0.0195, 0.0062, 0.05).translate(0 - HINGE[0], -0.0615 - HINGE[1], 0.082 - HINGE[2]);
-    const fang = new THREE.ConeGeometry(0.0026, 0.011, 10);
+    // (Sized for the base muzzle, then enlarged and moved with it: see mz.)
+    const [mx, my, mzs] = MUZZLE_SCALE;
+    const mouth = new THREE.SphereGeometry(1, 32, 16).scale(0.025 * mx, 0.009 * my, 0.058 * mzs).translate(...mz([0, -0.057, 0.07]));
+    const tongueAt = mz([0, -0.0615, 0.082]);
+    const tongue = new THREE.SphereGeometry(1, 32, 16)
+      .scale(0.0195 * mx, 0.0062 * my, 0.05 * mzs)
+      .translate(tongueAt[0] - HINGE[0], tongueAt[1] - HINGE[1], tongueAt[2] - HINGE[2]);
+    const fang = new THREE.ConeGeometry(0.0024, 0.0085, 12);
+    const lowerFangGeo = new THREE.ConeGeometry(0.0019, 0.006, 12);
     const claw = new THREE.ConeGeometry(0.0034, 0.009, 10).rotateX(Math.PI).translate(0, -0.0045, 0);
 
-    // Goggles: a wrap-around lens, a rubber frame along its edges, a strap round the head.
+    // Safety glasses like the student's: a clear wrap-around lens under a navy
+    // brow bar, no frame below, and navy temple arms running back along the
+    // sides of his head, each with a green ratchet section and a green tip.
     const goggles = gogglesGeometry();
-    const tube = (pts: THREE.Vector3[], r: number) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 128, r, 8, false);
-    const frameTop = tube(goggles.top, 0.0034);
-    const frameBottom = tube(goggles.bottom, 0.0034);
-    const frameSides = [0, 1].map((i) => {
-      const end = i === 0 ? 0 : goggles.top.length - 1;
-      return tube([goggles.bottom[end], goggles.bottom[end].clone().lerp(goggles.top[end], 0.5).multiplyScalar(1.01), goggles.top[end]], 0.0045);
+    const browY = (p: THREE.Vector3) => p.y - 0.006;
+    const brow = bar(
+      goggles.top.map((p) => new THREE.Vector3(p.x * 1.008, browY(p), p.z * 1.008)),
+      0.006,
+      0.0085,
+    );
+    const temples = [-1, 1].map((s) => {
+      const end = goggles.top[s < 0 ? 0 : goggles.top.length - 1];
+      const pts = aroundHead(browY(end) + 0.001, -0.012, 0.007, s * (goggles.ends - 0.02), s * (goggles.ends + 1.05), 20);
+      return { arm: bar(pts, 0.0045, 0.008), ratchet: bar(pts.slice(2, 8), 0.0056, 0.0095), tip: bar(pts.slice(15), 0.0052, 0.0088) };
     });
-    const strap = tube(aroundHead(EYE.y + 0.005, 0.03, 0.0065, goggles.ends, Math.PI * 2 - goggles.ends, 48), 0.0034);
     const hit = new THREE.CapsuleGeometry(0.2, 0.42, 4, 12);
-    return { head, jaw, nose, ear, body, jersey: jersey.geometry, layout: jersey.layout, upper, fore, palm, finger1, finger2, thumb1, thumb2, sclera, iris, irisR, cornea, upperLid, lowerLid, mouth, tongue, fang, claw, strap, hit, goggles, frameTop, frameBottom, frameSides };
-  }, [detail, quality]);
+    return { head, jaw, nose, ear, body, plush, jersey: jersey.geometry, layout: jersey.layout, upper, fore, palm, finger1, finger2, thumb1, thumb2, sclera, iris, irisR, cornea, upperLid, lowerLid, mouth, tongue, fang, lowerFang: lowerFangGeo, claw, hit, goggles, brow, temples };
+  }, [detail, quality, furStyle]);
 }
 type SaltyGeometry = ReturnType<typeof useSaltyGeometry>;
 
@@ -292,9 +314,20 @@ function irisTexture() {
 
 function useSaltyMaterials(layout: JerseyLayout) {
   const mats = useMemo(() => {
-    const { map, bump } = jerseyTextures(layout);
+    const { map } = jerseyTextures(layout);
     return {
-      jersey: new THREE.MeshPhysicalMaterial({ map, bumpMap: bump, bumpScale: 0.2, roughness: 0.62, sheen: 0.7, sheenRoughness: 0.5, sheenColor: new THREE.Color("#ffffff"), alphaTest: 0.5, side: THREE.DoubleSide }),
+      jersey: new THREE.MeshPhysicalMaterial({
+        map,
+        roughness: 0.62,
+        sheen: 0.7,
+        sheenRoughness: 0.5,
+        sheenColor: new THREE.Color("#ffffff"),
+        alphaTest: 0.5,
+        side: THREE.DoubleSide,
+        // Thin cloth seen from both sides: cast from the inside only, or its
+        // inner face shadows its outer face in stripes (shadow acne).
+        shadowSide: THREE.BackSide,
+      }),
       sclera: new THREE.MeshPhysicalMaterial({ color: "#eae3d8", roughness: 0.3 }),
       iris: new THREE.MeshPhysicalMaterial({ map: irisTexture(), roughness: 0.4 }),
       // Black and additive: adds only its reflections (the wet shine of the eye).
@@ -306,9 +339,11 @@ function useSaltyMaterials(layout: JerseyLayout) {
       tooth: new THREE.MeshPhysicalMaterial({ color: "#f1ece0", roughness: 0.25, clearcoat: 0.5 }),
       claw: new THREE.MeshPhysicalMaterial({ color: "#2a2a2d", roughness: 0.3, clearcoat: 0.4 }),
       lens: new THREE.MeshPhysicalMaterial({ color: "#e8f3ff", transparent: true, opacity: 0.13, roughness: 0.04, clearcoat: 1, envMapIntensity: 2, depthWrite: false, side: THREE.DoubleSide }),
-      rubber: new THREE.MeshPhysicalMaterial({ color: JERSEY_BLUE, roughness: 0.55, sheen: 0.3 }),
-      strap: new THREE.MeshStandardMaterial({ color: "#1d2430", roughness: 0.8 }),
+      navy: new THREE.MeshPhysicalMaterial({ color: "#003260", roughness: 0.28, clearcoat: 0.8, clearcoatRoughness: 0.2 }),
+      green: new THREE.MeshPhysicalMaterial({ color: "#009041", roughness: 0.4, clearcoat: 0.5 }),
       hidden: new THREE.MeshBasicMaterial({ visible: false }),
+      // Draws nothing, but casts a shadow (for the furry part of his body).
+      shadowOnly: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
     };
   }, [layout]);
   useEffect(
@@ -316,7 +351,6 @@ function useSaltyMaterials(layout: JerseyLayout) {
       Object.values(mats).forEach((m) => {
         const mm = m as THREE.MeshPhysicalMaterial;
         mm.map?.dispose();
-        mm.bumpMap?.dispose();
         m.dispose();
       });
     },
@@ -353,6 +387,7 @@ type ArmState = {
   palm: THREE.Vector3;
   pole: THREE.Vector3;
   pose: PawPose;
+  /** Strand fur: the rigid upper arm, forearm and paw (plush moves the skeleton instead). */
   upper: G;
   fore: G;
   paw: PawRig;
@@ -409,8 +444,19 @@ type Rig = {
   lowerLids: Record<number, THREE.Mesh | null>;
   morph: number[];
   arms: ArmState[];
+  /** Plush: the skeleton the body and paws are skinned to, and each upper arm's rest turn. */
+  skeleton: { bones: THREE.Bone[]; restUpperQ: THREE.Quaternion[] } | null;
   life: Life;
-  tmp: { target: THREE.Vector3; local: THREE.Vector3; pivot: THREE.Vector3; shoulder: THREE.Vector3; wrist: THREE.Vector3; elbow: THREE.Vector3; e: THREE.Euler; eye: THREE.Vector3; point: THREE.Vector3 };
+  tmp: {
+    pose: ArmPose;
+    torsoQ: THREE.Quaternion;
+    target: THREE.Vector3;
+    local: THREE.Vector3;
+    pivot: THREE.Vector3;
+    e: THREE.Euler;
+    eye: THREE.Vector3;
+    point: THREE.Vector3;
+  };
 };
 
 function newRig(): Rig {
@@ -427,6 +473,7 @@ function newRig(): Rig {
     lowerLids: {},
     morph: MORPHS.map(() => 0),
     arms: [newArm(-1), newArm(1)],
+    skeleton: null,
     life: {
       t: 0,
       lineAt: 0,
@@ -450,12 +497,11 @@ function newRig(): Rig {
       eyePitch: 0,
     },
     tmp: {
+      pose: newArmPose(),
+      torsoQ: new THREE.Quaternion(),
       target: new THREE.Vector3(),
       local: new THREE.Vector3(),
       pivot: new THREE.Vector3(),
-      shoulder: new THREE.Vector3(),
-      wrist: new THREE.Vector3(),
-      elbow: new THREE.Vector3(),
       e: new THREE.Euler(0, 0, 0, "YXZ"),
       eye: new THREE.Vector3(),
       point: new THREE.Vector3(),
@@ -610,41 +656,105 @@ function animate(rig: Rig, props: SaltyProps, camera: THREE.Camera, rawDt: numbe
   const point = talking && props.at && props.at !== "student" ? worldOf(props.at, tmp.point).sub(SALTY_POSITION).divideScalar(SALTY_SCALE) : null;
   const ka = ease(dt, 6.5);
   const kp = ease(dt, 9);
-  for (const arm of rig.arms) {
+  const sk = rig.skeleton;
+  if (sk && rig.torso) {
+    // The torso bone follows the torso (its turn, breathing sway).
+    sk.bones[0].position.copy(rig.torso.position);
+    sk.bones[0].quaternion.copy(rig.torso.quaternion);
+  }
+  if (rig.torso) tmp.torsoQ.copy(rig.torso.quaternion);
+  rig.arms.forEach((arm, i) => {
     const s = arm.side;
-    tmp.shoulder.set(s * SHOULDER.x, SHOULDER.y, SHOULDER.z);
-    if (rig.torso) tmp.shoulder.applyMatrix4(rig.torso.matrix);
-    const goal = armGoal(gesture, s, sinceLine, point, tmp.shoulder);
+    const P = tmp.pose;
+    tmp.local.set(s * SHOULDER.x, SHOULDER.y, SHOULDER.z);
+    if (rig.torso) tmp.local.applyMatrix4(rig.torso.matrix);
+    const goal = armGoal(gesture, s, sinceLine, point, tmp.local);
     arm.wrist.lerp(goal.wrist, ka);
     arm.fingers.lerp(goal.fingers.normalize(), ka).normalize();
     arm.palm.lerp(goal.palm.normalize(), ka).normalize();
     arm.pole.lerp(goal.pole, ka);
     lerpPose(arm.pose, goal.pose, kp);
-    solveElbow(tmp.shoulder, arm.wrist, arm.pole, tmp.wrist, tmp.elbow);
-    const front = v(0, 0, 1);
+    solveArm(s, arm, P, rig.torso?.matrix);
+    if (sk) {
+      poseArmBones(sk.bones, i, P, tmp.torsoQ, sk.restUpperQ[i]);
+      posePawBones(sk.bones, i, arm.pose);
+      return;
+    }
+    // Strand fur: rigid parts.
     if (arm.upper) {
-      arm.upper.position.copy(tmp.shoulder);
-      aimDown(arm.upper.quaternion, tmp.elbow.clone().sub(tmp.shoulder), front);
+      arm.upper.position.copy(P.shoulder);
+      arm.upper.quaternion.copy(P.upperQ);
     }
     if (arm.fore) {
-      arm.fore.position.copy(tmp.elbow);
-      aimDown(arm.fore.quaternion, tmp.wrist.clone().sub(tmp.elbow), front);
+      arm.fore.position.copy(P.elbow);
+      arm.fore.quaternion.copy(P.foreQ);
     }
-    const paw = arm.paw.root;
-    if (paw) {
-      paw.position.copy(tmp.wrist);
-      // Fingers carry on from the forearm a little, so the wrist never looks broken.
-      const forearm = tmp.wrist.clone().sub(tmp.elbow).normalize();
-      const fingers = forearm.multiplyScalar(0.3).addScaledVector(arm.fingers, 0.7).normalize();
-      aimDown(paw.quaternion, fingers, arm.palm.clone().negate());
+    if (arm.paw.root) {
+      arm.paw.root.position.copy(P.wrist);
+      arm.paw.root.quaternion.copy(P.pawQ);
       posePaw(arm.paw, arm.pose, s);
     }
-  }
+  });
 }
 
 /** Shows the head to the portrait camera. */
-function shareHead(ref: React.RefObject<THREE.Object3D | null>, head: THREE.Object3D | null) {
-  ref.current = head;
+function shareHead(ref: React.RefObject<PortraitPose | null>, rig: Rig, pose: PortraitPose) {
+  ref.current = rig.head ? pose : null;
+}
+
+/**
+ * The portrait shows him on his own, not as he's posed in the room: just
+ * before the portrait camera renders, his head is turned to face it, with
+ * its own slow, natural movement (small nods, turns and tilts, a nod with
+ * his speech), and his eyes on the viewer; then the room pose is put back.
+ * His jaw, face and blinks are the same as in the room, so he still talks.
+ */
+export type PortraitPose = {
+  head: THREE.Object3D;
+  /** Turns him to the portrait camera. */
+  face(): void;
+  /** Puts back the room pose. */
+  restore(): void;
+};
+
+function portraitPose(rig: Rig): PortraitPose {
+  const neckQ = new THREE.Quaternion();
+  const eyes: THREE.Euler[] = [new THREE.Euler(), new THREE.Euler()];
+  const parentQ = new THREE.Quaternion();
+  const goal = new THREE.Quaternion();
+  const e = new THREE.Euler(0, 0, 0, "YXZ");
+  return {
+    get head() {
+      return rig.head!;
+    },
+    face() {
+      const neck = rig.neck;
+      if (!neck?.parent) return;
+      const L = rig.life;
+      const t = L.t;
+      neckQ.copy(neck.quaternion);
+      // Two slow sines each, at unrelated rates, so it never visibly loops.
+      const pitch = 0.03 + Math.sin(t * 0.53) * 0.03 + Math.sin(t * 1.31 + 0.7) * 0.01 + L.voice * 0.03;
+      const yaw = Math.sin(t * 0.29) * 0.08 + Math.sin(t * 0.77 + 1) * 0.025;
+      const roll = L.headRoll * 0.7 + Math.sin(t * 0.41 + 2) * 0.03;
+      e.set(-pitch, yaw, roll, "YXZ");
+      goal.setFromEuler(e);
+      // He faces +z in the world (the portrait camera is in front of him).
+      neck.parent.updateWorldMatrix(true, false);
+      neck.parent.getWorldQuaternion(parentQ);
+      neck.quaternion.copy(parentQ.invert().multiply(goal));
+      // Eyes on the viewer: they turn back against the head's motion, plus his saccades.
+      Object.values(rig.eyes).forEach((eye, i) => {
+        if (!eye) return;
+        eyes[i].copy(eye.rotation);
+        eye.rotation.set(-(-pitch * 0.8 + L.saccade.y * 0.5), -yaw * 0.8 + L.saccade.x * 0.5, 0, "YXZ");
+      });
+    },
+    restore() {
+      rig.neck?.quaternion.copy(neckQ);
+      Object.values(rig.eyes).forEach((eye, i) => eye?.rotation.copy(eyes[i]));
+    },
+  };
 }
 
 /** Puts every part on Salty's layer, so the portrait camera sees him (and only him). */
@@ -683,21 +793,63 @@ function Paw({ side, geo, mats, fur, rig }: { side: number; geo: SaltyGeometry; 
   );
 }
 
+/**
+ * Plush: the body (torso and arms) and paws, skinned to one skeleton. The
+ * bones are moved by animate(); the meshes are bound in the skeleton's rest
+ * pose (rig.ts), in which they were sculpted. Claws ride on the fingertips.
+ */
+function PlushBody({ geo, mats, fur, onSkeleton }: { geo: SaltyGeometry; mats: SaltyMaterials; fur: FurMaterials; onSkeleton: (s: Rig["skeleton"]) => void }) {
+  const parts = useMemo(() => {
+    const sk = createSkeleton();
+    const { arms } = restPose(sk);
+    const skeleton = new THREE.Skeleton(sk.bones);
+    const meshes = geo.plush ? [geo.plush.body, ...geo.plush.paws] : [];
+    for (const g of meshes) {
+      const mesh = new THREE.SkinnedMesh(g, fur.base);
+      mesh.bind(skeleton, new THREE.Matrix4());
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      // Posed away from the rest pose its bounds were computed in.
+      mesh.frustumCulled = false;
+      sk.root.add(mesh);
+    }
+    ARM_SIDES.forEach((_, arm) => {
+      for (const k of [ARM_BONE.digitB(0), ARM_BONE.digitB(1), ARM_BONE.digitB(2), ARM_BONE.thumbB]) {
+        const claw = new THREE.Mesh(geo.claw, mats.claw);
+        claw.scale.setScalar(PAW_SCALE);
+        claw.position.set(0, k === ARM_BONE.thumbB ? -0.014 : -0.016, -0.003).multiplyScalar(PAW_SCALE);
+        sk.bones[boneOf(arm, k)].add(claw);
+      }
+    });
+    return { sk, skeleton, restUpperQ: arms.map((a) => a.upperQ.clone()) };
+  }, [geo, mats, fur]);
+  useLayoutEffect(() => {
+    onSkeleton({ bones: parts.sk.bones, restUpperQ: parts.restUpperQ });
+    return () => {
+      onSkeleton(null);
+      parts.skeleton.dispose();
+    };
+  }, [onSkeleton, parts]);
+  return <primitive object={parts.sk.root} />;
+}
+
 // ---------------------------------------------------------------- Salty
 
 export function Salty(props: SaltyProps) {
   const { quality, headRef, onClick } = props;
   const camera = useThree((s) => s.camera);
-  const fur = useFurMaterials(quality);
-  const geo = useSaltyGeometry(quality);
+  const fur = useFurMaterials(quality, props.furStyle);
+  const geo = useSaltyGeometry(quality, props.furStyle);
   const mats = useSaltyMaterials(geo.layout);
   const root = useRef<THREE.Group>(null);
   const rig = useMemo(() => newRig(), []);
+  const onSkeleton = useMemo(() => slot(rig, "skeleton"), [rig]);
+  const portrait = useMemo(() => portraitPose(rig), [rig]);
 
-  useLayoutEffect(() => onSaltyLayer(root.current), [quality]);
+  useLayoutEffect(() => onSaltyLayer(root.current), [quality, props.furStyle]);
   useFrame((_, dt) => {
     animate(rig, props, camera, dt);
-    shareHead(headRef, rig.head);
+    shareHead(headRef, rig, portrait);
   });
 
   const sides = [-1, 1];
@@ -720,7 +872,14 @@ export function Salty(props: SaltyProps) {
       />
       <group ref={slot(rig, "torso")} matrixAutoUpdate={false}>
         <group ref={slot(rig, "chest")}>
-          <FurMesh geometry={geo.body.skin} shellGeometry={geo.body.shells} fur={fur} />
+          {/* Only the furry part (not under the jersey) casts shadows: the chest
+              under the cloth would shadow the jersey from inside. */}
+          {geo.body && (
+            <>
+              <FurMesh geometry={geo.body.skin} shellGeometry={geo.body.shells} fur={fur} shadow={false} />
+              <mesh geometry={geo.body.shells} material={mats.shadowOnly} castShadow />
+            </>
+          )}
           <mesh geometry={geo.jersey} material={mats.jersey} castShadow receiveShadow />
         </group>
         <group ref={slot(rig, "neck")} position={NECK_PIVOT.toArray()}>
@@ -729,13 +888,13 @@ export function Salty(props: SaltyProps) {
             <mesh geometry={geo.nose} material={mats.nose} castShadow />
             <mesh geometry={geo.mouth} material={mats.mouth} />
             {sides.map((s) => (
-              <mesh key={s} geometry={geo.fang} material={mats.tooth} position={[s * 0.0125, -0.0612, 0.124]} rotation={[Math.PI, 0, 0]} />
+              <mesh key={s} geometry={geo.fang} material={mats.tooth} position={upperFang(s)} rotation={[Math.PI, 0, 0]} />
             ))}
             <group ref={slot(rig, "jaw")} position={HINGE}>
               <FurMesh geometry={geo.jaw} fur={fur} />
               <mesh ref={slot(rig, "tongue")} geometry={geo.tongue} material={mats.tongue} />
               {sides.map((s) => (
-                <mesh key={s} geometry={geo.fang} material={mats.tooth} position={[s * 0.0115 - HINGE[0], -0.0558 - HINGE[1], 0.118 - HINGE[2]]} />
+                <mesh key={s} geometry={geo.lowerFang} material={mats.tooth} position={lowerFang(s)} />
               ))}
             </group>
             {sides.map((s, i) => (
@@ -754,10 +913,14 @@ export function Salty(props: SaltyProps) {
             ))}
             {/* Splash goggles, over his eyes like the student's. */}
             <mesh geometry={geo.goggles.lens} material={mats.lens} renderOrder={3} />
-            {[geo.frameTop, geo.frameBottom, ...geo.frameSides].map((g, i) => (
-              <mesh key={i} geometry={g} material={mats.rubber} castShadow />
+            <mesh geometry={geo.brow} material={mats.navy} castShadow />
+            {geo.temples.map((t, i) => (
+              <group key={i}>
+                <mesh geometry={t.arm} material={mats.navy} castShadow />
+                <mesh geometry={t.ratchet} material={mats.green} />
+                <mesh geometry={t.tip} material={mats.green} castShadow />
+              </group>
             ))}
-            <mesh geometry={geo.strap} material={mats.strap} castShadow />
             {sides.map((s, i) => (
               <group key={s} ref={slot(rig.ears, i)} position={[s * 0.049, 0.06, -0.03]} scale={1.15}>
                 <FurMesh geometry={geo.ear} fur={fur} />
@@ -766,17 +929,17 @@ export function Salty(props: SaltyProps) {
           </group>
         </group>
       </group>
-      {rig.arms.map((arm) => (
-        <group key={arm.side}>
-          <group ref={slot(arm, "upper")}>
-            <FurMesh geometry={geo.upper} fur={fur} />
+      {geo.plush ? (
+        <PlushBody geo={geo} mats={mats} fur={fur} onSkeleton={onSkeleton} />
+      ) : (
+        rig.arms.map((arm) => (
+          <group key={arm.side}>
+            <group ref={slot(arm, "upper")}>{geo.upper && <FurMesh geometry={geo.upper} fur={fur} />}</group>
+            <group ref={slot(arm, "fore")}>{geo.fore && <FurMesh geometry={geo.fore} fur={fur} />}</group>
+            <Paw side={arm.side} geo={geo} mats={mats} fur={fur} rig={arm.paw} />
           </group>
-          <group ref={slot(arm, "fore")}>
-            <FurMesh geometry={geo.fore} fur={fur} />
-          </group>
-          <Paw side={arm.side} geo={geo} mats={mats} fur={fur} rig={arm.paw} />
-        </group>
-      ))}
+        ))
+      )}
     </group>
   );
 }

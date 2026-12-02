@@ -5,7 +5,7 @@ import { JERSEY, VNECK, type JerseyLayout } from "./body";
 // fitted shell (body.ts: u goes round by arc length, back center at 0 and
 // front center at 0.5; v goes up). White mesh fabric, "PACIFICA" arched
 // across the chest, "00" in blue with a green outline (front and back), and
-// blue-and-green trim at the V-neck and armholes. The V and the armholes are
+// blue-and-green trim at the V-neck and armholes (none across the shoulders). The V and the armholes are
 // cut out (transparent): fur and arms show through.
 
 export const JERSEY_BLUE = "#1d5bb8";
@@ -31,10 +31,11 @@ export function jerseyTextures(layout: JerseyLayout) {
   ctx.fillRect(0, 0, W, H);
 
   // Armholes: deep, blue-and-green trimmed, at each side.
+  const { armhole: hole } = layout;
   const armhole = (inset: number) => {
     ctx.beginPath();
-    for (const u of [layout.sideU, 1 - layout.sideU]) {
-      ctx.ellipse(u * W, yToPx(0.31), 0.068 * pxPerMX - inset, 0.122 * pxPerMY - inset, 0, 0, Math.PI * 2);
+    for (const u of [hole.u, 1 - hole.u]) {
+      ctx.ellipse(u * W, yToPx(hole.y), hole.hu * W - inset, hole.hy * pxPerMY - inset, 0, 0, Math.PI * 2);
     }
   };
   ctx.fillStyle = JERSEY_BLUE;
@@ -44,12 +45,11 @@ export function jerseyTextures(layout: JerseyLayout) {
   armhole(-0.0045 * pxPerMY);
   ctx.fill();
 
-  // Collar band all the way round, then the V at the front.
+  // The V at the front. The tops of the straps stay plain white (no band
+  // across them), so the fabric reads as wrapping over from front to back.
   const vTop = yToPx(JERSEY.y1 + 0.01);
   const vPoint = yToPx(VNECK.pointY);
   const vHalf = (VNECK.half * W) / layout.collar;
-  ctx.fillStyle = JERSEY_BLUE;
-  ctx.fillRect(0, 0, W, yToPx(JERSEY.y1 - 0.016));
   const vPath = (inset: number) => {
     ctx.beginPath();
     ctx.moveTo(cx - vHalf - inset, vTop);
@@ -128,24 +128,7 @@ export function jerseyTextures(layout: JerseyLayout) {
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
 
-  // Mesh fabric: rows of tiny holes, as a bump map.
-  const knit = document.createElement("canvas");
-  knit.width = 64;
-  knit.height = 64;
-  const k = knit.getContext("2d")!;
-  k.fillStyle = "#fff";
-  k.fillRect(0, 0, 64, 64);
-  k.fillStyle = "#8a8a8a";
-  for (let y = 0; y < 4; y += 1) {
-    for (let x = 0; x < 4; x += 1) {
-      k.beginPath();
-      k.arc(x * 16 + (y % 2) * 8 + 4, y * 16 + 8, 3.2, 0, Math.PI * 2);
-      k.fill();
-    }
-  }
-  const bump = new THREE.CanvasTexture(knit);
-  bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
-  bump.repeat.set(150, 40);
-  bump.anisotropy = 8;
-  return { map, bump };
+  // (No knit bump map: the fabric's tiny holes are too small to see from
+  // the bench, and their bump aliased into wavy bands across the chest.)
+  return { map };
 }

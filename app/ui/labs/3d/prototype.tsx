@@ -11,11 +11,11 @@ import { INDICATORS, indicatorColor, type IndicatorId } from "@/lib/labs/titrati
 import { INDICATOR_ALREADY_IN, SALTY_SCRIPT, WRONG_INDICATOR, stageOf } from "@/lib/labs/titration/salty-script";
 import { generateUnknown } from "@/lib/labs/titration/unknown";
 import { flaskPH } from "@/lib/labs/titration/ph";
-import { AmbientSound } from "./ambient";
 import { DROP_ML, flowLabel } from "./flow";
 import { createGuideStore } from "./guide-store";
 import { LabCanvas, clampOrbit, type Orbit, type View } from "./lab-canvas";
 import { LabLoading } from "./lab-loading";
+import { CHANNELS, LabRadio, isChannel, measureChannel, type ChannelId } from "./radio";
 import type { Cell } from "./monitor";
 import { initialQuality, stepDown, type GraphicsSetting, type Quality } from "./quality";
 import { SaltyPanel } from "./salty-panel";
@@ -54,6 +54,8 @@ export default function TitrationPrototype() {
   const params = useSearchParams();
   const dev = params.get("dev") === "1";
   const forcedParam = dev ? params.get("quality") : null;
+  // Salty's fur: plush (default, light) or strands (?fur=strands: detailed, heavy).
+  const furStyle = params.get("fur") === "strands" ? "strands" : "plush";
   const forced = forcedParam === "high" || forcedParam === "medium" || forcedParam === "low" ? forcedParam : null;
   // Graphics: Auto (starts from the device, steps down if frames are slow) or a fixed level (remembered).
   const [graphics, setGraphics] = useState<GraphicsSetting>(() => {
@@ -175,26 +177,35 @@ export default function TitrationPrototype() {
     setStarted(false);
   };
 
-  // Ambient music: on by default (remembered), starting at the first click or key press.
-  const [soundOn, setSoundOn] = useState(() => typeof window === "undefined" || window.localStorage.getItem("lab.sound") !== "off");
-  const sound = useRef<AmbientSound | null>(null);
+  // The radio: the student's channel is remembered for future labs. It plays
+  // only while they're in the lab (from Start), and stops when they leave.
+  const [channel, setChannel] = useState<ChannelId>(() => {
+    if (typeof window === "undefined") return "lab-mix";
+    const saved = window.localStorage.getItem("lab.radio");
+    if (isChannel(saved)) return saved;
+    // Before the radio there was an on/off switch.
+    return window.localStorage.getItem("lab.sound") === "off" ? "off" : "lab-mix";
+  });
+  const [radio] = useState(() => new LabRadio());
   useEffect(() => {
-    window.localStorage.setItem("lab.sound", soundOn ? "on" : "off");
-    if (!sound.current) sound.current = new AmbientSound();
-    const s = sound.current;
-    if (!soundOn) {
-      s.stop();
-      return;
-    }
-    const begin = () => s.start(0.5);
-    window.addEventListener("pointerdown", begin, { once: true });
-    window.addEventListener("keydown", begin, { once: true });
-    return () => {
-      window.removeEventListener("pointerdown", begin);
-      window.removeEventListener("keydown", begin);
-    };
-  }, [soundOn]);
-  useEffect(() => () => sound.current?.stop(), []);
+    window.localStorage.setItem("lab.radio", channel);
+  }, [channel]);
+  useEffect(() => {
+    if (immersive && started) radio.tune(channel);
+    else radio.stop();
+  }, [radio, channel, immersive, started]);
+  useEffect(() => () => radio.close(), [radio]);
+  // For checks (test panel only): render a channel offline and measure its loudness.
+  useEffect(() => {
+    if (dev) (window as unknown as { __labRadioMeasure?: typeof measureChannel }).__labRadioMeasure = measureChannel;
+  }, [dev]);
+  const channelName = CHANNELS.find((c) => c.id === channel)?.name ?? "Off";
+  const nextChannel = () => {
+    const i = CHANNELS.findIndex((c) => c.id === channel);
+    const next = CHANNELS[(i + 1) % CHANNELS.length];
+    setChannel(next.id);
+    showToast(next.id === "off" ? "Radio off" : `📻 ${next.name}: ${next.style.toLowerCase()}`);
+  };
 
   const parsed = Number(concentrationText);
   const concentrationValid = concentrationText.trim() !== "" && Number.isFinite(parsed) && parsed > 0 && parsed <= 1;
@@ -213,19 +224,27 @@ export default function TitrationPrototype() {
       goggles,
       indicator: indicator === "none" ? null : indicator,
       stopcockOpen: opening > 0,
+      swirling: swirlingOn,
       landedML,
       equivalenceML: (concentration * ANALYTE_VOLUME_ML) / TITRANT_CONCENTRATION_M,
       readingML: reading,
       trials: attempt.trials,
       calculated,
     }),
-    [view, goggles, indicator, opening, landedML, concentration, reading, attempt.trials, calculated],
+    [view, goggles, indicator, opening, swirlingOn, landedML, concentration, reading, attempt.trials, calculated],
   );
   const [store] = useState(() => createGuideStore(SALTY_SCRIPT, snapshot));
   const { guide, said } = useSyncExternalStore(store.subscribe, store.getState, store.getState);
   useEffect(() => {
     if (guided && immersive && started) store.observe(snapshot);
   }, [store, snapshot, guided, immersive, started]);
+  // Each reaction (mistakes included) goes in the attempt record, for scoring.
+  const logged = useRef(0);
+  useEffect(() => {
+    const fresh = guide.fired.slice(logged.current);
+    logged.current = guide.fired.length;
+    if (fresh.length) setAttempt((a) => fresh.reduce((r, id) => logEvent(r, "salty_reaction", { id }), a));
+  }, [guide.fired]);
   const line = guided ? currentLine(SALTY_SCRIPT, guide) : null;
   const task = guided ? currentTask(SALTY_SCRIPT, guide) : null;
   const voice = useRef(0);
@@ -412,10 +431,12 @@ export default function TitrationPrototype() {
                 onIndicator,
                 onHover: setHoverLabel,
                 mark: task?.at === "goggles" ? "goggles" : task?.at === "indicator" ? "indicator" : null,
+                radio: { channel: channelName, on: channel !== "off", onNext: nextChannel },
               }}
               salty={
                 guided
                   ? {
+                      furStyle,
                       mood: said?.line.mood ?? "happy",
                       gesture: said?.line.gesture ?? "rest",
                       at: said?.line.at ?? null,
@@ -484,9 +505,22 @@ export default function TitrationPrototype() {
                 <option value="low">Low</option>
               </select>
             </label>
-            <button type="button" onClick={() => setSoundOn((on) => !on)} aria-pressed={soundOn} className={secondaryButtonClass} data-testid="sound-toggle">
-              {soundOn ? "🔊 Sound on" : "🔇 Sound off"}
-            </button>
+            <label className={`${secondaryButtonClass} gap-2`}>
+              <span aria-hidden>📻</span>
+              Radio
+              <select
+                value={channel}
+                onChange={(e) => setChannel(e.target.value as ChannelId)}
+                className="bg-transparent font-semibold text-brand-700 outline-none"
+                data-testid="radio"
+              >
+                {CHANNELS.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.id === "off" ? "Off" : `${c.name} (${c.style})`}
+                  </option>
+                ))}
+              </select>
+            </label>
             <button type="button" onClick={leaveLab} className={secondaryButtonClass} data-testid="leave-lab">
               Leave lab
             </button>

@@ -14,11 +14,12 @@ const v2 = (pts: [number, number][]) => pts.map(([x, y]) => new THREE.Vector2(x,
 
 // White enamel printing on the cone: approximate graduations (50–200 mL),
 // "250 mL ±5%", and a frosted writing patch. The decal is a lathe just
-// outside the glass covering the front 120°; text is pre-stretched so it
+// outside the glass covering the front 160°; text is pre-stretched so it
 // keeps its shape on the narrowing cone.
 const DECAL_BOTTOM = 0.007; // low enough for the 50 mL line, just above the heel
 const DECAL_TOP = 0.108;
-const ARC = (Math.PI * 2) / 3;
+// Wide enough that "250 mL" fits where the cone is narrow.
+const ARC = (Math.PI * 8) / 9;
 const outerRadius = (y: number) => 0.0423 + ((0.0178 - 0.0423) * (y - 0.011)) / (0.111 - 0.011);
 
 function markingsTexture(): THREE.CanvasTexture {
@@ -69,7 +70,7 @@ function markingsTexture(): THREE.CanvasTexture {
     text(String(mL), right - len - pxX(0.0025, y), y, 0.0058, 700, "right");
   }
   // Capacity and tolerance (right of center).
-  text("250 mL", cx + pxX(0.004, 0.072), 0.072, 0.0092, 800);
+  text("250 mL", cx + pxX(0.003, 0.072), 0.072, 0.0082, 800);
   text("±5%", cx + pxX(0.004, 0.0595), 0.0595, 0.0055, 700);
   text("APPROX. VOL.", cx + pxX(0.004, 0.05), 0.05, 0.0034, 700);
   // Frosted writing patch (lower right).
