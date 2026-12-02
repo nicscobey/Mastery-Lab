@@ -700,7 +700,6 @@ function BenchBottles({ quality }: { quality: Quality }) {
       <ReagentBottle x={-0.47} z={-0.29} label={["Unknown", "HCl"]} cap="#9f1d1d" quality={quality} />
       <WashBottle x={0.3} z={0.1} />
       <Beaker x={-0.19} z={0.17} quality={quality} />
-      <SafetyGoggles x={-0.58} z={0.06} />
     </group>
   );
 }
@@ -794,26 +793,6 @@ function Beaker({ x, z, quality }: { x: number; z: number; quality: Quality }) {
       <mesh position={[0, 0.012, 0]} renderOrder={1}>
         <cylinderGeometry args={[0.034, 0.034, 0.02, 40]} />
         <meshPhysicalMaterial color="#e9f1f6" transparent opacity={0.22} roughness={0.05} depthWrite={false} />
-      </mesh>
-    </group>
-  );
-}
-
-/** Safety goggles lying on the bench: clear wrap-around lens, blue frame and strap. */
-function SafetyGoggles({ x, z }: { x: number; z: number }) {
-  return (
-    <group position={[x, 0.028, z]} rotation={[0, 0.5, 0]}>
-      <mesh rotation={[0, 0, 0]} scale={[1, 0.55, 0.6]}>
-        <torusGeometry args={[0.08, 0.004, 8, 48, Math.PI]} />
-        <meshStandardMaterial color="#1f4fa8" roughness={0.5} />
-      </mesh>
-      <mesh scale={[1, 0.55, 0.6]}>
-        <sphereGeometry args={[0.08, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2]} />
-        <meshPhysicalMaterial color="#eef6fb" transparent opacity={0.25} roughness={0.05} clearcoat={1} side={THREE.DoubleSide} />
-      </mesh>
-      <mesh position={[0, -0.022, -0.02]} rotation={[Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[0.075, 0.006, 6, 48, Math.PI]} />
-        <meshStandardMaterial color="#1b2430" roughness={0.8} />
       </mesh>
     </group>
   );

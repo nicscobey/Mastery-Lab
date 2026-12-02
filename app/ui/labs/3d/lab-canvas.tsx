@@ -6,16 +6,20 @@ import { DepthOfField, EffectComposer, N8AO, Vignette } from "@react-three/postp
 import { Suspense, useEffect, useMemo, useRef } from "react";
 import type { DepthOfFieldEffect } from "postprocessing";
 import * as THREE from "three";
-import type { RGBA } from "@/lib/labs/titration/indicators";
+import type { Gesture, Mood, Target } from "@/lib/labs/titration/guide";
+import type { IndicatorId, RGBA } from "@/lib/labs/titration/indicators";
+import { BenchProps, GOGGLES_AT, indicatorBottleAt, type BenchPropsProps } from "./bench-props";
 import { Burette, type View } from "./burette";
 import { Flask } from "./flask";
 import { FlowSystem, SwirlDriver, useSwirlMotion } from "./flow";
 import { FirstPersonHands, HANDS_LAYER } from "./hands";
-import { TILE_TOP, meniscusY } from "./geometry";
+import { BURETTE, TILE_TOP, meniscusY } from "./geometry";
 import { MONITOR, Monitor, type ResultsProps } from "./monitor";
 import { isRich, type Quality } from "./quality";
 import { RingStand } from "./ring-stand";
 import { Room } from "./room";
+import { MainRender, Portrait } from "./salty/portrait";
+import { SALTY_LAYER, Salty } from "./salty/salty";
 
 export type { View };
 
@@ -41,6 +45,33 @@ export type LabCanvasProps = {
   /** Look-around state, shared with keyboard controls in the page. */
   orbit: React.RefObject<Orbit>;
   gloved: boolean;
+  /** Things to click on the bench. */
+  bench: BenchPropsProps;
+  /** Salty, in guided mode. */
+  salty: SaltyCue | null;
+};
+
+export type SaltyCue = {
+  mood: Mood;
+  gesture: Gesture;
+  at: Target | null;
+  speaking: boolean;
+  lineKey: number;
+  watch: Target | null;
+  voice: React.RefObject<number>;
+  onClick: () => void;
+  /** The dialogue panel's portrait slot. */
+  slot: React.RefObject<HTMLElement | null>;
+};
+
+/** What Salty can point at, in the lab. */
+const SALTY_TARGETS: Record<Exclude<Target, "student">, THREE.Vector3> = {
+  burette: new THREE.Vector3(0, 0.5, 0),
+  stopcock: new THREE.Vector3(0, BURETTE.stopcockY, 0),
+  flask: new THREE.Vector3(0, TILE_TOP + 0.07, 0),
+  goggles: GOGGLES_AT.clone().setY(0.03),
+  computer: new THREE.Vector3(MONITOR.position.x, MONITOR.screenY, MONITOR.position.z),
+  indicator: indicatorBottleAt("phenolphthalein" satisfies IndicatorId).setY(0.05),
 };
 
 const HDRI = "/labs/titration/empty_play_room_1k.hdr";
@@ -74,6 +105,8 @@ function Scene(props: LabCanvasProps) {
   const high = props.quality === "high";
   const rich = isRich(props.quality);
   const motion = useSwirlMotion();
+  const saltyHead = useRef<THREE.Object3D | null>(null);
+  const salty = props.salty;
   return (
     <>
       <Environment files={HDRI} environmentIntensity={0.62} />
@@ -83,6 +116,8 @@ function Scene(props: LabCanvasProps) {
         position={[-0.25, 2.4, 0.55]}
         intensity={1.15}
         castShadow
+        // Salty's portrait camera sees only his layer; it needs the lights too.
+        ref={(l) => void l?.layers.enable(SALTY_LAYER)}
         shadow-mapSize={rich ? [2048, 2048] : [1024, 1024]}
         shadow-camera-left={-1.3}
         shadow-camera-right={1.3}
@@ -92,7 +127,7 @@ function Scene(props: LabCanvasProps) {
         shadow-normalBias={0.015}
       />
       <color attach="background" args={["#dfe4ea"]} />
-      <hemisphereLight args={["#eef3f8", "#b9c2cb", 0.3]} />
+      <hemisphereLight args={["#eef3f8", "#b9c2cb", 0.3]} ref={(l) => void l?.layers.enable(SALTY_LAYER)} />
       <Suspense fallback={null}>
         <Room quality={props.quality} />
       </Suspense>
@@ -115,6 +150,26 @@ function Scene(props: LabCanvasProps) {
       <Suspense fallback={null}>
         <FirstPersonHands gloved={props.gloved} motion={motion} stopcock={props.stopcock} resting={props.view === "overview"} />
       </Suspense>
+      <BenchProps {...props.bench} />
+      {salty && (
+        <Suspense fallback={null}>
+          <Salty
+            quality={props.quality}
+            mood={salty.mood}
+            gesture={salty.gesture}
+            at={salty.at}
+            speaking={salty.speaking}
+            lineKey={salty.lineKey}
+            watch={salty.watch}
+            voice={salty.voice}
+            targets={SALTY_TARGETS}
+            headRef={saltyHead}
+            onClick={salty.onClick}
+          />
+          <Portrait slot={salty.slot} head={saltyHead} />
+          {!rich && <MainRender />}
+        </Suspense>
+      )}
       <FpsMeter fpsRef={props.fpsRef} />
       {rich && (
         <EffectComposer multisampling={high ? 4 : 2}>
@@ -146,7 +201,10 @@ function viewFor(view: View, readingML: number): { pos: THREE.Vector3; target: T
       // Square-on to the screen.
       const center = new THREE.Vector3(MONITOR.position.x, MONITOR.screenY, MONITOR.position.z);
       const normal = new THREE.Vector3(Math.sin(MONITOR.rotationY), 0, Math.cos(MONITOR.rotationY));
-      return { pos: center.clone().addScaledVector(normal, 0.74), target: center };
+      const right = new THREE.Vector3(Math.cos(MONITOR.rotationY), 0, -Math.sin(MONITOR.rotationY));
+      // The screen sits up and to the right, clear of Salty's panel (bottom left).
+      const target = center.clone().addScaledVector(right, -0.09).add(new THREE.Vector3(0, -0.04, 0));
+      return { pos: target.clone().addScaledVector(normal, 0.86), target };
     }
     default:
       return { pos: OVERVIEW.pos.clone(), target: OVERVIEW.target.clone() };
@@ -246,7 +304,9 @@ function CameraRig({
   }, [dom, orbit]);
 
   useFrame((_, dt) => {
-    const goal = viewFor(view, readingML);
+    // Screenshot hook: a fixed camera set from the test scripts.
+    const fixed = (window as unknown as { __labCam?: { pos: number[]; target: number[] } }).__labCam;
+    const goal = fixed ? { pos: new THREE.Vector3(...fixed.pos), target: new THREE.Vector3(...fixed.target) } : viewFor(view, readingML);
     const k = 1 - Math.exp(-Math.min(dt, 0.1) * 3.2);
     const ko = 1 - Math.exp(-Math.min(dt, 0.1) * 9);
     const o = orbit.current;

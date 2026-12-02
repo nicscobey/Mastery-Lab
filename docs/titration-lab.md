@@ -104,6 +104,37 @@ first.**
     pad and a soft bell, moving through a short song form with varying
     patterns, made in the browser), on by default with a toggle; it starts
     at the first click or key press.
-- **Waiting on the user:** the scoring rubric (being finalized with the PM),
-  the guided script and Salty's dialogue, and the mascot art. Scoring isn't
-  built until the rubric arrives.
+- **Salty, guided mode** (prototype). The start card offers **Guided, with
+  Salty** or **Free play**; each visit gets a random unknown.
+  - **Salty in 3D** (`app/ui/labs/3d/salty/`, built in code, no model
+    files): a stylized but realistic husky in his Pacifica jersey ("PACIFICA",
+    blue "00" with a green outline, blue/green trim), standing across the
+    island with his paws on the service spine. Shell fur, husky markings,
+    blue eyes, expression shapes for brows and smile, a jaw that moves with
+    his speech, blinking, glances, ear flicks and breathing. He wears splash
+    goggles over his eyes, like the student (a good safety example). Arms
+    are placed by IK, so he can point at things on the bench, wave, cheer,
+    think and so on. He looks at the student, or at what he's talking about.
+  - **Dialogue panel** (bottom left): his live 3D portrait (rendered from a
+    second camera, so he's seen talking from any view) and his line, typed
+    out (Next or Enter skips the typing, then moves on; no typing with
+    reduced motion; screen readers hear each whole line). While he waits
+    for the student, the card shows "Your turn: …", and the control or
+    object it's about pulses. Clicking him or his portrait repeats the line;
+    the panel can be minimized and opens again for a new line.
+  - **Script**: `lib/labs/titration/salty-script.ts` (a draft for the teacher
+    and PM to edit), run by `lib/labs/titration/guide.ts` (pure, tested):
+    welcome, goggles, a tour, then the rough trial and three accurate trials
+    (fresh flask, initial reading, phenolphthalein, titrate, final reading,
+    calculate), then a wrap-up on concordant titres and the calculation.
+    Salty reacts to what the student does (no goggles, no indicator, going
+    far past the endpoint, a stream near the endpoint in an accurate trial,
+    the wrong indicator bottle), but never talks over his current line. He
+    judges each endpoint against the true equivalence volume.
+  - **On the bench**: clickable safety goggles (put on: a faint goggles
+    frame at the edges of the view), three indicator dropper bottles in a
+    rack (2 drops each; one indicator per flask), and **New trial** (a fresh
+    25.00 mL sample and the burette refilled to 0.00 mL).
+- **Waiting on the user:** the scoring rubric (being finalized with the PM)
+  and edits to Salty's draft script. Scoring isn't built until the rubric
+  arrives.

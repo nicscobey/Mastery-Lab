@@ -1,18 +1,23 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { logEvent, recordTrial, startAttempt, trialVolumeML, type AttemptRecord } from "@/lib/labs/titration/attempt";
 import { formatReading, readBurette, dispense, fillBurette } from "@/lib/labs/titration/burette";
-import { ANALYTE_VOLUME_ML, BURETTE_CAPACITY_ML } from "@/lib/labs/titration/constants";
-import { INDICATORS, indicatorColor } from "@/lib/labs/titration/indicators";
+import { ANALYTE_VOLUME_ML, BURETTE_CAPACITY_ML, TITRANT_CONCENTRATION_M } from "@/lib/labs/titration/constants";
+import { currentLine, currentTask, resolve, type Highlight, type LabSnapshot, type Target } from "@/lib/labs/titration/guide";
+import { INDICATORS, indicatorColor, type IndicatorId } from "@/lib/labs/titration/indicators";
+import { INDICATOR_ALREADY_IN, SALTY_SCRIPT, WRONG_INDICATOR, stageOf } from "@/lib/labs/titration/salty-script";
+import { generateUnknown } from "@/lib/labs/titration/unknown";
 import { flaskPH } from "@/lib/labs/titration/ph";
 import { AmbientSound } from "./ambient";
 import { DROP_ML, flowLabel } from "./flow";
+import { createGuideStore } from "./guide-store";
 import { LabCanvas, clampOrbit, type Orbit, type View } from "./lab-canvas";
 import type { Cell } from "./monitor";
 import { initialQuality, stepDown, type GraphicsSetting, type Quality } from "./quality";
+import { SaltyPanel } from "./salty-panel";
 import { TestPanel, type IndicatorChoice } from "./test-panel";
 
 // 3D prototype of the titration lab (docs/titration-lab.md), browser only.
@@ -27,6 +32,22 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "monitor", label: "Computer" },
 ];
 const CAPACITY_DROPS = Math.round(BURETTE_CAPACITY_ML / DROP_ML);
+
+type Mode = "guided" | "free_play";
+
+/** Where Salty keeps his eye while the student works on a task. */
+const WATCH: Record<Highlight, Target> = {
+  "view-overview": "student",
+  "view-burette": "burette",
+  "view-flask": "flask",
+  "view-monitor": "computer",
+  stopcock: "stopcock",
+  swirl: "flask",
+  "new-trial": "flask",
+};
+
+/** A pulsing amber ring round the control a task is about. */
+const HIGHLIGHT = "relative after:pointer-events-none after:absolute after:-inset-1.5 after:rounded-xl after:ring-4 after:ring-amber-400 after:animate-pulse";
 
 export default function TitrationPrototype() {
   const params = useSearchParams();
@@ -46,7 +67,21 @@ export default function TitrationPrototype() {
   const enteredAt = useRef(0);
   const [view, setView] = useState<View>("overview");
   const [indicator, setIndicator] = useState<IndicatorChoice>("none");
-  const [concentrationText, setConcentrationText] = useState("0.100");
+  // A random unknown for each visit (the dev test panel can override it).
+  const [unknown] = useState(() => generateUnknown());
+  const [concentrationText, setConcentrationText] = useState(() => unknown.concentrationM.toFixed(3));
+  const [mode, setMode] = useState<Mode>("guided");
+  const guided = mode === "guided";
+  const [goggles, setGoggles] = useState(false);
+  const [hoverLabel, setHoverLabel] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ text: string; id: number } | null>(null);
+  const toastTimer = useRef<number | undefined>(undefined);
+  const showToast = (text: string) => {
+    window.clearTimeout(toastTimer.current);
+    setToast({ text, id: Date.now() });
+    toastTimer.current = window.setTimeout(() => setToast(null), 2800);
+  };
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
   const [panelOpen, setPanelOpen] = useState(true);
   const fpsRef = useRef<HTMLSpanElement>(null);
   const orbit = useRef<Orbit>({ yaw: 0, pitch: 0, zoom: 1 });
@@ -80,7 +115,7 @@ export default function TitrationPrototype() {
   };
 
   // The attempt record (lib/labs/titration/attempt): the results table fills it.
-  const [attempt, setAttempt] = useState<AttemptRecord>(() => startAttempt({ unknown: { concentrationM: 0.1, seed: 0 }, mode: "free_play" }));
+  const [attempt, setAttempt] = useState<AttemptRecord>(() => startAttempt({ unknown, mode: "guided" }));
   const [calculated, setCalculated] = useState<number[]>([]);
   const [selected, setSelected] = useState<Cell | null>({ column: 0, field: "initialReadingML" });
 
@@ -98,7 +133,11 @@ export default function TitrationPrototype() {
     document.addEventListener("fullscreenchange", onChange);
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
-  const enterLab = async () => {
+  const enterLab = async (chosen: Mode) => {
+    if (chosen !== mode || attempt.events.length === 0) {
+      setMode(chosen);
+      setAttempt(startAttempt({ unknown, mode: chosen }));
+    }
     const el = shell.current;
     if (el && document.fullscreenEnabled) {
       try {
@@ -149,6 +188,62 @@ export default function TitrationPrototype() {
   const pH = flaskPH({ acidConcentrationM: concentration, baseVolumeML: landedML });
   const color = indicator === "none" ? null : indicatorColor(indicator, pH);
   const flaskVolume = ANALYTE_VOLUME_ML + landedML;
+
+  // ---------------------------------------------------------------- Salty (guided mode)
+  const snapshot = useMemo<LabSnapshot>(
+    () => ({
+      view,
+      goggles,
+      indicator: indicator === "none" ? null : indicator,
+      stopcockOpen: opening > 0,
+      landedML,
+      equivalenceML: (concentration * ANALYTE_VOLUME_ML) / TITRANT_CONCENTRATION_M,
+      readingML: reading,
+      trials: attempt.trials,
+      calculated,
+    }),
+    [view, goggles, indicator, opening, landedML, concentration, reading, attempt.trials, calculated],
+  );
+  const [store] = useState(() => createGuideStore(SALTY_SCRIPT, snapshot));
+  const { guide, said } = useSyncExternalStore(store.subscribe, store.getState, store.getState);
+  useEffect(() => {
+    if (guided && immersive) store.observe(snapshot);
+  }, [store, snapshot, guided, immersive]);
+  const line = guided ? currentLine(SALTY_SCRIPT, guide) : null;
+  const task = guided ? currentTask(SALTY_SCRIPT, guide) : null;
+  const voice = useRef(0);
+  const portraitSlot = useRef<HTMLButtonElement>(null);
+  const highlight = (id: Highlight) => (task?.highlight === id ? HIGHLIGHT : "");
+  const watch: Target | null = opening > 0 ? "flask" : (task?.at ?? (task?.highlight ? WATCH[task.highlight] : null));
+
+  const onGoggles = () => {
+    setGoggles(true);
+    setAttempt((a) => logEvent(a, "put_on_goggles"));
+    if (!guided) showToast("Goggles on.");
+  };
+  const onIndicator = (id: IndicatorId) => {
+    if (guided && id !== "phenolphthalein") {
+      store.say(WRONG_INDICATOR);
+      return;
+    }
+    if (indicator !== "none") {
+      if (guided) store.say(INDICATOR_ALREADY_IN);
+      else showToast(`This flask already has ${INDICATORS[indicator].name.toLowerCase()}. Start a new trial for a fresh flask.`);
+      return;
+    }
+    setIndicator(id);
+    setAttempt((a) => logEvent(a, "add_indicator", { indicator: id, drops: 2 }));
+    showToast(`Added 2 drops of ${INDICATORS[id].name.toLowerCase()}.`);
+  };
+  // A fresh 25.00 mL sample in a clean flask, and the burette refilled to 0.00 mL.
+  const newTrial = () => {
+    setOpen(0);
+    setDispensedDrops(0);
+    setLandedDrops(0);
+    setIndicator("none");
+    setAttempt((a) => logEvent(a, "new_trial"));
+    showToast("Fresh 25.00 mL sample in a clean flask; burette refilled to 0.00 mL.");
+  };
 
   // Ignore the loading stutter: no step-down in the first 6 seconds in the lab.
   const onDecline = useCallback(() => {
@@ -238,12 +333,29 @@ export default function TitrationPrototype() {
           <div className="max-w-md">
             <h2 className="text-2xl font-semibold text-white">Acid–base titration</h2>
             <p className="mt-3 text-slate-200">
-              The lab opens in full screen. Turn the stopcock to add NaOH, swirl the flask, and record your burette
-              readings on the computer.
+              Find the concentration of an unknown hydrochloric acid by titrating it with 0.100 M sodium hydroxide. The
+              lab opens in full screen.
             </p>
-            <button type="button" onClick={enterLab} className="mt-6 inline-flex items-center justify-center rounded-lg bg-white px-6 py-3 text-base font-semibold text-brand-700 shadow-md transition-colors hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white" data-testid="enter-lab">
-              Enter the lab
-            </button>
+            <div className="mt-6 flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
+              <button
+                type="button"
+                onClick={() => enterLab("guided")}
+                className="inline-flex flex-col items-center justify-center rounded-lg bg-white px-6 py-3 text-base font-semibold text-brand-700 shadow-md transition-colors hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                data-testid="enter-lab"
+              >
+                Guided, with Salty
+                <span className="text-xs font-normal text-slate-500">Step by step with your lab partner</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => enterLab("free_play")}
+                className="inline-flex flex-col items-center justify-center rounded-lg px-6 py-3 text-base font-semibold text-white ring-1 ring-white/60 transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                data-testid="enter-free-play"
+              >
+                Free play
+                <span className="text-xs font-normal text-slate-300">Choose your own indicator</span>
+              </button>
+            </div>
             <p className="mt-3 text-xs text-slate-300">Press Esc to leave full screen at any time.</p>
           </div>
         </div>
@@ -275,12 +387,44 @@ export default function TitrationPrototype() {
               results={{ trials: attempt.trials, calculated, selected, onSelect: setSelected, onRecord, onCalculate }}
               orbit={orbit}
               gloved
+              bench={{
+                gogglesOnBench: !goggles,
+                onGoggles,
+                onIndicator,
+                onHover: setHoverLabel,
+                mark: task?.at === "goggles" ? "goggles" : task?.at === "indicator" ? "indicator" : null,
+              }}
+              salty={
+                guided
+                  ? {
+                      mood: said?.line.mood ?? "happy",
+                      gesture: said?.line.gesture ?? "rest",
+                      at: said?.line.at ?? null,
+                      speaking: line !== null,
+                      lineKey: said?.seq ?? 0,
+                      watch,
+                      voice,
+                      onClick: store.replay,
+                      slot: portraitSlot,
+                    }
+                  : null
+              }
             />
           </div>
 
+          {/* Looking through safety goggles: a faint frame at the edges. */}
+          {goggles && <div aria-hidden className="pointer-events-none absolute inset-0 z-20 rounded-[3rem] shadow-[inset_0_0_90px_rgba(70,110,170,0.28)]" />}
+          {(hoverLabel || toast) && (
+            <div className="pointer-events-none absolute top-16 left-1/2 z-30 -translate-x-1/2" role="status">
+              <p key={toast?.id} className="rounded-full bg-slate-900/80 px-4 py-1.5 text-sm text-white shadow-lg" data-testid="lab-toast">
+                {hoverLabel ?? toast?.text}
+              </p>
+            </div>
+          )}
+
           <nav aria-label="Camera views" className="absolute top-3 left-3 z-30 flex gap-2">
             {view !== "overview" && (
-              <button type="button" onClick={() => setView("overview")} className={primaryButtonClass} data-testid="view-back">
+              <button type="button" onClick={() => setView("overview")} className={`${primaryButtonClass} ${highlight("view-overview")}`} data-testid="view-back">
                 ← Back
               </button>
             )}
@@ -290,7 +434,7 @@ export default function TitrationPrototype() {
                 type="button"
                 onClick={() => setView(v.id)}
                 aria-pressed={view === v.id}
-                className={`${secondaryButtonClass} ${view === v.id ? "border-brand-500 text-brand-700" : ""}`}
+                className={`${secondaryButtonClass} ${view === v.id ? "border-brand-500 text-brand-700" : ""} ${view !== v.id ? highlight(`view-${v.id}`) : ""}`}
                 data-testid={`view-${v.id}`}
               >
                 {v.label}
@@ -348,8 +492,10 @@ export default function TitrationPrototype() {
           )}
 
           {/* Bench controls: stopcock and swirl */}
-          <div className="absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-5 rounded-xl bg-white/92 px-5 py-3 shadow-lg ring-1 ring-slate-200">
-            <label className="flex items-center gap-3 text-sm font-medium text-slate-700">
+          <div
+            className={`absolute bottom-4 z-30 flex items-center gap-4 rounded-xl bg-white/92 px-5 py-3 shadow-lg ring-1 ring-slate-200 ${guided ? "right-4" : "left-1/2 -translate-x-1/2"}`}
+          >
+            <label className={`flex items-center gap-3 rounded-lg text-sm font-medium text-slate-700 ${highlight("stopcock")}`}>
               Stopcock
               <input
                 type="range"
@@ -382,15 +528,33 @@ export default function TitrationPrototype() {
               }}
               onKeyUp={() => setSwirl(false)}
               aria-pressed={swirlingOn}
-              className={`${primaryButtonClass} ${swirlingOn ? "bg-brand-800" : ""}`}
+              className={`${primaryButtonClass} ${swirlingOn ? "bg-brand-800" : ""} ${highlight("swirl")}`}
               data-testid="swirl"
             >
               {swirlingOn ? "Swirling…" : "Hold to swirl"}
             </button>
+            <button type="button" onClick={newTrial} className={`${secondaryButtonClass} ${highlight("new-trial")}`} data-testid="new-trial">
+              New trial
+            </button>
           </div>
-          <p className="pointer-events-none absolute bottom-4 left-3 z-30 max-w-56 rounded-md bg-white/80 px-2 py-1 text-xs text-slate-600">
-            Drag to look around · scroll to step closer · [ ] stopcock · hold Space to swirl
-          </p>
+          {guided ? (
+            <SaltyPanel
+              text={line && said ? said.text : null}
+              lastText={said?.text ?? null}
+              seq={said?.seq ?? 0}
+              task={task ? resolve(task.label, snapshot) : null}
+              stage={stageOf(SALTY_SCRIPT.steps[guide.step]?.id)}
+              finished={guide.step >= SALTY_SCRIPT.steps.length - 1 && guide.phase !== "task"}
+              onNext={store.next}
+              onReplay={store.replay}
+              voice={voice}
+              slot={portraitSlot}
+            />
+          ) : (
+            <p className="pointer-events-none absolute bottom-4 left-3 z-30 max-w-56 rounded-md bg-white/80 px-2 py-1 text-xs text-slate-600">
+              Drag to look around · scroll to step closer · [ ] stopcock · hold Space to swirl
+            </p>
+          )}
         </div>
       )}
     </div>
