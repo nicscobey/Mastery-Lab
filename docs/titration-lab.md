@@ -19,7 +19,9 @@ Decided 2026-12-01.
 | Sample | **25.00 mL**, pipetted into the flask |
 | Titrant | **0.100 M NaOH** |
 | Burette | **50.00 mL**, read to **0.05 mL** |
-| Indicators | **Phenolphthalein** (guided and free play). **Bromothymol blue** and **methyl orange** in free play only. |
+| Indicators | **Phenolphthalein** (guided and free play). **Bromothymol blue** and **methyl orange** in free play only. Guided: Salty tells the student to add phenolphthalein. Free play: three indicator dropper bottles on the bench to pick from. |
+| pH | **Not shown** to students (a real indicator titration doesn't show it). A pH meter may come later as a free-play option. The `?dev=1` test panel shows it for testing only. |
+| Gloves | **Always on** (correct lab safety); no switch. |
 | Level | Honors chemistry |
 
 ## Grading-ready attempt records
@@ -96,8 +98,8 @@ first.**
     public/labs/titration/CREDITS.md), resting in the bench view and out of
     sight in close-ups unless an action needs one (from any view, the left
     hand works the stopcock while it's being turned or is open, and swirling
-    brings the right hand to the flask neck); gloved by default, with a gloves
-    switch in the test panel;
+    brings the right hand to the flask neck); always gloved (correct lab
+    safety, so no switch);
   - slow, mellow generative synth music (66 bpm; pluck arpeggios, sub bass,
     pad and a soft bell, moving through a short song form with varying
     patterns, made in the browser), on by default with a toggle; it starts
