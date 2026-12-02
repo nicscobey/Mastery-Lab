@@ -78,14 +78,16 @@ function Scene(props: LabCanvasProps) {
     <>
       <Environment files={HDRI} environmentIntensity={0.62} />
       <directionalLight
-        position={[-0.7, 1.6, 0.9]}
+        // Nearly overhead, like the ceiling panels: shadows fall mostly
+        // under things, short and soft, rather than raking across the bench.
+        position={[-0.25, 2.4, 0.55]}
         intensity={1.15}
         castShadow
         shadow-mapSize={rich ? [2048, 2048] : [1024, 1024]}
-        shadow-camera-left={-0.9}
-        shadow-camera-right={1.1}
-        shadow-camera-top={1.2}
-        shadow-camera-bottom={-0.4}
+        shadow-camera-left={-1.3}
+        shadow-camera-right={1.3}
+        shadow-camera-top={1}
+        shadow-camera-bottom={-1}
         shadow-bias={-0.0004}
         shadow-normalBias={0.015}
       />
@@ -108,10 +110,10 @@ function Scene(props: LabCanvasProps) {
         motion={motion}
         onFlow={props.onFlow}
       />
-      <ContactShadows position={[0.1, 0.0004, -0.05]} scale={[2.8, 0.8]} far={0.4} blur={2.4} opacity={0.4} resolution={rich ? 1024 : 512} />
+      <ContactShadows position={[0.02, 0.0004, -0.05]} scale={[2.8, 0.8]} far={0.3} blur={3} opacity={0.32} resolution={rich ? 1024 : 512} />
       <CameraRig view={props.view} readingML={props.readingML} focus={focus} dof={dof} orbit={props.orbit} />
       <Suspense fallback={null}>
-        <FirstPersonHands gloved={props.gloved} motion={motion} resting={props.view === "overview"} />
+        <FirstPersonHands gloved={props.gloved} motion={motion} stopcock={props.stopcock} resting={props.view === "overview"} />
       </Suspense>
       <FpsMeter fpsRef={props.fpsRef} />
       {rich && (
@@ -126,7 +128,8 @@ function Scene(props: LabCanvasProps) {
   );
 }
 
-const OVERVIEW = { pos: new THREE.Vector3(0.22, 0.66, 1.9), target: new THREE.Vector3(0.2, 0.3, -0.08) };
+// Centered on the burette stand.
+const OVERVIEW = { pos: new THREE.Vector3(0.02, 0.66, 1.92), target: new THREE.Vector3(0.02, 0.3, -0.08) };
 
 // ---------------------------------------------------------------- camera
 
@@ -154,8 +157,12 @@ function easeFocusRange(effect: DepthOfFieldEffect, goal: number, k: number) {
   effect.cocMaterial.focusRange += (goal - effect.cocMaterial.focusRange) * k;
 }
 
-/** Depth of field: how many meters around the focus point stay sharp. */
-const FOCUS_RANGE: Record<View, number> = { overview: 3.5, burette: 0.16, flask: 0.36, monitor: 0.6 };
+/**
+ * Depth of field: how many meters around the focus point stay sharp. None
+ * at the burette: the blurred window behind bleeds over the thin printed
+ * numbers and lines, and the scale must be crisp to read.
+ */
+const FOCUS_RANGE: Record<View, number> = { overview: 3.5, burette: 6, flask: 0.36, monitor: 0.6 };
 
 /** Where the student is looking from: yaw/pitch (radians) and zoom around the current view. */
 export type Orbit = { yaw: number; pitch: number; zoom: number };

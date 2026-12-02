@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import type { SwirlMotion } from "./flow";
-import { TILE_TOP } from "./geometry";
+import { BURETTE, TILE_TOP } from "./geometry";
 
 // First-person hands: the MIT-licensed WebXR "generic-hand" models
 // (public/labs/titration/hands, see CREDITS.md), posed by bending the finger
@@ -39,10 +39,19 @@ const RELAXED: Pose = {
 /** Fingers wrapped round a flask neck. */
 const GRIP: Pose = {
   thumb: [0.35, 0.45, 0.35],
-  index: [0, 1.0, 1.05, 0.6],
-  middle: [0, 1.05, 1.1, 0.6],
-  ring: [0, 1.1, 1.1, 0.6],
-  pinky: [0, 1.15, 1.1, 0.55],
+  index: [0, 1.25, 1.3, 0.75],
+  middle: [0, 1.3, 1.35, 0.75],
+  ring: [0, 1.35, 1.35, 0.75],
+  pinky: [0, 1.4, 1.3, 0.7],
+};
+
+/** Thumb and index pinching the stopcock paddle, the other fingers tucked. */
+const PINCH: Pose = {
+  thumb: [0.45, 0.35, 0.3],
+  index: [0, 0.7, 0.8, 0.4],
+  middle: [0, 1.0, 1.1, 0.6],
+  ring: [0, 1.15, 1.1, 0.6],
+  pinky: [0, 1.25, 1.1, 0.55],
 };
 
 const lerpPose = (a: Pose, b: Pose, k: number): Pose =>
@@ -95,7 +104,8 @@ function aim(fingers: THREE.Vector3, back: THREE.Vector3): THREE.Quaternion {
   return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
 }
 
-function HandModel({ side, gloved, grip }: { side: "left" | "right"; gloved: boolean; grip?: SwirlMotion }) {
+/** `curl` (read each frame, 0…1) blends the fingers from relaxed to `target`. */
+function HandModel({ side, gloved, curl, target }: { side: "left" | "right"; gloved: boolean; curl?: () => number; target?: Pose }) {
   const { scene } = useGLTF(`/labs/titration/hands/${side}.glb`);
   const model = useMemo(() => {
     const m = cloneSkinned(scene);
@@ -124,14 +134,14 @@ function HandModel({ side, gloved, grip }: { side: "left" | "right"; gloved: boo
     });
   }, [model, material]);
   useEffect(() => () => material.dispose(), [material]);
-  // Curl the fingers as the hand takes hold of the flask.
+  // Curl the fingers as the hand takes hold.
   const applied = useRef(0);
   useFrame(() => {
-    if (!grip) return;
-    const k = Math.round(grip.grip * 50) / 50;
+    if (!curl || !target) return;
+    const k = Math.round(curl() * 50) / 50;
     if (k === applied.current) return;
     applied.current = k;
-    poseHand(model, lerpPose(RELAXED, GRIP, k));
+    poseHand(model, lerpPose(RELAXED, target, k));
   });
   // Wrist joint in model space: the pivot for the cuff and the placement.
   const wrist = useMemo(() => model.getObjectByName("wrist")?.position.clone() ?? new THREE.Vector3(), [model]);
@@ -187,87 +197,144 @@ function placement(): Record<"left" | "right", Placement> {
   };
 }
 
-/** Right hand on the flask neck: wrist offset from the neck center, finger and back directions (world). */
-type GripPlacement = { offset: THREE.Vector3; fingers: THREE.Vector3; back: THREE.Vector3 };
-const DEFAULT_GRIP: GripPlacement = {
-  // Back of the hand toward the student, palm on the front of the neck,
-  // fingers wrapping round its left side; the forearm comes down to the right.
-  offset: new THREE.Vector3(0.07, -0.026, 0.055),
-  fingers: new THREE.Vector3(-0.88, 0.25, -0.4),
-  back: new THREE.Vector3(0.4, 0, 1),
+/** A hand at work: wrist offset from a point, and finger and back directions (world). */
+type TaskPlacement = { offset: THREE.Vector3; fingers: THREE.Vector3; back: THREE.Vector3 };
+/** Right hand on the flask neck (offset from the neck center). */
+const DEFAULT_GRIP: TaskPlacement = {
+  offset: new THREE.Vector3(0.035, -0.02, 0.08),
+  fingers: new THREE.Vector3(-0.15, 0.05, -0.99),
+  back: new THREE.Vector3(1, 0, 0.15),
 };
 const NECK_Y = TILE_TOP + 0.128;
+/** Left hand pinching the stopcock paddle (offset from the plug's axis, closed). */
+const DEFAULT_STOPCOCK: TaskPlacement = {
+  offset: new THREE.Vector3(-0.121, 0.049, 0.05),
+  fingers: new THREE.Vector3(1, -0.1, -0.25),
+  back: new THREE.Vector3(0, 0.35, 1),
+};
+/** The stopcock plug's axis runs along x through this point. */
+const STOPCOCK_PIVOT = new THREE.Vector3(0, BURETTE.stopcockY, 0);
 
-/** Dev tuning: ?grip=ox,oy,oz,fx,fy,fz,bx,by,bz. */
-function gripPlacement(): GripPlacement {
-  if (typeof window === "undefined") return DEFAULT_GRIP;
-  const n = new URLSearchParams(window.location.search).get("grip")?.split(",").map(Number);
-  if (!n || n.length !== 9 || n.some((v) => !Number.isFinite(v))) return DEFAULT_GRIP;
+/** Dev tuning: ?grip=… or ?stop=… as ox,oy,oz,fx,fy,fz,bx,by,bz. */
+function taskPlacement(param: string, fallback: TaskPlacement): TaskPlacement {
+  if (typeof window === "undefined") return fallback;
+  const n = new URLSearchParams(window.location.search).get(param)?.split(",").map(Number);
+  if (!n || n.length !== 9 || n.some((v) => !Number.isFinite(v))) return fallback;
   return { offset: new THREE.Vector3(n[0], n[1], n[2]), fingers: new THREE.Vector3(n[3], n[4], n[5]), back: new THREE.Vector3(n[6], n[7], n[8]) };
 }
+
+type StopcockHand = { hold: number; angle: number; last: number; movedAt: number };
+
+/** The left hand holds the stopcock while it's being turned (and a moment after) or while it's open. */
+function advanceStopcockHand(s: StopcockHand, open: number, now: number, dt: number) {
+  if (Math.abs(open - s.last) > 1e-4) s.movedAt = now;
+  s.last = open;
+  const holding = open > 0.02 || now - s.movedAt < 1.2;
+  s.hold += ((holding ? 1 : 0) - s.hold) * (1 - Math.exp(-dt * 4.5));
+  s.angle += (open * (Math.PI / 2) - s.angle) * (1 - Math.exp(-dt * 10));
+}
+
+const smooth = (k: number) => k * k * (3 - 2 * k);
+const X_AXIS = new THREE.Vector3(1, 0, 0);
 
 /**
  * The hands. At the bench, both rest at the bottom corners, following the
  * camera. In the close-up views they drop out of sight, unless an action
- * needs one: swirling brings the right hand to the flask neck (from any
- * view), where it wraps its fingers round it and moves with the flask.
+ * needs one, from any view: adjusting the stopcock brings the left hand to
+ * its paddle (it stays while the stopcock is open, and turns with it), and
+ * swirling brings the right hand to the flask neck, moving with the flask.
  */
-export function FirstPersonHands({ gloved, motion, resting }: { gloved: boolean; motion: SwirlMotion; resting: boolean }) {
+export function FirstPersonHands({
+  gloved,
+  motion,
+  stopcock,
+  resting,
+}: {
+  gloved: boolean;
+  motion: SwirlMotion;
+  stopcock: React.RefObject<number>;
+  resting: boolean;
+}) {
   const camera = useThree((s) => s.camera);
-  const leftRig = useRef<THREE.Group>(null);
+  const left = useRef<THREE.Group>(null);
   const right = useRef<THREE.Group>(null);
   const t = useRef(0);
   const drop = useRef(0);
+  // Left hand on the stopcock: 0 resting … 1 holding; the handle's eased angle.
+  const stop = useMemo<StopcockHand>(() => ({ hold: 0, angle: 0, last: 0, movedAt: -10 }), []);
   const place = useMemo(() => placement(), []);
-  const grip = useMemo(() => gripPlacement(), []);
+  const grip = useMemo(() => taskPlacement("grip", DEFAULT_GRIP), []);
+  const pinch = useMemo(() => taskPlacement("stop", DEFAULT_STOPCOCK), []);
   // The left model is a mirror image: its back of the hand is −x, not +x.
   const rotations = useMemo(
     () => ({
       right: aim(place.right.fingers, place.right.back),
       left: aim(place.left.fingers, place.left.back.clone().negate()),
       grip: aim(grip.fingers, grip.back),
+      pinch: aim(pinch.fingers, pinch.back.clone().negate()),
     }),
-    [place, grip],
+    [place, grip, pinch],
   );
   const tmp = useMemo(
-    () => ({ idlePos: new THREE.Vector3(), idleQuat: new THREE.Quaternion(), gripPos: new THREE.Vector3(), sway: new THREE.Vector3() }),
+    () => ({
+      idlePos: new THREE.Vector3(),
+      idleQuat: new THREE.Quaternion(),
+      taskPos: new THREE.Vector3(),
+      taskQuat: new THREE.Quaternion(),
+      twist: new THREE.Quaternion(),
+      sway: new THREE.Vector3(),
+    }),
     [],
   );
+  const rightCurl = useMemo(() => () => motion.grip, [motion]);
+  const leftCurl = useMemo(() => () => stop.hold, [stop]);
 
   useFrame((_, dt) => {
     t.current += dt;
+    const step = Math.min(dt, 0.05);
     // Lowered out of view in the close-up views.
-    drop.current += ((resting ? 0 : 1) - drop.current) * (1 - Math.exp(-dt * 6));
+    drop.current += ((resting ? 0 : 1) - drop.current) * (1 - Math.exp(-step * 6));
     const hidden = drop.current > 0.98;
     // A slight idle sway, like breathing, plus the lowering (camera space).
     tmp.sway.set(0, Math.sin(t.current * 1.3) * 0.0012 - drop.current * 0.09, 0).applyQuaternion(camera.quaternion);
-    if (leftRig.current) {
-      leftRig.current.position.copy(camera.position).add(tmp.sway);
-      leftRig.current.quaternion.copy(camera.quaternion);
-      leftRig.current.visible = !hidden;
+    const restScale = NEAR * REST_SIZE;
+
+    // Left: to the stopcock while it's being turned or is open.
+    advanceStopcockHand(stop, stopcock.current ?? 0, t.current, step);
+    if (left.current) {
+      tmp.idlePos.copy(place.left.wrist).multiplyScalar(NEAR).applyQuaternion(camera.quaternion).add(camera.position).add(tmp.sway);
+      tmp.idleQuat.copy(camera.quaternion).multiply(rotations.left);
+      // The hand turns with the paddle, about the plug's axis (a little less, as a wrist would).
+      tmp.twist.setFromAxisAngle(X_AXIS, -stop.angle * 0.8);
+      tmp.taskPos.copy(pinch.offset).applyQuaternion(tmp.twist).add(STOPCOCK_PIVOT);
+      tmp.taskQuat.copy(tmp.twist).multiply(rotations.pinch);
+      const k = smooth(stop.hold);
+      left.current.position.lerpVectors(tmp.idlePos, tmp.taskPos, k);
+      left.current.quaternion.slerpQuaternions(tmp.idleQuat, tmp.taskQuat, k);
+      left.current.scale.setScalar(restScale + (1 - restScale) * k);
+      left.current.visible = !hidden || stop.hold > 0.01;
     }
-    if (!right.current) return;
-    // Resting: in front of the camera, drawn close and small.
-    tmp.idlePos.copy(place.right.wrist).multiplyScalar(NEAR).applyQuaternion(camera.quaternion).add(camera.position).add(tmp.sway);
-    tmp.idleQuat.copy(camera.quaternion).multiply(rotations.right);
-    // Gripping: at the flask neck, true size, moving with the flask.
-    tmp.gripPos.set(motion.x, NECK_Y, motion.z).add(grip.offset);
-    const k = motion.grip * motion.grip * (3 - 2 * motion.grip); // smoothstep
-    right.current.position.lerpVectors(tmp.idlePos, tmp.gripPos, k);
-    right.current.quaternion.slerpQuaternions(tmp.idleQuat, rotations.grip, k);
-    right.current.scale.setScalar(NEAR * REST_SIZE + (1 - NEAR * REST_SIZE) * k);
-    right.current.visible = !hidden || motion.grip > 0.01;
+
+    // Right: to the flask neck while swirling, moving with the flask.
+    if (right.current) {
+      tmp.idlePos.copy(place.right.wrist).multiplyScalar(NEAR).applyQuaternion(camera.quaternion).add(camera.position).add(tmp.sway);
+      tmp.idleQuat.copy(camera.quaternion).multiply(rotations.right);
+      tmp.taskPos.set(motion.x, NECK_Y, motion.z).add(grip.offset);
+      const k = smooth(motion.grip);
+      right.current.position.lerpVectors(tmp.idlePos, tmp.taskPos, k);
+      right.current.quaternion.slerpQuaternions(tmp.idleQuat, rotations.grip, k);
+      right.current.scale.setScalar(restScale + (1 - restScale) * k);
+      right.current.visible = !hidden || motion.grip > 0.01;
+    }
   });
 
   return (
     <>
-      <group ref={leftRig}>
-        <group position={place.left.wrist.clone().multiplyScalar(NEAR)} quaternion={rotations.left} scale={NEAR * REST_SIZE}>
-          <HandModel side="left" gloved={gloved} />
-        </group>
+      <group ref={left}>
+        <HandModel side="left" gloved={gloved} curl={leftCurl} target={PINCH} />
       </group>
       <group ref={right}>
-        <HandModel side="right" gloved={gloved} grip={motion} />
+        <HandModel side="right" gloved={gloved} curl={rightCurl} target={GRIP} />
       </group>
     </>
   );

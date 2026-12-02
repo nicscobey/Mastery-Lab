@@ -12,8 +12,8 @@ import { hoverCursor, type View } from "./burette";
 // then trials 1–3 (attempt-record trials 1–4; the first is the rough one).
 
 export const MONITOR = {
-  position: new THREE.Vector3(0.66, 0, -0.27),
-  rotationY: -0.24,
+  position: new THREE.Vector3(0.6, 0, -0.24),
+  rotationY: -0.36,
   screenW: 0.5,
   screenH: 0.29,
   screenY: 0.3,

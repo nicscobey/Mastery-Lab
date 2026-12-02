@@ -26,8 +26,6 @@ export function TestPanel({ fpsRef, ...props }: {
   landedML: number;
   quality: Quality;
   fpsRef: React.RefObject<HTMLSpanElement | null>;
-  gloved: boolean;
-  onGloved: (on: boolean) => void;
 }) {
   const ids = useId();
   return (
@@ -91,16 +89,6 @@ export function TestPanel({ fpsRef, ...props }: {
           data-testid="hcl-input"
         />
       </div>
-      <label className="flex items-center gap-2 pb-2.5 font-medium text-slate-700">
-        <input
-          type="checkbox"
-          checked={props.gloved}
-          onChange={(e) => props.onGloved(e.target.checked)}
-          className="size-4 accent-brand-600"
-          data-testid="gloves-toggle"
-        />
-        Gloves
-      </label>
       <dl className="flex gap-5 pb-2 font-mono" aria-live="polite">
         <div>
           <dt className="font-sans text-xs text-slate-500">Burette reading</dt>

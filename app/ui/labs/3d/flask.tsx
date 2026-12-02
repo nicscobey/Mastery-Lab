@@ -228,10 +228,11 @@ export function Flask({
         <latheGeometry args={[shell, 96]} />
       </mesh>
       {/* White enamel printing (front). Transparent, so the glass's refraction
-          pass doesn't also capture it and show a shifted second copy. */}
+          pass doesn't also capture it and show a shifted second copy; it still
+          writes depth (clear pixels discarded), so depth of field keeps it sharp. */}
       <mesh renderOrder={3}>
         <latheGeometry args={[decal, 64, -ARC / 2, ARC]} />
-        <meshStandardMaterial map={markings} transparent alphaTest={0.05} depthWrite={false} roughness={0.55} side={THREE.FrontSide} />
+        <meshStandardMaterial map={markings} transparent alphaTest={0.05} roughness={0.55} side={THREE.FrontSide} />
       </mesh>
     </group>
   );

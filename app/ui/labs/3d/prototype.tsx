@@ -47,7 +47,6 @@ export default function TitrationPrototype() {
   const [view, setView] = useState<View>("overview");
   const [indicator, setIndicator] = useState<IndicatorChoice>("none");
   const [concentrationText, setConcentrationText] = useState("0.100");
-  const [gloved, setGloved] = useState(true);
   const [panelOpen, setPanelOpen] = useState(true);
   const fpsRef = useRef<HTMLSpanElement>(null);
   const orbit = useRef<Orbit>({ yaw: 0, pitch: 0, zoom: 1 });
@@ -275,7 +274,7 @@ export default function TitrationPrototype() {
               fpsRef={fpsRef}
               results={{ trials: attempt.trials, calculated, selected, onSelect: setSelected, onRecord, onCalculate }}
               orbit={orbit}
-              gloved={gloved}
+              gloved
             />
           </div>
 
@@ -344,8 +343,6 @@ export default function TitrationPrototype() {
                 landedML={landedML}
                 quality={quality}
                 fpsRef={fpsRef}
-                gloved={gloved}
-                onGloved={setGloved}
               />
             </div>
           )}

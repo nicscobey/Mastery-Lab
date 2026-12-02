@@ -241,9 +241,11 @@ function WindowWall({ wall }: { wall: THREE.Material }) {
           <boxGeometry args={[0.05, head - sill, 0.06]} />
         </mesh>
       ))}
+      {/* Rails set a few mm behind the mullions' faces, so where they cross
+          the surfaces never coincide (coincident faces flicker). */}
       {[sill, head, (sill + head) / 2 + 0.25].map((y) => (
-        <mesh key={y} position={[0, y, z + 0.02]} material={steel}>
-          <boxGeometry args={[x1 - x0 + 0.05, 0.05, 0.06]} />
+        <mesh key={y} position={[0, y, z + 0.016]} material={steel}>
+          <boxGeometry args={[x1 - x0 + 0.04, 0.05, 0.06]} />
         </mesh>
       ))}
       {/* A soft window light so the room feels daylit */}
@@ -693,11 +695,12 @@ function FumeHood({ quality }: { quality: Quality }) {
 function BenchBottles({ quality }: { quality: Quality }) {
   return (
     <group>
-      <ReagentBottle x={0.25} z={-0.16} label={["0.100 M", "NaOH"]} cap="#00284d" quality={quality} />
-      <ReagentBottle x={0.37} z={-0.27} label={["Unknown", "HCl"]} cap="#9f1d1d" quality={quality} />
-      <WashBottle x={0.22} z={0.12} />
-      <Beaker x={-0.2} z={0.1} quality={quality} />
-      <SafetyGoggles x={-0.45} z={0.05} />
+      {/* The burette stand is center stage; supplies sit off to the sides. */}
+      <ReagentBottle x={-0.34} z={-0.18} label={["0.100 M", "NaOH"]} cap="#00284d" quality={quality} />
+      <ReagentBottle x={-0.47} z={-0.29} label={["Unknown", "HCl"]} cap="#9f1d1d" quality={quality} />
+      <WashBottle x={0.3} z={0.1} />
+      <Beaker x={-0.19} z={0.17} quality={quality} />
+      <SafetyGoggles x={-0.58} z={0.06} />
     </group>
   );
 }

@@ -94,8 +94,9 @@ first.**
     Calculate) that fills the attempt record;
   - first-person hands (MIT-licensed WebXR hand models, posed in code; see
     public/labs/titration/CREDITS.md), resting in the bench view and out of
-    sight in close-ups unless an action needs one (swirling brings the right
-    hand to the flask neck from any view); gloved by default, with a gloves
+    sight in close-ups unless an action needs one (from any view, the left
+    hand works the stopcock while it's being turned or is open, and swirling
+    brings the right hand to the flask neck); gloved by default, with a gloves
     switch in the test panel;
   - slow, mellow generative synth music (66 bpm; pluck arpeggios, sub bass,
     pad and a soft bell, moving through a short song form with varying

@@ -5,9 +5,9 @@ import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { BURETTE, BURETTE_TOP, BURETTE_Y0, meniscusY } from "./geometry";
-import { DECAL_HEIGHT, DECAL_RADIUS, DECAL_TOP_MARGIN, createGraduationTexture } from "./graduation-texture";
+import { DECAL_ARC, DECAL_RADIUS, DECAL_TOP_MARGIN, createGraduationSegments } from "./graduation-texture";
 import { useGlass, useMaterial } from "./materials";
-import { isRich, type Quality } from "./quality";
+import type { Quality } from "./quality";
 import { cuspTexture, schellbachTexture } from "./textures";
 
 export type View = "overview" | "burette" | "flask" | "monitor";
@@ -44,8 +44,9 @@ export function Burette({
 }) {
   const gl = useThree((s) => s.gl);
   const glass = useGlass(quality, 0.0015);
-  const texture = useMemo(
-    () => createGraduationTexture(isRich(quality) ? 8192 : 4096, gl.capabilities.getMaxAnisotropy()),
+  // The printed scale, in six sharp segments (smaller on low quality).
+  const segments = useMemo(
+    () => createGraduationSegments(6, quality === "low" ? 1024 : 2048, gl.capabilities.getMaxAnisotropy()),
     [quality, gl],
   );
   const stripe = useMemo(() => {
@@ -56,11 +57,11 @@ export function Burette({
   const cusp = useMemo(() => cuspTexture(), []);
   useEffect(
     () => () => {
-      texture.dispose();
+      segments.forEach((s) => s.texture.dispose());
       stripe.dispose();
       cusp.dispose();
     },
-    [texture, stripe, cusp],
+    [segments, stripe, cusp],
   );
 
   const { rInner, rOuter, tubeBottom, taperBottom, stemBottom, tipY } = BURETTE;
@@ -115,7 +116,7 @@ export function Burette({
     [0.002, stemBottom],
     [0, stemBottom],
   ]);
-  const decalCenter = BURETTE_Y0 + DECAL_TOP_MARGIN - DECAL_HEIGHT / 2;
+  const decalTop = BURETTE_Y0 + DECAL_TOP_MARGIN;
 
   // Stripe runs from just above the 0 line to the bottom of the tube.
   const stripeTop = BURETTE_Y0 + 0.02;
@@ -176,10 +177,15 @@ export function Burette({
         <latheGeometry args={[tip, 32]} />
       </mesh>
       {/* Printed scale (front) */}
-      <mesh position={[0, decalCenter, 0]} rotation={[0, Math.PI, 0]} renderOrder={3}>
-        <cylinderGeometry args={[DECAL_RADIUS, DECAL_RADIUS, DECAL_HEIGHT, 128, 1, true]} />
-        <meshBasicMaterial map={texture} transparent depthWrite={false} toneMapped={false} />
-      </mesh>
+      {segments.map((s) => (
+        <mesh key={s.top} position={[0, decalTop - s.top - s.height / 2, 0]} rotation={[0, Math.PI, 0]} renderOrder={3}>
+          {/* Front arc only: u = 0.5 at θ = π, which the half-turn brings round to face +z */}
+          <cylinderGeometry args={[DECAL_RADIUS, DECAL_RADIUS, s.height, 64, 1, true, Math.PI * (1 - DECAL_ARC), Math.PI * 2 * DECAL_ARC]} />
+          {/* The ink writes depth (clear pixels are discarded), so depth of field
+              sees it at the tube, in focus, not at the blurred window behind. */}
+          <meshBasicMaterial map={s.texture} transparent alphaTest={0.02} toneMapped={false} />
+        </mesh>
+      ))}
       <Stopcock quality={quality} stopcock={stopcock} />
     </group>
   );
