@@ -92,12 +92,15 @@ first.**
     scroll to look around within limits;
   - a lab computer with a results table (Rough + trials 1–3; Record and
     Calculate) that fills the attempt record;
-  - first-person hands in every view (MIT-licensed WebXR hand models, posed
-    in code; see public/labs/titration/CREDITS.md), gloved by default, with
-    a gloves switch in the test panel;
-  - gentle generative ambient music (pad + soft electric-piano notes with
-    reverb, made in the browser), on by default with a toggle; it starts at
-    the first click or key press.
+  - first-person hands (MIT-licensed WebXR hand models, posed in code; see
+    public/labs/titration/CREDITS.md), resting in the bench view and out of
+    sight in close-ups unless an action needs one (swirling brings the right
+    hand to the flask neck from any view); gloved by default, with a gloves
+    switch in the test panel;
+  - slow, mellow generative synth music (66 bpm; pluck arpeggios, sub bass,
+    pad and a soft bell, moving through a short song form with varying
+    patterns, made in the browser), on by default with a toggle; it starts
+    at the first click or key press.
 - **Waiting on the user:** the scoring rubric (being finalized with the PM),
   the guided script and Salty's dialogue, and the mascot art. Scoring isn't
   built until the rubric arrives.

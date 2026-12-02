@@ -1,22 +1,58 @@
 // Calm background music for the lab, generated in the browser (Web Audio).
-// A mellow, modern synth loop: a soft filtered-saw "pluck" plays a repeating
-// pattern over each chord (Cmaj7 – Am7 – Fmaj7 – G), with a round sub bass,
-// a slow warm pad and a gentle stereo echo. Nothing is downloaded. Browsers
+// A slow, mellow synth piece: a soft filtered-saw "pluck" arpeggiates each
+// chord over a round sub bass and a warm pad, with a gentle stereo echo.
+// For variety it moves through a short song form (two chord progressions, a
+// quiet breakdown and a section with a soft bell melody) and changes the
+// arpeggio pattern every couple of bars. Nothing is downloaded. Browsers
 // only allow sound after the user clicks or presses a key, so start() is
 // called from such an event.
 
 const midi = (n: number) => 440 * 2 ** ((n - 69) / 12);
 
-const BPM = 80;
+const BPM = 66;
 const BEAT = 60 / BPM;
 const EIGHTH = BEAT / 2;
 
-const PROGRESSION = [
-  { bass: 36, pad: [55, 59, 64, 67], pattern: [60, 64, 67, 71, 72, 71, 67, 64] }, // Cmaj7
-  { bass: 33, pad: [55, 60, 64, 69], pattern: [57, 60, 64, 67, 69, 67, 64, 60] }, // Am7
-  { bass: 41, pad: [57, 60, 64, 69], pattern: [57, 60, 65, 69, 72, 69, 65, 64] }, // Fmaj7
-  { bass: 43, pad: [55, 59, 62, 67], pattern: [55, 59, 62, 67, 71, 67, 62, 59] }, // G
+/** A chord: its bass note, pad voicing and four arpeggio tones (low to high). */
+type Chord = { bass: number; pad: number[]; tones: number[] };
+const C = { bass: 36, pad: [55, 59, 64, 67], tones: [60, 64, 67, 71] }; // Cmaj7
+const Am = { bass: 33, pad: [55, 60, 64, 69], tones: [57, 60, 64, 67] }; // Am7
+const F = { bass: 41, pad: [57, 60, 64, 69], tones: [57, 60, 65, 69] }; // Fmaj7
+const G = { bass: 43, pad: [55, 59, 62, 67], tones: [55, 59, 62, 67] }; // G
+const Em = { bass: 40, pad: [55, 59, 62, 67], tones: [55, 59, 64, 67] }; // Em7
+const Dm = { bass: 38, pad: [57, 60, 62, 65], tones: [57, 60, 62, 65] }; // Dm7
+const Gsus = { bass: 43, pad: [55, 60, 62, 67], tones: [55, 60, 62, 67] }; // Gsus4
+
+type Section = { chords: Chord[]; plucks: "full" | "sparse" | "none"; bell: boolean };
+/** The song form, repeated: about two minutes before it comes round again. */
+const FORM: Section[] = [
+  { chords: [C, Am, F, G, C, Am, F, G], plucks: "full", bell: false },
+  { chords: [F, G, Em, Am, Dm, Em, F, Gsus], plucks: "full", bell: false },
+  { chords: [Am, F, C, G], plucks: "sparse", bell: true },
+  { chords: [C, Am, F, G, C, Am, Dm, G], plucks: "full", bell: true },
+  { chords: [F, C, Dm, Gsus], plucks: "none", bell: false },
 ];
+
+/** Arpeggio shapes over a bar of eighths: indexes into the chord tones (4 = top an octave up), null = rest. */
+const PATTERNS: (number | null)[][] = [
+  [0, 1, 2, 3, 4, 3, 2, 1],
+  [0, 2, 1, 3, 2, 4, 3, 2],
+  [0, 1, 2, 1, 3, 2, 4, null],
+  [4, 3, 2, 1, 0, 1, 2, 3],
+  [0, null, 2, 3, null, 2, 4, null],
+];
+const SPARSE: (number | null)[][] = [
+  [0, null, 2, null, 3, null, 2, null],
+  [null, null, 1, null, 3, null, null, 2],
+];
+/** Bell melody rhythms: [eighth, tone index] pairs within a bar. */
+const BELL_RHYTHMS: [number, number][][] = [
+  [[0, 4], [4, 3]],
+  [[0, 3], [3, 4], [6, 2]],
+  [[2, 2], [4, 3]],
+  [[0, 4]],
+];
+const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
 
 export class AmbientSound {
   private ctx: AudioContext | null = null;
@@ -147,23 +183,65 @@ export class AmbientSound {
       }
     };
 
-    let bar = 0;
+    // A soft bell for the melody: a sine with a faint octave, slow decay.
+    const bell = (n: number, when: number) => {
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0, when);
+      env.gain.linearRampToValueAtTime(0.035, when + 0.01);
+      env.gain.setTargetAtTime(0, when + 0.02, 0.9);
+      out(env, 1);
+      for (const [mult, level] of [
+        [1, 1],
+        [2, 0.18],
+      ] as const) {
+        const o = ctx.createOscillator();
+        o.type = "sine";
+        o.frequency.value = midi(n) * mult;
+        const g = ctx.createGain();
+        g.gain.value = level;
+        o.connect(g).connect(env);
+        o.start(when);
+        o.stop(when + 4);
+      }
+    };
+
+    let section = 0;
+    let barInSection = 0;
+    let pattern = pick(PATTERNS);
     let nextBar = ctx.currentTime + 0.4;
     const barSeconds = BEAT * 4;
     const schedule = () => {
       if (!this.ctx) return;
       while (nextBar < ctx.currentTime + 1.5) {
-        const chord = PROGRESSION[bar % PROGRESSION.length];
+        const part = FORM[section];
+        const chord = part.chords[barInSection];
+        const last = barInSection === part.chords.length - 1;
         bass(chord.bass, nextBar, barSeconds);
         pad(chord.pad, nextBar, barSeconds);
-        chord.pattern.forEach((n, i) => {
-          // Lighter on the off-beats; rest the last two notes every fourth bar.
-          if (bar % 4 === 3 && i >= 6) return;
-          const accent = i === 0 ? 1 : i % 2 === 0 ? 0.75 : 0.55;
-          pluck(n, nextBar + i * EIGHTH, accent);
-        });
+        // A new arpeggio shape every two bars.
+        if (barInSection % 2 === 0) pattern = pick(part.plucks === "sparse" ? SPARSE : PATTERNS);
+        if (part.plucks !== "none") {
+          pattern.forEach((idx, i) => {
+            if (idx === null) return;
+            // Rest the end of each section's last bar, so it breathes.
+            if (last && i >= 5) return;
+            const n = idx === 4 ? chord.tones[0] + 12 : chord.tones[idx];
+            const accent = i === 0 ? 1 : i % 2 === 0 ? 0.72 : 0.52;
+            pluck(n, nextBar + i * EIGHTH, accent * (part.plucks === "sparse" ? 0.8 : 1));
+          });
+        }
+        if (part.bell) {
+          for (const [eighth, idx] of pick(BELL_RHYTHMS)) {
+            const n = (idx === 4 ? chord.tones[0] + 12 : chord.tones[idx]) + 12;
+            bell(n, nextBar + eighth * EIGHTH);
+          }
+        }
         nextBar += barSeconds;
-        bar += 1;
+        barInSection += 1;
+        if (barInSection >= part.chords.length) {
+          barInSection = 0;
+          section = (section + 1) % FORM.length;
+        }
       }
     };
     schedule();

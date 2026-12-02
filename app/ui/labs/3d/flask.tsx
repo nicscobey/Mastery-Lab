@@ -16,7 +16,7 @@ const v2 = (pts: [number, number][]) => pts.map(([x, y]) => new THREE.Vector2(x,
 // "250 mL ±5%", and a frosted writing patch. The decal is a lathe just
 // outside the glass covering the front 120°; text is pre-stretched so it
 // keeps its shape on the narrowing cone.
-const DECAL_BOTTOM = 0.014;
+const DECAL_BOTTOM = 0.007; // low enough for the 50 mL line, just above the heel
 const DECAL_TOP = 0.108;
 const ARC = (Math.PI * 2) / 3;
 const outerRadius = (y: number) => 0.0423 + ((0.0178 - 0.0423) * (y - 0.011)) / (0.111 - 0.011);
@@ -37,7 +37,7 @@ function markingsTexture(): THREE.CanvasTexture {
   ctx.fillStyle = "rgba(250, 250, 248, 1)";
   ctx.strokeStyle = "rgba(250, 250, 248, 1)";
 
-  // White enamel with a faint dark edge, so it reads on light and dark backgrounds.
+  // White enamel with a dark edge, so it reads on light (the tile) and dark backgrounds.
   const text = (s: string, x: number, y: number, sizeM: number, weight = 700, align: CanvasTextAlign = "left") => {
     const sizePx = sizeM / mPerPxY;
     ctx.save();
@@ -47,8 +47,8 @@ function markingsTexture(): THREE.CanvasTexture {
     ctx.textAlign = align;
     ctx.textBaseline = "middle";
     ctx.lineJoin = "round";
-    ctx.lineWidth = sizePx * 0.12;
-    ctx.strokeStyle = "rgba(40, 52, 64, 0.55)";
+    ctx.lineWidth = sizePx * 0.16;
+    ctx.strokeStyle = "rgba(30, 40, 50, 0.8)";
     ctx.strokeText(s, 0, 0);
     ctx.fillStyle = "rgba(252, 252, 250, 1)";
     ctx.fillText(s, 0, 0);
@@ -61,8 +61,9 @@ function markingsTexture(): THREE.CanvasTexture {
     const len = pxX(0.014, y);
     const thick = 0.0009 / mPerPxY;
     const right = cx - pxX(0.004, y);
-    ctx.fillStyle = "rgba(40, 52, 64, 0.5)";
-    ctx.fillRect(right - len - 2, pxY(y) - thick / 2 - 2, len + 4, thick + 4);
+    const edge = Math.max(3, thick * 0.3);
+    ctx.fillStyle = "rgba(30, 40, 50, 0.75)";
+    ctx.fillRect(right - len - edge, pxY(y) - thick / 2 - edge, len + 2 * edge, thick + 2 * edge);
     ctx.fillStyle = "rgba(252, 252, 250, 1)";
     ctx.fillRect(right - len, pxY(y) - thick / 2, len, thick);
     text(String(mL), right - len - pxX(0.0025, y), y, 0.0058, 700, "right");
@@ -141,7 +142,8 @@ export function Flask({
       s.rotation.set(-motion.z * 5, 0, motion.x * 5);
     }
   });
-  const glass = useGlass(quality, 0.003);
+  // Thinner optical path than the other glassware: a softer inner edge.
+  const glass = useGlass(quality, 0.0016);
   const shell = useMemo(() => v2(flaskShellProfile()), []);
   const top = flaskLiquidTop(volumeML);
   const liquid = useMemo(() => v2(flaskLiquidProfile(top, 0.0003, false)), [top]);
@@ -225,10 +227,11 @@ export function Flask({
       <mesh material={glass} castShadow>
         <latheGeometry args={[shell, 96]} />
       </mesh>
-      {/* White enamel printing (front) */}
-      <mesh>
+      {/* White enamel printing (front). Transparent, so the glass's refraction
+          pass doesn't also capture it and show a shifted second copy. */}
+      <mesh renderOrder={3}>
         <latheGeometry args={[decal, 64, -ARC / 2, ARC]} />
-        <meshStandardMaterial map={markings} alphaTest={0.4} roughness={0.55} side={THREE.FrontSide} />
+        <meshStandardMaterial map={markings} transparent alphaTest={0.05} depthWrite={false} roughness={0.55} side={THREE.FrontSide} />
       </mesh>
     </group>
   );

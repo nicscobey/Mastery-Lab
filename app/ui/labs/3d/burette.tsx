@@ -155,10 +155,14 @@ export function Burette({
         <latheGeometry args={[tipLiquid, 24]} />
         <meshPhysicalMaterial color="#eaf3fb" transparent opacity={0.22} roughness={0.05} depthWrite={false} />
       </mesh>
-      {/* The meniscus seen edge-on is a dark curved band */}
+      {/* The meniscus seen edge-on is a dark curved band: two layers for weight */}
       <mesh renderOrder={2}>
         <latheGeometry args={[meniscus, 48]} />
-        <meshBasicMaterial color="#132231" transparent opacity={0.5} side={THREE.DoubleSide} depthWrite={false} />
+        <meshBasicMaterial color="#0b1622" transparent opacity={0.78} side={THREE.DoubleSide} depthWrite={false} />
+      </mesh>
+      <mesh renderOrder={2} position={[0, -0.00035, 0]}>
+        <latheGeometry args={[meniscus, 48]} />
+        <meshBasicMaterial color="#0b1622" transparent opacity={0.45} side={THREE.DoubleSide} depthWrite={false} />
       </mesh>
       {/* A thin bright rim where the meniscus meets the glass */}
       <mesh position={[0, level + rise + 0.0002, 0]} rotation={[Math.PI / 2, 0, 0]} renderOrder={2}>

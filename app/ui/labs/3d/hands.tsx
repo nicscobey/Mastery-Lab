@@ -151,8 +151,9 @@ function HandModel({ side, gloved, grip }: { side: "left" | "right"; gloved: boo
             <cylinderGeometry args={[0.034, 0.03, 0.05, 28]} />
           </mesh>
         )}
-        <mesh position={[0.004, 0.095, 0]}>
-          <cylinderGeometry args={[0.046, 0.04, 0.1, 28]} />
+        {/* Long enough that its end stays out of view, even when the hand reaches for the flask */}
+        <mesh position={[0.004, 0.205, 0]}>
+          <cylinderGeometry args={[0.05, 0.04, 0.32, 28]} />
           <meshStandardMaterial color="#eef1f4" roughness={0.85} />
         </mesh>
       </group>
@@ -189,9 +190,11 @@ function placement(): Record<"left" | "right", Placement> {
 /** Right hand on the flask neck: wrist offset from the neck center, finger and back directions (world). */
 type GripPlacement = { offset: THREE.Vector3; fingers: THREE.Vector3; back: THREE.Vector3 };
 const DEFAULT_GRIP: GripPlacement = {
-  offset: new THREE.Vector3(0.04, -0.035, 0.05),
-  fingers: new THREE.Vector3(-0.15, 0.25, -0.95),
-  back: new THREE.Vector3(1, 0, 0.15),
+  // Back of the hand toward the student, palm on the front of the neck,
+  // fingers wrapping round its left side; the forearm comes down to the right.
+  offset: new THREE.Vector3(0.07, -0.026, 0.055),
+  fingers: new THREE.Vector3(-0.88, 0.25, -0.4),
+  back: new THREE.Vector3(0.4, 0, 1),
 };
 const NECK_Y = TILE_TOP + 0.128;
 
@@ -204,11 +207,12 @@ function gripPlacement(): GripPlacement {
 }
 
 /**
- * Both hands, always visible. The left rests at the lower left, following
- * the camera. The right rests at the lower right and, while swirling, moves
- * to the flask neck, wraps its fingers round it and moves with the flask.
+ * The hands. At the bench, both rest at the bottom corners, following the
+ * camera. In the close-up views they drop out of sight, unless an action
+ * needs one: swirling brings the right hand to the flask neck (from any
+ * view), where it wraps its fingers round it and moves with the flask.
  */
-export function FirstPersonHands({ gloved, motion, lowered }: { gloved: boolean; motion: SwirlMotion; lowered: boolean }) {
+export function FirstPersonHands({ gloved, motion, resting }: { gloved: boolean; motion: SwirlMotion; resting: boolean }) {
   const camera = useThree((s) => s.camera);
   const leftRig = useRef<THREE.Group>(null);
   const right = useRef<THREE.Group>(null);
@@ -232,13 +236,15 @@ export function FirstPersonHands({ gloved, motion, lowered }: { gloved: boolean;
 
   useFrame((_, dt) => {
     t.current += dt;
-    // Lowered out of view at the computer (its on-screen table draws above the scene).
-    drop.current += ((lowered ? 1 : 0) - drop.current) * (1 - Math.exp(-dt * 6));
+    // Lowered out of view in the close-up views.
+    drop.current += ((resting ? 0 : 1) - drop.current) * (1 - Math.exp(-dt * 6));
+    const hidden = drop.current > 0.98;
     // A slight idle sway, like breathing, plus the lowering (camera space).
     tmp.sway.set(0, Math.sin(t.current * 1.3) * 0.0012 - drop.current * 0.09, 0).applyQuaternion(camera.quaternion);
     if (leftRig.current) {
       leftRig.current.position.copy(camera.position).add(tmp.sway);
       leftRig.current.quaternion.copy(camera.quaternion);
+      leftRig.current.visible = !hidden;
     }
     if (!right.current) return;
     // Resting: in front of the camera, drawn close and small.
@@ -250,6 +256,7 @@ export function FirstPersonHands({ gloved, motion, lowered }: { gloved: boolean;
     right.current.position.lerpVectors(tmp.idlePos, tmp.gripPos, k);
     right.current.quaternion.slerpQuaternions(tmp.idleQuat, rotations.grip, k);
     right.current.scale.setScalar(NEAR * REST_SIZE + (1 - NEAR * REST_SIZE) * k);
+    right.current.visible = !hidden || motion.grip > 0.01;
   });
 
   return (

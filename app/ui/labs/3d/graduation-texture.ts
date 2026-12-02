@@ -32,11 +32,11 @@ export function createGraduationTexture(height: 4096 | 8192, anisotropy: number)
 
   const yFor = (mL: number) => ((DECAL_TOP_MARGIN + mL * ML_LENGTH) / DECAL_HEIGHT) * height;
   const xFor = (u: number) => u * width;
-  const ink = "rgba(4, 8, 14, 1)";
+  const ink = "#000";
   ctx.fillStyle = ink;
 
-  // 0.2 mm lines.
-  const lineH = Math.max(1.5, 0.0002 / mPerPxY);
+  // Solid black 0.4 mm lines.
+  const lineH = Math.max(3, 0.0004 / mPerPxY);
   for (let i = 0; i <= BURETTE_CAPACITY_ML * 10; i += 1) {
     const y = yFor(i / 10);
     const major = i % 10 === 0;
@@ -46,10 +46,10 @@ export function createGraduationTexture(height: 4096 | 8192, anisotropy: number)
     ctx.fillRect(left, y - lineH / 2, right - left, lineH);
   }
 
-  // Numbers (about 3 mm tall) to the left of each mL line.
-  const digitHeightM = 0.0042;
+  // Numbers (about 4.5 mm tall) to the left of each mL line.
+  const digitHeightM = 0.0046;
   const fontPx = digitHeightM / mPerPxX / 0.72;
-  ctx.font = `700 ${fontPx}px ui-sans-serif, system-ui, -apple-system, "Segoe UI", Arial, sans-serif`;
+  ctx.font = `800 ${fontPx}px ui-sans-serif, system-ui, -apple-system, "Segoe UI", Arial, sans-serif`;
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
   // Digits are placed one by one by their inked width, so "21" doesn't get
@@ -68,7 +68,12 @@ export function createGraduationTexture(height: 4096 | 8192, anisotropy: number)
     ctx.translate(xFor(0.44), y);
     ctx.scale(1, squash);
     let x = -total;
+    // A thin outline in the same black makes the strokes a little heavier.
+    ctx.lineJoin = "round";
+    ctx.lineWidth = fontPx * 0.035;
+    ctx.strokeStyle = ink;
     for (const c of chars) {
+      ctx.strokeText(c.ch, x + c.left, 0);
       ctx.fillText(c.ch, x + c.left, 0);
       x += c.width + gap;
     }

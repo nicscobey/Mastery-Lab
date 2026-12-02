@@ -51,7 +51,8 @@ export function LabCanvas(props: LabCanvasProps) {
     <Canvas
       shadows="soft"
       dpr={quality === "high" ? [1, 2] : quality === "medium" ? [1, 1.35] : 1}
-      gl={{ antialias: quality === "low", powerPreference: "high-performance", preserveDrawingBuffer: true }}
+      // Opaque canvas: nothing on the page behind can show through.
+      gl={{ alpha: false, antialias: quality === "low", powerPreference: "high-performance", preserveDrawingBuffer: true }}
       camera={{ fov: 32, near: 0.01, far: 30, position: OVERVIEW.pos.toArray() }}
       onCreated={({ gl, camera }) => {
         camera.layers.enable(HANDS_LAYER);
@@ -110,7 +111,7 @@ function Scene(props: LabCanvasProps) {
       <ContactShadows position={[0.1, 0.0004, -0.05]} scale={[2.8, 0.8]} far={0.4} blur={2.4} opacity={0.4} resolution={rich ? 1024 : 512} />
       <CameraRig view={props.view} readingML={props.readingML} focus={focus} dof={dof} orbit={props.orbit} />
       <Suspense fallback={null}>
-        <FirstPersonHands gloved={props.gloved} motion={motion} lowered={props.view === "monitor"} />
+        <FirstPersonHands gloved={props.gloved} motion={motion} resting={props.view === "overview"} />
       </Suspense>
       <FpsMeter fpsRef={props.fpsRef} />
       {rich && (

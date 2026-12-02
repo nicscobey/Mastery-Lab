@@ -229,7 +229,7 @@ export default function TitrationPrototype() {
       ref={shell}
       className={
         immersive
-          ? `${fallback ? "fixed inset-0 z-50" : "h-full w-full"} bg-slate-900`
+          ? `${fallback ? "fixed inset-0 z-[100]" : "h-full w-full"} isolate bg-slate-900`
           : "flex min-h-0 flex-1 flex-col"
       }
       data-testid="lab-shell"
