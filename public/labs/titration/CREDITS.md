@@ -2,11 +2,11 @@
 
 - `empty_play_room_1k.hdr`: "Empty Play Room" by Greg Zaal and Jarod Guest,
   Poly Haven (https://polyhaven.com/a/empty_play_room). License: CC0.
-- `textures/interior_tiles_*`: "Interior Tiles" by Charlotte Baglioni,
+- `textures/interior_tiles_*` (1K and 2K): "Interior Tiles" by Charlotte Baglioni,
   Poly Haven (https://polyhaven.com/a/interior_tiles). License: CC0.
 - `textures/concrete_floor_01_*`: "Concrete Floor 01" by Rob Tuytel,
   Poly Haven (https://polyhaven.com/a/concrete_floor_01). License: CC0.
-- `textures/plastered_wall_04_*`: "Plastered Wall 04" by Rob Tuytel,
+- `textures/plastered_wall_04_*` (1K and 2K): "Plastered Wall 04" by Rob Tuytel,
   Poly Haven (https://polyhaven.com/a/plastered_wall_04). License: CC0.
 - `hands/left.glb`, `hands/right.glb`: "generic-hand" models from WebXR Input
   Profiles (https://github.com/immersive-web/webxr-input-profiles),

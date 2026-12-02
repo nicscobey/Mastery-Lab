@@ -1,36 +1,22 @@
 // Calm background music for the lab, generated in the browser (Web Audio).
-// A steady, major-key loop: a nylon-string guitar picks a repeating pattern
-// over each chord (C – F – Am – G), with a warm bass note and a quiet pad,
-// and a light touch of reverb. The guitar is synthesized with the
-// Karplus–Strong plucked-string method (a burst of noise through a short,
-// damped delay loop), computed once per note into a buffer. Nothing is downloaded. Browsers only allow sound
-// after the user clicks or presses a key, so start() is called from such an
-// event.
+// A mellow, modern synth loop: a soft filtered-saw "pluck" plays a repeating
+// pattern over each chord (Cmaj7 – Am7 – Fmaj7 – G), with a round sub bass,
+// a slow warm pad and a gentle stereo echo. Nothing is downloaded. Browsers
+// only allow sound after the user clicks or presses a key, so start() is
+// called from such an event.
 
 const midi = (n: number) => 440 * 2 ** ((n - 69) / 12);
 
-const BPM = 76;
+const BPM = 80;
 const BEAT = 60 / BPM;
 const EIGHTH = BEAT / 2;
-const BARS_PER_CHORD = 1; // 4 beats
 
-// I – IV – vi – V in C major: bass root, pad triad, marimba pattern (8 eighths).
 const PROGRESSION = [
-  { bass: 36, pad: [60, 64, 67], pattern: [60, 64, 67, 72, 67, 64, 67, 72] }, // C
-  { bass: 41, pad: [60, 65, 69], pattern: [60, 65, 69, 72, 69, 65, 69, 72] }, // F
-  { bass: 45, pad: [60, 64, 69], pattern: [57, 60, 64, 69, 64, 60, 64, 69] }, // Am
-  { bass: 43, pad: [59, 62, 67], pattern: [59, 62, 67, 71, 67, 62, 67, 71] }, // G
+  { bass: 36, pad: [55, 59, 64, 67], pattern: [60, 64, 67, 71, 72, 71, 67, 64] }, // Cmaj7
+  { bass: 33, pad: [55, 60, 64, 69], pattern: [57, 60, 64, 67, 69, 67, 64, 60] }, // Am7
+  { bass: 41, pad: [57, 60, 64, 69], pattern: [57, 60, 65, 69, 72, 69, 65, 64] }, // Fmaj7
+  { bass: 43, pad: [55, 59, 62, 67], pattern: [55, 59, 62, 67, 71, 67, 62, 59] }, // G
 ];
-
-function impulse(ctx: AudioContext, seconds: number, decay: number) {
-  const length = Math.floor(ctx.sampleRate * seconds);
-  const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
-  for (let ch = 0; ch < 2; ch += 1) {
-    const data = buffer.getChannelData(ch);
-    for (let i = 0; i < length; i += 1) data[i] = (Math.random() * 2 - 1) * (1 - i / length) ** decay;
-  }
-  return buffer;
-}
 
 export class AmbientSound {
   private ctx: AudioContext | null = null;
@@ -50,130 +36,131 @@ export class AmbientSound {
 
     const master = ctx.createGain();
     master.gain.value = 0;
-    master.gain.linearRampToValueAtTime(volume, ctx.currentTime + 2);
+    master.gain.linearRampToValueAtTime(volume, ctx.currentTime + 2.5);
+    // A gentle overall warmth: roll off the very top.
+    const warmth = ctx.createBiquadFilter();
+    warmth.type = "lowpass";
+    warmth.frequency.value = 5200;
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -16;
     limiter.ratio.value = 3;
-    master.connect(limiter).connect(ctx.destination);
+    master.connect(warmth).connect(limiter).connect(ctx.destination);
     this.master = master;
 
-    // A small, short room: just enough to soften the notes.
-    const reverb = ctx.createConvolver();
-    reverb.buffer = impulse(ctx, 1.6, 3.5);
-    const wet = ctx.createGain();
-    wet.gain.value = 0.22;
-    reverb.connect(wet).connect(master);
-    const out = (node: AudioNode, send: number) => {
+    // Stereo ping-pong echo (dotted-eighth), quiet and darkened.
+    const echoIn = ctx.createGain();
+    echoIn.gain.value = 0.28;
+    const left = ctx.createDelay(2);
+    const right = ctx.createDelay(2);
+    left.delayTime.value = EIGHTH * 1.5;
+    right.delayTime.value = EIGHTH * 1.5;
+    const feedback = ctx.createGain();
+    feedback.gain.value = 0.32;
+    const dark = ctx.createBiquadFilter();
+    dark.type = "lowpass";
+    dark.frequency.value = 2200;
+    const merger = ctx.createChannelMerger(2);
+    echoIn.connect(left);
+    left.connect(dark).connect(right);
+    right.connect(feedback).connect(left);
+    left.connect(merger, 0, 0);
+    right.connect(merger, 0, 1);
+    merger.connect(master);
+    const out = (node: AudioNode, echo: number) => {
       node.connect(master);
-      const g = ctx.createGain();
-      g.gain.value = send;
-      node.connect(g).connect(reverb);
+      if (echo > 0) {
+        const g = ctx.createGain();
+        g.gain.value = echo;
+        node.connect(g).connect(echoIn);
+      }
     };
 
-    // Nylon guitar: Karplus–Strong plucks, cached per note.
-    const plucks = new Map<number, AudioBuffer>();
-    const pluckBuffer = (n: number) => {
-      const cached = plucks.get(n);
-      if (cached) return cached;
-      const rate = ctx.sampleRate;
-      const seconds = 2.2;
-      const buffer = ctx.createBuffer(1, Math.floor(rate * seconds), rate);
-      const data = buffer.getChannelData(0);
-      const period = Math.max(2, Math.round(rate / midi(n)));
-      // A soft pluck: noise smoothed a little (finger, not pick) …
-      const line = new Float32Array(period);
-      let prev = 0;
-      for (let i = 0; i < period; i += 1) {
-        prev = prev * 0.55 + (Math.random() * 2 - 1) * 0.45;
-        line[i] = prev;
-      }
-      // … circulating through a damped averaging loop (the string).
-      const damping = 0.996;
-      for (let i = 0; i < data.length; i += 1) {
-        const j = i % period;
-        const next = line[(j + 1) % period];
-        const v = line[j];
-        data[i] = v;
-        line[j] = damping * 0.5 * (v + next);
-      }
-      plucks.set(n, buffer);
-      return buffer;
-    };
-    const guitar = (n: number, when: number, velocity: number) => {
-      const src = ctx.createBufferSource();
-      src.buffer = pluckBuffer(n);
-      const body = ctx.createBiquadFilter(); // warm, wooden body
-      body.type = "lowpass";
-      body.frequency.value = 2600;
-      body.Q.value = 0.6;
+    // Lead: two detuned saws through a low-pass whose cutoff falls after each note.
+    const pluck = (n: number, when: number, velocity: number) => {
+      const filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.Q.value = 2;
+      filter.frequency.setValueAtTime(2400 * velocity + 600, when);
+      filter.frequency.exponentialRampToValueAtTime(420, when + 0.45);
       const env = ctx.createGain();
-      env.gain.setValueAtTime(0.5 * velocity, when);
-      env.gain.setTargetAtTime(0, when + 1.4, 0.35);
-      src.connect(body).connect(env);
-      out(env, 0.3);
-      src.start(when);
-      src.stop(when + 2.2);
+      env.gain.setValueAtTime(0, when);
+      env.gain.linearRampToValueAtTime(0.05 * velocity, when + 0.012);
+      env.gain.setTargetAtTime(0.018 * velocity, when + 0.05, 0.18);
+      env.gain.setTargetAtTime(0, when + EIGHTH * 1.6, 0.12);
+      filter.connect(env);
+      out(env, 0.9);
+      for (const cents of [-7, 7]) {
+        const o = ctx.createOscillator();
+        o.type = "sawtooth";
+        o.frequency.value = midi(n);
+        o.detune.value = cents;
+        o.connect(filter);
+        o.start(when);
+        o.stop(when + EIGHTH * 3);
+      }
     };
 
-    // Bass: a warm, rounded note held for the bar.
+    // Sub bass: a rounded sine with a little triangle for definition.
     const bass = (n: number, when: number, length: number) => {
-      const o = ctx.createOscillator();
-      o.type = "triangle";
-      o.frequency.value = midi(n);
-      const tone = ctx.createBiquadFilter();
-      tone.type = "lowpass";
-      tone.frequency.value = 420;
       const env = ctx.createGain();
       env.gain.setValueAtTime(0, when);
-      env.gain.linearRampToValueAtTime(0.11, when + 0.04);
-      env.gain.setTargetAtTime(0.06, when + 0.2, 0.6);
-      env.gain.setTargetAtTime(0, when + length - 0.15, 0.08);
-      o.connect(tone).connect(env);
-      out(env, 0.1);
-      o.start(when);
-      o.stop(when + length + 0.3);
+      env.gain.linearRampToValueAtTime(0.16, when + 0.03);
+      env.gain.setTargetAtTime(0.11, when + 0.15, 0.4);
+      env.gain.setTargetAtTime(0, when + length - 0.12, 0.06);
+      out(env, 0);
+      for (const [type, level] of [
+        ["sine", 1],
+        ["triangle", 0.25],
+      ] as const) {
+        const o = ctx.createOscillator();
+        o.type = type;
+        o.frequency.value = midi(n);
+        const g = ctx.createGain();
+        g.gain.value = level;
+        o.connect(g).connect(env);
+        o.start(when);
+        o.stop(when + length + 0.3);
+      }
     };
 
-    // Pad: a soft major triad under each bar.
+    // Pad: soft detuned saws, heavily filtered, slow swell.
     const pad = (notes: number[], when: number, length: number) => {
+      const filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 900;
       const env = ctx.createGain();
       env.gain.setValueAtTime(0, when);
-      env.gain.linearRampToValueAtTime(0.022, when + 0.6);
-      env.gain.setTargetAtTime(0, when + length - 0.3, 0.25);
-      const tone = ctx.createBiquadFilter();
-      tone.type = "lowpass";
-      tone.frequency.value = 1100;
-      env.connect(tone);
-      out(tone, 0.4);
+      env.gain.linearRampToValueAtTime(0.012, when + 1.2);
+      env.gain.setTargetAtTime(0, when + length - 0.4, 0.35);
+      filter.connect(env);
+      out(env, 0.4);
       for (const n of notes) {
-        for (const cents of [-5, 5]) {
+        for (const cents of [-9, 9]) {
           const o = ctx.createOscillator();
-          o.type = "triangle";
+          o.type = "sawtooth";
           o.frequency.value = midi(n);
           o.detune.value = cents;
-          o.connect(env);
+          o.connect(filter);
           o.start(when);
-          o.stop(when + length + 0.5);
+          o.stop(when + length + 0.6);
         }
       }
     };
 
-    // Schedule a little ahead, bar by bar.
     let bar = 0;
     let nextBar = ctx.currentTime + 0.4;
-    const barSeconds = BEAT * 4 * BARS_PER_CHORD;
+    const barSeconds = BEAT * 4;
     const schedule = () => {
       if (!this.ctx) return;
       while (nextBar < ctx.currentTime + 1.5) {
         const chord = PROGRESSION[bar % PROGRESSION.length];
         bass(chord.bass, nextBar, barSeconds);
         pad(chord.pad, nextBar, barSeconds);
-        // The pattern rests every fourth bar's second half, for breathing room.
         chord.pattern.forEach((n, i) => {
+          // Lighter on the off-beats; rest the last two notes every fourth bar.
           if (bar % 4 === 3 && i >= 6) return;
-          const accent = i === 0 ? 1 : i % 2 === 0 ? 0.8 : 0.6;
-          // A touch of human timing.
-          guitar(n - 12, nextBar + i * EIGHTH + Math.random() * 0.012, accent);
+          const accent = i === 0 ? 1 : i % 2 === 0 ? 0.75 : 0.55;
+          pluck(n, nextBar + i * EIGHTH, accent);
         });
         nextBar += barSeconds;
         bar += 1;

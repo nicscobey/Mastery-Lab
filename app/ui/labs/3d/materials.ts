@@ -40,8 +40,9 @@ export function useGlass(quality: Quality, thickness: number) {
 }
 
 export const MATERIALS = {
-  chrome: () => new THREE.MeshStandardMaterial({ color: "#d4d8dc", roughness: 0.12, metalness: 1 }),
-  brushedSteel: () => new THREE.MeshStandardMaterial({ color: "#b9bfc5", roughness: 0.32, metalness: 1 }),
+  chrome: () => new THREE.MeshPhysicalMaterial({ color: "#d4d8dc", roughness: 0.1, metalness: 1, anisotropy: 0.25 }),
+  /** Stainless with a brushed grain: highlights stretch along the brushing. */
+  brushedSteel: () => new THREE.MeshPhysicalMaterial({ color: "#bcc2c8", roughness: 0.3, metalness: 1, anisotropy: 0.75, anisotropyRotation: Math.PI / 2 }),
   /** Zinc-plated hardware (clamp thumbscrews). */
   zinc: () => new THREE.MeshStandardMaterial({ color: "#c2c6c4", roughness: 0.38, metalness: 0.9 }),
   /** Hammertone-painted cast iron. */

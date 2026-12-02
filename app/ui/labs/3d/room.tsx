@@ -1,12 +1,21 @@
 "use client";
 
 import { RoundedBox, useTexture } from "@react-three/drei";
-import { useEffect, useMemo } from "react";
+import { useFrame } from "@react-three/fiber";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { RectAreaLightUniformsLib } from "three/examples/jsm/lights/RectAreaLightUniformsLib.js";
 import { useGlass, useMaterial } from "./materials";
-import type { Quality } from "./quality";
-import { labelTexture, posterTexture, windowViewTexture } from "./textures";
+import { isRich, type Quality } from "./quality";
+import {
+  ceilingTileTexture,
+  clockFaceTexture,
+  labelTexture,
+  periodicTableTexture,
+  posterTexture,
+  safetySignTexture,
+  windowViewTexture,
+} from "./textures";
 
 // A bright, modern teaching lab. The titration happens on a free-standing
 // island (bench top y = 0, front edge z = 0.35). Behind it: a window wall
@@ -40,12 +49,13 @@ function useAreaLights() {
 
 // CC0 material scans from Poly Haven (public/labs/titration/CREDITS.md).
 const TEX = "/labs/titration/textures";
-const PBR = {
-  wall: { normalMap: `${TEX}/plastered_wall_04_nor_1k.jpg`, roughnessMap: `${TEX}/plastered_wall_04_rough_1k.jpg` },
-  floor: { map: `${TEX}/interior_tiles_diff_1k.jpg`, normalMap: `${TEX}/interior_tiles_nor_1k.jpg`, roughnessMap: `${TEX}/interior_tiles_rough_1k.jpg` },
+// 2K maps for the large, close surfaces on richer graphics; 1K otherwise.
+const pbr = (res: "1k" | "2k") => ({
+  wall: { normalMap: `${TEX}/plastered_wall_04_nor_${res}.jpg`, roughnessMap: `${TEX}/plastered_wall_04_rough_1k.jpg` },
+  floor: { map: `${TEX}/interior_tiles_diff_${res}.jpg`, normalMap: `${TEX}/interior_tiles_nor_${res}.jpg`, roughnessMap: `${TEX}/interior_tiles_rough_${res}.jpg` },
   // Only the surface detail of the counter scan (its color is too dark): a light quartz-composite top.
   top: { normalMap: `${TEX}/concrete_floor_01_nor_1k.jpg`, roughnessMap: `${TEX}/concrete_floor_01_rough_1k.jpg` },
-};
+});
 
 function tile<T extends Record<string, THREE.Texture>>(maps: T, repeat: [number, number]): T {
   for (const [key, tex] of Object.entries(maps)) {
@@ -59,12 +69,14 @@ function tile<T extends Record<string, THREE.Texture>>(maps: T, repeat: [number,
   return maps;
 }
 
-function useSurfaceMaterials() {
-  const wallMaps = useTexture(PBR.wall);
-  const topMaps = useTexture(PBR.top);
+function useSurfaceMaterials(res: "1k" | "2k") {
+  const paths = pbr(res);
+  const wallMaps = useTexture(paths.wall);
+  const topMaps = useTexture(paths.top);
   return useMemo(() => {
     tile(wallMaps, [3, 1.6]);
-    tile(topMaps, [3, 1]);
+    // A tighter repeat on the counter: finer grain up close.
+    tile(topMaps, [7, 2.5]);
     // Cabinets: the plaster detail at a much finer scale reads as the
     // orange-peel finish of laminate; separate copies keep their own repeat.
     const cab = tile({ normalMap: wallMaps.normalMap.clone(), roughnessMap: wallMaps.roughnessMap.clone() }, [6, 6]);
@@ -105,8 +117,15 @@ function useSurfaceMaterials() {
 type Surfaces = ReturnType<typeof useSurfaceMaterials>;
 
 export function Room({ quality }: { quality: Quality }) {
-  const m = useSurfaceMaterials();
-  const floorMaps = useTexture(PBR.floor);
+  const res = isRich(quality) ? "2k" : "1k";
+  const m = useSurfaceMaterials(res);
+  const floorMaps = useTexture(pbr(res).floor);
+  const ceiling = useMemo(() => {
+    const tex = ceilingTileTexture();
+    tex.repeat.set((ROOM.x1 - ROOM.x0) / 1.2, (ROOM.z1 - ROOM.z0) / 1.2);
+    return tex;
+  }, []);
+  useEffect(() => () => ceiling.dispose(), [ceiling]);
   useMemo(() => tile(floorMaps, [(ROOM.x1 - ROOM.x0) / 2.2, (ROOM.z1 - ROOM.z0) / 2.2]), [floorMaps]);
   const roomCx = (ROOM.x0 + ROOM.x1) / 2;
   const roomCz = (ROOM.z0 + ROOM.z1) / 2;
@@ -133,7 +152,7 @@ export function Room({ quality }: { quality: Quality }) {
       {/* Ceiling with light panels and sky-blue accents */}
       <mesh position={[roomCx, ROOM.ceiling, roomCz]} rotation={[Math.PI / 2, 0, 0]}>
         <planeGeometry args={[roomW, roomD]} />
-        <meshStandardMaterial color="#f4f6f8" roughness={0.9} />
+        <meshStandardMaterial map={ceiling} bumpMap={ceiling} bumpScale={0.3} roughness={0.95} />
       </mesh>
       {[-2.4, 0, 2.4].flatMap((x) =>
         [-1.8, 0.2, 2.1].map((z) => (
@@ -169,6 +188,8 @@ export function Room({ quality }: { quality: Quality }) {
         <meshStandardMaterial color={COLORS.sky} roughness={0.5} />
       </mesh>
 
+      <Baseboards />
+      <WallDetails />
       <Island m={m} quality={quality} />
       <BackCounter m={m} />
       <group position={[ROOM.x0, 0, -0.6]} rotation={[0, Math.PI / 2, 0]}>
@@ -333,6 +354,7 @@ function Island({ m, quality }: { m: Surfaces; quality: Quality }) {
   return (
     <group>
       <Counter {...ISLAND} m={m} island />
+      <ServiceSpine />
       <OverheadRack quality={quality} />
     </group>
   );
@@ -790,6 +812,159 @@ function SafetyGoggles({ x, z }: { x: number; z: number }) {
         <torusGeometry args={[0.075, 0.006, 6, 48, Math.PI]} />
         <meshStandardMaterial color="#1b2430" roughness={0.8} />
       </mesh>
+    </group>
+  );
+}
+
+// ---------------------------------------------------------------- details
+
+/** Dark vinyl cove base along the walls. */
+function Baseboards() {
+  const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#3a4250", roughness: 0.55 }), []);
+  const h = 0.1;
+  const y = ROOM.floor + h / 2;
+  const d = 0.012;
+  const w = ROOM.x1 - ROOM.x0;
+  const depth = ROOM.z1 - ROOM.z0;
+  return (
+    <group>
+      <mesh position={[0, y, ROOM.z0 + d / 2]} material={mat}>
+        <boxGeometry args={[w, h, d]} />
+      </mesh>
+      <mesh position={[0, y, ROOM.z1 - d / 2]} material={mat}>
+        <boxGeometry args={[w, h, d]} />
+      </mesh>
+      {[ROOM.x0 + d / 2, ROOM.x1 - d / 2].map((x) => (
+        <mesh key={x} position={[x, y, (ROOM.z0 + ROOM.z1) / 2]} material={mat}>
+          <boxGeometry args={[d, h, depth]} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/** A raised service spine along the back of the island: gas taps and power outlets. */
+function ServiceSpine() {
+  const steel = useMaterial("brushedSteel");
+  const body = useMemo(() => new THREE.MeshStandardMaterial({ color: "#e8ecef", roughness: 0.5 }), []);
+  const brass = useMemo(() => new THREE.MeshStandardMaterial({ color: "#c9a24a", roughness: 0.35, metalness: 1 }), []);
+  const z = ISLAND.z0 + 0.04;
+  const x0 = ISLAND.x0 + 0.12;
+  const x1 = ISLAND.x1 - 0.12;
+  const h = 0.11;
+  const stations = [-0.9, -0.3, 0.75, 1.25];
+  return (
+    <group>
+      <RoundedBox args={[x1 - x0, h, 0.07]} radius={0.008} position={[(x0 + x1) / 2, h / 2, z]} material={body} castShadow receiveShadow />
+      {stations.map((x) => (
+        <group key={x} position={[x, 0, z + 0.036]}>
+          {/* Duplex outlet with a steel cover plate */}
+          <mesh position={[0.07, h * 0.52, 0]} material={steel}>
+            <boxGeometry args={[0.07, 0.11 * 0.75, 0.004]} />
+          </mesh>
+          {[0.018, -0.018].map((dy) => (
+            <mesh key={dy} position={[0.07, h * 0.52 + dy, 0.0025]}>
+              <boxGeometry args={[0.03, 0.022, 0.002]} />
+              <meshStandardMaterial color="#f4f4f1" roughness={0.5} />
+            </mesh>
+          ))}
+          {/* Gas tap: brass body, serrated nozzle, yellow lever handle */}
+          <mesh position={[-0.05, h * 0.55, 0.012]} rotation={[Math.PI / 2, 0, 0]} material={brass} castShadow>
+            <cylinderGeometry args={[0.011, 0.012, 0.03, 20]} />
+          </mesh>
+          <mesh position={[-0.05, h * 0.55, 0.04]} rotation={[Math.PI / 2, 0, 0]} material={brass}>
+            <cylinderGeometry args={[0.004, 0.005, 0.03, 12]} />
+          </mesh>
+          <mesh position={[-0.05, h * 0.55 + 0.016, 0.014]} rotation={[0, 0, 0.25]} castShadow>
+            <boxGeometry args={[0.045, 0.008, 0.008]} />
+            <meshStandardMaterial color="#f0c419" roughness={0.45} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/** Signs, a periodic table, a working wall clock and a fire extinguisher. */
+function WallDetails() {
+  const table = useMemo(() => periodicTableTexture(), []);
+  const eyewash = useMemo(() => safetySignTexture("eyewash"), []);
+  const goggles = useMemo(() => safetySignTexture("goggles"), []);
+  const face = useMemo(() => clockFaceTexture(), []);
+  useEffect(
+    () => () => {
+      [table, eyewash, goggles, face].forEach((t) => t.dispose());
+    },
+    [table, eyewash, goggles, face],
+  );
+  const hour = useRef<THREE.Mesh>(null);
+  const minute = useRef<THREE.Mesh>(null);
+  useFrame(() => {
+    const now = new Date();
+    const m = now.getMinutes() + now.getSeconds() / 60;
+    const h = (now.getHours() % 12) + m / 60;
+    if (minute.current) minute.current.rotation.z = -(m / 60) * Math.PI * 2;
+    if (hour.current) hour.current.rotation.z = -(h / 12) * Math.PI * 2;
+  });
+  const right = ROOM.x1 - 0.006;
+  const left = ROOM.x0 + 0.006;
+  return (
+    <group>
+      {/* Right wall: periodic table */}
+      <mesh position={[right, 1.2, -2.62]} rotation={[0, -Math.PI / 2, 0]}>
+        <planeGeometry args={[1.08, 0.675]} />
+        <meshStandardMaterial map={table} roughness={0.55} />
+      </mesh>
+      {/* Left wall: safety signs and the clock */}
+      <mesh position={[left, 1.35, 0.55]} rotation={[0, Math.PI / 2, 0]}>
+        <planeGeometry args={[0.28, 0.35]} />
+        <meshStandardMaterial map={goggles} roughness={0.5} />
+      </mesh>
+      <mesh position={[left, 1.35, 1.05]} rotation={[0, Math.PI / 2, 0]}>
+        <planeGeometry args={[0.28, 0.35]} />
+        <meshStandardMaterial map={eyewash} roughness={0.5} />
+      </mesh>
+      <group position={[left + 0.02, 1.7, 1.75]} rotation={[0, Math.PI / 2, 0]}>
+        <mesh rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.165, 0.165, 0.03, 48]} />
+          <meshStandardMaterial color="#1b2430" roughness={0.4} metalness={0.4} />
+        </mesh>
+        <mesh position={[0, 0, 0.0155]}>
+          <circleGeometry args={[0.15, 48]} />
+          <meshStandardMaterial map={face} roughness={0.3} />
+        </mesh>
+        <mesh ref={hour} position={[0, 0, 0.018]}>
+          <planeGeometry args={[0.012, 0.16]} />
+          <meshStandardMaterial color="#1b2430" />
+        </mesh>
+        <mesh ref={minute} position={[0, 0, 0.02]}>
+          <planeGeometry args={[0.008, 0.24]} />
+          <meshStandardMaterial color="#1b2430" />
+        </mesh>
+      </group>
+      {/* Fire extinguisher on a bracket */}
+      <group position={[left + 0.09, ROOM.floor + 0.62, 2.3]}>
+        <mesh castShadow>
+          <cylinderGeometry args={[0.065, 0.065, 0.42, 32]} />
+          <meshPhysicalMaterial color="#c0201a" roughness={0.3} clearcoat={0.8} />
+        </mesh>
+        <mesh position={[0, 0.23, 0]}>
+          <sphereGeometry args={[0.065, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
+          <meshPhysicalMaterial color="#c0201a" roughness={0.3} clearcoat={0.8} />
+        </mesh>
+        <mesh position={[0, 0.31, 0]}>
+          <cylinderGeometry args={[0.018, 0.022, 0.05, 16]} />
+          <meshStandardMaterial color="#2b2b2b" metalness={0.6} roughness={0.35} />
+        </mesh>
+        <mesh position={[0.03, 0.34, 0]} rotation={[0, 0, -0.3]}>
+          <boxGeometry args={[0.09, 0.012, 0.02]} />
+          <meshStandardMaterial color="#2b2b2b" metalness={0.6} roughness={0.35} />
+        </mesh>
+        <mesh position={[-0.05, 0.05, 0.05]} rotation={[0.3, 0, 0.2]}>
+          <cylinderGeometry args={[0.008, 0.008, 0.38, 10]} />
+          <meshStandardMaterial color="#111" roughness={0.8} />
+        </mesh>
+      </group>
     </group>
   );
 }
