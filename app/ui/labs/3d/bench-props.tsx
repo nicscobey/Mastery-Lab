@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { INDICATORS, type IndicatorId } from "@/lib/labs/titration/indicators";
 import { RadioProp } from "./radio-prop";
+import { GOGGLES_PICK, GOGGLES_YAW, carrying, type HandAction } from "./hand-actions";
+import { PointerArrow } from "./setup-props";
 import { labelTexture } from "./textures";
 
 // Things on the bench the student picks up by clicking: the safety goggles,
@@ -12,7 +14,7 @@ import { labelTexture } from "./textures";
 // radio (radio-prop.tsx). A pulsing ring on the bench marks the one the
 // current task is about.
 
-export const GOGGLES_AT = new THREE.Vector3(-0.43, 0, 0.05);
+export const GOGGLES_AT = GOGGLES_PICK;
 export const INDICATOR_RACK = new THREE.Vector3(0.17, 0, 0.2);
 const BOTTLE_ORDER: IndicatorId[] = ["phenolphthalein", "bromothymol_blue", "methyl_orange"];
 const BOTTLE_SPACING = 0.042;
@@ -33,7 +35,17 @@ export type BenchPropsProps = {
   radio: { channel: string; on: boolean; onNext: () => void };
 };
 
-export function BenchProps({ gogglesOnBench, onGoggles, onIndicator, onHover, mark, radio }: BenchPropsProps) {
+export function BenchProps({ gogglesOnBench, onGoggles, onIndicator, onHover, mark, radio, action }: BenchPropsProps & { action: HandAction | null }) {
+  // While the hand carries the goggles or a dropper, it's not on the bench.
+  const goggles = useRef<THREE.Group>(null);
+  const droppers = useRef<Partial<Record<IndicatorId, THREE.Group | null>>>({});
+  useFrame(() => {
+    if (goggles.current) goggles.current.visible = !carrying(action, "goggles");
+    for (const id of BOTTLE_ORDER) {
+      const top = droppers.current[id];
+      if (top) top.visible = !(action?.indicator === id && carrying(action, "indicator"));
+    }
+  });
   const hover = (label: string) => (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation();
     document.body.style.cursor = "pointer";
@@ -48,6 +60,7 @@ export function BenchProps({ gogglesOnBench, onGoggles, onIndicator, onHover, ma
     <group>
       {gogglesOnBench && (
         <group
+          ref={goggles}
           onClick={(e) => {
             e.stopPropagation();
             leave();
@@ -56,7 +69,7 @@ export function BenchProps({ gogglesOnBench, onGoggles, onIndicator, onHover, ma
           onPointerOver={hover("Safety goggles: click to put them on")}
           onPointerOut={leave}
         >
-          <SafetyGoggles x={GOGGLES_AT.x} z={GOGGLES_AT.z} />
+          <SafetyGoggles x={GOGGLES_AT.x} z={GOGGLES_AT.z} yaw={GOGGLES_YAW} />
           {/* A generous, invisible hit area. */}
           <mesh position={[GOGGLES_AT.x, 0.03, GOGGLES_AT.z]}>
             <boxGeometry args={[0.2, 0.07, 0.14]} />
@@ -64,10 +77,20 @@ export function BenchProps({ gogglesOnBench, onGoggles, onIndicator, onHover, ma
           </mesh>
         </group>
       )}
-      <IndicatorRack onPick={onIndicator} hover={hover} leave={leave} />
+      <IndicatorRack onPick={onIndicator} hover={hover} leave={leave} tops={droppers} />
       <RadioProp {...radio} hover={hover} leave={leave} />
-      {mark === "goggles" && gogglesOnBench && <TaskRing x={GOGGLES_AT.x} z={GOGGLES_AT.z} radius={0.1} />}
-      {mark === "indicator" && <TaskRing x={indicatorBottleAt("phenolphthalein").x} z={INDICATOR_RACK.z} radius={0.032} />}
+      {mark === "goggles" && gogglesOnBench && (
+        <>
+          <TaskRing x={GOGGLES_AT.x} z={GOGGLES_AT.z} radius={0.1} />
+          <PointerArrow at={GOGGLES_AT.clone().setY(0.08)} size={2.6} />
+        </>
+      )}
+      {mark === "indicator" && (
+        <>
+          <TaskRing x={indicatorBottleAt("phenolphthalein").x} z={INDICATOR_RACK.z} radius={0.032} />
+          <PointerArrow at={indicatorBottleAt("phenolphthalein").setY(0.098)} />
+        </>
+      )}
     </group>
   );
 }
@@ -178,8 +201,8 @@ function glassesGeometry() {
   return { lens, brow, temples, hinges };
 }
 
-/** Safety glasses set down on the bench (the student's): clear lens, Pacifica navy and green frame. */
-export function SafetyGoggles({ x, z }: { x: number; z: number }) {
+/** Safety goggles, lens center at (x, z) on the bench, turned `yaw` about the vertical (0: lens front toward +z). */
+export function SafetyGoggles({ x, z, yaw = 0 }: { x: number; z: number; yaw?: number }) {
   const g = useMemo(() => glassesGeometry(), []);
   const mats = useMemo(
     () => ({
@@ -206,8 +229,7 @@ export function SafetyGoggles({ x, z }: { x: number; z: number }) {
     [g, mats],
   );
   return (
-    // Set down at an angle to the student (three-quarter view), so the arms read as arms, not end-on.
-    <group position={[x, 0, z]} rotation={[0, 1.05, 0]}>
+    <group position={[x, 0, z]} rotation={[0, yaw, 0]}>
       <mesh geometry={g.lens} material={mats.lens} renderOrder={2} />
       <mesh geometry={g.brow} material={mats.navy} castShadow />
       {g.hinges.map((h, i) => (
@@ -230,7 +252,10 @@ function IndicatorRack({
   onPick,
   hover,
   leave,
+  tops,
 }: {
+  /** Each bottle's dropper (collar and bulb), hidden while the hand has it. */
+  tops: React.RefObject<Partial<Record<IndicatorId, THREE.Group | null>>>;
   onPick: (id: IndicatorId) => void;
   hover: (label: string) => (e: ThreeEvent<PointerEvent>) => void;
   leave: () => void;
@@ -240,19 +265,19 @@ function IndicatorRack({
   const w = BOTTLE_SPACING * 3 + 0.012;
   return (
     <group>
-      {/* A low white rack with a hole for each bottle. */}
+      {/* A low white rack with a hole for each bottle (low, so it doesn't hide the labels). */}
       <group position={[INDICATOR_RACK.x, 0, INDICATOR_RACK.z]}>
         <mesh position={[0, 0.003, 0]} material={plastic} castShadow receiveShadow>
           <boxGeometry args={[w, 0.006, 0.05]} />
         </mesh>
         {[-1, 1].map((s) => (
-          <mesh key={s} position={[0, 0.012, s * 0.022]} material={plastic} castShadow receiveShadow>
-            <boxGeometry args={[w, 0.024, 0.006]} />
+          <mesh key={s} position={[0, 0.005, s * 0.022]} material={plastic} castShadow receiveShadow>
+            <boxGeometry args={[w, 0.01, 0.006]} />
           </mesh>
         ))}
         {[-1, 1].map((s) => (
-          <mesh key={s} position={[(s * w) / 2, 0.012, 0]} material={plastic} castShadow>
-            <boxGeometry args={[0.006, 0.024, 0.05]} />
+          <mesh key={s} position={[(s * w) / 2, 0.005, 0]} material={plastic} castShadow>
+            <boxGeometry args={[0.006, 0.01, 0.05]} />
           </mesh>
         ))}
       </group>
@@ -266,6 +291,7 @@ function IndicatorRack({
           }}
           onOver={hover(`${INDICATORS[id].name}: click to add 2 drops`)}
           onOut={leave}
+          top={(g) => void (tops.current[id] = g)}
         />
       ))}
     </group>
@@ -279,7 +305,9 @@ function DropperBottle({
   onClick,
   onOver,
   onOut,
+  top,
 }: {
+  top: (g: THREE.Group | null) => void;
   id: IndicatorId;
   onClick: (e: ThreeEvent<MouseEvent>) => void;
   onOver: (e: ThreeEvent<PointerEvent>) => void;
@@ -331,15 +359,17 @@ function DropperBottle({
         <meshPhysicalMaterial color="#6b3510" roughness={0.12} clearcoat={1} transparent opacity={0.88} />
       </mesh>
       {/* Label with a color band for the indicator. */}
-      <mesh position={[0, 0.022, 0]} rotation={[0, -0.25, 0]}>
+      {/* Turned toward the close-up of the bottles, where the labels are read. */}
+      <mesh position={[0, 0.0245, 0]} rotation={[0, 0.12, 0]}>
         <cylinderGeometry args={[0.0139, 0.0139, 0.026, 40, 1, true, -1.1, 2.2]} />
         <meshStandardMaterial map={label} roughness={0.7} />
       </mesh>
-      <mesh position={[0, 0.0375, 0]}>
+      <mesh position={[0, 0.0395, 0]}>
         <cylinderGeometry args={[0.0139, 0.0139, 0.004, 40, 1, true]} />
         <meshStandardMaterial color={BAND[id]} roughness={0.6} />
       </mesh>
-      {/* Screw collar and rubber bulb. */}
+      {/* Screw collar and rubber bulb (the dropper, which the hand takes out). */}
+      <group ref={top}>
       <mesh position={[0, 0.062, 0]} castShadow>
         <cylinderGeometry args={[0.0078, 0.0078, 0.01, 24]} />
         <meshStandardMaterial color="#1c1d20" roughness={0.5} />
@@ -347,6 +377,7 @@ function DropperBottle({
       <mesh geometry={bulb} position={[0, 0.067, 0]} castShadow>
         <meshPhysicalMaterial color="#232325" roughness={0.55} sheen={0.4} />
       </mesh>
+      </group>
       <mesh position={[0, 0.045, 0]}>
         <cylinderGeometry args={[0.02, 0.02, 0.1, 12]} />
         <meshBasicMaterial visible={false} />

@@ -3,7 +3,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { BURETTE, TILE_TOP, flaskLiquidTop } from "./geometry";
+import { BURETTE, TILE_TOP, flaskInnerRadius } from "./geometry";
 
 // The stopcock, the liquid leaving the burette, and swirling the flask.
 //
@@ -21,8 +21,9 @@ export function flowRate(open: number): number {
     const dropsPerSecond = 0.5 + ((open - 0.05) / 0.35) * 5.5;
     return dropsPerSecond * DROP_ML;
   }
-  // A stream: 0.3 to 0.8 mL a second (a full burette empties in about a minute).
-  return 0.3 + ((open - 0.4) / 0.6) * 0.5;
+  // A stream: 0.4 to 1.5 mL a second, like a real burette wide open (a full
+  // burette empties in well under a minute).
+  return 0.4 + ((open - 0.4) / 0.6) * 1.1;
 }
 
 export function flowLabel(open: number): string {
@@ -110,7 +111,7 @@ function swirlTexture(): THREE.CanvasTexture {
 export function FlowSystem({
   stopcock,
   remainingDrops,
-  flaskVolumeML,
+  surfaceY,
   swirls,
   swirling,
   motion,
@@ -119,7 +120,8 @@ export function FlowSystem({
   stopcock: React.RefObject<number>;
   /** Whole drops left in the burette (to the 50.00 mL line). */
   remainingDrops: number;
-  flaskVolumeML: number;
+  /** Height of the liquid surface the drops fall into (the flask's sample, or the waste beaker). */
+  surfaceY: number;
   swirls: boolean;
   swirling: React.RefObject<boolean>;
   motion: SwirlMotion;
@@ -144,7 +146,7 @@ export function FlowSystem({
   useEffect(() => {
     // The parent's count already includes what we've reported.
     remaining.current = remainingDrops - pending.current.dispensed;
-    surface.current = TILE_TOP + flaskLiquidTop(flaskVolumeML);
+    surface.current = surfaceY;
     swirlsRef.current = swirls;
   });
 
@@ -242,7 +244,9 @@ export function FlowSystem({
       if (!s.active) return;
       const k = s.t / swirlLife;
       mesh.position.set(motion.x, surface.current - 0.0006, motion.z);
-      const size = 0.012 + k * 0.05;
+      // Spreads out, but never past the liquid's edge (the glass at that height, less a margin).
+      const edge = flaskInnerRadius(surface.current - TILE_TOP) - 0.003;
+      const size = Math.min(edge, 0.012 + k * 0.05);
       mesh.scale.set(size, size, size);
       mesh.rotation.z = s.spin + k * 2.4 + motion.phase * 0.3 * motion.amp;
       (mesh.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - k) ** 1.5;

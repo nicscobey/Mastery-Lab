@@ -5,8 +5,13 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+import type { IndicatorId } from "@/lib/labs/titration/indicators";
+import { SafetyGoggles, indicatorBottleAt } from "./bench-props";
 import type { SwirlMotion } from "./flow";
 import { BURETTE, TILE_TOP } from "./geometry";
+import { ACTION_TIMES, GRIPS, actionElapsed, actionShot, actionKeys, carrying, type HandAction, type HandActionKind, type Key } from "./hand-actions";
+import type { Quality } from "./quality";
+import { CarriedBottle, Dropper, Pipette } from "./setup-props";
 
 // First-person hands: the MIT-licensed WebXR "generic-hand" models
 // (public/labs/titration/hands, see CREDITS.md), posed by bending the finger
@@ -41,22 +46,28 @@ const RELAXED: Pose = {
 };
 
 /**
- * Holding the flask by the neck, as people do: index and middle fingers
- * round the neck (34 mm across: a loose curl, not a fist), ring and little
+ * Holding the flask by the neck, as people do: the middle of the index and
+ * middle fingers round the neck (34 mm across: a loose curl, not a fist; the
+ * palm and the web of the thumb stand off the glass), ring and little
  * fingers resting on the cone below it, the thumb swung across to the near
- * side (toward the student), resting down the front of the flask close to
+ * side (toward the student), pointing across the front of the flask (toward the fingers) close to
  * the glass with gentle bends (fitted so it follows the glass, not sticking
  * out from it). Fitted with the hand placement (DEFAULT_GRIP)
  * so no part of the glove passes through the glass or over the mouth, where
  * the titrant falls.
  */
 const GRIP: Pose = {
-  thumb: [0.63, 0.71, 0.77],
-  thumbSwing: [0.55, 0.6, -1.97],
-  index: [0, 0.7, 0.73, 0.42],
-  middle: [0, 0.73, 0.76, 0.42],
-  ring: [0, 0.74, 0.74, 0.41],
-  pinky: [0, 0.77, 0.72, 0.39],
+  // Fitted by measuring the glove against the glass (nothing more than about
+  // half a millimeter inside it, every finger touching): the hand sits well
+  // back, so the neck rests against the middle of the fingers, not in the
+  // web of the thumb, and the thumb lies along the near side almost straight
+  // (no joint bent much, none bent backward), each finger in a natural curl.
+  thumb: [0.42, 0.32, 0.34],
+  thumbSwing: [1.75, 1.15, -0.5],
+  index: [0, 0.84, 0.92, 0.5],
+  middle: [0, 0.8, 0.88, 0.48],
+  ring: [0, 0.66, 0.73, 0.4],
+  pinky: [0, 0.43, 0.47, 0.26],
 };
 
 /** Thumb and index pinching the stopcock paddle, the other fingers tucked. */
@@ -132,11 +143,38 @@ function aim(fingers: THREE.Vector3, back: THREE.Vector3): THREE.Quaternion {
   return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
 }
 
+/**
+ * The hand model closes off 22 mm past the wrist joint in a rim that the
+ * forearm (FOREARM) can't quite cover in every pose, so it showed as a dark
+ * seam. Past the wrist, the model is drawn in a little toward the wrist's
+ * axis (more the further it goes), so that end always sits inside the
+ * forearm. The geometry is shared by every copy of the model: done once.
+ */
+function tuckGloveEnd(root: THREE.Object3D) {
+  const wrist = root.getObjectByName("wrist")?.position;
+  if (!wrist) return;
+  root.traverse((o) => {
+    const mesh = o as THREE.SkinnedMesh;
+    if (!mesh.isSkinnedMesh || mesh.geometry.userData.tucked) return;
+    mesh.geometry.userData.tucked = true;
+    const pos = mesh.geometry.getAttribute("position");
+    for (let i = 0; i < pos.count; i += 1) {
+      const past = pos.getY(i) - wrist.y;
+      if (past <= 0.004) continue;
+      const k = 1 - Math.min(1, (past - 0.004) / 0.018) * 0.22;
+      pos.setX(i, wrist.x + (pos.getX(i) - wrist.x) * k);
+      pos.setZ(i, wrist.z + (pos.getZ(i) - wrist.z) * k);
+    }
+    pos.needsUpdate = true;
+  });
+}
+
 /** `curl` (read each frame, 0…1) blends the fingers from relaxed to `target`. */
 function HandModel({ side, gloved, curl, target }: { side: "left" | "right"; gloved: boolean; curl?: () => number; target?: Pose }) {
   const { scene } = useGLTF(`/labs/titration/hands/${side}.glb`);
   const model = useMemo(() => {
     const m = cloneSkinned(scene);
+    tuckGloveEnd(m);
     poseHand(m, RELAXED);
     return m;
   }, [scene]);
@@ -187,9 +225,11 @@ function HandModel({ side, gloved, curl, target }: { side: "left" | "right"; glo
       {/* Glove cuff and lab-coat sleeve, running back from the wrist (+y in the model) */}
       <group position={wrist}>
         {gloved && (
-          <mesh position={[0, 0.03, 0]} material={material}>
-            <cylinderGeometry args={[0.034, 0.03, 0.05, 28]} />
-          </mesh>
+          // The glove runs on up the forearm into the sleeve: an oval like the
+          // wrist's (wider across than through), widening a little toward the
+          // elbow, so it reads as a glove over skin, not a cuff on a pipe.
+          // Centered on the glove's wrist, which sits a little toward the thumb side (mirrored left and right).
+          <mesh position={[side === "left" ? 0.0007 : -0.0007, 0, 0.001]} scale={[0.0187, 1, 0.0266]} geometry={FOREARM} material={material} />
         )}
         {/* Long enough that its end stays out of view, even when the hand reaches for the flask */}
         <mesh position={[0.004, 0.205, 0]}>
@@ -238,16 +278,21 @@ type TaskPlacement = { offset: THREE.Vector3; fingers: THREE.Vector3; back: THRE
 const GRIP_APPROACH = 0.65;
 const turnToApproach = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), GRIP_APPROACH);
 const DEFAULT_GRIP: TaskPlacement = {
-  offset: turnToApproach(0.055, -0.033, 0.055),
+  offset: turnToApproach(0.0666, -0.0172, 0.0842),
   fingers: turnToApproach(0.12, -0.18, -0.993),
   back: turnToApproach(0.993, 0, 0.12),
 };
 const NECK_Y = TILE_TOP + 0.128;
-/** Left hand pinching the stopcock paddle (offset from the plug's axis, closed). */
+/**
+ * Left hand pinching the stopcock paddle (offset from the plug's axis, closed).
+ * The forearm slopes down and back toward the student's left shoulder (the
+ * level grip turned about the pinch), so from the bench the arm doesn't run
+ * flat across the view at eye height.
+ */
 const DEFAULT_STOPCOCK: TaskPlacement = {
-  offset: new THREE.Vector3(-0.121, 0.049, 0.05),
-  fingers: new THREE.Vector3(1, -0.1, -0.25),
-  back: new THREE.Vector3(0, 0.35, 1),
+  offset: new THREE.Vector3(-0.123, 0.002, 0.071),
+  fingers: new THREE.Vector3(0.875, 0.345, -0.433),
+  back: new THREE.Vector3(0.049, 0.315, 1.01),
 };
 /** The stopcock plug's axis runs along x through this point. */
 const STOPCOCK_PIVOT = new THREE.Vector3(0, BURETTE.stopcockY, 0);
@@ -283,7 +328,84 @@ function advanceStopcockHand(s: StopcockHand, open: number, now: number, dt: num
 }
 
 const smooth = (k: number) => k * k * (3 - 2 * k);
+
+/** Shows the thing the hand is carrying now (none, without an action). */
+function showCarried(carried: Record<HandActionKind, THREE.Group | null>, action: HandAction | null) {
+  for (const kind of Object.keys(carried) as HandActionKind[]) {
+    const g = carried[kind];
+    if (g) g.visible = carrying(action, kind);
+  }
+}
+
+const armTmp = { elbow: new THREE.Vector3(), shoulder: new THREE.Vector3(), forward: new THREE.Vector3() };
+/** Runs an upper arm from the hand's elbow to the shoulder (side −1 left, 1 right), while the hand is out at full size. */
+function placeArm(arm: { upper: THREE.Mesh | null; elbow: THREE.Mesh | null }, hand: THREE.Group | null, side: number, camera: THREE.Camera, offBody: boolean) {
+  if (!hand || !arm.upper || !arm.elbow) return;
+  const s = hand.scale.x;
+  const show = hand.visible && s > 0.6 && !offBody;
+  arm.upper.visible = show;
+  arm.elbow.visible = show;
+  if (!show) return;
+  const r = 0.05 * Math.min(1, (s - 0.6) / 0.3) * s;
+  const elbow = armTmp.elbow.copy(ELBOW).multiplyScalar(s).applyQuaternion(hand.quaternion).add(hand.position);
+  camera.getWorldDirection(armTmp.forward);
+  const heading = Math.atan2(-armTmp.forward.x, -armTmp.forward.z);
+  const dir = armTmp.shoulder.set(side * SHOULDER.x, SHOULDER.y, SHOULDER.z).applyAxisAngle(Y_AXIS, heading).add(camera.position).sub(elbow);
+  const len = dir.length();
+  if (len > ARM_REACH) {
+    arm.upper.visible = false;
+    arm.elbow.visible = false;
+    return;
+  }
+  arm.elbow.position.copy(elbow);
+  arm.elbow.scale.setScalar(r * 1.02);
+  arm.upper.position.copy(elbow).addScaledVector(dir, 0.5);
+  arm.upper.quaternion.setFromUnitVectors(Y_AXIS, dir.normalize());
+  arm.upper.scale.set(r, len, r);
+}
+
+/** A ref callback that keeps the object in `slots[key]`. */
+function slot<T extends object, K extends keyof T>(slots: T, key: K) {
+  return (value: T[K]) => {
+    slots[key] = value;
+  };
+}
 const X_AXIS = new THREE.Vector3(1, 0, 0);
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+/**
+ * The gloved forearm, from inside the glove's wrist up into the sleeve
+ * (model space, y toward the elbow; scaled to the wrist's oval). Its hand
+ * end is closed, a rounded cap inside the wrist, so wherever the posed
+ * glove and the forearm meet there's only the same blue surface, never an
+ * open edge. It runs just outside the rim where the glove model closes off
+ * (22 mm past the wrist joint), then widens gently toward the elbow.
+ */
+const FOREARM = new THREE.LatheGeometry(
+  [
+    [0, -0.014],
+    [0.55, -0.01],
+    [0.85, -0.004],
+    [1.0, 0.003],
+    // Over the rim where the glove model closes off (it would show as a dark line).
+    [1.1, 0.01],
+    [1.12, 0.024],
+    [1.14, 0.04],
+    [1.22, 0.07],
+  ].map(([r, y]) => new THREE.Vector2(r, y)),
+  40,
+);
+/** The elbow, in hand space: the far end of the forearm's sleeve. */
+const ELBOW = new THREE.Vector3(0.004, 0.36, 0);
+/**
+ * The right shoulder, from the eye (meters): to the side, below and a little
+ * behind, turned with the body (the camera's heading), not tipped with the
+ * head, so looking down doesn't swing it into view. The left mirrors it.
+ */
+const SHOULDER = new THREE.Vector3(0.2, -0.32, 0.12);
+/** Beyond this, the hand is reaching further than an arm can (seen from far back): no upper arm. */
+const ARM_REACH = 0.85;
+/** Lab-coat sleeve, for the upper arms. */
+const sleeve = new THREE.MeshStandardMaterial({ color: "#eef1f4", roughness: 0.85 });
 
 /**
  * The hands. At the bench, both rest at the bottom corners, following the
@@ -297,8 +419,13 @@ export function FirstPersonHands({
   motion,
   stopcock,
   resting,
+  action,
+  quality,
 }: {
   gloved: boolean;
+  /** A bench action the right hand is doing (goggles, indicator, filling, pipetting), if any. */
+  action: HandAction | null;
+  quality: Quality;
   motion: SwirlMotion;
   stopcock: React.RefObject<number>;
   resting: boolean;
@@ -336,7 +463,27 @@ export function FirstPersonHands({
     }),
     [],
   );
-  const rightCurl = useMemo(() => () => motion.grip, [motion]);
+  // The right hand's bench actions: their keyframes and grips (computed once per action).
+  const actionCurl = useRef(0);
+  const keys = useMemo(() => (action ? actionKeys(action, indicatorBottleAt((action.indicator ?? "phenolphthalein") as IndicatorId)) : null), [action]);
+  const grips = useMemo(
+    () =>
+      Object.fromEntries(
+        (Object.keys(GRIPS) as HandActionKind[]).map((k) => {
+          const hand = aim(GRIPS[k].hand.fingers, GRIPS[k].hand.back);
+          return [k, { hand, inverse: hand.clone().invert(), offset: GRIPS[k].offset }];
+        }),
+      ) as Record<HandActionKind, { hand: THREE.Quaternion; inverse: THREE.Quaternion; offset: THREE.Vector3 }>,
+    [],
+  );
+  // Scene objects moved every frame (filled in by ref callbacks).
+  const carried = useMemo<Record<HandActionKind, THREE.Group | null>>(() => ({ goggles: null, indicator: null, naoh: null, hcl: null }), []);
+  const pipetteFill = useRef(0);
+  const arms = useMemo<Record<"left" | "right", { upper: THREE.Mesh | null; elbow: THREE.Mesh | null }>>(
+    () => ({ left: { upper: null, elbow: null }, right: { upper: null, elbow: null } }),
+    [],
+  );
+  const rightCurl = useMemo(() => () => Math.max(motion.grip, actionCurl.current), [motion]);
   useEffect(() => {
     (window as unknown as TuningHooks).__labHands = { right: right.current, motion };
   }, [motion]);
@@ -369,7 +516,48 @@ export function FirstPersonHands({
     }
 
     // Right: to the flask neck while swirling, moving (and tipping) with the flask.
-    if (right.current) {
+    // A bench action (goggles, indicator, filling, pipetting) takes it over.
+    const acting = action && keys ? actionElapsed(action) : -1;
+    if (right.current && action && keys && acting >= 0 && acting < ACTION_TIMES[action.kind].end) {
+      tmp.idlePos.copy(place.right.wrist).multiplyScalar(NEAR).applyQuaternion(camera.quaternion).add(camera.position).add(tmp.sway);
+      tmp.idleQuat.copy(camera.quaternion).multiply(rotations.right);
+      const grip = grips[action.kind];
+      const wristOf = (key: Key, out: { pos: THREE.Vector3; quat: THREE.Quaternion; scale: number }) => {
+        if (key.pose === "idle") {
+          out.pos.copy(tmp.idlePos);
+          out.quat.copy(tmp.idleQuat);
+          out.scale = restScale;
+          return;
+        }
+        const { p, q, space } = key.pose;
+        const cam = space === "camera";
+        out.scale = cam ? NEAR : 1;
+        const propPos = cam ? p.clone().multiplyScalar(NEAR).applyQuaternion(camera.quaternion).add(camera.position) : p;
+        const propQuat = cam ? camera.quaternion.clone().multiply(q) : q;
+        // The hand turns with the thing it holds; the wrist is where the grip puts it.
+        out.quat.copy(propQuat).multiply(grip.hand);
+        out.pos.copy(grip.offset).multiplyScalar(out.scale).applyQuaternion(out.quat).negate().add(propPos);
+      };
+      let i = 0;
+      while (i < keys.length - 2 && acting >= keys[i + 1].t) i += 1;
+      const a = keys[i];
+      const b = keys[i + 1];
+      const k = smooth(Math.max(0, Math.min(1, (acting - a.t) / (b.t - a.t))));
+      const pa = { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), scale: 1 };
+      const pb = { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), scale: 1 };
+      wristOf(a, pa);
+      wristOf(b, pb);
+      right.current.position.lerpVectors(pa.pos, pb.pos, k);
+      right.current.quaternion.slerpQuaternions(pa.quat, pb.quat, k);
+      right.current.scale.setScalar(pa.scale + (pb.scale - pa.scale) * k);
+      right.current.visible = true;
+      actionCurl.current = a.curl + (b.curl - a.curl) * k;
+      // The pipette fills to the mark in the acid, and runs out into the flask.
+      pipetteFill.current = action.kind === "hcl" ? (acting < 2.9 ? smooth(Math.max(0, Math.min(1, (acting - 0.75) / 0.7))) : 1 - smooth(Math.max(0, Math.min(1, (acting - 2.95) / 0.8)))) : 0;
+      showCarried(carried, action);
+    } else if (right.current) {
+      actionCurl.current = 0;
+      showCarried(carried, null);
       tmp.idlePos.copy(place.right.wrist).multiplyScalar(NEAR).applyQuaternion(camera.quaternion).add(camera.position).add(tmp.sway);
       tmp.idleQuat.copy(camera.quaternion).multiply(rotations.right);
       const live = (window as unknown as TuningHooks).__labGrip;
@@ -385,8 +573,33 @@ export function FirstPersonHands({
       right.current.scale.setScalar(restScale + (1 - restScale) * k);
       right.current.visible = !hidden || motion.grip > 0.01;
     }
+
+    // Upper arms: from the elbow (the end of the forearm sleeve) back to the
+    // shoulder, beside and below the eye, whenever a hand is out at work.
+    // In an action's close-up the camera stands off to the side, where the
+    // student's own shoulder would be, so the upper arm would fill the shot.
+    // Putting on goggles, the elbow comes up close in front of the chest: no upper arm then either.
+    const offBody = actionShot(action) !== null || action?.kind === "goggles";
+    placeArm(arms.left, left.current, -1, camera, offBody);
+    placeArm(arms.right, right.current, 1, camera, offBody);
   });
 
+  const carry = (kind: HandActionKind) => ({
+    ref: slot(carried, kind),
+    position: GRIPS[kind].offset,
+    quaternion: grips[kind].inverse,
+    visible: false,
+  });
+  const arm = (side: "left" | "right") => (
+    <group key={side}>
+      <mesh ref={slot(arms[side], "upper")} material={sleeve} visible={false} layers={HANDS_LAYER}>
+        <cylinderGeometry args={[1, 1.1, 1, 24, 1, true]} />
+      </mesh>
+      <mesh ref={slot(arms[side], "elbow")} material={sleeve} visible={false} layers={HANDS_LAYER}>
+        <sphereGeometry args={[1, 20, 14]} />
+      </mesh>
+    </group>
+  );
   return (
     <>
       <group ref={left}>
@@ -394,7 +607,22 @@ export function FirstPersonHands({
       </group>
       <group ref={right}>
         <HandModel side="right" gloved={gloved} curl={rightCurl} target={GRIP} />
+        {/* What the right hand carries in a bench action. */}
+        <group {...carry("goggles")}>
+          <SafetyGoggles x={0} z={0} />
+        </group>
+        <group {...carry("indicator")}>
+          <Dropper />
+        </group>
+        <group {...carry("naoh")}>
+          <CarriedBottle quality={quality} />
+        </group>
+        <group {...carry("hcl")}>
+          <Pipette fill={pipetteFill} />
+        </group>
       </group>
+      {arm("left")}
+      {arm("right")}
     </>
   );
 }

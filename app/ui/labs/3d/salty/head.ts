@@ -312,11 +312,11 @@ export function gogglesGeometry() {
   const A = 1.18;
   const nA = 64;
   const nV = 10;
-  const top = (a: number) => EYE.y + 0.025 - 0.006 * a * a;
+  const top = (a: number) => EYE.y + 0.031 - 0.006 * a * a;
   const bottom = (a: number) => EYE.y - 0.021 + 0.024 * Math.exp(-((a / 0.26) ** 2)) + 0.006 * a * a;
   const angles = Array.from({ length: nA + 1 }, (_, i) => -A + (2 * A * i) / nA);
   // Stand-off: the farthest the face reaches from just under the lens to
-  // above the brow bar (the brows lift with his expressions), plus room for
+  // above the top edge (the brows lift with his expressions), plus room for
   // the fur, which is longest over the brows and the bridge of the muzzle,
   // then smoothed.
   const raw = angles.map((a) => {

@@ -28,8 +28,7 @@ import {
   type ArmPose,
   type PawPose,
 } from "./rig";
-import { bar } from "../bench-props";
-import { jerseyTextures } from "./jersey";
+import { JERSEY_BLUE, jerseyTextures } from "./jersey";
 
 // Salty, the Pacifica wolf: the student's lab partner in guided mode. He
 // stands across the island from the student, paws resting on the service
@@ -248,23 +247,22 @@ function useSaltyGeometry(quality: Quality, furStyle: FurStyle) {
     const lowerFangGeo = new THREE.ConeGeometry(0.0019, 0.006, 12);
     const claw = new THREE.ConeGeometry(0.0034, 0.009, 10).rotateX(Math.PI).translate(0, -0.0045, 0);
 
-    // Safety glasses like the student's: a clear wrap-around lens under a navy
-    // brow bar, no frame below, and navy temple arms running back along the
-    // sides of his head, each with a green ratchet section and a green tip.
+    // Splash goggles (a good safety example): a clear wrap-around lens with a
+    // rubber frame along its edges, and a strap round his head.
     const goggles = gogglesGeometry();
-    const browY = (p: THREE.Vector3) => p.y - 0.006;
-    const brow = bar(
-      goggles.top.map((p) => new THREE.Vector3(p.x * 1.008, browY(p), p.z * 1.008)),
-      0.006,
-      0.0085,
-    );
-    const temples = [-1, 1].map((s) => {
-      const end = goggles.top[s < 0 ? 0 : goggles.top.length - 1];
-      const pts = aroundHead(browY(end) + 0.001, -0.012, 0.007, s * (goggles.ends - 0.02), s * (goggles.ends + 1.05), 20);
-      return { arm: bar(pts, 0.0045, 0.008), ratchet: bar(pts.slice(2, 8), 0.0056, 0.0095), tip: bar(pts.slice(15), 0.0052, 0.0088) };
-    });
+    const tube = (pts: THREE.Vector3[], r: number) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 128, r, 8, false);
+    const splash = {
+      frame: [
+        tube(goggles.top, 0.0034),
+        tube(goggles.bottom, 0.0034),
+        ...[0, goggles.top.length - 1].map((end) =>
+          tube([goggles.bottom[end], goggles.bottom[end].clone().lerp(goggles.top[end], 0.5).multiplyScalar(1.01), goggles.top[end]], 0.0045),
+        ),
+      ],
+      strap: tube(aroundHead(EYE.y + 0.005, 0.03, 0.0065, goggles.ends, Math.PI * 2 - goggles.ends, 48), 0.0034),
+    };
     const hit = new THREE.CapsuleGeometry(0.2, 0.42, 4, 12);
-    return { head, jaw, nose, ear, body, plush, jersey: jersey.geometry, layout: jersey.layout, upper, fore, palm, finger1, finger2, thumb1, thumb2, sclera, iris, irisR, cornea, upperLid, lowerLid, mouth, tongue, fang, lowerFang: lowerFangGeo, claw, hit, goggles, brow, temples };
+    return { head, jaw, nose, ear, body, plush, jersey: jersey.geometry, layout: jersey.layout, upper, fore, palm, finger1, finger2, thumb1, thumb2, sclera, iris, irisR, cornea, upperLid, lowerLid, mouth, tongue, fang, lowerFang: lowerFangGeo, claw, hit, goggles, splash };
   }, [detail, quality, furStyle]);
 }
 type SaltyGeometry = ReturnType<typeof useSaltyGeometry>;
@@ -339,8 +337,9 @@ function useSaltyMaterials(layout: JerseyLayout) {
       tooth: new THREE.MeshPhysicalMaterial({ color: "#f1ece0", roughness: 0.25, clearcoat: 0.5 }),
       claw: new THREE.MeshPhysicalMaterial({ color: "#2a2a2d", roughness: 0.3, clearcoat: 0.4 }),
       lens: new THREE.MeshPhysicalMaterial({ color: "#e8f3ff", transparent: true, opacity: 0.13, roughness: 0.04, clearcoat: 1, envMapIntensity: 2, depthWrite: false, side: THREE.DoubleSide }),
-      navy: new THREE.MeshPhysicalMaterial({ color: "#003260", roughness: 0.28, clearcoat: 0.8, clearcoatRoughness: 0.2 }),
-      green: new THREE.MeshPhysicalMaterial({ color: "#009041", roughness: 0.4, clearcoat: 0.5 }),
+      // The goggles' rubber frame and strap.
+      rubber: new THREE.MeshPhysicalMaterial({ color: JERSEY_BLUE, roughness: 0.55, sheen: 0.3 }),
+      strap: new THREE.MeshStandardMaterial({ color: "#1d2430", roughness: 0.8 }),
       hidden: new THREE.MeshBasicMaterial({ visible: false }),
       // Draws nothing, but casts a shadow (for the furry part of his body).
       shadowOnly: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
@@ -913,14 +912,10 @@ export function Salty(props: SaltyProps) {
             ))}
             {/* Splash goggles, over his eyes like the student's. */}
             <mesh geometry={geo.goggles.lens} material={mats.lens} renderOrder={3} />
-            <mesh geometry={geo.brow} material={mats.navy} castShadow />
-            {geo.temples.map((t, i) => (
-              <group key={i}>
-                <mesh geometry={t.arm} material={mats.navy} castShadow />
-                <mesh geometry={t.ratchet} material={mats.green} />
-                <mesh geometry={t.tip} material={mats.green} castShadow />
-              </group>
+            {geo.splash.frame.map((g, i) => (
+              <mesh key={i} geometry={g} material={mats.rubber} castShadow />
             ))}
+            <mesh geometry={geo.splash.strap} material={mats.strap} castShadow />
             {sides.map((s, i) => (
               <group key={s} ref={slot(rig.ears, i)} position={[s * 0.049, 0.06, -0.03]} scale={1.15}>
                 <FurMesh geometry={geo.ear} fur={fur} />

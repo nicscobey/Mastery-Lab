@@ -13,7 +13,10 @@ import { Burette, type View } from "./burette";
 import { Flask } from "./flask";
 import { FlowSystem, SwirlDriver, useSwirlMotion } from "./flow";
 import { FirstPersonHands, HANDS_LAYER } from "./hands";
-import { BURETTE, TILE_TOP, meniscusY } from "./geometry";
+import { BURETTE, TILE_TOP, flaskLiquidTop, meniscusY } from "./geometry";
+import { HCL_AT, NAOH_AT, beakerLevel } from "./bench-layout";
+import { GOGGLES_PICK, actionShot, type HandAction, type Shot } from "./hand-actions";
+import { FillFunnel, ReagentBottles, SetupDriver, WasteBeaker, useSetupLayout, type ReagentClicks } from "./setup-props";
 import { MONITOR, Monitor, type ResultsProps } from "./monitor";
 import { isRich, type Quality } from "./quality";
 import { RingStand } from "./ring-stand";
@@ -27,6 +30,16 @@ export type { View };
 
 export type LabCanvasProps = {
   readingML: number;
+  /** The burette has NaOH in it (it starts empty). */
+  buretteFilled: boolean;
+  /** The sample is in the flask, and the flask under the burette (until then the waste beaker is). */
+  sampleIn: boolean;
+  /** Liquid run into the waste beaker, mL. */
+  wasteML: number;
+  /** The right hand's bench action, if any (the camera frames each part of it). */
+  action: HandAction | null;
+  /** The NaOH and HCl bottles. */
+  reagents: ReagentClicks;
   /** How far open the stopcock is (0…1), read every frame. */
   stopcock: React.RefObject<number>;
   /** Whole drops (0.05 mL) left in the burette. */
@@ -77,6 +90,8 @@ const SALTY_TARGETS: Record<Exclude<Target, "student">, THREE.Vector3> = {
   goggles: GOGGLES_AT.clone().setY(0.03),
   computer: new THREE.Vector3(MONITOR.position.x, MONITOR.screenY, MONITOR.position.z),
   indicator: indicatorBottleAt("phenolphthalein" satisfies IndicatorId).setY(0.05),
+  naoh: NAOH_AT.clone().setY(0.1),
+  hcl: HCL_AT.clone().setY(0.1),
 };
 
 const HDRI = "/labs/titration/empty_play_room_1k.hdr";
@@ -112,6 +127,9 @@ function Scene(props: LabCanvasProps) {
   const motion = useSwirlMotion();
   const saltyHead = useRef<PortraitPose | null>(null);
   const salty = props.salty;
+  const layout = useSetupLayout(props.sampleIn);
+  // Where falling NaOH lands: the sample in the flask, or the waste beaker standing in for it.
+  const surfaceY = props.sampleIn ? TILE_TOP + flaskLiquidTop(props.flaskVolumeML) : TILE_TOP + beakerLevel(props.wasteML);
   return (
     <>
       <Environment files={HDRI} environmentIntensity={0.62} />
@@ -137,25 +155,37 @@ function Scene(props: LabCanvasProps) {
         <Room quality={props.quality} />
       </Suspense>
       <RingStand />
-      <Burette readingML={props.readingML} stopcock={props.stopcock} quality={props.quality} onView={props.onView} />
-      <Flask volumeML={props.flaskVolumeML} color={props.liquidColor} quality={props.quality} onView={props.onView} motion={motion} />
+      <Burette readingML={props.readingML} filled={props.buretteFilled} stopcock={props.stopcock} quality={props.quality} onView={props.onView} />
+      <Flask volumeML={props.flaskVolumeML} color={props.liquidColor} quality={props.quality} onView={props.onView} motion={motion} layout={layout} />
+      {/* After pipetting, the flask moves once the pipette is out of the way. */}
+      <SetupDriver sampleIn={props.sampleIn} layout={layout} delay={props.action?.kind === "hcl" ? 1.7 : 0} />
+      <WasteBeaker layout={layout} wasteML={props.wasteML} quality={props.quality} />
+      <ReagentBottles quality={props.quality} action={props.action} clicks={props.reagents} />
+      <FillFunnel action={props.action} quality={props.quality} />
       <SwirlDriver swirling={props.swirling} motion={motion} />
       <Monitor show={props.view === "monitor"} onView={props.onView} results={props.results} />
       <FlowSystem
         stopcock={props.stopcock}
         remainingDrops={props.remainingDrops}
-        flaskVolumeML={props.flaskVolumeML}
+        surfaceY={surfaceY}
         swirls={props.swirls}
         swirling={props.swirling}
         motion={motion}
         onFlow={props.onFlow}
       />
       <ContactShadows position={[0.02, 0.0004, -0.05]} scale={[2.8, 0.8]} far={0.3} blur={3} opacity={0.32} resolution={rich ? 1024 : 512} />
-      <CameraRig view={props.view} readingML={props.readingML} focus={focus} dof={dof} orbit={props.orbit} />
+      <CameraRig view={props.view} action={props.action} readingML={props.readingML} focus={focus} dof={dof} orbit={props.orbit} />
       <Suspense fallback={null}>
-        <FirstPersonHands gloved={props.gloved} motion={motion} stopcock={props.stopcock} resting={props.view === "overview"} />
+        <FirstPersonHands
+          gloved={props.gloved}
+          motion={motion}
+          stopcock={props.stopcock}
+          resting={props.view === "overview"}
+          action={props.action}
+          quality={props.quality}
+        />
       </Suspense>
-      <BenchProps {...props.bench} />
+      <BenchProps {...props.bench} action={props.action} />
       {salty && (
         <Suspense fallback={null}>
           <Salty
@@ -195,8 +225,26 @@ const OVERVIEW = { pos: new THREE.Vector3(0.02, 0.66, 1.92), target: new THREE.V
 
 // ---------------------------------------------------------------- camera
 
-function viewFor(view: View, readingML: number): { pos: THREE.Vector3; target: THREE.Vector3 } {
+function viewFor(view: View | Shot, readingML: number): { pos: THREE.Vector3; target: THREE.Vector3 } {
   switch (view) {
+    case "titrate":
+      // Close in on the flask, the burette tip and the stopcock, to see the color change.
+      return { pos: new THREE.Vector3(0.0, 0.27, 0.6), target: new THREE.Vector3(-0.02, 0.15, 0) };
+    case "indicators":
+      // The dropper bottles, close enough to read their labels.
+      return { pos: new THREE.Vector3(0.19, 0.15, 0.6), target: new THREE.Vector3(0.17, 0.07, 0.2) };
+    case "goggles":
+      // Leaning in to pick up the goggles.
+      return { pos: new THREE.Vector3(GOGGLES_PICK.x + 0.13, 0.42, GOGGLES_PICK.z + 0.61), target: GOGGLES_PICK.clone().setY(0.05) };
+    case "bottles":
+      // The reagent bottles.
+      return { pos: new THREE.Vector3(-0.18, 0.46, 0.62), target: new THREE.Vector3(-0.36, 0.1, -0.2) };
+    case "fill":
+      // The top of the burette, where the NaOH is poured in (from above, so the arm comes in from below).
+      return { pos: new THREE.Vector3(0.26, 1.14, 0.56), target: new THREE.Vector3(0.03, 0.86, 0) };
+    case "pipette":
+      // The HCl bottle and the flask beside the stand, from the left, so the forearm is seen from the side.
+      return { pos: new THREE.Vector3(-1.0, 0.82, 0.5), target: new THREE.Vector3(-0.3, 0.33, -0.12) };
     case "burette": {
       // Eye level with the bottom of the meniscus: no parallax error.
       const y = meniscusY(readingML);
@@ -227,7 +275,8 @@ function easeFocusRange(effect: DepthOfFieldEffect, goal: number, k: number) {
  * at the burette: the blurred window behind bleeds over the thin printed
  * numbers and lines, and the scale must be crisp to read.
  */
-const FOCUS_RANGE: Record<View, number> = { overview: 3.5, burette: 6, flask: 0.36, monitor: 0.6 };
+const FOCUS_RANGE: Record<View, number> = { overview: 3.5, burette: 6, flask: 0.36, monitor: 0.6, titrate: 0.5, indicators: 0.4 };
+const SHOT_FOCUS_RANGE = 1.2;
 
 /** Where the student is looking from: yaw/pitch (radians) and zoom around the current view. */
 export type Orbit = { yaw: number; pitch: number; zoom: number };
@@ -239,6 +288,8 @@ export const ORBIT_LIMITS: Record<View, { yaw: number; pitchMin: number; pitchMa
   // Eye level is kept at the burette (no parallax error): turn only.
   burette: { yaw: 0.6, pitchMin: 0, pitchMax: 0, zoomMin: 0.75, zoomMax: 1.6 },
   monitor: { yaw: 0.35, pitchMin: -0.15, pitchMax: 0.15, zoomMin: 0.8, zoomMax: 1.4 },
+  titrate: { yaw: 0.7, pitchMin: -0.25, pitchMax: 0.45, zoomMin: 0.7, zoomMax: 1.4 },
+  indicators: { yaw: 0.6, pitchMin: -0.2, pitchMax: 0.4, zoomMin: 0.7, zoomMax: 1.4 },
 };
 
 export function clampOrbit(view: View, o: Orbit): Orbit {
@@ -252,12 +303,14 @@ export function clampOrbit(view: View, o: Orbit): Orbit {
 
 function CameraRig({
   view,
+  action,
   readingML,
   focus,
   dof,
   orbit,
 }: {
   view: View;
+  action: HandAction | null;
   readingML: number;
   focus: THREE.Vector3;
   dof: React.RefObject<DepthOfFieldEffect | null>;
@@ -313,7 +366,8 @@ function CameraRig({
   useFrame((_, dt) => {
     // Screenshot hook: a fixed camera set from the test scripts.
     const fixed = (window as unknown as { __labCam?: { pos: number[]; target: number[] } }).__labCam;
-    const goal = fixed ? { pos: new THREE.Vector3(...fixed.pos), target: new THREE.Vector3(...fixed.target) } : viewFor(view, readingML);
+    const shot = actionShot(action);
+    const goal = fixed ? { pos: new THREE.Vector3(...fixed.pos), target: new THREE.Vector3(...fixed.target) } : viewFor(shot ?? view, readingML);
     const k = 1 - Math.exp(-Math.min(dt, 0.1) * 3.2);
     const ko = 1 - Math.exp(-Math.min(dt, 0.1) * 9);
     const o = orbit.current;
@@ -334,7 +388,7 @@ function CameraRig({
     target.current.lerp(goal.target, k);
     camera.lookAt(target.current);
     focus.copy(target.current);
-    if (dof.current) easeFocusRange(dof.current, FOCUS_RANGE[view] * e.zoom, k);
+    if (dof.current) easeFocusRange(dof.current, (shot ? SHOT_FOCUS_RANGE : FOCUS_RANGE[view]) * e.zoom, k);
   });
   return null;
 }

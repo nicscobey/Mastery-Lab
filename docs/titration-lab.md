@@ -85,27 +85,100 @@ first.**
     returns to the start card; a full-window fallback where full screen
     isn't available);
   - a real stopcock: its opening sets the flow (slow drops → fast drops →
-    stream). Liquid is counted in whole 0.05 mL drops, so the burette and
-    flask stay in step (the flask lags only by the drops in mid-air). Keys:
-    [ and ] open/close, \ closes;
-  - hold to swirl (button or Space): the right hand takes the flask neck and
+    stream, 0.4 to 1.5 mL a second wide open, like a real burette). Liquid is
+    counted in whole 0.05 mL drops, so the burette and flask stay in step (the
+    flask lags only by the drops in mid-air). Keys: [ and ] open/close, \
+    closes. Opening the stopcock from the bench view moves in to a close-up
+    of the flask under the burette ("titrate" view); Bench goes back;
+  - swirl is a **toggle** (2026-12-02; the Swirl button, S or Space): click
+    once to start, again to stop. In guided mode Salty reminds the student to
+    keep swirling as the endpoint nears. Swirl is off until the flask has its
+    sample. While swirling, the right hand takes the flask neck and
     the flask circles (and tips) with it; swirling mixes the pink away
     faster. The grip is fitted to the glass: index and middle fingers round
     the neck, ring and little fingers on the cone, hand in from the right, so
     no part of the glove passes through the glass or over the mouth where
     the titrant falls. The thumb rests down the near side of the flask
-    (toward the student) close to the glass, bent gently as a real thumb
-    would be; the fingers stay where they were, on the far side;
+    (toward the student), almost straight. The hand sits well back (about
+    3 cm further than at first), so the neck rests against the middle of the
+    fingers, not in the web of the thumb, and no thumb joint bends sharply
+    or backward (2026-12-02). Each finger has a natural curl. Fitted by
+    measuring every part of the glove against the flask's outline: every
+    finger touches the glass, none goes in by more than about half a
+    millimeter. The glove runs on up the forearm
+    into the lab-coat sleeve as an oval the shape of the wrist, so it reads
+    as a glove over skin, not a cuff on a cylinder. The hand model's own
+    end (it closes off just past the wrist) is drawn in a little so it
+    always sits inside the forearm: no seam at the wrist in any pose;
   - views: bench, burette (eye level), flask, computer; drag, arrow keys or
-    scroll to look around within limits;
+    scroll to look around within limits. Two more views the lab moves to on
+    its own: the titrate close-up (above) and an indicator close-up (the
+    first click on the indicator bottles moves in so the labels can be read;
+    the second click picks one). The rack is low so it doesn't hide the
+    labels, which face the close-up. During the setup actions below the
+    camera also moves to close-ups of the bottles, the top of the burette and
+    the pipette;
+  - **setting up the rough trial** (2026-12-02): the lab starts with an
+    empty burette, an empty flask beside the stand and a waste beaker under
+    the burette. The student:
+    1. clicks the **0.100 M NaOH** bottle: the right hand pours it through a
+       small funnel into the burette, to just above the 0.00 line (off the
+       scale, so it can't be read yet);
+    2. opens the stopcock a little to run some into the **waste beaker**
+       until the meniscus is on the scale (this also fills the tip), then
+       closes it and **types the initial reading**;
+    3. clicks the **unknown HCl** bottle: the hand pipettes 25.00 mL into the
+       flask, and the flask and waste beaker swap places (flask under the
+       burette).
+
+    Salty explains each step in guided mode. Filling twice, filling with the
+    stopcock open, pipetting a second sample, or adding indicator before the
+    sample is in gets a reply (Salty in guided mode, a short note in free
+    play). Later trials use **New trial** (a fresh 25.00 mL sample and the
+    burette refilled to 0.00 mL), which is off in guided mode until the
+    rough trial's sample is in. Each step is logged (`fill_burette`,
+    `pipette_sample`);
+  - **hand actions** (2026-12-02): putting on the goggles, adding indicator,
+    filling the burette and pipetting are shown as short movements of the
+    right hand carrying the thing (goggles, dropper, bottle, pipette); the
+    change happens in the lab when the hand does it. The goggles lie on the
+    bench lens away from the student, as they're worn, so the hand takes
+    them by the right arm near the hinge and lifts them straight to the eyes
+    (no turning them round in mid-air). Outside close-ups an
+    upper arm in a lab-coat sleeve runs from the elbow back toward the
+    shoulder, so a hand at work isn't a floating forearm (hidden in the setup
+    close-ups, where the camera stands where the shoulder would be, and while
+    putting on the goggles);
+  - **the next step is marked clearly** (2026-12-02): the control to use
+    gets a solid amber ring with a glow, a ring that keeps spreading out from
+    it, and a bouncing "Your turn" tag pointing at it; a thing on the bench
+    (goggles, a reagent bottle, the indicator) gets a ring on the bench and
+    a bouncing arrow over it. If that thing is out of view (say, the task is
+    the NaOH bottle while looking at the burette), Back is marked instead.
+    No motion with reduced motion turned on;
   - a lab computer with a results table (Rough + trials 1–3; Record and
-    Calculate) that fills the attempt record;
+    Calculate) that fills the attempt record. **Readings are typed**
+    (2026-12-02): select a cell, type the reading (0.00 to 50.00, up to two
+    decimals) and press Record. In guided mode an entry more than one drop
+    (0.05 mL) from the true reading isn't accepted: Salty asks "Are you
+    sure?", with different wording each try (a new reply replaces any not
+    yet finished), until it's right; reading before the meniscus is on the
+    scale gets its own reply. Free play records whatever is typed. Every
+    entry is logged (`reading_rejected` with the reason, `record_reading`
+    with whether it was correct);
   - first-person hands (MIT-licensed WebXR hand models, posed in code; see
     public/labs/titration/CREDITS.md), resting in the bench view and out of
     sight in close-ups unless an action needs one (from any view, the left
     hand works the stopcock while it's being turned or is open, and swirling
     brings the right hand to the flask neck); always gloved (correct lab
-    safety, so no switch);
+    safety, so no switch). The left hand pinches the stopcock paddle with
+    its forearm sloping down and back toward the student's shoulder, so from
+    the bench the arm doesn't run flat across the view at eye height;
+  - **glass bottoms** (2026-12-02): the reagent bottles and the waste beaker
+    no longer shimmer at the base. Two glass surfaces drawn in the same mesh
+    (a wall and a bottom disk, or an inner and outer wall) blended in an
+    order that changed with the viewing angle, giving shifting wedges; each
+    is now one surface, with the beaker's floor a separate piece;
   - **a radio** (2026-12-02): background music the student chooses. A small
     navy-and-green tabletop radio sits at the left end of the bench, beside
     Salty; clicking it tunes to the next channel, and the "Radio" menu at the
@@ -113,11 +186,18 @@ first.**
     recordings), written in the spirit of the styles the user pointed to, not
     copies of any track. Channels: Off, Lab Mix (mellow synth, the default),
     Deep Space (dark sci-fi ambient), Night Drive (dark synthwave), Still
-    Water (meditative tones: only consonant intervals over a soft drone), Alpha Waves (slow relaxation pads), Front Porch
-    (gentle piano over a soft, warm fingerpicked guitar, no twang), Garage Rock (melodic rock), Full Volume
-    (hard rock: a band with no synths, distorted rhythm and lead guitars, bass
-    guitar and drums), Slow Jams (R&B), Boom Bap (instrumental hip hop),
-    Lo-fi Study (lo-fi beats). Each channel's
+    Water (meditative tones: only consonant intervals over a soft drone), Alpha Waves (slow relaxation pads), Front Porch (a regular piano and a gently fingerpicked acoustic
+    guitar), Garage Rock (melodic rock), Full Volume (hard rock: electric
+    rhythm and lead guitars, bass and drums, nothing else), Slow Jams (R&B), Boom Bap (instrumental hip hop),
+    Lo-fi Study (lo-fi beats). The guitars (2026-12-02) are modeled as
+    plucked strings: the string starts bent where it's plucked (rounded by a
+    fingertip on the acoustic, sharp from a pick on the electric), and its
+    highs die away much faster than its note, so it mellows as it rings
+    instead of buzzing (the buzz was what sounded twangy, or like a sitar
+    through the amp). The acoustic plays through a wooden body (its
+    resonances); the electric through a bridge pickup, a properly driven
+    two-stage amp and a speaker cabinet, with palm mutes that really damp
+    the strings and leads bent up into long notes. Each channel's
     loudness is measured offline and matched. The choice is **remembered in
     the browser** (localStorage, `lab.radio`), so it's the default in future
     labs on that browser (not saved to the account or another device). The
@@ -129,14 +209,13 @@ first.**
     blue "00" with a green outline, blue/green trim), standing across the
     island with his paws on the service spine. Shell fur, husky markings,
     blue eyes, expression shapes for brows and smile, a jaw that moves with
-    his speech, blinking, glances, ear flicks and breathing. He wears splash
-    safety glasses like the student's (a good safety example): a clear
-    wrap-around lens under a navy brow bar, no frame below, and navy temple
-    arms with green ratchet sections and tips running back along his head
-    (the lens stands clear of his face all the way across, allowing for his
-    brows lifting and the fur). Arms
+    his speech, blinking, glances, ear flicks and breathing. He wears **splash goggles** (chosen
+    2026-12-02 over safety glasses with a brow bar and temple arms, which
+    were removed): the clear lens with a rubber frame along its edges and a
+    strap round his head. Arms
     are placed by IK, so he can point at things on the bench, wave, cheer,
-    think and so on. He looks at the student, or at what he's talking about.
+    think and so on (he points with his index finger). He looks at the
+    student, or at what he's talking about.
     His build follows the mascot sheet: an athlete's torso (broad shoulders,
     deep chest, lats tapering to the waist, heavy traps and a thick, ruffed
     neck) and muscled arms (deltoids, biceps, triceps, thick forearms), all
@@ -176,7 +255,7 @@ first.**
     the panel can be minimized and opens again for a new line.
   - **Script**: `lib/labs/titration/salty-script.ts` (a draft for the teacher
     and PM to edit), run by `lib/labs/titration/guide.ts` (pure, tested):
-    welcome, goggles, a tour, then the rough trial and three accurate trials
+    welcome, the **briefing** (below), goggles, a tour, then the rough trial and three accurate trials
     (fresh flask, initial reading, phenolphthalein, titrate, final reading,
     calculate), then a wrap-up on concordant titres and the calculation.
     Salty reacts to what the student does (no goggles, no indicator, going
@@ -190,7 +269,30 @@ first.**
     stopcock closed; for starting early, also a fresh flask and the burette
     back at 0.00 mL), then he thanks them and carries on where he was.
     Doing it again (before or after fixing it) gets a new, differently
-    worded warning each time, replacing the one on screen. Each
+    worded warning each time, replacing the one on screen. **Clicking
+    something before it's time** (2026-12-02) gets an immediate reply saying
+    why it can't be done yet: the indicator before the sample is in, Swirl
+    with nothing in the flask, New trial before the rough trial's sample,
+    the stopcock with an empty burette, the HCl before the burette is filled
+    and its initial reading recorded, Calculate before a titre, Record with an empty box, or anything while the
+    hand is still busy. Swirl is off at the computer (both hands are on the
+    keyboard there; going to the computer stops a swirl). These controls
+    stay clickable (not grayed out) so the click can be answered. The reply
+    cuts in at once; the line it interrupted comes back after it. **When two things
+    compete** (2026-12-02): moments that won't wait also interrupt him:
+    reaching the endpoint with the stopcock open ("There's the pink… close
+    the stopcock now", once per trial, in the rough trial and trial 1 only;
+    after that, spotting the endpoint is left to the student) and running well past it.
+    Each reaction says when it stops being relevant, and is dropped then,
+    waiting or on screen (so "keep swirling" isn't said after the endpoint,
+    and "slow down" isn't said once the stopcock is closed). Still swirling
+    once the stopcock is closed at the endpoint, he says to stop (every
+    trial: the student has already stopped the burette, so it gives nothing
+    away), and the endpoint call itself says to stop swirling too. A
+    reaction that came up while he was talking is said as soon as he's
+    waiting for the student. A task done
+    while he's still explaining it skips the rest of the explanation and
+    goes on to the step's closing line. Each
     reaction is logged in the attempt record. He judges each endpoint
     against the true equivalence volume.
   - **On the bench**: clickable safety goggles, shaped like real lab safety
@@ -200,12 +302,43 @@ first.**
     rack (2 drops each; one indicator per flask), and **New trial** (a fresh
     25.00 mL sample and the burette refilled to 0.00 mL). The flask's
     printed "250 mL" is wide enough to read in full.
+- **Every lab starts with a briefing** (2026-12-02, a standard for all
+  labs): before the procedure, the goal, why it's worth doing, the ideas
+  needed to follow it, each named, and the plan. It's part of the script
+  type (`Briefing` in `lib/labs/titration/guide.ts`), so a lab's script
+  can't leave it out. Salty says it right after his welcome, and the start
+  card shows it, so free play gets it too. Titration's: find the unknown
+  acid's concentration; why titration matters (vinegar, medicine doses,
+  pool water) and how adding a known base measures the acid; the
+  equivalence point, the **endpoint** (the lasting faint pink from
+  phenolphthalein, where we stop) and the titre; then the plan (a rough
+  trial, three careful ones, agreeing within 0.10 mL).
+- **Test panel: jump to any step** (2026-12-02, `?dev=1`): a list of
+  every step of the guided lab, with Jump, Previous step and Next step.
+  A step already reached comes back as the student left it (the lab is
+  saved at the start of each step: their own readings and all); any other
+  step, past or future, is set up as if every step before it had been done
+  right (`lib/labs/titration/jump.ts`, tested: goggles on, burette filled
+  and drained, readings recorded, each trial run to the endpoint). The
+  stopcock closes, swirling stops and any hand action ends; Salty starts
+  the step from its first line. Each jump is logged (`test_jump`). For
+  trying any step without working through the lab to get there.
+- **Performance** (2026-12-02): the room's tiled textures were re-uploaded
+  to the GPU on every re-render (20 a second while liquid flows), dropping
+  a full stream to about 15 fps; now they're set up once (about 45–60 fps
+  while titrating, on the test machine).
 - **Loading**: entering the lab shows a "Loading your lab" card with a
   progress bar (downloads, then building Salty and compiling shaders). When
   nothing is loading and the lab has drawn a run of frames, it changes to
   "Your lab is ready" with **Start the lab** (focused, so Enter starts).
   Salty's first line, the guide and the automatic graphics step-down wait
   for Start.
+- **Later (not built):** a once-per-student tutorial the first time they
+  open a virtual lab.
+- **Before MVP: rethink the start screen's opener.** The user doesn't
+  like the start card's opening (the title and briefing shown before
+  entering the lab) and will work out something better with the PM; the
+  briefing itself stays (a standard for every lab).
 - **Waiting on the user:** the scoring rubric (being finalized with the PM)
   and edits to Salty's draft script. Scoring isn't built until the rubric
   arrives.

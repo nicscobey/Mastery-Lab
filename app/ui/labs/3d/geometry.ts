@@ -32,9 +32,9 @@ export const ML_LENGTH = 1e-6 / (Math.PI * BURETTE.rInner ** 2);
 export const BURETTE_Y0 = BURETTE.y50 + BURETTE_CAPACITY_ML * ML_LENGTH;
 export const BURETTE_TOP = BURETTE_Y0 + 0.045;
 
-/** y of the bottom of the meniscus for a burette reading (mL). */
+/** y of the bottom of the meniscus for a burette reading (mL). Negative readings are above the 0.00 line (just after filling). */
 export function meniscusY(readingML: number): number {
-  const clamped = Math.min(BURETTE_CAPACITY_ML, Math.max(0, readingML));
+  const clamped = Math.min(BURETTE_CAPACITY_ML, Math.max(-3, readingML));
   return BURETTE_Y0 - clamped * ML_LENGTH;
 }
 

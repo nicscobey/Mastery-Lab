@@ -9,6 +9,7 @@ import { TILE_TOP, flaskInnerRadius, flaskLiquidProfile, flaskLiquidTop, flaskSh
 import { useGlass } from "./materials";
 import type { SwirlMotion } from "./flow";
 import type { Quality } from "./quality";
+import type { SetupLayout } from "./setup-props";
 
 const v2 = (pts: [number, number][]) => pts.map(([x, y]) => new THREE.Vector2(x, y));
 
@@ -116,7 +117,10 @@ export function Flask({
   quality,
   onView,
   motion,
+  layout,
 }: {
+  /** Where the flask stands (beside the stand until its sample is in, then under the burette). */
+  layout: SetupLayout;
   volumeML: number;
   color: RGBA | null;
   quality: Quality;
@@ -130,7 +134,7 @@ export function Flask({
   const rTopRef = useRef(0);
   useFrame(() => {
     if (group.current) {
-      group.current.position.set(motion.x, TILE_TOP, motion.z);
+      group.current.position.set(layout.flask.x + motion.x, layout.flask.y, layout.flask.z + motion.z);
       // A slight tilt in the direction of travel.
       group.current.rotation.set(motion.z * 3, 0, -motion.x * 3);
     }
@@ -193,7 +197,8 @@ export function Flask({
       }}
       {...hoverCursor()}
     >
-      {/* Liquid body (open-topped; both sides drawn, so deeper looks richer) */}
+      {/* Liquid body (open-topped; both sides drawn, so deeper looks richer). None until the sample is in. */}
+      <group visible={volumeML > 0.5}>
       <mesh renderOrder={1}>
         <latheGeometry args={[liquid, 72]} />
         <meshPhysicalMaterial color={tint} transparent opacity={0.16 + 0.5 * a} roughness={0.05} side={THREE.DoubleSide} depthWrite={false} />
@@ -225,6 +230,7 @@ export function Flask({
         <torusGeometry args={[rTop, 0.0006, 8, 96]} />
         <meshBasicMaterial color="#7d93a3" transparent opacity={0.65} depthWrite={false} />
       </mesh>
+      </group>
       <mesh material={glass} castShadow>
         <latheGeometry args={[shell, 96]} />
       </mesh>

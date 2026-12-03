@@ -74,7 +74,7 @@ export function LabLoading({ ready, guided, onStart }: { ready: boolean; guided:
           {ready ? "Your lab is ready" : "Loading your lab"}
         </h2>
         <p className="mt-1 text-sm text-slate-600" role="status" aria-live="polite" data-testid="lab-loading-status">
-          {ready ? (guided ? "Salty is waiting for you at the bench." : "Everything is set out on the bench.") : "This can take a few seconds the first time."}
+          {ready ? (guided ? "Salty is waiting for you at the bench." : "Everything is set out on the bench.") : "Setting up the lab takes a few seconds."}
         </p>
 
         <div

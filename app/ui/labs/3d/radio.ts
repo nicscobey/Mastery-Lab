@@ -309,37 +309,6 @@ function lead(o: Out, n: number, t: number, len: number, level = 0.045, kind: "r
   osc(o, "sine", rock ? 5.5 : 5, t, t + len + 0.6, vib);
 }
 
-/**
- * A soft, warm pluck (nylon guitar played with the thumb): a triangle and a
- * quiet sine an octave up, rounded off by a low-pass, a gentle decay. None
- * of a plucked string's bright attack, so no twang.
- */
-function softPluck(o: Out, n: number, t: number, level: number, dest: AudioNode, decay = 1.1) {
-  const f = midi(n);
-  const e = env(o, t, level, 0.006, 0, decay, t + decay * 4, 0.2);
-  e.connect(dest);
-  const tone = filter(o, "lowpass", Math.min(2200, 500 + f * 2.2), 0.4);
-  tone.connect(e);
-  osc(o, "triangle", f, t, t + decay * 4 + 0.3, tone);
-  const octave = gain(o, 0.18);
-  octave.connect(tone);
-  osc(o, "sine", f * 2, t, t + decay * 4 + 0.3, octave);
-}
-
-/**
- * Electric guitar: real plucked strings (one per note) through an amp's
- * distortion and a speaker cabinet's tone. Palm-muted: choked short and darker.
- */
-function guitar(o: Out, notes: number[], t: number, len: number, level: number, drive: number, muted = false, dest = voice(o, 1, 0.12)) {
-  const pre = gain(o, 1.4);
-  const amp = overdrive(o, drive);
-  const lowCut = filter(o, "highpass", 90, 0.7);
-  const cab = filter(o, "lowpass", muted ? 1500 : 3600, 0.9);
-  const e = env(o, t, level, 0.002, muted ? 0 : level * 0.85, muted ? 0.08 : 2.2, t + len, 0.05);
-  pre.connect(amp).connect(lowCut).connect(cab).connect(e).connect(dest);
-  // Strings struck a few milliseconds apart, as a pick goes across them.
-  notes.forEach((n, i) => playBuffer(o, stringBuffer(o, n, 0.92), t + i * 0.004, pre));
-}
 /** Bass guitar: a low plucked string, warm and round. */
 function bassGuitar(o: Out, n: number, t: number, len: number, level = 0.2, dest = voice(o, 1, 0.03)) {
   const g = env(o, t, level, 0.003, level * 0.9, 1.5, t + len, 0.05);
@@ -347,9 +316,302 @@ function bassGuitar(o: Out, n: number, t: number, len: number, level = 0.2, dest
   g.connect(drive).connect(filter(o, "lowpass", 900, 0.8)).connect(dest);
   playBuffer(o, stringBuffer(o, n, 0.7), t, g);
 }
-/** A lead guitar line: one string at a time, distorted, singing. */
-function leadGuitar(o: Out, n: number, t: number, len: number, level = 0.05) {
-  guitar(o, [n], t, len, level, 14, false, voice(o, 1, 0.3, 0.45));
+/**
+ * Acoustic piano: for each note, two slightly detuned strings, each a set of
+ * slightly stretched partials (piano strings are stiff) shaped by where the
+ * hammer strikes, every partial with a fast first decay and a long, quiet
+ * after-ring; plus the felt hammer's soft thump. Rendered once per note.
+ */
+function pianoBuffer(o: Out, n: number) {
+  return cached(o, `piano:${n}`, () => {
+    const rate = o.ctx.sampleRate;
+    const len = Math.floor(rate * 4);
+    const buf = o.ctx.createBuffer(1, len, rate);
+    const data = buf.getChannelData(0);
+    const f0 = midi(n);
+    const B = 0.00012 * 2 ** ((n - 60) / 24);
+    // Lower notes ring longer.
+    const ring = 2.6 * 2 ** (-(n - 60) / 30);
+    for (const cents of [-0.9, 0.9]) {
+      const f = f0 * 2 ** (cents / 1200);
+      for (let h = 1; h <= 14; h += 1) {
+        const fh = f * h * Math.sqrt(1 + B * h * h);
+        if (fh > 8000) break;
+        // Hammer at 1/8 of the string: that partial (and its multiples) barely sound.
+        const amp = (Math.abs(Math.sin((Math.PI * h) / 8)) / h ** 1.25) * 0.5;
+        const d1 = (ring * 0.28) / (1 + 0.35 * h);
+        const d2 = ring / (1 + 0.12 * h);
+        // A rotating phasor instead of sin() per sample (fast and exact enough).
+        const w = (2 * Math.PI * fh) / rate;
+        const c = Math.cos(w);
+        const sn = Math.sin(w);
+        let re = 1;
+        let im = 0;
+        const k1 = Math.exp(-1 / (rate * d1));
+        const k2 = Math.exp(-1 / (rate * d2));
+        let e1 = 0.75 * amp;
+        let e2 = 0.25 * amp;
+        for (let i = 0; i < len; i += 1) {
+          data[i] += im * (e1 + e2);
+          const r = re * c - im * sn;
+          im = re * sn + im * c;
+          re = r;
+          e1 *= k1;
+          e2 *= k2;
+        }
+      }
+    }
+    // Felt hammer: a short, dull knock.
+    let lp = 0;
+    const thump = Math.floor(rate * 0.025);
+    for (let i = 0; i < thump; i += 1) {
+      lp += ((Math.random() * 2 - 1) - lp) * 0.08;
+      data[i] += lp * 0.5 * (1 - i / thump);
+    }
+    for (let i = 0; i < 48; i += 1) data[i] *= i / 48;
+    return buf;
+  });
+}
+/** A piano note; `len` is how long the key is held (the damper then stops it). */
+function piano(o: Out, n: number, t: number, len: number, level: number, dest: AudioNode) {
+  const e = env(o, t, level, 0.001, level, 30, t + len, 0.18);
+  e.connect(dest);
+  playBuffer(o, pianoBuffer(o, n), t, e);
+}
+
+/**
+ * A guitar string, modeled as a plucked string rather than shaped noise: the
+ * string starts bent into a triangle peaked where it was plucked (a fingertip
+ * rounds the corner, a pick leaves it sharp), and each trip along it loses a
+ * little of the fundamental and much more of the highs, so the tone mellows
+ * as it rings instead of buzzing on. A fractional delay keeps it in tune. An
+ * electric's pickup hears the string at one point (`pickupAt`), which shapes
+ * its tone the same way the pluck point does.
+ */
+type StringSpec = {
+  /** Where along the string it's plucked (0…0.5 from the bridge). */
+  pluckAt: number;
+  /** How rounded the pluck is, in passes of smoothing (fingertip ~6, pick ~1). */
+  soft: number;
+  /** Seconds for the fundamental to fall 60 dB. */
+  ring: number;
+  /** How fast the highs fade relative to the fundamental (0 bright … 0.6 dark). */
+  dark: number;
+  pickupAt?: number;
+  seconds: number;
+};
+function guitarString(rate: number, f: number, spec: StringSpec) {
+  const len = Math.floor(rate * spec.seconds);
+  const data = new Float32Array(len);
+  const s = spec.dark;
+  // The loop's lowpass delays the wave by about s/(1−s) of a sample: allowed for, to stay in tune.
+  const period = rate / f - s / (1 - s);
+  const p = Math.max(2, Math.floor(period));
+  const frac = period - p;
+  const ap = (1 - frac) / (1 + frac);
+  const line = new Float32Array(p);
+  const peak = Math.max(1, Math.round(p * spec.pluckAt));
+  for (let i = 0; i < p; i += 1) line[i] = i <= peak ? i / peak : (p - i) / (p - peak);
+  // A rounded pluck, and a breath of noise so no two notes are identical.
+  for (let k = 0; k < spec.soft; k += 1) for (let i = 1; i < p; i += 1) line[i] = 0.5 * (line[i] + line[i - 1]);
+  let mean = 0;
+  for (let i = 0; i < p; i += 1) {
+    line[i] += (Math.random() * 2 - 1) * 0.015;
+    mean += line[i] / p;
+  }
+  for (let i = 0; i < p; i += 1) line[i] -= mean;
+  const g = 10 ** (-3 / (spec.ring * f));
+  let lp = 0;
+  let apIn = 0;
+  let apOut = 0;
+  const tap = spec.pickupAt ? Math.max(1, Math.round(p * spec.pickupAt)) : 0;
+  const hist = new Float32Array(p);
+  for (let i = 0; i < len; i += 1) {
+    const idx = i % p;
+    const cur = line[idx];
+    lp = g * ((1 - s) * cur + s * lp);
+    const y = ap * lp + apIn - ap * apOut;
+    apIn = lp;
+    apOut = y;
+    line[idx] = y;
+    // The pickup: the wave at one point of the string, minus its reflection.
+    data[i] = tap ? cur - hist[(idx + p - tap) % p] : cur;
+    hist[idx] = cur;
+  }
+  let max = 0;
+  for (let i = 0; i < len; i += 1) max = Math.max(max, Math.abs(data[i]));
+  for (let i = 0; i < len; i += 1) data[i] /= max || 1;
+  // No click at the start.
+  for (let i = 0; i < 32 && i < len; i += 1) data[i] *= i / 32;
+  return data;
+}
+function stringToBuffer(o: Out, key: string, n: number, spec: StringSpec) {
+  return cached(o, key, () => {
+    const data = guitarString(o.ctx.sampleRate, midi(n), spec);
+    const buf = o.ctx.createBuffer(1, data.length, o.ctx.sampleRate);
+    buf.getChannelData(0).set(data);
+    return buf;
+  });
+}
+
+/**
+ * A steel-string acoustic guitar, fingerpicked gently: the flesh of the
+ * finger (a well-rounded pluck), plucked over the sound hole (a quarter of
+ * the way along, so it's warm), highs that fade quickly, and lower strings
+ * that ring on longer.
+ */
+function acousticBuffer(o: Out, n: number) {
+  return stringToBuffer(o, `acoustic:${n}`, n, { pluckAt: 0.24, soft: 4, ring: 3.2 * 2 ** (-(n - 52) / 36), dark: 0.25, seconds: 3.2 });
+}
+/**
+ * The guitar's wooden body, as its response to a tap: a handful of
+ * resonances (the air in the box near 100 Hz, the top near 200, and the
+ * wood above), each dying away in a few tenths of a second, plus a short
+ * soft rustle. Played through it, a string sounds like it's on a guitar.
+ */
+function bodyResponse(o: Out) {
+  return cached(o, "acoustic-body", () => {
+    const rate = o.ctx.sampleRate;
+    const len = Math.floor(rate * 0.6);
+    const buf = o.ctx.createBuffer(1, len, rate);
+    const d = buf.getChannelData(0);
+    d[0] = 1;
+    const modes: [number, number, number][] = [
+      [102, 0.5, 0.12],
+      [196, 0.45, 0.1],
+      [232, 0.3, 0.08],
+      [390, 0.22, 0.06],
+      [550, 0.15, 0.05],
+      [720, 0.1, 0.04],
+      [1050, 0.06, 0.03],
+    ];
+    for (const [f, a, decay] of modes) {
+      const w = (2 * Math.PI * f) / rate;
+      // Scaled by its length, so at its own pitch each lifts the sound by about 2a (the air mode doubles it).
+      const k = (a * 4) / (decay * rate);
+      for (let i = 0; i < len; i += 1) d[i] += k * Math.sin(w * i) * Math.exp(-i / rate / decay);
+    }
+    let lp = 0;
+    for (let i = 0; i < len; i += 1) {
+      lp += ((Math.random() * 2 - 1) - lp) * 0.2;
+      d[i] += lp * 0.02 * Math.exp(-i / rate / 0.02);
+    }
+    return buf;
+  });
+}
+function acousticBody(o: Out, dest: AudioNode) {
+  const lowCut = filter(o, "highpass", 70, 0.7);
+  const body = o.ctx.createConvolver();
+  body.normalize = false;
+  body.buffer = bodyResponse(o);
+  // A soft top end: a gentle player, with the mic a little way off.
+  const soft = filter(o, "lowpass", 3200, 0.5);
+  const level = gain(o, 0.7);
+  lowCut.connect(body).connect(soft).connect(level).connect(dest);
+  return lowCut;
+}
+function acoustic(o: Out, n: number, t: number, level: number, body: AudioNode) {
+  const e = env(o, t, level, 0.002, level, 30, t + 3, 0.3);
+  e.connect(body);
+  playBuffer(o, acousticBuffer(o, n), t, e);
+}
+
+/**
+ * An electric guitar's string, heard by the bridge pickup: picked (a sharp
+ * pluck) near the bridge, a long ring. Palm-muted, the side of the hand
+ * rests on the strings by the bridge, so it dies in a moment and loses its
+ * highs: a thud with a pitch, not a buzz.
+ */
+function electricBuffer(o: Out, n: number, muted: boolean) {
+  return stringToBuffer(o, `electric:${n}:${muted ? "m" : "o"}`, n, muted
+    ? { pluckAt: 0.12, soft: 2, ring: 0.18, dark: 0.55, pickupAt: 0.09, seconds: 0.5 }
+    : { pluckAt: 0.12, soft: 1, ring: 4, dark: 0.2, pickupAt: 0.09, seconds: 3.5 });
+}
+
+/**
+ * An amp and speaker cabinet, as on a rock record. Before the gain: lows
+ * tightened and a broad mid push (so the clipping is thick, not fizzy).
+ * Two gain stages, the first a little lopsided as a tube is, which gives
+ * the warm even harmonics. Then the cabinet, which is most of the sound:
+ * a thump near 110 Hz, a scooped low-mid, presence near 2.5 kHz, and a
+ * steep roll-off above about 5 kHz that a guitar speaker can't reproduce.
+ * Each rhythm part is played twice (two takes, panned left and right), the
+ * way rock rhythm guitars are recorded.
+ */
+function rockAmp(o: Out, dest: AudioNode, drive: number, pan: number) {
+  const tight = filter(o, "highpass", 110, 0.7);
+  const push = o.ctx.createBiquadFilter();
+  push.type = "peaking";
+  push.frequency.value = 720;
+  push.Q.value = 0.5;
+  push.gain.value = 4;
+  const preSoft = filter(o, "lowpass", 6000, 0.6);
+  const pre = o.ctx.createWaveShaper();
+  const curve = new Float32Array(2048);
+  for (let i = 0; i < 2048; i += 1) {
+    const x = (i / 2047) * 2 - 1;
+    // Lopsided soft clipping (a tube preamp).
+    curve[i] = Math.tanh(x * drive * 2 + 0.2) - Math.tanh(0.2);
+  }
+  pre.curve = curve;
+  pre.oversample = "4x";
+  const between = filter(o, "highpass", 90, 0.7);
+  const power = overdrive(o, 2.5);
+  power.oversample = "4x";
+  const thump = o.ctx.createBiquadFilter();
+  thump.type = "peaking";
+  thump.frequency.value = 110;
+  thump.Q.value = 1;
+  thump.gain.value = 3;
+  const scoop = o.ctx.createBiquadFilter();
+  scoop.type = "peaking";
+  scoop.frequency.value = 420;
+  scoop.Q.value = 0.9;
+  scoop.gain.value = -4;
+  const presence = o.ctx.createBiquadFilter();
+  presence.type = "peaking";
+  presence.frequency.value = 2500;
+  presence.Q.value = 1.1;
+  presence.gain.value = 3;
+  const cab = [5000, 5000, 6000].map((f) => filter(o, "lowpass", f, 0.7));
+  const panner = o.ctx.createStereoPanner();
+  panner.pan.value = pan;
+  let node: AudioNode = tight;
+  for (const next of [push, preSoft, pre, between, power, thump, scoop, presence, ...cab, panner]) node = node.connect(next);
+  panner.connect(dest);
+  return tight;
+}
+/** Rhythm guitar (power chords, or palm-muted chugs), double-tracked. */
+function rockRhythm(o: Out, notes: number[], t: number, len: number, level: number, muted: boolean, amps: [AudioNode, AudioNode]) {
+  amps.forEach((amp, take) => {
+    // The second take is a hair late and not quite the same pick stroke.
+    const at = t + take * 0.009;
+    const e = env(o, at, level, 0.002, level, 30, at + len, 0.05);
+    e.connect(amp);
+    const pre = gain(o, muted ? 1.6 : 1.3);
+    pre.connect(e);
+    // A downstroke: the low string first.
+    notes.forEach((n, i) => playBuffer(o, electricBuffer(o, n, muted), at + i * 0.006, pre, take ? 3 : -3));
+  });
+}
+/** Lead guitar: one string, held and sung through the amp, bent up into some notes, with finger vibrato as it holds. */
+function rockLead(o: Out, n: number, t: number, len: number, level: number, amp: AudioNode) {
+  const e = env(o, t, level, 0.003, level, 30, t + len, 0.08);
+  e.connect(amp);
+  const pre = gain(o, 2.4);
+  pre.connect(e);
+  const s = playBuffer(o, electricBuffer(o, n, false), t, pre);
+  // Long notes are bent up a whole step from below (a guitarist's signature), short ones played straight.
+  if (len > 0.5) {
+    s.detune.setValueAtTime(-200, t);
+    s.detune.setTargetAtTime(0, t + 0.04, 0.05);
+  }
+  const vib = gain(o, 0);
+  vib.gain.setValueAtTime(0, t);
+  vib.gain.linearRampToValueAtTime(0, t + Math.min(len * 0.4, 0.25));
+  vib.gain.linearRampToValueAtTime(22, t + Math.min(len, 0.7));
+  vib.connect(s.detune);
+  osc(o, "sine", 5.4, t, t + len + 0.3, vib);
 }
 
 // ---------------------------------------------------------------- channels
@@ -606,8 +868,7 @@ function alphaWaves(o: Out): Player {
 function frontPorch(o: Out): Player {
   const BEAT = 60 / 80;
   const E = BEAT / 2;
-  // Gentle piano with a soft, warm fingerpicked guitar under it (no bright
-  // string attack, so no twang). Chords: bass and three treble notes.
+  // An acoustic guitar, fingerpicked, and a piano. Chords: bass and three treble notes.
   const G = { bass: 43, top: [59, 62, 67] };
   const Cadd9 = { bass: 48, top: [62, 64, 67] };
   const Em7 = { bass: 40, top: [59, 62, 67] };
@@ -624,28 +885,29 @@ function frontPorch(o: Out): Player {
     [[0, 2, 78], [2, 1, 76], [3, 1, 74]],
     [[0, 4, 79]],
   ];
-  const guitar = voice(o, 1, 0.4, 0.08);
-  const piano = voice(o, 1, 0.45, 0.15);
+  const guitar = acousticBody(o, voice(o, 1, 0.25, 0.04));
+  const keys = voice(o, 1, 0.4, 0.1);
   return {
     barSeconds: BEAT * 4,
     bar(t0, n) {
       const i8 = n % 8;
       const c = prog[i8];
-      const section = Math.floor(n / 8) % 3; // piano arpeggios; piano melody; held piano chords
-      // Soft fingerpicking: bass on 1 and 3, treble notes rolling between.
+      const section = Math.floor(n / 8) % 3; // piano melody; piano chords; guitar alone, piano answering
+      // Fingerpicking: the thumb on the bass on 1 and 3, the fingers rolling the treble between.
       [0, 2, 1, 2, 0, 2, 1, 2].forEach((k, i) => {
-        const t = t0 + i * E + (i % 2 ? E * 0.05 : 0);
-        if (i === 0 || i === 4) softPluck(o, c.bass, t, 0.075, guitar, 1.6);
-        softPluck(o, c.top[k], t + 0.012, i % 2 ? 0.03 : 0.038, guitar);
+        const t = t0 + i * E + (i % 2 ? E * 0.04 : 0) + Math.random() * 0.008;
+        if (i === 0 || i === 4) acoustic(o, i === 4 && c.bass < 45 ? c.bass + 7 : c.bass, t, 0.5, guitar);
+        acoustic(o, c.top[k], t + 0.01, i % 2 ? 0.2 : 0.26, guitar);
       });
-      if (section === 0) {
-        // Broken chords up the keyboard.
-        [c.bass + 12, ...c.top.map((x) => x + 12)].forEach((x, i) => key(o, x, t0 + i * BEAT * 0.5 + BEAT * 2, BEAT * 2, 0.028, piano));
+      if (section === 0) for (const [b, len, note] of TUNE[i8]) piano(o, note, t0 + b * BEAT, len * BEAT, 0.11, keys);
+      if (section === 1) {
+        // Chords held under the guitar, the left hand an octave down.
+        piano(o, c.bass + 12, t0, BEAT * 3.6, 0.07, keys);
+        c.top.forEach((x, i) => piano(o, x + 12, t0 + 0.02 + i * 0.012, BEAT * 3.6, 0.055, keys));
       }
-      if (section === 1) for (const [b, len, note] of TUNE[i8]) key(o, note, t0 + b * BEAT, len * BEAT, 0.048, piano);
-      if (section === 2) {
-        c.top.forEach((x, i) => key(o, x + 12, t0 + i * 0.03, BEAT * 3.5, 0.028, piano));
-        if (i8 % 2 === 1) key(o, c.top[2] + 24, t0 + BEAT * 2.5, BEAT, 0.022, voice(o, 1, 0.6, 0.3));
+      if (section === 2 && i8 % 2 === 1) {
+        // A short answering phrase.
+        [c.top[2] + 12, c.top[1] + 12, c.top[0] + 12].forEach((x, i) => piano(o, x, t0 + BEAT * (2 + i * 0.5), BEAT * 0.9, 0.07, keys));
       }
     },
   };
@@ -702,8 +964,9 @@ function garageRock(o: Out): Player {
 function fullVolume(o: Out): Player {
   const BEAT = 60 / 144;
   const E = BEAT / 2;
-  // A band, no synths: two distorted guitars (rhythm and lead), bass guitar
-  // and drums. E minor riff: palm-muted chugs on low E with power-chord hits.
+  // A band, nothing else: two electric rhythm guitars (left and right), a
+  // lead guitar for the solo, bass guitar and drums. E minor riff:
+  // palm-muted chugs on low E with power-chord hits.
   const RIFF: (number | null)[] = [40, 40, null, 40, 43, 40, 45, 43];
   const CHORUS = [40, 48, 43, 50]; // E5 C5 G5 D5
   const SOLO: [number, number, number][][] = [
@@ -713,7 +976,9 @@ function fullVolume(o: Out): Player {
     [[0, 0.5, 83], [0.5, 0.5, 81], [1, 0.5, 79], [1.5, 0.5, 78], [2, 2, 76]],
   ];
   const five = (root: number) => [root, root + 7, root + 12];
-  const rhythm = voice(o, 1, 0.1);
+  const mix = voice(o, 1, 0.08);
+  const rhythm: [AudioNode, AudioNode] = [rockAmp(o, mix, 18, -0.7), rockAmp(o, mix, 18, 0.7)];
+  const solo = rockAmp(o, voice(o, 1, 0.25, 0.3), 22, 0);
   // Intro riff 4, verse riff 8, chorus 8, solo 8.
   const FORM = [...Array(4).fill("intro"), ...Array(8).fill("riff"), ...Array(8).fill("chorus"), ...Array(8).fill("solo")];
   return {
@@ -727,15 +992,15 @@ function fullVolume(o: Out): Player {
         RIFF.forEach((note, i) => {
           if (note === null) return;
           const muted = note === 40;
-          guitar(o, five(note), t0 + i * E, muted ? E * 0.8 : E * 1.6, muted ? 0.05 : 0.06, 16, muted, rhythm);
+          rockRhythm(o, muted ? [40, 47] : five(note), t0 + i * E, muted ? E * 0.8 : E * 1.6, muted ? 0.05 : 0.055, muted, rhythm);
           if (part === "riff") bassGuitar(o, note - 12, t0 + i * E, E * 0.85);
         });
       } else {
         const root = CHORUS[at % 4];
-        guitar(o, five(root), t0, BEAT * 2 - 0.03, 0.055, 16, false, rhythm);
-        guitar(o, five(root), t0 + BEAT * 2, BEAT * 2 - 0.03, 0.055, 16, false, rhythm);
+        rockRhythm(o, five(root), t0, BEAT * 2 - 0.03, 0.05, false, rhythm);
+        rockRhythm(o, five(root), t0 + BEAT * 2, BEAT * 2 - 0.03, 0.05, false, rhythm);
         for (let i = 0; i < 8; i += 1) bassGuitar(o, root - 12, t0 + i * E, E * 0.85);
-        if (part === "solo") for (const [b, len, note] of SOLO[at % 4]) leadGuitar(o, note, t0 + b * BEAT, len * BEAT * 0.92);
+        if (part === "solo") for (const [b, len, note] of SOLO[at % 4]) rockLead(o, note, t0 + b * BEAT, len * BEAT * 0.92, 0.05, solo);
       }
       if (part === "intro") return;
       // Drums: driving eighth-note kicks in the chorus and solo, snare on 2 and 4.
@@ -907,9 +1172,9 @@ const LEVEL: Record<Exclude<ChannelId, "off">, number> = {
   "night-drive": 1,
   "still-water": 1.13,
   "alpha-waves": 1.38,
-  "front-porch": 1.8,
+  "front-porch": 0.95,
   "garage-rock": 0.81,
-  "full-volume": 0.6,
+  "full-volume": 0.143,
   "slow-jams": 0.9,
   "boom-bap": 0.73,
   "lofi-study": 0.9,
@@ -1066,13 +1331,48 @@ export class LabRadio {
   }
 }
 
-/** For checks: renders a channel offline and reports its loudness (RMS and peak). */
-export async function measureChannel(id: Exclude<ChannelId, "off">, seconds: number) {
+/** For checks: renders a channel offline. */
+async function renderChannel(id: Exclude<ChannelId, "off">, seconds: number) {
   const ctx = new OfflineAudioContext(2, Math.floor(44100 * seconds), 44100);
   const shared = output(ctx, 0.5);
   const playing = play(ctx, shared, id, 0);
   playing.ahead(seconds);
-  const buf = await ctx.startRendering();
+  return ctx.startRendering();
+}
+
+/** For listening checks: a channel rendered offline as a 16-bit WAV file, base64. */
+export async function channelWav(id: Exclude<ChannelId, "off">, seconds: number) {
+  const buf = await renderChannel(id, seconds);
+  const frames = buf.length;
+  const bytes = new DataView(new ArrayBuffer(44 + frames * 4));
+  const text = (at: number, v: string) => [...v].forEach((c, i) => bytes.setUint8(at + i, c.charCodeAt(0)));
+  text(0, "RIFF");
+  bytes.setUint32(4, 36 + frames * 4, true);
+  text(8, "WAVEfmt ");
+  bytes.setUint32(16, 16, true);
+  bytes.setUint16(20, 1, true);
+  bytes.setUint16(22, 2, true);
+  bytes.setUint32(24, 44100, true);
+  bytes.setUint32(28, 44100 * 4, true);
+  bytes.setUint16(32, 4, true);
+  bytes.setUint16(34, 16, true);
+  text(36, "data");
+  bytes.setUint32(40, frames * 4, true);
+  const l = buf.getChannelData(0);
+  const r = buf.getChannelData(1);
+  for (let i = 0; i < frames; i += 1) {
+    bytes.setInt16(44 + i * 4, Math.max(-1, Math.min(1, l[i])) * 32767, true);
+    bytes.setInt16(46 + i * 4, Math.max(-1, Math.min(1, r[i])) * 32767, true);
+  }
+  let bin = "";
+  const u8 = new Uint8Array(bytes.buffer);
+  for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/** For checks: renders a channel offline and reports its loudness (RMS and peak). */
+export async function measureChannel(id: Exclude<ChannelId, "off">, seconds: number) {
+  const buf = await renderChannel(id, seconds);
   let sum = 0;
   let peak = 0;
   let bad = 0;

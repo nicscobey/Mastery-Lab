@@ -43,9 +43,17 @@ export function createGuideStore(script: Script, start: LabSnapshot) {
     next() {
       set(advance(script, state.guide, snap), true);
     },
-    /** Say these when there's a moment (reactions from outside the script). */
-    say(lines: Line[]) {
-      set(enqueue(state.guide, lines), false);
+    /** Reply now to something the student did (see enqueue), dropping any of `supersedes` not yet done. */
+    say(lines: Line[], supersedes: readonly Line[] = []) {
+      // Fresh: the same reply again (the same click again) is said again.
+      set(enqueue(state.guide, lines, supersedes), lines.length > 0);
+    },
+    /** Back to a saved state (the test panel's rewind), with the lab as it was then. */
+    restore(saved: GuideView, s: LabSnapshot) {
+      snap = s;
+      // A new seq, so the panel says the line afresh.
+      state = { guide: saved.guide, said: saved.said ? { ...saved.said, seq: (state.said?.seq ?? 0) + 1 } : null };
+      listeners.forEach((l) => l());
     },
     /** Say the current (or last) line again. */
     replay() {

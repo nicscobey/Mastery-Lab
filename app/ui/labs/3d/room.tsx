@@ -70,7 +70,9 @@ function tile<T extends Record<string, THREE.Texture>>(maps: T, repeat: [number,
 }
 
 function useSurfaceMaterials(res: "1k" | "2k") {
-  const paths = pbr(res);
+  // The same paths object each render: useTexture keys its result on it, and
+  // a new one would re-tile (and re-upload) the textures on every render.
+  const paths = useMemo(() => pbr(res), [res]);
   const wallMaps = useTexture(paths.wall);
   const topMaps = useTexture(paths.top);
   return useMemo(() => {
@@ -119,7 +121,8 @@ type Surfaces = ReturnType<typeof useSurfaceMaterials>;
 export function Room({ quality }: { quality: Quality }) {
   const res = isRich(quality) ? "2k" : "1k";
   const m = useSurfaceMaterials(res);
-  const floorMaps = useTexture(pbr(res).floor);
+  const floorPaths = useMemo(() => pbr(res).floor, [res]);
+  const floorMaps = useTexture(floorPaths);
   const ceiling = useMemo(() => {
     const tex = ceilingTileTexture();
     tex.repeat.set((ROOM.x1 - ROOM.x0) / 1.2, (ROOM.z1 - ROOM.z0) / 1.2);
@@ -197,7 +200,7 @@ export function Room({ quality }: { quality: Quality }) {
       </group>
       <GlassCabinet />
       <Poster />
-      <BenchBottles quality={quality} />
+      <BenchBottles />
     </group>
   );
 }
@@ -525,8 +528,10 @@ function WallShelf({ x }: { x: number }) {
 
 /** Reagent bottle profile (radius, height) scaled to height h. */
 function bottleProfile(h: number, r: number): [number, number][] {
+  // No outer bottom disk: the glass is double-sided and drawn without depth,
+  // so a bottom under the walls blends with them in triangle order (a
+  // shimmering pinwheel). The liquid inside shows where the floor is.
   return [
-    [0, 0],
     [r - 0.003, 0],
     [r, 0.004],
     [r, h * 0.74],
@@ -692,19 +697,20 @@ function FumeHood({ quality }: { quality: Quality }) {
 
 // ---------------------------------------------------------------- items on the island
 
-function BenchBottles({ quality }: { quality: Quality }) {
+function BenchBottles() {
   return (
     <group>
-      {/* The burette stand is center stage; supplies sit off to the sides. */}
-      <ReagentBottle x={-0.34} z={-0.18} label={["0.100 M", "NaOH"]} cap="#00284d" quality={quality} />
-      <ReagentBottle x={-0.47} z={-0.29} label={["Unknown", "HCl"]} cap="#9f1d1d" quality={quality} />
+      {/* The burette stand is center stage; supplies sit off to the sides.
+          (The NaOH and HCl bottles, which the student uses, are in setup-props.tsx.) */}
       <WashBottle x={0.3} z={0.1} />
-      <Beaker x={-0.19} z={0.17} quality={quality} />
     </group>
   );
 }
 
-function ReagentBottle({ x, z, label, cap, quality }: { x: number; z: number; label: [string, string]; cap: string; quality: Quality }) {
+export const REAGENT_BOTTLE = { h: 0.17, r: 0.042 };
+
+/** A glass reagent bottle with a screw cap and a label (`open`: cap off). */
+export function ReagentBottle({ x, z, label, cap, quality, open = false }: { x: number; z: number; label: [string, string]; cap: string; quality: Quality; open?: boolean }) {
   const glass = useGlass(quality, 0.004);
   const h = 0.17;
   const r = 0.042;
@@ -724,7 +730,7 @@ function ReagentBottle({ x, z, label, cap, quality }: { x: number; z: number; la
       <mesh material={glass} castShadow>
         <latheGeometry args={[profile, 48]} />
       </mesh>
-      <mesh position={[0, h + 0.012, 0]} castShadow>
+      <mesh position={[0, h + 0.012, 0]} castShadow visible={!open}>
         <cylinderGeometry args={[r * 0.5, r * 0.5, 0.026, 32]} />
         <meshStandardMaterial color={cap} roughness={0.45} />
       </mesh>
@@ -774,25 +780,6 @@ function WashBottle({ x, z }: { x: number; z: number }) {
       <mesh position={[0, 0.08, 0]}>
         <cylinderGeometry args={[0.0406, 0.0406, 0.06, 40, 1, true, -0.8, 1.6]} />
         <meshStandardMaterial map={tex} roughness={0.7} />
-      </mesh>
-    </group>
-  );
-}
-
-function Beaker({ x, z, quality }: { x: number; z: number; quality: Quality }) {
-  const glass = useGlass(quality, 0.002);
-  const profile = useMemo(
-    () => v2([[0, 0], [0.034, 0], [0.036, 0.003], [0.036, 0.095], [0.038, 0.098], [0.0345, 0.098], [0.0345, 0.0025], [0, 0.0025]]),
-    [],
-  );
-  return (
-    <group position={[x, 0, z]}>
-      <mesh material={glass} castShadow>
-        <latheGeometry args={[profile, 48]} />
-      </mesh>
-      <mesh position={[0, 0.012, 0]} renderOrder={1}>
-        <cylinderGeometry args={[0.034, 0.034, 0.02, 40]} />
-        <meshPhysicalMaterial color="#e9f1f6" transparent opacity={0.22} roughness={0.05} depthWrite={false} />
       </mesh>
     </group>
   );

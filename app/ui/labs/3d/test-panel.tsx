@@ -1,7 +1,7 @@
 "use client";
 
-import { useId } from "react";
-import { inputClass } from "@/app/ui/form-styles";
+import { useId, useState } from "react";
+import { inputClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { formatReading } from "@/lib/labs/titration/burette";
 import { BURETTE_CAPACITY_ML, DROP_ML } from "@/lib/labs/titration/constants";
 import { INDICATORS, type IndicatorId } from "@/lib/labs/titration/indicators";
@@ -9,7 +9,8 @@ import type { Quality } from "./quality";
 
 // The ?dev=1 test panel for the 3D prototype: the same controls as the 2D
 // bench's panel (kept separate so the 2D bench stays untouched), plus the
-// frame rate and quality level.
+// frame rate and quality level, and a jump to any step of the guided lab,
+// past or future.
 
 export type IndicatorChoice = IndicatorId | "none";
 
@@ -26,8 +27,18 @@ export function TestPanel({ fpsRef, ...props }: {
   landedML: number;
   quality: Quality;
   fpsRef: React.RefObject<HTMLSpanElement | null>;
+  /** The guided lab's steps, by name; the one Salty's on (guided mode). */
+  steps: string[];
+  currentStep: number | null;
+  onJump: (index: number) => void;
 }) {
   const ids = useId();
+  const [picked, setPicked] = useState<number | null>(null);
+  const target = picked ?? props.currentStep ?? 0;
+  const jump = (i: number) => {
+    setPicked(null);
+    props.onJump(Math.max(0, Math.min(props.steps.length - 1, i)));
+  };
   return (
     <section
       aria-label="Test panel"
@@ -35,6 +46,42 @@ export function TestPanel({ fpsRef, ...props }: {
       className="flex flex-wrap items-end gap-x-5 gap-y-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm"
     >
       <p className="w-full text-xs font-semibold tracking-wide text-amber-800 uppercase">Test panel (temporary)</p>
+      <div className="flex w-full flex-wrap items-end gap-2">
+        <div className="min-w-64 flex-1">
+          <label htmlFor={`${ids}-jump`} className="block font-medium text-slate-700">
+            Jump to step
+          </label>
+          <select id={`${ids}-jump`} value={target} onChange={(e) => setPicked(Number(e.target.value))} className={`${inputClass} w-full`} data-testid="jump-select">
+            {props.steps.map((name, i) => (
+              <option key={i} value={i}>
+                {i + 1}. {name}
+                {i === props.currentStep ? " (now)" : ""}
+              </option>
+            ))}
+          </select>
+        </div>
+        <button type="button" className={secondaryButtonClass} onClick={() => jump(target)} data-testid="jump-go">
+          Jump
+        </button>
+        <button
+          type="button"
+          className={secondaryButtonClass}
+          disabled={props.currentStep === null || props.currentStep <= 0}
+          onClick={() => jump((props.currentStep ?? 0) - 1)}
+          data-testid="jump-back"
+        >
+          ◀ Previous step
+        </button>
+        <button
+          type="button"
+          className={secondaryButtonClass}
+          disabled={props.currentStep === null || props.currentStep >= props.steps.length - 1}
+          onClick={() => jump((props.currentStep ?? 0) + 1)}
+          data-testid="jump-next"
+        >
+          Next step ▶
+        </button>
+      </div>
       <div className="min-w-56 flex-1">
         <label htmlFor={`${ids}-naoh`} className="block font-medium text-slate-700">
           Jump to NaOH added: <span className="font-mono">{formatReading(props.baseML)} mL</span>

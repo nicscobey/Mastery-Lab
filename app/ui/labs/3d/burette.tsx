@@ -10,7 +10,8 @@ import { useGlass, useMaterial } from "./materials";
 import type { Quality } from "./quality";
 import { cuspTexture, schellbachTexture } from "./textures";
 
-export type View = "overview" | "burette" | "flask" | "monitor";
+/** "titrate": the close-up the bench eases to while the stopcock is open; "indicators": the dropper bottles, close up. */
+export type View = "overview" | "burette" | "flask" | "monitor" | "titrate" | "indicators";
 
 const v2 = (pts: [number, number][]) => pts.map(([x, y]) => new THREE.Vector2(x, y));
 
@@ -32,11 +33,14 @@ const STRIPE_R = BURETTE.rOuter + 0.00008;
 
 export function Burette({
   readingML,
+  filled,
   stopcock,
   quality,
   onView,
 }: {
   readingML: number;
+  /** It starts empty, for the student to fill. */
+  filled: boolean;
   /** How far open the stopcock is (0…1): turns the handle. */
   stopcock: React.RefObject<number>;
   quality: Quality;
@@ -142,12 +146,13 @@ export function Burette({
         <meshStandardMaterial map={stripe} roughness={0.5} side={THREE.DoubleSide} />
       </mesh>
       {/* …and its cusp at the meniscus */}
-      <mesh position={[0, level, 0]}>
+      <mesh position={[0, level, 0]} visible={filled}>
         <cylinderGeometry args={[STRIPE_R - 0.00004, STRIPE_R - 0.00004, 0.011, 24, 1, true, Math.PI - STRIPE_ARC / 2, STRIPE_ARC]} />
         <meshStandardMaterial map={cusp} roughness={0.5} side={THREE.DoubleSide} />
       </mesh>
 
       {/* NaOH: faint, so the glass and meniscus read as in a real burette */}
+      <group visible={filled}>
       <mesh renderOrder={1}>
         <latheGeometry args={[liquid, 48]} />
         <meshPhysicalMaterial color="#d6e6f2" transparent opacity={0.26} roughness={0.04} clearcoat={1} depthWrite={false} />
@@ -170,6 +175,7 @@ export function Burette({
         <torusGeometry args={[rLiq, 0.00025, 6, 48]} />
         <meshBasicMaterial color="#ffffff" transparent opacity={0.7} depthWrite={false} />
       </mesh>
+      </group>
       <mesh material={glass} castShadow>
         <latheGeometry args={[shell, 64]} />
       </mesh>

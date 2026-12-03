@@ -170,7 +170,7 @@ export function posePaw(bones: THREE.Bone[], arm: number, pose: PawPose) {
   const b = (k: number) => bones[boneOf(arm, k)];
   const t = -side;
   [t, 0, -t].forEach((x, i) => {
-    const [a, tip] = i === 1 ? pose.index : pose.fingers;
+    const [a, tip] = i === 0 ? pose.index : pose.fingers;
     // Fingers fan out a little (index, middle, outer: the thumb side first).
     b(ARM_BONE.digitA(i)).rotation.set(a, 0, x * PAW.fan, "ZYX");
     b(ARM_BONE.digitB(i)).rotation.set(tip, 0, 0);

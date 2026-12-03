@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TrialData } from "../attempt";
-import { advance, currentLine, currentTask, enqueue, observe, resolve, startGuide, type GuideState, type LabSnapshot, type Script } from "../guide";
+import { BRIEFING_STEP, advance, currentLine, currentTask, enqueue, observe, resolve, startGuide, type GuideState, type LabSnapshot, type Script } from "../guide";
 import { SALTY_SCRIPT } from "../salty-script";
 
 const base: LabSnapshot = {
@@ -9,6 +9,9 @@ const base: LabSnapshot = {
   goggles: false,
   indicator: null,
   stopcockOpen: false,
+  // Set up (as after New trial); the full walkthrough starts from the real, empty start.
+  buretteFilled: true,
+  sampleIn: true,
   swirling: false,
   landedML: 0,
   equivalenceML: 24,
@@ -18,6 +21,7 @@ const base: LabSnapshot = {
 };
 
 const tiny: Script = {
+  briefing: { goal: { text: "goal" }, why: [], ideas: [], plan: [] },
   steps: [
     { id: "a", say: [{ text: "one", mood: "happy" }, { text: "two", mood: "happy" }] },
     { id: "b", say: [{ text: "do it", mood: "focused" }], task: { label: "goggles", done: (s) => s.goggles }, then: [{ text: "done", mood: "happy" }] },
@@ -76,18 +80,39 @@ test("guide: reactions wait until Salty isn't mid-line, and fire once", () => {
   assert.equal(g.queue.length, 0, "once only");
 });
 
-test("guide: lines from outside the script wait their turn too", () => {
-  const extra = [{ text: "not that one", mood: "thinking" as const }];
-  let g = enqueue(startGuide(), extra);
-  assert.equal(text(tiny, g), "one", "queued behind the scripted line");
-  g = { ...g, step: 1, phase: "task", line: 0 };
-  g = enqueue({ ...g, queue: [] }, extra);
-  assert.equal(text(tiny, g), "not that one", "said at once while waiting");
+test("guide: a reply to a click is said at once, then the line it cut into comes back", () => {
+  const reply = [{ text: "not that one", mood: "thinking" as const }];
+  let g = enqueue(startGuide(), reply);
+  assert.equal(text(tiny, g), "not that one", "said at once, even mid-line");
+  g = advance(tiny, g, base);
+  assert.equal(text(tiny, g), "one", "then the scripted line again");
+  // The same click again: the same reply again, not a second copy waiting.
+  g = enqueue(g, reply, reply);
+  g = enqueue(g, reply, reply);
+  assert.equal(text(tiny, g), "not that one");
+  assert.equal(g.queue.length, 0);
+});
+
+test("guide: a new reply replaces the earlier ones it supersedes", () => {
+  const first = { text: "are you sure?", mood: "thinking" as const };
+  const second = { text: "not quite", mood: "thinking" as const };
+  const other = { text: "unrelated", mood: "happy" as const };
+  const replies = [first, second];
+  let g: GuideState = { ...startGuide(), step: 1, phase: "task", line: 0 };
+  g = enqueue(g, [first], replies);
+  assert.equal(text(tiny, g), "are you sure?");
+  g = enqueue(g, [other]);
+  g = enqueue(g, [second], replies);
+  assert.equal(text(tiny, g), "not quite", "said at once, in place of the earlier reply");
+  assert.deepEqual(g.queue, [other], "other reactions keep their place");
+  g = enqueue(g, [], replies);
+  assert.equal(text(tiny, g), "unrelated", "cleared, so the next reaction comes up");
 });
 
 // Plays the real script start to finish with a student who does each task.
 test("salty script: a student who follows along reaches the end", () => {
-  let s: LabSnapshot = { ...base };
+  // The lab starts with an empty burette and no sample: the student sets up the rough trial.
+  let s: LabSnapshot = { ...base, buretteFilled: false, sampleIn: false, readingML: 0 };
   let g = startGuide();
   const set = (patch: Partial<LabSnapshot>) => {
     const before = s;
@@ -102,12 +127,19 @@ test("salty script: a student who follows along reaches the end", () => {
     const trial = Number(id.split("-")[1]);
     if (id === "goggles") set({ goggles: true });
     else if (id === "tour") set({ view: "burette" });
-    else if (id.startsWith("fresh")) set({ landedML: 0, indicator: null, readingML: 0 });
+    else if (id.startsWith("fill")) set({ buretteFilled: true, readingML: -0.6 });
+    else if (id.startsWith("drain")) {
+      set({ stopcockOpen: true });
+      set({ readingML: 0.35 });
+      set({ stopcockOpen: false });
+    } else if (id.startsWith("sample")) set({ sampleIn: true });
+    else if (id.startsWith("fresh")) set({ landedML: 0, indicator: null, readingML: 0, sampleIn: true, buretteFilled: true });
     else if (id.startsWith("initial")) setRow(trial, { initialReadingML: s.readingML });
     else if (id.startsWith("indicator")) set({ indicator: "phenolphthalein" });
     else if (id.startsWith("titrate")) {
-      set({ stopcockOpen: true, landedML: 23 });
-      set({ landedML: 24, readingML: 24 });
+      const start = s.readingML;
+      set({ stopcockOpen: true, swirling: true, landedML: 23 });
+      set({ landedML: 24, readingML: start + 24 });
       set({ stopcockOpen: false });
     } else if (id.startsWith("final")) setRow(trial, { finalReadingML: s.readingML });
     else if (id.startsWith("calculate")) set({ calculated: [...s.calculated, trial] });
@@ -115,7 +147,7 @@ test("salty script: a student who follows along reaches the end", () => {
   };
 
   const said: string[] = [];
-  for (let i = 0; i < 500 && g.phase !== "end"; i += 1) {
+  for (let i = 0; i < 600 && g.phase !== "end"; i += 1) {
     const line = currentLine(SALTY_SCRIPT, g);
     if (line) {
       said.push(resolve(line.text, s));
@@ -126,6 +158,8 @@ test("salty script: a student who follows along reaches the end", () => {
   }
   assert.equal(g.phase, "end");
   assert.ok(said.some((t) => t.includes("rough titre is 24.00 mL")));
+  assert.ok(said.some((t) => t.includes("waste beaker")), "the setup is explained");
+  assert.ok(!g.fired.includes("too-early"), "draining into the waste beaker isn't a mistake");
   assert.ok(said.some((t) => t.includes("Spot on")));
   assert.ok(said.some((t) => t.includes("24.00, 24.00, 24.00 mL")));
   assert.ok(said.every((t) => !/colour|behaviour|centre|metre|litre/i.test(t)), "US spelling");
@@ -231,4 +265,116 @@ test("salty script: goggles put on with NaOH already in still needs the fresh st
   set({ landedML: 0, readingML: 0 });
   assert.match(text(SALTY_SCRIPT, g, s) ?? "", /Fresh start/);
   assert.equal(g.fixing, null);
+});
+
+test("salty script: draining into the waste beaker is fine; into the sample before setup isn't", () => {
+  let s: LabSnapshot = { ...base, goggles: true, buretteFilled: true, sampleIn: false, readingML: -0.5 };
+  let g = startGuide();
+  const set = (patch: Partial<LabSnapshot>) => {
+    const before = s;
+    s = { ...s, ...patch };
+    g = observe(SALTY_SCRIPT, g, s, before);
+  };
+  set({ stopcockOpen: true });
+  set({ readingML: 0.2, stopcockOpen: false });
+  assert.equal(g.fired.length, 0, "no reaction while the beaker catches it");
+  set({ sampleIn: true });
+  set({ stopcockOpen: true, landedML: 0.1 });
+  assert.ok(g.fired.includes("too-early"));
+});
+
+test("salty script: using the bottles without goggles is called out", () => {
+  let s: LabSnapshot = { ...base, buretteFilled: false, sampleIn: false };
+  let g = startGuide();
+  const set = (patch: Partial<LabSnapshot>) => {
+    const before = s;
+    s = { ...s, ...patch };
+    g = observe(SALTY_SCRIPT, g, s, before);
+  };
+  set({ buretteFilled: true, readingML: -0.5 });
+  assert.match(text(SALTY_SCRIPT, g, s) ?? "", /Goggles first/);
+  g = advance(SALTY_SCRIPT, g, s);
+  set({ sampleIn: true });
+  assert.match(text(SALTY_SCRIPT, g, s) ?? "", /goggles/i, "again, with new words");
+});
+
+// Two things Salty wants to say at once: the moment that won't wait wins, and stale advice is dropped.
+test("salty script: the endpoint cuts in, and a swirl reminder it overtakes is dropped", () => {
+  const step = SALTY_SCRIPT.steps.findIndex((st) => st.id === "titrate-1");
+  const ready: LabSnapshot = { ...base, goggles: true, indicator: "phenolphthalein", trials: [{ trial: 1, rough: true, initialReadingML: 0, finalReadingML: null } as TrialData] };
+  // Still on his opening lines when the student starts, without swirling.
+  let g: GuideState = { ...startGuide(), step, phase: "say", line: 0 };
+  const opening = text(SALTY_SCRIPT, g, ready);
+  let s: LabSnapshot = { ...ready, stopcockOpen: true, landedML: 1 };
+  g = observe(SALTY_SCRIPT, g, s, ready);
+  let prev = s;
+  s = { ...s, landedML: 23 };
+  g = observe(SALTY_SCRIPT, g, s, prev);
+  assert.equal(text(SALTY_SCRIPT, g, s), opening, "the reminder waits for his line");
+  assert.equal(g.queue.length, 1, "keep swirling, queued");
+  // Reaches the endpoint, still not swirling.
+  prev = s;
+  s = { ...s, landedML: 24.05 };
+  g = observe(SALTY_SCRIPT, g, s, prev);
+  assert.match(text(SALTY_SCRIPT, g, s) ?? "", /Close the stopcock now/, "said at once, mid-line");
+  assert.equal(g.queue.length, 0, "the swirl reminder is past its moment");
+  // Closing the stopcock: the endpoint line is done with, and the task completes.
+  prev = s;
+  s = { ...s, stopcockOpen: false };
+  g = observe(SALTY_SCRIPT, g, s, prev);
+  assert.match(text(SALTY_SCRIPT, g, s) ?? "", /There's the pink/, "done mid-explanation: straight to the step's closing line");
+});
+
+test("salty script: the endpoint call is for the rough trial and trial 1 only", () => {
+  const ids = SALTY_SCRIPT.interjections.map((i) => i.id).filter((id) => id.startsWith("endpoint-"));
+  assert.deepEqual(ids, ["endpoint-1", "endpoint-2"]);
+});
+
+// Every lab explains itself before the procedure: the goal, why, the ideas (the endpoint here) and the plan.
+test("salty script: the briefing comes right after the welcome, before any task", () => {
+  const ids = SALTY_SCRIPT.steps.map((st) => st.id);
+  assert.equal(ids.indexOf(BRIEFING_STEP), ids.indexOf("welcome") + 1);
+  const firstTask = SALTY_SCRIPT.steps.findIndex((st) => st.task);
+  assert.ok(ids.indexOf(BRIEFING_STEP) < firstTask, "before the first thing the student does");
+  const said = SALTY_SCRIPT.steps[ids.indexOf(BRIEFING_STEP)].say.map((l) => resolve(l.text, base)).join(" ");
+  for (const idea of SALTY_SCRIPT.briefing.ideas) assert.ok(said.includes(idea.text), `says ${idea.term}`);
+  assert.ok(SALTY_SCRIPT.briefing.ideas.some((i) => i.term === "Endpoint"));
+  assert.match(said, /Why\?/);
+});
+
+test("salty script: still swirling at the endpoint, he says to stop (and not if they already have)", () => {
+  const step = SALTY_SCRIPT.steps.findIndex((st) => st.id === "titrate-4");
+  const ready: LabSnapshot = { ...base, goggles: true, indicator: "phenolphthalein", swirling: true, stopcockOpen: true, landedML: 23.9 };
+  const run = (stopFirst: boolean) => {
+    let g: GuideState = { ...startGuide(), step, phase: "task", line: 0 };
+    let s: LabSnapshot = { ...ready, landedML: 24.05 };
+    g = observe(SALTY_SCRIPT, g, s, ready);
+    let prev = s;
+    s = { ...s, stopcockOpen: false };
+    g = observe(SALTY_SCRIPT, g, s, prev);
+    if (stopFirst) {
+      prev = s;
+      s = { ...s, swirling: false };
+      g = observe(SALTY_SCRIPT, g, s, prev);
+    }
+    const said: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      said.push(text(SALTY_SCRIPT, g, s) ?? "");
+      g = advance(SALTY_SCRIPT, g, s);
+    }
+    return { said, fired: g.fired };
+  };
+  const still = run(false);
+  assert.ok(still.said.some((t) => /stop swirling/.test(t)), "told to stop swirling");
+  const stopped = run(true);
+  assert.ok(!stopped.said.some((t) => /stop swirling/.test(t)), "not once they've stopped");
+});
+
+test("salty script: the endpoint call says to stop swirling too, if they are", () => {
+  const step = SALTY_SCRIPT.steps.findIndex((st) => st.id === "titrate-1");
+  const ready: LabSnapshot = { ...base, goggles: true, indicator: "phenolphthalein", swirling: true, stopcockOpen: true, landedML: 23.9 };
+  let g: GuideState = { ...startGuide(), step, phase: "task", line: 0 };
+  const s: LabSnapshot = { ...ready, landedML: 24.05 };
+  g = observe(SALTY_SCRIPT, g, s, ready);
+  assert.match(text(SALTY_SCRIPT, g, s) ?? "", /Close the stopcock now, and stop swirling/);
 });
