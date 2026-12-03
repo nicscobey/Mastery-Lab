@@ -145,8 +145,12 @@ first.**
     bench lens away from the student, as they're worn, so the hand takes
     them by the right arm near the hinge and lifts them straight to the eyes
     (no turning them round in mid-air). Outside close-ups an
-    upper arm in a lab-coat sleeve runs from the elbow back toward the
-    shoulder, so a hand at work isn't a floating forearm (hidden in the setup
+    upper arm in a lab-coat sleeve runs from the elbow back to the
+    shoulder, so a hand at work isn't a floating forearm. It always reaches
+    the shoulder, even from the bench view, where the camera stands further
+    back than an arm could reach: the sleeve then runs out of the bottom of
+    the frame, and its end is never seen (2026-12-03: it used to stop at the
+    elbow there, a flat-capped cylinder over the wash bottle) (hidden in the setup
     close-ups, where the camera stands where the shoulder would be, and while
     putting on the goggles);
   - **the next step is marked clearly** (2026-12-02): the control to use
@@ -252,7 +256,14 @@ first.**
     reduced motion; screen readers hear each whole line). While he waits
     for the student, the card shows "Your turn: …", and the control or
     object it's about pulses. Clicking him or his portrait repeats the line;
-    the panel can be minimized and opens again for a new line.
+    the panel can be minimized and opens again for a new line. The panel
+    never hides what the task is about (2026-12-03): if that object would
+    sit behind it (or within 90 px of it), the camera shifts right or up,
+    whichever is the shorter move, until it's clear (the goggles, from the
+    bench). And the task box never disagrees with him: a reminder that asks
+    for something (no indicator: close the stopcock and add phenolphthalein;
+    keep swirling; stop swirling) becomes the task while he says it, and the
+    step's own task comes back once it's done.
   - **Script**: `lib/labs/titration/salty-script.ts` (a draft for the teacher
     and PM to edit), run by `lib/labs/titration/guide.ts` (pure, tested):
     welcome, the **briefing** (below), goggles, a tour, then the rough trial and three accurate trials

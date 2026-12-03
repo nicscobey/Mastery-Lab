@@ -152,6 +152,10 @@ test("salty script: a student who follows along reaches the end", () => {
     if (line) {
       said.push(resolve(line.text, s));
       g = advance(SALTY_SCRIPT, g, s);
+    } else if (g.fixing) {
+      // A reminder's task: here, only ever to stop swirling at the endpoint.
+      assert.match(g.fixing.id, /^stop-swirling-/);
+      set({ swirling: false });
     } else {
       doTask(SALTY_SCRIPT.steps[g.step].id);
     }
@@ -377,4 +381,52 @@ test("salty script: the endpoint call says to stop swirling too, if they are", (
   const s: LabSnapshot = { ...ready, landedML: 24.05 };
   g = observe(SALTY_SCRIPT, g, s, ready);
   assert.match(text(SALTY_SCRIPT, g, s) ?? "", /Close the stopcock now, and stop swirling/);
+});
+
+// Salty's line and the task box never disagree: a reminder that asks for
+// something becomes the task until it's done, then the step's task returns.
+test("salty script: no indicator: the task becomes the fix, then the titration again", () => {
+  const step = SALTY_SCRIPT.steps.findIndex((st) => st.id === "titrate-2");
+  const ready: LabSnapshot = { ...base, goggles: true, indicator: null, swirling: true };
+  let g: GuideState = { ...startGuide(), step, phase: "task", line: 0 };
+  let s = ready;
+  const set = (patch: Partial<LabSnapshot>) => {
+    const before = s;
+    s = { ...s, ...patch };
+    g = observe(SALTY_SCRIPT, g, s, before);
+  };
+  const label = () => {
+    const t = currentTask(SALTY_SCRIPT, g);
+    return t ? resolve(t.label, s) : null;
+  };
+  const titrate = resolve(SALTY_SCRIPT.steps[step].task!.label, s);
+  set({ stopcockOpen: true, landedML: 1 });
+  assert.match(text(SALTY_SCRIPT, g, s) ?? "", /no indicator/);
+  g = advance(SALTY_SCRIPT, g, s);
+  assert.equal(label(), "Close the stopcock, then add phenolphthalein");
+  set({ stopcockOpen: false });
+  assert.match(label() ?? "", /click phenolphthalein/);
+  set({ indicator: "phenolphthalein" });
+  assert.equal(label(), titrate, "back to the titration");
+});
+
+test("salty script: stop swirling: the task says so until they stop", () => {
+  const step = SALTY_SCRIPT.steps.findIndex((st) => st.id === "titrate-4");
+  const ready: LabSnapshot = { ...base, goggles: true, indicator: "phenolphthalein", swirling: true, stopcockOpen: true, landedML: 23.9 };
+  let g: GuideState = { ...startGuide(), step, phase: "task", line: 0 };
+  let s: LabSnapshot = { ...ready, landedML: 24.05 };
+  g = observe(SALTY_SCRIPT, g, s, ready);
+  let prev = s;
+  s = { ...s, stopcockOpen: false };
+  g = observe(SALTY_SCRIPT, g, s, prev);
+  // He finishes the titration's lines, then says it; the task matches.
+  for (let i = 0; i < 6 && !/stop swirling/.test(text(SALTY_SCRIPT, g, s) ?? ""); i++) g = advance(SALTY_SCRIPT, g, s);
+  assert.match(text(SALTY_SCRIPT, g, s) ?? "", /stop swirling/);
+  g = advance(SALTY_SCRIPT, g, s);
+  assert.match(resolve(currentTask(SALTY_SCRIPT, g)!.label, s), /Stop swirling/);
+  prev = s;
+  s = { ...s, swirling: false };
+  g = observe(SALTY_SCRIPT, g, s, prev);
+  assert.equal(g.fixing, null);
+  assert.match(resolve(currentTask(SALTY_SCRIPT, g)?.label ?? "", s), /final reading/);
 });

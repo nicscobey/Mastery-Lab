@@ -80,6 +80,8 @@ export type SaltyCue = {
   onClick: () => void;
   /** The dialogue panel's portrait slot. */
   slot: React.RefObject<HTMLElement | null>;
+  /** What the student's task is about: the camera keeps it out from behind the dialogue panel. */
+  keepClear: Target | null;
 };
 
 /** What Salty can point at, in the lab. */
@@ -174,7 +176,16 @@ function Scene(props: LabCanvasProps) {
         onFlow={props.onFlow}
       />
       <ContactShadows position={[0.02, 0.0004, -0.05]} scale={[2.8, 0.8]} far={0.3} blur={3} opacity={0.32} resolution={rich ? 1024 : 512} />
-      <CameraRig view={props.view} action={props.action} readingML={props.readingML} focus={focus} dof={dof} orbit={props.orbit} />
+      <CameraRig
+        view={props.view}
+        action={props.action}
+        readingML={props.readingML}
+        focus={focus}
+        dof={dof}
+        orbit={props.orbit}
+        keepClear={salty?.keepClear && salty.keepClear !== "student" ? SALTY_TARGETS[salty.keepClear] : null}
+        panel={salty?.slot ?? null}
+      />
       <Suspense fallback={null}>
         <FirstPersonHands
           gloved={props.gloved}
@@ -308,6 +319,8 @@ function CameraRig({
   focus,
   dof,
   orbit,
+  keepClear,
+  panel,
 }: {
   view: View;
   action: HandAction | null;
@@ -315,10 +328,16 @@ function CameraRig({
   focus: THREE.Vector3;
   dof: React.RefObject<DepthOfFieldEffect | null>;
   orbit: React.RefObject<Orbit>;
+  keepClear: THREE.Vector3 | null;
+  panel: React.RefObject<HTMLElement | null> | null;
 }) {
   const camera = useThree((s) => s.camera);
   const dom = useThree((s) => s.gl.domElement);
   const target = useRef(OVERVIEW.target.clone());
+  // The camera before any shift to clear the dialogue panel, and that shift.
+  const base = useRef(OVERVIEW.pos.clone());
+  const pan = useRef(new THREE.Vector3());
+  const clear = useMemo(() => ({ goal: new THREE.Vector3(), probe: new THREE.PerspectiveCamera(), p: new THREE.Vector3(), v: new THREE.Vector3(), rect: null as DOMRect | null, frame: 0 }), []);
   const eased = useRef<Orbit>({ yaw: 0, pitch: 0, zoom: 1 });
   const tmp = useMemo(() => ({ offset: new THREE.Vector3(), pos: new THREE.Vector3(), right: new THREE.Vector3() }), []);
   const viewRef = useRef(view);
@@ -384,13 +403,65 @@ function CameraRig({
     if (right.lengthSq() > 0) offset.applyAxisAngle(right, -e.pitch);
     offset.multiplyScalar(e.zoom);
     pos.copy(goal.target).add(offset);
-    camera.position.lerp(pos, k);
+    base.current.lerp(pos, k);
     target.current.lerp(goal.target, k);
-    camera.lookAt(target.current);
+    // Worked out from the unshifted camera, so the shift can't feed back on itself.
+    panClear(camera as THREE.PerspectiveCamera, base.current, target.current, keepClear, panel?.current?.closest("section") ?? null, dom, clear);
+    pan.current.lerp(clear.goal, k);
+    camera.position.copy(base.current).add(pan.current);
+    camera.lookAt(pos.copy(target.current).add(pan.current));
     focus.copy(target.current);
     if (dof.current) easeFocusRange(dof.current, (shot ? SHOT_FOCUS_RANGE : FOCUS_RANGE[view]) * e.zoom, k);
   });
   return null;
+}
+
+/** Clear space round the target, beyond the panel's edge (px). */
+const CLEAR_MARGIN = 90;
+
+/**
+ * Sets `c.goal` to the camera shift (world space) that brings `at` out from
+ * behind the dialogue panel: right of it or above it, whichever is the
+ * shorter move. Zero when it's already clear. Measures the panel every few
+ * frames (it changes size only when its text does).
+ */
+function panClear(
+  camera: THREE.PerspectiveCamera,
+  pos: THREE.Vector3,
+  target: THREE.Vector3,
+  at: THREE.Vector3 | null,
+  panelEl: Element | null,
+  dom: HTMLCanvasElement,
+  c: { goal: THREE.Vector3; probe: THREE.PerspectiveCamera; p: THREE.Vector3; v: THREE.Vector3; rect: DOMRect | null; frame: number },
+) {
+  c.goal.set(0, 0, 0);
+  if (!at || !panelEl) return;
+  if (c.frame++ % 6 === 0 || !c.rect) c.rect = panelEl.getBoundingClientRect();
+  const canvas = dom.getBoundingClientRect();
+  const panelBox = c.rect;
+  const probe = c.probe;
+  probe.copy(camera);
+  probe.position.copy(pos);
+  probe.lookAt(target);
+  probe.updateMatrixWorld();
+  const depth = c.v.copy(at).sub(pos).dot(probe.getWorldDirection(c.p));
+  if (depth <= 0) return;
+  c.p.copy(at).project(probe);
+  const x = canvas.left + ((c.p.x + 1) / 2) * canvas.width;
+  const y = canvas.top + ((1 - c.p.y) / 2) * canvas.height;
+  const right = panelBox.right + CLEAR_MARGIN - x;
+  const up = y - (panelBox.top - CLEAR_MARGIN);
+  if (x < panelBox.left - CLEAR_MARGIN || right <= 0 || up <= 0 || y > panelBox.bottom + CLEAR_MARGIN) return;
+  // Pixels to meters at the target's depth; at most half the view's width.
+  const perPx = (2 * depth * Math.tan(THREE.MathUtils.degToRad(probe.fov / 2))) / canvas.height;
+  const limit = (canvas.width / 2) * perPx;
+  if (right <= up) {
+    // Camera left, so the target moves right on screen.
+    c.goal.setFromMatrixColumn(probe.matrixWorld, 0).multiplyScalar(-Math.min(right * perPx, limit));
+  } else {
+    // Camera down, so the target moves up.
+    c.goal.setFromMatrixColumn(probe.matrixWorld, 1).multiplyScalar(-Math.min(up * perPx, limit));
+  }
 }
 
 function setOrbit(ref: React.RefObject<Orbit>, value: Orbit) {

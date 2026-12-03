@@ -378,10 +378,23 @@ const interjections: Interjection[] = [
   },
   {
     id: "no-indicator",
+    // Once the setup is done (before then, "too early" covers NaOH going in).
+    during: steps.map((st) => st.id).filter((id) => !SETUP_STEPS.includes(id)),
     when: (s) => s.stopcockOpen && s.indicator === null && s.landedML > 0.5,
     relevant: (s) => s.indicator === null,
     once: false,
     say: [{ text: "Hold on: there's no indicator in the flask, so we won't see the endpoint. Close the stopcock and add phenolphthalein.", mood: "worried", gesture: "scratch", at: "indicator" }],
+    // The task until it's put right, so the task box says what he just said.
+    fix: {
+      label: (s) =>
+        s.stopcockOpen
+          ? "Close the stopcock, then add phenolphthalein"
+          : s.view === "indicators"
+            ? "Click the phenolphthalein bottle (the arrow shows which)"
+            : "At the bench, click the indicator bottles, then click phenolphthalein",
+      at: "indicator",
+      done: (s) => s.indicator !== null && !s.stopcockOpen,
+    },
   },
   {
     id: "way-past",
@@ -410,6 +423,8 @@ for (const trial of [ROUGH, ...ACCURATE]) {
     // Past the endpoint, the endpoint reaction matters more.
     relevant: (s) => s.stopcockOpen && !s.swirling && pastEquivalence(s) < 0,
     say: [{ text: "Keep the flask swirling as the base runs in, so it mixes and you see the true endpoint. Click Swirl, or press S.", mood: "focused", gesture: "point", at: "flask" }],
+    // Done by swirling, or by closing the stopcock (then the titration task carries on).
+    fix: { label: "Click Swirl (or press S) to keep the flask swirling", highlight: "swirl", at: "flask", done: (s) => s.swirling || !s.stopcockOpen },
   });
 }
 
@@ -446,6 +461,7 @@ for (const trial of [ROUGH, ...ACCURATE]) {
     when: (s) => atEndpoint(s) && !s.stopcockOpen && s.swirling,
     relevant: (s) => s.swirling,
     say: [{ text: "The pink's staying, so you can stop swirling now. Click Stop swirling, or press S.", mood: "happy", gesture: "point", at: "flask" }],
+    fix: { label: "Click Stop swirling (or press S)", highlight: "swirl", at: "flask", done: (s) => !s.swirling },
   });
 }
 

@@ -215,6 +215,10 @@ function dropStale(script: Script, g: GuideState, s: LabSnapshot): GuideState {
 
 /** The student pressed Next: finish the reaction being said, or move to the next line. */
 export function advance(script: Script, g0: GuideState, s: LabSnapshot): GuideState {
+  return withFix(script, nextLine(script, g0, s), s);
+}
+
+function nextLine(script: Script, g0: GuideState, s: LabSnapshot): GuideState {
   const g = dropStale(script, g0, s);
   if (g0.interjecting && !g.interjecting) return takeQueued(g);
   if (g.interjecting) return takeQueued({ ...g, interjecting: null }, waiting(g));
@@ -275,8 +279,9 @@ export function observe(script: Script, g: GuideState, s: LabSnapshot, before: L
         }
         urgent = [...urgent, ...lines];
       } else next = { ...next, queue: [...next.queue, ...lines] };
+      // An urgent mistake's fix starts now; a reminder's starts once he says it (withFix).
       const takeOver = !next.fixing || (i.covers?.includes(next.fixing.id) ?? false);
-      if (i.fix && takeOver && !i.fix.done(s)) next = { ...next, fixing: { id: i.id, task: i.fix, fixed: i.fixed ?? [] } };
+      if (i.urgent && i.fix && takeOver && !i.fix.done(s)) next = { ...next, fixing: { id: i.id, task: i.fix, fixed: i.fixed ?? [] } };
     }
   }
   if (urgent.length) {
@@ -292,7 +297,20 @@ export function observe(script: Script, g: GuideState, s: LabSnapshot, before: L
   const step = script.steps[next.step];
   if (!next.fixing && next.phase === "say" && step?.task && step.task.done(s) && !step.task.done(before)) next = afterTask(script, next, s);
   // Other reactions only while waiting (no scripted line on screen).
-  return takeQueued(next);
+  return withFix(script, takeQueued(next), s);
+}
+
+/**
+ * A reminder that asks for something ("close the stopcock and add
+ * phenolphthalein") makes that the student's task as he says it, so the
+ * task box never shows a different task from what he just said; the step's
+ * own task comes back once it's done.
+ */
+function withFix(script: Script, g: GuideState, s: LabSnapshot): GuideState {
+  if (g.fixing || !g.interjecting) return g;
+  const i = sourceOf(script, g.interjecting);
+  if (!i?.fix || i.urgent || i.fix.done(s)) return g;
+  return { ...g, fixing: { id: i.id, task: i.fix, fixed: i.fixed ?? [] } };
 }
 
 /**

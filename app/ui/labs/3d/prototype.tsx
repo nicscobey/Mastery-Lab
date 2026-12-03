@@ -773,6 +773,7 @@ export default function TitrationPrototype() {
                       voice,
                       onClick: store.replay,
                       slot: portraitSlot,
+                      keepClear: task ? (task.at ?? (task.highlight ? WATCH[task.highlight] : null)) : null,
                     }
                   : null
               }

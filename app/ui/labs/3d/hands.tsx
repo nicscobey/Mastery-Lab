@@ -351,12 +351,11 @@ function placeArm(arm: { upper: THREE.Mesh | null; elbow: THREE.Mesh | null }, h
   camera.getWorldDirection(armTmp.forward);
   const heading = Math.atan2(-armTmp.forward.x, -armTmp.forward.z);
   const dir = armTmp.shoulder.set(side * SHOULDER.x, SHOULDER.y, SHOULDER.z).applyAxisAngle(Y_AXIS, heading).add(camera.position).sub(elbow);
+  // Always all the way back to the shoulder, even when the camera stands
+  // further off than an arm could reach (the bench view): the sleeve then
+  // runs on out of the bottom of the frame, rather than the forearm's sleeve
+  // stopping short in mid-air.
   const len = dir.length();
-  if (len > ARM_REACH) {
-    arm.upper.visible = false;
-    arm.elbow.visible = false;
-    return;
-  }
   arm.elbow.position.copy(elbow);
   arm.elbow.scale.setScalar(r * 1.02);
   arm.upper.position.copy(elbow).addScaledVector(dir, 0.5);
@@ -402,8 +401,6 @@ const ELBOW = new THREE.Vector3(0.004, 0.36, 0);
  * head, so looking down doesn't swing it into view. The left mirrors it.
  */
 const SHOULDER = new THREE.Vector3(0.2, -0.32, 0.12);
-/** Beyond this, the hand is reaching further than an arm can (seen from far back): no upper arm. */
-const ARM_REACH = 0.85;
 /** Lab-coat sleeve, for the upper arms. */
 const sleeve = new THREE.MeshStandardMaterial({ color: "#eef1f4", roughness: 0.85 });
 
