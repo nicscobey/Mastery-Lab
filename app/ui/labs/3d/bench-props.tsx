@@ -1,11 +1,12 @@
 "use client";
 
-import { useFrame, type ThreeEvent } from "@react-three/fiber";
+import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { INDICATORS, type IndicatorId } from "@/lib/labs/titration/indicators";
 import { RadioProp } from "./radio-prop";
 import { GOGGLES_PICK, GOGGLES_YAW, carrying, type HandAction } from "./hand-actions";
+import { usePick } from "./pick";
 import { PointerArrow } from "./setup-props";
 import { labelTexture } from "./textures";
 
@@ -16,7 +17,7 @@ import { labelTexture } from "./textures";
 
 export const GOGGLES_AT = GOGGLES_PICK;
 export const INDICATOR_RACK = new THREE.Vector3(0.17, 0, 0.2);
-const BOTTLE_ORDER: IndicatorId[] = ["phenolphthalein", "bromothymol_blue", "methyl_orange"];
+export const BOTTLE_ORDER: IndicatorId[] = ["phenolphthalein", "bromothymol_blue", "methyl_orange"];
 const BOTTLE_SPACING = 0.042;
 /** Where each dropper bottle stands. */
 export const indicatorBottleAt = (id: IndicatorId) =>
@@ -25,20 +26,18 @@ export const indicatorBottleAt = (id: IndicatorId) =>
 export type BenchPropsProps = {
   /** The goggles are still on the bench (not yet put on). */
   gogglesOnBench: boolean;
-  onGoggles: () => void;
-  onIndicator: (id: IndicatorId) => void;
-  /** Hover text for the pointer (null when it leaves). */
-  onHover: (label: string | null) => void;
   /** Which item to mark with a pulsing ring, if any. */
   mark: "goggles" | "indicator" | null;
-  /** The radio: the channel it's on, and tuning to the next. */
-  radio: { channel: string; on: boolean; onNext: () => void };
+  /** The radio: the channel it's on. */
+  radio: { channel: string; on: boolean };
 };
 
-export function BenchProps({ gogglesOnBench, onGoggles, onIndicator, onHover, mark, radio, action }: BenchPropsProps & { action: HandAction | null }) {
+// Clicking them: see pick.tsx (ids "goggles", "indicator-<id>", "radio").
+export function BenchProps({ gogglesOnBench, mark, radio, action }: BenchPropsProps & { action: HandAction | null }) {
   // While the hand carries the goggles or a dropper, it's not on the bench.
   const goggles = useRef<THREE.Group>(null);
   const droppers = useRef<Partial<Record<IndicatorId, THREE.Group | null>>>({});
+  const pickGoggles = usePick("goggles", goggles);
   useFrame(() => {
     if (goggles.current) goggles.current.visible = !carrying(action, "goggles");
     for (const id of BOTTLE_ORDER) {
@@ -46,28 +45,12 @@ export function BenchProps({ gogglesOnBench, onGoggles, onIndicator, onHover, ma
       if (top) top.visible = !(action?.indicator === id && carrying(action, "indicator"));
     }
   });
-  const hover = (label: string) => (e: ThreeEvent<PointerEvent>) => {
-    e.stopPropagation();
-    document.body.style.cursor = "pointer";
-    onHover(label);
-  };
-  const leave = () => {
-    document.body.style.cursor = "";
-    onHover(null);
-  };
-  useEffect(() => () => void (document.body.style.cursor = ""), []);
   return (
     <group>
       {gogglesOnBench && (
         <group
           ref={goggles}
-          onClick={(e) => {
-            e.stopPropagation();
-            leave();
-            onGoggles();
-          }}
-          onPointerOver={hover("Safety goggles: click to put them on")}
-          onPointerOut={leave}
+          {...pickGoggles}
         >
           <SafetyGoggles x={GOGGLES_AT.x} z={GOGGLES_AT.z} yaw={GOGGLES_YAW} />
           {/* A generous, invisible hit area. */}
@@ -77,8 +60,8 @@ export function BenchProps({ gogglesOnBench, onGoggles, onIndicator, onHover, ma
           </mesh>
         </group>
       )}
-      <IndicatorRack onPick={onIndicator} hover={hover} leave={leave} tops={droppers} />
-      <RadioProp {...radio} hover={hover} leave={leave} />
+      <IndicatorRack tops={droppers} />
+      <RadioProp {...radio} />
       {mark === "goggles" && gogglesOnBench && (
         <>
           <TaskRing x={GOGGLES_AT.x} z={GOGGLES_AT.z} radius={0.1} />
@@ -249,16 +232,10 @@ export function SafetyGoggles({ x, z, yaw = 0 }: { x: number; z: number; yaw?: n
 // ---------------------------------------------------------------- indicators
 
 function IndicatorRack({
-  onPick,
-  hover,
-  leave,
   tops,
 }: {
   /** Each bottle's dropper (collar and bulb), hidden while the hand has it. */
   tops: React.RefObject<Partial<Record<IndicatorId, THREE.Group | null>>>;
-  onPick: (id: IndicatorId) => void;
-  hover: (label: string) => (e: ThreeEvent<PointerEvent>) => void;
-  leave: () => void;
 }) {
   const plastic = useMemo(() => new THREE.MeshPhysicalMaterial({ color: "#f2f3f1", roughness: 0.42, clearcoat: 0.2 }), []);
   useEffect(() => () => plastic.dispose(), [plastic]);
@@ -282,17 +259,7 @@ function IndicatorRack({
         ))}
       </group>
       {BOTTLE_ORDER.map((id) => (
-        <DropperBottle
-          key={id}
-          id={id}
-          onClick={(e) => {
-            e.stopPropagation();
-            onPick(id);
-          }}
-          onOver={hover(`${INDICATORS[id].name}: click to add 2 drops`)}
-          onOut={leave}
-          top={(g) => void (tops.current[id] = g)}
-        />
+        <DropperBottle key={id} id={id} top={(g) => void (tops.current[id] = g)} />
       ))}
     </group>
   );
@@ -300,20 +267,10 @@ function IndicatorRack({
 
 const BAND: Record<IndicatorId, string> = { phenolphthalein: "#d63384", bromothymol_blue: "#2f6fd0", methyl_orange: "#e8742a" };
 
-function DropperBottle({
-  id,
-  onClick,
-  onOver,
-  onOut,
-  top,
-}: {
-  top: (g: THREE.Group | null) => void;
-  id: IndicatorId;
-  onClick: (e: ThreeEvent<MouseEvent>) => void;
-  onOver: (e: ThreeEvent<PointerEvent>) => void;
-  onOut: () => void;
-}) {
+function DropperBottle({ id, top }: { top: (g: THREE.Group | null) => void; id: IndicatorId }) {
   const at = indicatorBottleAt(id);
+  const root = useRef<THREE.Group>(null);
+  const pick = usePick(`indicator-${id}`, root);
   const glass = useMemo(() => {
     const pts = [
       [0, 0],
@@ -354,7 +311,7 @@ function DropperBottle({
     [glass, bulb, label],
   );
   return (
-    <group position={[at.x, 0.004, at.z]} onClick={onClick} onPointerOver={onOver} onPointerOut={onOut}>
+    <group ref={root} position={[at.x, 0.004, at.z]} {...pick}>
       <mesh geometry={glass} castShadow>
         <meshPhysicalMaterial color="#6b3510" roughness={0.12} clearcoat={1} transparent opacity={0.88} />
       </mesh>

@@ -1,10 +1,11 @@
 "use client";
 
-import { useFrame, type ThreeEvent } from "@react-three/fiber";
+import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { ASIDE, BEAKER, FUNNEL, FUNNEL_TOP, HCL_AT, NAOH_AT, UNDER, beakerLevel } from "./bench-layout";
 import { useGlass } from "./materials";
+import { usePick } from "./pick";
 import type { Quality } from "./quality";
 import { ACTION_TIMES, actionElapsed, carrying, type HandAction } from "./hand-actions";
 import { REAGENT_BOTTLE, ReagentBottle } from "./room";
@@ -104,11 +105,8 @@ export function WasteBeaker({ layout, wasteML, quality }: { layout: SetupLayout;
 
 // ---------------------------------------------------------------- reagent bottles
 
+/** Clicking them: see pick.tsx (ids "naoh" and "hcl"). */
 export type ReagentClicks = {
-  onNaOH: () => void;
-  onHCl: () => void;
-  hover: (label: string) => (e: ThreeEvent<PointerEvent>) => void;
-  leave: () => void;
   /** The bottle the current task is about (a pulsing ring). */
   mark: "naoh" | "hcl" | null;
 };
@@ -116,22 +114,19 @@ export type ReagentClicks = {
 /** The two reagent bottles the student uses; hidden from the bench while carried. */
 export function ReagentBottles({ quality, action, clicks }: { quality: Quality; action: HandAction | null; clicks: ReagentClicks }) {
   const naoh = useRef<THREE.Group>(null);
+  const hcl = useRef<THREE.Group>(null);
+  const pickNaOH = usePick("naoh", naoh);
+  const pickHCl = usePick("hcl", hcl);
   useFrame(() => {
     if (naoh.current) naoh.current.visible = !carrying(action, "naoh");
   });
   const open = action?.kind === "hcl";
-  const click = (f: () => void) => (e: ThreeEvent<MouseEvent>) => {
-    e.stopPropagation();
-    if (e.delta > 5) return; // a drag to look around, not a click
-    clicks.leave();
-    f();
-  };
   return (
     <group>
-      <group ref={naoh} onClick={click(clicks.onNaOH)} onPointerOver={clicks.hover("0.100 M NaOH: click to fill the burette")} onPointerOut={clicks.leave}>
+      <group ref={naoh} {...pickNaOH}>
         <ReagentBottle x={NAOH_AT.x} z={NAOH_AT.z} label={NAOH_LABEL} cap="#00284d" quality={quality} />
       </group>
-      <group onClick={click(clicks.onHCl)} onPointerOver={clicks.hover("Unknown HCl: click to pipette 25.00 mL into the flask")} onPointerOut={clicks.leave}>
+      <group ref={hcl} {...pickHCl}>
         <ReagentBottle x={HCL_AT.x} z={HCL_AT.z} label={HCL_LABEL} cap="#9f1d1d" quality={quality} open={open} />
       </group>
       {clicks.mark && (

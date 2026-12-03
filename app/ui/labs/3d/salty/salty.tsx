@@ -4,6 +4,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { Gesture, Mood, Target } from "@/lib/labs/titration/guide";
+import { usePick } from "../pick";
 import type { Quality } from "../quality";
 import { FurMesh, furAttributes, useFurMaterials, type FurMaterials, type FurStyle } from "./fur";
 import { COLORS, EYE, HINGE, MORPHS, MUZZLE_SCALE, aroundHead, earGeometry, gogglesGeometry, headGeometry, jawGeometry, mz, noseGeometry } from "./head";
@@ -72,7 +73,6 @@ export type SaltyProps = {
   /** His head, for the portrait camera. */
   /** Filled in with his head and the portrait's own pose (see PortraitPose). */
   headRef: React.RefObject<PortraitPose | null>;
-  onClick: () => void;
 };
 
 // ---------------------------------------------------------------- expressions
@@ -835,12 +835,14 @@ function PlushBody({ geo, mats, fur, onSkeleton }: { geo: SaltyGeometry; mats: S
 // ---------------------------------------------------------------- Salty
 
 export function Salty(props: SaltyProps) {
-  const { quality, headRef, onClick } = props;
+  const { quality, headRef } = props;
   const camera = useThree((s) => s.camera);
   const fur = useFurMaterials(quality, props.furStyle);
   const geo = useSaltyGeometry(quality, props.furStyle);
   const mats = useSaltyMaterials(geo.layout);
   const root = useRef<THREE.Group>(null);
+  // Clicking him says his line again (pick id "salty").
+  const pick = usePick("salty", root);
   const rig = useMemo(() => newRig(), []);
   const onSkeleton = useMemo(() => slot(rig, "skeleton"), [rig]);
   const portrait = useMemo(() => portraitPose(rig), [rig]);
@@ -859,15 +861,7 @@ export function Salty(props: SaltyProps) {
         geometry={geo.hit}
         material={mats.hidden}
         position={[0, 0.42, 0.05]}
-        onClick={(e) => {
-          e.stopPropagation();
-          onClick();
-        }}
-        onPointerOver={(e) => {
-          e.stopPropagation();
-          document.body.style.cursor = "pointer";
-        }}
-        onPointerOut={() => (document.body.style.cursor = "")}
+        {...pick}
       />
       <group ref={slot(rig, "torso")} matrixAutoUpdate={false}>
         <group ref={slot(rig, "chest")}>

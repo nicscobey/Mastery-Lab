@@ -16,7 +16,8 @@ import { FirstPersonHands, HANDS_LAYER } from "./hands";
 import { BURETTE, TILE_TOP, flaskLiquidTop, meniscusY } from "./geometry";
 import { HCL_AT, NAOH_AT, beakerLevel } from "./bench-layout";
 import { GOGGLES_PICK, actionShot, type HandAction, type Shot } from "./hand-actions";
-import { FillFunnel, ReagentBottles, SetupDriver, WasteBeaker, useSetupLayout, type ReagentClicks } from "./setup-props";
+import { FillFunnel, PointerArrow, ReagentBottles, SetupDriver, WasteBeaker, useSetupLayout, type ReagentClicks } from "./setup-props";
+import { PickLabel } from "./pick";
 import { MONITOR, Monitor, type ResultsProps } from "./monitor";
 import { isRich, type Quality } from "./quality";
 import { RingStand } from "./ring-stand";
@@ -51,7 +52,6 @@ export type LabCanvasProps = {
   /** Phenolphthalein: each drop makes a pink swirl where it lands. */
   swirls: boolean;
   view: View;
-  onView: (view: View) => void;
   quality: Quality;
   onDecline: () => void;
   onFlow: (dispensedDrops: number, landedDrops: number) => void;
@@ -62,6 +62,8 @@ export type LabCanvasProps = {
   gloved: boolean;
   /** Things to click on the bench. */
   bench: BenchPropsProps;
+  /** A view the current task needs, marked on its object with a bouncing arrow (when the object's in view). */
+  viewMark: ViewMark | null;
   /** Salty, in guided mode. */
   salty: SaltyCue | null;
   /** Called once, when everything has loaded and the lab has settled. */
@@ -77,12 +79,35 @@ export type SaltyCue = {
   lineKey: number;
   watch: Target | null;
   voice: React.RefObject<number>;
-  onClick: () => void;
   /** The dialogue panel's portrait slot. */
   slot: React.RefObject<HTMLElement | null>;
   /** What the student's task is about: the camera keeps it out from behind the dialogue panel. */
   keepClear: Target | null;
 };
+
+export type ViewMark = "burette" | "flask" | "computer";
+
+/**
+ * Where the arrow marking each view's object points (its tip) and its turn
+ * about the line of sight: the burette's from its right (its top is out of
+ * the bench view), the flask's from above right (clear of the burette tip),
+ * the computer's from above.
+ */
+const VIEW_MARKS: Record<ViewMark, { tip: THREE.Vector3; turn: number }> = {
+  burette: { tip: new THREE.Vector3(0.014, 0.56, 0), turn: -Math.PI / 2 },
+  flask: { tip: new THREE.Vector3(0.05, TILE_TOP + 0.105, 0.02), turn: -0.6 },
+  computer: { tip: new THREE.Vector3(MONITOR.position.x, MONITOR.screenY + MONITOR.screenH / 2 + 0.03, MONITOR.position.z), turn: 0 },
+};
+const ORIGIN = new THREE.Vector3();
+
+function ViewMarker({ mark }: { mark: ViewMark }) {
+  const { tip, turn } = VIEW_MARKS[mark];
+  return (
+    <group position={tip} rotation={[0, 0, turn]}>
+      <PointerArrow at={ORIGIN} size={2.6} />
+    </group>
+  );
+}
 
 /** What Salty can point at, in the lab. */
 const SALTY_TARGETS: Record<Exclude<Target, "student">, THREE.Vector3> = {
@@ -157,15 +182,15 @@ function Scene(props: LabCanvasProps) {
         <Room quality={props.quality} />
       </Suspense>
       <RingStand />
-      <Burette readingML={props.readingML} filled={props.buretteFilled} stopcock={props.stopcock} quality={props.quality} onView={props.onView} />
-      <Flask volumeML={props.flaskVolumeML} color={props.liquidColor} quality={props.quality} onView={props.onView} motion={motion} layout={layout} />
+      <Burette readingML={props.readingML} filled={props.buretteFilled} stopcock={props.stopcock} quality={props.quality} />
+      <Flask volumeML={props.flaskVolumeML} color={props.liquidColor} quality={props.quality} motion={motion} layout={layout} />
       {/* After pipetting, the flask moves once the pipette is out of the way. */}
       <SetupDriver sampleIn={props.sampleIn} layout={layout} delay={props.action?.kind === "hcl" ? 1.7 : 0} />
       <WasteBeaker layout={layout} wasteML={props.wasteML} quality={props.quality} />
       <ReagentBottles quality={props.quality} action={props.action} clicks={props.reagents} />
       <FillFunnel action={props.action} quality={props.quality} />
       <SwirlDriver swirling={props.swirling} motion={motion} />
-      <Monitor show={props.view === "monitor"} onView={props.onView} results={props.results} />
+      <Monitor show={props.view === "monitor"} results={props.results} />
       <FlowSystem
         stopcock={props.stopcock}
         remainingDrops={props.remainingDrops}
@@ -197,6 +222,8 @@ function Scene(props: LabCanvasProps) {
         />
       </Suspense>
       <BenchProps {...props.bench} action={props.action} />
+      {props.viewMark && <ViewMarker mark={props.viewMark} />}
+      <PickLabel />
       {salty && (
         <Suspense fallback={null}>
           <Salty
@@ -211,7 +238,6 @@ function Scene(props: LabCanvasProps) {
             voice={salty.voice}
             targets={SALTY_TARGETS}
             headRef={saltyHead}
-            onClick={salty.onClick}
           />
           <Portrait slot={salty.slot} head={saltyHead} />
           {!rich && <MainRender />}

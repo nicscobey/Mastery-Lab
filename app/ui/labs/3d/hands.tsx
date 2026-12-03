@@ -231,15 +231,45 @@ function HandModel({ side, gloved, curl, target }: { side: "left" | "right"; glo
           // Centered on the glove's wrist, which sits a little toward the thumb side (mirrored left and right).
           <mesh position={[side === "left" ? 0.0007 : -0.0007, 0, 0.001]} scale={[0.0187, 1, 0.0266]} geometry={FOREARM} material={material} />
         )}
-        {/* Long enough that its end stays out of view, even when the hand reaches for the flask */}
-        <mesh position={[0.004, 0.205, 0]}>
-          <cylinderGeometry args={[0.05, 0.04, 0.32, 28]} />
-          <meshStandardMaterial color="#eef1f4" roughness={0.85} />
+        {/* The forearm's sleeve: solid at the wrist; with no upper arm to meet, it fades out well before its end */}
+        <mesh position={[0.004, SLEEVE.y, 0]} material={SLEEVES[side]}>
+          <cylinderGeometry args={[0.05, 0.04, SLEEVE.length, 28]} />
         </mesh>
       </group>
     </group>
   );
 }
+
+/** The forearm's sleeve, from just past the wrist toward the elbow (hand space: its center and length). */
+const SLEEVE = { y: 0.205, length: 0.32 };
+/**
+ * How far each forearm's sleeve fades (0: solid, 1: faded), set each frame
+ * by placeArm: faded when no upper arm is drawn (the bench view, where the
+ * camera stands further back than an arm could reach, and the setup
+ * close-ups), so the sleeve never shows an end.
+ */
+const SLEEVE_FADE = { left: { value: 0 }, right: { value: 0 } };
+/** Hand-space distances past the wrist: solid up to FROM, then a smooth fade, gone by TO (well short of its end, 0.365). */
+const FADE_FROM = 0.1;
+const FADE_TO = 0.24;
+function sleeveMaterial(fade: { value: number }) {
+  // alphaTest: where it's faded away it's not drawn at all (no depth either).
+  const m = new THREE.MeshStandardMaterial({ color: "#eef1f4", roughness: 0.85, transparent: true, alphaTest: 0.01 });
+  const local = (y: number) => (y - SLEEVE.y).toFixed(4);
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uSleeveFade = fade;
+    shader.vertexShader = "varying float vSleeveY;\n" + shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvSleeveY = position.y;");
+    shader.fragmentShader =
+      "uniform float uSleeveFade;\nvarying float vSleeveY;\n" +
+      shader.fragmentShader.replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>\ndiffuseColor.a *= mix(1.0, 1.0 - smoothstep(${local(FADE_FROM)}, ${local(FADE_TO)}, vSleeveY), uSleeveFade);`,
+      );
+  };
+  m.customProgramCacheKey = () => "lab-sleeve";
+  return m;
+}
+const SLEEVES = { left: sleeveMaterial(SLEEVE_FADE.left), right: sleeveMaterial(SLEEVE_FADE.right) };
 
 // Where the hands sit in front of the camera (camera space: x right, y up,
 // −z forward). They're drawn small and close so they stay in front of
@@ -340,6 +370,9 @@ function showCarried(carried: Record<HandActionKind, THREE.Group | null>, action
 const armTmp = { elbow: new THREE.Vector3(), shoulder: new THREE.Vector3(), forward: new THREE.Vector3() };
 /** Runs an upper arm from the hand's elbow to the shoulder (side −1 left, 1 right), while the hand is out at full size. */
 function placeArm(arm: { upper: THREE.Mesh | null; elbow: THREE.Mesh | null }, hand: THREE.Group | null, side: number, camera: THREE.Camera, offBody: boolean) {
+  // No upper arm: the forearm's sleeve fades out instead of ending.
+  const fade = SLEEVE_FADE[side > 0 ? "right" : "left"];
+  fade.value = 1;
   if (!hand || !arm.upper || !arm.elbow) return;
   const s = hand.scale.x;
   const show = hand.visible && s > 0.6 && !offBody;
@@ -351,11 +384,14 @@ function placeArm(arm: { upper: THREE.Mesh | null; elbow: THREE.Mesh | null }, h
   camera.getWorldDirection(armTmp.forward);
   const heading = Math.atan2(-armTmp.forward.x, -armTmp.forward.z);
   const dir = armTmp.shoulder.set(side * SHOULDER.x, SHOULDER.y, SHOULDER.z).applyAxisAngle(Y_AXIS, heading).add(camera.position).sub(elbow);
-  // Always all the way back to the shoulder, even when the camera stands
-  // further off than an arm could reach (the bench view): the sleeve then
-  // runs on out of the bottom of the frame, rather than the forearm's sleeve
-  // stopping short in mid-air.
   const len = dir.length();
+  if (len > ARM_REACH) {
+    arm.upper.visible = false;
+    arm.elbow.visible = false;
+    return;
+  }
+  // The upper arm carries on from the elbow: the forearm's sleeve stays solid to meet it.
+  fade.value = 0;
   arm.elbow.position.copy(elbow);
   arm.elbow.scale.setScalar(r * 1.02);
   arm.upper.position.copy(elbow).addScaledVector(dir, 0.5);
@@ -401,6 +437,8 @@ const ELBOW = new THREE.Vector3(0.004, 0.36, 0);
  * head, so looking down doesn't swing it into view. The left mirrors it.
  */
 const SHOULDER = new THREE.Vector3(0.2, -0.32, 0.12);
+/** Beyond this, the hand is reaching further than an arm can (seen from far back): no upper arm. */
+const ARM_REACH = 0.85;
 /** Lab-coat sleeve, for the upper arms. */
 const sleeve = new THREE.MeshStandardMaterial({ color: "#eef1f4", roughness: 0.85 });
 

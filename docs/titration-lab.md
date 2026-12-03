@@ -81,15 +81,35 @@ first.**
   - everything modeled in code (no purchased assets): detailed ring stand
     and extension clamp, burette with Schellbach stripe and cusp, PTFE
     stopcock (turns while drops fall), flask with printed markings;
-  - the lab opens in full screen only ("Enter the lab"; Esc or "Leave lab"
-    returns to the start card; a full-window fallback where full screen
-    isn't available);
+  - the lab opens in full screen only ("Enter the lab"; Esc, or Leave lab in
+    the Menu, returns to the start card; a full-window fallback where full
+    screen isn't available);
+  - **navigation by clicking things** (2026-12-03): no view buttons. Every
+    clickable thing (burette, flask, computer, goggles, the NaOH and HCl
+    bottles, each indicator bottle, the radio, Salty) shows a pointer
+    cursor, a soft glow round its outline and a small label above it on
+    hover ("Burette: read the volume"); clicking it goes there or uses it
+    (`app/ui/labs/3d/pick.tsx`; the glow is a screen-space shell, so it
+    works at every graphics level). Not in its own close-up (nowhere closer
+    to go). In any close-up a "Back to bench (B)" chip sits at the top
+    center; B goes back too (not Esc, which leaves full screen). Keys 1–4:
+    bench, burette, flask, computer (at the computer the reading box has the
+    keys, so digits type a reading; Back or a click gives them back). Tab
+    moves a blue focus glow and the label through the things in view, Enter
+    uses it; past the last, Tab goes on to the page's controls. A task that
+    used to point at a view button now puts a bouncing arrow on the thing
+    (the burette, the flask, the computer) when it's in view, or the "Your
+    turn" tag on the Back chip when it isn't. Everything works on a trackpad
+    alone (click, drag; pinch, scroll or + and − to step closer);
+  - **Menu** (top right; with `?dev=1`, also the Test panel button): Graphics,
+    Radio, Controls (every key; ? opens it too) and Leave lab, which asks
+    first ("Leave the lab? Your progress is saved.");
   - a real stopcock: its opening sets the flow (slow drops → fast drops →
     stream, 0.4 to 1.5 mL a second wide open, like a real burette). Liquid is
     counted in whole 0.05 mL drops, so the burette and flask stay in step (the
     flask lags only by the drops in mid-air). Keys: [ and ] open/close, \
     closes. Opening the stopcock from the bench view moves in to a close-up
-    of the flask under the burette ("titrate" view); Bench goes back;
+    of the flask under the burette ("titrate" view); Back to bench (or B) goes back;
   - swirl is a **toggle** (2026-12-02; the Swirl button, S or Space): click
     once to start, again to stop. In guided mode Salty reminds the student to
     keep swirling as the endpoint nears. Swirl is off until the flask has its
@@ -146,13 +166,14 @@ first.**
     them by the right arm near the hinge and lifts them straight to the eyes
     (no turning them round in mid-air). Outside close-ups an
     upper arm in a lab-coat sleeve runs from the elbow back to the
-    shoulder, so a hand at work isn't a floating forearm. It always reaches
-    the shoulder, even from the bench view, where the camera stands further
-    back than an arm could reach: the sleeve then runs out of the bottom of
-    the frame, and its end is never seen (2026-12-03: it used to stop at the
-    elbow there, a flat-capped cylinder over the wash bottle) (hidden in the setup
+    shoulder, so a hand at work isn't a floating forearm (hidden in the setup
     close-ups, where the camera stands where the shoulder would be, and while
-    putting on the goggles);
+    putting on the goggles). Where there's no upper arm (those, and the bench
+    view, where the camera stands further back than an arm could reach),
+    the forearm's straight sleeve fades out instead of ending: solid at the
+    wrist, a smooth fade from 10 cm past it, gone by 24 cm, so no end, cap or
+    edge ever shows (2026-12-03; a try at always drawing the upper arm
+    looked like a bent tube across the bench, and was dropped);
   - **the next step is marked clearly** (2026-12-02): the control to use
     gets a solid amber ring with a glow, a ring that keeps spreading out from
     it, and a bouncing "Your turn" tag pointing at it; a thing on the bench

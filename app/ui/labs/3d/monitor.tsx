@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { formatReading } from "@/lib/labs/titration/burette";
 import { trialVolumeML, type TrialData } from "@/lib/labs/titration/attempt";
-import { hoverCursor, type View } from "./burette";
+import { usePick } from "./pick";
 
 // A lab computer on the bench showing the results table. The table is real
 // HTML placed on the screen (crisp text, keyboard-usable). Columns: Rough,
@@ -53,8 +53,10 @@ export function concordantMean(trials: TrialData[], calculated: number[]): numbe
   return best.reduce((s, v) => s + v, 0) / best.length;
 }
 
-export function Monitor({ show, onView, results }: { show: boolean; onView: (v: View) => void; results: ResultsProps }) {
+export function Monitor({ show, results }: { show: boolean; results: ResultsProps }) {
   const { screenW, screenH, screenY } = MONITOR;
+  const body = useRef<THREE.Group>(null);
+  const pick = usePick("computer", body);
   return (
     <group position={MONITOR.position} rotation={[0, MONITOR.rotationY, 0]}>
       {/* Stand */}
@@ -66,13 +68,9 @@ export function Monitor({ show, onView, results }: { show: boolean; onView: (v: 
       </RoundedBox>
       {/* Body and thin bezel */}
       <group
+        ref={body}
         position={[0, screenY, -0.02]}
-        onClick={(e) => {
-          e.stopPropagation();
-          if (e.delta > 5) return; // a drag to look around, not a click
-          onView("monitor");
-        }}
-        {...hoverCursor()}
+        {...pick}
       >
         <RoundedBox args={[screenW + 0.016, screenH + 0.03, 0.022]} radius={0.006} castShadow>
           <meshStandardMaterial color="#1b1d20" roughness={0.35} metalness={0.3} />

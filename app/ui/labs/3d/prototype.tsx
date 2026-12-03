@@ -35,7 +35,9 @@ import { DROP_ML, flowLabel } from "./flow";
 import { createCheckpoints } from "./checkpoints";
 import { createGuideStore, type GuideView } from "./guide-store";
 import { ACTION_TIMES, type HandAction, type HandActionKind } from "./hand-actions";
-import { LabCanvas, clampOrbit, type Orbit, type View } from "./lab-canvas";
+import { BOTTLE_ORDER } from "./bench-props";
+import { LabCanvas, clampOrbit, type Orbit, type View, type ViewMark } from "./lab-canvas";
+import { picks, type PickItem } from "./pick";
 import { LabLoading } from "./lab-loading";
 import { CHANNELS, LabRadio, isChannel, measureChannel, channelWav, type ChannelId } from "./radio";
 import type { Cell } from "./monitor";
@@ -48,11 +50,38 @@ import { TestPanel, type IndicatorChoice } from "./test-panel";
 // burette drop by drop (or as a stream) and lands in the flask a moment
 // later, counted in whole 0.05 mL drops so the two always agree.
 
-const VIEWS: { id: "overview" | "burette" | "flask" | "monitor"; label: string }[] = [
-  { id: "overview", label: "Bench" },
-  { id: "burette", label: "Burette" },
-  { id: "flask", label: "Flask" },
-  { id: "monitor", label: "Computer" },
+/** What each view is called (for screen readers). */
+const VIEW_NAMES: Record<View, string> = {
+  overview: "the bench",
+  burette: "the burette, close up",
+  flask: "the flask, close up",
+  monitor: "the computer",
+  titrate: "the flask and burette tip, close up",
+  indicators: "the indicator bottles, close up",
+};
+/** Number keys straight to a view. */
+const VIEW_KEYS: Record<string, View> = { "1": "overview", "2": "burette", "3": "flask", "4": "monitor" };
+/** A task about a view: its object is marked in the lab (it used to be a view button). */
+const VIEW_TASKS: Partial<Record<Highlight, { view: View; mark: ViewMark }>> = {
+  "view-burette": { view: "burette", mark: "burette" },
+  "view-flask": { view: "flask", mark: "flask" },
+  "view-monitor": { view: "monitor", mark: "computer" },
+};
+/** Every key, for the Controls screen (? opens it). */
+const CONTROLS: [string, string][] = [
+  ["Click an object", "Use it, or take a closer look (its name and what it does show when you point at it)"],
+  ["Tab, then Enter", "Move between the objects, and use the one outlined in blue"],
+  ["B", "Back to the bench"],
+  ["1 2 3 4", "The bench, the burette, the flask, the computer"],
+  ["Drag, or arrow keys", "Look around"],
+  ["Pinch or scroll, or + and −", "Step closer or back"],
+  ["0", "Look straight ahead again"],
+  ["[ and ]", "Close or open the stopcock a little"],
+  ["\\", "Close the stopcock"],
+  ["Space or S", "Start or stop swirling the flask"],
+  ["Enter", "Salty's next line (guided)"],
+  ["?", "This list"],
+  ["Esc", "Leave full screen"],
 ];
 const CAPACITY_DROPS = Math.round(BURETTE_CAPACITY_ML / DROP_ML);
 const briefing = SALTY_SCRIPT.briefing;
@@ -110,6 +139,23 @@ function Nudge({ from }: { from: "above" | "below" }) {
   );
 }
 
+/** A small dialog over the lab (the Controls list, Leave lab's confirmation). */
+function LabDialog({ title, onClose, closeLabel = "Close", testId, children }: { title: string; onClose: () => void; closeLabel?: string; testId: string; children: React.ReactNode }) {
+  return (
+    <div className="absolute inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label={title} className="max-h-full w-full max-w-lg overflow-auto rounded-2xl bg-white p-5 shadow-2xl" data-testid={testId}>
+        <div className="flex items-start justify-between gap-4">
+          <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
+          <button type="button" onClick={onClose} autoFocus className={secondaryButtonClass} data-testid={`${testId}-close`}>
+            {closeLabel}
+          </button>
+        </div>
+        <div className="mt-2">{children}</div>
+      </div>
+    </div>
+  );
+}
+
 export default function TitrationPrototype() {
   const params = useSearchParams();
   const dev = params.get("dev") === "1";
@@ -136,7 +182,6 @@ export default function TitrationPrototype() {
   const [mode, setMode] = useState<Mode>("guided");
   const guided = mode === "guided";
   const [goggles, setGoggles] = useState(false);
-  const [hoverLabel, setHoverLabel] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; id: number } | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
   const showToast = (text: string) => {
@@ -146,6 +191,10 @@ export default function TitrationPrototype() {
   };
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
   const [panelOpen, setPanelOpen] = useState(true);
+  // The Menu (top right), the Controls screen, and Leave lab's confirmation.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
   const fpsRef = useRef<HTMLSpanElement>(null);
   const orbit = useRef<Orbit>({ yaw: 0, pitch: 0, zoom: 1 });
 
@@ -281,6 +330,7 @@ export default function TitrationPrototype() {
     setImmersive(true);
   };
   const leaveLab = () => {
+    setConfirmLeave(false);
     if (document.fullscreenElement) void document.exitFullscreen();
     setFallback(false);
     setImmersive(false);
@@ -458,6 +508,12 @@ export default function TitrationPrototype() {
   const next: Highlight | undefined = task?.highlight ?? (onBench && !benchInView ? "view-overview" : undefined);
   const highlight = (id: Highlight) => (next === id ? HIGHLIGHT : "");
   const nudge = (id: Highlight, from: "above" | "below") => (next === id ? <Nudge from={from} /> : null);
+  // A view to go to: an arrow on its object when it's in view (from the
+  // bench, or the flask from the titration close-up); otherwise the way
+  // there is back to the bench first.
+  const viewTask = next ? VIEW_TASKS[next] : undefined;
+  const viewMark = viewTask && view !== viewTask.view && (view === "overview" || (viewTask.mark === "flask" && view === "titrate")) ? viewTask.mark : null;
+  const backNext = next === "view-overview" || (viewTask !== undefined && view !== viewTask.view && viewMark === null);
   const watch: Target | null = opening > 0 ? "flask" : (task?.at ?? (task?.highlight ? WATCH[task.highlight] : null));
 
   /** Salty replies at once (guided; a newer reply replaces an older one), or a short note does (free play). */
@@ -474,6 +530,9 @@ export default function TitrationPrototype() {
   const goToView = (v: View) => {
     if (v === "monitor") setSwirl(false);
     setView(v);
+    // The keys stay with the lab (the Back chip goes, and the results table's reading box is left behind).
+    // At the computer, the reading box takes them.
+    if (v !== "monitor") labRef.current?.focus({ preventScroll: true });
   };
   const trySwirl = () => {
     if (swirling.current) return setSwirl(false);
@@ -558,9 +617,28 @@ export default function TitrationPrototype() {
     showToast("Fresh 25.00 mL sample in a clean flask; burette refilled to 0.00 mL.");
   };
 
+  // The things to click in the lab (pick.tsx), in Tab order: what each is called and does.
+  useEffect(() => {
+    const items: Record<string, PickItem> = {
+      ...(goggles ? {} : { goggles: { label: "Safety goggles: put them on", activate: onGoggles } }),
+      naoh: { label: "0.100 M NaOH: fill the burette", activate: onNaOH },
+      hcl: { label: "Unknown HCl: pipette 25.00 mL into the flask", activate: onHCl },
+      // Not from their own close-ups (there's nowhere closer to go).
+      ...(view === "burette" ? {} : { burette: { label: "Burette: read the volume", activate: () => goToView("burette") } }),
+      ...(view === "flask" ? {} : { flask: { label: "Flask: take a closer look", activate: () => goToView("flask") } }),
+      ...Object.fromEntries(
+        BOTTLE_ORDER.map((id) => [`indicator-${id}`, { label: `${INDICATORS[id].name}: ${view === "indicators" ? "add 2 drops" : "take a closer look"}`, activate: () => onIndicator(id) }]),
+      ),
+      ...(view === "monitor" ? {} : { computer: { label: "Computer: record your readings", activate: () => goToView("monitor") } }),
+      radio: { label: `Radio (${channel === "off" ? "off" : channelName}): next channel`, activate: nextChannel },
+      ...(guided ? { salty: { label: "Salty: hear that again", activate: store.replay } } : {}),
+    };
+    picks.setItems(items);
+  });
+
   // For checks (test panel only): the bench actions, without clicking the 3D objects.
   useEffect(() => {
-    if (dev) Object.assign(window, { __labAct: { goggles: onGoggles, naoh: onNaOH, hcl: onHCl, indicator: onIndicator, open: setOpen } });
+    if (dev) Object.assign(window, { __labAct: { goggles: onGoggles, naoh: onNaOH, hcl: onHCl, indicator: onIndicator, open: setOpen }, __labPicks: picks });
   });
 
   // Ignore the loading stutter: no step-down while loading, or in the first 6 seconds after.
@@ -610,9 +688,48 @@ export default function TitrationPrototype() {
     if (selected.column < 3) setSelected({ column: selected.column + 1, field: "initialReadingML" });
   };
 
-  // Keyboard: look around, stopcock, swirl.
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if ((e.target as HTMLElement).closest("input, select, textarea, button")) return;
+  // Keyboard: the objects (Tab, Enter), views, look around, stopcock, swirl.
+  const onKeyDown = (e: KeyboardEvent) => {
+    const target = e.target as HTMLElement;
+    // Typing goes to the field; on a button, Space, Enter and Tab do what they do there.
+    if (target.closest("input, select, textarea")) return;
+    if (target.closest("button") && (e.key === " " || e.key === "Enter" || e.key === "Tab")) return;
+    // A dialog is open: only ? (to close the controls) gets through.
+    if ((helpOpen || confirmLeave) && e.key !== "?") return;
+    if (e.key === "Tab") {
+      // Through the objects in view; past the last (or before the first), on to the page's controls.
+      const list = picks.tabbable();
+      const at = picks.getState().focused;
+      const i = at ? list.indexOf(at) : -1;
+      const j = e.shiftKey ? (i === -1 ? list.length - 1 : i - 1) : i + 1;
+      if (e.target === labRef.current && j >= 0 && j < list.length) {
+        e.preventDefault();
+        picks.focus(list[j]);
+      } else picks.focus(null);
+      return;
+    }
+    if (e.key === "Enter") {
+      const at = picks.getState().focused;
+      if (at) {
+        // Taken here, so Salty's panel doesn't also move on.
+        e.preventDefault();
+        picks.activate(at);
+      }
+      return;
+    }
+    if (e.key === "?") {
+      e.preventDefault();
+      setHelpOpen((o) => !o);
+      return;
+    }
+    if (e.key === "b" || e.key === "B") {
+      if (view !== "overview") goToView("overview");
+      return;
+    }
+    if (VIEW_KEYS[e.key]) {
+      goToView(VIEW_KEYS[e.key]);
+      return;
+    }
     const o = orbit.current;
     const look: Record<string, Partial<Orbit>> = {
       ArrowLeft: { yaw: o.yaw + 0.08 },
@@ -640,6 +757,18 @@ export default function TitrationPrototype() {
     }
   };
 
+  // The keys work wherever the focus is in the lab (after clicking Next, it's on the page itself).
+  const keys = useRef(onKeyDown);
+  useEffect(() => {
+    keys.current = onKeyDown;
+  });
+  useEffect(() => {
+    if (!immersive || !started) return;
+    const onKey = (e: KeyboardEvent) => keys.current(e);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [immersive, started]);
+
   // For screenshots and checks: the current state.
   useEffect(() => {
     (window as unknown as { __labState?: object }).__labState = { reading, dispensedML, landedML, wasteML, sampleIn, filled: fillDrops !== null, pH, color, view, quality, attempt, opening, immersive };
@@ -651,7 +780,7 @@ export default function TitrationPrototype() {
     (sampleIn
       ? `The flask holds ${flaskVolume.toFixed(2)} mL${indicator === "none" ? " with no indicator" : ` with ${INDICATORS[indicator].name.toLowerCase()}`}. `
       : "The flask is empty, beside the stand; a waste beaker is under the burette. ") +
-    `Current view: ${VIEWS.find((v) => v.id === view)?.label ?? (view === "titrate" ? "Close-up of the flask" : "Indicator bottles")}.`;
+    `Looking at ${VIEW_NAMES[view]}.`;
 
   return (
     <div
@@ -710,9 +839,13 @@ export default function TitrationPrototype() {
           ref={labRef}
           className="relative h-full w-full overflow-hidden"
           role="application"
-          aria-label={`${description} Arrow keys look around; [ and ] open or close the stopcock; Space or S starts and stops swirling.`}
+          aria-label={`${description} Tab moves between the things you can use, Enter uses one; B goes back to the bench; press ? for all the controls.`}
           tabIndex={0}
-          onKeyDown={onKeyDown}
+          onPointerDown={(e) => {
+            // The pointer takes over from Tab; clicking the lab gives it the keys.
+            picks.focus(null);
+            if (e.target instanceof HTMLCanvasElement) labRef.current?.focus({ preventScroll: true });
+          }}
           data-testid="lab-3d"
         >
           <div className="absolute inset-0">
@@ -722,20 +855,7 @@ export default function TitrationPrototype() {
               sampleIn={sampleIn}
               wasteML={wasteML}
               action={action}
-              reagents={{
-                onNaOH,
-                onHCl,
-                hover: (label) => (e) => {
-                  e.stopPropagation();
-                  document.body.style.cursor = "pointer";
-                  setHoverLabel(label);
-                },
-                leave: () => {
-                  document.body.style.cursor = "";
-                  setHoverLabel(null);
-                },
-                mark: task?.at === "naoh" ? "naoh" : task?.at === "hcl" ? "hcl" : null,
-              }}
+              reagents={{ mark: task?.at === "naoh" ? "naoh" : task?.at === "hcl" ? "hcl" : null }}
               stopcock={stopcock}
               remainingDrops={remainingDrops}
               flaskVolumeML={flaskVolume}
@@ -743,7 +863,6 @@ export default function TitrationPrototype() {
               liquidColor={color}
               swirls={indicator === "phenolphthalein"}
               view={view}
-              onView={setView}
               quality={quality}
               onDecline={onDecline}
               onFlow={onFlow}
@@ -754,12 +873,10 @@ export default function TitrationPrototype() {
               gloved
               bench={{
                 gogglesOnBench: !goggles,
-                onGoggles,
-                onIndicator,
-                onHover: setHoverLabel,
                 mark: task?.at === "goggles" ? "goggles" : task?.at === "indicator" ? "indicator" : null,
-                radio: { channel: channelName, on: channel !== "off", onNext: nextChannel },
+                radio: { channel: channelName, on: channel !== "off" },
               }}
+              viewMark={viewMark}
               salty={
                 guided
                   ? {
@@ -771,7 +888,6 @@ export default function TitrationPrototype() {
                       lineKey: said?.seq ?? 0,
                       watch,
                       voice,
-                      onClick: store.replay,
                       slot: portraitSlot,
                       keepClear: task ? (task.at ?? (task.highlight ? WATCH[task.highlight] : null)) : null,
                     }
@@ -783,79 +899,108 @@ export default function TitrationPrototype() {
           <style>{NUDGE_CSS}</style>
           {/* Looking through safety goggles: a faint frame at the edges. */}
           {goggles && <div aria-hidden className="pointer-events-none absolute inset-0 z-20 rounded-[3rem] shadow-[inset_0_0_90px_rgba(70,110,170,0.28)]" />}
-          {(hoverLabel || toast) && (
+          {toast && (
             <div className="pointer-events-none absolute top-16 left-1/2 z-30 -translate-x-1/2" role="status">
-              <p key={toast?.id} className="rounded-full bg-slate-900/80 px-4 py-1.5 text-sm text-white shadow-lg" data-testid="lab-toast">
-                {hoverLabel ?? toast?.text}
+              <p key={toast.id} className="rounded-full bg-slate-900/80 px-4 py-1.5 text-sm text-white shadow-lg" data-testid="lab-toast">
+                {toast.text}
               </p>
             </div>
           )}
 
-          <nav aria-label="Camera views" className="absolute top-3 left-3 z-30 flex gap-2">
-            {view !== "overview" && (
-              <button type="button" onClick={() => setView("overview")} className={`${primaryButtonClass} ${highlight("view-overview")}`} data-testid="view-back">
-                ← Back
-                {nudge("view-overview", "below")}
-              </button>
-            )}
-            {VIEWS.map((v) => (
+          {/* In any close-up: back to the bench (or press B). Esc is left alone: it leaves full screen. */}
+          {view !== "overview" && (
+            <div className="absolute top-3 left-1/2 z-30 -translate-x-1/2">
               <button
-                key={v.id}
                 type="button"
-                onClick={() => goToView(v.id)}
-                aria-pressed={view === v.id}
-                className={`${secondaryButtonClass} ${view === v.id ? "border-brand-500 text-brand-700" : ""} ${view !== v.id && v.id !== "overview" ? highlight(`view-${v.id}`) : ""}`}
-                data-testid={`view-${v.id}`}
+                onClick={() => goToView("overview")}
+                className={`inline-flex items-center gap-2 rounded-full bg-white/95 px-4 py-1.5 text-sm font-semibold text-brand-700 shadow-lg ring-1 ring-slate-200 hover:bg-white focus-visible:outline-2 focus-visible:outline-brand-500 ${backNext ? HIGHLIGHT : ""}`}
+                data-testid="view-back"
               >
-                {v.label}
-                {/* Back to the bench is Back's job (shown whenever you're away from it). */}
-                {view !== v.id && v.id !== "overview" && nudge(`view-${v.id}`, "below")}
+                ← Back to bench
+                <kbd className="rounded bg-slate-100 px-1.5 font-sans text-xs text-slate-600">B</kbd>
+                {backNext && <Nudge from="below" />}
               </button>
-            ))}
-          </nav>
-          <div className="absolute top-3 right-3 z-30 flex gap-2">
+            </div>
+          )}
+          <div className="absolute top-3 right-3 z-40 flex gap-2">
             {dev && (
               <button type="button" onClick={() => setPanelOpen((o) => !o)} className={secondaryButtonClass} data-testid="toggle-panel">
                 {panelOpen ? "Hide test panel" : "Test panel"}
               </button>
             )}
-            <label className={`${secondaryButtonClass} gap-2`}>
-              Graphics
-              <select
-                value={graphics}
-                onChange={(e) => {
-                  const v = e.target.value as GraphicsSetting;
-                  setGraphics(v);
-                  if (v === "auto") setAutoQuality(initialQuality());
-                }}
-                className="bg-transparent font-semibold text-brand-700 outline-none"
-                data-testid="graphics"
-              >
-                <option value="auto">Auto{graphics === "auto" ? ` (${quality})` : ""}</option>
-                <option value="high">High</option>
-                <option value="medium">Medium</option>
-                <option value="low">Low</option>
-              </select>
-            </label>
-            <label className={`${secondaryButtonClass} gap-2`}>
-              <span aria-hidden>📻</span>
-              Radio
-              <select
-                value={channel}
-                onChange={(e) => setChannel(e.target.value as ChannelId)}
-                className="bg-transparent font-semibold text-brand-700 outline-none"
-                data-testid="radio"
-              >
-                {CHANNELS.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.id === "off" ? "Off" : `${c.name} (${c.style})`}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button type="button" onClick={leaveLab} className={secondaryButtonClass} data-testid="leave-lab">
-              Leave lab
-            </button>
+            <div className="relative">
+              <button type="button" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen} aria-controls="lab-menu" className={`${secondaryButtonClass} gap-2`} data-testid="menu">
+                <svg viewBox="0 0 16 12" className="h-3 w-4 fill-current" aria-hidden>
+                  <path d="M0 0h16v2H0zM0 5h16v2H0zM0 10h16v2H0z" />
+                </svg>
+                Menu
+              </button>
+              {menuOpen && (
+                <>
+                  {/* A click anywhere else closes it. */}
+                  <div className="fixed inset-0" onPointerDown={() => setMenuOpen(false)} aria-hidden />
+                  <div id="lab-menu" role="group" aria-label="Menu" className="absolute top-full right-0 mt-2 w-80 space-y-3 rounded-xl bg-white p-4 shadow-xl ring-1 ring-slate-200" data-testid="menu-panel">
+                    <label className="flex items-center justify-between gap-3 text-sm font-medium text-slate-700">
+                      Graphics
+                      <select
+                        value={graphics}
+                        onChange={(e) => {
+                          const v = e.target.value as GraphicsSetting;
+                          setGraphics(v);
+                          if (v === "auto") setAutoQuality(initialQuality());
+                        }}
+                        className="rounded-md border border-slate-300 px-2 py-1 font-semibold text-brand-700"
+                        data-testid="graphics"
+                      >
+                        <option value="auto">Auto{graphics === "auto" ? ` (${quality})` : ""}</option>
+                        <option value="high">High</option>
+                        <option value="medium">Medium</option>
+                        <option value="low">Low</option>
+                      </select>
+                    </label>
+                    <label className="flex items-center justify-between gap-3 text-sm font-medium text-slate-700">
+                      Radio
+                      <select
+                        value={channel}
+                        onChange={(e) => setChannel(e.target.value as ChannelId)}
+                        className="max-w-52 rounded-md border border-slate-300 px-2 py-1 font-semibold text-brand-700"
+                        data-testid="radio"
+                      >
+                        {CHANNELS.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.id === "off" ? "Off" : `${c.name} (${c.style})`}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <div className="flex gap-2 border-t border-slate-100 pt-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setHelpOpen(true);
+                        }}
+                        className={`${secondaryButtonClass} flex-1`}
+                        data-testid="menu-controls"
+                      >
+                        Controls
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setConfirmLeave(true);
+                        }}
+                        className={`${secondaryButtonClass} flex-1`}
+                        data-testid="leave-lab"
+                      >
+                        Leave lab
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
           {dev && panelOpen && (
             <div className="absolute top-16 right-3 left-3 z-30">
@@ -930,6 +1075,29 @@ export default function TitrationPrototype() {
               {nudge("new-trial", "above")}
             </button>
           </div>
+          {helpOpen && (
+            <LabDialog title="Controls" onClose={() => setHelpOpen(false)} testId="controls-help">
+              <p className="text-sm text-slate-600">Everything works with a trackpad alone: no right-click or mouse wheel needed.</p>
+              <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+                {CONTROLS.map(([keys, does]) => (
+                  <div key={keys} className="contents">
+                    <dt className="font-semibold whitespace-nowrap text-slate-900">{keys}</dt>
+                    <dd className="text-slate-700">{does}</dd>
+                  </div>
+                ))}
+              </dl>
+            </LabDialog>
+          )}
+          {confirmLeave && (
+            <LabDialog title="Leave the lab?" onClose={() => setConfirmLeave(false)} testId="leave-confirm" closeLabel="Stay">
+              <p className="text-sm text-slate-700">Your progress is saved.</p>
+              <div className="mt-4 flex justify-end">
+                <button type="button" onClick={leaveLab} className={primaryButtonClass} data-testid="leave-yes">
+                  Leave lab
+                </button>
+              </div>
+            </LabDialog>
+          )}
           {!started && <LabLoading ready={ready} guided={guided} onStart={startLab} />}
           {!started ? null : guided ? (
             <SaltyPanel
@@ -946,7 +1114,7 @@ export default function TitrationPrototype() {
             />
           ) : (
             <p className="pointer-events-none absolute bottom-4 left-3 z-30 max-w-56 rounded-md bg-white/80 px-2 py-1 text-xs text-slate-600">
-              Drag to look around · scroll to step closer · [ ] stopcock · Space swirls
+              Click things to use them · drag to look around · press ? for all the controls
             </p>
           )}
         </div>

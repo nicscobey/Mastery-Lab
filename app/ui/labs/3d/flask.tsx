@@ -4,7 +4,7 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { RGBA } from "@/lib/labs/titration/indicators";
-import { hoverCursor, type View } from "./burette";
+import { usePick } from "./pick";
 import { TILE_TOP, flaskInnerRadius, flaskLiquidProfile, flaskLiquidTop, flaskShellProfile } from "./geometry";
 import { useGlass } from "./materials";
 import type { SwirlMotion } from "./flow";
@@ -115,7 +115,6 @@ export function Flask({
   volumeML,
   color,
   quality,
-  onView,
   motion,
   layout,
 }: {
@@ -124,11 +123,11 @@ export function Flask({
   volumeML: number;
   color: RGBA | null;
   quality: Quality;
-  onView: (v: View) => void;
   /** Swirling moves the flask in small circles on the tile. */
   motion: SwirlMotion;
 }) {
   const group = useRef<THREE.Group>(null);
+  const pick = usePick("flask", group);
   const surfaceMesh = useRef<THREE.Mesh>(null);
   const topRef = useRef(0);
   const rTopRef = useRef(0);
@@ -190,12 +189,7 @@ export function Flask({
       ref={group}
       name="flask"
       position={[0, TILE_TOP, 0]}
-      onClick={(e) => {
-        e.stopPropagation();
-        if (e.delta > 5) return; // a drag to look around, not a click
-        onView("flask");
-      }}
-      {...hoverCursor()}
+      {...pick}
     >
       {/* Liquid body (open-topped; both sides drawn, so deeper looks richer). None until the sample is in. */}
       <group visible={volumeML > 0.5}>

@@ -1,12 +1,13 @@
 "use client";
 
 import { RoundedBox } from "@react-three/drei";
-import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { BURETTE, BURETTE_TOP, BURETTE_Y0, meniscusY } from "./geometry";
 import { DECAL_ARC, DECAL_RADIUS, DECAL_TOP_MARGIN, createGraduationSegments } from "./graduation-texture";
 import { useGlass, useMaterial } from "./materials";
+import { usePick } from "./pick";
 import type { Quality } from "./quality";
 import { cuspTexture, schellbachTexture } from "./textures";
 
@@ -14,18 +15,6 @@ import { cuspTexture, schellbachTexture } from "./textures";
 export type View = "overview" | "burette" | "flask" | "monitor" | "titrate" | "indicators";
 
 const v2 = (pts: [number, number][]) => pts.map(([x, y]) => new THREE.Vector2(x, y));
-
-export function hoverCursor() {
-  return {
-    onPointerOver: (e: ThreeEvent<PointerEvent>) => {
-      e.stopPropagation();
-      document.body.style.cursor = "pointer";
-    },
-    onPointerOut: () => {
-      document.body.style.cursor = "";
-    },
-  };
-}
 
 // The stripe covers this arc on the back of the tube (centered on −z).
 const STRIPE_ARC = 0.9; // radians
@@ -36,7 +25,6 @@ export function Burette({
   filled,
   stopcock,
   quality,
-  onView,
 }: {
   readingML: number;
   /** It starts empty, for the student to fill. */
@@ -44,9 +32,10 @@ export function Burette({
   /** How far open the stopcock is (0…1): turns the handle. */
   stopcock: React.RefObject<number>;
   quality: Quality;
-  onView: (v: View) => void;
 }) {
   const gl = useThree((s) => s.gl);
+  const root = useRef<THREE.Group>(null);
+  const pick = usePick("burette", root);
   const glass = useGlass(quality, 0.0015);
   // The printed scale, in six sharp segments (smaller on low quality).
   const segments = useMemo(
@@ -132,13 +121,9 @@ export function Burette({
 
   return (
     <group
+      ref={root}
       name="burette"
-      onClick={(e) => {
-        e.stopPropagation();
-        if (e.delta > 5) return; // a drag to look around, not a click
-        onView("burette");
-      }}
-      {...hoverCursor()}
+      {...pick}
     >
       {/* Schellbach stripe on the back (opaque, so it refracts through the glass and liquid) */}
       <mesh position={[0, (stripeTop + stripeBottom) / 2, 0]}>

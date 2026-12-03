@@ -1,14 +1,14 @@
 "use client";
 
 import { RoundedBox } from "@react-three/drei";
-import type { ThreeEvent } from "@react-three/fiber";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { usePick } from "./pick";
 import { labelTexture } from "./textures";
 
 // A small tabletop radio on the bench (Pacifica navy and green): its lit
 // display shows the channel, and clicking it tunes to the next one, like
-// turning the dial. The full list is in the Radio menu at the top.
+// turning the dial. The full list is in the Menu (top right).
 
 /** At the left end of the bench, beside Salty (out of the student's way). */
 export const RADIO_AT = new THREE.Vector3(-0.93, 0, -0.3);
@@ -37,19 +37,10 @@ function grilleTexture() {
   return t;
 }
 
-export function RadioProp({
-  channel,
-  on,
-  onNext,
-  hover,
-  leave,
-}: {
-  channel: string;
-  on: boolean;
-  onNext: () => void;
-  hover: (label: string) => (e: ThreeEvent<PointerEvent>) => void;
-  leave: () => void;
-}) {
+/** Clicking it tunes to the next channel (pick id "radio"). */
+export function RadioProp({ channel, on }: { channel: string; on: boolean }) {
+  const root = useRef<THREE.Group>(null);
+  const pick = usePick("radio", root);
   const grille = useMemo(() => grilleTexture(), []);
   const display = useMemo(
     () =>
@@ -80,15 +71,11 @@ export function RadioProp({
   );
   return (
     <group
+      ref={root}
       position={RADIO_AT.toArray()}
       // Turned toward the student.
       rotation={[0, 0.5, 0]}
-      onClick={(e) => {
-        e.stopPropagation();
-        onNext();
-      }}
-      onPointerOver={hover(`Radio: ${on ? channel : "off"}. Click for the next channel`)}
-      onPointerOut={leave}
+      {...pick}
     >
       <RoundedBox args={[W, H, D]} radius={0.012} smoothness={4} position={[0, H / 2, 0]} material={mats.body} castShadow receiveShadow />
       {/* Speaker grille (left) and display (right). */}

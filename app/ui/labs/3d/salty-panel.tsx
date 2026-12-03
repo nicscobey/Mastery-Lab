@@ -100,7 +100,8 @@ export function SaltyPanel(props: SaltyPanelProps) {
   });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Enter" || e.repeat) return;
+      // Taken already (Enter on an object the student has tabbed to, in the lab).
+      if (e.key !== "Enter" || e.repeat || e.defaultPrevented) return;
       if ((e.target as HTMLElement).closest?.("input, select, textarea, button, a")) return;
       e.preventDefault();
       nextRef.current();
