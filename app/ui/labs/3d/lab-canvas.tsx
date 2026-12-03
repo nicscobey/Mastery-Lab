@@ -79,10 +79,12 @@ export type SaltyCue = {
   lineKey: number;
   watch: Target | null;
   voice: React.RefObject<number>;
-  /** The dialogue panel's portrait slot. */
+  /** The dialogue panel's portrait slot (drawn into only while it's on the page). */
   slot: React.RefObject<HTMLElement | null>;
-  /** What the student's task is about: the camera keeps it out from behind the dialogue panel. */
+  /** What the student's task is about: the camera keeps it out from behind the overlays (the tracker, his bubble). */
   keepClear: Target | null;
+  /** Whether 3D Salty is in view (called when that changes): his portrait shows only when he isn't. */
+  onVisible: (visible: boolean) => void;
 };
 
 export type ViewMark = "burette" | "flask" | "computer";
@@ -209,7 +211,6 @@ function Scene(props: LabCanvasProps) {
         dof={dof}
         orbit={props.orbit}
         keepClear={salty?.keepClear && salty.keepClear !== "student" ? SALTY_TARGETS[salty.keepClear] : null}
-        panel={salty?.slot ?? null}
       />
       <Suspense fallback={null}>
         <FirstPersonHands
@@ -240,6 +241,7 @@ function Scene(props: LabCanvasProps) {
             headRef={saltyHead}
           />
           <Portrait slot={salty.slot} head={saltyHead} />
+          <SaltyWatch head={saltyHead} onVisible={salty.onVisible} />
           {!rich && <MainRender />}
         </Suspense>
       )}
@@ -346,7 +348,6 @@ function CameraRig({
   dof,
   orbit,
   keepClear,
-  panel,
 }: {
   view: View;
   action: HandAction | null;
@@ -355,7 +356,6 @@ function CameraRig({
   dof: React.RefObject<DepthOfFieldEffect | null>;
   orbit: React.RefObject<Orbit>;
   keepClear: THREE.Vector3 | null;
-  panel: React.RefObject<HTMLElement | null> | null;
 }) {
   const camera = useThree((s) => s.camera);
   const dom = useThree((s) => s.gl.domElement);
@@ -363,7 +363,7 @@ function CameraRig({
   // The camera before any shift to clear the dialogue panel, and that shift.
   const base = useRef(OVERVIEW.pos.clone());
   const pan = useRef(new THREE.Vector3());
-  const clear = useMemo(() => ({ goal: new THREE.Vector3(), probe: new THREE.PerspectiveCamera(), p: new THREE.Vector3(), v: new THREE.Vector3(), rect: null as DOMRect | null, frame: 0 }), []);
+  const clear = useMemo<Clear>(() => ({ goal: new THREE.Vector3(), probe: new THREE.PerspectiveCamera(), p: new THREE.Vector3(), v: new THREE.Vector3(), rects: [], frame: 0 }), []);
   const eased = useRef<Orbit>({ yaw: 0, pitch: 0, zoom: 1 });
   const tmp = useMemo(() => ({ offset: new THREE.Vector3(), pos: new THREE.Vector3(), right: new THREE.Vector3() }), []);
   const viewRef = useRef(view);
@@ -432,7 +432,7 @@ function CameraRig({
     base.current.lerp(pos, k);
     target.current.lerp(goal.target, k);
     // Worked out from the unshifted camera, so the shift can't feed back on itself.
-    panClear(camera as THREE.PerspectiveCamera, base.current, target.current, keepClear, panel?.current?.closest("section") ?? null, dom, clear);
+    panClear(camera as THREE.PerspectiveCamera, base.current, target.current, keepClear, dom, clear);
     pan.current.lerp(clear.goal, k);
     camera.position.copy(base.current).add(pan.current);
     camera.lookAt(pos.copy(target.current).add(pan.current));
@@ -442,29 +442,44 @@ function CameraRig({
   return null;
 }
 
-/** Clear space round the target, beyond the panel's edge (px). */
+/** Clear space round the target, beyond an overlay's edge (px). */
 const CLEAR_MARGIN = 90;
 
 /**
- * Sets `c.goal` to the camera shift (world space) that brings `at` out from
- * behind the dialogue panel: right of it or above it, whichever is the
- * shorter move. Zero when it's already clear. Measures the panel every few
- * frames (it changes size only when its text does).
+ * Where a point in the lab lands on the page (CSS px), seen from a camera;
+ * null if it's behind the camera. The one on-screen check, for keeping the
+ * task's object clear of the overlays and for whether Salty is in view.
  */
-function panClear(
-  camera: THREE.PerspectiveCamera,
-  pos: THREE.Vector3,
-  target: THREE.Vector3,
-  at: THREE.Vector3 | null,
-  panelEl: Element | null,
-  dom: HTMLCanvasElement,
-  c: { goal: THREE.Vector3; probe: THREE.PerspectiveCamera; p: THREE.Vector3; v: THREE.Vector3; rect: DOMRect | null; frame: number },
-) {
+export function pagePoint(camera: THREE.Camera, at: THREE.Vector3, canvas: DOMRect, out: THREE.Vector3) {
+  out.copy(at).project(camera);
+  if (out.z > 1) return null;
+  return { x: canvas.left + ((out.x + 1) / 2) * canvas.width, y: canvas.top + ((1 - out.y) / 2) * canvas.height };
+}
+
+/** Overlays the task's object must never be behind (Salty's bubble, the objective tracker): marked data-lab-overlay. */
+function overlayRects(dom: HTMLCanvasElement) {
+  const lab = dom.closest("[data-testid=lab-3d]");
+  return lab ? [...lab.querySelectorAll("[data-lab-overlay]")].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0) : [];
+}
+
+type Clear = { goal: THREE.Vector3; probe: THREE.PerspectiveCamera; p: THREE.Vector3; v: THREE.Vector3; rects: DOMRect[]; frame: number };
+
+const inside = (x: number, y: number, r: DOMRect) =>
+  x > r.left - CLEAR_MARGIN && x < r.right + CLEAR_MARGIN && y > r.top - CLEAR_MARGIN && y < r.bottom + CLEAR_MARGIN;
+
+/**
+ * Sets `c.goal` to the camera shift (world space) that brings `at` out from
+ * behind the overlays: the shortest move (right, left, up or down) past the
+ * edge of the one it's behind that lands it clear of all of them and still
+ * on screen. Zero when it's already clear. Measures the overlays every few
+ * frames (they change size only when their text does).
+ */
+function panClear(camera: THREE.PerspectiveCamera, pos: THREE.Vector3, target: THREE.Vector3, at: THREE.Vector3 | null, dom: HTMLCanvasElement, c: Clear) {
   c.goal.set(0, 0, 0);
-  if (!at || !panelEl) return;
-  if (c.frame++ % 6 === 0 || !c.rect) c.rect = panelEl.getBoundingClientRect();
+  if (!at) return;
+  if (c.frame++ % 6 === 0) c.rects = overlayRects(dom);
+  if (!c.rects.length) return;
   const canvas = dom.getBoundingClientRect();
-  const panelBox = c.rect;
   const probe = c.probe;
   probe.copy(camera);
   probe.position.copy(pos);
@@ -472,22 +487,66 @@ function panClear(
   probe.updateMatrixWorld();
   const depth = c.v.copy(at).sub(pos).dot(probe.getWorldDirection(c.p));
   if (depth <= 0) return;
-  c.p.copy(at).project(probe);
-  const x = canvas.left + ((c.p.x + 1) / 2) * canvas.width;
-  const y = canvas.top + ((1 - c.p.y) / 2) * canvas.height;
-  const right = panelBox.right + CLEAR_MARGIN - x;
-  const up = y - (panelBox.top - CLEAR_MARGIN);
-  if (x < panelBox.left - CLEAR_MARGIN || right <= 0 || up <= 0 || y > panelBox.bottom + CLEAR_MARGIN) return;
+  const p = pagePoint(probe, at, canvas, c.p);
+  if (!p) return;
+  const behind = c.rects.find((r) => inside(p.x, p.y, r));
+  if (!behind) return;
+  const moves = [
+    { dx: behind.right + CLEAR_MARGIN - p.x, dy: 0 },
+    { dx: behind.left - CLEAR_MARGIN - p.x, dy: 0 },
+    { dx: 0, dy: behind.top - CLEAR_MARGIN - p.y },
+    { dx: 0, dy: behind.bottom + CLEAR_MARGIN - p.y },
+  ].sort((a, b) => Math.abs(a.dx) + Math.abs(a.dy) - Math.abs(b.dx) - Math.abs(b.dy));
+  const onScreen = (x: number, y: number) => x > canvas.left + 40 && x < canvas.right - 40 && y > canvas.top + 40 && y < canvas.bottom - 40;
+  const move = moves.find((m) => onScreen(p.x + m.dx, p.y + m.dy) && !c.rects.some((r) => inside(p.x + m.dx + Math.sign(m.dx), p.y + m.dy + Math.sign(m.dy), r)));
+  if (!move) return;
   // Pixels to meters at the target's depth; at most half the view's width.
   const perPx = (2 * depth * Math.tan(THREE.MathUtils.degToRad(probe.fov / 2))) / canvas.height;
   const limit = (canvas.width / 2) * perPx;
-  if (right <= up) {
-    // Camera left, so the target moves right on screen.
-    c.goal.setFromMatrixColumn(probe.matrixWorld, 0).multiplyScalar(-Math.min(right * perPx, limit));
-  } else {
-    // Camera down, so the target moves up.
-    c.goal.setFromMatrixColumn(probe.matrixWorld, 1).multiplyScalar(-Math.min(up * perPx, limit));
-  }
+  const clamp = (v: number) => Math.max(-limit, Math.min(limit, v * perPx));
+  // The camera moves the other way: left to move the target right on screen; up to move it down.
+  c.goal.setFromMatrixColumn(probe.matrixWorld, 0).multiplyScalar(-clamp(move.dx));
+  c.goal.add(c.v.setFromMatrixColumn(probe.matrixWorld, 1).multiplyScalar(clamp(move.dy)));
+}
+
+/**
+ * Reports whether 3D Salty is in view: his head on screen, well inside the
+ * edges and not behind an overlay (checked a few times a second; a change
+ * must hold for a moment, so the portrait doesn't flicker at the edge).
+ */
+function SaltyWatch({ head, onVisible }: { head: React.RefObject<PortraitPose | null>; onVisible: (v: boolean) => void }) {
+  const camera = useThree((s) => s.camera);
+  const dom = useThree((s) => s.gl.domElement);
+  const memory = useRef({ shown: null as boolean | null, since: 0, frame: 0, at: new THREE.Vector3(), out: new THREE.Vector3() });
+  useFrame(({ clock }) => {
+    const state = memory.current;
+    const h = head.current?.head;
+    if (!h || state.frame++ % 8 !== 0) return;
+    const canvas = dom.getBoundingClientRect();
+    h.getWorldPosition(state.at);
+    const p = pagePoint(camera, state.at, canvas, state.out);
+    const edge = 60;
+    const seen =
+      p !== null &&
+      p.x > canvas.left + edge &&
+      p.x < canvas.right - edge &&
+      p.y > canvas.top + edge &&
+      p.y < canvas.bottom - edge &&
+      !overlayRects(dom).some((r) => p.x > r.left && p.x < r.right && p.y > r.top && p.y < r.bottom);
+    const now = clock.elapsedTime;
+    if (state.shown === null || seen === state.shown) {
+      if (state.shown === null) onVisible(seen);
+      state.shown = seen;
+      state.since = now;
+      return;
+    }
+    if (now - state.since > 0.35) {
+      state.shown = seen;
+      state.since = now;
+      onVisible(seen);
+    }
+  });
+  return null;
 }
 
 function setOrbit(ref: React.RefObject<Orbit>, value: Orbit) {

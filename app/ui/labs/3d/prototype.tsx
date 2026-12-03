@@ -42,6 +42,7 @@ import { LabLoading } from "./lab-loading";
 import { CHANNELS, LabRadio, isChannel, measureChannel, channelWav, type ChannelId } from "./radio";
 import type { Cell } from "./monitor";
 import { initialQuality, stepDown, type GraphicsSetting, type Quality } from "./quality";
+import { ObjectiveTracker, type TrialDot } from "./objective-tracker";
 import { SaltyPanel } from "./salty-panel";
 import { TestPanel, type IndicatorChoice } from "./test-panel";
 
@@ -501,6 +502,12 @@ export default function TitrationPrototype() {
   const task = guided ? currentTask(SALTY_SCRIPT, guide) : null;
   const voice = useRef(0);
   const portraitSlot = useRef<HTMLButtonElement>(null);
+  // 3D Salty in view (his portrait shows only when he isn't).
+  const [saltyVisible, setSaltyVisible] = useState(true);
+  // The tracker: where the student is, a dot per trial (Rough = trial 1, then 2–4), and the task.
+  const stepId = SALTY_SCRIPT.steps[guide.step]?.id;
+  const trialNow = stepId === undefined || stepId === "wrap-up" ? 5 : Number(stepId.split("-")[1]) || 0;
+  const dots: TrialDot[] = ["Rough", "1", "2", "3"].map((label, i) => ({ label, state: i + 1 < trialNow ? "done" : i + 1 === trialNow ? "current" : "todo" }));
   // A task on something on the bench (a bottle, the goggles) while looking
   // closely at something else: the way back to the bench is the next step.
   const onBench = task?.at === "goggles" || task?.at === "naoh" || task?.at === "hcl" || task?.at === "indicator";
@@ -889,6 +896,7 @@ export default function TitrationPrototype() {
                       watch,
                       voice,
                       slot: portraitSlot,
+                      onVisible: setSaltyVisible,
                       keepClear: task ? (task.at ?? (task.highlight ? WATCH[task.highlight] : null)) : null,
                     }
                   : null
@@ -1003,7 +1011,7 @@ export default function TitrationPrototype() {
             </div>
           </div>
           {dev && panelOpen && (
-            <div className="absolute top-16 right-3 left-3 z-30">
+            <div className={`absolute right-3 left-3 z-30 ${guided && started ? "top-28" : "top-16"}`}>
               <TestPanel
                 baseML={dispensedML}
                 onBaseML={jumpTo}
@@ -1099,13 +1107,14 @@ export default function TitrationPrototype() {
             </LabDialog>
           )}
           {!started && <LabLoading ready={ready} guided={guided} onStart={startLab} />}
+          {started && guided && <ObjectiveTracker stage={stageOf(stepId)} dots={dots} task={task ? resolve(task.label, snapshot) : null} />}
           {!started ? null : guided ? (
             <SaltyPanel
               text={line && said ? said.text : null}
               lastText={said?.text ?? null}
               seq={said?.seq ?? 0}
               task={task ? resolve(task.label, snapshot) : null}
-              stage={stageOf(SALTY_SCRIPT.steps[guide.step]?.id)}
+              portrait={!saltyVisible}
               finished={guide.step >= SALTY_SCRIPT.steps.length - 1 && guide.phase !== "task"}
               onNext={store.next}
               onReplay={store.replay}

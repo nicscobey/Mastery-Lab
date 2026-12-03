@@ -269,22 +269,34 @@ first.**
     rate of the strand fur on high (24 vs 12 fps in the overview, 25 vs 8
     close up, on the test machine). The strand (shell) fur is kept: add
     `?fur=strands` to the lab's address to compare.
-  - **Dialogue panel** (bottom left): his live 3D portrait (rendered from a
-    second camera, so he's seen talking from any view; there he faces the
-    viewer with his own slow head movement and eyes on the student, whatever
-    he's doing in the room, and still talks) and his line, typed
-    out (Next or Enter skips the typing, then moves on; no typing with
-    reduced motion; screen readers hear each whole line). While he waits
-    for the student, the card shows "Your turn: …", and the control or
-    object it's about pulses. Clicking him or his portrait repeats the line;
-    the panel can be minimized and opens again for a new line. The panel
-    never hides what the task is about (2026-12-03): if that object would
-    sit behind it (or within 90 px of it), the camera shifts right or up,
-    whichever is the shorter move, until it's clear (the goggles, from the
-    bench). And the task box never disagrees with him: a reminder that asks
-    for something (no indicator: close the stopcock and add phenolphthalein;
-    keep swirling; stop swirling) becomes the task while he says it, and the
-    step's own task comes back once it's done.
+  - **Objective tracker** (top left, 2026-12-03,
+    `app/ui/labs/3d/objective-tracker.tsx`): small and see-through. Line 1:
+    where the student is ("Rough trial", "Trial 2" …) and a dot for each of
+    Rough, 1, 2, 3 (done green, current amber, to do gray). Line 2: the task
+    in hand, the guide's own words, including a fix-it task while a mistake
+    is put right ("Listen to Salty" while he's talking). A new task flashes
+    briefly (not with reduced motion). It stays clear of the Back chip and
+    the Menu.
+  - **Salty's bubble** (bottom left, 2026-12-03; it was the dialogue panel):
+    his name and his line, typed out (Enter, or the small "Enter ↵" control,
+    skips the typing, then moves on; no typing with reduced motion; screen
+    readers hear each whole line, and the task while he waits). No task box
+    (that's the tracker). His live 3D portrait (rendered from a second
+    camera, facing the viewer) shows only when 3D Salty isn't in view (his
+    head on screen, clear of the edges and the overlays, checked with the
+    same projection the camera nudge uses); when he's in view the bubble is
+    just the card. Clicking him, his portrait or ↻ repeats the line; the
+    bubble can be minimized and opens again for a new line. It's laid out as
+    a header, a body and a footer, so it can later grow into a question card
+    for graded checkpoints (not built yet).
+  - **Nothing covers the task's object** (2026-12-03): if the thing the task
+    is about would sit behind (or within 90 px of) the tracker or the bubble,
+    the camera shifts it the shortest way clear of both (right, left, up or
+    down) and still on screen (the goggles, from the bench). And the task
+    never disagrees with Salty: a reminder that asks for something (no
+    indicator: close the stopcock and add phenolphthalein; keep swirling;
+    stop swirling) becomes the task while he says it, and the step's own
+    task comes back once it's done.
   - **Script**: `lib/labs/titration/salty-script.ts` (a draft for the teacher
     and PM to edit), run by `lib/labs/titration/guide.ts` (pure, tested):
     welcome, the **briefing** (below), goggles, a tour, then the rough trial and three accurate trials
