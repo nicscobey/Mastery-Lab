@@ -10,7 +10,8 @@
     "test:response-order": "node run-tests.mjs response-order.test.mjs",
     "test:concurrency": "node run-tests.mjs concurrency.test.mjs",
     "test:shuffle": "node run-tests.mjs shuffle.test.mjs",
-    "test:lab-attempts": "node run-tests.mjs lab-attempts.test.mjs"
+    "test:lab-attempts": "node run-tests.mjs lab-attempts.test.mjs",
+    "test:reference-sheets": "node run-tests.mjs reference-sheets.test.mjs"
   },
   "devDependencies": {
     "embedded-postgres": "17.12.0-beta.19",

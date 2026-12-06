@@ -11,7 +11,7 @@ const RPCS = [
   'delete_assignment', 'delete_question', 'dismiss_watch', 'duplicate_question', 'duplicate_review', 'extend_deadline',
   'extend_student_deadline', 'finalize_assignment', 'get_attempt', 'get_lab_attempt', 'hand_in_lab_attempt', 'join_class', 'next_card', 'override_grade',
   'publish_review', 'reactivate_question', 'record_lab_score', 'record_practice_event', 'redeem_teacher_invite', 'remove_assignment_objective', 'remove_student', 'reset_tutorials', 'restore_student',
-  'revoke_teacher_invite', 'rotate_join_code', 'save_lab_progress', 'set_formative_due_date', 'set_join_code_status',
+  'revoke_teacher_invite', 'rotate_join_code', 'save_lab_progress', 'set_assignment_reference_sheets', 'set_formative_due_date', 'set_join_code_status',
   'set_review_objectives', 'start_attempt', 'start_lab_attempt', 'submit_response', 'unarchive_assignment', 'unarchive_class',
   'unarchive_objective', 'unarchive_review', 'unpublish_review', 'update_assignment', 'update_class',
   'update_my_profile', 'update_objective', 'update_question', 'update_review',
@@ -97,7 +97,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 59 RPCs and 10 RLS helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 60 RPCs and 10 RLS helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);
