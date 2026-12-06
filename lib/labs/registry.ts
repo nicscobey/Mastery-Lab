@@ -1,0 +1,126 @@
+// The lab registry (docs/labs-dashboard-design.md, phase 1): every lab, in
+// code. Labs are code, so there's no labs table; the database knows a lab
+// only by its id (lab_attempts.lab_id).
+//
+// Students see available labs only, and may open every one of them (no
+// per-class switch yet). Coming-soon labs are shown to teachers only.
+
+export type LabStatus = "available" | "coming_soon";
+export type LabMode = "guided" | "free_play";
+
+export type LabInfo = {
+  id: string;
+  name: string;
+  unit: string;
+  /** One sentence for the student catalog. */
+  summary: string;
+  /** The lab page's story-style intro. */
+  story: string;
+  /** For teachers: what's randomized, how it's scored. */
+  teacherSummary: string;
+  minutes: number;
+  trials: string;
+  modes: LabMode[];
+  status: LabStatus;
+  standards: string[];
+  /** Extra words the search matches. */
+  keywords: string[];
+  /** "What you'll do", in order. */
+  steps: string[];
+  /** The card picture: a gradient and an emoji (no image files yet). */
+  picture: { from: string; to: string; emoji: string };
+};
+
+export const LABS: LabInfo[] = [
+  {
+    id: "titration",
+    name: "Acid–base titration",
+    unit: "Acids & bases",
+    summary: "Find the concentration of an unknown acid with a burette, an indicator and Salty.",
+    story:
+      "A bottle of hydrochloric acid has lost its label, and nobody knows how strong it is. With Salty as your lab partner, you'll titrate it against sodium hydroxide of known concentration and work out exactly what's in the bottle.",
+    teacherSummary:
+      "Each attempt gets its own unknown HCl concentration (0.080–0.120 M), chosen and kept by the server. Guided mode is scored out of 100 for technique, readings, results and calculations, with a plain-language reason for every point lost. Free play isn't scored.",
+    minutes: 40,
+    trials: "a rough trial and three accurate trials",
+    modes: ["guided", "free_play"],
+    status: "available",
+    standards: ["HS-PS1-7", "AP Chemistry 4.8"],
+    keywords: ["titration", "burette", "indicator", "phenolphthalein", "neutralization", "HCl", "NaOH", "concentration", "molarity"],
+    steps: [
+      "Put on your goggles and set up the burette with 0.100 M sodium hydroxide.",
+      "Pipette 25.00 mL of the unknown acid into a flask and add an indicator.",
+      "Do a quick rough trial to find roughly where the endpoint is.",
+      "Do three careful trials, reading the burette to the nearest 0.05 mL.",
+      "Average the titres that agree and calculate the acid's concentration.",
+    ],
+    picture: { from: "from-brand-600", to: "to-fuchsia-500", emoji: "🧪" },
+  },
+  {
+    id: "boyles-law",
+    name: "Boyle's law",
+    unit: "Gases",
+    summary: "Squeeze a trapped gas and find how its pressure depends on its volume.",
+    story: "",
+    teacherSummary: "Planned: pressure–volume data with a syringe and a pressure sensor, graphed and fitted.",
+    minutes: 30,
+    trials: "several readings",
+    modes: ["guided", "free_play"],
+    status: "coming_soon",
+    standards: ["HS-PS3-2"],
+    keywords: ["pressure", "volume", "gas", "syringe"],
+    steps: [],
+    picture: { from: "from-sky-500", to: "to-cyan-400", emoji: "🎈" },
+  },
+  {
+    id: "calorimetry",
+    name: "Heat of neutralization",
+    unit: "Energy",
+    summary: "Mix an acid and a base in a coffee-cup calorimeter and measure the heat given out.",
+    story: "",
+    teacherSummary: "Planned: temperature–time data, extrapolation to the moment of mixing, and ΔH per mole of water.",
+    minutes: 35,
+    trials: "three runs",
+    modes: ["guided", "free_play"],
+    status: "coming_soon",
+    standards: ["HS-PS1-4"],
+    keywords: ["calorimeter", "enthalpy", "temperature", "heat"],
+    steps: [],
+    picture: { from: "from-amber-500", to: "to-rose-500", emoji: "🌡️" },
+  },
+];
+
+export function getLab(id: string): LabInfo | undefined {
+  return LABS.find((lab) => lab.id === id);
+}
+
+/** The labs this user sees: students only available ones; teachers all, coming soon included. */
+export function visibleLabs(isTeacher: boolean, labs: LabInfo[] = LABS): LabInfo[] {
+  return isTeacher ? labs : labs.filter((lab) => lab.status === "available");
+}
+
+/** The unit filter chips, in catalog order, from the labs that exist. */
+export function unitsOf(labs: LabInfo[]): string[] {
+  return [...new Set(labs.map((lab) => lab.unit))];
+}
+
+/** Search: every word must appear in the lab's name, unit, summary, keywords or standards. */
+export function matchesSearch(lab: LabInfo, query: string): boolean {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const text = [lab.name, lab.unit, lab.summary, ...lab.keywords, ...lab.standards].join(" ").toLowerCase();
+  return words.every((w) => text.includes(w));
+}
+
+export const labPageHref = (id: string) => `/labs/${id}`;
+
+/** The lab itself (full screen), opened in a mode. `startNew` abandons the attempt in progress in that mode when the student enters. */
+export function labRunHref(id: string, mode: LabMode, options: { startNew?: boolean; preview?: boolean } = {}): string {
+  const q = new URLSearchParams({ mode: mode === "guided" ? "guided" : "free" });
+  if (options.startNew) q.set("new", "1");
+  if (options.preview) q.set("preview", "1");
+  return `/labs/${id}/lab?${q}`;
+}
+
+export const reportHref = (labId: string, attemptId: string) => `/labs/${labId}/attempts/${attemptId}`;
+
+export const MODE_NAMES: Record<LabMode, string> = { guided: "Guided", free_play: "Free play" };

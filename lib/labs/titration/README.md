@@ -24,6 +24,7 @@ Decisions and scope rules: `docs/titration-lab.md`. Saving attempts:
 | `report.ts` | Free play's report: each trial's readings, titre and overshoot, how closely the titres agree, the concordant mean, the true unknown (no points) |
 | `saved.ts` | A saved attempt from the server, checked before use, and the bench to resume from (`ResumeState`) |
 | `pending-score.ts` | A handed-in guided attempt's score: the stored one, or else worked out again and handed back to be signed and stored (the retry) |
+| `progress.ts` | Where a saved attempt is ("Trial 2 of 3") for the Labs pages |
 | `index.ts` | Exports all of the above |
 
 ## Tests

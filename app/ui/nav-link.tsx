@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   ClassesIcon,
   DashboardIcon,
+  LabsIcon,
   QuestionBankIcon,
   ReportsIcon,
   ReviewsIcon,
@@ -23,6 +24,7 @@ const navItems: NavItem[] = [
   { label: "Dashboard", href: "/", icon: DashboardIcon },
   { label: "My Classes", href: "/classes", icon: ClassesIcon },
   { label: "Reviews", href: "/reviews", icon: ReviewsIcon, teacherOnly: true },
+  { label: "Labs", href: "/labs", icon: LabsIcon },
   { label: "Question Bank", href: "/question-bank", icon: QuestionBankIcon, teacherOnly: true },
   { label: "Reports", icon: ReportsIcon, teacherOnly: true },
 ];

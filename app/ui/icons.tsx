@@ -98,3 +98,13 @@ export function ChevronRightIcon(props: IconProps) {
     </Svg>
   );
 }
+
+export function LabsIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M9.5 3.5h5" />
+      <path d="M10.5 3.5v5.2L5.2 17.6A2 2 0 0 0 6.9 20.5h10.2a2 2 0 0 0 1.7-2.9l-5.3-8.9V3.5" />
+      <path d="M7.6 14.5h8.8" />
+    </Svg>
+  );
+}
