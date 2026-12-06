@@ -1,7 +1,7 @@
 # Reviews and their classes: one place to manage everything (design)
 
-Status: **approved 2026-12-06** (§9 lists the decisions), built on branch
-`review-classes` (not deployed yet). No database change (§6).
+Status: **approved 2026-12-06** (§9 lists the decisions), **live 2026-12-06**
+(built on branch `review-classes`, merged into main). No database change (§6).
 
 ## The problem
 
