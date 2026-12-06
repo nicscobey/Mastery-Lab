@@ -483,6 +483,9 @@ $$;
 -- Stores a guided attempt's score, computed by the app's server and signed
 -- with a key only the server and this database hold (design §5.2):
 -- signature = hex(hmac_sha256(attempt_id || ':' || scoring_version || ':' || score_text, key)).
+-- The caller is the student or one of their teachers: a handed-in guided
+-- attempt with no score (no key yet, a lost reply) is scored again whenever
+-- either loads it. The signature, not the caller, vouches for the score.
 create function public.record_lab_score(
   p_attempt_id uuid,
   p_scoring_version text,
@@ -502,9 +505,9 @@ declare
   v_score jsonb;
 begin
   select * into v_attempt from public.lab_attempts a
-   where a.id = p_attempt_id and a.student_id = v_uid
+   where a.id = p_attempt_id
    for update;
-  if not found then
+  if not found or (v_attempt.student_id <> v_uid and not private.teaches_student(v_attempt.student_id)) then
     perform private.deny();
   end if;
   if v_attempt.mode <> 'guided' or v_attempt.status <> 'handed_in' then
@@ -525,7 +528,7 @@ begin
 
   v_score := p_score_text::jsonb;
   insert into public.lab_attempt_scores (attempt_id, student_id, scoring_version, total, areas, key_id)
-  values (p_attempt_id, v_uid, p_scoring_version, (v_score ->> 'total')::numeric, v_score -> 'areas', p_key_id);
+  values (p_attempt_id, v_attempt.student_id, p_scoring_version, (v_score ->> 'total')::numeric, v_score -> 'areas', p_key_id);
   return private.lab_attempt_payload(p_attempt_id, false, true) -> 'score';
 end;
 $$;

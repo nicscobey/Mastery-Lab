@@ -3,9 +3,9 @@
 import { createClient } from "@/lib/supabase/server";
 import type { AnswerValue, LabEvent, TrialData } from "@/lib/labs/titration/attempt";
 import { LAB_ID, LAB_VERSION } from "@/lib/labs/titration/constants";
-import { parseSavedAttempt, recordOf, type SavedAttempt } from "@/lib/labs/titration/saved";
-import { SALTY_QUESTIONS } from "@/lib/labs/titration/salty-script";
-import { SCORING_VERSION, scoreAttempt, type Score } from "@/lib/labs/titration/scoring";
+import { labScoreFor, storedScore } from "@/lib/labs/titration/pending-score";
+import { parseSavedAttempt, type SavedAttempt } from "@/lib/labs/titration/saved";
+import { SCORING_VERSION, type Score } from "@/lib/labs/titration/scoring";
 import { signingKey, signScore } from "@/lib/labs/signing";
 import { isUuid } from "@/lib/classes";
 
@@ -85,6 +85,7 @@ export async function handInLabAttempt(input: HandInInput): Promise<LabAttemptRe
  * A handed-in attempt and its score. A guided attempt handed in without a
  * score (the signing failed, or it was handed in some other way) is scored
  * now: the record is frozen, so the score is the same whenever it's worked out.
+ * The student's report and a teacher's view both load attempts through here.
  */
 export async function getLabAttempt(attemptId: string): Promise<LabAttemptResult> {
   if (typeof attemptId !== "string" || !isUuid(attemptId)) return { error: "unavailable" };
@@ -101,30 +102,20 @@ export async function getLabAttempt(attemptId: string): Promise<LabAttemptResult
   return { attempt, score: await scoreAndStore(attempt) };
 }
 
+/** The attempt's score; one never stored is signed and stored now (it's retried on every load until it is). */
 async function scoreAndStore(attempt: SavedAttempt): Promise<Score | null> {
-  if (attempt.mode !== "guided" || attempt.status !== "handed_in" || !attempt.unknown) return null;
-  const score = scoreAttempt(recordOf(attempt, LAB_VERSION), SALTY_QUESTIONS);
-  if (!score) return null;
-  // Already stored: that one counts (it may come from an older scoring version).
-  if (attempt.score) return storedScore(attempt.score) ?? score;
+  const { score, toStore } = labScoreFor(attempt);
+  if (!toStore) return score;
   const key = signingKey();
-  if (!key) return score; // Shown, but not stored until the key is set ("scoring").
-  const text = JSON.stringify({ total: score.total, outOf: score.outOf, areas: score.areas });
+  if (!key) return score; // Shown, but stored only once the key is set.
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("record_lab_score", {
     p_attempt_id: attempt.attemptId,
     p_scoring_version: SCORING_VERSION,
-    p_score_text: text,
+    p_score_text: toStore,
     p_key_id: key.id,
-    p_signature: signScore(key, attempt.attemptId, SCORING_VERSION, text),
+    p_signature: signScore(key, attempt.attemptId, SCORING_VERSION, toStore),
   });
   if (error || !data) return score;
-  const stored = storedScore({ total: Number(data.total), areas: data.areas });
-  return stored ?? score;
-}
-
-/** A stored score as the report shows it. */
-function storedScore(s: { total: number; areas: unknown[] }): Score | null {
-  if (!Number.isFinite(s.total) || !Array.isArray(s.areas)) return null;
-  return { total: s.total, outOf: 100, areas: s.areas as Score["areas"] };
+  return storedScore({ total: Number(data.total), areas: data.areas }) ?? score;
 }

@@ -414,6 +414,13 @@ Where the build differs from, or adds to, the sections above:
   again, `getLabAttempt` fetches the handed-in attempt and scores it if it
   has no score (the self-healing in §5.2). Without `LAB_SCORE_SIGNING_KEY`
   the report still shows the score, but none is stored.
+- **Score retry (migration review, 2026-12-05).** A handed-in guided attempt
+  whose score wasn't stored (no key yet, a network error) is scored again
+  and stored whenever it's loaded through `getLabAttempt`, by the student's
+  report or by a teacher. So `record_lab_score` accepts the student **or one
+  of their teachers** as the caller; the score is stored as the student's.
+  The signature, not the caller, is what vouches for the score. The decision
+  is `labScoreFor` in `lib/labs/titration/pending-score.ts`.
 - **A saved step that no longer exists** resumes at that trial's first step
   (or the start).
 - **Free play's Finish** logs a `finish` event; the Menu then offers "Your

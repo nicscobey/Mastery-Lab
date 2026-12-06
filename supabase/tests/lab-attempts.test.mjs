@@ -136,6 +136,33 @@ test('score: accepted only with a valid signature, once, for a handed-in guided 
   assert.equal(n, 1);
 });
 
+test('score retry: handed in without a score, it is stored when the student or their teacher loads it', async () => {
+  const { teacher, student } = await classWithStudent();
+  const stranger = await createTeacher(s, admin);
+  const text = JSON.stringify({ total: 75, areas: [] });
+  const record = (uid, id) => s.as(uid, 'select public.record_lab_score($1, $2, $3, $4, $5) as r', [id, '1.0.0', text, KEY_ID, sign(id, '1.0.0', text)]);
+  const scoreRow = (id) => s.owner('select student_id, total from public.lab_attempt_scores where attempt_id = $1', [id]);
+
+  // Handed in, but the score was never stored (no key yet, or a lost reply).
+  const { attempt_id: id } = await start(student);
+  await handIn(student, id, 0, newId());
+  const [{ r: loaded }] = await s.as(teacher, 'select public.get_lab_attempt($1) as r', [id]);
+  assert.equal(loaded.score, null, 'still waiting for its score');
+  assert.ok(loaded.unknown, 'the teacher gets what scoring needs');
+
+  // Only the student and their teachers can store it.
+  await rejects(record(stranger, id), '42501');
+  const [{ r }] = await record(teacher, id);
+  assert.equal(Number(r.total), 75);
+  assert.deepEqual((await scoreRow(id)).map((x) => [x.student_id, Number(x.total)]), [[student, 75]], "stored as the student's score");
+
+  // The student's own retry works the same way.
+  const { attempt_id: id2 } = await start(student);
+  await handIn(student, id2, 0, newId());
+  await record(student, id2);
+  assert.equal((await scoreRow(id2)).length, 1);
+});
+
 test('score: free play is never scored', async () => {
   const student = await createUser(s, 'student');
   const { attempt_id: id } = await start(student, 'free_play');

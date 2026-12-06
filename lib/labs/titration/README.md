@@ -23,6 +23,7 @@ Decisions and scope rules: `docs/titration-lab.md`. Saving attempts:
 | `scoring.ts` | The score out of 100 (guided only) from an attempt record, by area, with plain-language reasons for every point lost; reads typed answers with units |
 | `report.ts` | Free play's report: each trial's readings, titre and overshoot, how closely the titres agree, the concordant mean, the true unknown (no points) |
 | `saved.ts` | A saved attempt from the server, checked before use, and the bench to resume from (`ResumeState`) |
+| `pending-score.ts` | A handed-in guided attempt's score: the stored one, or else worked out again and handed back to be signed and stored (the retry) |
 | `index.ts` | Exports all of the above |
 
 ## Tests
