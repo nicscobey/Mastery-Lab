@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { ActionButton } from "@/app/ui/action-button";
 import { Card } from "@/app/ui/card";
 import { CopyCode } from "@/app/ui/copy-code";
 import { ConfirmButton, SubmitButton } from "@/app/ui/confirm-button";
@@ -11,7 +12,9 @@ import { RenamePeriodForm } from "@/app/ui/course-forms";
 import { requireUser } from "@/lib/auth";
 import { formatSchoolYear } from "@/lib/school-year";
 import {
+  archivePeriod,
   removeStudent,
+  reopenPeriod,
   restoreStudent,
   rotateJoinCode,
   setJoinCodeEnabled,
@@ -64,6 +67,21 @@ async function ClassDetail({ id }: { id: string }) {
       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2 text-slate-600">
         {detail.schoolYear && <span>{formatSchoolYear(detail.schoolYear)}</span>}
         {!detail.archived && <RenamePeriodForm periodId={detail.id} label={period ?? detail.name} />}
+        {detail.archived ? (
+          <ActionButton
+            action={reopenPeriod.bind(null, detail.id)}
+            label="Reopen"
+            pendingLabel="Reopening…"
+            tone="primary"
+          />
+        ) : (
+          <ActionButton
+            action={archivePeriod.bind(null, detail.id)}
+            label="Archive period"
+            pendingLabel="Archiving…"
+            confirmMessage={`Archive ${period ?? detail.name}? Students can't join or practice in it, and it moves to the archived list. You can reopen it later.`}
+          />
+        )}
       </div>
 
       <div className="mt-8 grid gap-6 md:grid-cols-[18rem_1fr]">

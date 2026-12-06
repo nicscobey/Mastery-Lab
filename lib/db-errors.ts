@@ -6,6 +6,18 @@ export type DbError = { code?: string; message: string };
 /** Turns a database error into something a teacher can act on. */
 export function explain(error: DbError): string {
   if (error.code === "42501") return "You don't have permission to do that.";
+  // Archiving and reopening a period (archive_class / unarchive_class).
+  if (
+    error.message.includes("graded assignment in this class still has a deadline in the future") ||
+    error.message.includes("cannot archive a class while a live graded assignment")
+  ) {
+    return "A graded review in this period still has a deadline that hasn't passed (extensions included). You can archive the period once every deadline has passed.";
+  }
+  if (error.message.includes("class is already archived")) return "This period is already archived.";
+  if (error.message.includes("class is not archived")) return "This period isn't archived.";
+  if (error.message.includes("cannot unarchive class")) {
+    return "This period can't be reopened: a review in it no longer has 10 active questions for each of its objectives. Add or activate questions, or close that review for this period first.";
+  }
   if (error.message.includes("pool invariant P")) {
     return "A class practicing this objective would be left with fewer than 10 active questions on it. Add or activate another question first.";
   }

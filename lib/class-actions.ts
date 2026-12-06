@@ -144,6 +144,35 @@ export async function renamePeriod(periodId: string, _previous: SimpleState, for
   return { saved: true };
 }
 
+/** Archives one period: students can't join or practice there (archive_class decides what's allowed). */
+export async function archivePeriod(periodId: string): Promise<SimpleState> {
+  if (!isUuid(periodId)) return { error: "Invalid request." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("archive_class", { p_class_id: periodId });
+  if (error) return { error: explain(error) };
+  refreshClasses(periodId);
+  return undefined;
+}
+
+/** Reopens an archived period. If a review's question pool is now too small, names the reviews. */
+export async function reopenPeriod(periodId: string): Promise<SimpleState> {
+  if (!isUuid(periodId)) return { error: "Invalid request." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("unarchive_class", { p_class_id: periodId });
+  if (error) {
+    const message = explain(error);
+    const ids = error.message.includes("cannot unarchive class")
+      ? (error.message.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi) ?? [])
+      : [];
+    if (ids.length === 0) return { error: message };
+    const { data } = await supabase.from("assignment_summary").select("review_title").in("assignment_id", ids);
+    const titles = [...new Set((data ?? []).map((r) => r.review_title))];
+    return { error: titles.length ? `${message} Reviews to fix: ${titles.join(", ")}.` : message };
+  }
+  refreshClasses(periodId);
+  return undefined;
+}
+
 /** Moves every period of one class into another (same school year), which archives the emptied one. */
 export async function mergeCourses(fromId: string, _previous: SimpleState, formData: FormData): Promise<SimpleState> {
   const intoId = String(formData.get("into") ?? "");

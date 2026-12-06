@@ -1,0 +1,34 @@
+// Archiving and reopening a period: database refusals in teacher wording.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { explain } from "../db-errors";
+
+const db = (message: string, code = "23514") => ({ code, message });
+
+test("archiving with a graded deadline still ahead says why and when it'll work", () => {
+  for (const message of [
+    "mastery_lab: a live graded assignment in this class still has a deadline in the future",
+    "mastery_lab: cannot archive a class while a live graded assignment has a deadline in the future",
+  ]) {
+    const text = explain(db(message));
+    assert.match(text, /^A graded review in this period still has a deadline/);
+    assert.match(text, /once every deadline has passed\.$/);
+  }
+});
+
+test("already archived / not archived", () => {
+  assert.equal(explain(db("mastery_lab: class is already archived", "22023")), "This period is already archived.");
+  assert.equal(explain(db("mastery_lab: class is not archived", "22023")), "This period isn't archived.");
+});
+
+test("reopening with a short question pool says what to do", () => {
+  const text = explain(
+    db("mastery_lab: cannot unarchive class; assignment(s) {0c9c1c8e-1111-4222-8333-444455556666} fail the question-pool requirement"),
+  );
+  assert.match(text, /^This period can't be reopened: a review in it no longer has 10 active questions/);
+  assert.doesNotMatch(text, /assignment|class;|[0-9a-f]{8}-/);
+});
+
+test("someone else's period is refused plainly", () => {
+  assert.equal(explain(db("permission denied", "42501")), "You don't have permission to do that.");
+});
