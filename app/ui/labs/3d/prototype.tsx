@@ -3,7 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
-import { logEvent, recordTrial, startAttempt, trialVolumeML, type AttemptRecord } from "@/lib/labs/titration/attempt";
+import { endAttempt, logEvent, recordTrial, setAnswer, startAttempt, trialVolumeML, type AnswerValue, type AttemptRecord } from "@/lib/labs/titration/attempt";
 import { formatReading } from "@/lib/labs/titration/burette";
 import { ANALYTE_VOLUME_ML, BURETTE_CAPACITY_ML, TITRANT_CONCENTRATION_M } from "@/lib/labs/titration/constants";
 import { BRIEFING_STEP, currentLine, currentTask, resolve, startGuide, type Highlight, type LabSnapshot, type Target } from "@/lib/labs/titration/guide";
@@ -23,12 +23,14 @@ import {
   HAND_BUSY,
   NEW_TRIAL_NOT_YET,
   NOTHING_TO_SWIRL,
+  SALTY_QUESTIONS,
   SALTY_SCRIPT,
   SAMPLE_ALREADY_IN,
   WRONG_INDICATOR,
   WRONG_READING,
   stageOf,
 } from "@/lib/labs/titration/salty-script";
+import { accurateTitres, scoreAttempt } from "@/lib/labs/titration/scoring";
 import { generateUnknown } from "@/lib/labs/titration/unknown";
 import { flaskPH } from "@/lib/labs/titration/ph";
 import { DROP_ML, flowLabel } from "./flow";
@@ -39,6 +41,7 @@ import { BOTTLE_ORDER } from "./bench-props";
 import { LabCanvas, clampOrbit, type Orbit, type View, type ViewMark } from "./lab-canvas";
 import { picks, type PickItem } from "./pick";
 import { LabLoading } from "./lab-loading";
+import { LabReport } from "./lab-report";
 import { CHANNELS, LabRadio, isChannel, measureChannel, channelWav, type ChannelId } from "./radio";
 import type { Cell } from "./monitor";
 import { initialQuality, stepDown, type GraphicsSetting, type Quality } from "./quality";
@@ -277,7 +280,12 @@ export default function TitrationPrototype() {
   };
 
   // The attempt record (lib/labs/titration/attempt): the results table fills it.
-  const [attempt, setAttempt] = useState<AttemptRecord>(() => startAttempt({ unknown, mode: "guided" }));
+  const [attempt, setRecord] = useState<AttemptRecord>(() => startAttempt({ unknown, mode: "guided" }));
+  /** Adds to the attempt record. Once handed in (ended), it no longer changes. */
+  const setAttempt = useCallback((add: (a: AttemptRecord) => AttemptRecord) => setRecord((a) => (a.header.endedAt === null ? add(a) : a)), []);
+  // The end of a guided run (lab-report.tsx): the results sheet's answers so far, and whether it's open.
+  const [draft, setDraft] = useState<Record<string, AnswerValue>>({});
+  const [reportOpen, setReportOpen] = useState(false);
   const [calculated, setCalculated] = useState<number[]>([]);
   const [selected, setSelected] = useState<Cell | null>({ column: 0, field: "initialReadingML" });
 
@@ -314,7 +322,8 @@ export default function TitrationPrototype() {
   const enterLab = async (chosen: Mode) => {
     if (chosen !== mode || attempt.events.length === 0) {
       setMode(chosen);
-      setAttempt(startAttempt({ unknown, mode: chosen }));
+      setRecord(startAttempt({ unknown, mode: chosen }));
+      setDraft({});
       checkpoints.clear();
     }
     const el = shell.current;
@@ -412,7 +421,25 @@ export default function TitrationPrototype() {
     const fresh = guide.fired.slice(logged.current);
     logged.current = guide.fired.length;
     if (fresh.length) setAttempt((a) => fresh.reduce((r, id) => logEvent(r, "salty_reaction", { id }), a));
-  }, [guide.fired]);
+  }, [guide.fired, setAttempt]);
+
+  // ---------------------------------------------------------------- The end: results sheet, then the report
+  // When Salty has finished (guided), the results sheet opens: the student's
+  // calculations and his questions. Handing it in ends the attempt; the score
+  // comes from the scoring module, by area, with what lost points.
+  const runOver = guided && started && guide.phase === "end";
+  const [sheetShown, setSheetShown] = useState(false);
+  if (runOver !== sheetShown) {
+    setSheetShown(runOver);
+    if (runOver) setReportOpen(true);
+  }
+  const handIn = () =>
+    setAttempt((a) => endAttempt(Object.entries(draft).reduce((r, [id, v]) => setAnswer(r, id, v), logEvent(a, "hand_in"))));
+  const score = attempt.header.endedAt !== null ? scoreAttempt(attempt, SALTY_QUESTIONS) : null;
+  const closeReport = () => {
+    setReportOpen(false);
+    labRef.current?.focus({ preventScroll: true });
+  };
 
   // ---------------------------------------------------------------- Jump to a step (test panel)
   // Any step of the guided lab, past or future. A step already reached comes
@@ -571,7 +598,11 @@ export default function TitrationPrototype() {
       store.say(WRONG_INDICATOR, REPLIES);
       return;
     }
-    if (!sampleIn) return tell(NO_SAMPLE_YET, "The flask is empty. Pipette the acid in first.");
+    if (!sampleIn) {
+      // A technique check (scoring.ts): indicator goes in after the sample.
+      setAttempt((a) => logEvent(a, "action_refused", { reason: "indicator_no_sample" }));
+      return tell(NO_SAMPLE_YET, "The flask is empty. Pipette the acid in first.");
+    }
     if (indicator !== "none") {
       if (guided) store.say(INDICATOR_ALREADY_IN, REPLIES);
       else showToast(`This flask already has ${INDICATORS[indicator].name.toLowerCase()}. Start a new trial for a fresh flask.`);
@@ -593,7 +624,11 @@ export default function TitrationPrototype() {
   const onNaOH = () => {
     if (busy.current) return handBusy();
     if (fillDrops !== null) return tell(ALREADY_FILLED, "The burette is already filled. Click New trial for a refill.");
-    if (opening > 0) return tell(FILL_STOPCOCK_OPEN, "Close the stopcock first, or the NaOH will run straight through.");
+    if (opening > 0) {
+      // A technique check (scoring.ts): the stopcock is closed while filling.
+      setAttempt((a) => logEvent(a, "action_refused", { reason: "fill_stopcock_open" }));
+      return tell(FILL_STOPCOCK_OPEN, "Close the stopcock first, or the NaOH will run straight through.");
+    }
     runAction("naoh", () => {
       const above = -(6 + Math.floor(Math.random() * 12));
       fill(above);
@@ -678,6 +713,8 @@ export default function TitrationPrototype() {
       logEvent(recordTrial(a, { trial, rough: selected.column === 0, [selected.field]: typed }), "record_reading", {
         ...detail,
         correct: fillDrops !== null && Math.abs(typed - reading) <= DROP_ML + 1e-9,
+        // For scoring the endpoint: what's in the flask as the final reading goes in, against what it needed.
+        ...(selected.field === "finalReadingML" ? { flaskML: landedML, equivalenceML: snapshot.equivalenceML } : {}),
       }),
     );
     setCalculated((c) => c.filter((n) => n !== trial));
@@ -702,7 +739,7 @@ export default function TitrationPrototype() {
     if (target.closest("input, select, textarea")) return;
     if (target.closest("button") && (e.key === " " || e.key === "Enter" || e.key === "Tab")) return;
     // A dialog is open: only ? (to close the controls) gets through.
-    if ((helpOpen || confirmLeave) && e.key !== "?") return;
+    if ((helpOpen || confirmLeave || reportOpen) && e.key !== "?") return;
     if (e.key === "Tab") {
       // Through the objects in view; past the last (or before the first), on to the page's controls.
       const list = picks.tabbable();
@@ -874,7 +911,7 @@ export default function TitrationPrototype() {
               onDecline={onDecline}
               onFlow={onFlow}
               fpsRef={fpsRef}
-              results={{ trials: attempt.trials, calculated, selected, onSelect: setSelected, onRecord, onCalculate }}
+              results={{ trials: attempt.trials, calculated, selected, onSelect: setSelected, onRecord, onCalculate, showMean: !guided }}
               orbit={orbit}
               onReady={onReady}
               gloved
@@ -934,6 +971,11 @@ export default function TitrationPrototype() {
             {dev && (
               <button type="button" onClick={() => setPanelOpen((o) => !o)} className={secondaryButtonClass} data-testid="toggle-panel">
                 {panelOpen ? "Hide test panel" : "Test panel"}
+              </button>
+            )}
+            {runOver && !reportOpen && (
+              <button type="button" onClick={() => setReportOpen(true)} className={primaryButtonClass} data-testid="open-report">
+                {score ? "Your report" : "Results sheet"}
               </button>
             )}
             <div className="relative">
@@ -1107,6 +1149,22 @@ export default function TitrationPrototype() {
             </LabDialog>
           )}
           {!started && <LabLoading ready={ready} guided={guided} onStart={startLab} />}
+          {runOver && reportOpen && (
+            <LabReport
+              titres={accurateTitres(attempt)}
+              questions={SALTY_QUESTIONS}
+              draft={draft}
+              onDraft={(id, v) => setDraft((d) => ({ ...d, [id]: v }))}
+              onHandIn={handIn}
+              score={score}
+              unknownM={attempt.header.unknown.concentrationM}
+              onClose={closeReport}
+              onLeave={() => {
+                setReportOpen(false);
+                leaveLab();
+              }}
+            />
+          )}
           {started && guided && <ObjectiveTracker stage={stageOf(stepId)} dots={dots} task={task ? resolve(task.label, snapshot) : null} />}
           {!started ? null : guided ? (
             <SaltyPanel

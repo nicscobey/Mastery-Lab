@@ -36,6 +36,8 @@ export type ResultsProps = {
   /** The reading the student typed for the selected cell; false if it wasn't recorded (so the entry stays to fix). */
   onRecord: (typedML: number) => boolean;
   onCalculate: () => void;
+  /** Show the mean of the concordant titres (free play only: in guided mode the student works it out on the results sheet). */
+  showMean: boolean;
 };
 
 /** Mean of the precise titres that agree within 0.10 mL (concordant), or null. */
@@ -176,7 +178,7 @@ export function parseReading(text: string): number | null {
   return Number.isFinite(v) && v >= 0 && v <= 50 ? v : null;
 }
 
-function ResultsScreen({ trials, calculated, selected, onSelect, onRecord, onCalculate }: ResultsProps) {
+function ResultsScreen({ trials, calculated, selected, onSelect, onRecord, onCalculate, showMean }: ResultsProps) {
   const [entry, setEntry] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -269,10 +271,12 @@ function ResultsScreen({ trials, calculated, selected, onSelect, onRecord, onCal
             ))}
           </tbody>
         </table>
-        <p className="mt-3 text-sm text-slate-600" data-testid="concordant-mean">
-          Mean of concordant titres (within 0.10 mL):{" "}
-          <span className="font-mono font-semibold text-slate-900">{mean === null ? "—" : `${mean.toFixed(2)} mL`}</span>
-        </p>
+        {showMean && (
+          <p className="mt-3 text-sm text-slate-600" data-testid="concordant-mean">
+            Mean of concordant titres (within 0.10 mL):{" "}
+            <span className="font-mono font-semibold text-slate-900">{mean === null ? "—" : `${mean.toFixed(2)} mL`}</span>
+          </p>
+        )}
       </div>
       <form
         className="flex items-center gap-3 border-t border-slate-200 bg-slate-50 px-5 py-3"
