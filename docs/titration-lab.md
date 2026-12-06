@@ -34,8 +34,10 @@ Every attempt produces **one attempt record** with:
 - the student's **answers**;
 - a **score**, computed by a **separate scoring module**.
 
-**v1 does NOT save to the database.** Saving attempts to Supabase and Canvas
-grade passback come after v1.
+**v1 did not save to the database.** Saving and resuming attempts, with the
+unknown and the score kept on the server, is built (see
+`docs/lab-attempts-design.md`; the migration still needs approval before
+it's applied). Canvas grade passback comes later.
 
 ## Scoring rubric (decided 2026-12-05)
 
