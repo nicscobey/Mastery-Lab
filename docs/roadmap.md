@@ -1,0 +1,99 @@
+# STEMwise roadmap
+
+Ideas for future work. Nothing here is approved for building yet; each item
+gets its own design doc (like the others in `docs/`) before any code.
+
+## New ideas (added 2026-12-05)
+
+### 1. Hints on review questions, counted in mastery
+
+- A **"Get a hint"** button on review questions, shown only when the
+  question has a hint.
+- Questions get a new **optional hint field** that the teacher fills in
+  when writing or editing the question.
+- Using a hint **counts in the mastery calculation**: a question answered
+  correctly after a hint counts for less than one answered without it.
+  How much less is still to be decided.
+
+### 2. Salty everywhere, as the one who gives hints
+
+- Make Salty available across the whole platform, not only in labs.
+- Salty is the one who gives the hint above when a student asks for it.
+- Reuse the lab's Salty interface from outside the bench view: a small
+  window with Salty's portrait and a dialogue box
+  (`app/ui/labs/3d/salty-panel.tsx`, `salty/portrait.tsx`).
+
+## New ideas (added 2026-12-03)
+
+### 1. Auto-generated numeric questions from periodic table data
+
+- Load periodic table data (atomic masses, etc.) into the app.
+- Questions are generated on the fly: random numbers are plugged into a
+  question template, so every student (and every attempt) gets different
+  values.
+- The 4 distractors are never random. Each one comes from a fixed formula
+  for a common mistake (for example: dividing instead of multiplying,
+  forgetting a mole ratio, using atomic number instead of atomic mass, a
+  unit-conversion slip).
+- Bonus: because each wrong answer maps to a specific mistake, a wrong pick
+  can tell the teacher *which* mistake the student made.
+
+### 2. Formal assessments (quizzes and tests) with a live teacher dashboard
+
+- A new assessment mode for quizzes and tests, separate from the current
+  LQ-style mastery practice.
+- A teacher dashboard to keep open during the assessment, showing for each
+  student:
+  - not started / in progress / done
+  - time remaining
+  - an **immediate alert** if a student tries to leave the browser
+- Can reuse the departure detection already designed for practice
+  (`docs/practice-integrity-design.md` §4.5: tab hidden, window blur,
+  leaving full screen). The same limit applies: a web page can't truly lock
+  the device, so this detects and alerts rather than prevents.
+
+### 3. Teacher-approved reference sheets during locked sessions
+
+- During reviews and assessments, the teacher chooses which reference sheets
+  students may use.
+- Students open them from a sidebar (or similar) without leaving the locked
+  session, so opening one is **not** counted as a departure.
+- Each sheet opens as a zoomable image. Starting set:
+  - periodic table
+  - activity series
+  - electronegativity chart
+  - (more can be added later, e.g. solubility rules, polyatomic ions)
+- Per assessment, the teacher toggles which sheets are available.
+
+## Earlier ideas
+
+### Interactive "builder" tools (harder to cheat on with AI)
+
+Students build an answer instead of typing one; randomized starting values;
+predictions locked before results; grade the steps, not just the result.
+
+- Atomic structure: atom/ion builder, orbital diagram filler, spectral line matcher
+- Bonding: Lewis structure builder, 3D molecular shape builder, polarity/dipole marker
+- Reactions: before/after particle diagrams, equation balancer with atom counters, beaker ion sorter (net ionic)
+- Stoichiometry: dimensional analysis chain builder, make-a-solution (molarity) sim
+- Gases: piston P/V/T sim, plot-and-fit (extrapolate to absolute zero)
+- Energy: heating curve sketcher, energy diagram builder (with catalyst path)
+- Equilibrium/acids-bases: Le Chatelier predict-then-watch, ICE table builder, titration curve sketcher
+- Lab skills: read-the-glassware (meniscus/balance readings with sig figs)
+- Suggested first builds: particle diagrams, Lewis structure builder, dimensional analysis chain
+
+### Game-like review formats
+
+- Mystery/investigation: unknown-substance case files (limited test budget, randomized unknowns), crime-scene chemistry cases
+- Puzzles: digital escape rooms (answers form lock codes), daily Wordle-style chem puzzle with streaks
+- Crafting/collecting: compound crafting (combine ions into formulas/names), element trading cards earned by mastery
+- Challenges/sandboxes: open-ended goals graded by result (e.g. make 250 mL of 0.15 M NaCl), lab-budget stoichiometry challenges
+- Competition/teamwork: class boss battles, period-vs-period leaderboards (Salty as announcer), personal-best speedruns
+- Visible progress: skill tree map, XP/levels/streaks kept separate from the gradebook
+- Suggested top picks: unknown-substance case files, sandbox challenges, skill tree map
+
+### Labs
+
+- Virtual lab simulator (titration first; see `docs/titration-lab.md`), with
+  auto-grading as students go and a teacher dashboard; later, Canvas grade
+  and roster sync.
