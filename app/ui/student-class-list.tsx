@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { ChevronRightIcon } from "@/app/ui/icons";
 import type { StudentClass } from "@/lib/classes";
+import { formatSchoolYear } from "@/lib/school-year";
 
 function classLabel(c: { section: string | null; schoolYear: string | null }) {
-  return [c.section, c.schoolYear].filter(Boolean).join(" · ");
+  return [c.section, formatSchoolYear(c.schoolYear)].filter(Boolean).join(" · ");
 }
 
 /** The classes a student belongs to (or used to). */
