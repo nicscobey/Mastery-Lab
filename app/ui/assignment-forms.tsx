@@ -123,31 +123,35 @@ function AssignFields({
 }) {
   const id = useId();
   const [state, action, pending] = useActionState(createAssignment.bind(null, reviewId), undefined);
-  const [classId, setClassId] = useState(classes[0]?.id ?? "");
+  const [chosen, setChosen] = useState<string[]>(() => (classes.length === 1 ? [classes[0].id] : []));
   const [mode, setMode] = useState<"formative" | "graded">("formative");
   const [opensNow, setOpensNow] = useState(true);
 
   return (
     <form action={action} onSubmit={onSubmit} className="space-y-5">
-      <div>
-        <label htmlFor={`${id}-class`} className="block text-sm font-medium text-slate-700">
-          Class
-        </label>
-        <select
-          id={`${id}-class`}
-          name="classId"
-          required
-          value={classId}
-          onChange={(e) => setClassId(e.target.value)}
-          className={`${inputClass} max-w-sm`}
-        >
+      <fieldset>
+        <legend className="text-sm font-medium text-slate-700">Classes</legend>
+        <p className="mt-0.5 text-sm text-slate-500">
+          Each class gets the same settings. You can change them for one class later.
+        </p>
+        <div className="mt-2 space-y-1.5">
           {classes.map((c) => (
-            <option key={c.id} value={c.id}>
+            <label key={c.id} className="flex items-center gap-2 text-sm text-slate-800">
+              <input
+                type="checkbox"
+                name="classId"
+                value={c.id}
+                checked={chosen.includes(c.id)}
+                onChange={(e) =>
+                  setChosen((cur) => (e.target.checked ? [...cur, c.id] : cur.filter((x) => x !== c.id)))
+                }
+                className="accent-brand-600"
+              />
               {c.label}
-            </option>
+            </label>
           ))}
-        </select>
-      </div>
+        </div>
+      </fieldset>
 
       <fieldset>
         <legend className="text-sm font-medium text-slate-700">Type</legend>
@@ -179,7 +183,7 @@ function AssignFields({
             </label>
           ))}
         </div>
-        <p className="mt-2 text-sm text-slate-500">The type can&rsquo;t be changed after assigning.</p>
+        <p className="mt-2 text-sm text-slate-500">The type can&rsquo;t be changed once a class has the review.</p>
       </fieldset>
 
       <fieldset>
@@ -216,8 +220,12 @@ function AssignFields({
       <input type="hidden" name="questionsPerAttempt" value={DEFAULT_QUESTIONS_PER_ATTEMPT} />
 
       <ErrorText state={state} />
-      <button type="submit" disabled={pending} className={primaryButtonClass}>
-        {pending ? "Assigning…" : "Assign"}
+      <button type="submit" disabled={pending || chosen.length === 0} className={primaryButtonClass}>
+        {pending
+          ? "Adding…"
+          : chosen.length === 0
+            ? "Choose a class"
+            : `Add to ${chosen.length} ${chosen.length === 1 ? "class" : "classes"}`}
       </button>
     </form>
   );

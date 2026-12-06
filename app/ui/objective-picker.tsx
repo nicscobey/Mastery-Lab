@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { primaryButtonClass } from "@/app/ui/form-styles";
+import { ObjectiveSyncPrompt } from "@/app/ui/objective-sync-prompt";
+import { additionOptions, removalOptions, type SyncClass, type SyncOption } from "@/lib/objective-sync";
 import { MIN_ACTIVE_QUESTIONS } from "@/lib/pool-rules";
 import { setReviewObjectives } from "@/lib/review-actions";
 
@@ -26,23 +28,29 @@ function Readiness({ o }: { o: Objective }) {
   );
 }
 
-/** Choose and order a review's objectives. Saved explicitly. */
+/**
+ * Choose and order a review's objectives. Saved explicitly; afterwards the
+ * change is offered to the review's classes (docs/review-classes-design.md §3).
+ */
 export function ObjectivePicker({
   reviewId,
   selected,
   available,
   editable,
+  classes = [],
 }: {
   reviewId: string;
   selected: Objective[];
   available: Objective[];
   editable: boolean;
+  classes?: SyncClass[];
 }) {
   const all = new Map([...selected, ...available].map((o) => [o.id, o]));
   const [ids, setIds] = useState(selected.map((o) => o.id));
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [pending, startTransition] = useTransition();
+  const [offer, setOffer] = useState<{ additions: SyncOption[]; removals: SyncOption[] } | null>(null);
   const dirty = ids.join() !== selected.map((o) => o.id).join();
   const chosen = ids.map((id) => all.get(id)).filter((o) => o !== undefined);
   const remaining = [...all.values()].filter((o) => !ids.includes(o.id) && available.some((a) => a.id === o.id));
@@ -60,10 +68,20 @@ export function ObjectivePicker({
   };
 
   function save() {
+    const before = selected.map((o) => o.id);
+    const added = ids.filter((id) => !before.includes(id));
+    const removed = before.filter((id) => !ids.includes(id));
+    setOffer(null);
     startTransition(async () => {
       const result = await setReviewObjectives(reviewId, ids);
-      if (result?.error) setError(result.error);
-      else setSaved(true);
+      if (result?.error) {
+        setError(result.error);
+        return;
+      }
+      setSaved(true);
+      const additions = additionOptions(classes, added, (id) => all.get(id)?.ready ?? false);
+      const removals = removalOptions(classes, removed);
+      if (additions.length > 0 || removals.length > 0) setOffer({ additions, removals });
     });
   }
 
@@ -159,6 +177,18 @@ export function ObjectivePicker({
             )}
             {dirty && <span className="text-sm text-amber-700">Unsaved changes</span>}
           </div>
+          {offer && (
+            <ObjectiveSyncPrompt
+              reviewId={reviewId}
+              additions={offer.additions}
+              removals={offer.removals}
+              titleFor={(id) => {
+                const o = all.get(id);
+                return o ? label(o) : "an objective";
+              }}
+              onClose={() => setOffer(null)}
+            />
+          )}
         </>
       )}
     </div>

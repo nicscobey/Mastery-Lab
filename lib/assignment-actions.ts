@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
+import { planChange, type ClassChange, type PlanClass } from "@/lib/apply-to-classes";
 import { explain } from "@/lib/db-errors";
+import { classLabel, classReviewPath } from "@/lib/paths";
 import { allowedSheets } from "@/lib/reference-sheets/registry";
 import { createClient } from "@/lib/supabase/server";
 
@@ -14,12 +16,27 @@ import { createClient } from "@/lib/supabase/server";
 
 export type FormState = { error?: string; saved?: boolean } | undefined;
 
+/** What happened in each class when one change went to several (design §2, §3). */
+export type ClassResult = { label: string; outcome: "saved" | "same" | "skipped" | "failed"; reason?: string };
+export type ClassResults = { results: ClassResult[] } | { error: string };
+
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
 const isIso = (v: string) => v !== "" && !Number.isNaN(Date.parse(v)) && /T.*(Z|[+-]\d\d:\d\d)$/.test(v);
 
-function refresh(assignment: { id?: string; classId?: string; reviewId?: string }) {
+/** Every page that shows a class's settings: the review page, its class page, the class, the Dashboard. */
+async function refresh(supabase: Supabase, assignment: { id?: string; classId?: string; reviewId?: string }) {
+  let { classId, reviewId } = assignment;
+  if (assignment.id && (!classId || !reviewId)) {
+    const { data } = await supabase.from("assignments").select("class_id, review_id").eq("id", assignment.id).maybeSingle();
+    classId ??= data?.class_id;
+    reviewId ??= data?.review_id;
+  }
+  revalidatePath("/");
   if (assignment.id) revalidatePath(`/assignments/${assignment.id}`);
-  if (assignment.classId) revalidatePath(`/classes/${assignment.classId}`);
-  if (assignment.reviewId) revalidatePath(`/reviews/${assignment.reviewId}`);
+  if (classId) revalidatePath(`/classes/${classId}`);
+  if (reviewId) revalidatePath(`/reviews/${reviewId}`);
+  if (reviewId && classId) revalidatePath(classReviewPath(reviewId, classId));
 }
 
 /** The checked "Reference sheets allowed" boxes; ids not in the registry are dropped. */
@@ -37,7 +54,7 @@ export async function createAssignment(
   _previous: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const classId = String(formData.get("classId") ?? "");
+  const classIds = [...new Set(formData.getAll("classId").map(String))];
   const mode = String(formData.get("mode") ?? "");
   const opensAt = String(formData.get("opensAt") ?? "");
   const dueAt = String(formData.get("dueAt") ?? "");
@@ -45,34 +62,52 @@ export async function createAssignment(
   const sheets = readReferenceSheets(formData);
 
   if (!isUuid(reviewId)) return { error: "Invalid request." };
-  if (!isUuid(classId)) return { error: "Choose a class." };
+  if (classIds.length === 0 || !classIds.every(isUuid)) return { error: "Choose at least one class." };
   if (mode !== "formative" && mode !== "graded") return { error: "Choose practice or graded." };
   if (opensAt !== "" && !isIso(opensAt)) return { error: "Enter a valid opening time." };
   if (dueAt !== "" && !isIso(dueAt)) return { error: "Enter a valid due date." };
-  if (mode === "graded" && dueAt === "") return { error: "Graded assignments need a due date." };
+  if (mode === "graded" && dueAt === "") return { error: "Graded reviews need a due date." };
   if (perAttempt === null) return { error: "Questions per attempt must be a whole number from 1 to 50." };
   const opens = opensAt || new Date().toISOString();
   if (dueAt !== "" && Date.parse(dueAt) <= Date.parse(opens)) {
     return { error: "The due date must be after the opening time." };
   }
 
+  // One create_assignment per class (design §1.3). If one fails, the others
+  // are still added, and the form says which didn't and why.
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("create_assignment", {
-    p_review_id: reviewId,
-    p_class_id: classId,
-    p_mode: mode,
-    p_opens_at: opens,
-    p_due_at: dueAt || null,
-    p_questions_per_attempt: perAttempt,
-  });
-  if (error || typeof data !== "string") return { error: error ? explain(error) : "Something went wrong." };
-  if (sheets.length > 0) {
-    // A second call (create_assignment is unchanged). If it fails, the
-    // assignment still exists and its page shows no sheets allowed, to set there.
-    await supabase.rpc("set_assignment_reference_sheets", { p_assignment_id: data, p_sheet_ids: sheets });
+  const { data: classes } = await supabase.from("classes").select("id, name, section").in("id", classIds);
+  const labelFor = new Map((classes ?? []).map((c) => [c.id, classLabel(c.name, c.section)]));
+  const notAdded: string[] = [];
+  const notes: string[] = [];
+  for (const classId of classIds) {
+    const { data, error } = await supabase.rpc("create_assignment", {
+      p_review_id: reviewId,
+      p_class_id: classId,
+      p_mode: mode,
+      p_opens_at: opens,
+      p_due_at: dueAt || null,
+      p_questions_per_attempt: perAttempt,
+    });
+    const label = labelFor.get(classId) ?? "A class";
+    if (error || typeof data !== "string") {
+      notAdded.push(`${label}: ${error ? explain(error) : "Something went wrong."}`);
+      continue;
+    }
+    if (sheets.length > 0) {
+      // A second call (create_assignment is unchanged). If it fails, the class
+      // is still added with no sheets, which its row shows.
+      const r = await supabase.rpc("set_assignment_reference_sheets", { p_assignment_id: data, p_sheet_ids: sheets });
+      if (r.error) notes.push(`${label} was added, but its reference sheets weren't saved: set them in its row.`);
+    }
+    await refresh(supabase, { id: data, classId, reviewId });
   }
-  refresh({ id: data, classId, reviewId });
-  redirect(`/assignments/${data}`);
+  if (notAdded.length > 0 || notes.length > 0) {
+    const added = classIds.length - notAdded.length;
+    const lead = notAdded.length ? `Added to ${added} of ${classIds.length} classes.` : "";
+    return { error: [lead, ...notAdded.map((n) => `Not added: ${n}`), ...notes].filter(Boolean).join(" ") };
+  }
+  redirect(`/reviews/${reviewId}`);
 }
 
 export async function updateAssignment(
@@ -93,7 +128,7 @@ export async function updateAssignment(
     p_questions_per_attempt: perAttempt,
   });
   if (error) return { error: explain(error) };
-  refresh({ id: assignmentId });
+  await refresh(supabase, { id: assignmentId });
   return { saved: true };
 }
 
@@ -110,7 +145,7 @@ export async function setReferenceSheets(
     p_sheet_ids: readReferenceSheets(formData),
   });
   if (error) return { error: explain(error) };
-  refresh({ id: assignmentId });
+  await refresh(supabase, { id: assignmentId });
   return { saved: true };
 }
 
@@ -129,7 +164,7 @@ export async function setPracticeDueDate(
     p_due_at: dueAt || null,
   });
   if (error) return { error: explain(error) };
-  refresh({ id: assignmentId });
+  await refresh(supabase, { id: assignmentId });
   return { saved: true };
 }
 
@@ -152,7 +187,7 @@ export async function extendDeadline(
     p_reason: reason,
   });
   if (error) return { error: explain(error) };
-  refresh({ id: assignmentId });
+  await refresh(supabase, { id: assignmentId });
   return { saved: true };
 }
 
@@ -167,8 +202,7 @@ export async function addAssignmentObjectives(assignmentId: string, objectiveIds
     p_objective_ids: objectiveIds,
   });
   if (error) return { error: explain(error) };
-  refresh({ id: assignmentId });
-  revalidatePath("/");
+  await refresh(supabase, { id: assignmentId });
   return { saved: true };
 }
 
@@ -180,7 +214,7 @@ export async function removeAssignmentObjective(assignmentId: string, objectiveI
     p_objective_id: objectiveId,
   });
   if (error) return { error: explain(error) };
-  refresh({ id: assignmentId });
+  await refresh(supabase, { id: assignmentId });
   return undefined;
 }
 
@@ -204,7 +238,148 @@ export async function assignmentAction(
   const supabase = await createClient();
   const { error } = await supabase.rpc(rpcFor[op], { p_assignment_id: assignmentId });
   if (error) return { error: explain(error) };
-  refresh({ id: assignmentId, classId, reviewId });
+  await refresh(supabase, { id: assignmentId, classId, reviewId });
   if (op === "delete") redirect(`/reviews/${reviewId}`);
   return undefined;
+}
+
+// ---------------------------------------------------------------------------
+// Several classes at once (docs/review-classes-design.md §2, §3). Each class
+// is its own call to the same RPC as one class: not all-or-nothing, and the
+// result says what happened in each.
+
+/** The review's classes, as the planner sees them, read fresh. */
+async function planClasses(supabase: Supabase, reviewId: string): Promise<(PlanClass & { questionsPerAttempt: number })[] | null> {
+  const { data, error } = await supabase
+    .from("assignment_summary")
+    .select("assignment_id, class_name, class_section, mode, live, opens_at, class_due_at, first_finalized_at")
+    .eq("review_id", reviewId);
+  if (error) return null;
+  const ids = (data ?? []).map((r) => r.assignment_id);
+  if (ids.length === 0) return [];
+  const [settings, ...attempts] = await Promise.all([
+    supabase.from("assignments").select("id, reference_sheet_ids, questions_per_attempt").in("id", ids),
+    ...ids.map((id) => supabase.from("practice_attempts").select("id", { count: "exact", head: true }).eq("assignment_id", id)),
+  ]);
+  if (settings.error || attempts.some((a) => a.error)) return null;
+  const settingsFor = new Map((settings.data ?? []).map((s) => [s.id, s]));
+  return (data ?? [])
+    .map((r, i) => ({
+      assignmentId: r.assignment_id,
+      label: classLabel(r.class_name, r.class_section),
+      mode: r.mode as "formative" | "graded",
+      live: r.live,
+      opensAt: r.opens_at,
+      dueAt: r.class_due_at,
+      hasAttempts: (attempts[i].count ?? 0) > 0,
+      gradesFinalized: r.first_finalized_at !== null,
+      referenceSheets: allowedSheets(settingsFor.get(r.assignment_id)?.reference_sheet_ids),
+      questionsPerAttempt: Number(settingsFor.get(r.assignment_id)?.questions_per_attempt ?? 10),
+    }))
+    .sort((x, y) => x.label.localeCompare(y.label));
+}
+
+function readChange(input: unknown): ClassChange | null {
+  if (typeof input !== "object" || input === null) return null;
+  const c = input as Record<string, unknown>;
+  if (c.kind === "opens" && typeof c.opensAt === "string" && isIso(c.opensAt)) return { kind: "opens", opensAt: c.opensAt };
+  if (c.kind === "due" && (c.dueAt === null || (typeof c.dueAt === "string" && isIso(c.dueAt)))) {
+    return { kind: "due", dueAt: c.dueAt as string | null };
+  }
+  if (c.kind === "sheets" && Array.isArray(c.sheets)) return { kind: "sheets", sheets: allowedSheets(c.sheets) };
+  if (c.kind === "extend" && typeof c.dueAt === "string" && isIso(c.dueAt) && typeof c.reason === "string") {
+    const reason = c.reason.trim();
+    if (!reason || reason.length > 1000) return null;
+    return { kind: "extend", dueAt: c.dueAt, reason };
+  }
+  return null;
+}
+
+/** Applies one setting to every open class of a review that it fits ("Apply to all classes"). */
+export async function applyToClasses(reviewId: string, input: unknown): Promise<ClassResults> {
+  const change = readChange(input);
+  if (!isUuid(reviewId)) return { error: "Invalid request." };
+  if (!change) {
+    const kind = (input as { kind?: unknown } | null)?.kind;
+    return { error: kind === "extend" ? "Enter a later deadline and a reason (up to 1,000 characters)." : "Enter a valid date." };
+  }
+  const supabase = await createClient();
+  const classes = await planClasses(supabase, reviewId);
+  if (!classes) return { error: "Could not load this review's classes." };
+  const perAttempt = new Map(classes.map((c) => [c.assignmentId, c.questionsPerAttempt]));
+
+  const results: ClassResult[] = [];
+  for (const step of planChange(classes, change)) {
+    if (step.action === "same") {
+      results.push({ label: step.label, outcome: "same" });
+      continue;
+    }
+    if (step.action === "skip") {
+      results.push({ label: step.label, outcome: "skipped", reason: step.reason });
+      continue;
+    }
+    const id = step.assignmentId;
+    const { error } =
+      change.kind === "opens"
+        ? await supabase.rpc("update_assignment", {
+            p_assignment_id: id,
+            p_opens_at: change.opensAt,
+            p_questions_per_attempt: perAttempt.get(id) ?? 10,
+          })
+        : change.kind === "due"
+          ? await supabase.rpc("set_formative_due_date", { p_assignment_id: id, p_due_at: change.dueAt })
+          : change.kind === "sheets"
+            ? await supabase.rpc("set_assignment_reference_sheets", { p_assignment_id: id, p_sheet_ids: change.sheets })
+            : await supabase.rpc("extend_deadline", { p_assignment_id: id, p_new_due_at: change.dueAt, p_reason: change.reason });
+    results.push(error ? { label: step.label, outcome: "failed", reason: explain(error) } : { label: step.label, outcome: "saved" });
+    await refresh(supabase, { id, reviewId });
+  }
+  return { results };
+}
+
+/**
+ * After a review's objectives change: adds or removes them in the classes the
+ * teacher ticked (rules: docs/assignment-objectives-design.md §2, enforced by
+ * the same RPCs as on a class's page).
+ */
+export async function syncObjectivesToClasses(
+  reviewId: string,
+  changes: { assignmentId: string; add: string[]; remove: string[] }[],
+): Promise<ClassResults> {
+  const valid =
+    isUuid(reviewId) &&
+    Array.isArray(changes) &&
+    changes.every(
+      (c) =>
+        typeof c === "object" && c !== null && isUuid(c.assignmentId) && Array.isArray(c.add) && Array.isArray(c.remove) &&
+        [...c.add, ...c.remove].every((id) => typeof id === "string" && isUuid(id)),
+    );
+  if (!valid) return { error: "Invalid request." };
+  const supabase = await createClient();
+  const { data: rows, error } = await supabase
+    .from("assignment_summary")
+    .select("assignment_id, class_id, class_name, class_section")
+    .eq("review_id", reviewId);
+  if (error) return { error: "Could not load this review's classes." };
+  const byId = new Map((rows ?? []).map((r) => [r.assignment_id, r]));
+
+  const results: ClassResult[] = [];
+  for (const c of changes) {
+    const row = byId.get(c.assignmentId);
+    if (!row) continue; // not one of this review's classes
+    const label = classLabel(row.class_name, row.class_section);
+    let failure: string | null = null;
+    if (c.add.length > 0) {
+      const r = await supabase.rpc("add_assignment_objectives", { p_assignment_id: c.assignmentId, p_objective_ids: c.add });
+      if (r.error) failure = explain(r.error);
+    }
+    for (const objectiveId of c.remove) {
+      if (failure) break;
+      const r = await supabase.rpc("remove_assignment_objective", { p_assignment_id: c.assignmentId, p_objective_id: objectiveId });
+      if (r.error) failure = explain(r.error);
+    }
+    results.push(failure ? { label, outcome: "failed", reason: failure } : { label, outcome: "saved" });
+    await refresh(supabase, { id: c.assignmentId, classId: row.class_id, reviewId });
+  }
+  return { results };
 }
