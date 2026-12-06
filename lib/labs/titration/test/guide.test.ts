@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TrialData } from "../attempt";
 import { BRIEFING_STEP, advance, currentLine, currentTask, enqueue, observe, resolve, startGuide, type GuideState, type LabSnapshot, type Script } from "../guide";
-import { SALTY_SCRIPT } from "../salty-script";
+import { LOOK_STEP, RECORD_STEP, SALTY_SCRIPT } from "../salty-script";
 
 const base: LabSnapshot = {
   view: "overview",
@@ -126,7 +126,7 @@ test("salty script: a student who follows along reaches the end", () => {
   const doTask = (id: string) => {
     const trial = Number(id.split("-")[1]);
     if (id === "goggles") set({ goggles: true });
-    else if (id === "tour") set({ view: "burette" });
+    else if (id === "tour" || id.startsWith("look")) set({ view: "burette" });
     else if (id.startsWith("fill")) set({ buretteFilled: true, readingML: -0.6 });
     else if (id.startsWith("drain")) {
       set({ stopcockOpen: true });
@@ -134,14 +134,20 @@ test("salty script: a student who follows along reaches the end", () => {
       set({ stopcockOpen: false });
     } else if (id.startsWith("sample")) set({ sampleIn: true });
     else if (id.startsWith("fresh")) set({ landedML: 0, indicator: null, readingML: 0, sampleIn: true, buretteFilled: true });
-    else if (id.startsWith("initial")) setRow(trial, { initialReadingML: s.readingML });
+    else if (id.startsWith("initial")) {
+      set({ view: "monitor" });
+      setRow(trial, { initialReadingML: s.readingML });
+    }
     else if (id.startsWith("indicator")) set({ indicator: "phenolphthalein" });
     else if (id.startsWith("titrate")) {
       const start = s.readingML;
       set({ stopcockOpen: true, swirling: true, landedML: 23 });
       set({ landedML: 24, readingML: start + 24 });
       set({ stopcockOpen: false });
-    } else if (id.startsWith("final")) setRow(trial, { finalReadingML: s.readingML });
+    } else if (id.startsWith("final")) {
+      set({ view: "monitor" });
+      setRow(trial, { finalReadingML: s.readingML });
+    }
     else if (id.startsWith("calculate")) set({ calculated: [...s.calculated, trial] });
     else assert.fail(`no action for ${id}`);
   };
@@ -428,5 +434,81 @@ test("salty script: stop swirling: the task says so until they stop", () => {
   s = { ...s, swirling: false };
   g = observe(SALTY_SCRIPT, g, s, prev);
   assert.equal(g.fixing, null);
-  assert.match(resolve(currentTask(SALTY_SCRIPT, g)?.label ?? "", s), /final reading/);
+  // The step's own task comes back: look at the burette for the final reading (then the computer).
+  assert.match(resolve(currentTask(SALTY_SCRIPT, g)?.label ?? "", s), /burette to read the final volume/);
+});
+
+// Every burette reading (initial and final, rough trial and trials 1–3):
+// the arrow is on the burette first, and on the computer only once the
+// student has looked.
+const READINGS = [1, 2, 3, 4].flatMap((trial) => (["initialReadingML", "finalReadingML"] as const).map((field) => ({ trial, field })));
+const stepById = (id: string) => {
+  const k = SALTY_SCRIPT.steps.findIndex((st) => st.id === id);
+  assert.ok(k >= 0, `step ${id}`);
+  return k;
+};
+const withReading = (s: LabSnapshot, trial: number, field: "initialReadingML" | "finalReadingML", value = 0.4): LabSnapshot => ({
+  ...s,
+  trials: [{ trial, rough: trial === 1, indicator: null, initialReadingML: null, finalReadingML: null, [field]: value }],
+});
+
+test("salty script: every reading has a look at the burette, then the computer, in that order", () => {
+  for (const { trial, field } of READINGS) {
+    const look = stepById(LOOK_STEP[field](trial));
+    const record = stepById(RECORD_STEP[field](trial));
+    assert.equal(record, look + 1, `${trial} ${field}: look comes just before recording`);
+    assert.equal(SALTY_SCRIPT.steps[look].task?.highlight, "view-burette", `${trial} ${field}: look`);
+    assert.equal(SALTY_SCRIPT.steps[record].task?.highlight, "view-monitor", `${trial} ${field}: record`);
+    // Salty says what to read while the arrow is on the burette; the record step goes straight to its task.
+    assert.ok(SALTY_SCRIPT.steps[look].say.length > 0);
+    assert.equal(SALTY_SCRIPT.steps[record].say.length, 0);
+  }
+  // Nothing else asks for a reading on the computer.
+  const computerReadings = SALTY_SCRIPT.steps.filter((st) => st.task?.highlight === "view-monitor" && /reading/.test(String(st.task.label)));
+  assert.equal(computerReadings.length, READINGS.length);
+});
+
+test("salty script: a look at the burette is done by looking, or by having recorded that reading", () => {
+  for (const { trial, field } of READINGS) {
+    const task = SALTY_SCRIPT.steps[stepById(LOOK_STEP[field](trial))].task!;
+    const s: LabSnapshot = { ...base, view: "overview", readingML: 0.4 };
+    assert.equal(task.done(s), false, `${trial} ${field}: not yet`);
+    assert.equal(task.done({ ...s, view: "monitor" }), false, `${trial} ${field}: the computer isn't a look`);
+    assert.equal(task.done({ ...s, view: "titrate" }), false, `${trial} ${field}: the titration close-up isn't a look`);
+    assert.equal(task.done({ ...s, view: "burette" }), true, `${trial} ${field}: looked`);
+    assert.equal(task.done(withReading({ ...s, view: "monitor" }, trial, field)), true, `${trial} ${field}: already recorded`);
+    // Another trial's reading, or the other field, doesn't count.
+    const other = field === "initialReadingML" ? "finalReadingML" : "initialReadingML";
+    assert.equal(task.done(withReading(s, trial, other)), false, `${trial} ${field}: the other reading`);
+    assert.equal(task.done(withReading(s, trial === 4 ? 1 : trial + 1, field)), false, `${trial} ${field}: another trial`);
+  }
+});
+
+test("guide: at each reading the task moves from the burette to the computer once the student looks", () => {
+  for (const { trial, field } of READINGS) {
+    const look = stepById(LOOK_STEP[field](trial));
+    // Waiting on the look, from the bench.
+    const before: LabSnapshot = { ...base, view: "overview", readingML: 0.4, trials: [] };
+    let g: GuideState = { ...startGuide(), step: look, phase: "task" };
+    assert.equal(currentTask(SALTY_SCRIPT, g)?.highlight, "view-burette", `${trial} ${field}: burette first`);
+    // Going to the computer without looking: still the burette.
+    const atComputer = { ...before, view: "monitor" as const };
+    g = observe(SALTY_SCRIPT, g, atComputer, before);
+    assert.equal(currentTask(SALTY_SCRIPT, g)?.highlight, "view-burette", `${trial} ${field}: not yet the computer`);
+    // Looks: now the computer.
+    const looked = { ...atComputer, view: "burette" as const };
+    g = observe(SALTY_SCRIPT, g, looked, atComputer);
+    assert.equal(g.step, look + 1, `${trial} ${field}: on to recording`);
+    assert.equal(currentTask(SALTY_SCRIPT, g)?.highlight, "view-monitor", `${trial} ${field}: then the computer`);
+  }
+});
+
+test("guide: already in the burette close-up when a reading comes up, the arrow goes straight to the computer", () => {
+  const look = stepById(LOOK_STEP.finalReadingML(3));
+  const s: LabSnapshot = { ...base, view: "burette" };
+  // Salty finishes the look step's line with the student already looking.
+  let g: GuideState = { ...startGuide(), step: look, phase: "say", line: SALTY_SCRIPT.steps[look].say.length - 1 };
+  g = advance(SALTY_SCRIPT, g, s);
+  assert.equal(g.step, look + 1);
+  assert.equal(currentTask(SALTY_SCRIPT, g)?.highlight, "view-monitor");
 });

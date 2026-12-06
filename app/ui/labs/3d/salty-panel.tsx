@@ -3,7 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 
 // Salty's bubble, bottom left: his name and his line, typed out as he says
-// it, with a small Enter ↵ control to move on (Enter itself does too). The
+// it, with a small Enter ↵ control to move on (Enter itself does too). When
+// Enter would go elsewhere (a control has the focus, say the stopcock slider,
+// or an object the student tabbed to), the control says "Click to continue"
+// instead, and clicking it gives the keys back to the lab. The
 // task is in the objective tracker (objective-tracker.tsx), not here. His
 // live portrait (drawn by the 3D canvas into a transparent slot) shows only
 // when 3D Salty isn't in view; when he is, the bubble is just the card.
@@ -30,6 +33,10 @@ export type SaltyPanelProps = {
   portrait: boolean;
   onNext: () => void;
   onReplay: () => void;
+  /** Enter is taken by the lab itself (an object tabbed to has it). */
+  enterTaken: boolean;
+  /** Gives the keyboard back to the lab (after "Click to continue"). */
+  onKeysBack: () => void;
   /** Mouth opening (0…1), written while text appears. */
   voice: React.RefObject<number>;
   /** The portrait slot the 3D canvas draws into. */
@@ -37,6 +44,20 @@ export type SaltyPanelProps = {
 };
 
 const CHARS_PER_SECOND = 42;
+
+/**
+ * The reading box at the computer, empty: Enter there moves Salty on (with
+ * a reading typed, Enter records it). At the computer the box keeps the
+ * keyboard, so without this Enter could never reach him there.
+ */
+const emptyReadingBox = (el: Element | null) => el instanceof HTMLInputElement && el.matches("[data-enter-continues]") && el.value.trim() === "";
+
+/** A control has the keyboard (so Enter goes to it, not to Salty); Salty's own Next button and an empty reading box don't count. */
+function controlHasFocus() {
+  if (typeof document === "undefined") return false;
+  const el = document.activeElement;
+  return el instanceof HTMLElement && el.closest("input, select, textarea, button, a") !== null && !el.closest("[data-salty-next]") && !emptyReadingBox(el);
+}
 
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -53,7 +74,7 @@ function speak(voice: React.RefObject<number>, open: number) {
 }
 
 export function SaltyPanel(props: SaltyPanelProps) {
-  const { text, lastText, seq, task, finished, portrait, onNext, onReplay, voice, slot } = props;
+  const { text, lastText, seq, task, finished, portrait, onNext, onReplay, enterTaken, onKeysBack, voice, slot } = props;
   const [shown, setShown] = useState({ seq: -1, count: 0 });
   const [minimized, setMinimized] = useState(false);
   const [openedFor, setOpenedFor] = useState(seq);
@@ -98,16 +119,40 @@ export function SaltyPanel(props: SaltyPanelProps) {
   };
   const next = () => (typing ? skip() : onNext());
 
+  // Is the focus on a control (which takes Enter for itself)? Not counting our own button, where Enter clicks it.
+  const [focusInControl, setFocusInControl] = useState(() => controlHasFocus());
+  useEffect(() => {
+    const check = () => setFocusInControl(controlHasFocus());
+    // On focusout the focus is briefly nowhere: look again once it has landed.
+    const later = () => requestAnimationFrame(check);
+    document.addEventListener("focusin", check);
+    document.addEventListener("focusout", later);
+    // Typing in (or clearing) the reading box changes where Enter goes.
+    document.addEventListener("input", check);
+    return () => {
+      document.removeEventListener("focusin", check);
+      document.removeEventListener("focusout", later);
+      document.removeEventListener("input", check);
+    };
+  }, []);
+  const enterWorks = !focusInControl && !enterTaken;
+
   // Enter moves on (unless a control has focus: it handles Enter itself).
   const nextRef = useRef(next);
+  const talking = useRef(false);
   useEffect(() => {
     nextRef.current = next;
+    talking.current = text !== null;
   });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // Taken already (Enter on an object the student has tabbed to, in the lab).
       if (e.key !== "Enter" || e.repeat || e.defaultPrevented) return;
-      if ((e.target as HTMLElement).closest?.("input, select, textarea, button, a")) return;
+      const target = e.target as HTMLElement;
+      // The empty reading box: Enter is for Salty, if he has a line on screen (else the box says to type a reading).
+      if (emptyReadingBox(target)) {
+        if (!talking.current) return;
+      } else if (target.closest?.("input, select, textarea, button, a")) return;
       e.preventDefault();
       nextRef.current();
     };
@@ -199,13 +244,18 @@ export function SaltyPanel(props: SaltyPanelProps) {
             <div className="mt-1 flex justify-end">
               <button
                 type="button"
-                onClick={next}
-                aria-label={`${nextLabel} (Enter)`}
+                onClick={() => {
+                  next();
+                  // The keys go back to the lab, so Enter works for the lines after.
+                  onKeysBack();
+                }}
+                aria-label={enterWorks ? `${nextLabel} (Enter)` : nextLabel}
                 title={nextLabel}
                 className="rounded-md bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700 ring-1 ring-brand-200 hover:bg-brand-100 focus-visible:outline-2 focus-visible:outline-brand-500"
+                data-salty-next
                 data-testid="salty-next"
               >
-                {typing ? "Skip ↵" : "Enter ↵"}
+                {enterWorks ? (typing ? "Skip ↵" : "Enter ↵") : typing ? "Click to skip" : "Click to continue"}
               </button>
             </div>
           )}

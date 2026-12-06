@@ -14,8 +14,8 @@ test("jump: at every step, the step before is done and this one isn't yet", () =
     const task = steps[k].task;
     if (task) assert.equal(task.done(s), false, `${steps[k].id}: not done yet`);
     const before = steps.slice(0, k).findLast((st) => st.task);
-    // The tour's task is a look at the burette: a jump comes back to the bench view.
-    if (before?.task && before.id !== "tour") assert.equal(before.task.done(s), true, `${steps[k].id}: ${before.id} is done`);
+    // The tour's and look steps' tasks are a look at the burette: a jump comes back to the bench view.
+    if (before?.task && before.id !== "tour" && !before.id.startsWith("look")) assert.equal(before.task.done(s), true, `${steps[k].id}: ${before.id} is done`);
   }
 });
 

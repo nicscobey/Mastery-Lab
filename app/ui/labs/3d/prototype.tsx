@@ -526,6 +526,8 @@ export default function TitrationPrototype() {
   };
 
   const line = guided ? currentLine(SALTY_SCRIPT, guide) : null;
+  // An object tabbed to takes Enter (so Salty's bubble doesn't offer it).
+  const pickFocused = useSyncExternalStore(picks.subscribe, () => picks.getState().focused !== null, () => false);
   const task = guided ? currentTask(SALTY_SCRIPT, guide) : null;
   const voice = useRef(0);
   const portraitSlot = useRef<HTMLButtonElement>(null);
@@ -1176,6 +1178,12 @@ export default function TitrationPrototype() {
               finished={guide.step >= SALTY_SCRIPT.steps.length - 1 && guide.phase !== "task"}
               onNext={store.next}
               onReplay={store.replay}
+              enterTaken={pickFocused}
+              onKeysBack={() => {
+                picks.focus(null);
+                // At the computer the reading box keeps the keys (digits type a reading).
+                if (view !== "monitor") labRef.current?.focus({ preventScroll: true });
+              }}
               voice={voice}
               slot={portraitSlot}
             />

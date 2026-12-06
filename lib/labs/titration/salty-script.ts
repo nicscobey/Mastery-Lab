@@ -71,9 +71,10 @@ function setUp(trial: number): Step[] {
     });
   }
   steps.push(
-    {
-      id: `initial-${trial}`,
-      say: first
+    ...reading(
+      trial,
+      "initialReadingML",
+      first
         ? [
             { text: "Before any NaOH goes in, record where the burette starts.", mood: "focused", at: "burette" },
             {
@@ -84,14 +85,9 @@ function setUp(trial: number): Step[] {
             },
             { text: "The last digit is always 0 or 5, because the scale has a line every 0.10 mL and you can judge halfway.", mood: "confident", at: "burette" },
           ]
-        : [{ text: `Record the initial reading for ${label(trial)}.`, mood: "focused", at: "computer" }],
-      task: {
-        label: first ? "Look closely at the burette, then type the initial reading on the computer" : "Type the initial reading on the computer",
-        highlight: "view-monitor",
-        done: (s) => recorded(s, trial, "initialReadingML"),
-      },
-      then: first ? [{ text: "That's right. Every reading goes in the same way: read it at eye level, then type it in.", mood: "happy", gesture: "thumbs", at: "computer" }] : undefined,
-    },
+        : [{ text: `Before any NaOH goes in, read where the burette starts for ${label(trial)}.`, mood: "focused", at: "burette" }],
+      first ? [{ text: "That's right. Every reading goes in the same way: read it at eye level, then type it in.", mood: "happy", gesture: "thumbs", at: "computer" }] : undefined,
+    ),
   );
   if (first) {
     steps.push({
@@ -123,6 +119,41 @@ function setUp(trial: number): Step[] {
     },
   );
   return steps;
+}
+
+/** The step ids for a burette reading: looking at it closely, then typing it on the computer. */
+export const LOOK_STEP = { initialReadingML: (trial: number) => `look-${trial}`, finalReadingML: (trial: number) => `lookfinal-${trial}` } as const;
+export const RECORD_STEP = { initialReadingML: (trial: number) => `initial-${trial}`, finalReadingML: (trial: number) => `final-${trial}` } as const;
+
+/**
+ * Every burette reading is two steps, so the arrow never jumps ahead: first
+ * the burette (its close-up), where Salty explains what to read; then, once
+ * the student has looked, the computer. Already in the burette close-up, or
+ * the reading already recorded: the look is done.
+ */
+function reading(trial: number, field: "initialReadingML" | "finalReadingML", say: Line[], then?: Line[]): Step[] {
+  const which = field === "initialReadingML" ? "initial" : "final";
+  return [
+    {
+      id: LOOK_STEP[field](trial),
+      say,
+      task: {
+        label: `Click the burette to read the ${which} volume at the meniscus`,
+        highlight: "view-burette",
+        done: (s) => s.view === "burette" || recorded(s, trial, field),
+      },
+    },
+    {
+      id: RECORD_STEP[field](trial),
+      say: [],
+      task: {
+        label: `Type the ${which} reading on the computer`,
+        highlight: "view-monitor",
+        done: (s) => recorded(s, trial, field),
+      },
+      then,
+    },
+  ];
 }
 
 /** Running a trial to the endpoint, then recording and calculating. */
@@ -174,15 +205,7 @@ function run(trial: number): Step[] {
         },
       ],
     },
-    {
-      id: `final-${trial}`,
-      say: [{ text: "Now record the final reading, the same way as before.", mood: "focused", at: "burette" }],
-      task: {
-        label: "Record the final reading on the computer",
-        highlight: "view-monitor",
-        done: (s) => recorded(s, trial, "finalReadingML"),
-      },
-    },
+    ...reading(trial, "finalReadingML", [{ text: "Now read the final volume, the same way as before: eye level with the bottom of the meniscus.", mood: "focused", at: "burette" }]),
     {
       id: `calculate-${trial}`,
       say: [{ text: "Then press Calculate to get the titre: the final reading minus the initial reading.", mood: "confident", at: "computer" }],
@@ -304,7 +327,7 @@ const steps: Step[] = [
 ];
 
 /** Steps before a trial's titration: NaOH shouldn't go into the flask yet. */
-const SETUP_STEPS = ["welcome", BRIEFING_STEP, "goggles", "tour", ...[ROUGH, ...ACCURATE].flatMap((t) => [`fill-${t}`, `drain-${t}`, `fresh-${t}`, `initial-${t}`, `sample-${t}`, `indicator-${t}`])];
+const SETUP_STEPS = ["welcome", BRIEFING_STEP, "goggles", "tour", ...[ROUGH, ...ACCURATE].flatMap((t) => [`fill-${t}`, `drain-${t}`, `fresh-${t}`, `look-${t}`, `initial-${t}`, `sample-${t}`, `indicator-${t}`])];
 
 const interjections: Interjection[] = [
   // Mistakes: Salty stops to call them out, and the student puts them right before going on.
@@ -459,7 +482,7 @@ for (const trial of [ROUGH, ACCURATE[0]]) {
 for (const trial of [ROUGH, ...ACCURATE]) {
   interjections.push({
     id: `stop-swirling-${trial}`,
-    during: [`titrate-${trial}`, `final-${trial}`, `calculate-${trial}`],
+    during: [`titrate-${trial}`, `lookfinal-${trial}`, `final-${trial}`, `calculate-${trial}`],
     when: (s) => atEndpoint(s) && !s.stopcockOpen && s.swirling,
     relevant: (s) => s.swirling,
     say: [{ text: "The pink's staying, so you can stop swirling now. Click Stop swirling, or press S.", mood: "happy", gesture: "point", at: "flask" }],
@@ -471,7 +494,7 @@ for (const trial of [ROUGH, ...ACCURATE]) {
 for (const trial of [ROUGH, ...ACCURATE]) {
   interjections.push({
     id: `final-too-soon-${trial}`,
-    during: [`fill-${trial}`, `drain-${trial}`, `fresh-${trial}`, `initial-${trial}`, `sample-${trial}`, `indicator-${trial}`, `titrate-${trial}`],
+    during: [`fill-${trial}`, `drain-${trial}`, `fresh-${trial}`, `look-${trial}`, `initial-${trial}`, `sample-${trial}`, `indicator-${trial}`, `titrate-${trial}`],
     when: (s) => recorded(s, trial, "finalReadingML"),
     say: [
       {

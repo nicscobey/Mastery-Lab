@@ -301,6 +301,8 @@ function ResultsScreen({ trials, calculated, selected, onSelect, onRecord, onCal
             aria-label={selected ? `Reading for the ${cellLabel(selected)}, mL` : "Reading, mL"}
             aria-invalid={problem !== null}
             className="w-24 rounded-md border border-slate-300 bg-white px-2 py-1.5 text-right font-mono text-[15px] outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-200 disabled:bg-slate-100"
+            // Empty, Enter moves Salty on instead (salty-panel.tsx): it's the student's natural key here.
+            data-enter-continues
             data-testid="reading-input"
           />
           mL
