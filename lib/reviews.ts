@@ -340,6 +340,43 @@ export async function getAssignment(teacherId: string, assignmentId: string): Pr
 }
 
 /**
+ * The teacher's assignment of a review in a class (at most one: the database
+ * keeps review and class unique together). Null if there isn't one or it
+ * isn't theirs.
+ */
+export async function findClassAssignment(teacherId: string, reviewId: string, classId: string): Promise<string | null> {
+  if (!isUuid(reviewId) || !isUuid(classId)) return null;
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("assignments")
+    .select("id")
+    .eq("teacher_id", teacherId)
+    .eq("review_id", reviewId)
+    .eq("class_id", classId)
+    .maybeSingle();
+  if (error) throw new Error("Could not load this class.");
+  return data?.id ?? null;
+}
+
+/** Where a teacher's old /assignments/[id] link goes now (null: not theirs). */
+export async function teacherPathForAssignment(
+  teacherId: string,
+  assignmentId: string,
+): Promise<{ reviewId: string; classId: string } | null> {
+  if (!isUuid(assignmentId)) return null;
+  await io();
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("assignments")
+    .select("review_id, class_id")
+    .eq("id", assignmentId)
+    .eq("teacher_id", teacherId)
+    .maybeSingle();
+  return data ? { reviewId: data.review_id, classId: data.class_id } : null;
+}
+
+/**
  * For a preview opened from an assignment: that assignment's reference sheets.
  * Only the owning teacher's assignment of this review; otherwise none.
  */
@@ -347,19 +384,19 @@ export async function getPreviewReferenceSheets(
   teacherId: string,
   reviewId: string,
   assignmentId: string | undefined,
-): Promise<{ assignmentId: string; sheets: SheetId[] } | null> {
+): Promise<{ assignmentId: string; classId: string; sheets: SheetId[] } | null> {
   if (!assignmentId || !isUuid(assignmentId)) return null;
   await io();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("assignments")
-    .select("id, reference_sheet_ids")
+    .select("id, class_id, reference_sheet_ids")
     .eq("id", assignmentId)
     .eq("teacher_id", teacherId)
     .eq("review_id", reviewId)
     .maybeSingle();
   if (error) throw new Error("Could not load this assignment.");
-  return data ? { assignmentId: data.id, sheets: allowedSheets(data.reference_sheet_ids) } : null;
+  return data ? { assignmentId: data.id, classId: data.class_id, sheets: allowedSheets(data.reference_sheet_ids) } : null;
 }
 
 export type PreviewQuestion = {

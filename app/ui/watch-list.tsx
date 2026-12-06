@@ -34,7 +34,7 @@ export async function WatchList({ teacherId }: { teacherId: string }) {
             <div className="flex shrink-0 items-center gap-1">
               {item.detailsAssignmentId && (
                 <Link
-                  href={`/assignments/${item.detailsAssignmentId}/students/${item.studentId}`}
+                  href={item.detailsHref ?? `/assignments/${item.detailsAssignmentId}/students/${item.studentId}`}
                   className="rounded-md px-2 py-1 text-sm font-medium text-brand-700 hover:bg-brand-50"
                 >
                   Details

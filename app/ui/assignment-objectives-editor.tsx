@@ -28,7 +28,9 @@ export function AssignmentObjectivesEditor({
   studentsWithProgress,
   objectives,
   addable,
+  classLabel,
 }: {
+  classLabel: string;
   assignmentId: string;
   reviewId: string;
   mode: "formative" | "graded";
@@ -58,7 +60,7 @@ export function AssignmentObjectivesEditor({
   }
 
   function remove(id: string) {
-    if (!window.confirm("Remove this objective from the assignment?")) return;
+    if (!window.confirm(`Remove this objective from ${classLabel}?`)) return;
     setError(null);
     startTransition(async () => {
       const r = await removeAssignmentObjective(assignmentId, id);
@@ -132,7 +134,7 @@ export function AssignmentObjectivesEditor({
             )}
             <div className="flex gap-3">
               <button type="button" onClick={add} disabled={pending || chosen.size === 0} className={primaryButtonClass}>
-                {pending ? "Adding…" : "Add to assignment"}
+                {pending ? "Adding…" : `Add to ${classLabel}`}
               </button>
               <button type="button" onClick={() => setOpen(false)} className={secondaryButtonClass}>
                 Cancel
@@ -149,12 +151,12 @@ export function AssignmentObjectivesEditor({
         mode === "graded" &&
         historyExists && (
           <p className="text-sm text-slate-600">
-            Students have practiced this graded assignment, so its objectives are locked (grades are checked against
-            them).{" "}
+            Students in {classLabel} have started this graded review, so its objectives are locked (grades are
+            checked against them).{" "}
             <Link href={`/reviews/${reviewId}`} className="font-medium text-brand-700 hover:text-brand-800">
               Duplicate the review
             </Link>{" "}
-            and assign the copy to add objectives.
+            and add the copy to the class to change objectives.
           </p>
         )
       )}
@@ -167,14 +169,16 @@ export function AssignmentObjectivesEditor({
   );
 }
 
-/** "Add to this assignment" for the review objectives an assignment is missing. */
+/** "Add to Period 3" for the review objectives a class is missing. */
 export function AddMissingObjectivesButton({
   assignmentId,
   mode,
   studentsWithProgress,
   currentCount,
   objectiveIds,
+  classLabel,
 }: {
+  classLabel: string;
   assignmentId: string;
   mode: "formative" | "graded";
   studentsWithProgress: number;
@@ -198,7 +202,7 @@ export function AddMissingObjectivesButton({
         }}
         className={secondaryButtonClass}
       >
-        {pending ? "Adding…" : "Add to this assignment"}
+        {pending ? "Adding…" : `Add to ${classLabel}`}
       </button>
       {error && (
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">

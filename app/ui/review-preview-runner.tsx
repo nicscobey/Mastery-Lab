@@ -7,6 +7,7 @@ import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { ProgressBar } from "@/app/ui/progress-bar";
 import { ReferenceSheets } from "@/app/ui/reference-sheets/reference-panel";
 import { MASTERY_RULE } from "@/lib/mastery-rule";
+import { classReviewPath } from "@/lib/paths";
 import type { SheetId } from "@/lib/reference-sheets/registry";
 import type { PreviewQuestion, ReviewPreview } from "@/lib/reviews";
 
@@ -47,7 +48,7 @@ export function ReviewPreviewRunner({
 }: {
   preview: ReviewPreview;
   /** Opened from an assignment: back to it, with its reference sheets. */
-  assignment?: { assignmentId: string; sheets: SheetId[] } | null;
+  assignment?: { assignmentId: string; classId: string; sheets: SheetId[] } | null;
 }) {
   const objectives = useMemo(() => preview.objectives.filter((o) => o.questions.length > 0), [preview]);
   const [answers, setAnswers] = useState<Record<string, Answer[]>>({});
@@ -105,7 +106,7 @@ export function ReviewPreviewRunner({
   }
 
   const exit = (
-    <Link href={assignment ? `/assignments/${assignment.assignmentId}` : `/reviews/${preview.id}`} className={secondaryButtonClass}>
+    <Link href={assignment ? classReviewPath(preview.id, assignment.classId) : `/reviews/${preview.id}`} className={secondaryButtonClass}>
       Exit preview
     </Link>
   );

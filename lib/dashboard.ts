@@ -1,6 +1,7 @@
 import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import { MIN_ACTIVE_QUESTIONS } from "@/lib/pool-rules";
+import { classLabel, studentActivityPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
 
 // Teacher progress reads. RLS limits everything to the teacher's own classes
@@ -12,6 +13,7 @@ import { createClient } from "@/lib/supabase/server";
 
 export type DashboardAssignment = {
   id: string;
+  reviewId: string;
   reviewTitle: string;
   classId: string;
   className: string;
@@ -52,7 +54,7 @@ export async function getTeacherDashboard(teacherId: string): Promise<TeacherDas
       .order("name"),
     supabase
       .from("assignment_summary")
-      .select("assignment_id, review_title, class_id, class_name, class_section, mode, class_due_at, opens_at")
+      .select("assignment_id, review_id, review_title, class_id, class_name, class_section, mode, class_due_at, opens_at")
       .eq("teacher_id", teacherId)
       .eq("live", true),
     supabase.from("questions").select("objective_id").eq("teacher_id", teacherId).eq("status", "active"),
@@ -89,6 +91,7 @@ export async function getTeacherDashboard(teacherId: string): Promise<TeacherDas
     const started = pcts.filter((p) => p !== undefined) as number[];
     return {
       id: a.assignment_id,
+      reviewId: a.review_id,
       reviewTitle: a.review_title,
       classId: a.class_id,
       className: a.class_section ? `${a.class_name} · ${a.class_section}` : a.class_name,
@@ -221,6 +224,8 @@ export type WatchItem = {
   assignmentId: string | null;
   /** Where Details goes (the flagged assignment, or the latest one practiced). */
   detailsAssignmentId: string | null;
+  /** The activity log for that review in that class, when known (else the old address, which redirects). */
+  detailsHref: string | null;
   context: string;
   reasons: string[];
   latestAt: string | null;
@@ -254,7 +259,10 @@ export async function getWatchList(teacherId: string): Promise<WatchItem[]> {
       ? supabase.from("profiles").select("id, display_name").in("id", studentIds)
       : Promise.resolve({ data: [], error: null }),
     assignmentIds.length
-      ? supabase.from("assignment_summary").select("assignment_id, review_title, class_name").in("assignment_id", assignmentIds)
+      ? supabase
+          .from("assignment_summary")
+          .select("assignment_id, review_id, class_id, review_title, class_name, class_section")
+          .in("assignment_id", assignmentIds)
       : Promise.resolve({ data: [], error: null }),
     (speed.data ?? []).length
       ? supabase
@@ -283,7 +291,8 @@ export async function getWatchList(teacherId: string): Promise<WatchItem[]> {
       studentName: nameFor.get(r.student_id) ?? "Unknown student",
       assignmentId: r.assignment_id,
       detailsAssignmentId: r.assignment_id,
-      context: a ? `${a.review_title} · ${a.class_name}` : "Assignment",
+      detailsHref: a ? studentActivityPath(a.review_id, a.class_id, r.student_id) : null,
+      context: a ? `${a.review_title} · ${classLabel(a.class_name, a.class_section)}` : "Review",
       reasons,
       latestAt: r.latest_event_at,
     };
@@ -306,7 +315,8 @@ export async function getWatchList(teacherId: string): Promise<WatchItem[]> {
       studentName: nameFor.get(r.student_id) ?? "Unknown student",
       assignmentId: r.assignment_id,
       detailsAssignmentId: r.assignment_id,
-      context: a ? `${a.review_title} · ${a.class_name}` : "Assignment",
+      detailsHref: a ? studentActivityPath(a.review_id, a.class_id, r.student_id) : null,
+      context: a ? `${a.review_title} · ${classLabel(a.class_name, a.class_section)}` : "Review",
       reasons: [reason],
       latestAt: r.latest_answer_at,
     };
@@ -323,7 +333,8 @@ export async function getWatchList(teacherId: string): Promise<WatchItem[]> {
       studentName: nameFor.get(r.student_id) ?? "Unknown student",
       assignmentId: null,
       detailsAssignmentId: latestFor.get(r.student_id) ?? null,
-      context: `Across ${plural(r.assignments, "assignment", "assignments")}`,
+      detailsHref: null,
+      context: `Across ${plural(r.assignments, "review", "reviews")}`,
       reasons: [`Consistently very fast${times ? ` (about ${times}× faster than classmates)` : ""} over ${r.answers} answers`],
       latestAt: null,
     });
