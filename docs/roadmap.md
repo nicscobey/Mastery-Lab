@@ -13,6 +13,17 @@ gets its own design doc (like the others in `docs/`) before any code.
 - Everywhere else, question and skill statistics count **only the current
   school year's active classes** (see `docs/navigation-redesign.md`).
 
+### 2. Carry practice progress over when a student moves period
+
+- **Next follow-up after the navigation redesign** (decided 2026-12-06).
+- Today (and in the redesign's first version), a student who moves from
+  Period 3 to Period 5 keeps their Period 3 work, but a practice in Period 5
+  starts from scratch.
+- Instead, their progress toward proficiency in each skill would come with
+  them, so they don't have to prove it again. How to do it without
+  rewriting practice history is still to be designed.
+  (`docs/navigation-redesign-tech.md`, decision 9.)
+
 ## New ideas (added 2026-12-05)
 
 ### 1. Hints on review questions, counted in proficiency

@@ -1,7 +1,7 @@
-# Navigation redesign: technical design (for approval)
+# Navigation redesign: technical design
 
-Status: **draft for approval, 2026-12-06**. Nothing built; no migration
-written. Product design: `docs/navigation-redesign.md` (the model, the names
+Status: **approved 2026-12-06** (§6 lists the decisions; 4 and 9 were
+changed or extended). Nothing built; no migration written yet. Product design: `docs/navigation-redesign.md` (the model, the names
 on screen, the navigation). Wireframes: https://claude.ai/artifact/BtExPR4E9EKNMqrKKNqPZF,
 page "Redesign: classes & units" (13 screens).
 
@@ -83,8 +83,9 @@ shown from position relative to the current unit; no column.
 
 **Skills** (`learning_objectives`) gain `course_id` (nullable → not null)
 and `unit_id` (nullable = No unit), with `(unit_id, course_id) → units`
-so a skill's unit is always in its own class. Questions don't change:
-they already belong to exactly one skill.
+so a skill's unit is always in its own class. `course_id` is the skill's
+**home class**. Questions don't change: they already belong to exactly one
+skill. Sharing and copying a skill: §1.3.1.
 
 **Activities: one new table, `activities`.** The Units tab lists practice,
 tests and labs together in the teacher's order, and the Grades tab uses
@@ -105,7 +106,7 @@ order needs one place:
 `reviews` keep their content (title, description, skills, status). The RPCs
 that create one now create its `activities` row in the same transaction.
 `review_objectives` gains a check (trigger) that the skill is in the
-practice's class, for new links only (§2.4 explains old ones).
+practice's class: its home class, or shared with it (§1.3.1).
 
 `assignments` (a practice given to one period) gain nothing. A trigger on
 insert checks that the period's class is the practice's class.
@@ -114,6 +115,56 @@ Rejected: putting `course_id`, `unit_id`, `position` on `reviews`,
 `assessments` and a lab table separately. It works, but the order across
 the three tables can't be enforced, and every list would be a three-way
 union. (Decision 3.)
+
+### 1.3.1 Sharing and copying a skill between a teacher's own classes
+
+Decision 4: a teacher can **share** a skill with another of their classes,
+or **copy** it there.
+
+**Share.** One skill, one set of questions, used by two (or more) of the
+teacher's classes. New table:
+
+`course_shared_skills (course_id, objective_id, teacher_id, unit_id, position, shared_at)`,
+primary key `(course_id, objective_id)`. `course_id` is the class it's
+shared *with* (never the home class, checked by trigger); `unit_id` and
+`position` place it in *that* class's units, so it can sit in Unit 3 in
+one class and Unit 5 in another. Both teacher ids must match (composite
+FKs), so a skill can only be shared between one teacher's own classes.
+
+- On screen, in every class that has it, the skill shows **"Shared with
+  Chemistry"** (the other class or classes). The skill page, its questions,
+  and adding or editing a question are the same from either class: a
+  question edited in one class is edited in both, which is the point.
+- **Archive** and **delete** stay with the home class. **Stop sharing**
+  removes it from the other class, refused while that class's practice or
+  tests use it (the same check as removing a skill from a practice today).
+- New RPCs: `share_skill(objective, course, unit)`, `unshare_skill`,
+  `move_shared_skill` (unit and position in the other class).
+
+**Copy to another class.** A separate skill in the other class:
+`copy_skill(objective, course, unit)` creates a new `learning_objectives`
+row there and copies its active and draft questions (prompt, choices,
+answer keys, explanations; not archived ones) as new rows, never issued.
+New column `copied_from_id` on `learning_objectives` and `questions`
+(nullable, for Analytics later). From then on the two are independent:
+edits, statistics and proficiency start fresh. "Copy a unit" and "Copy this
+class for next year" (phase 9) use the same copy.
+
+**What stays separate when a skill is shared (confirmed):**
+
+- **Student proficiency is separate per period, and so per class.** It's
+  stored per practice-in-a-period (`assignments` row) and student, as
+  today; a shared skill doesn't create any link between those rows. A
+  student's status for a skill in a class (`student_skill_status`, §1.6)
+  reads only that class's practice. A student in both classes (rare) has
+  two separate statuses.
+- **Question statistics can be shown per class.** Every answer is tied to
+  an `assignments` row, which belongs to one period and so one class. The
+  statistics views (§1.6) are grouped by class and period; the skill page
+  shows the class you opened it from by default, with "All classes" and
+  per-period choices. The school-year rule (§1.5) applies to each.
+- Readiness ("10 active questions") is a property of the skill, so it's the
+  same in both classes.
 
 ### 1.4 Extra time: per student, per class
 
@@ -154,17 +205,23 @@ set) and first used by tests in phase 8.
   if they've answered any of its questions, else **Not started**; plus the
   last 10 answers across that class. This feeds My skills, the student
   detail and the roster's "Unit 3 skills". It reads existing rows only.
-- `skill_question_stats`, `skill_proficiency_by_period` (§1.5).
+- `skill_question_stats` (per question, per class and per period: answers,
+  share correct, most-picked wrong answer) and `skill_proficiency_by_period`,
+  both under the school-year rule (§1.5) and grouped by class, so shared
+  skills can be shown per class (§1.3.1).
 
 ### 1.7 What's new, in one list
 
-New tables: `courses`, `units`, `activities`, `student_accommodations`
-(already planned, re-keyed). New columns: `classes.course_id`,
-`learning_objectives.course_id`, `learning_objectives.unit_id`. New RPCs:
+New tables: `courses`, `units`, `activities`, `course_shared_skills`,
+`student_accommodations` (already planned, re-keyed). New columns:
+`classes.course_id`, `learning_objectives.course_id`,
+`learning_objectives.unit_id`, `learning_objectives.copied_from_id`,
+`questions.copied_from_id`. New RPCs:
 `create_course`, `update_course`, `archive_course`, `add_period`,
 `move_period` (between classes, §2.3), `create_unit`, `update_unit`,
 `reorder_units`, `move_activity`, `move_skill`, `set_current_unit`,
-`merge_courses` (§2.3), `move_student_period`. Changed RPCs: `create_class`
+`merge_courses` (§2.3), `move_student_period`, `share_skill`,
+`unshare_skill`, `move_shared_skill`, `copy_skill` (§1.3.1). Changed RPCs: `create_class`
 (now "add a period to a class"), `create_objective` and `create_review`
 (take `course_id`, `unit_id`), `create_assignment` (same-class check).
 Everything else is reused as is.
@@ -212,12 +269,13 @@ data) for you to run and check. Teachers can also fix it afterwards
   repointed to the copy. `assignments.review_id` is a label for the
   practice: students' work hangs off the `assignments` row and its own
   `assignment_objectives`, which don't change. (Decision 4.)
-- A **skill** goes to the class whose practice uses it most; unused skills go
-  where unassigned practice goes. A skill used by practice in two classes
-  stays in one class and the other class keeps using it ("shared from
-  Honors Chemistry" on its page). Skills can't be split like practice:
-  questions, answers and progress all point at the skill's id. New links
-  to a skill in another class aren't allowed. (Decision 4.)
+- A **skill** goes to the class whose practice uses it most (its home);
+  unused skills go where unassigned practice goes. A skill used by practice
+  in two or more classes becomes **shared** (§1.3.1): a
+  `course_shared_skills` row for each other class, in No unit. Nothing is
+  copied: questions, answers and progress all point at the skill's id, and
+  sharing keeps them as they are. The teacher can later stop sharing (once
+  nothing uses it there) or copy it instead. (Decision 4.)
 
 ### 2.3 Fixing a wrong grouping
 
@@ -376,14 +434,14 @@ Database changes are shown before they're applied anywhere.
 |---|---|---|---|
 | 0 | Wording (`wording-proficient`, done on its branch): merge first | — | "proficient" everywhere |
 | 1 | **Classes above periods.** `courses`, `classes.course_id`, backfill (§2.1) after you check the grouping query. My Classes shows classes with their periods; New class creates a class with periods; Merge classes | Migration 1 | My Classes groups periods |
-| 2 | **Units and placement.** `units`, `activities`, skill `course_id`/`unit_id`, backfill (§2.2, practice split). Class page with Overview (basic) and Units tabs; + New for Practice, Skill, Unit; drag to reorder; old `/classes/[periodId]` redirect | Migration 2 | Class page with units |
-| 3 | **Practice and skills move into the class.** Activity page with period rows (the review-classes page, moved); skill page with stats under the school-year rule; question pages moved; Reviews and Question Bank retired with redirects; sidebar Home · My Classes. Then `not null` on the new columns | Migration 3 (views, `not null`) | New navigation |
+| 2 | **Units and placement.** `units`, `activities`, skill `course_id`/`unit_id`, `course_shared_skills`, backfill (§2.2: practice split, skills shared). Class page with Overview (basic) and Units tabs (shared skills labeled); + New for Practice, Skill, Unit; drag to reorder; old `/classes/[periodId]` redirect | Migration 2 | Class page with units |
+| 3 | **Practice and skills move into the class.** Activity page with period rows (the review-classes page, moved); skill page with per-class stats under the school-year rule; Share with / Stop sharing / Copy to another class; question pages moved; Reviews and Question Bank retired with redirects; sidebar Home · My Classes. Then `not null` on the new columns | Migration 3 (views, `copied_from_id`, `not null`) | New navigation |
 | 4 | **Students tab and one student.** Per-period codes, roster, Manage periods (move period, merge), move a student between periods, extra time stored | Migration 4 (`student_accommodations`) | Students tab |
 | 5 | **Grades tab.** Practice columns (share of skills proficient), unit and period averages, missing/late in words, CSV | Views only | Grades tab |
 | 6 | **Student side.** Home, class page (Unit work), My skills | `student_skill_status` | New student pages |
 | 7 | **Labs in units** (labs phase 3) | `lab_assignments`, FK on `lab_attempts` | Labs assigned to periods, in Grades |
 | 8 | **Tests** (assessments phases 2–4) on this model | As in the assessments design, adjusted per §4.2 | Tests |
-| 9 | Later: Copy a unit to another class; Copy this class for next year; Random from a skill; Practice on your own for skills; Home "live now" for tests | — | — |
+| 9 | Later (after the redesign, first): carry practice progress over when a student moves period (roadmap). Then: Copy a unit to another class; Copy this class for next year; Random from a skill; Practice on your own for skills; Home "live now" for tests | — | — |
 
 Phases 1–3 are the core and touch the most code; 4–6 are mostly new pages
 on existing data. Assessments phase 2 starts after phase 3 (the navigation
@@ -397,19 +455,22 @@ browser list per phase.
 
 ---
 
-## 6. Decisions I need from you
+## 6. Decisions (2026-12-06)
 
-| # | Question | Recommendation |
+All approved as recommended, except 4 (changed) and 9 (approved, with a
+follow-up on the roadmap).
+
+| # | Question | Decision |
 |---|---|---|
 | 1 | **How to group today's classes into classes with periods.** | Same name (ignoring case and spacing) and same school year = one class; each row becomes a period. Before the migration you run a read-only query I write, which lists the proposed grouping per teacher, and tell me about any you want grouped differently. Teachers can merge classes afterwards. |
 | 2 | What a period is called on screen | Its section ("Period 3") when set, else its old name. A period can be renamed on Manage periods. |
 | 3 | One `activities` table for the order of practice, tests and labs in a unit | **Yes** (§1.3). The alternative (columns on each table) can't keep one order across three tables. |
-| 4 | Practice and skills used by two classes | **Split practice** into one copy per class (assignments repointed; no student work changes). **Don't split skills**: the skill stays in one class and the other keeps using it, labeled "shared from …". New cross-class links aren't allowed. |
+| 4 | Practice and skills used by two classes | **Changed.** **Split practice** into one copy per class (assignments repointed; no student work changes), as recommended. **Skills: a teacher can share a skill between their own classes** (labeled "Shared with Chemistry" in each class that has it) **or copy it to another class** (§1.3.1). Existing skills used in two classes become shared. Student proficiency stays separate per period and class; question statistics can be shown per class. |
 | 5 | Subject of existing classes | `chemistry` for all (every current lab is chemistry); the teacher can change it. |
 | 6 | When the school year starts | **July 1**, for everyone. A per-teacher setting can come later if a school needs another date. |
 | 7 | Where "Only on this test" questions live | A **hidden skill per test** (`kind = 'test_only'`); no change to the question tables' keys. |
 | 8 | Holding a test's new skill questions out of practice until the test closes in every period | **Yes**, in the dealing function, with its own tests, and held questions don't count toward the 10 needed. |
-| 9 | Moving a student to another period "keeping work" | Their old period's work stays theirs and shows on their student page, My skills and Grades (a Grades cell uses their row in whichever period they were in). A practice in the new period starts from that period's own progress; proficiency isn't copied between practice rows in v1 (copying would rewrite practice history). |
+| 9 | Moving a student to another period "keeping work" | **Approved for v1:** their old period's work stays theirs and shows on their student page, My skills and Grades (a Grades cell uses their row in whichever period they were in). A practice in the new period starts from that period's own progress. **Follow-up:** "carry practice progress over when a student moves period" is on `docs/roadmap.md` as the next item after the redesign. |
 | 10 | Extra time stored per class or per period | **Per class** (§1.4), so it follows a period move. |
 | 11 | Old addresses | Keep redirect pages for **at least one school year**. |
 | 12 | Teacher Labs dashboard | **Retire it** in phase 7; its parts move to Home, class Overview and the lab's page. Students keep `/labs` for free play. |
