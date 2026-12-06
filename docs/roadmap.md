@@ -24,6 +24,18 @@ gets its own design doc (like the others in `docs/`) before any code.
   rewriting practice history is still to be designed.
   (`docs/navigation-redesign-tech.md`, decision 9.)
 
+### 3. Guess the subject from the class name
+
+- When making a new class, the **Subject** dropdown doesn't default to
+  Chemistry. It starts empty and waits for the class name.
+- As the teacher types the name, STEMwise guesses the subject from its
+  spelling (for example "AP Bio" or "Honors Chem" → Biology / Chemistry,
+  including abbreviations and partial words) and fills it in.
+- The guess is only a suggestion: once the teacher picks a subject
+  themselves, typing in the name no longer changes it.
+- If nothing matches, the subject stays empty and the teacher must choose
+  one before saving.
+
 ## New ideas (added 2026-12-05)
 
 ### 1. Hints on review questions, counted in proficiency
