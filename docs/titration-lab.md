@@ -156,19 +156,19 @@ first.**
 - Must work at **1280×800** in **Chrome, Safari and Edge**.
 - Must be **keyboard-usable**.
 
-## Before students use it (paused 2026-12-05, come back to this)
+## Before students use it
 
-Scoring, the results sheet and report, and saving/resuming attempts are
-built and committed (latest `9e8e5e8`). Paused to work on the Labs
-dashboard. Still to do, in order:
+Scoring, the results sheet and report, saving/resuming attempts and the
+Labs pages are built and **live** (deployed 2026-12-05, `main` at
+`d8f8a78`). Still to do, in order:
 
-1. **Hand-in test:** one full guided run as a student on the local stack,
-   hand in, reload: the report should come back with the same score (proves
-   the signed score was stored).
-2. **Deploy:** merge `titration-lab`, set `LAB_SCORE_SIGNING_KEY` in Vercel
-   (same value as `.env.local`), check the live site. The hosted database
-   already has the lab attempts migration and signing key 1 (applied
-   2026-12-05).
+1. **Hand-in test: done 2026-12-05.** A full guided run as a student on the
+   local stack, handed in and reloaded: the report came back with the same
+   score.
+2. **Deploy: done 2026-12-05.** `titration-lab` fast-forwarded into `main`
+   and pushed; `LAB_SCORE_SIGNING_KEY` set in Vercel (Production, as a
+   secret); the live site checked. The hosted database has the lab attempts
+   migration (with the score retry) and signing key 1.
 3. **Small class trial:** 2 or 3 students on their own laptops; watch where
    they get stuck and how it runs.
 
