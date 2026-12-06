@@ -3,13 +3,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActionButton } from "@/app/ui/action-button";
-import { AssignmentSettingsForm, ExtendDeadlineForm, PracticeDueForm } from "@/app/ui/assignment-forms";
+import { AssignmentSettingsForm, ExtendDeadlineForm, PracticeDueForm, ReferenceSheetsForm } from "@/app/ui/assignment-forms";
 import { Card } from "@/app/ui/card";
 import { AddMissingObjectivesButton, AssignmentObjectivesEditor } from "@/app/ui/assignment-objectives-editor";
 import { LocalTime } from "@/app/ui/local-time";
 import { ModeBadge } from "@/app/ui/review-status";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { assignmentAction } from "@/lib/assignment-actions";
+import { SHEETS } from "@/lib/reference-sheets/registry";
+import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { requireUser } from "@/lib/auth";
 import { PracticeOverview } from "@/app/ui/practice-overview";
 import { getPracticeOverview } from "@/lib/practice";
@@ -77,7 +79,12 @@ async function Assignment({ assignmentId }: { assignmentId: string }) {
         <ModeBadge mode={a.mode} />
         {!a.live && <StatusBadge tone="slate">Archived</StatusBadge>}
       </div>
-      <p className="mt-1 text-slate-600">Assigned to {className}</p>
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-slate-600">Assigned to {className}</p>
+        <Link href={`/reviews/${a.reviewId}/preview?assignment=${a.id}`} className={secondaryButtonClass}>
+          Preview as a student
+        </Link>
+      </div>
 
       {a.reviewObjectivesNotAssigned.length > 0 && (
         <div className="mt-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-testid="objectives-drift">
@@ -135,6 +142,13 @@ async function Assignment({ assignmentId }: { assignmentId: string }) {
                 )}
               </Row>
               <Row label="Question pool">{a.activePoolSize} active questions</Row>
+              <Row label="Reference sheets">
+                {a.referenceSheets.length
+                  ? SHEETS.filter((s) => a.referenceSheets.includes(s.id))
+                      .map((s) => s.title)
+                      .join(", ")
+                  : "None"}
+              </Row>
               {a.mode === "graded" && (
                 <Row label="Extensions">
                   {a.classExtensionCount} class-wide, {a.individualExtensionCount} individual
@@ -219,6 +233,13 @@ async function Assignment({ assignmentId }: { assignmentId: string }) {
                   />
                 </div>
               )}
+            </Card>
+          )}
+
+          {a.live && (
+            <Card className="p-5">
+              <h2 className="mb-4 text-base font-semibold text-slate-900">Reference sheets</h2>
+              <ReferenceSheetsForm assignmentId={a.id} allowed={a.referenceSheets} />
             </Card>
           )}
 

@@ -5,7 +5,9 @@ import { useMemo, useState } from "react";
 import { Card } from "@/app/ui/card";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { ProgressBar } from "@/app/ui/progress-bar";
+import { ReferenceSheets } from "@/app/ui/reference-sheets/reference-panel";
 import { MASTERY_RULE } from "@/lib/mastery-rule";
+import type { SheetId } from "@/lib/reference-sheets/registry";
 import type { PreviewQuestion, ReviewPreview } from "@/lib/reviews";
 
 // The teacher's "Try it" preview: the practice screen students see, run
@@ -39,7 +41,14 @@ function shuffle<T>(items: T[]): T[] {
   return copy;
 }
 
-export function ReviewPreviewRunner({ preview }: { preview: ReviewPreview }) {
+export function ReviewPreviewRunner({
+  preview,
+  assignment = null,
+}: {
+  preview: ReviewPreview;
+  /** Opened from an assignment: back to it, with its reference sheets. */
+  assignment?: { assignmentId: string; sheets: SheetId[] } | null;
+}) {
   const objectives = useMemo(() => preview.objectives.filter((o) => o.questions.length > 0), [preview]);
   const [answers, setAnswers] = useState<Record<string, Answer[]>>({});
   const [recent, setRecent] = useState<string[]>([]);
@@ -96,7 +105,7 @@ export function ReviewPreviewRunner({ preview }: { preview: ReviewPreview }) {
   }
 
   const exit = (
-    <Link href={`/reviews/${preview.id}`} className={secondaryButtonClass}>
+    <Link href={assignment ? `/assignments/${assignment.assignmentId}` : `/reviews/${preview.id}`} className={secondaryButtonClass}>
       Exit preview
     </Link>
   );
@@ -111,7 +120,8 @@ export function ReviewPreviewRunner({ preview }: { preview: ReviewPreview }) {
             mastered
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <ReferenceSheets sheetIds={assignment?.sheets ?? []} />
           {tally.answered > 0 && (
             <button type="button" onClick={restart} className={secondaryButtonClass}>
               Start over

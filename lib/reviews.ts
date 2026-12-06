@@ -2,6 +2,7 @@ import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import { createClient } from "@/lib/supabase/server";
 import { MIN_ACTIVE_QUESTIONS, getObjective } from "@/lib/question-bank";
+import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
 
 // Read-only review and assignment queries for the signed-in teacher (RLS:
 // own rows only). Call after requireTeacher(), inside <Suspense>.
@@ -234,6 +235,8 @@ export type AssignmentDetail = AssignmentSummary & {
   /** Objectives now in the review that this assignment doesn't have. */
   reviewObjectivesNotAssigned: { id: string; code: string | null; title: string }[];
   questionsPerAttempt: number;
+  /** Reference sheets students may open while practicing (registry order). */
+  referenceSheets: SheetId[];
   hasAttempts: boolean;
   /** No history of any kind, so delete_assignment will accept it (design §5.5). */
   deletable: boolean;
@@ -260,7 +263,11 @@ export async function getAssignment(teacherId: string, assignmentId: string): Pr
       .eq("assignment_id", assignmentId)
       .eq("teacher_id", teacherId)
       .maybeSingle(),
-    supabase.from("assignments").select("questions_per_attempt, first_finalized_at").eq("id", assignmentId).maybeSingle(),
+    supabase
+      .from("assignments")
+      .select("questions_per_attempt, first_finalized_at, reference_sheet_ids")
+      .eq("id", assignmentId)
+      .maybeSingle(),
     supabase
       .from("assignment_objectives")
       .select("objective_id, position, added_at")
@@ -310,6 +317,7 @@ export async function getAssignment(teacherId: string, assignmentId: string): Pr
   return {
     ...toAssignment(summary.data as SummaryRow),
     questionsPerAttempt: settings.data.questions_per_attempt,
+    referenceSheets: allowedSheets(settings.data.reference_sheet_ids),
     hasAttempts: (attempts.count ?? 0) > 0,
     deletable:
       (attempts.count ?? 0) === 0 &&
@@ -329,6 +337,29 @@ export async function getAssignment(teacherId: string, assignmentId: string): Pr
       changedAt: c.changed_at,
     })),
   };
+}
+
+/**
+ * For a preview opened from an assignment: that assignment's reference sheets.
+ * Only the owning teacher's assignment of this review; otherwise none.
+ */
+export async function getPreviewReferenceSheets(
+  teacherId: string,
+  reviewId: string,
+  assignmentId: string | undefined,
+): Promise<{ assignmentId: string; sheets: SheetId[] } | null> {
+  if (!assignmentId || !isUuid(assignmentId)) return null;
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("assignments")
+    .select("id, reference_sheet_ids")
+    .eq("id", assignmentId)
+    .eq("teacher_id", teacherId)
+    .eq("review_id", reviewId)
+    .maybeSingle();
+  if (error) throw new Error("Could not load this assignment.");
+  return data ? { assignmentId: data.id, sheets: allowedSheets(data.reference_sheet_ids) } : null;
 }
 
 export type PreviewQuestion = {

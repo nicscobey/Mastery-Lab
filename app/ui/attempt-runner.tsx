@@ -7,6 +7,7 @@ import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { useInBrowser } from "@/app/ui/local-time";
 import { ProgressBar } from "@/app/ui/progress-bar";
 import { GuidedTour } from "@/app/ui/guided-tour";
+import { ReferenceSheets } from "@/app/ui/reference-sheets/reference-panel";
 import { STUDENT_PRACTICE_TOUR } from "@/app/ui/tutorial-steps";
 import { MASTERY_RULE } from "@/lib/mastery-rule";
 import type { AttemptItem, AttemptView } from "@/lib/practice";
@@ -428,15 +429,19 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         {back}
-        <button
-          type="button"
-          onClick={endSession}
-          disabled={pending}
-          className={secondaryButtonClass}
-          data-tour="end-session"
-        >
-          End session
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {/* Opening a sheet stays inside the full-screen page, so it never counts as leaving. */}
+          <ReferenceSheets sheetIds={attempt.referenceSheets} />
+          <button
+            type="button"
+            onClick={endSession}
+            disabled={pending}
+            className={secondaryButtonClass}
+            data-tour="end-session"
+          >
+            End session
+          </button>
+        </div>
       </div>
       <p className="text-sm text-slate-600" data-testid="session-tally" data-tour="session-tally">
         This session: {counts.answered} answered, {counts.correct} right

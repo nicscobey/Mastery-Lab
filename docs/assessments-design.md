@@ -140,16 +140,30 @@ device shows exactly the same paper.
   retrying. Answers can be changed or cleared until submit.
 - **Reference sheets** open from a **Reference** button in the header, as a
   panel **inside the full-screen element**, so the page never loses focus or
-  full screen and nothing counts as leaving. Each sheet is an image with
-  zoom (buttons, pinch, Ctrl/⌘ +/−) and pan. Opening one is logged
-  (`reference_opened`) for the teacher's timeline, never alerted.
-  - Sheets are files in `public/reference-sheets/` listed in a code registry
-    (`lib/reference-sheets.ts`: id, name, image, alt text, credit), like the
-    lab registry. Starting set: periodic table, activity series,
-    electronegativity chart. Teacher uploads are later (decision 8).
-  - Only sheets the assessment allows are listed. The images are public
-    files, so "allowed" controls what the page offers, not what a determined
-    student could find elsewhere.
+  full screen and nothing counts as leaving. Each sheet has zoom (buttons,
+  trackpad pinch, two-finger pinch, Ctrl/⌘ +/−) and pan (drag, scroll,
+  arrow keys). Opening one is logged (`reference_opened`) for the teacher's
+  timeline, never alerted (assessments; not logged in reviews yet).
+  - **As built (phase 1):** the sheets are **drawn in code** (SVG) from data
+    transcribed from the teacher's classroom sheets
+    (`docs/reference-sheets/sources/`), matching their values and layout,
+    with the teacher's listed corrections. Data and registry:
+    `lib/reference-sheets/` (`registry.ts` lists the ids, titles and order);
+    drawings and the panel: `app/ui/reference-sheets/`. Starting set:
+    periodic table, electronegativity, polyatomic ions, activity series,
+    solubility chart. Teacher uploads are later (decision 8).
+  - The panel is rendered in the page itself, never in a portal (Safari
+    hides anything outside the full-screen element). Pinch and Ctrl/⌘ +/−
+    are caught in the panel so they zoom the sheet, not the page. Esc still
+    leaves full screen (a browser rule), so the panel says to use Close.
+  - Only sheets the assignment or assessment allows are listed. The sheets
+    ship with the app, so "allowed" controls what the page offers, not what
+    a determined student could find elsewhere.
+  - Reviews: `assignments.reference_sheet_ids` (migration 20), set with
+    `set_assignment_reference_sheets` from the "Reference sheets allowed"
+    checkboxes when assigning and on the assignment page (any time while
+    live; default none). The teacher's "Preview as a student" link on an
+    assignment opens the review preview with that assignment's sheets.
 - Copy protection as in practice integrity §4.7 (logged as `copy_blocked`).
 
 ### 4.5 Leaving

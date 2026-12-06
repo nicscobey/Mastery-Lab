@@ -54,6 +54,9 @@ gets its own design doc (like the others in `docs/`) before any code.
 
 ### 3. Teacher-approved reference sheets during locked sessions
 
+**Built for reviews** (assessments phase 1, branch `assessments`; design in
+`docs/assessments-design.md` §4.4). Assessments get them in phase 2.
+
 - During reviews and assessments, the teacher chooses which reference sheets
   students may use.
 - Students open them from a sidebar (or similar) without leaving the locked

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
 import { explain } from "@/lib/db-errors";
+import { allowedSheets } from "@/lib/reference-sheets/registry";
 import { createClient } from "@/lib/supabase/server";
 
 // Times arrive as ISO strings: the browser converts the teacher's local
@@ -21,6 +22,11 @@ function refresh(assignment: { id?: string; classId?: string; reviewId?: string 
   if (assignment.reviewId) revalidatePath(`/reviews/${assignment.reviewId}`);
 }
 
+/** The checked "Reference sheets allowed" boxes; ids not in the registry are dropped. */
+function readReferenceSheets(formData: FormData) {
+  return allowedSheets(formData.getAll("referenceSheets"));
+}
+
 function readQuestionsPerAttempt(formData: FormData): number | null {
   const n = Number(formData.get("questionsPerAttempt"));
   return Number.isInteger(n) && n >= 1 && n <= 50 ? n : null;
@@ -36,6 +42,7 @@ export async function createAssignment(
   const opensAt = String(formData.get("opensAt") ?? "");
   const dueAt = String(formData.get("dueAt") ?? "");
   const perAttempt = readQuestionsPerAttempt(formData);
+  const sheets = readReferenceSheets(formData);
 
   if (!isUuid(reviewId)) return { error: "Invalid request." };
   if (!isUuid(classId)) return { error: "Choose a class." };
@@ -59,6 +66,11 @@ export async function createAssignment(
     p_questions_per_attempt: perAttempt,
   });
   if (error || typeof data !== "string") return { error: error ? explain(error) : "Something went wrong." };
+  if (sheets.length > 0) {
+    // A second call (create_assignment is unchanged). If it fails, the
+    // assignment still exists and its page shows no sheets allowed, to set there.
+    await supabase.rpc("set_assignment_reference_sheets", { p_assignment_id: data, p_sheet_ids: sheets });
+  }
   refresh({ id: data, classId, reviewId });
   redirect(`/assignments/${data}`);
 }
@@ -79,6 +91,23 @@ export async function updateAssignment(
     p_assignment_id: assignmentId,
     p_opens_at: opensAt,
     p_questions_per_attempt: perAttempt,
+  });
+  if (error) return { error: explain(error) };
+  refresh({ id: assignmentId });
+  return { saved: true };
+}
+
+/** Which reference sheets students may open while practicing (any time while live). */
+export async function setReferenceSheets(
+  assignmentId: string,
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  if (!isUuid(assignmentId)) return { error: "Invalid request." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_assignment_reference_sheets", {
+    p_assignment_id: assignmentId,
+    p_sheet_ids: readReferenceSheets(formData),
   });
   if (error) return { error: explain(error) };
   refresh({ id: assignmentId });

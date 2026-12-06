@@ -1,5 +1,6 @@
 import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
+import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
 import { createClient } from "@/lib/supabase/server";
 
 // Student-side reads. RLS limits everything to the signed-in student's own
@@ -80,6 +81,8 @@ export type AttemptView = {
   items: AttemptItem[];
   objectives: { id: string; title: string }[];
   reviewTitle: string;
+  /** Reference sheets the teacher allows on this assignment (registry order). */
+  referenceSheets: SheetId[];
 };
 
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
@@ -273,9 +276,10 @@ export async function getAttempt(attemptId: string): Promise<AttemptView | null>
   }
   const p = data as AttemptPayload;
 
-  const [links, history] = await Promise.all([
+  const [links, history, sheets] = await Promise.all([
     supabase.from("assignment_objectives").select("objective_id, position").eq("assignment_id", p.assignment_id).order("position"),
     supabase.from("my_attempt_history").select("review_title").eq("attempt_id", attemptId).maybeSingle(),
+    supabase.from("assignments").select("reference_sheet_ids").eq("id", p.assignment_id).maybeSingle(),
   ]);
   const ids = (links.data ?? []).map((l) => l.objective_id);
   const { data: titles } = ids.length
@@ -295,5 +299,7 @@ export async function getAttempt(attemptId: string): Promise<AttemptView | null>
     reviewTitle: history.data?.review_title ?? "Practice",
     objectives: ids.map((id) => ({ id, title: titleFor.get(id) ?? "Objective" })),
     items: p.items.map(toAttemptItem),
+    // Optional extras: if they can't be read, practice goes on without them.
+    referenceSheets: allowedSheets(sheets.data?.reference_sheet_ids),
   };
 }

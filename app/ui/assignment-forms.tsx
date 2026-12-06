@@ -8,8 +8,10 @@ import {
   createAssignment,
   extendDeadline,
   setPracticeDueDate,
+  setReferenceSheets,
   updateAssignment,
 } from "@/lib/assignment-actions";
+import { SHEETS, type SheetId } from "@/lib/reference-sheets/registry";
 
 type State = { error?: string; saved?: boolean } | undefined;
 
@@ -62,6 +64,35 @@ function DateTimeField({
       />
       <input type="hidden" name={name} value={localInputToIso(local)} />
     </div>
+  );
+}
+
+/** "Reference sheets allowed": one checkbox per sheet in the registry, submitted as `referenceSheets`. */
+function ReferenceSheetChoices({ initial = [] }: { initial?: SheetId[] }) {
+  return (
+    <fieldset>
+      <legend className="text-sm font-medium text-slate-700">Reference sheets allowed</legend>
+      <p className="mt-0.5 text-sm text-slate-500">
+        Students can open these during practice without leaving full screen. None are allowed unless you choose them.
+      </p>
+      <div className="mt-2 space-y-2">
+        {SHEETS.map((s) => (
+          <label key={s.id} className="flex items-start gap-2.5 text-sm">
+            <input
+              type="checkbox"
+              name="referenceSheets"
+              value={s.id}
+              defaultChecked={initial.includes(s.id)}
+              className="mt-0.5 accent-brand-600"
+            />
+            <span>
+              <span className="font-medium text-slate-900">{s.title}</span>
+              <span className="block text-slate-500">{s.description}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 
@@ -179,6 +210,8 @@ function AssignFields({
         required={mode === "graded"}
       />
 
+      <ReferenceSheetChoices />
+
       {/* Practice is a continuous loop: the stored per-attempt count is unused. */}
       <input type="hidden" name="questionsPerAttempt" value={DEFAULT_QUESTIONS_PER_ATTEMPT} />
 
@@ -213,6 +246,19 @@ export function AssignmentSettingsForm({
         </button>
       </form>
     </BrowserOnly>
+  );
+}
+
+export function ReferenceSheetsForm({ assignmentId, allowed }: { assignmentId: string; allowed: SheetId[] }) {
+  const [state, action, pending] = useActionState(setReferenceSheets.bind(null, assignmentId), undefined);
+  return (
+    <form action={action} className="space-y-4">
+      <ReferenceSheetChoices initial={allowed} />
+      <ErrorText state={state} />
+      <button type="submit" disabled={pending} className={secondaryButtonClass}>
+        {pending ? "Saving…" : "Save reference sheets"}
+      </button>
+    </form>
   );
 }
 
