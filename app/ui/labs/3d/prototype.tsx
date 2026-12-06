@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { endAttempt, logEvent, recordTrial, setAnswer, startAttempt, trialVolumeML, type AnswerValue, type AttemptRecord } from "@/lib/labs/titration/attempt";
 import { formatReading } from "@/lib/labs/titration/burette";
-import { ANALYTE_VOLUME_ML, BURETTE_CAPACITY_ML, TITRANT_CONCENTRATION_M } from "@/lib/labs/titration/constants";
+import { ANALYTE_VOLUME_ML, BURETTE_CAPACITY_ML, LAB_VERSION, TITRANT_CONCENTRATION_M } from "@/lib/labs/titration/constants";
 import { BRIEFING_STEP, currentLine, currentTask, resolve, startGuide, type Highlight, type LabSnapshot, type Target } from "@/lib/labs/titration/guide";
 import { benchAtStep, snapshotOf } from "@/lib/labs/titration/jump";
 import { INDICATORS, indicatorColor, type IndicatorId } from "@/lib/labs/titration/indicators";
@@ -27,10 +27,15 @@ import {
   SALTY_SCRIPT,
   SAMPLE_ALREADY_IN,
   WRONG_INDICATOR,
+  WELCOME_BACK,
   WRONG_READING,
   stageOf,
 } from "@/lib/labs/titration/salty-script";
-import { accurateTitres, scoreAttempt } from "@/lib/labs/titration/scoring";
+import { accurateTitres, scoreAttempt, type Score } from "@/lib/labs/titration/scoring";
+import { freePlayReport } from "@/lib/labs/titration/report";
+import { recordOf, type ResumeState, type SavedAttempt } from "@/lib/labs/titration/saved";
+import { getLabAttempt, handInLabAttempt, startLabAttempt } from "@/lib/lab-attempt-actions";
+import { createAttemptSync, type AttemptSync, type SyncSnapshot, type SyncStatus } from "./attempt-sync";
 import { generateUnknown } from "@/lib/labs/titration/unknown";
 import { flaskPH } from "@/lib/labs/titration/ph";
 import { DROP_ML, flowLabel } from "./flow";
@@ -41,7 +46,7 @@ import { BOTTLE_ORDER } from "./bench-props";
 import { LabCanvas, clampOrbit, type Orbit, type View, type ViewMark } from "./lab-canvas";
 import { picks, type PickItem } from "./pick";
 import { LabLoading } from "./lab-loading";
-import { LabReport } from "./lab-report";
+import { FreePlayReportView, LabReport } from "./lab-report";
 import type { LabAccess } from "@/lib/labs/access";
 import { CHANNELS, LabRadio, isChannel, measureChannel, channelWav, type ChannelId } from "./radio";
 import type { Cell } from "./monitor";
@@ -103,6 +108,8 @@ const STEP_NAMES = SALTY_SCRIPT.steps.map((st, i) => {
 });
 
 type Mode = "guided" | "free_play";
+/** Events saved at once (a reading, New trial, coming back); others within 10 seconds. */
+const SAVE_AT_ONCE = new Set(["record_reading", "reading_rejected", "new_trial", "calculate_titre", "resumed"]);
 
 /** Where Salty keeps his eye while the student works on a task. */
 const WATCH: Record<Highlight, Target> = {
@@ -182,8 +189,9 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
   const enteredAt = useRef(0);
   const [view, setView] = useState<View>("overview");
   const [indicator, setIndicator] = useState<IndicatorChoice>("none");
-  // A random unknown for each visit (the dev test panel can override it).
-  const [unknown] = useState(() => generateUnknown());
+  // The unknown: the server's for a saved attempt (docs/lab-attempts-design.md §5.1);
+  // a random one in Preview or when the lab can't save (the dev test panel can override it).
+  const [unknown, setUnknown] = useState(() => generateUnknown());
   const [concentrationText, setConcentrationText] = useState(() => unknown.concentrationM.toFixed(3));
   const [mode, setMode] = useState<Mode>("guided");
   const guided = mode === "guided";
@@ -290,6 +298,26 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
   const [reportOpen, setReportOpen] = useState(false);
   const [calculated, setCalculated] = useState<number[]>([]);
   const [selected, setSelected] = useState<Cell | null>({ column: 0, field: "initialReadingML" });
+  // Readings Salty has questioned (picks his next "Are you sure?"; saved with the bench).
+  const misreads = useRef(0);
+
+  // Saving (docs/lab-attempts-design.md): a student's attempt is saved as they
+  // go and comes back where they left it. A teacher's Preview, the test panel,
+  // or a server that can't be reached run the lab unsaved, with a note saying so.
+  const saving = access.saves && !dev && !access.preview;
+  const syncRef = useRef<AttemptSync | null>(null);
+  const [saveNote, setSaveNote] = useState<"preview" | "unsaved" | null>(saving ? null : "preview");
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>("saved");
+  const [connecting, setConnecting] = useState(false);
+  const [resumed, setResumed] = useState(false);
+  // The score the server worked out and stored (a saved guided attempt), and handing in.
+  const [serverScore, setServerScore] = useState<Score | null>(null);
+  const [scoring, setScoring] = useState(false);
+  const [handInError, setHandInError] = useState<string | null>(null);
+  // Free play: Finish (in the Menu), then its report.
+  const [confirmFinish, setConfirmFinish] = useState(false);
+  const [freeReportOpen, setFreeReportOpen] = useState(false);
+  useEffect(() => () => syncRef.current?.stop(), []);
 
   // Full screen: the lab only runs in full screen (or a full-window fallback).
   const shell = useRef<HTMLDivElement>(null);
@@ -311,6 +339,7 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
       if (inside) enteredAt.current = performance.now();
       setImmersive(inside);
       if (!inside) {
+        void syncRef.current?.saveOnLeave();
         setSwirl(false);
         setReady(false);
         setStarted(false);
@@ -321,13 +350,32 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
   }, []);
   // Test panel checkpoints (see below), cleared for a new attempt.
   const [checkpoints] = useState(() => createCheckpoints<Saved>());
-  const enterLab = async (chosen: Mode) => {
-    if (chosen !== mode || attempt.events.length === 0) {
-      setMode(chosen);
-      setRecord(startAttempt({ unknown, mode: chosen }));
-      setDraft({});
-      checkpoints.clear();
+  /** An unsaved attempt, kept in the page only (Preview, the test panel, or no server). */
+  const startLocal = (chosen: Mode) => {
+    setMode(chosen);
+    setRecord(startAttempt({ unknown, mode: chosen }));
+    setDraft({});
+    setResumed(false);
+    setServerScore(null);
+    setFreeReportOpen(false);
+    checkpoints.clear();
+  };
+  /** The student's attempt in this mode from the server: resumed, or a new one (`startNew` abandons the old one). */
+  const begin = async (chosen: Mode, startNew: boolean) => {
+    setConnecting(true);
+    syncRef.current?.stop();
+    syncRef.current = null;
+    const r = await startLabAttempt(chosen, startNew).catch(() => ({ error: "unavailable" as const }));
+    if ("error" in r) {
+      setSaveNote(r.error === "not_student" ? "preview" : "unsaved");
+      startLocal(chosen);
+    } else {
+      setSaveNote(null);
+      applySaved(r.attempt);
     }
+    setConnecting(false);
+  };
+  const goFullScreen = async () => {
     const el = shell.current;
     if (el && document.fullscreenEnabled) {
       try {
@@ -341,7 +389,15 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
     setFallback(true);
     setImmersive(true);
   };
+  const enterLab = async (chosen: Mode) => {
+    const fresh = chosen !== mode || attempt.events.length === 0 || attempt.header.endedAt !== null;
+    // Full screen first: the browser allows it only straight after the click.
+    await goFullScreen();
+    if (saving && (fresh || !syncRef.current)) await begin(chosen, false);
+    else if (fresh) startLocal(chosen);
+  };
   const leaveLab = () => {
+    void syncRef.current?.saveOnLeave();
     setConfirmLeave(false);
     if (document.fullscreenElement) void document.exitFullscreen();
     setFallback(false);
@@ -435,9 +491,61 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
     setSheetShown(runOver);
     if (runOver) setReportOpen(true);
   }
-  const handIn = () =>
-    setAttempt((a) => endAttempt(Object.entries(draft).reduce((r, [id, v]) => setAnswer(r, id, v), logEvent(a, "hand_in"))));
-  const score = attempt.header.endedAt !== null ? scoreAttempt(attempt, SALTY_QUESTIONS) : null;
+  /**
+   * Ends the attempt. A saved one ends on the server, which reveals the
+   * unknown and (guided) scores it there (docs/lab-attempts-design.md §5.2);
+   * an unsaved one ends here. False if it didn't go through.
+   */
+  const finish = async (final: AttemptRecord): Promise<boolean> => {
+    const sync = syncRef.current;
+    if (!sync) {
+      setRecord(endAttempt(final));
+      return true;
+    }
+    setScoring(true);
+    setHandInError(null);
+    await sync.settle();
+    const input = {
+      attemptId: final.header.attemptId,
+      revision: sync.revision,
+      tabId: sync.tabId,
+      events: final.events.filter((e) => e.seq > sync.lastSeq),
+      trials: final.trials,
+      answers: final.answers,
+    };
+    const failed = { error: "unavailable" as const };
+    let r = await handInLabAttempt(input).catch(() => failed);
+    // Already handed in (the reply to an earlier try was lost): fetch it.
+    if ("error" in r && r.error === "ended") r = await getLabAttempt(input.attemptId).catch(() => failed);
+    setScoring(false);
+    if ("error" in r) {
+      setHandInError(
+        r.error === "elsewhere"
+          ? "This lab is open in another tab or window, so it can't be handed in here."
+          : "That didn't go through. Check your connection and try again.",
+      );
+      return false;
+    }
+    sync.stop();
+    syncRef.current = null;
+    setRecord(recordOf(r.attempt, LAB_VERSION));
+    setServerScore(r.score);
+    return true;
+  };
+  const handIn = () => {
+    if (attempt.header.endedAt !== null || scoring) return;
+    void finish(Object.entries(draft).reduce((r, [id, v]) => setAnswer(r, id, v), logEvent(attempt, "hand_in")));
+  };
+  // The server's score for a saved attempt; worked out here for an unsaved one
+  // (the same module, the same record, so the same result).
+  const score = attempt.header.endedAt !== null ? (serverScore ?? scoreAttempt(attempt, SALTY_QUESTIONS)) : null;
+  /** Free play's end (the Menu's Finish): no score, a report of the readings and results. */
+  const finishFreePlay = async () => {
+    if (scoring) return;
+    if (attempt.header.endedAt === null && !(await finish(logEvent(attempt, "finish")))) return;
+    setConfirmFinish(false);
+    setFreeReportOpen(true);
+  };
   const closeReport = () => {
     setReportOpen(false);
     labRef.current?.focus({ preventScroll: true });
@@ -466,6 +574,57 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
   useEffect(() => {
     latest.current = { view, goggles, indicator, fillDrops, dispensedDrops, landedDrops, wasteDrops, sampleIn, trials: attempt.trials, calculated, selected, guide: store.getState(), snapshot };
   });
+  // What a save sends (attempt-sync.ts): the record, the answers so far, and the bench to resume from.
+  const syncNow = useRef<SyncSnapshot | null>(null);
+  useEffect(() => {
+    const ended = guide.phase === "end";
+    const resume: ResumeState = {
+      v: 1,
+      stepId: guided && !ended ? (SALTY_SCRIPT.steps[guide.step]?.id ?? null) : null,
+      fired: guide.fired,
+      goggles,
+      indicator: indicator === "none" ? null : indicator,
+      fillDrops,
+      dispensedDrops,
+      landedDrops,
+      wasteDrops,
+      sampleIn,
+      calculated,
+      selected,
+      misreads: misreads.current,
+    };
+    syncNow.current = { events: attempt.events, trials: attempt.trials, answers: guided ? draft : {}, resume };
+  });
+  // When to save (§4.2): at once for the moments a student would hate to
+  // repeat; anything else within 10 seconds.
+  const seenEvents = useRef(0);
+  useEffect(() => {
+    const fresh = attempt.events.slice(seenEvents.current);
+    seenEvents.current = attempt.events.length;
+    const sync = syncRef.current;
+    if (!sync || !fresh.length) return;
+    if (fresh.some((e) => SAVE_AT_ONCE.has(e.type))) void sync.saveNow();
+    else sync.changed();
+  }, [attempt.events]);
+  useEffect(() => {
+    if (syncRef.current && started) void syncRef.current.saveNow();
+  }, [guide.step, reportOpen, started]);
+  useEffect(() => {
+    syncRef.current?.changed();
+  }, [draft, goggles, indicator, fillDrops, dispensedDrops, landedDrops, wasteDrops, sampleIn, calculated, selected, guide.fired]);
+  useEffect(() => {
+    const away = () => {
+      if (document.visibilityState === "hidden") void syncRef.current?.saveOnLeave();
+    };
+    const gone = () => void syncRef.current?.saveOnLeave();
+    document.addEventListener("visibilitychange", away);
+    window.addEventListener("pagehide", gone);
+    return () => {
+      document.removeEventListener("visibilitychange", away);
+      window.removeEventListener("pagehide", gone);
+    };
+  }, []);
+
   const markKey = dev && immersive && started && guided ? `step-${guide.step}` : null;
   useEffect(() => {
     if (markKey && latest.current) checkpoints.mark(markKey, () => markKey, latest.current);
@@ -501,7 +660,16 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
         snapshot: s,
       };
     }
-    // Stop whatever's going on: a hand action, the flow, swirling.
+    applyBench(x);
+    setAttempt((a) => logEvent({ ...a, trials: x.trials }, "test_jump", { step: SALTY_SCRIPT.steps[index]?.id ?? "end" }));
+    if (guided) {
+      logged.current = x.guide.guide.fired.length;
+      store.restore(x.guide, x.snapshot);
+    }
+    showToast(`Jumped to step ${index + 1}: ${STEP_NAMES[index] ?? "the end"}`);
+  };
+  /** Puts the bench as `x` has it, stopping whatever's going on (a hand action, the flow, swirling). */
+  const applyBench = (x: Omit<Saved, "trials" | "guide" | "snapshot">) => {
     timers.current.forEach((t) => window.clearTimeout(t));
     timers.current = [];
     busy.current = false;
@@ -517,14 +685,68 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
     setLandedDrops(x.landedDrops);
     setWasteDrops(x.wasteDrops);
     putSample(x.sampleIn);
-    setAttempt((a) => logEvent({ ...a, trials: x.trials }, "test_jump", { step: SALTY_SCRIPT.steps[index]?.id ?? "end" }));
     setCalculated(x.calculated);
     setSelected(x.selected);
-    if (guided) {
-      logged.current = x.guide.guide.fired.length;
-      store.restore(x.guide, x.snapshot);
+  };
+
+  // ---------------------------------------------------------------- A saved attempt (docs/lab-attempts-design.md §4)
+  /**
+   * Opens an attempt from the server: its record, the bench as last saved
+   * (anything in motion stops), and Salty at the saved step, from its first
+   * line, after "Welcome back". A new attempt starts at the beginning.
+   */
+  const applySaved = (saved: SavedAttempt) => {
+    const sim = saved.sim ?? unknown.concentrationM;
+    setUnknown({ concentrationM: sim, seed: 0 });
+    setConcentrationText(sim.toFixed(3));
+    setMode(saved.mode);
+    checkpoints.clear();
+    setServerScore(null);
+    setHandInError(null);
+    setFreeReportOpen(false);
+    const back = saved.events.length > 0;
+    setResumed(back);
+    seenEvents.current = 0;
+    const record = recordOf(saved, LAB_VERSION, sim);
+    setRecord(back ? logEvent(record, "resumed", { revision: saved.revision }) : record);
+    setDraft(saved.answers);
+
+    const eq = (sim * ANALYTE_VOLUME_ML) / TITRANT_CONCENTRATION_M;
+    const r = saved.resume;
+    const start = benchAtStep(SALTY_SCRIPT, 0, eq);
+    const b = r
+      ? { goggles: r.goggles, fillDrops: r.fillDrops, dispensedDrops: r.dispensedDrops, sampleIn: r.sampleIn, landedDrops: r.landedDrops, wasteDrops: r.wasteDrops, indicator: r.indicator, trials: saved.trials, calculated: r.calculated, selected: r.selected }
+      : { ...start, trials: saved.trials };
+    applyBench({ ...b, view: "overview", indicator: b.indicator ?? "none" });
+    misreads.current = r?.misreads ?? 0;
+    if (saved.mode === "guided") {
+      const steps = SALTY_SCRIPT.steps;
+      // By step id, so a script change between visits can't land on the wrong step.
+      // A step that no longer exists: that trial's first step (or the start).
+      let index = 0;
+      if (r?.stepId) {
+        index = steps.findIndex((st) => st.id === r.stepId);
+        const trial = /-(\d+)$/.exec(r.stepId)?.[1];
+        if (index < 0) index = Math.max(0, trial ? steps.findIndex((st) => st.id.endsWith(`-${trial}`)) : 0);
+      }
+      const finished = r !== null && r.stepId === null;
+      const g = finished
+        ? { ...startGuide(), step: steps.length - 1, phase: "end" as const, fired: r.fired }
+        : { ...startGuide(), step: index, fired: r?.fired ?? [] };
+      const s = snapshotOf(b, eq);
+      const first = currentLine(SALTY_SCRIPT, g);
+      logged.current = g.fired.length;
+      store.restore({ guide: g, said: first ? { seq: 0, line: first, text: resolve(first.text, s) } : null }, s);
+      if (back && !finished) store.say(WELCOME_BACK);
     }
-    showToast(`Jumped to step ${index + 1}: ${STEP_NAMES[index] ?? "the end"}`);
+    syncRef.current = createAttemptSync({
+      attemptId: saved.attemptId,
+      revision: saved.revision,
+      lastSeq: saved.lastEventSeq,
+      read: () => syncNow.current!,
+      onStatus: setSyncStatus,
+    });
+    setSyncStatus("saved");
   };
 
   const line = guided ? currentLine(SALTY_SCRIPT, guide) : null;
@@ -697,7 +919,6 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
   // Typed readings. Guided: one more than a drop off (or off the scale) isn't
   // recorded; Salty asks the student to look again. Free play: what's typed
   // is recorded. Every entry is logged, for scoring.
-  const misreads = useRef(0);
   const onRecord = (typed: number) => {
     if (!selected) return false;
     const trial = selected.column + 1;
@@ -1028,6 +1249,20 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
                         ))}
                       </select>
                     </label>
+                    {!guided && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          if (attempt.header.endedAt !== null) setFreeReportOpen(true);
+                          else setConfirmFinish(true);
+                        }}
+                        className={`${secondaryButtonClass} w-full`}
+                        data-testid="finish-free-play"
+                      >
+                        {attempt.header.endedAt !== null ? "Your results" : "Finish free play"}
+                      </button>
+                    )}
                     <div className="flex gap-2 border-t border-slate-100 pt-3">
                       <button
                         type="button"
@@ -1145,7 +1380,15 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
           )}
           {confirmLeave && (
             <LabDialog title="Leave the lab?" onClose={() => setConfirmLeave(false)} testId="leave-confirm" closeLabel="Stay">
-              <p className="text-sm text-slate-700">Your progress is saved.</p>
+              <p className="text-sm text-slate-700">
+                {saveNote === "preview"
+                  ? "This is a preview, so nothing is saved."
+                  : saveNote === "unsaved" || syncStatus === "elsewhere"
+                    ? "Your progress isn't being saved right now."
+                    : attempt.header.endedAt !== null
+                      ? "You've finished this lab."
+                      : "Your progress is saved. You'll come back to where you left off."}
+              </p>
               <div className="mt-4 flex justify-end">
                 <button type="button" onClick={leaveLab} className={primaryButtonClass} data-testid="leave-yes">
                   Leave lab
@@ -1153,7 +1396,61 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
               </div>
             </LabDialog>
           )}
-          {!started && <LabLoading ready={ready} guided={guided} onStart={startLab} />}
+          {confirmFinish && (
+            <LabDialog title="Finish free play?" onClose={() => setConfirmFinish(false)} testId="finish-confirm" closeLabel="Keep going">
+              <p className="text-sm text-slate-700">You can still view your readings, and you&apos;ll find out the unknown.</p>
+              {handInError && (
+                <p className="mt-2 text-sm text-red-700" role="alert">
+                  {handInError}
+                </p>
+              )}
+              <div className="mt-4 flex justify-end">
+                <button type="button" onClick={() => void finishFreePlay()} disabled={scoring} className={primaryButtonClass} data-testid="finish-yes">
+                  {scoring ? "Finishing…" : "Finish"}
+                </button>
+              </div>
+            </LabDialog>
+          )}
+          {freeReportOpen && attempt.header.endedAt !== null && (
+            <FreePlayReportView
+              report={freePlayReport(attempt)}
+              onClose={() => {
+                setFreeReportOpen(false);
+                labRef.current?.focus({ preventScroll: true });
+              }}
+              onLeave={() => {
+                setFreeReportOpen(false);
+                leaveLab();
+              }}
+            />
+          )}
+          {started && (saveNote || syncStatus === "elsewhere" || syncStatus === "ended") && (
+            <div className="absolute top-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-full bg-amber-50 px-4 py-1.5 text-sm text-amber-900 shadow ring-1 ring-amber-200" role="status" data-testid="save-note">
+              {syncStatus === "elsewhere" ? (
+                <>
+                  This lab is open in another tab or window, so this one has stopped saving.
+                  <button type="button" onClick={() => window.location.reload()} className="font-semibold underline">
+                    Continue here
+                  </button>
+                </>
+              ) : syncStatus === "ended" ? (
+                "This attempt has already been handed in, so changes here aren't saved."
+              ) : saveNote === "preview" ? (
+                "Preview: nothing is saved."
+              ) : (
+                "Can't reach the server: your progress isn't being saved."
+              )}
+            </div>
+          )}
+          {!started && (
+            <LabLoading
+              ready={ready && !connecting}
+              guided={guided}
+              onStart={startLab}
+              resumed={resumed}
+              onStartNew={() => void begin(mode, true)}
+            />
+          )}
           {runOver && reportOpen && (
             <LabReport
               titres={accurateTitres(attempt)}
@@ -1162,6 +1459,8 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
               onDraft={(id, v) => setDraft((d) => ({ ...d, [id]: v }))}
               onHandIn={handIn}
               score={score}
+              scoring={scoring}
+              error={handInError}
               unknownM={attempt.header.unknown.concentrationM}
               onClose={closeReport}
               onLeave={() => {

@@ -10,6 +10,12 @@ export type LabAccess = {
   preview: boolean;
   /** The test panel and debug hooks may be turned on (?dev=1). */
   devTools: boolean;
+  /**
+   * The lab saves attempts: a student's run (docs/lab-attempts-design.md).
+   * Teachers and admins also hold the student role, but their runs are
+   * previews, never saved.
+   */
+  saves: boolean;
 };
 
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -17,5 +23,6 @@ type SearchParams = Record<string, string | string[] | undefined>;
 export async function labAccess(searchParams: Promise<SearchParams>): Promise<LabAccess> {
   const [params, user] = await Promise.all([searchParams, getCurrentUser()]);
   const preview = params.preview === "1" && user?.isTeacher === true;
-  return { preview, devTools: process.env.NODE_ENV === "development" || preview };
+  const staff = user?.isTeacher === true || user?.isAdmin === true;
+  return { preview, devTools: process.env.NODE_ENV === "development" || preview, saves: user !== null && !staff };
 }

@@ -44,7 +44,20 @@ function stepFor(item: string, pct: number, guided: boolean) {
   return "Setting up the lab bench…";
 }
 
-export function LabLoading({ ready, guided, onStart }: { ready: boolean; guided: boolean; onStart: () => void }) {
+export function LabLoading({
+  ready,
+  guided,
+  onStart,
+  resumed = false,
+  onStartNew,
+}: {
+  ready: boolean;
+  guided: boolean;
+  onStart: () => void;
+  /** A saved attempt in progress came back: offer to start again instead. */
+  resumed?: boolean;
+  onStartNew?: () => void;
+}) {
   const { loaded, total, item } = useProgress();
   // Downloads are most of the wait; the last stretch is building and compiling.
   const pct = total > 0 ? Math.round((loaded / total) * 100) : 0;
@@ -74,7 +87,13 @@ export function LabLoading({ ready, guided, onStart }: { ready: boolean; guided:
           {ready ? "Your lab is ready" : "Loading your lab"}
         </h2>
         <p className="mt-1 text-sm text-slate-600" role="status" aria-live="polite" data-testid="lab-loading-status">
-          {ready ? (guided ? "Salty is waiting for you at the bench." : "Everything is set out on the bench.") : "Setting up the lab takes a few seconds."}
+          {ready
+            ? resumed
+              ? "Welcome back: you'll carry on where you left off."
+              : guided
+                ? "Salty is waiting for you at the bench."
+                : "Everything is set out on the bench."
+            : "Setting up the lab takes a few seconds."}
         </p>
 
         <div
@@ -97,8 +116,13 @@ export function LabLoading({ ready, guided, onStart }: { ready: boolean; guided:
           className="mt-5 w-full rounded-lg bg-brand-600 px-5 py-2.5 text-base font-semibold text-white shadow-sm transition-colors hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
           data-testid="lab-start"
         >
-          {ready ? "Start the lab" : "Loading…"}
+          {ready ? (resumed ? "Carry on" : "Start the lab") : "Loading…"}
         </button>
+        {ready && resumed && onStartNew && (
+          <button type="button" onClick={onStartNew} className="mt-3 text-sm font-medium text-brand-700 underline-offset-2 hover:underline" data-testid="lab-start-new">
+            Start a new attempt instead
+          </button>
+        )}
       </div>
     </div>
   );

@@ -2,6 +2,7 @@
 
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import type { AnswerValue } from "@/lib/labs/titration/attempt";
+import type { FreePlayReport } from "@/lib/labs/titration/report";
 import { ANSWER_IDS, ACCURATE_TRIALS, trialName, type Question, type Score } from "@/lib/labs/titration/scoring";
 
 // The end of a guided run (docs/titration-lab.md, "Scoring rubric"). First the
@@ -28,6 +29,10 @@ export type LabReportProps = {
   onHandIn: () => void;
   /** Null until handed in. */
   score: Score | null;
+  /** Handing in: the server is saving and scoring it. */
+  scoring?: boolean;
+  /** Why the last hand-in didn't go through. */
+  error?: string | null;
   /** The true unknown, shown once handed in. */
   unknownM: number;
   onClose: () => void;
@@ -37,7 +42,7 @@ export type LabReportProps = {
 const points = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 export function LabReport(props: LabReportProps) {
-  const { titres, questions, draft, onDraft, onHandIn, score, unknownM, onClose, onLeave } = props;
+  const { titres, questions, draft, onDraft, onHandIn, score, scoring = false, error = null, unknownM, onClose, onLeave } = props;
   const blank = (v: AnswerValue | undefined) => v === null || v === undefined || String(v).trim() === "";
   const missing = CALCULATIONS.some((c) => blank(draft[ANSWER_IDS[c.id]])) || questions.some((q) => typeof draft[q.id] !== "number");
 
@@ -66,7 +71,7 @@ export function LabReport(props: LabReportProps) {
             className="mt-3 space-y-5"
             onSubmit={(e) => {
               e.preventDefault();
-              if (!missing) onHandIn();
+              if (!missing && !scoring) onHandIn();
             }}
           >
             <p className="text-sm text-slate-600">
@@ -120,9 +125,15 @@ export function LabReport(props: LabReportProps) {
               </fieldset>
             ))}
             <div className="flex items-center justify-end gap-3 border-t border-slate-100 pt-4">
-              {missing && <p className="text-sm text-slate-500">Answer everything to hand it in.</p>}
-              <button type="submit" disabled={missing} className={primaryButtonClass} data-testid="hand-in">
-                Hand in
+              {error ? (
+                <p className="text-sm text-red-700" role="alert" data-testid="hand-in-error">
+                  {error}
+                </p>
+              ) : (
+                missing && <p className="text-sm text-slate-500">Answer everything to hand it in.</p>
+              )}
+              <button type="submit" disabled={missing || scoring} className={primaryButtonClass} data-testid="hand-in">
+                {scoring ? "Scoring your lab…" : "Hand in"}
               </button>
             </div>
           </form>
@@ -172,6 +183,82 @@ function Report({ score, unknownM, onLeave }: { score: Score; unknownM: number; 
         <button type="button" onClick={onLeave} className={primaryButtonClass} data-testid="report-leave">
           Leave lab
         </button>
+      </div>
+    </div>
+  );
+}
+
+const mL = (n: number | null) => (n === null ? "—" : `${n.toFixed(2)} mL`);
+
+/** Free play's report (docs/lab-attempts-design.md §6): the readings and results, no points. */
+export function FreePlayReportView({ report, onClose, onLeave }: { report: FreePlayReport; onClose: () => void; onLeave: () => void }) {
+  const { trials, spreadML, concordant, meanML, equivalenceML, unknownM } = report;
+  return (
+    <div className="absolute inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="free-report-title"
+        className="max-h-full w-full max-w-2xl overflow-auto rounded-2xl bg-white p-6 shadow-2xl"
+        data-testid="free-play-report"
+      >
+        <div className="flex items-start justify-between gap-4">
+          <h2 id="free-report-title" className="text-xl font-semibold text-slate-900">
+            Your free play results
+          </h2>
+          <button type="button" onClick={onClose} className={secondaryButtonClass} data-testid="free-report-close">
+            Back to the lab
+          </button>
+        </div>
+        <p className="mt-2 text-sm text-slate-600">
+          The unknown acid was <span className="font-semibold text-slate-900">{unknownM.toFixed(3)} M HCl</span>, so the endpoint was at{" "}
+          {equivalenceML.toFixed(2)} mL of NaOH. Free play isn&apos;t scored.
+        </p>
+        {trials.length === 0 ? (
+          <p className="mt-4 text-sm text-slate-700">You didn&apos;t record any readings.</p>
+        ) : (
+          <table className="mt-4 w-full text-left text-sm">
+            <thead className="text-xs text-slate-500">
+              <tr>
+                <th className="py-1 font-medium">Trial</th>
+                <th className="py-1 font-medium">Initial</th>
+                <th className="py-1 font-medium">Final</th>
+                <th className="py-1 font-medium">Titre</th>
+                <th className="py-1 font-medium">Past the endpoint</th>
+              </tr>
+            </thead>
+            <tbody className="text-slate-800">
+              {trials.map((t) => (
+                <tr key={t.trial} className="border-t border-slate-100" data-testid={`free-report-trial-${t.trial}`}>
+                  <td className="py-1.5 capitalize">{t.name.replace(/^the /, "")}</td>
+                  <td className="py-1.5">{mL(t.initialML)}</td>
+                  <td className="py-1.5">{mL(t.finalML)}</td>
+                  <td className="py-1.5 font-semibold">{mL(t.titreML)}</td>
+                  <td className="py-1.5">
+                    {t.overshootML === null ? "—" : t.overshootML < 0 ? `stopped ${(-t.overshootML).toFixed(2)} mL short` : mL(t.overshootML)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <ul className="mt-4 space-y-1 text-sm text-slate-700">
+          <li data-testid="free-report-spread">
+            {spreadML === null ? "Finish at least two trials after the rough one to compare titres." : `Your titres (not the rough trial) are within ${spreadML.toFixed(2)} mL of each other.`}
+          </li>
+          {spreadML !== null && (
+            <li data-testid="free-report-mean">
+              {meanML === null
+                ? "None of them agree within 0.10 mL, so there's no concordant mean."
+                : `Concordant titres (within 0.10 mL): ${concordant.map((c) => c.toFixed(2)).join(", ")} mL. Their mean is ${meanML.toFixed(2)} mL.`}
+            </li>
+          )}
+        </ul>
+        <div className="mt-5 flex justify-end">
+          <button type="button" onClick={onLeave} className={primaryButtonClass} data-testid="free-report-leave">
+            Leave lab
+          </button>
+        </div>
       </div>
     </div>
   );
