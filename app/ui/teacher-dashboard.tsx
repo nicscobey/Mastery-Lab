@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { classReviewPath } from "@/lib/paths";
 import { Card } from "@/app/ui/card";
 import { primaryButtonClass } from "@/app/ui/form-styles";
 import { ChevronRightIcon, ClassesIcon, PlusIcon, ReviewsIcon, TargetIcon } from "@/app/ui/icons";
@@ -52,7 +53,7 @@ export async function TeacherDashboard({ userId, displayName }: { userId: string
           icon={ClassesIcon}
         />
         <StatCard
-          label="Live assignments"
+          label="Reviews in progress"
           value={String(totals.liveAssignments)}
           detail={`${totals.practice} practice · ${totals.graded} graded`}
           icon={ReviewsIcon}
@@ -60,7 +61,7 @@ export async function TeacherDashboard({ userId, displayName }: { userId: string
         <StatCard
           label="Average mastery"
           value={pct(totals.averagePct)}
-          detail={totals.averagePct === null ? "No live assignments yet" : "Across your students' live assignments"}
+          detail={totals.averagePct === null ? "No reviews in progress yet" : "Across your students' reviews in progress"}
           icon={TargetIcon}
         >
           {totals.averagePct !== null && <ProgressBar value={totals.averagePct} label="Average mastery" />}
@@ -84,7 +85,7 @@ function GettingStarted({ setup }: { setup: TeacherDashboardData["setup"] }) {
     { done: setup.hasClass, label: "Create a class and share its join code", href: "/classes/new" },
     { done: setup.hasReadyObjective, label: "Add at least 10 active questions to an objective", href: "/question-bank" },
     { done: setup.hasPublishedReview, label: "Build and publish a review", href: "/reviews" },
-    { done: setup.hasAssignment, label: "Assign the review to a class", href: "/reviews" },
+    { done: setup.hasAssignment, label: "Add the review to a class", href: "/reviews" },
   ];
   if (steps.every((s) => s.done)) return null;
   return (
@@ -116,26 +117,28 @@ function GettingStarted({ setup }: { setup: TeacherDashboardData["setup"] }) {
 
 function Assignments({ assignments }: { assignments: DashboardAssignment[] }) {
   return (
-    <Card title="Live assignments" description="Soonest due first. Mastery counts students who haven't started as 0%.">
+    <Card title="Reviews in progress" description="Each review in each class, soonest due first. Mastery counts students who haven't started as 0%.">
       {assignments.length === 0 ? (
         <p className="px-5 py-6 text-sm text-slate-500">
-          Nothing assigned yet. Publish a review, then assign it to a class from its page.
+          No reviews in progress yet. Publish a review, then add it to a class from its page.
         </p>
       ) : (
         <ul className="divide-y divide-slate-100">
           {assignments.map((a) => (
             <li key={a.id}>
-              <Link href={`/assignments/${a.id}`} className="block px-5 py-4 hover:bg-slate-50" data-testid="dashboard-assignment">
+              <Link href={classReviewPath(a.reviewId, a.classId)} className="block px-5 py-4 hover:bg-slate-50" data-testid="dashboard-assignment">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="truncate font-medium text-slate-900">{a.reviewTitle}</p>
+                    <p className="truncate font-medium text-slate-900">
+                      {a.reviewTitle} · {a.className}
+                    </p>
                     <p className="mt-0.5 text-sm text-slate-500">
-                      {a.className}
-                      {a.dueAt && (
+                      {a.dueAt ? (
                         <>
-                          {" "}
-                          · due <LocalTime value={a.dueAt} />
+                          {a.mode === "graded" ? "Deadline" : "Due"} <LocalTime value={a.dueAt} />
                         </>
+                      ) : (
+                        "No due date"
                       )}
                     </p>
                   </div>
@@ -165,7 +168,7 @@ function Assignments({ assignments }: { assignments: DashboardAssignment[] }) {
 
 function ClassProgress({ classes }: { classes: DashboardClass[] }) {
   return (
-    <Card title="Class progress" description="Average mastery across each class's live assignments.">
+    <Card title="Class progress" description="Average mastery across each class's reviews in progress.">
       {classes.length === 0 ? (
         <p className="px-5 py-6 text-sm text-slate-500">
           No classes yet.{" "}

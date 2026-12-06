@@ -19,7 +19,7 @@ export default function ReviewsPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Reviews</h1>
           <p className="mt-2 max-w-xl text-slate-600">
-            A review bundles learning objectives for students to master. Publish it, then assign it to
+            A review bundles learning objectives for students to master. Publish it, then add it to
             your classes.
           </p>
         </div>
@@ -52,7 +52,7 @@ async function ReviewList() {
                 <div className="min-w-0">
                   <p className={`truncate font-medium ${r.archived ? "text-slate-500" : "text-slate-900"}`}>{r.title}</p>
                   <p className="mt-0.5 text-sm text-slate-500">
-                    {r.objectiveCount} {r.objectiveCount === 1 ? "objective" : "objectives"} · assigned to{" "}
+                    {r.objectiveCount} {r.objectiveCount === 1 ? "objective" : "objectives"} · in{" "}
                     {r.assignmentCount} {r.assignmentCount === 1 ? "class" : "classes"}
                   </p>
                 </div>

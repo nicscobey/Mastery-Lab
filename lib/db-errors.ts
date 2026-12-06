@@ -7,10 +7,10 @@ export type DbError = { code?: string; message: string };
 export function explain(error: DbError): string {
   if (error.code === "42501") return "You don't have permission to do that.";
   if (error.message.includes("pool invariant P")) {
-    return "This would leave a live assignment with fewer than 10 active questions on this objective. Add or activate another question first.";
+    return "A class practicing this objective would be left with fewer than 10 active questions on it. Add or activate another question first.";
   }
   if (error.message.includes("used by a live assignment")) {
-    return "This objective is used by a live assignment, so it can't be archived.";
+    return "A class is practicing this objective, so it can't be archived.";
   }
   if (error.message.includes("used by a published review")) {
     return "This objective is used by a published review, so it can't be archived.";
@@ -33,10 +33,10 @@ export function explain(error: DbError): string {
       : "Every objective in a published review needs at least 10 active questions and can't be archived.";
   }
   if (error.message.includes("already assigned to this class")) {
-    return "This review is already assigned to that class. Duplicate the review to assign it again, for example as a retake.";
+    return "That class already has this review. Duplicate the review and add the copy, for example as a retake.";
   }
   if (error.message.includes("only published, non-archived reviews can be assigned")) {
-    return "Publish the review before assigning it.";
+    return "Publish the review before adding it to a class.";
   }
   if (error.message.includes("are archived or have fewer than 10 active questions")) {
     return "Every objective needs at least 10 active questions and can't be archived.";
@@ -48,28 +48,28 @@ export function explain(error: DbError): string {
     return "The due date must be after the opening time.";
   }
   if (error.message.includes("assignment_has_history")) {
-    return "This assignment has history (practice, grades or deadline changes), so it can't be deleted. Archive it instead.";
+    return "Something has already happened in this class (practice, grades or deadline changes), so the review can't be removed. Close it instead.";
   }
   if (error.message.includes("can be archived only after every effective deadline")) {
-    return "A graded assignment can be archived only after every deadline, including extensions, has passed.";
+    return "A graded review can be closed only after every deadline, including extensions, has passed.";
   }
   if (error.message.includes("must be later than the current one")) {
     return "The new deadline must be later than the current one.";
   }
   if (error.message.includes("after any result is finalized")) {
-    return "Grades have already been finalized for this assignment, so the class deadline can't change.";
+    return "Grades have already been finalized in this class, so its deadline can't change.";
   }
   if (error.message.includes("only gain objectives before any student has practiced")) {
-    return "Students have already practiced this graded assignment, so its objectives can't change. Duplicate the review and assign the copy instead.";
+    return "Students in this class have already practiced this graded review, so its objectives can't change. Duplicate the review and add the copy instead.";
   }
   if (error.message.includes("only be removed before any student has practiced")) {
-    return "Students have already practiced this assignment, so objectives can't be removed.";
+    return "Students in this class have already practiced, so objectives can't be removed.";
   }
   if (error.message.includes("already in this assignment")) {
-    return "That objective is already in this assignment.";
+    return "That class already has that objective.";
   }
   if (error.message.includes("needs at least one objective")) {
-    return "An assignment needs at least one objective.";
+    return "A class needs at least one objective for this review.";
   }
   if (error.message.includes("questions_per_attempt")) {
     return "Questions per attempt must be between 1 and 50.";
@@ -90,7 +90,7 @@ export function explain(error: DbError): string {
     return "This grade isn't flagged for review.";
   }
   if (error.message.includes("formative assignments are never finalized")) {
-    return "Practice assignments don't have grades.";
+    return "Practice reviews don't have grades.";
   }
   if (error.message.startsWith("mastery_lab: ")) {
     const text = error.message.slice("mastery_lab: ".length);

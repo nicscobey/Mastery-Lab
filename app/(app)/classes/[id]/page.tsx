@@ -73,8 +73,8 @@ async function ClassDetail({ id }: { id: string }) {
 
       <Card
         className="mt-6"
-        title="Assignments"
-        description="Assign a published review from its page."
+        title="Reviews"
+        description="Add a published review to this class from the review's page."
         action={
           <Link href="/reviews" className="text-sm font-medium text-brand-700 hover:text-brand-800">
             Go to Reviews

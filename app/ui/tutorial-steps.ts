@@ -53,7 +53,7 @@ export const TEACHER_HOME_TOUR: TourStep[] = [
   {
     target: "nav-dashboard",
     title: "Your dashboard",
-    body: "Live assignments, how each class is doing, and students on watch all appear here.",
+    body: "Reviews in progress, how each class is doing, and students on watch all appear here.",
   },
   {
     target: "nav-my-classes",
@@ -68,7 +68,7 @@ export const TEACHER_HOME_TOUR: TourStep[] = [
   {
     target: "nav-reviews",
     title: "Reviews",
-    body: "Combine objectives into a review, try it as a student, publish it, then assign it to a class.",
+    body: "Combine objectives into a review, try it as a student, publish it, then add it to your classes.",
   },
   {
     target: "create-review",

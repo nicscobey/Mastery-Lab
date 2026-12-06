@@ -163,7 +163,7 @@ function FinalizeBar({ assignmentId, data }: { assignmentId: string; data: Grade
       {summary && (
         <p role="status" className="rounded-lg bg-accent-50 px-3 py-2 text-sm text-accent-800" data-testid="finalize-summary">
           Finalized {summary.finalized}.{summary.pending > 0 && ` ${summary.pending} not due yet.`}
-          {summary.ineligible > 0 && ` ${summary.ineligible} not enrolled during the assignment, so not graded.`}
+          {summary.ineligible > 0 && ` ${summary.ineligible} not enrolled while this review was open, so not graded.`}
           {summary.mismatches > 0 && ` ${summary.mismatches} flagged for review.`}
         </p>
       )}

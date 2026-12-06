@@ -46,7 +46,7 @@ const ENDED: Record<string, string> = {
   ended_by_student: "Ended the session",
   inactive: "Session ended after 30 minutes without activity",
   student_removed: "Session ended: removed from the class",
-  assignment_archived: "Session ended: assignment archived",
+  assignment_archived: "Session ended: review closed for this class",
   class_archived: "Session ended: class archived",
 };
 
