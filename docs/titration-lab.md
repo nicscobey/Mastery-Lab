@@ -1,6 +1,6 @@
 # Titration Lab: decisions
 
-Status: **milestones 1 (chemistry engine) and 2 (static bench) done**. Branch: `titration-lab`.
+Status: **milestones 1 (chemistry engine) and 2 (static bench) done; scoring built**. Branch: `titration-lab`.
 Decided 2026-12-01.
 
 ## Goal
@@ -37,6 +37,94 @@ Every attempt produces **one attempt record** with:
 **v1 does NOT save to the database.** Saving attempts to Supabase and Canvas
 grade passback come after v1.
 
+## Scoring rubric (decided 2026-12-05)
+
+- **Guided mode only, out of 100.** **Free play gets no score**: its
+  attempt record is still kept, and its report shows readings and results
+  without points.
+- Scores are computed from the attempt record (event log, trial data,
+  answers) by the **separate scoring module** in `lib/labs/titration/`,
+  with tests. The screens never compute points.
+- **Corrections rule:** the **first** time Salty corrects a given kind of
+  mistake, it costs nothing. **Each repeat** of that same kind of mistake
+  costs points. No area goes below 0.
+
+| Area | Points | How |
+|---|---|---|
+| Technique | 15 | 5 checks, 3 points each: goggles on before handling chemicals; stopcock closed while filling; meniscus on the scale (tip filled) before the initial reading; indicator added after the sample; swirling near the endpoint. A check loses its 3 points on the first **repeat** of that mistake. |
+| Burette readings | 30 | The 6 readings of the 3 accurate trials (initial and final), 5 points each. The rough trial isn't scored. The first rejected reading of the attempt is free; each rejected try after that costs 2 points from that reading (a reading can't go below 0). |
+| Results | 30 | **Endpoint (10):** a trial overshoots if more than 0.10 mL (2 drops) went in past the equivalence point; −4 per accurate trial that overshoots. **Precision (10):** best two accurate trials within 0.10 mL = 10, within 0.20 mL = 5, otherwise 0. **Accuracy (10):** the student's calculated concentration within 5% of the true unknown = 10, within 10% = 5, otherwise 0. |
+| Calculations and questions | 25 | Average volume, moles of NaOH, moles of HCl, concentration: 4 points each (16), checked against the student's **own** data, so an early mistake isn't punished again in later steps. Sig figs and units: 4. Salty's interpretation questions: 5, split evenly. |
+
+The end-of-lab report shows the score by area, and what lost points, in
+plain language ("Overshot the endpoint in trial 2 by 0.35 mL").
+
+**Built 2026-12-05** (`lib/labs/titration/scoring.ts`, tests in
+`test/scoring.test.ts`). How the rubric was read where it left room (the
+user and PM may want to change any of these):
+
+- **Technique, from the event log.** Goggles: Salty's `no-goggles` reaction.
+  Stopcock while filling and indicator before the sample: the lab refuses
+  the click and logs `action_refused` (`fill_stopcock_open`,
+  `indicator_no_sample`). Meniscus off the scale: a `reading_rejected` with
+  reason `off_scale`. Swirling: Salty's `keep-swirling-N` reaction, any trial
+  (a reminder in two different trials is a repeat). Other mistakes Salty
+  calls out (starting too early, no indicator, a stream near the end) cost
+  nothing: they aren't one of the five checks.
+- **Readings.** The "first rejected reading is free" counts misreads across
+  the whole attempt, the rough trial included. Off-scale tries count only
+  under technique, not here too. A reading never recorded loses its 5 points.
+- **Endpoint.** Measured from what was in the flask when the final reading
+  was recorded (logged with it), against the equivalence volume. A trial
+  never finished counts as missing its endpoint (−4).
+- **Calculations.** Typed with units on the results sheet. The average may
+  be of all three titres if they agree within 0.10 mL, otherwise of any
+  pair that does (Salty's "average the ones that agree"); within 0.015 mL
+  counts as right. Moles and concentration are right within 1% of what the
+  student's own previous answer gives (or the correct one, if they left it
+  out).
+- **Sig figs and units: 1 point per answer**, for both right. The average
+  to 0.01 mL (two decimal places in mL, like the readings); moles and
+  concentration to **3 significant figures** (limited by 0.100 M; 4 is
+  marked wrong). Units: mL, L, cm³, dm³; mol, mmol; M, mol/L, mol dm⁻³.
+  Scientific notation is fine (2.40 × 10⁻³ mol, 2.40e-3 mol).
+- **Salty's questions**: two multiple-choice questions, a draft in
+  `salty-script.ts` (`SALTY_QUESTIONS`), 2.5 points each. For now they're on
+  the results sheet, not asked mid-lab.
+- Totals can end in .5 (from the questions).
+- **Lost-point lines** (2026-12-05, from the user's test run). Every
+  calculation line says what the student wrote, the method in one short
+  phrase, and the correct value: "You wrote 0.100 M. Moles of NaOH =
+  0.100 M × average titre in liters = 0.00240 mol." When the answer was
+  marked from the student's own earlier wrong answer, the line still gives
+  the correct value and adds "(using your earlier answer, 2.40 mol would
+  also have counted)". The correct values are worked step by step from
+  rounded figures (average to 0.01 mL, then 3 significant figures), the way
+  a student works, so the lines agree with each other. A blank or
+  non-number answer is one line for 5 points (its 4 plus its sig-fig
+  point). A sig-fig or unit line rewrites the student's own value
+  properly ("You wrote 0.002402 mol. Moles of NaOH to 3 significant
+  figures, like 0.100 M = 0.00240 mol."). A charged reading line lists the
+  tries: "You wrote 23.00 mL, then 24.50 mL for the trial 3 final reading.
+  Reading the bottom of the meniscus at eye level gives 24.00 mL."
+- **Accuracy line**: never a percentage over 100%. Past that it says "far
+  from the true value (0.096 M)". The student's value always has a unit:
+  theirs if it's one for a concentration, otherwise M (what it was marked
+  as).
+- **Rejected readings and the test panel** (2026-12-05: a test run with 3
+  rejected tries on trial 3's final reading scored 30/30). A test-panel
+  jump does **not** clear the log: it replaces the readings and adds a
+  `test_jump` event, and the scorer still charges earlier rejections
+  (tested, as is a normal run logged exactly as the lab logs it). What does
+  lose tries: (1) once the results sheet is handed in, the record is
+  frozen, so tries made after "Back to the lab" aren't logged; (2) a page
+  reload starts a fresh attempt (it's only held in the page), and a jump
+  then fills in the readings with no history. The cause of that run's
+  30/30 wasn't confirmed; one of these is the likely one.
+- **No mean on the lab computer in guided mode** (2026-12-05): the results
+  table's "Mean of concordant titres" line shows in free play only, since
+  guided students work out the average on the results sheet.
+
 ## Scope rules
 
 | What | Where |
@@ -56,7 +144,8 @@ first.**
   `@react-three/drei`, `@react-three/postprocessing` (+ `postprocessing`) and
   `@types/three` (all approved). Code in `app/ui/labs/3d/`; HDRI in
   `public/labs/titration/` (CC0, see `CREDITS.md`). The 2D bench and engine
-  are unchanged. Whether the real lab is 2D or 3D is still to be decided.
+  are unchanged. **Decided 2026-12-05: the real lab is 3D** (the
+  prototype). The 2D bench is no longer developed.
 - Must work at **1280×800** in **Chrome, Safari and Edge**.
 - Must be **keyboard-usable**.
 
@@ -239,7 +328,9 @@ first.**
     were removed): the clear lens with a rubber frame along its edges and a
     strap round his head. Arms
     are placed by IK, so he can point at things on the bench, wave, cheer,
-    think and so on (he points with his index finger). He looks at the
+    think and so on (he points with his index finger; "think" is a paw
+    raised beside his head, index finger up, clear of his face: 2026-12-03,
+    a paw at the chin went into his muzzle). He looks at the
     student, or at what he's talking about.
     His build follows the mascot sheet: an athlete's torso (broad shoulders,
     deep chest, lats tapering to the waist, heavy traps and a thick, ruffed
@@ -383,6 +474,41 @@ first.**
   like the start card's opening (the title and briefing shown before
   entering the lab) and will work out something better with the PM; the
   briefing itself stays (a standard for every lab).
-- **Waiting on the user:** the scoring rubric (being finalized with the PM)
-  and edits to Salty's draft script. Scoring isn't built until the rubric
-  arrives.
+- **Before the next deploy (raised 2026-12-03): both fixed 2026-12-05.**
+  - **Enter doesn't always move Salty on: fixed.** Salty's bubble shows
+    "Enter ↵" only when Enter would reach him. When a control has the focus
+    (the stopcock slider, a button, the reading box) or an object the
+    student tabbed to has it, it says "Click to continue" ("Click to skip"
+    while typing). Clicking it moves on and gives the keys back to the lab,
+    except at the computer, where the reading box keeps them. **At the
+    computer, Enter in the empty reading box moves Salty on** (2026-12-05:
+    a student was stuck on a "Still not it" reply after their reading was
+    accepted, because every Enter went to the empty box and only said "Type
+    the reading in the box first"). With a reading typed, Enter records it,
+    and the bubble says "Click to continue".
+  - **The arrow jumps ahead on a reading: fixed for every reading**
+    (initial and final, in the rough trial and trials 1–3; widened
+    2026-12-05 from the rough trial's initial reading). Each reading is two
+    steps. First a look step (`look-N` for the initial reading,
+    `lookfinal-N` for the final): Salty says what to read, and the arrow is
+    on the burette ("Click the burette to read the initial volume at the
+    meniscus"). Then the record step (`initial-N`, `final-N`): the arrow
+    moves to the computer ("Type the initial reading on the computer").
+    The look is done when the student is in the burette close-up (the
+    computer and the titration close-up don't count), or once that
+    reading is recorded. If they're already in the burette close-up, the
+    arrow goes straight to the computer. Tests in `test/guide.test.ts`.
+- **End of a guided run (2026-12-05):** when Salty finishes his wrap-up, a
+  **results sheet** opens (`app/ui/labs/3d/lab-report.tsx`). It shows the
+  student's accurate titres for reference, four boxes for their
+  calculations (typed with units) and Salty's two questions. **Hand in**
+  (once everything is answered) ends the attempt and shows the **report**:
+  the score out of 100, each area's points with a bar, and every point lost
+  in plain language. It also gives the true concentration. "Back to the lab"
+  closes it; a "Results sheet" or "Your report" button (top right) opens it
+  again. After hand-in the attempt record no longer changes. Free play
+  still has no report (its no-points report isn't built yet). Nothing is
+  saved to the database.
+- **Waiting on the user:** edits to Salty's draft script, including his two
+  questions and the wrap-up's new last line, which points to the results
+  sheet.
