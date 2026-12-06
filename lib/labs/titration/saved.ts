@@ -34,6 +34,8 @@ export type SavedScore = { scoringVersion: string; total: number; areas: unknown
 
 export type SavedAttempt = {
   attemptId: string;
+  /** Whose attempt it is ("" if the payload didn't say). */
+  studentId: string;
   mode: AttemptMode;
   status: "in_progress" | "handed_in" | "abandoned";
   startedAt: string;
@@ -136,6 +138,7 @@ export function parseSavedAttempt(x: unknown): SavedAttempt {
   const total = isObject(x.score) ? num(x.score.total) : null;
   return {
     attemptId: x.attempt_id,
+    studentId: typeof x.student_id === "string" ? x.student_id : "",
     mode,
     status,
     startedAt: x.started_at,

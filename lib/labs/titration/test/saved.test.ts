@@ -59,6 +59,7 @@ test("resume state: empty, an old format or bad values give null (the step start
 test("saved attempt: parsed and checked; trials sorted; bad answers dropped", () => {
   const a = parseSavedAttempt(payload());
   assert.equal(a.attemptId, "a1");
+  assert.equal(a.studentId, "s1");
   assert.equal(a.sim, 0.096);
   assert.equal(a.unknown, null);
   assert.deepEqual(a.trials.map((t) => t.trial), [1, 2]);

@@ -5,6 +5,7 @@ import type { SavedAttempt } from "../saved";
 
 const handedIn = (over: Partial<SavedAttempt> = {}): SavedAttempt => ({
   attemptId: "a1",
+  studentId: "s1",
   mode: "guided",
   status: "handed_in",
   startedAt: "2026-12-05T10:00:00Z",

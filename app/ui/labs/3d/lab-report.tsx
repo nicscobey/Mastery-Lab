@@ -143,7 +143,8 @@ export function LabReport(props: LabReportProps) {
   );
 }
 
-function Report({ score, unknownM, onLeave }: { score: Score; unknownM: number; onLeave: () => void }) {
+/** The score by area, with what lost points. In the lab's dialog, and on the report page (no Leave button there). */
+export function Report({ score, unknownM, onLeave }: { score: Score; unknownM: number; onLeave?: () => void }) {
   return (
     <div className="mt-3">
       <p className="text-4xl font-bold text-brand-700" data-testid="report-total">
@@ -179,20 +180,21 @@ function Report({ score, unknownM, onLeave }: { score: Score; unknownM: number; 
         ))}
       </ul>
       <p className="mt-3 text-xs text-slate-500">The first time Salty corrects a kind of mistake doesn&apos;t cost points; doing it again does.</p>
-      <div className="mt-4 flex justify-end">
-        <button type="button" onClick={onLeave} className={primaryButtonClass} data-testid="report-leave">
-          Leave lab
-        </button>
-      </div>
+      {onLeave && (
+        <div className="mt-4 flex justify-end">
+          <button type="button" onClick={onLeave} className={primaryButtonClass} data-testid="report-leave">
+            Leave lab
+          </button>
+        </div>
+      )}
     </div>
   );
 }
 
 const mL = (n: number | null) => (n === null ? "—" : `${n.toFixed(2)} mL`);
 
-/** Free play's report (docs/lab-attempts-design.md §6): the readings and results, no points. */
+/** Free play's report (docs/lab-attempts-design.md §6) in the lab: a dialog over the bench. */
 export function FreePlayReportView({ report, onClose, onLeave }: { report: FreePlayReport; onClose: () => void; onLeave: () => void }) {
-  const { trials, spreadML, concordant, meanML, equivalenceML, unknownM } = report;
   return (
     <div className="absolute inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
       <div
@@ -210,50 +212,7 @@ export function FreePlayReportView({ report, onClose, onLeave }: { report: FreeP
             Back to the lab
           </button>
         </div>
-        <p className="mt-2 text-sm text-slate-600">
-          The unknown acid was <span className="font-semibold text-slate-900">{unknownM.toFixed(3)} M HCl</span>, so the endpoint was at{" "}
-          {equivalenceML.toFixed(2)} mL of NaOH. Free play isn&apos;t scored.
-        </p>
-        {trials.length === 0 ? (
-          <p className="mt-4 text-sm text-slate-700">You didn&apos;t record any readings.</p>
-        ) : (
-          <table className="mt-4 w-full text-left text-sm">
-            <thead className="text-xs text-slate-500">
-              <tr>
-                <th className="py-1 font-medium">Trial</th>
-                <th className="py-1 font-medium">Initial</th>
-                <th className="py-1 font-medium">Final</th>
-                <th className="py-1 font-medium">Titre</th>
-                <th className="py-1 font-medium">Past the endpoint</th>
-              </tr>
-            </thead>
-            <tbody className="text-slate-800">
-              {trials.map((t) => (
-                <tr key={t.trial} className="border-t border-slate-100" data-testid={`free-report-trial-${t.trial}`}>
-                  <td className="py-1.5 capitalize">{t.name.replace(/^the /, "")}</td>
-                  <td className="py-1.5">{mL(t.initialML)}</td>
-                  <td className="py-1.5">{mL(t.finalML)}</td>
-                  <td className="py-1.5 font-semibold">{mL(t.titreML)}</td>
-                  <td className="py-1.5">
-                    {t.overshootML === null ? "—" : t.overshootML < 0 ? `stopped ${(-t.overshootML).toFixed(2)} mL short` : mL(t.overshootML)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        <ul className="mt-4 space-y-1 text-sm text-slate-700">
-          <li data-testid="free-report-spread">
-            {spreadML === null ? "Finish at least two trials after the rough one to compare titres." : `Your titres (not the rough trial) are within ${spreadML.toFixed(2)} mL of each other.`}
-          </li>
-          {spreadML !== null && (
-            <li data-testid="free-report-mean">
-              {meanML === null
-                ? "None of them agree within 0.10 mL, so there's no concordant mean."
-                : `Concordant titres (within 0.10 mL): ${concordant.map((c) => c.toFixed(2)).join(", ")} mL. Their mean is ${meanML.toFixed(2)} mL.`}
-            </li>
-          )}
-        </ul>
+        <FreePlayResults report={report} />
         <div className="mt-5 flex justify-end">
           <button type="button" onClick={onLeave} className={primaryButtonClass} data-testid="free-report-leave">
             Leave lab
@@ -261,5 +220,58 @@ export function FreePlayReportView({ report, onClose, onLeave }: { report: FreeP
         </div>
       </div>
     </div>
+  );
+}
+
+/** Free play's readings and results, no points (the dialog and the report page). */
+export function FreePlayResults({ report }: { report: FreePlayReport }) {
+  const { trials, spreadML, concordant, meanML, equivalenceML, unknownM } = report;
+  return (
+    <>
+      <p className="mt-2 text-sm text-slate-600">
+        The unknown acid was <span className="font-semibold text-slate-900">{unknownM.toFixed(3)} M HCl</span>, so the endpoint was at{" "}
+        {equivalenceML.toFixed(2)} mL of NaOH. Free play isn&apos;t scored.
+      </p>
+      {trials.length === 0 ? (
+        <p className="mt-4 text-sm text-slate-700">You didn&apos;t record any readings.</p>
+      ) : (
+        <table className="mt-4 w-full text-left text-sm">
+          <thead className="text-xs text-slate-500">
+            <tr>
+              <th className="py-1 font-medium">Trial</th>
+              <th className="py-1 font-medium">Initial</th>
+              <th className="py-1 font-medium">Final</th>
+              <th className="py-1 font-medium">Titre</th>
+              <th className="py-1 font-medium">Past the endpoint</th>
+            </tr>
+          </thead>
+          <tbody className="text-slate-800">
+            {trials.map((t) => (
+              <tr key={t.trial} className="border-t border-slate-100" data-testid={`free-report-trial-${t.trial}`}>
+                <td className="py-1.5 capitalize">{t.name.replace(/^the /, "")}</td>
+                <td className="py-1.5">{mL(t.initialML)}</td>
+                <td className="py-1.5">{mL(t.finalML)}</td>
+                <td className="py-1.5 font-semibold">{mL(t.titreML)}</td>
+                <td className="py-1.5">
+                  {t.overshootML === null ? "—" : t.overshootML < 0 ? `stopped ${(-t.overshootML).toFixed(2)} mL short` : mL(t.overshootML)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <ul className="mt-4 space-y-1 text-sm text-slate-700">
+        <li data-testid="free-report-spread">
+          {spreadML === null ? "Finish at least two trials after the rough one to compare titres." : `Your titres (not the rough trial) are within ${spreadML.toFixed(2)} mL of each other.`}
+        </li>
+        {spreadML !== null && (
+          <li data-testid="free-report-mean">
+            {meanML === null
+              ? "None of them agree within 0.10 mL, so there's no concordant mean."
+              : `Concordant titres (within 0.10 mL): ${concordant.map((c) => c.toFixed(2)).join(", ")} mL. Their mean is ${meanML.toFixed(2)} mL.`}
+          </li>
+        )}
+      </ul>
+    </>
   );
 }
