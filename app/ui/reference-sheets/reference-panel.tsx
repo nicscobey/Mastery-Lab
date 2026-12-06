@@ -217,7 +217,9 @@ function ReferencePanel({
       else if (e.key === "ArrowRight") update((v) => ({ ...v, x: v.x - PAN_STEP }));
       else if (e.key === "ArrowUp") update((v) => ({ ...v, y: v.y + PAN_STEP }));
       else if (e.key === "ArrowDown") update((v) => ({ ...v, y: v.y - PAN_STEP }));
-      else if (e.key === "Escape") onClose();
+      // In full screen, Esc makes the browser leave full screen; the panel stays
+      // open so the practice page's 5-second grace applies (practice §4.5).
+      else if (e.key === "Escape" && !document.fullscreenElement) onClose();
       else return;
       e.preventDefault();
       e.stopPropagation();
@@ -360,7 +362,7 @@ function ReferencePanel({
         )}
       </div>
       <p className="border-t border-slate-200 px-4 py-2 text-xs text-slate-500">
-        Drag to move, pinch or use + and − to zoom. Use Close to get back to your question: Esc also leaves full screen.
+        Drag to move, pinch or use + and − to zoom. Use Close to get back to your question: Esc leaves full screen.
       </p>
     </div>
   );

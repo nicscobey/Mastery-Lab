@@ -9,6 +9,7 @@ import { ProgressBar } from "@/app/ui/progress-bar";
 import { GuidedTour } from "@/app/ui/guided-tour";
 import { ReferenceSheets } from "@/app/ui/reference-sheets/reference-panel";
 import { STUDENT_PRACTICE_TOUR } from "@/app/ui/tutorial-steps";
+import { createFullscreenGrace } from "@/lib/fullscreen-grace";
 import { MASTERY_RULE } from "@/lib/mastery-rule";
 import type { AttemptItem, AttemptView } from "@/lib/practice";
 import {
@@ -108,6 +109,9 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   const phaseRef = useRef(phase);
   const shownRef = useRef(shown);
   const awayRef = useRef(false);
+  const panelOpenRef = useRef(false);
+  // Left full screen with the reference panel open: 5 seconds to come back (§4.5).
+  const [grace, setGrace] = useState(false);
   const copyLogged = useRef(new Set<string>());
   useEffect(() => {
     phaseRef.current = phase;
@@ -184,11 +188,38 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   const watching = phase === "gate" || phase === "card" || phase === "feedback" || phase === "voided";
   useEffect(() => {
     if (!watching) return;
-    const onVisibility = () => (document.hidden ? depart("tab_hidden") : comeBack());
-    const onBlur = () => depart("window_blur");
+    // The one exception to voiding on leaving full screen: the reference panel
+    // was open and the student is back within 5 seconds with nothing else in
+    // between. Logged, not voided. Anything else voids as usual.
+    const fullscreenGrace = createFullscreenGrace({
+      onStart: () => setGrace(true),
+      onExcused: (awayMs) => {
+        setGrace(false);
+        void sendEvent(attempt.attemptId, "left", null, {
+          reason: "fullscreen_exit",
+          reference_panel: true,
+          excused: true,
+          away_ms: Math.round(awayMs),
+        });
+      },
+      onVoid: (cause) => {
+        setGrace(false);
+        if (cause === "page_left") depart("page_left", true);
+        else depart("fullscreen_exit");
+      },
+    });
+    const onVisibility = () =>
+      document.hidden ? fullscreenGrace.disturbed("tab_hidden") || depart("tab_hidden") : comeBack();
+    const onBlur = () => fullscreenGrace.disturbed("window_blur") || depart("window_blur");
     const onFocus = () => comeBack();
-    const onFullscreen = () => (document.fullscreenElement ? comeBack() : depart("fullscreen_exit"));
-    const onPageHide = () => depart("page_left", true);
+    const onFullscreen = () => {
+      if (document.fullscreenElement) {
+        if (!fullscreenGrace.returned()) comeBack();
+      } else if (!(phaseRef.current === "card" && shownRef.current && fullscreenGrace.exit(panelOpenRef.current))) {
+        depart("fullscreen_exit");
+      }
+    };
+    const onPageHide = () => fullscreenGrace.disturbed("page_left") || depart("page_left", true);
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("blur", onBlur);
     window.addEventListener("focus", onFocus);
@@ -200,8 +231,10 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("fullscreenchange", onFullscreen);
       window.removeEventListener("pagehide", onPageHide);
+      fullscreenGrace.dispose();
+      setGrace(false);
     };
-  }, [watching, depart, comeBack]);
+  }, [watching, depart, comeBack, attempt.attemptId]);
 
   // Possible extension activity: elements the app didn't render.
   useEffect(() => {
@@ -431,7 +464,12 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
         {back}
         <div className="flex flex-wrap gap-2">
           {/* Opening a sheet stays inside the full-screen page, so it never counts as leaving. */}
-          <ReferenceSheets sheetIds={attempt.referenceSheets} />
+          <ReferenceSheets
+            sheetIds={attempt.referenceSheets}
+            onOpenChange={(open) => {
+              panelOpenRef.current = open;
+            }}
+          />
           <button
             type="button"
             onClick={endSession}
@@ -447,6 +485,26 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
         This session: {counts.answered} answered, {counts.correct} right
         {counts.voided > 0 && <>, {counts.voided} didn&rsquo;t count</>}
       </p>
+
+      {grace && phase === "card" && (
+        // Covers the page (and the question) until the student is back in full screen.
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-900/90 p-4" data-testid="fullscreen-grace">
+          <Panel className="max-w-md p-6 text-center">
+            <h2 className="text-lg font-semibold text-slate-900">You left full screen</h2>
+            <p className="mt-2 text-sm text-slate-600">
+              Go back within 5 seconds and this question still counts. Switching tabs or windows now means it
+              won&rsquo;t.
+            </p>
+            <button
+              type="button"
+              onClick={() => void document.documentElement.requestFullscreen().catch(() => {})}
+              className={`${primaryButtonClass} mt-5`}
+            >
+              Return to full screen
+            </button>
+          </Panel>
+        </div>
+      )}
 
       {/* The practice tour runs on the gate, before any question is showing. */}
       {phase === "gate" && (

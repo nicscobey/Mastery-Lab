@@ -2,7 +2,7 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { Session } from './lib/db.mjs';
-import { buildCourse, createAdmin, createTeacher, createUser, enrollStudent, practice } from './lib/fixtures.mjs';
+import { answer, buildCourse, createAdmin, createTeacher, createUser, dealCard, enrollStudent, practice, startAttempt } from './lib/fixtures.mjs';
 
 let s;
 let admin;
@@ -71,4 +71,38 @@ test('changeable after students start practicing; not once the assignment is arc
   await s.as(course.teacherId, 'select public.archive_assignment($1)', [course.assignmentId]);
   await rejects(setSheets(course.teacherId, course.assignmentId, []), '22023');
   assert.deepEqual(await stored(course.assignmentId), ['activity-series']);
+});
+
+// Practice §4.5: leaving full screen with the reference panel open and coming
+// back within 5 seconds is decided in the browser, which then logs a 'left'
+// that names no card. The database must log it and void nothing.
+test('an excused full-screen exit is logged and voids nothing; a normal one voids the card', async () => {
+  const course = await buildCourse(s, admin, { mode: 'formative' });
+  const student = await enrollStudent(s, course.code);
+  const attempt = await startAttempt(s, student, course.assignmentId);
+  const card = await dealCard(s, student, attempt.attempt_id);
+  const event = async (itemId, detail) =>
+    (await s.as(student, "select public.record_practice_event($1, 'left', $2, $3::jsonb) as r",
+      [attempt.attempt_id, itemId, JSON.stringify(detail)]))[0].r;
+
+  const excused = await event(null, { reason: 'fullscreen_exit', reference_panel: true, excused: true, away_ms: 2300 });
+  assert.equal(excused.voided, false);
+  const [logged] = await s.owner(
+    "select detail from public.practice_events where attempt_id = $1 and kind = 'left' order by id desc limit 1",
+    [attempt.attempt_id]);
+  assert.equal(logged.detail.excused, true);
+  assert.equal(logged.detail.during_card, false);
+  const voids = async () => (await s.owner('select count(*)::int as n from public.attempt_item_voids where attempt_id = $1', [attempt.attempt_id]))[0].n;
+  assert.equal(await voids(), 0);
+  // The same card is still on screen and still counts.
+  assert.equal((await dealCard(s, student, attempt.attempt_id)).item_id, card.item_id);
+  await answer(s, student, card.item_id, true); // would be refused if the card were voided
+  const [{ n }] = await s.owner('select count(*)::int as n from public.question_responses where attempt_item_id = $1', [card.item_id]);
+  assert.equal(n, 1);
+
+  // Any other exit: the page names the card, and it's voided.
+  const next = await dealCard(s, student, attempt.attempt_id);
+  const normal = await event(next.item_id, { reason: 'fullscreen_exit' });
+  assert.equal(normal.voided, true);
+  assert.equal(await voids(), 1);
 });

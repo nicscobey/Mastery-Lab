@@ -111,6 +111,12 @@ export async function getActivityLog(assignmentId: string, studentId: string): P
             tone = d.is_correct ? "good" : "bad";
             break;
           case "left":
+            if (d.excused) {
+              // Left full screen with the reference panel open and came back within 5 seconds (practice §4.5).
+              const back = typeof d.away_ms === "number" ? ` ${seconds(d.away_ms)} later` : "";
+              text = `Left full screen with a reference sheet open and came back${back}. The question still counts`;
+              break;
+            }
             text = `Left the review: ${LEFT_REASON[String(d.reason)] ?? "left the page"}${d.during_card ? ", while a question was showing" : ""}`;
             tone = d.during_card ? "warn" : "normal";
             break;

@@ -264,6 +264,32 @@ card, which voids it:
 - leaving full screen;
 - `pagehide` (navigating away or closing; sent with `keepalive`).
 
+**One exception: the reference panel** (added 2026-12-06, with reference
+sheets in reviews; `docs/assessments-design.md` §4.4). Esc is the natural
+way to close a panel, but in full screen the browser turns it into "leave
+full screen". So if the student leaves full screen **while the reference
+panel is open** and a card is on screen:
+
+- the card is covered by "You left full screen" with a **Return to full
+  screen** button, and nothing is sent yet;
+- back in full screen **within 5 seconds**, with **no** `visibilitychange`
+  to hidden, `window` `blur` or `pagehide` in between: the card is **not
+  voided**. The page logs `left` naming no card, with
+  `{ reason: "fullscreen_exit", reference_panel: true, excused: true,
+  away_ms }` (so `during_card: false`; it doesn't put the student on the
+  watch list). The teacher's activity list shows "Left full screen with a
+  reference sheet open and came back N s later. The question still counts";
+- otherwise the card is voided as usual: at 5 seconds if they're still out
+  of full screen, or at once on a tab change or window blur (reason
+  `fullscreen_exit`) or on leaving the page (`page_left`, with `keepalive`).
+
+Every other departure works as above. In full screen, Esc no longer closes
+the panel itself (it stays open across the return). The rule is in
+`lib/fullscreen-grace.ts`, with tests in `lib/test/fullscreen-grace.test.ts`;
+the database side (an item-less `left` voids nothing) is tested in
+`supabase/tests/reference-sheets.test.mjs`. Like every check here it's a
+deterrent: the 5 seconds are timed by the browser.
+
 Voiding is instant. Departures while feedback or the summary is on screen are
 logged with `during_card: false` and void nothing. On return the student sees:
 "You left the review, so that question won't count. Your teacher can see this."
