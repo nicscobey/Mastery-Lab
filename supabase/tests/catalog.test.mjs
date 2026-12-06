@@ -9,16 +9,16 @@ const RPCS = [
   'archive_objective', 'archive_question', 'archive_review', 'complete_attempt', 'complete_tutorial', 'create_assignment',
   'create_class', 'create_objective', 'create_question', 'create_review', 'create_teacher_invite',
   'delete_assignment', 'delete_question', 'dismiss_watch', 'duplicate_question', 'duplicate_review', 'extend_deadline',
-  'extend_student_deadline', 'finalize_assignment', 'get_attempt', 'join_class', 'next_card', 'override_grade',
-  'publish_review', 'reactivate_question', 'record_practice_event', 'redeem_teacher_invite', 'remove_assignment_objective', 'remove_student', 'reset_tutorials', 'restore_student',
-  'revoke_teacher_invite', 'rotate_join_code', 'set_formative_due_date', 'set_join_code_status',
-  'set_review_objectives', 'start_attempt', 'submit_response', 'unarchive_assignment', 'unarchive_class',
+  'extend_student_deadline', 'finalize_assignment', 'get_attempt', 'get_lab_attempt', 'hand_in_lab_attempt', 'join_class', 'next_card', 'override_grade',
+  'publish_review', 'reactivate_question', 'record_lab_score', 'record_practice_event', 'redeem_teacher_invite', 'remove_assignment_objective', 'remove_student', 'reset_tutorials', 'restore_student',
+  'revoke_teacher_invite', 'rotate_join_code', 'save_lab_progress', 'set_formative_due_date', 'set_join_code_status',
+  'set_review_objectives', 'start_attempt', 'start_lab_attempt', 'submit_response', 'unarchive_assignment', 'unarchive_class',
   'unarchive_objective', 'unarchive_review', 'unpublish_review', 'update_assignment', 'update_class',
   'update_my_profile', 'update_objective', 'update_question', 'update_review',
 ];
 const RLS_HELPERS = [
   'can_read_assignment', 'can_read_objective', 'can_read_review', 'has_enrollment', 'has_history',
-  'is_active_student', 'is_admin', 'is_class_teacher', 'is_teacher',
+  'is_active_student', 'is_admin', 'is_class_teacher', 'is_teacher', 'teaches_student',
 ];
 const DEFERRED_TRIGGER_FUNCTIONS = [
   'tg_check_assignment_has_objectives', 'tg_check_deadline_consistency', 'tg_check_enrollment_events',
@@ -40,10 +40,10 @@ after(async () => {
   await s.close();
 });
 
-test('33 tables, all with RLS enabled', async () => {
+test('37 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 33);
+  assert.equal(rows.length, 37);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -57,10 +57,10 @@ test('RLS policies are SELECT-only and cover every table except enrollment_code_
   assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts']);
 });
 
-test('authenticated: SELECT on 31 tables + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 35 tables + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 31);
+  assert.equal(full.length, 35);
   assert.ok(!full.some((r) => ['enrollment_code_attempts', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
@@ -97,7 +97,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 54 RPCs and 9 RLS helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 59 RPCs and 10 RLS helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);
