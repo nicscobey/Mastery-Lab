@@ -5,9 +5,11 @@ import { Card } from "@/app/ui/card";
 import { ChevronRightIcon, PlusIcon } from "@/app/ui/icons";
 import { JoinClassForm } from "@/app/ui/join-class-form";
 import { primaryButtonClass } from "@/app/ui/form-styles";
-import { StatusBadge, StudentClassList, classLabel } from "@/app/ui/student-class-list";
+import { CourseActions } from "@/app/ui/course-forms";
+import { StatusBadge, StudentClassList } from "@/app/ui/student-class-list";
 import { requireUser } from "@/lib/auth";
-import { getStudentClasses, getTeacherClasses } from "@/lib/classes";
+import { getStudentClasses, getTeacherCourses, type TeacherCourse } from "@/lib/classes";
+import { formatSchoolYear, subjectLabel } from "@/lib/school-year";
 
 export const metadata: Metadata = {
   title: "My Classes",
@@ -29,7 +31,9 @@ async function Classes() {
 }
 
 async function TeacherClasses({ userId }: { userId: string }) {
-  const classes = await getTeacherClasses(userId);
+  const courses = await getTeacherCourses(userId);
+  const open = courses.filter((c) => !c.archived);
+  const archived = courses.filter((c) => c.archived);
 
   return (
     <>
@@ -37,7 +41,7 @@ async function TeacherClasses({ userId }: { userId: string }) {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">My Classes</h1>
           <p className="mt-2 text-slate-600">
-            Share a class&rsquo;s join code with your students so they can enroll.
+            Each class has its periods. Share a period&rsquo;s join code with its students so they can enroll.
           </p>
         </div>
         <Link href="/classes/new" className={`${primaryButtonClass} self-start sm:self-auto`}>
@@ -46,38 +50,85 @@ async function TeacherClasses({ userId }: { userId: string }) {
         </Link>
       </div>
 
-      <Card className="mt-8">
-        {classes.length === 0 ? (
+      {courses.length === 0 ? (
+        <Card className="mt-8">
           <p className="px-5 py-6 text-sm text-slate-500">
-            You don&rsquo;t have any classes yet. Create one to get a join code.
+            You don&rsquo;t have any classes yet. Create one, with a period for each group you teach.
           </p>
-        ) : (
-          <ul className="divide-y divide-slate-100">
-            {classes.map((c) => (
-              <li key={c.id}>
-                <Link
-                  href={`/classes/${c.id}`}
-                  className="flex items-center justify-between gap-4 px-5 py-4 hover:bg-slate-50"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate font-medium text-slate-900">{c.name}</p>
-                    <p className="mt-0.5 truncate text-sm text-slate-500">
-                      {[classLabel(c), `${c.activeStudents} ${c.activeStudents === 1 ? "student" : "students"}`]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-3">
-                    {c.archived && <StatusBadge tone="slate">Archived</StatusBadge>}
-                    <ChevronRightIcon className="size-4 text-slate-400" />
-                  </div>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+        </Card>
+      ) : (
+        <div className="mt-8 space-y-6">
+          {open.map((c) => (
+            <CourseCard key={c.id} course={c} all={courses} />
+          ))}
+          {archived.length > 0 && (
+            <details className="group">
+              <summary className="cursor-pointer text-sm font-medium text-slate-600 hover:text-slate-900">
+                {archived.length} archived {archived.length === 1 ? "class" : "classes"}
+              </summary>
+              <div className="mt-4 space-y-6">
+                {archived.map((c) => (
+                  <CourseCard key={c.id} course={c} all={courses} />
+                ))}
+              </div>
+            </details>
+          )}
+        </div>
+      )}
     </>
+  );
+}
+
+function CourseCard({ course: c, all }: { course: TeacherCourse; all: TeacherCourse[] }) {
+  const targets = all
+    .filter((o) => o.id !== c.id && !o.archived && o.schoolYear === c.schoolYear)
+    .map((o) => ({ id: o.id, name: o.name }));
+  return (
+    <Card>
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-5 py-4" data-testid="course-card">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-base font-semibold text-slate-900">{c.name}</h2>
+            {c.archived && <StatusBadge tone="slate">Archived</StatusBadge>}
+          </div>
+          <p className="mt-0.5 text-sm text-slate-500">
+            {[
+              subjectLabel(c.subject),
+              formatSchoolYear(c.schoolYear),
+              `${c.periods.length} ${c.periods.length === 1 ? "period" : "periods"}`,
+              `${c.activeStudents} ${c.activeStudents === 1 ? "student" : "students"}`,
+            ].join(" · ")}
+          </p>
+        </div>
+        <CourseActions
+          course={{ id: c.id, name: c.name, subject: c.subject, schoolYear: c.schoolYear, archived: c.archived }}
+          mergeTargets={targets}
+        />
+      </div>
+      {c.periods.length === 0 ? (
+        <p className="px-5 py-4 text-sm text-slate-500">No periods. This class was merged into another one.</p>
+      ) : (
+        <ul className="divide-y divide-slate-100">
+          {c.periods.map((p) => (
+            <li key={p.id}>
+              <Link href={`/classes/${p.id}`} className="flex items-center justify-between gap-4 px-5 py-3 hover:bg-slate-50">
+                <span className="min-w-0">
+                  <span className="font-medium text-slate-900">{p.label}</span>
+                  <span className="text-sm text-slate-500">
+                    {" "}
+                    · {p.activeStudents} {p.activeStudents === 1 ? "student" : "students"}
+                  </span>
+                </span>
+                <span className="flex shrink-0 items-center gap-3">
+                  {p.archived && <StatusBadge tone="slate">Archived</StatusBadge>}
+                  <ChevronRightIcon className="size-4 text-slate-400" />
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }
 

@@ -1,0 +1,375 @@
+"use client";
+
+import Link from "next/link";
+import { useActionState, useId, useState } from "react";
+import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
+import {
+  addPeriod,
+  createCourse,
+  mergeCourses,
+  renamePeriod,
+  updateCourse,
+  type SimpleState,
+} from "@/lib/class-actions";
+import { formatSchoolYear, SUBJECTS } from "@/lib/school-year";
+
+// Forms for classes and their periods (docs/navigation-redesign-tech.md,
+// phase 1). On screen a `courses` row is a "class" and a `classes` row is a
+// "period".
+
+function Message({ state, savedText = "Saved." }: { state: SimpleState; savedText?: string }) {
+  if (state?.error) {
+    return (
+      <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+        {state.error}
+      </p>
+    );
+  }
+  return state?.saved ? (
+    <p role="status" className="text-sm text-accent-700">
+      {savedText}
+    </p>
+  ) : null;
+}
+
+function CourseFields({
+  defaults,
+}: {
+  defaults: { name: string; subject: string; schoolYear: string };
+}) {
+  const id = useId();
+  return (
+    <>
+      <div>
+        <label htmlFor={`${id}-name`} className="block text-sm font-medium text-slate-700">
+          Class name
+        </label>
+        <input
+          id={`${id}-name`}
+          name="name"
+          type="text"
+          required
+          maxLength={120}
+          placeholder="e.g. Honors Chemistry"
+          defaultValue={defaults.name}
+          className={inputClass}
+        />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label htmlFor={`${id}-subject`} className="block text-sm font-medium text-slate-700">
+            Subject
+          </label>
+          <select id={`${id}-subject`} name="subject" defaultValue={defaults.subject} className={inputClass}>
+            {SUBJECTS.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor={`${id}-year`} className="block text-sm font-medium text-slate-700">
+            School year
+          </label>
+          <input
+            id={`${id}-year`}
+            name="schoolYear"
+            type="text"
+            maxLength={20}
+            placeholder="e.g. 2026-27"
+            defaultValue={formatSchoolYear(defaults.schoolYear)}
+            className={inputClass}
+          />
+        </div>
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+export function CreateCourseForm({ defaultYear }: { defaultYear: string }) {
+  const { generation, markSubmitted } = useFreshAfterSubmit();
+  return <CreateCourseFields key={generation} defaultYear={defaultYear} onSubmit={markSubmitted} />;
+}
+
+function CreateCourseFields({ defaultYear, onSubmit }: { defaultYear: string; onSubmit: () => void }) {
+  const id = useId();
+  const [state, action, pending] = useActionState(createCourse, undefined);
+  const [periods, setPeriods] = useState<{ key: number; value: string }[]>(() =>
+    (state?.values?.periods.length ? state.values.periods : ["Period 1"]).map((value, key) => ({ key, value })),
+  );
+  const [nextKey, setNextKey] = useState(periods.length);
+
+  return (
+    <form action={action} onSubmit={onSubmit} className="space-y-5">
+      <CourseFields
+        defaults={{
+          name: state?.values?.name ?? "",
+          subject: state?.values?.subject ?? "chemistry",
+          schoolYear: state?.values?.schoolYear ?? defaultYear,
+        }}
+      />
+      <fieldset>
+        <legend className="text-sm font-medium text-slate-700">Periods</legend>
+        <p className="mt-0.5 text-sm text-slate-500">Each period gets its own roster and join code.</p>
+        <ul className="mt-2 space-y-2">
+          {periods.map((p, i) => (
+            <li key={p.key} className="flex items-center gap-2">
+              <label htmlFor={`${id}-period-${p.key}`} className="sr-only">
+                Period {i + 1} name
+              </label>
+              <input
+                id={`${id}-period-${p.key}`}
+                name="period"
+                type="text"
+                maxLength={60}
+                value={p.value}
+                onChange={(e) =>
+                  setPeriods((list) => list.map((x) => (x.key === p.key ? { ...x, value: e.target.value } : x)))
+                }
+                className={`${inputClass} mt-0 max-w-xs`}
+              />
+              {periods.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setPeriods((list) => list.filter((x) => x.key !== p.key))}
+                  className="rounded px-2 py-1 text-sm text-slate-500 hover:bg-slate-100"
+                  aria-label={`Remove ${p.value || `period ${i + 1}`}`}
+                >
+                  Remove
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+        {periods.length < 20 && (
+          <button
+            type="button"
+            onClick={() => {
+              setPeriods((list) => [...list, { key: nextKey, value: `Period ${list.length + 1}` }]);
+              setNextKey((k) => k + 1);
+            }}
+            className={`${secondaryButtonClass} mt-3`}
+          >
+            + Add a period
+          </button>
+        )}
+      </fieldset>
+      <Message state={state} />
+      <div className="flex items-center gap-4">
+        <button type="submit" disabled={pending} className={primaryButtonClass}>
+          {pending ? "Creating…" : "Create class"}
+        </button>
+        <Link href="/classes" className="text-sm font-medium text-slate-600 hover:text-slate-900">
+          Cancel
+        </Link>
+      </div>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// The actions on a class card in My Classes: one panel open at a time.
+
+type Panel = "edit" | "add" | "merge" | null;
+
+export function CourseActions({
+  course,
+  mergeTargets,
+}: {
+  course: { id: string; name: string; subject: string; schoolYear: string; archived: boolean };
+  /** The teacher's other open classes in the same school year. */
+  mergeTargets: { id: string; name: string }[];
+}) {
+  const [panel, setPanel] = useState<Panel>(null);
+  const toggle = (p: Panel) => setPanel((cur) => (cur === p ? null : p));
+  const button = (p: Exclude<Panel, null>, label: string) => (
+    <button
+      type="button"
+      onClick={() => toggle(p)}
+      aria-expanded={panel === p}
+      className="rounded-md px-2 py-1 text-sm font-medium text-slate-700 hover:bg-slate-100"
+    >
+      {label}
+    </button>
+  );
+
+  return (
+    <div>
+      <div className="flex flex-wrap gap-1">
+        {button("edit", "Edit class")}
+        {!course.archived && button("add", "Add a period")}
+        {mergeTargets.length > 0 && button("merge", "Merge with another class…")}
+      </div>
+      {panel && (
+        <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
+          {panel === "edit" && <EditCourseForm course={course} />}
+          {panel === "add" && <AddPeriodForm courseId={course.id} />}
+          {panel === "merge" && <MergeForm course={course} targets={mergeTargets} onDone={() => setPanel(null)} />}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function EditCourseForm({ course }: { course: { id: string; name: string; subject: string; schoolYear: string } }) {
+  const [state, action, pending] = useActionState(updateCourse.bind(null, course.id), undefined);
+  return (
+    <form action={action} className="space-y-4">
+      <CourseFields defaults={course} />
+      <Message state={state} />
+      <button type="submit" disabled={pending} className={secondaryButtonClass}>
+        {pending ? "Saving…" : "Save class"}
+      </button>
+    </form>
+  );
+}
+
+function AddPeriodForm({ courseId }: { courseId: string }) {
+  const { generation, markSubmitted } = useFreshAfterSubmit();
+  return <AddPeriodFields key={generation} courseId={courseId} onSubmit={markSubmitted} />;
+}
+
+function AddPeriodFields({ courseId, onSubmit }: { courseId: string; onSubmit: () => void }) {
+  const id = useId();
+  const [state, action, pending] = useActionState(addPeriod.bind(null, courseId), undefined);
+  return (
+    <form action={action} onSubmit={onSubmit} className="space-y-3">
+      <div>
+        <label htmlFor={`${id}-period`} className="block text-sm font-medium text-slate-700">
+          New period
+        </label>
+        <p className="mt-0.5 text-sm text-slate-500">It gets its own roster and join code.</p>
+        <input
+          id={`${id}-period`}
+          name="period"
+          type="text"
+          required
+          maxLength={60}
+          placeholder="e.g. Period 6"
+          className={`${inputClass} max-w-xs`}
+        />
+      </div>
+      <Message state={state} savedText="Period added." />
+      <button type="submit" disabled={pending} className={secondaryButtonClass}>
+        {pending ? "Adding…" : "Add period"}
+      </button>
+    </form>
+  );
+}
+
+function MergeForm({
+  course,
+  targets,
+  onDone,
+}: {
+  course: { id: string; name: string; schoolYear: string };
+  targets: { id: string; name: string }[];
+  onDone: () => void;
+}) {
+  const id = useId();
+  const [into, setInto] = useState(targets[0]?.id ?? "");
+  const [state, action, pending] = useActionState(mergeCourses.bind(null, course.id), undefined);
+  const target = targets.find((t) => t.id === into);
+  return (
+    <form
+      action={action}
+      onSubmit={(e) => {
+        if (
+          !window.confirm(
+            `Move every period of ${course.name} into ${target?.name ?? "that class"}? ` +
+              `${course.name} will be left empty and archived. Students, their work and join codes don't change.`,
+          )
+        ) {
+          e.preventDefault();
+        }
+      }}
+      className="space-y-3"
+    >
+      <div>
+        <label htmlFor={`${id}-into`} className="block text-sm font-medium text-slate-700">
+          Move {course.name}&rsquo;s periods into
+        </label>
+        <p className="mt-0.5 text-sm text-slate-500">
+          For two classes that should be one. Only classes from {formatSchoolYear(course.schoolYear)} are listed.
+        </p>
+        <select
+          id={`${id}-into`}
+          name="into"
+          value={into}
+          onChange={(e) => setInto(e.target.value)}
+          className={`${inputClass} max-w-sm`}
+        >
+          {targets.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+      </div>
+      <Message state={state} savedText="Merged." />
+      <div className="flex gap-3">
+        <button type="submit" disabled={pending || !into} className={secondaryButtonClass}>
+          {pending ? "Merging…" : "Merge"}
+        </button>
+        <button type="button" onClick={onDone} className="text-sm font-medium text-slate-600 hover:text-slate-900">
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+/** Rename one period, on its page. */
+export function RenamePeriodForm({ periodId, label }: { periodId: string; label: string }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const [state, action, pending] = useActionState(renamePeriod.bind(null, periodId), undefined);
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="rounded-md px-2 py-1 text-sm font-medium text-slate-600 hover:bg-slate-100"
+      >
+        Rename period
+      </button>
+    );
+  }
+  return (
+    <form action={action} className="flex flex-wrap items-end gap-3">
+      <div>
+        <label htmlFor={`${id}-period`} className="block text-sm font-medium text-slate-700">
+          Period name
+        </label>
+        <input
+          id={`${id}-period`}
+          name="period"
+          type="text"
+          required
+          maxLength={60}
+          defaultValue={label}
+          className={`${inputClass} max-w-xs`}
+        />
+      </div>
+      <button type="submit" disabled={pending} className={secondaryButtonClass}>
+        {pending ? "Saving…" : "Save"}
+      </button>
+      <button
+        type="button"
+        onClick={() => setOpen(false)}
+        className="py-1.5 text-sm font-medium text-slate-600 hover:text-slate-900"
+      >
+        Done
+      </button>
+      <div className="basis-full">
+        <Message state={state} />
+      </div>
+    </form>
+  );
+}

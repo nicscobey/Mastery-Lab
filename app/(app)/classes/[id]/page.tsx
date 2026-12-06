@@ -7,7 +7,9 @@ import { CopyCode } from "@/app/ui/copy-code";
 import { ConfirmButton, SubmitButton } from "@/app/ui/confirm-button";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { StatusBadge, classLabel } from "@/app/ui/student-class-list";
+import { RenamePeriodForm } from "@/app/ui/course-forms";
 import { requireUser } from "@/lib/auth";
+import { formatSchoolYear } from "@/lib/school-year";
 import {
   removeStudent,
   restoreStudent,
@@ -48,16 +50,21 @@ async function ClassDetail({ id }: { id: string }) {
   if (!detail) notFound();
   const assignments = await getAssignments(user.id, { classId: detail.id });
 
-  const label = classLabel(detail);
+  const period = detail.section?.trim() || null;
   const active = detail.roster.filter((s) => s.status === "active").length;
 
   return (
     <>
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{detail.name}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+          {period ? `${detail.name} · ${period}` : detail.name}
+        </h1>
         {detail.archived && <StatusBadge tone="slate">Archived</StatusBadge>}
       </div>
-      {label && <p className="mt-1 text-slate-600">{label}</p>}
+      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2 text-slate-600">
+        {detail.schoolYear && <span>{formatSchoolYear(detail.schoolYear)}</span>}
+        {!detail.archived && <RenamePeriodForm periodId={detail.id} label={period ?? detail.name} />}
+      </div>
 
       <div className="mt-8 grid gap-6 md:grid-cols-[18rem_1fr]">
         <JoinCodeCard detail={detail} />

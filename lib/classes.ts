@@ -71,6 +71,72 @@ export async function getTeacherClasses(teacherId: string): Promise<TeacherClass
   }));
 }
 
+/** One period of a class (a `classes` row), for My Classes. */
+export type TeacherPeriod = {
+  id: string;
+  /** "Period 3": the section, or the old name when there's none. */
+  label: string;
+  archived: boolean;
+  activeStudents: number;
+};
+
+/** A class (a `courses` row) with its periods (docs/navigation-redesign-tech.md §1.1). */
+export type TeacherCourse = {
+  id: string;
+  name: string;
+  subject: string;
+  schoolYear: string;
+  archived: boolean;
+  periods: TeacherPeriod[];
+  activeStudents: number;
+};
+
+/** The teacher's classes, each with its periods: open first, newest school year first, then by name. */
+export async function getTeacherCourses(teacherId: string): Promise<TeacherCourse[]> {
+  await io();
+  const supabase = await createClient();
+  const [courses, periods] = await Promise.all([
+    supabase.from("courses").select("id, name, subject, school_year, archived_at").eq("teacher_id", teacherId),
+    supabase
+      .from("class_progress_summary")
+      .select("class_id, course_id, name, section, archived, active_students")
+      .eq("teacher_id", teacherId),
+  ]);
+  if (courses.error || periods.error) throw new Error("Could not load your classes.");
+
+  return (courses.data ?? [])
+    .map((c) => {
+      const mine = (periods.data ?? [])
+        .filter((p) => p.course_id === c.id)
+        .map((p) => ({
+          id: p.class_id,
+          label: p.section?.trim() || p.name,
+          archived: p.archived,
+          activeStudents: Number(p.active_students),
+        }))
+        .sort(
+          (x, y) =>
+            Number(x.archived) - Number(y.archived) ||
+            x.label.localeCompare(y.label, undefined, { numeric: true }),
+        );
+      return {
+        id: c.id,
+        name: c.name,
+        subject: c.subject,
+        schoolYear: c.school_year,
+        archived: c.archived_at !== null,
+        periods: mine,
+        activeStudents: mine.filter((p) => !p.archived).reduce((n, p) => n + p.activeStudents, 0),
+      };
+    })
+    .sort(
+      (x, y) =>
+        Number(x.archived) - Number(y.archived) ||
+        y.schoolYear.localeCompare(x.schoolYear) ||
+        x.name.localeCompare(y.name),
+    );
+}
+
 /**
  * Classes the student has any enrollment in, including ones they were
  * removed from (students keep access to their history there).

@@ -3,50 +3,142 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
+import { explain } from "@/lib/db-errors";
+import { isSubject, normalizeSchoolYear } from "@/lib/school-year";
 import { createClient } from "@/lib/supabase/server";
 
 // Every write goes through a database RPC, which checks the caller's role,
 // class ownership and the class state. These actions only validate input
 // shape and translate results into messages.
 
-export type CreateClassState =
-  | { error?: string; values?: { name: string; section: string; schoolYear: string } }
-  | undefined;
-
 export type JoinClassState = { error?: string; joined?: string } | undefined;
 
-export async function createClass(
-  _previous: CreateClassState,
-  formData: FormData,
-): Promise<CreateClassState> {
-  const values = {
+// ---------------------------------------------------------------------------
+// Classes and their periods (docs/navigation-redesign-tech.md, phase 1). On
+// screen a `courses` row is a "class" and a `classes` row is a "period".
+
+export type CourseFormState =
+  | { error?: string; saved?: boolean; values?: { name: string; subject: string; schoolYear: string; periods: string[] } }
+  | undefined;
+export type SimpleState = { error?: string; saved?: boolean } | undefined;
+
+function readCourseFields(formData: FormData) {
+  return {
     name: String(formData.get("name") ?? "").trim(),
-    section: String(formData.get("section") ?? "").trim(),
+    subject: String(formData.get("subject") ?? "").trim(),
     schoolYear: String(formData.get("schoolYear") ?? "").trim(),
+    periods: formData.getAll("period").map((p) => String(p).trim()),
   };
-  if (!values.name) return { error: "Enter a class name.", values };
-  if (values.name.length > 120) return { error: "Keep the class name to 120 characters or fewer.", values };
-  if (values.section.length > 60) return { error: "Keep the section to 60 characters or fewer.", values };
-  if (values.schoolYear.length > 20) return { error: "Keep the school year to 20 characters or fewer.", values };
+}
+
+function checkCourseFields(v: ReturnType<typeof readCourseFields>): string | null {
+  if (!v.name) return "Enter a class name.";
+  if (v.name.length > 120) return "Keep the class name to 120 characters or fewer.";
+  if (!isSubject(v.subject)) return "Choose a subject.";
+  if (v.schoolYear && !normalizeSchoolYear(v.schoolYear)) return "Enter the school year like 2026-27.";
+  return null;
+}
+
+function refreshClasses(...periodIds: string[]) {
+  revalidatePath("/classes");
+  revalidatePath("/");
+  for (const id of periodIds) revalidatePath(`/classes/${id}`);
+}
+
+export async function createCourse(_previous: CourseFormState, formData: FormData): Promise<CourseFormState> {
+  const values = readCourseFields(formData);
+  const periods = values.periods.filter(Boolean);
+  const problem =
+    checkCourseFields(values) ??
+    (periods.length === 0
+      ? "Add at least one period."
+      : periods.length > 20
+        ? "A class can have up to 20 periods."
+        : periods.some((p) => p.length > 60)
+          ? "Keep each period name to 60 characters or fewer."
+          : new Set(periods.map((p) => p.toLowerCase())).size !== periods.length
+            ? "Each period needs a different name."
+            : null);
+  if (problem) return { error: problem, values };
 
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("create_class", {
+  const { data, error } = await supabase.rpc("create_course", {
     p_name: values.name,
-    p_section: values.section,
+    p_subject: values.subject,
     p_school_year: values.schoolYear,
+    p_period_labels: periods,
   });
   if (error || typeof data !== "string") {
-    return {
-      error:
-        error?.code === "42501"
-          ? "Only teachers can create classes."
-          : "The class couldn't be created. Please try again.",
-      values,
-    };
+    return { error: error ? explain(error) : "The class couldn't be created. Please try again.", values };
   }
+  refreshClasses();
+  redirect("/classes");
+}
 
-  revalidatePath("/classes");
-  redirect(`/classes/${data}`);
+export async function updateCourse(courseId: string, _previous: SimpleState, formData: FormData): Promise<SimpleState> {
+  if (!isUuid(courseId)) return { error: "Invalid request." };
+  const values = readCourseFields(formData);
+  const problem = checkCourseFields(values);
+  if (problem) return { error: problem };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("update_course", {
+    p_course_id: courseId,
+    p_name: values.name,
+    p_subject: values.subject,
+    p_school_year: values.schoolYear,
+  });
+  if (error) return { error: explain(error) };
+  const { data: periods } = await supabase.from("classes").select("id").eq("course_id", courseId);
+  refreshClasses(...(periods ?? []).map((p) => p.id));
+  return { saved: true };
+}
+
+/** Adds one period to a class (create_class joins the class with the same name and school year). */
+export async function addPeriod(courseId: string, _previous: SimpleState, formData: FormData): Promise<SimpleState> {
+  if (!isUuid(courseId)) return { error: "Invalid request." };
+  const label = String(formData.get("period") ?? "").trim();
+  if (!label) return { error: "Enter a period name." };
+  if (label.length > 60) return { error: "Keep the period name to 60 characters or fewer." };
+  const supabase = await createClient();
+  const [{ data: course }, { data: existing }] = await Promise.all([
+    supabase.from("courses").select("name, school_year").eq("id", courseId).maybeSingle(),
+    supabase.from("classes").select("name, section").eq("course_id", courseId),
+  ]);
+  if (!course) return { error: "That class wasn't found." };
+  const taken = (existing ?? []).some((p) => (p.section?.trim() || p.name).toLowerCase() === label.toLowerCase());
+  if (taken) return { error: `${course.name} already has a period called "${label}".` };
+  const { error } = await supabase.rpc("create_class", {
+    p_name: course.name,
+    p_section: label,
+    p_school_year: course.school_year,
+  });
+  if (error) return { error: explain(error) };
+  refreshClasses();
+  return { saved: true };
+}
+
+export async function renamePeriod(periodId: string, _previous: SimpleState, formData: FormData): Promise<SimpleState> {
+  if (!isUuid(periodId)) return { error: "Invalid request." };
+  const label = String(formData.get("period") ?? "").trim();
+  if (!label) return { error: "Enter a period name." };
+  if (label.length > 60) return { error: "Keep the period name to 60 characters or fewer." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("update_period", { p_class_id: periodId, p_label: label });
+  if (error) return { error: explain(error) };
+  refreshClasses(periodId);
+  return { saved: true };
+}
+
+/** Moves every period of one class into another (same school year), which archives the emptied one. */
+export async function mergeCourses(fromId: string, _previous: SimpleState, formData: FormData): Promise<SimpleState> {
+  const intoId = String(formData.get("into") ?? "");
+  if (!isUuid(fromId) || !isUuid(intoId)) return { error: "Choose a class to merge into." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("merge_courses", { p_from_course_id: fromId, p_into_course_id: intoId });
+  if (error) return { error: explain(error) };
+  const { data: periods } = await supabase.from("classes").select("id").eq("course_id", intoId);
+  refreshClasses(...(periods ?? []).map((p) => p.id));
+  return { saved: true };
 }
 
 export async function joinClass(
