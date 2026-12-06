@@ -151,6 +151,26 @@ first.**
 - Must work at **1280×800** in **Chrome, Safari and Edge**.
 - Must be **keyboard-usable**.
 
+## Before students use it (paused 2026-12-05, come back to this)
+
+Scoring, the results sheet and report, and saving/resuming attempts are
+built and committed (latest `9e8e5e8`). Paused to work on the Labs
+dashboard. Still to do, in order:
+
+1. **Hand-in test:** one full guided run as a student on the local stack,
+   hand in, reload: the report should come back with the same score (proves
+   the signed score was stored).
+2. **Deploy:** merge `titration-lab`, set `LAB_SCORE_SIGNING_KEY` in Vercel
+   (same value as `.env.local`), check the live site. The hosted database
+   already has the lab attempts migration and signing key 1 (applied
+   2026-12-05).
+3. **Small class trial:** 2 or 3 students on their own laptops; watch where
+   they get stuck and how it runs.
+
+Dev note: `.env.development.local` points `next dev` at the **local**
+Supabase (127.0.0.1:54321), not the hosted one. New migrations must be
+applied locally too (`npx supabase migration up`).
+
 ## Current state
 
 - **Milestone 2, the static bench, is done:** `/labs/titration` draws the lab
