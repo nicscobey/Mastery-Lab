@@ -28,7 +28,6 @@ export const POSES = {
   fist: { index: [1.45, 1.6], fingers: [1.5, 1.6], thumb: [0.25, 0.85, 0.7] },
   point: { index: [0.02, 0.02], fingers: [1.5, 1.6], thumb: [0.3, 0.75, 0.55] },
   thumbs: { index: [1.45, 1.6], fingers: [1.5, 1.6], thumb: [1.5, 0, 0] },
-  chin: { index: [1.0, 1.1], fingers: [1.15, 1.2], thumb: [0.4, 0.45, 0.3] },
   scratch: { index: [0.7, 0.8], fingers: [0.75, 0.85], thumb: [0.5, 0.3, 0.2] },
 } satisfies Record<string, PawPose>;
 

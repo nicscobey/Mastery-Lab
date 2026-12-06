@@ -137,8 +137,17 @@ function armGoal(gesture: Gesture, s: number, t: number, target: THREE.Vector3 |
         pose: POSES.fist,
       };
     case "think":
+      // "Here's the idea": a paw raised beside his head, index finger up,
+      // palm to the student, with a small tap (clear of his face: a paw at
+      // the chin went into the enlarged muzzle).
       if (s > 0) return rest;
-      return { wrist: v(-0.035, 0.455, 0.176), fingers: v(0.25, 0.9, 0.35), palm: v(0.3, 0, -1), pole: v(s * 0.2, -1, 0.3), pose: POSES.chin };
+      return {
+        wrist: v(s * 0.25, 0.56 + 0.006 * Math.max(0, Math.sin(t * 3.2)), 0.15),
+        fingers: v(s * 0.08, 1, 0.12),
+        palm: v(0, 0, 1),
+        pole: v(s * 0.9, -0.5, -0.1),
+        pose: POSES.point,
+      };
     case "scratch": {
       if (s > 0) return rest;
       const wiggle = Math.sin(t * 16) * 0.25;
