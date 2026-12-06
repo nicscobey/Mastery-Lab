@@ -1,6 +1,7 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { labPageHref } from "@/lib/labs/registry";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { endAttempt, logEvent, recordTrial, setAnswer, startAttempt, trialVolumeML, type AnswerValue, type AttemptRecord } from "@/lib/labs/titration/attempt";
@@ -193,7 +194,14 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
   // a random one in Preview or when the lab can't save (the dev test panel can override it).
   const [unknown, setUnknown] = useState(() => generateUnknown());
   const [concentrationText, setConcentrationText] = useState(() => unknown.concentrationM.toFixed(3));
-  const [mode, setMode] = useState<Mode>("guided");
+  // The lab page sends the student here in one mode (?mode=guided|free);
+  // ?new=1 starts a new attempt in that mode instead of resuming. Without a
+  // mode (the test tools), both are offered.
+  const modeParam = params.get("mode");
+  const onlyMode: Mode | null = modeParam === "guided" ? "guided" : modeParam === "free" ? "free_play" : null;
+  const startNew = useRef(params.get("new") === "1");
+  const router = useRouter();
+  const [mode, setMode] = useState<Mode>(onlyMode ?? "guided");
   const guided = mode === "guided";
   const [goggles, setGoggles] = useState(false);
   const [toast, setToast] = useState<{ text: string; id: number } | null>(null);
@@ -393,11 +401,18 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
     const fresh = chosen !== mode || attempt.events.length === 0 || attempt.header.endedAt !== null;
     // Full screen first: the browser allows it only straight after the click.
     await goFullScreen();
-    if (saving && (fresh || !syncRef.current)) await begin(chosen, false);
+    if (saving && (fresh || !syncRef.current)) {
+      // "Start a new attempt instead" (on the lab page) applies to the first entry only.
+      const abandon = startNew.current;
+      startNew.current = false;
+      await begin(chosen, abandon);
+    }
     else if (fresh) startLocal(chosen);
   };
   const leaveLab = () => {
     void syncRef.current?.saveOnLeave();
+    // Back to the lab page (your attempts, the report); the test tools' page stays.
+    if (onlyMode) router.push(labPageHref("titration"));
     setConfirmLeave(false);
     if (document.fullscreenElement) void document.exitFullscreen();
     setFallback(false);
@@ -1082,26 +1097,35 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
             </div>
             <p className="mt-3 text-sm text-slate-300">The lab opens in full screen.</p>
             <div className="mt-6 flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
-              <button
-                type="button"
-                onClick={() => enterLab("guided")}
-                className="inline-flex flex-col items-center justify-center rounded-lg bg-white px-6 py-3 text-base font-semibold text-brand-700 shadow-md transition-colors hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                data-testid="enter-lab"
-              >
-                Guided, with Salty
-                <span className="text-xs font-normal text-slate-500">Step by step with your lab partner</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => enterLab("free_play")}
-                className="inline-flex flex-col items-center justify-center rounded-lg px-6 py-3 text-base font-semibold text-white ring-1 ring-white/60 transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                data-testid="enter-free-play"
-              >
-                Free play
-                <span className="text-xs font-normal text-slate-300">Choose your own indicator</span>
-              </button>
+              {onlyMode !== "free_play" && (
+                <button
+                  type="button"
+                  onClick={() => enterLab("guided")}
+                  className="inline-flex flex-col items-center justify-center rounded-lg bg-white px-6 py-3 text-base font-semibold text-brand-700 shadow-md transition-colors hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                  data-testid="enter-lab"
+                >
+                  Guided, with Salty
+                  <span className="text-xs font-normal text-slate-500">Step by step with your lab partner</span>
+                </button>
+              )}
+              {onlyMode !== "guided" && (
+                <button
+                  type="button"
+                  onClick={() => enterLab("free_play")}
+                  className="inline-flex flex-col items-center justify-center rounded-lg px-6 py-3 text-base font-semibold text-white ring-1 ring-white/60 transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                  data-testid="enter-free-play"
+                >
+                  Free play
+                  <span className="text-xs font-normal text-slate-300">Choose your own indicator</span>
+                </button>
+              )}
             </div>
             <p className="mt-3 text-xs text-slate-300">Press Esc to leave full screen at any time.</p>
+            {onlyMode && (
+              <a href={labPageHref("titration")} className="mt-4 inline-block text-sm font-medium text-white underline-offset-2 hover:underline" data-testid="back-to-lab-page">
+                ← Back to the lab page
+              </a>
+            )}
           </div>
         </div>
       ) : (

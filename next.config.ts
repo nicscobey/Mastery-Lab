@@ -8,6 +8,11 @@ const nextConfig: NextConfig = {
   // Has no effect on production builds.
   allowedDevOrigins: ["127.0.0.1"],
   cacheComponents: true,
+  // The 3D titration lab's old address (before the Labs pages). The query
+  // (?dev=1, ?preview=1) is passed on.
+  async redirects() {
+    return [{ source: "/labs/titration/prototype", destination: "/labs/titration/lab", permanent: false }];
+  },
   partialPrefetching: true,
   turbopack: {
     rules: {
