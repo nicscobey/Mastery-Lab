@@ -14,7 +14,7 @@ import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/f
 import { localInputToIso, LocalTime, useInBrowser } from "@/app/ui/local-time";
 import { ModeBadge } from "@/app/ui/review-status";
 import { StatusBadge } from "@/app/ui/student-class-list";
-import { planChange, type ClassChange, type PlanClass } from "@/lib/apply-to-classes";
+import { changeFromForm, planChange, type FormKind, type PlanClass } from "@/lib/apply-to-classes";
 import { applyToClasses, assignmentAction, type ClassResult } from "@/lib/assignment-actions";
 import { classReviewPath } from "@/lib/paths";
 import { SHEETS, type SheetId } from "@/lib/reference-sheets/registry";
@@ -255,11 +255,12 @@ function ClassSettings({ reviewId, r }: { reviewId: string; r: ClassRow }) {
 // ---------------------------------------------------------------------------
 // Apply to all classes (design §2): preview, then one save per class.
 
-type Kind = ClassChange["kind"];
+type Kind = FormKind;
 
 const kinds: { kind: Kind; label: string }[] = [
   { kind: "opens", label: "Opening time" },
   { kind: "due", label: "Due date (practice classes)" },
+  { kind: "clear-due", label: "Remove the due date from all classes (practice classes)" },
   { kind: "extend", label: "Extend the deadline (graded classes)" },
   { kind: "sheets", label: "Reference sheets" },
 ];
@@ -284,18 +285,7 @@ function ApplyToAll({ reviewId, plan }: { reviewId: string; plan: PlanClass[] })
   const [pending, startTransition] = useTransition();
 
   const iso = when ? localInputToIso(when) : "";
-  const change: ClassChange | null =
-    kind === "sheets"
-      ? { kind, sheets }
-      : kind === "due"
-        ? { kind, dueAt: iso || null }
-        : kind === "opens"
-          ? iso
-            ? { kind, opensAt: iso }
-            : null
-          : iso && reason.trim()
-            ? { kind, dueAt: iso, reason: reason.trim() }
-            : null;
+  const change = changeFromForm(kind, { when: iso, reason, sheets });
   const steps = change ? planChange(plan, change) : [];
   const toChange = steps.filter((s) => s.action === "change").length;
 
@@ -349,7 +339,11 @@ function ApplyToAll({ reviewId, plan }: { reviewId: string; plan: PlanClass[] })
         </select>
       </div>
 
-      {kind === "sheets" ? (
+      {kind === "clear-due" ? (
+        <p className="text-sm text-slate-600">
+          Practice classes will have no due date. Graded classes keep their deadlines.
+        </p>
+      ) : kind === "sheets" ? (
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium text-slate-700">Reference sheets allowed</legend>
           {SHEETS.map((s) => (
@@ -371,7 +365,7 @@ function ApplyToAll({ reviewId, plan }: { reviewId: string; plan: PlanClass[] })
         <div className="space-y-3">
           <div>
             <label htmlFor={`${id}-when`} className="block text-sm font-medium text-slate-700">
-              {kind === "opens" ? "Opens" : kind === "due" ? "Due (leave empty for no due date)" : "New deadline"}
+              {kind === "opens" ? "Opens" : kind === "due" ? "Due" : "New deadline"}
             </label>
             <input
               id={`${id}-when`}

@@ -1,7 +1,7 @@
 // "Apply to all classes" planning (docs/review-classes-design.md §2).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { planChange, type PlanClass } from "../apply-to-classes";
+import { changeFromForm, planChange, type PlanClass } from "../apply-to-classes";
 
 const MON = "2026-12-07T13:00:00.000Z";
 const TUE = "2026-12-08T13:00:00.000Z";
@@ -97,4 +97,19 @@ test("sheets: same set in any order is unchanged; anything else changes, graded 
     { kind: "sheets", sheets: ["periodic-table", "solubility"] },
   );
   assert.deepEqual(actions(steps), ["P1:same", "P2:change"]);
+});
+
+test("form: an empty due date is no change (Apply stays disabled); clearing is its own choice", () => {
+  const blank = { when: "", reason: "", sheets: [] };
+  assert.equal(changeFromForm("due", blank), null);
+  assert.equal(changeFromForm("due", { ...blank, when: "  " }), null);
+  assert.deepEqual(changeFromForm("due", { ...blank, when: FRI }), { kind: "due", dueAt: FRI });
+  assert.equal(changeFromForm("opens", blank), null);
+  assert.equal(changeFromForm("extend", { ...blank, when: FRI }), null);
+  const clear = changeFromForm("clear-due", blank);
+  assert.deepEqual(clear, { kind: "due", dueAt: null });
+  assert.deepEqual(
+    actions(planChange([cls({ label: "P1" }), cls({ label: "P2", dueAt: null }), cls({ label: "P3", mode: "graded" })], clear!)),
+    ["P1:change", "P2:same", "P3:skip(Graded: deadlines change with Extend.)"],
+  );
 });

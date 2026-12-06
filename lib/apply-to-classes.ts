@@ -35,6 +35,30 @@ const time = (iso: string) => Date.parse(iso);
 const sameSheets = (a: SheetId[], b: SheetId[]) => a.length === b.length && a.every((x) => b.includes(x));
 
 /** One step per live class, in the given order. Closed classes are left out. */
+/** The choices in the Apply to all form. Clearing due dates is its own choice, never an empty date. */
+export type FormKind = "opens" | "due" | "clear-due" | "extend" | "sheets";
+
+/** The change the form describes, or null until it's complete (Apply stays disabled). */
+export function changeFromForm(
+  kind: FormKind,
+  input: { when: string; reason: string; sheets: SheetId[] },
+): ClassChange | null {
+  const when = input.when.trim();
+  const reason = input.reason.trim();
+  switch (kind) {
+    case "sheets":
+      return { kind, sheets: input.sheets };
+    case "clear-due":
+      return { kind: "due", dueAt: null };
+    case "due":
+      return when ? { kind, dueAt: when } : null;
+    case "opens":
+      return when ? { kind, opensAt: when } : null;
+    case "extend":
+      return when && reason ? { kind, dueAt: when, reason } : null;
+  }
+}
+
 export function planChange(classes: PlanClass[], change: ClassChange): PlanStep[] {
   return classes
     .filter((c) => c.live)
