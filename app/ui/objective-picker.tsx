@@ -6,15 +6,10 @@ import { primaryButtonClass } from "@/app/ui/form-styles";
 import { ObjectiveSyncPrompt } from "@/app/ui/objective-sync-prompt";
 import { additionOptions, removalOptions, type SyncClass, type SyncOption } from "@/lib/objective-sync";
 import { MIN_ACTIVE_QUESTIONS } from "@/lib/pool-rules";
+import { addableObjectives, mergeObjectives, type PickerObjective } from "@/lib/review-objective-choices";
 import { setReviewObjectives } from "@/lib/review-actions";
 
-type Objective = {
-  id: string;
-  code: string | null;
-  title: string;
-  activeQuestions: number;
-  ready: boolean;
-};
+type Objective = PickerObjective;
 
 const label = (o: Objective) => (o.code ? `${o.code} · ${o.title}` : o.title);
 
@@ -45,7 +40,10 @@ export function ObjectivePicker({
   editable: boolean;
   classes?: SyncClass[];
 }) {
-  const all = new Map([...selected, ...available].map((o) => [o.id, o]));
+  // What the page knew when it loaded, then the latest props: an objective
+  // removed in this session (or saved out of the review) stays addable.
+  const [sessionStart] = useState(() => [...selected, ...available]);
+  const all = mergeObjectives(sessionStart, selected, available);
   const [ids, setIds] = useState(selected.map((o) => o.id));
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -53,7 +51,7 @@ export function ObjectivePicker({
   const [offer, setOffer] = useState<{ additions: SyncOption[]; removals: SyncOption[] } | null>(null);
   const dirty = ids.join() !== selected.map((o) => o.id).join();
   const chosen = ids.map((id) => all.get(id)).filter((o) => o !== undefined);
-  const remaining = [...all.values()].filter((o) => !ids.includes(o.id) && available.some((a) => a.id === o.id));
+  const remaining = addableObjectives(all, ids);
 
   const change = (next: string[]) => {
     setIds(next);
@@ -155,7 +153,7 @@ export function ObjectivePicker({
             </div>
           ) : (
             <p className="text-sm text-slate-500">
-              {all.size === 0 ? "You don't have any objectives yet. " : "All your objectives are in this review. "}
+              {all.size === 0 ? "You don't have any objectives yet. " : "All your active objectives are in this review. "}
               <Link href="/question-bank" className="font-medium text-brand-700 hover:text-brand-800">
                 Go to the Question Bank
               </Link>
