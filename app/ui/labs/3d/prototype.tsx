@@ -42,6 +42,7 @@ import { LabCanvas, clampOrbit, type Orbit, type View, type ViewMark } from "./l
 import { picks, type PickItem } from "./pick";
 import { LabLoading } from "./lab-loading";
 import { LabReport } from "./lab-report";
+import type { LabAccess } from "@/lib/labs/access";
 import { CHANNELS, LabRadio, isChannel, measureChannel, channelWav, type ChannelId } from "./radio";
 import type { Cell } from "./monitor";
 import { initialQuality, stepDown, type GraphicsSetting, type Quality } from "./quality";
@@ -160,9 +161,10 @@ function LabDialog({ title, onClose, closeLabel = "Close", testId, children }: {
   );
 }
 
-export default function TitrationPrototype() {
+export default function TitrationPrototype({ access }: { access: LabAccess }) {
   const params = useSearchParams();
-  const dev = params.get("dev") === "1";
+  // The test panel and debug hooks: development builds and a teacher's Preview only (lib/labs/access.ts).
+  const dev = access.devTools && params.get("dev") === "1";
   const forcedParam = dev ? params.get("quality") : null;
   // Salty's fur: plush (default, light) or strands (?fur=strands: detailed, heavy).
   const furStyle = params.get("fur") === "strands" ? "strands" : "plush";
@@ -815,10 +817,11 @@ export default function TitrationPrototype() {
     return () => window.removeEventListener("keydown", onKey);
   }, [immersive, started]);
 
-  // For screenshots and checks: the current state.
+  // For screenshots and checks (test tools only: it holds the attempt record, unknown included).
   useEffect(() => {
+    if (!dev) return;
     (window as unknown as { __labState?: object }).__labState = { reading, dispensedML, landedML, wasteML, sampleIn, filled: fillDrops !== null, pH, color, view, quality, attempt, opening, immersive };
-  }, [reading, dispensedML, landedML, wasteML, sampleIn, fillDrops, pH, color, view, quality, attempt, opening, immersive]);
+  }, [dev, reading, dispensedML, landedML, wasteML, sampleIn, fillDrops, pH, color, view, quality, attempt, opening, immersive]);
 
   const description =
     `3D titration lab. ${fillDrops === null ? "The burette is empty" : reading < 0 ? "The burette's meniscus is above the 0.00 line" : `The burette reads ${formatReading(reading)} mL`}. ` +

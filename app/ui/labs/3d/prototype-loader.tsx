@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import type { LabAccess } from "@/lib/labs/access";
 
 // The 3D prototype runs in the browser only (WebGL); it isn't server-rendered.
 const TitrationPrototype = dynamic(() => import("./prototype"), {
@@ -12,6 +13,6 @@ const TitrationPrototype = dynamic(() => import("./prototype"), {
   ),
 });
 
-export function PrototypeLoader() {
-  return <TitrationPrototype />;
+export function PrototypeLoader({ access }: { access: LabAccess }) {
+  return <TitrationPrototype access={access} />;
 }

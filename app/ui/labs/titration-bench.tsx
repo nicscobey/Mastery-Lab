@@ -10,7 +10,8 @@ import { INDICATORS, indicatorColor, type IndicatorId, type RGBA } from "@/lib/l
 import { flaskPH } from "@/lib/labs/titration/ph";
 
 // The titration bench wired to the chemistry engine. Static for now: the only
-// controls are the temporary test panel, shown when the URL has ?dev=1.
+// controls are the temporary test panel, shown when the URL has ?dev=1 (in a
+// development build or a teacher's Preview: lib/labs/access.ts).
 
 type IndicatorChoice = IndicatorId | "none";
 
@@ -37,8 +38,9 @@ function colorName(choice: IndicatorChoice, color: RGBA | null): string {
   return mid;
 }
 
-export function TitrationBench() {
-  const dev = useSearchParams().get("dev") === "1";
+export function TitrationBench({ devTools }: { devTools: boolean }) {
+  const params = useSearchParams();
+  const dev = devTools && params.get("dev") === "1";
   const [baseML, setBaseML] = useState(0);
   const [indicator, setIndicator] = useState<IndicatorChoice>("none");
   const [concentrationText, setConcentrationText] = useState(DEFAULT_CONCENTRATION);
