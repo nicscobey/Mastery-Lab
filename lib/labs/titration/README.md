@@ -19,6 +19,7 @@ database.
 | `indicators.ts` | Indicator colors that blend across each range: phenolphthalein, bromothymol blue, methyl orange |
 | `burette.ts` | 50.00 mL burette, 0.05 mL drops, readings to the nearest 0.05 mL, can't go below empty |
 | `attempt.ts` | The attempt record (header, event log, trials, answers) and the functions that add to it |
+| `scoring.ts` | The score out of 100 (guided only) from an attempt record, by area, with plain-language reasons for every point lost; reads typed answers with units |
 | `index.ts` | Exports all of the above |
 
 ## Tests

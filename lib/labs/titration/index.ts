@@ -5,3 +5,4 @@ export * from "./ph";
 export * from "./indicators";
 export * from "./burette";
 export * from "./attempt";
+export * from "./scoring";

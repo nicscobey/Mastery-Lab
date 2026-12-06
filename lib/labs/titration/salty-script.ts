@@ -1,4 +1,5 @@
 import type { Briefing, Interjection, LabSnapshot, Line, Script, Step } from "./guide";
+import type { Question } from "./scoring";
 import { BRIEFING_STEP, atEndpoint, briefingStep, fmt, freshFlask, pastEquivalence, titreOf, trialRow } from "./guide";
 
 // Salty's guided-mode script (DRAFT for the teacher and PM to edit).
@@ -296,7 +297,8 @@ const steps: Step[] = [
         gesture: "think",
         at: "student",
       },
-      { text: "Divide by 0.02500 L, and you've got the concentration of the unknown. Great work today!", mood: "excited", gesture: "cheer", at: "student" },
+      { text: "Divide by 0.02500 L, and you've got the concentration of the unknown.", mood: "confident", at: "student" },
+      { text: "Work it through on the results sheet, include your units, and answer my two questions. Then hand it in for your score. Great work today!", mood: "excited", gesture: "cheer", at: "student" },
     ],
   },
 ];
@@ -482,6 +484,30 @@ for (const trial of [ROUGH, ...ACCURATE]) {
 }
 
 export const SALTY_SCRIPT: Script = { briefing: BRIEFING, steps, interjections };
+
+/**
+ * Salty's interpretation questions, asked on the results sheet at the end of
+ * the guided lab (scored by scoring.ts: 5 points, split evenly). DRAFT, like
+ * the rest of the script. The answer is the index of the right choice.
+ */
+export const SALTY_QUESTIONS: Question[] = [
+  {
+    id: "q-faint-pink",
+    text: "Why do we stop at the first faint pink that lasts, not a deep pink?",
+    choices: [
+      "A deep pink means extra NaOH went in past the equivalence point, so the titre would be too big.",
+      "Phenolphthalein is only accurate when it's faint.",
+      "A deep pink means there's still acid left in the flask.",
+    ],
+    correct: 0,
+  },
+  {
+    id: "q-overshoot",
+    text: "If you'd overshot the endpoint in every trial, how would your calculated concentration compare with the true one?",
+    choices: ["Too high", "Too low", "The same"],
+    correct: 0,
+  },
+];
 
 // Reactions to things the student does in the lab that aren't in the snapshot.
 
