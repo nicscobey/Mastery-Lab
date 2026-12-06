@@ -5,9 +5,10 @@
 //   - Rb 85.468 (printed 84.468), Kr 83.80 (printed 84.80);
 //   - "Molybdenum" (printed "Molibdenum");
 //   - 113, 115, 117, 118: current names and symbols (Nh, Mc, Ts, Og) with
-//     masses [286], [290], [294], [294] (printed Uut, Uup, Uus, Uuo, "unknown").
-// Everything else is as printed, including values that differ from current
-// tables (e.g. Fe 55.933, Ga 69.732, Se 78.09): the teacher decides those.
+//     masses [286], [290], [294], [294] (printed Uut, Uup, Uus, Uuo, "unknown");
+//   - Fe 55.85 (printed 55.933), Ga 69.72 (printed 69.732), Se 78.97
+//     (printed 78.09), Lv [293] (printed [298]).
+// Everything else is as printed.
 
 export type Element = {
   z: number;
@@ -44,15 +45,15 @@ const ROWS: [number, string, string, string][] = [
   [23, "V", "Vanadium", "50.942"],
   [24, "Cr", "Chromium", "51.996"],
   [25, "Mn", "Manganese", "54.938"],
-  [26, "Fe", "Iron", "55.933"],
+  [26, "Fe", "Iron", "55.85"],
   [27, "Co", "Cobalt", "58.933"],
   [28, "Ni", "Nickel", "58.693"],
   [29, "Cu", "Copper", "63.546"],
   [30, "Zn", "Zinc", "65.39"],
-  [31, "Ga", "Gallium", "69.732"],
+  [31, "Ga", "Gallium", "69.72"],
   [32, "Ge", "Germanium", "72.61"],
   [33, "As", "Arsenic", "74.922"],
-  [34, "Se", "Selenium", "78.09"],
+  [34, "Se", "Selenium", "78.97"],
   [35, "Br", "Bromine", "79.904"],
   [36, "Kr", "Krypton", "83.80"],
   [37, "Rb", "Rubidium", "85.468"],
@@ -134,7 +135,7 @@ const ROWS: [number, string, string, string][] = [
   [113, "Nh", "Nihonium", "[286]"],
   [114, "Fl", "Flerovium", "[289]"],
   [115, "Mc", "Moscovium", "[290]"],
-  [116, "Lv", "Livermorium", "[298]"],
+  [116, "Lv", "Livermorium", "[293]"],
   [117, "Ts", "Tennessine", "[294]"],
   [118, "Og", "Oganesson", "[294]"],
 ];

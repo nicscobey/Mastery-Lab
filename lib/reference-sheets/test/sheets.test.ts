@@ -42,12 +42,12 @@ test("periodic table: printed precision and brackets kept", () => {
   assert.equal(mass("Po"), "[208.982]");
   assert.equal(mass("Rf"), "[261]");
   assert.equal(mass("Es"), "[254]");
-  assert.equal(mass("Lv"), "[298]");
+  assert.equal(mass("Lv"), "[293]");
   assert.equal(mass("Md"), "258.1");
-  // As printed, not "corrected": the teacher decides these.
-  assert.equal(mass("Fe"), "55.933");
-  assert.equal(mass("Ga"), "69.732");
-  assert.equal(mass("Se"), "78.09");
+  // The teacher's second round of corrections.
+  assert.equal(mass("Fe"), "55.85");
+  assert.equal(mass("Ga"), "69.72");
+  assert.equal(mass("Se"), "78.97");
 });
 
 test("positions: no two elements share a box, on either layout", () => {
