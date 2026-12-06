@@ -6,8 +6,9 @@ colors), the guided-mode steps and Salty's scripted dialogue, the attempt
 record (header, timestamped event log, recorded data, answers), and the
 separate scoring module.
 
-Decisions and scope rules: `docs/titration-lab.md`. v1 doesn't save to the
-database.
+Decisions and scope rules: `docs/titration-lab.md`. Saving attempts:
+`docs/lab-attempts-design.md` (the database code is in
+`lib/lab-attempt-actions.ts` and `app/api/labs/attempts/`, not here).
 
 ## Files
 
@@ -20,6 +21,8 @@ database.
 | `burette.ts` | 50.00 mL burette, 0.05 mL drops, readings to the nearest 0.05 mL, can't go below empty |
 | `attempt.ts` | The attempt record (header, event log, trials, answers) and the functions that add to it |
 | `scoring.ts` | The score out of 100 (guided only) from an attempt record, by area, with plain-language reasons for every point lost; reads typed answers with units |
+| `report.ts` | Free play's report: each trial's readings, titre and overshoot, how closely the titres agree, the concordant mean, the true unknown (no points) |
+| `saved.ts` | A saved attempt from the server, checked before use, and the bench to resume from (`ResumeState`) |
 | `index.ts` | Exports all of the above |
 
 ## Tests

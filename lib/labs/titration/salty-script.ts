@@ -639,6 +639,9 @@ export const CALCULATE_NOT_YET: Line[] = [
 /** Clicking something while the hand is still doing the last thing. */
 export const HAND_BUSY: Line[] = [{ text: "One thing at a time! Let your hand finish what it's doing.", mood: "focused", at: "student" }];
 
+/** Said when a saved attempt comes back (docs/lab-attempts-design.md §4.3); then the step starts again from its first line. */
+export const WELCOME_BACK: Line[] = [{ text: "Welcome back! Here's where we were.", mood: "happy", gesture: "wave", at: "student" }];
+
 /** Every reply to a click: a new one replaces any not yet finished. */
 export const REPLIES: readonly Line[] = [
   ...WRONG_INDICATOR,

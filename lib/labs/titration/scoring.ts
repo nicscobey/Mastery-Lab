@@ -11,6 +11,12 @@ import { ANALYTE_VOLUME_ML, TITRANT_CONCENTRATION_M } from "./constants";
 //
 // Every point lost comes with a plain-language reason for the report.
 
+/**
+ * Stored with every score. Bump it whenever a change here would change a
+ * score: stored scores keep the version they were worked out with.
+ */
+export const SCORING_VERSION = "1.0.0";
+
 /** Trials in the record: 1 is the rough trial, 2–4 the three accurate ones. */
 export const ROUGH_TRIAL = 1;
 export const ACCURATE_TRIALS = [2, 3, 4] as const;

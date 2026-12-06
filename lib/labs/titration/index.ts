@@ -6,3 +6,5 @@ export * from "./indicators";
 export * from "./burette";
 export * from "./attempt";
 export * from "./scoring";
+export * from "./report";
+export * from "./saved";
