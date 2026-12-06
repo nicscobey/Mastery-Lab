@@ -12,6 +12,7 @@ import {
   updateCourse,
   type SimpleState,
 } from "@/lib/class-actions";
+import { courseFormDefaults, type CourseValues } from "@/lib/course-form";
 import { formatSchoolYear, SUBJECTS } from "@/lib/school-year";
 
 // Forms for classes and their periods (docs/navigation-redesign-tech.md,
@@ -31,6 +32,12 @@ function Message({ state, savedText = "Saved." }: { state: SimpleState; savedTex
       {savedText}
     </p>
   ) : null;
+}
+
+/** CourseFields, remounted (by key) with the saved or typed values after each submit. */
+function KeyedCourseFields({ returned, fallback }: { returned: CourseValues | undefined; fallback: CourseValues }) {
+  const { key, values } = courseFormDefaults(returned, fallback);
+  return <CourseFields key={key} defaults={values} />;
 }
 
 function CourseFields({
@@ -105,12 +112,9 @@ function CreateCourseFields({ defaultYear, onSubmit }: { defaultYear: string; on
 
   return (
     <form action={action} onSubmit={onSubmit} className="space-y-5">
-      <CourseFields
-        defaults={{
-          name: state?.values?.name ?? "",
-          subject: state?.values?.subject ?? "chemistry",
-          schoolYear: state?.values?.schoolYear ?? defaultYear,
-        }}
+      <KeyedCourseFields
+        returned={state?.values}
+        fallback={{ name: "", subject: "chemistry", schoolYear: defaultYear }}
       />
       <fieldset>
         <legend className="text-sm font-medium text-slate-700">Periods</legend>
@@ -219,7 +223,7 @@ function EditCourseForm({ course }: { course: { id: string; name: string; subjec
   const [state, action, pending] = useActionState(updateCourse.bind(null, course.id), undefined);
   return (
     <form action={action} className="space-y-4">
-      <CourseFields defaults={course} />
+      <KeyedCourseFields returned={state?.values} fallback={course} />
       <Message state={state} />
       <button type="submit" disabled={pending} className={secondaryButtonClass}>
         {pending ? "Saving…" : "Save class"}
@@ -348,6 +352,7 @@ export function RenamePeriodForm({ periodId, label }: { periodId: string; label:
           Period name
         </label>
         <input
+          key={label}
           id={`${id}-period`}
           name="period"
           type="text"

@@ -21,6 +21,10 @@ export type CourseFormState =
   | { error?: string; saved?: boolean; values?: { name: string; subject: string; schoolYear: string; periods: string[] } }
   | undefined;
 export type SimpleState = { error?: string; saved?: boolean } | undefined;
+/** Edit class: the values the form should show next (saved, or typed after an error). */
+export type UpdateCourseState =
+  | { error?: string; saved?: boolean; values?: { name: string; subject: string; schoolYear: string } }
+  | undefined;
 
 function readCourseFields(formData: FormData) {
   return {
@@ -75,11 +79,16 @@ export async function createCourse(_previous: CourseFormState, formData: FormDat
   redirect("/classes");
 }
 
-export async function updateCourse(courseId: string, _previous: SimpleState, formData: FormData): Promise<SimpleState> {
+export async function updateCourse(
+  courseId: string,
+  _previous: UpdateCourseState,
+  formData: FormData,
+): Promise<UpdateCourseState> {
   if (!isUuid(courseId)) return { error: "Invalid request." };
   const values = readCourseFields(formData);
+  const typed = { name: values.name, subject: values.subject, schoolYear: values.schoolYear };
   const problem = checkCourseFields(values);
-  if (problem) return { error: problem };
+  if (problem) return { error: problem, values: typed };
   const supabase = await createClient();
   const { error } = await supabase.rpc("update_course", {
     p_course_id: courseId,
@@ -87,10 +96,16 @@ export async function updateCourse(courseId: string, _previous: SimpleState, for
     p_subject: values.subject,
     p_school_year: values.schoolYear,
   });
-  if (error) return { error: explain(error) };
-  const { data: periods } = await supabase.from("classes").select("id").eq("course_id", courseId);
+  if (error) return { error: explain(error), values: typed };
+  const [{ data: periods }, { data: saved }] = await Promise.all([
+    supabase.from("classes").select("id").eq("course_id", courseId),
+    supabase.from("courses").select("name, subject, school_year").eq("id", courseId).maybeSingle(),
+  ]);
   refreshClasses(...(periods ?? []).map((p) => p.id));
-  return { saved: true };
+  return {
+    saved: true,
+    values: saved ? { name: saved.name, subject: saved.subject, schoolYear: saved.school_year } : typed,
+  };
 }
 
 /** Adds one period to a class (create_class joins the class with the same name and school year). */
