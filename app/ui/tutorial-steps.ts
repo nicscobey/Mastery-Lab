@@ -12,7 +12,7 @@ export const STUDENT_HOME_TOUR: TourStep[] = [
   {
     target: "my-assignments",
     title: "Your assignments",
-    body: "Click an assignment to practice it. The bar shows how much of it you've mastered.",
+    body: "Click an assignment to practice it. The bar shows your proficiency.",
   },
   {
     target: "my-classes",

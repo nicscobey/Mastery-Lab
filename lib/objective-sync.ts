@@ -53,7 +53,7 @@ export function additionOptions(classes: SyncClass[], added: string[], ready: (i
           ? null
           : c.studentsWithProgress === 0
             ? "No one has started yet."
-            : `Mastery is recalculated: anyone at 100% now will be at ${Math.floor((100 * before) / after)}%.`;
+            : `Proficiency is recalculated: anyone at 100% now will be at ${Math.floor((100 * before) / after)}%.`;
       return { assignmentId: c.assignmentId, label: c.label, mode: c.mode, objectiveIds: locked ? ids : readyIds, locked, checked: locked === null, note };
     });
 }

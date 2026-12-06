@@ -209,7 +209,7 @@ async function ClassReview({ reviewId, classId }: { reviewId: string; classId: s
 
           <Card
             title="Student progress"
-            description="Mastery = objectives mastered ÷ objectives in this class. Updates as students practice."
+            description="Proficiency = objectives the student is proficient in ÷ objectives in this class. Updates as students practice."
           >
             <StudentProgressTable
               rows={students}

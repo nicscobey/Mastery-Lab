@@ -429,10 +429,10 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           {overallPct !== null && (
             <div className="mt-4 max-w-sm">
               <p className="text-sm text-slate-600">
-                Overall mastery: <strong className="text-slate-900">{Math.round(overallPct)}%</strong>
+                Overall proficiency: <strong className="text-slate-900">{Math.round(overallPct)}%</strong>
               </p>
               <div className="mt-1.5">
-                <ProgressBar value={overallPct} label={`Overall mastery ${Math.round(overallPct)}%`} />
+                <ProgressBar value={overallPct} label={`Overall proficiency ${Math.round(overallPct)}%`} />
               </div>
             </div>
           )}
@@ -654,7 +654,7 @@ function Feedback({
       {o && (
         <p className="text-sm text-slate-600" data-testid="objective-feedback">
           {o.mastered ? (
-            <strong className="text-accent-700">You&rsquo;ve mastered {objectiveTitle}!</strong>
+            <strong className="text-accent-700">You&rsquo;re proficient in {objectiveTitle}!</strong>
           ) : (
             <>
               <span className="font-medium text-slate-800">{objectiveTitle}:</span>{" "}
@@ -662,7 +662,7 @@ function Feedback({
               answered · {o.windowCorrect} of your last 10 correct (need {MASTERY_RULE.windowRequired})
             </>
           )}
-          {overallPct !== null && <> · Overall mastery {Math.round(overallPct)}%</>}
+          {overallPct !== null && <> · Overall proficiency {Math.round(overallPct)}%</>}
         </p>
       )}
       {children}

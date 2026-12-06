@@ -23,15 +23,15 @@ function Meter({ value, of, need, label }: { value: number; of: number; need: nu
 function ObjectiveRow({ o }: { o: ObjectiveProgress }) {
   const status = o.fluent ? (
     <span className="flex gap-1.5">
-      <StatusBadge tone="accent">Mastered</StatusBadge>
+      <StatusBadge tone="accent">Proficient</StatusBadge>
       <StatusBadge tone="accent">Fluent</StatusBadge>
     </span>
   ) : o.mastered ? (
-    <StatusBadge tone="accent">Mastered</StatusBadge>
+    <StatusBadge tone="accent">Proficient</StatusBadge>
   ) : o.distinctAnswered === 0 ? (
     <StatusBadge tone="slate">Not started</StatusBadge>
   ) : (
-    <StatusBadge tone="amber">In progress</StatusBadge>
+    <StatusBadge tone="amber">Developing</StatusBadge>
   );
   return (
     <li className="px-5 py-4" data-testid="objective-progress">
@@ -86,22 +86,22 @@ export function PracticeOverview({ overview: a }: { overview: Overview }) {
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_18rem]">
         <div className="space-y-6">
-          <Card title="Your mastery" description={MASTERY_RULE.sentence}>
+          <Card title="Your proficiency" description={MASTERY_RULE.sentence}>
             <div className="border-b border-slate-100 px-5 py-4">
               <div className="flex items-baseline justify-between">
                 <p className="text-sm text-slate-600">
-                  {mastered} of {a.objectives.length} {a.objectives.length === 1 ? "objective" : "objectives"} mastered
+                  Proficient in {mastered} of {a.objectives.length} {a.objectives.length === 1 ? "objective" : "objectives"}
                 </p>
                 <p className="text-lg font-semibold text-slate-900 tabular-nums" data-testid="overall-mastery">
                   {Math.round(a.currentPct)}%
                 </p>
               </div>
               <div className="mt-2">
-                <ProgressBar value={a.currentPct} label={`Overall mastery ${Math.round(a.currentPct)}%`} />
+                <ProgressBar value={a.currentPct} label={`Overall proficiency ${Math.round(a.currentPct)}%`} />
               </div>
               {a.mode === "graded" && a.bestPctBeforeDue !== null && !a.finalized && (
                 <p className="mt-2 text-sm text-slate-500">
-                  Best before the deadline so far: {Math.round(a.bestPctBeforeDue)}%. Your grade is your best mastery
+                  Best before the deadline so far: {Math.round(a.bestPctBeforeDue)}%. Your grade is your best proficiency
                   reached by the deadline.
                 </p>
               )}

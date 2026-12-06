@@ -19,7 +19,7 @@ export default function ReviewsPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Reviews</h1>
           <p className="mt-2 max-w-xl text-slate-600">
-            A review bundles learning objectives for students to master. Publish it, then add it to
+            A review bundles learning objectives for students to become proficient in. Publish it, then add it to
             your classes.
           </p>
         </div>

@@ -210,7 +210,7 @@ function AssignFields({
       <DateTimeField
         name="dueAt"
         label={mode === "graded" ? "Due" : "Due (optional)"}
-        hint={mode === "graded" ? "Grades are based on the best mastery reached by this time." : undefined}
+        hint={mode === "graded" ? "Grades are based on the best proficiency reached by this time." : undefined}
         required={mode === "graded"}
       />
 

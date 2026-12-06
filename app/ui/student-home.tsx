@@ -34,7 +34,7 @@ export async function StudentHome({
         Welcome, {displayName}
       </h1>
       <p className="mt-2 max-w-xl text-slate-600">
-        Practice until you&rsquo;ve mastered every objective.
+        Practice until you&rsquo;re proficient in every objective.
       </p>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_20rem]">
@@ -123,7 +123,7 @@ export function AssignmentCards({
             </div>
             <div className="mt-3 flex items-center gap-3">
               <div className="flex-1">
-                <ProgressBar value={a.currentPct} label={`${a.reviewTitle}: ${Math.round(a.currentPct)}% mastered`} />
+                <ProgressBar value={a.currentPct} label={`${a.reviewTitle}: ${Math.round(a.currentPct)}% proficient`} />
               </div>
               <span className="w-10 text-right text-sm font-medium text-slate-700 tabular-nums">
                 {Math.round(a.currentPct)}%

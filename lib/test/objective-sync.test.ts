@@ -30,7 +30,7 @@ test("additions: allowed classes are ticked; graded classes with history are loc
     options.map((o) => [o.label, o.checked, o.locked, o.note]),
     [
       ["P1", true, null, "No one has started yet."],
-      ["P3", true, null, "Mastery is recalculated: anyone at 100% now will be at 75%."],
+      ["P3", true, null, "Proficiency is recalculated: anyone at 100% now will be at 75%."],
       ["P6", false, "Locked: students have started this graded review. Duplicate the review for a retake.", null],
       ["P7", true, null, "No one has started yet."],
     ],

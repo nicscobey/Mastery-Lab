@@ -18,7 +18,7 @@ export const metadata: Metadata = {
     template: "%s · STEMwise",
   },
   description:
-    "Practice and demonstrate mastery of learning objectives with immediate feedback.",
+    "Practice learning objectives with immediate feedback until you are proficient.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

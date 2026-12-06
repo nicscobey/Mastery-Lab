@@ -150,7 +150,7 @@ function FinalizeBar({ assignmentId, data }: { assignmentId: string; data: Grade
   return (
     <div className="space-y-3 px-5 py-4">
       <p className="text-sm text-slate-600">
-        Each grade is the student&rsquo;s best mastery reached by their deadline, re-checked against the answer keys
+        Each grade is the student&rsquo;s best proficiency reached by their deadline, re-checked against the answer keys
         when you finalize. Finalized grades don&rsquo;t change; you can adjust one with a reason.
       </p>
       <p className="text-sm text-slate-700" data-testid="grade-counts">

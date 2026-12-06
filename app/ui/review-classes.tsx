@@ -85,7 +85,7 @@ function ProgressLine({ r }: { r: ClassRow }) {
   if (p.activeStudents === 0) return <>No students yet</>;
   const parts = [
     `Average ${Math.round(p.averagePct)}%`,
-    `${p.fullyMastered} of ${p.activeStudents} fully mastered`,
+    `${p.fullyMastered} of ${p.activeStudents} fully proficient`,
     p.notStarted > 0 ? `${p.notStarted} not started` : null,
     r.grades ? `${r.grades.finalized} of ${r.grades.eligible} grades finalized` : null,
   ];

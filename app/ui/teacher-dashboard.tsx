@@ -59,12 +59,12 @@ export async function TeacherDashboard({ userId, displayName }: { userId: string
           icon={ReviewsIcon}
         />
         <StatCard
-          label="Average mastery"
+          label="Average proficiency"
           value={pct(totals.averagePct)}
           detail={totals.averagePct === null ? "No reviews in progress yet" : "Across your students' reviews in progress"}
           icon={TargetIcon}
         >
-          {totals.averagePct !== null && <ProgressBar value={totals.averagePct} label="Average mastery" />}
+          {totals.averagePct !== null && <ProgressBar value={totals.averagePct} label="Average proficiency" />}
         </StatCard>
       </div>
 
@@ -117,7 +117,7 @@ function GettingStarted({ setup }: { setup: TeacherDashboardData["setup"] }) {
 
 function Assignments({ assignments }: { assignments: DashboardAssignment[] }) {
   return (
-    <Card title="Reviews in progress" description="Each review in each class, soonest due first. Mastery counts students who haven't started as 0%.">
+    <Card title="Reviews in progress" description="Each review in each class, soonest due first. Proficiency counts students who haven't started as 0%.">
       {assignments.length === 0 ? (
         <p className="px-5 py-6 text-sm text-slate-500">
           No reviews in progress yet. Publish a review, then add it to a class from its page.
@@ -149,12 +149,12 @@ function Assignments({ assignments }: { assignments: DashboardAssignment[] }) {
                 </div>
                 <div className="mt-3 flex items-center gap-3">
                   <div className="flex-1">
-                    <ProgressBar value={a.averagePct} label={`${a.reviewTitle}: average mastery ${pct(a.averagePct)}`} />
+                    <ProgressBar value={a.averagePct} label={`${a.reviewTitle}: average proficiency ${pct(a.averagePct)}`} />
                   </div>
                   <span className="w-10 text-right text-sm font-semibold text-slate-900 tabular-nums">{pct(a.averagePct)}</span>
                 </div>
                 <p className="mt-1.5 text-xs text-slate-500">
-                  {a.fullyMastered} of {plural(a.activeStudents, "student", "students")} fully mastered
+                  {a.fullyMastered} of {plural(a.activeStudents, "student", "students")} fully proficient
                   {a.notStarted > 0 && <> · {a.notStarted} not started</>}
                 </p>
               </Link>
@@ -168,7 +168,7 @@ function Assignments({ assignments }: { assignments: DashboardAssignment[] }) {
 
 function ClassProgress({ classes }: { classes: DashboardClass[] }) {
   return (
-    <Card title="Class progress" description="Average mastery across each class's reviews in progress.">
+    <Card title="Class progress" description="Average proficiency across each class's reviews in progress.">
       {classes.length === 0 ? (
         <p className="px-5 py-6 text-sm text-slate-500">
           No classes yet.{" "}
@@ -192,12 +192,12 @@ function ClassProgress({ classes }: { classes: DashboardClass[] }) {
                 </div>
                 {c.liveAssignments > 0 && (
                   <div className="mt-2.5">
-                    <ProgressBar value={c.averagePct ?? 0} label={`${c.name}: average mastery ${pct(c.averagePct ?? 0)}`} />
+                    <ProgressBar value={c.averagePct ?? 0} label={`${c.name}: average proficiency ${pct(c.averagePct ?? 0)}`} />
                   </div>
                 )}
                 <p className="mt-2 text-xs text-slate-500">
                   {plural(c.activeStudents, "student", "students")} · {plural(c.liveAssignments, "live assignment", "live assignments")}
-                  {c.liveAssignments > 0 && <> · {c.fullyMastered} fully mastered</>}
+                  {c.liveAssignments > 0 && <> · {c.fullyMastered} fully proficient</>}
                 </p>
               </Link>
             </li>

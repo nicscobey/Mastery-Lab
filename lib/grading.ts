@@ -40,8 +40,8 @@ export type Gradebook = {
 const KIND_TEXT: Record<string, string> = {
   regrade: "An answer was graded differently when re-checked against the answer key",
   missing_snapshot: "A progress snapshot was missing for an answer",
-  snapshot_overall: "Stored overall mastery differed from the recalculation",
-  snapshot_objectives: "Stored objective mastery differed from the recalculation",
+  snapshot_overall: "Stored overall proficiency differed from the recalculation",
+  snapshot_objectives: "Stored objective proficiency differed from the recalculation",
   best_score: "The stored best score differed from the recalculation",
   progress_best: "The progress record's best score differed from the recalculation",
   response_order: "Answers were recorded out of order",

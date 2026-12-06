@@ -12,9 +12,9 @@ const label = (o: Objective) => (o.code ? `${o.code} · ${o.title}` : o.title);
 function confirmAdd(mode: "formative" | "graded", studentsWithProgress: number, total: number) {
   if (mode !== "formative" || studentsWithProgress === 0) return true;
   return window.confirm(
-    `Students' mastery will be recalculated over ${total} objectives. ` +
+    `Students' proficiency will be recalculated over ${total} objectives. ` +
       `${studentsWithProgress} ${studentsWithProgress === 1 ? "student has" : "students have"} already practiced; ` +
-      "their mastery % will go down until they master the new objectives. Continue?",
+      "their proficiency % will go down until they are proficient in the new objectives. Continue?",
   );
 }
 
@@ -129,7 +129,7 @@ export function AssignmentObjectivesEditor({
             )}
             {mode === "formative" && studentsWithProgress > 0 && (
               <p className="text-sm text-amber-800">
-                Students who have practiced will see their mastery % recalculated over the new total.
+                Students who have practiced will see their proficiency % recalculated over the new total.
               </p>
             )}
             <div className="flex gap-3">

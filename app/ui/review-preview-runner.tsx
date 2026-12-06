@@ -117,8 +117,8 @@ export function ReviewPreviewRunner({
         <div className="min-w-0">
           <h1 className="truncate text-xl font-semibold text-slate-900">Preview: {preview.title}</h1>
           <p className="mt-1 text-sm text-slate-600" data-testid="preview-tally">
-            {tally.answered} answered, {tally.correct} right · {masteredCount} of {objectives.length} objectives
-            mastered
+            {tally.answered} answered, {tally.correct} right · proficient in {masteredCount} of {objectives.length}{" "}
+            objectives
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -228,10 +228,10 @@ export function ReviewPreviewRunner({
               )}
               <div className="max-w-sm">
                 <p className="text-sm text-slate-600">
-                  Overall mastery: <strong className="text-slate-900">{Math.round(overallPct)}%</strong>
+                  Overall proficiency: <strong className="text-slate-900">{Math.round(overallPct)}%</strong>
                 </p>
                 <div className="mt-1.5">
-                  <ProgressBar value={overallPct} label={`Overall mastery ${Math.round(overallPct)}%`} />
+                  <ProgressBar value={overallPct} label={`Overall proficiency ${Math.round(overallPct)}%`} />
                 </div>
               </div>
               <button type="button" onClick={deal} className={primaryButtonClass}>
