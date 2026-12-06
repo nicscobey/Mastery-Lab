@@ -425,9 +425,10 @@ Where the build differs from, or adds to, the sections above:
   (or the start).
 - **Free play's Finish** logs a `finish` event; the Menu then offers "Your
   results".
-- **Not built yet: item 11** (`/labs/titration?attempt=…`). The lab resumes
-  the student's attempt in progress for the chosen mode; the link comes with
-  phase 1's lab page.
+- **Item 11, built differently (with the Labs pages):** no `?attempt=` link.
+  The lab page `/labs/titration` opens the lab at
+  `/labs/titration/lab?mode=guided|free`, which resumes that mode's attempt
+  in progress; `&new=1` starts a new one instead.
 - **The signing key**: `LAB_SCORE_SIGNING_KEY` is `<key id>:<secret in hex>`
   (at least 32 bytes), matching a row in `private.lab_signing_keys`.
 - **If the server can't be reached** (or the migration isn't applied), the

@@ -132,7 +132,7 @@ user and PM may want to change any of these):
 | What | Where |
 |---|---|
 | Lab logic | `lib/labs/titration/` |
-| Screens | `app/(app)/labs/titration/` (routes) and `app/ui/labs/` (components) |
+| Screens | `app/(app)/labs/[labId]/` (routes, shared with the Labs pages) and `app/ui/labs/` (components) |
 | Images | `public/labs/titration/` |
 
 **Don't change any other files, the database, or migrations without asking
@@ -140,9 +140,14 @@ first.**
 
 ## Tech
 
-- **2D SVG graphics** for the current bench (`/labs/titration`).
+- **The lab is 3D**, at `/labs/titration/lab` (the lab page
+  `/labs/titration` opens it with `?mode=guided|free`; the old
+  `/labs/titration/prototype` redirects there). **The 2D SVG bench is
+  retired (2026-12-05):** its route and components
+  (`titration-bench.tsx`, `titration-scene.tsx`) are deleted; git history
+  has them.
 - **3D prototype (2026-12-01):** to judge Labster-level quality, a 3D bench
-  at `/labs/titration/prototype` uses `three`, `@react-three/fiber`,
+  uses `three`, `@react-three/fiber`,
   `@react-three/drei`, `@react-three/postprocessing` (+ `postprocessing`) and
   `@types/three` (all approved). Code in `app/ui/labs/3d/`; HDRI in
   `public/labs/titration/` (CC0, see `CREDITS.md`). The 2D bench and engine
@@ -173,7 +178,7 @@ applied locally too (`npx supabase migration up`).
 
 ## Current state
 
-- **Milestone 2, the static bench, is done:** `/labs/titration` draws the lab
+- **Milestone 2, the static bench (retired 2026-12-05, see Tech):** drew the lab
   in SVG (`app/ui/labs/titration-scene.tsx`), wired to the engine
   (`app/ui/labs/titration-bench.tsx`). The left of the scene is left empty for
   Salty. A "burette close-up" on the wall magnifies the scale around the
@@ -184,7 +189,7 @@ applied locally too (`npx supabase migration up`).
   screens, no database): unknown generator, pH calculator, indicator colors,
   burette, attempt record. 32 tests with Node's built-in runner; the command
   is in `lib/labs/titration/README.md`.
-- **3D prototype** at `/labs/titration/prototype` (`?dev=1` for the test
+- **The 3D lab** at `/labs/titration/lab` (`?dev=1` for the test
   panel, `&quality=high|low` to force a quality level):
   - a bright, modern lab (white and light-gray surfaces, royal-blue edge
     bands, sky-blue accents): free-standing island, window wall with a sink

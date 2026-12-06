@@ -1,6 +1,7 @@
 # Labs dashboard: design
 
-Status: **designed, not built**. Drafted 2026-12-05.
+Status: **phase 1 and the parts of phase 2 that saved attempts allow are
+built** (2026-12-05; see "Built (2026-12-05)" at the end). Phases 3–4 aren't.
 Mockups: https://claude.ai/artifact/BtExPR4E9EKNMqrKKNqPZF (4 screens).
 
 ## Goal
@@ -79,8 +80,9 @@ Two columns (stack below ~700 px):
 - **Your attempts**: list of this student's attempts, newest first
   (mode, date, In progress / score) with **View report** for finished ones.
 
-The current `/labs/titration` route becomes what **Enter the lab** opens
-(with `?mode=guided|free`), so the lab itself doesn't move.
+**Built differently:** the lab page is `/labs/titration`, and the lab
+itself moved to `/labs/titration/lab?mode=guided|free` (the old
+`/labs/titration/prototype` redirects there).
 
 ## Teacher: Labs home (`/labs`)
 
@@ -154,12 +156,41 @@ their own `lab_assignments` table.
 ## Open questions
 
 1. **Can students open any lab, or only labs their teacher turned on?**
-   The mockup shows the full catalog. Option: a per-class "Open for
-   practice" switch on each lab.
-2. **Must students finish Guided before Free play unlocks?** The mockup lets
-   them choose. A per-assignment setting is another option.
-3. **Show Coming soon labs to students?** Fun teaser, but promises things.
-   The mockup shows them greyed out; could be teacher-only.
+   **Decided 2026-12-05: students can open every available lab** (no
+   per-class switch yet).
+2. **Must students finish Guided before Free play unlocks?** **Decided
+   2026-12-05: no unlock;** students choose Guided or Free play freely.
+3. **Show Coming soon labs to students?** **Decided 2026-12-05: teachers
+   only.** Students never see them (their lab pages are a 404 for students).
 4. **Which attempt counts for the grade**: best, latest, or first?
 5. **"Watch"** on the results page: a live read-only view of a student's
    bench, or just their live event log? (Live log is much simpler.)
+
+## Built (2026-12-05)
+
+- **Phase 1:** Labs in the nav for everyone (flask icon); the lab registry
+  `lib/labs/registry.ts` (the titration lab plus two coming-soon entries,
+  Boyle's law and heat of neutralization); `/labs` for both roles; the lab
+  page `/labs/[labId]`. Cards use a gradient and an emoji until labs have
+  pictures.
+- **Phase 2 parts:** the student Continue card (most recently saved attempt
+  in progress), the card statuses (In progress, Best score), **Your
+  attempts** on the lab page, and **View report**
+  (`/labs/[labId]/attempts/[attemptId]`, through `getLabAttempt`, which also
+  stores a score that wasn't stored at hand-in). Read directly from
+  `lab_attempts` and `lab_attempt_scores` under their SELECT policies; no
+  database change.
+- **Lab page start panel:** attempts in progress are per mode, so the main
+  button follows the selected mode: **Resume attempt N · Trial 2 of 3** if
+  that mode has one in progress (with "Start a new attempt instead", which
+  passes `&new=1`; the lab abandons the old attempt only when the student
+  enters), otherwise **Enter the lab**. Below 1024 px a warning replaces
+  the button.
+- **Teachers:** the lab library with **Preview** (`?preview=1`, never saved)
+  and a simple **Recent student attempts** list (student, class, lab, mode,
+  status, score, View report), newest first, from the attempts teachers can
+  already read. Phase 3 replaces it with the assignments table. Hidden until
+  phase 3: Assign, class chips, Needs attention, Active lab assignments.
+- **Not built:** everything that needs lab assignments (phase 3) or the
+  live flags (phase 4).
+
