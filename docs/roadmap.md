@@ -3,15 +3,25 @@
 Ideas for future work. Nothing here is approved for building yet; each item
 gets its own design doc (like the others in `docs/`) before any code.
 
+## New ideas (added 2026-12-06)
+
+### 1. Analytics: compare school years
+
+- An **Analytics** area (or tab) that compares results across school years:
+  for example, how often a question or skill was answered correctly this
+  year versus last year, and how proficiency in a unit changed.
+- Everywhere else, question and skill statistics count **only the current
+  school year's active classes** (see `docs/navigation-redesign.md`).
+
 ## New ideas (added 2026-12-05)
 
-### 1. Hints on review questions, counted in mastery
+### 1. Hints on review questions, counted in proficiency
 
 - A **"Get a hint"** button on review questions, shown only when the
   question has a hint.
 - Questions get a new **optional hint field** that the teacher fills in
   when writing or editing the question.
-- Using a hint **counts in the mastery calculation**: a question answered
+- Using a hint **counts in the proficiency calculation**: a question answered
   correctly after a hint counts for less than one answered without it.
   How much less is still to be decided.
 
@@ -41,7 +51,7 @@ gets its own design doc (like the others in `docs/`) before any code.
 ### 2. Formal assessments (quizzes and tests) with a live teacher dashboard
 
 - A new assessment mode for quizzes and tests, separate from the current
-  LQ-style mastery practice.
+  LQ-style proficiency practice.
 - A teacher dashboard to keep open during the assessment, showing for each
   student:
   - not started / in progress / done
@@ -89,7 +99,7 @@ predictions locked before results; grade the steps, not just the result.
 
 - Mystery/investigation: unknown-substance case files (limited test budget, randomized unknowns), crime-scene chemistry cases
 - Puzzles: digital escape rooms (answers form lock codes), daily Wordle-style chem puzzle with streaks
-- Crafting/collecting: compound crafting (combine ions into formulas/names), element trading cards earned by mastery
+- Crafting/collecting: compound crafting (combine ions into formulas/names), element trading cards earned by reaching proficiency
 - Challenges/sandboxes: open-ended goals graded by result (e.g. make 250 mL of 0.15 M NaCl), lab-budget stoichiometry challenges
 - Competition/teamwork: class boss battles, period-vs-period leaderboards (Salty as announcer), personal-best speedruns
 - Visible progress: skill tree map, XP/levels/streaks kept separate from the gradebook
