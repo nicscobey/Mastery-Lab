@@ -1,7 +1,8 @@
 # Assessments (quizzes and tests) and reference sheets: design (for approval)
 
-Status: **approved 2026-12-05** (§11 lists the decisions). Nothing is built;
-no migration exists. Covers roadmap items 2 (formal assessments with a live
+Status: **approved 2026-12-05** (§11 lists the decisions). **Phase 1
+(reference sheets in reviews) is done and live, 2026-12-06** (migration 20);
+phases 2–5 aren't built yet. Covers roadmap items 2 (formal assessments with a live
 teacher dashboard) and 3 (teacher-approved reference sheets) from
 `docs/roadmap.md`, "New ideas (added 2026-12-03)".
 
@@ -144,7 +145,7 @@ device shows exactly the same paper.
   trackpad pinch, two-finger pinch, Ctrl/⌘ +/−) and pan (drag, scroll,
   arrow keys). Opening one is logged (`reference_opened`) for the teacher's
   timeline, never alerted (assessments; not logged in reviews yet).
-  - **As built (phase 1):** the sheets are **drawn in code** (SVG) from data
+  - **As built (phase 1, live 2026-12-06):** the sheets are **drawn in code** (SVG) from data
     transcribed from the teacher's classroom sheets
     (`docs/reference-sheets/sources/`), matching their values and layout,
     with the teacher's listed corrections. Data and registry:
@@ -541,7 +542,7 @@ System: `close_expired_assessment_attempts` (cron; closes and grades only).
 
 | Phase | What | Database |
 |---|---|---|
-| 1. Reference sheets | Registry, images (licensed or drawn), the zoomable in-page viewer; available in **reviews** first (the roadmap asks for both), with a per-assignment "allowed sheets" setting. Proves "opening a sheet isn't leaving" on the existing practice page. | One column on `assignments` (allowed sheet ids) |
+| 1. Reference sheets: **done, live 2026-12-06** | Registry, images (licensed or drawn), the zoomable in-page viewer; available in **reviews** first (the roadmap asks for both), with a per-assignment "allowed sheets" setting. Proves "opening a sheet isn't leaving" on the existing practice page. | One column on `assignments` (allowed sheet ids) |
 | 2. Assessments core | Tables, build/assign screens, student sitting (full screen, timer, saves, resume, submit, auto-submit, sheets), SQL grading, cron close, results with release rules, preview | Migration A (tables, RPCs, RLS) |
 | 3. Live dashboard | Realtime Broadcast trigger and `realtime.messages` policy, heartbeats, the live page with alerts and the departure log; polling backstop | Migration B (trigger, policy, helper) |
 | 4. Accommodations and teacher controls | Extra-time multipliers (standing and per assignment), **Add time** and **Pause student** for one student, Submit for student, retakes with "which attempt counts", score overrides, item analysis | Migration C |
