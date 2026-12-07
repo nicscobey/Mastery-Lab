@@ -2,26 +2,31 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
-import { UnitsBoard, type BoardSection } from "@/app/ui/units-board";
+import { UnitsBoard, type BoardFilter, type BoardSection } from "@/app/ui/units-board";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent, type ClassActivity, type ClassContent } from "@/lib/class-content";
 import { dueSummary, periodsLabel, readiness, sharedWithLabel, unitStates, unitSummary } from "@/lib/class-units";
-import { skillPath } from "@/lib/paths";
+import { newPracticePath, newSkillPath, practicePath, skillPath } from "@/lib/paths";
 
 export const metadata: Metadata = {
   title: "Units",
 };
 
-// A class's Units tab (docs/navigation-redesign-tech.md §3.2).
-export default function UnitsPage({ params }: PageProps<"/classes/[id]/units">) {
+// A class's Units tab (docs/navigation-redesign-tech.md §3.2). ?show=practice
+// or ?show=skills opens it on that filter.
+export default function UnitsPage({ params, searchParams }: PageProps<"/classes/[id]/units">) {
   return (
     <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Suspense fallback={<ClassSkeleton />}>{params.then(({ id }) => <Units courseId={id} />)}</Suspense>
+      <Suspense fallback={<ClassSkeleton />}>
+        {Promise.all([params, searchParams]).then(([{ id }, query]) => (
+          <Units courseId={id} show={query.show === "practice" || query.show === "skills" ? query.show : "all"} />
+        ))}
+      </Suspense>
     </main>
   );
 }
 
-async function Units({ courseId }: { courseId: string }) {
+async function Units({ courseId, show }: { courseId: string; show: BoardFilter }) {
   const user = await requireTeacher();
   const content = await getClassContent(user.id, courseId);
   if (!content) notFound();
@@ -31,17 +36,12 @@ async function Units({ courseId }: { courseId: string }) {
       <UnitsBoard
         courseId={courseId}
         sections={boardSections(content, new Date())}
-        newPracticeHref={newHref("/reviews/new", courseId, null)}
-        newSkillHref={newHref("/question-bank/new", courseId, null)}
+        newPracticeHref={newPracticePath(courseId)}
+        newSkillHref={newSkillPath(courseId)}
+        initialFilter={show}
       />
     </div>
   );
-}
-
-function newHref(path: string, courseId: string, unitId: string | null) {
-  const query = new URLSearchParams({ class: courseId });
-  if (unitId) query.set("unit", unitId);
-  return `${path}?${query}`;
 }
 
 function boardSections(content: ClassContent, now: Date): BoardSection[] {
@@ -57,7 +57,9 @@ function boardSections(content: ClassContent, now: Date): BoardSection[] {
     return {
       activityId: a.activityId,
       reviewId: a.reviewId,
+      href: practicePath(course.id, a.reviewId),
       title: a.title,
+      archived: a.archived,
       badge: a.archived ? "Archived" : a.status === "draft" ? "Draft" : null,
       skillCount: a.skillCount,
       periods: live.length ? periodsLabel(live.map((x) => labelFor.get(x.periodId) ?? "")) : null,
@@ -77,8 +79,8 @@ function boardSections(content: ClassContent, now: Date): BoardSection[] {
       title,
       state,
       summary: unitSummary({ practice: acts.length, skills: sks.length }, state),
-      newPracticeHref: newHref("/reviews/new", course.id, id),
-      newSkillHref: newHref("/question-bank/new", course.id, id),
+      newPracticeHref: newPracticePath(course.id, id),
+      newSkillHref: newSkillPath(course.id, id),
       activities: acts.map(toActivity),
       skills: sks.map((s) => ({
         id: s.id,

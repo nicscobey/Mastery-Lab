@@ -13,7 +13,7 @@ import {
   sharedWithLabel,
   shortPeriod,
   startsExpanded,
-  stepPosition,
+  stepAmong,
   unitStates,
   unitSummary,
 } from "../class-units";
@@ -90,10 +90,20 @@ test("search, shared labels and the shared-edit note", () => {
 });
 
 test("one step up or down, as a 1-based position among the others", () => {
-  assert.equal(stepPosition(0, 3, "up"), null);
-  assert.equal(stepPosition(1, 3, "up"), 1);
-  assert.equal(stepPosition(0, 3, "down"), 2);
-  assert.equal(stepPosition(2, 3, "down"), null);
+  const all = ["a", "b", "c"];
+  assert.equal(stepAmong(all, all, "a", "up"), null);
+  assert.equal(stepAmong(all, all, "b", "up"), 1);
+  assert.equal(stepAmong(all, all, "a", "down"), 2);
+  assert.equal(stepAmong(all, all, "c", "down"), null);
+});
+
+test("a step passes hidden items (archived, or not matching a search)", () => {
+  const all = ["a", "hidden", "b", "c"];
+  const shown = ["a", "b", "c"];
+  assert.equal(stepAmong(all, shown, "b", "up"), 1);
+  assert.equal(stepAmong(all, shown, "a", "down"), 3);
+  assert.equal(stepAmong(all, shown, "b", "down"), 4);
+  assert.equal(stepAmong(all, shown, "hidden", "up"), null);
 });
 
 test("periods in a sentence", () => {

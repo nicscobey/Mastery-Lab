@@ -112,10 +112,15 @@ export function sharedEditNote(otherClassNames: string[]): string | null {
   return `This skill is shared, so changes also apply in ${list}.`;
 }
 
-/** Where an item lands when moved one step up or down inside its list (1-based), or null at the edge. */
-export function stepPosition(index: number, length: number, direction: "up" | "down"): number | null {
-  if (direction === "up") return index > 0 ? index : null;
-  return index < length - 1 ? index + 2 : null;
+/**
+ * Where an item lands when moved one step up or down (1-based, in the whole
+ * list), or null at the edge. Hidden items (archived, or not matching a
+ * search) are passed over: the item swaps with its visible neighbor.
+ */
+export function stepAmong(all: string[], shown: string[], id: string, direction: "up" | "down"): number | null {
+  const i = shown.indexOf(id);
+  const neighbor = i < 0 ? undefined : shown[direction === "up" ? i - 1 : i + 1];
+  return neighbor === undefined ? null : all.indexOf(neighbor) + 1;
 }
 
 /** "Periods 2, 3, 5" when every label is "Period N"; otherwise the labels: "Block A, Block B". */

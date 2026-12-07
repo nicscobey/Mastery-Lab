@@ -1,0 +1,43 @@
+// Teacher addresses under a class (lib/paths.ts).
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  classUnitsPath,
+  newPracticePath,
+  newQuestionPath,
+  newSkillPath,
+  practiceEditPath,
+  practicePath,
+  practicePeriodPath,
+  practicePreviewPath,
+  practiceStudentPath,
+  questionEditPath,
+  skillEditPath,
+  skillImportPath,
+} from "../paths";
+
+test("practice lives under its class", () => {
+  assert.equal(practicePath("c", "r"), "/classes/c/practice/r");
+  assert.equal(practiceEditPath("c", "r"), "/classes/c/practice/r/edit");
+  assert.equal(practicePeriodPath("c", "r", "p"), "/classes/c/practice/r/periods/p");
+  assert.equal(practiceStudentPath("c", "r", "p", "s"), "/classes/c/practice/r/periods/p/students/s");
+});
+
+test("optional parts become a query only when given", () => {
+  assert.equal(practicePreviewPath("c", "r"), "/classes/c/practice/r/preview");
+  assert.equal(practicePreviewPath("c", "r", "a"), "/classes/c/practice/r/preview?assignment=a");
+  assert.equal(newPracticePath("c"), "/classes/c/practice/new");
+  assert.equal(newPracticePath("c", null), "/classes/c/practice/new");
+  assert.equal(newPracticePath("c", "u"), "/classes/c/practice/new?unit=u");
+  assert.equal(newSkillPath("c", "u"), "/classes/c/skills/new?unit=u");
+  assert.equal(classUnitsPath("c"), "/classes/c/units");
+  assert.equal(classUnitsPath("c", "skills"), "/classes/c/units?show=skills");
+  assert.equal(skillImportPath("c"), "/classes/c/skills/import");
+  assert.equal(skillImportPath("c", "k"), "/classes/c/skills/import?skill=k");
+});
+
+test("skill pages and questions under the class they're opened from", () => {
+  assert.equal(skillEditPath("c", "k"), "/classes/c/skills/k/edit");
+  assert.equal(newQuestionPath("c", "k"), "/classes/c/skills/k/questions/new");
+  assert.equal(questionEditPath("c", "k", "q"), "/classes/c/skills/k/questions/q/edit");
+});

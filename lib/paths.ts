@@ -1,17 +1,46 @@
-// Teacher-facing addresses for a review in one class (docs/review-classes-design.md §5.2).
-// A review is in a class at most once (assignments_review_class_key), so the
-// pair names the page. Students keep /assignments/[id].
-
-export const classReviewPath = (reviewId: string, classId: string) => `/reviews/${reviewId}/classes/${classId}`;
-
-export const studentActivityPath = (reviewId: string, classId: string, studentId: string) =>
-  `${classReviewPath(reviewId, classId)}/students/${studentId}`;
+// Teacher-facing addresses. Everything a teacher builds lives in a class (a
+// `courses` row): docs/navigation-redesign-tech.md §3 and
+// docs/redesign-phase-3-plan.md. Students keep /assignments/[id].
 
 /** "Chemistry · Period 3", or just the name. */
 export const classLabel = (name: string, section: string | null) => (section ? `${name} · ${section}` : name);
 
-// A class (a `courses` row) and what's inside it (docs/navigation-redesign-tech.md §3.1).
+const withQuery = (path: string, query: Record<string, string | null | undefined>) => {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) if (value) params.set(key, value);
+  const text = params.toString();
+  return text ? `${path}?${text}` : path;
+};
+
+// A class and its tabs.
 export const classPath = (courseId: string) => `/classes/${courseId}`;
-export const classUnitsPath = (courseId: string) => `/classes/${courseId}/units`;
-export const skillPath = (courseId: string, skillId: string) => `/classes/${courseId}/skills/${skillId}`;
+/** The Units tab; `show` opens it on one filter (the old Reviews and Question Bank lists land here). */
+export const classUnitsPath = (courseId: string, show?: "practice" | "skills") =>
+  withQuery(`/classes/${courseId}/units`, { show });
 export const periodPath = (courseId: string, periodId: string) => `/classes/${courseId}/periods/${periodId}`;
+
+// Practice (a `reviews` row, placed in the class by its `activities` row).
+export const practicePath = (courseId: string, reviewId: string) => `/classes/${courseId}/practice/${reviewId}`;
+export const practiceEditPath = (courseId: string, reviewId: string) => `${practicePath(courseId, reviewId)}/edit`;
+/** `assignmentId`: preview with that period's reference sheets. */
+export const practicePreviewPath = (courseId: string, reviewId: string, assignmentId?: string) =>
+  withQuery(`${practicePath(courseId, reviewId)}/preview`, { assignment: assignmentId });
+/** One practice in one period (an `assignments` row; a practice is in a period at most once). */
+export const practicePeriodPath = (courseId: string, reviewId: string, periodId: string) =>
+  `${practicePath(courseId, reviewId)}/periods/${periodId}`;
+export const practiceStudentPath = (courseId: string, reviewId: string, periodId: string, studentId: string) =>
+  `${practicePeriodPath(courseId, reviewId, periodId)}/students/${studentId}`;
+export const newPracticePath = (courseId: string, unitId?: string | null) =>
+  withQuery(`/classes/${courseId}/practice/new`, { unit: unitId });
+
+// Skills (a `learning_objectives` row: its home class, or shared with this one).
+export const skillPath = (courseId: string, skillId: string) => `/classes/${courseId}/skills/${skillId}`;
+export const skillEditPath = (courseId: string, skillId: string) => `${skillPath(courseId, skillId)}/edit`;
+export const newSkillPath = (courseId: string, unitId?: string | null) =>
+  withQuery(`/classes/${courseId}/skills/new`, { unit: unitId });
+export const newQuestionPath = (courseId: string, skillId: string) => `${skillPath(courseId, skillId)}/questions/new`;
+export const questionEditPath = (courseId: string, skillId: string, questionId: string) =>
+  `${skillPath(courseId, skillId)}/questions/${questionId}/edit`;
+/** Canvas import into this class; `skillId` preselects that skill as the destination. */
+export const skillImportPath = (courseId: string, skillId?: string) =>
+  withQuery(`/classes/${courseId}/skills/import`, { skill: skillId });

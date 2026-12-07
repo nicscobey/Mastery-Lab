@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useActionState, useId, useRef, useState, useTransition } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
-import { matchesSearch, startsExpanded, stepPosition, type UnitState as Standing } from "@/lib/class-units";
+import { matchesSearch, startsExpanded, stepAmong, type UnitState as Standing } from "@/lib/class-units";
 import {
   createUnit,
   deleteUnit,
@@ -23,7 +23,9 @@ import {
 export type BoardActivity = {
   activityId: string;
   reviewId: string;
+  href: string;
   title: string;
+  archived: boolean;
   badge: string | null;
   skillCount: number;
   periods: string | null;
@@ -52,7 +54,8 @@ export type BoardSection = {
   skills: BoardSkill[];
 };
 
-type Filter = "all" | "practice" | "skills";
+export type BoardFilter = "all" | "practice" | "skills";
+type Filter = BoardFilter;
 type Dragged = { kind: "activity" | "skill" | "unit"; id: string };
 
 const NO_UNIT = "none";
@@ -63,15 +66,20 @@ export function UnitsBoard({
   sections,
   newPracticeHref,
   newSkillHref,
+  initialFilter = "all",
 }: {
   courseId: string;
   /** Units in order, then No unit (always last). */
   sections: BoardSection[];
   newPracticeHref: string;
   newSkillHref: string;
+  /** From ?show= (the old Reviews and Question Bank lists land on a filter). */
+  initialFilter?: Filter;
 }) {
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useState<Filter>(initialFilter);
+  // Archived practice and skills are hidden until asked for (phase 3 plan, decision 5).
+  const [showArchived, setShowArchived] = useState(false);
   // Units the teacher opened or closed; the rest follow the rule (current and
   // No unit open; all open when no unit is current). Marking another unit
   // current starts over, so the new current unit opens and past ones close.
@@ -110,10 +118,19 @@ export function UnitsBoard({
     run(() => reorderUnits(courseId, order));
   };
 
+  const listed = <T extends { archived: boolean; title: string }>(items: T[]) =>
+    items.filter((x) => (showArchived || !x.archived) && matchesSearch(x.title, query));
   const visible = (s: BoardSection) => ({
-    activities: filter === "skills" ? [] : s.activities.filter((a) => matchesSearch(a.title, query)),
-    skills: filter === "practice" ? [] : s.skills.filter((k) => matchesSearch(k.title, query)),
+    activities: filter === "skills" ? [] : listed(s.activities),
+    skills: filter === "practice" ? [] : listed(s.skills),
   });
+  const archivedCount = sections.reduce(
+    (n, s) =>
+      n +
+      (filter === "skills" ? 0 : s.activities.filter((a) => a.archived).length) +
+      (filter === "practice" ? 0 : s.skills.filter((k) => k.archived).length),
+    0,
+  );
 
   const destinations = [...units.map((u) => ({ id: u.id, title: u.title })), { id: null, title: "No unit" }];
   const empty = units.length === 0 && noUnit.activities.length === 0 && noUnit.skills.length === 0;
@@ -149,6 +166,16 @@ export function UnitsBoard({
               </button>
             ))}
           </div>
+          {(archivedCount > 0 || showArchived) && (
+            <button
+              type="button"
+              aria-pressed={showArchived}
+              onClick={() => setShowArchived((v) => !v)}
+              className="text-sm font-medium text-slate-600 hover:text-slate-900"
+            >
+              {showArchived ? "Hide archived" : `Show archived (${archivedCount})`}
+            </button>
+          )}
         </div>
         <NewMenu
           practiceHref={newPracticeHref}
@@ -395,8 +422,8 @@ function UnitSection(props: SectionProps) {
           )}
           {shown.activities.length > 0 && (
             <ol>
-              {shown.activities.map((a, i) => (
-                <ActivityRow key={a.activityId} activity={a} index={i} list={section.activities} {...props} />
+              {shown.activities.map((a) => (
+                <ActivityRow key={a.activityId} activity={a} shownList={shown.activities} {...props} />
               ))}
             </ol>
           )}
@@ -411,8 +438,8 @@ function UnitSection(props: SectionProps) {
                 </Link>
               </div>
               <ol className="mt-2 space-y-1.5">
-                {shown.skills.map((k, i) => (
-                  <SkillRow key={k.id} skill={k} index={i} list={section.skills} {...props} />
+                {shown.skills.map((k) => (
+                  <SkillRow key={k.id} skill={k} shownList={shown.skills} {...props} />
                 ))}
               </ol>
             </div>
@@ -425,16 +452,17 @@ function UnitSection(props: SectionProps) {
 
 function ActivityRow({
   activity: a,
-  index,
-  list,
+  shownList,
   section,
   destinations,
   dragged,
   setDragged,
   onMove,
-}: SectionProps & { activity: BoardActivity; index: number; list: BoardActivity[] }) {
+}: SectionProps & { activity: BoardActivity; shownList: BoardActivity[] }) {
+  const all = section.activities.map((x) => x.activityId);
+  const shown = shownList.map((x) => x.activityId);
   const step = (direction: "up" | "down") => {
-    const position = stepPosition(index, list.length, direction);
+    const position = stepAmong(all, shown, a.activityId, direction);
     if (position !== null) onMove("activity", a.activityId, section.id, position);
   };
   return (
@@ -451,14 +479,14 @@ function ActivityRow({
         if (dragged?.kind !== "activity") return;
         e.preventDefault();
         e.stopPropagation();
-        if (dragged.id !== a.activityId) onMove("activity", dragged.id, section.id, index + 1);
+        if (dragged.id !== a.activityId) onMove("activity", dragged.id, section.id, all.indexOf(a.activityId) + 1);
         setDragged(null);
       }}
       className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 border-t border-slate-100 px-5 py-3 text-sm first:border-t-0 sm:grid-cols-[auto_minmax(0,1fr)_9rem_10rem_auto]"
     >
       <span className="rounded-md bg-accent-50 px-2 py-0.5 text-center text-xs font-semibold text-accent-700">Practice</span>
       <span className="min-w-0">
-        <Link href={`/reviews/${a.reviewId}`} className="font-semibold text-slate-900 hover:text-brand-700">
+        <Link href={a.href} className="font-semibold text-slate-900 hover:text-brand-700">
           {a.title}
         </Link>
         {a.badge && <span className="ml-2 text-xs font-medium text-slate-500">{a.badge}</span>}
@@ -478,8 +506,8 @@ function ActivityRow({
       </span>
       <MoveControls
         label={a.title}
-        index={index}
-        length={list.length}
+        index={shown.indexOf(a.activityId)}
+        length={shown.length}
         onStep={step}
         destinations={destinations.filter((d) => d.id !== section.id)}
         onMoveTo={(unitId) => onMove("activity", a.activityId, unitId, null)}
@@ -490,16 +518,17 @@ function ActivityRow({
 
 function SkillRow({
   skill: k,
-  index,
-  list,
+  shownList,
   section,
   destinations,
   dragged,
   setDragged,
   onMove,
-}: SectionProps & { skill: BoardSkill; index: number; list: BoardSkill[] }) {
+}: SectionProps & { skill: BoardSkill; shownList: BoardSkill[] }) {
+  const all = section.skills.map((x) => x.id);
+  const shown = shownList.map((x) => x.id);
   const step = (direction: "up" | "down") => {
-    const position = stepPosition(index, list.length, direction);
+    const position = stepAmong(all, shown, k.id, direction);
     if (position !== null) onMove("skill", k.id, section.id, position);
   };
   return (
@@ -516,7 +545,7 @@ function SkillRow({
         if (dragged?.kind !== "skill") return;
         e.preventDefault();
         e.stopPropagation();
-        if (dragged.id !== k.id) onMove("skill", dragged.id, section.id, index + 1);
+        if (dragged.id !== k.id) onMove("skill", dragged.id, section.id, all.indexOf(k.id) + 1);
         setDragged(null);
       }}
       className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-white px-3 py-1.5 text-sm ${
@@ -538,8 +567,8 @@ function SkillRow({
       </span>
       <MoveControls
         label={k.title}
-        index={index}
-        length={list.length}
+        index={shown.indexOf(k.id)}
+        length={shown.length}
         onStep={step}
         destinations={destinations.filter((d) => d.id !== section.id)}
         onMoveTo={(unitId) => onMove("skill", k.id, unitId, null)}
