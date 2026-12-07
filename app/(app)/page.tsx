@@ -6,7 +6,7 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 
 export const metadata: Metadata = {
-  title: "Dashboard",
+  title: "Home",
 };
 
 export default function DashboardPage() {
@@ -46,7 +46,7 @@ async function Dashboard() {
 
 function DashboardSkeleton() {
   return (
-    <div aria-busy="true" aria-label="Loading dashboard">
+    <div aria-busy="true" aria-label="Loading Home">
       <div className="h-8 w-64 rounded bg-slate-200/70" />
       <div className="mt-3 h-4 w-96 max-w-full rounded bg-slate-200/70" />
       <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

@@ -3,14 +3,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { usePathname } from "next/navigation";
-import {
-  ClassesIcon,
-  DashboardIcon,
-  LabsIcon,
-  QuestionBankIcon,
-  ReportsIcon,
-  ReviewsIcon,
-} from "@/app/ui/icons";
+import { ClassesIcon, DashboardIcon, LabsIcon, ReportsIcon } from "@/app/ui/icons";
 
 type NavItem = {
   label: string;
@@ -20,14 +13,17 @@ type NavItem = {
   teacherOnly?: boolean;
 };
 
+// Practice and skills live inside each class now (docs/redesign-phase-3-plan.md §4).
+// Labs stays until labs move into units (phase 7).
 const navItems: NavItem[] = [
-  { label: "Dashboard", href: "/", icon: DashboardIcon },
+  { label: "Home", href: "/", icon: DashboardIcon },
   { label: "My Classes", href: "/classes", icon: ClassesIcon },
-  { label: "Reviews", href: "/reviews", icon: ReviewsIcon, teacherOnly: true },
   { label: "Labs", href: "/labs", icon: LabsIcon },
-  { label: "Question Bank", href: "/question-bank", icon: QuestionBankIcon, teacherOnly: true },
   { label: "Reports", icon: ReportsIcon, teacherOnly: true },
 ];
+
+/** A teacher's open classes for this school year, listed under My Classes. */
+export type NavClass = { id: string; name: string };
 
 function isActive(href: string | undefined, pathname: string | null) {
   if (!href || !pathname) return false;
@@ -81,38 +77,78 @@ function NavLink({
   );
 }
 
+function ClassLinks({ classes, pathname }: { classes: NavClass[]; pathname: string | null }) {
+  return (
+    <ul aria-label="This year's classes" className="mb-1 ml-8 space-y-0.5 border-l border-slate-200 pl-2">
+      {classes.map((c) => {
+        const href = `/classes/${c.id}`;
+        const active = pathname === href || Boolean(pathname?.startsWith(`${href}/`));
+        return (
+          <li key={c.id}>
+            <Link
+              href={href}
+              aria-current={active ? "page" : undefined}
+              className={`block truncate rounded-md px-2 py-1 text-sm ${
+                active ? "font-medium text-brand-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              }`}
+            >
+              {c.name}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function NavItems({
   compact,
   pathname,
   teacher,
+  classes,
 }: {
   compact: boolean;
   pathname: string | null;
   teacher: boolean;
+  classes: NavClass[];
 }) {
   return (
     <>
       {navItems.filter((item) => teacher || !item.teacherOnly).map((item) => (
-        <NavLink key={item.label} item={item} compact={compact} pathname={pathname} />
+        <div key={item.label} className={compact ? "contents" : undefined}>
+          <NavLink item={item} compact={compact} pathname={pathname} />
+          {!compact && item.href === "/classes" && classes.length > 0 && (
+            <ClassLinks classes={classes} pathname={pathname} />
+          )}
+        </div>
       ))}
     </>
   );
 }
 
-function CurrentNavItems({ compact, teacher }: { compact: boolean; teacher: boolean }) {
-  return <NavItems compact={compact} pathname={usePathname()} teacher={teacher} />;
+function CurrentNavItems({ compact, teacher, classes }: { compact: boolean; teacher: boolean; classes: NavClass[] }) {
+  return <NavItems compact={compact} pathname={usePathname()} teacher={teacher} classes={classes} />;
 }
 
 /**
  * Main navigation links; `compact` renders the small-screen variant and
- * `teacher` adds the teacher-only items.
+ * `teacher` adds the teacher-only items and lists `classes` under My Classes
+ * (large screens only).
  * On dynamic routes the pathname is only known at request time, so the
  * prerendered shell shows the links without an active item.
  */
-export function NavLinks({ compact = false, teacher = false }: { compact?: boolean; teacher?: boolean }) {
+export function NavLinks({
+  compact = false,
+  teacher = false,
+  classes = [],
+}: {
+  compact?: boolean;
+  teacher?: boolean;
+  classes?: NavClass[];
+}) {
   return (
-    <Suspense fallback={<NavItems compact={compact} pathname={null} teacher={teacher} />}>
-      <CurrentNavItems compact={compact} teacher={teacher} />
+    <Suspense fallback={<NavItems compact={compact} pathname={null} teacher={teacher} classes={classes} />}>
+      <CurrentNavItems compact={compact} teacher={teacher} classes={classes} />
     </Suspense>
   );
 }

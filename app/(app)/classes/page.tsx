@@ -16,22 +16,31 @@ export const metadata: Metadata = {
   title: "My Classes",
 };
 
-export default function ClassesPage() {
+const chooseNotes: Record<string, string> = {
+  practice: "Choose a class first: practice is made inside a class, from its Units tab.",
+  skill: "Choose a class first: skills are made inside a class, from its Units tab.",
+  import: "Choose a class first: open a skill in it, or its Units tab, to import from Canvas.",
+};
+
+// ?choose=practice|skill|import: an old "new" link sent the teacher here to pick a class.
+export default function ClassesPage({ searchParams }: PageProps<"/classes">) {
   return (
     <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
       <Suspense fallback={<ListSkeleton />}>
-        <Classes />
+        {searchParams.then((query) => (
+          <Classes choose={typeof query.choose === "string" ? (chooseNotes[query.choose] ?? null) : null} />
+        ))}
       </Suspense>
     </main>
   );
 }
 
-async function Classes() {
+async function Classes({ choose }: { choose: string | null }) {
   const user = await requireUser();
-  return user.isTeacher ? <TeacherClasses userId={user.id} /> : <StudentClasses userId={user.id} />;
+  return user.isTeacher ? <TeacherClasses userId={user.id} choose={choose} /> : <StudentClasses userId={user.id} />;
 }
 
-async function TeacherClasses({ userId }: { userId: string }) {
+async function TeacherClasses({ userId, choose }: { userId: string; choose: string | null }) {
   const courses = await getTeacherCourses(userId);
   const open = courses.filter((c) => !c.archived);
   const archived = courses.filter((c) => c.archived);
@@ -50,6 +59,12 @@ async function TeacherClasses({ userId }: { userId: string }) {
           New class
         </Link>
       </div>
+
+      {choose && (
+        <p role="status" className="mt-6 rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-900">
+          {choose}
+        </p>
+      )}
 
       {courses.length === 0 ? (
         <Card className="mt-8">

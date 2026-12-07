@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { classReviewPath, periodPath } from "@/lib/paths";
+import { classPath, classUnitsPath, newPracticePath, practicePeriodPath } from "@/lib/paths";
 import { Card } from "@/app/ui/card";
 import { primaryButtonClass } from "@/app/ui/form-styles";
 import { ChevronRightIcon, ClassesIcon, PlusIcon, ReviewsIcon, TargetIcon } from "@/app/ui/icons";
@@ -16,11 +16,14 @@ import { getTeacherDashboard, type DashboardAssignment, type DashboardClass, typ
 const pct = (n: number | null) => (n === null ? "—" : `${Math.round(n)}%`);
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-// Rendered inside the dashboard's <Suspense> boundary.
+// Rendered inside Home's <Suspense> boundary.
 export async function TeacherDashboard({ userId, displayName }: { userId: string; displayName: string }) {
   const [data, tutorials] = await Promise.all([getTeacherDashboard(userId), getCompletedTutorials()]);
   const { totals } = data;
   const showTour = !tutorials.has("teacher_home");
+  // Practice and skills are made inside a class: with one class, go straight there.
+  const courseIds = [...new Set(data.classes.map((c) => c.courseId))];
+  const onlyClass = courseIds.length === 1 ? courseIds[0] : null;
 
   return (
     <>
@@ -32,36 +35,40 @@ export async function TeacherDashboard({ userId, displayName }: { userId: string
           </h1>
           <p className="mt-2 max-w-xl text-slate-600">
             {totals.liveAssignments > 0
-              ? `${plural(totals.liveAssignments, "assignment is", "assignments are")} live across ${plural(data.classes.length, "class", "classes")}. Here's where your students stand.`
+              ? `Practice is live in ${plural(data.classes.filter((c) => c.liveAssignments > 0).length, "period", "periods")}. Here's where your students stand.`
               : "Here's where your classes stand."}
           </p>
         </div>
-        <Link href="/reviews/new" className={`${primaryButtonClass} self-start sm:self-auto`} data-tour="create-review">
+        <Link
+          href={onlyClass ? newPracticePath(onlyClass) : "/classes?choose=practice"}
+          className={`${primaryButtonClass} self-start sm:self-auto`}
+          data-tour="create-review"
+        >
           <PlusIcon className="size-4" />
-          Create review
+          New practice
         </Link>
       </div>
 
-      <GettingStarted setup={data.setup} />
+      <GettingStarted setup={data.setup} onlyClass={onlyClass} />
       <WatchList teacherId={userId} />
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <StatCard
-          label="Active classes"
+          label="Active periods"
           value={String(data.classes.length)}
           detail={`${plural(totals.students, "student", "students")} enrolled`}
           icon={ClassesIcon}
         />
         <StatCard
-          label="Reviews in progress"
+          label="Practice in progress"
           value={String(totals.liveAssignments)}
-          detail={`${totals.practice} practice · ${totals.graded} graded`}
+          detail={`${totals.practice} ungraded · ${totals.graded} graded`}
           icon={ReviewsIcon}
         />
         <StatCard
           label="Average proficiency"
           value={pct(totals.averagePct)}
-          detail={totals.averagePct === null ? "No reviews in progress yet" : "Across your students' reviews in progress"}
+          detail={totals.averagePct === null ? "No practice in progress yet" : "Across your students' practice in progress"}
           icon={TargetIcon}
         >
           {totals.averagePct !== null && <ProgressBar value={totals.averagePct} label="Average proficiency" />}
@@ -80,12 +87,13 @@ export async function TeacherDashboard({ userId, displayName }: { userId: string
   );
 }
 
-function GettingStarted({ setup }: { setup: TeacherDashboardData["setup"] }) {
+function GettingStarted({ setup, onlyClass }: { setup: TeacherDashboardData["setup"]; onlyClass: string | null }) {
+  const inClass = (show: "practice" | "skills") => (onlyClass ? classUnitsPath(onlyClass, show) : "/classes");
   const steps = [
-    { done: setup.hasClass, label: "Create a class and share its join code", href: "/classes/new" },
-    { done: setup.hasReadyObjective, label: "Add at least 10 active questions to an objective", href: "/question-bank" },
-    { done: setup.hasPublishedReview, label: "Build and publish a review", href: "/reviews" },
-    { done: setup.hasAssignment, label: "Add the review to a class", href: "/reviews" },
+    { done: setup.hasClass, label: "Create a class and share its join codes", href: "/classes/new" },
+    { done: setup.hasReadyObjective, label: "Add at least 10 active questions to a skill", href: inClass("skills") },
+    { done: setup.hasPublishedReview, label: "Build and publish a practice", href: inClass("practice") },
+    { done: setup.hasAssignment, label: "Assign the practice to a period", href: inClass("practice") },
   ];
   if (steps.every((s) => s.done)) return null;
   return (
@@ -117,16 +125,20 @@ function GettingStarted({ setup }: { setup: TeacherDashboardData["setup"] }) {
 
 function Assignments({ assignments }: { assignments: DashboardAssignment[] }) {
   return (
-    <Card title="Reviews in progress" description="Each review in each class, soonest due first. Proficiency counts students who haven't started as 0%.">
+    <Card title="Practice in progress" description="Each practice in each period, soonest due first. Proficiency counts students who haven't started as 0%.">
       {assignments.length === 0 ? (
         <p className="px-5 py-6 text-sm text-slate-500">
-          No reviews in progress yet. Publish a review, then add it to a class from its page.
+          No practice in progress yet. Publish a practice, then assign it to periods from its page.
         </p>
       ) : (
         <ul className="divide-y divide-slate-100">
           {assignments.map((a) => (
             <li key={a.id}>
-              <Link href={classReviewPath(a.reviewId, a.classId)} className="block px-5 py-4 hover:bg-slate-50" data-testid="dashboard-assignment">
+              <Link
+                href={practicePeriodPath(a.courseId, a.reviewId, a.classId)}
+                className="block px-5 py-4 hover:bg-slate-50"
+                data-testid="dashboard-assignment"
+              >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="truncate font-medium text-slate-900">
@@ -168,7 +180,7 @@ function Assignments({ assignments }: { assignments: DashboardAssignment[] }) {
 
 function ClassProgress({ classes }: { classes: DashboardClass[] }) {
   return (
-    <Card title="Class progress" description="Average proficiency across each class's reviews in progress.">
+    <Card title="Class progress" description="Average proficiency across each period's practice in progress.">
       {classes.length === 0 ? (
         <p className="px-5 py-6 text-sm text-slate-500">
           No classes yet.{" "}
@@ -180,7 +192,7 @@ function ClassProgress({ classes }: { classes: DashboardClass[] }) {
         <ul className="divide-y divide-slate-100">
           {classes.map((c) => (
             <li key={c.id}>
-              <Link href={periodPath(c.courseId, c.id)} className="block px-5 py-4 hover:bg-slate-50" data-testid="dashboard-class">
+              <Link href={`${classPath(c.courseId)}?period=${c.id}`} className="block px-5 py-4 hover:bg-slate-50" data-testid="dashboard-class">
                 <div className="flex items-baseline justify-between gap-3">
                   <p className="truncate font-medium text-slate-900">
                     {c.name}
@@ -196,7 +208,7 @@ function ClassProgress({ classes }: { classes: DashboardClass[] }) {
                   </div>
                 )}
                 <p className="mt-2 text-xs text-slate-500">
-                  {plural(c.activeStudents, "student", "students")} · {plural(c.liveAssignments, "live assignment", "live assignments")}
+                  {plural(c.activeStudents, "student", "students")} · {c.liveAssignments} practice live
                   {c.liveAssignments > 0 && <> · {c.fullyMastered} fully proficient</>}
                 </p>
               </Link>

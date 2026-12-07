@@ -5,8 +5,8 @@ export type TourStep = { target: string; title: string; body: string };
 
 export const STUDENT_HOME_TOUR: TourStep[] = [
   {
-    target: "nav-dashboard",
-    title: "Your dashboard",
+    target: "nav-home",
+    title: "Home",
     body: "This is your home page. Come back here any time to see your assignments and progress.",
   },
   {
@@ -51,28 +51,23 @@ export const STUDENT_PRACTICE_TOUR: TourStep[] = [
 
 export const TEACHER_HOME_TOUR: TourStep[] = [
   {
-    target: "nav-dashboard",
-    title: "Your dashboard",
-    body: "Reviews in progress, how each class is doing, and students on watch all appear here.",
+    target: "nav-home",
+    title: "Home",
+    body: "Practice in progress, how each period is doing, and students who need your attention all appear here.",
   },
   {
     target: "nav-my-classes",
-    title: "Classes",
-    body: "Create a class, then share its join code with students. Click the code to copy it.",
+    title: "Your classes",
+    body: "Create a class with a period for each group you teach, then share each period's join code with its students.",
   },
   {
-    target: "nav-question-bank",
-    title: "Question Bank",
-    body: "Write questions or import them from Canvas. An objective needs at least 10 active questions before it can be used.",
-  },
-  {
-    target: "nav-reviews",
-    title: "Reviews",
-    body: "Combine objectives into a review, try it as a student, publish it, then add it to your classes.",
+    target: "nav-my-classes",
+    title: "Inside a class",
+    body: "Open a class and go to Units. Add skills there (write questions or import them from Canvas; a skill needs 10 active questions), then build practice from those skills and assign it to periods.",
   },
   {
     target: "create-review",
-    title: "Create a review",
+    title: "New practice",
     body: "A shortcut for when your questions are ready.",
   },
   {

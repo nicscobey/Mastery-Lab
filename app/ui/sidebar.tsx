@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { Logo } from "@/app/ui/logo";
 import { NavLinks } from "@/app/ui/nav-link";
 import { getCurrentUser } from "@/lib/auth";
+import { getClassChoices } from "@/lib/class-content";
+import { schoolYearFor } from "@/lib/school-year";
 import { SignOutButton } from "@/app/ui/sign-out-button";
 
 function roleLabel(user: { isAdmin: boolean; isTeacher: boolean }) {
@@ -61,10 +63,19 @@ async function CompactSignOut() {
 }
 
 // The role comes from the session, so the role-specific links stream in; the
-// shell shows the links everyone has.
+// shell shows the links everyone has. Teachers also get this school year's
+// open classes under My Classes (large screens).
 async function RoleNav({ compact = false }: { compact?: boolean }) {
   const user = await getCurrentUser();
-  return <NavLinks compact={compact} teacher={Boolean(user?.isTeacher)} />;
+  if (!user?.isTeacher) return <NavLinks compact={compact} />;
+  if (compact) return <NavLinks compact teacher />;
+  const open = await getClassChoices(user.id);
+  const thisYear = schoolYearFor(new Date());
+  const classes = open
+    .filter((c) => c.schoolYear === thisYear)
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((c) => ({ id: c.id, name: c.name }));
+  return <NavLinks teacher classes={classes} />;
 }
 
 function UserCardSkeleton() {
