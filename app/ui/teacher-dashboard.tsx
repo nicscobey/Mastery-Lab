@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { classReviewPath } from "@/lib/paths";
+import { classReviewPath, periodPath } from "@/lib/paths";
 import { Card } from "@/app/ui/card";
 import { primaryButtonClass } from "@/app/ui/form-styles";
 import { ChevronRightIcon, ClassesIcon, PlusIcon, ReviewsIcon, TargetIcon } from "@/app/ui/icons";
@@ -180,7 +180,7 @@ function ClassProgress({ classes }: { classes: DashboardClass[] }) {
         <ul className="divide-y divide-slate-100">
           {classes.map((c) => (
             <li key={c.id}>
-              <Link href={`/classes/${c.id}`} className="block px-5 py-4 hover:bg-slate-50" data-testid="dashboard-class">
+              <Link href={periodPath(c.courseId, c.id)} className="block px-5 py-4 hover:bg-slate-50" data-testid="dashboard-class">
                 <div className="flex items-baseline justify-between gap-3">
                   <p className="truncate font-medium text-slate-900">
                     {c.name}

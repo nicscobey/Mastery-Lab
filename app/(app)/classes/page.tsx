@@ -9,6 +9,7 @@ import { CourseActions } from "@/app/ui/course-forms";
 import { StatusBadge, StudentClassList } from "@/app/ui/student-class-list";
 import { requireUser } from "@/lib/auth";
 import { getStudentClasses, getTeacherCourses, type TeacherCourse } from "@/lib/classes";
+import { classPath, classUnitsPath, periodPath } from "@/lib/paths";
 import { formatSchoolYear, subjectLabel } from "@/lib/school-year";
 
 export const metadata: Metadata = {
@@ -88,7 +89,11 @@ function CourseCard({ course: c, all }: { course: TeacherCourse; all: TeacherCou
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-5 py-4" data-testid="course-card">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-semibold text-slate-900">{c.name}</h2>
+            <h2 className="text-base font-semibold text-slate-900">
+              <Link href={classPath(c.id)} className="hover:text-brand-700">
+                {c.name}
+              </Link>
+            </h2>
             {c.archived && <StatusBadge tone="slate">Archived</StatusBadge>}
           </div>
           <p className="mt-0.5 text-sm text-slate-500">
@@ -99,6 +104,14 @@ function CourseCard({ course: c, all }: { course: TeacherCourse; all: TeacherCou
               `${c.activeStudents} ${c.activeStudents === 1 ? "student" : "students"}`,
             ].join(" · ")}
           </p>
+          <p className="mt-1.5 flex gap-4 text-sm font-medium">
+            <Link href={classPath(c.id)} className="text-brand-700 hover:text-brand-800">
+              Overview
+            </Link>
+            <Link href={classUnitsPath(c.id)} className="text-brand-700 hover:text-brand-800">
+              Units
+            </Link>
+          </p>
         </div>
         <CourseActions
           course={{ id: c.id, name: c.name, subject: c.subject, schoolYear: c.schoolYear, archived: c.archived }}
@@ -106,12 +119,12 @@ function CourseCard({ course: c, all }: { course: TeacherCourse; all: TeacherCou
         />
       </div>
       {c.periods.length === 0 ? (
-        <p className="px-5 py-4 text-sm text-slate-500">No periods. This class was merged into another one.</p>
+        <p className="px-5 py-4 text-sm text-slate-500">No periods.</p>
       ) : (
         <ul className="divide-y divide-slate-100">
           {c.periods.map((p) => (
             <li key={p.id}>
-              <Link href={`/classes/${p.id}`} className="flex items-center justify-between gap-4 px-5 py-3 hover:bg-slate-50">
+              <Link href={periodPath(c.id, p.id)} className="flex items-center justify-between gap-4 px-5 py-3 hover:bg-slate-50">
                 <span className="min-w-0">
                   <span className="font-medium text-slate-900">{p.label}</span>
                   <span className="text-sm text-slate-500">
