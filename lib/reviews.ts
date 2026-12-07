@@ -255,7 +255,7 @@ export type AssignmentDetail = AssignmentSummary & {
   /** No history of any kind, so delete_assignment will accept it (design §5.5). */
   deletable: boolean;
   objectives: { id: string; code: string | null; title: string; addedAt: string | null }[];
-  /** The teacher's other ready objectives (not archived, 10+ active questions), review ones first. */
+  /** The class's other ready skills (own or shared; not archived, 10+ active questions), practice ones first. */
   addableObjectives: { id: string; code: string | null; title: string; inReview: boolean }[];
   /** Students with a progress row (their mastery recalculates when objectives are added). */
   studentsWithProgress: number;
@@ -313,18 +313,26 @@ export async function getAssignment(teacherId: string, assignmentId: string): Pr
     .order("position");
   if (reviewLinksError) throw new Error("Could not load this assignment.");
   const notAssigned = (reviewLinks ?? []).map((r) => r.objective_id).filter((id) => !ids.includes(id));
-  // All the teacher's objectives (for titles and for what could be added).
-  const [{ data: titles, error: titlesError }, { data: active, error: activeError }] = await Promise.all([
-    supabase.from("learning_objectives").select("id, code, title, archived_at").eq("teacher_id", teacherId),
+  // All the teacher's skills (for titles), and the period's class: only its
+  // skills (own or shared in) can be added (the database refuses others).
+  const [{ data: titles, error: titlesError }, { data: active, error: activeError }, period, shares] = await Promise.all([
+    supabase.from("learning_objectives").select("id, code, title, archived_at, course_id").eq("teacher_id", teacherId),
     supabase.from("questions").select("objective_id").eq("teacher_id", teacherId).eq("status", "active"),
+    supabase.from("classes").select("course_id").eq("id", summary.data.class_id).maybeSingle(),
+    supabase.from("course_shared_skills").select("course_id, objective_id"),
   ]);
-  if (titlesError || activeError) throw new Error("Could not load this assignment.");
+  if (titlesError || activeError || period.error || shares.error) throw new Error("Could not load this assignment.");
+  const courseId = period.data?.course_id ?? null;
+  const sharedHere = new Set((shares.data ?? []).filter((x) => x.course_id === courseId).map((x) => x.objective_id));
+  const inClass = (t: { id: string; course_id: string }) => t.course_id === courseId || sharedHere.has(t.id);
   const titleFor = new Map((titles ?? []).map((t) => [t.id, { id: t.id, code: t.code, title: t.title }]));
   const activeCount = new Map<string, number>();
   for (const q of active ?? []) activeCount.set(q.objective_id, (activeCount.get(q.objective_id) ?? 0) + 1);
   const addedAtFor = new Map((objectives.data ?? []).map((o) => [o.objective_id, o.added_at as string | null]));
   const addableObjectives = (titles ?? [])
-    .filter((t) => !t.archived_at && !ids.includes(t.id) && (activeCount.get(t.id) ?? 0) >= MIN_ACTIVE_QUESTIONS)
+    .filter(
+      (t) => inClass(t) && !t.archived_at && !ids.includes(t.id) && (activeCount.get(t.id) ?? 0) >= MIN_ACTIVE_QUESTIONS,
+    )
     .map((t) => ({ id: t.id, code: t.code, title: t.title, inReview: notAssigned.includes(t.id) }))
     .sort((a, b) => Number(b.inReview) - Number(a.inReview) || a.title.localeCompare(b.title));
 
