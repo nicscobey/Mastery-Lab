@@ -10,10 +10,8 @@ turns the phase 3 row of the tech doc's build phases into work items.
 
 ## Before phase 3 starts
 
-1. **Phase 2 is live.** Branch `redesign-phase-2` is committed locally and
-   not pushed. Order: you push migration 2 to the hosted database (step by
-   step, as before), then the app deploys. The two old database functions
-   stay as wrappers, so the live app keeps working in between.
+1. **Phase 2 is live** (done 2026-12-06: migration 2 pushed to the hosted
+   database, then `redesign-phase-2` merged into `main`).
 2. Phase 3 branches from `main` after that merge.
 
 ## What phase 2 already did
