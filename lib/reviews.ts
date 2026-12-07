@@ -96,7 +96,7 @@ export async function getReview(teacherId: string, reviewId: string): Promise<Re
   if (!isUuid(reviewId)) return null;
   await io();
   const supabase = await createClient();
-  const [review, links, objectives, questions, assignments, classes] = await Promise.all([
+  const [review, links, objectives, questions, assignments, classes, place, shares] = await Promise.all([
     supabase
       .from("reviews")
       .select("id, title, description, status, archived_at")
@@ -104,15 +104,27 @@ export async function getReview(teacherId: string, reviewId: string): Promise<Re
       .eq("teacher_id", teacherId)
       .maybeSingle(),
     supabase.from("review_objectives").select("objective_id, position").eq("review_id", reviewId).order("position"),
-    supabase.from("learning_objectives").select("id, code, title, archived_at").eq("teacher_id", teacherId).order("title"),
+    supabase
+      .from("learning_objectives")
+      .select("id, code, title, archived_at, course_id")
+      .eq("teacher_id", teacherId)
+      .order("title"),
     supabase.from("questions").select("objective_id").eq("teacher_id", teacherId).eq("status", "active"),
     loadAssignments(supabase, teacherId, { reviewId }),
-    supabase.from("classes").select("id, name, section, archived_at").eq("teacher_id", teacherId).order("name"),
+    supabase.from("classes").select("id, name, section, archived_at, course_id").eq("teacher_id", teacherId).order("name"),
+    // The practice's class: only its skills (own or shared in) and its periods can be used.
+    supabase.from("activities").select("course_id").eq("review_id", reviewId).maybeSingle(),
+    supabase.from("course_shared_skills").select("course_id, objective_id"),
   ]);
-  if (review.error || links.error || objectives.error || questions.error || classes.error) {
+  if (review.error || links.error || objectives.error || questions.error || classes.error || place.error || shares.error) {
     throw new Error("Could not load this review.");
   }
   if (!review.data) return null;
+  const courseId = place.data?.course_id ?? null;
+  const inClass = new Set([
+    ...(objectives.data ?? []).filter((o) => o.course_id === courseId).map((o) => o.id),
+    ...(shares.data ?? []).filter((x) => x.course_id === courseId).map((x) => x.objective_id),
+  ]);
 
   const active = new Map<string, number>();
   for (const q of questions.data ?? []) active.set(q.objective_id, (active.get(q.objective_id) ?? 0) + 1);
@@ -152,11 +164,13 @@ export async function getReview(teacherId: string, reviewId: string): Promise<Re
     status: review.data.status as ReviewStatus,
     archived: review.data.archived_at !== null,
     objectives: chosen.map(toObjective),
-    available: (objectives.data ?? []).filter((o) => !o.archived_at && !chosenIds.has(o.id)).map(toObjective),
+    available: (objectives.data ?? [])
+      .filter((o) => !o.archived_at && !chosenIds.has(o.id) && inClass.has(o.id))
+      .map(toObjective),
     assignments,
     missingFromAssignment,
     assignableClasses: (classes.data ?? [])
-      .filter((c) => !c.archived_at && !assignedClassIds.has(c.id))
+      .filter((c) => !c.archived_at && !assignedClassIds.has(c.id) && c.course_id === courseId)
       .map((c) => ({ id: c.id, label: c.section ? `${c.name} · ${c.section}` : c.name })),
   };
 }
