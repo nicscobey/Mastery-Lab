@@ -1,0 +1,385 @@
+import { io } from "next/cache";
+import { isUuid } from "@/lib/classes";
+import { createClient } from "@/lib/supabase/server";
+
+// Read-only queries for a class (a `courses` row), its units, practice and
+// skills (docs/navigation-redesign-tech.md, phase 2). Every query runs as the
+// signed-in teacher, so RLS returns only their own rows. Call after
+// requireTeacher(), inside a <Suspense> boundary.
+
+export type ClassPeriod = { id: string; label: string; archived: boolean; activeStudents: number };
+export type ClassUnit = { id: string; title: string; position: number };
+
+/** A practice (a `reviews` row) placed in this class. */
+export type ClassActivity = {
+  activityId: string;
+  reviewId: string;
+  title: string;
+  status: "draft" | "published";
+  archived: boolean;
+  unitId: string | null;
+  position: number;
+  skillCount: number;
+  /** One per period it's assigned to. */
+  assignments: { id: string; periodId: string; dueAt: string | null; archived: boolean }[];
+};
+
+/** A skill in this class: its home class, or shared with it. */
+export type ClassSkill = {
+  id: string;
+  title: string;
+  code: string | null;
+  description: string | null;
+  archived: boolean;
+  /** Its place in THIS class. */
+  unitId: string | null;
+  position: number;
+  home: boolean;
+  homeCourse: { id: string; name: string };
+  /** The teacher's other classes that have it (home or shared), by name. */
+  otherClasses: { id: string; name: string }[];
+  activeQuestions: number;
+};
+
+export type OtherClass = { id: string; name: string; schoolYear: string; archived: boolean };
+
+export type ClassContent = {
+  course: {
+    id: string;
+    name: string;
+    subject: string;
+    schoolYear: string;
+    archived: boolean;
+    currentUnitId: string | null;
+  };
+  periods: ClassPeriod[];
+  units: ClassUnit[];
+  activities: ClassActivity[];
+  skills: ClassSkill[];
+  /** The teacher's other classes (for Share and Copy). */
+  otherClasses: OtherClass[];
+};
+
+/** Which of the teacher's things an id names: one of their classes, or one of their periods (with its class). */
+export async function findTeacherClass(
+  teacherId: string,
+  id: string,
+): Promise<{ kind: "course" } | { kind: "period"; courseId: string } | null> {
+  if (!isUuid(id)) return null;
+  await io();
+  const supabase = await createClient();
+  const [course, period] = await Promise.all([
+    supabase.from("courses").select("id").eq("id", id).eq("teacher_id", teacherId).maybeSingle(),
+    supabase.from("classes").select("course_id").eq("id", id).eq("teacher_id", teacherId).maybeSingle(),
+  ]);
+  if (course.error || period.error) throw new Error("Could not load this class.");
+  if (course.data) return { kind: "course" };
+  if (period.data) return { kind: "period", courseId: period.data.course_id };
+  return null;
+}
+
+/** Everything the Units tab and Overview need, or null if it isn't the teacher's class. */
+export async function getClassContent(teacherId: string, courseId: string): Promise<ClassContent | null> {
+  if (!isUuid(courseId)) return null;
+  await io();
+  const supabase = await createClient();
+
+  const [courses, periods, units, activities, homeSkills, sharedIn] = await Promise.all([
+    supabase.from("courses").select("id, name, subject, school_year, archived_at, current_unit_id").eq("teacher_id", teacherId),
+    supabase
+      .from("class_progress_summary")
+      .select("class_id, name, section, archived, active_students")
+      .eq("course_id", courseId)
+      .eq("teacher_id", teacherId),
+    supabase.from("units").select("id, title, position").eq("course_id", courseId).order("position"),
+    supabase.from("activities").select("id, review_id, unit_id, position").eq("course_id", courseId).order("position"),
+    supabase
+      .from("learning_objectives")
+      .select("id, title, code, description, archived_at, unit_id, position, course_id")
+      .eq("course_id", courseId)
+      .eq("teacher_id", teacherId),
+    supabase.from("course_shared_skills").select("objective_id, unit_id, position").eq("course_id", courseId),
+  ]);
+  if (courses.error || periods.error || units.error || activities.error || homeSkills.error || sharedIn.error) {
+    throw new Error("Could not load this class.");
+  }
+  const course = (courses.data ?? []).find((c) => c.id === courseId);
+  if (!course) return null;
+  const courseName = new Map((courses.data ?? []).map((c) => [c.id, c.name]));
+
+  const reviewIds = (activities.data ?? []).map((a) => a.review_id as string);
+  const sharedIds = (sharedIn.data ?? []).map((s) => s.objective_id);
+  const homeIds = (homeSkills.data ?? []).map((s) => s.id);
+  const skillIds = [...homeIds, ...sharedIds];
+
+  const [reviews, reviewSkills, assignments, sharedSkills, shares, questions] = await Promise.all([
+    reviewIds.length
+      ? supabase.from("reviews").select("id, title, status, archived_at").in("id", reviewIds)
+      : empty(),
+    reviewIds.length ? supabase.from("review_objectives").select("review_id").in("review_id", reviewIds) : empty(),
+    reviewIds.length
+      ? supabase.from("assignments").select("id, review_id, class_id, due_at, archived_at").in("review_id", reviewIds)
+      : empty(),
+    sharedIds.length
+      ? supabase
+          .from("learning_objectives")
+          .select("id, title, code, description, archived_at, course_id")
+          .in("id", sharedIds)
+      : empty(),
+    skillIds.length ? supabase.from("course_shared_skills").select("course_id, objective_id").in("objective_id", skillIds) : empty(),
+    skillIds.length
+      ? supabase.from("questions").select("objective_id").in("objective_id", skillIds).eq("status", "active")
+      : empty(),
+  ]);
+  if (reviews.error || reviewSkills.error || assignments.error || sharedSkills.error || shares.error || questions.error) {
+    throw new Error("Could not load this class.");
+  }
+
+  const reviewFor = new Map((reviews.data ?? []).map((r) => [r.id, r]));
+  const skillCount = countBy((reviewSkills.data ?? []).map((r) => r.review_id));
+  const activeCount = countBy((questions.data ?? []).map((q) => q.objective_id));
+  const assignmentsFor = new Map<string, ClassActivity["assignments"]>();
+  for (const a of assignments.data ?? []) {
+    const list = assignmentsFor.get(a.review_id) ?? [];
+    list.push({ id: a.id, periodId: a.class_id, dueAt: a.due_at, archived: a.archived_at !== null });
+    assignmentsFor.set(a.review_id, list);
+  }
+  // Every class that has a skill: its home and the classes it's shared with.
+  const classesWith = new Map<string, Set<string>>();
+  const addClass = (skill: string, course: string) => {
+    if (!classesWith.has(skill)) classesWith.set(skill, new Set());
+    classesWith.get(skill)!.add(course);
+  };
+  for (const s of shares.data ?? []) addClass(s.objective_id, s.course_id);
+
+  const toSkill = (
+    s: { id: string; title: string; code: string | null; description: string | null; archived_at: string | null; course_id: string },
+    place: { unit_id: string | null; position: number },
+    home: boolean,
+  ): ClassSkill => {
+    addClass(s.id, s.course_id);
+    return {
+      id: s.id,
+      title: s.title,
+      code: s.code,
+      description: s.description,
+      archived: s.archived_at !== null,
+      unitId: place.unit_id,
+      position: place.position,
+      home,
+      homeCourse: { id: s.course_id, name: courseName.get(s.course_id) ?? "Another class" },
+      otherClasses: [],
+      activeQuestions: activeCount.get(s.id) ?? 0,
+    };
+  };
+  const sharedSkillFor = new Map((sharedSkills.data ?? []).map((s) => [s.id, s]));
+  const skills = [
+    ...(homeSkills.data ?? []).map((s) => toSkill(s, s, true)),
+    ...(sharedIn.data ?? [])
+      .filter((p) => sharedSkillFor.has(p.objective_id))
+      .map((p) => toSkill(sharedSkillFor.get(p.objective_id)!, p, false)),
+  ];
+  for (const s of skills) {
+    s.otherClasses = [...(classesWith.get(s.id) ?? [])]
+      .filter((id) => id !== courseId)
+      .map((id) => ({ id, name: courseName.get(id) ?? "Another class" }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+  skills.sort((a, b) => a.position - b.position || a.title.localeCompare(b.title));
+
+  return {
+    course: {
+      id: course.id,
+      name: course.name,
+      subject: course.subject,
+      schoolYear: course.school_year,
+      archived: course.archived_at !== null,
+      currentUnitId: course.current_unit_id,
+    },
+    periods: (periods.data ?? [])
+      .map((p) => ({
+        id: p.class_id,
+        label: p.section?.trim() || p.name,
+        archived: p.archived,
+        activeStudents: Number(p.active_students),
+      }))
+      .sort(
+        (x, y) =>
+          Number(x.archived) - Number(y.archived) || x.label.localeCompare(y.label, undefined, { numeric: true }),
+      ),
+    units: units.data ?? [],
+    activities: (activities.data ?? [])
+      .filter((a) => reviewFor.has(a.review_id))
+      .map((a) => {
+        const r = reviewFor.get(a.review_id)!;
+        return {
+          activityId: a.id,
+          reviewId: r.id,
+          title: r.title,
+          status: r.status,
+          archived: r.archived_at !== null,
+          unitId: a.unit_id,
+          position: a.position,
+          skillCount: skillCount.get(r.id) ?? 0,
+          assignments: assignmentsFor.get(r.id) ?? [],
+        };
+      }),
+    skills,
+    otherClasses: (courses.data ?? [])
+      .filter((c) => c.id !== courseId)
+      .map((c) => ({ id: c.id, name: c.name, schoolYear: c.school_year, archived: c.archived_at !== null }))
+      .sort((a, b) => Number(a.archived) - Number(b.archived) || b.schoolYear.localeCompare(a.schoolYear) || a.name.localeCompare(b.name)),
+  };
+}
+
+/** Per-skill proficiency rows for a class: the whole class (periodId null) and each period. */
+export async function getClassProficiency(
+  courseId: string,
+  skillIds?: string[],
+): Promise<{ skillId: string; periodId: string | null; active: number; proficient: number }[]> {
+  await io();
+  const supabase = await createClient();
+  let query = supabase
+    .from("skill_proficiency_by_period")
+    .select("objective_id, class_id, active_students, proficient_students")
+    .eq("course_id", courseId);
+  if (skillIds) {
+    if (skillIds.length === 0) return [];
+    query = query.in("objective_id", skillIds);
+  }
+  const { data, error } = await query;
+  if (error) throw new Error("Could not load proficiency.");
+  return (data ?? []).map((r) => ({
+    skillId: r.objective_id,
+    periodId: r.class_id,
+    active: r.active_students,
+    proficient: r.proficient_students,
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// The skill page
+
+export type SkillQuestionStat = {
+  questionId: string;
+  /** Null = all of the class's periods together. */
+  periodId: string | null;
+  answers: number;
+  correct: number;
+  topWrongChoiceId: string | null;
+  topWrongPicks: number;
+};
+
+export type ClassSkillDetail = {
+  skill: ClassSkill;
+  unit: ClassUnit | null;
+  /** Practice in this class that uses it. */
+  usedIn: { reviewId: string; title: string }[];
+  stats: SkillQuestionStat[];
+  proficiency: { periodId: string | null; active: number; proficient: number }[];
+};
+
+/** A skill as seen from one class, or null if it isn't in that class. */
+export async function getClassSkill(
+  content: ClassContent,
+  skillId: string,
+): Promise<ClassSkillDetail | null> {
+  const skill = content.skills.find((s) => s.id === skillId);
+  if (!skill) return null;
+  await io();
+  const supabase = await createClient();
+  const reviewIds = content.activities.map((a) => a.reviewId);
+  const [uses, stats, proficiency] = await Promise.all([
+    reviewIds.length
+      ? supabase.from("review_objectives").select("review_id").eq("objective_id", skillId).in("review_id", reviewIds)
+      : empty(),
+    supabase
+      .from("skill_question_stats")
+      .select("question_id, class_id, answers, correct, top_wrong_choice_id, top_wrong_picks")
+      .eq("course_id", content.course.id)
+      .eq("objective_id", skillId),
+    getClassProficiency(content.course.id, [skillId]),
+  ]);
+  if (uses.error || stats.error) throw new Error("Could not load this skill.");
+  const using = new Set((uses.data ?? []).map((u) => u.review_id));
+
+  return {
+    skill,
+    unit: content.units.find((u) => u.id === skill.unitId) ?? null,
+    usedIn: content.activities
+      .filter((a) => using.has(a.reviewId))
+      .map((a) => ({ reviewId: a.reviewId, title: a.title })),
+    stats: (stats.data ?? []).map((r) => ({
+      questionId: r.question_id,
+      periodId: r.class_id,
+      answers: r.answers,
+      correct: r.correct,
+      topWrongChoiceId: r.top_wrong_choice_id,
+      topWrongPicks: r.top_wrong_picks,
+    })),
+    proficiency: proficiency.map(({ periodId, active, proficient }) => ({ periodId, active, proficient })),
+  };
+}
+
+/** The class a skill lives in (its home), for old /question-bank/[id] links. */
+export async function homeClassOfSkill(teacherId: string, skillId: string): Promise<string | null> {
+  if (!isUuid(skillId)) return null;
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("learning_objectives")
+    .select("course_id")
+    .eq("id", skillId)
+    .eq("teacher_id", teacherId)
+    .maybeSingle();
+  if (error) throw new Error("Could not load this skill.");
+  return data?.course_id ?? null;
+}
+
+/** The other classes that have a skill (home or shared), for the "shared" note on editing pages. */
+export async function otherClassesWithSkill(teacherId: string, skillId: string, exceptCourseId?: string): Promise<string[]> {
+  if (!isUuid(skillId)) return [];
+  await io();
+  const supabase = await createClient();
+  const [skill, shares] = await Promise.all([
+    supabase.from("learning_objectives").select("course_id").eq("id", skillId).eq("teacher_id", teacherId).maybeSingle(),
+    supabase.from("course_shared_skills").select("course_id").eq("objective_id", skillId),
+  ]);
+  if (skill.error || shares.error || !skill.data) return [];
+  const ids = [skill.data.course_id, ...(shares.data ?? []).map((s) => s.course_id)];
+  if (ids.length < 2) return [];
+  const { data } = await supabase.from("courses").select("id, name").in("id", ids);
+  return (data ?? [])
+    .filter((c) => c.id !== exceptCourseId)
+    .map((c) => c.name)
+    .sort((a, b) => a.localeCompare(b));
+}
+
+/** The teacher's open classes, for choosing where a new practice or skill goes. */
+export async function getClassChoices(teacherId: string): Promise<{ id: string; name: string; schoolYear: string; units: ClassUnit[] }[]> {
+  await io();
+  const supabase = await createClient();
+  const [courses, units] = await Promise.all([
+    supabase.from("courses").select("id, name, school_year").eq("teacher_id", teacherId).is("archived_at", null),
+    supabase.from("units").select("id, course_id, title, position").eq("teacher_id", teacherId).order("position"),
+  ]);
+  if (courses.error || units.error) throw new Error("Could not load your classes.");
+  return (courses.data ?? [])
+    .map((c) => ({
+      id: c.id,
+      name: c.name,
+      schoolYear: c.school_year,
+      units: (units.data ?? []).filter((u) => u.course_id === c.id).map(({ id, title, position }) => ({ id, title, position })),
+    }))
+    .sort((a, b) => b.schoolYear.localeCompare(a.schoolYear) || a.name.localeCompare(b.name));
+}
+
+// ---------------------------------------------------------------------------
+
+function countBy(keys: string[]): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const k of keys) m.set(k, (m.get(k) ?? 0) + 1);
+  return m;
+}
+
+const empty = () => Promise.resolve({ data: [] as never[], error: null });

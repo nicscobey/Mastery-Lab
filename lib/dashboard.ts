@@ -27,6 +27,8 @@ export type DashboardAssignment = {
 
 export type DashboardClass = {
   id: string;
+  /** The class (`courses` row) this period belongs to. */
+  courseId: string;
   name: string;
   section: string | null;
   activeStudents: number;
@@ -48,7 +50,7 @@ export async function getTeacherDashboard(teacherId: string): Promise<TeacherDas
   const [classRows, assignmentRows, activeQuestions, published, anyAssignment] = await Promise.all([
     supabase
       .from("class_progress_summary")
-      .select("class_id, name, section, archived, active_students, live_assignments, students_fully_mastered, average_current_pct")
+      .select("class_id, course_id, name, section, archived, active_students, live_assignments, students_fully_mastered, average_current_pct")
       .eq("teacher_id", teacherId)
       .eq("archived", false)
       .order("name"),
@@ -112,6 +114,7 @@ export async function getTeacherDashboard(teacherId: string): Promise<TeacherDas
 
   const classes: DashboardClass[] = (classRows.data ?? []).map((c) => ({
     id: c.class_id,
+    courseId: c.course_id,
     name: c.name,
     section: c.section,
     activeStudents: Number(c.active_students),
@@ -222,6 +225,8 @@ export type WatchItem = {
   studentName: string;
   /** Null for the cross-review "consistently fast" flag. */
   assignmentId: string | null;
+  /** The period of the flagged assignment (null for the cross-review flag). */
+  classId: string | null;
   /** Where Details goes (the flagged assignment, or the latest one practiced). */
   detailsAssignmentId: string | null;
   /** The activity log for that review in that class, when known (else the old address, which redirects). */
@@ -290,6 +295,7 @@ export async function getWatchList(teacherId: string): Promise<WatchItem[]> {
       studentId: r.student_id,
       studentName: nameFor.get(r.student_id) ?? "Unknown student",
       assignmentId: r.assignment_id,
+      classId: a?.class_id ?? null,
       detailsAssignmentId: r.assignment_id,
       detailsHref: a ? studentActivityPath(a.review_id, a.class_id, r.student_id) : null,
       context: a ? `${a.review_title} · ${classLabel(a.class_name, a.class_section)}` : "Review",
@@ -314,6 +320,7 @@ export async function getWatchList(teacherId: string): Promise<WatchItem[]> {
       studentId: r.student_id,
       studentName: nameFor.get(r.student_id) ?? "Unknown student",
       assignmentId: r.assignment_id,
+      classId: a?.class_id ?? null,
       detailsAssignmentId: r.assignment_id,
       detailsHref: a ? studentActivityPath(a.review_id, a.class_id, r.student_id) : null,
       context: a ? `${a.review_title} · ${classLabel(a.class_name, a.class_section)}` : "Review",
@@ -332,6 +339,7 @@ export async function getWatchList(teacherId: string): Promise<WatchItem[]> {
       studentId: r.student_id,
       studentName: nameFor.get(r.student_id) ?? "Unknown student",
       assignmentId: null,
+      classId: null,
       detailsAssignmentId: latestFor.get(r.student_id) ?? null,
       detailsHref: null,
       context: `Across ${plural(r.assignments, "review", "reviews")}`,

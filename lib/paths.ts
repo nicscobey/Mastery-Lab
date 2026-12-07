@@ -9,3 +9,9 @@ export const studentActivityPath = (reviewId: string, classId: string, studentId
 
 /** "Chemistry · Period 3", or just the name. */
 export const classLabel = (name: string, section: string | null) => (section ? `${name} · ${section}` : name);
+
+// A class (a `courses` row) and what's inside it (docs/navigation-redesign-tech.md §3.1).
+export const classPath = (courseId: string) => `/classes/${courseId}`;
+export const classUnitsPath = (courseId: string) => `/classes/${courseId}/units`;
+export const skillPath = (courseId: string, skillId: string) => `/classes/${courseId}/skills/${skillId}`;
+export const periodPath = (courseId: string, periodId: string) => `/classes/${courseId}/periods/${periodId}`;

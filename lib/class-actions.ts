@@ -44,7 +44,7 @@ function checkCourseFields(v: ReturnType<typeof readCourseFields>): string | nul
 }
 
 function refreshClasses(...periodIds: string[]) {
-  revalidatePath("/classes");
+  revalidatePath("/classes", "layout");
   revalidatePath("/");
   for (const id of periodIds) revalidatePath(`/classes/${id}`);
 }
@@ -235,7 +235,7 @@ async function runClassRpc(classId: string, fn: string, args: Record<string, unk
     throw new Error("The change couldn't be saved.");
   }
   revalidatePath(`/classes/${classId}`);
-  revalidatePath("/classes");
+  revalidatePath("/classes", "layout");
 }
 
 export async function rotateJoinCode(classId: string) {
