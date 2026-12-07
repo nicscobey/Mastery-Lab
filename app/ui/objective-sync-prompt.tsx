@@ -61,10 +61,10 @@ export function ObjectiveSyncPrompt({
     return (
       <fieldset className="space-y-2">
         <legend className="text-sm font-semibold text-slate-900">
-          {kind === "add" ? `Add ${names} to these classes too?` : `Remove ${names} from these classes too?`}
+          {kind === "add" ? `Add ${names} to these periods too?` : `Remove ${names} from these periods too?`}
         </legend>
         {kind === "remove" && (
-          <p className="text-sm text-slate-500">Nothing is removed unless you tick a class.</p>
+          <p className="text-sm text-slate-500">Nothing is removed unless you tick a period.</p>
         )}
         <ul className="space-y-1.5">
           {options.map((o) => {
@@ -98,7 +98,7 @@ export function ObjectiveSyncPrompt({
   return (
     <div className="space-y-4 rounded-lg border border-brand-200 bg-brand-50 p-4" data-testid="objective-sync">
       <p className="text-sm text-slate-700">
-        Saved for the review. Each class keeps its own objectives until you change them there or here.
+        Saved for the practice. Each period keeps its own skills until you change them there or here.
       </p>
       {group("add", additions)}
       {group("remove", removals)}
@@ -111,7 +111,7 @@ export function ObjectiveSyncPrompt({
       <div className="flex flex-wrap gap-3">
         {!results && (
           <button type="button" onClick={apply} disabled={pending} className={primaryButtonClass}>
-            {pending ? "Saving…" : "Apply to ticked classes"}
+            {pending ? "Saving…" : "Apply to ticked periods"}
           </button>
         )}
         <button type="button" onClick={onClose} disabled={pending} className={secondaryButtonClass}>

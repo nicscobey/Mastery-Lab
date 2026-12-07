@@ -81,7 +81,7 @@ export function planChange(classes: PlanClass[], change: ClassChange): PlanStep[
         case "extend":
           if (c.mode !== "graded") return skip("Practice: change its due date instead.");
           if (c.gradesFinalized) return skip("Grades are finalized, so the deadline is locked.");
-          if (c.dueAt && time(change.dueAt) <= time(c.dueAt)) return skip("The new deadline isn't later than this class's.");
+          if (c.dueAt && time(change.dueAt) <= time(c.dueAt)) return skip("The new deadline isn't later than this period's.");
           return { ...base, action: "change" };
         case "sheets":
           return sameSheets(c.referenceSheets, change.sheets) ? { ...base, action: "same" } : { ...base, action: "change" };

@@ -130,9 +130,9 @@ function AssignFields({
   return (
     <form action={action} onSubmit={onSubmit} className="space-y-5">
       <fieldset>
-        <legend className="text-sm font-medium text-slate-700">Classes</legend>
+        <legend className="text-sm font-medium text-slate-700">Periods</legend>
         <p className="mt-0.5 text-sm text-slate-500">
-          Each class gets the same settings. You can change them for one class later.
+          Each period gets the same settings. You can change them for one period later.
         </p>
         <div className="mt-2 space-y-1.5">
           {classes.map((c) => (
@@ -183,7 +183,7 @@ function AssignFields({
             </label>
           ))}
         </div>
-        <p className="mt-2 text-sm text-slate-500">The type can&rsquo;t be changed once a class has the review.</p>
+        <p className="mt-2 text-sm text-slate-500">The type can&rsquo;t be changed once a period has the practice.</p>
       </fieldset>
 
       <fieldset>
@@ -224,8 +224,8 @@ function AssignFields({
         {pending
           ? "Adding…"
           : chosen.length === 0
-            ? "Choose a class"
-            : `Add to ${chosen.length} ${chosen.length === 1 ? "class" : "classes"}`}
+            ? "Choose a period"
+            : `Assign to ${chosen.length} ${chosen.length === 1 ? "period" : "periods"}`}
       </button>
     </form>
   );
@@ -332,7 +332,7 @@ function ExtendFields({
       </div>
       <ErrorText state={state} />
       <button type="submit" disabled={pending} className={secondaryButtonClass}>
-        {pending ? "Extending…" : "Extend for the whole class"}
+        {pending ? "Extending…" : "Extend for the whole period"}
       </button>
     </form>
   );

@@ -82,7 +82,7 @@ test("extend: graded classes only, later deadlines only, not after grades are fi
   );
   assert.deepEqual(actions(steps), [
     "P1:change",
-    "P2:skip(The new deadline isn't later than this class's.)",
+    "P2:skip(The new deadline isn't later than this period's.)",
     "P3:skip(Grades are finalized, so the deadline is locked.)",
     "P4:skip(Practice: change its due date instead.)",
   ]);

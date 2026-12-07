@@ -167,7 +167,7 @@ export async function reopenPeriod(periodId: string): Promise<SimpleState> {
     if (ids.length === 0) return { error: message };
     const { data } = await supabase.from("assignment_summary").select("review_title").in("assignment_id", ids);
     const titles = [...new Set((data ?? []).map((r) => r.review_title))];
-    return { error: titles.length ? `${message} Reviews to fix: ${titles.join(", ")}.` : message };
+    return { error: titles.length ? `${message} Practice to fix: ${titles.join(", ")}.` : message };
   }
   refreshClasses(periodId);
   return undefined;

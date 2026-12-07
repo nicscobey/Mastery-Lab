@@ -11,7 +11,7 @@ test("archiving with a graded deadline still ahead says why and when it'll work"
     "mastery_lab: cannot archive a class while a live graded assignment has a deadline in the future",
   ]) {
     const text = explain(db(message));
-    assert.match(text, /^A graded review in this period still has a deadline/);
+    assert.match(text, /^A graded practice in this period still has a deadline/);
     assert.match(text, /once every deadline has passed\.$/);
   }
 });
@@ -25,7 +25,7 @@ test("reopening with a short question pool says what to do", () => {
   const text = explain(
     db("mastery_lab: cannot unarchive class; assignment(s) {0c9c1c8e-1111-4222-8333-444455556666} fail the question-pool requirement"),
   );
-  assert.match(text, /^This period can't be reopened: a review in it no longer has 10 active questions/);
+  assert.match(text, /^This period can't be reopened: a practice in it no longer has 10 active questions/);
   assert.doesNotMatch(text, /assignment|class;|[0-9a-f]{8}-/);
 });
 

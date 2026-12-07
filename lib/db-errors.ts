@@ -11,24 +11,24 @@ export function explain(error: DbError): string {
     error.message.includes("graded assignment in this class still has a deadline in the future") ||
     error.message.includes("cannot archive a class while a live graded assignment")
   ) {
-    return "A graded review in this period still has a deadline that hasn't passed (extensions included). You can archive the period once every deadline has passed.";
+    return "A graded practice in this period still has a deadline that hasn't passed (extensions included). You can archive the period once every deadline has passed.";
   }
   if (error.message.includes("class is already archived")) return "This period is already archived.";
   if (error.message.includes("class is not archived")) return "This period isn't archived.";
   if (error.message.includes("cannot unarchive class")) {
-    return "This period can't be reopened: a review in it no longer has 10 active questions for each of its objectives. Add or activate questions, or close that review for this period first.";
+    return "This period can't be reopened: a practice in it no longer has 10 active questions for each of its skills. Add or activate questions, or close that practice for this period first.";
   }
   if (error.message.includes("pool invariant P")) {
-    return "A class practicing this objective would be left with fewer than 10 active questions on it. Add or activate another question first.";
+    return "A period practicing this skill would be left with fewer than 10 active questions on it. Add or activate another question first.";
   }
   if (error.message.includes("used by a live assignment")) {
-    return "A class is practicing this objective, so it can't be archived.";
+    return "A period is practicing this skill, so it can't be archived.";
   }
   if (error.message.includes("used by a published review")) {
-    return "This objective is used by a published review, so it can't be archived.";
+    return "This skill is used by a published practice, so it can't be archived.";
   }
   if (error.message.includes("objective is archived")) {
-    return "This objective is archived. Unarchive it first.";
+    return "This skill is archived. Unarchive it first.";
   }
   if (error.message.includes("issued questions cannot be edited")) {
     return "Students have already seen this question, so it can't be changed. Duplicate it and edit the copy instead.";
@@ -41,17 +41,17 @@ export function explain(error: DbError): string {
   }
   if (error.message.includes("review cannot be published") || error.message.includes("must stay publishable")) {
     return error.message.includes("has no objectives")
-      ? "Add at least one objective before publishing."
-      : "Every objective in a published review needs at least 10 active questions and can't be archived.";
+      ? "Add at least one skill before publishing."
+      : "Every skill in a published practice needs at least 10 active questions and can't be archived.";
   }
   if (error.message.includes("already assigned to this class")) {
-    return "That class already has this review. Duplicate the review and add the copy, for example as a retake.";
+    return "That period already has this practice. Duplicate the practice and assign the copy, for example as a retake.";
   }
   if (error.message.includes("only published, non-archived reviews can be assigned")) {
-    return "Publish the review before adding it to a class.";
+    return "Publish the practice before assigning it to a period.";
   }
   if (error.message.includes("are archived or have fewer than 10 active questions")) {
-    return "Every objective needs at least 10 active questions and can't be archived.";
+    return "Every skill needs at least 10 active questions and can't be archived.";
   }
   if (error.message.includes("settings are locked after the first attempt")) {
     return "Students have started practicing, so the opening time can no longer change.";
@@ -60,28 +60,28 @@ export function explain(error: DbError): string {
     return "The due date must be after the opening time.";
   }
   if (error.message.includes("assignment_has_history")) {
-    return "Something has already happened in this class (practice, grades or deadline changes), so the review can't be removed. Close it instead.";
+    return "Something has already happened in this period (practice, grades or deadline changes), so the practice can't be removed. Close it instead.";
   }
   if (error.message.includes("can be archived only after every effective deadline")) {
-    return "A graded review can be closed only after every deadline, including extensions, has passed.";
+    return "A graded practice can be closed only after every deadline, including extensions, has passed.";
   }
   if (error.message.includes("must be later than the current one")) {
     return "The new deadline must be later than the current one.";
   }
   if (error.message.includes("after any result is finalized")) {
-    return "Grades have already been finalized in this class, so its deadline can't change.";
+    return "Grades have already been finalized in this period, so its deadline can't change.";
   }
   if (error.message.includes("only gain objectives before any student has practiced")) {
-    return "Students in this class have already practiced this graded review, so its objectives can't change. Duplicate the review and add the copy instead.";
+    return "Students in this period have already practiced this graded practice, so its skills can't change. Duplicate the practice and assign the copy instead.";
   }
   if (error.message.includes("only be removed before any student has practiced")) {
-    return "Students in this class have already practiced, so objectives can't be removed.";
+    return "Students in this period have already practiced, so skills can't be removed.";
   }
   if (error.message.includes("already in this assignment")) {
-    return "That class already has that objective.";
+    return "That period already has that skill.";
   }
   if (error.message.includes("needs at least one objective")) {
-    return "A class needs at least one objective for this review.";
+    return "A period needs at least one skill for this practice.";
   }
   if (error.message.includes("questions_per_attempt")) {
     return "Questions per attempt must be between 1 and 50.";
@@ -93,7 +93,7 @@ export function explain(error: DbError): string {
     return "The new deadline must be later than the student's current deadline.";
   }
   if (error.message.includes("student is not actively enrolled")) {
-    return "That student isn't in the class anymore.";
+    return "That student isn't in the period anymore.";
   }
   if (error.message.includes("only finalized results can be overridden")) {
     return "Finalize this student's grade before adjusting it.";
@@ -102,7 +102,7 @@ export function explain(error: DbError): string {
     return "This grade isn't flagged for review.";
   }
   if (error.message.includes("formative assignments are never finalized")) {
-    return "Practice reviews don't have grades.";
+    return "Ungraded practice doesn't have grades.";
   }
   if (error.message.startsWith("mastery_lab: ")) {
     const text = error.message.slice("mastery_lab: ".length);

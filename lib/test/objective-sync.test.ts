@@ -31,7 +31,7 @@ test("additions: allowed classes are ticked; graded classes with history are loc
     [
       ["P1", true, null, "No one has started yet."],
       ["P3", true, null, "Proficiency is recalculated: anyone at 100% now will be at 75%."],
-      ["P6", false, "Locked: students have started this graded review. Duplicate the review for a retake.", null],
+      ["P6", false, "Locked: students have started this graded practice. Duplicate the practice for a retake.", null],
       ["P7", true, null, "No one has started yet."],
     ],
   );
@@ -76,8 +76,8 @@ test("removals: start unticked; locked with history or when nothing would be lef
     options.map((o) => [o.label, o.checked, o.locked]),
     [
       ["P1", false, null],
-      ["P3", false, "Locked: students have started, so objectives can't be removed."],
-      ["Only", false, "It would leave this class with no objectives."],
+      ["P3", false, "Locked: students have started, so skills can't be removed."],
+      ["Only", false, "It would leave this period with no skills."],
     ],
   );
 });

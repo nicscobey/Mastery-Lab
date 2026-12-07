@@ -42,7 +42,7 @@ export function additionOptions(classes: SyncClass[], added: string[], ready: (i
       const readyIds = ids.filter(ready);
       const locked =
         c.mode === "graded" && c.hasHistory
-          ? "Locked: students have started this graded review. Duplicate the review for a retake."
+          ? "Locked: students have started this graded practice. Duplicate the practice for a retake."
           : readyIds.length === 0
             ? "Needs 10 active questions first."
             : null;
@@ -65,9 +65,9 @@ export function removalOptions(classes: SyncClass[], removed: string[]): SyncOpt
     .filter(({ ids }) => ids.length > 0)
     .map(({ c, ids }) => {
       const locked = c.hasHistory
-        ? "Locked: students have started, so objectives can't be removed."
+        ? "Locked: students have started, so skills can't be removed."
         : ids.length >= c.objectiveIds.length
-          ? "It would leave this class with no objectives."
+          ? "It would leave this period with no skills."
           : null;
       return { assignmentId: c.assignmentId, label: c.label, mode: c.mode, objectiveIds: ids, locked, checked: false, note: null };
     });
