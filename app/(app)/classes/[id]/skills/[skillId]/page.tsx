@@ -147,12 +147,11 @@ async function Skill({ courseId, skillId, status }: { courseId: string; skillId:
             </div>
           )}
         </div>
-        <div className="hidden grid-cols-[2rem_minmax(0,1fr)_7rem_9rem_3rem] gap-3 border-b border-slate-100 px-5 py-2 text-xs font-medium tracking-wide text-slate-500 uppercase sm:grid">
+        <div className="hidden grid-cols-[2rem_minmax(0,1fr)_7rem_9rem] gap-3 border-b border-slate-100 px-5 py-2 text-xs font-medium tracking-wide text-slate-500 uppercase sm:grid">
           <span>#</span>
           <span>Question</span>
           <span>Status</span>
           <span>Correct this year</span>
-          <span className="text-right">Edit</span>
         </div>
         {questions.length === 0 ? (
           <p className="px-5 py-4 text-sm text-slate-500">{filter.empty}</p>

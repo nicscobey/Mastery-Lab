@@ -43,7 +43,7 @@ export function QuestionRow({
   return (
     <li id={`q-${q.id}`} className="scroll-mt-6 border-t border-slate-100 first:border-t-0">
       <details className="group">
-        <summary className="grid cursor-pointer list-none grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-3 px-5 py-3 text-sm hover:bg-slate-50 sm:grid-cols-[2rem_minmax(0,1fr)_7rem_9rem_3rem]">
+        <summary className="grid cursor-pointer list-none grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-3 px-5 py-3 text-sm hover:bg-slate-50 sm:grid-cols-[2rem_minmax(0,1fr)_7rem_9rem]">
           <span className="text-slate-500">{number}</span>
           <span className="truncate text-slate-900">
             <span aria-hidden className="mr-1.5 inline-block w-3 text-slate-400 group-open:rotate-90">
@@ -59,16 +59,6 @@ export function QuestionRow({
           <span className="text-right sm:text-left">
             <span className="font-medium text-slate-900">{correct.text}</span>
             {correct.note && <span className="block text-xs text-slate-500">{correct.note}</span>}
-          </span>
-          <span className="hidden text-right sm:block">
-            {editable && (
-              <Link
-                href={`/question-bank/${objectiveId}/questions/${q.id}/edit`}
-                className="font-medium text-brand-700 hover:text-brand-800"
-              >
-                Edit
-              </Link>
-            )}
           </span>
         </summary>
 
