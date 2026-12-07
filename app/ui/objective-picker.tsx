@@ -7,6 +7,7 @@ import { ObjectiveSyncPrompt } from "@/app/ui/objective-sync-prompt";
 import { additionOptions, removalOptions, type SyncClass, type SyncOption } from "@/lib/objective-sync";
 import { MIN_ACTIVE_QUESTIONS } from "@/lib/pool-rules";
 import { addableObjectives, mergeObjectives, type PickerObjective } from "@/lib/review-objective-choices";
+import { classUnitsPath } from "@/lib/paths";
 import { setReviewObjectives } from "@/lib/review-actions";
 
 type Objective = PickerObjective;
@@ -24,16 +25,19 @@ function Readiness({ o }: { o: Objective }) {
 }
 
 /**
- * Choose and order a review's objectives. Saved explicitly; afterwards the
- * change is offered to the review's classes (docs/review-classes-design.md §3).
+ * Choose and order a practice's skills (the class's own and shared ones).
+ * Saved explicitly; afterwards the change is offered to the periods that have
+ * it (docs/review-classes-design.md §3).
  */
 export function ObjectivePicker({
+  courseId,
   reviewId,
   selected,
   available,
   editable,
   classes = [],
 }: {
+  courseId: string;
   reviewId: string;
   selected: Objective[];
   available: Objective[];
@@ -86,7 +90,7 @@ export function ObjectivePicker({
   return (
     <div className="space-y-4">
       {chosen.length === 0 ? (
-        <p className="text-sm text-slate-500">No objectives yet. Add at least one below.</p>
+        <p className="text-sm text-slate-500">No skills yet. Add at least one below.</p>
       ) : (
         <ol className="divide-y divide-slate-100 rounded-lg border border-slate-200">
           {chosen.map((o, index) => (
@@ -133,7 +137,7 @@ export function ObjectivePicker({
         <>
           {remaining.length > 0 ? (
             <div>
-              <p className="text-sm font-medium text-slate-700">Add an objective</p>
+              <p className="text-sm font-medium text-slate-700">Add a skill</p>
               <ul className="mt-2 space-y-1">
                 {remaining.map((o) => (
                   <li key={o.id} className="flex items-center gap-3 rounded-md px-3 py-1.5 hover:bg-slate-50">
@@ -153,10 +157,11 @@ export function ObjectivePicker({
             </div>
           ) : (
             <p className="text-sm text-slate-500">
-              {all.size === 0 ? "You don't have any objectives yet. " : "All your active objectives are in this review. "}
-              <Link href="/question-bank" className="font-medium text-brand-700 hover:text-brand-800">
-                Go to the Question Bank
+              {all.size === 0 ? "This class has no skills yet. " : "Every skill in this class is in this practice. "}
+              <Link href={classUnitsPath(courseId, "skills")} className="font-medium text-brand-700 hover:text-brand-800">
+                See this class&rsquo;s skills
               </Link>
+              . To use a skill from another class, share it with this class from its skill page.
             </p>
           )}
           {error && (
@@ -166,7 +171,7 @@ export function ObjectivePicker({
           )}
           <div className="flex items-center gap-3">
             <button type="button" onClick={save} disabled={!dirty || pending} className={primaryButtonClass}>
-              {pending ? "Saving…" : "Save objectives"}
+              {pending ? "Saving…" : "Save skills"}
             </button>
             {saved && !dirty && (
               <span role="status" className="text-sm text-accent-700">
@@ -182,7 +187,7 @@ export function ObjectivePicker({
               removals={offer.removals}
               titleFor={(id) => {
                 const o = all.get(id);
-                return o ? label(o) : "an objective";
+                return o ? label(o) : "a skill";
               }}
               onClose={() => setOffer(null)}
             />

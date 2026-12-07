@@ -15,7 +15,7 @@ import { findTeacherClass, getClassContent, getClassProficiency } from "@/lib/cl
 import { periodsLabel, proficientLabel, shortPeriod } from "@/lib/class-units";
 import { getStudentClasses, isUuid } from "@/lib/classes";
 import { getWatchList } from "@/lib/dashboard";
-import { classPath, classUnitsPath, periodPath, skillPath } from "@/lib/paths";
+import { classPath, classUnitsPath, periodPath, practicePath, skillPath } from "@/lib/paths";
 import { getMyAssignments } from "@/lib/practice";
 import { dismissWatch } from "@/lib/watch-actions";
 
@@ -143,7 +143,7 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
               {comingUp.map(({ activity, soonest, periods }) => (
                 <li key={activity.activityId}>
                   <Link
-                    href={`/reviews/${activity.reviewId}`}
+                    href={practicePath(courseId, activity.reviewId)}
                     className="flex items-center justify-between gap-3 px-5 py-3 text-sm hover:bg-slate-50"
                   >
                     <span className="flex min-w-0 items-center gap-2">

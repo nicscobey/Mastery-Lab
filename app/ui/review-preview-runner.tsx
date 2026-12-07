@@ -7,7 +7,6 @@ import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { ProgressBar } from "@/app/ui/progress-bar";
 import { ReferenceSheets } from "@/app/ui/reference-sheets/reference-panel";
 import { MASTERY_RULE } from "@/lib/mastery-rule";
-import { classReviewPath } from "@/lib/paths";
 import type { SheetId } from "@/lib/reference-sheets/registry";
 import type { PreviewQuestion, ReviewPreview } from "@/lib/reviews";
 
@@ -45,10 +44,13 @@ function shuffle<T>(items: T[]): T[] {
 export function ReviewPreviewRunner({
   preview,
   assignment = null,
+  exitHref,
 }: {
   preview: ReviewPreview;
-  /** Opened from an assignment: back to it, with its reference sheets. */
+  /** Opened from a period: that period's reference sheets. */
   assignment?: { assignmentId: string; classId: string; sheets: SheetId[] } | null;
+  /** Back to the practice page, or to the period it was opened from. */
+  exitHref: string;
 }) {
   const objectives = useMemo(() => preview.objectives.filter((o) => o.questions.length > 0), [preview]);
   const [answers, setAnswers] = useState<Record<string, Answer[]>>({});
@@ -106,7 +108,7 @@ export function ReviewPreviewRunner({
   }
 
   const exit = (
-    <Link href={assignment ? classReviewPath(preview.id, assignment.classId) : `/reviews/${preview.id}`} className={secondaryButtonClass}>
+    <Link href={exitHref} className={secondaryButtonClass}>
       Exit preview
     </Link>
   );
@@ -118,7 +120,7 @@ export function ReviewPreviewRunner({
           <h1 className="truncate text-xl font-semibold text-slate-900">Preview: {preview.title}</h1>
           <p className="mt-1 text-sm text-slate-600" data-testid="preview-tally">
             {tally.answered} answered, {tally.correct} right · proficient in {masteredCount} of {objectives.length}{" "}
-            objectives
+            skills
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -135,18 +137,18 @@ export function ReviewPreviewRunner({
       <p className="rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-900" data-testid="preview-note">
         This is what students see. Nothing is saved, and no class is affected. Students also have to stay in full
         screen, and leaving mid-question voids that card.
-        {preview.status === "draft" && " This review is still a draft."}
+        {preview.status === "draft" && " This practice is still a draft."}
       </p>
 
       {objectives.length === 0 ? (
         <Card className="p-6">
           <p className="text-slate-700">
-            None of this review&rsquo;s objectives have active questions yet, so there&rsquo;s nothing to preview.
+            None of this practice&rsquo;s skills have active questions yet, so there&rsquo;s nothing to preview.
           </p>
         </Card>
       ) : !card ? (
         <Card className="p-6 text-center">
-          <h2 className="text-lg font-semibold text-slate-900">Try this review as a student</h2>
+          <h2 className="text-lg font-semibold text-slate-900">Try this practice as a student</h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">{MASTERY_RULE.sentence}</p>
           <button type="button" onClick={deal} className={`${primaryButtonClass} mt-5`}>
             Start preview

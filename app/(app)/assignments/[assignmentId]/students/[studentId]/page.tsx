@@ -2,11 +2,11 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
-import { studentActivityPath } from "@/lib/paths";
+import { practiceStudentPath } from "@/lib/paths";
 import { teacherPathForAssignment } from "@/lib/reviews";
 
-// Old address of a student's activity log: it moved under the review's class
-// page (docs/review-classes-design.md §5.2).
+// Old address of a student's activity log: it moved under the practice's
+// period page (docs/redesign-phase-3-plan.md §3).
 export default function OldActivityPage({ params }: PageProps<"/assignments/[assignmentId]/students/[studentId]">) {
   return (
     <Suspense fallback={null}>
@@ -21,6 +21,6 @@ async function Redirect({ assignmentId, studentId }: { assignmentId: string; stu
   const user = await requireTeacher();
   const mine = await teacherPathForAssignment(user.id, assignmentId);
   if (!mine || !isUuid(studentId)) notFound();
-  redirect(studentActivityPath(mine.reviewId, mine.classId, studentId));
+  redirect(practiceStudentPath(mine.courseId, mine.reviewId, mine.classId, studentId));
   return null;
 }

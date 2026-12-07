@@ -16,22 +16,24 @@ import { ModeBadge } from "@/app/ui/review-status";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { changeFromForm, planChange, type FormKind, type PlanClass } from "@/lib/apply-to-classes";
 import { applyToClasses, assignmentAction, type ClassResult } from "@/lib/assignment-actions";
-import { classReviewPath } from "@/lib/paths";
+import { practicePath, practicePeriodPath } from "@/lib/paths";
 import { SHEETS, type SheetId } from "@/lib/reference-sheets/registry";
 import type { ClassRow } from "@/lib/review-classes";
 
-// The review page's Classes section (docs/review-classes-design.md §1–2):
-// one row per class, settings inline for one class at a time, and "Apply to
-// all classes" with a preview first and a result per class.
+// The practice page's Periods section (docs/review-classes-design.md §1–2):
+// one row per period, settings inline for one period at a time, and "Apply to
+// all periods" with a preview first and a result per period.
 
 const sheetTitles = (ids: SheetId[]) =>
   ids.length ? SHEETS.filter((s) => ids.includes(s.id)).map((s) => s.title).join(", ") : "No reference sheets";
 
 export function ReviewClasses({
+  courseId,
   reviewId,
   rows,
   plan,
 }: {
+  courseId: string;
   reviewId: string;
   rows: ClassRow[];
   /** The same classes, as the Apply to all planner sees them. */
@@ -43,13 +45,15 @@ export function ReviewClasses({
   const closed = rows.filter((r) => !r.live);
 
   if (rows.length === 0) {
-    return <p className="px-5 py-5 text-sm text-slate-500">Not in any class yet.</p>;
+    return <p className="px-5 py-5 text-sm text-slate-500">Not assigned to any period yet.</p>;
   }
   const list = (items: ClassRow[]) => (
     <ul className="divide-y divide-slate-100">
       {items.map((r) => (
         <ClassRowItem
           key={r.id}
+          href={practicePeriodPath(courseId, reviewId, r.classId)}
+          practiceHref={practicePath(courseId, reviewId)}
           reviewId={reviewId}
           row={r}
           editing={editing === r.id}
@@ -70,7 +74,7 @@ export function ReviewClasses({
             className="w-full px-5 py-3 text-left text-sm font-medium text-slate-600 hover:bg-slate-50"
             aria-expanded={showClosed}
           >
-            {showClosed ? "Hide closed classes" : `Show ${closed.length} closed ${closed.length === 1 ? "class" : "classes"}`}
+            {showClosed ? "Hide closed periods" : `Show ${closed.length} closed ${closed.length === 1 ? "period" : "periods"}`}
           </button>
           {showClosed && list(closed)}
         </div>
@@ -93,11 +97,15 @@ function ProgressLine({ r }: { r: ClassRow }) {
 }
 
 function ClassRowItem({
+  href,
+  practiceHref,
   reviewId,
   row: r,
   editing,
   onEdit,
 }: {
+  href: string;
+  practiceHref: string;
   reviewId: string;
   row: ClassRow;
   editing: boolean;
@@ -109,7 +117,7 @@ function ClassRowItem({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <Link
-              href={classReviewPath(reviewId, r.classId)}
+              href={href}
               className="font-medium text-slate-900 hover:text-brand-700"
             >
               {r.label}
@@ -134,7 +142,7 @@ function ClassRowItem({
           {(r.live && r.missing.length > 0) || r.onWatch > 0 ? (
             <ul className="mt-1 space-y-0.5 text-sm text-amber-800">
               {r.live && r.missing.length > 0 && (
-                <li>Missing review objectives: {r.missing.map((o) => o.title).join(", ")}</li>
+                <li>Missing skills from the practice: {r.missing.map((o) => o.title).join(", ")}</li>
               )}
               {r.onWatch > 0 && (
                 <li>
@@ -145,7 +153,7 @@ function ClassRowItem({
           ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <Link href={classReviewPath(reviewId, r.classId)} className={secondaryButtonClass}>
+          <Link href={href} className={secondaryButtonClass}>
             Open
           </Link>
           <button type="button" onClick={onEdit} className={secondaryButtonClass} aria-expanded={editing}>
@@ -153,7 +161,7 @@ function ClassRowItem({
           </button>
         </div>
       </div>
-      {editing && <ClassSettings reviewId={reviewId} r={r} />}
+      {editing && <ClassSettings reviewId={reviewId} practiceHref={practiceHref} r={r} />}
     </li>
   );
 }
@@ -168,7 +176,7 @@ function Section({ title, children, hint }: { title: string; hint?: string; chil
   );
 }
 
-function ClassSettings({ reviewId, r }: { reviewId: string; r: ClassRow }) {
+function ClassSettings({ reviewId, practiceHref, r }: { reviewId: string; practiceHref: string; r: ClassRow }) {
   const act = (op: "archive" | "unarchive" | "delete") => assignmentAction.bind(null, op, r.id, r.classId, reviewId);
   return (
     <div className="mt-4 space-y-5 rounded-lg border border-slate-200 bg-slate-50 p-4" data-testid="class-settings">
@@ -187,7 +195,7 @@ function ClassSettings({ reviewId, r }: { reviewId: string; r: ClassRow }) {
               <PracticeDueForm assignmentId={r.id} dueAt={r.dueAt} />
             </Section>
           ) : (
-            <Section title="Deadline" hint="For the whole class. To extend for one student, open the class.">
+            <Section title="Deadline" hint="For the whole period. To extend for one student, open the period.">
               {r.gradesFinalized ? (
                 <p className="text-sm text-slate-600">Grades have been finalized, so the deadline is locked.</p>
               ) : r.dueAt ? (
@@ -201,17 +209,17 @@ function ClassSettings({ reviewId, r }: { reviewId: string; r: ClassRow }) {
           </Section>
 
           <Section
-            title="Objectives"
+            title="Skills"
             hint={
               r.mode === "formative"
-                ? "You can add objectives at any time. Removing is only possible before anyone has practiced."
-                : "Objectives can change only until a student starts practicing."
+                ? "You can add skills at any time. Removing is only possible before anyone has practiced."
+                : "Skills can change only until a student starts practicing."
             }
           >
             <AssignmentObjectivesEditor
               classLabel={r.label}
               assignmentId={r.id}
-              reviewId={reviewId}
+              practiceHref={practiceHref}
               mode={r.mode}
               live={r.live}
               historyExists={r.hasHistory}
@@ -232,7 +240,7 @@ function ClassSettings({ reviewId, r }: { reviewId: string; r: ClassRow }) {
               action={act("archive")}
               label={`Close for ${r.label}`}
               pendingLabel="Closing…"
-              confirmMessage={`Close this review for ${r.label}? Students won't be able to practice it. They keep their history.`}
+              confirmMessage={`Close this practice for ${r.label}? Students won't be able to practice it. They keep their history.`}
             />
           ) : (
             <p className="text-sm text-slate-600">The class itself is archived.</p>
@@ -242,7 +250,7 @@ function ClassSettings({ reviewId, r }: { reviewId: string; r: ClassRow }) {
               action={act("delete")}
               label={`Remove from ${r.label}`}
               pendingLabel="Removing…"
-              confirmMessage={`Remove this review from ${r.label}? Nothing has happened there yet; its class settings are deleted.`}
+              confirmMessage={`Remove this practice from ${r.label}? Nothing has happened there yet; its period settings are deleted.`}
               tone="danger"
             />
           )}
@@ -259,9 +267,9 @@ type Kind = FormKind;
 
 const kinds: { kind: Kind; label: string }[] = [
   { kind: "opens", label: "Opening time" },
-  { kind: "due", label: "Due date (practice classes)" },
-  { kind: "clear-due", label: "Remove the due date from all classes (practice classes)" },
-  { kind: "extend", label: "Extend the deadline (graded classes)" },
+  { kind: "due", label: "Due date (ungraded periods)" },
+  { kind: "clear-due", label: "Remove the due date from all periods (ungraded periods)" },
+  { kind: "extend", label: "Extend the deadline (graded periods)" },
   { kind: "sheets", label: "Reference sheets" },
 ];
 
@@ -312,7 +320,7 @@ function ApplyToAll({ reviewId, plan }: { reviewId: string; plan: PlanClass[] })
     return (
       <div className="border-t border-slate-100 px-5 py-4">
         <button type="button" onClick={() => setOpen(true)} className={secondaryButtonClass}>
-          Apply to all classes
+          Apply to all periods
         </button>
       </div>
     );
@@ -320,7 +328,7 @@ function ApplyToAll({ reviewId, plan }: { reviewId: string; plan: PlanClass[] })
 
   return (
     <div className="space-y-4 border-t border-slate-100 px-5 py-4" data-testid="apply-to-all">
-      <h3 className="text-sm font-semibold text-slate-900">Apply to all classes</h3>
+      <h3 className="text-sm font-semibold text-slate-900">Apply to all periods</h3>
       <div>
         <label htmlFor={`${id}-kind`} className="block text-sm font-medium text-slate-700">
           Change
@@ -341,7 +349,7 @@ function ApplyToAll({ reviewId, plan }: { reviewId: string; plan: PlanClass[] })
 
       {kind === "clear-due" ? (
         <p className="text-sm text-slate-600">
-          Practice classes will have no due date. Graded classes keep their deadlines.
+          Ungraded periods will have no due date. Graded periods keep their deadlines.
         </p>
       ) : kind === "sheets" ? (
         <fieldset className="space-y-2">
@@ -384,7 +392,7 @@ function ApplyToAll({ reviewId, plan }: { reviewId: string; plan: PlanClass[] })
                 Reason
               </label>
               <p className="mt-0.5 text-sm text-slate-500">
-                Kept in each class&rsquo;s audit trail. Students never see it.
+                Kept in each period&rsquo;s audit trail. Students never see it.
               </p>
               <input
                 id={`${id}-reason`}
@@ -436,7 +444,7 @@ function ApplyToAll({ reviewId, plan }: { reviewId: string; plan: PlanClass[] })
       <div className="flex flex-wrap gap-3">
         {!results && (
           <button type="button" onClick={apply} disabled={pending || toChange === 0} className={primaryButtonClass}>
-            {pending ? "Saving…" : `Apply to ${toChange} ${toChange === 1 ? "class" : "classes"}`}
+            {pending ? "Saving…" : `Apply to ${toChange} ${toChange === 1 ? "period" : "periods"}`}
           </button>
         )}
         <button

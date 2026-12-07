@@ -49,6 +49,10 @@ export type AssignmentSummary = {
 
 export type ReviewDetail = {
   id: string;
+  /** Its class, its place there (the `activities` row) and its unit (null: No unit). */
+  courseId: string | null;
+  activityId: string | null;
+  unitId: string | null;
   title: string;
   description: string | null;
   status: ReviewStatus;
@@ -113,7 +117,7 @@ export async function getReview(teacherId: string, reviewId: string): Promise<Re
     loadAssignments(supabase, teacherId, { reviewId }),
     supabase.from("classes").select("id, name, section, archived_at, course_id").eq("teacher_id", teacherId).order("name"),
     // The practice's class: only its skills (own or shared in) and its periods can be used.
-    supabase.from("activities").select("course_id").eq("review_id", reviewId).maybeSingle(),
+    supabase.from("activities").select("id, course_id, unit_id").eq("review_id", reviewId).maybeSingle(),
     supabase.from("course_shared_skills").select("course_id, objective_id"),
   ]);
   if (review.error || links.error || objectives.error || questions.error || classes.error || place.error || shares.error) {
@@ -159,6 +163,9 @@ export async function getReview(teacherId: string, reviewId: string): Promise<Re
 
   return {
     id: review.data.id,
+    courseId,
+    activityId: place.data?.id ?? null,
+    unitId: place.data?.unit_id ?? null,
     title: review.data.title,
     description: review.data.description,
     status: review.data.status as ReviewStatus,
@@ -385,7 +392,7 @@ export async function findClassAssignment(teacherId: string, reviewId: string, c
 export async function teacherPathForAssignment(
   teacherId: string,
   assignmentId: string,
-): Promise<{ reviewId: string; classId: string } | null> {
+): Promise<{ courseId: string; reviewId: string; classId: string } | null> {
   if (!isUuid(assignmentId)) return null;
   await io();
   const supabase = await createClient();
@@ -395,7 +402,24 @@ export async function teacherPathForAssignment(
     .eq("id", assignmentId)
     .eq("teacher_id", teacherId)
     .maybeSingle();
-  return data ? { reviewId: data.review_id, classId: data.class_id } : null;
+  if (!data) return null;
+  const courseId = await practiceClassOf(teacherId, data.review_id);
+  return courseId ? { courseId, reviewId: data.review_id, classId: data.class_id } : null;
+}
+
+/** The class a practice is in (for old /reviews/… links), or null if it isn't the teacher's. */
+export async function practiceClassOf(teacherId: string, reviewId: string): Promise<string | null> {
+  if (!isUuid(reviewId)) return null;
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("activities")
+    .select("course_id")
+    .eq("review_id", reviewId)
+    .eq("teacher_id", teacherId)
+    .maybeSingle();
+  if (error) throw new Error("Could not load this practice.");
+  return data?.course_id ?? null;
 }
 
 /**

@@ -1,7 +1,7 @@
 import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import { MIN_ACTIVE_QUESTIONS } from "@/lib/pool-rules";
-import { classLabel, studentActivityPath } from "@/lib/paths";
+import { classLabel, practiceStudentPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
 
 // Teacher progress reads. RLS limits everything to the teacher's own classes
@@ -13,6 +13,8 @@ import { createClient } from "@/lib/supabase/server";
 
 export type DashboardAssignment = {
   id: string;
+  /** The class (`courses` row) its period belongs to. */
+  courseId: string;
   reviewId: string;
   reviewTitle: string;
   classId: string;
@@ -44,6 +46,16 @@ export type TeacherDashboardData = {
   totals: { students: number; liveAssignments: number; practice: number; graded: number; averagePct: number | null };
 };
 
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+/** Each period's class (`courses` row), for addresses under /classes/[id]. */
+async function classOfPeriods(supabase: Supabase, periodIds: string[]): Promise<Map<string, string>> {
+  if (periodIds.length === 0) return new Map();
+  const { data, error } = await supabase.from("classes").select("id, course_id").in("id", periodIds);
+  if (error) throw new Error("Could not load your classes.");
+  return new Map((data ?? []).map((c) => [c.id, c.course_id]));
+}
+
 export async function getTeacherDashboard(teacherId: string): Promise<TeacherDashboardData> {
   await io();
   const supabase = await createClient();
@@ -69,13 +81,14 @@ export async function getTeacherDashboard(teacherId: string): Promise<TeacherDas
 
   const assignmentIds = (assignmentRows.data ?? []).map((a) => a.assignment_id);
   const classIds = [...new Set((assignmentRows.data ?? []).map((a) => a.class_id))];
-  const [progress, enrollments] = await Promise.all([
+  const [progress, enrollments, courseOf] = await Promise.all([
     assignmentIds.length
       ? supabase.from("assignment_progress").select("assignment_id, student_id, current_pct").in("assignment_id", assignmentIds)
       : Promise.resolve({ data: [], error: null }),
     classIds.length
       ? supabase.from("class_enrollments").select("class_id, student_id").eq("status", "active").in("class_id", classIds)
       : Promise.resolve({ data: [], error: null }),
+    classOfPeriods(supabase, classIds),
   ]);
   if (progress.error || enrollments.error) throw new Error("Could not load your dashboard.");
 
@@ -93,6 +106,7 @@ export async function getTeacherDashboard(teacherId: string): Promise<TeacherDas
     const started = pcts.filter((p) => p !== undefined) as number[];
     return {
       id: a.assignment_id,
+      courseId: courseOf.get(a.class_id) ?? "",
       reviewId: a.review_id,
       reviewTitle: a.review_title,
       classId: a.class_id,
@@ -229,7 +243,7 @@ export type WatchItem = {
   classId: string | null;
   /** Where Details goes (the flagged assignment, or the latest one practiced). */
   detailsAssignmentId: string | null;
-  /** The activity log for that review in that class, when known (else the old address, which redirects). */
+  /** The student's activity log for that practice in that period, when known (else the old address, which redirects). */
   detailsHref: string | null;
   context: string;
   reasons: string[];
@@ -279,6 +293,11 @@ export async function getWatchList(teacherId: string): Promise<WatchItem[]> {
   ]);
   const nameFor = new Map((profiles.data ?? []).map((p) => [p.id, p.display_name]));
   const assignmentFor = new Map((assignments.data ?? []).map((a) => [a.assignment_id, a]));
+  const courseOf = await classOfPeriods(supabase, [...new Set((assignments.data ?? []).map((a) => a.class_id))]);
+  const logHref = (a: { review_id: string; class_id: string } | undefined, studentId: string) => {
+    const courseId = a && courseOf.get(a.class_id);
+    return a && courseId ? practiceStudentPath(courseId, a.review_id, a.class_id, studentId) : null;
+  };
   const latestFor = new Map<string, string>();
   for (const row of latest.data ?? []) if (!latestFor.has(row.student_id)) latestFor.set(row.student_id, row.assignment_id);
 
@@ -297,7 +316,7 @@ export async function getWatchList(teacherId: string): Promise<WatchItem[]> {
       assignmentId: r.assignment_id,
       classId: a?.class_id ?? null,
       detailsAssignmentId: r.assignment_id,
-      detailsHref: a ? studentActivityPath(a.review_id, a.class_id, r.student_id) : null,
+      detailsHref: logHref(a, r.student_id),
       context: a ? `${a.review_title} · ${classLabel(a.class_name, a.class_section)}` : "Review",
       reasons,
       latestAt: r.latest_event_at,
@@ -322,7 +341,7 @@ export async function getWatchList(teacherId: string): Promise<WatchItem[]> {
       assignmentId: r.assignment_id,
       classId: a?.class_id ?? null,
       detailsAssignmentId: r.assignment_id,
-      detailsHref: a ? studentActivityPath(a.review_id, a.class_id, r.student_id) : null,
+      detailsHref: logHref(a, r.student_id),
       context: a ? `${a.review_title} · ${classLabel(a.class_name, a.class_section)}` : "Review",
       reasons: [reason],
       latestAt: r.latest_answer_at,

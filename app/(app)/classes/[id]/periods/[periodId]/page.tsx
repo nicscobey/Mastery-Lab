@@ -110,7 +110,7 @@ async function PeriodDetail({ courseId, periodId }: { courseId: string; periodId
           </Link>
         }
       >
-        <AssignmentList assignments={assignments} show="review" />
+        <AssignmentList courseId={courseId} assignments={assignments} show="review" />
       </Card>
     </>
   );

@@ -2,24 +2,26 @@ import Link from "next/link";
 import { LocalTime } from "@/app/ui/local-time";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import type { StudentProgressRow } from "@/lib/dashboard";
-import { studentActivityPath } from "@/lib/paths";
+import { practiceStudentPath } from "@/lib/paths";
 
 /** One row per student: mastery, objectives mastered, sessions and last activity. */
 export function StudentProgressTable({
   rows,
   objectiveCount,
   graded,
+  courseId,
   reviewId,
   classId,
 }: {
   rows: StudentProgressRow[];
   objectiveCount: number;
   graded: boolean;
+  courseId: string;
   reviewId: string;
   classId: string;
 }) {
   if (rows.length === 0) {
-    return <p className="px-5 py-5 text-sm text-slate-500">No students in this class yet.</p>;
+    return <p className="px-5 py-5 text-sm text-slate-500">No students in this period yet.</p>;
   }
   return (
     <div className="overflow-x-auto">
@@ -42,7 +44,7 @@ export function StudentProgressTable({
             <tr key={r.studentId} data-testid="student-progress-row">
               <td className="px-5 py-3">
                 <Link
-                  href={studentActivityPath(reviewId, classId, r.studentId)}
+                  href={practiceStudentPath(courseId, reviewId, classId, r.studentId)}
                   title="Activity log"
                   className={`hover:underline ${r.removed ? "text-slate-500" : "font-medium text-slate-900"}`}
                 >

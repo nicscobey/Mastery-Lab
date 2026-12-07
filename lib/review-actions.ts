@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
 import { explain } from "@/lib/db-errors";
+import { practicePath } from "@/lib/paths";
+import { practiceHome } from "@/lib/practice-home";
 import { createClient } from "@/lib/supabase/server";
 
 // Every write goes through a database RPC, which checks ownership, review
@@ -11,11 +13,10 @@ import { createClient } from "@/lib/supabase/server";
 
 export type FormState = { error?: string } | undefined;
 
-function refresh(reviewId?: string) {
-  revalidatePath("/reviews");
-  if (reviewId) revalidatePath(`/reviews/${reviewId}`);
-  // Practice is listed on its class's Units tab and Overview.
+/** Practice pages all live under its class; Home lists practice in progress. */
+function refresh() {
   revalidatePath("/classes", "layout");
+  revalidatePath("/");
 }
 
 export async function saveReview(
@@ -31,8 +32,7 @@ export async function saveReview(
   if (description.length > 2000) return { error: "Keep the description to 2,000 characters or fewer." };
 
   const supabase = await createClient();
-  let id = reviewId;
-  if (id === null) {
+  if (reviewId === null) {
     // A new practice goes in a class (and maybe a unit), from + New or the class choice.
     const courseId = String(formData.get("course") ?? "");
     const unitId = String(formData.get("unit") ?? "") || null;
@@ -44,17 +44,17 @@ export async function saveReview(
       p_description: description,
     });
     if (error || typeof data !== "string") return { error: error ? explain(error) : "Something went wrong." };
-    id = data;
-  } else {
-    const { error } = await supabase.rpc("update_review", {
-      p_review_id: id,
-      p_title: title,
-      p_description: description,
-    });
-    if (error) return { error: explain(error) };
+    refresh();
+    redirect(practicePath(courseId, data));
   }
-  refresh(id);
-  redirect(`/reviews/${id}`);
+  const { error } = await supabase.rpc("update_review", {
+    p_review_id: reviewId,
+    p_title: title,
+    p_description: description,
+  });
+  if (error) return { error: explain(error) };
+  refresh();
+  redirect(await practiceHome(reviewId));
 }
 
 /** Replaces the review's objectives; array order is display order. */
@@ -62,14 +62,14 @@ export async function setReviewObjectives(reviewId: string, objectiveIds: string
   if (!isUuid(reviewId) || !Array.isArray(objectiveIds) || !objectiveIds.every(isUuid)) {
     return { error: "Invalid request." };
   }
-  if (new Set(objectiveIds).size !== objectiveIds.length) return { error: "Each objective can be added once." };
+  if (new Set(objectiveIds).size !== objectiveIds.length) return { error: "Each skill can be added once." };
   const supabase = await createClient();
   const { error } = await supabase.rpc("set_review_objectives", {
     p_review_id: reviewId,
     p_objective_ids: objectiveIds,
   });
   if (error) return { error: explain(error) };
-  refresh(reviewId);
+  refresh();
   return undefined;
 }
 
@@ -88,7 +88,8 @@ export async function reviewAction(op: ReviewOp, reviewId: string): Promise<Form
   const supabase = await createClient();
   const { data, error } = await supabase.rpc(rpcFor[op], { p_review_id: reviewId });
   if (error) return { error: explain(error) };
-  refresh(reviewId);
-  if (op === "duplicate" && typeof data === "string") redirect(`/reviews/${data}`);
+  refresh();
+  // The copy is in the same class.
+  if (op === "duplicate" && typeof data === "string") redirect(await practiceHome(data));
   return undefined;
 }

@@ -1,35 +1,23 @@
-import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
-import { Card } from "@/app/ui/card";
-import { ReviewForm } from "@/app/ui/review-form";
 import { requireTeacher } from "@/lib/auth";
-import { getReview } from "@/lib/reviews";
+import { practiceEditPath } from "@/lib/paths";
+import { practiceClassOf } from "@/lib/reviews";
 
-export const metadata: Metadata = {
-  title: "Edit review",
-};
-
-export default function EditReviewPage({ params }: PageProps<"/reviews/[reviewId]/edit">) {
+// Moved into the practice's class (docs/redesign-phase-3-plan.md §3).
+export default function OldEditReviewPage({ params }: PageProps<"/reviews/[reviewId]/edit">) {
   return (
-    <main className="mx-auto max-w-xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Edit review</h1>
-      <Suspense fallback={<div className="mt-6 h-64 rounded-xl border border-slate-200 bg-white" />}>
-        {params.then(({ reviewId }) => (
-          <EditForm reviewId={reviewId} />
-        ))}
-      </Suspense>
-    </main>
+    <Suspense fallback={null}>
+      {params.then(({ reviewId }) => (
+        <Redirect reviewId={reviewId} />
+      ))}
+    </Suspense>
   );
 }
 
-async function EditForm({ reviewId }: { reviewId: string }) {
+async function Redirect({ reviewId }: { reviewId: string }): Promise<never> {
   const user = await requireTeacher();
-  const review = await getReview(user.id, reviewId);
-  if (!review || review.archived) notFound();
-  return (
-    <Card className="mt-6 p-6">
-      <ReviewForm review={review} />
-    </Card>
-  );
+  const courseId = await practiceClassOf(user.id, reviewId);
+  if (!courseId) notFound();
+  redirect(practiceEditPath(courseId, reviewId));
 }

@@ -12,16 +12,16 @@ const label = (o: Objective) => (o.code ? `${o.code} · ${o.title}` : o.title);
 function confirmAdd(mode: "formative" | "graded", studentsWithProgress: number, total: number) {
   if (mode !== "formative" || studentsWithProgress === 0) return true;
   return window.confirm(
-    `Students' proficiency will be recalculated over ${total} objectives. ` +
+    `Students' proficiency will be recalculated over ${total} skills. ` +
       `${studentsWithProgress} ${studentsWithProgress === 1 ? "student has" : "students have"} already practiced; ` +
-      "their proficiency % will go down until they are proficient in the new objectives. Continue?",
+      "their proficiency % will go down until they are proficient in the new skills. Continue?",
   );
 }
 
 /** Rules: docs/assignment-objectives-design.md §2. */
 export function AssignmentObjectivesEditor({
   assignmentId,
-  reviewId,
+  practiceHref,
   mode,
   live,
   historyExists,
@@ -32,7 +32,8 @@ export function AssignmentObjectivesEditor({
 }: {
   classLabel: string;
   assignmentId: string;
-  reviewId: string;
+  /** The practice page (to duplicate it for a retake). */
+  practiceHref: string;
   mode: "formative" | "graded";
   live: boolean;
   historyExists: boolean;
@@ -60,7 +61,7 @@ export function AssignmentObjectivesEditor({
   }
 
   function remove(id: string) {
-    if (!window.confirm(`Remove this objective from ${classLabel}?`)) return;
+    if (!window.confirm(`Remove this skill from ${classLabel}?`)) return;
     setError(null);
     startTransition(async () => {
       const r = await removeAssignmentObjective(assignmentId, id);
@@ -100,7 +101,7 @@ export function AssignmentObjectivesEditor({
           <div className="space-y-3 rounded-lg border border-slate-200 p-4">
             {addable.length === 0 ? (
               <p className="text-sm text-slate-500">
-                No other ready objectives. An objective needs at least 10 active questions.
+                No other ready skills in this class. A skill needs at least 10 active questions.
               </p>
             ) : (
               <ul className="space-y-1.5">
@@ -143,7 +144,7 @@ export function AssignmentObjectivesEditor({
           </div>
         ) : (
           <button type="button" onClick={() => setOpen(true)} className={secondaryButtonClass}>
-            Add objectives
+            Add skills
           </button>
         )
       ) : (
@@ -151,12 +152,12 @@ export function AssignmentObjectivesEditor({
         mode === "graded" &&
         historyExists && (
           <p className="text-sm text-slate-600">
-            Students in {classLabel} have started this graded review, so its objectives are locked (grades are
+            Students in {classLabel} have started this graded practice, so its skills are locked (grades are
             checked against them).{" "}
-            <Link href={`/reviews/${reviewId}`} className="font-medium text-brand-700 hover:text-brand-800">
-              Duplicate the review
+            <Link href={practiceHref} className="font-medium text-brand-700 hover:text-brand-800">
+              Duplicate the practice
             </Link>{" "}
-            and add the copy to the class to change objectives.
+            and assign the copy to change skills.
           </p>
         )
       )}
@@ -169,7 +170,7 @@ export function AssignmentObjectivesEditor({
   );
 }
 
-/** "Add to Period 3" for the review objectives a class is missing. */
+/** "Add to Period 3" for the practice's skills a period is missing. */
 export function AddMissingObjectivesButton({
   assignmentId,
   mode,

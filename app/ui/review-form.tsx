@@ -12,17 +12,35 @@ type Placement = {
   classes: ClassChoiceOption[];
   courseId: string | null;
   unitId: string | null;
-  cancelHref?: string;
+  cancelHref: string;
   submitLabel?: string;
 };
 
-/** Editing a review, or (with `placement`) creating a practice in a class. */
-export function ReviewForm({ review, placement }: { review?: Review; placement?: Placement }) {
+/** Editing a practice (`review` and `cancelHref`), or (with `placement`) creating one in a class. */
+export function ReviewForm(props: { review: Review; cancelHref: string } | { review?: undefined; placement: Placement }) {
   const { generation, markSubmitted } = useFreshAfterSubmit();
-  return <ReviewFields key={generation} review={review} placement={placement} onSubmit={markSubmitted} />;
+  return (
+    <ReviewFields
+      key={generation}
+      review={props.review}
+      placement={props.review ? undefined : props.placement}
+      cancelHref={props.review ? props.cancelHref : props.placement.cancelHref}
+      onSubmit={markSubmitted}
+    />
+  );
 }
 
-function ReviewFields({ review, placement, onSubmit }: { review?: Review; placement?: Placement; onSubmit: () => void }) {
+function ReviewFields({
+  review,
+  placement,
+  cancelHref,
+  onSubmit,
+}: {
+  review?: Review;
+  placement?: Placement;
+  cancelHref: string;
+  onSubmit: () => void;
+}) {
   const id = useId();
   const [state, action, pending] = useActionState(saveReview.bind(null, review?.id ?? null), undefined);
   // Controlled, so a server-side error doesn't wipe what was typed.
@@ -71,12 +89,9 @@ function ReviewFields({ review, placement, onSubmit }: { review?: Review; placem
       )}
       <div className="flex items-center gap-4">
         <button type="submit" disabled={pending} className={primaryButtonClass}>
-          {pending ? "Saving…" : review ? "Save changes" : (placement?.submitLabel ?? "Create review")}
+          {pending ? "Saving…" : review ? "Save changes" : (placement?.submitLabel ?? "Create practice")}
         </button>
-        <Link
-          href={review ? `/reviews/${review.id}` : (placement?.cancelHref ?? "/reviews")}
-          className="text-sm font-medium text-slate-600 hover:text-slate-900"
-        >
+        <Link href={cancelHref} className="text-sm font-medium text-slate-600 hover:text-slate-900">
           Cancel
         </Link>
       </div>

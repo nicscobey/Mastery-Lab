@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
 import { planChange, type ClassChange, type PlanClass } from "@/lib/apply-to-classes";
 import { explain } from "@/lib/db-errors";
-import { classLabel, classReviewPath } from "@/lib/paths";
+import { classLabel } from "@/lib/paths";
+import { practiceHome } from "@/lib/practice-home";
 import { allowedSheets } from "@/lib/reference-sheets/registry";
 import { createClient } from "@/lib/supabase/server";
 
@@ -24,19 +25,14 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 const isIso = (v: string) => v !== "" && !Number.isNaN(Date.parse(v)) && /T.*(Z|[+-]\d\d:\d\d)$/.test(v);
 
-/** Every page that shows a class's settings: the review page, its class page, the class, the Dashboard. */
-async function refresh(supabase: Supabase, assignment: { id?: string; classId?: string; reviewId?: string }) {
-  let { classId, reviewId } = assignment;
-  if (assignment.id && (!classId || !reviewId)) {
-    const { data } = await supabase.from("assignments").select("class_id, review_id").eq("id", assignment.id).maybeSingle();
-    classId ??= data?.class_id;
-    reviewId ??= data?.review_id;
-  }
+/**
+ * Every page that shows a period's settings: the practice page and its period
+ * page (all under the class), Home, and the students' assignment page.
+ */
+function refresh(assignmentId: string) {
   revalidatePath("/");
-  if (assignment.id) revalidatePath(`/assignments/${assignment.id}`);
-  if (classId) revalidatePath(`/classes/${classId}`);
-  if (reviewId) revalidatePath(`/reviews/${reviewId}`);
-  if (reviewId && classId) revalidatePath(classReviewPath(reviewId, classId));
+  revalidatePath("/classes", "layout");
+  revalidatePath(`/assignments/${assignmentId}`);
 }
 
 /** The checked "Reference sheets allowed" boxes; ids not in the registry are dropped. */
@@ -62,11 +58,11 @@ export async function createAssignment(
   const sheets = readReferenceSheets(formData);
 
   if (!isUuid(reviewId)) return { error: "Invalid request." };
-  if (classIds.length === 0 || !classIds.every(isUuid)) return { error: "Choose at least one class." };
+  if (classIds.length === 0 || !classIds.every(isUuid)) return { error: "Choose at least one period." };
   if (mode !== "formative" && mode !== "graded") return { error: "Choose practice or graded." };
   if (opensAt !== "" && !isIso(opensAt)) return { error: "Enter a valid opening time." };
   if (dueAt !== "" && !isIso(dueAt)) return { error: "Enter a valid due date." };
-  if (mode === "graded" && dueAt === "") return { error: "Graded reviews need a due date." };
+  if (mode === "graded" && dueAt === "") return { error: "Graded practice needs a due date." };
   if (perAttempt === null) return { error: "Questions per attempt must be a whole number from 1 to 50." };
   const opens = opensAt || new Date().toISOString();
   if (dueAt !== "" && Date.parse(dueAt) <= Date.parse(opens)) {
@@ -89,7 +85,7 @@ export async function createAssignment(
       p_due_at: dueAt || null,
       p_questions_per_attempt: perAttempt,
     });
-    const label = labelFor.get(classId) ?? "A class";
+    const label = labelFor.get(classId) ?? "A period";
     if (error || typeof data !== "string") {
       notAdded.push(`${label}: ${error ? explain(error) : "Something went wrong."}`);
       continue;
@@ -98,16 +94,16 @@ export async function createAssignment(
       // A second call (create_assignment is unchanged). If it fails, the class
       // is still added with no sheets, which its row shows.
       const r = await supabase.rpc("set_assignment_reference_sheets", { p_assignment_id: data, p_sheet_ids: sheets });
-      if (r.error) notes.push(`${label} was added, but its reference sheets weren't saved: set them in its row.`);
+      if (r.error) notes.push(`${label} was assigned, but its reference sheets weren't saved: set them in its row.`);
     }
-    await refresh(supabase, { id: data, classId, reviewId });
+    refresh(data);
   }
   if (notAdded.length > 0 || notes.length > 0) {
     const added = classIds.length - notAdded.length;
-    const lead = notAdded.length ? `Added to ${added} of ${classIds.length} classes.` : "";
-    return { error: [lead, ...notAdded.map((n) => `Not added: ${n}`), ...notes].filter(Boolean).join(" ") };
+    const lead = notAdded.length ? `Assigned to ${added} of ${classIds.length} periods.` : "";
+    return { error: [lead, ...notAdded.map((n) => `Not assigned: ${n}`), ...notes].filter(Boolean).join(" ") };
   }
-  redirect(`/reviews/${reviewId}`);
+  redirect(await practiceHome(reviewId));
 }
 
 export async function updateAssignment(
@@ -128,7 +124,7 @@ export async function updateAssignment(
     p_questions_per_attempt: perAttempt,
   });
   if (error) return { error: explain(error) };
-  await refresh(supabase, { id: assignmentId });
+  refresh(assignmentId);
   return { saved: true };
 }
 
@@ -145,7 +141,7 @@ export async function setReferenceSheets(
     p_sheet_ids: readReferenceSheets(formData),
   });
   if (error) return { error: explain(error) };
-  await refresh(supabase, { id: assignmentId });
+  refresh(assignmentId);
   return { saved: true };
 }
 
@@ -164,7 +160,7 @@ export async function setPracticeDueDate(
     p_due_at: dueAt || null,
   });
   if (error) return { error: explain(error) };
-  await refresh(supabase, { id: assignmentId });
+  refresh(assignmentId);
   return { saved: true };
 }
 
@@ -187,14 +183,14 @@ export async function extendDeadline(
     p_reason: reason,
   });
   if (error) return { error: explain(error) };
-  await refresh(supabase, { id: assignmentId });
+  refresh(assignmentId);
   return { saved: true };
 }
 
 /** Adds objectives to an assignment (rules: docs/assignment-objectives-design.md). */
 export async function addAssignmentObjectives(assignmentId: string, objectiveIds: string[]): Promise<FormState> {
   if (!isUuid(assignmentId) || !Array.isArray(objectiveIds) || objectiveIds.length === 0 || !objectiveIds.every(isUuid)) {
-    return { error: "Choose at least one objective." };
+    return { error: "Choose at least one skill." };
   }
   const supabase = await createClient();
   const { error } = await supabase.rpc("add_assignment_objectives", {
@@ -202,7 +198,7 @@ export async function addAssignmentObjectives(assignmentId: string, objectiveIds
     p_objective_ids: objectiveIds,
   });
   if (error) return { error: explain(error) };
-  await refresh(supabase, { id: assignmentId });
+  refresh(assignmentId);
   return { saved: true };
 }
 
@@ -214,7 +210,7 @@ export async function removeAssignmentObjective(assignmentId: string, objectiveI
     p_objective_id: objectiveId,
   });
   if (error) return { error: explain(error) };
-  await refresh(supabase, { id: assignmentId });
+  refresh(assignmentId);
   return undefined;
 }
 
@@ -238,8 +234,8 @@ export async function assignmentAction(
   const supabase = await createClient();
   const { error } = await supabase.rpc(rpcFor[op], { p_assignment_id: assignmentId });
   if (error) return { error: explain(error) };
-  await refresh(supabase, { id: assignmentId, classId, reviewId });
-  if (op === "delete") redirect(`/reviews/${reviewId}`);
+  refresh(assignmentId);
+  if (op === "delete") redirect(await practiceHome(reviewId));
   return undefined;
 }
 
@@ -305,7 +301,7 @@ export async function applyToClasses(reviewId: string, input: unknown): Promise<
   }
   const supabase = await createClient();
   const classes = await planClasses(supabase, reviewId);
-  if (!classes) return { error: "Could not load this review's classes." };
+  if (!classes) return { error: "Could not load this practice's periods." };
   const perAttempt = new Map(classes.map((c) => [c.assignmentId, c.questionsPerAttempt]));
 
   const results: ClassResult[] = [];
@@ -332,7 +328,7 @@ export async function applyToClasses(reviewId: string, input: unknown): Promise<
             ? await supabase.rpc("set_assignment_reference_sheets", { p_assignment_id: id, p_sheet_ids: change.sheets })
             : await supabase.rpc("extend_deadline", { p_assignment_id: id, p_new_due_at: change.dueAt, p_reason: change.reason });
     results.push(error ? { label: step.label, outcome: "failed", reason: explain(error) } : { label: step.label, outcome: "saved" });
-    await refresh(supabase, { id, reviewId });
+    refresh(id);
   }
   return { results };
 }
@@ -360,7 +356,7 @@ export async function syncObjectivesToClasses(
     .from("assignment_summary")
     .select("assignment_id, class_id, class_name, class_section")
     .eq("review_id", reviewId);
-  if (error) return { error: "Could not load this review's classes." };
+  if (error) return { error: "Could not load this practice's periods." };
   const byId = new Map((rows ?? []).map((r) => [r.assignment_id, r]));
 
   const results: ClassResult[] = [];
@@ -379,7 +375,7 @@ export async function syncObjectivesToClasses(
       if (r.error) failure = explain(r.error);
     }
     results.push(failure ? { label, outcome: "failed", reason: failure } : { label, outcome: "saved" });
-    await refresh(supabase, { id: c.assignmentId, classId: row.class_id, reviewId });
+    refresh(c.assignmentId);
   }
   return { results };
 }
