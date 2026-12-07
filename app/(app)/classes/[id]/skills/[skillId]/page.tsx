@@ -1,0 +1,310 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { ActionButton } from "@/app/ui/action-button";
+import { Card } from "@/app/ui/card";
+import { ClassSkeleton } from "@/app/ui/class-header";
+import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { PlusIcon } from "@/app/ui/icons";
+import { QuestionRow, type QuestionStats } from "@/app/ui/question-row";
+import { SkillClassForm } from "@/app/ui/skill-sharing";
+import { StatusBadge } from "@/app/ui/student-class-list";
+import { requireTeacher } from "@/lib/auth";
+import { getClassContent, getClassSkill, type ClassContent, type ClassSkillDetail } from "@/lib/class-content";
+import { proficientLabel, readiness, sharedEditNote, sharedWithLabel, shortPeriod } from "@/lib/class-units";
+import { classPath, classUnitsPath } from "@/lib/paths";
+import { MIN_ACTIVE_QUESTIONS, getObjective, type ObjectiveDetail, type QuestionStatus } from "@/lib/question-bank";
+import { setObjectiveArchived } from "@/lib/question-bank-actions";
+import { unshareSkill } from "@/lib/unit-actions";
+
+export const metadata: Metadata = {
+  title: "Skill",
+};
+
+const filters: { status: QuestionStatus; label: string; empty: string }[] = [
+  { status: "active", label: "Active", empty: "No active questions. Students only get active questions." },
+  { status: "draft", label: "Drafts", empty: "No drafts." },
+  { status: "archived", label: "Archived", empty: "No archived questions." },
+];
+
+// A skill as seen from one class (docs/navigation-redesign-tech.md §3.3).
+export default function SkillPage({ params, searchParams }: PageProps<"/classes/[id]/skills/[skillId]">) {
+  return (
+    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+      <Suspense fallback={<ClassSkeleton />}>
+        {Promise.all([params, searchParams]).then(([{ id, skillId }, query]) => (
+          <Skill
+            courseId={id}
+            skillId={skillId}
+            status={filters.find((f) => f.status === query.status)?.status ?? "active"}
+          />
+        ))}
+      </Suspense>
+    </main>
+  );
+}
+
+async function Skill({ courseId, skillId, status }: { courseId: string; skillId: string; status: QuestionStatus }) {
+  const user = await requireTeacher();
+  const content = await getClassContent(user.id, courseId);
+  if (!content) notFound();
+  const [detail, objective] = await Promise.all([getClassSkill(content, skillId), getObjective(user.id, skillId)]);
+  if (!detail || !objective) notFound();
+  const { skill, unit } = detail;
+  const others = skill.otherClasses.map((c) => c.name);
+  const sharedNote = sharedEditNote(others);
+  const shared = sharedWithLabel(others);
+  const questions = objective.questions.filter((q) => q.status === status);
+  const filter = filters.find((f) => f.status === status)!;
+  const base = `/classes/${courseId}/skills/${skillId}`;
+
+  return (
+    <div className="space-y-6">
+      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
+        <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
+          {content.course.name}
+        </Link>
+        <span aria-hidden>/</span>
+        <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
+          {unit?.title ?? "No unit"}
+        </Link>
+        <span aria-hidden>/</span>
+        <span className="text-slate-900">{skill.title}</span>
+      </nav>
+
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-md bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">Skill</span>
+            {skill.code && <span className="font-mono text-sm text-slate-500">{skill.code}</span>}
+            {skill.archived && <StatusBadge tone="slate">Archived</StatusBadge>}
+            {shared && <StatusBadge tone="slate">{shared}</StatusBadge>}
+          </div>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">{skill.title}</h1>
+          {skill.description && <p className="mt-2 max-w-2xl whitespace-pre-wrap text-slate-600">{skill.description}</p>}
+        </div>
+        <Link href={`/question-bank/${skillId}/edit`} className={`${secondaryButtonClass} shrink-0`}>
+          Edit
+        </Link>
+      </header>
+
+      {sharedNote && (
+        <p className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-700">{sharedNote}</p>
+      )}
+
+      {skill.archived && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-700">
+          {skill.home ? (
+            <>
+              <span>This skill is archived. Unarchive it to add or change questions.</span>
+              <ActionButton
+                action={setObjectiveArchived.bind(null, skillId, false)}
+                label="Unarchive"
+                pendingLabel="Unarchiving…"
+                tone="primary"
+              />
+            </>
+          ) : (
+            <span>This skill is archived. It can be unarchived from {skill.homeCourse.name}.</span>
+          )}
+        </div>
+      )}
+
+      <Stats content={content} detail={detail} objective={objective} />
+
+      <Card className="overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="text-base font-semibold text-slate-900">Questions</h2>
+            <div className="flex gap-1.5">
+              {filters.map((f) => (
+                <Link
+                  key={f.status}
+                  href={f.status === "active" ? base : `${base}?status=${f.status}`}
+                  aria-current={f.status === status ? "page" : undefined}
+                  scroll={false}
+                  className={`inline-flex h-7 items-center rounded-full border px-3 text-xs font-medium ${
+                    f.status === status
+                      ? "border-brand-600 bg-brand-600 text-white"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  {f.label} ({objective.counts[f.status]})
+                </Link>
+              ))}
+            </div>
+          </div>
+          {!skill.archived && (
+            <div className="flex flex-wrap gap-2">
+              <Link href={`/question-bank/import?class=${courseId}`} className={secondaryButtonClass}>
+                Import
+              </Link>
+              <Link href={`/question-bank/${skillId}/questions/new`} className={primaryButtonClass}>
+                <PlusIcon className="size-4" />
+                New question
+              </Link>
+            </div>
+          )}
+        </div>
+        <div className="hidden grid-cols-[2rem_minmax(0,1fr)_7rem_9rem_3rem] gap-3 border-b border-slate-100 px-5 py-2 text-xs font-medium tracking-wide text-slate-500 uppercase sm:grid">
+          <span>#</span>
+          <span>Question</span>
+          <span>Status</span>
+          <span>Correct this year</span>
+          <span className="text-right">Edit</span>
+        </div>
+        {questions.length === 0 ? (
+          <p className="px-5 py-4 text-sm text-slate-500">{filter.empty}</p>
+        ) : (
+          <ol>
+            {questions.map((q, i) => (
+              <QuestionRow
+                key={q.id}
+                question={q}
+                number={i + 1}
+                objectiveId={skillId}
+                archivedSkill={skill.archived}
+                stats={questionStats(detail, content, q.id)}
+              />
+            ))}
+          </ol>
+        )}
+      </Card>
+      <p className="text-sm text-slate-500">
+        Correct this year counts practice answers from this class&rsquo;s current periods only. Percentages show once a
+        question has 5 answers.
+      </p>
+
+      <Sharing content={content} detail={detail} />
+    </div>
+  );
+}
+
+function Stats({ content, detail, objective }: { content: ClassContent; detail: ClassSkillDetail; objective: ObjectiveDetail }) {
+  const active = objective.counts.active;
+  const { ready, needed } = readiness(active);
+  const whole = detail.proficiency.find((p) => p.periodId === null);
+  const labelFor = new Map(content.periods.map((p) => [p.id, p.label]));
+  const perPeriod = detail.proficiency
+    .filter((p) => p.periodId !== null && labelFor.has(p.periodId))
+    .map((p) => ({ label: labelFor.get(p.periodId!)!, value: proficientLabel(p.active, p.proficient) }))
+    .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+
+  return (
+    <div className="grid gap-4 sm:grid-cols-3">
+      <Card className="p-5">
+        <h2 className="text-sm font-medium text-slate-600">Questions</h2>
+        <p className="mt-1 text-2xl font-semibold text-slate-900">{active} active</p>
+        <p className={`mt-1 text-sm ${ready ? "text-accent-700" : "text-amber-800"}`}>
+          {ready
+            ? `Ready for practice (${MIN_ACTIVE_QUESTIONS} needed)`
+            : `${needed} more needed for practice (${MIN_ACTIVE_QUESTIONS} needed)`}
+        </p>
+      </Card>
+      <Card className="p-5">
+        <h2 className="text-sm font-medium text-slate-600">Proficient this year</h2>
+        <p className="mt-1 text-2xl font-semibold text-slate-900">{proficientLabel(whole?.active ?? 0, whole?.proficient ?? 0)}</p>
+        <p className="mt-1 text-sm text-slate-600">
+          {perPeriod.length
+            ? perPeriod.map((p) => `${shortPeriod(p.label)} ${p.value}`).join(" · ")
+            : "Not in any assigned practice yet"}
+        </p>
+      </Card>
+      <Card className="p-5">
+        <h2 className="text-sm font-medium text-slate-600">Used in</h2>
+        {detail.usedIn.length === 0 ? (
+          <p className="mt-1 text-sm text-slate-500">No practice in this class uses it yet.</p>
+        ) : (
+          <ul className="mt-1 space-y-1 text-sm">
+            {detail.usedIn.map((r) => (
+              <li key={r.reviewId}>
+                <Link href={`/reviews/${r.reviewId}`} className="font-medium text-slate-900 hover:text-brand-700">
+                  {r.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+function questionStats(detail: ClassSkillDetail, content: ClassContent, questionId: string): QuestionStats {
+  const rows = detail.stats.filter((s) => s.questionId === questionId);
+  const labelFor = new Map(content.periods.map((p) => [p.id, p.label]));
+  return {
+    all: rows.find((r) => r.periodId === null) ?? null,
+    byPeriod: rows
+      .filter((r) => r.periodId !== null && labelFor.has(r.periodId))
+      .map((r) => ({ label: labelFor.get(r.periodId!)!, answers: r.answers, correct: r.correct }))
+      .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })),
+  };
+}
+
+/** Share, stop sharing, copy, and (home class only) archive. */
+function Sharing({ content, detail }: { content: ClassContent; detail: ClassSkillDetail }) {
+  const { skill } = detail;
+  const courseId = content.course.id;
+  const has = new Set([skill.homeCourse.id, ...skill.otherClasses.map((c) => c.id)]);
+  const openOthers = content.otherClasses.filter((c) => !c.archived);
+  const shareTargets = openOthers.filter((c) => !has.has(c.id));
+  const sharedWith = skill.home ? skill.otherClasses : [];
+
+  return (
+    <Card className="space-y-5 p-5">
+      <h2 className="text-base font-semibold text-slate-900">Other classes</h2>
+      {skill.home ? (
+        sharedWith.length > 0 && (
+          <ul className="space-y-1.5 text-sm">
+            {sharedWith.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center gap-2">
+                <span className="text-slate-700">
+                  Shared with <span className="font-medium text-slate-900">{c.name}</span>
+                </span>
+                <ActionButton
+                  action={unshareSkill.bind(null, courseId, skill.id, c.id, skill.homeCourse.id)}
+                  label="Stop sharing"
+                  pendingLabel="Stopping…"
+                  confirmMessage={`Stop sharing this skill with ${c.name}? It stays here.`}
+                />
+              </li>
+            ))}
+          </ul>
+        )
+      ) : (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
+          <span>
+            Shared from <span className="font-medium text-slate-900">{skill.homeCourse.name}</span>.
+          </span>
+          <ActionButton
+            action={unshareSkill.bind(null, courseId, skill.id, courseId, skill.homeCourse.id)}
+            label="Stop sharing with this class"
+            pendingLabel="Stopping…"
+            confirmMessage={`Remove this skill from ${content.course.name}? It stays in ${skill.homeCourse.name}.`}
+          />
+        </div>
+      )}
+      {!skill.archived && shareTargets.length > 0 && (
+        <SkillClassForm kind="share" courseId={courseId} skillId={skill.id} classes={shareTargets} />
+      )}
+      {openOthers.length > 0 ? (
+        <SkillClassForm kind="copy" courseId={courseId} skillId={skill.id} classes={openOthers} />
+      ) : (
+        <p className="text-sm text-slate-500">You have no other open classes to share or copy this skill to.</p>
+      )}
+      {skill.home && !skill.archived && (
+        <div className="border-t border-slate-100 pt-4">
+          <ActionButton
+            action={setObjectiveArchived.bind(null, skill.id, true)}
+            label="Archive skill"
+            pendingLabel="Archiving…"
+            confirmMessage="Archive this skill? It can't be added to practice while archived. You can unarchive it later."
+            tone="danger"
+          />
+        </div>
+      )}
+    </Card>
+  );
+}

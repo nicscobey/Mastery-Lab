@@ -1,0 +1,159 @@
+import Link from "next/link";
+import { ActionButton } from "@/app/ui/action-button";
+import { StatusBadge } from "@/app/ui/student-class-list";
+import { correctLabel, shortPeriod } from "@/lib/class-units";
+import type { BankQuestion } from "@/lib/question-bank";
+import { questionAction } from "@/lib/question-bank-actions";
+
+/** This class's answers to one question: all periods together, and each period. */
+export type QuestionStats = {
+  all: { answers: number; correct: number; topWrongChoiceId: string | null; topWrongPicks: number } | null;
+  byPeriod: { label: string; answers: number; correct: number }[];
+};
+
+const LETTERS = "ABCDEF";
+
+/**
+ * One question on a skill page: a row (number, prompt, status, correct this
+ * year) that opens to show the choices, the most-picked wrong answer, the
+ * per-period numbers and the question's actions.
+ */
+export function QuestionRow({
+  question: q,
+  number,
+  objectiveId,
+  archivedSkill,
+  stats,
+}: {
+  question: BankQuestion;
+  number: number;
+  objectiveId: string;
+  archivedSkill: boolean;
+  stats: QuestionStats;
+}) {
+  const act = (op: Parameters<typeof questionAction>[0]) => questionAction.bind(null, op, q.id, objectiveId);
+  const editable = !q.issued && !archivedSkill;
+  const all = stats.all;
+  const correct = correctLabel(all?.answers ?? 0, all?.correct ?? 0);
+  const wrongShare =
+    all && all.topWrongChoiceId && all.answers > 0 && correct.text !== "—"
+      ? Math.round((100 * all.topWrongPicks) / all.answers)
+      : null;
+
+  return (
+    <li id={`q-${q.id}`} className="scroll-mt-6 border-t border-slate-100 first:border-t-0">
+      <details className="group">
+        <summary className="grid cursor-pointer list-none grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-3 px-5 py-3 text-sm hover:bg-slate-50 sm:grid-cols-[2rem_minmax(0,1fr)_7rem_9rem_3rem]">
+          <span className="text-slate-500">{number}</span>
+          <span className="truncate text-slate-900">
+            <span aria-hidden className="mr-1.5 inline-block w-3 text-slate-400 group-open:rotate-90">
+              ▸
+            </span>
+            {q.prompt}
+          </span>
+          <span className="hidden sm:block">
+            {q.status === "active" && <StatusBadge tone="accent">Active</StatusBadge>}
+            {q.status === "draft" && <StatusBadge tone="amber">Draft</StatusBadge>}
+            {q.status === "archived" && <StatusBadge tone="slate">Archived</StatusBadge>}
+          </span>
+          <span className="text-right sm:text-left">
+            <span className="font-medium text-slate-900">{correct.text}</span>
+            {correct.note && <span className="block text-xs text-slate-500">{correct.note}</span>}
+          </span>
+          <span className="hidden text-right sm:block">
+            {editable && (
+              <Link
+                href={`/question-bank/${objectiveId}/questions/${q.id}/edit`}
+                className="font-medium text-brand-700 hover:text-brand-800"
+              >
+                Edit
+              </Link>
+            )}
+          </span>
+        </summary>
+
+        <div className="space-y-3 bg-slate-50/60 px-5 pt-1 pb-4 sm:pl-16">
+          <div className="flex flex-wrap items-center gap-2">
+            {q.issued && <StatusBadge tone="slate">Seen by students</StatusBadge>}
+            {q.revisedFromId && <StatusBadge tone="slate">Revised copy</StatusBadge>}
+            {!q.shuffleChoices && <StatusBadge tone="slate">Fixed order</StatusBadge>}
+          </div>
+          <p className="whitespace-pre-wrap text-slate-900">{q.prompt}</p>
+          <ul className="space-y-1.5">
+            {q.choices.map((c) => {
+              const isCorrect = c.id === q.correctChoiceId;
+              const topWrong = wrongShare !== null && c.id === all?.topWrongChoiceId;
+              return (
+                <li
+                  key={c.id}
+                  className={`flex gap-2 rounded-md px-3 py-1.5 text-sm ${
+                    isCorrect ? "bg-accent-50 text-accent-900" : topWrong ? "bg-amber-50 text-slate-800" : "text-slate-700"
+                  }`}
+                >
+                  <span className="w-4 shrink-0 font-medium text-slate-500">{LETTERS[c.position - 1]}</span>
+                  <span className="min-w-0 flex-1 whitespace-pre-wrap">{c.body}</span>
+                  {isCorrect && <span className="shrink-0 font-medium text-accent-700">Correct</span>}
+                  {topWrong && <span className="shrink-0 font-medium text-amber-800">{wrongShare}% chose this</span>}
+                </li>
+              );
+            })}
+          </ul>
+          {q.explanation && (
+            <p className="border-l-2 border-slate-200 pl-3 text-sm whitespace-pre-wrap text-slate-600">{q.explanation}</p>
+          )}
+
+          {stats.byPeriod.length > 0 && (
+            <details className="text-sm">
+              <summary className="cursor-pointer font-medium text-brand-700 hover:text-brand-800">Show by period</summary>
+              <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-slate-600">
+                {stats.byPeriod.map((p) => {
+                  const label = correctLabel(p.answers, p.correct);
+                  return (
+                    <li key={p.label}>
+                      <span className="font-medium text-slate-900">{shortPeriod(p.label)}</span> {label.text}
+                      {label.note && <span className="text-xs text-slate-500"> ({label.note})</span>}
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
+          )}
+
+          {!archivedSkill && (
+            <div className="flex flex-wrap items-center gap-1 border-t border-slate-200 pt-3">
+              {editable && (
+                <Link
+                  href={`/question-bank/${objectiveId}/questions/${q.id}/edit`}
+                  className="rounded-md px-2 py-1 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  Edit
+                </Link>
+              )}
+              {q.status === "draft" && (
+                <ActionButton action={act("activate")} label="Activate" pendingLabel="Activating…" tone="primary" />
+              )}
+              {q.status === "archived" && (
+                <ActionButton action={act("reactivate")} label="Reactivate" pendingLabel="Reactivating…" tone="primary" />
+              )}
+              <ActionButton
+                action={act("duplicate")}
+                label={q.issued ? "Duplicate to revise" : "Duplicate"}
+                pendingLabel="Duplicating…"
+              />
+              {q.status !== "archived" && <ActionButton action={act("archive")} label="Archive" pendingLabel="Archiving…" />}
+              {!q.issued && !q.hasRevisions && (
+                <ActionButton
+                  action={act("delete")}
+                  label="Delete"
+                  pendingLabel="Deleting…"
+                  confirmMessage="Delete this question permanently?"
+                  tone="danger"
+                />
+              )}
+            </div>
+          )}
+        </div>
+      </details>
+    </li>
+  );
+}

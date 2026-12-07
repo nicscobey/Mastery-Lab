@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { ActionButton } from "@/app/ui/action-button";
 import { Card } from "@/app/ui/card";
 import { QuestionEditor } from "@/app/ui/question-editor";
+import { SharedSkillNote } from "@/app/ui/shared-skill-note";
 import { requireTeacher } from "@/lib/auth";
 import { getObjectives, getQuestion } from "@/lib/question-bank";
 import { questionAction } from "@/lib/question-bank-actions";
@@ -72,6 +73,7 @@ async function EditQuestion({ objectiveId, questionId }: { objectiveId: string; 
     <>
       {back}
       <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900">Edit question</h1>
+      <SharedSkillNote teacherId={user.id} skillId={objectiveId} />
       <Card className="mt-6 p-6">
         <QuestionEditor
           questionId={question.id}

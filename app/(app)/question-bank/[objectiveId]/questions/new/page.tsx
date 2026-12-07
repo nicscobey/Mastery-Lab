@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Card } from "@/app/ui/card";
 import { QuestionEditor } from "@/app/ui/question-editor";
+import { SharedSkillNote } from "@/app/ui/shared-skill-note";
 import { requireTeacher } from "@/lib/auth";
 import { getObjective } from "@/lib/question-bank";
 
@@ -39,6 +40,7 @@ async function NewQuestion({ objectiveId }: { objectiveId: string }) {
         &larr; {objective.title}
       </Link>
       <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900">New question</h1>
+      <SharedSkillNote teacherId={user.id} skillId={objective.id} />
       <Card className="mt-6 p-6">
         <QuestionEditor questionId={null} objectiveId={objective.id} objectives={[]} status={null} />
       </Card>

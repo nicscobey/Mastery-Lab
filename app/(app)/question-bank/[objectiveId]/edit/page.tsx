@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Card } from "@/app/ui/card";
 import { ObjectiveForm } from "@/app/ui/objective-form";
+import { SharedSkillNote } from "@/app/ui/shared-skill-note";
 import { requireTeacher } from "@/lib/auth";
 import { getObjective } from "@/lib/question-bank";
 
@@ -31,8 +32,11 @@ async function EditForm({ objectiveId }: { objectiveId: string }) {
   const objective = await getObjective(user.id, objectiveId);
   if (!objective) notFound();
   return (
-    <Card className="mt-6 p-6">
-      <ObjectiveForm objective={objective} />
-    </Card>
+    <>
+      <SharedSkillNote teacherId={user.id} skillId={objective.id} />
+      <Card className="mt-6 p-6">
+        <ObjectiveForm objective={objective} />
+      </Card>
+    </>
   );
 }
