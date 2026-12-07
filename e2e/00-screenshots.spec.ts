@@ -1,0 +1,48 @@
+import { mkdirSync } from "node:fs";
+import path from "node:path";
+import { expect, test } from "@playwright/test";
+import { settled } from "./helpers";
+import { authFile, screenshotDir, seed } from "./seed-data";
+
+// A screenshot of each main page, before the other tests change the data.
+mkdirSync(screenshotDir, { recursive: true });
+const { chem } = seed;
+
+const pages: [string, string, string | RegExp][] = [
+  ["01-my-classes", "/classes", "My Classes"],
+  ["02-class-overview", `/classes/${chem.id}`, chem.name],
+  ["03-units", `/classes/${chem.id}/units`, chem.name],
+  ["04-skill", `/classes/${chem.id}/skills/${chem.skills.moleConv}`, "Mole conversions"],
+  ["05-period", `/classes/${chem.id}/periods/${chem.periods[0].id}`, /Period 2/],
+  ["06-new-practice", `/reviews/new?class=${chem.id}&unit=${chem.units.moles}`, "New practice"],
+  ["07-new-skill", `/question-bank/new?class=${chem.id}&unit=${chem.units.moles}`, "New skill"],
+  ["08-new-practice-choose-class", "/reviews/new", "New practice"],
+];
+
+test.describe("teacher pages", () => {
+  test.use({ storageState: authFile("teacher"), viewport: { width: 1280, height: 900 } });
+  for (const [name, url, heading] of pages) {
+    test(`screenshot: ${name}`, async ({ page }) => {
+      await page.goto(url);
+      await expect(page.getByRole("heading", { level: 1 })).toContainText(heading);
+      await settled(page);
+      await page.screenshot({ path: path.join(screenshotDir, `${name}.png`), fullPage: true });
+    });
+  }
+  test("screenshot: skill page with a question open", async ({ page }) => {
+    await page.goto(`/classes/${chem.id}/skills/${chem.skills.moleConv}`);
+    await page.locator("li[id^='q-'] summary").first().click();
+    await page.getByText("Show by period").first().click();
+    await page.screenshot({ path: path.join(screenshotDir, "04b-skill-question-open.png"), fullPage: true });
+  });
+});
+
+test.describe("student", () => {
+  test.use({ storageState: authFile("student"), viewport: { width: 1280, height: 900 } });
+  test("screenshot: student class page", async ({ page }) => {
+    await page.goto(`/classes/${chem.periods[0].id}`);
+    await expect(page.getByText("Moles practice").first()).toBeVisible();
+    await settled(page);
+    await page.screenshot({ path: path.join(screenshotDir, "09-student-class.png"), fullPage: true });
+  });
+});

@@ -1,0 +1,154 @@
+// Seeds the LOCAL database for the browser tests and writes the accounts and
+// ids to e2e/.seed.json. Every run adds a fresh teacher, student and classes
+// (names carry a run tag), so runs never depend on each other. Refuses to
+// run unless the database is on this machine.
+//
+//   node e2e/seed.mjs        (npm run test:e2e runs it for you)
+import { writeFileSync } from 'node:fs';
+import { localSupabase } from './local-supabase.mjs';
+
+const { dbUrl } = localSupabase();
+process.env.DATABASE_URL = dbUrl;
+const { Session } = await import('../supabase/tests/lib/db.mjs');
+const { createAdmin, createCourse, dealCard, answer, startAttempt } = await import('../supabase/tests/lib/fixtures.mjs');
+
+export const PASSWORD = 'stemwise-e2e-password';
+const tag = Math.random().toString(36).slice(2, 7);
+
+const s = await Session.open('e2e-seed');
+try {
+  // Accounts that can sign in with a password: auth.users plus an email identity.
+  const loginUser = async (label) => {
+    const email = `${label}-${tag}@stemwise.test`;
+    const [{ id }] = await s.owner(
+      `insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+                               raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+                               confirmation_token, email_change, email_change_token_new, recovery_token)
+       values ('00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated', 'authenticated', $1,
+               extensions.crypt($2, extensions.gen_salt('bf')), now(),
+               '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', '')
+       returning id`,
+      [email, PASSWORD],
+    );
+    await s.owner(
+      `insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+       values (gen_random_uuid(), $1::uuid, $3::text, jsonb_build_object('sub', $3::text, 'email', $2::text, 'email_verified', true),
+               'email', now(), now(), now())`,
+      [id, email, String(id)],
+    );
+    return { id, email };
+  };
+
+  const admin = await createAdmin(s);
+  const teacher = await loginUser('teacher');
+  const [{ code: invite }] = await s.as(admin, 'select public.create_teacher_invite($1) as code', [teacher.email]);
+  await s.as(teacher.id, 'select public.redeem_teacher_invite($1)', [invite]);
+  await s.owner('update public.profiles set display_name = $2 where id = $1', [teacher.id, 'Ms. Rivera']);
+
+  const T = (sql, params) => s.as(teacher.id, sql, params);
+  const chem = await createCourse(s, teacher.id, `Chemistry ${tag}`, ['Period 2', 'Period 3', 'Period 5']);
+  const phys = await createCourse(s, teacher.id, `Physics ${tag}`, ['Period 1']);
+  const [p2, p3, p5] = chem.periods;
+
+  const unit = async (courseId, title) => (await T('select public.create_unit($1, $2) as id', [courseId, title]))[0].id;
+  const atoms = await unit(chem.courseId, 'Unit 1: Atoms');
+  const moles = await unit(chem.courseId, 'Unit 2: Moles');
+  const gases = await unit(chem.courseId, 'Unit 3: Gases');
+  await T('select public.set_current_unit($1, $2)', [chem.courseId, moles]);
+
+  const skill = async (courseId, unitId, title, count) => {
+    const [{ id }] = await T('select public.create_objective($1, $2, null, $3, $4) as id', [
+      courseId,
+      unitId,
+      title,
+      `Students can work with ${title.toLowerCase()}.`,
+    ]);
+    for (let i = 1; i <= count; i += 1) {
+      const [{ q }] = await T(
+        `select public.create_question($1, $2, array['Right answer', 'Wrong answer A', 'Wrong answer B', 'Wrong answer C'], 1, 'Because.') as q`,
+        [id, `${title}: question ${i}`],
+      );
+      await T('select public.activate_question($1)', [q]);
+    }
+    return id;
+  };
+  const atomic = await skill(chem.courseId, atoms, 'Atomic structure', 10);
+  const moleConv = await skill(chem.courseId, moles, 'Mole conversions', 12);
+  const molarMass = await skill(chem.courseId, moles, 'Molar mass', 10);
+  const gasLaws = await skill(chem.courseId, gases, 'Gas laws', 6);
+  const sigFigs = await skill(chem.courseId, null, 'Significant figures', 10);
+  const vectors = await skill(phys.courseId, null, 'Vectors', 10);
+
+  const practice = async (courseId, unitId, title, skills, publish = true) => {
+    const [{ id }] = await T('select public.create_review($1, $2, $3, null) as id', [courseId, unitId, title]);
+    await T('select public.set_review_objectives($1, $2::uuid[])', [id, skills]);
+    if (publish) await T('select public.publish_review($1)', [id]);
+    return id;
+  };
+  const assign = async (reviewId, classId, dueDays) =>
+    (
+      await T(
+        `select public.create_assignment($1, $2, 'graded', now() - interval '1 day', now() + make_interval(days => $3), 20) as id`,
+        [reviewId, classId, dueDays],
+      )
+    )[0].id;
+
+  const molesPractice = await practice(chem.courseId, moles, 'Moles practice', [moleConv, molarMass]);
+  const molesP2 = await assign(molesPractice, p2.id, 3);
+  const molesP3 = await assign(molesPractice, p3.id, 6);
+  const atomsReview = await practice(chem.courseId, atoms, 'Atoms review', [atomic]);
+  await assign(atomsReview, p5.id, 2);
+  const molesQuiz = await practice(chem.courseId, moles, 'Moles quiz', [molarMass], false);
+  const vectorsPractice = await practice(phys.courseId, null, 'Vectors practice', [vectors]);
+  await assign(vectorsPractice, phys.periods[0].id, 4);
+
+  // The signed-in student, plus classmates, answer Moles practice so the
+  // skill page has statistics (percentages show from 5 answers).
+  const student = await loginUser('student');
+  const join = async (id, code) => {
+    const [{ r }] = await s.as(id, 'select public.join_class($1) as r', [code]);
+    if (r.status !== 'joined') throw new Error(`join failed: ${JSON.stringify(r)}`);
+  };
+  await join(student.id, p2.code);
+  const answerSome = async (studentId, assignmentId, count, correct) => {
+    const attempt = await startAttempt(s, studentId, assignmentId);
+    for (let i = 0; i < count; i += 1) {
+      const card = await dealCard(s, studentId, attempt.attempt_id);
+      if (!card?.item_id) break;
+      await answer(s, studentId, card.item_id, correct(i));
+    }
+  };
+  await answerSome(student.id, molesP2, 12, (i) => i % 4 !== 3);
+  for (let n = 0; n < 7; n += 1) {
+    const classmate = await loginUser(`classmate${n}`);
+    const period = n % 2 === 0 ? p2 : p3;
+    await join(classmate.id, period.code);
+    await answerSome(classmate.id, period === p2 ? molesP2 : molesP3, 20, n === 0 ? () => true : (i) => (i + n) % 3 !== 0);
+  }
+
+  // A teacher with no classes yet (asked to create one first).
+  const newTeacher = await loginUser('newteacher');
+  const [{ code: invite2 }] = await s.as(admin, 'select public.create_teacher_invite($1) as code', [newTeacher.email]);
+  await s.as(newTeacher.id, 'select public.redeem_teacher_invite($1)', [invite2]);
+
+  const seed = {
+    tag,
+    password: PASSWORD,
+    teacher: { email: teacher.email },
+    student: { email: student.email },
+    newTeacher: { email: newTeacher.email },
+    chem: {
+      id: chem.courseId,
+      name: `Chemistry ${tag}`,
+      periods: chem.periods.map((p) => ({ id: p.id, label: p.label })),
+      units: { atoms, moles, gases },
+      skills: { atomic, moleConv, molarMass, gasLaws, sigFigs },
+      practice: { molesPractice, atomsReview, molesQuiz },
+    },
+    phys: { id: phys.courseId, name: `Physics ${tag}`, skills: { vectors }, practice: { vectorsPractice } },
+  };
+  writeFileSync(new URL('./.seed.json', import.meta.url), JSON.stringify(seed, null, 2));
+  console.log(`Seeded local test data (run ${tag}).`);
+} finally {
+  await s.close();
+}

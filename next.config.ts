@@ -7,6 +7,10 @@ const nextConfig: NextConfig = {
   // supabase/config.jsonc), so allow the app to be used there in development.
   // Has no effect on production builds.
   allowedDevOrigins: ["127.0.0.1"],
+  // The browser tests (npm run test:e2e) run their own dev server next to
+  // yours, which needs its own build folder: `next dev` allows one server per
+  // folder. Unset everywhere else.
+  ...(process.env.STEMWISE_DIST_DIR ? { distDir: process.env.STEMWISE_DIST_DIR } : {}),
   cacheComponents: true,
   // The 3D titration lab's old address (before the Labs pages). The query
   // (?dev=1, ?preview=1) is passed on.

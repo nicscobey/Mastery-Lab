@@ -1,0 +1,34 @@
+import { expect, type Page } from "@playwright/test";
+
+/** A unit (or No unit) on the Units tab: a region named by its heading. */
+export const unit = (page: Page, title: string) => page.getByRole("region", { name: title, exact: true });
+
+/** Skill names in a unit, in order. */
+export const skillsIn = (page: Page, title: string) => unit(page, title).locator('a[href*="/skills/"]');
+
+/** Practice titles in a unit, in order. */
+export const practiceIn = (page: Page, title: string) => unit(page, title).locator('li a[href^="/reviews/"]:not([href^="/reviews/new"])');
+
+/** A Card on a page, found by its heading. */
+export const card = (page: Page, heading: string | RegExp) =>
+  page.locator("section").filter({ has: page.getByRole("heading", { level: 2, name: heading }) });
+
+/** Accepts the next confirm() and checks its text. */
+export function acceptConfirm(page: Page, message: string | RegExp) {
+  page.once("dialog", async (dialog) => {
+    if (typeof message === "string") expect(dialog.message()).toBe(message);
+    else expect(dialog.message()).toMatch(message);
+    await dialog.accept();
+  });
+}
+
+/** Opens a unit's ⋯ menu and picks an item. */
+export async function unitMenu(page: Page, title: string, item: string) {
+  await page.getByLabel(`Options for ${title}`, { exact: true }).click();
+  await page.getByRole("menuitem", { name: item, exact: true }).click();
+}
+
+/** Dates show after hydration; wait until no "…" placeholders remain. */
+export async function settled(page: Page) {
+  await expect(page.locator("time", { hasText: "…" })).toHaveCount(0);
+}
