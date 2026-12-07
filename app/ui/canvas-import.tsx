@@ -11,6 +11,7 @@ import { importQuestionBatch, type ImportTarget } from "@/lib/import-actions";
 import { IMPORT_BATCH_SIZE } from "@/lib/import-limits";
 
 type Objective = { id: string; label: string };
+type ClassChoice = { id: string; name: string };
 
 type Summary = {
   objectiveId: string;
@@ -21,16 +22,20 @@ type Summary = {
   activated: boolean;
 };
 
-export function CanvasImport(props: { objectives: Objective[] }) {
+export function CanvasImport(props: { objectives: Objective[]; classes: ClassChoice[]; defaultClassId: string }) {
   const { generation, markSubmitted } = useFreshAfterSubmit();
   return <CanvasImportSteps key={generation} {...props} onImportStart={markSubmitted} />;
 }
 
 function CanvasImportSteps({
   objectives,
+  classes,
+  defaultClassId,
   onImportStart,
 }: {
   objectives: Objective[];
+  classes: ClassChoice[];
+  defaultClassId: string;
   onImportStart: () => void;
 }) {
   const id = useId();
@@ -41,6 +46,7 @@ function CanvasImportSteps({
   const [destination, setDestination] = useState<"new" | "existing">("new");
   const [title, setTitle] = useState("");
   const [code, setCode] = useState("");
+  const [courseId, setCourseId] = useState(defaultClassId);
   const [existingId, setExistingId] = useState(objectives[0]?.id ?? "");
   const [activate, setActivate] = useState(true);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -106,6 +112,10 @@ function CanvasImportSteps({
       setImportError("Enter a title for the new objective.");
       return;
     }
+    if (destination === "new" && !courseId) {
+      setImportError("Choose a class for the new objective.");
+      return;
+    }
     if (destination === "existing" && !existingId) {
       setImportError("Choose an objective.");
       return;
@@ -122,7 +132,7 @@ function CanvasImportSteps({
       }));
       let target: ImportTarget =
         destination === "new"
-          ? { kind: "new", title: title.trim(), code: code.trim() }
+          ? { kind: "new", title: title.trim(), code: code.trim(), courseId }
           : { kind: "existing", objectiveId: existingId };
       const total: Summary = {
         objectiveId: "",
@@ -373,6 +383,20 @@ function CanvasImportSteps({
                             onChange={(e) => setCode(e.target.value)}
                             className={`${inputClass} mt-0`}
                           />
+                          {classes.length > 1 && (
+                            <select
+                              aria-label="Class for the new objective"
+                              value={courseId}
+                              onChange={(e) => setCourseId(e.target.value)}
+                              className={`${inputClass} mt-0 sm:col-span-2`}
+                            >
+                              {classes.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  In {c.name}
+                                </option>
+                              ))}
+                            </select>
+                          )}
                         </span>
                       )}
                     </span>

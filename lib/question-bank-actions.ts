@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
 import { explain } from "@/lib/db-errors";
+import { skillPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
 
 // Every write goes through a database RPC, which checks ownership, question
@@ -15,6 +16,8 @@ export type FormState = { error?: string } | undefined;
 function refresh(objectiveId?: string) {
   revalidatePath("/question-bank");
   if (objectiveId) revalidatePath(`/question-bank/${objectiveId}`);
+  // Skills and their questions show on the class pages (Units tab, skill page).
+  revalidatePath("/classes", "layout");
 }
 
 // ---------------------------------------------------------------------------
@@ -45,15 +48,22 @@ export async function saveObjective(
   if (invalid) return { error: invalid };
 
   const supabase = await createClient();
-  let id = objectiveId;
+  const id = objectiveId;
   if (id === null) {
+    // A new skill goes in a class (and maybe a unit), from + New or the class choice.
+    const courseId = String(formData.get("course") ?? "");
+    const unitId = String(formData.get("unit") ?? "") || null;
+    if (!isUuid(courseId) || (unitId !== null && !isUuid(unitId))) return { error: "Choose a class." };
     const { data, error } = await supabase.rpc("create_objective", {
+      p_course_id: courseId,
+      p_unit_id: unitId,
       p_code: values.code,
       p_title: values.title,
       p_description: values.description,
     });
     if (error || typeof data !== "string") return { error: error ? explain(error) : "Something went wrong." };
-    id = data;
+    refresh(data);
+    redirect(skillPath(courseId, data));
   } else {
     const { error } = await supabase.rpc("update_objective", {
       p_objective_id: id,

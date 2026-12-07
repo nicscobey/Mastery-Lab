@@ -2,22 +2,33 @@
 
 import Link from "next/link";
 import { useActionState, useId, useState } from "react";
+import { ClassChoice, type ClassChoiceOption } from "@/app/ui/class-choice";
 import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
 import { saveObjective } from "@/lib/question-bank-actions";
 import { inputClass, primaryButtonClass } from "@/app/ui/form-styles";
 
 type Objective = { id: string; code: string | null; title: string; description: string | null };
+type Placement = {
+  classes: ClassChoiceOption[];
+  courseId: string | null;
+  unitId: string | null;
+  cancelHref?: string;
+  submitLabel?: string;
+};
 
-export function ObjectiveForm({ objective }: { objective?: Objective }) {
+/** Editing an objective, or (with `placement`) creating a skill in a class. */
+export function ObjectiveForm({ objective, placement }: { objective?: Objective; placement?: Placement }) {
   const { generation, markSubmitted } = useFreshAfterSubmit();
-  return <ObjectiveFields key={generation} objective={objective} onSubmit={markSubmitted} />;
+  return <ObjectiveFields key={generation} objective={objective} placement={placement} onSubmit={markSubmitted} />;
 }
 
 function ObjectiveFields({
   objective,
+  placement,
   onSubmit,
 }: {
   objective?: Objective;
+  placement?: Placement;
   onSubmit: () => void;
 }) {
   const id = useId();
@@ -29,10 +40,13 @@ function ObjectiveFields({
   const [title, setTitle] = useState(objective?.title ?? "");
   const [code, setCode] = useState(objective?.code ?? "");
   const [description, setDescription] = useState(objective?.description ?? "");
-  const cancelHref = objective ? `/question-bank/${objective.id}` : "/question-bank";
+  const cancelHref = objective ? `/question-bank/${objective.id}` : (placement?.cancelHref ?? "/question-bank");
 
   return (
     <form action={action} onSubmit={onSubmit} className="space-y-4">
+      {!objective && placement && (
+        <ClassChoice classes={placement.classes} courseId={placement.courseId} unitId={placement.unitId} />
+      )}
       <div>
         <label htmlFor={`${id}-title`} className="block text-sm font-medium text-slate-700">
           Title
@@ -85,7 +99,7 @@ function ObjectiveFields({
       )}
       <div className="flex items-center gap-4">
         <button type="submit" disabled={pending} className={primaryButtonClass}>
-          {pending ? "Saving…" : objective ? "Save changes" : "Create objective"}
+          {pending ? "Saving…" : objective ? "Save changes" : (placement?.submitLabel ?? "Create objective")}
         </button>
         <Link href={cancelHref} className="text-sm font-medium text-slate-600 hover:text-slate-900">
           Cancel

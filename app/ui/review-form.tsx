@@ -2,18 +2,27 @@
 
 import Link from "next/link";
 import { useActionState, useId, useState } from "react";
+import { ClassChoice, type ClassChoiceOption } from "@/app/ui/class-choice";
 import { inputClass, primaryButtonClass } from "@/app/ui/form-styles";
 import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
 import { saveReview } from "@/lib/review-actions";
 
 type Review = { id: string; title: string; description: string | null };
+type Placement = {
+  classes: ClassChoiceOption[];
+  courseId: string | null;
+  unitId: string | null;
+  cancelHref?: string;
+  submitLabel?: string;
+};
 
-export function ReviewForm({ review }: { review?: Review }) {
+/** Editing a review, or (with `placement`) creating a practice in a class. */
+export function ReviewForm({ review, placement }: { review?: Review; placement?: Placement }) {
   const { generation, markSubmitted } = useFreshAfterSubmit();
-  return <ReviewFields key={generation} review={review} onSubmit={markSubmitted} />;
+  return <ReviewFields key={generation} review={review} placement={placement} onSubmit={markSubmitted} />;
 }
 
-function ReviewFields({ review, onSubmit }: { review?: Review; onSubmit: () => void }) {
+function ReviewFields({ review, placement, onSubmit }: { review?: Review; placement?: Placement; onSubmit: () => void }) {
   const id = useId();
   const [state, action, pending] = useActionState(saveReview.bind(null, review?.id ?? null), undefined);
   // Controlled, so a server-side error doesn't wipe what was typed.
@@ -22,6 +31,9 @@ function ReviewFields({ review, onSubmit }: { review?: Review; onSubmit: () => v
 
   return (
     <form action={action} onSubmit={onSubmit} className="space-y-4">
+      {!review && placement && (
+        <ClassChoice classes={placement.classes} courseId={placement.courseId} unitId={placement.unitId} />
+      )}
       <div>
         <label htmlFor={`${id}-title`} className="block text-sm font-medium text-slate-700">
           Title
@@ -59,10 +71,10 @@ function ReviewFields({ review, onSubmit }: { review?: Review; onSubmit: () => v
       )}
       <div className="flex items-center gap-4">
         <button type="submit" disabled={pending} className={primaryButtonClass}>
-          {pending ? "Saving…" : review ? "Save changes" : "Create review"}
+          {pending ? "Saving…" : review ? "Save changes" : (placement?.submitLabel ?? "Create review")}
         </button>
         <Link
-          href={review ? `/reviews/${review.id}` : "/reviews"}
+          href={review ? `/reviews/${review.id}` : (placement?.cancelHref ?? "/reviews")}
           className="text-sm font-medium text-slate-600 hover:text-slate-900"
         >
           Cancel

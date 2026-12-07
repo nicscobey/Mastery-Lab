@@ -14,6 +14,8 @@ export type FormState = { error?: string } | undefined;
 function refresh(reviewId?: string) {
   revalidatePath("/reviews");
   if (reviewId) revalidatePath(`/reviews/${reviewId}`);
+  // Practice is listed on its class's Units tab and Overview.
+  revalidatePath("/classes", "layout");
 }
 
 export async function saveReview(
@@ -31,7 +33,16 @@ export async function saveReview(
   const supabase = await createClient();
   let id = reviewId;
   if (id === null) {
-    const { data, error } = await supabase.rpc("create_review", { p_title: title, p_description: description });
+    // A new practice goes in a class (and maybe a unit), from + New or the class choice.
+    const courseId = String(formData.get("course") ?? "");
+    const unitId = String(formData.get("unit") ?? "") || null;
+    if (!isUuid(courseId) || (unitId !== null && !isUuid(unitId))) return { error: "Choose a class." };
+    const { data, error } = await supabase.rpc("create_review", {
+      p_course_id: courseId,
+      p_unit_id: unitId,
+      p_title: title,
+      p_description: description,
+    });
     if (error || typeof data !== "string") return { error: error ? explain(error) : "Something went wrong." };
     id = data;
   } else {

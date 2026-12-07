@@ -13,7 +13,7 @@ import { createClient } from "@/lib/supabase/server";
 
 export type ImportTarget =
   | { kind: "existing"; objectiveId: string }
-  | { kind: "new"; title: string; code: string };
+  | { kind: "new"; title: string; code: string; courseId: string };
 
 export type ImportItem = {
   prompt: string;
@@ -81,7 +81,10 @@ export async function importQuestionBatch(
     if (!title || title.length > 200 || code.length > 40) {
       return { ok: false, error: "Enter an objective title (up to 200 characters) and an optional code (up to 40)." };
     }
+    if (!isUuid(String(target.courseId ?? ""))) return { ok: false, error: "Choose a class for the new objective." };
     const { data, error } = await supabase.rpc("create_objective", {
+      p_course_id: target.courseId,
+      p_unit_id: null,
       p_code: code,
       p_title: title,
       p_description: "",
@@ -163,5 +166,6 @@ export async function importQuestionBatch(
 
   revalidatePath("/question-bank");
   revalidatePath(`/question-bank/${objectiveId}`);
+  revalidatePath("/classes", "layout");
   return { ok: true, objectiveId, imported, duplicates, failed };
 }
