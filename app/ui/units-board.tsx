@@ -72,9 +72,17 @@ export function UnitsBoard({
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
-  const [expanded, setExpanded] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(sections.map((s) => [keyOf(s.id), s.id === null || startsExpanded(s.state)])),
-  );
+  // Units the teacher opened or closed; the rest follow the rule (current and
+  // No unit open; all open when no unit is current). Marking another unit
+  // current starts over, so the new current unit opens and past ones close.
+  const currentId = sections.find((s) => s.state === "current")?.id ?? null;
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [expandedFor, setExpandedFor] = useState(currentId);
+  if (expandedFor !== currentId) {
+    setExpandedFor(currentId);
+    setExpanded({});
+  }
+  const isOpen = (s: BoardSection) => expanded[keyOf(s.id)] ?? (s.id === null || startsExpanded(s.state));
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [dragged, setDragged] = useState<Dragged | null>(null);
@@ -178,7 +186,7 @@ export function UnitsBoard({
             const isNoUnit = section.id === null;
             if (isNoUnit && section.activities.length === 0 && section.skills.length === 0) return null;
             if (searching && shown.activities.length === 0 && shown.skills.length === 0) return null;
-            const open = searching || expanded[keyOf(section.id)];
+            const open = searching || isOpen(section);
             return (
               <UnitSection
                 key={keyOf(section.id)}
