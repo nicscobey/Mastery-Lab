@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
 import { explain } from "@/lib/db-errors";
-import { skillPath } from "@/lib/paths";
+import { questionEditPath, skillPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
 
 // Every write goes through a database RPC, which checks ownership, question
@@ -13,11 +13,24 @@ import { createClient } from "@/lib/supabase/server";
 
 export type FormState = { error?: string } | undefined;
 
-function refresh(objectiveId?: string) {
-  revalidatePath("/question-bank");
-  if (objectiveId) revalidatePath(`/question-bank/${objectiveId}`);
-  // Skills and their questions show on the class pages (Units tab, skill page).
+/** Skills and their questions show on the class pages (Units tab, skill pages, practice). */
+function refresh() {
   revalidatePath("/classes", "layout");
+}
+
+/** Its home class, or shared with it (RLS: the teacher's own). */
+async function skillInClass(supabase: Awaited<ReturnType<typeof createClient>>, courseId: string, skillId: string) {
+  const [home, shared] = await Promise.all([
+    supabase.from("learning_objectives").select("id").eq("id", skillId).eq("course_id", courseId).maybeSingle(),
+    supabase.from("course_shared_skills").select("course_id").eq("objective_id", skillId).eq("course_id", courseId).maybeSingle(),
+  ]);
+  return Boolean(home.data || shared.data);
+}
+
+/** The class the teacher is working in (posted as "course"), to return to its skill page. */
+function readCourse(formData: FormData): string | null {
+  const courseId = String(formData.get("course") ?? "");
+  return isUuid(courseId) ? courseId : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -62,20 +75,20 @@ export async function saveObjective(
       p_description: values.description,
     });
     if (error || typeof data !== "string") return { error: error ? explain(error) : "Something went wrong." };
-    refresh(data);
+    refresh();
     redirect(skillPath(courseId, data));
-  } else {
-    const { error } = await supabase.rpc("update_objective", {
-      p_objective_id: id,
-      p_code: values.code,
-      p_title: values.title,
-      p_description: values.description,
-    });
-    if (error) return { error: explain(error) };
   }
-
-  refresh(id);
-  redirect(`/question-bank/${id}`);
+  const courseId = readCourse(formData);
+  if (!courseId) return { error: "Invalid request." };
+  const { error } = await supabase.rpc("update_objective", {
+    p_objective_id: id,
+    p_code: values.code,
+    p_title: values.title,
+    p_description: values.description,
+  });
+  if (error) return { error: explain(error) };
+  refresh();
+  redirect(skillPath(courseId, id));
 }
 
 export async function setObjectiveArchived(
@@ -88,7 +101,7 @@ export async function setObjectiveArchived(
     p_objective_id: objectiveId,
   });
   if (error) return { error: explain(error) };
-  refresh(objectiveId);
+  refresh();
   return undefined;
 }
 
@@ -99,8 +112,8 @@ export async function setObjectiveArchived(
 /**
  * Creates (questionId null) or updates a question. The form posts:
  * prompt, choice (2-6, in order), correct (1-based), explanation,
- * objectiveId (the objective to save into), shuffle ("on" when checked) and
- * intent ("draft" or "activate").
+ * objectiveId (the skill to save into), course (the class the teacher is
+ * working in), shuffle ("on" when checked) and intent ("draft" or "activate").
  */
 export async function saveQuestion(
   questionId: string | null,
@@ -108,6 +121,7 @@ export async function saveQuestion(
   formData: FormData,
 ): Promise<FormState> {
   const objectiveId = String(formData.get("objectiveId") ?? "");
+  const courseId = readCourse(formData);
   const prompt = String(formData.get("prompt") ?? "").trim();
   const choices = formData.getAll("choice").map((c) => String(c).trim());
   const correct = Number(formData.get("correct"));
@@ -115,7 +129,7 @@ export async function saveQuestion(
   const activate = formData.get("intent") === "activate";
   const shuffle = formData.get("shuffle") === "on";
 
-  if (!isUuid(objectiveId) || (questionId !== null && !isUuid(questionId))) {
+  if (!isUuid(objectiveId) || !courseId || (questionId !== null && !isUuid(questionId))) {
     return { error: "Invalid request." };
   }
   if (!prompt) return { error: "Enter the question." };
@@ -130,7 +144,6 @@ export async function saveQuestion(
 
   const supabase = await createClient();
   let id = questionId;
-  let previousObjectiveId: string | null = null;
   if (id === null) {
     const { data, error } = await supabase.rpc("create_question", {
       p_objective_id: objectiveId,
@@ -148,7 +161,10 @@ export async function saveQuestion(
       .select("objective_id")
       .eq("id", id)
       .maybeSingle();
-    previousObjectiveId = before?.objective_id ?? null;
+    // A question moves only to another skill in the same class (phase 3 plan, decision 4).
+    if (before && before.objective_id !== objectiveId && !(await skillInClass(supabase, courseId, objectiveId))) {
+      return { error: "A question can only move to another skill in this class." };
+    }
     const { error } = await supabase.rpc("update_question", {
       p_question_id: id,
       p_objective_id: objectiveId,
@@ -166,15 +182,14 @@ export async function saveQuestion(
     if (current?.status === "draft") {
       const { error } = await supabase.rpc("activate_question", { p_question_id: id });
       if (error) {
-        refresh(objectiveId);
+        refresh();
         return { error: `Saved as a draft, but it couldn't be activated: ${explain(error)}` };
       }
     }
   }
 
-  refresh(objectiveId);
-  if (previousObjectiveId && previousObjectiveId !== objectiveId) refresh(previousObjectiveId);
-  redirect(`/question-bank/${objectiveId}#q-${id}`);
+  refresh();
+  redirect(`${skillPath(courseId, objectiveId)}#q-${id}`);
 }
 
 type QuestionOp = "activate" | "archive" | "reactivate" | "delete" | "duplicate";
@@ -187,22 +202,23 @@ const rpcFor: Record<QuestionOp, string> = {
   duplicate: "duplicate_question",
 };
 
-/** Status changes, deletion and duplication of a single question. */
+/** Status changes, deletion and duplication of a single question, from a skill in one class. */
 export async function questionAction(
   op: QuestionOp,
   questionId: string,
   objectiveId: string,
+  courseId: string,
 ): Promise<FormState> {
-  if (!(op in rpcFor) || !isUuid(questionId) || !isUuid(objectiveId)) {
+  if (!(op in rpcFor) || !isUuid(questionId) || !isUuid(objectiveId) || !isUuid(courseId)) {
     return { error: "Invalid request." };
   }
   const supabase = await createClient();
   const { data, error } = await supabase.rpc(rpcFor[op], { p_question_id: questionId });
   if (error) return { error: explain(error) };
 
-  refresh(objectiveId);
+  refresh();
   if (op === "duplicate" && typeof data === "string") {
-    redirect(`/question-bank/${objectiveId}/questions/${data}/edit`);
+    redirect(questionEditPath(courseId, objectiveId, data));
   }
   return undefined;
 }

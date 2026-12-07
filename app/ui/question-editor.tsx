@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState, useId, useRef, useState } from "react";
 import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
+import { skillPath } from "@/lib/paths";
 import { saveQuestion } from "@/lib/question-bank-actions";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 
@@ -14,8 +15,10 @@ type Choice = { key: number; body: string };
 
 type EditorProps = {
   questionId: string | null;
+  /** The class the teacher is working in: saving and Cancel return to the skill there. */
+  courseId: string;
   objectiveId: string;
-  /** Objectives the question can be saved into (shown when editing). */
+  /** Skills in this class the question can move to (shown when editing). */
   objectives: { id: string; label: string }[];
   initial?: {
     prompt: string;
@@ -34,6 +37,7 @@ export function QuestionEditor(props: EditorProps) {
 
 function EditorFields({
   questionId,
+  courseId,
   objectiveId,
   objectives,
   initial,
@@ -75,12 +79,13 @@ function EditorFields({
   return (
     <form action={action} onSubmit={onSubmit} className="space-y-6">
       <input type="hidden" name="objectiveId" value={targetObjective} />
+      <input type="hidden" name="course" value={courseId} />
       <input type="hidden" name="correct" value={correct === null ? "" : correct + 1} />
 
       {questionId && objectives.length > 1 && (
         <div>
           <label htmlFor={`${id}-objective`} className="block text-sm font-medium text-slate-700">
-            Objective
+            Skill
           </label>
           <select
             id={`${id}-objective`}
@@ -221,10 +226,7 @@ function EditorFields({
             {pending ? "Saving…" : "Save changes"}
           </button>
         )}
-        <Link
-          href={`/question-bank/${objectiveId}`}
-          className="text-sm font-medium text-slate-600 hover:text-slate-900"
-        >
+        <Link href={skillPath(courseId, objectiveId)} className="text-sm font-medium text-slate-600 hover:text-slate-900">
           Cancel
         </Link>
       </div>

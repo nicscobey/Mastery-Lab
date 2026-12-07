@@ -9,9 +9,23 @@ import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
 import { parseCanvasExport, type ImportBank } from "@/lib/canvas-qti";
 import { importQuestionBatch, type ImportTarget } from "@/lib/import-actions";
 import { IMPORT_BATCH_SIZE } from "@/lib/import-limits";
+import { classUnitsPath, skillPath } from "@/lib/paths";
 
 type Objective = { id: string; label: string };
-type ClassChoice = { id: string; name: string };
+type Unit = { id: string; title: string };
+
+type ImportProps = {
+  /** The class it imports into. */
+  courseId: string;
+  className: string;
+  /** The class's skills (own and shared). */
+  objectives: Objective[];
+  units: Unit[];
+  /** Where a new skill goes by default: the current unit, or none. */
+  defaultUnitId: string | null;
+  /** From Import on a skill page: that skill is the destination. */
+  defaultObjectiveId: string | null;
+};
 
 type Summary = {
   objectiveId: string;
@@ -22,32 +36,30 @@ type Summary = {
   activated: boolean;
 };
 
-export function CanvasImport(props: { objectives: Objective[]; classes: ClassChoice[]; defaultClassId: string }) {
+export function CanvasImport(props: ImportProps) {
   const { generation, markSubmitted } = useFreshAfterSubmit();
   return <CanvasImportSteps key={generation} {...props} onImportStart={markSubmitted} />;
 }
 
 function CanvasImportSteps({
+  courseId,
+  className,
   objectives,
-  classes,
-  defaultClassId,
+  units,
+  defaultUnitId,
+  defaultObjectiveId,
   onImportStart,
-}: {
-  objectives: Objective[];
-  classes: ClassChoice[];
-  defaultClassId: string;
-  onImportStart: () => void;
-}) {
+}: ImportProps & { onImportStart: () => void }) {
   const id = useId();
   const [fileName, setFileName] = useState<string | null>(null);
   const [banks, setBanks] = useState<ImportBank[] | null>(null);
   const [bankIndex, setBankIndex] = useState(0);
   const [parseError, setParseError] = useState<string | null>(null);
-  const [destination, setDestination] = useState<"new" | "existing">("new");
+  const [destination, setDestination] = useState<"new" | "existing">(defaultObjectiveId ? "existing" : "new");
   const [title, setTitle] = useState("");
   const [code, setCode] = useState("");
-  const [courseId, setCourseId] = useState(defaultClassId);
-  const [existingId, setExistingId] = useState(objectives[0]?.id ?? "");
+  const [unitId, setUnitId] = useState(units.some((u) => u.id === defaultUnitId) ? (defaultUnitId ?? "") : "");
+  const [existingId, setExistingId] = useState(defaultObjectiveId ?? objectives[0]?.id ?? "");
   const [activate, setActivate] = useState(true);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
@@ -109,15 +121,11 @@ function CanvasImportSteps({
   function runImport() {
     if (!bank || bank.questions.length === 0) return;
     if (destination === "new" && !title.trim()) {
-      setImportError("Enter a title for the new objective.");
-      return;
-    }
-    if (destination === "new" && !courseId) {
-      setImportError("Choose a class for the new objective.");
+      setImportError("Enter a title for the new skill.");
       return;
     }
     if (destination === "existing" && !existingId) {
-      setImportError("Choose an objective.");
+      setImportError("Choose a skill.");
       return;
     }
     onImportStart();
@@ -132,7 +140,7 @@ function CanvasImportSteps({
       }));
       let target: ImportTarget =
         destination === "new"
-          ? { kind: "new", title: title.trim(), code: code.trim(), courseId }
+          ? { kind: "new", title: title.trim(), code: code.trim(), courseId, unitId: unitId || null }
           : { kind: "existing", objectiveId: existingId };
       const total: Summary = {
         objectiveId: "",
@@ -162,7 +170,7 @@ function CanvasImportSteps({
           setProgress(null);
           return;
         }
-        // Later batches go into the objective the first batch created.
+        // Later batches go into the skill the first batch created.
         target = { kind: "existing", objectiveId: result.objectiveId };
         total.objectiveId = result.objectiveId;
         total.imported += result.imported;
@@ -175,7 +183,7 @@ function CanvasImportSteps({
     });
   }
 
-  if (summary) return <ImportSummary summary={summary} error={importError} />;
+  if (summary) return <ImportSummary courseId={courseId} summary={summary} error={importError} />;
 
   return (
     <div className="space-y-6">
@@ -365,34 +373,35 @@ function CanvasImportSteps({
                       className="mt-0.5 accent-brand-600"
                     />
                     <span className="flex-1">
-                      <span className="font-medium text-slate-800">A new objective</span>
+                      <span className="font-medium text-slate-800">A new skill in {className}</span>
                       {destination === "new" && (
                         <span className="mt-2 grid gap-3 sm:grid-cols-[1fr_10rem]">
                           <input
-                            aria-label="New objective title"
+                            aria-label="New skill title"
                             value={title}
                             maxLength={200}
                             onChange={(e) => setTitle(e.target.value)}
                             className={`${inputClass} mt-0`}
                           />
                           <input
-                            aria-label="New objective code (optional)"
+                            aria-label="New skill code (optional)"
                             placeholder="Code (optional)"
                             value={code}
                             maxLength={40}
                             onChange={(e) => setCode(e.target.value)}
                             className={`${inputClass} mt-0`}
                           />
-                          {classes.length > 1 && (
+                          {units.length > 0 && (
                             <select
-                              aria-label="Class for the new objective"
-                              value={courseId}
-                              onChange={(e) => setCourseId(e.target.value)}
+                              aria-label="Unit for the new skill"
+                              value={unitId}
+                              onChange={(e) => setUnitId(e.target.value)}
                               className={`${inputClass} mt-0 sm:col-span-2`}
                             >
-                              {classes.map((c) => (
-                                <option key={c.id} value={c.id}>
-                                  In {c.name}
+                              <option value="">No unit</option>
+                              {units.map((u) => (
+                                <option key={u.id} value={u.id}>
+                                  In {u.title}
                                 </option>
                               ))}
                             </select>
@@ -412,11 +421,11 @@ function CanvasImportSteps({
                     />
                     <span className="flex-1">
                       <span className={`font-medium ${objectives.length ? "text-slate-800" : "text-slate-400"}`}>
-                        An existing objective
+                        A skill in this class
                       </span>
                       {destination === "existing" && (
                         <select
-                          aria-label="Existing objective"
+                          aria-label="Existing skill"
                           value={existingId}
                           onChange={(e) => setExistingId(e.target.value)}
                           className={inputClass}
@@ -460,7 +469,7 @@ function CanvasImportSteps({
               </fieldset>
 
               <p className="text-sm text-slate-500">
-                Answer choices will be shuffled for students. Questions already in the objective are skipped,
+                Answer choices will be shuffled for students. Questions already in the skill are skipped,
                 so importing the same file twice is safe.
               </p>
 
@@ -475,7 +484,7 @@ function CanvasImportSteps({
                     ? `Importing ${progress.done} of ${progress.total}…`
                     : `Import ${bank.questions.length} questions`}
                 </button>
-                <Link href="/question-bank" className="text-sm font-medium text-slate-600 hover:text-slate-900">
+                <Link href={classUnitsPath(courseId, "skills")} className="text-sm font-medium text-slate-600 hover:text-slate-900">
                   Cancel
                 </Link>
               </div>
@@ -487,7 +496,7 @@ function CanvasImportSteps({
   );
 }
 
-function ImportSummary({ summary, error }: { summary: Summary; error: string | null }) {
+function ImportSummary({ courseId, summary, error }: { courseId: string; summary: Summary; error: string | null }) {
   return (
     <Card className="space-y-4 p-6">
       <div className="flex items-center gap-3">
@@ -510,7 +519,7 @@ function ImportSummary({ summary, error }: { summary: Summary; error: string | n
         </li>
         {summary.duplicates.length > 0 && (
           <li>
-            <strong>{summary.duplicates.length}</strong> already in this objective, so not imported again
+            <strong>{summary.duplicates.length}</strong> already in this skill, so not imported again
           </li>
         )}
         {summary.skipped > 0 && (
@@ -533,12 +542,12 @@ function ImportSummary({ summary, error }: { summary: Summary; error: string | n
       )}
       <div className="flex flex-wrap gap-3">
         {summary.objectiveId && (
-          <Link href={`/question-bank/${summary.objectiveId}`} className={primaryButtonClass}>
-            Open the objective
+          <Link href={skillPath(courseId, summary.objectiveId)} className={primaryButtonClass}>
+            Open the skill
           </Link>
         )}
-        <Link href="/question-bank" className={secondaryButtonClass}>
-          Back to Question Bank
+        <Link href={classUnitsPath(courseId, "skills")} className={secondaryButtonClass}>
+          Back to the class&rsquo;s skills
         </Link>
       </div>
     </Card>

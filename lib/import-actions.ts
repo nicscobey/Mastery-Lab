@@ -13,7 +13,7 @@ import { createClient } from "@/lib/supabase/server";
 
 export type ImportTarget =
   | { kind: "existing"; objectiveId: string }
-  | { kind: "new"; title: string; code: string; courseId: string };
+  | { kind: "new"; title: string; code: string; courseId: string; unitId: string | null };
 
 export type ImportItem = {
   prompt: string;
@@ -79,18 +79,21 @@ export async function importQuestionBatch(
     const title = String(target.title ?? "").trim();
     const code = String(target.code ?? "").trim();
     if (!title || title.length > 200 || code.length > 40) {
-      return { ok: false, error: "Enter an objective title (up to 200 characters) and an optional code (up to 40)." };
+      return { ok: false, error: "Enter a skill title (up to 200 characters) and an optional code (up to 40)." };
     }
-    if (!isUuid(String(target.courseId ?? ""))) return { ok: false, error: "Choose a class for the new objective." };
+    const unitId = target.unitId ?? null;
+    if (!isUuid(String(target.courseId ?? "")) || (unitId !== null && !isUuid(String(unitId)))) {
+      return { ok: false, error: "Invalid request." };
+    }
     const { data, error } = await supabase.rpc("create_objective", {
       p_course_id: target.courseId,
-      p_unit_id: null,
+      p_unit_id: unitId,
       p_code: code,
       p_title: title,
       p_description: "",
     });
     if (error || typeof data !== "string") {
-      return { ok: false, error: "The objective couldn't be created. Please try again." };
+      return { ok: false, error: "The skill couldn't be created. Please try again." };
     }
     objectiveId = data;
   } else {
@@ -109,7 +112,7 @@ export async function importQuestionBatch(
       ])
     : [{ data: [], error: null }, { data: [], error: null }];
   if (existing.error || choiceRows.error || keyRows.error) {
-    return { ok: false, error: "The objective's existing questions couldn't be checked. Please try again." };
+    return { ok: false, error: "The skill's existing questions couldn't be checked. Please try again." };
   }
   const correctFor = new Map((keyRows.data ?? []).map((k) => [k.question_id, k.correct_choice_id]));
   for (const q of existing.data ?? []) {
@@ -145,7 +148,7 @@ export async function importQuestionBatch(
       failed.push({
         prompt: prompt.slice(0, 140),
         reason: error?.message.includes("objective is archived")
-          ? "The objective is archived"
+          ? "The skill is archived"
           : error?.code === "42501"
             ? "Not permitted"
             : "The database rejected it",
@@ -164,8 +167,6 @@ export async function importQuestionBatch(
     }
   }
 
-  revalidatePath("/question-bank");
-  revalidatePath(`/question-bank/${objectiveId}`);
   revalidatePath("/classes", "layout");
   return { ok: true, objectiveId, imported, duplicates, failed };
 }

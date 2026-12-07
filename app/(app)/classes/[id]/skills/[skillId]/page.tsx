@@ -13,7 +13,15 @@ import { StatusBadge } from "@/app/ui/student-class-list";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent, getClassSkill, type ClassContent, type ClassSkillDetail } from "@/lib/class-content";
 import { proficientLabel, readiness, sharedEditNote, sharedWithLabel, shortPeriod } from "@/lib/class-units";
-import { classPath, classUnitsPath } from "@/lib/paths";
+import {
+  classPath,
+  classUnitsPath,
+  newQuestionPath,
+  practicePath,
+  skillEditPath,
+  skillImportPath,
+  skillPath,
+} from "@/lib/paths";
 import { MIN_ACTIVE_QUESTIONS, getObjective, type ObjectiveDetail, type QuestionStatus } from "@/lib/question-bank";
 import { setObjectiveArchived } from "@/lib/question-bank-actions";
 import { unshareSkill } from "@/lib/unit-actions";
@@ -57,7 +65,7 @@ async function Skill({ courseId, skillId, status }: { courseId: string; skillId:
   const shared = sharedWithLabel(others);
   const questions = objective.questions.filter((q) => q.status === status);
   const filter = filters.find((f) => f.status === status)!;
-  const base = `/classes/${courseId}/skills/${skillId}`;
+  const base = skillPath(courseId, skillId);
 
   return (
     <div className="space-y-6">
@@ -84,7 +92,7 @@ async function Skill({ courseId, skillId, status }: { courseId: string; skillId:
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">{skill.title}</h1>
           {skill.description && <p className="mt-2 max-w-2xl whitespace-pre-wrap text-slate-600">{skill.description}</p>}
         </div>
-        <Link href={`/question-bank/${skillId}/edit`} className={`${secondaryButtonClass} shrink-0`}>
+        <Link href={skillEditPath(courseId, skillId)} className={`${secondaryButtonClass} shrink-0`}>
           Edit
         </Link>
       </header>
@@ -137,10 +145,10 @@ async function Skill({ courseId, skillId, status }: { courseId: string; skillId:
           </div>
           {!skill.archived && (
             <div className="flex flex-wrap gap-2">
-              <Link href={`/question-bank/import?class=${courseId}`} className={secondaryButtonClass}>
+              <Link href={skillImportPath(courseId, skillId)} className={secondaryButtonClass}>
                 Import
               </Link>
-              <Link href={`/question-bank/${skillId}/questions/new`} className={primaryButtonClass}>
+              <Link href={newQuestionPath(courseId, skillId)} className={primaryButtonClass}>
                 <PlusIcon className="size-4" />
                 New question
               </Link>
@@ -162,6 +170,7 @@ async function Skill({ courseId, skillId, status }: { courseId: string; skillId:
                 key={q.id}
                 question={q}
                 number={i + 1}
+                courseId={courseId}
                 objectiveId={skillId}
                 archivedSkill={skill.archived}
                 stats={questionStats(detail, content, q.id)}
@@ -218,7 +227,7 @@ function Stats({ content, detail, objective }: { content: ClassContent; detail: 
           <ul className="mt-1 space-y-1 text-sm">
             {detail.usedIn.map((r) => (
               <li key={r.reviewId}>
-                <Link href={`/reviews/${r.reviewId}`} className="font-medium text-slate-900 hover:text-brand-700">
+                <Link href={practicePath(content.course.id, r.reviewId)} className="font-medium text-slate-900 hover:text-brand-700">
                   {r.title}
                 </Link>
               </li>

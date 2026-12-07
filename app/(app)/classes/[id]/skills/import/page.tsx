@@ -1,0 +1,58 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { CanvasImport } from "@/app/ui/canvas-import";
+import { requireTeacher } from "@/lib/auth";
+import { getClassContent } from "@/lib/class-content";
+import { classUnitsPath } from "@/lib/paths";
+
+export const metadata: Metadata = {
+  title: "Import from Canvas",
+};
+
+// Import into this class: a new skill here (in a unit you choose), or one of
+// the class's skills. ?skill=<id> (Import on a skill page) picks that skill.
+export default function ImportPage({ params, searchParams }: PageProps<"/classes/[id]/skills/import">) {
+  return (
+    <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+      <Suspense fallback={<div className="h-40 rounded-xl border border-slate-200 bg-white" />}>
+        {Promise.all([params, searchParams]).then(([{ id }, query]) => (
+          <Importer courseId={id} skillId={typeof query.skill === "string" ? query.skill : null} />
+        ))}
+      </Suspense>
+    </main>
+  );
+}
+
+async function Importer({ courseId, skillId }: { courseId: string; skillId: string | null }) {
+  const user = await requireTeacher();
+  const content = await getClassContent(user.id, courseId);
+  if (!content || content.course.archived) notFound();
+  const skills = content.skills
+    .filter((s) => !s.archived)
+    .sort((a, b) => a.title.localeCompare(b.title))
+    .map((s) => ({ id: s.id, label: s.code ? `${s.code} · ${s.title}` : s.title }));
+  return (
+    <>
+      <Link href={classUnitsPath(courseId)} className="text-sm font-medium text-slate-600 hover:text-slate-900">
+        &larr; {content.course.name}
+      </Link>
+      <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900">Import from Canvas</h1>
+      <p className="mt-2 text-slate-600">
+        Bring in multiple-choice and true/false questions from a Canvas New Quizzes export. Other question types, and
+        questions with images or equations, are listed and skipped.
+      </p>
+      <div className="mt-6">
+        <CanvasImport
+          courseId={courseId}
+          className={content.course.name}
+          objectives={skills}
+          units={content.units.map((u) => ({ id: u.id, title: u.title }))}
+          defaultUnitId={content.course.currentUnitId}
+          defaultObjectiveId={skills.some((s) => s.id === skillId) ? skillId : null}
+        />
+      </div>
+    </>
+  );
+}

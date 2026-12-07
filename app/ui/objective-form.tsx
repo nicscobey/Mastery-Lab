@@ -6,31 +6,29 @@ import { ClassChoice, type ClassChoiceOption } from "@/app/ui/class-choice";
 import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
 import { saveObjective } from "@/lib/question-bank-actions";
 import { inputClass, primaryButtonClass } from "@/app/ui/form-styles";
+import { skillPath } from "@/lib/paths";
 
 type Objective = { id: string; code: string | null; title: string; description: string | null };
 type Placement = {
   classes: ClassChoiceOption[];
   courseId: string | null;
   unitId: string | null;
-  cancelHref?: string;
+  cancelHref: string;
   submitLabel?: string;
 };
 
-/** Editing an objective, or (with `placement`) creating a skill in a class. */
-export function ObjectiveForm({ objective, placement }: { objective?: Objective; placement?: Placement }) {
+type Props =
+  /** Editing a skill from one of its classes (saving returns there). */
+  | { objective: Objective; courseId: string; placement?: undefined }
+  /** Creating a skill in a class. */
+  | { objective?: undefined; courseId?: undefined; placement: Placement };
+
+export function ObjectiveForm(props: Props) {
   const { generation, markSubmitted } = useFreshAfterSubmit();
-  return <ObjectiveFields key={generation} objective={objective} placement={placement} onSubmit={markSubmitted} />;
+  return <ObjectiveFields key={generation} {...props} onSubmit={markSubmitted} />;
 }
 
-function ObjectiveFields({
-  objective,
-  placement,
-  onSubmit,
-}: {
-  objective?: Objective;
-  placement?: Placement;
-  onSubmit: () => void;
-}) {
+function ObjectiveFields({ objective, courseId, placement, onSubmit }: Props & { onSubmit: () => void }) {
   const id = useId();
   const [state, action, pending] = useActionState(
     saveObjective.bind(null, objective?.id ?? null),
@@ -40,11 +38,13 @@ function ObjectiveFields({
   const [title, setTitle] = useState(objective?.title ?? "");
   const [code, setCode] = useState(objective?.code ?? "");
   const [description, setDescription] = useState(objective?.description ?? "");
-  const cancelHref = objective ? `/question-bank/${objective.id}` : (placement?.cancelHref ?? "/question-bank");
+  const cancelHref = objective ? skillPath(courseId, objective.id) : placement.cancelHref;
 
   return (
     <form action={action} onSubmit={onSubmit} className="space-y-4">
-      {!objective && placement && (
+      {objective ? (
+        <input type="hidden" name="course" value={courseId} />
+      ) : (
         <ClassChoice classes={placement.classes} courseId={placement.courseId} unitId={placement.unitId} />
       )}
       <div>
@@ -99,7 +99,7 @@ function ObjectiveFields({
       )}
       <div className="flex items-center gap-4">
         <button type="submit" disabled={pending} className={primaryButtonClass}>
-          {pending ? "Saving…" : objective ? "Save changes" : (placement?.submitLabel ?? "Create objective")}
+          {pending ? "Saving…" : objective ? "Save changes" : (placement.submitLabel ?? "Create skill")}
         </button>
         <Link href={cancelHref} className="text-sm font-medium text-slate-600 hover:text-slate-900">
           Cancel

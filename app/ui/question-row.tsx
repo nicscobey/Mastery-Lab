@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ActionButton } from "@/app/ui/action-button";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { correctLabel, shortPeriod } from "@/lib/class-units";
+import { questionEditPath } from "@/lib/paths";
 import type { BankQuestion } from "@/lib/question-bank";
 import { questionAction } from "@/lib/question-bank-actions";
 
@@ -21,17 +22,19 @@ const LETTERS = "ABCDEF";
 export function QuestionRow({
   question: q,
   number,
+  courseId,
   objectiveId,
   archivedSkill,
   stats,
 }: {
   question: BankQuestion;
   number: number;
+  courseId: string;
   objectiveId: string;
   archivedSkill: boolean;
   stats: QuestionStats;
 }) {
-  const act = (op: Parameters<typeof questionAction>[0]) => questionAction.bind(null, op, q.id, objectiveId);
+  const act = (op: Parameters<typeof questionAction>[0]) => questionAction.bind(null, op, q.id, objectiveId, courseId);
   const editable = !q.issued && !archivedSkill;
   const all = stats.all;
   const correct = correctLabel(all?.answers ?? 0, all?.correct ?? 0);
@@ -113,7 +116,7 @@ export function QuestionRow({
             <div className="flex flex-wrap items-center gap-1 border-t border-slate-200 pt-3">
               {editable && (
                 <Link
-                  href={`/question-bank/${objectiveId}/questions/${q.id}/edit`}
+                  href={questionEditPath(courseId, objectiveId, q.id)}
                   className="rounded-md px-2 py-1 text-sm font-medium text-slate-700 hover:bg-slate-100"
                 >
                   Edit

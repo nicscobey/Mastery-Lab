@@ -1,0 +1,103 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { Suspense } from "react";
+import { ActionButton } from "@/app/ui/action-button";
+import { Card } from "@/app/ui/card";
+import { QuestionEditor } from "@/app/ui/question-editor";
+import { SharedSkillNote } from "@/app/ui/shared-skill-note";
+import { requireTeacher } from "@/lib/auth";
+import { getClassContent, homeClassOfSkill } from "@/lib/class-content";
+import { questionEditPath, skillPath } from "@/lib/paths";
+import { getQuestion } from "@/lib/question-bank";
+import { questionAction } from "@/lib/question-bank-actions";
+
+export const metadata: Metadata = {
+  title: "Edit question",
+};
+
+export default function EditQuestionPage({ params }: PageProps<"/classes/[id]/skills/[skillId]/questions/[questionId]/edit">) {
+  return (
+    <main className="mx-auto max-w-2xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+      <Suspense fallback={<div className="h-96 rounded-xl border border-slate-200 bg-white" />}>
+        {params.then(({ id, skillId, questionId }) => (
+          <EditQuestion courseId={id} skillId={skillId} questionId={questionId} />
+        ))}
+      </Suspense>
+    </main>
+  );
+}
+
+async function EditQuestion({ courseId, skillId, questionId }: { courseId: string; skillId: string; questionId: string }) {
+  const user = await requireTeacher();
+  const [question, content] = await Promise.all([getQuestion(user.id, questionId), getClassContent(user.id, courseId)]);
+  if (!question || !content || question.objectiveId !== skillId) notFound();
+  // The skill is in this class (its home, or shared here); otherwise its home class.
+  const skill = content.skills.find((s) => s.id === skillId);
+  if (!skill) {
+    const home = await homeClassOfSkill(user.id, skillId);
+    if (!home) notFound();
+    redirect(questionEditPath(home, skillId, questionId));
+  }
+
+  const back = (
+    <Link href={skillPath(courseId, skillId)} className="text-sm font-medium text-slate-600 hover:text-slate-900">
+      &larr; {skill.title}
+    </Link>
+  );
+
+  if (question.issued || skill.archived) {
+    return (
+      <>
+        {back}
+        <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900">Edit question</h1>
+        <Card className="mt-6 space-y-4 p-6">
+          <p className="text-slate-600">
+            {skill.archived
+              ? "This skill is archived. Unarchive it to edit its questions."
+              : "Students have already seen this question, so it can't be changed: their answers stay tied to the exact wording they saw. Duplicate it, edit the copy, then archive this one."}
+          </p>
+          {!skill.archived && (
+            <ActionButton
+              action={questionAction.bind(null, "duplicate", question.id, skillId, courseId)}
+              label="Duplicate to revise"
+              pendingLabel="Duplicating…"
+              tone="primary"
+            />
+          )}
+        </Card>
+      </>
+    );
+  }
+
+  const correctIndex = question.choices.findIndex((c) => c.id === question.correctChoiceId);
+  // A question moves only to another skill in this class (phase 3 plan, decision 4).
+  const skills = content.skills
+    .filter((s) => !s.archived)
+    .sort((a, b) => a.title.localeCompare(b.title))
+    .map((s) => ({ id: s.id, label: s.code ? `${s.code} · ${s.title}` : s.title }));
+
+  return (
+    <>
+      {back}
+      <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900">Edit question</h1>
+      <SharedSkillNote teacherId={user.id} skillId={skillId} courseId={courseId} />
+      <Card className="mt-6 p-6">
+        <QuestionEditor
+          questionId={question.id}
+          courseId={courseId}
+          objectiveId={skillId}
+          objectives={skills}
+          status={question.status}
+          initial={{
+            prompt: question.prompt,
+            choices: question.choices.map((c) => c.body),
+            correctIndex: correctIndex >= 0 ? correctIndex + 1 : null,
+            explanation: question.explanation ?? "",
+            shuffleChoices: question.shuffleChoices,
+          }}
+        />
+      </Card>
+    </>
+  );
+}

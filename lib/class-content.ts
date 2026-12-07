@@ -336,6 +336,27 @@ export async function homeClassOfSkill(teacherId: string, skillId: string): Prom
   return data?.course_id ?? null;
 }
 
+/**
+ * Whether a skill is in a class: "here" (its home class, or shared with it),
+ * the home class to go to instead, or null if it isn't the teacher's skill.
+ */
+export async function skillPlace(
+  teacherId: string,
+  courseId: string,
+  skillId: string,
+): Promise<"here" | { home: string } | null> {
+  if (!isUuid(courseId) || !isUuid(skillId)) return null;
+  await io();
+  const supabase = await createClient();
+  const [skill, share] = await Promise.all([
+    supabase.from("learning_objectives").select("course_id").eq("id", skillId).eq("teacher_id", teacherId).maybeSingle(),
+    supabase.from("course_shared_skills").select("course_id").eq("objective_id", skillId).eq("course_id", courseId).maybeSingle(),
+  ]);
+  if (skill.error || share.error) throw new Error("Could not load this skill.");
+  if (!skill.data) return null;
+  return skill.data.course_id === courseId || share.data ? "here" : { home: skill.data.course_id };
+}
+
 /** The other classes that have a skill (home or shared), for the "shared" note on editing pages. */
 export async function otherClassesWithSkill(teacherId: string, skillId: string, exceptCourseId?: string): Promise<string[]> {
   if (!isUuid(skillId)) return [];

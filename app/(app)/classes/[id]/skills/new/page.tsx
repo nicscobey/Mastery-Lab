@@ -1,0 +1,49 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { Card } from "@/app/ui/card";
+import { ObjectiveForm } from "@/app/ui/objective-form";
+import { requireTeacher } from "@/lib/auth";
+import { getClassChoices } from "@/lib/class-content";
+import { classUnitsPath } from "@/lib/paths";
+
+export const metadata: Metadata = {
+  title: "New skill",
+};
+
+// New skill in this class; ?unit=<id> (from + New in a unit) puts it there.
+export default function NewSkillPage({ params, searchParams }: PageProps<"/classes/[id]/skills/new">) {
+  return (
+    <main className="mx-auto max-w-xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+      <h1 className="text-2xl font-semibold tracking-tight text-slate-900">New skill</h1>
+      <p className="mt-2 text-slate-600">
+        Something students should become proficient in. Proficiency is tracked separately for each skill.
+      </p>
+      <Suspense fallback={<div className="mt-6 h-80 rounded-xl border border-slate-200 bg-white" />}>
+        {Promise.all([params, searchParams]).then(([{ id }, query]) => (
+          <TeacherForm courseId={id} unitId={typeof query.unit === "string" ? query.unit : null} />
+        ))}
+      </Suspense>
+    </main>
+  );
+}
+
+async function TeacherForm({ courseId, unitId }: { courseId: string; unitId: string | null }) {
+  const user = await requireTeacher();
+  const classes = await getClassChoices(user.id);
+  // Open classes only: archived ones can't take new skills.
+  if (!classes.some((c) => c.id === courseId)) notFound();
+  return (
+    <Card className="mt-6 p-6">
+      <ObjectiveForm
+        placement={{
+          classes,
+          courseId,
+          unitId,
+          cancelHref: classUnitsPath(courseId),
+          submitLabel: "Create skill",
+        }}
+      />
+    </Card>
+  );
+}
