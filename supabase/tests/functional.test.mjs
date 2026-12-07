@@ -60,7 +60,8 @@ test('cross-teacher isolation, including direct SQL', async () => {
   await assert.rejects(
     s.owner(`insert into public.assignments (teacher_id, review_id, class_id, mode, opens_at, questions_per_attempt)
              values ($1, $2, $3, 'formative', now(), 5)`, [teacher2, course.reviewId, otherClass]),
-    /foreign key/,
+    // The same-class check (migration 2 of the redesign) fires before the foreign key.
+    /foreign key|its own class/,
   );
   await assert.rejects(s.as(course.teacherId, `update public.classes set name = 'x'`), /permission denied/);
 });

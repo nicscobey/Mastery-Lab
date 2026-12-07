@@ -39,8 +39,11 @@ export async function createClass(s, teacherId, name = 'Algebra II') {
 }
 
 // Objective with `count` active questions (4 choices, the first is correct).
-export async function createObjective(s, teacherId, count, title = 'Objective') {
-  const [{ id }] = await s.as(teacherId, 'select public.create_objective(null, $1, null) as id', [title]);
+// Without a class it goes to the teacher's default class (the old signature).
+export async function createObjective(s, teacherId, count, title = 'Objective', courseId = null) {
+  const [{ id }] = courseId
+    ? await s.as(teacherId, 'select public.create_objective($1, null, null, $2, null) as id', [courseId, title])
+    : await s.as(teacherId, 'select public.create_objective(null, $1, null) as id', [title]);
   const questionIds = [];
   for (let i = 1; i <= count; i += 1) {
     const [{ q }] = await s.as(
@@ -54,8 +57,10 @@ export async function createObjective(s, teacherId, count, title = 'Objective') 
   return { objectiveId: id, questionIds };
 }
 
-export async function createPublishedReview(s, teacherId, objectiveIds, title = 'Review') {
-  const [{ id }] = await s.as(teacherId, 'select public.create_review($1, null) as id', [title]);
+export async function createPublishedReview(s, teacherId, objectiveIds, title = 'Review', courseId = null) {
+  const [{ id }] = courseId
+    ? await s.as(teacherId, 'select public.create_review($1, null, $2, null) as id', [courseId, title])
+    : await s.as(teacherId, 'select public.create_review($1, null) as id', [title]);
   await s.as(teacherId, 'select public.set_review_objectives($1, $2::uuid[])', [id, objectiveIds]);
   await s.as(teacherId, 'select public.publish_review($1)', [id]);
   return id;
@@ -85,6 +90,18 @@ export async function buildCourse(s, adminId, options = {}) {
   const reviewId = await createPublishedReview(s, teacherId, objectiveList.map((o) => o.objectiveId));
   const assignmentId = await createAssignment(s, teacherId, { reviewId, classId, ...assignment });
   return { teacherId, classId, code, objectives: objectiveList, reviewId, assignmentId };
+}
+
+// A class with its periods; returns its id and the periods (id, label, join code) in order.
+export async function createCourse(s, teacherId, name, labels = ['Period 1'], year = '2026-27') {
+  const [{ id }] = await s.as(teacherId, "select public.create_course($1, 'chemistry', $2, $3::text[]) as id", [name, year, labels]);
+  const periods = await s.owner(
+    `select c.id, c.section as label, j.code from public.classes c
+       join public.class_join_codes j on j.class_id = c.id
+      where c.course_id = $1 order by c.created_at, c.section`,
+    [id],
+  );
+  return { courseId: id, periods };
 }
 
 export async function enrollStudent(s, code, label = 'student') {
