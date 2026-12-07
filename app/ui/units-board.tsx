@@ -1,0 +1,727 @@
+"use client";
+
+import Link from "next/link";
+import { useActionState, useId, useRef, useState, useTransition } from "react";
+import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { LocalTime } from "@/app/ui/local-time";
+import { matchesSearch, startsExpanded, stepPosition, type UnitState as Standing } from "@/lib/class-units";
+import {
+  createUnit,
+  deleteUnit,
+  moveActivity,
+  moveSkill,
+  renameUnit,
+  reorderUnits,
+  setCurrentUnit,
+  type UnitState,
+} from "@/lib/unit-actions";
+
+// The Units tab (docs/navigation-redesign-tech.md, phase 2): units in order,
+// each with its practice (one shared order) and its skills. Things are moved
+// by dragging, by ↑/↓, or with "Move to…"; every move is one RPC.
+
+export type BoardActivity = {
+  activityId: string;
+  reviewId: string;
+  title: string;
+  badge: string | null;
+  skillCount: number;
+  periods: string | null;
+  due: { dueAt: string; varies: boolean; past: boolean } | null;
+};
+
+export type BoardSkill = {
+  id: string;
+  title: string;
+  href: string;
+  active: number;
+  needed: number;
+  shared: string | null;
+  archived: boolean;
+};
+
+export type BoardSection = {
+  /** Null = No unit. */
+  id: string | null;
+  title: string;
+  state: Standing;
+  summary: string;
+  newPracticeHref: string;
+  newSkillHref: string;
+  activities: BoardActivity[];
+  skills: BoardSkill[];
+};
+
+type Filter = "all" | "practice" | "skills";
+type Dragged = { kind: "activity" | "skill" | "unit"; id: string };
+
+const NO_UNIT = "none";
+const keyOf = (id: string | null) => id ?? NO_UNIT;
+
+export function UnitsBoard({
+  courseId,
+  sections,
+  newPracticeHref,
+  newSkillHref,
+}: {
+  courseId: string;
+  /** Units in order, then No unit (always last). */
+  sections: BoardSection[];
+  newPracticeHref: string;
+  newSkillHref: string;
+}) {
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [expanded, setExpanded] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(sections.map((s) => [keyOf(s.id), s.id === null || startsExpanded(s.state)])),
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const [dragged, setDragged] = useState<Dragged | null>(null);
+  const [creating, setCreating] = useState(false);
+
+  const units = sections.filter((s) => s.id !== null);
+  const noUnit = sections.find((s) => s.id === null)!;
+  const searching = query.trim() !== "";
+
+  const run = (action: () => Promise<UnitState>) =>
+    startTransition(async () => {
+      const result = await action();
+      setError(result?.error ?? null);
+    });
+
+  const moveTo = (kind: "activity" | "skill", id: string, unitId: string | null, position: number | null) =>
+    run(() =>
+      kind === "activity" ? moveActivity(courseId, id, unitId, position) : moveSkill(courseId, id, unitId, position),
+    );
+
+  const moveUnit = (unitId: string, beforeUnitId: string | null) => {
+    const order = units.map((u) => u.id!).filter((id) => id !== unitId);
+    const at = beforeUnitId ? order.indexOf(beforeUnitId) : order.length;
+    order.splice(at < 0 ? order.length : at, 0, unitId);
+    run(() => reorderUnits(courseId, order));
+  };
+
+  const visible = (s: BoardSection) => ({
+    activities: filter === "skills" ? [] : s.activities.filter((a) => matchesSearch(a.title, query)),
+    skills: filter === "practice" ? [] : s.skills.filter((k) => matchesSearch(k.title, query)),
+  });
+
+  const destinations = [...units.map((u) => ({ id: u.id, title: u.title })), { id: null, title: "No unit" }];
+  const empty = units.length === 0 && noUnit.activities.length === 0 && noUnit.skills.length === 0;
+
+  return (
+    <div className="space-y-4" aria-busy={pending}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="block w-60">
+            <span className="sr-only">Search this class</span>
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search this class"
+              className={`${inputClass} mt-0`}
+            />
+          </label>
+          <div role="group" aria-label="Show" className="flex gap-1.5">
+            {(["all", "practice", "skills"] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                aria-pressed={filter === f}
+                onClick={() => setFilter(f)}
+                className={`inline-flex h-8 items-center rounded-full border px-3 text-sm font-medium ${
+                  filter === f
+                    ? "border-brand-600 bg-brand-600 text-white"
+                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                {f === "all" ? "All" : f === "practice" ? "Practice" : "Skills"}
+              </button>
+            ))}
+          </div>
+        </div>
+        <NewMenu
+          practiceHref={newPracticeHref}
+          skillHref={newSkillHref}
+          onNewUnit={() => setCreating(true)}
+        />
+      </div>
+
+      {creating && <NewUnitForm courseId={courseId} onDone={() => setCreating(false)} />}
+
+      {error && (
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+
+      {empty ? (
+        <div className="rounded-xl border border-dashed border-slate-300 bg-white px-5 py-8 text-center text-sm text-slate-600">
+          <p>This class has no units, practice or skills yet.</p>
+          <p className="mt-1">Use + New to add a practice, a skill or a unit.</p>
+        </div>
+      ) : (
+        <>
+          {units.length === 0 && !creating && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-slate-300 bg-white px-5 py-4 text-sm text-slate-600">
+              <span>Group this class&rsquo;s practice and skills into units, in the order you teach them.</span>
+              <button type="button" onClick={() => setCreating(true)} className={secondaryButtonClass}>
+                Create your first unit
+              </button>
+            </div>
+          )}
+
+          {[...units, noUnit].map((section, unitIndex) => {
+            const shown = visible(section);
+            const isNoUnit = section.id === null;
+            if (isNoUnit && section.activities.length === 0 && section.skills.length === 0) return null;
+            if (searching && shown.activities.length === 0 && shown.skills.length === 0) return null;
+            const open = searching || expanded[keyOf(section.id)];
+            return (
+              <UnitSection
+                key={keyOf(section.id)}
+                courseId={courseId}
+                section={section}
+                shown={shown}
+                open={open}
+                onToggle={() => setExpanded((e) => ({ ...e, [keyOf(section.id)]: !open }))}
+                unitIndex={isNoUnit ? null : unitIndex}
+                unitCount={units.length}
+                destinations={destinations}
+                dragged={dragged}
+                setDragged={setDragged}
+                onMove={moveTo}
+                onMoveUnit={moveUnit}
+                onStepUnit={(direction) => {
+                  const ids = units.map((u) => u.id!);
+                  const target = direction === "up" ? ids[unitIndex - 1] : ids[unitIndex + 2] ?? null;
+                  moveUnit(section.id!, target);
+                }}
+                onRun={run}
+                newPracticeHref={section.newPracticeHref}
+                newSkillHref={section.newSkillHref}
+                others={sections.filter((s) => s.id !== section.id)}
+              />
+            );
+          })}
+
+          <p className="text-sm text-slate-500">
+            Drag units, practice and skills to reorder them, or use the arrows and &ldquo;Move to&rdquo;.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+function NewMenu({ practiceHref, skillHref, onNewUnit }: { practiceHref: string; skillHref: string; onNewUnit: () => void }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  const close = () => ref.current?.removeAttribute("open");
+  return (
+    <details ref={ref} className="relative">
+      <summary className={`${primaryButtonClass} cursor-pointer list-none`}>+ New</summary>
+      <div role="menu" className="absolute right-0 z-10 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+        <MenuLink href={practiceHref} label="Practice" hint="until proficient" />
+        <MenuLink href={skillHref} label="Skill" hint="with its questions" />
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            close();
+            onNewUnit();
+          }}
+          className="block w-full rounded-lg border-t border-slate-100 px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50"
+        >
+          Unit
+        </button>
+      </div>
+    </details>
+  );
+}
+
+function MenuLink({ href, label, hint }: { href: string; label: string; hint?: string }) {
+  return (
+    <Link href={href} role="menuitem" className="block rounded-lg px-3 py-2 text-sm text-slate-900 hover:bg-slate-50">
+      {label}
+      {hint && <span className="text-xs text-slate-500"> · {hint}</span>}
+    </Link>
+  );
+}
+
+function NewUnitForm({ courseId, onDone }: { courseId: string; onDone: () => void }) {
+  const id = useId();
+  const [state, action, pending] = useActionState(async (previous: UnitState, formData: FormData) => {
+    const result = await createUnit(courseId, previous, formData);
+    if (result?.saved) onDone();
+    return result;
+  }, undefined);
+  return (
+    <form action={action} className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4">
+      <div className="min-w-64 flex-1">
+        <label htmlFor={`${id}-title`} className="block text-sm font-medium text-slate-700">
+          New unit
+        </label>
+        <input
+          id={`${id}-title`}
+          name="title"
+          required
+          maxLength={120}
+          autoFocus
+          placeholder="e.g. Unit 3: Stoichiometry"
+          className={inputClass}
+        />
+      </div>
+      <button type="submit" disabled={pending} className={primaryButtonClass}>
+        {pending ? "Adding…" : "Add unit"}
+      </button>
+      <button type="button" onClick={onDone} className="py-2 text-sm font-medium text-slate-600 hover:text-slate-900">
+        Cancel
+      </button>
+      {state?.error && (
+        <p role="alert" className="basis-full rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          {state.error}
+        </p>
+      )}
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+type SectionProps = {
+  courseId: string;
+  section: BoardSection;
+  shown: { activities: BoardActivity[]; skills: BoardSkill[] };
+  open: boolean;
+  onToggle: () => void;
+  /** Null for No unit. */
+  unitIndex: number | null;
+  unitCount: number;
+  destinations: { id: string | null; title: string }[];
+  dragged: Dragged | null;
+  setDragged: (d: Dragged | null) => void;
+  onMove: (kind: "activity" | "skill", id: string, unitId: string | null, position: number | null) => void;
+  onMoveUnit: (unitId: string, beforeUnitId: string | null) => void;
+  onStepUnit: (direction: "up" | "down") => void;
+  onRun: (action: () => Promise<UnitState>) => void;
+  newPracticeHref: string;
+  newSkillHref: string;
+  others: BoardSection[];
+};
+
+function UnitSection(props: SectionProps) {
+  const { section, shown, open, dragged, setDragged, onMove } = props;
+  const isNoUnit = section.id === null;
+  const headingId = useId();
+  const [renaming, setRenaming] = useState(false);
+  const done = section.state === "done";
+
+  // Dropping on the section (not on a row) puts the item at the end.
+  const acceptsItem = dragged && dragged.kind !== "unit";
+  const onDropSection = (e: React.DragEvent) => {
+    if (!dragged) return;
+    e.preventDefault();
+    if (dragged.kind === "unit") {
+      if (section.id) props.onMoveUnit(dragged.id, section.id);
+    } else {
+      onMove(dragged.kind, dragged.id, section.id, null);
+    }
+    setDragged(null);
+  };
+
+  return (
+    <section
+      aria-labelledby={headingId}
+      onDragOver={(e) => dragged && e.preventDefault()}
+      onDrop={onDropSection}
+      className={`rounded-xl border bg-white shadow-xs ${acceptsItem ? "border-brand-300" : "border-slate-200"}`}
+    >
+      <div
+        draggable={!isNoUnit}
+        onDragStart={(e) => {
+          if (isNoUnit) return;
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", section.title);
+          setDragged({ kind: "unit", id: section.id! });
+        }}
+        onDragEnd={() => setDragged(null)}
+        className={`flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 ${open ? "border-b border-slate-100" : ""}`}
+      >
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={props.onToggle}
+            aria-expanded={open}
+            className="flex min-w-0 items-center gap-2 text-left"
+          >
+            <span aria-hidden className="w-4 text-slate-400">
+              {open ? "▾" : "▸"}
+            </span>
+            <h2 id={headingId} className={`truncate text-base font-semibold ${done ? "text-slate-600" : "text-slate-900"}`}>
+              {section.title}
+            </h2>
+          </button>
+          {section.state === "current" && (
+            <span className="rounded-md bg-accent-50 px-2 py-0.5 text-xs font-semibold text-accent-700">Current</span>
+          )}
+          {!open && <span className="text-sm text-slate-500">{section.summary}</span>}
+        </div>
+        <div className="flex items-center gap-1">
+          <AddToUnit {...props} />
+          {!isNoUnit && <UnitMenu {...props} onRename={() => setRenaming(true)} />}
+        </div>
+      </div>
+
+      {renaming && section.id && (
+        <RenameUnitForm courseId={props.courseId} unitId={section.id} title={section.title} onDone={() => setRenaming(false)} />
+      )}
+
+      {open && (
+        <>
+          {shown.activities.length === 0 && shown.skills.length === 0 && (
+            <p className="px-5 py-4 text-sm text-slate-500">Nothing here yet. Use + Add to unit, or drag something in.</p>
+          )}
+          {shown.activities.length > 0 && (
+            <ol>
+              {shown.activities.map((a, i) => (
+                <ActivityRow key={a.activityId} activity={a} index={i} list={section.activities} {...props} />
+              ))}
+            </ol>
+          )}
+          {shown.skills.length > 0 && (
+            <div className="rounded-b-xl border-t border-slate-200 bg-slate-50 px-5 py-3">
+              <div className="flex items-center justify-between text-sm">
+                <h3 className="font-semibold text-slate-900">
+                  {isNoUnit ? "Skills not in a unit" : "Skills in this unit"} ({section.skills.length})
+                </h3>
+                <Link href={props.newSkillHref} className="font-medium text-brand-700 hover:text-brand-800">
+                  + New skill
+                </Link>
+              </div>
+              <ol className="mt-2 space-y-1.5">
+                {shown.skills.map((k, i) => (
+                  <SkillRow key={k.id} skill={k} index={i} list={section.skills} {...props} />
+                ))}
+              </ol>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function ActivityRow({
+  activity: a,
+  index,
+  list,
+  section,
+  destinations,
+  dragged,
+  setDragged,
+  onMove,
+}: SectionProps & { activity: BoardActivity; index: number; list: BoardActivity[] }) {
+  const step = (direction: "up" | "down") => {
+    const position = stepPosition(index, list.length, direction);
+    if (position !== null) onMove("activity", a.activityId, section.id, position);
+  };
+  return (
+    <li
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", a.title);
+        setDragged({ kind: "activity", id: a.activityId });
+      }}
+      onDragEnd={() => setDragged(null)}
+      onDragOver={(e) => dragged?.kind === "activity" && e.preventDefault()}
+      onDrop={(e) => {
+        if (dragged?.kind !== "activity") return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (dragged.id !== a.activityId) onMove("activity", dragged.id, section.id, index + 1);
+        setDragged(null);
+      }}
+      className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 border-t border-slate-100 px-5 py-3 text-sm first:border-t-0 sm:grid-cols-[auto_minmax(0,1fr)_9rem_10rem_auto]"
+    >
+      <span className="rounded-md bg-accent-50 px-2 py-0.5 text-center text-xs font-semibold text-accent-700">Practice</span>
+      <span className="min-w-0">
+        <Link href={`/reviews/${a.reviewId}`} className="font-semibold text-slate-900 hover:text-brand-700">
+          {a.title}
+        </Link>
+        {a.badge && <span className="ml-2 text-xs font-medium text-slate-500">{a.badge}</span>}
+        <span className="block text-xs text-slate-500">
+          {a.skillCount} {a.skillCount === 1 ? "skill" : "skills"}
+        </span>
+      </span>
+      <span className={a.periods ? "text-slate-600" : "text-slate-400"}>{a.periods ?? "Not assigned yet"}</span>
+      <span className="text-slate-600 sm:text-right">
+        {a.due ? (
+          <>
+            {a.due.past ? "Was due " : "Due "}
+            <LocalTime value={a.due.dueAt} dateOnly />
+            {a.due.varies && <span className="block text-xs text-slate-500">dates vary</span>}
+          </>
+        ) : null}
+      </span>
+      <MoveControls
+        label={a.title}
+        index={index}
+        length={list.length}
+        onStep={step}
+        destinations={destinations.filter((d) => d.id !== section.id)}
+        onMoveTo={(unitId) => onMove("activity", a.activityId, unitId, null)}
+      />
+    </li>
+  );
+}
+
+function SkillRow({
+  skill: k,
+  index,
+  list,
+  section,
+  destinations,
+  dragged,
+  setDragged,
+  onMove,
+}: SectionProps & { skill: BoardSkill; index: number; list: BoardSkill[] }) {
+  const step = (direction: "up" | "down") => {
+    const position = stepPosition(index, list.length, direction);
+    if (position !== null) onMove("skill", k.id, section.id, position);
+  };
+  return (
+    <li
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", k.title);
+        setDragged({ kind: "skill", id: k.id });
+      }}
+      onDragEnd={() => setDragged(null)}
+      onDragOver={(e) => dragged?.kind === "skill" && e.preventDefault()}
+      onDrop={(e) => {
+        if (dragged?.kind !== "skill") return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (dragged.id !== k.id) onMove("skill", dragged.id, section.id, index + 1);
+        setDragged(null);
+      }}
+      className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-white px-3 py-1.5 text-sm ${
+        k.needed > 0 && !k.archived ? "border-amber-300" : "border-slate-200"
+      }`}
+    >
+      <span className="min-w-0">
+        <Link href={k.href} className="font-medium text-slate-900 hover:text-brand-700">
+          {k.title}
+        </Link>
+        {k.archived ? (
+          <span className="text-slate-500"> · Archived</span>
+        ) : k.needed > 0 ? (
+          <span className="text-amber-800"> · {k.active} of 10 questions needed</span>
+        ) : (
+          <span className="text-slate-500"> · {k.active} questions</span>
+        )}
+        {k.shared && <span className="ml-2 rounded-md bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">{k.shared}</span>}
+      </span>
+      <MoveControls
+        label={k.title}
+        index={index}
+        length={list.length}
+        onStep={step}
+        destinations={destinations.filter((d) => d.id !== section.id)}
+        onMoveTo={(unitId) => onMove("skill", k.id, unitId, null)}
+      />
+    </li>
+  );
+}
+
+/** ↑, ↓ and a "Move to…" menu: the keyboard way to do what dragging does. */
+function MoveControls({
+  label,
+  index,
+  length,
+  onStep,
+  destinations,
+  onMoveTo,
+}: {
+  label: string;
+  index: number;
+  length: number;
+  onStep: (direction: "up" | "down") => void;
+  destinations: { id: string | null; title: string }[];
+  onMoveTo: (unitId: string | null) => void;
+}) {
+  return (
+    <span className="col-span-full flex items-center justify-end gap-1 sm:col-span-1">
+      <button
+        type="button"
+        onClick={() => onStep("up")}
+        disabled={index === 0}
+        aria-label={`Move ${label} up`}
+        className="rounded px-1.5 py-0.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+      >
+        ↑
+      </button>
+      <button
+        type="button"
+        onClick={() => onStep("down")}
+        disabled={index === length - 1}
+        aria-label={`Move ${label} down`}
+        className="rounded px-1.5 py-0.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+      >
+        ↓
+      </button>
+      {destinations.length > 0 && (
+        <select
+          aria-label={`Move ${label} to another unit`}
+          value=""
+          onChange={(e) => onMoveTo(e.target.value === NO_UNIT ? null : e.target.value)}
+          className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-xs text-slate-600"
+        >
+          <option value="" disabled>
+            Move to…
+          </option>
+          {destinations.map((d) => (
+            <option key={keyOf(d.id)} value={keyOf(d.id)}>
+              {d.title}
+            </option>
+          ))}
+        </select>
+      )}
+    </span>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+/** "+ Add to unit": new practice or skill here, or move something here from elsewhere in the class. */
+function AddToUnit({ section, others, newPracticeHref, newSkillHref, onMove }: SectionProps) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  const elsewhere = others.flatMap((o) => [
+    ...o.activities.map((a) => ({ value: `activity:${a.activityId}`, label: `Practice · ${a.title} (${o.title})` })),
+    ...o.skills.map((k) => ({ value: `skill:${k.id}`, label: `Skill · ${k.title} (${o.title})` })),
+  ]);
+  return (
+    <details ref={ref} className="relative">
+      <summary className="cursor-pointer list-none rounded-md px-2 py-1 text-sm font-medium text-brand-700 hover:bg-brand-50">
+        + Add to unit
+      </summary>
+      <div className="absolute right-0 z-10 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+        <MenuLink href={newPracticeHref} label="New practice here" />
+        <MenuLink href={newSkillHref} label="New skill here" />
+        {elsewhere.length > 0 && (
+          <label className="block border-t border-slate-100 px-3 py-2 text-sm text-slate-700">
+            Move here from elsewhere
+            <select
+              value=""
+              onChange={(e) => {
+                const [kind, id] = e.target.value.split(":");
+                ref.current?.removeAttribute("open");
+                onMove(kind as "activity" | "skill", id, section.id, null);
+              }}
+              className={`${inputClass} text-sm`}
+            >
+              <option value="" disabled>
+                Choose…
+              </option>
+              {elsewhere.map((x) => (
+                <option key={x.value} value={x.value}>
+                  {x.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+    </details>
+  );
+}
+
+function UnitMenu({
+  courseId,
+  section,
+  unitIndex,
+  unitCount,
+  onStepUnit,
+  onRun,
+  onRename,
+}: SectionProps & { onRename: () => void }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  const item = (label: string, onClick: () => void, tone = "text-slate-900", disabled = false) => (
+    <button
+      type="button"
+      role="menuitem"
+      disabled={disabled}
+      onClick={() => {
+        ref.current?.removeAttribute("open");
+        onClick();
+      }}
+      className={`block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-slate-50 disabled:opacity-40 ${tone}`}
+    >
+      {label}
+    </button>
+  );
+  const unitId = section.id!;
+  return (
+    <details ref={ref} className="relative">
+      <summary
+        aria-label={`Options for ${section.title}`}
+        className="cursor-pointer list-none rounded-md px-2 py-1 text-sm font-semibold text-slate-600 hover:bg-slate-100"
+      >
+        ⋯
+      </summary>
+      <div role="menu" className="absolute right-0 z-10 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+        {item("Rename", onRename)}
+        {section.state === "current"
+          ? item("Stop marking as current", () => onRun(() => setCurrentUnit(courseId, null)))
+          : item("Mark as current", () => onRun(() => setCurrentUnit(courseId, unitId)))}
+        {item("Move unit up", () => onStepUnit("up"), undefined, unitIndex === 0)}
+        {item("Move unit down", () => onStepUnit("down"), undefined, unitIndex === unitCount - 1)}
+        {item(
+          "Delete unit",
+          () => {
+            if (window.confirm(`Delete ${section.title}? Its practice and skills move to No unit. Nothing is lost.`)) {
+              onRun(() => deleteUnit(courseId, unitId));
+            }
+          },
+          "text-red-700",
+        )}
+      </div>
+    </details>
+  );
+}
+
+function RenameUnitForm({ courseId, unitId, title, onDone }: { courseId: string; unitId: string; title: string; onDone: () => void }) {
+  const id = useId();
+  const [state, action, pending] = useActionState(async (previous: UnitState, formData: FormData) => {
+    const result = await renameUnit(courseId, unitId, previous, formData);
+    if (result?.saved) onDone();
+    return result;
+  }, undefined);
+  return (
+    <form action={action} className="flex flex-wrap items-end gap-3 border-b border-slate-100 px-5 py-3">
+      <div className="min-w-64 flex-1">
+        <label htmlFor={`${id}-title`} className="block text-sm font-medium text-slate-700">
+          Unit name
+        </label>
+        <input id={`${id}-title`} name="title" required maxLength={120} defaultValue={title} autoFocus className={inputClass} />
+      </div>
+      <button type="submit" disabled={pending} className={secondaryButtonClass}>
+        {pending ? "Saving…" : "Save"}
+      </button>
+      <button type="button" onClick={onDone} className="py-1.5 text-sm font-medium text-slate-600 hover:text-slate-900">
+        Cancel
+      </button>
+      {state?.error && (
+        <p role="alert" className="basis-full rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          {state.error}
+        </p>
+      )}
+    </form>
+  );
+}
