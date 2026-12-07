@@ -1,0 +1,263 @@
+import { expect, test } from "@playwright/test";
+import { acceptConfirm, practiceIn, settled, unit } from "./helpers";
+import { authFile, seed } from "./seed-data";
+
+// Phase 3: practice and skill pages live in the class; the Reviews and
+// Question Bank lists are gone and their old addresses redirect
+// (docs/redesign-phase-3-plan.md).
+const { chem, phys, bio } = seed;
+const [p2, p3] = chem.periods;
+const cls = `/classes/${chem.id}`;
+const moles = `${cls}/practice/${chem.practice.molesPractice}`;
+const atoms = `${cls}/practice/${chem.practice.atomsReview}`;
+
+test.describe("old addresses", () => {
+  test.use({ storageState: authFile("teacher") });
+
+  test("practice links go to the practice in its class", async ({ page }) => {
+    const r = chem.practice.molesPractice;
+    const cases: [string, string][] = [
+      [`/reviews/${r}`, moles],
+      [`/reviews/${r}/edit`, `${moles}/edit`],
+      [`/reviews/${r}/preview?assignment=${chem.assignments.molesP2}`, `${moles}/preview?assignment=${chem.assignments.molesP2}`],
+      [`/reviews/${r}/classes/${p2.id}`, `${moles}/periods/${p2.id}`],
+      [`/reviews/${r}/classes/${p2.id}/students/${seed.studentId}`, `${moles}/periods/${p2.id}/students/${seed.studentId}`],
+      [`/assignments/${chem.assignments.molesP2}`, `${moles}/periods/${p2.id}`],
+      [`/assignments/${chem.assignments.molesP2}/students/${seed.studentId}`, `${moles}/periods/${p2.id}/students/${seed.studentId}`],
+    ];
+    for (const [from, to] of cases) {
+      await page.goto(from);
+      await expect(page, from).toHaveURL(to);
+    }
+  });
+
+  test("skill links go to the skill in its home class", async ({ page }) => {
+    const s = chem.skills.gasLaws;
+    const cases: [string, string][] = [
+      [`/question-bank/${s}/edit`, `${cls}/skills/${s}/edit`],
+      [`/question-bank/${s}/questions/new`, `${cls}/skills/${s}/questions/new`],
+      [`/question-bank/new?class=${chem.id}&unit=${chem.units.gases}`, `${cls}/skills/new?unit=${chem.units.gases}`],
+    ];
+    for (const [from, to] of cases) {
+      await page.goto(from);
+      await expect(page, from).toHaveURL(to);
+    }
+  });
+
+  test("the retired lists go to My Classes when there are several classes", async ({ page }) => {
+    for (const from of ["/reviews", "/question-bank"]) {
+      await page.goto(from);
+      await expect(page, from).toHaveURL("/classes");
+    }
+  });
+});
+
+test.describe("a teacher with one class", () => {
+  test.use({ storageState: authFile("oneTeacher") });
+
+  test("the retired lists open that class's Units tab on the right filter", async ({ page }) => {
+    await page.goto("/reviews");
+    await expect(page).toHaveURL(`/classes/${bio.id}/units?show=practice`);
+    await expect(page.getByRole("button", { name: "Practice", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await page.goto("/question-bank");
+    await expect(page).toHaveURL(`/classes/${bio.id}/units?show=skills`);
+    await expect(page.getByRole("button", { name: "Skills", exact: true })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("old New links go straight to the class", async ({ page }) => {
+    await page.goto("/reviews/new");
+    await expect(page).toHaveURL(`/classes/${bio.id}/practice/new`);
+    await page.goto("/question-bank/import");
+    await expect(page).toHaveURL(`/classes/${bio.id}/skills/import`);
+  });
+});
+
+test.describe("teacher pages", () => {
+  test.use({ storageState: authFile("teacher") });
+
+  test("sidebar: Home, My Classes with this year's classes, Labs; no Reviews or Question Bank", async ({ page }) => {
+    await page.goto("/");
+    await expect(page).toHaveTitle(/Home/);
+    // Home may open the guided tour over the page; click from another page.
+    await page.goto(`/classes/${phys.id}/units`);
+    const nav = page.getByRole("navigation", { name: "Main" });
+    for (const name of ["Home", "My Classes", "Labs", "Reports"]) await expect(nav.getByText(name, { exact: true })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Reviews" })).toHaveCount(0);
+    await expect(nav.getByRole("link", { name: "Question Bank" })).toHaveCount(0);
+    const classes = nav.getByRole("list", { name: "This year's classes" });
+    await expect(classes.getByRole("link", { name: chem.name })).toHaveAttribute("href", cls);
+    await expect(classes.getByRole("link", { name: phys.name })).toBeVisible();
+    await classes.getByRole("link", { name: chem.name }).click();
+    await expect(page).toHaveURL(cls);
+    await expect(classes.getByRole("link", { name: chem.name })).toHaveAttribute("aria-current", "page");
+  });
+
+  test("Home links to practice in a period and to the class Overview", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Welcome back");
+    await expect(page.getByText(/assignments? (is|are) live/)).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "New practice" })).toHaveAttribute("href", "/classes?choose=practice");
+    const row = page.getByTestId("dashboard-assignment").filter({ hasText: "Moles practice" }).filter({ hasText: "Period 2" });
+    await expect(row).toHaveAttribute("href", `${moles}/periods/${p2.id}`);
+    const card = page.getByTestId("dashboard-class").filter({ hasText: "Period 3" }).filter({ hasText: chem.name });
+    await expect(card).toHaveAttribute("href", `${cls}?period=${p3.id}`);
+  });
+
+  test("practice page: breadcrumb, period rows, Open, Try it and Exit", async ({ page }) => {
+    await page.goto(moles);
+    const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
+    await expect(crumbs.getByRole("link", { name: chem.name })).toHaveAttribute("href", cls);
+    await expect(crumbs.getByRole("link", { name: "Unit 2: Moles" })).toHaveAttribute("href", `${cls}/units`);
+    await expect(crumbs).toContainText("Moles practice");
+    await expect(page.getByRole("heading", { level: 2, name: "Skills" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Periods" })).toBeVisible();
+
+    const rows = page.getByTestId("class-row");
+    await expect(rows).toHaveCount(2);
+    await rows.filter({ hasText: "Period 2" }).getByRole("link", { name: "Open" }).click();
+    await expect(page).toHaveURL(`${moles}/periods/${p2.id}`);
+
+    await page.goto(moles);
+    await page.getByRole("link", { name: "Try it" }).click();
+    await expect(page).toHaveURL(`${moles}/preview`);
+    await expect(page.getByTestId("preview-tally")).toContainText("skills");
+    await page.getByRole("link", { name: "Exit preview" }).click();
+    await expect(page).toHaveURL(moles);
+  });
+
+  test("practice in a period: breadcrumb, student log, preview returns there", async ({ page }) => {
+    const period = `${moles}/periods/${p2.id}`;
+    await page.goto(period);
+    await settled(page);
+    const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
+    await expect(crumbs.getByRole("link", { name: "Moles practice" })).toHaveAttribute("href", moles);
+    await expect(crumbs.getByRole("link", { name: "Unit 2: Moles" })).toBeVisible();
+    await expect(crumbs).toContainText("Period 2");
+    await expect(page.getByRole("link", { name: /Period 3/ }).filter({ visible: true }).first()).toHaveAttribute(
+      "href",
+      `${moles}/periods/${p3.id}`,
+    );
+    await expect(page.getByRole("heading", { name: "Period settings" })).toBeVisible();
+
+    await page.getByTestId("student-progress-row").first().getByRole("link").click();
+    await expect(page).toHaveURL(new RegExp(`${period}/students/[0-9a-f-]{36}$`));
+    await expect(page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Period 2" })).toHaveAttribute(
+      "href",
+      period,
+    );
+
+    await page.goto(period);
+    await page.getByRole("link", { name: "Preview as a student" }).click();
+    await expect(page).toHaveURL(`${moles}/preview?assignment=${chem.assignments.molesP2}`);
+    await page.getByRole("link", { name: "Exit preview" }).click();
+    await expect(page).toHaveURL(period);
+  });
+
+  test("Edit practice saves back to the practice page", async ({ page }) => {
+    await page.goto(atoms);
+    await page.getByRole("link", { name: "Edit", exact: true }).click();
+    await expect(page).toHaveURL(`${atoms}/edit`);
+    await page.getByLabel("Description").fill("Protons, neutrons and electrons.");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page).toHaveURL(atoms);
+    await expect(page.getByRole("textbox", { name: /Description/ })).toHaveCount(0);
+    await expect(page.getByRole("main").getByText("Protons, neutrons and electrons.")).toBeVisible();
+  });
+
+  test("Assign to more periods offers only this class's other periods", async ({ page }) => {
+    await page.goto(atoms);
+    await expect(page.getByRole("heading", { name: "Assign to more periods" })).toBeVisible();
+    await expect(page.getByLabel(`${chem.name} · Period 2`)).toBeVisible();
+    await expect(page.getByLabel(new RegExp(phys.name))).toHaveCount(0);
+    await page.getByLabel(`${chem.name} · Period 3`).check();
+    await page.getByRole("button", { name: "Assign to 1 period" }).click();
+    await expect(page).toHaveURL(atoms);
+    await expect(page.getByTestId("class-row").filter({ hasText: "Period 3" })).toBeVisible();
+  });
+
+  test("Move to… on the practice page changes its unit", async ({ page }) => {
+    await page.goto(atoms);
+    const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
+    await expect(crumbs).toContainText("Unit 1: Atoms");
+    await page.getByLabel("Move to another unit").selectOption({ label: "Unit 3: Gases" });
+    await expect(crumbs.getByRole("link", { name: "Unit 3: Gases" })).toBeVisible();
+    await page.goto(`${cls}/units`);
+    await unit(page, "Unit 3: Gases").getByRole("button", { name: "Unit 3: Gases" }).click();
+    await expect(practiceIn(page, "Unit 3: Gases")).toContainText(["Atoms review"]);
+
+    await page.goto(atoms);
+    await page.getByLabel("Move to another unit").selectOption({ label: "Unit 1: Atoms" });
+    await expect(crumbs.getByRole("link", { name: "Unit 1: Atoms" })).toBeVisible();
+  });
+
+  test("a shared skill edited from its second class saves back to that class", async ({ page }) => {
+    await page.goto(`${cls}/skills/${chem.skills.molarMass}`);
+    await page.getByLabel("Share with another class").selectOption({ label: phys.name });
+    await page.getByRole("button", { name: "Share", exact: true }).click();
+    await expect(page.getByText(`Shared with ${phys.name}`).first()).toBeVisible();
+
+    const there = `/classes/${phys.id}/skills/${chem.skills.molarMass}`;
+    await page.goto(there);
+    await page.getByRole("link", { name: "Edit", exact: true }).click();
+    await expect(page).toHaveURL(`${there}/edit`);
+    await expect(page.getByText(/This skill is shared/)).toHaveText(`This skill is shared, so changes also apply in ${chem.name}.`);
+    await page.getByLabel("Description").fill("Grams per mole, from the periodic table.");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page).toHaveURL(there);
+    await expect(page.getByText("Grams per mole, from the periodic table.")).toBeVisible();
+  });
+
+  test("new question in a class; editing it offers only this class's skills", async ({ page }) => {
+    const gas = `${cls}/skills/${chem.skills.gasLaws}`;
+    await page.goto(gas);
+    await page.getByRole("link", { name: "New question" }).click();
+    await expect(page).toHaveURL(`${gas}/questions/new`);
+    await page.getByLabel("Question", { exact: true }).fill("Which law relates pressure and volume?");
+    for (const [letter, text] of [
+      ["A", "Boyle's law"],
+      ["B", "Charles's law"],
+      ["C", "Avogadro's law"],
+      ["D", "Hess's law"],
+    ]) {
+      await page.getByLabel(`Choice ${letter}`, { exact: true }).fill(text);
+    }
+    await page.getByRole("button", { name: "Save as draft" }).click();
+    await expect(page).toHaveURL(new RegExp(`${gas}#q-[0-9a-f-]{36}$`));
+    const questionId = page.url().split("#q-")[1];
+
+    await page.goto(`${gas}/questions/${questionId}/edit`);
+    const skills = page.getByLabel("Skill", { exact: true }).locator("option");
+    await expect(skills).toContainText(["Gas laws"]);
+    await expect(skills.filter({ hasText: "Mole conversions" })).toHaveCount(1);
+    await expect(skills.filter({ hasText: "Vectors" })).toHaveCount(0);
+    await page.getByRole("link", { name: "Cancel" }).click();
+    await expect(page).toHaveURL(gas);
+  });
+
+  test("Import on a skill page opens Canvas import for that skill in this class", async ({ page }) => {
+    const gas = `${cls}/skills/${chem.skills.gasLaws}`;
+    await page.goto(gas);
+    await page.getByRole("link", { name: "Import", exact: true }).click();
+    await expect(page).toHaveURL(`${cls}/skills/import?skill=${chem.skills.gasLaws}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Import from Canvas");
+  });
+
+  test("Units ?show= opens on a filter; archived practice hides behind Show archived", async ({ page }) => {
+    await page.goto(`${cls}/units?show=skills`);
+    await expect(page.getByRole("button", { name: "Skills", exact: true })).toHaveAttribute("aria-pressed", "true");
+
+    const quiz = `${cls}/practice/${chem.practice.molesQuiz}`;
+    await page.goto(quiz);
+    acceptConfirm(page, /^Archive this practice\?/);
+    await page.getByRole("button", { name: "Archive practice" }).click();
+    await expect(page.getByText("This practice is archived.", { exact: false })).toBeVisible();
+
+    await page.goto(`${cls}/units`);
+    const main = page.getByRole("main");
+    await expect(main.getByRole("link", { name: "Moles quiz" })).toHaveCount(0);
+    await main.getByRole("button", { name: /^Show archived \(\d+\)$/ }).click();
+    await expect(main.getByRole("link", { name: "Moles quiz" })).toBeVisible();
+    await main.getByRole("button", { name: "Hide archived" }).click();
+    await expect(main.getByRole("link", { name: "Moles quiz" })).toHaveCount(0);
+  });
+});

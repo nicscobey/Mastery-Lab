@@ -2,7 +2,7 @@ import { expect, test as setup } from "@playwright/test";
 import { authFile, seed } from "./seed-data";
 
 // Signs in each seeded account once and saves its cookies for the tests.
-for (const who of ["teacher", "student", "newTeacher"] as const) {
+for (const who of ["teacher", "student", "newTeacher", "oneTeacher"] as const) {
   setup(`sign in: ${who}`, async ({ page }) => {
     await page.goto("/login");
     await page.getByLabel("Email").fill(seed[who].email);

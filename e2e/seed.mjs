@@ -126,10 +126,17 @@ try {
     await answerSome(classmate.id, period === p2 ? molesP2 : molesP3, 20, n === 0 ? () => true : (i) => (i + n) % 3 !== 0);
   }
 
-  // A teacher with no classes yet (asked to create one first).
-  const newTeacher = await loginUser('newteacher');
-  const [{ code: invite2 }] = await s.as(admin, 'select public.create_teacher_invite($1) as code', [newTeacher.email]);
-  await s.as(newTeacher.id, 'select public.redeem_teacher_invite($1)', [invite2]);
+  // A teacher with no classes yet (asked to create one first), and one with a
+  // single class (old list links go straight to it).
+  const makeTeacher = async (label) => {
+    const t = await loginUser(label);
+    const [{ code }] = await s.as(admin, 'select public.create_teacher_invite($1) as code', [t.email]);
+    await s.as(t.id, 'select public.redeem_teacher_invite($1)', [code]);
+    return t;
+  };
+  const newTeacher = await makeTeacher('newteacher');
+  const oneTeacher = await makeTeacher('oneclass');
+  const bio = await createCourse(s, oneTeacher.id, `Biology ${tag}`, ['Period 4']);
 
   const seed = {
     tag,
@@ -137,6 +144,8 @@ try {
     teacher: { email: teacher.email },
     student: { email: student.email },
     newTeacher: { email: newTeacher.email },
+    oneTeacher: { email: oneTeacher.email },
+    bio: { id: bio.courseId, name: `Biology ${tag}` },
     chem: {
       id: chem.courseId,
       name: `Chemistry ${tag}`,
@@ -144,7 +153,9 @@ try {
       units: { atoms, moles, gases },
       skills: { atomic, moleConv, molarMass, gasLaws, sigFigs },
       practice: { molesPractice, atomsReview, molesQuiz },
+      assignments: { molesP2 },
     },
+    studentId: student.id,
     phys: { id: phys.courseId, name: `Physics ${tag}`, skills: { vectors }, practice: { vectorsPractice } },
   };
   writeFileSync(new URL('./.seed.json', import.meta.url), JSON.stringify(seed, null, 2));

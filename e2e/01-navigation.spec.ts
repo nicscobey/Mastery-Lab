@@ -27,7 +27,7 @@ test("3. an old period link redirects to the period's new address", async ({ pag
 });
 
 test("4. a practice's period page links to the period page", async ({ page }) => {
-  await page.goto(`/reviews/${chem.practice.molesPractice}/classes/${p2.id}`);
+  await page.goto(`${overview}/practice/${chem.practice.molesPractice}/periods/${p2.id}`);
   await page.getByRole("link", { name: /’s page/ }).click();
   await expect(page).toHaveURL(periodUrl(p2.id));
 });
@@ -43,7 +43,7 @@ test("6. the period page: back link, join code, roster, Go to Units", async ({ p
   await expect(page.getByText(/join code/i).first()).toBeVisible();
   await expect(page.getByText(/student-/).first()).toBeVisible();
   await expect(page.getByRole("link", { name: "Go to Units" })).toHaveAttribute("href", `${overview}/units`);
-  await page.getByRole("link", { name: chem.name }).first().click();
+  await page.getByRole("main").getByRole("link", { name: chem.name }).first().click();
   await expect(page).toHaveURL(overview);
 });
 

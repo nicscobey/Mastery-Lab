@@ -22,7 +22,7 @@ test("19. breadcrumb, title, Edit", async ({ page }) => {
   await expect(crumbs).toContainText("Mole conversions");
   await expect(page.getByText("Skill", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Edit", exact: true }).first().click();
-  await expect(page).toHaveURL(`/question-bank/${chem.skills.moleConv}/edit`);
+  await expect(page).toHaveURL(`${moleConv}/edit`);
 });
 
 test("20. stat cards: questions, proficient this year, used in", async ({ page }) => {
@@ -36,7 +36,7 @@ test("20. stat cards: questions, proficient this year, used in", async ({ page }
   const used = page.locator("section").filter({ has: page.getByRole("heading", { name: "Used in" }) });
   await expect(used.getByRole("link", { name: "Moles practice" })).toHaveAttribute(
     "href",
-    `/reviews/${chem.practice.molesPractice}`,
+    `/classes/${chem.id}/practice/${chem.practice.molesPractice}`,
   );
 
   await page.goto(skillUrl(chem.id, chem.skills.gasLaws));
@@ -80,13 +80,17 @@ test("22. share with another class: both classes show it, with the shared note",
     `Shared with ${chem.name}`,
   );
 
-  for (const url of [
-    `/question-bank/${chem.skills.moleConv}/edit`,
-    `/question-bank/${chem.skills.moleConv}/questions/new`,
-  ]) {
+  // The editing pages name only the other classes.
+  for (const url of [`${moleConv}/edit`, `${moleConv}/questions/new`]) {
     await page.goto(url);
-    await expect(page.getByText(/This skill is shared, so changes also apply in/)).toContainText(phys.name);
+    await expect(page.getByText(/This skill is shared, so changes also apply in/)).toHaveText(
+      `This skill is shared, so changes also apply in ${phys.name}.`,
+    );
   }
+  await page.goto(`${skillUrl(phys.id, chem.skills.moleConv)}/edit`);
+  await expect(page.getByText(/This skill is shared, so changes also apply in/)).toHaveText(
+    `This skill is shared, so changes also apply in ${chem.name}.`,
+  );
 });
 
 test("23. stop sharing, from the second class and from the home class", async ({ page }) => {

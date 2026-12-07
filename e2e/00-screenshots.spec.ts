@@ -7,6 +7,7 @@ import { authFile, screenshotDir, seed } from "./seed-data";
 // A screenshot of each main page, before the other tests change the data.
 mkdirSync(screenshotDir, { recursive: true });
 const { chem } = seed;
+const practice = `/classes/${chem.id}/practice/${chem.practice.molesPractice}`;
 
 const pages: [string, string, string | RegExp][] = [
   ["01-my-classes", "/classes", "My Classes"],
@@ -14,9 +15,13 @@ const pages: [string, string, string | RegExp][] = [
   ["03-units", `/classes/${chem.id}/units`, chem.name],
   ["04-skill", `/classes/${chem.id}/skills/${chem.skills.moleConv}`, "Mole conversions"],
   ["05-period", `/classes/${chem.id}/periods/${chem.periods[0].id}`, /Period 2/],
-  ["06-new-practice", `/reviews/new?class=${chem.id}&unit=${chem.units.moles}`, "New practice"],
-  ["07-new-skill", `/question-bank/new?class=${chem.id}&unit=${chem.units.moles}`, "New skill"],
-  ["08-new-practice-choose-class", "/reviews/new", "New practice"],
+  ["06-new-practice", `/classes/${chem.id}/practice/new?unit=${chem.units.moles}`, "New practice"],
+  ["07-new-skill", `/classes/${chem.id}/skills/new?unit=${chem.units.moles}`, "New skill"],
+  ["08-practice", practice, "Moles practice"],
+  ["08b-practice-in-a-period", `${practice}/periods/${chem.periods[0].id}`, "Moles practice"],
+  ["10-home", "/", "Welcome back"],
+  ["11-skill-edit", `/classes/${chem.id}/skills/${chem.skills.moleConv}/edit`, "Edit skill"],
+  ["12-canvas-import", `/classes/${chem.id}/skills/import`, "Import from Canvas"],
 ];
 
 test.describe("teacher pages", () => {

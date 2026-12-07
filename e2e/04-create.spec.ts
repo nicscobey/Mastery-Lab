@@ -1,27 +1,30 @@
 import { expect, test } from "@playwright/test";
 import { authFile, seed } from "./seed-data";
 
-// Browser test list items 26-28: creating outside a class page.
+// Browser test list items 26-28: creating outside a class page. Since phase 3
+// practice and skills are made inside a class; the old "new" addresses go to
+// the class, or to My Classes to choose one.
 const { chem } = seed;
 
 test.describe("a teacher with classes", () => {
   test.use({ storageState: authFile("teacher") });
 
-  test("26. New practice: choose the class, then its units", async ({ page }) => {
+  test("26. the old New practice address asks to choose a class first", async ({ page }) => {
     await page.goto("/reviews/new");
-    const classSelect = page.getByLabel("Class", { exact: true });
-    await expect(classSelect).toHaveValue("");
-    await expect(page.getByLabel("Unit", { exact: true })).toBeDisabled();
-    await classSelect.selectOption({ label: chem.name });
-    await expect(page.getByLabel("Unit", { exact: true }).locator("option")).toContainText([
-      "No unit",
-      "Unit 1: Atoms",
-      "Unit 2: Moles",
-    ]);
+    await expect(page).toHaveURL("/classes?choose=practice");
+    await expect(page.getByRole("status")).toHaveText(
+      "Choose a class first: practice is made inside a class, from its Units tab.",
+    );
+  });
+
+  test("26. an old + New link with ?class= goes to that class's New practice", async ({ page }) => {
+    await page.goto(`/reviews/new?class=${chem.id}&unit=${chem.units.atoms}`);
+    await expect(page).toHaveURL(`/classes/${chem.id}/practice/new?unit=${chem.units.atoms}`);
+    await expect(page.getByText(`In ${chem.name} · Unit 1: Atoms`)).toBeVisible();
   });
 
   test("26. New skill from a class's + New lands on its skill page in that unit", async ({ page }) => {
-    await page.goto(`/question-bank/new?class=${chem.id}&unit=${chem.units.gases}`);
+    await page.goto(`/classes/${chem.id}/skills/new?unit=${chem.units.gases}`);
     await expect(page.getByText(`In ${chem.name} · Unit 3: Gases`)).toBeVisible();
     await page.getByLabel("Title").fill("Ideal gas law");
     await page.getByRole("button", { name: "Create skill" }).click();
@@ -30,9 +33,11 @@ test.describe("a teacher with classes", () => {
     await expect(page.getByText("0 active")).toBeVisible();
   });
 
-  test("28. the Canvas import page opens from a class", async ({ page }) => {
+  test("28. Canvas import in a class: a new skill there, in a unit you choose", async ({ page }) => {
     await page.goto(`/question-bank/import?class=${chem.id}`);
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page).toHaveURL(`/classes/${chem.id}/skills/import`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Import from Canvas");
+    await expect(page.getByRole("main").getByRole("link", { name: chem.name })).toHaveAttribute("href", `/classes/${chem.id}/units`);
   });
 });
 
@@ -40,13 +45,15 @@ test.describe("a teacher with no classes", () => {
   test.use({ storageState: authFile("newTeacher") });
 
   test("27. is asked to create a class first", async ({ page }) => {
-    for (const url of ["/reviews/new", "/question-bank/new"]) {
+    for (const [url, kind] of [
+      ["/reviews/new", "practice"],
+      ["/question-bank/new", "skill"],
+    ]) {
       await page.goto(url);
-      await expect(page.getByText("Practice and skills belong to a class. Create a class first.")).toBeVisible();
-      await expect(page.getByRole("link", { name: /class/i }).filter({ hasText: /new class|create/i }).first()).toHaveAttribute(
-        "href",
-        "/classes/new",
-      );
+      await expect(page).toHaveURL(`/classes?choose=${kind}`);
+      await expect(page.getByRole("status")).toContainText("Choose a class first");
+      await expect(page.getByText("You don’t have any classes yet.", { exact: false })).toBeVisible();
+      await expect(page.getByRole("link", { name: "New class" })).toHaveAttribute("href", "/classes/new");
     }
   });
 });

@@ -4,10 +4,12 @@ import { expect, type Page } from "@playwright/test";
 export const unit = (page: Page, title: string) => page.getByRole("region", { name: title, exact: true });
 
 /** Skill names in a unit, in order. */
-export const skillsIn = (page: Page, title: string) => unit(page, title).locator('a[href*="/skills/"]');
+export const skillsIn = (page: Page, title: string) =>
+  unit(page, title).locator('a[href*="/skills/"]:not([href*="/skills/new"])');
 
 /** Practice titles in a unit, in order. */
-export const practiceIn = (page: Page, title: string) => unit(page, title).locator('li a[href^="/reviews/"]:not([href^="/reviews/new"])');
+export const practiceIn = (page: Page, title: string) =>
+  unit(page, title).locator('li a[href*="/practice/"]:not([href*="/practice/new"])');
 
 /** A Card on a page, found by its heading. */
 export const card = (page: Page, heading: string | RegExp) =>
