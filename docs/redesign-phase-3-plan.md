@@ -1,8 +1,8 @@
 # Navigation redesign, phase 3: practice and skills move into the class
 
-Status: **plan, not built**. Written 2026-12-06. Design only; nothing here
-is approved yet. Decisions for you are at the end, each with my
-recommendation.
+Status: **approved and built on branch `redesign-phase-3`, not deployed**.
+Written 2026-12-06; all 9 decisions approved as recommended the same day
+(table at the end). What the build found is under "Built" below.
 
 Background: `docs/navigation-redesign.md` (what teachers see) and
 `docs/navigation-redesign-tech.md` (tables, routes, phases). This plan
@@ -117,7 +117,8 @@ Students keep "assignment". Internal names stay.
 
 Migration 3 only **drops `create_objective(text, text, text)` and
 `create_review(text, text)`**, the old versions migration 2 kept as
-wrappers. Nothing else in the database changes.
+wrappers, and `private.default_course(uuid)`, which only those two used.
+Nothing else in the database changes.
 
 The order is the **reverse of phase 2**:
 
@@ -162,13 +163,35 @@ two.
 5. Wording pass and browser tests.
 6. Migration 3 (shown to you first; pushed only after the app is live).
 
+## Built (2026-12-06)
+
+- **Addresses:** practice at `/classes/[class]/practice/…` (page, edit,
+  preview, period, one student's log), skills at
+  `/classes/[class]/skills/…` (edit, new question, edit question, import).
+  Every old `/reviews/…` and `/question-bank/…` address redirects; teachers
+  on `/assignments/[id]` go to the practice's period page. With several
+  classes, the old lists and "new" links go to My Classes, which says
+  "Choose a class first".
+- **Bug found and fixed:** a period's "Add skills" offered skills from the
+  teacher's other classes, which the database then refused. It now offers
+  only this class's own and shared skills.
+- **DB tests** no longer call the old signatures (the fixtures pick the
+  class themselves), so they pass with or without migration 3. The catalog
+  test's function list drops the two duplicates when migration 3 is added.
+- **Browser tests:** `e2e/07-phase3.spec.ts` covers the moved pages and the
+  redirects; `e2e/04-create.spec.ts` was rewritten for the new "new" links.
+- **Not changed:** student pages still say "your teacher assigns a review"
+  in one place; students are phase 6.
+
 ## Not in phase 3
 
 Students tab, one student, Manage periods (phase 4); Grades tab (5);
 student pages (6); labs in units (7); tests (8); Copy a unit, Copy this
 class for next year (9).
 
-## Decisions for you
+## Decisions (approved)
+
+All 9 approved as recommended (2026-12-06).
 
 | # | Question | Options | Recommendation |
 |---|---|---|---|
