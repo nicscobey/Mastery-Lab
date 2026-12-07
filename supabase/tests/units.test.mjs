@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { Session } from './lib/db.mjs';
 import {
   createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, createTeacher,
-  enrollStudent, practice,
+  enrollStudent, practice, teacherCourse,
 } from './lib/fixtures.mjs';
 
 let s;
@@ -127,7 +127,7 @@ test('delete_unit: its practice and skills move to the end of No unit, in order;
 // ---------------------------------------------------------------------------
 // Creating and placing practice and skills
 
-test('create_review and create_objective add to the end of a unit; the old signatures use the default class', async () => {
+test('create_review and create_objective add to the end of a unit in one of your classes', async () => {
   const t = await createTeacher(s, admin);
   const small = await createCourse(s, t, 'Small', ['P1']);
   const big = await createCourse(s, t, 'Big', ['P1', 'P2']);
@@ -143,25 +143,8 @@ test('create_review and create_objective add to the end of a unit; the old signa
   assert.deepEqual(await skillTitles(big.courseId, unit), ['Moles', 'Atoms']);
   await assert.rejects(newSkill(t, big.courseId, elsewhere, 'C'), /isn't in this class/);
 
-  // Old signatures: the open class with the most periods, No unit, at the end.
-  const { id: oldReview } = await one(t, `select public.create_review('Old', null) as id`);
-  const { id: oldSkill } = await one(t, `select public.create_objective(null, 'Old skill', null) as id`);
-  const placed = await activityOf(oldReview);
-  assert.equal(placed.course_id, big.courseId);
-  assert.equal(placed.unit_id, null);
-  const [lo] = await s.owner('select course_id, unit_id from public.learning_objectives where id = $1', [oldSkill]);
-  assert.deepEqual(lo, { course_id: big.courseId, unit_id: null });
-
-  // A teacher with no class gets "My class" (current school year).
+  // Only in one of the teacher's own classes.
   const t2 = await createTeacher(s, admin);
-  const { id: lone } = await one(t2, `select public.create_objective(null, 'Lone', null) as id`);
-  const [c] = await s.owner(
-    `select co.name, co.school_year from public.learning_objectives lo
-       join public.courses co on co.id = lo.course_id where lo.id = $1`,
-    [lone],
-  );
-  assert.deepEqual(c, { name: 'My class', school_year: await currentYear() });
-
   await assert.rejects(s.as(t2, 'select public.create_review($1, null, $2, null)', [big.courseId, 'X']), DENIED);
   await assert.rejects(s.as(t2, 'select public.create_objective($1, null, null, $2, null)', [big.courseId, 'X']), DENIED);
 });
@@ -512,7 +495,8 @@ test('backfill: practice goes to its class and is split across classes; skills g
   const r3 = await newReview(t, a.courseId, null, 'R3');                        // unassigned
   await s.as(t, 'select public.set_review_objectives($1, $2::uuid[])', [r3, [s2]]);
   const u = await createTeacher(s, admin);
-  const { id: lone } = await one(u, `select public.create_objective(null, 'Lone', null) as id`);
+  // A skill whose teacher has no class (the rewind below deletes this one).
+  const { objectiveId: lone } = await createObjective(s, u, 0, 'Lone', await teacherCourse(s, u));
 
   await s.begin();
   try {

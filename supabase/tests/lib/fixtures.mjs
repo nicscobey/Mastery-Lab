@@ -38,12 +38,34 @@ export async function createClass(s, teacherId, name = 'Algebra II') {
   return { classId: id, code };
 }
 
-// Objective with `count` active questions (4 choices, the first is correct).
-// Without a class it goes to the teacher's default class (the old signature).
+// The class a test puts things in when it names none: the teacher's open
+// class with the most periods (ties: most recently created), or a new
+// "My class" with no periods if they have none (made directly: create_course
+// needs a period).
+export async function teacherCourse(s, teacherId) {
+  const [row] = await s.owner(
+    `select co.id from public.courses co
+      where co.teacher_id = $1
+      order by (co.archived_at is null) desc,
+               (select count(*) from public.classes c where c.course_id = co.id) desc,
+               co.created_at desc, co.id
+      limit 1`,
+    [teacherId],
+  );
+  if (row) return row.id;
+  const [{ id }] = await s.owner(
+    `insert into public.courses (teacher_id, name, school_year)
+     values ($1, 'My class', private.current_school_year()) returning id`,
+    [teacherId],
+  );
+  return id;
+}
+
+// Objective with `count` active questions (4 choices, the first is correct),
+// in the given class (or teacherCourse), under No unit.
 export async function createObjective(s, teacherId, count, title = 'Objective', courseId = null) {
-  const [{ id }] = courseId
-    ? await s.as(teacherId, 'select public.create_objective($1, null, null, $2, null) as id', [courseId, title])
-    : await s.as(teacherId, 'select public.create_objective(null, $1, null) as id', [title]);
+  const course = courseId ?? (await teacherCourse(s, teacherId));
+  const [{ id }] = await s.as(teacherId, 'select public.create_objective($1, null, null, $2, null) as id', [course, title]);
   const questionIds = [];
   for (let i = 1; i <= count; i += 1) {
     const [{ q }] = await s.as(
@@ -58,9 +80,8 @@ export async function createObjective(s, teacherId, count, title = 'Objective', 
 }
 
 export async function createPublishedReview(s, teacherId, objectiveIds, title = 'Review', courseId = null) {
-  const [{ id }] = courseId
-    ? await s.as(teacherId, 'select public.create_review($1, null, $2, null) as id', [courseId, title])
-    : await s.as(teacherId, 'select public.create_review($1, null) as id', [title]);
+  const course = courseId ?? (await teacherCourse(s, teacherId));
+  const [{ id }] = await s.as(teacherId, 'select public.create_review($1, null, $2, null) as id', [course, title]);
   await s.as(teacherId, 'select public.set_review_objectives($1, $2::uuid[])', [id, objectiveIds]);
   await s.as(teacherId, 'select public.publish_review($1)', [id]);
   return id;

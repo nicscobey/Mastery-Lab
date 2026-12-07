@@ -3,7 +3,7 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { Session } from './lib/db.mjs';
 import {
-  createAdmin, createAssignment, createClass, createPublishedReview, createTeacher, enrollStudent, practice,
+  createAdmin, createAssignment, createClass, createPublishedReview, createTeacher, enrollStudent, practice, teacherCourse,
 } from './lib/fixtures.mjs';
 
 let s;
@@ -20,7 +20,9 @@ const CHOICES = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth'];
 
 // Objective with 10 active 6-choice questions; `fixed` of them keep their order.
 async function objectiveWith(teacher, fixed) {
-  const [{ id }] = await s.as(teacher, `select public.create_objective(null, 'Shuffle', null) as id`);
+  const [{ id }] = await s.as(teacher, `select public.create_objective($1, null, null, 'Shuffle', null) as id`, [
+    await teacherCourse(s, teacher),
+  ]);
   const ids = [];
   for (let i = 0; i < 10; i += 1) {
     const shuffle = i >= fixed;
