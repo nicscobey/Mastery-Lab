@@ -27,8 +27,10 @@ export function SkillClassForm({
       <label htmlFor={`${id}-course`} className="block text-sm font-medium text-slate-700">
         {label}
       </label>
-      <div className="flex flex-wrap gap-2">
-        <select id={`${id}-course`} name="course" required defaultValue="" className={`${inputClass} mt-0 w-64`}>
+      <div className="flex flex-wrap items-end gap-2">
+        {/* inputClass is full width; the wrapper sets the width so the button sits beside it. */}
+        <div className="w-64 max-w-full">
+          <select id={`${id}-course`} name="course" required defaultValue="" className={inputClass}>
           <option value="" disabled>
             Choose a class
           </option>
@@ -37,7 +39,8 @@ export function SkillClassForm({
               {c.name}
             </option>
           ))}
-        </select>
+          </select>
+        </div>
         <button type="submit" disabled={pending} className={secondaryButtonClass}>
           {kind === "share" ? (pending ? "Sharing…" : "Share") : pending ? "Copying…" : "Copy"}
         </button>
