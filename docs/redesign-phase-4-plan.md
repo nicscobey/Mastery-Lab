@@ -1,8 +1,8 @@
 # Navigation redesign, phase 4: Students tab, one student, Manage periods
 
-Status: **plan, waiting for your OK**. Written 2026-12-07 on branch
-`redesign-phase-4`. Nothing is built yet. Decisions for you are at the end,
-each with my recommendation.
+Status: **approved 2026-12-07**, on branch `redesign-phase-4`. All 12
+decisions as recommended, except 1 (changed) and 3 and 7 (clarified); the
+table at the end has the final wording.
 
 Background: `docs/navigation-redesign.md` (what teachers see),
 `docs/navigation-redesign-tech.md` (tables, routes, phases; phase 4 row and
@@ -39,8 +39,8 @@ comes in phase 5).
   selects one, so links can open a period directly.
 - **A card per period** (one card when a period is selected): "Period 3 ·
   29 students", its class code in large type, and **Copy code**, **New
-  code**, **Turn off / Turn on**, **Import from Canvas** (decision 1) and
-  **Manage periods**.
+  code**, **Turn off / Turn on** and **Manage periods**. No "Import from
+  Canvas" until a roster import exists (decision 1).
 - **Roster** with search. Columns:
   - **Student** (opens their page);
   - **Period** (short label, P3);
@@ -62,7 +62,8 @@ comes in phase 5).
 - **Breadcrumb**: Class / Students / Name. **Header**: name, period, "last
   active today, 2:41 PM". **← Previous / Next student →** (decision 11).
 - **Needs-attention banner** when flagged: the reasons in words, and **Mark
-  as helped** (decision 3).
+  as helped**, which clears the flags showing now; a new flag later (on
+  another practice, or new evidence) still appears (decision 3).
 - **Work**, for one unit (the current unit by default) or **All units**:
   - each practice given to the student's period: "Practice · Moles
     practice · 2 of 3 skills proficient · due Fri · 67%", linking to the
@@ -131,11 +132,16 @@ then the app**.
    they were in before reactivates that enrollment.
 3. **`join_class`** (decision 7): a student already active in another
    period of the same class is refused: "You're already in Period 2 of
-   this class. Ask your teacher to move you."
+   this class. Ask your teacher if you need to switch periods." (with
+   their actual period).
+
+   **`restore_student`** is refused the same way while the student is
+   active in another period of the class (use Change period instead), so
+   Restore can't put a student in two periods either.
 4. **`student_skill_status`** view (tech doc §1.6): per class, student and
    skill: status and last-10 counts, read-only, from existing rows. It
    feeds the roster column and the student page.
-5. Catalog test: two new RPCs, one changed, one new table and view.
+5. Catalog test: two new RPCs, two changed, one new table and view.
 
 ## Testing
 
@@ -173,17 +179,17 @@ Merge on My Classes covers the common case); carrying practice progress
 over when a student changes period (roadmap); "missing" and "inactive"
 reasons in needs attention (with Grades in phase 5, decision 2).
 
-## Decisions for you
+## Decisions (approved)
 
 | # | Question | Options | Recommendation |
 |---|---|---|---|
-| 1 | **Import from Canvas** (in the wireframe; no roster import exists yet) | a) show it disabled with "Coming soon", like Reports in the sidebar. b) leave it out until Canvas sync is built | **a.** It matches the wireframe and the sidebar's way of showing what's coming, without a button that does nothing when clicked. |
+| 1 | **Import from Canvas** (in the wireframe; no roster import exists yet) | a) show it disabled with "Coming soon", like Reports in the sidebar. b) leave it out until Canvas sync is built | **Approved: b.** Hidden until a roster import exists, like Test and Lab in + New. |
 | 2 | **Needs-attention reasons** | a) the ones we have now (struggling on a practice, left mid-question, copy attempts, possible extension, consistently fast); "2 missing" and "inactive 6 days" come with Grades in phase 5, which defines missing and late. b) add missing and inactive now | **a.** Missing needs the Grades rules (what counts, late vs. missing); doing it twice risks two meanings. |
-| 3 | **Mark as helped** | a) clears all of this student's flags in this class (like Ignore on each); a flag comes back on new evidence. b) one flag at a time | **a.** One button, as in the wireframe; each reason still shows until then. |
+| 3 | **Mark as helped** | a) clears all of this student's flags in this class (like Ignore on each); a flag comes back on new evidence. b) one flag at a time | **Approved: a, clarified.** It clears only the flags showing now. A new flag later (for example struggling in a different practice, or new evidence) still appears. |
 | 4 | **Extra time before tests exist** | a) store and show it now, with the help text "Tests in this class will use it. Tests come in a later update." b) hide it until tests (phase 8) | **a.** Teachers can enter accommodations at the start of the year; the note keeps it honest. |
 | 5 | **Tests and labs in Work** | a) practice only, with one line saying tests and labs will show here once they're in units. b) also list labs from the Labs dashboard now | **a.** Labs aren't tied to a class or unit until phase 7, so they can't be placed in a unit yet. |
 | 6 | **Change period** | a) a new one-step move (`move_student_period`) that keeps old work and says progress starts fresh. b) Remove, then the student joins with the new code | **a.** As you asked; b) relies on the student and loses the history link. |
-| 7 | **A student in two periods of one class** (allowed today) | a) refuse joining a second period of the same class, with "ask your teacher to move you"; anyone already in two shows in both on the roster. b) keep allowing it | **a.** With a Change period button, two active periods would only confuse the roster, extra time and the student page. This changes one student-facing message. |
+| 7 | **A student in two periods of one class** (allowed today) | a) refuse joining a second period of the same class; anyone already in two shows in both on the roster. b) keep allowing it | **Approved: a.** The message: "You're already in Period 3 of this class. Ask your teacher if you need to switch periods." (with their actual period). |
 | 8 | **Removed students on the roster** | a) hidden, with "Show removed (N)" and Restore. b) listed with a Removed label (today) | **a.** Same pattern as Show archived on Units. |
 | 9 | **The period page's practice list** (the page goes away) | a) drop it: each practice page has its period rows, and Units shows which periods have each practice. b) add a Practice section per period on Students | **a.** Students is about people; practice already has two homes. |
 | 10 | **Manage periods** | a) its own page, `/classes/[class]/periods`. b) a panel that opens on the Students tab | **a.** Archived periods, forms and warnings fit better on a page, and it has an address to link to. |
