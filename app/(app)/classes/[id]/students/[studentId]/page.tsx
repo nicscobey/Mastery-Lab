@@ -1,0 +1,291 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { ActionButton } from "@/app/ui/action-button";
+import { ClassSkeleton } from "@/app/ui/class-header";
+import { secondaryButtonClass } from "@/app/ui/form-styles";
+import { LocalTime } from "@/app/ui/local-time";
+import { RelativeDay } from "@/app/ui/relative-day";
+import { StudentSettings, UnitPicker } from "@/app/ui/student-settings";
+import { StatusBadge } from "@/app/ui/student-class-list";
+import { requireTeacher } from "@/lib/auth";
+import { classPath, classStudentsPath, practiceStudentPath, studentPath } from "@/lib/paths";
+import { markHelped } from "@/lib/student-actions";
+import { SKILL_STATUS_LABEL, lastAnswersLabel, neighbors } from "@/lib/student-labels";
+import { getClassStudent, getClassStudents, type StudentSkillRow, type StudentWorkItem } from "@/lib/students";
+
+export const metadata: Metadata = {
+  title: "Student",
+};
+
+// One student in a class (docs/redesign-phase-4-plan.md §2). ?unit= is a unit
+// id, "none" (No unit) or "all" (default: the current unit). ?period= keeps
+// Previous / Next within the period picked on the Students tab.
+export default function StudentPage({ params, searchParams }: PageProps<"/classes/[id]/students/[studentId]">) {
+  return (
+    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+      <Suspense fallback={<ClassSkeleton />}>
+        {Promise.all([params, searchParams]).then(([{ id, studentId }, query]) => (
+          <Student
+            courseId={id}
+            studentId={studentId}
+            unit={typeof query.unit === "string" ? query.unit : null}
+            period={typeof query.period === "string" ? query.period : null}
+          />
+        ))}
+      </Suspense>
+    </main>
+  );
+}
+
+async function Student({
+  courseId,
+  studentId,
+  unit,
+  period,
+}: {
+  courseId: string;
+  studentId: string;
+  unit: string | null;
+  period: string | null;
+}) {
+  const user = await requireTeacher();
+  const [student, roster] = await Promise.all([getClassStudent(user.id, courseId, studentId), getClassStudents(user.id, courseId)]);
+  if (!student || !roster) notFound();
+  const { content } = student;
+
+  // Which unit: the one asked for, else the current unit, else all units.
+  const unitIds = new Set(content.units.map((u) => u.id));
+  const chosen =
+    unit === "all" || unit === "none" || (unit && unitIds.has(unit)) ? unit : (content.course.currentUnitId ?? "all");
+  const inUnit = (unitId: string | null) => chosen === "all" || (chosen === "none" ? unitId === null : unitId === chosen);
+  const unitTitle =
+    chosen === "all" ? "All units" : chosen === "none" ? "No unit" : (content.units.find((u) => u.id === chosen)?.title ?? "");
+
+  // Previous / Next: the roster as the teacher saw it (the period they picked, needs attention first, then name).
+  const scope = roster.periods.some((p) => p.id === period) ? period : null;
+  const list = roster.active.filter((r) => !scope || r.periodId === scope);
+  const { previous, next } = neighbors(list, (r) => r.studentId === studentId);
+  const keep = { period: scope, unit: unit && chosen === unit ? unit : null };
+  const href = (id: string) => studentPath(courseId, id, keep);
+  const unitHref = Object.fromEntries(
+    [...content.units.map((u) => u.id), "none", "all"].map((u) => [u, studentPath(courseId, studentId, { period: scope, unit: u })]),
+  );
+
+  const primary = student.activePeriods[0] ?? null;
+  const openPeriods = content.periods.filter((p) => !p.archived).map((p) => ({ id: p.id, label: p.label }));
+  const work = student.work.filter((w) => inUnit(w.unitId));
+  const skills = student.skills.filter((s) => inUnit(s.unitId));
+
+  return (
+    <div className="space-y-6">
+      <nav aria-label="Breadcrumb" className="text-sm text-slate-500">
+        <Link href={classPath(courseId)} className="font-medium text-slate-600 hover:text-slate-900">
+          {content.course.name}
+        </Link>
+        {" / "}
+        <Link href={classStudentsPath(courseId, scope)} className="font-medium text-slate-600 hover:text-slate-900">
+          Students
+        </Link>
+        {" / "}
+        <span className="text-slate-700">{student.name}</span>
+      </nav>
+
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{student.name}</h1>
+            {!primary && <StatusBadge tone="slate">Removed from this class</StatusBadge>}
+          </div>
+          <p className="mt-1 text-sm text-slate-600">
+            {student.activePeriods.length > 0 ? student.activePeriods.map((p) => p.label).join(" and ") : "Not in a period"}
+            {" · last active "}
+            <RelativeDay value={student.lastActiveAt} lowercase />
+          </p>
+        </div>
+        <div className="flex gap-2">
+          {previous ? (
+            <Link href={href(previous.studentId)} className={secondaryButtonClass}>
+              &larr; Previous
+            </Link>
+          ) : (
+            <span aria-disabled="true" className={`${secondaryButtonClass} pointer-events-none opacity-50`}>
+              &larr; Previous
+            </span>
+          )}
+          {next ? (
+            <Link href={href(next.studentId)} className={secondaryButtonClass}>
+              Next student &rarr;
+            </Link>
+          ) : (
+            <span aria-disabled="true" className={`${secondaryButtonClass} pointer-events-none opacity-50`}>
+              Next student &rarr;
+            </span>
+          )}
+        </div>
+      </header>
+
+      {student.attention.length > 0 && (
+        <section
+          aria-labelledby="attention"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-5 py-4"
+        >
+          <div className="min-w-0">
+            <h2 id="attention" className="text-base font-semibold text-amber-900">
+              Needs attention
+            </h2>
+            <ul className="mt-1 space-y-0.5 text-sm text-slate-700">
+              {student.attention.map((a, i) => (
+                <li key={i}>{a.text}</li>
+              ))}
+            </ul>
+          </div>
+          <ActionButton
+            action={markHelped.bind(null, courseId, studentId, student.attention.map((a) => a.assignmentId))}
+            label="Mark as helped"
+            pendingLabel="Saving…"
+            tone="primary"
+          />
+        </section>
+      )}
+
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <div className="space-y-6">
+          <section aria-labelledby="work" className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+            <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+              <h2 id="work" className="text-base font-semibold text-slate-900">
+                Work
+              </h2>
+              <UnitPicker units={content.units} value={chosen} hrefFor={unitHref} />
+            </header>
+            {work.length === 0 ? (
+              <p className="border-t border-slate-100 px-5 py-4 text-sm text-slate-500">
+                No practice for {student.name} in {chosen === "all" ? "this class" : unitTitle} yet.
+              </p>
+            ) : (
+              <ul>
+                {work.map((w) => (
+                  <WorkRow key={w.assignmentId} item={w} href={practiceStudentPath(courseId, w.reviewId, w.periodId, studentId)} />
+                ))}
+              </ul>
+            )}
+            <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
+              Tests and labs will show here once they&rsquo;re added to units.
+            </p>
+          </section>
+
+          <SkillsTable
+            title={chosen === "all" ? "Skills in all units" : `Skills in ${unitTitle}`}
+            skills={skills}
+            groups={chosen === "all" ? [...content.units, { id: null, title: "No unit" }] : null}
+          />
+        </div>
+
+        <StudentSettings
+          courseId={courseId}
+          studentId={studentId}
+          name={student.name}
+          className={content.course.name}
+          extraTime={student.extraTime}
+          period={primary}
+          periods={openPeriods}
+        />
+      </div>
+    </div>
+  );
+}
+
+function WorkRow({ item, href }: { item: StudentWorkItem; href: string }) {
+  const pct = item.skillsTotal ? Math.round((item.skillsProficient / item.skillsTotal) * 100) : 0;
+  return (
+    <li className="border-t border-slate-100">
+      <Link
+        href={href}
+        className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-5 py-3 text-sm hover:bg-slate-50"
+      >
+        <span className="rounded-md bg-accent-50 px-2 py-0.5 text-xs font-semibold text-accent-700">Practice</span>
+        <span className="min-w-0">
+          <span className="font-semibold text-slate-900">{item.title}</span>
+          <span className="block text-xs text-slate-600">
+            {item.started
+              ? `${item.skillsProficient} of ${item.skillsTotal} ${item.skillsTotal === 1 ? "skill" : "skills"} proficient`
+              : "Not started"}
+            {item.dueAt && (
+              <>
+                {" · due "}
+                <LocalTime value={item.dueAt} dateOnly />
+              </>
+            )}
+            {item.formerPeriodLabel && ` · in ${item.formerPeriodLabel}`}
+          </span>
+        </span>
+        <span className={`text-right font-semibold ${item.started ? "text-slate-900" : "text-slate-400"}`}>
+          {item.started ? `${pct}%` : "—"}
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+function SkillsTable({
+  title,
+  skills,
+  groups,
+}: {
+  title: string;
+  skills: StudentSkillRow[];
+  /** With All units: one group per unit, then No unit. */
+  groups: { id: string | null; title: string }[] | null;
+}) {
+  const sections = groups
+    ? groups.map((g) => ({ title: g.title, rows: skills.filter((s) => s.unitId === g.id) })).filter((g) => g.rows.length > 0)
+    : [{ title: null, rows: skills }];
+  return (
+    <section aria-labelledby="skills" className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+      <h2 id="skills" className="px-5 py-3 text-base font-semibold text-slate-900">
+        {title}
+      </h2>
+      {skills.length === 0 ? (
+        <p className="border-t border-slate-100 px-5 py-4 text-sm text-slate-500">No skills here yet.</p>
+      ) : (
+        <table className="w-full text-left text-sm">
+          <thead className="bg-slate-50 text-xs font-semibold text-slate-500">
+            <tr>
+              <th scope="col" className="px-5 py-2">Skill</th>
+              <th scope="col" className="px-3 py-2">Status</th>
+              <th scope="col" className="px-5 py-2">Last 10</th>
+            </tr>
+          </thead>
+          {sections.map((g) => (
+            <tbody key={g.title ?? "unit"}>
+              {g.title && (
+                <tr className="border-t border-slate-100 bg-slate-50/60">
+                  <th scope="rowgroup" colSpan={3} className="px-5 py-1.5 text-xs font-semibold text-slate-600">
+                    {g.title}
+                  </th>
+                </tr>
+              )}
+              {g.rows.map((s) => (
+                <tr key={s.id} className="border-t border-slate-100">
+                  <th scope="row" className="px-5 py-2.5 font-medium text-slate-900">
+                    {s.title}
+                  </th>
+                  <td
+                    className={`px-3 py-2.5 ${
+                      s.status === "proficient" ? "font-medium text-accent-700" : s.status === "developing" ? "text-slate-700" : "text-slate-500"
+                    }`}
+                  >
+                    {s.status === "proficient" && <span aria-hidden>✓ </span>}
+                    {SKILL_STATUS_LABEL[s.status]}
+                  </td>
+                  <td className="px-5 py-2.5 text-slate-700">{lastAnswersLabel(s.last10Correct, s.last10Answers)}</td>
+                </tr>
+              ))}
+            </tbody>
+          ))}
+        </table>
+      )}
+    </section>
+  );
+}

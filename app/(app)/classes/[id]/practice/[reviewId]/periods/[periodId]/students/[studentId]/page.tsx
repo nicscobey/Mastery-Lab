@@ -7,7 +7,7 @@ import { LocalTime } from "@/app/ui/local-time";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { getActivityLog } from "@/lib/activity";
 import { requireTeacher } from "@/lib/auth";
-import { classPath, practicePath, practicePeriodPath, practiceStudentPath } from "@/lib/paths";
+import { classPath, practicePath, practicePeriodPath, practiceStudentPath, studentPath } from "@/lib/paths";
 import { findClassAssignment, getAssignment, practiceClassOf } from "@/lib/reviews";
 import { createClient } from "@/lib/supabase/server";
 import { isUuid } from "@/lib/classes";
@@ -87,6 +87,11 @@ async function Activity({
       <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900">{student.display_name}</h1>
       <p className="mt-1 text-slate-600">
         Activity log for {assignment.reviewTitle} in {className} · times are from the server&rsquo;s clock, shown in your time zone
+      </p>
+      <p className="mt-1 text-sm">
+        <Link href={studentPath(courseId, studentId)} className="font-medium text-brand-700 hover:text-brand-800">
+          All of {student.display_name}&rsquo;s work in this class
+        </Link>
       </p>
 
       {sessions.length === 0 ? (
