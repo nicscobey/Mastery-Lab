@@ -13,6 +13,7 @@ import {
   type SimpleState,
 } from "@/lib/class-actions";
 import { courseFormDefaults, type CourseValues } from "@/lib/course-form";
+import { managePeriodsPath } from "@/lib/paths";
 import { formatSchoolYear, SUBJECTS } from "@/lib/school-year";
 
 // Forms for classes and their periods (docs/navigation-redesign-tech.md,
@@ -118,7 +119,7 @@ function CreateCourseFields({ defaultYear, onSubmit }: { defaultYear: string; on
       />
       <fieldset>
         <legend className="text-sm font-medium text-slate-700">Periods</legend>
-        <p className="mt-0.5 text-sm text-slate-500">Each period gets its own roster and join code.</p>
+        <p className="mt-0.5 text-sm text-slate-500">Each period gets its own roster and class code.</p>
         <ul className="mt-2 space-y-2">
           {periods.map((p, i) => (
             <li key={p.key} className="flex items-center gap-2">
@@ -178,7 +179,7 @@ function CreateCourseFields({ defaultYear, onSubmit }: { defaultYear: string; on
 // ---------------------------------------------------------------------------
 // The actions on a class card in My Classes: one panel open at a time.
 
-type Panel = "edit" | "add" | "merge" | null;
+type Panel = "edit" | "merge" | null;
 
 export function CourseActions({
   course,
@@ -205,13 +206,19 @@ export function CourseActions({
     <div>
       <div className="flex flex-wrap gap-1">
         {button("edit", "Edit class")}
-        {!course.archived && button("add", "Add a period")}
+        {!course.archived && (
+          <Link
+            href={managePeriodsPath(course.id)}
+            className="rounded-md px-2 py-1 text-sm font-medium text-slate-700 hover:bg-slate-100"
+          >
+            Manage periods
+          </Link>
+        )}
         {mergeTargets.length > 0 && button("merge", "Merge with another class…")}
       </div>
       {panel && (
         <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
           {panel === "edit" && <EditCourseForm course={course} />}
-          {panel === "add" && <AddPeriodForm courseId={course.id} />}
           {panel === "merge" && <MergeForm course={course} targets={mergeTargets} onDone={() => setPanel(null)} />}
         </div>
       )}
@@ -232,7 +239,8 @@ function EditCourseForm({ course }: { course: { id: string; name: string; subjec
   );
 }
 
-function AddPeriodForm({ courseId }: { courseId: string }) {
+/** Add one period to a class (My Classes and Manage periods). */
+export function AddPeriodForm({ courseId }: { courseId: string }) {
   const { generation, markSubmitted } = useFreshAfterSubmit();
   return <AddPeriodFields key={generation} courseId={courseId} onSubmit={markSubmitted} />;
 }
@@ -246,7 +254,7 @@ function AddPeriodFields({ courseId, onSubmit }: { courseId: string; onSubmit: (
         <label htmlFor={`${id}-period`} className="block text-sm font-medium text-slate-700">
           New period
         </label>
-        <p className="mt-0.5 text-sm text-slate-500">It gets its own roster and join code.</p>
+        <p className="mt-0.5 text-sm text-slate-500">It gets its own roster and class code.</p>
         <input
           id={`${id}-period`}
           name="period"
@@ -329,7 +337,7 @@ function MergeForm({
 
 // ---------------------------------------------------------------------------
 
-/** Rename one period, on its page. */
+/** Rename one period (Manage periods). */
 export function RenamePeriodForm({ periodId, label }: { periodId: string; label: string }) {
   const id = useId();
   const [open, setOpen] = useState(false);

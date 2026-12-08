@@ -9,7 +9,7 @@ import { CourseActions } from "@/app/ui/course-forms";
 import { StatusBadge, StudentClassList } from "@/app/ui/student-class-list";
 import { requireUser } from "@/lib/auth";
 import { getStudentClasses, getTeacherCourses, type TeacherCourse } from "@/lib/classes";
-import { classPath, classUnitsPath, periodPath } from "@/lib/paths";
+import { classPath, classStudentsPath, classUnitsPath } from "@/lib/paths";
 import { formatSchoolYear, subjectLabel } from "@/lib/school-year";
 
 export const metadata: Metadata = {
@@ -139,7 +139,7 @@ function CourseCard({ course: c, all }: { course: TeacherCourse; all: TeacherCou
         <ul className="divide-y divide-slate-100">
           {c.periods.map((p) => (
             <li key={p.id}>
-              <Link href={periodPath(c.id, p.id)} className="flex items-center justify-between gap-4 px-5 py-3 hover:bg-slate-50">
+              <Link href={classStudentsPath(c.id, p.id)} className="flex items-center justify-between gap-4 px-5 py-3 hover:bg-slate-50">
                 <span className="min-w-0">
                   <span className="font-medium text-slate-900">{p.label}</span>
                   <span className="text-sm text-slate-500">
