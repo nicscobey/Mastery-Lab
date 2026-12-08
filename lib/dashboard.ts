@@ -246,6 +246,8 @@ export type WatchItem = {
   /** The student's activity log for that practice in that period, when known (else the old address, which redirects). */
   detailsHref: string | null;
   context: string;
+  /** The practice the flag is about (null for the cross-practice speed flag). */
+  practiceTitle: string | null;
   reasons: string[];
   latestAt: string | null;
 };
@@ -317,7 +319,8 @@ export async function getWatchList(teacherId: string): Promise<WatchItem[]> {
       classId: a?.class_id ?? null,
       detailsAssignmentId: r.assignment_id,
       detailsHref: logHref(a, r.student_id),
-      context: a ? `${a.review_title} · ${classLabel(a.class_name, a.class_section)}` : "Review",
+      context: a ? `${a.review_title} · ${classLabel(a.class_name, a.class_section)}` : "Practice",
+      practiceTitle: a?.review_title ?? null,
       reasons,
       latestAt: r.latest_event_at,
     };
@@ -342,7 +345,8 @@ export async function getWatchList(teacherId: string): Promise<WatchItem[]> {
       classId: a?.class_id ?? null,
       detailsAssignmentId: r.assignment_id,
       detailsHref: logHref(a, r.student_id),
-      context: a ? `${a.review_title} · ${classLabel(a.class_name, a.class_section)}` : "Review",
+      context: a ? `${a.review_title} · ${classLabel(a.class_name, a.class_section)}` : "Practice",
+      practiceTitle: a?.review_title ?? null,
       reasons: [reason],
       latestAt: r.latest_answer_at,
     };
@@ -361,7 +365,8 @@ export async function getWatchList(teacherId: string): Promise<WatchItem[]> {
       classId: null,
       detailsAssignmentId: latestFor.get(r.student_id) ?? null,
       detailsHref: null,
-      context: `Across ${plural(r.assignments, "review", "reviews")}`,
+      context: `Across ${plural(r.assignments, "practice", "practices")}`,
+      practiceTitle: null,
       reasons: [`Consistently very fast${times ? ` (about ${times}× faster than classmates)` : ""} over ${r.answers} answers`],
       latestAt: null,
     });

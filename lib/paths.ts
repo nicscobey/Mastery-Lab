@@ -17,7 +17,19 @@ export const classPath = (courseId: string) => `/classes/${courseId}`;
 /** The Units tab; `show` opens it on one filter (the old Reviews and Question Bank lists land here). */
 export const classUnitsPath = (courseId: string, show?: "practice" | "skills") =>
   withQuery(`/classes/${courseId}/units`, { show });
+/** The old period page; it redirects to the Students tab with that period selected (phase 4). */
 export const periodPath = (courseId: string, periodId: string) => `/classes/${courseId}/periods/${periodId}`;
+/** The Students tab; `period` selects one period. */
+export const classStudentsPath = (courseId: string, periodId?: string | null) =>
+  withQuery(`/classes/${courseId}/students`, { period: periodId });
+/** One student in a class. `period` keeps Previous / Next in the period you picked; `unit` is a unit id or "all". */
+export const studentPath = (
+  courseId: string,
+  studentId: string,
+  options: { period?: string | null; unit?: string | null } = {},
+) => withQuery(`/classes/${courseId}/students/${studentId}`, { period: options.period, unit: options.unit });
+/** Manage periods: add, rename, archive and reopen. */
+export const managePeriodsPath = (courseId: string) => `/classes/${courseId}/periods`;
 
 // Practice (a `reviews` row, placed in the class by its `activities` row).
 export const practicePath = (courseId: string, reviewId: string) => `/classes/${courseId}/practice/${reviewId}`;

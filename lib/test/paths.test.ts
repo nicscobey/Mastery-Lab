@@ -2,7 +2,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  classStudentsPath,
   classUnitsPath,
+  managePeriodsPath,
   newPracticePath,
   newQuestionPath,
   newSkillPath,
@@ -14,6 +16,7 @@ import {
   questionEditPath,
   skillEditPath,
   skillImportPath,
+  studentPath,
 } from "../paths";
 
 test("practice lives under its class", () => {
@@ -40,4 +43,12 @@ test("skill pages and questions under the class they're opened from", () => {
   assert.equal(skillEditPath("c", "k"), "/classes/c/skills/k/edit");
   assert.equal(newQuestionPath("c", "k"), "/classes/c/skills/k/questions/new");
   assert.equal(questionEditPath("c", "k", "q"), "/classes/c/skills/k/questions/q/edit");
+});
+
+test("Students tab, one student and Manage periods addresses", () => {
+  assert.equal(classStudentsPath("c"), "/classes/c/students");
+  assert.equal(classStudentsPath("c", "p"), "/classes/c/students?period=p");
+  assert.equal(studentPath("c", "s"), "/classes/c/students/s");
+  assert.equal(studentPath("c", "s", { period: "p", unit: "all" }), "/classes/c/students/s?period=p&unit=all");
+  assert.equal(managePeriodsPath("c"), "/classes/c/periods");
 });

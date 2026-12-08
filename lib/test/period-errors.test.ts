@@ -32,3 +32,14 @@ test("reopening with a short question pool says what to do", () => {
 test("someone else's period is refused plainly", () => {
   assert.equal(explain(db("permission denied", "42501")), "You don't have permission to do that.");
 });
+
+test("students tab refusals (phase 4) in teacher wording", () => {
+  const say = (m: string) => explain(db(`mastery_lab: ${m}`, "22023"));
+  assert.equal(
+    say("student is already in another period of this class"),
+    "This student is already in another period of this class. To switch them, use Change period on their page.",
+  );
+  assert.equal(say("the new period is archived"), "That period is archived. Reopen it first, or choose another.");
+  assert.equal(say("student is already in that period"), "This student is already in that period.");
+  assert.equal(say("extra time must be from 1.25x to 3x in steps of 0.25"), "Choose None, 1.5× or 2×.");
+});

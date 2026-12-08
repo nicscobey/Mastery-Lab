@@ -104,6 +104,14 @@ export function explain(error: DbError): string {
   if (error.message.includes("formative assignments are never finalized")) {
     return "Ungraded practice doesn't have grades.";
   }
+  // Students tab and one student (phase 4).
+  if (error.message.includes("already in another period of this class")) {
+    return "This student is already in another period of this class. To switch them, use Change period on their page.";
+  }
+  if (error.message.includes("student is already in that period")) return "This student is already in that period.";
+  if (error.message.includes("the new period is archived")) return "That period is archived. Reopen it first, or choose another.";
+  if (error.message.includes("student is not actively enrolled")) return "This student isn't in that period anymore.";
+  if (error.message.includes("extra time must be")) return "Choose None, 1.5× or 2×.";
   if (error.message.startsWith("mastery_lab: ")) {
     const text = error.message.slice("mastery_lab: ".length);
     return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;

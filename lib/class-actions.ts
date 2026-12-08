@@ -213,6 +213,11 @@ export async function joinClass(
       revalidatePath("/", "layout");
       return { joined: joined?.name ?? "your class" };
     }
+    case "already_in_class": {
+      // One period per class (phase 4, decision 7).
+      const period = (data as { period?: string }).period || "another period";
+      return { error: `You're already in ${period} of this class. Ask your teacher if you need to switch periods.` };
+    }
     case "rate_limited":
       return { error: "Too many incorrect codes. Wait a while, then try again." };
     default:

@@ -1,0 +1,336 @@
+import { io } from "next/cache";
+import { getClassContent, type ClassContent, type ClassSkill } from "@/lib/class-content";
+import { isUuid } from "@/lib/classes";
+import { getWatchList, type WatchItem } from "@/lib/dashboard";
+import { attentionReason, rosterOrder, type SkillStatus } from "@/lib/student-labels";
+import { createClient } from "@/lib/supabase/server";
+
+// Read-only queries for the Students tab and one student's page
+// (docs/redesign-phase-4-plan.md). Every query runs as the signed-in teacher,
+// so RLS returns only their own rows. Call after requireTeacher(), inside a
+// <Suspense> boundary.
+
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+export type PeriodCard = {
+  id: string;
+  label: string;
+  archived: boolean;
+  activeStudents: number;
+  code: { code: string; enabled: boolean; expiresAt: string | null } | null;
+};
+
+/** One row of the roster: a student in one period (active), or their last period (removed). */
+export type RosterRow = {
+  studentId: string;
+  name: string;
+  periodId: string;
+  periodLabel: string;
+  status: "active" | "removed";
+  lastActiveAt: string | null;
+  /** Skills in the current unit: proficient of total; null without a current unit. */
+  unitSkills: { proficient: number; total: number } | null;
+  extraTime: number | null;
+  /** Needs attention, in words (empty when nothing). */
+  attention: string[];
+};
+
+export type ClassStudents = {
+  content: ClassContent;
+  periods: PeriodCard[];
+  currentUnit: { id: string; title: string } | null;
+  /** Active students in roster order (needs attention first, then by name). */
+  active: RosterRow[];
+  /** Students removed from the class: no active period left. */
+  removed: RosterRow[];
+};
+
+type Enrollment = { class_id: string; student_id: string; status: "active" | "removed"; joined_at: string; removed_at: string | null };
+type StatusRow = {
+  student_id: string;
+  objective_id: string;
+  status: "proficient" | "developing";
+  answers: number;
+  last10_answers: number;
+  last10_correct: number;
+  last_answered_at: string | null;
+};
+
+/** The Students tab: period cards with class codes, and the roster. Null if it isn't the teacher's class. */
+export async function getClassStudents(teacherId: string, courseId: string): Promise<ClassStudents | null> {
+  const content = await getClassContent(teacherId, courseId);
+  if (!content) return null;
+  await io();
+  const supabase = await createClient();
+  const periodIds = content.periods.map((p) => p.id);
+  const [codes, enrollments, extra, statuses, attempts, watch] = await Promise.all([
+    periodIds.length ? supabase.from("class_join_codes").select("class_id, code, enabled, expires_at").in("class_id", periodIds) : empty(),
+    periodIds.length
+      ? supabase.from("class_enrollments").select("class_id, student_id, status, joined_at, removed_at").in("class_id", periodIds)
+      : empty(),
+    supabase.from("student_accommodations").select("student_id, time_multiplier").eq("course_id", courseId),
+    supabase
+      .from("student_skill_status")
+      .select("student_id, objective_id, status, answers, last10_answers, last10_correct, last_answered_at")
+      .eq("course_id", courseId),
+    periodIds.length
+      ? supabase.from("practice_attempts").select("student_id, started_at").in("class_id", periodIds).order("started_at", { ascending: false })
+      : empty(),
+    getWatchList(teacherId),
+  ]);
+  if (codes.error || enrollments.error || extra.error || statuses.error || attempts.error) {
+    throw new Error("Could not load this class's students.");
+  }
+
+  const codeFor = new Map((codes.data ?? []).map((c) => [c.class_id, c]));
+  const periods: PeriodCard[] = content.periods.map((p) => {
+    const c = codeFor.get(p.id);
+    return { ...p, code: c ? { code: c.code, enabled: c.enabled, expiresAt: c.expires_at } : null };
+  });
+
+  const rows = (enrollments.data ?? []) as Enrollment[];
+  const names = await displayNames(supabase, [...new Set(rows.map((r) => r.student_id))]);
+  const extraFor = new Map((extra.data ?? []).map((r) => [r.student_id, Number(r.time_multiplier)]));
+  const lastActive = latestActivity((statuses.data ?? []) as StatusRow[], attempts.data ?? []);
+  const current = content.units.find((u) => u.id === content.course.currentUnitId) ?? null;
+  const unitSkillIds = current ? skillsOfUnit(content.skills, current.id).map((s) => s.id) : [];
+  const proficientIn = new Map<string, Set<string>>();
+  for (const r of (statuses.data ?? []) as StatusRow[]) {
+    if (r.status !== "proficient") continue;
+    if (!proficientIn.has(r.student_id)) proficientIn.set(r.student_id, new Set());
+    proficientIn.get(r.student_id)!.add(r.objective_id);
+  }
+  const attentionFor = attentionByStudent(watch, new Set(periodIds), new Set(rows.map((r) => r.student_id)));
+  const labelFor = new Map(content.periods.map((p) => [p.id, p.label]));
+
+  const toRow = (e: Enrollment): RosterRow => ({
+    studentId: e.student_id,
+    name: names.get(e.student_id) ?? "Unknown student",
+    periodId: e.class_id,
+    periodLabel: labelFor.get(e.class_id) ?? "Period",
+    status: e.status,
+    lastActiveAt: lastActive.get(e.student_id) ?? null,
+    unitSkills: current
+      ? { proficient: unitSkillIds.filter((id) => proficientIn.get(e.student_id)?.has(id)).length, total: unitSkillIds.length }
+      : null,
+    extraTime: extraFor.get(e.student_id) ?? null,
+    attention: e.status === "active" ? (attentionFor.get(e.student_id) ?? []).map((a) => a.text) : [],
+  });
+
+  const activeStudents = new Set(rows.filter((r) => r.status === "active").map((r) => r.student_id));
+  // A removed student shows once, in the period they left last.
+  const lastRemoved = new Map<string, Enrollment>();
+  for (const r of rows) {
+    if (r.status !== "removed" || activeStudents.has(r.student_id)) continue;
+    const seen = lastRemoved.get(r.student_id);
+    if (!seen || (r.removed_at ?? "") > (seen.removed_at ?? "")) lastRemoved.set(r.student_id, r);
+  }
+  return {
+    content,
+    periods,
+    currentUnit: current ? { id: current.id, title: current.title } : null,
+    active: rosterOrder(rows.filter((r) => r.status === "active").map(toRow)),
+    removed: [...lastRemoved.values()].map(toRow).sort((a, b) => a.name.localeCompare(b.name)),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// One student
+
+export type StudentWorkItem = {
+  assignmentId: string;
+  reviewId: string;
+  title: string;
+  unitId: string | null;
+  periodId: string;
+  /** Set when it's from a period they've left ("in Period 2"). */
+  formerPeriodLabel: string | null;
+  dueAt: string | null;
+  skillsProficient: number;
+  skillsTotal: number;
+  started: boolean;
+};
+
+export type StudentSkillRow = {
+  id: string;
+  title: string;
+  unitId: string | null;
+  status: SkillStatus;
+  last10Correct: number;
+  last10Answers: number;
+};
+
+export type ClassStudent = {
+  content: ClassContent;
+  studentId: string;
+  name: string;
+  /** Their active period(s) in this class; empty when removed from the class. */
+  activePeriods: { id: string; label: string }[];
+  /** Every period they've been in, with status. */
+  enrollments: { periodId: string; label: string; status: "active" | "removed" }[];
+  lastActiveAt: string | null;
+  extraTime: number | null;
+  /** Reasons in words, and the flags Mark as helped clears. */
+  attention: { text: string; studentId: string; assignmentId: string | null }[];
+  work: StudentWorkItem[];
+  skills: StudentSkillRow[];
+};
+
+/** One student's page in a class, or null if they've never been in one of its periods. */
+export async function getClassStudent(teacherId: string, courseId: string, studentId: string): Promise<ClassStudent | null> {
+  if (!isUuid(studentId)) return null;
+  const content = await getClassContent(teacherId, courseId);
+  if (!content) return null;
+  await io();
+  const supabase = await createClient();
+  const periodIds = content.periods.map((p) => p.id);
+  if (periodIds.length === 0) return null;
+
+  const [enrollments, extra, statuses, attempts, assignments, watch, profile] = await Promise.all([
+    supabase
+      .from("class_enrollments")
+      .select("class_id, student_id, status, joined_at, removed_at")
+      .in("class_id", periodIds)
+      .eq("student_id", studentId),
+    supabase.from("student_accommodations").select("time_multiplier").eq("course_id", courseId).eq("student_id", studentId).maybeSingle(),
+    supabase
+      .from("student_skill_status")
+      .select("student_id, objective_id, status, answers, last10_answers, last10_correct, last_answered_at")
+      .eq("course_id", courseId)
+      .eq("student_id", studentId),
+    supabase.from("practice_attempts").select("student_id, started_at").in("class_id", periodIds).eq("student_id", studentId),
+    supabase.from("assignments").select("id, review_id, class_id, due_at, archived_at").in("class_id", periodIds),
+    getWatchList(teacherId),
+    supabase.from("profiles").select("display_name").eq("id", studentId).maybeSingle(),
+  ]);
+  if (enrollments.error || extra.error || statuses.error || attempts.error || assignments.error) {
+    throw new Error("Could not load this student.");
+  }
+  const mine = (enrollments.data ?? []) as Enrollment[];
+  if (mine.length === 0) return null;
+
+  const labelFor = new Map(content.periods.map((p) => [p.id, p.label]));
+  const activeIds = new Set(mine.filter((e) => e.status === "active").map((e) => e.class_id));
+  const theirPeriods = new Set(mine.map((e) => e.class_id));
+
+  // Their practice: every assignment in a period they've been in.
+  const theirAssignments = (assignments.data ?? []).filter((a) => theirPeriods.has(a.class_id) && !a.archived_at);
+  const ids = theirAssignments.map((a) => a.id);
+  const [skillLinks, progress, started] = await Promise.all([
+    ids.length ? supabase.from("assignment_objectives").select("assignment_id, objective_id").in("assignment_id", ids) : empty(),
+    ids.length
+      ? supabase.from("objective_mastery").select("assignment_id, objective_id, is_mastered").in("assignment_id", ids).eq("student_id", studentId)
+      : empty(),
+    ids.length ? supabase.from("assignment_progress").select("assignment_id").in("assignment_id", ids).eq("student_id", studentId) : empty(),
+  ]);
+  if (skillLinks.error || progress.error || started.error) throw new Error("Could not load this student.");
+  const totalFor = countBy((skillLinks.data ?? []).map((l) => l.assignment_id));
+  const proficientFor = countBy((progress.data ?? []).filter((p) => p.is_mastered).map((p) => p.assignment_id));
+  const startedSet = new Set((started.data ?? []).map((p) => p.assignment_id));
+  const activityFor = new Map(content.activities.map((a) => [a.reviewId, a]));
+
+  const work: StudentWorkItem[] = theirAssignments
+    .filter((a) => activityFor.has(a.review_id))
+    .map((a) => {
+      const activity = activityFor.get(a.review_id)!;
+      return {
+        assignmentId: a.id,
+        reviewId: a.review_id,
+        title: activity.title,
+        unitId: activity.unitId,
+        periodId: a.class_id,
+        formerPeriodLabel: activeIds.has(a.class_id) ? null : (labelFor.get(a.class_id) ?? "another period"),
+        dueAt: a.due_at,
+        skillsProficient: proficientFor.get(a.id) ?? 0,
+        skillsTotal: totalFor.get(a.id) ?? 0,
+        started: startedSet.has(a.id),
+      };
+    })
+    .sort((x, y) => (activityFor.get(x.reviewId)!.position - activityFor.get(y.reviewId)!.position) || x.title.localeCompare(y.title));
+
+  const statusFor = new Map(((statuses.data ?? []) as StatusRow[]).map((r) => [r.objective_id, r]));
+  const skills: StudentSkillRow[] = content.skills
+    .filter((s) => !s.archived)
+    .map((s) => {
+      const r = statusFor.get(s.id);
+      return {
+        id: s.id,
+        title: s.title,
+        unitId: s.unitId,
+        status: (r?.status ?? "not_started") as SkillStatus,
+        last10Correct: r?.last10_correct ?? 0,
+        last10Answers: r?.last10_answers ?? 0,
+      };
+    });
+
+  const attention = active(mine)
+    ? (attentionByStudent(watch, new Set(periodIds), new Set([studentId])).get(studentId) ?? []).map((a) => ({
+        text: a.text,
+        studentId,
+        assignmentId: a.assignmentId,
+      }))
+    : [];
+
+  return {
+    content,
+    studentId,
+    name: profile.data?.display_name ?? "Unknown student",
+    activePeriods: [...activeIds].map((id) => ({ id, label: labelFor.get(id) ?? "Period" })),
+    enrollments: mine.map((e) => ({ periodId: e.class_id, label: labelFor.get(e.class_id) ?? "Period", status: e.status })),
+    lastActiveAt: latestActivity((statuses.data ?? []) as StatusRow[], attempts.data ?? []).get(studentId) ?? null,
+    extraTime: extra.data ? Number(extra.data.time_multiplier) : null,
+    attention,
+    work,
+    skills,
+  };
+}
+
+// ---------------------------------------------------------------------------
+
+/** Skills placed in a unit of this class (own and shared), not archived, in their order. */
+export function skillsOfUnit(skills: ClassSkill[], unitId: string | null): ClassSkill[] {
+  return skills.filter((s) => s.unitId === unitId && !s.archived);
+}
+
+const active = (rows: Enrollment[]) => rows.some((r) => r.status === "active");
+
+/** Each student's needs-attention reasons in this class (flags in its periods, plus the cross-practice speed flag). */
+function attentionByStudent(watch: WatchItem[], periods: Set<string>, students: Set<string>) {
+  const out = new Map<string, { text: string; assignmentId: string | null }[]>();
+  for (const item of watch) {
+    if (!students.has(item.studentId)) continue;
+    if (item.classId !== null && !periods.has(item.classId)) continue;
+    const list = out.get(item.studentId) ?? [];
+    for (const reason of item.reasons) list.push({ text: attentionReason(reason, item.practiceTitle), assignmentId: item.assignmentId });
+    out.set(item.studentId, list);
+  }
+  return out;
+}
+
+/** Latest answer or session start per student. */
+function latestActivity(statuses: StatusRow[], attempts: { student_id: string; started_at: string }[]) {
+  const latest = new Map<string, string>();
+  const bump = (id: string, at: string | null) => {
+    if (at && (!latest.has(id) || at > latest.get(id)!)) latest.set(id, at);
+  };
+  for (const r of statuses) bump(r.student_id, r.last_answered_at);
+  for (const r of attempts) bump(r.student_id, r.started_at);
+  return latest;
+}
+
+async function displayNames(supabase: Supabase, ids: string[]) {
+  if (ids.length === 0) return new Map<string, string>();
+  const { data, error } = await supabase.from("profiles").select("id, display_name").in("id", ids);
+  if (error) throw new Error("Could not load student names.");
+  return new Map((data ?? []).map((p) => [p.id, p.display_name as string]));
+}
+
+function countBy(values: string[]) {
+  const m = new Map<string, number>();
+  for (const v of values) m.set(v, (m.get(v) ?? 0) + 1);
+  return m;
+}
+
+function empty() {
+  return Promise.resolve({ data: [] as never[], error: null });
+}
