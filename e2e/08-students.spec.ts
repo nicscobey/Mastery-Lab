@@ -28,6 +28,11 @@ test.describe("teacher", () => {
     await expect(tabs.getByRole("link", { name: "Students" })).toHaveAttribute("aria-current", "page");
 
     for (const p of [p2, p3, p5]) await expect(code(page, p.id)).toBeVisible();
+    // Manage periods once, beside the Periods heading, not on each card.
+    const manage = page.getByRole("main").getByRole("link", { name: "Manage periods" });
+    await expect(manage).toHaveCount(1);
+    await expect(manage).toHaveAttribute("href", `${cls}/periods`);
+    await expect(page.getByRole("region", { name: /Period 2/ }).getByRole("link", { name: "Manage periods" })).toHaveCount(0);
     const headers = page.getByRole("columnheader");
     await expect(headers).toHaveText(["Student", "Period", "Last active", "Unit 2: Moles skills", "Extra time", "Needs attention"]);
     await expect(row(page, students.avery.name).getByRole("cell").nth(3)).toHaveText("1.5×");
@@ -121,7 +126,7 @@ test.describe("teacher", () => {
 
   test("extra time saves and shows on the roster", async ({ page }) => {
     await page.goto(studentUrl(students.riley.id));
-    await expect(page.getByText("For every test in", { exact: false })).toContainText("Tests come in a later update.");
+    await expect(page.getByText("Applies to every test in this class. (Tests are coming in a later update.)")).toBeVisible();
     await page.getByLabel("Extra time on tests").selectOption("2");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("Extra time saved.")).toBeVisible();

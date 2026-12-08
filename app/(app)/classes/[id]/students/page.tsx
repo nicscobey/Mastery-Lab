@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ClassCodeCard } from "@/app/ui/class-code-card";
 import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
+import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { PeriodChips } from "@/app/ui/period-chips";
 import { StudentsRoster } from "@/app/ui/students-roster";
 import { requireTeacher } from "@/lib/auth";
@@ -60,17 +62,23 @@ async function Students({ courseId, periodId }: { courseId: string; periodId: st
         }
       />
 
-      {cards.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white px-5 py-6 text-sm text-slate-600">
-          This class has no open periods. Add one from Manage periods.
+      <section aria-labelledby="periods" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="periods" className="text-base font-semibold text-slate-900">
+            {selected ? "Period" : "Periods"}
+          </h2>
+          <Link href={managePeriodsPath(courseId)} className={secondaryButtonClass}>
+            Manage periods
+          </Link>
         </div>
-      ) : (
-        <div className="space-y-3">
-          {cards.map((p) => (
-            <ClassCodeCard key={p.id} period={p} managePeriodsHref={managePeriodsPath(courseId)} />
-          ))}
-        </div>
-      )}
+        {cards.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-300 bg-white px-5 py-6 text-sm text-slate-600">
+            This class has no open periods. Add one from Manage periods.
+          </div>
+        ) : (
+          cards.map((p) => <ClassCodeCard key={p.id} period={p} />)
+        )}
+      </section>
 
       <StudentsRoster
         courseId={courseId}

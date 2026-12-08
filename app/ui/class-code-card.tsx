@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { ConfirmButton, SubmitButton } from "@/app/ui/confirm-button";
 import { CopyCode } from "@/app/ui/copy-code";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
@@ -7,7 +6,7 @@ import { rotateJoinCode, setJoinCodeEnabled } from "@/lib/class-actions";
 import type { PeriodCard } from "@/lib/students";
 
 /** One period on the Students tab: its student count and class code, with Copy code, New code and Turn off / on. */
-export function ClassCodeCard({ period, managePeriodsHref }: { period: PeriodCard; managePeriodsHref: string }) {
+export function ClassCodeCard({ period }: { period: PeriodCard }) {
   const code = period.code;
   const expired = code?.expiresAt ? new Date(code.expiresAt) <= new Date() : false;
   const usable = Boolean(code?.enabled && !expired && !period.archived);
@@ -19,9 +18,9 @@ export function ClassCodeCard({ period, managePeriodsHref }: { period: PeriodCar
     >
       <div className="min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 id={headingId} className="text-base font-semibold text-slate-900">
+          <h3 id={headingId} className="text-base font-semibold text-slate-900">
             {period.label} · {period.activeStudents} {period.activeStudents === 1 ? "student" : "students"}
-          </h2>
+          </h3>
           {period.archived ? (
             <StatusBadge tone="slate">Archived</StatusBadge>
           ) : (
@@ -60,9 +59,6 @@ export function ClassCodeCard({ period, managePeriodsHref }: { period: PeriodCar
             </form>
           </div>
         )}
-        <Link href={managePeriodsHref} className={secondaryButtonClass}>
-          Manage periods
-        </Link>
       </div>
     </section>
   );

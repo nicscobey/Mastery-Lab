@@ -100,9 +100,7 @@ export function StudentSettings({
             {savingTime ? "Saving…" : "Save"}
           </button>
         </div>
-        <p className="text-xs text-slate-500">
-          For every test in {className}. Tests in this class will use it. Tests come in a later update.
-        </p>
+        <p className="text-xs text-slate-500">Applies to every test in this class. (Tests are coming in a later update.)</p>
         <Saved state={timeState} text="Extra time saved." />
       </form>
 
