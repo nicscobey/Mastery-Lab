@@ -5,8 +5,8 @@ import { Suspense } from "react";
 import { ActionButton } from "@/app/ui/action-button";
 import { Card } from "@/app/ui/card";
 import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
-import { ChevronRightIcon } from "@/app/ui/icons";
 import { LocalTime } from "@/app/ui/local-time";
+import { PeriodChips } from "@/app/ui/period-chips";
 import { ProgressBar } from "@/app/ui/progress-bar";
 import { AssignmentCards } from "@/app/ui/student-home";
 import { StatusBadge, classLabel } from "@/app/ui/student-class-list";
@@ -15,7 +15,7 @@ import { findTeacherClass, getClassContent, getClassProficiency } from "@/lib/cl
 import { periodsLabel, proficientLabel, shortPeriod } from "@/lib/class-units";
 import { getStudentClasses, isUuid } from "@/lib/classes";
 import { getWatchList } from "@/lib/dashboard";
-import { classPath, classUnitsPath, periodPath, practicePath, skillPath } from "@/lib/paths";
+import { classPath, classStudentsPath, classUnitsPath, practicePath, skillPath, studentPath } from "@/lib/paths";
 import { getMyAssignments } from "@/lib/practice";
 import { dismissWatch } from "@/lib/watch-actions";
 
@@ -44,7 +44,7 @@ async function ClassOrPeriod({ id, period }: { id: string; period: string | null
   const user = await requireUser();
   if (user.isTeacher) {
     const found = await findTeacherClass(user.id, id);
-    if (found?.kind === "period") redirect(periodPath(found.courseId, id));
+    if (found?.kind === "period") redirect(classStudentsPath(found.courseId, id));
     if (found?.kind === "course") return <Overview teacherId={user.id} courseId={id} periodId={period} />;
   }
   // A teacher can also be enrolled as a student in someone else's class.
@@ -81,19 +81,14 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
     })
     .sort((x, y) => x.soonest.localeCompare(y.soonest));
 
-  const periodFilter =
-    openPeriods.length > 1 ? (
-      <div role="group" aria-label="Show period" className="flex flex-wrap gap-1.5">
-        <Chip href={classPath(courseId)} pressed={!selected}>
-          All periods
-        </Chip>
-        {openPeriods.map((p) => (
-          <Chip key={p.id} href={`${classPath(courseId)}?period=${p.id}`} pressed={selected?.id === p.id}>
-            {shortPeriod(p.label)}
-          </Chip>
-        ))}
-      </div>
-    ) : null;
+  const periodFilter = (
+    <PeriodChips
+      periods={openPeriods}
+      selectedId={selected?.id ?? null}
+      allHref={classPath(courseId)}
+      hrefFor={(id) => `${classPath(courseId)}?period=${id}`}
+    />
+  );
 
   return (
     <div className="space-y-6">
@@ -111,7 +106,12 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
                 <li key={item.key} className="flex flex-wrap items-start gap-x-3 gap-y-1 px-5 py-3 text-sm">
                   <div className="min-w-0 flex-1">
                     <p>
-                      <span className="font-medium text-slate-900">{item.studentName}</span>
+                      <Link
+                        href={studentPath(courseId, item.studentId)}
+                        className="font-medium text-slate-900 hover:text-brand-700"
+                      >
+                        {item.studentName}
+                      </Link>
                       {item.classId && <span className="text-slate-500"> · {shortPeriod(labelFor.get(item.classId) ?? "")}</span>}
                     </p>
                     <p className="text-slate-500">{item.context}</p>
@@ -205,46 +205,14 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
         )}
       </Card>
 
-      <Card title="Periods" description="Join codes and rosters. These move to the Students tab later.">
-        {content.periods.length === 0 ? (
-          <p className="px-5 py-4 text-sm text-slate-500">No periods. Add one from My Classes.</p>
-        ) : (
-          <ul className="divide-y divide-slate-100">
-            {content.periods.map((p) => (
-              <li key={p.id}>
-                <Link href={periodPath(courseId, p.id)} className="flex items-center justify-between gap-4 px-5 py-3 hover:bg-slate-50">
-                  <span className="min-w-0">
-                    <span className="font-medium text-slate-900">{p.label}</span>
-                    <span className="text-sm text-slate-500">
-                      {" "}
-                      · {p.activeStudents} {p.activeStudents === 1 ? "student" : "students"}
-                    </span>
-                  </span>
-                  <span className="flex shrink-0 items-center gap-3">
-                    {p.archived && <StatusBadge tone="slate">Archived</StatusBadge>}
-                    <ChevronRightIcon className="size-4 text-slate-400" />
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+      <p className="text-sm text-slate-600">
+        Class codes, rosters and each student&rsquo;s work are on the{" "}
+        <Link href={classStudentsPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
+          Students
+        </Link>{" "}
+        tab.
+      </p>
     </div>
-  );
-}
-
-function Chip({ href, pressed, children }: { href: string; pressed: boolean; children: React.ReactNode }) {
-  return (
-    <Link
-      href={href}
-      aria-current={pressed ? "page" : undefined}
-      className={`inline-flex h-8 items-center rounded-full border px-3 text-sm font-medium ${
-        pressed ? "border-brand-600 bg-brand-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-      }`}
-    >
-      {children}
-    </Link>
   );
 }
 

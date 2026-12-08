@@ -17,7 +17,7 @@ import { getClassContent } from "@/lib/class-content";
 import {
   classPath,
   classUnitsPath,
-  periodPath,
+  classStudentsPath,
   practicePath,
   practicePeriodPath,
   practicePreviewPath,
@@ -105,8 +105,8 @@ async function ClassReview({ courseId, reviewId, classId }: { courseId: string; 
       </div>
       <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-slate-600">
-          <Link href={periodPath(courseId, a.classId)} className="font-medium text-brand-700 hover:text-brand-800">
-            {period}&rsquo;s page
+          <Link href={classStudentsPath(courseId, a.classId)} className="font-medium text-brand-700 hover:text-brand-800">
+            {period}&rsquo;s students
           </Link>
           {others.length > 0 && (
             <>
