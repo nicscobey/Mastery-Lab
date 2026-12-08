@@ -175,6 +175,9 @@ two.
 - **Bug found and fixed:** a period's "Add skills" offered skills from the
   teacher's other classes, which the database then refused. It now offers
   only this class's own and shared skills.
+- **Migration 3:** `20261209120000_mastery_lab_drop_old_create.sql`,
+  approved 2026-12-07 and applied to the local database only. It goes to
+  the hosted database after the phase 3 app is live.
 - **DB tests** no longer call the old signatures (the fixtures pick the
   class themselves), so they pass with or without migration 3. The catalog
   test's function list drops the two duplicates when migration 3 is added.

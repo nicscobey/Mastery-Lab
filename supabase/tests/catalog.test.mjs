@@ -7,7 +7,7 @@ import { Session } from './lib/db.mjs';
 const RPCS = [
   'acknowledge_result_discrepancy', 'activate_question', 'add_assignment_objectives', 'archive_assignment', 'archive_class',
   'archive_objective', 'archive_question', 'archive_review', 'complete_attempt', 'complete_tutorial', 'copy_skill', 'create_assignment',
-  'create_class', 'create_course', 'create_objective', 'create_objective', 'create_question', 'create_review', 'create_review',
+  'create_class', 'create_course', 'create_objective', 'create_question', 'create_review',
   'create_teacher_invite', 'create_unit', 'delete_assignment', 'delete_question', 'delete_unit', 'dismiss_watch', 'duplicate_question', 'duplicate_review', 'extend_deadline',
   'extend_student_deadline', 'finalize_assignment', 'get_attempt', 'get_lab_attempt', 'hand_in_lab_attempt', 'join_class', 'merge_courses', 'move_activity', 'move_skill', 'next_card', 'override_grade',
   'publish_review', 'reactivate_question', 'record_lab_score', 'record_practice_event', 'redeem_teacher_invite', 'remove_assignment_objective', 'remove_student', 'rename_unit', 'reorder_units', 'reset_tutorials', 'restore_student',
@@ -100,7 +100,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 74 RPCs (76 with the two old signatures), 10 RLS helpers and 2 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 74 RPCs, 10 RLS helpers and 2 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);
