@@ -9,9 +9,9 @@ const RPCS = [
   'archive_objective', 'archive_question', 'archive_review', 'complete_attempt', 'complete_tutorial', 'copy_skill', 'create_assignment',
   'create_class', 'create_course', 'create_objective', 'create_question', 'create_review',
   'create_teacher_invite', 'create_unit', 'delete_assignment', 'delete_question', 'delete_unit', 'dismiss_watch', 'duplicate_question', 'duplicate_review', 'extend_deadline',
-  'extend_student_deadline', 'finalize_assignment', 'get_attempt', 'get_lab_attempt', 'hand_in_lab_attempt', 'join_class', 'merge_courses', 'move_activity', 'move_skill', 'next_card', 'override_grade',
+  'extend_student_deadline', 'finalize_assignment', 'get_attempt', 'get_lab_attempt', 'hand_in_lab_attempt', 'join_class', 'merge_courses', 'move_activity', 'move_skill', 'move_student_period', 'next_card', 'override_grade',
   'publish_review', 'reactivate_question', 'record_lab_score', 'record_practice_event', 'redeem_teacher_invite', 'remove_assignment_objective', 'remove_student', 'rename_unit', 'reorder_units', 'reset_tutorials', 'restore_student',
-  'revoke_teacher_invite', 'rotate_join_code', 'save_lab_progress', 'set_assignment_reference_sheets', 'set_current_unit', 'set_formative_due_date', 'set_join_code_status',
+  'revoke_teacher_invite', 'rotate_join_code', 'save_lab_progress', 'set_assignment_reference_sheets', 'set_current_unit', 'set_extra_time', 'set_formative_due_date', 'set_join_code_status',
   'set_review_objectives', 'share_skill', 'start_attempt', 'start_lab_attempt', 'submit_response', 'unarchive_assignment', 'unarchive_class',
   'unarchive_objective', 'unarchive_review', 'unpublish_review', 'unshare_skill', 'update_assignment', 'update_class',
   'update_course', 'update_my_profile', 'update_objective', 'update_period', 'update_question', 'update_review',
@@ -31,7 +31,7 @@ const DEFERRED_TRIGGER_FUNCTIONS = [
 ];
 const VIEWS = [
   'assignment_summary', 'class_progress_summary', 'my_assignments', 'my_attempt_history',
-  'my_grade_history', 'skill_proficiency_by_period', 'skill_question_stats', 'student_assignment_grades', 'student_objective_fluency', 'student_objective_progress',
+  'my_grade_history', 'skill_proficiency_by_period', 'skill_question_stats', 'student_assignment_grades', 'student_objective_fluency', 'student_objective_progress', 'student_skill_status',
   'student_speed_flags', 'student_struggling', 'student_watch_list',
 ];
 
@@ -43,10 +43,10 @@ after(async () => {
   await s.close();
 });
 
-test('41 tables, all with RLS enabled', async () => {
+test('42 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 41);
+  assert.equal(rows.length, 42);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -60,10 +60,10 @@ test('RLS policies are SELECT-only and cover every table except enrollment_code_
   assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts']);
 });
 
-test('authenticated: SELECT on 39 tables + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 40 tables + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 39);
+  assert.equal(full.length, 40);
   assert.ok(!full.some((r) => ['enrollment_code_attempts', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
@@ -100,7 +100,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 74 RPCs, 10 RLS helpers and 2 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 76 RPCs, 10 RLS helpers and 2 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);
