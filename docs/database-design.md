@@ -505,6 +505,12 @@ higher one. Within a level, locks are taken in ascending order of the key.
 - **`remove_student`** takes **L1 exclusive**, then L5 for every assignment in
   the class, then L6. This stops assignment creation and all practice in the
   class until the removal finishes.
+- **`move_student_period`** (redesign phase 4) takes L0 for the student,
+  then L1 on both periods in id order (the old period exclusive, the new one
+  shared), then L5 for every assignment in the old period, then L6. The
+  move is Remove plus a join in one transaction. **`restore_student`** takes
+  L0 first, so it can't race a join or a move into another period of the
+  same class.
 - **Updates that change a unique column** use `FOR UPDATE`, and only while
   the protocol lock on that row is held:
   - `rotate_join_code` (`class_join_codes.code`);

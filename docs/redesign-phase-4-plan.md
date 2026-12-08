@@ -1,8 +1,9 @@
 # Navigation redesign, phase 4: Students tab, one student, Manage periods
 
-Status: **approved 2026-12-07**, on branch `redesign-phase-4`. All 12
-decisions as recommended, except 1 (changed) and 3 and 7 (clarified); the
-table at the end has the final wording.
+Status: **built 2026-12-07** on branch `redesign-phase-4` (not pushed, not
+deployed); see "Built" below. Approved 2026-12-07: all 12 decisions as
+recommended, except 1 (changed) and 3 and 7 (clarified); the table at the
+end has the final wording.
 
 Background: `docs/navigation-redesign.md` (what teachers see),
 `docs/navigation-redesign-tech.md` (tables, routes, phases; phase 4 row and
@@ -170,6 +171,31 @@ then the app**.
 4. Manage periods; My Classes links to it.
 5. Old period addresses redirect; Overview and other links updated.
 6. Browser tests, wording pass, docs.
+
+## Built
+
+- **Migration 4** (`20261210120000_mastery_lab_students.sql`), applied to
+  the local database only. How Change period may record a "joined" event
+  for a student: `move_student_period` sets a transaction-local marker
+  (`mastery_lab.moving_in = '<period>:<student>'`) just before that one
+  insert and clears it right after; the enrollment-event trigger accepts a
+  teacher-recorded "joined" only when the marker matches exactly. A DB test
+  checks that no other function sets the marker.
+- **Pages**: `/classes/[class]/students` (chips, a class code card per
+  period, roster with search and Show removed), `/classes/[class]/students/[student]`
+  (`?unit=` a unit, `none` or `all`; `?period=` keeps Previous / Next in that
+  period), `/classes/[class]/periods` (Manage periods). The old
+  `/classes/[class]/periods/[period]` and `/classes/[period]` addresses
+  redirect to `students?period=`. My Classes' period rows go to Students;
+  "Add a period" there became a Manage periods link.
+- **Tests**: 15 new DB tests (`supabase/tests/students.test.mjs`) and the
+  catalog; unit tests for the labels and paths; `e2e/08-students.spec.ts`
+  (16 tests) and new screenshots (05–05e). The seed adds Lena (needs
+  attention), Riley (to move), Casey (removed) and 1.5× extra time for the
+  signed-in student.
+- **Deploy order**: migration first, then the app (only additions; the live
+  app doesn't call the new functions, and the changed `join_class` result
+  is handled by the old app as a refusal).
 
 ## Not in phase 4
 
