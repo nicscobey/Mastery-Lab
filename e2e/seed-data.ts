@@ -13,6 +13,8 @@ export type Seed = {
   bio: { id: string; name: string };
   /** The signed-in student (in Period 2, has answered Moles practice). */
   studentId: string;
+  /** Phase 4 roster: Avery (P2, 1.5× extra time), Lena (P3, needs attention), Riley (P3, to move), Casey (removed from P2). */
+  students: Record<"avery" | "lena" | "riley" | "casey", { id: string; name: string }>;
   chem: {
     id: string;
     name: string;

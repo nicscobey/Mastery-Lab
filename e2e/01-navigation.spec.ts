@@ -2,14 +2,14 @@ import { expect, test } from "@playwright/test";
 import { card, settled } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
-// Browser test list items 1-9: My Classes, old links, the period page, Overview.
+// Browser test list items 1-9: My Classes, old links, the Students tab, Overview.
 test.use({ storageState: authFile("teacher") });
 const { chem } = seed;
 const [p2, p3, p5] = chem.periods;
 const overview = `/classes/${chem.id}`;
-const periodUrl = (id: string) => `/classes/${chem.id}/periods/${id}`;
+const periodUrl = (id: string) => `/classes/${chem.id}/students?period=${id}`;
 
-test("1. My Classes links to Overview, Units and each period", async ({ page }) => {
+test("1. My Classes links to Overview, Units and each period's students", async ({ page }) => {
   await page.goto("/classes");
   const header = page.getByTestId("course-card").filter({ hasText: chem.name });
   await expect(header.getByRole("link", { name: chem.name })).toHaveAttribute("href", overview);
@@ -21,14 +21,16 @@ test("1. My Classes links to Overview, Units and each period", async ({ page }) 
   await expect(page).toHaveURL(periodUrl(p3.id));
 });
 
-test("3. an old period link redirects to the period's new address", async ({ page }) => {
+test("3. old period links redirect to Students with that period", async ({ page }) => {
   await page.goto(`/classes/${p2.id}`);
   await expect(page).toHaveURL(periodUrl(p2.id));
+  await page.goto(`/classes/${chem.id}/periods/${p3.id}`);
+  await expect(page).toHaveURL(periodUrl(p3.id));
 });
 
-test("4. a practice's period page links to the period page", async ({ page }) => {
+test("4. a practice's period page links to that period's students", async ({ page }) => {
   await page.goto(`${overview}/practice/${chem.practice.molesPractice}/periods/${p2.id}`);
-  await page.getByRole("link", { name: /’s page/ }).click();
+  await page.getByRole("link", { name: /’s students/ }).click();
   await expect(page).toHaveURL(periodUrl(p2.id));
 });
 
@@ -38,19 +40,20 @@ test("5. /question-bank/[skill] redirects to the skill page in its home class", 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Mole conversions");
 });
 
-test("6. the period page: back link, join code, roster, Go to Units", async ({ page }) => {
+test("6. Students with one period: its class code card and only its roster", async ({ page }) => {
   await page.goto(periodUrl(p2.id));
-  await expect(page.getByText(/join code/i).first()).toBeVisible();
-  await expect(page.getByText(/student-/).first()).toBeVisible();
-  await expect(page.getByRole("link", { name: "Go to Units" })).toHaveAttribute("href", `${overview}/units`);
-  await page.getByRole("main").getByRole("link", { name: chem.name }).first().click();
+  await expect(page.getByText("Class code · students join from their Home page.")).toHaveCount(1);
+  await expect(page.getByTestId(`class-code-${p2.id}`)).toBeVisible();
+  await expect(page.getByRole("cell", { name: "P3", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("cell", { name: "P2", exact: true }).first()).toBeVisible();
+  await page.getByRole("navigation", { name: "Class" }).getByRole("link", { name: "Overview" }).click();
   await expect(page).toHaveURL(overview);
 });
 
 test("7. the Overview header and tabs", async ({ page }) => {
   await page.goto(overview);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(chem.name);
-  await expect(page.getByText("Periods 2, 3, 5 · 8 students · Now teaching Unit 2: Moles")).toBeVisible();
+  await expect(page.getByText("Periods 2, 3, 5 · 10 students · Now teaching Unit 2: Moles")).toBeVisible();
   const tabs = page.getByRole("navigation", { name: "Class" });
   await expect(tabs.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
   await tabs.getByRole("link", { name: "Units" }).click();

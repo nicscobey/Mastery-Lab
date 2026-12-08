@@ -126,6 +126,24 @@ try {
     await answerSome(classmate.id, period === p2 ? molesP2 : molesP3, 20, n === 0 ? () => true : (i) => (i + n) % 3 !== 0);
   }
 
+  // Phase 4: readable names, a student who needs attention (fewer than 10
+  // of their last 20 right), one to move between periods, one removed, and
+  // extra time for the signed-in student.
+  const name = (id, displayName) => s.owner('update public.profiles set display_name = $2 where id = $1', [id, displayName]);
+  await name(student.id, `Avery Student ${tag}`);
+  const lena = await loginUser('lena');
+  await name(lena.id, `Lena Struggling ${tag}`);
+  await join(lena.id, p3.code);
+  await answerSome(lena.id, molesP3, 20, (i) => i % 3 === 0);
+  const riley = await loginUser('riley');
+  await name(riley.id, `Riley Mover ${tag}`);
+  await join(riley.id, p3.code);
+  const casey = await loginUser('casey');
+  await name(casey.id, `Casey Removed ${tag}`);
+  await join(casey.id, p2.code);
+  await T('select public.remove_student($1, $2)', [p2.id, casey.id]);
+  await T('select public.set_extra_time($1, $2, 1.5)', [chem.courseId, student.id]);
+
   // A teacher with no classes yet (asked to create one first), and one with a
   // single class (old list links go straight to it).
   const makeTeacher = async (label) => {
@@ -156,6 +174,12 @@ try {
       assignments: { molesP2 },
     },
     studentId: student.id,
+    students: {
+      avery: { id: student.id, name: `Avery Student ${tag}` },
+      lena: { id: lena.id, name: `Lena Struggling ${tag}` },
+      riley: { id: riley.id, name: `Riley Mover ${tag}` },
+      casey: { id: casey.id, name: `Casey Removed ${tag}` },
+    },
     phys: { id: phys.courseId, name: `Physics ${tag}`, skills: { vectors }, practice: { vectorsPractice } },
   };
   writeFileSync(new URL('./.seed.json', import.meta.url), JSON.stringify(seed, null, 2));
