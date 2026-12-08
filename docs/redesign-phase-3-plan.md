@@ -1,6 +1,7 @@
 # Navigation redesign, phase 3: practice and skills move into the class
 
-Status: **approved and built on branch `redesign-phase-3`, not deployed**.
+Status: **done, live 2026-12-07** (app merged into `main` first, then
+migration 3 pushed to the hosted database).
 Written 2026-12-06; all 9 decisions approved as recommended the same day
 (table at the end). What the build found is under "Built" below.
 
@@ -176,8 +177,8 @@ two.
   teacher's other classes, which the database then refused. It now offers
   only this class's own and shared skills.
 - **Migration 3:** `20261209120000_mastery_lab_drop_old_create.sql`,
-  approved 2026-12-07 and applied to the local database only. It goes to
-  the hosted database after the phase 3 app is live.
+  approved 2026-12-07; applied to the hosted database on 2026-12-07, after
+  the phase 3 app was live.
 - **DB tests** no longer call the old signatures (the fixtures pick the
   class themselves), so they pass with or without migration 3. The catalog
   test's function list drops the two duplicates when migration 3 is added.
