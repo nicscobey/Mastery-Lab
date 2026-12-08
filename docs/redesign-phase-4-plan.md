@@ -40,7 +40,8 @@ comes in phase 5).
   selects one, so links can open a period directly.
 - **A card per period** (one card when a period is selected): "Period 3 ·
   29 students", its class code in large type, and **Copy code**, **New
-  code**, **Turn off / Turn on** and **Manage periods**. No "Import from
+  code** and **Turn off / Turn on**. **Manage periods** shows once, beside
+  the Periods heading above the cards (changed 2026-12-08). No "Import from
   Canvas" until a roster import exists (decision 1).
 - **Roster** with search. Columns:
   - **Student** (opens their page);
