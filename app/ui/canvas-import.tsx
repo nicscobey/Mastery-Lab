@@ -373,7 +373,7 @@ function CanvasImportSteps({
                       className="mt-0.5 accent-brand-600"
                     />
                     <span className="flex-1">
-                      <span className="font-medium text-slate-800">A new skill in {className}</span>
+                      <span className="font-medium text-slate-800">A new skill</span>
                       {destination === "new" && (
                         <span className="mt-2 grid gap-3 sm:grid-cols-[1fr_10rem]">
                           <input
@@ -421,7 +421,7 @@ function CanvasImportSteps({
                     />
                     <span className="flex-1">
                       <span className={`font-medium ${objectives.length ? "text-slate-800" : "text-slate-400"}`}>
-                        A skill in this class
+                        A skill already in {className}
                       </span>
                       {destination === "existing" && (
                         <select
