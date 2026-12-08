@@ -93,7 +93,13 @@ export function UnitsBoard({
   const isOpen = (s: BoardSection) => expanded[keyOf(s.id)] ?? (s.id === null || startsExpanded(s.state));
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const [dragged, setDragged] = useState<Dragged | null>(null);
+  const [dragged, setDraggedState] = useState<Dragged | null>(null);
+  // Where a drop would land, for the line or outline: "row:<id>", "unit:<key>".
+  const [over, setOver] = useState<string | null>(null);
+  const setDragged = (d: Dragged | null) => {
+    setDraggedState(d);
+    if (!d) setOver(null);
+  };
   const [creating, setCreating] = useState(false);
 
   const units = sections.filter((s) => s.id !== null);
@@ -176,6 +182,9 @@ export function UnitsBoard({
               {showArchived ? "Hide archived" : `Show archived (${archivedCount})`}
             </button>
           )}
+          <span role="status" className="text-sm text-slate-500">
+            {pending ? "Saving…" : ""}
+          </span>
         </div>
         <NewMenu
           practiceHref={newPracticeHref}
@@ -227,6 +236,8 @@ export function UnitsBoard({
                 destinations={destinations}
                 dragged={dragged}
                 setDragged={setDragged}
+                over={over}
+                setOver={setOver}
                 onMove={moveTo}
                 onMoveUnit={moveUnit}
                 onStepUnit={(direction) => {
@@ -243,7 +254,8 @@ export function UnitsBoard({
           })}
 
           <p className="text-sm text-slate-500">
-            Drag units, practice and skills to reorder them, or use the arrows and &ldquo;Move to&rdquo;.
+            Drag a unit, practice or skill by its <span aria-hidden>⋮⋮</span> handle: drop it on a row to take that
+            row&rsquo;s place, or on a unit to add it at the end. Or use the arrows and &ldquo;Move to&rdquo;.
           </p>
         </>
       )}
@@ -339,6 +351,8 @@ type SectionProps = {
   destinations: { id: string | null; title: string }[];
   dragged: Dragged | null;
   setDragged: (d: Dragged | null) => void;
+  over: string | null;
+  setOver: (target: string | null) => void;
   onMove: (kind: "activity" | "skill", id: string, unitId: string | null, position: number | null) => void;
   onMoveUnit: (unitId: string, beforeUnitId: string | null) => void;
   onStepUnit: (direction: "up" | "down") => void;
@@ -349,7 +363,7 @@ type SectionProps = {
 };
 
 function UnitSection(props: SectionProps) {
-  const { section, shown, open, dragged, setDragged, onMove } = props;
+  const { section, shown, open, dragged, setDragged, over, setOver, onMove } = props;
   const isNoUnit = section.id === null;
   const headingId = useId();
   const [renaming, setRenaming] = useState(false);
@@ -357,6 +371,11 @@ function UnitSection(props: SectionProps) {
 
   // Dropping on the section (not on a row) puts the item at the end.
   const acceptsItem = dragged && dragged.kind !== "unit";
+  const overHere = over === `unit:${keyOf(section.id)}`;
+  // A unit dropped here goes before this one (No unit stays last); an item
+  // dropped here (not on a row) goes to the end of this unit.
+  const dropLine = overHere && dragged?.kind === "unit" && dragged.id !== section.id;
+  const dropOutline = overHere && acceptsItem;
   const onDropSection = (e: React.DragEvent) => {
     if (!dragged) return;
     e.preventDefault();
@@ -371,9 +390,18 @@ function UnitSection(props: SectionProps) {
   return (
     <section
       aria-labelledby={headingId}
-      onDragOver={(e) => dragged && e.preventDefault()}
+      onDragOver={(e) => {
+        if (!dragged) return;
+        e.preventDefault();
+        setOver(`unit:${keyOf(section.id)}`);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null) && overHere) setOver(null);
+      }}
       onDrop={onDropSection}
-      className={`rounded-xl border bg-white shadow-xs ${acceptsItem ? "border-brand-300" : "border-slate-200"}`}
+      className={`rounded-xl border bg-white shadow-xs ${
+        dropOutline ? "border-brand-500 ring-2 ring-brand-500/40" : acceptsItem ? "border-brand-300" : "border-slate-200"
+      } ${dropLine ? "shadow-[0_-4px_0_0_var(--color-brand-500)]" : ""}`}
     >
       <div
         draggable={!isNoUnit}
@@ -384,9 +412,12 @@ function UnitSection(props: SectionProps) {
           setDragged({ kind: "unit", id: section.id! });
         }}
         onDragEnd={() => setDragged(null)}
-        className={`flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 ${open ? "border-b border-slate-100" : ""}`}
+        className={`flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 ${open ? "border-b border-slate-100" : ""} ${
+          isNoUnit ? "" : "cursor-grab active:cursor-grabbing"
+        }`}
       >
         <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {!isNoUnit && <DragHandle />}
           <button
             type="button"
             onClick={props.onToggle}
@@ -457,6 +488,8 @@ function ActivityRow({
   destinations,
   dragged,
   setDragged,
+  over,
+  setOver,
   onMove,
 }: SectionProps & { activity: BoardActivity; shownList: BoardActivity[] }) {
   const all = section.activities.map((x) => x.activityId);
@@ -474,7 +507,12 @@ function ActivityRow({
         setDragged({ kind: "activity", id: a.activityId });
       }}
       onDragEnd={() => setDragged(null)}
-      onDragOver={(e) => dragged?.kind === "activity" && e.preventDefault()}
+      onDragOver={(e) => {
+        if (dragged?.kind !== "activity") return;
+        e.preventDefault();
+        e.stopPropagation();
+        setOver(dragged.id === a.activityId ? null : `row:${a.activityId}`);
+      }}
       onDrop={(e) => {
         if (dragged?.kind !== "activity") return;
         e.preventDefault();
@@ -482,9 +520,14 @@ function ActivityRow({
         if (dragged.id !== a.activityId) onMove("activity", dragged.id, section.id, all.indexOf(a.activityId) + 1);
         setDragged(null);
       }}
-      className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 border-t border-slate-100 px-5 py-3 text-sm first:border-t-0 sm:grid-cols-[auto_minmax(0,1fr)_9rem_10rem_auto]"
+      className={`grid cursor-grab grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 border-t border-slate-100 px-5 py-3 text-sm first:border-t-0 active:cursor-grabbing sm:grid-cols-[auto_minmax(0,1fr)_9rem_10rem_auto] ${
+        over === `row:${a.activityId}` ? "shadow-[inset_0_3px_0_0_var(--color-brand-500)]" : ""
+      }`}
     >
-      <span className="rounded-md bg-accent-50 px-2 py-0.5 text-center text-xs font-semibold text-accent-700">Practice</span>
+      <span className="flex items-center gap-2">
+        <DragHandle />
+        <span className="rounded-md bg-accent-50 px-2 py-0.5 text-center text-xs font-semibold text-accent-700">Practice</span>
+      </span>
       <span className="min-w-0">
         <Link href={a.href} className="font-semibold text-slate-900 hover:text-brand-700">
           {a.title}
@@ -523,6 +566,8 @@ function SkillRow({
   destinations,
   dragged,
   setDragged,
+  over,
+  setOver,
   onMove,
 }: SectionProps & { skill: BoardSkill; shownList: BoardSkill[] }) {
   const all = section.skills.map((x) => x.id);
@@ -540,7 +585,12 @@ function SkillRow({
         setDragged({ kind: "skill", id: k.id });
       }}
       onDragEnd={() => setDragged(null)}
-      onDragOver={(e) => dragged?.kind === "skill" && e.preventDefault()}
+      onDragOver={(e) => {
+        if (dragged?.kind !== "skill") return;
+        e.preventDefault();
+        e.stopPropagation();
+        setOver(dragged.id === k.id ? null : `row:${k.id}`);
+      }}
       onDrop={(e) => {
         if (dragged?.kind !== "skill") return;
         e.preventDefault();
@@ -548,11 +598,13 @@ function SkillRow({
         if (dragged.id !== k.id) onMove("skill", dragged.id, section.id, all.indexOf(k.id) + 1);
         setDragged(null);
       }}
-      className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-white px-3 py-1.5 text-sm ${
+      className={`flex cursor-grab flex-wrap items-center justify-between gap-2 rounded-lg border bg-white px-3 py-1.5 text-sm active:cursor-grabbing ${
         k.needed > 0 && !k.archived ? "border-amber-300" : "border-slate-200"
-      }`}
+      } ${over === `row:${k.id}` ? "shadow-[0_-3px_0_0_var(--color-brand-500)]" : ""}`}
     >
-      <span className="min-w-0">
+      <span className="flex min-w-0 items-center gap-2">
+        <DragHandle />
+        <span className="min-w-0">
         <Link href={k.href} className="font-medium text-slate-900 hover:text-brand-700">
           {k.title}
         </Link>
@@ -564,6 +616,7 @@ function SkillRow({
           <span className="text-slate-500"> · {k.active} questions</span>
         )}
         {k.shared && <span className="ml-2 rounded-md bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">{k.shared}</span>}
+        </span>
       </span>
       <MoveControls
         label={k.title}
@@ -574,6 +627,15 @@ function SkillRow({
         onMoveTo={(unitId) => onMove("skill", k.id, unitId, null)}
       />
     </li>
+  );
+}
+
+/** Shows that the row or unit can be dragged (the whole row is the drag source). */
+function DragHandle() {
+  return (
+    <span aria-hidden className="select-none text-base leading-none tracking-tighter text-slate-400" title="Drag to move">
+      ⋮⋮
+    </span>
   );
 }
 

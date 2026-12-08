@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { acceptConfirm, practiceIn, settled, unit } from "./helpers";
+import { acceptConfirm, practiceIn, settled, skillsIn, unit } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // Phase 3: practice and skill pages live in the class; the Reviews and
@@ -259,5 +259,18 @@ test.describe("teacher pages", () => {
     await expect(main.getByRole("link", { name: "Moles quiz" })).toBeVisible();
     await main.getByRole("button", { name: "Hide archived" }).click();
     await expect(main.getByRole("link", { name: "Moles quiz" })).toHaveCount(0);
+  });
+
+  test("dragging a skill onto another takes its place, and the order saves", async ({ page }) => {
+    await page.goto(`${cls}/units`);
+    await settled(page);
+    const before = await skillsIn(page, "Unit 2: Moles").allTextContents();
+    expect(before.length).toBeGreaterThanOrEqual(2);
+    const rows = unit(page, "Unit 2: Moles").locator("li").filter({ has: page.locator('a[href*="/skills/"]') });
+    // Drag by the handle: the whole row is the drag source.
+    await rows.nth(1).getByText("⋮⋮").dragTo(rows.nth(0));
+    await expect(skillsIn(page, "Unit 2: Moles")).toHaveText([before[1], before[0], ...before.slice(2)]);
+    await page.reload();
+    await expect(skillsIn(page, "Unit 2: Moles")).toHaveText([before[1], before[0], ...before.slice(2)]);
   });
 });
