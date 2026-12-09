@@ -158,7 +158,32 @@ test("lab cells: handed in, score pending: never Missing, not in averages or the
   const late = lab({ status: "late_score_pending", currentPct: 0 });
   assert.deepEqual(cellText(late), { main: "Handed in late · score pending", late: null });
   assert.equal(countedGrade(late), null, "not Missing: out of the average");
-  assert.equal(labHandedIn(late), false, "like a scored late hand-in");
+  assert.equal(labHandedIn(late), true, "handed in, if late (lab MVP decision 4)");
   const lateCsv = gradesCsv({ averageLabel: "Average", columns: [{ title: "Titration" }], rows: [{ name: "Mo", period: "P3", cells: [late] }] });
-  assert.equal(lateCsv.split("\r\n")[1], "Mo,P3,,,0,0", "not counted as Missing");
+  assert.equal(lateCsv.split("\r\n")[1], "Mo,P3,,,0,1", "not counted as Missing; counted as Late");
+});
+
+test("late and complete cells (lab MVP decision 4): Late is 0 until the teacher adjusts it; Complete is 100", () => {
+  const lab = (over: Partial<GradeCell>) => cell({ kind: "lab", reviewId: null, skillsTotal: 0, ...over });
+  const lateScore = lab({ status: "late", currentPct: 86, gradePct: 0, latePct: 86 });
+  assert.deepEqual(cellText(lateScore), { main: "Late: 86%", late: null });
+  assert.equal(countedGrade(lateScore), 0);
+  assert.equal(labHandedIn(lateScore), true);
+  const lateDone = lab({ status: "late", completion: true, currentPct: 0, gradePct: 0 });
+  assert.deepEqual(cellText(lateDone), { main: "Late", late: null });
+  assert.equal(countedGrade(lateDone), 0);
+  const done = lab({ status: "complete", completion: true, currentPct: 72, gradePct: 100 });
+  assert.deepEqual(cellText(done), { main: "Complete", late: null });
+  assert.equal(countedGrade(done), 100);
+  assert.equal(studentAverage([done, lateScore]), 50);
+  const csv = gradesCsv({
+    averageLabel: "Average",
+    columns: [{ title: "A" }, { title: "B" }],
+    rows: [{ name: "Ida", period: "P3", cells: [done, lateScore] }],
+  });
+  assert.equal(csv.split("\r\n")[1], "Ida,P3,100,0,50,0,1");
+
+  const latePractice = cell({ status: "late", currentPct: 60, gradePct: 0, latePct: 60 });
+  assert.deepEqual(cellText(latePractice), { main: "Late: 60%", late: null });
+  assert.equal(countedGrade(latePractice), 0);
 });

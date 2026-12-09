@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import { DateTimeField } from "@/app/ui/assignment-forms";
+import { LabGradingChoice, type LabGrading } from "@/app/ui/lab-assignment-forms";
 
 // "Assign now" (redesign, phase 7): when a lab is added to a unit, or a
 // practice is published, the teacher can assign it in the same step. Left
@@ -11,18 +12,13 @@ import { DateTimeField } from "@/app/ui/assignment-forms";
 // The same rules as assigning from that page apply (the database checks them).
 //
 // Field names match each kind's server action: labs send periodId and graded
-// (graded / not_graded); practice sends classId, mode (graded / formative) and
-// questionsPerAttempt. assign=1 says the section was used.
+// (graded / completion / not_graded: Score, Completion, Not graded); practice
+// sends classId, mode (graded / formative) and questionsPerAttempt. assign=1
+// says the section was used.
 
 const GRADED_TEXT = {
-  lab: {
-    graded: "Needs a due date. The best score handed in by then counts; a later better score shows as late.",
-    notGraded: "A warm-up or practice run. Students see their score; it doesn't count in averages.",
-  },
-  practice: {
-    graded: "Needs a due date. Grades are finalized after it; the deadline can only be extended.",
-    notGraded: "No grade. The due date is just a guide and can change any time.",
-  },
+  graded: "Needs a due date. Grades are finalized after it; the deadline can only be extended.",
+  notGraded: "No grade. The due date is just a guide and can change any time.",
 } as const;
 
 /** Practice is a continuous loop: the stored per-attempt count is unused. */
@@ -45,7 +41,9 @@ export function AssignNow({
 }) {
   const id = useId();
   const [chosen, setChosen] = useState<string[]>(() => periods.map((p) => p.id));
-  const [graded, setGraded] = useState(true);
+  const [practiceGraded, setGraded] = useState(true);
+  const [grading, setGrading] = useState<LabGrading>("score");
+  const graded = kind === "lab" ? grading !== "none" : practiceGraded;
   const [opensNow, setOpensNow] = useState(true);
   if (periods.length === 0) return null;
 
@@ -53,7 +51,6 @@ export function AssignNow({
     setChosen(next);
     onCountChange?.(next.length);
   };
-  const text = GRADED_TEXT[kind];
 
   return (
     <fieldset className="rounded-lg border border-slate-200 p-4" data-testid="assign-now">
@@ -102,18 +99,17 @@ export function AssignNow({
             </div>
           </fieldset>
 
+          {kind === "lab" ? (
+            <LabGradingChoice grading={grading} onChange={setGrading} />
+          ) : (
           <fieldset>
             <legend className="text-sm font-medium text-slate-700">Grade</legend>
-            {kind === "lab" ? (
-              <input type="hidden" name="graded" value={graded ? "graded" : "not_graded"} />
-            ) : (
-              <input type="hidden" name="mode" value={graded ? "graded" : "formative"} />
-            )}
+            <input type="hidden" name="mode" value={graded ? "graded" : "formative"} />
             <div className="mt-2 grid gap-3 sm:grid-cols-2">
               {(
                 [
-                  [true, "Graded", text.graded],
-                  [false, "Not graded", text.notGraded],
+                  [true, "Graded", GRADED_TEXT.graded],
+                  [false, "Not graded", GRADED_TEXT.notGraded],
                 ] as const
               ).map(([value, title, hint]) => (
                 <label
@@ -137,6 +133,7 @@ export function AssignNow({
               ))}
             </div>
           </fieldset>
+          )}
 
           <fieldset>
             <legend className="text-sm font-medium text-slate-700">Opens</legend>

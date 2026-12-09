@@ -34,7 +34,7 @@ export type ClassLab = {
   /** Someone has an attempt on it: Remove gives way to Archive (decision 10). */
   started: boolean;
   /** One per period it's assigned to. */
-  assignments: { id: string; periodId: string; opensAt: string; dueAt: string | null; graded: boolean; archived: boolean }[];
+  assignments: { id: string; periodId: string; opensAt: string; dueAt: string | null; graded: boolean; completion: boolean; archived: boolean }[];
 };
 
 /** A skill in this class: its home class, or shared with it. */
@@ -153,7 +153,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
     labActivityIds.length
       ? supabase
           .from("lab_assignments")
-          .select("id, activity_id, class_id, opens_at, due_at, graded, archived_at")
+          .select("id, activity_id, class_id, opens_at, due_at, graded, completion, archived_at")
           .in("activity_id", labActivityIds)
       : empty(),
   ]);
@@ -257,6 +257,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
             opensAt: x.opens_at as string,
             dueAt: x.due_at as string | null,
             graded: Boolean(x.graded),
+            completion: Boolean(x.completion),
             archived: x.archived_at !== null,
           })),
         };

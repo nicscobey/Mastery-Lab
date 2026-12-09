@@ -164,6 +164,8 @@ export type StudentWorkItem = {
   started: boolean;
   /** Graded, past their deadline, nothing answered (or handed in) before it (the Grades tab's Missing). */
   missing: boolean;
+  /** Graded, past their deadline, work only after it (the Grades tab's Late). */
+  late: boolean;
   /** Labs only. */
   lab: { labId: string; activityId: string; status: LabCellStatus; bestPct: number | null; reportAttemptId: string | null } | null;
 };
@@ -251,16 +253,18 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
     ids.length ? supabase.from("assignment_progress").select("assignment_id").in("assignment_id", ids).eq("student_id", studentId) : empty(),
     supabase
       .from("gradebook_cells")
-      .select("assignment_id")
+      .select("assignment_id, status")
       .eq("course_id", courseId)
       .eq("student_id", studentId)
-      .eq("status", "missing"),
+      .in("status", ["missing", "late"]),
   ]);
   if (skillLinks.error || progress.error || started.error || missingCells.error) throw new Error("Could not load this student.");
   const totalFor = countBy((skillLinks.data ?? []).map((l) => l.assignment_id));
   const proficientFor = countBy((progress.data ?? []).filter((p) => p.is_mastered).map((p) => p.assignment_id));
   const startedSet = new Set((started.data ?? []).map((p) => p.assignment_id));
-  const missingSet = new Set((missingCells.data ?? []).map((c) => c.assignment_id as string));
+  const pastDue = (missingCells.data ?? []) as { assignment_id: string; status: "missing" | "late" }[];
+  const missingSet = new Set(pastDue.filter((c) => c.status === "missing").map((c) => c.assignment_id));
+  const lateSet = new Set(pastDue.filter((c) => c.status === "late").map((c) => c.assignment_id));
   const activityFor = new Map(content.activities.map((a) => [a.reviewId, a]));
 
   const work: StudentWorkItem[] = theirAssignments
@@ -281,6 +285,7 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
         skillsTotal: totalFor.get(a.id) ?? 0,
         started: startedSet.has(a.id),
         missing: missingSet.has(a.id),
+        late: lateSet.has(a.id),
         lab: null,
       };
     });
@@ -315,6 +320,7 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
       skillsTotal: 0,
       started: c.status !== "not_started" && c.status !== "missing",
       missing: c.status === "missing",
+      late: c.status === "late",
       lab: {
         labId: c.lab_id,
         activityId: c.activity_id,

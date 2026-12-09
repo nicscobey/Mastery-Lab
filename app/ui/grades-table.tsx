@@ -7,6 +7,7 @@ import type { ClassGrades } from "@/lib/grades-data";
 import { reportHref } from "@/lib/labs/registry";
 import { labActivityPath, practiceStudentPath, studentPath } from "@/lib/paths";
 import { KindTag } from "@/app/ui/units-board";
+import { AcceptLateWork } from "@/app/ui/lab-assignment-forms";
 
 /**
  * The gradebook (docs/redesign-phase-5-plan.md §1): one row per student, one
@@ -77,7 +78,12 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                     </Link>
                   </th>
                   {r.cells.map((cell, i) => (
-                    <Cell key={columns[i].activityId} cell={cell} href={cellHref(courseId, columns[i], cell, r.studentId)} />
+                    <Cell
+                      key={columns[i].activityId}
+                      cell={cell}
+                      href={cellHref(courseId, columns[i], cell, r.studentId)}
+                      accept={cell?.kind === "lab" && cell.status === "late" ? { courseId, studentId: r.studentId, name: r.name } : null}
+                    />
                   ))}
                   <td className="border-l border-slate-200 px-3 py-2.5 font-semibold tabular-nums text-slate-900" data-testid="grades-average">
                     {r.average === null ? <span className="font-normal text-slate-500">Not due yet</span> : percent(r.average)}
@@ -134,7 +140,16 @@ function AverageRow({ average: a, columns }: { average: ClassGrades["averages"][
   );
 }
 
-function Cell({ cell, href }: { cell: GradeCell | null; href: string | null }) {
+function Cell({
+  cell,
+  href,
+  accept,
+}: {
+  cell: GradeCell | null;
+  href: string | null;
+  /** A Late lab: "Accept late work" under it. */
+  accept: { courseId: string; studentId: string; name: string } | null;
+}) {
   const { main, late } = cellText(cell);
   if (!cell || !href) {
     return (
@@ -146,7 +161,9 @@ function Cell({ cell, href }: { cell: GradeCell | null; href: string | null }) {
   const tone =
     cell.status === "missing"
       ? "bg-red-50 font-semibold text-red-800"
-      : cell.status === "graded"
+      : cell.status === "late"
+        ? "bg-amber-50 font-semibold text-amber-900"
+        : cell.status === "graded" || cell.status === "complete"
         ? "font-semibold text-slate-900"
         : cell.status === "proficient" || cell.status === "handed_in"
           ? "text-accent-700"
@@ -157,6 +174,11 @@ function Cell({ cell, href }: { cell: GradeCell | null; href: string | null }) {
         {main}
         {late && <span className="block text-xs font-medium text-amber-800">{late}</span>}
       </Link>
+      {accept && cell.kind === "lab" && (
+        <div className="px-1.5">
+          <AcceptLateWork courseId={accept.courseId} labAssignmentId={cell.assignmentId} studentId={accept.studentId} name={accept.name} />
+        </div>
+      )}
     </td>
   );
 }

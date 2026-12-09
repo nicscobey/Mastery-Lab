@@ -7,6 +7,9 @@
  * handed_in: a lab with a score before its deadline (or one that isn't graded).
  * score_pending: a lab handed in by its deadline whose score isn't stored yet;
  * late_score_pending: the same, handed in after it (nothing scored by it).
+ * complete: a completion lab handed in by its deadline (100 once past it).
+ * late: work handed in (practice: answered) only after the deadline; its
+ * grade is 0 until the teacher adjusts it (practice) or accepts it (labs).
  */
 export type CellStatus =
   | "not_started"
@@ -15,7 +18,9 @@ export type CellStatus =
   | "handed_in"
   | "score_pending"
   | "late_score_pending"
+  | "complete"
   | "graded"
+  | "late"
   | "missing";
 
 /** One student's work on one practice or lab in one period (a gradebook_cells or lab_gradebook_cells row). */
@@ -40,6 +45,8 @@ export type GradeCell = {
   skillsTotal: number;
   /** For choosing between periods for a moved student: the latest one wins. */
   opensAt: string;
+  /** Labs graded on completion (docs/lab-mvp-plan.md). */
+  completion?: boolean;
 };
 
 /** A whole number with a percent sign: "67%". */
@@ -57,6 +64,11 @@ export function cellText(cell: GradeCell | null): { main: string; late: string |
   switch (cell.status) {
     case "missing":
       return { main: "Missing", late };
+    case "late":
+      // Handed in only after the deadline: "Late: 86%", or just "Late" (completion).
+      return { main: late ?? "Late", late: null };
+    case "complete":
+      return { main: "Complete", late: null };
     case "graded":
       return { main: percent(cell.gradePct ?? 0), late };
     case "proficient":
@@ -82,7 +94,8 @@ export function cellText(cell: GradeCell | null): { main: string; late: string |
 export function countedGrade(cell: GradeCell | null): number | null {
   if (!cell) return null;
   if (cell.status === "missing") return 0;
-  if (cell.status === "graded") return cell.gradePct ?? 0;
+  if (cell.status === "graded" || cell.status === "late") return cell.gradePct ?? 0;
+  if (cell.status === "complete") return cell.gradePct;
   return null;
 }
 
@@ -101,7 +114,14 @@ export const allSkillsProficient = (cell: GradeCell | null) =>
 
 /** A lab handed in (for "12 of 29 handed in"). */
 export const labHandedIn = (cell: GradeCell | null) =>
-  !!cell && cell.kind === "lab" && (cell.status === "handed_in" || cell.status === "score_pending" || cell.status === "graded");
+  !!cell &&
+  cell.kind === "lab" &&
+  (cell.status === "handed_in" ||
+    cell.status === "score_pending" ||
+    cell.status === "late_score_pending" ||
+    cell.status === "graded" ||
+    cell.status === "complete" ||
+    cell.status === "late");
 
 /**
  * Which row to show for a student and a practice. A student moved between
@@ -147,7 +167,10 @@ export function gradesCsv({ columns, rows, averageLabel }: CsvInput): string {
   const lines = [header];
   for (const r of rows) {
     // A lab whose score is pending has no number yet.
-    const values = r.cells.map((c) => (c && c.status !== "score_pending" && c.status !== "late_score_pending" ? number(countedGrade(c) ?? c.currentPct) : ""));
+    // A completion lab handed in by the deadline is 100, before the deadline too.
+    const values = r.cells.map((c) =>
+      c && c.status !== "score_pending" && c.status !== "late_score_pending" ? number(c.status === "complete" ? 100 : (countedGrade(c) ?? c.currentPct)) : "",
+    );
     const avg = studentAverage(r.cells);
     lines.push([
       r.name,
@@ -155,7 +178,7 @@ export function gradesCsv({ columns, rows, averageLabel }: CsvInput): string {
       ...values,
       avg === null ? "" : number(avg),
       String(r.cells.filter((c) => c?.status === "missing").length),
-      String(r.cells.filter((c) => c?.latePct != null).length),
+      String(r.cells.filter((c) => c?.latePct != null || c?.status === "late" || c?.status === "late_score_pending").length),
     ]);
   }
   return lines.map((line) => line.map(csvField).join(",")).join("\r\n") + "\r\n";

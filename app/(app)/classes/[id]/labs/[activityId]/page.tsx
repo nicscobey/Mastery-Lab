@@ -6,7 +6,7 @@ import { ActionButton } from "@/app/ui/action-button";
 import { Card } from "@/app/ui/card";
 import { ClassSkeleton } from "@/app/ui/class-header";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
-import { LabAssignForm, LabAssignmentEditForm, LabExtendForm } from "@/app/ui/lab-assignment-forms";
+import { AcceptLateWork, LabAssignForm, LabAssignmentEditForm, LabExtendForm } from "@/app/ui/lab-assignment-forms";
 import { LocalTime } from "@/app/ui/local-time";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { KindTag } from "@/app/ui/units-board";
@@ -152,7 +152,7 @@ function PeriodRow({ courseId, detail, row, selected }: { courseId: string; deta
           {a ? (
             <>
               <p className="mt-0.5 text-slate-600">
-                {a.graded ? "Graded" : "Not graded"} · opens <LocalTime value={a.opensAt} dateOnly />
+                {a.graded ? (a.completion ? "Graded on completion" : "Graded on the score") : "Not graded"} · opens <LocalTime value={a.opensAt} dateOnly />
                 {a.dueAt ? (
                   <>
                     {" "}
@@ -197,6 +197,7 @@ function PeriodRow({ courseId, detail, row, selected }: { courseId: string; deta
               opensAt={a.opensAt}
               dueAt={a.dueAt}
               graded={a.graded}
+              completion={a.completion}
               started={detail.lab.started}
             />
           </div>
@@ -254,7 +255,8 @@ function ResultRow({
   graded: boolean;
   row: LabResultRow;
 }) {
-  const shownScore = r.gradePct ?? r.bestPct;
+  // A completion lab's grade is 100 once complete: the column shows the score.
+  const shownScore = r.status === "complete" ? r.bestPct : (r.gradePct ?? r.bestPct);
   return (
     <tr data-testid="lab-result-row" className="align-top">
       <td className="px-5 py-2.5 font-medium">
@@ -263,12 +265,21 @@ function ResultRow({
         </Link>
         {r.removed && <span className="ml-2 text-xs font-normal text-slate-500">Removed</span>}
       </td>
-      <td className={`px-3 py-2.5 ${r.status === "missing" ? "font-semibold text-red-800" : ""}`}>
+      <td className={`px-3 py-2.5 ${r.status === "missing" ? "font-semibold text-red-800" : r.status === "late" ? "font-semibold text-amber-800" : ""}`}>
         {labStatusText(r.status)}
+        {r.status === "late" && !r.removed && (
+          <AcceptLateWork courseId={courseId} labAssignmentId={labAssignmentId} studentId={r.studentId} name={r.name} />
+        )}
         {r.inProgress && r.status !== "in_progress" && <span className="block text-xs text-slate-500">Another attempt in progress</span>}
       </td>
-      <td className="px-3 py-2.5 tabular-nums">{r.status === "missing" ? "0%" : shownScore === null || scorePending(r.status) ? "—" : formatScore(shownScore)}</td>
-      <td className="px-3 py-2.5 text-amber-800">{r.latePct === null ? "" : formatScore(r.latePct)}</td>
+      <td className="px-3 py-2.5 tabular-nums">
+        {r.status === "missing" || r.status === "late"
+          ? "0%"
+          : shownScore === null || scorePending(r.status)
+            ? "—"
+            : formatScore(shownScore)}
+      </td>
+      <td className="px-3 py-2.5 text-amber-800">{r.latePct === null ? (r.status === "late" ? "Late" : "") : formatScore(r.latePct)}</td>
       <td className="px-3 py-2.5 whitespace-nowrap text-slate-600">{r.lastActivityAt ? <LocalTime value={r.lastActivityAt} /> : "—"}</td>
       <td className="px-5 py-2.5 text-right">
         <div className="flex flex-col items-end gap-1">

@@ -9,7 +9,9 @@
  * score_pending: handed in by the deadline, its score not stored yet (it's
  * stored when someone opens the report). late_score_pending: graded, nothing
  * scored by the deadline, and a hand-in after it isn't scored yet; once
- * scored it's Missing with Late.
+ * scored it's Late. late: handed in only after the deadline (grade 0 until
+ * the teacher accepts it). complete: a completion lab handed in by the
+ * deadline (docs/lab-mvp-plan.md).
  */
 export type LabCellStatus =
   | "not_started"
@@ -17,7 +19,9 @@ export type LabCellStatus =
   | "handed_in"
   | "score_pending"
   | "late_score_pending"
+  | "complete"
   | "graded"
+  | "late"
   | "missing";
 
 /** A my_lab_assignments status. */
@@ -39,6 +43,10 @@ export function labStatusText(status: LabCellStatus): string {
   switch (status) {
     case "missing":
       return "Missing";
+    case "late":
+      return "Late";
+    case "complete":
+      return "Complete";
     case "score_pending":
       return SCORE_PENDING;
     case "late_score_pending":
@@ -53,8 +61,9 @@ export function labStatusText(status: LabCellStatus): string {
   }
 }
 
-/** Handed in counts as done; a graded cell past the deadline is done if it has a grade that isn't Missing. */
-export const labDone = (status: LabCellStatus) => status === "handed_in" || status === "score_pending" || status === "graded";
+/** Handed in counts as done (late too); a graded cell past the deadline is done if it has a grade that isn't Missing. */
+export const labDone = (status: LabCellStatus) =>
+  status === "handed_in" || status === "score_pending" || status === "graded" || status === "complete" || status === "late" || status === "late_score_pending";
 
 export type LabPeriodCounts = { students: number; done: number; inProgress: number; notStarted: number; missing: number; average: number | null };
 
@@ -93,19 +102,20 @@ export function labCountsText(c: LabPeriodCounts): string {
  * The student's row (Home, Unit work): what the button or status says.
  * Done shows the best score; Resume shows how far the attempt in progress is.
  */
-export function myLabAction(lab: { status: MyLabStatus; bestPct: number | null; inProgressLabel: string | null }): {
+export function myLabAction(lab: { status: MyLabStatus; bestPct: number | null; inProgressLabel: string | null; completion?: boolean }): {
   kind: "button" | "done" | "past_due";
   text: string;
 } {
   switch (lab.status) {
     case "done":
-      return { kind: "done", text: lab.bestPct === null ? "Done" : `Done · ${formatScore(lab.bestPct)}` };
+      // Graded on completion: no % (the score isn't the grade; it's in the report).
+      return { kind: "done", text: lab.bestPct === null || lab.completion ? "Done" : `Done · ${formatScore(lab.bestPct)}` };
     case "score_pending":
       return { kind: "done", text: SCORE_PENDING };
     case "late_score_pending":
       return { kind: "done", text: LATE_SCORE_PENDING };
     case "late":
-      return { kind: "done", text: lab.bestPct === null ? "Handed in late" : `Late · ${formatScore(lab.bestPct)}` };
+      return { kind: "done", text: lab.bestPct === null || lab.completion ? "Handed in late" : `Late · ${formatScore(lab.bestPct)}` };
     case "missing":
       return { kind: "past_due", text: "Past due" };
     case "in_progress":

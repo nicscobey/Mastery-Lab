@@ -12,6 +12,7 @@ import { StudentSettings, UnitPicker } from "@/app/ui/student-settings";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { requireTeacher } from "@/lib/auth";
 import { KindTag } from "@/app/ui/units-board";
+import { AcceptLateWork } from "@/app/ui/lab-assignment-forms";
 import { formatScore, labStatusText } from "@/lib/lab-grades";
 import { reportHref } from "@/lib/labs/registry";
 import { classPath, classStudentsPath, labActivityPath, practiceStudentPath, studentPath } from "@/lib/paths";
@@ -172,7 +173,12 @@ async function Student({
             ) : (
               <ul>
                 {work.map((w) => (
-                  <WorkRow key={w.assignmentId} item={w} href={workHref(courseId, w, studentId)} />
+                  <WorkRow
+                    key={w.assignmentId}
+                    item={w}
+                    href={workHref(courseId, w, studentId)}
+                    student={{ courseId, studentId, name: student.name }}
+                  />
                 ))}
               </ul>
             )}
@@ -212,7 +218,11 @@ function workHref(courseId: string, item: StudentWorkItem, studentId: string): s
   return practiceStudentPath(courseId, item.reviewId!, item.periodId, studentId);
 }
 
-function LabWorkRow({ item, href }: { item: StudentWorkItem; href: string }) {
+type RowStudent = { courseId: string; studentId: string; name: string };
+
+const lateTag = <span className="rounded bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-800">Late</span>;
+
+function LabWorkRow({ item, href, student }: { item: StudentWorkItem; href: string; student: RowStudent }) {
   const lab = item.lab!;
   return (
     <li className="border-t border-slate-100" data-testid="student-work-lab">
@@ -226,6 +236,8 @@ function LabWorkRow({ item, href }: { item: StudentWorkItem; href: string }) {
           <span className="block text-xs text-slate-600">
             {item.missing ? (
               <span className="rounded bg-red-50 px-1.5 py-0.5 font-semibold text-red-800">Missing</span>
+            ) : item.late ? (
+              lateTag
             ) : (
               labStatusText(lab.status)
             )}
@@ -242,12 +254,22 @@ function LabWorkRow({ item, href }: { item: StudentWorkItem; href: string }) {
           {lab.bestPct !== null ? formatScore(lab.bestPct) : "—"}
         </span>
       </Link>
+      {item.late && (
+        <div className="px-5 pb-3 pl-[4.5rem] text-sm">
+          <AcceptLateWork
+            courseId={student.courseId}
+            labAssignmentId={item.assignmentId}
+            studentId={student.studentId}
+            name={student.name}
+          />
+        </div>
+      )}
     </li>
   );
 }
 
-function WorkRow({ item, href }: { item: StudentWorkItem; href: string }) {
-  if (item.lab) return <LabWorkRow item={item} href={href} />;
+function WorkRow({ item, href, student }: { item: StudentWorkItem; href: string; student: RowStudent }) {
+  if (item.lab) return <LabWorkRow item={item} href={href} student={student} />;
   const pct = item.skillsTotal ? Math.round((item.skillsProficient / item.skillsTotal) * 100) : 0;
   return (
     <li className="border-t border-slate-100">
@@ -262,10 +284,11 @@ function WorkRow({ item, href }: { item: StudentWorkItem; href: string }) {
             {item.missing && (
               <span className="rounded bg-red-50 px-1.5 py-0.5 font-semibold text-red-800">Missing</span>
             )}
-            {item.missing && item.started && " · "}
+            {item.late && lateTag}
+            {(item.missing || item.late) && item.started && " · "}
             {item.started
-              ? `${item.skillsProficient} of ${item.skillsTotal} ${item.skillsTotal === 1 ? "skill" : "skills"} proficient${item.missing ? " after the deadline" : ""}`
-              : !item.missing && "Not started"}
+              ? `${item.skillsProficient} of ${item.skillsTotal} ${item.skillsTotal === 1 ? "skill" : "skills"} proficient${item.missing || item.late ? " after the deadline" : ""}`
+              : !item.missing && !item.late && "Not started"}
             {item.dueAt && (
               <>
                 {" · due "}

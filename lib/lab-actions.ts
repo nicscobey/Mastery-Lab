@@ -52,11 +52,14 @@ export async function setLabActivityArchived(courseId: string, activityId: strin
   return { saved: true };
 }
 
-type Dates = { opensAt: string; dueAt: string | null; graded: boolean } | { error: string };
-type Schedule = { opensAt: string; dueAt: string | null; graded: boolean; periodIds: string[] };
+type Dates = { opensAt: string; dueAt: string | null; graded: boolean; completion: boolean } | { error: string };
+type Schedule = { opensAt: string; dueAt: string | null; graded: boolean; completion: boolean; periodIds: string[] };
 
+/** The Grade choice: "graded" (on the score), "completion" (graded on completion) or "not_graded". */
 function readDates(formData: FormData): Dates {
-  const graded = String(formData.get("graded") ?? "") === "graded";
+  const grade = String(formData.get("graded") ?? "");
+  const completion = grade === "completion";
+  const graded = grade === "graded" || completion;
   const opensAt = String(formData.get("opensAt") ?? "");
   const dueAt = String(formData.get("dueAt") ?? "");
   if (opensAt !== "" && !isIso(opensAt)) return { error: "Enter a valid opening time." };
@@ -64,7 +67,7 @@ function readDates(formData: FormData): Dates {
   if (graded && dueAt === "") return { error: "A graded lab needs a due date." };
   const opens = opensAt || new Date().toISOString();
   if (dueAt !== "" && Date.parse(dueAt) <= Date.parse(opens)) return { error: "The due date must be after the opening time." };
-  return { opensAt: opens, dueAt: dueAt || null, graded };
+  return { opensAt: opens, dueAt: dueAt || null, graded, completion };
 }
 
 /** The ticked periods and one set of dates, checked. */
@@ -93,6 +96,7 @@ async function assignToPeriods(activityId: string, schedule: Schedule): Promise<
       p_opens_at: schedule.opensAt,
       p_due_at: schedule.dueAt,
       p_graded: schedule.graded,
+      p_completion: schedule.completion,
     });
     if (error) notAssigned.push(`${labelFor.get(periodId) ?? "A period"}: ${explain(error)}`);
   }
@@ -141,7 +145,7 @@ export async function addLabToUnit(courseId: string, unitId: string | null, form
   return { saved: true };
 }
 
-/** Change one period's dates (and Graded / Not graded until the first attempt). */
+/** Change one period's dates (and Score / Completion / Not graded until the first attempt). */
 export async function updateLabAssignment(
   courseId: string,
   labAssignmentId: string,
@@ -156,6 +160,33 @@ export async function updateLabAssignment(
     p_opens_at: dates.opensAt,
     p_due_at: dates.dueAt,
     p_graded: dates.graded,
+    p_completion: dates.completion,
+  });
+  if (error) return { error };
+  refresh(courseId);
+  return { saved: true };
+}
+
+/**
+ * "Accept late work" on a Late lab: the student's deadline moves to just
+ * after their latest hand-in, so it counts as on time (Complete, or their
+ * score). Labs have no grade adjustment yet (docs/roadmap.md).
+ */
+export async function acceptLateLabWork(courseId: string, labAssignmentId: string, studentId: string): Promise<LabFormState> {
+  if (!isUuid(courseId) || !isUuid(labAssignmentId) || !isUuid(studentId)) return invalid;
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("lab_gradebook_cells")
+    .select("status, last_handed_in_at")
+    .eq("lab_assignment_id", labAssignmentId)
+    .eq("student_id", studentId)
+    .maybeSingle();
+  const last = data?.last_handed_in_at as string | null | undefined;
+  if (!data || data.status !== "late" || !last) return { error: "There's no late hand-in to accept." };
+  const { error } = await rpc("set_lab_student_deadline", {
+    p_lab_assignment_id: labAssignmentId,
+    p_student_id: studentId,
+    p_due_at: new Date(Date.parse(last) + 1000).toISOString(),
   });
   if (error) return { error };
   refresh(courseId);

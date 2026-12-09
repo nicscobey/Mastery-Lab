@@ -93,7 +93,8 @@ type LabViewRow = {
   student_id: string;
   graded: boolean;
   opens_at: string;
-  status: "not_started" | "in_progress" | "handed_in" | "score_pending" | "late_score_pending" | "graded" | "missing";
+  status: "not_started" | "in_progress" | "handed_in" | "score_pending" | "late_score_pending" | "complete" | "graded" | "late" | "missing";
+  completion: boolean;
   grade_pct: number | string | null;
   best_pct: number | string | null;
   late_pct: number | string | null;
@@ -207,7 +208,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       .eq("course_id", courseId),
     supabase
       .from("lab_gradebook_cells")
-      .select("lab_assignment_id, class_id, activity_id, student_id, graded, opens_at, status, grade_pct, best_pct, late_pct, report_attempt_id")
+      .select("lab_assignment_id, class_id, activity_id, student_id, graded, completion, opens_at, status, grade_pct, best_pct, late_pct, report_attempt_id")
       .eq("course_id", courseId),
     supabase
       .from("class_enrollments")
@@ -275,6 +276,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       skillsProficient: 0,
       skillsTotal: 0,
       opensAt: r.opens_at,
+      completion: r.completion,
     });
     byKey.set(key, list);
   }

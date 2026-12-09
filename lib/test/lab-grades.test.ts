@@ -14,6 +14,8 @@ test("scores and the teacher's status words", () => {
   assert.equal(labStatusText("not_started"), "Not started");
   assert.equal(labStatusText("score_pending"), "Handed in · score pending");
   assert.equal(labStatusText("late_score_pending"), "Handed in late · score pending");
+  assert.equal(labStatusText("late"), "Late");
+  assert.equal(labStatusText("complete"), "Complete");
 });
 
 test("a period's summary: done, in progress, not started, missing, average best score", () => {
@@ -24,10 +26,15 @@ test("a period's summary: done, in progress, not started, missing, average best 
     { status: "not_started", inProgress: false, bestPct: null },
     { status: "missing", inProgress: false, bestPct: 40 },
     { status: "score_pending", inProgress: false, bestPct: 10 }, // an earlier score: left out
-    { status: "late_score_pending", inProgress: false, bestPct: 5 }, // left out, not missing
+    { status: "late_score_pending", inProgress: false, bestPct: 5 }, // left out, not missing; handed in (late)
   ]);
-  assert.deepEqual(counts, { students: 7, done: 3, inProgress: 1, notStarted: 1, missing: 1, average: 70 });
-  assert.equal(labCountsText(counts), "Done 3 of 7 · 1 in progress · 1 not started · 1 missing · average 70%");
+  assert.deepEqual(counts, { students: 7, done: 4, inProgress: 1, notStarted: 1, missing: 1, average: 70 });
+  assert.equal(labCountsText(counts), "Done 4 of 7 · 1 in progress · 1 not started · 1 missing · average 70%");
+  const more = labPeriodCounts([
+    { status: "late", inProgress: false, bestPct: 60 },
+    { status: "complete", inProgress: false, bestPct: 80 },
+  ]);
+  assert.equal(labCountsText(more), "Done 2 of 2 · average 70%");
   assert.equal(labCountsText(labPeriodCounts([])), "Done 0 of 0");
 });
 
@@ -48,6 +55,9 @@ test("the student's row: Start, Resume with the trial, Done with the best score,
   assert.equal(myLabProgressText(row("late_score_pending")), "Your score will show soon");
   assert.deepEqual(myLabAction(row("late", 70)), { kind: "done", text: "Late · 70%" });
   assert.deepEqual(myLabAction(row("missing")), { kind: "past_due", text: "Past due" });
+  // Graded on completion: no %.
+  assert.deepEqual(myLabAction({ ...row("done", 86), completion: true }), { kind: "done", text: "Done" });
+  assert.deepEqual(myLabAction({ ...row("late", 70), completion: true }), { kind: "done", text: "Handed in late" });
   assert.equal(myLabProgressText(row("not_started")), null);
 });
 

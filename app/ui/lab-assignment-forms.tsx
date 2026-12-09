@@ -4,35 +4,43 @@ import { useActionState, useId, useState } from "react";
 import { BrowserOnly, DateTimeField, ErrorText } from "@/app/ui/assignment-forms";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
-import { createLabAssignments, setLabStudentDeadline, updateLabAssignment } from "@/lib/lab-actions";
+import { acceptLateLabWork, createLabAssignments, setLabStudentDeadline, updateLabAssignment } from "@/lib/lab-actions";
 
 // Assigning a lab to periods and changing one period's dates
 // (docs/redesign-phase-7-plan.md §2, decisions 2-4). An assigned lab is
 // always done in Guided mode; free play stays open to everyone and never counts.
 
-function GradedChoice({ graded, onChange, locked = false }: { graded: boolean; onChange: (g: boolean) => void; locked?: boolean }) {
+/** How a lab is graded in a period: on its score, on completion, or not at all. */
+export type LabGrading = "score" | "completion" | "none";
+/** The value the Grade choice sends (lib/lab-actions.ts reads it). */
+const GRADED_VALUE: Record<LabGrading, string> = { score: "graded", completion: "completion", none: "not_graded" };
+const GRADING_CHOICES: [LabGrading, string, string][] = [
+  ["score", "Score", "Needs a due date. The best score handed in by then counts; a later better score shows as late."],
+  ["completion", "Completion", "Needs a due date. Handing in a guided run by then gets full credit, whatever the score. Students still get their full report."],
+  ["none", "Not graded", "A warm-up or practice run. Students see their score; it doesn't count in averages."],
+];
+export const gradingOf = (graded: boolean, completion: boolean): LabGrading => (!graded ? "none" : completion ? "completion" : "score");
+
+/** Score / Completion / Not graded (also in Assign now, app/ui/assign-now.tsx). */
+export function LabGradingChoice({ grading, onChange, locked = false }: { grading: LabGrading; onChange: (g: LabGrading) => void; locked?: boolean }) {
   const id = useId();
   return (
-    <fieldset>
+    <fieldset data-testid="lab-grading">
       <legend className="text-sm font-medium text-slate-700">Grade</legend>
-      <input type="hidden" name="graded" value={graded ? "graded" : "not_graded"} />
-      <div className="mt-2 grid gap-3 sm:grid-cols-2">
-        {(
-          [
-            [true, "Graded", "Needs a due date. The best score handed in by then counts; a later better score shows as late."],
-            [false, "Not graded", "A warm-up or practice run. Students see their score; it doesn't count in averages."],
-          ] as const
-        ).map(([value, title, text]) => (
+      <input type="hidden" name="graded" value={GRADED_VALUE[grading]} />
+      <div className="mt-2 grid gap-3 sm:grid-cols-3">
+        {GRADING_CHOICES.map(([value, title, text]) => (
           <label
-            key={title}
-            className={`flex gap-3 rounded-lg border p-3 text-sm ${graded === value ? "border-brand-500 bg-brand-50" : "border-slate-200"} ${
+            key={value}
+            className={`flex gap-3 rounded-lg border p-3 text-sm ${grading === value ? "border-brand-500 bg-brand-50" : "border-slate-200"} ${
               locked ? "cursor-not-allowed opacity-70" : "cursor-pointer"
             }`}
           >
             <input
               type="radio"
               name={`${id}-graded`}
-              checked={graded === value}
+              value={value}
+              checked={grading === value}
               disabled={locked}
               onChange={() => onChange(value)}
               className="mt-0.5 accent-brand-600"
@@ -73,7 +81,8 @@ function LabAssignFields({
   const id = useId();
   const [state, action, pending] = useActionState(createLabAssignments.bind(null, courseId, activityId), undefined);
   const [chosen, setChosen] = useState<string[]>(() => periods.map((p) => p.id));
-  const [graded, setGraded] = useState(true);
+  const [grading, setGrading] = useState<LabGrading>("score");
+  const graded = grading !== "none";
   const [opensNow, setOpensNow] = useState(true);
 
   return (
@@ -97,7 +106,7 @@ function LabAssignFields({
         </div>
       </fieldset>
 
-      <GradedChoice graded={graded} onChange={setGraded} />
+      <LabGradingChoice grading={grading} onChange={setGrading} />
 
       <fieldset>
         <legend className="text-sm font-medium text-slate-700">Opens</legend>
@@ -135,13 +144,14 @@ function LabAssignFields({
   );
 }
 
-/** One period's dates, and Graded / Not graded until the first attempt. */
+/** One period's dates, and Score / Completion / Not graded until the first attempt. */
 export function LabAssignmentEditForm({
   courseId,
   labAssignmentId,
   opensAt,
   dueAt,
   graded: initialGraded,
+  completion: initialCompletion,
   started,
 }: {
   courseId: string;
@@ -149,14 +159,16 @@ export function LabAssignmentEditForm({
   opensAt: string;
   dueAt: string | null;
   graded: boolean;
+  completion: boolean;
   started: boolean;
 }) {
   const [state, action, pending] = useActionState(updateLabAssignment.bind(null, courseId, labAssignmentId), undefined);
-  const [graded, setGraded] = useState(initialGraded);
+  const [grading, setGrading] = useState<LabGrading>(() => gradingOf(initialGraded, initialCompletion));
+  const graded = grading !== "none";
   return (
     <BrowserOnly>
       <form action={action} className="space-y-4" data-testid="lab-edit-form">
-        <GradedChoice graded={graded} onChange={setGraded} locked={started} />
+        <LabGradingChoice grading={grading} onChange={setGrading} locked={started} />
         <div className="flex flex-wrap gap-4">
           <DateTimeField name="opensAt" label="Opens" initial={opensAt} required />
           <DateTimeField name="dueAt" label={graded ? "Due" : "Due (optional)"} initial={dueAt} required={graded} />
@@ -204,5 +216,38 @@ export function LabExtendForm({
         <ErrorText state={state} />
       </div>
     </BrowserOnly>
+  );
+}
+
+/**
+ * "Accept late work" on a Late lab (Grades, the lab's period results):
+ * confirms first, then moves the student's deadline to just after their
+ * latest hand-in, so it counts as on time.
+ */
+export function AcceptLateWork({ courseId, labAssignmentId, studentId, name }: { courseId: string; labAssignmentId: string; studentId: string; name: string }) {
+  const [confirming, setConfirming] = useState(false);
+  const [state, action, pending] = useActionState(acceptLateLabWork.bind(null, courseId, labAssignmentId, studentId), undefined);
+  if (state?.saved) return null;
+  return (
+    <div className="mt-1" data-testid="accept-late">
+      {confirming ? (
+        <form action={action} className="space-y-1.5 rounded-md bg-amber-50 p-2 text-xs text-amber-900 ring-1 ring-amber-200" role="group" aria-label="Accept late work">
+          <span className="block font-medium">Count {name}&rsquo;s late hand-in as on time?</span>
+          <span className="flex gap-2">
+            <button type="submit" disabled={pending} className="rounded bg-brand-600 px-2 py-1 font-semibold text-white hover:bg-brand-700" data-testid="accept-late-yes">
+              {pending ? "Saving…" : "Count it"}
+            </button>
+            <button type="button" onClick={() => setConfirming(false)} className="rounded px-2 py-1 font-medium text-slate-700 hover:bg-white">
+              Cancel
+            </button>
+          </span>
+          {state?.error && <span className="block text-red-700" role="alert">{state.error}</span>}
+        </form>
+      ) : (
+        <button type="button" onClick={() => setConfirming(true)} className="text-xs font-medium text-brand-700 hover:underline" data-testid="accept-late-button">
+          Accept late work
+        </button>
+      )}
+    </div>
   );
 }
