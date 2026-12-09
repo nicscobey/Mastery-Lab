@@ -4,11 +4,13 @@ import { LocalTime } from "@/app/ui/local-time";
 import { shortPeriod } from "@/lib/class-units";
 import { cellText, percent, type GradeCell } from "@/lib/grades";
 import type { ClassGrades } from "@/lib/grades-data";
-import { practiceStudentPath, studentPath } from "@/lib/paths";
+import { reportHref } from "@/lib/labs/registry";
+import { labActivityPath, practiceStudentPath, studentPath } from "@/lib/paths";
+import { KindTag } from "@/app/ui/units-board";
 
 /**
  * The gradebook (docs/redesign-phase-5-plan.md §1): one row per student, one
- * column per practice in unit order, the unit average, and a period average
+ * column per practice or lab (phase 7) in unit order, the unit average, and a period average
  * row. Every cell is words or a number, so nothing is told by color alone.
  */
 export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseId: string }) {
@@ -26,7 +28,7 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
             </th>
             {columns.map((c) => (
               <th key={c.activityId} scope="col" className="min-w-36 px-3 py-3 font-normal" data-testid="grades-column">
-                <span className="rounded-md bg-accent-50 px-1.5 py-0.5 text-xs font-semibold text-accent-700">Practice</span>
+                <KindTag kind={c.kind} />
                 <span className="mt-1 block font-semibold text-slate-900">{c.title}</span>
                 <span className="block text-xs text-slate-500">
                   {c.due.kind === "none" ? (
@@ -75,7 +77,7 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                     </Link>
                   </th>
                   {r.cells.map((cell, i) => (
-                    <Cell key={columns[i].activityId} cell={cell} href={cell && practiceStudentPath(courseId, cell.reviewId, cell.periodId, r.studentId)} />
+                    <Cell key={columns[i].activityId} cell={cell} href={cellHref(courseId, columns[i], cell, r.studentId)} />
                   ))}
                   <td className="border-l border-slate-200 px-3 py-2.5 font-semibold tabular-nums text-slate-900" data-testid="grades-average">
                     {r.average === null ? <span className="font-normal text-slate-500">Not due yet</span> : percent(r.average)}
@@ -96,6 +98,16 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
   );
 }
 
+/** Practice: the student's work in that period. Labs: the report that counts, else the lab's period results. */
+function cellHref(courseId: string, column: ClassGrades["columns"][number], cell: GradeCell | null, studentId: string): string | null {
+  if (!cell) return null;
+  if (cell.kind === "practice" && cell.reviewId) return practiceStudentPath(courseId, cell.reviewId, cell.periodId, studentId);
+  if (cell.kind === "lab" && column.labId) {
+    return cell.reportAttemptId ? reportHref(column.labId, cell.reportAttemptId) : labActivityPath(courseId, column.activityId, cell.periodId);
+  }
+  return null;
+}
+
 /** A period's average row (at the end of its group), or All periods (at the bottom). */
 function AverageRow({ average: a, columns }: { average: ClassGrades["averages"][number]; columns: ClassGrades["columns"] }) {
   return (
@@ -110,7 +122,7 @@ function AverageRow({ average: a, columns }: { average: ClassGrades["averages"][
           </span>
           {c.of > 0 && (
             <span className="block text-xs text-slate-500">
-              {c.proficient} of {c.of} proficient
+              {columns[i].kind === "lab" ? `${c.handedIn} of ${c.of} handed in` : `${c.proficient} of ${c.of} proficient`}
             </span>
           )}
         </td>
@@ -136,7 +148,7 @@ function Cell({ cell, href }: { cell: GradeCell | null; href: string | null }) {
       ? "bg-red-50 font-semibold text-red-800"
       : cell.status === "graded"
         ? "font-semibold text-slate-900"
-        : cell.status === "proficient"
+        : cell.status === "proficient" || cell.status === "handed_in"
           ? "text-accent-700"
           : "text-slate-600";
   return (

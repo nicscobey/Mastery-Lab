@@ -1,5 +1,8 @@
 import Link from "next/link";
-import { classPath, classUnitsPath, newPracticePath, practicePeriodPath } from "@/lib/paths";
+import { classPath, classUnitsPath, labActivityPath, newPracticePath, practicePeriodPath } from "@/lib/paths";
+import { labCountsText } from "@/lib/lab-grades";
+import { getLab } from "@/lib/labs/registry";
+import { KindTag } from "@/app/ui/units-board";
 import { Card } from "@/app/ui/card";
 import { primaryButtonClass } from "@/app/ui/form-styles";
 import { ChevronRightIcon, ClassesIcon, PlusIcon, ReviewsIcon, TargetIcon } from "@/app/ui/icons";
@@ -11,14 +14,21 @@ import { WatchList } from "@/app/ui/watch-list";
 import { GuidedTour } from "@/app/ui/guided-tour";
 import { TEACHER_HOME_TOUR } from "@/app/ui/tutorial-steps";
 import { getCompletedTutorials } from "@/lib/tutorials";
-import { getTeacherDashboard, type DashboardAssignment, type DashboardClass, type TeacherDashboardData } from "@/lib/dashboard";
+import {
+  getTeacherDashboard,
+  getTeacherLabs,
+  type DashboardAssignment,
+  type DashboardClass,
+  type DashboardLab,
+  type TeacherDashboardData,
+} from "@/lib/dashboard";
 
 const pct = (n: number | null) => (n === null ? "—" : `${Math.round(n)}%`);
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 // Rendered inside Home's <Suspense> boundary.
 export async function TeacherDashboard({ userId, displayName }: { userId: string; displayName: string }) {
-  const [data, tutorials] = await Promise.all([getTeacherDashboard(userId), getCompletedTutorials()]);
+  const [data, labs, tutorials] = await Promise.all([getTeacherDashboard(userId), getTeacherLabs(userId), getCompletedTutorials()]);
   const { totals } = data;
   const showTour = !tutorials.has("teacher_home");
   // Practice and skills are made inside a class: with one class, go straight there.
@@ -76,8 +86,9 @@ export async function TeacherDashboard({ userId, displayName }: { userId: string
       </div>
 
       <div className="mt-8 grid gap-6 xl:grid-cols-3">
-        <div className="min-w-0 xl:col-span-2">
+        <div className="min-w-0 space-y-6 xl:col-span-2">
           <Assignments assignments={data.assignments} />
+          {labs.length > 0 && <Labs labs={labs} />}
         </div>
         <div className="min-w-0">
           <ClassProgress classes={data.classes} />
@@ -174,6 +185,48 @@ function Assignments({ assignments }: { assignments: DashboardAssignment[] }) {
           ))}
         </ul>
       )}
+    </Card>
+  );
+}
+
+function Labs({ labs }: { labs: DashboardLab[] }) {
+  return (
+    <Card title="Labs in progress" description="Each lab in each period, soonest due first.">
+      <ul className="divide-y divide-slate-100">
+        {labs.map((l) => (
+          <li key={l.id}>
+            <Link
+              href={labActivityPath(l.courseId, l.activityId, l.periodId)}
+              className="block px-5 py-4 hover:bg-slate-50"
+              data-testid="dashboard-lab"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="flex items-center gap-2 truncate font-medium text-slate-900">
+                    <KindTag kind="lab" />
+                    <span className="truncate">
+                      {getLab(l.labId)?.name ?? l.labId} · {l.className}
+                    </span>
+                  </p>
+                  <p className="mt-0.5 text-sm text-slate-500">
+                    {l.graded ? "Graded" : "Not graded"}
+                    {l.dueAt ? (
+                      <>
+                        {" · due "}
+                        <LocalTime value={l.dueAt} />
+                      </>
+                    ) : (
+                      " · no due date"
+                    )}
+                  </p>
+                </div>
+                <ChevronRightIcon className="size-4 shrink-0 text-slate-400" />
+              </div>
+              <p className="mt-1.5 text-xs text-slate-500">{labCountsText(l.counts)}</p>
+            </Link>
+          </li>
+        ))}
+      </ul>
     </Card>
   );
 }

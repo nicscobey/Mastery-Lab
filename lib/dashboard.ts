@@ -1,5 +1,6 @@
 import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
+import { labPeriodCounts, type LabCellStatus, type LabPeriodCounts } from "@/lib/lab-grades";
 import { MIN_ACTIVE_QUESTIONS } from "@/lib/pool-rules";
 import { classLabel, practiceStudentPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
@@ -160,6 +161,72 @@ export async function getTeacherDashboard(teacherId: string): Promise<TeacherDas
       averagePct: pairs ? sum / pairs : null,
     },
   };
+}
+
+// ---------------------------------------------------------------------------
+// Labs in progress (phase 7): each live lab assignment, soonest due first.
+
+export type DashboardLab = {
+  id: string;
+  courseId: string;
+  activityId: string;
+  labId: string;
+  periodId: string;
+  className: string;
+  graded: boolean;
+  dueAt: string | null;
+  counts: LabPeriodCounts;
+};
+
+export async function getTeacherLabs(teacherId: string): Promise<DashboardLab[]> {
+  await io();
+  const supabase = await createClient();
+  const { data: rows, error } = await supabase
+    .from("lab_assignments")
+    .select("id, activity_id, class_id, lab_id, due_at, graded")
+    .eq("teacher_id", teacherId)
+    .is("archived_at", null)
+    .lte("opens_at", new Date().toISOString());
+  if (error) throw new Error("Could not load your labs.");
+  if (!rows?.length) return [];
+  const periodIds = [...new Set(rows.map((r) => r.class_id as string))];
+  const activityIds = [...new Set(rows.map((r) => r.activity_id as string))];
+  const [periods, activities, cells] = await Promise.all([
+    supabase.from("classes").select("id, name, section, course_id, archived_at").in("id", periodIds),
+    supabase.from("activities").select("id, archived_at").in("id", activityIds),
+    supabase
+      .from("lab_gradebook_cells")
+      .select("lab_assignment_id, status, in_progress, best_pct, enrollment_status")
+      .in("lab_assignment_id", rows.map((r) => r.id as string))
+      .eq("enrollment_status", "active"),
+  ]);
+  if (periods.error || activities.error || cells.error) throw new Error("Could not load your labs.");
+  const periodFor = new Map((periods.data ?? []).map((p) => [p.id as string, p]));
+  const archivedActivity = new Set((activities.data ?? []).filter((a) => a.archived_at).map((a) => a.id as string));
+  return rows
+    .filter((r) => !archivedActivity.has(r.activity_id) && periodFor.get(r.class_id) && !periodFor.get(r.class_id)!.archived_at)
+    .map((r) => {
+      const p = periodFor.get(r.class_id)!;
+      const mine = (cells.data ?? []).filter((c) => c.lab_assignment_id === r.id);
+      return {
+        id: r.id as string,
+        courseId: p.course_id as string,
+        activityId: r.activity_id as string,
+        labId: r.lab_id as string,
+        periodId: r.class_id as string,
+        className: classLabel(p.name as string, p.section as string | null),
+        graded: Boolean(r.graded),
+        dueAt: r.due_at as string | null,
+        counts: labPeriodCounts(
+          mine.map((c) => ({
+            status: c.status as LabCellStatus,
+            inProgress: Boolean(c.in_progress),
+            bestPct: c.best_pct === null ? null : Number(c.best_pct),
+          })),
+        ),
+      };
+    })
+    .sort((a, b) => (a.dueAt ? Date.parse(a.dueAt) : Infinity) - (b.dueAt ? Date.parse(b.dueAt) : Infinity) || a.className.localeCompare(b.className));
 }
 
 export type StudentProgressRow = {

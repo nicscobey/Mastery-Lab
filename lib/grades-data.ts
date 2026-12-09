@@ -1,21 +1,24 @@
 import { io } from "next/cache";
-import { getClassContent, type ClassActivity, type ClassContent, type ClassPeriod } from "@/lib/class-content";
+import { getClassContent, type ClassContent, type ClassPeriod } from "@/lib/class-content";
 import {
   allSkillsProficient,
   columnDue,
   countedGrade,
+  labHandedIn,
   mean,
   pickCell,
   studentAverage,
   type CellStatus,
   type GradeCell,
 } from "@/lib/grades";
+import { getLab } from "@/lib/labs/registry";
 import { schoolYearFor } from "@/lib/school-year";
 import { createClient } from "@/lib/supabase/server";
 
-// The Grades tab and its CSV (docs/redesign-phase-5-plan.md §1–2). Reads the
-// gradebook_cells view (current school year, the teacher's own periods), so
-// the page, the CSV and Needs attention share one set of rules. Call after
+// The Grades tab and its CSV (docs/redesign-phase-5-plan.md §1–2; labs:
+// docs/redesign-phase-7-plan.md §3). Reads the gradebook_cells and
+// lab_gradebook_cells views (current school year, the teacher's own
+// periods), so the page, the CSV and Needs attention share one set of rules. Call after
 // requireTeacher(), inside <Suspense> (or in a Route Handler).
 
 /** The filters, as they appear in the address. */
@@ -35,7 +38,11 @@ export function readGradesQuery(query: Record<string, string | string[] | undefi
 
 export type GradesColumn = {
   activityId: string;
-  reviewId: string;
+  kind: "practice" | "lab";
+  /** Practice only. */
+  reviewId: string | null;
+  /** Labs only (the catalog id). */
+  labId: string | null;
   title: string;
   due: ReturnType<typeof columnDue>;
   /** Graded in at least one of the periods shown. */
@@ -54,8 +61,8 @@ export type GradesRow = {
 export type GradesAverageRow = {
   /** A period's label, or "All periods". */
   label: string;
-  /** Per column: the average of past-due work (null: nothing past due), and "12 of 29 proficient". */
-  columns: { average: number | null; proficient: number; of: number }[];
+  /** Per column: the average of past-due work (null: nothing past due), and "12 of 29 proficient" (labs: handed in). */
+  columns: { average: number | null; proficient: number; handedIn: number; of: number }[];
   /** The mean of the students' averages. */
   average: number | null;
 };
@@ -71,12 +78,26 @@ export type ClassGrades = {
   onlyGraded: boolean;
   /** The class is from another school year: no table (decision 9). */
   pastYear: boolean;
-  /** Practice in this unit, before "Only what counts" is applied. */
+  /** Practice and labs in this unit, before "Only what counts" is applied. */
   practiceInUnit: number;
   columns: GradesColumn[];
   /** Grouped by period, by name within each. */
   groups: { period: ClassPeriod; rows: GradesRow[] }[];
   averages: GradesAverageRow[];
+};
+
+type LabViewRow = {
+  lab_assignment_id: string;
+  class_id: string;
+  activity_id: string;
+  student_id: string;
+  graded: boolean;
+  opens_at: string;
+  status: "not_started" | "in_progress" | "handed_in" | "graded" | "missing";
+  grade_pct: number | string | null;
+  best_pct: number | string | null;
+  late_pct: number | string | null;
+  report_attempt_id: string | null;
 };
 
 type ViewRow = {
@@ -114,11 +135,48 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
   const unitTitle =
     unit === "all" ? "All units" : unit === "none" ? "No unit" : (content.units.find((u) => u.id === unit)?.title ?? "Unit");
 
-  // Columns: practice in the unit (in the Units tab's order) assigned to a period shown.
+  // Columns: practice and labs in the unit (in the Units tab's order) assigned to a period shown.
   const unitOrder = new Map(content.units.map((u) => [u.id, u.position]));
-  const liveIn = (a: ClassActivity) => a.assignments.filter((x) => !x.archived && shownIds.has(x.periodId));
-  const inUnit = content.activities
-    .filter((a) => !a.archived && liveIn(a).length > 0)
+  const liveIn = <T extends { archived: boolean; periodId: string }>(a: { assignments: T[] }) =>
+    a.assignments.filter((x) => !x.archived && shownIds.has(x.periodId));
+  type Item = {
+    activityId: string;
+    kind: "practice" | "lab";
+    reviewId: string | null;
+    labId: string | null;
+    title: string;
+    unitId: string | null;
+    position: number;
+    assigned: { id: string; mode: "formative" | "graded" | null; dueAt: string | null }[];
+  };
+  const items: Item[] = [
+    ...content.activities
+      .filter((a) => !a.archived)
+      .map((a) => ({
+        activityId: a.activityId,
+        kind: "practice" as const,
+        reviewId: a.reviewId,
+        labId: null,
+        title: a.title,
+        unitId: a.unitId,
+        position: a.position,
+        assigned: liveIn(a).map((x) => ({ id: x.id, mode: null, dueAt: x.dueAt })),
+      })),
+    ...content.labs
+      .filter((l) => !l.archived)
+      .map((l) => ({
+        activityId: l.activityId,
+        kind: "lab" as const,
+        reviewId: null,
+        labId: l.labId,
+        title: getLab(l.labId)?.name ?? l.labId,
+        unitId: l.unitId,
+        position: l.position,
+        assigned: liveIn(l).map((x) => ({ id: x.id, mode: x.graded ? ("graded" as const) : ("formative" as const), dueAt: x.dueAt })),
+      })),
+  ];
+  const inUnit = items
+    .filter((a) => a.assigned.length > 0)
     .filter((a) => unit === "all" || (unit === "none" ? a.unitId === null : a.unitId === unit))
     .sort(
       (a, b) =>
@@ -140,12 +198,16 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
   if (pastYear || shown.length === 0) return { ...base, columns: [], groups: [], averages: [] };
 
   const supabase = await createClient();
-  const [cellsRes, enrollmentsRes, modesRes] = await Promise.all([
+  const [cellsRes, labCellsRes, enrollmentsRes, modesRes] = await Promise.all([
     supabase
       .from("gradebook_cells")
       .select(
         "assignment_id, class_id, review_id, activity_id, student_id, mode, opens_at, status, grade_pct, current_pct, late_pct, skills_proficient, skills_total",
       )
+      .eq("course_id", courseId),
+    supabase
+      .from("lab_gradebook_cells")
+      .select("lab_assignment_id, class_id, activity_id, student_id, graded, opens_at, status, grade_pct, best_pct, late_pct, report_attempt_id")
       .eq("course_id", courseId),
     supabase
       .from("class_enrollments")
@@ -154,15 +216,19 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       .eq("status", "active"),
     supabase.from("assignments").select("id, mode").in("class_id", [...shownIds]),
   ]);
-  if (cellsRes.error || enrollmentsRes.error || modesRes.error) throw new Error("Could not load this class's grades.");
+  if (cellsRes.error || labCellsRes.error || enrollmentsRes.error || modesRes.error) {
+    throw new Error("Could not load this class's grades.");
+  }
 
   const modeOf = new Map((modesRes.data ?? []).map((a) => [a.id as string, a.mode as "formative" | "graded"]));
   const columns: GradesColumn[] = inUnit
     .map((a) => {
-      const assigned = liveIn(a).map((x) => ({ mode: modeOf.get(x.id) ?? "formative", dueAt: x.dueAt }));
+      const assigned = a.assigned.map((x) => ({ mode: x.mode ?? modeOf.get(x.id) ?? "formative", dueAt: x.dueAt }));
       return {
         activityId: a.activityId,
+        kind: a.kind,
         reviewId: a.reviewId,
+        labId: a.labId,
         title: a.title,
         due: columnDue(assigned),
         graded: assigned.some((x) => x.mode === "graded"),
@@ -176,9 +242,11 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     const key = `${r.student_id}:${r.activity_id}`;
     const list = byKey.get(key) ?? [];
     list.push({
+      kind: "practice",
       assignmentId: r.assignment_id,
       periodId: r.class_id,
       reviewId: r.review_id,
+      reportAttemptId: null,
       mode: r.mode,
       status: r.status,
       gradePct: num(r.grade_pct),
@@ -186,6 +254,26 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       latePct: num(r.late_pct),
       skillsProficient: r.skills_proficient,
       skillsTotal: r.skills_total,
+      opensAt: r.opens_at,
+    });
+    byKey.set(key, list);
+  }
+  for (const r of (labCellsRes.data ?? []) as LabViewRow[]) {
+    const key = `${r.student_id}:${r.activity_id}`;
+    const list = byKey.get(key) ?? [];
+    list.push({
+      kind: "lab",
+      assignmentId: r.lab_assignment_id,
+      periodId: r.class_id,
+      reviewId: null,
+      reportAttemptId: r.report_attempt_id,
+      mode: r.graded ? "graded" : "formative",
+      status: r.status,
+      gradePct: num(r.grade_pct),
+      currentPct: num(r.best_pct) ?? 0,
+      latePct: num(r.late_pct),
+      skillsProficient: 0,
+      skillsTotal: 0,
       opensAt: r.opens_at,
     });
     byKey.set(key, list);
@@ -220,6 +308,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       return {
         average: mean(cells.map(countedGrade)),
         proficient: cells.filter(allSkillsProficient).length,
+        handedIn: cells.filter(labHandedIn).length,
         of: cells.length,
       };
     }),

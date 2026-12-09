@@ -22,7 +22,7 @@ export async function WatchList({ teacherId }: { teacherId: string }) {
     <Card
       className="mt-8"
       title="Students on watch"
-      description="Missing work and students with no practice in 7 days, by class. Then: left a question mid-way, tried to copy, possible browser extensions, consistently very fast answers, or struggling (under half right in their last 20 answers). These are signals to look into, not proof."
+      description="Missing work and students with no work in 7 days, by class. Then: left a question mid-way, tried to copy, possible browser extensions, consistently very fast answers, or struggling (under half right in their last 20 answers). These are signals to look into, not proof."
     >
       {summary.length > 0 && (
         <ul className="divide-y divide-slate-100 border-b border-slate-100">

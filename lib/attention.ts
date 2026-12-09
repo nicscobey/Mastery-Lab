@@ -1,7 +1,9 @@
 import { io } from "next/cache";
+import { getLab } from "@/lib/labs/registry";
 import { createClient } from "@/lib/supabase/server";
 
-// Needs attention: missing and inactive (docs/redesign-phase-5-plan.md §3).
+// Needs attention: missing and inactive (docs/redesign-phase-5-plan.md §3;
+// labs: docs/redesign-phase-7-plan.md §3, decision 6).
 // Both come from views built on the same rules as the Grades tab
 // (student_missing_work reads gradebook_cells), with Mark as helped applied.
 // Call after requireTeacher(), inside <Suspense>.
@@ -14,9 +16,12 @@ export type AttentionFlag =
       studentName: string;
       courseId: string;
       periodId: string;
-      assignmentId: string;
-      reviewId: string;
-      practiceTitle: string;
+      /** A missing graded practice or lab. */
+      work:
+        | { kind: "practice"; assignmentId: string; reviewId: string }
+        | { kind: "lab"; labAssignmentId: string; activityId: string; labId: string };
+      /** The practice's title or the lab's name. */
+      title: string;
       /** The student's own deadline. */
       dueAt: string;
     }
@@ -27,23 +32,28 @@ export type AttentionFlag =
       studentName: string;
       courseId: string;
       periodId: string;
-      /** Whole days without an answer while practice was open. */
+      /** Whole days without work (an answer or a lab save) while work was open. */
       quietDays: number;
     };
 
-/** What Mark as helped and Dismiss clear: a watch flag, a missing practice, or inactive in a period. */
+/** What Mark as helped and Dismiss clear: a watch flag, a missing practice or lab, or inactive in a period. */
 export type AttentionTarget =
   | { kind: "watch"; assignmentId: string | null }
   | { kind: "missing"; assignmentId: string }
+  | { kind: "missing_lab"; labAssignmentId: string }
   | { kind: "inactive"; periodId: string };
 
 export const targetOf = (flag: AttentionFlag): AttentionTarget =>
-  flag.kind === "missing" ? { kind: "missing", assignmentId: flag.assignmentId } : { kind: "inactive", periodId: flag.periodId };
+  flag.kind === "inactive"
+    ? { kind: "inactive", periodId: flag.periodId }
+    : flag.work.kind === "lab"
+      ? { kind: "missing_lab", labAssignmentId: flag.work.labAssignmentId }
+      : { kind: "missing", assignmentId: flag.work.assignmentId };
 
-/** "Missing: Moles practice" (the due date is shown next to it, in the viewer's time zone); "Inactive: no practice in 9 days". */
+/** "Missing: Moles practice" (the due date is shown next to it, in the viewer's time zone); "Inactive: no work in 9 days". */
 export function flagText(flag: AttentionFlag): string {
-  if (flag.kind === "missing") return `Missing: ${flag.practiceTitle}`;
-  return `Inactive: no practice in ${flag.quietDays} ${flag.quietDays === 1 ? "day" : "days"}`;
+  if (flag.kind === "missing") return `Missing: ${flag.title}`;
+  return `Inactive: no work in ${flag.quietDays} ${flag.quietDays === 1 ? "day" : "days"}`;
 }
 
 /** Missing and inactive flags for the teacher's classes (one class with `courseId`). */
@@ -52,7 +62,7 @@ export async function getAttentionFlags(teacherId: string, courseId?: string): P
   const supabase = await createClient();
   let missingQuery = supabase
     .from("student_missing_work")
-    .select("assignment_id, class_id, course_id, student_id, review_id, effective_due_at")
+    .select("kind, assignment_id, lab_assignment_id, activity_id, class_id, course_id, student_id, review_id, effective_due_at")
     .eq("teacher_id", teacherId);
   let inactiveQuery = supabase
     .from("student_inactive")
@@ -66,32 +76,46 @@ export async function getAttentionFlags(teacherId: string, courseId?: string): P
   if (missing.error || inactive.error) throw new Error("Could not load who needs attention.");
 
   const studentIds = [...new Set([...(missing.data ?? []), ...(inactive.data ?? [])].map((r) => r.student_id as string))];
-  const reviewIds = [...new Set((missing.data ?? []).map((r) => r.review_id as string))];
-  const [profiles, reviews] = await Promise.all([
+  const reviewIds = [...new Set((missing.data ?? []).filter((r) => r.review_id).map((r) => r.review_id as string))];
+  const labActivityIds = [...new Set((missing.data ?? []).filter((r) => r.kind === "lab").map((r) => r.activity_id as string))];
+  const [profiles, reviews, labActivities] = await Promise.all([
     studentIds.length ? supabase.from("profiles").select("id, display_name").in("id", studentIds) : none(),
     reviewIds.length ? supabase.from("reviews").select("id, title").in("id", reviewIds) : none(),
+    labActivityIds.length ? supabase.from("activities").select("id, lab_id").in("id", labActivityIds) : none(),
   ]);
-  if (profiles.error || reviews.error) throw new Error("Could not load who needs attention.");
+  if (profiles.error || reviews.error || labActivities.error) throw new Error("Could not load who needs attention.");
+  const labOf = new Map((labActivities.data ?? []).map((a: { id: string; lab_id: string }) => [a.id, a.lab_id]));
   const nameFor = new Map((profiles.data ?? []).map((p: { id: string; display_name: string }) => [p.id, p.display_name]));
   const titleFor = new Map((reviews.data ?? []).map((r: { id: string; title: string }) => [r.id, r.title]));
 
   const now = Date.now();
   const flags: AttentionFlag[] = [
     ...(missing.data ?? [])
-      .map(
-        (r): AttentionFlag => ({
-          kind: "missing",
-          key: `missing:${r.assignment_id}:${r.student_id}`,
+      .map((r): AttentionFlag => {
+        const base = {
+          kind: "missing" as const,
           studentId: r.student_id,
           studentName: nameFor.get(r.student_id) ?? "Unknown student",
           courseId: r.course_id,
           periodId: r.class_id,
-          assignmentId: r.assignment_id,
-          reviewId: r.review_id,
-          practiceTitle: titleFor.get(r.review_id) ?? "Practice",
           dueAt: r.effective_due_at,
-        }),
-      )
+        };
+        if (r.kind === "lab") {
+          const labId = labOf.get(r.activity_id) ?? "";
+          return {
+            ...base,
+            key: `missing-lab:${r.lab_assignment_id}:${r.student_id}`,
+            work: { kind: "lab", labAssignmentId: r.lab_assignment_id, activityId: r.activity_id, labId },
+            title: getLab(labId)?.name ?? "Lab",
+          };
+        }
+        return {
+          ...base,
+          key: `missing:${r.assignment_id}:${r.student_id}`,
+          work: { kind: "practice", assignmentId: r.assignment_id, reviewId: r.review_id },
+          title: titleFor.get(r.review_id) ?? "Practice",
+        };
+      })
       // Most recently due first.
       .sort((a, b) => dueOf(b).localeCompare(dueOf(a))),
     ...(inactive.data ?? []).map(

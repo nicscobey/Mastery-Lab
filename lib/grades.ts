@@ -1,19 +1,26 @@
-// The Grades tab's rules in one place (docs/redesign-phase-5-plan.md): what a
-// cell says, what counts in an average, and the CSV. Pure functions, safe in
-// client components; the data comes from the gradebook_cells view.
+// The Grades tab's rules in one place (docs/redesign-phase-5-plan.md; labs:
+// docs/redesign-phase-7-plan.md): what a cell says, what counts in an
+// average, and the CSV. Pure functions, safe in client components; the data
+// comes from the gradebook_cells and lab_gradebook_cells views.
 
-export type CellStatus = "not_started" | "in_progress" | "proficient" | "graded" | "missing";
+/** handed_in: a lab with a score before its deadline (or one that isn't graded). */
+export type CellStatus = "not_started" | "in_progress" | "proficient" | "handed_in" | "graded" | "missing";
 
-/** One student's work on one practice in one period (a gradebook_cells row). */
+/** One student's work on one practice or lab in one period (a gradebook_cells or lab_gradebook_cells row). */
 export type GradeCell = {
+  kind: "practice" | "lab";
+  /** The practice's or the lab's assignment in that period. */
   assignmentId: string;
   periodId: string;
-  reviewId: string;
+  /** Practice only. */
+  reviewId: string | null;
+  /** Labs only: the attempt "View report" opens (the one that counts). */
+  reportAttemptId: string | null;
   mode: "formative" | "graded";
   status: CellStatus;
   /** The grade once past the student's deadline (Missing: 0); null before it. */
   gradePct: number | null;
-  /** Share of skills proficient now. */
+  /** Practice: share of skills proficient now. Labs: the best score so far (0 if none). */
   currentPct: number;
   /** Set when work after the deadline raised the share. */
   latePct: number | null;
@@ -42,7 +49,10 @@ export function cellText(cell: GradeCell | null): { main: string; late: string |
       return { main: percent(cell.gradePct ?? 0), late };
     case "proficient":
       return { main: "Proficient", late: null };
+    case "handed_in":
+      return { main: percent(cell.currentPct), late: null };
     case "in_progress":
+      if (cell.kind === "lab") return { main: "In progress", late: null };
       return {
         main: `${cell.skillsProficient} of ${cell.skillsTotal} ${cell.skillsTotal === 1 ? "skill" : "skills"}`,
         late: null,
@@ -71,7 +81,11 @@ export const studentAverage = (cells: (GradeCell | null)[]) => mean(cells.map(co
 
 /** Proficient in every skill of the practice (for "12 of 29 proficient"). */
 export const allSkillsProficient = (cell: GradeCell | null) =>
-  !!cell && cell.skillsTotal > 0 && cell.skillsProficient >= cell.skillsTotal;
+  !!cell && cell.kind === "practice" && cell.skillsTotal > 0 && cell.skillsProficient >= cell.skillsTotal;
+
+/** A lab handed in (for "12 of 29 handed in"). */
+export const labHandedIn = (cell: GradeCell | null) =>
+  !!cell && cell.kind === "lab" && (cell.status === "handed_in" || cell.status === "graded");
 
 /**
  * Which row to show for a student and a practice. A student moved between
@@ -106,10 +120,10 @@ export type CsvInput = {
 };
 
 /**
- * What's on screen as CSV: Student, Period, one column per practice (the
- * grade once past due, Missing as 0, else the current share of skills
- * proficient; empty for "—"), the average (past-due work only), and counts
- * of Missing and Late.
+ * What's on screen as CSV: Student, Period, one column per practice or lab
+ * (the grade once past due, Missing as 0, else the current share of skills
+ * proficient or the best lab score so far; empty for "—"), the average
+ * (past-due work only), and counts of Missing and Late.
  */
 export function gradesCsv({ columns, rows, averageLabel }: CsvInput): string {
   const header = ["Student", "Period", ...columns.map((c) => c.title), averageLabel, "Missing", "Late"];

@@ -1,21 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  allSkillsProficient,
   cellText,
   columnDue,
   countedGrade,
   csvField,
   csvFileName,
   gradesCsv,
+  labHandedIn,
   pickCell,
   studentAverage,
   type GradeCell,
 } from "../grades";
 
 const cell = (over: Partial<GradeCell>): GradeCell => ({
+  kind: "practice",
   assignmentId: "a",
   periodId: "p1",
   reviewId: "r",
+  reportAttemptId: null,
   mode: "graded",
   status: "not_started",
   gradePct: null,
@@ -124,4 +128,19 @@ test("CSV fields and file name", () => {
     "Chemistry - Period 3 - Unit 2 Moles - grades 2026-12-08.csv",
   );
   assert.equal(csvFileName(["A/B", "", "All units"], "2026-12-08"), "A B - All units - grades 2026-12-08.csv");
+});
+
+test("lab cells: best score, In progress, Missing and late; handed in counts, not proficient", () => {
+  const lab = (over: Partial<GradeCell>) => cell({ kind: "lab", reviewId: null, skillsTotal: 0, ...over });
+  assert.deepEqual(cellText(lab({ status: "handed_in", currentPct: 86 })), { main: "86%", late: null });
+  assert.deepEqual(cellText(lab({ status: "in_progress" })), { main: "In progress", late: null });
+  assert.deepEqual(cellText(lab({ status: "graded", gradePct: 60, latePct: 95 })), { main: "60%", late: "Late: 95%" });
+  assert.deepEqual(cellText(lab({ status: "missing", gradePct: 0 })), { main: "Missing", late: null });
+  assert.equal(countedGrade(lab({ status: "handed_in", currentPct: 86 })), null, "not past due: not in the average");
+  assert.equal(countedGrade(lab({ status: "graded", gradePct: 60 })), 60);
+  assert.equal(countedGrade(lab({ status: "missing", gradePct: 0 })), 0);
+  assert.equal(allSkillsProficient(lab({ status: "graded", skillsProficient: 0, skillsTotal: 0 })), false);
+  assert.equal(labHandedIn(lab({ status: "graded", gradePct: 60 })), true);
+  assert.equal(labHandedIn(lab({ status: "missing" })), false);
+  assert.equal(labHandedIn(cell({ status: "proficient" })), false);
 });

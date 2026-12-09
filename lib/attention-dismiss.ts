@@ -10,14 +10,24 @@ export function validTarget(target: AttentionTarget): boolean {
   if (!target || typeof target !== "object") return false;
   if (target.kind === "watch") return target.assignmentId === null || isUuid(target.assignmentId);
   if (target.kind === "missing") return isUuid(target.assignmentId);
+  if (target.kind === "missing_lab") return isUuid(target.labAssignmentId);
   if (target.kind === "inactive") return isUuid(target.periodId);
   return false;
 }
 
-/** The RPC for a target: dismiss_watch, or dismiss_attention for missing and inactive. */
+/** The RPC for a target: dismiss_watch, or dismiss_attention for missing (practice or lab) and inactive. */
 export async function dismissTarget(supabase: Awaited<ReturnType<typeof createClient>>, studentId: string, target: AttentionTarget) {
   if (target.kind === "watch") {
     return supabase.rpc("dismiss_watch", { p_student_id: studentId, p_assignment_id: target.assignmentId });
+  }
+  if (target.kind === "missing_lab") {
+    return supabase.rpc("dismiss_attention", {
+      p_student_id: studentId,
+      p_kind: "missing",
+      p_assignment_id: null,
+      p_class_id: null,
+      p_lab_assignment_id: target.labAssignmentId,
+    });
   }
   return supabase.rpc("dismiss_attention", {
     p_student_id: studentId,

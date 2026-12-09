@@ -11,7 +11,10 @@ import { RelativeDay } from "@/app/ui/relative-day";
 import { StudentSettings, UnitPicker } from "@/app/ui/student-settings";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { requireTeacher } from "@/lib/auth";
-import { classPath, classStudentsPath, practiceStudentPath, studentPath } from "@/lib/paths";
+import { KindTag } from "@/app/ui/units-board";
+import { formatScore, labStatusText } from "@/lib/lab-grades";
+import { reportHref } from "@/lib/labs/registry";
+import { classPath, classStudentsPath, labActivityPath, practiceStudentPath, studentPath } from "@/lib/paths";
 import { markHelped } from "@/lib/student-actions";
 import { SKILL_STATUS_LABEL, lastAnswersLabel, neighbors } from "@/lib/student-labels";
 import { getClassStudent, getClassStudents, type StudentSkillRow, type StudentWorkItem } from "@/lib/students";
@@ -164,17 +167,17 @@ async function Student({
             </header>
             {work.length === 0 ? (
               <p className="border-t border-slate-100 px-5 py-4 text-sm text-slate-500">
-                No practice for {student.name} in {chosen === "all" ? "this class" : unitTitle} yet.
+                No practice or labs for {student.name} in {chosen === "all" ? "this class" : unitTitle} yet.
               </p>
             ) : (
               <ul>
                 {work.map((w) => (
-                  <WorkRow key={w.assignmentId} item={w} href={practiceStudentPath(courseId, w.reviewId, w.periodId, studentId)} />
+                  <WorkRow key={w.assignmentId} item={w} href={workHref(courseId, w, studentId)} />
                 ))}
               </ul>
             )}
             <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
-              Tests and labs will show here once they&rsquo;re added to units.
+              Tests will show here once they&rsquo;re added to units.
             </p>
           </section>
 
@@ -199,7 +202,52 @@ async function Student({
   );
 }
 
+/** Practice: their work in that period. Labs: the report that counts, else the lab's period results. */
+function workHref(courseId: string, item: StudentWorkItem, studentId: string): string {
+  if (item.lab) {
+    return item.lab.reportAttemptId
+      ? reportHref(item.lab.labId, item.lab.reportAttemptId)
+      : labActivityPath(courseId, item.lab.activityId, item.periodId);
+  }
+  return practiceStudentPath(courseId, item.reviewId!, item.periodId, studentId);
+}
+
+function LabWorkRow({ item, href }: { item: StudentWorkItem; href: string }) {
+  const lab = item.lab!;
+  return (
+    <li className="border-t border-slate-100" data-testid="student-work-lab">
+      <Link
+        href={href}
+        className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-5 py-3 text-sm hover:bg-slate-50"
+      >
+        <KindTag kind="lab" />
+        <span className="min-w-0">
+          <span className="font-semibold text-slate-900">{item.title}</span>
+          <span className="block text-xs text-slate-600">
+            {item.missing ? (
+              <span className="rounded bg-red-50 px-1.5 py-0.5 font-semibold text-red-800">Missing</span>
+            ) : (
+              labStatusText(lab.status)
+            )}
+            {item.dueAt && (
+              <>
+                {" · due "}
+                <LocalTime value={item.dueAt} dateOnly />
+              </>
+            )}
+            {item.formerPeriodLabel && ` · in ${item.formerPeriodLabel}`}
+          </span>
+        </span>
+        <span className={`text-right font-semibold ${lab.bestPct !== null ? "text-slate-900" : "text-slate-400"}`}>
+          {lab.bestPct !== null ? formatScore(lab.bestPct) : "—"}
+        </span>
+      </Link>
+    </li>
+  );
+}
+
 function WorkRow({ item, href }: { item: StudentWorkItem; href: string }) {
+  if (item.lab) return <LabWorkRow item={item} href={href} />;
   const pct = item.skillsTotal ? Math.round((item.skillsProficient / item.skillsTotal) * 100) : 0;
   return (
     <li className="border-t border-slate-100">
@@ -207,7 +255,7 @@ function WorkRow({ item, href }: { item: StudentWorkItem; href: string }) {
         href={href}
         className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-5 py-3 text-sm hover:bg-slate-50"
       >
-        <span className="rounded-md bg-accent-50 px-2 py-0.5 text-xs font-semibold text-accent-700">Practice</span>
+        <KindTag kind="practice" />
         <span className="min-w-0">
           <span className="font-semibold text-slate-900">{item.title}</span>
           <span className="block text-xs text-slate-600">

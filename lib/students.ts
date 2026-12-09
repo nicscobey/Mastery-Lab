@@ -3,6 +3,8 @@ import { flagText, getAttentionFlags, targetOf, type AttentionFlag, type Attenti
 import { getClassContent, type ClassContent, type ClassSkill } from "@/lib/class-content";
 import { isUuid } from "@/lib/classes";
 import { getWatchList, type WatchItem } from "@/lib/dashboard";
+import type { LabCellStatus } from "@/lib/lab-grades";
+import { getLab } from "@/lib/labs/registry";
 import { attentionReason, rosterOrder, type SkillStatus } from "@/lib/student-labels";
 import { createClient } from "@/lib/supabase/server";
 
@@ -83,6 +85,7 @@ export async function getClassStudents(teacherId: string, courseId: string): Pro
     getWatchList(teacherId),
     getAttentionFlags(teacherId, courseId),
   ]);
+  const labSaves = await labActivity(supabase, periodIds);
   if (codes.error || enrollments.error || extra.error || statuses.error || attempts.error) {
     throw new Error("Could not load this class's students.");
   }
@@ -96,7 +99,7 @@ export async function getClassStudents(teacherId: string, courseId: string): Pro
   const rows = (enrollments.data ?? []) as Enrollment[];
   const names = await displayNames(supabase, [...new Set(rows.map((r) => r.student_id))]);
   const extraFor = new Map((extra.data ?? []).map((r) => [r.student_id, Number(r.time_multiplier)]));
-  const lastActive = latestActivity((statuses.data ?? []) as StatusRow[], attempts.data ?? []);
+  const lastActive = latestActivity((statuses.data ?? []) as StatusRow[], [...(attempts.data ?? []), ...labSaves]);
   const current = content.units.find((u) => u.id === content.course.currentUnitId) ?? null;
   const unitSkillIds = current ? skillsOfUnit(content.skills, current.id).map((s) => s.id) : [];
   const proficientIn = new Map<string, Set<string>>();
@@ -143,9 +146,14 @@ export async function getClassStudents(teacherId: string, courseId: string): Pro
 // One student
 
 export type StudentWorkItem = {
+  kind: "practice" | "lab";
+  /** The practice's or the lab's assignment in that period. */
   assignmentId: string;
-  reviewId: string;
+  /** Practice only. */
+  reviewId: string | null;
   title: string;
+  /** Its place in the unit (practice and labs share one order). */
+  position: number;
   unitId: string | null;
   periodId: string;
   /** Set when it's from a period they've left ("in Period 2"). */
@@ -154,8 +162,10 @@ export type StudentWorkItem = {
   skillsProficient: number;
   skillsTotal: number;
   started: boolean;
-  /** Graded, past their deadline, nothing answered before it (the Grades tab's Missing). */
+  /** Graded, past their deadline, nothing answered (or handed in) before it (the Grades tab's Missing). */
   missing: boolean;
+  /** Labs only. */
+  lab: { labId: string; activityId: string; status: LabCellStatus; bestPct: number | null; reportAttemptId: string | null } | null;
 };
 
 export type StudentSkillRow = {
@@ -214,6 +224,15 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
   if (enrollments.error || extra.error || statuses.error || attempts.error || assignments.error) {
     throw new Error("Could not load this student.");
   }
+  const [labSaves, labCells] = await Promise.all([
+    labActivity(supabase, periodIds, studentId),
+    supabase
+      .from("lab_gradebook_cells")
+      .select("lab_assignment_id, class_id, activity_id, lab_id, unit_id, activity_position, effective_due_at, class_due_at, status, best_pct, report_attempt_id, live")
+      .eq("course_id", courseId)
+      .eq("student_id", studentId),
+  ]);
+  if (labCells.error) throw new Error("Could not load this student.");
   const mine = (enrollments.data ?? []) as Enrollment[];
   if (mine.length === 0) return null;
 
@@ -249,9 +268,11 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
     .map((a) => {
       const activity = activityFor.get(a.review_id)!;
       return {
+        kind: "practice" as const,
         assignmentId: a.id,
         reviewId: a.review_id,
         title: activity.title,
+        position: activity.position,
         unitId: activity.unitId,
         periodId: a.class_id,
         formerPeriodLabel: activeIds.has(a.class_id) ? null : (labelFor.get(a.class_id) ?? "another period"),
@@ -260,9 +281,50 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
         skillsTotal: totalFor.get(a.id) ?? 0,
         started: startedSet.has(a.id),
         missing: missingSet.has(a.id),
+        lab: null,
       };
-    })
-    .sort((x, y) => (activityFor.get(x.reviewId)!.position - activityFor.get(y.reviewId)!.position) || x.title.localeCompare(y.title));
+    });
+  // Their labs: every live lab assignment in a period they've been in (labs phase 7).
+  type LabCell = {
+    lab_assignment_id: string;
+    class_id: string;
+    activity_id: string;
+    lab_id: string;
+    unit_id: string | null;
+    activity_position: number;
+    effective_due_at: string | null;
+    class_due_at: string | null;
+    status: LabCellStatus;
+    best_pct: number | string | null;
+    report_attempt_id: string | null;
+    live: boolean;
+  };
+  for (const c of (labCells.data ?? []) as LabCell[]) {
+    if (!c.live) continue;
+    work.push({
+      kind: "lab",
+      assignmentId: c.lab_assignment_id,
+      reviewId: null,
+      title: getLab(c.lab_id)?.name ?? c.lab_id,
+      position: c.activity_position,
+      unitId: c.unit_id,
+      periodId: c.class_id,
+      formerPeriodLabel: activeIds.has(c.class_id) ? null : (labelFor.get(c.class_id) ?? "another period"),
+      dueAt: c.effective_due_at ?? c.class_due_at,
+      skillsProficient: 0,
+      skillsTotal: 0,
+      started: c.status !== "not_started" && c.status !== "missing",
+      missing: c.status === "missing",
+      lab: {
+        labId: c.lab_id,
+        activityId: c.activity_id,
+        status: c.status,
+        bestPct: c.best_pct === null ? null : Number(c.best_pct),
+        reportAttemptId: c.report_attempt_id,
+      },
+    });
+  }
+  work.sort((x, y) => x.position - y.position || x.title.localeCompare(y.title));
 
   const statusFor = new Map(((statuses.data ?? []) as StatusRow[]).map((r) => [r.objective_id, r]));
   const skills: StudentSkillRow[] = content.skills
@@ -291,7 +353,7 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
     name: profile.data?.display_name ?? "Unknown student",
     activePeriods: [...activeIds].map((id) => ({ id, label: labelFor.get(id) ?? "Period" })),
     enrollments: mine.map((e) => ({ periodId: e.class_id, label: labelFor.get(e.class_id) ?? "Period", status: e.status })),
-    lastActiveAt: latestActivity((statuses.data ?? []) as StatusRow[], attempts.data ?? []).get(studentId) ?? null,
+    lastActiveAt: latestActivity((statuses.data ?? []) as StatusRow[], [...(attempts.data ?? []), ...labSaves]).get(studentId) ?? null,
     extraTime: extra.data ? Number(extra.data.time_multiplier) : null,
     attention,
     work,
@@ -341,7 +403,17 @@ function attentionByStudent(watch: WatchItem[], flags: AttentionFlag[], periods:
   return out;
 }
 
-/** Latest answer or session start per student. */
+/** Lab saves on assignments in these periods, as activity (phase 7: lab work counts). */
+async function labActivity(supabase: Supabase, periodIds: string[], studentId?: string) {
+  if (periodIds.length === 0) return [];
+  let query = supabase.from("lab_attempts").select("student_id, last_saved_at").in("class_id", periodIds);
+  if (studentId) query = query.eq("student_id", studentId);
+  const { data, error } = await query.order("last_saved_at", { ascending: false }).limit(2000);
+  if (error) throw new Error("Could not load lab work.");
+  return (data ?? []).map((r) => ({ student_id: r.student_id as string, started_at: r.last_saved_at as string }));
+}
+
+/** Latest answer, session start or lab save per student. */
 function latestActivity(statuses: StatusRow[], attempts: { student_id: string; started_at: string }[]) {
   const latest = new Map<string, string>();
   const bump = (id: string, at: string | null) => {

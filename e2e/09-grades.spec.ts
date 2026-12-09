@@ -114,7 +114,7 @@ test.describe("teacher", () => {
     await expect(page).toHaveURL(/unit=all/);
     await expect(page.getByRole("columnheader", { name: /^Average/ })).toBeVisible();
     await page.getByRole("combobox", { name: "Unit" }).selectOption({ label: "Unit 2: Water" });
-    await expect(page.getByText("No practice in Unit 2: Water is assigned to Period 1 yet.")).toBeVisible();
+    await expect(page.getByText("No practice or labs in Unit 2: Water are assigned to Period 1 yet.")).toBeVisible();
     await expect(page.getByRole("link", { name: "Export CSV" })).toHaveCount(0);
   });
 
@@ -157,7 +157,7 @@ test.describe("teacher", () => {
     const attention = card(page, "Needs your attention");
     await expect(attention.getByText(/^Missing: Rocks practice \(due [A-Z][a-z]{2} \d+\)$/)).toBeVisible();
     await expect(attention.getByRole("link", { name: mo.name })).toBeVisible();
-    await expect(attention.getByText(/^Inactive: no practice in \d+ days$/)).toBeVisible();
+    await expect(attention.getByText(/^Inactive: no work in \d+ days$/)).toBeVisible();
     await expect(attention.getByRole("link", { name: quinn.name })).toBeVisible();
 
     await page.goto(`${cls}/students`);
@@ -165,7 +165,7 @@ test.describe("teacher", () => {
     const roster = (name: string) =>
       page.getByRole("row").filter({ has: page.getByRole("rowheader", { name, exact: true }) });
     await expect(roster(mo.name)).toContainText(/Missing: Rocks practice \(due [A-Z][a-z]{2} \d+\)/);
-    await expect(roster(quinn.name)).toContainText(/Inactive: no practice in \d+ days/);
+    await expect(roster(quinn.name)).toContainText(/Inactive: no work in \d+ days/);
     await expect(roster(lee.name)).not.toContainText("Missing");
 
     await page.goto("/");

@@ -14,11 +14,14 @@ import { flagText, getAttentionFlags, targetOf } from "@/lib/attention";
 import { requireUser } from "@/lib/auth";
 import { findTeacherClass, getClassContent, getClassProficiency } from "@/lib/class-content";
 import { periodsLabel, proficientLabel, shortPeriod } from "@/lib/class-units";
+import { getLab } from "@/lib/labs/registry";
+import { KindTag } from "@/app/ui/units-board";
 import { getWatchList } from "@/lib/dashboard";
 import {
   classPath,
   classStudentsPath,
   classUnitsPath,
+  labActivityPath,
   practicePath,
   practiceStudentPath,
   skillPath,
@@ -94,11 +97,14 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
         studentId: f.studentId,
         studentName: f.studentName,
         periodId: f.periodId as string | null,
-        context: f.kind === "missing" ? "Graded practice" : "Practice is open in their period",
+        context:
+          f.kind === "missing" ? (f.work.kind === "lab" ? "Graded lab" : "Graded practice") : "Work is open in their period",
         reasons: <AttentionNote note={{ text: flagText(f), dueAt: f.kind === "missing" ? f.dueAt : null }} />,
         viewHref:
           f.kind === "missing"
-            ? practiceStudentPath(courseId, f.reviewId, f.periodId, f.studentId)
+            ? f.work.kind === "lab"
+              ? labActivityPath(courseId, f.work.activityId, f.periodId)
+              : practiceStudentPath(courseId, f.work.reviewId, f.periodId, f.studentId)
             : studentPath(courseId, f.studentId),
         dismiss: dismissFlag.bind(null, f.studentId, targetOf(f)),
       })),
@@ -108,16 +114,33 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
   const now = new Date().getTime();
   const horizon = now + COMING_UP_DAYS * 24 * 60 * 60 * 1000;
   const labelFor = new Map(content.periods.map((p) => [p.id, p.label]));
-  const comingUp = content.activities
-    .filter((a) => !a.archived)
-    .flatMap((a) => {
-      const due = a.assignments.filter(
-        (x) => !x.archived && inView.has(x.periodId) && x.dueAt && Date.parse(x.dueAt) >= now && Date.parse(x.dueAt) <= horizon,
-      );
-      if (due.length === 0) return [];
-      const soonest = due.map((x) => x.dueAt!).sort()[0];
-      return [{ activity: a, soonest, periods: periodsLabel(due.map((x) => labelFor.get(x.periodId) ?? "")) }];
-    })
+  // Practice and labs due soon (phase 7: labs too).
+  const dueSoon = (assignments: { archived: boolean; periodId: string; dueAt: string | null }[]) =>
+    assignments.filter(
+      (x) => !x.archived && inView.has(x.periodId) && x.dueAt && Date.parse(x.dueAt) >= now && Date.parse(x.dueAt) <= horizon,
+    );
+  const comingUp = [
+    ...content.activities.filter((a) => !a.archived).map((a) => ({
+      key: a.activityId,
+      kind: "practice" as const,
+      title: a.title,
+      href: practicePath(courseId, a.reviewId),
+      due: dueSoon(a.assignments),
+    })),
+    ...content.labs.filter((l) => !l.archived).map((l) => ({
+      key: l.activityId,
+      kind: "lab" as const,
+      title: getLab(l.labId)?.name ?? l.labId,
+      href: labActivityPath(courseId, l.activityId),
+      due: dueSoon(l.assignments),
+    })),
+  ]
+    .filter((x) => x.due.length > 0)
+    .map((x) => ({
+      ...x,
+      soonest: x.due.map((d) => d.dueAt!).sort()[0],
+      periods: periodsLabel(x.due.map((d) => labelFor.get(d.periodId) ?? "")),
+    }))
     .sort((x, y) => x.soonest.localeCompare(y.soonest));
 
   const periodFilter = (
@@ -182,15 +205,12 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
             <p className="px-5 py-4 text-sm text-slate-500">Nothing is due in the next {COMING_UP_DAYS} days.</p>
           ) : (
             <ul className="divide-y divide-slate-100">
-              {comingUp.map(({ activity, soonest, periods }) => (
-                <li key={activity.activityId}>
-                  <Link
-                    href={practicePath(courseId, activity.reviewId)}
-                    className="flex items-center justify-between gap-3 px-5 py-3 text-sm hover:bg-slate-50"
-                  >
+              {comingUp.map(({ key, kind, title, href, soonest, periods }) => (
+                <li key={key} data-testid="coming-up">
+                  <Link href={href} className="flex items-center justify-between gap-3 px-5 py-3 text-sm hover:bg-slate-50">
                     <span className="flex min-w-0 items-center gap-2">
-                      <KindTag />
-                      <span className="truncate font-medium text-slate-900">{activity.title}</span>
+                      <KindTag kind={kind} />
+                      <span className="truncate font-medium text-slate-900">{title}</span>
                     </span>
                     <span className="shrink-0 text-slate-500">
                       {periods} · <LocalTime value={soonest} dateOnly />
@@ -256,10 +276,6 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
       </p>
     </div>
   );
-}
-
-function KindTag() {
-  return <span className="rounded-md bg-accent-50 px-2 py-0.5 text-xs font-semibold text-accent-700">Practice</span>;
 }
 
 // A student's class page, tab Unit work (docs/redesign-phase-6-plan.md §2). An
