@@ -169,9 +169,14 @@ then the app**.
   `none` or `all`, `?all=1` turns off "Only what counts for a grade") and
   `/classes/[class]/grades/export` (the CSV, teacher only; 404 for anyone
   else and for a past-year class). The class header has a Grades tab.
-- **Needs attention**: missing and inactive on Overview (with Dismiss, and
-  "N more on the Students tab" past 8), the roster and the student page
-  (Mark as helped clears every reason shown, of any kind). Home's card gets
+- **Needs attention**: missing and inactive on Overview (with Mark as
+  helped, and "N more on the Students tab" past 8), the roster and the
+  student page (Mark as helped clears every reason shown, of any kind).
+  "Mark as helped" is the one name for this action everywhere, Home and
+  Overview included (it was "Dismiss" there). The student page's Work list
+  says "Missing" for missing practice, as Grades does.
+- **Grades with All periods**: each period's average row closes its group;
+  the All periods row is last. Home's card gets
   one line per class ("Earth Science: 1 missing, 1 inactive"; counts are
   students) linking to the Students tab.
 - **Rules worth knowing**:

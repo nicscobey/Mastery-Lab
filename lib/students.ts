@@ -154,6 +154,8 @@ export type StudentWorkItem = {
   skillsProficient: number;
   skillsTotal: number;
   started: boolean;
+  /** Graded, past their deadline, nothing answered before it (the Grades tab's Missing). */
+  missing: boolean;
 };
 
 export type StudentSkillRow = {
@@ -222,17 +224,24 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
   // Their practice: every assignment in a period they've been in.
   const theirAssignments = (assignments.data ?? []).filter((a) => theirPeriods.has(a.class_id) && !a.archived_at);
   const ids = theirAssignments.map((a) => a.id);
-  const [skillLinks, progress, started] = await Promise.all([
+  const [skillLinks, progress, started, missingCells] = await Promise.all([
     ids.length ? supabase.from("assignment_objectives").select("assignment_id, objective_id").in("assignment_id", ids) : empty(),
     ids.length
       ? supabase.from("objective_mastery").select("assignment_id, objective_id, is_mastered").in("assignment_id", ids).eq("student_id", studentId)
       : empty(),
     ids.length ? supabase.from("assignment_progress").select("assignment_id").in("assignment_id", ids).eq("student_id", studentId) : empty(),
+    supabase
+      .from("gradebook_cells")
+      .select("assignment_id")
+      .eq("course_id", courseId)
+      .eq("student_id", studentId)
+      .eq("status", "missing"),
   ]);
-  if (skillLinks.error || progress.error || started.error) throw new Error("Could not load this student.");
+  if (skillLinks.error || progress.error || started.error || missingCells.error) throw new Error("Could not load this student.");
   const totalFor = countBy((skillLinks.data ?? []).map((l) => l.assignment_id));
   const proficientFor = countBy((progress.data ?? []).filter((p) => p.is_mastered).map((p) => p.assignment_id));
   const startedSet = new Set((started.data ?? []).map((p) => p.assignment_id));
+  const missingSet = new Set((missingCells.data ?? []).map((c) => c.assignment_id as string));
   const activityFor = new Map(content.activities.map((a) => [a.reviewId, a]));
 
   const work: StudentWorkItem[] = theirAssignments
@@ -250,6 +259,7 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
         skillsProficient: proficientFor.get(a.id) ?? 0,
         skillsTotal: totalFor.get(a.id) ?? 0,
         started: startedSet.has(a.id),
+        missing: missingSet.has(a.id),
       };
     })
     .sort((x, y) => (activityFor.get(x.reviewId)!.position - activityFor.get(y.reviewId)!.position) || x.title.localeCompare(y.title));

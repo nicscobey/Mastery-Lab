@@ -89,6 +89,11 @@ test.describe("teacher", () => {
     await expect(row(page, quinn.name).getByTestId("grades-average")).toHaveText("Not due yet");
     const averages = page.getByTestId("grades-period-average");
     await expect(averages.getByRole("rowheader")).toHaveText(["P1 average", "P4 average", "All periods"]);
+    // Each period's average closes its group; All periods is last.
+    const order = await page
+      .locator("tbody tr, tfoot tr")
+      .evaluateAll((rows) => rows.map((r) => r.querySelector("th")?.textContent?.trim() ?? ""));
+    expect(order).toEqual([e1.label, ada.name, gia.name, lee.name, mo.name, "P1 average", e4.label, quinn.name, "P4 average", "All periods"]);
     await expect(averages.nth(1).getByRole("cell").first()).toHaveText("Not due yet0 of 1 proficient");
     await expect(averages.nth(2).getByRole("cell").first()).toHaveText("46%2 of 5 proficient");
   });
@@ -171,12 +176,17 @@ test.describe("teacher", () => {
     await expect(page).toHaveURL(`${cls}/students`);
   });
 
-  test("Mark as helped clears missing (the grade stays Missing); Dismiss clears inactive", async ({ page }) => {
+  test("Mark as helped clears missing (the grade stays Missing); so does Overview's Mark as helped for inactive", async ({ page }) => {
     await page.goto(`${cls}/students/${mo.id}`);
     const section = page.getByRole("region", { name: "Needs attention" });
     await expect(section).toContainText("Missing: Rocks practice");
     await section.getByRole("button", { name: "Mark as helped" }).click();
     await expect(section).toHaveCount(0);
+    // The work list still says Missing: the grade doesn't change.
+    await expect(page.getByRole("region", { name: "Work" }).getByRole("listitem").filter({ hasText: "Rocks practice" })).toContainText(
+      "Missing",
+    );
+    await expect(page.getByRole("region", { name: "Work" })).not.toContainText(/Rocks practice\s*Not started/);
     await page.goto(`${gradesUrl}?period=${e1.id}`);
     await expect(cells(page, mo.name).first()).toHaveText("Missing");
 
@@ -184,7 +194,7 @@ test.describe("teacher", () => {
     const attention = card(page, "Needs your attention");
     await expect(attention.getByRole("link", { name: mo.name })).toHaveCount(0);
     const quinnItem = attention.getByRole("listitem").filter({ has: page.getByRole("link", { name: quinn.name }) });
-    await quinnItem.getByRole("button", { name: "Dismiss" }).click();
+    await quinnItem.getByRole("button", { name: "Mark as helped" }).click();
     await expect(attention.getByRole("link", { name: quinn.name })).toHaveCount(0);
 
     await page.goto("/");

@@ -211,9 +211,13 @@ function WorkRow({ item, href }: { item: StudentWorkItem; href: string }) {
         <span className="min-w-0">
           <span className="font-semibold text-slate-900">{item.title}</span>
           <span className="block text-xs text-slate-600">
+            {item.missing && (
+              <span className="rounded bg-red-50 px-1.5 py-0.5 font-semibold text-red-800">Missing</span>
+            )}
+            {item.missing && item.started && " · "}
             {item.started
-              ? `${item.skillsProficient} of ${item.skillsTotal} ${item.skillsTotal === 1 ? "skill" : "skills"} proficient`
-              : "Not started"}
+              ? `${item.skillsProficient} of ${item.skillsTotal} ${item.skillsTotal === 1 ? "skill" : "skills"} proficient${item.missing ? " after the deadline" : ""}`
+              : !item.missing && "Not started"}
             {item.dueAt && (
               <>
                 {" · due "}

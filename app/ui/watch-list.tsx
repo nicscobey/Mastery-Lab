@@ -72,8 +72,8 @@ export async function WatchList({ teacherId }: { teacherId: string }) {
               )}
               <ActionButton
                 action={dismissWatch.bind(null, item.studentId, item.assignmentId)}
-                label="Dismiss"
-                pendingLabel="Dismissing…"
+                label="Mark as helped"
+                pendingLabel="Saving…"
               />
             </div>
           </li>

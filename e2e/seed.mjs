@@ -163,6 +163,7 @@ try {
   // to 100%), Ada (adjusted to 85%). In P4: Quinn, quiet for 10 days.
   const earth = await createCourse(s, teacher.id, `Earth Science ${tag}`, ['Period 1', 'Period 4']);
   const [e1, e4] = earth.periods;
+  await T("select public.update_course($1, $2, 'earth-science', $3)", [earth.courseId, `Earth Science ${tag}`, '2026-27']);
   const rocksUnit = await unit(earth.courseId, 'Unit 1: Rocks');
   await unit(earth.courseId, 'Unit 2: Water');
   await T('select public.set_current_unit($1, $2)', [earth.courseId, rocksUnit]);

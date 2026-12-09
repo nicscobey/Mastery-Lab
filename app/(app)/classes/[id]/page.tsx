@@ -164,7 +164,7 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
                         View
                       </Link>
                     )}
-                    <ActionButton action={item.dismiss} label="Dismiss" pendingLabel="Dismissing…" />
+                    <ActionButton action={item.dismiss} label="Mark as helped" pendingLabel="Saving…" />
                   </div>
                 </li>
               ))}

@@ -48,7 +48,7 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
           </tr>
         </thead>
         <tbody>
-          {groups.map((g) => (
+          {groups.map((g, gi) => (
             <Fragment key={g.period.id}>
               {!selected && (
                 <tr className="border-b border-slate-200 bg-slate-50/60">
@@ -82,35 +82,43 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                   </td>
                 </tr>
               ))}
+              {averages[gi] && <AverageRow average={averages[gi]} columns={columns} />}
             </Fragment>
           ))}
         </tbody>
-        <tfoot>
-          {averages.map((a) => (
-            <tr key={a.label} className="border-t border-slate-200 bg-slate-50 align-top" data-testid="grades-period-average">
-              <th scope="row" className="sticky left-0 z-10 bg-slate-50 px-4 py-2.5 text-left font-semibold text-slate-700">
-                {a.label === "All periods" ? "All periods" : `${shortPeriod(a.label)} average`}
-              </th>
-              {a.columns.map((c, i) => (
-                <td key={columns[i].activityId} className="px-3 py-2.5">
-                  <span className="block font-semibold tabular-nums text-slate-900">
-                    {c.average === null ? <span className="font-normal text-slate-500">Not due yet</span> : percent(c.average)}
-                  </span>
-                  {c.of > 0 && (
-                    <span className="block text-xs text-slate-500">
-                      {c.proficient} of {c.of} proficient
-                    </span>
-                  )}
-                </td>
-              ))}
-              <td className="border-l border-slate-200 px-3 py-2.5 font-semibold tabular-nums text-slate-900">
-                {a.average === null ? <span className="font-normal text-slate-500">Not due yet</span> : percent(a.average)}
-              </td>
-            </tr>
-          ))}
-        </tfoot>
+        {averages.length > groups.length && (
+          <tfoot>
+            <AverageRow average={averages[averages.length - 1]} columns={columns} />
+          </tfoot>
+        )}
       </table>
     </div>
+  );
+}
+
+/** A period's average row (at the end of its group), or All periods (at the bottom). */
+function AverageRow({ average: a, columns }: { average: ClassGrades["averages"][number]; columns: ClassGrades["columns"] }) {
+  return (
+    <tr className="border-t border-slate-200 bg-slate-50 align-top" data-testid="grades-period-average">
+      <th scope="row" className="sticky left-0 z-10 bg-slate-50 px-4 py-2.5 text-left font-semibold text-slate-700">
+        {a.label === "All periods" ? "All periods" : `${shortPeriod(a.label)} average`}
+      </th>
+      {a.columns.map((c, i) => (
+        <td key={columns[i].activityId} className="px-3 py-2.5">
+          <span className="block font-semibold tabular-nums text-slate-900">
+            {c.average === null ? <span className="font-normal text-slate-500">Not due yet</span> : percent(c.average)}
+          </span>
+          {c.of > 0 && (
+            <span className="block text-xs text-slate-500">
+              {c.proficient} of {c.of} proficient
+            </span>
+          )}
+        </td>
+      ))}
+      <td className="border-l border-slate-200 px-3 py-2.5 font-semibold tabular-nums text-slate-900">
+        {a.average === null ? <span className="font-normal text-slate-500">Not due yet</span> : percent(a.average)}
+      </td>
+    </tr>
   );
 }
 
