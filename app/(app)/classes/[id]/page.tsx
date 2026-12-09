@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ActionButton } from "@/app/ui/action-button";
+import { AttentionNote } from "@/app/ui/attention-notes";
 import { Card } from "@/app/ui/card";
 import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
 import { LocalTime } from "@/app/ui/local-time";
@@ -10,14 +11,23 @@ import { PeriodChips } from "@/app/ui/period-chips";
 import { ProgressBar } from "@/app/ui/progress-bar";
 import { AssignmentCards } from "@/app/ui/student-home";
 import { StatusBadge, classLabel } from "@/app/ui/student-class-list";
+import { flagText, getAttentionFlags, targetOf } from "@/lib/attention";
 import { requireUser } from "@/lib/auth";
 import { findTeacherClass, getClassContent, getClassProficiency } from "@/lib/class-content";
 import { periodsLabel, proficientLabel, shortPeriod } from "@/lib/class-units";
 import { getStudentClasses, isUuid } from "@/lib/classes";
 import { getWatchList } from "@/lib/dashboard";
-import { classPath, classStudentsPath, classUnitsPath, practicePath, skillPath, studentPath } from "@/lib/paths";
+import {
+  classPath,
+  classStudentsPath,
+  classUnitsPath,
+  practicePath,
+  practiceStudentPath,
+  skillPath,
+  studentPath,
+} from "@/lib/paths";
 import { getMyAssignments } from "@/lib/practice";
-import { dismissWatch } from "@/lib/watch-actions";
+import { dismissFlag, dismissWatch } from "@/lib/watch-actions";
 
 export const metadata: Metadata = {
   title: "Class",
@@ -60,11 +70,42 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
   const current = content.units.find((u) => u.id === content.course.currentUnitId) ?? null;
   const currentSkills = current ? content.skills.filter((s) => s.unitId === current.id && !s.archived) : [];
 
-  const [watch, proficiency] = await Promise.all([
+  const [watch, flags, proficiency] = await Promise.all([
     getWatchList(teacherId),
+    getAttentionFlags(teacherId, courseId),
     getClassProficiency(courseId, currentSkills.map((s) => s.id)),
   ]);
-  const attention = watch.filter((w) => w.classId && inView.has(w.classId));
+  // Watch flags first (the most recent first), then missing work and inactive students.
+  const attention = [
+    ...watch
+      .filter((w) => w.classId && inView.has(w.classId))
+      .map((w) => ({
+        key: w.key,
+        studentId: w.studentId,
+        studentName: w.studentName,
+        periodId: w.classId,
+        context: w.context,
+        reasons: <>{w.reasons.join(" · ")}</>,
+        viewHref: w.detailsHref,
+        dismiss: dismissWatch.bind(null, w.studentId, w.assignmentId),
+      })),
+    ...flags
+      .filter((f) => inView.has(f.periodId))
+      .map((f) => ({
+        key: f.key,
+        studentId: f.studentId,
+        studentName: f.studentName,
+        periodId: f.periodId as string | null,
+        context: f.kind === "missing" ? "Graded practice" : "Practice is open in their period",
+        reasons: <AttentionNote note={{ text: flagText(f), dueAt: f.kind === "missing" ? f.dueAt : null }} />,
+        viewHref:
+          f.kind === "missing"
+            ? practiceStudentPath(courseId, f.reviewId, f.periodId, f.studentId)
+            : studentPath(courseId, f.studentId),
+        dismiss: dismissFlag.bind(null, f.studentId, targetOf(f)),
+      })),
+  ];
+  const ATTENTION_SHOWN = 8;
 
   const now = new Date().getTime();
   const horizon = now + COMING_UP_DAYS * 24 * 60 * 60 * 1000;
@@ -102,7 +143,7 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
             </p>
           ) : (
             <ul className="divide-y divide-slate-100">
-              {attention.slice(0, 8).map((item) => (
+              {attention.slice(0, ATTENTION_SHOWN).map((item) => (
                 <li key={item.key} className="flex flex-wrap items-start gap-x-3 gap-y-1 px-5 py-3 text-sm">
                   <div className="min-w-0 flex-1">
                     <p>
@@ -112,25 +153,28 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
                       >
                         {item.studentName}
                       </Link>
-                      {item.classId && <span className="text-slate-500"> · {shortPeriod(labelFor.get(item.classId) ?? "")}</span>}
+                      {item.periodId && <span className="text-slate-500"> · {shortPeriod(labelFor.get(item.periodId) ?? "")}</span>}
                     </p>
                     <p className="text-slate-500">{item.context}</p>
-                    <p className="text-amber-800">{item.reasons.join(" · ")}</p>
+                    <p className="text-amber-800">{item.reasons}</p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
-                    {item.detailsHref && (
-                      <Link href={item.detailsHref} className="rounded-md px-2 py-1 font-medium text-brand-700 hover:bg-brand-50">
+                    {item.viewHref && (
+                      <Link href={item.viewHref} className="rounded-md px-2 py-1 font-medium text-brand-700 hover:bg-brand-50">
                         View
                       </Link>
                     )}
-                    <ActionButton
-                      action={dismissWatch.bind(null, item.studentId, item.assignmentId)}
-                      label="Dismiss"
-                      pendingLabel="Dismissing…"
-                    />
+                    <ActionButton action={item.dismiss} label="Dismiss" pendingLabel="Dismissing…" />
                   </div>
                 </li>
               ))}
+              {attention.length > ATTENTION_SHOWN && (
+                <li className="px-5 py-3 text-sm">
+                  <Link href={classStudentsPath(courseId, selected?.id)} className="font-medium text-brand-700 hover:text-brand-800">
+                    {attention.length - ATTENTION_SHOWN} more on the Students tab →
+                  </Link>
+                </li>
+              )}
             </ul>
           )}
         </Card>

@@ -56,7 +56,7 @@ export function attentionReason(reason: string, practiceTitle: string | null): s
 }
 
 /** Roster order: students who need attention first, then by name. */
-export function rosterOrder<T extends { name: string; attention: string[] }>(rows: T[]): T[] {
+export function rosterOrder<T extends { name: string; attention: unknown[] }>(rows: T[]): T[] {
   return [...rows].sort(
     (a, b) => Number(b.attention.length > 0) - Number(a.attention.length > 0) || a.name.localeCompare(b.name),
   );

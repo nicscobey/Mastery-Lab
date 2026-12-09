@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import type { AttentionTarget } from "@/lib/attention";
+import { dismissTarget, validTarget } from "@/lib/attention-dismiss";
 import { isUuid } from "@/lib/classes";
 import { explain } from "@/lib/db-errors";
 import { classStudentsPath } from "@/lib/paths";
@@ -93,20 +95,21 @@ export async function restoreToPeriod(courseId: string, periodId: string, studen
 }
 
 /**
- * Mark as helped: clears the flags showing now (decision 3). Each is
- * dismissed as "Ignore" does, so a new flag later still appears.
+ * Mark as helped: clears the flags showing now (phase 4 decision 3), watch
+ * flags and missing or inactive alike. Each is dismissed as "Dismiss" does,
+ * so a new flag later still appears.
  */
-export async function markHelped(
-  courseId: string,
-  studentId: string,
-  assignmentIds: (string | null)[],
-): Promise<StudentState> {
-  if (!isUuid(courseId) || !isUuid(studentId) || assignmentIds.some((id) => id !== null && !isUuid(id))) {
+export async function markHelped(courseId: string, studentId: string, targets: AttentionTarget[]): Promise<StudentState> {
+  if (!isUuid(courseId) || !isUuid(studentId) || !Array.isArray(targets) || !targets.every(validTarget)) {
     return { error: "Invalid request." };
   }
   const supabase = await createClient();
-  for (const assignmentId of new Set(assignmentIds)) {
-    const { error } = await supabase.rpc("dismiss_watch", { p_student_id: studentId, p_assignment_id: assignmentId });
+  const seen = new Set<string>();
+  for (const target of targets) {
+    const key = JSON.stringify(target);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const { error } = await dismissTarget(supabase, studentId, target);
     if (error) return { error: "That couldn't be saved. Please try again." };
   }
   refresh();

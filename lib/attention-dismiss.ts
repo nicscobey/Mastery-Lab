@@ -1,0 +1,28 @@
+import type { AttentionTarget } from "@/lib/attention";
+import { isUuid } from "@/lib/classes";
+import type { createClient } from "@/lib/supabase/server";
+
+// Shared by Dismiss and Mark as helped (server actions). Not an action file:
+// these take a database client and must not be callable from the browser.
+
+/** A target from the client, checked before it reaches the database. */
+export function validTarget(target: AttentionTarget): boolean {
+  if (!target || typeof target !== "object") return false;
+  if (target.kind === "watch") return target.assignmentId === null || isUuid(target.assignmentId);
+  if (target.kind === "missing") return isUuid(target.assignmentId);
+  if (target.kind === "inactive") return isUuid(target.periodId);
+  return false;
+}
+
+/** The RPC for a target: dismiss_watch, or dismiss_attention for missing and inactive. */
+export async function dismissTarget(supabase: Awaited<ReturnType<typeof createClient>>, studentId: string, target: AttentionTarget) {
+  if (target.kind === "watch") {
+    return supabase.rpc("dismiss_watch", { p_student_id: studentId, p_assignment_id: target.assignmentId });
+  }
+  return supabase.rpc("dismiss_attention", {
+    p_student_id: studentId,
+    p_kind: target.kind,
+    p_assignment_id: target.kind === "missing" ? target.assignmentId : null,
+    p_class_id: target.kind === "inactive" ? target.periodId : null,
+  });
+}

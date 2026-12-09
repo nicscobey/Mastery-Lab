@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AttentionNote } from "@/app/ui/attention-notes";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActionButton } from "@/app/ui/action-button";
@@ -137,12 +138,14 @@ async function Student({
             </h2>
             <ul className="mt-1 space-y-0.5 text-sm text-slate-700">
               {student.attention.map((a, i) => (
-                <li key={i}>{a.text}</li>
+                <li key={i}>
+                  <AttentionNote note={a} />
+                </li>
               ))}
             </ul>
           </div>
           <ActionButton
-            action={markHelped.bind(null, courseId, studentId, student.attention.map((a) => a.assignmentId))}
+            action={markHelped.bind(null, courseId, studentId, student.attention.map((a) => a.target))}
             label="Mark as helped"
             pendingLabel="Saving…"
             tone="primary"

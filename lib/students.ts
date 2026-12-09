@@ -1,4 +1,5 @@
 import { io } from "next/cache";
+import { flagText, getAttentionFlags, targetOf, type AttentionFlag, type AttentionTarget } from "@/lib/attention";
 import { getClassContent, type ClassContent, type ClassSkill } from "@/lib/class-content";
 import { isUuid } from "@/lib/classes";
 import { getWatchList, type WatchItem } from "@/lib/dashboard";
@@ -20,6 +21,9 @@ export type PeriodCard = {
   code: { code: string; enabled: boolean; expiresAt: string | null } | null;
 };
 
+/** One needs-attention reason: words, a due date shown after them (missing work), and what Mark as helped clears. */
+export type AttentionNote = { text: string; dueAt: string | null; target: AttentionTarget };
+
 /** One row of the roster: a student in one period (active), or their last period (removed). */
 export type RosterRow = {
   studentId: string;
@@ -31,8 +35,8 @@ export type RosterRow = {
   /** Skills in the current unit: proficient of total; null without a current unit. */
   unitSkills: { proficient: number; total: number } | null;
   extraTime: number | null;
-  /** Needs attention, in words (empty when nothing). */
-  attention: string[];
+  /** Needs attention (empty when nothing). */
+  attention: AttentionNote[];
 };
 
 export type ClassStudents = {
@@ -63,7 +67,7 @@ export async function getClassStudents(teacherId: string, courseId: string): Pro
   await io();
   const supabase = await createClient();
   const periodIds = content.periods.map((p) => p.id);
-  const [codes, enrollments, extra, statuses, attempts, watch] = await Promise.all([
+  const [codes, enrollments, extra, statuses, attempts, watch, flags] = await Promise.all([
     periodIds.length ? supabase.from("class_join_codes").select("class_id, code, enabled, expires_at").in("class_id", periodIds) : empty(),
     periodIds.length
       ? supabase.from("class_enrollments").select("class_id, student_id, status, joined_at, removed_at").in("class_id", periodIds)
@@ -77,6 +81,7 @@ export async function getClassStudents(teacherId: string, courseId: string): Pro
       ? supabase.from("practice_attempts").select("student_id, started_at").in("class_id", periodIds).order("started_at", { ascending: false })
       : empty(),
     getWatchList(teacherId),
+    getAttentionFlags(teacherId, courseId),
   ]);
   if (codes.error || enrollments.error || extra.error || statuses.error || attempts.error) {
     throw new Error("Could not load this class's students.");
@@ -100,7 +105,7 @@ export async function getClassStudents(teacherId: string, courseId: string): Pro
     if (!proficientIn.has(r.student_id)) proficientIn.set(r.student_id, new Set());
     proficientIn.get(r.student_id)!.add(r.objective_id);
   }
-  const attentionFor = attentionByStudent(watch, new Set(periodIds), new Set(rows.map((r) => r.student_id)));
+  const attentionFor = attentionByStudent(watch, flags, new Set(periodIds), new Set(rows.map((r) => r.student_id)));
   const labelFor = new Map(content.periods.map((p) => [p.id, p.label]));
 
   const toRow = (e: Enrollment): RosterRow => ({
@@ -114,7 +119,7 @@ export async function getClassStudents(teacherId: string, courseId: string): Pro
       ? { proficient: unitSkillIds.filter((id) => proficientIn.get(e.student_id)?.has(id)).length, total: unitSkillIds.length }
       : null,
     extraTime: extraFor.get(e.student_id) ?? null,
-    attention: e.status === "active" ? (attentionFor.get(e.student_id) ?? []).map((a) => a.text) : [],
+    attention: e.status === "active" ? (attentionFor.get(e.student_id) ?? []).filter((a) => a.periodId === null || a.periodId === e.class_id) : [],
   });
 
   const activeStudents = new Set(rows.filter((r) => r.status === "active").map((r) => r.student_id));
@@ -171,7 +176,7 @@ export type ClassStudent = {
   lastActiveAt: string | null;
   extraTime: number | null;
   /** Reasons in words, and the flags Mark as helped clears. */
-  attention: { text: string; studentId: string; assignmentId: string | null }[];
+  attention: AttentionNote[];
   work: StudentWorkItem[];
   skills: StudentSkillRow[];
 };
@@ -186,7 +191,7 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
   const periodIds = content.periods.map((p) => p.id);
   if (periodIds.length === 0) return null;
 
-  const [enrollments, extra, statuses, attempts, assignments, watch, profile] = await Promise.all([
+  const [enrollments, extra, statuses, attempts, assignments, watch, profile, flags] = await Promise.all([
     supabase
       .from("class_enrollments")
       .select("class_id, student_id, status, joined_at, removed_at")
@@ -202,6 +207,7 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
     supabase.from("assignments").select("id, review_id, class_id, due_at, archived_at").in("class_id", periodIds),
     getWatchList(teacherId),
     supabase.from("profiles").select("display_name").eq("id", studentId).maybeSingle(),
+    getAttentionFlags(teacherId, courseId),
   ]);
   if (enrollments.error || extra.error || statuses.error || attempts.error || assignments.error) {
     throw new Error("Could not load this student.");
@@ -263,12 +269,10 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
       };
     });
 
-  const attention = active(mine)
-    ? (attentionByStudent(watch, new Set(periodIds), new Set([studentId])).get(studentId) ?? []).map((a) => ({
-        text: a.text,
-        studentId,
-        assignmentId: a.assignmentId,
-      }))
+  const attention: AttentionNote[] = active(mine)
+    ? (attentionByStudent(watch, flags, new Set(periodIds), new Set([studentId])).get(studentId) ?? []).map(
+        ({ text, dueAt, target }) => ({ text, dueAt, target }),
+      )
     : [];
 
   return {
@@ -294,15 +298,35 @@ export function skillsOfUnit(skills: ClassSkill[], unitId: string | null): Class
 
 const active = (rows: Enrollment[]) => rows.some((r) => r.status === "active");
 
-/** Each student's needs-attention reasons in this class (flags in its periods, plus the cross-practice speed flag). */
-function attentionByStudent(watch: WatchItem[], periods: Set<string>, students: Set<string>) {
-  const out = new Map<string, { text: string; assignmentId: string | null }[]>();
+/**
+ * Each student's needs-attention reasons in this class: watch flags in its
+ * periods, the cross-practice speed flag, then missing and inactive.
+ * `periodId` is the flag's period (null for the speed flag).
+ */
+function attentionByStudent(watch: WatchItem[], flags: AttentionFlag[], periods: Set<string>, students: Set<string>) {
+  const out = new Map<string, (AttentionNote & { periodId: string | null })[]>();
+  const add = (studentId: string, note: AttentionNote & { periodId: string | null }) =>
+    out.set(studentId, [...(out.get(studentId) ?? []), note]);
   for (const item of watch) {
     if (!students.has(item.studentId)) continue;
     if (item.classId !== null && !periods.has(item.classId)) continue;
-    const list = out.get(item.studentId) ?? [];
-    for (const reason of item.reasons) list.push({ text: attentionReason(reason, item.practiceTitle), assignmentId: item.assignmentId });
-    out.set(item.studentId, list);
+    for (const reason of item.reasons) {
+      add(item.studentId, {
+        text: attentionReason(reason, item.practiceTitle),
+        dueAt: null,
+        target: { kind: "watch", assignmentId: item.assignmentId },
+        periodId: item.classId,
+      });
+    }
+  }
+  for (const flag of flags) {
+    if (!students.has(flag.studentId) || !periods.has(flag.periodId)) continue;
+    add(flag.studentId, {
+      text: flagText(flag),
+      dueAt: flag.kind === "missing" ? flag.dueAt : null,
+      target: targetOf(flag),
+      periodId: flag.periodId,
+    });
   }
   return out;
 }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ActionButton } from "@/app/ui/action-button";
+import { AttentionNotes } from "@/app/ui/attention-notes";
 import { inputClass } from "@/app/ui/form-styles";
 import { useInBrowser } from "@/app/ui/local-time";
 import { ProgressBar } from "@/app/ui/progress-bar";
@@ -104,7 +105,9 @@ export function StudentsRoster({
                     <td className="px-3 py-3 text-slate-700">{extraTimeLabel(r.extraTime) ?? <span className="text-slate-400">—</span>}</td>
                     <td className="px-5 py-3">
                       {flagged ? (
-                        <span className="font-medium text-amber-900">{r.attention.join(" · ")}</span>
+                        <span className="font-medium text-amber-900">
+                          <AttentionNotes notes={r.attention} />
+                        </span>
                       ) : (
                         <span className="text-slate-400">—</span>
                       )}
