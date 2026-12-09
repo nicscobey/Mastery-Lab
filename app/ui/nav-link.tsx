@@ -11,16 +11,18 @@ type NavItem = {
   href?: string;
   icon: React.ComponentType<{ className?: string }>;
   teacherOnly?: boolean;
+  studentOnly?: boolean;
   /** What students see instead of `label`. */
   studentLabel?: string;
 };
 
 // Practice and skills live inside each class now (docs/redesign-phase-3-plan.md §4).
-// Labs stays until labs move into units (phase 7).
+// Labs moved into units (phase 7): teachers add them from a class; students
+// keep Labs for free play.
 const navItems: NavItem[] = [
   { label: "Home", href: "/", icon: DashboardIcon },
   { label: "My Classes", studentLabel: "Classes", href: "/classes", icon: ClassesIcon },
-  { label: "Labs", href: "/labs", icon: LabsIcon },
+  { label: "Labs", href: "/labs", icon: LabsIcon, studentOnly: true },
   { label: "Reports", icon: ReportsIcon, teacherOnly: true },
 ];
 
@@ -119,7 +121,7 @@ function NavItems({
 }) {
   return (
     <>
-      {navItems.filter((item) => teacher || !item.teacherOnly).map((item) => (
+      {navItems.filter((item) => (teacher ? !item.studentOnly : !item.teacherOnly)).map((item) => (
         <div key={item.label} className={compact ? "contents" : undefined}>
           <NavLink item={item} compact={compact} pathname={pathname} teacher={teacher} />
           {!compact && item.href === "/classes" && classes.length > 0 && (

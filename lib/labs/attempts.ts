@@ -1,6 +1,5 @@
 import { io } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { getTeacherClasses } from "@/lib/classes";
 import { trialVolumeML, type TrialData } from "@/lib/labs/titration/attempt";
 import { progressOf, type Progress } from "@/lib/labs/titration/progress";
 import { parseResumeState } from "@/lib/labs/titration/saved";
@@ -31,7 +30,6 @@ export type LabAttemptRow = {
   assignmentId: string | null;
 };
 
-export type StudentAttemptRow = LabAttemptRow & { studentName: string; classNames: string[] };
 
 type Raw = {
   id: string;
@@ -102,44 +100,3 @@ export async function getMyLabAttempts(studentId: string): Promise<LabAttemptRow
   return toRows(supabase, (data ?? []) as Raw[]);
 }
 
-/**
- * Recent attempts by the teacher's students, newest activity first
- * (phase 3 replaces this with lab assignments).
- */
-export async function getStudentLabAttempts(teacherId: string, limit = 25): Promise<StudentAttemptRow[]> {
-  await io();
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("lab_attempts")
-    .select(COLUMNS)
-    .neq("student_id", teacherId)
-    .neq("status", "abandoned")
-    .order("last_saved_at", { ascending: false })
-    .limit(limit);
-  if (error) throw new Error("Could not load your students' lab attempts.");
-  const rows = await toRows(supabase, (data ?? []) as Raw[]);
-  if (!rows.length) return [];
-
-  const studentIds = [...new Set(rows.map((r) => r.studentId))];
-  const classes = (await getTeacherClasses(teacherId)).filter((c) => !c.archived);
-  const classNames = new Map(classes.map((c) => [c.id, c.section ? `${c.name} (${c.section})` : c.name]));
-  const [enrollments, profiles] = await Promise.all([
-    classes.length
-      ? supabase
-          .from("class_enrollments")
-          .select("class_id, student_id")
-          .in("class_id", classes.map((c) => c.id))
-          .in("student_id", studentIds)
-          .eq("status", "active")
-      : Promise.resolve({ data: [], error: null }),
-    supabase.from("profiles").select("id, display_name").in("id", studentIds),
-  ]);
-  if (enrollments.error || profiles.error) throw new Error("Could not load your students' names.");
-  const byStudent = new Map<string, string[]>();
-  for (const e of enrollments.data ?? []) {
-    const name = classNames.get(e.class_id);
-    if (name) byStudent.set(e.student_id, [...(byStudent.get(e.student_id) ?? []), name]);
-  }
-  const names = new Map((profiles.data ?? []).map((p) => [p.id, p.display_name as string]));
-  return rows.map((r) => ({ ...r, studentName: names.get(r.studentId) ?? "Student", classNames: byStudent.get(r.studentId) ?? [] }));
-}

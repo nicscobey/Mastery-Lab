@@ -8,6 +8,7 @@ import { FreePlayResults, Report } from "@/app/ui/labs/3d/lab-report";
 import { requireUser } from "@/lib/auth";
 import { getLabAttempt } from "@/lib/lab-attempt-actions";
 import { getLab, labPageHref, MODE_NAMES } from "@/lib/labs/registry";
+import { labActivityPath } from "@/lib/paths";
 import { LAB_VERSION } from "@/lib/labs/titration/constants";
 import { freePlayReport } from "@/lib/labs/titration/report";
 import { recordOf } from "@/lib/labs/titration/saved";
@@ -41,17 +42,35 @@ async function AttemptReport({ labId, attemptId }: { labId: string; attemptId: s
   const { attempt, score } = result;
 
   // A teacher sees whose attempt it is.
+  const supabase = await createClient();
   let studentName: string | null = null;
   if (attempt.studentId && attempt.studentId !== user.id) {
-    const supabase = await createClient();
     const { data } = await supabase.from("profiles").select("display_name").eq("id", attempt.studentId).maybeSingle();
     studentName = data?.display_name ?? null;
   }
+  // Back to where it was assigned: the lab's page in the class (teacher) or
+  // the assigned lab (student). Free work goes back to the lab, or My Classes.
+  const { data: link } = await supabase
+    .from("lab_attempts")
+    .select("assignment_id, lab_assignments(activity_id, class_id, classes(course_id))")
+    .eq("id", attemptId)
+    .maybeSingle();
+  type Placed = {
+    assignment_id: string | null;
+    lab_assignments: { activity_id: string; class_id: string; classes: { course_id: string } | null } | null;
+  };
+  const placed = link as unknown as Placed | null;
+  const where = placed?.lab_assignments;
+  const back = user.isTeacher
+    ? where?.classes
+      ? { href: labActivityPath(where.classes.course_id, where.activity_id, where.class_id), text: lab.name }
+      : { href: "/classes", text: "My Classes" }
+    : { href: labPageHref(lab.id, placed?.assignment_id ?? null), text: lab.name };
 
   return (
     <>
-      <Link href={user.isTeacher ? "/labs" : labPageHref(lab.id)} className="text-sm font-medium text-slate-600 hover:text-slate-900">
-        &larr; {user.isTeacher ? "Labs" : lab.name}
+      <Link href={back.href} className="text-sm font-medium text-slate-600 hover:text-slate-900" data-testid="report-back">
+        &larr; {back.text}
       </Link>
       <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900">
         {studentName ? `${studentName}: ` : ""}

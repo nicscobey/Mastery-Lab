@@ -1,12 +1,11 @@
 import Link from "next/link";
-import { Card } from "@/app/ui/card";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
 import { ProgressBar } from "@/app/ui/progress-bar";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { LabCatalog, LabPicture } from "@/app/ui/labs/lab-catalog";
-import { getMyLabAttempts, getStudentLabAttempts, type LabAttemptRow } from "@/lib/labs/attempts";
-import { getLab, labPageHref, labRunHref, MODE_NAMES, reportHref, visibleLabs } from "@/lib/labs/registry";
+import { getMyLabAttempts, type LabAttemptRow } from "@/lib/labs/attempts";
+import { getLab, labPageHref, labRunHref, MODE_NAMES, visibleLabs } from "@/lib/labs/registry";
 
 // The Labs page (docs/labs-dashboard-design.md), one layout per role.
 // Rendered inside the page's <Suspense> boundary.
@@ -40,69 +39,6 @@ export async function StudentLabs({ userId }: { userId: string }) {
           All labs
         </h2>
         <LabCatalog labs={visibleLabs(false)} audience="student" statuses={statusesOf(attempts)} />
-      </section>
-    </>
-  );
-}
-
-export async function TeacherLabs({ userId }: { userId: string }) {
-  const recent = await getStudentLabAttempts(userId);
-  return (
-    <>
-      <LabsHeader text="Virtual labs for your classes. Preview one to see it as a student does (nothing is saved)." />
-      <Card title="Recent student attempts" description="Your students' latest lab attempts, newest first." className="mt-8">
-        {recent.length === 0 ? (
-          <p className="px-5 py-4 text-sm text-slate-600">No student has started a lab yet.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm" data-testid="recent-attempts">
-              <thead className="bg-slate-50 text-xs text-slate-500">
-                <tr>
-                  <th className="px-5 py-2 font-medium">Student</th>
-                  <th className="px-3 py-2 font-medium">Class</th>
-                  <th className="px-3 py-2 font-medium">Lab</th>
-                  <th className="px-3 py-2 font-medium">Mode</th>
-                  <th className="px-3 py-2 font-medium">Status</th>
-                  <th className="px-3 py-2 font-medium">Score</th>
-                  <th className="px-3 py-2 font-medium">Last activity</th>
-                  <th className="px-5 py-2 font-medium">
-                    <span className="sr-only">Report</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-800">
-                {recent.map((a) => (
-                  <tr key={a.id}>
-                    <td className="px-5 py-2.5 font-medium text-slate-900">{a.studentName}</td>
-                    <td className="px-3 py-2.5">{a.classNames.join(", ") || "—"}</td>
-                    <td className="px-3 py-2.5">{getLab(a.labId)?.name ?? a.labId}</td>
-                    <td className="px-3 py-2.5">{MODE_NAMES[a.mode]}</td>
-                    <td className="px-3 py-2.5">
-                      <AttemptStatus attempt={a} />
-                    </td>
-                    <td className="px-3 py-2.5">{scoreText(a)}</td>
-                    <td className="px-3 py-2.5 whitespace-nowrap text-slate-600">
-                      <LocalTime value={a.lastSavedAt} />
-                    </td>
-                    <td className="px-5 py-2.5 text-right whitespace-nowrap">
-                      {a.status === "handed_in" && (
-                        <Link href={reportHref(a.labId, a.id)} className="font-medium text-brand-700 hover:text-brand-900">
-                          View report
-                        </Link>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
-      <section className="mt-8" aria-labelledby="lab-library">
-        <h2 id="lab-library" className="mb-3 text-lg font-semibold text-slate-900">
-          Lab library
-        </h2>
-        <LabCatalog labs={visibleLabs(true)} audience="teacher" />
       </section>
     </>
   );

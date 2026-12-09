@@ -20,6 +20,7 @@ const chooseNotes: Record<string, string> = {
   practice: "Choose a class first: practice is made inside a class, from its Units tab.",
   skill: "Choose a class first: skills are made inside a class, from its Units tab.",
   import: "Choose a class first: open a skill in it, or its Units tab, to import from Canvas.",
+  lab: "Labs are in each class now. Open a class, then + New → Lab.",
 };
 
 // ?choose=practice|skill|import: an old "new" link sent the teacher here to pick a class.

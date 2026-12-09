@@ -75,13 +75,15 @@ test.describe("a teacher with one class", () => {
 test.describe("teacher pages", () => {
   test.use({ storageState: authFile("teacher") });
 
-  test("sidebar: Home, My Classes with this year's classes, Labs; no Reviews or Question Bank", async ({ page }) => {
+  test("sidebar: Home, My Classes with this year's classes; no Labs, Reviews or Question Bank", async ({ page }) => {
     await page.goto("/");
     await expect(page).toHaveTitle(/Home/);
     // Home may open the guided tour over the page; click from another page.
     await page.goto(`/classes/${phys.id}/units`);
     const nav = page.getByRole("navigation", { name: "Main" });
-    for (const name of ["Home", "My Classes", "Labs", "Reports"]) await expect(nav.getByText(name, { exact: true })).toBeVisible();
+    for (const name of ["Home", "My Classes", "Reports"]) await expect(nav.getByText(name, { exact: true })).toBeVisible();
+    // Labs moved into units (phase 7); students keep Labs for free play.
+    await expect(nav.getByText("Labs", { exact: true })).toHaveCount(0);
     await expect(nav.getByRole("link", { name: "Reviews" })).toHaveCount(0);
     await expect(nav.getByRole("link", { name: "Question Bank" })).toHaveCount(0);
     const classes = nav.getByRole("list", { name: "This year's classes" });

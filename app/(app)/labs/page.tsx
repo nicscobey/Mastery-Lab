@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { StudentLabs, TeacherLabs } from "@/app/ui/labs/labs-home";
+import { redirect } from "next/navigation";
+import { StudentLabs } from "@/app/ui/labs/labs-home";
 import { requireUser } from "@/lib/auth";
 
 export const metadata: Metadata = {
   title: "Labs",
 };
 
-// The Labs page (docs/labs-dashboard-design.md): the same URL for students
-// and teachers, a different layout for each, like the Dashboard.
+// The Labs page (docs/labs-dashboard-design.md): students' free play. The
+// teacher Labs dashboard retired in phase 7 (decision 12): labs are added
+// from a class, and its parts moved to Home, Overview and the lab's page.
 export default function LabsPage() {
   return (
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
@@ -21,7 +23,8 @@ export default function LabsPage() {
 
 async function Labs() {
   const user = await requireUser();
-  return user.isTeacher ? <TeacherLabs userId={user.id} /> : <StudentLabs userId={user.id} />;
+  if (user.isTeacher) redirect("/classes?choose=lab");
+  return <StudentLabs userId={user.id} />;
 }
 
 function LabsSkeleton() {
