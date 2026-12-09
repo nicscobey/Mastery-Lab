@@ -5,8 +5,9 @@ gets its own design doc (like the others in `docs/`) before any code.
 
 ## Titration lab: fix before it's ready (MVP, found 2026-12-09)
 
-Found in a full guided run of an assigned lab. The lab isn't considered
-ready for students until these are fixed.
+Found in a full guided run of an assigned lab (items 1–4), plus grading
+changes decided the same day (items 5–7). The lab isn't considered ready
+for students until these are done.
 
 ### 1. Running out of NaOH
 
@@ -56,6 +57,58 @@ ready for students until these are fixed.
   recorded.
 - "Calculate titre" never gives a zero or negative titre, and scoring
   ignores any such trial.
+
+### 5. Completion-only credit (teacher setting)
+
+- When assigning a lab to a period, the teacher can choose how it's
+  graded: **Score** (the rubric), **Completion** (full points for
+  finishing), or **Not graded**.
+- **Completion:** any **guided attempt handed in by the due date** gets
+  100%. Handed in after the due date shows as Late, as for scored labs.
+- The student still gets the full score report, so they can learn from
+  it; only the grade is completion.
+- Shown in Grades as "Complete" (or the %), and the CSV as 100.
+- Decided 2026-12-09.
+
+### 6. Check and retry calculations before handing in
+
+- On the results sheet, a **"Check my answers"** button marks each
+  calculation ✓ or "Not quite", **without showing the correct value**.
+- "Not quite" says which part is off (the number, the units, or the
+  significant figures), so the student knows what to look at.
+- **Up to 3 checks per answer. Right on any of the 3 tries = full points**
+  for that answer. After the 3rd miss the box locks.
+- The true concentration and correct values are only shown after Hand in,
+  as today.
+- Each check is logged, so the teacher's report shows how many tries each
+  answer took.
+- Decided 2026-12-09.
+
+### 7. Gentler scoring: fewer points for Results, more for Technique
+
+A virtual burette is hard to control precisely, so students shouldn't
+lose many points for it. They should earn more "free" points just for
+working through the lab properly.
+
+| Area | Now | New |
+|---|---|---|
+| Technique | 15 (5 checks × 3) | **30** (5 checks × 6) |
+| Burette readings | 30 | 30 |
+| Results | 30 | **15**, with looser limits |
+| Calculations and questions | 25 | 25 (with retries, item 6) |
+
+New Results limits (15 points):
+- **Endpoint (5):** a trial overshoots only if more than **0.20 mL** went
+  in past the endpoint; −2 per overshot trial (minimum 0).
+- **Precision (5):** best two trials within **0.20 mL** = 5, within
+  **0.40 mL** = 3, otherwise 0.
+- **Accuracy (5):** within **5%** of the true concentration = 5, within
+  **10%** = 3, otherwise 0.
+
+The corrections rule stays: the first time Salty corrects a mistake is
+free; repeats cost points. Update the "Scoring rubric" section of
+`docs/titration-lab.md` and the scoring module together. Decided
+2026-12-09.
 
 ## New ideas (added 2026-12-07)
 

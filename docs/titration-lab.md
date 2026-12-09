@@ -41,6 +41,11 @@ it's applied). Canvas grade passback comes later.
 
 ## Scoring rubric (decided 2026-12-05)
 
+> **Changes decided 2026-12-09, not built yet:** Technique 30, Results 15
+> with looser limits, retries on calculations, and a completion-only
+> option. See items 5–7 under "Titration lab: fix before it's ready" in
+> `docs/roadmap.md`. Update this section when they're built.
+
 - **Guided mode only, out of 100.** **Free play gets no score**: its
   attempt record is still kept, and its report shows readings and results
   without points.
@@ -158,7 +163,7 @@ first.**
 
 ## Before students use it
 
-> **Before the lab is ready (MVP):** fix the four bugs listed under
+> **Before the lab is ready (MVP):** fix the bugs and make the grading changes listed under
 > "Titration lab: fix before it's ready" in `docs/roadmap.md` (found
 > 2026-12-09).
 
