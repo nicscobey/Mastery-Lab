@@ -57,6 +57,26 @@ flags (not automatic penalties) already exist in
   Students see "Attempt 1 of 2" on the lab's page.
 - Plan it soon after phase 7 (`docs/redesign-phase-7-plan.md`, decision 7).
 
+### 2. Easier per-period due dates
+
+Periods can already have different dates, but setting them is one period
+at a time. Ideas for a better flow:
+
+- **One dates table when assigning:** a row per period (open, due), with
+  "Same for all periods" on by default. Unticking it reveals each period's
+  row, pre-filled from the shared dates, so only the ones that differ need
+  changing.
+- **Shift a period:** "Period 5: +1 day" (or +N days) instead of retyping
+  dates, for periods that always meet a day later.
+- **Remember each period's schedule:** the teacher sets which days each
+  period meets once (for example A/B block days). Due dates can then be
+  "next class meeting" or "in 2 class meetings", and land on the right day
+  for each period automatically.
+- **Copy dates from another activity:** "Use the same dates as Moles
+  practice" for things assigned together.
+- **Bulk changes:** extend or shift every period's dates at once (for a
+  snow day or assembly), with a preview like Apply to all.
+
 ## New ideas (added 2026-12-06)
 
 ### 1. Analytics: compare school years
