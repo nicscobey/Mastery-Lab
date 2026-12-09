@@ -1,0 +1,146 @@
+// The Grades tab's rules in one place (docs/redesign-phase-5-plan.md): what a
+// cell says, what counts in an average, and the CSV. Pure functions, safe in
+// client components; the data comes from the gradebook_cells view.
+
+export type CellStatus = "not_started" | "in_progress" | "proficient" | "graded" | "missing";
+
+/** One student's work on one practice in one period (a gradebook_cells row). */
+export type GradeCell = {
+  assignmentId: string;
+  periodId: string;
+  reviewId: string;
+  mode: "formative" | "graded";
+  status: CellStatus;
+  /** The grade once past the student's deadline (Missing: 0); null before it. */
+  gradePct: number | null;
+  /** Share of skills proficient now. */
+  currentPct: number;
+  /** Set when work after the deadline raised the share. */
+  latePct: number | null;
+  skillsProficient: number;
+  skillsTotal: number;
+  /** For choosing between periods for a moved student: the latest one wins. */
+  opensAt: string;
+};
+
+/** A whole number with a percent sign: "67%". */
+export const percent = (n: number) => `${Math.round(n)}%`;
+
+/**
+ * A cell in words (decisions 1, 3, 4): "Proficient", "2 of 3 skills",
+ * "Not started" before the deadline or for formative practice; the grade
+ * ("67%") or "Missing" after it; "Late: 100%" when late work raised the share.
+ * Null means the student had no row: "—".
+ */
+export function cellText(cell: GradeCell | null): { main: string; late: string | null } {
+  if (!cell) return { main: "—", late: null };
+  const late = cell.latePct === null ? null : `Late: ${percent(cell.latePct)}`;
+  switch (cell.status) {
+    case "missing":
+      return { main: "Missing", late };
+    case "graded":
+      return { main: percent(cell.gradePct ?? 0), late };
+    case "proficient":
+      return { main: "Proficient", late: null };
+    case "in_progress":
+      return {
+        main: `${cell.skillsProficient} of ${cell.skillsTotal} ${cell.skillsTotal === 1 ? "skill" : "skills"}`,
+        late: null,
+      };
+    default:
+      return { main: "Not started", late: null };
+  }
+}
+
+/** What a cell adds to an average (decision 5): only work that's past due, Missing as 0; null when it doesn't count. */
+export function countedGrade(cell: GradeCell | null): number | null {
+  if (!cell) return null;
+  if (cell.status === "missing") return 0;
+  if (cell.status === "graded") return cell.gradePct ?? 0;
+  return null;
+}
+
+/** The mean, or null with nothing to average. */
+export function mean(values: (number | null)[]): number | null {
+  const xs = values.filter((v): v is number => v !== null);
+  return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
+}
+
+/** A student's average across the columns shown: past-due work only. */
+export const studentAverage = (cells: (GradeCell | null)[]) => mean(cells.map(countedGrade));
+
+/** Proficient in every skill of the practice (for "12 of 29 proficient"). */
+export const allSkillsProficient = (cell: GradeCell | null) =>
+  !!cell && cell.skillsTotal > 0 && cell.skillsProficient >= cell.skillsTotal;
+
+/**
+ * Which row to show for a student and a practice. A student moved between
+ * periods can have one per period: the one in the period they're in now,
+ * else the most recently opened.
+ */
+export function pickCell(rows: GradeCell[], currentPeriodId: string): GradeCell | null {
+  if (rows.length === 0) return null;
+  return rows.find((r) => r.periodId === currentPeriodId) ?? [...rows].sort((a, b) => b.opensAt.localeCompare(a.opensAt))[0];
+}
+
+/** One column's due date line: "No grade" (formative only), "due dates vary", or the one date. */
+export function columnDue(assignments: { mode: "formative" | "graded"; dueAt: string | null }[]):
+  | { kind: "none" }
+  | { kind: "vary" }
+  | { kind: "date"; dueAt: string }
+  | { kind: "no-date" } {
+  const graded = assignments.filter((a) => a.mode === "graded");
+  if (graded.length === 0) return { kind: "none" };
+  const dates = [...new Set(graded.map((a) => a.dueAt).filter((d): d is string => !!d))];
+  if (dates.length > 1) return { kind: "vary" };
+  return dates.length === 1 ? { kind: "date", dueAt: dates[0] } : { kind: "no-date" };
+}
+
+// ---------------------------------------------------------------------------
+// CSV (decision 7)
+
+export type CsvInput = {
+  columns: { title: string }[];
+  rows: { name: string; period: string; cells: (GradeCell | null)[] }[];
+  averageLabel: string;
+};
+
+/**
+ * What's on screen as CSV: Student, Period, one column per practice (the
+ * grade once past due, Missing as 0, else the current share of skills
+ * proficient; empty for "—"), the average (past-due work only), and counts
+ * of Missing and Late.
+ */
+export function gradesCsv({ columns, rows, averageLabel }: CsvInput): string {
+  const header = ["Student", "Period", ...columns.map((c) => c.title), averageLabel, "Missing", "Late"];
+  const lines = [header];
+  for (const r of rows) {
+    const values = r.cells.map((c) => (c ? number(countedGrade(c) ?? c.currentPct) : ""));
+    const avg = studentAverage(r.cells);
+    lines.push([
+      r.name,
+      r.period,
+      ...values,
+      avg === null ? "" : number(avg),
+      String(r.cells.filter((c) => c?.status === "missing").length),
+      String(r.cells.filter((c) => c?.latePct != null).length),
+    ]);
+  }
+  return lines.map((line) => line.map(csvField).join(",")).join("\r\n") + "\r\n";
+}
+
+const number = (n: number) => String(Math.round(n * 100) / 100);
+
+/** Quotes when needed; a leading =, +, -, @ or tab is escaped so spreadsheets don't run it as a formula. */
+export function csvField(value: string): string {
+  const safe = /^[=+\-@\t\r]/.test(value) && !/^-?\d/.test(value) ? `'${value}` : value;
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
+/** "Chemistry - Period 3 - Unit 2 Moles - grades 2026-12-08.csv", with characters files can't have removed. */
+export function csvFileName(parts: string[], date: string): string {
+  const clean = parts
+    .map((p) => p.replace(/[\\/:*?"<>|\r\n]+/g, " ").replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+  return `${[...clean, `grades ${date}`].join(" - ")}.csv`;
+}

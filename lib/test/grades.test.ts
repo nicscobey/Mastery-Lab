@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  cellText,
+  columnDue,
+  countedGrade,
+  csvField,
+  csvFileName,
+  gradesCsv,
+  pickCell,
+  studentAverage,
+  type GradeCell,
+} from "../grades";
+
+const cell = (over: Partial<GradeCell>): GradeCell => ({
+  assignmentId: "a",
+  periodId: "p1",
+  reviewId: "r",
+  mode: "graded",
+  status: "not_started",
+  gradePct: null,
+  currentPct: 0,
+  latePct: null,
+  skillsProficient: 0,
+  skillsTotal: 3,
+  opensAt: "2026-12-01T00:00:00Z",
+  ...over,
+});
+
+test("cells in words before the deadline, the grade after it", () => {
+  assert.deepEqual(cellText(null), { main: "—", late: null });
+  assert.deepEqual(cellText(cell({})), { main: "Not started", late: null });
+  assert.deepEqual(cellText(cell({ status: "in_progress", skillsProficient: 2 })), { main: "2 of 3 skills", late: null });
+  assert.deepEqual(cellText(cell({ status: "in_progress", skillsTotal: 1 })), { main: "0 of 1 skill", late: null });
+  assert.deepEqual(cellText(cell({ status: "proficient", skillsProficient: 3 })), { main: "Proficient", late: null });
+  assert.deepEqual(cellText(cell({ status: "graded", gradePct: 66.67 })), { main: "67%", late: null });
+  assert.deepEqual(cellText(cell({ status: "graded", gradePct: 66.67, latePct: 100 })), { main: "67%", late: "Late: 100%" });
+  assert.deepEqual(cellText(cell({ status: "missing", gradePct: 0 })), { main: "Missing", late: null });
+  assert.deepEqual(cellText(cell({ status: "missing", gradePct: 0, latePct: 100 })), { main: "Missing", late: "Late: 100%" });
+});
+
+test("averages count only past-due work, with Missing as 0", () => {
+  assert.equal(countedGrade(cell({ status: "graded", gradePct: 80 })), 80);
+  assert.equal(countedGrade(cell({ status: "missing", gradePct: 0 })), 0);
+  assert.equal(countedGrade(cell({ status: "in_progress", currentPct: 50 })), null, "started but not due");
+  assert.equal(countedGrade(cell({ status: "proficient", currentPct: 100 })), null, "proficient but not due");
+  assert.equal(countedGrade(cell({ mode: "formative", status: "proficient" })), null);
+  assert.equal(countedGrade(null), null);
+  assert.equal(
+    studentAverage([
+      cell({ status: "graded", gradePct: 90 }),
+      cell({ status: "missing", gradePct: 0 }),
+      cell({ status: "proficient", currentPct: 100 }),
+      null,
+    ]),
+    45,
+  );
+  assert.equal(studentAverage([cell({ status: "in_progress" }), null]), null, "nothing past due");
+});
+
+test("a moved student's cell comes from their current period, else the latest opened", () => {
+  const old = cell({ periodId: "p1", opensAt: "2026-11-01T00:00:00Z" });
+  const newer = cell({ periodId: "p3", opensAt: "2026-11-20T00:00:00Z" });
+  const now = cell({ periodId: "p2", opensAt: "2026-10-01T00:00:00Z" });
+  assert.equal(pickCell([old, now, newer], "p2"), now);
+  assert.equal(pickCell([old, newer], "p2"), newer);
+  assert.equal(pickCell([], "p2"), null);
+});
+
+test("column due line", () => {
+  assert.deepEqual(columnDue([{ mode: "formative", dueAt: null }]), { kind: "none" });
+  assert.deepEqual(
+    columnDue([
+      { mode: "graded", dueAt: "2026-12-12T00:00:00Z" },
+      { mode: "graded", dueAt: "2026-12-12T00:00:00Z" },
+      { mode: "formative", dueAt: null },
+    ]),
+    { kind: "date", dueAt: "2026-12-12T00:00:00Z" },
+  );
+  assert.deepEqual(
+    columnDue([
+      { mode: "graded", dueAt: "2026-12-12T00:00:00Z" },
+      { mode: "graded", dueAt: "2026-12-13T00:00:00Z" },
+    ]),
+    { kind: "vary" },
+  );
+});
+
+test("CSV: numbers, Missing as 0, empty for —, past-due average, counts", () => {
+  const csv = gradesCsv({
+    averageLabel: "Unit average",
+    columns: [{ title: "Moles practice" }, { title: "Molar mass, part 2" }, { title: "Ratios" }],
+    rows: [
+      {
+        name: "Ada Lovelace",
+        period: "Period 3",
+        cells: [
+          cell({ status: "graded", gradePct: 66.666, latePct: 100 }),
+          cell({ status: "in_progress", currentPct: 33.33 }),
+          null,
+        ],
+      },
+      { name: '=Bob "B"', period: "Period 3", cells: [cell({ status: "missing", gradePct: 0 }), cell({}), null] },
+    ],
+  });
+  assert.equal(
+    csv,
+    [
+      'Student,Period,Moles practice,"Molar mass, part 2",Ratios,Unit average,Missing,Late',
+      "Ada Lovelace,Period 3,66.67,33.33,,66.67,0,1",
+      `"'=Bob ""B""",Period 3,0,0,,0,1,0`,
+      "",
+    ].join("\r\n"),
+  );
+});
+
+test("CSV fields and file name", () => {
+  assert.equal(csvField("plain"), "plain");
+  assert.equal(csvField("-5"), "-5", "negative numbers aren't escaped");
+  assert.equal(csvField("@SUM(A1)"), "'@SUM(A1)");
+  assert.equal(csvField("a\nb"), '"a\nb"');
+  assert.equal(
+    csvFileName(["Chemistry", "Period 3", "Unit 2: Moles"], "2026-12-08"),
+    "Chemistry - Period 3 - Unit 2 Moles - grades 2026-12-08.csv",
+  );
+  assert.equal(csvFileName(["A/B", "", "All units"], "2026-12-08"), "A B - All units - grades 2026-12-08.csv");
+});

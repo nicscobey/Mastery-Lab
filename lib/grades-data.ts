@@ -1,0 +1,239 @@
+import { io } from "next/cache";
+import { getClassContent, type ClassActivity, type ClassContent, type ClassPeriod } from "@/lib/class-content";
+import {
+  allSkillsProficient,
+  columnDue,
+  countedGrade,
+  mean,
+  pickCell,
+  studentAverage,
+  type CellStatus,
+  type GradeCell,
+} from "@/lib/grades";
+import { schoolYearFor } from "@/lib/school-year";
+import { createClient } from "@/lib/supabase/server";
+
+// The Grades tab and its CSV (docs/redesign-phase-5-plan.md §1–2). Reads the
+// gradebook_cells view (current school year, the teacher's own periods), so
+// the page, the CSV and Needs attention share one set of rules. Call after
+// requireTeacher(), inside <Suspense> (or in a Route Handler).
+
+/** The filters, as they appear in the address. */
+export type GradesQuery = {
+  /** A period id, or null for All periods. */
+  period: string | null;
+  /** A unit id, "none" (No unit) or "all"; null for the default (the current unit). */
+  unit: string | null;
+  /** "Only what counts for a grade": on unless the address says all=1. */
+  onlyGraded: boolean;
+};
+
+export function readGradesQuery(query: Record<string, string | string[] | undefined>): GradesQuery {
+  const one = (key: string) => (typeof query[key] === "string" ? (query[key] as string) : null);
+  return { period: one("period"), unit: one("unit"), onlyGraded: one("all") !== "1" };
+}
+
+export type GradesColumn = {
+  activityId: string;
+  reviewId: string;
+  title: string;
+  due: ReturnType<typeof columnDue>;
+  /** Graded in at least one of the periods shown. */
+  graded: boolean;
+};
+
+export type GradesRow = {
+  studentId: string;
+  name: string;
+  periodId: string;
+  periodLabel: string;
+  cells: (GradeCell | null)[];
+  average: number | null;
+};
+
+export type GradesAverageRow = {
+  /** A period's label, or "All periods". */
+  label: string;
+  /** Per column: the average of past-due work (null: nothing past due), and "12 of 29 proficient". */
+  columns: { average: number | null; proficient: number; of: number }[];
+  /** The mean of the students' averages. */
+  average: number | null;
+};
+
+export type ClassGrades = {
+  content: ClassContent;
+  /** Open periods (the chips). */
+  periods: ClassPeriod[];
+  selected: ClassPeriod | null;
+  /** The unit shown: a unit id, "none" or "all". */
+  unit: string;
+  unitTitle: string;
+  onlyGraded: boolean;
+  /** The class is from another school year: no table (decision 9). */
+  pastYear: boolean;
+  /** Practice in this unit, before "Only what counts" is applied. */
+  practiceInUnit: number;
+  columns: GradesColumn[];
+  /** Grouped by period, by name within each. */
+  groups: { period: ClassPeriod; rows: GradesRow[] }[];
+  averages: GradesAverageRow[];
+};
+
+type ViewRow = {
+  assignment_id: string;
+  class_id: string;
+  review_id: string;
+  activity_id: string;
+  student_id: string;
+  mode: "formative" | "graded";
+  opens_at: string;
+  status: CellStatus;
+  grade_pct: number | string | null;
+  current_pct: number | string;
+  late_pct: number | string | null;
+  skills_proficient: number;
+  skills_total: number;
+};
+
+const num = (v: number | string | null) => (v === null ? null : Number(v));
+
+/** The Grades tab for one class, or null if it isn't the teacher's class. */
+export async function getClassGrades(teacherId: string, courseId: string, query: GradesQuery): Promise<ClassGrades | null> {
+  const content = await getClassContent(teacherId, courseId);
+  if (!content) return null;
+  await io();
+
+  const periods = content.periods.filter((p) => !p.archived);
+  const selected = periods.find((p) => p.id === query.period) ?? null;
+  const shown = selected ? [selected] : periods;
+  const shownIds = new Set(shown.map((p) => p.id));
+
+  const current = content.units.find((u) => u.id === content.course.currentUnitId);
+  const validUnit = (u: string | null) => u === "all" || u === "none" || content.units.some((x) => x.id === u);
+  const unit = validUnit(query.unit) ? query.unit! : (current?.id ?? content.units[0]?.id ?? "all");
+  const unitTitle =
+    unit === "all" ? "All units" : unit === "none" ? "No unit" : (content.units.find((u) => u.id === unit)?.title ?? "Unit");
+
+  // Columns: practice in the unit (in the Units tab's order) assigned to a period shown.
+  const unitOrder = new Map(content.units.map((u) => [u.id, u.position]));
+  const liveIn = (a: ClassActivity) => a.assignments.filter((x) => !x.archived && shownIds.has(x.periodId));
+  const inUnit = content.activities
+    .filter((a) => !a.archived && liveIn(a).length > 0)
+    .filter((a) => unit === "all" || (unit === "none" ? a.unitId === null : a.unitId === unit))
+    .sort(
+      (a, b) =>
+        (a.unitId === null ? Infinity : (unitOrder.get(a.unitId) ?? 0)) - (b.unitId === null ? Infinity : (unitOrder.get(b.unitId) ?? 0)) ||
+        a.position - b.position,
+    );
+
+  const pastYear = content.course.schoolYear !== schoolYearFor(new Date());
+  const base = {
+    content,
+    periods,
+    selected,
+    unit,
+    unitTitle,
+    onlyGraded: query.onlyGraded,
+    pastYear,
+    practiceInUnit: inUnit.length,
+  };
+  if (pastYear || shown.length === 0) return { ...base, columns: [], groups: [], averages: [] };
+
+  const supabase = await createClient();
+  const [cellsRes, enrollmentsRes, modesRes] = await Promise.all([
+    supabase
+      .from("gradebook_cells")
+      .select(
+        "assignment_id, class_id, review_id, activity_id, student_id, mode, opens_at, status, grade_pct, current_pct, late_pct, skills_proficient, skills_total",
+      )
+      .eq("course_id", courseId),
+    supabase
+      .from("class_enrollments")
+      .select("class_id, student_id")
+      .in("class_id", [...shownIds])
+      .eq("status", "active"),
+    supabase.from("assignments").select("id, mode").in("class_id", [...shownIds]),
+  ]);
+  if (cellsRes.error || enrollmentsRes.error || modesRes.error) throw new Error("Could not load this class's grades.");
+
+  const modeOf = new Map((modesRes.data ?? []).map((a) => [a.id as string, a.mode as "formative" | "graded"]));
+  const columns: GradesColumn[] = inUnit
+    .map((a) => {
+      const assigned = liveIn(a).map((x) => ({ mode: modeOf.get(x.id) ?? "formative", dueAt: x.dueAt }));
+      return {
+        activityId: a.activityId,
+        reviewId: a.reviewId,
+        title: a.title,
+        due: columnDue(assigned),
+        graded: assigned.some((x) => x.mode === "graded"),
+      };
+    })
+    .filter((c) => !query.onlyGraded || c.graded);
+
+  // Cells by student and practice (every period the student was in).
+  const byKey = new Map<string, GradeCell[]>();
+  for (const r of (cellsRes.data ?? []) as ViewRow[]) {
+    const key = `${r.student_id}:${r.activity_id}`;
+    const list = byKey.get(key) ?? [];
+    list.push({
+      assignmentId: r.assignment_id,
+      periodId: r.class_id,
+      reviewId: r.review_id,
+      mode: r.mode,
+      status: r.status,
+      gradePct: num(r.grade_pct),
+      currentPct: Number(r.current_pct),
+      latePct: num(r.late_pct),
+      skillsProficient: r.skills_proficient,
+      skillsTotal: r.skills_total,
+      opensAt: r.opens_at,
+    });
+    byKey.set(key, list);
+  }
+
+  const enrolled = (enrollmentsRes.data ?? []) as { class_id: string; student_id: string }[];
+  const names = await displayNames(supabase, [...new Set(enrolled.map((e) => e.student_id))]);
+  const groups = shown
+    .map((period) => ({
+      period,
+      rows: enrolled
+        .filter((e) => e.class_id === period.id)
+        .map((e): GradesRow => {
+          const cells = columns.map((c) => pickCell(byKey.get(`${e.student_id}:${c.activityId}`) ?? [], period.id));
+          return {
+            studentId: e.student_id,
+            name: names.get(e.student_id) ?? "Unknown student",
+            periodId: period.id,
+            periodLabel: period.label,
+            cells,
+            average: studentAverage(cells),
+          };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    }))
+    .filter((g) => g.rows.length > 0 || selected);
+
+  const averageRow = (label: string, rows: GradesRow[]): GradesAverageRow => ({
+    label,
+    columns: columns.map((_, i) => {
+      const cells = rows.map((r) => r.cells[i]).filter((c): c is GradeCell => c !== null);
+      return {
+        average: mean(cells.map(countedGrade)),
+        proficient: cells.filter(allSkillsProficient).length,
+        of: cells.length,
+      };
+    }),
+    average: mean(rows.map((r) => r.average)),
+  });
+  const averages = groups.map((g) => averageRow(g.period.label, g.rows));
+  if (!selected && groups.length > 1) averages.push(averageRow("All periods", groups.flatMap((g) => g.rows)));
+
+  return { ...base, columns, groups, averages };
+}
+
+async function displayNames(supabase: Awaited<ReturnType<typeof createClient>>, ids: string[]) {
+  if (ids.length === 0) return new Map<string, string>();
+  const { data, error } = await supabase.from("profiles").select("id, display_name").in("id", ids);
+  if (error) throw new Error("Could not load student names.");
+  return new Map((data ?? []).map((p) => [p.id, p.display_name as string]));
+}
