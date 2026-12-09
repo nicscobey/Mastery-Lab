@@ -9,6 +9,7 @@ import { ClassSkeleton } from "@/app/ui/class-header";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { ObjectivePicker } from "@/app/ui/objective-picker";
 import { PracticeUnitMenu } from "@/app/ui/practice-unit";
+import { PublishCard } from "@/app/ui/publish-practice";
 import { ReviewClasses } from "@/app/ui/review-classes";
 import { ReviewStatusBadge } from "@/app/ui/review-status";
 import { requireTeacher } from "@/lib/auth";
@@ -126,7 +127,14 @@ async function Practice({ courseId, reviewId }: { courseId: string; reviewId: st
           </div>
         </Card>
 
-        {!review.archived && <Publishing courseId={courseId} review={review} act={act} />}
+        {!review.archived && <Publishing
+            courseId={courseId}
+            review={review}
+            act={act}
+            periods={content.periods
+              .filter((p) => !p.archived && review.assignableClasses.some((c) => c.id === p.id))
+              .map((p) => ({ id: p.id, label: p.label }))}
+          />}
 
         <Card
           title="Periods"
@@ -171,51 +179,45 @@ function Publishing({
   courseId,
   review,
   act,
+  periods,
 }: {
   courseId: string;
   review: ReviewDetail;
   act: (op: "publish" | "unpublish") => () => Promise<{ error?: string } | undefined>;
+  periods: { id: string; label: string }[];
 }) {
-  if (review.status === "published") {
-    return (
-      <Card className="p-5">
-        <div className="flex flex-wrap items-center gap-3">
-          <p className="flex-1 text-sm text-slate-600">
-            Published: you can assign it to periods. Unpublishing stops assigning it to more periods; periods that have it
-            keep working.
-          </p>
-          <ActionButton action={act("unpublish")} label="Unpublish" pendingLabel="Unpublishing…" />
-        </div>
-      </Card>
-    );
-  }
   const notReady = review.objectives.filter((o) => !o.ready);
   const canPublish = review.objectives.length > 0 && notReady.length === 0;
+  const published = review.status === "published";
+  // One PublishCard in both states, so its message survives publishing.
   return (
     <Card className="p-5">
-      <h2 className="text-base font-semibold text-slate-900">Publish</h2>
-      <p className="mt-1 text-sm text-slate-600">
-        {canPublish
-          ? "Ready to publish. Once published, you can assign it to periods."
-          : review.objectives.length === 0
-            ? "Add at least one skill, then publish."
-            : `${notReady.length} ${notReady.length === 1 ? "skill needs" : "skills need"} at least 10 active questions first.`}
-      </p>
-      {notReady.length > 0 && (
-        <ul className="mt-2 list-disc pl-5 text-sm text-amber-800">
-          {notReady.map((o) => (
-            <li key={o.id}>
-              <Link href={skillPath(courseId, o.id)} className="underline hover:text-amber-900">
-                {o.title}
-              </Link>{" "}
-              has {o.activeQuestions} active
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="mt-4">
-        <ActionButton action={act("publish")} label="Publish practice" pendingLabel="Publishing…" tone="primary" />
-      </div>
+      <PublishCard reviewId={review.id} published={published} canPublish={canPublish} periods={periods} unpublish={act("unpublish")}>
+        {!published && (
+          <>
+            <h2 className="text-base font-semibold text-slate-900">Publish</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              {canPublish
+                ? "Ready to publish. Assign it now, or publish and assign it to periods later."
+                : review.objectives.length === 0
+                  ? "Add at least one skill, then publish."
+                  : `${notReady.length} ${notReady.length === 1 ? "skill needs" : "skills need"} at least 10 active questions first.`}
+            </p>
+            {notReady.length > 0 && (
+              <ul className="mt-2 list-disc pl-5 text-sm text-amber-800">
+                {notReady.map((o) => (
+                  <li key={o.id}>
+                    <Link href={skillPath(courseId, o.id)} className="underline hover:text-amber-900">
+                      {o.title}
+                    </Link>{" "}
+                    has {o.activeQuestions} active
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </PublishCard>
     </Card>
   );
 }

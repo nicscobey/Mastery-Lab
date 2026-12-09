@@ -53,7 +53,8 @@ export type Seed = {
     name: string;
     periods: { id: string; label: string }[];
     units: { rocks: string };
-    practice: { rocksPractice: string; mineralsPractice: string; warmUp: string };
+    /** rocksQuiz: a draft, ready to publish (phase 7, Assign now). */
+    practice: { rocksPractice: string; mineralsPractice: string; warmUp: string; rocksQuiz: string };
     assignments: { rocksE1: string; rocksE4: string; mineralsE1: string };
     students: Record<"gia" | "mo" | "lee" | "ada" | "quinn", { id: string; name: string }>;
   };

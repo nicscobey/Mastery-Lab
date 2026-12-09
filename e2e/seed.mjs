@@ -183,6 +183,8 @@ try {
   const rocksPractice = await practice(earth.courseId, rocksUnit, 'Rocks practice', [rockTypes]);
   const mineralsPractice = await practice(earth.courseId, rocksUnit, 'Minerals practice', [rockTypes, minerals]);
   const warmUp = await practice(earth.courseId, rocksUnit, 'Warm-up', [rockTypes]);
+  // Phase 7 (Assign now): a draft ready to publish, never assigned.
+  const rocksQuiz = await practice(earth.courseId, rocksUnit, 'Rocks quiz', [rockTypes], false);
   const rocksDue = Date.now() + 5000;
   const [{ id: rocksE1 }] = await T(
     `select public.create_assignment($1, $2, 'graded', now() - interval '1 day', now() + interval '5 seconds', 20) as id`,
@@ -340,7 +342,7 @@ try {
       name: `Earth Science ${tag}`,
       periods: earth.periods.map((p) => ({ id: p.id, label: p.label })),
       units: { rocks: rocksUnit },
-      practice: { rocksPractice, mineralsPractice, warmUp },
+      practice: { rocksPractice, mineralsPractice, warmUp, rocksQuiz },
       assignments: { rocksE1, rocksE4, mineralsE1 },
       students: { gia, mo, lee, ada, quinn },
     },

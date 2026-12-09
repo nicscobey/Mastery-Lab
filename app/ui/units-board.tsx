@@ -73,6 +73,7 @@ export function UnitsBoard({
   initialFilter = "all",
   catalog,
   subject,
+  periods,
 }: {
   courseId: string;
   /** Units in order, then No unit (always last). */
@@ -85,6 +86,8 @@ export function UnitsBoard({
   catalog: LabInfo[];
   /** The class's subject: the picker shows its labs first (decision 9). */
   subject: string;
+  /** The class's live periods, for the picker's Assign now. */
+  periods: { id: string; label: string }[];
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>(initialFilter);
@@ -217,6 +220,7 @@ export function UnitsBoard({
           unitTitle={picking.title}
           catalog={catalog}
           subject={subject}
+          periods={periods}
           onDone={() => setPicking(null)}
         />
       )}

@@ -13,6 +13,17 @@ score pending** (after it, nothing scored by it), stays out of averages
 and Needs attention, and "View report" opens it, which stores the score.
 Once scored it shows as before (graded, or Missing with Late).
 
+**Assign now** (added 2026-12-08, at your request): adding a lab from the
+picker (+ New → Lab, + Add to unit → Lab here) and publishing a practice
+(its Publish card, since a new practice needs skills before it can be
+assigned) offer an optional "Assign now" section: periods (all ticked),
+opens, due, and Graded (on). Filled in, it adds (or publishes) and assigns
+in one step; left off, it only adds or publishes (planning). One set of
+dates for the ticked periods; a period's own dates stay on the activity's
+page (a better per-period flow is on the roadmap). If a period can't have
+it, the message names the period and the reason, and the lab or practice
+stays in its unit. The same database rules apply as on the activity's page.
+
 Background: `docs/navigation-redesign-tech.md` §1.3 (activities), §3.1 (the
 lab route), §3.4 (the Labs dashboard is retired), §4.1 (labs), decision 12;
 `docs/lab-attempts-design.md` §7 (the reserved assignment link);

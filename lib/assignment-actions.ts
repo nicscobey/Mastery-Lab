@@ -45,19 +45,22 @@ function readQuestionsPerAttempt(formData: FormData): number | null {
   return Number.isInteger(n) && n >= 1 && n <= 50 ? n : null;
 }
 
-export async function createAssignment(
-  reviewId: string,
-  _previous: FormState,
-  formData: FormData,
-): Promise<FormState> {
+type NewAssignment = {
+  classIds: string[];
+  mode: "formative" | "graded";
+  opensAt: string;
+  dueAt: string | null;
+  perAttempt: number;
+  sheets: string[];
+};
+
+/** The assign form's fields, checked; every period gets the same settings. */
+function readAssignment(formData: FormData): NewAssignment | { error: string } {
   const classIds = [...new Set(formData.getAll("classId").map(String))];
   const mode = String(formData.get("mode") ?? "");
   const opensAt = String(formData.get("opensAt") ?? "");
   const dueAt = String(formData.get("dueAt") ?? "");
   const perAttempt = readQuestionsPerAttempt(formData);
-  const sheets = readReferenceSheets(formData);
-
-  if (!isUuid(reviewId)) return { error: "Invalid request." };
   if (classIds.length === 0 || !classIds.every(isUuid)) return { error: "Choose at least one period." };
   if (mode !== "formative" && mode !== "graded") return { error: "Choose practice or graded." };
   if (opensAt !== "" && !isIso(opensAt)) return { error: "Enter a valid opening time." };
@@ -68,41 +71,80 @@ export async function createAssignment(
   if (dueAt !== "" && Date.parse(dueAt) <= Date.parse(opens)) {
     return { error: "The due date must be after the opening time." };
   }
+  return { classIds, mode, opensAt: opens, dueAt: dueAt || null, perAttempt, sheets: readReferenceSheets(formData) };
+}
 
-  // One create_assignment per class (design §1.3). If one fails, the others
-  // are still added, and the form says which didn't and why.
+/**
+ * One create_assignment per period (design §1.3). If one fails, the others
+ * are still added; returns what to tell the teacher (which didn't and why),
+ * or null when every period has it.
+ */
+async function assignPractice(reviewId: string, input: NewAssignment): Promise<string | null> {
   const supabase = await createClient();
-  const { data: classes } = await supabase.from("classes").select("id, name, section").in("id", classIds);
+  const { data: classes } = await supabase.from("classes").select("id, name, section").in("id", input.classIds);
   const labelFor = new Map((classes ?? []).map((c) => [c.id, classLabel(c.name, c.section)]));
   const notAdded: string[] = [];
   const notes: string[] = [];
-  for (const classId of classIds) {
+  for (const classId of input.classIds) {
     const { data, error } = await supabase.rpc("create_assignment", {
       p_review_id: reviewId,
       p_class_id: classId,
-      p_mode: mode,
-      p_opens_at: opens,
-      p_due_at: dueAt || null,
-      p_questions_per_attempt: perAttempt,
+      p_mode: input.mode,
+      p_opens_at: input.opensAt,
+      p_due_at: input.dueAt,
+      p_questions_per_attempt: input.perAttempt,
     });
     const label = labelFor.get(classId) ?? "A period";
     if (error || typeof data !== "string") {
       notAdded.push(`${label}: ${error ? explain(error) : "Something went wrong."}`);
       continue;
     }
-    if (sheets.length > 0) {
+    if (input.sheets.length > 0) {
       // A second call (create_assignment is unchanged). If it fails, the class
       // is still added with no sheets, which its row shows.
-      const r = await supabase.rpc("set_assignment_reference_sheets", { p_assignment_id: data, p_sheet_ids: sheets });
+      const r = await supabase.rpc("set_assignment_reference_sheets", { p_assignment_id: data, p_sheet_ids: input.sheets });
       if (r.error) notes.push(`${label} was assigned, but its reference sheets weren't saved: set them in its row.`);
     }
     refresh(data);
   }
-  if (notAdded.length > 0 || notes.length > 0) {
-    const added = classIds.length - notAdded.length;
-    const lead = notAdded.length ? `Assigned to ${added} of ${classIds.length} periods.` : "";
-    return { error: [lead, ...notAdded.map((n) => `Not assigned: ${n}`), ...notes].filter(Boolean).join(" ") };
-  }
+  if (notAdded.length === 0 && notes.length === 0) return null;
+  const added = input.classIds.length - notAdded.length;
+  const lead = notAdded.length ? `Assigned to ${added} of ${input.classIds.length} periods.` : "";
+  return [lead, ...notAdded.map((n) => `Not assigned: ${n}`), ...notes].filter(Boolean).join(" ");
+}
+
+export async function createAssignment(
+  reviewId: string,
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  if (!isUuid(reviewId)) return { error: "Invalid request." };
+  const input = readAssignment(formData);
+  if ("error" in input) return input;
+  const problem = await assignPractice(reviewId, input);
+  if (problem) return { error: problem };
+  redirect(await practiceHome(reviewId));
+}
+
+/**
+ * The Publish card: publish, and with "Assign now" (assign=1) assign it to
+ * the ticked periods with one set of dates. The form is checked before
+ * publishing; a period that can't have it is named, and the practice stays
+ * published in its unit.
+ */
+export async function publishPractice(reviewId: string, _previous: FormState, formData: FormData): Promise<FormState> {
+  if (!isUuid(reviewId)) return { error: "Invalid request." };
+  const assignNow = formData.get("assign") === "1";
+  const input = assignNow ? readAssignment(formData) : null;
+  if (input && "error" in input) return input;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("publish_review", { p_review_id: reviewId });
+  if (error) return { error: explain(error) };
+  revalidatePath("/classes", "layout");
+  revalidatePath("/");
+  if (!input) return { saved: true };
+  const problem = await assignPractice(reviewId, input);
+  if (problem) return { error: `Published. ${problem}` };
   redirect(await practiceHome(reviewId));
 }
 

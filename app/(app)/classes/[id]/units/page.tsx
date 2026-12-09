@@ -45,6 +45,7 @@ async function Units({ courseId, show }: { courseId: string; show: BoardFilter }
         initialFilter={show}
         catalog={LABS}
         subject={content.course.subject}
+        periods={content.periods.filter((p) => !p.archived).map((p) => ({ id: p.id, label: p.label }))}
       />
     </div>
   );

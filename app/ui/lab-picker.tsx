@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type FormEvent } from "react";
+import { AssignNow } from "@/app/ui/assign-now";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LabPicture } from "@/app/ui/labs/lab-catalog";
 import { StatusBadge } from "@/app/ui/student-class-list";
-import { addLabActivity } from "@/lib/lab-actions";
+import { addLabToUnit } from "@/lib/lab-actions";
 import { labRunHref, labsForPicker, labSourceLine, type LabInfo } from "@/lib/labs/registry";
 import { subjectLabel } from "@/lib/school-year";
 
@@ -12,7 +13,8 @@ import { subjectLabel } from "@/lib/school-year";
 // catalog filtered to the class's subject, with Show all labs. Preview opens
 // the lab as a student sees it (nothing saved); Add puts it at the end of the
 // unit. Coming-soon labs are greyed out and can't be added. It replaces the
-// old teacher Labs page's library.
+// old teacher Labs page's library. "Assign now" (optional) assigns the lab to
+// the ticked periods in the same step.
 
 export function LabPicker({
   courseId,
@@ -20,6 +22,7 @@ export function LabPicker({
   unitTitle,
   catalog,
   subject,
+  periods,
   onDone,
 }: {
   courseId: string;
@@ -28,6 +31,8 @@ export function LabPicker({
   unitTitle: string;
   catalog: LabInfo[];
   subject: string;
+  /** The class's live periods, for Assign now. */
+  periods: { id: string; label: string }[];
   onDone: () => void;
 }) {
   const ofSubject = labsForPicker(subject, false, catalog);
@@ -35,21 +40,31 @@ export function LabPicker({
   const [showAll, setShowAll] = useState(ofSubject.length === 0);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
+  const [assign, setAssign] = useState(false);
+  const [count, setCount] = useState(periods.length);
   const [, startTransition] = useTransition();
   const labs = labsForPicker(subject, showAll, catalog);
 
-  const add = (labId: string) => {
-    setAdding(labId);
+  // Each card's Add is a submit button carrying its lab id; the Assign now
+  // fields (if used) go with it.
+  const add = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    const formData = new FormData(e.currentTarget, submitter);
+    setAdding(String(formData.get("labId") ?? ""));
+    setError(null);
     startTransition(async () => {
-      const result = await addLabActivity(courseId, unitId, labId);
+      const result = await addLabToUnit(courseId, unitId, formData);
       setAdding(null);
       if (result?.error) setError(result.error);
       else onDone();
     });
   };
+  const addLabel = assign && count > 0 ? `Add and assign to ${count} ${count === 1 ? "period" : "periods"}` : `Add to ${unitTitle}`;
 
   return (
-    <section
+    <form
+      onSubmit={add}
       aria-labelledby="lab-picker-title"
       className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
       data-testid="lab-picker"
@@ -81,8 +96,12 @@ export function LabPicker({
         </div>
       </div>
 
+      <div className="mt-4">
+        <AssignNow kind="lab" periods={periods} assign={assign} onAssignChange={setAssign} onCountChange={setCount} />
+      </div>
+
       {error && (
-        <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" data-testid="lab-picker-error">
           {error}
         </p>
       )}
@@ -126,13 +145,14 @@ export function LabPicker({
                         Preview
                       </a>
                       <button
-                        type="button"
-                        onClick={() => add(lab.id)}
-                        disabled={adding !== null}
+                        type="submit"
+                        name="labId"
+                        value={lab.id}
+                        disabled={adding !== null || (assign && count === 0)}
                         className={primaryButtonClass}
                         data-testid="lab-picker-add"
                       >
-                        {adding === lab.id ? "Adding…" : `Add to ${unitTitle}`}
+                        {adding === lab.id ? "Adding…" : addLabel}
                       </button>
                     </div>
                   )}
@@ -142,6 +162,6 @@ export function LabPicker({
           })}
         </ul>
       )}
-    </section>
+    </form>
   );
 }

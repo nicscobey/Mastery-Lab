@@ -1,6 +1,6 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { card, closeTour, settled, unit } from "./helpers";
+import { acceptConfirm, card, closeTour, settled, unit } from "./helpers";
 import { authFile, screenshotDir, seed } from "./seed-data";
 
 // Phase 7: labs in units (docs/redesign-phase-7-plan.md). The teacher adds a
@@ -9,7 +9,7 @@ import { authFile, screenshotDir, seed } from "./seed-data";
 // when a report first loads it), Grades and Overview; then Avery (Period 2)
 // finds it on Home and Unit work and starts it. These tests change data, so
 // they run in this order.
-const { chem, students } = seed;
+const { chem, earth, students } = seed;
 const [p2, p3] = chem.periods;
 const cls = `/classes/${chem.id}`;
 const LAB = "Acid–base titration";
@@ -143,6 +143,71 @@ test.describe("teacher", () => {
     await settled(page);
     await noMasterWord(page);
     await shot(page, "22-grades-with-a-lab");
+  });
+
+  test("Assign now: add a lab and assign it in one step; a period that can't have it is named, and the lab stays", async ({ page, context }) => {
+    // A new period, archived while the picker is open, so assigning to it fails.
+    const extra = `Period 9 ${Date.now().toString(36).slice(-5)}`;
+    const periods = await context.newPage();
+    await periods.goto(`${cls}/periods`);
+    await periods.getByLabel("New period").fill(extra);
+    await periods.getByRole("button", { name: "Add period" }).click();
+    await expect(periods.getByText("Period added.")).toBeVisible();
+
+    await page.goto(`${cls}/units`);
+    await closeTour(page);
+    await unit(page, "Unit 1: Atoms").getByText("+ Add to unit").click();
+    await page.getByRole("button", { name: /^Lab here/ }).click();
+    const picker = page.getByTestId("lab-picker");
+    const add = picker.getByTestId("lab-picker-card").filter({ hasText: LAB }).getByTestId("lab-picker-add");
+    await expect(add).toHaveText("Add to Unit 1: Atoms");
+    await picker.getByTestId("assign-now-toggle").check();
+    const assign = picker.getByTestId("assign-now");
+    for (const box of await assign.getByRole("checkbox", { name: /^Period/ }).all()) await expect(box).toBeChecked();
+    await expect(assign.getByRole("radio", { name: /^Graded/ })).toBeChecked();
+    // Not Period 2: the student tests below expect one lab there.
+    await assign.getByRole("checkbox", { name: p2.label, exact: true }).uncheck();
+    await assign.getByLabel("Due", { exact: true }).fill(inThreeDays());
+    await expect(add).toHaveText(/^Add and assign to \d+ periods$/);
+    await settled(page);
+    await noMasterWord(page);
+    await shot(page, "27-lab-picker-assign-now");
+
+    acceptConfirm(periods, new RegExp(`^Archive ${extra}\\?`));
+    await card(periods, /^Periods$/).getByRole("listitem", { name: extra }).getByRole("button", { name: "Archive" }).click();
+    await expect(card(periods, "Archived periods").getByRole("listitem", { name: extra })).toBeVisible();
+    await periods.close();
+
+    await add.click();
+    const result = picker.getByTestId("lab-picker-error");
+    await expect(result).toContainText(`${LAB} was added.`);
+    await expect(result).toContainText(`Not assigned: ${extra}:`);
+    await picker.getByRole("button", { name: "Close" }).click();
+    const closed = unit(page, "Unit 1: Atoms").locator('button[aria-expanded="false"]');
+    if (await closed.count()) await closed.first().click();
+    await expect(labRow(page, "Unit 1: Atoms")).toContainText(p3.label.replace("Period ", "P"));
+  });
+
+  test("Assign now on Publish: publish a practice and assign it in one step", async ({ page }) => {
+    await page.goto(`/classes/${earth.id}/practice/${earth.practice.rocksQuiz}`);
+    const form = page.getByTestId("publish-form");
+    await expect(form.getByRole("button", { name: "Publish practice" })).toBeVisible();
+    await form.getByTestId("assign-now-toggle").check();
+    const [e1, e4] = earth.periods;
+    await expect(form.getByRole("checkbox", { name: e1.label, exact: true })).toBeChecked();
+    await form.getByRole("checkbox", { name: e4.label, exact: true }).uncheck();
+    await expect(form.getByRole("radio", { name: /^Graded/ })).toBeChecked();
+    await form.getByLabel("Due", { exact: true }).fill(inThreeDays());
+    await settled(page);
+    await noMasterWord(page);
+    await shot(page, "28-publish-and-assign");
+    await form.getByRole("button", { name: "Publish and assign to 1 period" }).click();
+
+    await expect(page.getByRole("button", { name: "Unpublish" })).toBeVisible();
+    const rows = page.getByTestId("class-row");
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText(e1.label);
+    await expect(rows.first()).toContainText("Graded");
   });
 
   test("Overview: the lab is coming up", async ({ page }) => {

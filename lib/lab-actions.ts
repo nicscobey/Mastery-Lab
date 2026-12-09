@@ -35,18 +35,6 @@ async function rpc(fn: string, args: Record<string, unknown>) {
   return { data, error: error ? explain(error) : null };
 }
 
-/** + New → Lab and + Add to unit → Lab: the lab goes at the end of the unit (null = No unit). */
-export async function addLabActivity(courseId: string, unitId: string | null, labId: string): Promise<LabFormState> {
-  if (!isUuid(courseId) || (unitId !== null && !isUuid(unitId))) return invalid;
-  const lab = getLab(labId);
-  if (!lab) return invalid;
-  if (lab.status !== "available") return { error: `${lab.name} isn't available yet.` };
-  const { error } = await rpc("add_lab_activity", { p_course_id: courseId, p_unit_id: unitId, p_lab_id: labId });
-  if (error) return { error };
-  refresh(courseId);
-  return { saved: true };
-}
-
 /** Removes a lab nobody has started (decision 10), then goes back to the Units tab. */
 export async function removeLabActivity(courseId: string, activityId: string): Promise<LabFormState> {
   if (!isUuid(courseId) || !isUuid(activityId)) return invalid;
@@ -65,6 +53,7 @@ export async function setLabActivityArchived(courseId: string, activityId: strin
 }
 
 type Dates = { opensAt: string; dueAt: string | null; graded: boolean } | { error: string };
+type Schedule = { opensAt: string; dueAt: string | null; graded: boolean; periodIds: string[] };
 
 function readDates(formData: FormData): Dates {
   const graded = String(formData.get("graded") ?? "") === "graded";
@@ -78,6 +67,40 @@ function readDates(formData: FormData): Dates {
   return { opensAt: opens, dueAt: dueAt || null, graded };
 }
 
+/** The ticked periods and one set of dates, checked. */
+function readSchedule(formData: FormData): Schedule | { error: string } {
+  const periodIds = [...new Set(formData.getAll("periodId").map(String))];
+  if (periodIds.length === 0 || !periodIds.every(isUuid)) return { error: "Choose at least one period." };
+  const dates = readDates(formData);
+  if ("error" in dates) return dates;
+  return { ...dates, periodIds };
+}
+
+/**
+ * One create_lab_assignment per period. If one fails, the others are still
+ * assigned; returns what to tell the teacher (which periods didn't and why),
+ * or null when every period has it.
+ */
+async function assignToPeriods(activityId: string, schedule: Schedule): Promise<string | null> {
+  const supabase = await createClient();
+  const { data: periods } = await supabase.from("classes").select("id, name, section").in("id", schedule.periodIds);
+  const labelFor = new Map((periods ?? []).map((p) => [p.id as string, (p.section as string | null) ?? (p.name as string)]));
+  const notAssigned: string[] = [];
+  for (const periodId of schedule.periodIds) {
+    const { error } = await supabase.rpc("create_lab_assignment", {
+      p_activity_id: activityId,
+      p_class_id: periodId,
+      p_opens_at: schedule.opensAt,
+      p_due_at: schedule.dueAt,
+      p_graded: schedule.graded,
+    });
+    if (error) notAssigned.push(`${labelFor.get(periodId) ?? "A period"}: ${explain(error)}`);
+  }
+  if (notAssigned.length === 0) return null;
+  const total = schedule.periodIds.length;
+  return [`Assigned to ${total - notAssigned.length} of ${total} periods.`, ...notAssigned.map((n) => `Not assigned: ${n}`)].join(" ");
+}
+
 /** Assign the lab to one or more of the class's periods, with the same dates. */
 export async function createLabAssignments(
   courseId: string,
@@ -86,28 +109,36 @@ export async function createLabAssignments(
   formData: FormData,
 ): Promise<LabFormState> {
   if (!isUuid(courseId) || !isUuid(activityId)) return invalid;
-  const periodIds = [...new Set(formData.getAll("periodId").map(String))];
-  if (periodIds.length === 0 || !periodIds.every(isUuid)) return { error: "Choose at least one period." };
-  const dates = readDates(formData);
-  if ("error" in dates) return dates;
-
-  const supabase = await createClient();
-  const failed: string[] = [];
-  for (const periodId of periodIds) {
-    const { error } = await supabase.rpc("create_lab_assignment", {
-      p_activity_id: activityId,
-      p_class_id: periodId,
-      p_opens_at: dates.opensAt,
-      p_due_at: dates.dueAt,
-      p_graded: dates.graded,
-    });
-    if (error) failed.push(explain(error));
-  }
+  const schedule = readSchedule(formData);
+  if ("error" in schedule) return schedule;
+  const problem = await assignToPeriods(activityId, schedule);
   refresh(courseId);
-  if (failed.length) {
-    return { error: `Assigned to ${periodIds.length - failed.length} of ${periodIds.length} periods. ${[...new Set(failed)].join(" ")}` };
-  }
+  if (problem) return { error: problem };
   redirect(labActivityPath(courseId, activityId));
+}
+
+/**
+ * The lab picker's Add: the lab goes at the end of the unit (null = No
+ * unit). With "Assign now" (assign=1) it's also assigned to the ticked
+ * periods with one set of dates. The form is checked before adding; a period
+ * that can't have it is named, and the lab stays in the unit.
+ */
+export async function addLabToUnit(courseId: string, unitId: string | null, formData: FormData): Promise<LabFormState> {
+  if (!isUuid(courseId) || (unitId !== null && !isUuid(unitId))) return invalid;
+  const lab = getLab(String(formData.get("labId") ?? ""));
+  if (!lab) return invalid;
+  if (lab.status !== "available") return { error: `${lab.name} isn't available yet.` };
+  const schedule = formData.get("assign") === "1" ? readSchedule(formData) : null;
+  if (schedule && "error" in schedule) return schedule;
+  const { data, error } = await rpc("add_lab_activity", { p_course_id: courseId, p_unit_id: unitId, p_lab_id: lab.id });
+  if (error || typeof data !== "string") {
+    refresh(courseId);
+    return { error: error ?? "Something went wrong." };
+  }
+  const problem = schedule ? await assignToPeriods(data, schedule) : null;
+  refresh(courseId);
+  if (problem) return { saved: true, error: `${lab.name} was added. ${problem}` };
+  return { saved: true };
 }
 
 /** Change one period's dates (and Graded / Not graded until the first attempt). */
