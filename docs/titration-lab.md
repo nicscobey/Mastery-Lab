@@ -39,14 +39,16 @@ unknown and the score kept on the server, is built (see
 `docs/lab-attempts-design.md`; the migration still needs approval before
 it's applied). Canvas grade passback comes later.
 
-## Scoring rubric (decided 2026-12-05)
+## Scoring rubric (2.0.0, live 2026-12-09)
 
-> **Rubric 2.0.0** (decided 2026-12-09, built on branch `lab-mvp`; see
-> `docs/lab-mvp-plan.md`, items 6 and 7): Technique 30, Results 15 with
-> looser limits, and up to 3 checks per calculation. Scores stored with
-> 1.0.0 (15 / 30 / 30 / 25) stay as stored; their report says they used
-> the earlier rubric. The completion-only option (item 5) is about the
-> grade, not the score: see the plan.
+Rubric **2.0.0** (`SCORING_VERSION` in `lib/labs/titration/scoring.ts`,
+tests in `test/scoring.test.ts`; decided 2026-12-09, design in
+`docs/lab-mvp-plan.md`, items 6 and 7) replaced 1.0.0 (decided
+2026-12-05): Technique 30, Results 15 with looser limits, and up to 3
+checks per calculation. Scores stored with 1.0.0 (15 / 30 / 30 / 25) stay
+as stored; their report says they used the earlier rubric. A lab graded on
+**completion** changes the grade, not the score: the student still gets
+this full report (see the plan, item 5).
 
 - **Guided mode only, out of 100.** **Free play gets no score**: its
   attempt record is still kept, and its report shows readings and results
@@ -68,7 +70,7 @@ it's applied). Canvas grade passback comes later.
 The end-of-lab report shows the score by area, and what lost points, in
 plain language ("Overshot the endpoint in trial 2 by 0.35 mL").
 
-**Rubric 2.0.0, as built** (`lab-mvp`):
+**Rubric 2.0.0, as built:**
 
 - **Opening the stopcock too early** (the sixth technique check): a guided
   student's stopcock opens only in the drain step and the titration steps.
@@ -91,9 +93,11 @@ plain language ("Overshot the endpoint in trial 2 by 0.35 mL").
   before a restart still count. A trial without a positive titre counts as
   unfinished.
 
-**Rubric 1.0.0, built 2026-12-05** (`lib/labs/titration/scoring.ts`, tests in
-`test/scoring.test.ts`). How the rubric was read where it left room (the
-user and PM may want to change any of these):
+**How the rubric is read where it leaves room** (written for 1.0.0 on
+2026-12-05 and still how 2.0.0 works, except where the table and list above
+differ: six technique checks of 5, the 0.20 mL overshoot at −2, an
+unfinished trial at −2, and the checks on calculations). The user and PM
+may want to change any of these:
 
 - **Technique, from the event log.** Goggles: Salty's `no-goggles` reaction.
   Stopcock while filling and indicator before the sample: the lab refuses

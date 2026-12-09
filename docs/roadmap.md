@@ -5,11 +5,17 @@ gets its own design doc (like the others in `docs/`) before any code.
 
 ## Titration lab: fix before it's ready (MVP, found 2026-12-09)
 
+**Done: items 1–7 live 2026-12-09** (lab MVP; design and what was built in
+`docs/lab-mvp-plan.md`, scoring in `docs/titration-lab.md`). Kept here for
+the record.
+
 Found in a full guided run of an assigned lab (items 1–4), plus grading
 changes decided the same day (items 5–7). The lab isn't considered ready
 for students until these are done.
 
 ### 1. Running out of NaOH
+
+**Done, live 2026-12-09.**
 
 - **Early NaOH isn't stopped.** In guided mode a student could run lots of
   NaOH out of the burette before the step that calls for it. Opening the
@@ -27,6 +33,8 @@ for students until these are done.
 
 ### 2. Stale "no indicator" reminder
 
+**Done, live 2026-12-09.**
+
 - If the student starts titrating without indicator, Salty says so and
   that reminder becomes the task (with "Your turn" on the stopcock). After
   the student adds the indicator, the reminder and highlight stay.
@@ -38,6 +46,8 @@ for students until these are done.
 
 ### 3. "New trial" during an unfinished trial
 
+**Done, live 2026-12-09.**
+
 - It should start **that same trial over**: ask first ("Start Trial 1
   over? Its readings will be cleared."), clear that trial's readings on
   the computer, give a fresh 25.00 mL sample and a refilled burette, keep
@@ -46,6 +56,8 @@ for students until these are done.
   Same in free play.
 
 ### 4. Negative titres (safety net)
+
+**Done, live 2026-12-09.**
 
 - A full run produced Initial 35.50, Final 26.70, Titre −8.80: the burette
   was refilled mid-trial but the old initial reading stayed.
@@ -60,6 +72,10 @@ for students until these are done.
 
 ### 5. Completion-only credit (teacher setting)
 
+**Done, live 2026-12-09.** As built, work handed in only after the deadline
+shows **Late** (not Missing) for every kind of work, at 0 until the teacher
+acts; "Accept late work" counts a late lab as on time.
+
 - When assigning a lab to a period, the teacher can choose how it's
   graded: **Score** (the rubric), **Completion** (full points for
   finishing), or **Not graded**.
@@ -71,6 +87,8 @@ for students until these are done.
 - Decided 2026-12-09.
 
 ### 6. Check and retry calculations before handing in
+
+**Done, live 2026-12-09.**
 
 - On the results sheet, a **"Check my answers"** button marks each
   calculation ✓ or "Not quite", **without showing the correct value**.
@@ -85,6 +103,9 @@ for students until these are done.
 - Decided 2026-12-09.
 
 ### 7. Gentler scoring: fewer points for Results, more for Technique
+
+**Done, live 2026-12-09** as rubric 2.0.0. As built, Technique is **6
+checks × 5** (the sixth: opening the stopcock too early), not 5 × 6.
 
 A virtual burette is hard to control precisely, so students shouldn't
 lose many points for it. They should earn more "free" points just for
