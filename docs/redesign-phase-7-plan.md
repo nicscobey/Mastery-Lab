@@ -1,7 +1,17 @@
 # Navigation redesign, phase 7: labs in units
 
 Status: **approved 2026-12-08**, on branch `redesign-phase-7`: all 12
-decisions as recommended. Migration 7 is written for review (not applied).
+decisions as recommended. Migration 7 approved and applied to the **local**
+database only. **Built 2026-12-08** (all seven steps below; not pushed, not
+deployed).
+
+Open finding (needs your decision): `lab_gradebook_cells` and
+`my_lab_assignments` decide "handed in" from a stored **score**. A guided
+attempt handed in whose score wasn't stored (signing failed, or
+`LAB_SCORE_SIGNING_KEY` missing on the server) shows **Not started**, and
+after the deadline **Missing**, until someone opens its report (which
+stores the score). A small follow-up migration could count a handed-in
+attempt as handed in (score pending) instead. Not written yet.
 
 Background: `docs/navigation-redesign-tech.md` §1.3 (activities), §3.1 (the
 lab route), §3.4 (the Labs dashboard is retired), §4.1 (labs), decision 12;
@@ -169,9 +179,9 @@ kind and table; nothing it reads changes shape). Contents:
   reordering, assigning to periods, the lab's page, Grades with a lab
   column, Overview's Coming up, the student's Home and Unit work with a lab,
   starting an assigned lab, teacher `/labs` going to My Classes, students
-  keeping `/labs`. The seed hands in a guided attempt with a score through
-  the real signing path (the seed script signs with the local key), so
-  Grades has a number.
+  keeping `/labs`. The seed hands in a guided attempt without a score; the
+  test opens its report, which signs and stores the score through the
+  app's real path (the local key), so Grades has a number.
 - A wording check: no "master"; teachers don't see "assignment".
 
 ## Suggested order of work (commits)

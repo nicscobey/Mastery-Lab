@@ -258,6 +258,9 @@ test.describe("teacher pages", () => {
     const main = page.getByRole("main");
     await expect(main.getByRole("link", { name: "Moles quiz" })).toHaveCount(0);
     await main.getByRole("button", { name: /^Show archived \(\d+\)$/ }).click();
+    // Earlier tests move Moles quiz between units; open any closed unit so it shows wherever it is.
+    const closed = main.locator('section button[aria-expanded="false"]');
+    while (await closed.count()) await closed.first().click();
     await expect(main.getByRole("link", { name: "Moles quiz" })).toBeVisible();
     await main.getByRole("button", { name: "Hide archived" }).click();
     await expect(main.getByRole("link", { name: "Moles quiz" })).toHaveCount(0);

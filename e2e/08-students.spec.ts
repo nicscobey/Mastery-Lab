@@ -103,7 +103,7 @@ test.describe("teacher", () => {
     await expect(work.getByRole("combobox", { name: "Unit" })).toHaveValue(chem.units.moles);
     await expect(work).toContainText("Moles practice");
     await expect(work).toContainText("0 of 2 skills proficient");
-    await expect(work).toContainText("Tests and labs will show here once they’re added to units.");
+    await expect(work).toContainText("Tests will show here once they’re added to units.");
     const skills = page.getByRole("region", { name: "Skills in Unit 2: Moles" });
     await expect(skills.getByRole("row", { name: /Mole conversions/ })).toContainText("Developing");
     await expect(skills.getByRole("row", { name: /Molar mass/ })).toContainText("of 10");

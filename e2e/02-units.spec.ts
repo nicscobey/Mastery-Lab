@@ -72,7 +72,7 @@ test("14a. ↑ and ↓ reorder skills and practice, and the order survives a rel
 test("14b. Move to… another unit", async ({ page }) => {
   await page.getByLabel("Move Moles quiz to another unit").selectOption({ label: "Unit 3: Gases" });
   await expect(practiceIn(page, "Unit 2: Moles")).toHaveText(["Moles practice"]);
-  await expect(unit(page, "Unit 3: Gases")).toContainText("1 practice · 1 skill · not started");
+  await expect(unit(page, "Unit 3: Gases")).toContainText("1 practice · 1 lab · 1 skill · not started");
   await unit(page, "Unit 3: Gases").getByRole("button", { name: "Unit 3: Gases" }).click();
   await expect(practiceIn(page, "Unit 3: Gases")).toHaveText(["Moles quiz"]);
 });
@@ -138,7 +138,7 @@ test("15. + Add to unit → move here from elsewhere", async ({ page }) => {
 });
 
 test("12. delete a unit: confirm text, contents move to No unit", async ({ page }) => {
-  acceptConfirm(page, "Delete Unit 4: Stoichiometry? Its practice and skills move to No unit. Nothing is lost.");
+  acceptConfirm(page, "Delete Unit 4: Stoichiometry? Its practice, labs and skills move to No unit. Nothing is lost.");
   await unitMenu(page, "Unit 4: Stoichiometry", "Delete unit");
   await expect(unit(page, "Unit 4: Stoichiometry")).toHaveCount(0);
   await expect(practiceIn(page, "No unit")).toHaveText(["Moles quiz"]);

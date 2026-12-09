@@ -24,6 +24,8 @@ export type Seed = {
     practice: { molesPractice: string; atomsReview: string; molesQuiz: string };
     /** Moles practice in Period 2 (an `assignments` row). */
     assignments: { molesP2: string };
+    /** Phase 7: a titration lab in Unit 3 (activity), graded in Period 3 (lab assignment); Lena's handed-in attempt, not scored yet. */
+    labs: { gasLab: string; gasLabP3: string; lenaAttempt: string };
   };
   phys: { id: string; name: string; skills: { vectors: string }; practice: { vectorsPractice: string } };
   /**

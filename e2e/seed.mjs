@@ -135,6 +135,17 @@ try {
   await name(lena.id, `Lena Struggling ${tag}`);
   await join(lena.id, p3.code);
   await answerSome(lena.id, molesP3, 20, (i) => i % 3 === 0);
+  // Phase 7 (labs in units): a titration lab in Unit 3: Gases, graded in
+  // Period 3, due in 4 days. Lena has handed in a guided attempt; its score
+  // is stored the first time a report loads it (the app signs it, as when a
+  // hand-in's scoring failed).
+  const [{ id: gasLab }] = await T("select public.add_lab_activity($1, $2, 'titration') as id", [chem.courseId, gases]);
+  const [{ id: gasLabP3 }] = await T(
+    "select public.create_lab_assignment($1, $2, now() - interval '1 day', now() + interval '4 days', true) as id",
+    [gasLab, p3.id],
+  );
+  const [{ r: lenaLab }] = await s.as(lena.id, "select public.start_lab_attempt('titration', '1.0.0', 'guided', false, $1) as r", [gasLabP3]);
+  await s.as(lena.id, "select public.hand_in_lab_attempt($1, 0, gen_random_uuid(), '[]'::jsonb, null, null)", [lenaLab.attempt_id]);
   const riley = await loginUser('riley');
   await name(riley.id, `Riley Mover ${tag}`);
   await join(riley.id, p3.code);
@@ -300,6 +311,7 @@ try {
       skills: { atomic, moleConv, molarMass, gasLaws, sigFigs },
       practice: { molesPractice, atomsReview, molesQuiz },
       assignments: { molesP2 },
+      labs: { gasLab, gasLabP3, lenaAttempt: lenaLab.attempt_id },
     },
     studentId: student.id,
     students: {

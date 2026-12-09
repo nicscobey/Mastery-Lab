@@ -121,7 +121,7 @@ test('remove: allowed while nobody has started it (its period assignments go too
 // Lab assignments
 
 test('assign: periods of this class only, once per period; graded needs a due date; graded is locked after the first attempt', async () => {
-  const { t, c, p1, p2, activityId } = await setup();
+  const { t, p1, p2, activityId } = await setup();
   const elsewhere = await createCourse(s, t, 'Physics', ['P5']);
   await rejects(assignLab(t, activityId, elsewhere.periods[0].id), '23514');
   await rejects(assignLab(t, activityId, p1.id, { dueSeconds: null }), '22023');
