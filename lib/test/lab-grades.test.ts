@@ -1,0 +1,59 @@
+// Labs in a class (lib/lab-grades.ts) and the lab picker's list (lib/labs/registry.ts).
+import test from "node:test";
+import assert from "node:assert/strict";
+import { formatScore, labCountsText, labPeriodCounts, labStatusText, myLabAction, myLabProgressText } from "../lab-grades";
+import { labRunHref, labsForPicker, labSourceLine, type LabInfo } from "../labs/registry";
+
+test("scores and the teacher's status words", () => {
+  assert.equal(formatScore(86), "86%");
+  assert.equal(formatScore(87.5), "87.5%");
+  assert.equal(labStatusText("graded"), "Handed in");
+  assert.equal(labStatusText("handed_in"), "Handed in");
+  assert.equal(labStatusText("missing"), "Missing");
+  assert.equal(labStatusText("in_progress"), "In progress");
+  assert.equal(labStatusText("not_started"), "Not started");
+});
+
+test("a period's summary: done, in progress, not started, missing, average best score", () => {
+  const counts = labPeriodCounts([
+    { status: "handed_in", inProgress: true, bestPct: 80 },
+    { status: "graded", inProgress: false, bestPct: 90 },
+    { status: "in_progress", inProgress: true, bestPct: null },
+    { status: "not_started", inProgress: false, bestPct: null },
+    { status: "missing", inProgress: false, bestPct: 40 },
+  ]);
+  assert.deepEqual(counts, { students: 5, done: 2, inProgress: 1, notStarted: 1, missing: 1, average: 70 });
+  assert.equal(labCountsText(counts), "Done 2 of 5 · 1 in progress · 1 not started · 1 missing · average 70%");
+  assert.equal(labCountsText(labPeriodCounts([])), "Done 0 of 0");
+});
+
+test("the student's row: Start, Resume with the trial, Done with the best score, Late, Past due", () => {
+  const row = (status: Parameters<typeof myLabAction>[0]["status"], bestPct: number | null = null, inProgressLabel: string | null = null) => ({
+    status,
+    bestPct,
+    inProgressLabel,
+  });
+  assert.deepEqual(myLabAction(row("not_started")), { kind: "button", text: "Start" });
+  assert.deepEqual(myLabAction(row("in_progress", null, "Trial 2 of 3")), { kind: "button", text: "Resume" });
+  assert.equal(myLabProgressText(row("in_progress", null, "Trial 2 of 3")), "Trial 2 of 3");
+  assert.deepEqual(myLabAction(row("done", 86)), { kind: "done", text: "Done · 86%" });
+  assert.equal(myLabProgressText(row("done", 86)), "Best score 86%");
+  assert.deepEqual(myLabAction(row("late", 70)), { kind: "done", text: "Late · 70%" });
+  assert.deepEqual(myLabAction(row("missing")), { kind: "past_due", text: "Past due" });
+  assert.equal(myLabProgressText(row("not_started")), null);
+});
+
+const lab = (id: string, subject: LabInfo["subject"], status: LabInfo["status"]) => ({ id, subject, status }) as LabInfo;
+
+test("lab picker: the class's subject (available first, coming soon after), or every lab", () => {
+  const labs = [lab("a", "chemistry", "coming_soon"), lab("b", "physics", "available"), lab("c", "chemistry", "available")];
+  assert.deepEqual(labsForPicker("chemistry", false, labs).map((l) => l.id), ["c", "a"]);
+  assert.deepEqual(labsForPicker("biology", false, labs), []);
+  assert.deepEqual(labsForPicker("biology", true, labs).map((l) => l.id), ["b", "c", "a"]);
+  assert.equal(labSourceLine({ minutes: 40 }), "From STEMwise · 40 min");
+});
+
+test("an assigned lab opens in guided mode with its assignment", () => {
+  assert.equal(labRunHref("titration", "guided", { assignment: "x" }), "/labs/titration/lab?mode=guided&assignment=x");
+  assert.equal(labRunHref("titration", "free_play", { assignment: "x" }), "/labs/titration/lab?mode=free");
+});

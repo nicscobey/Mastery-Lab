@@ -15,7 +15,7 @@ const withQuery = (path: string, query: Record<string, string | null | undefined
 // A class and its tabs.
 export const classPath = (courseId: string) => `/classes/${courseId}`;
 /** The Units tab; `show` opens it on one filter (the old Reviews and Question Bank lists land here). */
-export const classUnitsPath = (courseId: string, show?: "practice" | "skills") =>
+export const classUnitsPath = (courseId: string, show?: "practice" | "labs" | "skills") =>
   withQuery(`/classes/${courseId}/units`, { show });
 /** The old period page; it redirects to the Students tab with that period selected (phase 4). */
 export const periodPath = (courseId: string, periodId: string) => `/classes/${courseId}/periods/${periodId}`;
@@ -54,6 +54,12 @@ export const practiceStudentPath = (courseId: string, reviewId: string, periodId
   `${practicePeriodPath(courseId, reviewId, periodId)}/students/${studentId}`;
 export const newPracticePath = (courseId: string, unitId?: string | null) =>
   withQuery(`/classes/${courseId}/practice/new`, { unit: unitId });
+
+// Labs (an `activities` row of kind lab: the same lab can be in a class
+// twice, so it's addressed by the activity; phase 7, decision 8).
+/** `period` shows that period's results. */
+export const labActivityPath = (courseId: string, activityId: string, periodId?: string | null) =>
+  withQuery(`/classes/${courseId}/labs/${activityId}`, { period: periodId });
 
 // Skills (a `learning_objectives` row: its home class, or shared with this one).
 export const skillPath = (courseId: string, skillId: string) => `/classes/${courseId}/skills/${skillId}`;

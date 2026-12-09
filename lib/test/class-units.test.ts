@@ -31,6 +31,8 @@ test("unit summaries", () => {
   assert.equal(unitSummary({ practice: 1, skills: 1 }, "upcoming"), "1 practice · 1 skill · not started");
   assert.equal(unitSummary({ practice: 0, skills: 0 }, "open"), "Empty");
   assert.equal(unitSummary({ practice: 0, skills: 3 }, "current"), "3 skills");
+  assert.equal(unitSummary({ practice: 2, labs: 1, skills: 6 }, "done"), "Done · 2 practice · 1 lab · 6 skills");
+  assert.equal(unitSummary({ practice: 0, labs: 2, skills: 0 }, "open"), "2 labs");
 });
 
 test("short period labels", () => {

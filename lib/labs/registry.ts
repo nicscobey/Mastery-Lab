@@ -5,12 +5,16 @@
 // Students see available labs only, and may open every one of them (no
 // per-class switch yet). Coming-soon labs are shown to teachers only.
 
+import type { SubjectId } from "@/lib/school-year";
+
 export type LabStatus = "available" | "coming_soon";
 export type LabMode = "guided" | "free_play";
 
 export type LabInfo = {
   id: string;
   name: string;
+  /** The class subject it belongs to (lib/school-year.ts SUBJECTS): the lab picker filters by it. */
+  subject: SubjectId;
   unit: string;
   /** One sentence for the student catalog. */
   summary: string;
@@ -34,6 +38,7 @@ export type LabInfo = {
 export const LABS: LabInfo[] = [
   {
     id: "titration",
+    subject: "chemistry",
     name: "Acid–base titration",
     unit: "Acids & bases",
     summary: "Find the concentration of an unknown acid with a burette, an indicator and Salty.",
@@ -58,6 +63,7 @@ export const LABS: LabInfo[] = [
   },
   {
     id: "boyles-law",
+    subject: "chemistry",
     name: "Boyle's law",
     unit: "Gases",
     summary: "Squeeze a trapped gas and find how its pressure depends on its volume.",
@@ -74,6 +80,7 @@ export const LABS: LabInfo[] = [
   },
   {
     id: "calorimetry",
+    subject: "chemistry",
     name: "Heat of neutralization",
     unit: "Energy",
     summary: "Mix an acid and a base in a coffee-cup calorimeter and measure the heat given out.",
@@ -111,13 +118,34 @@ export function matchesSearch(lab: LabInfo, query: string): boolean {
   return words.every((w) => text.includes(w));
 }
 
-export const labPageHref = (id: string) => `/labs/${id}`;
+/**
+ * The lab picker's list for a class (phase 7, decision 9): labs of the
+ * class's subject, or every lab with "Show all labs". Available labs first,
+ * then coming soon (shown greyed out), each in catalog order.
+ */
+export function labsForPicker(subject: string, showAll: boolean, labs: LabInfo[] = LABS): LabInfo[] {
+  const shown = showAll ? labs : labs.filter((lab) => lab.subject === subject);
+  return [...shown.filter((l) => l.status === "available"), ...shown.filter((l) => l.status !== "available")];
+}
+
+/** "From STEMwise · 40 min". */
+export const labSourceLine = (lab: Pick<LabInfo, "minutes">) => `From STEMwise · ${lab.minutes} min`;
+
+/** A lab's page; `assignment` opens it for one of the student's lab assignments. */
+export const labPageHref = (id: string, assignment?: string | null) =>
+  assignment ? `/labs/${id}?assignment=${assignment}` : `/labs/${id}`;
 
 /** The lab itself (full screen), opened in a mode. `startNew` abandons the attempt in progress in that mode when the student enters. */
-export function labRunHref(id: string, mode: LabMode, options: { startNew?: boolean; preview?: boolean } = {}): string {
+export function labRunHref(
+  id: string,
+  mode: LabMode,
+  options: { startNew?: boolean; preview?: boolean; assignment?: string | null } = {},
+): string {
   const q = new URLSearchParams({ mode: mode === "guided" ? "guided" : "free" });
   if (options.startNew) q.set("new", "1");
   if (options.preview) q.set("preview", "1");
+  // An assigned lab is always guided (phase 7, decision 2).
+  if (options.assignment && mode === "guided") q.set("assignment", options.assignment);
   return `/labs/${id}/lab?${q}`;
 }
 

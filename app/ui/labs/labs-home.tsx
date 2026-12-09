@@ -11,7 +11,9 @@ import { getLab, labPageHref, labRunHref, MODE_NAMES, reportHref, visibleLabs } 
 // The Labs page (docs/labs-dashboard-design.md), one layout per role.
 // Rendered inside the page's <Suspense> boundary.
 
-export const formatScore = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)}%`;
+import { formatScore } from "@/lib/lab-grades";
+
+export { formatScore };
 
 /** A student's status on one lab, for its catalog card. */
 function statusesOf(attempts: LabAttemptRow[]): Record<string, string> {

@@ -1,0 +1,90 @@
+// Labs in a class (docs/redesign-phase-7-plan.md): what a lab's status and
+// score say on the teacher's and the student's screens. Pure, so it's unit
+// tested (lib/test/lab-grades.test.ts) and safe to import anywhere. The rules
+// themselves (best score by the deadline, late, Missing) live in the
+// lab_gradebook_cells and my_lab_assignments views.
+
+/** A lab_gradebook_cells status. */
+export type LabCellStatus = "not_started" | "in_progress" | "handed_in" | "graded" | "missing";
+
+/** A my_lab_assignments status. */
+export type MyLabStatus = "not_started" | "in_progress" | "done" | "late" | "missing";
+
+/** "86%", "87.5%". */
+export const formatScore = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)}%`;
+
+/** The teacher's words for one student's lab status (a period's results). */
+export function labStatusText(status: LabCellStatus): string {
+  switch (status) {
+    case "missing":
+      return "Missing";
+    case "graded":
+    case "handed_in":
+      return "Handed in";
+    case "in_progress":
+      return "In progress";
+    default:
+      return "Not started";
+  }
+}
+
+/** Handed in counts as done; a graded cell past the deadline is done if it has a grade that isn't Missing. */
+export const labDone = (status: LabCellStatus) => status === "handed_in" || status === "graded";
+
+export type LabPeriodCounts = { students: number; done: number; inProgress: number; notStarted: number; missing: number; average: number | null };
+
+/**
+ * A period's summary strip: done x of N, in progress, not started, and the
+ * average best score of those who handed something in.
+ */
+export function labPeriodCounts(rows: { status: LabCellStatus; inProgress: boolean; bestPct: number | null }[]): LabPeriodCounts {
+  const done = rows.filter((r) => labDone(r.status));
+  const scores = rows.map((r) => r.bestPct).filter((n): n is number => n !== null);
+  return {
+    students: rows.length,
+    done: done.length,
+    inProgress: rows.filter((r) => !labDone(r.status) && r.inProgress).length,
+    notStarted: rows.filter((r) => r.status === "not_started").length,
+    missing: rows.filter((r) => r.status === "missing").length,
+    average: scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null,
+  };
+}
+
+/** "Done 12 of 28 · 5 in progress · 11 not started · average 84%". */
+export function labCountsText(c: LabPeriodCounts): string {
+  const parts = [`Done ${c.done} of ${c.students}`];
+  if (c.inProgress) parts.push(`${c.inProgress} in progress`);
+  if (c.notStarted) parts.push(`${c.notStarted} not started`);
+  if (c.missing) parts.push(`${c.missing} missing`);
+  if (c.average !== null) parts.push(`average ${formatScore(Math.round(c.average * 10) / 10)}`);
+  return parts.join(" · ");
+}
+
+/**
+ * The student's row (Home, Unit work): what the button or status says.
+ * Done shows the best score; Resume shows how far the attempt in progress is.
+ */
+export function myLabAction(lab: { status: MyLabStatus; bestPct: number | null; inProgressLabel: string | null }): {
+  kind: "button" | "done" | "past_due";
+  text: string;
+} {
+  switch (lab.status) {
+    case "done":
+      return { kind: "done", text: lab.bestPct === null ? "Done" : `Done · ${formatScore(lab.bestPct)}` };
+    case "late":
+      return { kind: "done", text: lab.bestPct === null ? "Handed in late" : `Late · ${formatScore(lab.bestPct)}` };
+    case "missing":
+      return { kind: "past_due", text: "Past due" };
+    case "in_progress":
+      return { kind: "button", text: "Resume" };
+    default:
+      return { kind: "button", text: "Start" };
+  }
+}
+
+/** The line under a lab's name: "Trial 2 of 3", "Best score 86%", or nothing yet. */
+export function myLabProgressText(lab: { status: MyLabStatus; bestPct: number | null; inProgressLabel: string | null }): string | null {
+  if (lab.inProgressLabel) return lab.inProgressLabel;
+  if (lab.bestPct !== null) return `Best score ${formatScore(lab.bestPct)}`;
+  return null;
+}

@@ -26,10 +26,11 @@ export const startsExpanded = (state: UnitState) => state === "current" || state
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** "Done · 2 practice · 6 skills", "2 practice · 1 skill · not started", "Empty". */
-export function unitSummary(counts: { practice: number; skills: number }, state: UnitState): string {
+/** "Done · 2 practice · 1 lab · 6 skills", "2 practice · 1 skill · not started", "Empty". */
+export function unitSummary(counts: { practice: number; labs?: number; skills: number }, state: UnitState): string {
   const parts = [
     counts.practice > 0 && `${counts.practice} practice`,
+    (counts.labs ?? 0) > 0 && plural(counts.labs ?? 0, "lab"),
     counts.skills > 0 && plural(counts.skills, "skill"),
   ].filter(Boolean) as string[];
   if (parts.length === 0) parts.push("Empty");

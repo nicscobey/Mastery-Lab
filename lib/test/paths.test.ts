@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   classStudentsPath,
   classUnitsPath,
+  labActivityPath,
   managePeriodsPath,
   newPracticePath,
   newQuestionPath,
@@ -35,6 +36,9 @@ test("optional parts become a query only when given", () => {
   assert.equal(newSkillPath("c", "u"), "/classes/c/skills/new?unit=u");
   assert.equal(classUnitsPath("c"), "/classes/c/units");
   assert.equal(classUnitsPath("c", "skills"), "/classes/c/units?show=skills");
+  assert.equal(classUnitsPath("c", "labs"), "/classes/c/units?show=labs");
+  assert.equal(labActivityPath("c", "a"), "/classes/c/labs/a");
+  assert.equal(labActivityPath("c", "a", "p"), "/classes/c/labs/a?period=p");
   assert.equal(skillImportPath("c"), "/classes/c/skills/import");
   assert.equal(skillImportPath("c", "k"), "/classes/c/skills/import?skill=k");
 });
