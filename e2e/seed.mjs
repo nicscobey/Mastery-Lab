@@ -209,8 +209,34 @@ try {
   await answerSome(ada.id, rocksE1, 3, () => false);
   for (let i = 0; i < 4; i += 1) await answerSome(gia.id, mineralsE1, 10, () => true);
   await answerSome(lee.id, mineralsE1, 3, () => true);
+  // Lab MVP (completion labs, Late): Zoology, Period 6, a titration lab
+  // graded on completion, due with Rocks practice. Cy hands in on time
+  // (Complete); Lane hands in only after the deadline (Late: Accept late work).
+  const zoo = await createCourse(s, teacher.id, `Zoology ${tag}`, ['Period 6']);
+  const zooUnit = await unit(zoo.courseId, 'Unit 1: Cells');
+  await T('select public.set_current_unit($1, $2)', [zoo.courseId, zooUnit]);
+  const [{ id: zooLab }] = await T("select public.add_lab_activity($1, $2, 'titration') as id", [zoo.courseId, zooUnit]);
+  const [{ id: zooLabP6 }] = await T(
+    "select public.create_lab_assignment($1, $2, now() - interval '1 day', to_timestamp($3::double precision / 1000), true, true) as id",
+    [zooLab, zoo.periods[0].id, rocksDue],
+  );
+  const zooStudent = async (label, displayName) => {
+    const u = await loginUser(label);
+    await name(u.id, `${displayName} ${tag}`);
+    await join(u.id, zoo.periods[0].code);
+    return { id: u.id, name: `${displayName} ${tag}` };
+  };
+  const handIn = async (studentId) => {
+    const [{ r }] = await s.as(studentId, "select public.start_lab_attempt('titration', '1.0.0', 'guided', false, $1) as r", [zooLabP6]);
+    await s.as(studentId, "select public.hand_in_lab_attempt($1, 0, gen_random_uuid(), '[]'::jsonb, null, null)", [r.attempt_id]);
+  };
+  const cy = await zooStudent('cy', 'Cy Complete');
+  const lane = await zooStudent('lane', 'Lane Late');
+  await handIn(cy.id);
+
   await sleep(Math.max(0, rocksDue - Date.now()) + 500);
   await answerSome(lee.id, rocksE1, 10, () => true); // after the deadline
+  await handIn(lane.id); // after the deadline
   await T('select public.finalize_assignment($1)', [rocksE1]);
   await T("select public.override_grade($1, $2, 85, 'Make-up work', null)", [rocksE1, ada.id]);
 
@@ -345,6 +371,13 @@ try {
       practice: { rocksPractice, mineralsPractice, warmUp, rocksQuiz },
       assignments: { rocksE1, rocksE4, mineralsE1 },
       students: { gia, mo, lee, ada, quinn },
+    },
+    zoo: {
+      id: zoo.courseId,
+      name: `Zoology ${tag}`,
+      period: { id: zoo.periods[0].id, label: zoo.periods[0].label },
+      lab: zooLab,
+      students: { cy, lane },
     },
   };
   writeFileSync(new URL('./.seed.json', import.meta.url), JSON.stringify(seed, null, 2));

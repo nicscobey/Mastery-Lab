@@ -96,12 +96,15 @@ test.describe("teacher", () => {
     for (const box of await form.getByRole("checkbox").all()) {
       if ((await box.getAttribute("value")) !== p2.id) await box.uncheck();
     }
-    await expect(form.getByText("Graded", { exact: true })).toBeVisible();
+    // Score, Completion or Not graded (lab MVP): Score by default.
+    const grading = form.getByTestId("lab-grading");
+    await expect(grading.getByRole("radio")).toHaveCount(3);
+    await expect(grading.getByRole("radio", { name: /^Score/ })).toBeChecked();
     await form.getByLabel("Due", { exact: true }).fill(inThreeDays());
     await form.getByRole("button", { name: "Assign to 1 period" }).click();
 
     const row = page.getByTestId("lab-period-row").filter({ hasText: p2.label });
-    await expect(row).toContainText("Graded");
+    await expect(row).toContainText("Graded on the score");
     await expect(row).toContainText("due");
     await expect(page.getByTestId("lab-period-row").filter({ hasText: p3.label })).toContainText("Not assigned yet");
     await settled(page);
@@ -164,7 +167,7 @@ test.describe("teacher", () => {
     await picker.getByTestId("assign-now-toggle").check();
     const assign = picker.getByTestId("assign-now");
     for (const box of await assign.getByRole("checkbox", { name: /^Period/ }).all()) await expect(box).toBeChecked();
-    await expect(assign.getByRole("radio", { name: /^Graded/ })).toBeChecked();
+    await expect(assign.getByRole("radio", { name: /^Score/ })).toBeChecked();
     // Not Period 2: the student tests below expect one lab there.
     await assign.getByRole("checkbox", { name: p2.label, exact: true }).uncheck();
     await assign.getByLabel("Due", { exact: true }).fill(inThreeDays());

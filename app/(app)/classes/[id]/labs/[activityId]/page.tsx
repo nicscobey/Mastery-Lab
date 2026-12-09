@@ -189,7 +189,7 @@ function PeriodRow({ courseId, detail, row, selected }: { courseId: string; deta
       </div>
       {a && !a.archived && !detail.lab.archived && (
         <details className="mt-3">
-          <summary className="cursor-pointer text-sm font-medium text-slate-600 hover:text-slate-900">Edit dates</summary>
+          <summary className="cursor-pointer text-sm font-medium text-slate-600 hover:text-slate-900">Edit dates and grading</summary>
           <div className="mt-3">
             <LabAssignmentEditForm
               courseId={courseId}

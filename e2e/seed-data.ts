@@ -58,6 +58,18 @@ export type Seed = {
     assignments: { rocksE1: string; rocksE4: string; mineralsE1: string };
     students: Record<"gia" | "mo" | "lee" | "ada" | "quinn", { id: string; name: string }>;
   };
+  /**
+   * Lab MVP: Zoology, a titration lab graded on completion in Period 6, past
+   * due. Cy handed in on time (Complete); Lane only after the deadline (Late).
+   */
+  zoo: {
+    id: string;
+    name: string;
+    period: { id: string; label: string };
+    /** The lab's activity id. */
+    lab: string;
+    students: Record<"cy" | "lane", { id: string; name: string }>;
+  };
 };
 
 export const seed: Seed = JSON.parse(readFileSync(path.join(__dirname, ".seed.json"), "utf8"));

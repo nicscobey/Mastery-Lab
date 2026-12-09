@@ -18,7 +18,9 @@ npx playwright show-report  # the last run's report
   classes, three classes (Chemistry with Periods 2, 3, 5 and three units;
   Physics with Period 1; Earth Science with Periods 1 and 4 for the Grades
   tab: graded practice already past due, with a missing, a late and an
-  adjusted grade, and a student quiet for 10 days), skills, practice and
+  adjusted grade, and a student quiet for 10 days; Zoology with Period 6
+  for late labs: a lab graded on completion, past due, one hand-in on time
+  and one late), skills, practice and
   answers. For the student pages, the student also takes Algebra from a
   second teacher: one unit done, the current unit with an improving skill,
   one almost there and one not started, and a practice left in progress

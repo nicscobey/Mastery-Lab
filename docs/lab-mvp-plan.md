@@ -171,6 +171,25 @@ line.
   in by the deadline (decision 7), and the full score report stays as it
   is.
 
+*As built (2026-12-09):*
+- The choice is a "Grade" group of three cards; the lab's page row says
+  "Graded on completion", "Graded on the score" or "Not graded", and its
+  edit link is now "Edit dates and grading".
+- **Late** shows for every kind (decision 4): Grades "Late", "Late: 86%"
+  or "Late: 100%"; the lab's results and the student's work list show a
+  Late tag; Needs attention says "Late: review grade for [title]", and
+  Home's line per class counts late separately ("1 missing, 1 late").
+- **Accept late work** (agreed at the migration review instead of a lab
+  grade adjustment): on a Late lab cell in Grades, the lab's results row
+  and the student's lab row. After "Count [name]'s late hand-in as on
+  time?" it sets that student's deadline to just after their latest
+  hand-in, so the lab becomes Complete, or its score counts. Grade
+  adjustments with a penalty are on the roadmap.
+- A dismissed Late flag comes back only when the student hands in more
+  late work (for practice: answers more).
+- The student banner for late work: "Your teacher will see it was late
+  and decide how it counts."
+
 ### 6. Check and retry calculations
 
 The correct answers come only from the student's own titres (the true
@@ -252,6 +271,10 @@ Approved 2026-12-09 as recommended, except 4 and 8 (marked).
    screens.
 6. Browser tests and screenshots: the assign choices, Grades "Complete",
    the student banner; lab checks where the browser can reach them.
+   *Done:* `e2e/13-late-labs.spec.ts` (a Zoology class seeded with a
+   completion lab, one on-time and one late hand-in) covers Complete, Late,
+   Needs attention, the locked choice and Accept late work; the lab checks
+   were run by hand in the browser.
 7. A full guided run by hand on a laptop before deploy (the browser tests
    can't play the lab through).
 
