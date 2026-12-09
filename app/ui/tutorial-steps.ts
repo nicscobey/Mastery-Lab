@@ -7,17 +7,22 @@ export const STUDENT_HOME_TOUR: TourStep[] = [
   {
     target: "nav-home",
     title: "Home",
-    body: "This is your home page. Come back here any time to see your assignments and progress.",
+    body: "This is your home page. Come back here any time to see what to work on next.",
+  },
+  {
+    target: "continue",
+    title: "Continue",
+    body: "Pick up the practice you were in the middle of.",
   },
   {
     target: "my-assignments",
-    title: "Your assignments",
-    body: "Click an assignment to practice it. The bar shows your proficiency.",
+    title: "Assignments",
+    body: "Your assignments from every class, soonest due first. The bar shows how many skills you're proficient in.",
   },
   {
     target: "my-classes",
-    title: "Your classes",
-    body: "Click a class to see all of its assignments.",
+    title: "My classes",
+    body: "Open a class to see its units, your assignments and your skills.",
   },
   {
     target: "join-class",

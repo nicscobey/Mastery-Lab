@@ -1,137 +1,144 @@
 import Link from "next/link";
 import { Card } from "@/app/ui/card";
-import { JoinClassForm } from "@/app/ui/join-class-form";
-import { StudentClassList } from "@/app/ui/student-class-list";
-import { getStudentClasses } from "@/lib/classes";
-import { getMyAssignments, type MyAssignment } from "@/lib/practice";
-import { ChevronRightIcon } from "@/app/ui/icons";
-import { LocalTime } from "@/app/ui/local-time";
-import { ProgressBar } from "@/app/ui/progress-bar";
-import { ModeBadge } from "@/app/ui/review-status";
 import { GuidedTour } from "@/app/ui/guided-tour";
+import { JoinClassForm } from "@/app/ui/join-class-form";
+import { LocalTime } from "@/app/ui/local-time";
+import { primaryButtonClass } from "@/app/ui/form-styles";
+import { AssignmentRow, attemptPath, skillsLine } from "@/app/ui/student-work";
 import { STUDENT_HOME_TOUR } from "@/app/ui/tutorial-steps";
+import { bySoonestDue, skillsWord } from "@/lib/student-pages";
+import { getContinue, getStudentCourses, type StudentCourse } from "@/lib/student-pages-data";
 import { getCompletedTutorials } from "@/lib/tutorials";
 
+// Home for students ("Student — Home", docs/redesign-phase-6-plan.md §1).
 // Rendered inside the dashboard's <Suspense> boundary.
-export async function StudentHome({
-  userId,
-  displayName,
-}: {
-  userId: string;
-  displayName: string;
-}) {
-  const [classes, assignments, tutorials] = await Promise.all([
-    getStudentClasses(userId),
-    getMyAssignments(),
+export async function StudentHome({ userId, displayName }: { userId: string; displayName: string }) {
+  const [courses, resume, tutorials] = await Promise.all([
+    getStudentCourses(userId),
+    getContinue(userId),
     getCompletedTutorials(),
   ]);
   const showTour = !tutorials.has("student_home");
+  const steps = STUDENT_HOME_TOUR.filter((s) => s.target !== "continue" || resume);
+  const all = courses.flatMap((c) => c.assignments);
+  const open = all.filter((a) => a.state === "open").sort(bySoonestDue);
+  const closed = all.filter((a) => a.state !== "open").sort(bySoonestDue);
+  const firstName = displayName.trim().split(/\s+/)[0] || displayName;
 
   return (
     <>
-      <GuidedTour key={`student_home:${showTour}`} tourKey="student_home" steps={STUDENT_HOME_TOUR} show={showTour} />
-      <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
-        Welcome, {displayName}
-      </h1>
-      <p className="mt-2 max-w-xl text-slate-600">
-        Practice until you&rsquo;re proficient in every objective.
-      </p>
+      <GuidedTour key={`student_home:${showTour}`} tourKey="student_home" steps={steps} show={showTour} />
+      <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">Hi, {firstName}</h1>
+      <p className="mt-2 text-slate-600">Here&rsquo;s what to work on next.</p>
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_20rem]">
-        <div className="space-y-6">
-          <div data-tour="my-assignments">
-            <Card title="Your assignments">
-              <AssignmentCards assignments={assignments} />
-            </Card>
-          </div>
-          <div data-tour="my-classes">
-            <Card title="Your classes">
-              <StudentClassList classes={classes} />
-            </Card>
-          </div>
-        </div>
-
-        <div className="space-y-6">
-          <div data-tour="join-class">
-          <Card className="p-6">
-            <h2 className="text-base font-semibold text-slate-900">Join a class</h2>
-            <p className="mt-1 mb-4 text-sm text-slate-600">
-              Enter the 8-character code from your teacher.
-            </p>
-            <JoinClassForm />
-          </Card>
-          </div>
-          <Card className="p-6">
-            <h2 className="text-base font-semibold text-slate-900">
-              Are you a teacher?
-            </h2>
-            <p className="mt-2 text-sm text-slate-600">
-              Teacher accounts are by invitation. If you received an invitation
-              code, redeem it to unlock teacher tools.
-            </p>
-            <Link
-              href="/invite"
-              className="mt-4 inline-block text-sm font-medium text-brand-700 hover:text-brand-800"
-            >
-              Redeem a teacher invitation &rarr;
+      <div className="mt-8 space-y-8">
+        {resume && (
+          <section
+            data-tour="continue"
+            data-testid="continue"
+            className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-brand-200 bg-brand-50 px-5 py-4"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-semibold tracking-wide text-brand-700 uppercase">Continue</p>
+              <p className="mt-1 font-semibold text-slate-900">Pick up where you left off: {resume.title}</p>
+              <p className="mt-0.5 text-sm text-slate-600">
+                {resume.className} · {skillsLine(resume)}
+                {resume.dueAt && (
+                  <>
+                    {" "}
+                    · due <LocalTime value={resume.dueAt} monthDay />
+                  </>
+                )}
+              </p>
+            </div>
+            <Link href={attemptPath(resume.inProgressAttemptId!)} className={primaryButtonClass}>
+              Resume
             </Link>
+          </section>
+        )}
+
+        <div data-tour="my-assignments">
+          <Card title="Assignments" description="Across all your classes, soonest due first.">
+            {open.length === 0 ? (
+              <p className="px-5 py-6 text-sm text-slate-500">
+                {all.length === 0
+                  ? "Nothing to practice yet. Assignments from your teachers will appear here."
+                  : "You're all caught up."}
+              </p>
+            ) : (
+              <ul className="divide-y divide-slate-100" aria-label="Open assignments">
+                {open.map((a) => (
+                  <AssignmentRow key={a.id} a={a} />
+                ))}
+              </ul>
+            )}
+            {closed.length > 0 && (
+              <details className="border-t border-slate-100" data-testid="done-past-due">
+                <summary className="cursor-pointer px-5 py-3 text-sm font-medium text-slate-600 hover:text-slate-900">
+                  Done and past due ({closed.length})
+                </summary>
+                <ul className="divide-y divide-slate-100 border-t border-slate-100">
+                  {closed.map((a) => (
+                    <AssignmentRow key={a.id} a={a} />
+                  ))}
+                </ul>
+              </details>
+            )}
           </Card>
         </div>
+
+        <section data-tour="my-classes">
+          <h2 className="text-base font-semibold text-slate-900">My classes</h2>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {courses.map((c) => (
+              <ClassCard key={c.id} course={c} />
+            ))}
+            <div data-tour="join-class" className="rounded-xl border-2 border-dashed border-slate-300 bg-white/60 p-5">
+              <h3 className="font-semibold text-slate-900">Join a class</h3>
+              <p className="mt-1 mb-3 text-sm text-slate-600">Enter the 8-character code from your teacher.</p>
+              <JoinClassForm />
+            </div>
+          </div>
+          <p className="mt-4 text-sm text-slate-500">
+            Are you a teacher?{" "}
+            <Link href="/invite" className="font-medium text-brand-700 hover:text-brand-800">
+              Redeem a teacher invitation
+            </Link>
+          </p>
+        </section>
       </div>
     </>
   );
 }
 
-export function AssignmentCards({
-  assignments,
-  emptyText = "Nothing to practice yet. Assignments from your teachers will appear here.",
-}: {
-  assignments: MyAssignment[];
-  emptyText?: string;
-}) {
-  if (assignments.length === 0) {
-    return <p className="px-5 py-6 text-sm text-slate-500">{emptyText}</p>;
-  }
+// The current unit's skills, or the whole class's when no unit is current.
+function ClassCard({ course }: { course: StudentCourse }) {
+  const current = course.units.find((u) => u.id === course.currentUnitId) ?? null;
+  const counted = current ? course.skills.filter((s) => s.unitId === current.id) : course.skills;
+  const proficient = counted.filter((s) => s.state === "proficient").length;
   return (
-    <ul className="divide-y divide-slate-100">
-      {assignments.map((a) => (
-        <li key={a.id}>
-          <Link href={`/assignments/${a.id}`} className="block px-5 py-4 hover:bg-slate-50" data-testid="my-assignment">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="truncate font-medium text-slate-900">{a.reviewTitle}</p>
-                <p className="mt-0.5 text-sm text-slate-500">
-                  {a.className}
-                  {a.dueAt && (
-                    <>
-                      {" "}
-                      · due <LocalTime value={a.dueAt} />
-                    </>
-                  )}
-                </p>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                {a.finalized && a.effectivePct !== null && (
-                  <span className="text-xs font-semibold text-slate-700">Grade {Math.round(a.effectivePct)}%</span>
-                )}
-                {a.inProgressAttemptId && (
-                  <span className="text-xs font-medium text-brand-700">In progress</span>
-                )}
-                <ModeBadge mode={a.mode} />
-                <ChevronRightIcon className="size-4 text-slate-400" />
-              </div>
-            </div>
-            <div className="mt-3 flex items-center gap-3">
-              <div className="flex-1">
-                <ProgressBar value={a.currentPct} label={`${a.reviewTitle}: ${Math.round(a.currentPct)}% proficient`} />
-              </div>
-              <span className="w-10 text-right text-sm font-medium text-slate-700 tabular-nums">
-                {Math.round(a.currentPct)}%
-              </span>
-            </div>
-          </Link>
-        </li>
-      ))}
-    </ul>
+    <Link
+      href={`/classes/${course.id}`}
+      className="block rounded-xl border border-slate-200 bg-white p-5 shadow-xs hover:border-brand-300"
+      data-testid="student-class-card"
+    >
+      <p className="font-semibold text-slate-900">{course.name}</p>
+      <p className="mt-0.5 text-sm text-slate-500">
+        {[course.periodLabel, current?.title].filter(Boolean).join(" · ") || " "}
+      </p>
+      <p className="mt-4 text-sm text-slate-700">
+        {counted.length === 0 ? (
+          current ? "Nothing assigned in this unit yet" : "No skills assigned yet"
+        ) : (
+          <>
+            Proficient in{" "}
+            <span className="font-semibold">
+              {proficient} of {counted.length}
+            </span>{" "}
+            {skillsWord(counted.length)} {current ? "in this unit" : "in this class"}
+          </>
+        )}
+      </p>
+    </Link>
   );
 }
