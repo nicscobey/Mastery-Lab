@@ -27,6 +27,10 @@ test("the lab's results: graded on completion; Complete, and Late with Accept la
   const laneRow = page.getByTestId("lab-result-row").filter({ hasText: lane.name });
   await expect(laneRow).toContainText("Late");
   await expect(laneRow.getByTestId("accept-late-button")).toBeVisible();
+  // Graded on completion: the score doesn't count, so Best score shows "—" (on time or late).
+  for (const name of [cy.name, lane.name]) {
+    await expect(page.getByTestId("lab-result-row").filter({ hasText: name }).getByRole("cell").nth(2)).toHaveText("—");
+  }
   await expect(page.getByTestId("lab-result-row").filter({ hasText: cy.name }).getByTestId("accept-late-button")).toHaveCount(0);
   await settled(page);
   await expect(page.locator("body")).not.toContainText(/master/i);

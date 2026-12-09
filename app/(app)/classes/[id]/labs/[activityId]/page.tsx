@@ -232,7 +232,7 @@ function Results({ courseId, detail, row }: { courseId: string; detail: ClassLab
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-800">
               {detail.results.map((r) => (
-                <ResultRow key={r.studentId} courseId={courseId} detail={detail} labAssignmentId={a.id} graded={a.graded} row={r} />
+                <ResultRow key={r.studentId} courseId={courseId} detail={detail} labAssignmentId={a.id} graded={a.graded} completion={a.completion} row={r} />
               ))}
             </tbody>
           </table>
@@ -247,16 +247,18 @@ function ResultRow({
   detail,
   labAssignmentId,
   graded,
+  completion,
   row: r,
 }: {
   courseId: string;
   detail: ClassLabDetail;
   labAssignmentId: string;
   graded: boolean;
+  /** Graded on completion: the score doesn't count, so the column shows "—" (the report still has it). */
+  completion: boolean;
   row: LabResultRow;
 }) {
-  // A completion lab's grade is 100 once complete: the column shows the score.
-  const shownScore = r.status === "complete" ? r.bestPct : (r.gradePct ?? r.bestPct);
+  const shownScore = r.gradePct ?? r.bestPct;
   return (
     <tr data-testid="lab-result-row" className="align-top">
       <td className="px-5 py-2.5 font-medium">
@@ -273,11 +275,13 @@ function ResultRow({
         {r.inProgress && r.status !== "in_progress" && <span className="block text-xs text-slate-500">Another attempt in progress</span>}
       </td>
       <td className="px-3 py-2.5 tabular-nums">
-        {r.status === "missing" || r.status === "late"
-          ? "0%"
-          : shownScore === null || scorePending(r.status)
-            ? "—"
-            : formatScore(shownScore)}
+        {completion
+          ? "—"
+          : r.status === "missing" || r.status === "late"
+            ? "0%"
+            : shownScore === null || scorePending(r.status)
+              ? "—"
+              : formatScore(shownScore)}
       </td>
       <td className="px-3 py-2.5 text-amber-800">{r.latePct === null ? (r.status === "late" ? "Late" : "") : formatScore(r.latePct)}</td>
       <td className="px-3 py-2.5 whitespace-nowrap text-slate-600">{r.lastActivityAt ? <LocalTime value={r.lastActivityAt} /> : "—"}</td>
