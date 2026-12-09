@@ -3,7 +3,7 @@ import { Card } from "@/app/ui/card";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { Marks, SkillChip, assignmentPath } from "@/app/ui/student-work";
 import { MASTERY_RULE } from "@/lib/mastery-rule";
-import { byMostNeeded, howCloseText, skillsWord } from "@/lib/student-pages";
+import { byMostNeeded, howCloseText, rightOfText, skillsWord } from "@/lib/student-pages";
 import type { StudentCourse, StudentSkill } from "@/lib/student-pages-data";
 
 // My skills ("Student — My skills", docs/redesign-phase-6-plan.md §3).
@@ -38,12 +38,12 @@ export function MySkills({ course }: { course: StudentCourse }) {
           {developing.length} developing · {notStarted.length} not started
         </p>
         <div
-          className="mt-3 flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100"
+          className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-slate-100"
           role="img"
-          aria-label={`${proficient.length} proficient, ${developing.length} developing, ${notStarted.length} not started`}
+          aria-label={`${proficient.length} of ${skills.length} ${skillsWord(skills.length)} proficient`}
+          data-testid="skills-bar"
         >
           <div className="h-full bg-accent-600" style={{ width: `${pct(proficient.length)}%` }} />
-          <div className="h-full bg-amber-300" style={{ width: `${pct(developing.length)}%` }} />
         </div>
         <p className="mt-3 text-sm text-slate-600" data-testid="proficiency-rule">
           {PROFICIENCY_SENTENCE}
@@ -88,9 +88,8 @@ export function MySkills({ course }: { course: StudentCourse }) {
 }
 
 function PracticeNextRow({ skill, unit }: { skill: StudentSkill; unit: string | null }) {
-  const right = skill.marks.filter(Boolean).length;
   return (
-    <li className="grid gap-3 px-5 py-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center" data-testid="practice-next-row">
+    <li className="grid gap-3 px-5 py-4 lg:grid-cols-[minmax(0,1fr)_20rem_20rem] lg:items-center" data-testid="practice-next-row">
       <div className="min-w-0">
         <p className="truncate font-medium text-slate-900" data-testid="skill-name">
           {skill.title}
@@ -102,14 +101,12 @@ function PracticeNextRow({ skill, unit }: { skill: StudentSkill; unit: string | 
         </p>
       </div>
       <div className="text-sm">
-        <p className="text-xs font-medium text-slate-500">Your last {MASTERY_RULE.window}</p>
+        <p className="mb-1 text-xs font-medium text-slate-500">Your last {MASTERY_RULE.window}</p>
         <Marks marks={skill.marks} />
       </div>
-      <div className="flex items-center gap-4">
-        <p className="text-sm text-slate-700" data-testid="how-close">
-          <span className="font-semibold tabular-nums">
-            {right} of {MASTERY_RULE.window}
-          </span>{" "}
+      <div className="flex items-center justify-between gap-4 lg:justify-end">
+        <p className="text-sm whitespace-nowrap text-slate-700" data-testid="how-close">
+          <span className="font-semibold tabular-nums">{rightOfText(skill.marks)}</span>{" "}
           · {howCloseText(skill.needed)}
         </p>
         {skill.assignmentId && (

@@ -225,7 +225,8 @@ try {
   // Unit 1 is done (both skills proficient, practice that isn't graded);
   // Unit 2 is current: Function notation is developing and improving (4 of
   // the newest 5 right, 1 of the 5 before), Domain and range is almost there
-  // (8 of 10, 2 more right needed), Graphing functions isn't started. Unit 3
+  // (8 of 10, 2 more right needed), Inverse functions has just 2 answers
+  // (right, then wrong), Graphing functions isn't started. Unit 3
   // has nothing assigned, so it's hidden. Function notation is the practice
   // Avery was last in the middle of (Continue).
   const algTeacher = await makeTeacher('algteacher');
@@ -253,6 +254,7 @@ try {
   const notation = await algSkill(functions, 'Function notation');
   const domain = await algSkill(functions, 'Domain and range');
   const graphing = await algSkill(functions, 'Graphing functions');
+  const inverse = await algSkill(functions, 'Inverse functions');
   const algPractice = async (unitId, title, skills, mode, dueDays) => {
     const [{ id }] = await A('select public.create_review($1, $2, $3, null) as id', [alg.courseId, unitId, title]);
     await A('select public.set_review_objectives($1, $2::uuid[])', [id, skills]);
@@ -268,10 +270,12 @@ try {
   const notationPractice = await algPractice(functions, 'Function notation practice', [notation], 'formative', 4);
   const domainPractice = await algPractice(functions, 'Domain and range practice', [domain], 'graded', 6);
   const functionsQuiz = await algPractice(functions, 'Graphing functions practice', [graphing], 'graded', 9);
+  const inversePractice = await algPractice(functions, 'Inverse functions practice', [inverse], 'formative', null);
   await join(student.id, alg.periods[0].code);
   await answerSome(student.id, linearReview.assignmentId, 20, () => true);
   await answerSome(student.id, linearReview.assignmentId, 20, () => true);
   await answerSome(student.id, domainPractice.assignmentId, 10, (i) => i !== 1 && i !== 2);
+  await answerSome(student.id, inversePractice.assignmentId, 2, (i) => i === 0); // right, then wrong
   const improvingPattern = [false, false, false, true, false, true, true, true, false, true];
   await answerSome(student.id, notationPractice.assignmentId, 10, (i) => improvingPattern[i]);
   const linearDone = await s.owner(
@@ -310,12 +314,13 @@ try {
       name: `Algebra ${tag}`,
       period: { id: alg.periods[0].id, label: alg.periods[0].label },
       units: { linear, functions },
-      skills: { solving, slope, notation, domain, graphing },
+      skills: { solving, slope, notation, domain, graphing, inverse },
       practice: {
         linearReview: linearReview.assignmentId,
         notationPractice: notationPractice.assignmentId,
         domainPractice: domainPractice.assignmentId,
         functionsQuiz: functionsQuiz.assignmentId,
+        inversePractice: inversePractice.assignmentId,
       },
     },
     earth: {

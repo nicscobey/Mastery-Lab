@@ -44,6 +44,16 @@ export function howCloseText(needed: number) {
   return `${needed} more right to go`;
 }
 
+/**
+ * "1 of 2 right": right answers out of the ones the rule counts (the newest
+ * 10 at most), so it reads "N of 10 right" once there are 10.
+ */
+export function rightOfText(marks: Marks) {
+  const counted = marks.slice(0, MASTERY_RULE.window);
+  if (counted.length === 0) return "No answers yet";
+  return `${counted.filter(Boolean).length} of ${counted.length} right`;
+}
+
 /** Right answers in the newest 5, when they beat the 5 before (never a downward label). */
 export function improving(marks: Marks): number | null {
   if (marks.length < 10) return null;

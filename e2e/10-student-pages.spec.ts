@@ -31,7 +31,12 @@ test.describe("student", () => {
     await expect(resume.getByRole("link", { name: "Resume" })).toHaveAttribute("href", /^\/attempts\//);
 
     const open = page.getByRole("list", { name: "Open assignments" }).getByTestId("student-assignment");
-    const algebra = ["Function notation practice", "Domain and range practice", "Graphing functions practice"];
+    const algebra = [
+      "Function notation practice",
+      "Domain and range practice",
+      "Graphing functions practice",
+      "Inverse functions practice", // no due date: last
+    ];
     const shown = await open.evaluateAll((rows) => rows.map((r) => r.querySelector("a")?.textContent ?? ""));
     expect(shown.filter((t) => algebra.includes(t))).toEqual(algebra);
     expect(shown).toContain("Moles practice");
@@ -47,7 +52,7 @@ test.describe("student", () => {
 
     const card = page.getByTestId("student-class-card").filter({ hasText: alg.name });
     await expect(card).toContainText("Period 4 · Unit 2: Functions");
-    await expect(card).toContainText("Proficient in 0 of 3 skills in this unit");
+    await expect(card).toContainText("Proficient in 0 of 4 skills in this unit");
     await expect(page.getByTestId("student-class-card").filter({ hasText: chem.name })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Join a class" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Redeem a teacher invitation" })).toBeVisible();
@@ -80,11 +85,12 @@ test.describe("student", () => {
     await expect(units.locator("summary > span:first-child")).toHaveText(["Unit 2: FunctionsCurrent", "Unit 1: Linear equations"]);
     const current = units.first();
     await expect(current).toHaveAttribute("open", "");
-    await expect(current).toContainText("You’re proficient in 0 of 3 skills");
+    await expect(current).toContainText("You’re proficient in 0 of 4 skills");
     await expect(current.getByTestId("skill-chip")).toHaveText([
       "◐Domain and range· Developing",
       "◐Function notation· Developing",
       "○Graphing functions· Not started",
+      "◐Inverse functions· Developing",
     ]);
     await expect(current.getByRole("link", { name: "What to practice next" })).toHaveAttribute("href", `${cls}/skills`);
 
@@ -112,21 +118,38 @@ test.describe("student", () => {
       "aria-current",
       "page",
     );
-    await expect(page.getByTestId("skills-summary")).toHaveText("Proficient in 2 of 5 skills");
-    await expect(page.getByText("2 developing · 1 not started")).toBeVisible();
+    await expect(page.getByTestId("skills-summary")).toHaveText("Proficient in 2 of 6 skills");
+    await expect(page.getByText("3 developing · 1 not started")).toBeVisible();
     await expect(page.getByTestId("proficiency-rule")).toHaveText(
       "A skill is proficient when you've answered at least 10 different questions, getting 9 of your last 10 and 4 of your last 5 right.",
     );
 
+    // The bar shows only the proficient share: 2 of 6.
+    const bar = page.getByTestId("skills-bar");
+    await expect(bar).toHaveAccessibleName("2 of 6 skills proficient");
+    await expect(bar.locator("div")).toHaveCount(1);
+    const share = await bar.evaluate((el) => (el.firstElementChild as HTMLElement).offsetWidth / (el as HTMLElement).offsetWidth);
+    expect(share).toBeCloseTo(2 / 6, 2);
+
     const next = page.getByTestId("practice-next-row");
-    await expect(next.getByTestId("skill-name")).toHaveText(["Function notation", "Domain and range"]);
-    const notation = next.first();
+    await expect(next.getByTestId("skill-name")).toHaveText(["Inverse functions", "Function notation", "Domain and range"]);
+    const inverse = next.first();
+    const notation = next.nth(1);
+    const domain = next.nth(2);
+
+    // Fewer than 10 answers: the boxes fill from the left, the rest stay empty.
+    await expect(inverse.getByTestId("last-10")).toHaveAccessibleName("1 of your last 2 right");
+    await expect(inverse.getByTestId("mark")).toHaveText(["✓", "✕"]);
+    await expect(inverse.getByTestId("mark-empty")).toHaveCount(8);
+    await expect(inverse.getByTestId("how-close")).toHaveText("1 of 2 right · 8 more right to go");
+
     await expect(notation).toContainText("↑ Improving: 4 of your last 5 right");
     await expect(notation.getByTestId("last-10")).toHaveAccessibleName("5 of your last 10 right");
-    await expect(notation.getByTestId("last-10")).toHaveText("✕✕✕✓✕✓✓✓✕✓");
-    await expect(notation.getByTestId("how-close")).toHaveText("5 of 10 · 5 more right to go");
-    await expect(next.nth(1).getByTestId("how-close")).toHaveText("8 of 10 · almost there");
-    await expect(next.nth(1)).toContainText("↑ Improving: 5 of your last 5 right"); // 5 right after 3 of 5
+    await expect(notation.getByTestId("mark")).toHaveText(["✕", "✕", "✕", "✓", "✕", "✓", "✓", "✓", "✕", "✓"]);
+    await expect(notation.getByTestId("mark-empty")).toHaveCount(0);
+    await expect(notation.getByTestId("how-close")).toHaveText("5 of 10 right · 5 more right to go");
+    await expect(domain.getByTestId("how-close")).toHaveText("8 of 10 right · almost there");
+    await expect(domain).toContainText("↑ Improving: 5 of your last 5 right"); // 5 right after 3 of 5
 
     const notStarted = page.getByTestId("not-started");
     await expect(notStarted).toContainText("Graphing functions");

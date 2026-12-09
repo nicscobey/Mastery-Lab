@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LocalTime } from "@/app/ui/local-time";
 import { ProgressBar } from "@/app/ui/progress-bar";
+import { MASTERY_RULE } from "@/lib/mastery-rule";
 import type { StudentAssignment, StudentSkill } from "@/lib/student-pages-data";
 import { SKILL_STATE_WORDS, skillsWord } from "@/lib/student-pages";
 
@@ -91,23 +92,43 @@ export function SkillChip({ skill }: { skill: Pick<StudentSkill, "title" | "stat
   );
 }
 
-/** ✓ / ✕ marks, oldest to newest, with a label for screen readers. */
+/**
+ * The newest 10 as boxes: ✓ or ✕ in answered boxes, oldest to newest from the
+ * left, then an empty box for each answer still to come. Labeled for screen
+ * readers ("1 of your last 2 right").
+ */
 export function Marks({ marks }: { marks: boolean[] }) {
-  const right = marks.filter(Boolean).length;
-  const oldestFirst = [...marks].reverse();
+  const counted = marks.slice(0, MASTERY_RULE.window);
+  const right = counted.filter(Boolean).length;
+  const oldestFirst = [...counted].reverse();
+  const empty = MASTERY_RULE.window - counted.length;
   return (
     <span
       role="img"
-      aria-label={`${right} of your last ${marks.length} right`}
-      className="inline-flex gap-0.5 font-mono text-sm"
+      aria-label={counted.length ? `${right} of your last ${counted.length} right` : "No answers yet"}
+      className="inline-flex gap-1"
       data-testid="last-10"
     >
       {oldestFirst.map((r, i) => (
-        <span key={i} aria-hidden="true" className={r ? "text-accent-700" : "text-rose-600"}>
+        <span
+          key={i}
+          aria-hidden="true"
+          data-testid="mark"
+          className={`flex size-7 items-center justify-center rounded-md text-sm font-bold ${
+            r ? "bg-accent-100 text-accent-800" : "bg-rose-100 text-rose-700"
+          }`}
+        >
           {r ? "✓" : "✕"}
         </span>
       ))}
-      {marks.length === 0 && <span className="text-slate-400">No answers yet</span>}
+      {Array.from({ length: empty }, (_, i) => (
+        <span
+          key={`empty-${i}`}
+          aria-hidden="true"
+          data-testid="mark-empty"
+          className="size-7 rounded-md border border-slate-200 bg-slate-100"
+        />
+      ))}
     </span>
   );
 }

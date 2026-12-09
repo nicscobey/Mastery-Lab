@@ -10,6 +10,7 @@ import {
   meetsRule,
   moreRightNeeded,
   openUnitId,
+  rightOfText,
   skillsProficient,
   unitOrder,
 } from "../student-pages";
@@ -134,4 +135,12 @@ test("practice next: most work needed first", () => {
     { title: "C", needed: 5 },
   ].sort(byMostNeeded);
   assert.deepEqual(list.map((x) => x.title), ["A", "C", "B"]);
+});
+
+test("right out of the answers counted, at most the newest 10", () => {
+  assert.equal(rightOfText([]), "No answers yet");
+  assert.equal(rightOfText(m("0")), "0 of 1 right");
+  assert.equal(rightOfText(m("01")), "1 of 2 right");
+  assert.equal(rightOfText(m("1111100000")), "5 of 10 right");
+  assert.equal(rightOfText(m("11111000001111")), "5 of 10 right"); // only the newest 10
 });

@@ -29,16 +29,16 @@ export type Seed = {
   /**
    * Phase 6 (student pages): Avery's second class, from another teacher.
    * Unit 1 done (both skills proficient); Unit 2 current: Function notation
-   * improving (Continue), Domain and range almost there, Graphing functions
-   * not started; Unit 3 has nothing assigned. `practice` holds assignment ids.
+   * improving (Continue), Domain and range almost there, Inverse functions
+   * with 2 answers (right, wrong), Graphing functions not started; Unit 3 has nothing assigned. `practice` holds assignment ids.
    */
   alg: {
     id: string;
     name: string;
     period: { id: string; label: string };
     units: { linear: string; functions: string };
-    skills: Record<"solving" | "slope" | "notation" | "domain" | "graphing", string>;
-    practice: Record<"linearReview" | "notationPractice" | "domainPractice" | "functionsQuiz", string>;
+    skills: Record<"solving" | "slope" | "notation" | "domain" | "graphing" | "inverse", string>;
+    practice: Record<"linearReview" | "notationPractice" | "domainPractice" | "functionsQuiz" | "inversePractice", string>;
   };
   /**
    * Phase 5 (Grades): Period 1 and Period 4. Rocks practice is graded and past
