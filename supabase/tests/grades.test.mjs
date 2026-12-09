@@ -243,7 +243,7 @@ test('dismiss_attention: the teacher\'s own practice or period and student only;
   await assert.rejects(dismissMissing(t, stranger, assignmentId), DENIED, 'never in the period');
   await assert.rejects(dismissInactive(t, student, p2.id), DENIED, 'not in that period');
   await assert.rejects(s.as(student, "select public.dismiss_attention($1, 'missing', $2, null)", [student, assignmentId]), /permission|not permitted|role/);
-  const BAD = /dismiss missing with a practice or a lab, or inactive with a period/;
+  const BAD = /dismiss missing with a practice, a lab or a test, or inactive with a period/;
   await assert.rejects(s.as(t, "select public.dismiss_attention($1, 'missing', null, $2)", [student, p1.id]), BAD);
   await assert.rejects(s.as(t, "select public.dismiss_attention($1, 'inactive', $2, null)", [student, assignmentId]), BAD);
   await assert.rejects(s.as(t, "select public.dismiss_attention($1, 'struggling', $2, null)", [student, assignmentId]), BAD);

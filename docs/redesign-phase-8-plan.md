@@ -74,9 +74,10 @@ counted, as a skill:
   `student_objective_fluency`, `assignment_summary`, `my_assignments`,
   `gradebook_cells`.
 - **Functions that bypass the policy** (security definer) skip it
-  explicitly: `private.skill_count`, `private.renumber_skills`,
-  `private.skill_in_course`, `private.objective_pool_ok`, merging classes
-  (`merge_courses`), and placing content.
+  explicitly (`private.skill_count`, `private.renumber_skills`,
+  `private.objective_pool_ok`), or reach it only through tables whose
+  triggers refuse it (practice skills, sharing, copying, new questions).
+  Merging classes moves it with its test.
 - **RPCs refuse it:** adding it to a practice (`set_review_objectives`,
   `add_assignment_objectives`, the review and assignment triggers), sharing,
   copying or moving it, editing, archiving or unarchiving it as a skill,
