@@ -3,6 +3,49 @@
 Ideas for future work. Nothing here is approved for building yet; each item
 gets its own design doc (like the others in `docs/`) before any code.
 
+## New ideas (added 2026-12-07)
+
+### 1. Secure test mode: additions to assessments (item 2 of 2026-12-03)
+
+**Decided 2026-12-07:** STEMwise stays a **web app**. A custom desktop app was
+considered for lockdown and rejected: real device lockdown needs deep system
+permissions on two operating systems, installs on students' own laptops,
+code signing, and constant upkeep, and determined students would still get
+around it. The school's Respondus LockDown Browser is slow/glitchy, students
+get around it (likely with keyboard shortcuts), and it only works with Canvas
+quizzes anyway.
+
+The approach: **make cheating useless and visible**, with lockdown as an
+optional extra. Departure detection, copy blocking, the activity timeline and
+flags (not automatic penalties) already exist in
+`docs/practice-integrity-design.md` §4.5–4.7. New for tests:
+
+- **Live focus panel** during a test: in test / away now / disconnected,
+  times left and total time away, with an optional sound or pop-up the
+  moment a student leaves.
+- **Heartbeat / disconnect detection.** The test page sends a small "still
+  here" signal every few seconds; if it stops (browser force-quit, laptop
+  closed, Wi-Fi lost) the student shows as **disconnected**, since a killed
+  page can't report its own departure.
+- **Student notice** at the start of a test ("This test records when you
+  leave this window. Your teacher can see it live.") and after each return
+  ("You left the test for 38 seconds. This was recorded.").
+- **After-test pattern checks**: a big score jump compared with the student's
+  practice results, multi-step answers arriving too fast, or two students
+  sharing the same unusual wrong answers (the mistake-mapped distractors in
+  item 1 of 2026-12-03 make this possible).
+- **Optional Safe Exam Browser (SEB)** for high-stakes tests, as a per-test
+  switch (currently out of scope in the practice design, §2). SEB is free
+  and lighter than Respondus; STEMwise would check SEB's Config Key so only
+  SEB with the teacher's settings can open the test. Check district rules on
+  required installs on personal laptops first.
+- **Known limits:** a phone or second device, overlay/dictation tools that
+  don't take focus, and someone else at the keyboard. Those are covered by
+  in-room supervision and per-student randomized values.
+- **Before building:** confirm the exact keyboard trick students use on
+  Respondus (ask a student or watch a practice quiz). If it doesn't leave the
+  window, focus tracking won't catch it and the plan needs adjusting.
+
 ## New ideas (added 2026-12-06)
 
 ### 1. Analytics: compare school years
