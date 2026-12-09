@@ -22,7 +22,7 @@ export function StudentClassList({ classes }: { classes: StudentClass[] }) {
       {classes.map((c) => (
         <li key={c.id}>
           <Link
-            href={`/classes/${c.id}`}
+            href={`/classes/${c.courseId}`}
             className="flex items-start justify-between gap-4 px-5 py-4 hover:bg-slate-50"
             data-testid="student-class-link"
           >

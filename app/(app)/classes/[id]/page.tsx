@@ -9,13 +9,11 @@ import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
 import { LocalTime } from "@/app/ui/local-time";
 import { PeriodChips } from "@/app/ui/period-chips";
 import { ProgressBar } from "@/app/ui/progress-bar";
-import { AssignmentCards } from "@/app/ui/student-home";
-import { StatusBadge, classLabel } from "@/app/ui/student-class-list";
+import { StudentClassGone, StudentClassHeader, UnitWork } from "@/app/ui/student-class";
 import { flagText, getAttentionFlags, targetOf } from "@/lib/attention";
 import { requireUser } from "@/lib/auth";
 import { findTeacherClass, getClassContent, getClassProficiency } from "@/lib/class-content";
 import { periodsLabel, proficientLabel, shortPeriod } from "@/lib/class-units";
-import { getStudentClasses, isUuid } from "@/lib/classes";
 import { getWatchList } from "@/lib/dashboard";
 import {
   classPath,
@@ -26,7 +24,7 @@ import {
   skillPath,
   studentPath,
 } from "@/lib/paths";
-import { getMyAssignments } from "@/lib/practice";
+import { getStudentCourses, resolveStudentClass } from "@/lib/student-pages-data";
 import { dismissFlag, dismissWatch } from "@/lib/watch-actions";
 
 export const metadata: Metadata = {
@@ -37,7 +35,7 @@ const COMING_UP_DAYS = 14;
 
 // Teachers: a class's Overview (docs/navigation-redesign-tech.md §3.1). An old
 // link to one of their periods (/classes/[periodId]) goes to the period's new
-// address. Students: one of their classes, as before.
+// address. Students: Unit work (phase 6).
 export default function ClassPage({ params, searchParams }: PageProps<"/classes/[id]">) {
   return (
     <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
@@ -264,40 +262,19 @@ function KindTag() {
   return <span className="rounded-md bg-accent-50 px-2 py-0.5 text-xs font-semibold text-accent-700">Practice</span>;
 }
 
-// A student's view of one class: its live assignments (my_assignments only
-// lists active enrollments and non-archived assignments).
+// A student's class page, tab Unit work (docs/redesign-phase-6-plan.md §2). An
+// old link with one of their periods' ids goes to the class.
 async function StudentClassDetail({ userId, id }: { userId: string; id: string }) {
-  if (!isUuid(id)) notFound();
-  const [classes, assignments] = await Promise.all([getStudentClasses(userId), getMyAssignments()]);
-  const c = classes.find((x) => x.id === id);
-  if (!c) notFound();
-  const mine = assignments.filter((a) => a.classId === c.id);
-  const label = [c.teacherName, classLabel(c)].filter(Boolean).join(" · ");
-
+  const found = await resolveStudentClass(userId, id);
+  if (!found) notFound();
+  if (found.kind === "period") redirect(`/classes/${found.courseId}`);
+  if (found.status !== "active") return <StudentClassGone name={found.name} archived={found.status === "archived"} />;
+  const course = (await getStudentCourses(userId)).find((c) => c.id === id);
+  if (!course) notFound();
   return (
     <>
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{c.name}</h1>
-        {c.status === "removed" ? (
-          <StatusBadge tone="slate">Removed</StatusBadge>
-        ) : c.archived ? (
-          <StatusBadge tone="slate">Archived</StatusBadge>
-        ) : null}
-      </div>
-      {label && <p className="mt-1 text-slate-600">{label}</p>}
-
-      <Card className="mt-8" title="Assignments">
-        {c.status === "removed" ? (
-          <p className="px-5 py-6 text-sm text-slate-500">
-            You&rsquo;re no longer in this class, so its assignments aren&rsquo;t available.
-          </p>
-        ) : (
-          <AssignmentCards
-            assignments={mine}
-            emptyText="No assignments in this class yet. They'll appear here when your teacher assigns a review."
-          />
-        )}
-      </Card>
+      <StudentClassHeader course={course} tab="work" />
+      <UnitWork course={course} />
     </>
   );
 }

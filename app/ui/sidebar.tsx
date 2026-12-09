@@ -4,6 +4,7 @@ import { Logo } from "@/app/ui/logo";
 import { NavLinks } from "@/app/ui/nav-link";
 import { getCurrentUser } from "@/lib/auth";
 import { getClassChoices } from "@/lib/class-content";
+import { getStudentCourses } from "@/lib/student-pages-data";
 import { schoolYearFor } from "@/lib/school-year";
 import { SignOutButton } from "@/app/ui/sign-out-button";
 
@@ -64,10 +65,16 @@ async function CompactSignOut() {
 
 // The role comes from the session, so the role-specific links stream in; the
 // shell shows the links everyone has. Teachers also get this school year's
-// open classes under My Classes (large screens).
+// open classes under My Classes, students their current classes under Classes
+// (large screens).
 async function RoleNav({ compact = false }: { compact?: boolean }) {
   const user = await getCurrentUser();
-  if (!user?.isTeacher) return <NavLinks compact={compact} />;
+  if (!user) return <NavLinks compact={compact} />;
+  if (!user.isTeacher) {
+    if (compact) return <NavLinks compact />;
+    const courses = await getStudentCourses(user.id);
+    return <NavLinks classes={courses.map((c) => ({ id: c.id, name: c.name }))} />;
+  }
   if (compact) return <NavLinks compact teacher />;
   const open = await getClassChoices(user.id);
   const thisYear = schoolYearFor(new Date());

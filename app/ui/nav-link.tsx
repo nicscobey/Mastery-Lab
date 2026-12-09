@@ -11,18 +11,20 @@ type NavItem = {
   href?: string;
   icon: React.ComponentType<{ className?: string }>;
   teacherOnly?: boolean;
+  /** What students see instead of `label`. */
+  studentLabel?: string;
 };
 
 // Practice and skills live inside each class now (docs/redesign-phase-3-plan.md §4).
 // Labs stays until labs move into units (phase 7).
 const navItems: NavItem[] = [
   { label: "Home", href: "/", icon: DashboardIcon },
-  { label: "My Classes", href: "/classes", icon: ClassesIcon },
+  { label: "My Classes", studentLabel: "Classes", href: "/classes", icon: ClassesIcon },
   { label: "Labs", href: "/labs", icon: LabsIcon },
   { label: "Reports", icon: ReportsIcon, teacherOnly: true },
 ];
 
-/** A teacher's open classes for this school year, listed under My Classes. */
+/** Listed under My Classes: a teacher's open classes this school year, or a student's current classes. */
 export type NavClass = { id: string; name: string };
 
 function isActive(href: string | undefined, pathname: string | null) {
@@ -34,14 +36,17 @@ function NavLink({
   item,
   compact,
   pathname,
+  teacher,
 }: {
   item: NavItem;
   compact: boolean;
   pathname: string | null;
+  teacher: boolean;
 }) {
   const Icon = item.icon;
   const active = isActive(item.href, pathname);
   const tour = `nav-${item.label.toLowerCase().replace(/\s+/g, "-")}`;
+  const label = teacher ? item.label : (item.studentLabel ?? item.label);
   const base = `flex shrink-0 items-center gap-3 rounded-md text-sm font-medium transition-colors ${
     compact ? "px-3 py-1.5" : "px-3 py-2"
   }`;
@@ -55,7 +60,7 @@ function NavLink({
         className={`${base} cursor-default text-slate-400`}
       >
         <Icon className="size-5 shrink-0" />
-        {item.label}
+        {label}
       </span>
     );
   }
@@ -72,14 +77,14 @@ function NavLink({
       }`}
     >
       <Icon className="size-5 shrink-0" />
-      {item.label}
+      {label}
     </Link>
   );
 }
 
-function ClassLinks({ classes, pathname }: { classes: NavClass[]; pathname: string | null }) {
+function ClassLinks({ classes, pathname, label }: { classes: NavClass[]; pathname: string | null; label: string }) {
   return (
-    <ul aria-label="This year's classes" className="mb-1 ml-8 space-y-0.5 border-l border-slate-200 pl-2">
+    <ul aria-label={label} className="mb-1 ml-8 space-y-0.5 border-l border-slate-200 pl-2">
       {classes.map((c) => {
         const href = `/classes/${c.id}`;
         const active = pathname === href || Boolean(pathname?.startsWith(`${href}/`));
@@ -116,9 +121,9 @@ function NavItems({
     <>
       {navItems.filter((item) => teacher || !item.teacherOnly).map((item) => (
         <div key={item.label} className={compact ? "contents" : undefined}>
-          <NavLink item={item} compact={compact} pathname={pathname} />
+          <NavLink item={item} compact={compact} pathname={pathname} teacher={teacher} />
           {!compact && item.href === "/classes" && classes.length > 0 && (
-            <ClassLinks classes={classes} pathname={pathname} />
+            <ClassLinks classes={classes} pathname={pathname} label={teacher ? "This year's classes" : "Your classes"} />
           )}
         </div>
       ))}
@@ -132,8 +137,8 @@ function CurrentNavItems({ compact, teacher, classes }: { compact: boolean; teac
 
 /**
  * Main navigation links; `compact` renders the small-screen variant and
- * `teacher` adds the teacher-only items and lists `classes` under My Classes
- * (large screens only).
+ * `teacher` adds the teacher-only items; `classes` are listed under My Classes
+ * (Classes for students; large screens only).
  * On dynamic routes the pathname is only known at request time, so the
  * prerendered shell shows the links without an active item.
  */
