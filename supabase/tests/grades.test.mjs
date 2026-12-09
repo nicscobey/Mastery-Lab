@@ -96,7 +96,7 @@ test('gradebook: after the deadline, graded, missing and late; an adjusted grade
   const full = await enrollStudent(s, p1.code); // proficient before the deadline
   const zero = await enrollStudent(s, p1.code); // started before, then late to 100%
   const absent = await enrollStudent(s, p1.code); // nothing before: missing
-  const lateOnly = await enrollStudent(s, p1.code); // nothing before, all after: missing + late
+  const lateOnly = await enrollStudent(s, p1.code); // nothing before, all after: late (grade 0)
   await practice(s, full, assignmentId, 10, true);
   await practice(s, zero, assignmentId, 2, false);
   await untilPast(dueAt);
@@ -114,7 +114,7 @@ test('gradebook: after the deadline, graded, missing and late; an adjusted grade
     'late work raised the share but not the grade',
   );
   assert.deepEqual([by[absent].status, by[absent].grade, by[absent].late], ['missing', 0, false]);
-  assert.deepEqual([by[lateOnly].status, by[lateOnly].grade, by[lateOnly].late, by[lateOnly].late_pct], ['missing', 0, true, 100]);
+  assert.deepEqual([by[lateOnly].status, by[lateOnly].grade, by[lateOnly].late, by[lateOnly].late_pct], ['late', 0, true, 100]);
 
   // The average the Grades tab shows: past-due cells only, Missing as 0.
   const [{ avg }] = await s.as(
@@ -134,7 +134,9 @@ test('gradebook: after the deadline, graded, missing and late; an adjusted grade
   assert.deepEqual([zeroAfter.status, zeroAfter.grade], ['graded', 85]);
   const absentAfter = (await cellOf(t, assignmentId, absent))[0];
   assert.deepEqual([absentAfter.status, absentAfter.grade], ['graded', 50]);
-  assert.deepEqual(await missing(t, assignmentId), [lateOnly], 'missing: only the one without an adjusted grade');
+  assert.deepEqual(await missing(t, assignmentId), [lateOnly], 'needs attention: only the one without an adjusted grade');
+  const [flag] = await s.as(t, 'select late from public.student_missing_work where assignment_id = $1', [assignmentId]);
+  assert.equal(flag.late, true, 'as late work to review, not missing');
 });
 
 test('gradebook: work not yet due has no grade (left out of averages), even if started; formative practice never has one', async () => {

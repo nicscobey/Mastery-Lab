@@ -110,6 +110,16 @@ free; repeats cost points. Update the "Scoring rubric" section of
 `docs/titration-lab.md` and the scoring module together. Decided
 2026-12-09.
 
+## New ideas (added 2026-12-09)
+
+### 1. Lab grade adjustments
+
+Let a teacher change a lab grade directly, the way practice grades can be
+adjusted (with a reason): for example, accept late work with a penalty.
+For now, "Accept late work" on a Late lab only moves that student's
+deadline to just after their latest hand-in, so it counts as on time
+(lab MVP, `docs/lab-mvp-plan.md`).
+
 ## New ideas (added 2026-12-07)
 
 ### 1. Secure test mode: additions to assessments (item 2 of 2026-12-03)

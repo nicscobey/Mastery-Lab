@@ -309,7 +309,7 @@ test('lab_gradebook_cells: statuses before the deadline; best score; the report 
   }
 });
 
-test('lab_gradebook_cells: after the deadline, graded (best by the deadline), late and missing; not-graded labs are never missing', async () => {
+test('lab_gradebook_cells: after the deadline, graded (best by the deadline), late (handed in only after it) and missing; not-graded labs are never missing', async () => {
   const { t, p1, p2, activityId } = await setup();
   const la = await assignLab(t, activityId, p1.id);
   const ungraded = await assignLab(t, activityId, p2.id, { graded: false, dueSeconds: 2 });
@@ -330,7 +330,7 @@ test('lab_gradebook_cells: after the deadline, graded (best by the deadline), la
 
   const by = await byStudent(t, la);
   assert.deepEqual([by[onTime].status, by[onTime].grade, by[onTime].late, by[onTime].late_pct], ['graded', 60, true, 95]);
-  assert.deepEqual([by[lateOnly].status, by[lateOnly].grade, by[lateOnly].late, by[lateOnly].late_pct], ['missing', 0, true, 50]);
+  assert.deepEqual([by[lateOnly].status, by[lateOnly].grade, by[lateOnly].late, by[lateOnly].late_pct], ['late', 0, true, 50]);
   assert.deepEqual([by[absent].status, by[absent].grade, by[absent].late], ['missing', 0, false]);
 
   // The student's own view says the same in its words.
@@ -357,7 +357,7 @@ test('lab_gradebook_cells: no rows for students or another teacher', async () =>
 // Needs attention
 
 const missing = (uid, courseId) =>
-  s.as(uid, 'select kind, student_id, assignment_id, lab_assignment_id from public.student_missing_work where course_id = $1', [courseId]);
+  s.as(uid, 'select kind, student_id, assignment_id, lab_assignment_id, late from public.student_missing_work where course_id = $1', [courseId]);
 
 test('missing: graded labs join missing practice; Mark as helped works for both, and the four-argument call still works', async () => {
   const { t, c, p1, activityId } = await setup();
@@ -506,12 +506,12 @@ test('score pending: wins over an earlier score until scored; not-graded labs to
   assert.equal(await myStatus(afterDue, la), 'late_score_pending');
   assert.deepEqual(await missing(t, c.courseId), [], 'nobody flagged as missing');
 
-  // Once scored: Missing with Late, as before.
+  // Once scored: Late (grade 0), flagged as late work to review.
   await recordScore(t, lateId, 70);
   by = await byStudent(t, la);
-  assert.deepEqual([by[afterDue].status, by[afterDue].grade, by[afterDue].late, by[afterDue].late_pct], ['missing', 0, true, 70]);
+  assert.deepEqual([by[afterDue].status, by[afterDue].grade, by[afterDue].late, by[afterDue].late_pct], ['late', 0, true, 70]);
   assert.equal(await myStatus(afterDue, la), 'late');
-  assert.deepEqual((await missing(t, c.courseId)).map((r) => r.student_id), [afterDue]);
+  assert.deepEqual((await missing(t, c.courseId)).map((r) => [r.student_id, r.late]), [[afterDue, true]]);
 
   await recordScore(both, unscored, 80);
   by = await byStudent(t, la);
@@ -524,4 +524,101 @@ test('score pending: wins over an earlier score until scored; not-graded labs to
   await recordScore(p2Student, id, 90);
   assert.equal((await cells(t, ungraded))[0].status, 'handed_in');
   assert.equal(await myStatus(p2Student, ungraded), 'done');
+});
+
+// ---------------------------------------------------------------------------
+// Completion (lab MVP item 5) and Late (decision 4): docs/lab-mvp-plan.md
+
+// Graded on completion, opened an hour ago, due in `dueSeconds`.
+const assignCompletion = async (t, activityId, classId, dueSeconds = 3600) =>
+  (await one(
+    t,
+    `select public.create_lab_assignment($1, $2, now() - interval '1 hour', now() + make_interval(secs => $3::double precision), true, true) as id`,
+    [activityId, classId, dueSeconds],
+  )).id;
+
+test('completion: handed in by the deadline is Complete (100), scored or not; only after it is Late (0); nothing is Missing', async () => {
+  const { t, c, p1, activityId } = await setup();
+  const la = await assignCompletion(t, activityId, p1.id);
+  const scored = await enrollStudent(s, p1.code);
+  const unscored = await enrollStudent(s, p1.code);
+  const lateOne = await enrollStudent(s, p1.code);
+  const absent = await enrollStudent(s, p1.code);
+  const going = await enrollStudent(s, p1.code);
+  await handInScored(scored, la, 40);
+  const last = await handInUnscored(unscored, la);
+  await start(going, la);
+
+  let by = await byStudent(t, la);
+  assert.deepEqual([by[scored].status, by[scored].grade], ['complete', null], 'no grade before the deadline');
+  assert.deepEqual([by[unscored].status, by[unscored].grade], ['complete', null], 'never score pending');
+  assert.equal(by[going].status, 'in_progress');
+  assert.equal(await myStatus(unscored, la), 'done');
+  assert.equal((await one(scored, 'select completion from public.my_lab_assignments where lab_assignment_id = $1', [la])).completion, true);
+  assert.equal((await one(t, 'select completion from public.lab_gradebook_cells where lab_assignment_id = $1 limit 1', [la])).completion, true);
+
+  await dueJustAfter(la, last);
+  await handInScored(lateOne, la, 90);
+  by = await byStudent(t, la);
+  const row = (id) => [by[id].status, by[id].grade, by[id].late, by[id].late_pct];
+  assert.deepEqual(row(scored), ['complete', 100, false, null], "the score doesn't matter");
+  assert.deepEqual(row(unscored), ['complete', 100, false, null]);
+  assert.deepEqual(row(lateOne), ['late', 0, true, null], 'grade 0 until the teacher extends the deadline');
+  assert.deepEqual(row(absent), ['missing', 0, false, null]);
+  assert.deepEqual(row(going), ['missing', 0, false, null], 'started but never handed in');
+  assert.deepEqual(
+    [await myStatus(scored, la), await myStatus(lateOne, la), await myStatus(absent, la), await myStatus(going, la)],
+    ['done', 'late', 'missing', 'missing'],
+  );
+
+  // Needs attention: late work to review, and missing work.
+  const flags = (await missing(t, c.courseId)).map((r) => [r.student_id, r.late]);
+  assert.deepEqual(flags.sort(), [[absent, false], [going, false], [lateOne, true]].sort());
+
+  // Mark as helped hides the late flag. Saving a late attempt in progress
+  // doesn't bring it back; handing one in does.
+  await s.as(t, "select public.dismiss_attention($1, 'missing', null, null, $2)", [lateOne, la]);
+  assert.ok(!(await missing(t, c.courseId)).some((r) => r.student_id === lateOne));
+  await sleep(20);
+  const { attempt_id: going2 } = await start(lateOne, la, 'guided', true);
+  const tab = newId();
+  await s.as(lateOne, `select public.save_lab_progress($1, 0, $2, '[]'::jsonb, null, null, null)`, [going2, tab]);
+  assert.ok(!(await missing(t, c.courseId)).some((r) => r.student_id === lateOne), 'saving in progress: still hidden');
+  await s.as(lateOne, `select public.hand_in_lab_attempt($1, 1, $2, '[]'::jsonb, null, null)`, [going2, tab]);
+  assert.ok((await missing(t, c.courseId)).some((r) => r.student_id === lateOne && r.late));
+
+  // An extension past the late hand-in makes it on time: Complete.
+  await s.as(t, "select public.set_lab_student_deadline($1, $2, now() + interval '1 hour')", [la, lateOne]);
+  by = await byStudent(t, la);
+  assert.deepEqual([by[lateOne].status, by[lateOne].past_due], ['complete', false]);
+});
+
+test('completion: only on a graded lab; locked after the first attempt like Graded; the old calls still work', async () => {
+  const { t, p1, p2, activityId } = await setup();
+  const col = (id) => one(t, 'select graded, completion from public.lab_assignments where id = $1', [id]);
+  await rejects(
+    one(t, `select public.create_lab_assignment($1, $2, now() - interval '1 hour', null, false, true)`, [activityId, p1.id]),
+    '22023',
+  );
+  // The five-argument call (the live app's): graded on the score.
+  const la = await assignLab(t, activityId, p1.id);
+  assert.deepEqual(await col(la), { graded: true, completion: false });
+  // Switched to completion before anyone starts; the four-argument update keeps it.
+  await s.as(t, `select public.update_lab_assignment($1, now() - interval '1 hour', now() + interval '2 hours', true, true)`, [la]);
+  await s.as(t, `select public.update_lab_assignment($1, now() - interval '1 hour', now() + interval '3 hours', true)`, [la]);
+  assert.deepEqual(await col(la), { graded: true, completion: true });
+  await rejects(s.as(t, `select public.update_lab_assignment($1, now() - interval '1 hour', null, false, true)`, [la]), '22023');
+  // Made not graded: not on completion either.
+  const la2 = await assignCompletion(t, activityId, p2.id);
+  await s.as(t, `select public.update_lab_assignment($1, now() - interval '1 hour', null, false)`, [la2]);
+  assert.deepEqual(await col(la2), { graded: false, completion: false });
+
+  // Once a student has started: Score / Completion is locked; dates aren't.
+  const student = await enrollStudent(s, p1.code);
+  await start(student, la);
+  await rejects(s.as(t, `select public.update_lab_assignment($1, now() - interval '1 hour', now() + interval '3 hours', true, false)`, [la]), '23514');
+  await s.as(t, `select public.update_lab_assignment($1, now() - interval '1 hour', now() + interval '4 hours', true)`, [la]);
+  assert.deepEqual(await col(la), { graded: true, completion: true });
+  // The table holds the rule too.
+  await rejects(s.owner('update public.lab_assignments set graded = false, due_at = null where id = $1', [la]), '23514');
 });
