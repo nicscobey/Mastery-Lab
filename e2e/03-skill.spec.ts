@@ -10,8 +10,9 @@ const skillUrl = (courseId: string, skillId: string) => `/classes/${courseId}/sk
 const moleConv = skillUrl(chem.id, chem.skills.moleConv);
 
 const chooseClass = async (page: Page, label: string, className: string, button: string) => {
-  await page.getByLabel(label).selectOption({ label: className });
-  await page.getByRole("button", { name: button, exact: true }).click();
+  // Visible only: after a redirect the previous page can stay in the DOM, hidden.
+  await page.getByLabel(label).filter({ visible: true }).selectOption({ label: className });
+  await page.getByRole("button", { name: button, exact: true }).filter({ visible: true }).click();
 };
 
 test("19. breadcrumb, title, Edit", async ({ page }) => {
@@ -70,7 +71,7 @@ test("21. question filters and an opened question", async ({ page }) => {
 test("22. share with another class: both classes show it, with the shared note", async ({ page }) => {
   await page.goto(moleConv);
   await chooseClass(page, "Share with another class", phys.name, "Share");
-  // The page refreshes with the share (the form goes: no other class is left).
+  // The page refreshes with the share.
   await expect(page.getByText(`Shared with ${phys.name}`).first()).toBeVisible();
   await expect(page.getByText(`This skill is shared, so changes also apply in ${phys.name}.`)).toBeVisible();
 

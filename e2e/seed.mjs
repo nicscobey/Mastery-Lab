@@ -9,7 +9,7 @@ import { localSupabase } from './local-supabase.mjs';
 
 const { dbUrl } = localSupabase();
 process.env.DATABASE_URL = dbUrl;
-const { Session } = await import('../supabase/tests/lib/db.mjs');
+const { Session, sleep } = await import('../supabase/tests/lib/db.mjs');
 const { createAdmin, createCourse, dealCard, answer, startAttempt } = await import('../supabase/tests/lib/fixtures.mjs');
 
 export const PASSWORD = 'stemwise-e2e-password';
@@ -156,6 +156,70 @@ try {
   const oneTeacher = await makeTeacher('oneclass');
   const bio = await createCourse(s, oneTeacher.id, `Biology ${tag}`, ['Period 4']);
 
+  // Phase 5 (Grades): Earth Science, Period 1 and Period 4. Rocks practice is
+  // graded and already past due in P1 (due in 3 days in P4), Minerals practice
+  // is graded and not due yet, Warm-up is formative. In P1: Gia (100%, and
+  // proficient in Minerals), Mo (missing), Lee (0% before the deadline, late
+  // to 100%), Ada (adjusted to 85%). In P4: Quinn, quiet for 10 days.
+  const earth = await createCourse(s, teacher.id, `Earth Science ${tag}`, ['Period 1', 'Period 4']);
+  const [e1, e4] = earth.periods;
+  const rocksUnit = await unit(earth.courseId, 'Unit 1: Rocks');
+  await unit(earth.courseId, 'Unit 2: Water');
+  await T('select public.set_current_unit($1, $2)', [earth.courseId, rocksUnit]);
+  const rockTypes = await skill(earth.courseId, rocksUnit, 'Rock types', 10);
+  const minerals = await skill(earth.courseId, rocksUnit, 'Minerals', 10);
+  const rocksPractice = await practice(earth.courseId, rocksUnit, 'Rocks practice', [rockTypes]);
+  const mineralsPractice = await practice(earth.courseId, rocksUnit, 'Minerals practice', [rockTypes, minerals]);
+  const warmUp = await practice(earth.courseId, rocksUnit, 'Warm-up', [rockTypes]);
+  const rocksDue = Date.now() + 5000;
+  const [{ id: rocksE1 }] = await T(
+    `select public.create_assignment($1, $2, 'graded', now() - interval '1 day', now() + interval '5 seconds', 20) as id`,
+    [rocksPractice, e1.id],
+  );
+  const rocksE4 = await assign(rocksPractice, e4.id, 3);
+  const mineralsE1 = await assign(mineralsPractice, e1.id, 5);
+  await T(`select public.create_assignment($1, $2, 'formative', now() - interval '1 day', null, 20)`, [warmUp, e1.id]);
+
+  const earthStudent = async (label, displayName, period) => {
+    const u = await loginUser(label);
+    await name(u.id, `${displayName} ${tag}`);
+    await join(u.id, period.code);
+    return { id: u.id, name: `${displayName} ${tag}` };
+  };
+  const gia = await earthStudent('gia', 'Gia Graded', e1);
+  const mo = await earthStudent('mo', 'Mo Missing', e1);
+  const lee = await earthStudent('lee', 'Lee Late', e1);
+  const ada = await earthStudent('ada', 'Ada Adjusted', e1);
+  await answerSome(gia.id, rocksE1, 10, () => true);
+  await answerSome(lee.id, rocksE1, 2, () => false);
+  await answerSome(ada.id, rocksE1, 3, () => false);
+  for (let i = 0; i < 4; i += 1) await answerSome(gia.id, mineralsE1, 10, () => true);
+  await answerSome(lee.id, mineralsE1, 3, () => true);
+  await sleep(Math.max(0, rocksDue - Date.now()) + 500);
+  await answerSome(lee.id, rocksE1, 10, () => true); // after the deadline
+  await T('select public.finalize_assignment($1)', [rocksE1]);
+  await T("select public.override_grade($1, $2, 85, 'Make-up work', null)", [rocksE1, ada.id]);
+
+  // Quinn joined P4 ten days ago and hasn't practiced (moved back in time
+  // with the append-only and consistency triggers off, in one transaction).
+  const quinn = await earthStudent('quinn', 'Quinn Quiet', e4);
+  await s.begin();
+  try {
+    for (const t of ['class_enrollment_events', 'class_enrollments', 'assignments']) {
+      await s.query(`alter table public.${t} disable trigger user`);
+    }
+    await s.query(`update public.class_enrollment_events set occurred_at = occurred_at - interval '10 days' where student_id = $1`, [quinn.id]);
+    await s.query(`update public.class_enrollments set joined_at = joined_at - interval '10 days' where student_id = $1`, [quinn.id]);
+    await s.query(`update public.assignments set opens_at = opens_at - interval '10 days' where id = $1`, [rocksE4]);
+    for (const t of ['class_enrollment_events', 'class_enrollments', 'assignments']) {
+      await s.query(`alter table public.${t} enable trigger user`);
+    }
+    await s.commit();
+  } catch (error) {
+    await s.rollback();
+    throw error;
+  }
+
   const seed = {
     tag,
     password: PASSWORD,
@@ -181,6 +245,15 @@ try {
       casey: { id: casey.id, name: `Casey Removed ${tag}` },
     },
     phys: { id: phys.courseId, name: `Physics ${tag}`, skills: { vectors }, practice: { vectorsPractice } },
+    earth: {
+      id: earth.courseId,
+      name: `Earth Science ${tag}`,
+      periods: earth.periods.map((p) => ({ id: p.id, label: p.label })),
+      units: { rocks: rocksUnit },
+      practice: { rocksPractice, mineralsPractice, warmUp },
+      assignments: { rocksE1, rocksE4, mineralsE1 },
+      students: { gia, mo, lee, ada, quinn },
+    },
   };
   writeFileSync(new URL('./.seed.json', import.meta.url), JSON.stringify(seed, null, 2));
   console.log(`Seeded local test data (run ${tag}).`);

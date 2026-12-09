@@ -700,6 +700,9 @@ applies to the reader.
 | `my_assignments` | Students: practice-available assignments only |
 | `my_grade_history` | Students: every result, including from classes they were removed from |
 | `my_attempt_history` | Students: every attempt, including attempts with zero responses |
+| `gradebook_cells` | Redesign phase 5. Teachers, current school year only: one row per assignment and student who was in the period while it was open (removed students kept and flagged), with status (`not_started`, `in_progress`, `proficient`, `graded`, `missing`), grade (adjusted, else finalized, else best before the deadline; Missing 0), late work, and skills counts. Read by the Grades tab, its CSV and `student_missing_work`. |
+| `student_missing_work` | Redesign phase 5. Missing graded practice for active students in live periods, minus `attention_dismissals` made after the student's deadline |
+| `student_inactive` | Redesign phase 5. Active students in a current-year period with open practice and no answer in the class for 7 days (counted from the latest of their last answer, joining, and the earliest open practice opening), minus dismissals made after their last answer |
 
 ## 12. Invariants
 

@@ -26,6 +26,21 @@ export type Seed = {
     assignments: { molesP2: string };
   };
   phys: { id: string; name: string; skills: { vectors: string }; practice: { vectorsPractice: string } };
+  /**
+   * Phase 5 (Grades): Period 1 and Period 4. Rocks practice is graded and past
+   * due in P1 (due in 3 days in P4); Minerals practice is graded, not due yet;
+   * Warm-up is formative. P1: Gia 100%, Mo missing, Lee 0% and late to 100%,
+   * Ada adjusted to 85%. P4: Quinn, quiet for 10 days.
+   */
+  earth: {
+    id: string;
+    name: string;
+    periods: { id: string; label: string }[];
+    units: { rocks: string };
+    practice: { rocksPractice: string; mineralsPractice: string; warmUp: string };
+    assignments: { rocksE1: string; rocksE4: string; mineralsE1: string };
+    students: Record<"gia" | "mo" | "lee" | "ada" | "quinn", { id: string; name: string }>;
+  };
 };
 
 export const seed: Seed = JSON.parse(readFileSync(path.join(__dirname, ".seed.json"), "utf8"));

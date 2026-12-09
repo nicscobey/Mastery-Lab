@@ -6,7 +6,7 @@ import { authFile, screenshotDir, seed } from "./seed-data";
 
 // A screenshot of each main page, before the other tests change the data.
 mkdirSync(screenshotDir, { recursive: true });
-const { chem } = seed;
+const { chem, earth } = seed;
 const practice = `/classes/${chem.id}/practice/${chem.practice.molesPractice}`;
 
 const pages: [string, string, string | RegExp][] = [
@@ -26,6 +26,12 @@ const pages: [string, string, string | RegExp][] = [
   ["10-home", "/", "Welcome back"],
   ["11-skill-edit", `/classes/${chem.id}/skills/${chem.skills.moleConv}/edit`, "Edit skill"],
   ["12-canvas-import", `/classes/${chem.id}/skills/import`, "Import from Canvas"],
+  ["13-grades", `/classes/${earth.id}/grades`, earth.name],
+  ["13b-grades-one-period", `/classes/${earth.id}/grades?period=${earth.periods[0].id}`, earth.name],
+  ["13c-grades-all-practice", `/classes/${earth.id}/grades?period=${earth.periods[0].id}&all=1`, earth.name],
+  ["14-attention-overview", `/classes/${earth.id}`, earth.name],
+  ["14b-attention-students", `/classes/${earth.id}/students`, earth.name],
+  ["14c-attention-student", `/classes/${earth.id}/students/${earth.students.mo.id}`, earth.students.mo.name],
 ];
 
 test.describe("teacher pages", () => {

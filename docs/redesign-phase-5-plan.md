@@ -160,6 +160,38 @@ then the app**.
 - **Unit tests** for the cell wording, averages and CSV building.
 - A wording check: no "master", no teacher-facing "assignment".
 
+## Built
+
+- **Migration 5** (`20261211120000_mastery_lab_grades.sql`), applied to the
+  local database only: `attention_dismissals`, `dismiss_attention`,
+  `gradebook_cells`, `student_missing_work`, `student_inactive`.
+- **Pages**: `/classes/[class]/grades` (`?period=`, `?unit=` a unit id,
+  `none` or `all`, `?all=1` turns off "Only what counts for a grade") and
+  `/classes/[class]/grades/export` (the CSV, teacher only; 404 for anyone
+  else and for a past-year class). The class header has a Grades tab.
+- **Needs attention**: missing and inactive on Overview (with Dismiss, and
+  "N more on the Students tab" past 8), the roster and the student page
+  (Mark as helped clears every reason shown, of any kind). Home's card gets
+  one line per class ("Earth Science: 1 missing, 1 inactive"; counts are
+  students) linking to the Students tab.
+- **Rules worth knowing**:
+  - Averages: a student's average is the mean of their past-due cells
+    (Missing as 0); the period row averages each column the same way, and
+    its average column is the mean of the students' averages.
+  - In the CSV, a cell that isn't past due has the current share of skills
+    proficient (0–100); only the average column is limited to past-due work.
+    Names starting with `=`, `+`, `-` or `@` are escaped so spreadsheets
+    don't run them as formulas.
+  - "Inactive: no practice in N days" counts whole days since the latest of
+    the student's last answer, joining, and the earliest open practice
+    opening.
+- **Tests**: 14 new DB tests (`supabase/tests/grades.test.mjs`) and the
+  catalog (43 tables, 77 RPCs, 17 views); unit tests for cells, averages and
+  the CSV (`lib/test/grades.test.ts`); `e2e/09-grades.spec.ts` (9 tests)
+  and screenshots 13–14c. The seed adds an Earth Science class. In
+  `e2e/03-skill.spec.ts`, the share helper now uses only visible controls:
+  with a third class the previous page's hidden Share form matched too.
+
 ## Suggested order of work (commits)
 
 1. Migration 5 and its DB tests (shown to you before applying).

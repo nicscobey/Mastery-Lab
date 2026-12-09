@@ -15,8 +15,12 @@ npx playwright show-report  # the last run's report
   http://127.0.0.1:3200 (build folder `.next-e2e`), pointed at the local
   Supabase, so it can run next to your `npm run dev`.
 - **Seed.** `seed.mjs` adds a fresh teacher, a student, a teacher with no
-  classes, two classes (Chemistry with Periods 2, 3, 5 and three units;
-  Physics with Period 1), skills, practice and answers. Every run adds new
+  classes, three classes (Chemistry with Periods 2, 3, 5 and three units;
+  Physics with Period 1; Earth Science with Periods 1 and 4 for the Grades
+  tab: graded practice already past due, with a missing, a late and an
+  adjusted grade, and a student quiet for 10 days), skills, practice and
+  answers. The past-due practice gets a 5-second deadline, so seeding waits
+  a few seconds. Every run adds new
   accounts (names end in a run tag), so runs don't depend on each other.
   Accounts and ids go to `e2e/.seed.json`; the password is in `seed.mjs`
   (local test accounts only).

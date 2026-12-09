@@ -30,6 +30,16 @@ export async function unitMenu(page: Page, title: string, item: string) {
   await page.getByRole("menuitem", { name: item, exact: true }).click();
 }
 
+/** Closes the guided tour if it opens (it can cover the page on first visits). */
+export async function closeTour(page: Page) {
+  const gotIt = page.getByTestId("tour-got-it");
+  await gotIt.waitFor({ timeout: 5_000 }).catch(() => {});
+  while (await gotIt.isVisible()) {
+    await gotIt.click();
+    await page.waitForTimeout(300);
+  }
+}
+
 /** Dates show after hydration; wait until no "…" placeholders remain. */
 export async function settled(page: Page) {
   await expect(page.locator("time", { hasText: "…" })).toHaveCount(0);
