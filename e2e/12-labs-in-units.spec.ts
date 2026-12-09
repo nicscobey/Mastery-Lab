@@ -111,9 +111,13 @@ test.describe("teacher", () => {
 
   test("results: Lena's report is scored when it first loads; Grades shows the lab as a percent", async ({ page }) => {
     // Lena's attempt was handed in without a stored score (as when signing
-    // fails at hand-in). Loading its report signs and stores it. Until then
-    // the views count it as not started (a finding: see the phase 7 notes).
-    await page.goto(`/labs/titration/attempts/${chem.labs.lenaAttempt}`);
+    // fails at hand-in): "Handed in · score pending". Loading its report
+    // signs and stores it.
+    await page.goto(`${cls}/labs/${chem.labs.gasLab}?period=${p3.id}`);
+    const waiting = page.getByTestId("lab-result-row").filter({ hasText: students.lena.name });
+    await expect(waiting).toContainText("Handed in · score pending");
+    await waiting.getByRole("link", { name: "View report" }).click();
+    await expect(page).toHaveURL(new RegExp(`/labs/titration/attempts/${chem.labs.lenaAttempt}$`));
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(`${students.lena.name}: ${LAB}`);
     const back = page.getByTestId("report-back");
     await expect(back).toHaveText(`← ${LAB}`);

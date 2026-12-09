@@ -114,7 +114,11 @@ async function LabDetail({ labId, assignmentParam }: { labId: string; assignment
             )}
           </p>
           <p className="mt-1">
-            {assignment.status === "missing"
+            {assignment.status === "score_pending"
+              ? "You've handed it in. Your score will show here soon."
+              : assignment.status === "late_score_pending"
+                ? "You handed it in after the due date. Your score will show here soon; your grade won't change."
+              : assignment.status === "missing"
               ? "This lab is past due. You can still do it, and your teacher will see it, but your grade won't change."
               : assignment.bestPct !== null
                 ? `You've handed it in. Your best score is ${formatScore(assignment.bestPct)}. You can try again to improve it.`

@@ -144,3 +144,21 @@ test("lab cells: best score, In progress, Missing and late; handed in counts, no
   assert.equal(labHandedIn(lab({ status: "missing" })), false);
   assert.equal(labHandedIn(cell({ status: "proficient" })), false);
 });
+
+test("lab cells: handed in, score pending: never Missing, not in averages or the CSV, counts as handed in", () => {
+  const lab = (over: Partial<GradeCell>) => cell({ kind: "lab", reviewId: null, skillsTotal: 0, ...over });
+  const pending = lab({ status: "score_pending", currentPct: 60 });
+  assert.deepEqual(cellText(pending), { main: "Handed in · score pending", late: null });
+  assert.equal(countedGrade(pending), null);
+  assert.equal(studentAverage([pending, lab({ status: "graded", gradePct: 80 })]), 80);
+  assert.equal(labHandedIn(pending), true);
+  const csv = gradesCsv({ averageLabel: "Average", columns: [{ title: "Titration" }], rows: [{ name: "Lena", period: "P3", cells: [pending] }] });
+  assert.equal(csv.split("\r\n")[1], "Lena,P3,,,0,0");
+
+  const late = lab({ status: "late_score_pending", currentPct: 0 });
+  assert.deepEqual(cellText(late), { main: "Handed in late · score pending", late: null });
+  assert.equal(countedGrade(late), null, "not Missing: out of the average");
+  assert.equal(labHandedIn(late), false, "like a scored late hand-in");
+  const lateCsv = gradesCsv({ averageLabel: "Average", columns: [{ title: "Titration" }], rows: [{ name: "Mo", period: "P3", cells: [late] }] });
+  assert.equal(lateCsv.split("\r\n")[1], "Mo,P3,,,0,0", "not counted as Missing");
+});

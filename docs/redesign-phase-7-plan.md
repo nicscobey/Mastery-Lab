@@ -5,13 +5,13 @@ decisions as recommended. Migration 7 approved and applied to the **local**
 database only. **Built 2026-12-08** (all seven steps below; not pushed, not
 deployed).
 
-Open finding (needs your decision): `lab_gradebook_cells` and
-`my_lab_assignments` decide "handed in" from a stored **score**. A guided
-attempt handed in whose score wasn't stored (signing failed, or
-`LAB_SCORE_SIGNING_KEY` missing on the server) shows **Not started**, and
-after the deadline **Missing**, until someone opens its report (which
-stores the score). A small follow-up migration could count a handed-in
-attempt as handed in (score pending) instead. Not written yet.
+Follow-up (approved 2026-12-08, applied locally): migration
+`20261214120000_mastery_lab_lab_score_pending.sql`. A guided attempt
+handed in without a stored score (signing failed) is never Missing: it
+shows **Handed in · score pending** (by the deadline) or **Handed in late ·
+score pending** (after it, nothing scored by it), stays out of averages
+and Needs attention, and "View report" opens it, which stores the score.
+Once scored it shows as before (graded, or Missing with Late).
 
 Background: `docs/navigation-redesign-tech.md` §1.3 (activities), §3.1 (the
 lab route), §3.4 (the Labs dashboard is retired), §4.1 (labs), decision 12;

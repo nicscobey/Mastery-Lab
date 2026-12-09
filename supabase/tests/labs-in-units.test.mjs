@@ -423,3 +423,105 @@ test('inactive: an open lab counts as open work, and saving lab work counts as a
   assert.equal(rows[0].last_lab_saved_at, null);
   assert.deepEqual(await eightDaysLater(quiet, [quiet, working], [p1.id], sql), [], 'students see none');
 });
+
+// ---------------------------------------------------------------------------
+// Score pending (the phase 7 follow-up migration): handed in, score not stored
+
+// Hands in a fresh guided attempt without storing its score (as when signing
+// fails at hand-in). Returns the attempt id.
+async function handInUnscored(uid, assignmentId) {
+  const { attempt_id: id } = await start(uid, assignmentId, 'guided', true);
+  await s.as(uid, `select public.hand_in_lab_attempt($1, 0, $2, '[]'::jsonb, null, null)`, [id, newId()]);
+  return id;
+}
+// Stores a score as the app does when someone opens the report.
+async function recordScore(uid, attemptId, total) {
+  const text = JSON.stringify({ total, areas: [] });
+  const sig = crypto.createHmac('sha256', KEY).update(`${attemptId}:1.0.0:${text}`, 'utf8').digest('hex');
+  await s.as(uid, 'select public.record_lab_score($1, $2, $3, $4, $5)', [attemptId, '1.0.0', text, KEY_ID, sig]);
+}
+// Moves the deadline to just after this attempt was handed in.
+const dueJustAfter = (labAssignmentId, attemptId) =>
+  s.owner(
+    `update public.lab_assignments set due_at = (select ended_at from public.lab_attempts where id = $2) + interval '1 millisecond'
+      where id = $1`,
+    [labAssignmentId, attemptId],
+  );
+const myStatus = async (uid, labAssignmentId) =>
+  (await one(uid, 'select status from public.my_lab_assignments where lab_assignment_id = $1', [labAssignmentId])).status;
+
+test('score pending: handed in by the deadline with no stored score is never Missing, never flagged, and out of averages until scored', async () => {
+  const { t, c, p1, activityId } = await setup();
+  const la = await assignLab(t, activityId, p1.id);
+  const pending = await enrollStudent(s, p1.code);
+  const absent = await enrollStudent(s, p1.code);
+  const id = await handInUnscored(pending, la);
+
+  let by = await byStudent(t, la);
+  assert.deepEqual([by[pending].status, by[pending].grade, by[pending].report_attempt_id], ['score_pending', null, id]);
+  assert.equal(await myStatus(pending, la), 'score_pending');
+
+  // The deadline passes.
+  await dueJustAfter(la, id);
+  by = await byStudent(t, la);
+  assert.deepEqual(
+    [by[pending].status, by[pending].past_due, by[pending].grade, by[pending].late, by[pending].late_pct],
+    ['score_pending', true, null, false, null],
+  );
+  assert.deepEqual([by[absent].status, by[absent].grade], ['missing', 0]);
+  assert.equal(await myStatus(pending, la), 'score_pending');
+  assert.equal(await myStatus(absent, la), 'missing');
+  assert.deepEqual((await missing(t, c.courseId)).map((r) => r.student_id), [absent], 'only the student with nothing is flagged');
+
+  // The teacher opens the report: the score is stored, and it counts.
+  await recordScore(t, id, 72);
+  by = await byStudent(t, la);
+  assert.deepEqual([by[pending].status, by[pending].grade, by[pending].late], ['graded', 72, false]);
+  assert.equal(await myStatus(pending, la), 'done');
+});
+
+test('score pending: wins over an earlier score until scored; not-graded labs too; a late hand-in with no score is late, score pending', async () => {
+  const { t, c, p1, p2, activityId } = await setup();
+  const la = await assignLab(t, activityId, p1.id);
+  const ungraded = await assignLab(t, activityId, p2.id, { graded: false, dueSeconds: null });
+  const both = await enrollStudent(s, p1.code);
+  const afterDue = await enrollStudent(s, p1.code);
+  const p2Student = await enrollStudent(s, p2.code);
+
+  await handInScored(both, la, 60);
+  const unscored = await handInUnscored(both, la);
+  let by = await byStudent(t, la);
+  assert.deepEqual([by[both].status, by[both].grade, by[both].report_attempt_id], ['score_pending', null, unscored], 'View report opens the one waiting');
+  assert.equal(await myStatus(both, la), 'score_pending');
+
+  await dueJustAfter(la, unscored);
+  const lateId = await handInUnscored(afterDue, la);
+  by = await byStudent(t, la);
+  assert.deepEqual([by[both].status, by[both].grade, by[both].late], ['score_pending', null, false]);
+  assert.deepEqual(
+    [by[afterDue].status, by[afterDue].grade, by[afterDue].late, by[afterDue].late_pct, by[afterDue].report_attempt_id],
+    ['late_score_pending', null, false, null, lateId],
+    'not Missing, out of averages; View report opens it',
+  );
+  assert.equal(await myStatus(afterDue, la), 'late_score_pending');
+  assert.deepEqual(await missing(t, c.courseId), [], 'nobody flagged as missing');
+
+  // Once scored: Missing with Late, as before.
+  await recordScore(t, lateId, 70);
+  by = await byStudent(t, la);
+  assert.deepEqual([by[afterDue].status, by[afterDue].grade, by[afterDue].late, by[afterDue].late_pct], ['missing', 0, true, 70]);
+  assert.equal(await myStatus(afterDue, la), 'late');
+  assert.deepEqual((await missing(t, c.courseId)).map((r) => r.student_id), [afterDue]);
+
+  await recordScore(both, unscored, 80);
+  by = await byStudent(t, la);
+  assert.deepEqual([by[both].status, by[both].grade], ['graded', 80]);
+
+  const id = await handInUnscored(p2Student, ungraded);
+  const [cell] = await cells(t, ungraded);
+  assert.deepEqual([cell.status, cell.grade, cell.report_attempt_id], ['score_pending', null, id]);
+  assert.equal(await myStatus(p2Student, ungraded), 'score_pending');
+  await recordScore(p2Student, id, 90);
+  assert.equal((await cells(t, ungraded))[0].status, 'handed_in');
+  assert.equal(await myStatus(p2Student, ungraded), 'done');
+});

@@ -5,19 +5,44 @@
 // lab_gradebook_cells and my_lab_assignments views.
 
 /** A lab_gradebook_cells status. */
-export type LabCellStatus = "not_started" | "in_progress" | "handed_in" | "graded" | "missing";
+/**
+ * score_pending: handed in by the deadline, its score not stored yet (it's
+ * stored when someone opens the report). late_score_pending: graded, nothing
+ * scored by the deadline, and a hand-in after it isn't scored yet; once
+ * scored it's Missing with Late.
+ */
+export type LabCellStatus =
+  | "not_started"
+  | "in_progress"
+  | "handed_in"
+  | "score_pending"
+  | "late_score_pending"
+  | "graded"
+  | "missing";
 
 /** A my_lab_assignments status. */
-export type MyLabStatus = "not_started" | "in_progress" | "done" | "late" | "missing";
+export type MyLabStatus = "not_started" | "in_progress" | "done" | "score_pending" | "late_score_pending" | "late" | "missing";
 
 /** "86%", "87.5%". */
 export const formatScore = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)}%`;
+
+/** A lab handed in whose score isn't stored yet: never Missing, not in averages. */
+export const SCORE_PENDING = "Handed in · score pending";
+/** The same, handed in after the deadline. */
+export const LATE_SCORE_PENDING = "Handed in late · score pending";
+
+/** Either kind of pending score: out of averages until it's stored. */
+export const scorePending = (status: string) => status === "score_pending" || status === "late_score_pending";
 
 /** The teacher's words for one student's lab status (a period's results). */
 export function labStatusText(status: LabCellStatus): string {
   switch (status) {
     case "missing":
       return "Missing";
+    case "score_pending":
+      return SCORE_PENDING;
+    case "late_score_pending":
+      return LATE_SCORE_PENDING;
     case "graded":
     case "handed_in":
       return "Handed in";
@@ -29,17 +54,21 @@ export function labStatusText(status: LabCellStatus): string {
 }
 
 /** Handed in counts as done; a graded cell past the deadline is done if it has a grade that isn't Missing. */
-export const labDone = (status: LabCellStatus) => status === "handed_in" || status === "graded";
+export const labDone = (status: LabCellStatus) => status === "handed_in" || status === "score_pending" || status === "graded";
 
 export type LabPeriodCounts = { students: number; done: number; inProgress: number; notStarted: number; missing: number; average: number | null };
 
 /**
  * A period's summary strip: done x of N, in progress, not started, and the
- * average best score of those who handed something in.
+ * average best score of those who handed something in (a score that's
+ * pending leaves that student out until it's stored).
  */
 export function labPeriodCounts(rows: { status: LabCellStatus; inProgress: boolean; bestPct: number | null }[]): LabPeriodCounts {
   const done = rows.filter((r) => labDone(r.status));
-  const scores = rows.map((r) => r.bestPct).filter((n): n is number => n !== null);
+  const scores = rows
+    .filter((r) => !scorePending(r.status))
+    .map((r) => r.bestPct)
+    .filter((n): n is number => n !== null);
   return {
     students: rows.length,
     done: done.length,
@@ -71,6 +100,10 @@ export function myLabAction(lab: { status: MyLabStatus; bestPct: number | null; 
   switch (lab.status) {
     case "done":
       return { kind: "done", text: lab.bestPct === null ? "Done" : `Done · ${formatScore(lab.bestPct)}` };
+    case "score_pending":
+      return { kind: "done", text: SCORE_PENDING };
+    case "late_score_pending":
+      return { kind: "done", text: LATE_SCORE_PENDING };
     case "late":
       return { kind: "done", text: lab.bestPct === null ? "Handed in late" : `Late · ${formatScore(lab.bestPct)}` };
     case "missing":
@@ -85,6 +118,7 @@ export function myLabAction(lab: { status: MyLabStatus; bestPct: number | null; 
 /** The line under a lab's name: "Trial 2 of 3", "Best score 86%", or nothing yet. */
 export function myLabProgressText(lab: { status: MyLabStatus; bestPct: number | null; inProgressLabel: string | null }): string | null {
   if (lab.inProgressLabel) return lab.inProgressLabel;
+  if (scorePending(lab.status)) return "Your score will show soon";
   if (lab.bestPct !== null) return `Best score ${formatScore(lab.bestPct)}`;
   return null;
 }

@@ -120,7 +120,7 @@ function LabRow({
       </div>
       <span className="w-[21rem] max-w-full text-sm text-slate-600 tabular-nums">{workLine(a)}</span>
       {shown.kind === "done" ? (
-        <span className="w-24 text-right text-sm font-medium text-accent-700">{shown.text}</span>
+        <span className="min-w-24 text-right text-sm font-medium text-accent-700">{shown.text}</span>
       ) : shown.kind === "past_due" ? (
         <span className="w-24 text-right text-sm font-medium text-amber-700">{shown.text}</span>
       ) : (

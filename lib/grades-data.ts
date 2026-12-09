@@ -93,7 +93,7 @@ type LabViewRow = {
   student_id: string;
   graded: boolean;
   opens_at: string;
-  status: "not_started" | "in_progress" | "handed_in" | "graded" | "missing";
+  status: "not_started" | "in_progress" | "handed_in" | "score_pending" | "late_score_pending" | "graded" | "missing";
   grade_pct: number | string | null;
   best_pct: number | string | null;
   late_pct: number | string | null;

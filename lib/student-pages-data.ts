@@ -1,7 +1,7 @@
 import { io } from "next/cache";
 import { cache } from "react";
 import { isUuid } from "@/lib/classes";
-import type { MyLabStatus } from "@/lib/lab-grades";
+import { scorePending, type MyLabStatus } from "@/lib/lab-grades";
 import { getMyLabAttempts } from "@/lib/labs/attempts";
 import { getLab } from "@/lib/labs/registry";
 import {
@@ -272,11 +272,11 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       skillsTotal: 0,
       skillsProficient: 0,
       currentPct: 0,
-      finalized: status === "done" || status === "late",
-      gradePct: graded && row.best_pct !== null ? num(row.best_pct) : null,
+      finalized: status === "done" || scorePending(status) || status === "late",
+      gradePct: graded && !scorePending(status) && row.best_pct !== null ? num(row.best_pct) : null,
       inProgressAttemptId: null,
       answered: status !== "not_started",
-      state: status === "done" || status === "late" ? "done" : status === "missing" ? "past_due" : "open",
+      state: status === "done" || scorePending(status) || status === "late" ? "done" : status === "missing" ? "past_due" : "open",
       unitId: (row.unit_id as string | null) ?? null,
       position: (row.activity_position as number | null) ?? Number.MAX_SAFE_INTEGER,
     });

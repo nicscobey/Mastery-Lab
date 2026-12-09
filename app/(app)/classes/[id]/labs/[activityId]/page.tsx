@@ -13,7 +13,7 @@ import { KindTag } from "@/app/ui/units-board";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
 import { getClassLab, type ClassLabDetail, type LabPeriodRow, type LabResultRow } from "@/lib/class-labs";
-import { formatScore, labCountsText, labPeriodCounts, labStatusText } from "@/lib/lab-grades";
+import { formatScore, labCountsText, labPeriodCounts, labStatusText, scorePending } from "@/lib/lab-grades";
 import { removeLabActivity, setLabActivityArchived, setLabAssignmentArchived } from "@/lib/lab-actions";
 import { labRunHref, labSourceLine, reportHref } from "@/lib/labs/registry";
 import { classPath, classUnitsPath, labActivityPath, studentPath } from "@/lib/paths";
@@ -267,7 +267,7 @@ function ResultRow({
         {labStatusText(r.status)}
         {r.inProgress && r.status !== "in_progress" && <span className="block text-xs text-slate-500">Another attempt in progress</span>}
       </td>
-      <td className="px-3 py-2.5 tabular-nums">{r.status === "missing" ? "0%" : shownScore === null ? "—" : formatScore(shownScore)}</td>
+      <td className="px-3 py-2.5 tabular-nums">{r.status === "missing" ? "0%" : shownScore === null || scorePending(r.status) ? "—" : formatScore(shownScore)}</td>
       <td className="px-3 py-2.5 text-amber-800">{r.latePct === null ? "" : formatScore(r.latePct)}</td>
       <td className="px-3 py-2.5 whitespace-nowrap text-slate-600">{r.lastActivityAt ? <LocalTime value={r.lastActivityAt} /> : "—"}</td>
       <td className="px-5 py-2.5 text-right">
