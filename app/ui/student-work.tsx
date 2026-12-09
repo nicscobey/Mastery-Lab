@@ -110,7 +110,7 @@ function LabRow({
           {a.title}
         </Link>
         <p className="mt-0.5 truncate text-sm text-slate-500">
-          {[showClass ? a.className : null, a.mode === "graded" ? "Graded" : null].filter(Boolean).join(" · ")}
+          {[showClass ? a.className : null, a.mode === "graded" ? (lab.completion ? "Graded on completion" : "Graded") : null].filter(Boolean).join(" · ")}
           {a.dueAt && (
             <>
               {showClass || a.mode === "graded" ? " · " : ""}due <LocalTime value={a.dueAt} monthDay />

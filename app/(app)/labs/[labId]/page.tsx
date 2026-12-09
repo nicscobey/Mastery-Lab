@@ -40,6 +40,8 @@ type AssignedLab = {
   courseId: string;
   className: string;
   graded: boolean;
+  /** Graded on completion: handing it in by the due date is the grade. */
+  completion: boolean;
   dueAt: string | null;
   status: string;
   bestPct: number | null;
@@ -50,7 +52,7 @@ async function assignedLab(labId: string, id: string): Promise<AssignedLab | nul
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("my_lab_assignments")
-    .select("lab_assignment_id, course_id, graded, effective_due_at, status, best_pct")
+    .select("lab_assignment_id, course_id, graded, completion, effective_due_at, status, best_pct")
     .eq("lab_assignment_id", id)
     .eq("lab_id", labId)
     .maybeSingle();
@@ -62,10 +64,37 @@ async function assignedLab(labId: string, id: string): Promise<AssignedLab | nul
     courseId: data.course_id as string,
     className: (course.data?.name as string | undefined) ?? "your class",
     graded: Boolean(data.graded),
+    completion: Boolean(data.completion),
     dueAt: (data.effective_due_at as string | null) ?? null,
     status: data.status as string,
     bestPct: data.best_pct === null ? null : Number(data.best_pct),
   };
+}
+
+/** What the assignment banner tells the student (lab MVP: completion labs, and Late instead of Missing). */
+function bannerText(a: AssignedLab): string {
+  const late = "Your teacher will see it was late and decide how it counts.";
+  switch (a.status) {
+    case "score_pending":
+      return "You've handed it in. Your score will show here soon.";
+    case "late_score_pending":
+      return `You handed it in after the due date. Your score will show here soon. ${late}`;
+    case "late":
+      return `You handed it in after the due date. ${late}`;
+    case "missing":
+      return a.graded
+        ? "This lab is past due. You can still do it and hand it in; your teacher will see it was late."
+        : "This lab is past due. You can still do it, and your teacher will see it.";
+  }
+  if (a.completion) {
+    return a.status === "done"
+      ? "You've handed it in: that's full credit. You can try again to practice."
+      : "Graded on completion: hand it in by the due date for full credit.";
+  }
+  if (a.bestPct !== null) return `You've handed it in. Your best score is ${formatScore(a.bestPct)}. You can try again to improve it.`;
+  return a.graded
+    ? "Do it in guided mode and hand in your results sheet. Your best score counts."
+    : "Do it in guided mode and hand in your results sheet. It doesn't count for a grade.";
 }
 
 async function LabDetail({ labId, assignmentParam }: { labId: string; assignmentParam: string | null }) {
@@ -105,7 +134,7 @@ async function LabDetail({ labId, assignmentParam }: { labId: string; assignment
         <div className="mt-4 rounded-xl border border-brand-200 bg-brand-50 px-5 py-4 text-sm text-slate-700" data-testid="lab-assignment-banner">
           <p className="font-semibold text-slate-900">
             Assignment from {assignment.className}
-            {assignment.graded ? " · Graded" : " · Not graded"}
+            {assignment.completion ? " · Graded on completion" : assignment.graded ? " · Graded" : " · Not graded"}
             {assignment.dueAt && (
               <>
                 {" "}
@@ -113,19 +142,7 @@ async function LabDetail({ labId, assignmentParam }: { labId: string; assignment
               </>
             )}
           </p>
-          <p className="mt-1">
-            {assignment.status === "score_pending"
-              ? "You've handed it in. Your score will show here soon."
-              : assignment.status === "late_score_pending"
-                ? "You handed it in after the due date. Your score will show here soon; your grade won't change."
-              : assignment.status === "missing"
-              ? "This lab is past due. You can still do it, and your teacher will see it, but your grade won't change."
-              : assignment.bestPct !== null
-                ? `You've handed it in. Your best score is ${formatScore(assignment.bestPct)}. You can try again to improve it.`
-                : assignment.graded
-                  ? "Do it in guided mode and hand in your results sheet. Your best score counts."
-                  : "Do it in guided mode and hand in your results sheet. It doesn't count for a grade."}
-          </p>
+          <p className="mt-1">{bannerText(assignment)}</p>
         </div>
       )}
       {wanted && !assignment && (

@@ -30,6 +30,8 @@ export type StudentLab = {
   inProgressLabel: string | null;
   inProgressAttemptId: string | null;
   lastActivityAt: string | null;
+  /** Graded on completion: handing it in by the due date is the grade (no %). */
+  completion: boolean;
 };
 
 export type StudentAssignment = {
@@ -261,6 +263,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
         inProgressLabel: attemptId ? (labLabel.get(attemptId) ?? null) : null,
         inProgressAttemptId: attemptId,
         lastActivityAt: (row.last_activity_at as string | null) ?? null,
+        completion: Boolean(row.completion),
       },
       reviewId: "",
       periodId: row.class_id as string,
@@ -273,7 +276,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       skillsProficient: 0,
       currentPct: 0,
       finalized: status === "done" || scorePending(status) || status === "late",
-      gradePct: graded && !scorePending(status) && row.best_pct !== null ? num(row.best_pct) : null,
+      gradePct: graded && !row.completion && !scorePending(status) && row.best_pct !== null ? num(row.best_pct) : null,
       inProgressAttemptId: null,
       answered: status !== "not_started",
       state: status === "done" || scorePending(status) || status === "late" ? "done" : status === "missing" ? "past_due" : "open",

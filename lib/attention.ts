@@ -24,6 +24,8 @@ export type AttentionFlag =
       title: string;
       /** The student's own deadline. */
       dueAt: string;
+      /** Handed in after the deadline (lab MVP decision 4): "Late: review grade", not "Missing". */
+      late: boolean;
     }
   | {
       kind: "inactive";
@@ -50,9 +52,12 @@ export const targetOf = (flag: AttentionFlag): AttentionTarget =>
       ? { kind: "missing_lab", labAssignmentId: flag.work.labAssignmentId }
       : { kind: "missing", assignmentId: flag.work.assignmentId };
 
-/** "Missing: Moles practice" (the due date is shown next to it, in the viewer's time zone); "Inactive: no work in 9 days". */
+/**
+ * "Missing: Moles practice" (the due date is shown next to it, in the viewer's time zone);
+ * "Late: review grade for Moles practice"; "Inactive: no work in 9 days".
+ */
 export function flagText(flag: AttentionFlag): string {
-  if (flag.kind === "missing") return `Missing: ${flag.title}`;
+  if (flag.kind === "missing") return flag.late ? `Late: review grade for ${flag.title}` : `Missing: ${flag.title}`;
   return `Inactive: no work in ${flag.quietDays} ${flag.quietDays === 1 ? "day" : "days"}`;
 }
 
@@ -62,7 +67,7 @@ export async function getAttentionFlags(teacherId: string, courseId?: string): P
   const supabase = await createClient();
   let missingQuery = supabase
     .from("student_missing_work")
-    .select("kind, assignment_id, lab_assignment_id, activity_id, class_id, course_id, student_id, review_id, effective_due_at")
+    .select("kind, assignment_id, lab_assignment_id, activity_id, class_id, course_id, student_id, review_id, effective_due_at, late")
     .eq("teacher_id", teacherId);
   let inactiveQuery = supabase
     .from("student_inactive")
@@ -99,6 +104,7 @@ export async function getAttentionFlags(teacherId: string, courseId?: string): P
           courseId: r.course_id,
           periodId: r.class_id,
           dueAt: r.effective_due_at,
+          late: r.late === true,
         };
         if (r.kind === "lab") {
           const labId = labOf.get(r.activity_id) ?? "";
@@ -133,20 +139,24 @@ export async function getAttentionFlags(teacherId: string, courseId?: string): P
   return flags;
 }
 
-/** Home's one line per class (decision 12): how many students are missing work, and how many are inactive. */
-export function attentionSummary(flags: AttentionFlag[]): { courseId: string; missing: number; inactive: number }[] {
-  const by = new Map<string, { missing: Set<string>; inactive: Set<string> }>();
+type Summary = { courseId: string; missing: number; late: number; inactive: number };
+
+/** Home's one line per class (decision 12): how many students are missing work, have late work to review, and are inactive. */
+export function attentionSummary(flags: AttentionFlag[]): Summary[] {
+  const by = new Map<string, { missing: Set<string>; late: Set<string>; inactive: Set<string> }>();
   for (const f of flags) {
-    const entry = by.get(f.courseId) ?? { missing: new Set(), inactive: new Set() };
-    entry[f.kind].add(f.studentId);
+    const entry = by.get(f.courseId) ?? { missing: new Set(), late: new Set(), inactive: new Set() };
+    entry[f.kind === "missing" && f.late ? "late" : f.kind].add(f.studentId);
     by.set(f.courseId, entry);
   }
-  return [...by].map(([courseId, e]) => ({ courseId, missing: e.missing.size, inactive: e.inactive.size }));
+  return [...by].map(([courseId, e]) => ({ courseId, missing: e.missing.size, late: e.late.size, inactive: e.inactive.size }));
 }
 
-/** "3 missing, 2 inactive" (counts of students). */
-export function summaryText({ missing, inactive }: { missing: number; inactive: number }): string {
-  return [missing > 0 && `${missing} missing`, inactive > 0 && `${inactive} inactive`].filter(Boolean).join(", ");
+/** "3 missing, 1 late, 2 inactive" (counts of students). */
+export function summaryText({ missing, late, inactive }: Omit<Summary, "courseId">): string {
+  return [missing > 0 && `${missing} missing`, late > 0 && `${late} late`, inactive > 0 && `${inactive} inactive`]
+    .filter(Boolean)
+    .join(", ");
 }
 
 const dueOf = (f: AttentionFlag) => (f.kind === "missing" ? f.dueAt : "");
