@@ -131,5 +131,5 @@ async function scoreAndStore(attempt: SavedAttempt): Promise<Score | null> {
     p_signature: signScore(key, attempt.attemptId, SCORING_VERSION, toStore),
   });
   if (error || !data) return score;
-  return storedScore({ total: Number(data.total), areas: data.areas }) ?? score;
+  return storedScore({ total: Number(data.total), areas: data.areas, scoringVersion: SCORING_VERSION }) ?? score;
 }

@@ -3,7 +3,7 @@
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import type { AnswerValue } from "@/lib/labs/titration/attempt";
 import type { FreePlayReport } from "@/lib/labs/titration/report";
-import { ANSWER_IDS, ACCURATE_TRIALS, trialName, type Question, type Score } from "@/lib/labs/titration/scoring";
+import { ANSWER_IDS, ACCURATE_TRIALS, MAX_CHECKS, trialName, type CalculationId, type CheckState, type Question, type Score } from "@/lib/labs/titration/scoring";
 
 // The end of a guided run (docs/titration-lab.md, "Scoring rubric"). First the
 // results sheet: the student's calculations, typed with their units, and
@@ -26,6 +26,10 @@ export type LabReportProps = {
   /** The answers so far, by answer id. */
   draft: Record<string, AnswerValue>;
   onDraft: (id: string, value: AnswerValue) => void;
+  /** Each calculation's checks so far (from the attempt's log). */
+  checks: Record<CalculationId, CheckState>;
+  /** "Check my answers": checks each calculation that's filled in, changed since its last check, and not locked. */
+  onCheck: () => void;
   onHandIn: () => void;
   /** Null until handed in. */
   score: Score | null;
@@ -42,9 +46,13 @@ export type LabReportProps = {
 const points = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 export function LabReport(props: LabReportProps) {
-  const { titres, questions, draft, onDraft, onHandIn, score, scoring = false, error = null, unknownM, onClose, onLeave } = props;
+  const { titres, questions, draft, onDraft, checks, onCheck, onHandIn, score, scoring = false, error = null, unknownM, onClose, onLeave } = props;
   const blank = (v: AnswerValue | undefined) => v === null || v === undefined || String(v).trim() === "";
   const missing = CALCULATIONS.some((c) => blank(draft[ANSWER_IDS[c.id]])) || questions.some((q) => typeof draft[q.id] !== "number");
+  const checkable = CALCULATIONS.some((c) => {
+    const text = String(draft[ANSWER_IDS[c.id]] ?? "").trim();
+    return text !== "" && !checks[c.id].locked && text !== checks[c.id].lastText;
+  });
 
   return (
     <div className="absolute inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
@@ -84,26 +92,41 @@ export function LabReport(props: LabReportProps) {
               <legend className="mb-1 text-sm font-semibold text-slate-900">Your calculations (include the units)</legend>
               {CALCULATIONS.map((c, i) => {
                 const id = ANSWER_IDS[c.id];
+                const check = checks[c.id];
+                const text = String(draft[id] ?? "");
                 return (
-                  <label key={id} className="block text-sm font-medium text-slate-800">
-                    {c.label}
-                    <span className="block text-xs font-normal text-slate-500">{c.hint}</span>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      autoComplete="off"
-                      spellCheck={false}
-                      autoFocus={i === 0}
-                      value={String(draft[id] ?? "")}
-                      onChange={(e) => onDraft(id, e.target.value)}
-                      placeholder={c.placeholder}
-                      className={inputClass}
-                      data-testid={`answer-${id}`}
-                    />
-                  </label>
+                  <div key={id}>
+                    <label className="block text-sm font-medium text-slate-800">
+                      {c.label}
+                      <span className="block text-xs font-normal text-slate-500">{c.hint}</span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        spellCheck={false}
+                        autoFocus={i === 0}
+                        value={text}
+                        readOnly={check.locked}
+                        onChange={(e) => onDraft(id, e.target.value)}
+                        placeholder={c.placeholder}
+                        className={`${inputClass} ${check.right ? "border-[#007a37] bg-green-50" : check.locked ? "bg-slate-100 text-slate-600" : ""}`}
+                        aria-describedby={check.tries ? `${id}-check` : undefined}
+                        data-testid={`answer-${id}`}
+                      />
+                    </label>
+                    {check.tries > 0 && <CheckNote id={`${id}-check`} check={check} average={c.id === "average"} changed={text.trim() !== check.lastText} />}
+                  </div>
                 );
               })}
             </fieldset>
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="button" onClick={onCheck} disabled={!checkable || scoring} className={secondaryButtonClass} data-testid="check-answers">
+                Check my answers
+              </button>
+              <p className="text-xs text-slate-500">
+                Up to {MAX_CHECKS} checks for each calculation. Right by the last one gets full points; the right values show once you hand in.
+              </p>
+            </div>
             {questions.map((q, n) => (
               <fieldset key={q.id} className="space-y-1.5">
                 <legend className="text-sm font-semibold text-slate-900">
@@ -143,10 +166,42 @@ export function LabReport(props: LabReportProps) {
   );
 }
 
+const OFF: Record<NonNullable<CheckState["off"]>, string> = {
+  number: "the number is off.",
+  unit: "the number's right; check the units.",
+  sigfigs: "the number's right; check the significant figures.",
+};
+
+/** Under a checked calculation: right, or what's off and how many checks are left. */
+function CheckNote({ id, check, average, changed }: { id: string; check: CheckState; average: boolean; changed: boolean }) {
+  if (check.right) {
+    return (
+      <p id={id} className="mt-1 text-xs font-semibold text-[#007a37]" data-testid={`${id}-result`}>
+        ✓ Right
+      </p>
+    );
+  }
+  const left = MAX_CHECKS - check.tries;
+  const off = check.off === "sigfigs" && average ? "the number's right; check the decimal places." : check.off ? OFF[check.off] : "";
+  return (
+    <p id={id} className="mt-1 text-xs text-amber-800" data-testid={`${id}-result`}>
+      <span className="font-semibold">Not quite</span>
+      {changed && !check.locked ? " (before your change)" : ""}: {off}{" "}
+      {check.locked ? "No checks left: this answer is marked as it is." : `${left} ${left === 1 ? "check" : "checks"} left.`}
+    </p>
+  );
+}
+
 /** The score by area, with what lost points. In the lab's dialog, and on the report page (no Leave button there). */
 export function Report({ score, unknownM, onLeave }: { score: Score; unknownM: number; onLeave?: () => void }) {
+  const earlier = score.scoringVersion !== undefined && Number(score.scoringVersion.split(".")[0]) < 2;
   return (
     <div className="mt-3">
+      {earlier && (
+        <p className="mb-3 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700" data-testid="report-earlier-rubric">
+          Scored with the earlier rubric (before December 2026), so its areas and points differ from newer reports.
+        </p>
+      )}
       <p className="text-4xl font-bold text-brand-700" data-testid="report-total">
         {points(score.total)}
         <span className="text-xl font-semibold text-slate-500"> / {score.outOf}</span>
@@ -176,6 +231,13 @@ export function Report({ score, unknownM, onLeave }: { score: Score; unknownM: n
             ) : (
               <p className="mt-2 text-sm text-[#007a37]">Full marks.</p>
             )}
+            {a.notes?.length ? (
+              <ul className="mt-2 space-y-0.5 text-xs text-slate-500" data-testid={`report-${a.id}-notes`}>
+                {a.notes.map((n) => (
+                  <li key={n}>{n}</li>
+                ))}
+              </ul>
+            ) : null}
           </li>
         ))}
       </ul>

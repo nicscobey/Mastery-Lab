@@ -34,6 +34,7 @@ test("retry: a handed-in guided attempt with no stored score is scored again, to
 test("retry: a stored score counts and nothing is stored again", () => {
   const r = labScoreFor(handedIn({ score: { scoringVersion: "0.9.0", total: 42, areas: [] } }));
   assert.equal(r.score?.total, 42, "the stored score, even from an older scoring version");
+  assert.equal(r.score?.scoringVersion, "0.9.0", "with its version, so the report can say it used the earlier rubric");
   assert.equal(r.toStore, null);
 });
 
@@ -41,4 +42,11 @@ test("retry: nothing to score in progress, in free play, or without the unknown"
   for (const a of [handedIn({ status: "in_progress", endedAt: null }), handedIn({ mode: "free_play" }), handedIn({ unknown: null })]) {
     assert.deepEqual(labScoreFor(a), { score: null, toStore: null });
   }
+});
+
+test("retry: a 1.0.0 score stays as stored when the rubric moves to 2.0.0", () => {
+  const areas = [{ id: "technique", name: "Technique", points: 15, outOf: 15, lost: [] }];
+  const r = labScoreFor(handedIn({ score: { scoringVersion: "1.0.0", total: 88, areas } }));
+  assert.deepEqual(r.score, { total: 88, outOf: 100, areas, scoringVersion: "1.0.0" });
+  assert.equal(r.toStore, null, "never rescored");
 });

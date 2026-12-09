@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { endAttempt, logEvent, recordTrial, setAnswer, startAttempt, type AttemptRecord } from "../attempt";
 import { SALTY_QUESTIONS } from "../salty-script";
-import { ANSWER_IDS, acceptedAverages, parseQuantity, scoreAttempt, sigFigsOf, type AreaId, type Question } from "../scoring";
+import { ANSWER_IDS, SCORING_VERSION, acceptedAverages, checkAnswer, checkState, parseQuantity, scoreAttempt, sigFigsOf, type AreaId, type CalculationId, type Question } from "../scoring";
 
 // Unknown 0.0960 M: 25.00 mL needs exactly 24.00 mL of 0.100 M NaOH.
 const unknown = { concentrationM: 0.096, seed: 1 };
@@ -65,9 +65,9 @@ test("scoring: a careful guided attempt scores 100, by area", () => {
   assert.deepEqual(
     s.areas.map((a) => [a.id, a.points, a.outOf]),
     [
-      ["technique", 15, 15],
+      ["technique", 30, 30],
       ["readings", 30, 30],
-      ["results", 30, 30],
+      ["results", 15, 15],
       ["calculations", 25, 25],
     ],
   );
@@ -78,11 +78,11 @@ test("scoring: free play gets no score", () => {
   assert.equal(scoreAttempt(attempt({ mode: "free_play" }), QUESTIONS), null);
 });
 
-test("scoring: technique: Salty's first correction is free, a repeat costs the check's 3 points", () => {
+test("scoring: technique: Salty's first correction is free, a repeat costs the check's 5 points", () => {
   const goggles: [string, Record<string, unknown>] = ["salty_reaction", { id: "no-goggles" }];
-  assert.equal(areaOf(attempt({ events: [goggles] }), "technique").points, 15);
+  assert.equal(areaOf(attempt({ events: [goggles] }), "technique").points, 30);
   const twice = attempt({ events: [goggles, goggles, goggles] });
-  assert.equal(areaOf(twice, "technique").points, 12, "3 points once, however many repeats");
+  assert.equal(areaOf(twice, "technique").points, 25, "5 points once, however many repeats");
   assert.match(reasons(twice, "technique")[0], /without goggles again/);
 
   // Each kind counts on its own: one of each is all free.
@@ -92,14 +92,19 @@ test("scoring: technique: Salty's first correction is free, a repeat costs the c
     ["reading_rejected", { reason: "off_scale", trial: 1, field: "initialReadingML" }],
     ["action_refused", { reason: "indicator_no_sample" }],
     ["salty_reaction", { id: "keep-swirling-1" }],
+    ["stopcock_refused", { step: "look-1" }],
   ];
-  assert.equal(areaOf(attempt({ events: once }), "technique").points, 15);
-  // Every one repeated: all 15 gone, and no lower.
+  assert.equal(areaOf(attempt({ events: once }), "technique").points, 30);
+  // Every one repeated: all 30 gone, and no lower.
   assert.equal(areaOf(attempt({ events: [...once, ...once] }), "technique").points, 0);
   // Swirl reminders in different trials are the same kind of mistake.
-  assert.equal(areaOf(attempt({ events: [["salty_reaction", { id: "keep-swirling-1" }], ["salty_reaction", { id: "keep-swirling-3" }]] }), "technique").points, 12);
+  assert.equal(areaOf(attempt({ events: [["salty_reaction", { id: "keep-swirling-1" }], ["salty_reaction", { id: "keep-swirling-3" }]] }), "technique").points, 25);
+  // Opening the stopcock too early and draining too far are the same kind too.
+  const early = attempt({ events: [["stopcock_refused", { step: "look-1" }], ["drained_too_far", { readingML: 2.1 }]] });
+  assert.equal(areaOf(early, "technique").points, 25);
+  assert.match(reasons(early, "technique")[0], /stopcock again before it was time/);
   // Other reactions (say, "slow down") aren't technique checks.
-  assert.equal(areaOf(attempt({ events: [["salty_reaction", { id: "stream-near-end" }], ["salty_reaction", { id: "stream-near-end" }]] }), "technique").points, 15);
+  assert.equal(areaOf(attempt({ events: [["salty_reaction", { id: "stream-near-end" }], ["salty_reaction", { id: "stream-near-end" }]] }), "technique").points, 30);
 });
 
 test("scoring: readings: the first misread of the attempt is free, then −2 a try from that reading", () => {
@@ -181,46 +186,48 @@ test("scoring: a test-panel jump keeps the log, so rejections before it still co
   assert.equal(areaOf(r, "readings").points, 26);
 });
 
-test("scoring: endpoint: −4 for each accurate trial more than 0.10 mL past equivalence", () => {
+test("scoring: endpoint: −2 for each accurate trial more than 0.20 mL past equivalence", () => {
   const r = attempt({ trials: { 2: { initial: 0, final: 24.35 } } });
-  assert.deepEqual(reasons(r, "results").filter((w) => w.startsWith("Overshot")), ["Overshot the endpoint in trial 1 by 0.35 mL (−4)"]);
-  // Exactly 2 drops past is fine.
-  assert.equal(areaOf(attempt({ trials: { 2: { initial: 0, final: 24.1 } } }), "results").points, 30);
+  assert.deepEqual(reasons(r, "results").filter((w) => w.startsWith("Overshot")), ["Overshot the endpoint in trial 1 by 0.35 mL (full marks within 0.20 mL) (−2)"]);
+  // Exactly 4 drops past is fine.
+  assert.equal(areaOf(attempt({ trials: { 2: { initial: 0, final: 24.2 } } }), "results").points, 15);
   // The flask as the final reading went in counts, not a reading a drop off.
-  assert.equal(areaOf(attempt({ trials: { 2: { initial: 0, final: 24.15, flask: 24.05 } } }), "results").lost.length, 0);
-  // All three overshoot: the endpoint's 10 points are gone, no more (precision and accuracy still count).
+  assert.equal(areaOf(attempt({ trials: { 2: { initial: 0, final: 24.25, flask: 24.15 } } }), "results").lost.length, 0);
+  // All three overshoot: the endpoint's 5 points are gone, no more (precision and accuracy still count).
   const all = attempt({
     trials: { 2: { initial: 0, final: 24.5 }, 3: { initial: 0, final: 24.5 }, 4: { initial: 0, final: 24.55 } },
     answers: { average: "24.52 mL", molesNaOH: "0.00245 mol", molesHCl: "0.00245 mol", concentration: "0.0980 M" },
   });
-  assert.equal(areaOf(all, "results").points, 20);
+  assert.equal(areaOf(all, "results").points, 10);
+  // A trial unfinished at hand-in costs the same as an overshoot.
+  assert.ok(reasons(attempt({ trials: { 4: null } }), "results").includes("No endpoint for trial 3: it wasn't finished (−2)"));
 });
 
-test("scoring: precision: best two accurate titres within 0.10 mL = 10, within 0.20 = 5, otherwise 0", () => {
+test("scoring: precision: best two accurate titres within 0.20 mL = 5, within 0.40 = 3, otherwise 0", () => {
   const titres = (a: number, b: number, c: number) => ({ 2: { initial: 0, final: a, flask: EQ }, 3: { initial: 0, final: b, flask: EQ }, 4: { initial: 0, final: c, flask: EQ } });
-  const precision = (r: AttemptRecord) => 10 - areaOf(r, "results").lost.filter((l) => l.why.includes("closest")).reduce((n, l) => n + l.points, 0);
-  assert.equal(precision(attempt({ trials: titres(24.0, 24.3, 24.1) })), 10);
-  assert.equal(precision(attempt({ trials: titres(24.0, 24.15, 24.5) })), 5);
-  assert.equal(precision(attempt({ trials: titres(24.0, 24.25, 24.6) })), 0);
-  assert.match(reasons(attempt({ trials: titres(24.0, 24.25, 24.6) }), "results").join(), /closest titres differ by 0\.25 mL/);
+  const precision = (r: AttemptRecord) => 5 - areaOf(r, "results").lost.filter((l) => l.why.includes("closest")).reduce((n, l) => n + l.points, 0);
+  assert.equal(precision(attempt({ trials: titres(24.0, 24.6, 24.2) })), 5);
+  assert.equal(precision(attempt({ trials: titres(24.0, 24.35, 24.8) })), 3);
+  assert.equal(precision(attempt({ trials: titres(24.0, 24.45, 25.0) })), 0);
+  assert.match(reasons(attempt({ trials: titres(24.0, 24.45, 25.0) }), "results").join(), /closest titres differ by 0\.45 mL \(full marks within 0\.20 mL\)/);
 });
 
-test("scoring: accuracy: the student's concentration within 5% = 10, within 10% = 5", () => {
+test("scoring: accuracy: the student's concentration within 5% = 5, within 10% = 3", () => {
   const accuracy = (c: string) => {
     const r = attempt({ answers: { concentration: c } });
-    return 10 - areaOf(r, "results").lost.filter((l) => l.why.includes("true")).reduce((n, l) => n + l.points, 0);
+    return 5 - areaOf(r, "results").lost.filter((l) => l.why.includes("true")).reduce((n, l) => n + l.points, 0);
   };
-  assert.equal(accuracy("0.0960 M"), 10);
-  assert.equal(accuracy("0.0995 M"), 10); // 3.6%
-  assert.equal(accuracy("0.102 M"), 5); // 6.3%
+  assert.equal(accuracy("0.0960 M"), 5);
+  assert.equal(accuracy("0.0995 M"), 5); // 3.6%
+  assert.equal(accuracy("0.102 M"), 3); // 6.3%
   assert.equal(accuracy("0.110 M"), 0);
-  assert.match(reasons(attempt({ answers: { concentration: "0.102 M" } }), "results")[0], /^Your concentration, 0\.102 M, is 6\.\d% from the true value \(0\.096 M\)\. \(−5\)$/);
+  assert.match(reasons(attempt({ answers: { concentration: "0.102 M" } }), "results")[0], /^Your concentration, 0\.102 M, is 6\.\d% from the true value \(0\.096 M; full marks within 5%\)\. \(−2\)$/);
 });
 
 test("scoring: accuracy never says more than 100%, and always gives the student's unit", () => {
   // Forgot to change mL to L: 1000 times too big.
   assert.deepEqual(reasons(attempt({ answers: { molesNaOH: "2.40 mol", molesHCl: "2.40 mol", concentration: "96.0 M" } }), "results"), [
-    "Your concentration, 96.0 M, is far from the true value (0.096 M). (−10)",
+    "Your concentration, 96.0 M, is far from the true value (0.096 M). (−5)",
   ]);
   // Exactly 100% off is still a percentage; just past it isn't.
   assert.match(reasons(attempt({ answers: { concentration: "0.192 M" } }), "results")[0], /is 100\.0% from the true value/);
@@ -283,7 +290,7 @@ test("scoring: no area goes below 0", () => {
   const r = attempt({ trials: { 2: null, 3: null, 4: null }, answers: { average: null, molesNaOH: null, molesHCl: null, concentration: null }, questions: {} });
   const s = score(r);
   assert.ok(s.areas.every((a) => a.points >= 0));
-  assert.equal(s.total, 15, "only technique is left");
+  assert.equal(s.total, 30, "only technique is left");
 });
 
 test("parseQuantity: numbers, scientific notation and units", () => {
@@ -335,6 +342,66 @@ test("scoring: each lost calculation line says what was written, the method and 
 
 test("scoring: a trial whose final reading isn't past its initial one has no titre (older records)", () => {
   const r = attempt({ trials: { 2: { initial: 24.0, final: 0.1 } } });
-  assert.ok(reasons(r, "results").includes("No endpoint for trial 1: it wasn't finished (−4)"));
+  assert.ok(reasons(r, "results").includes("No endpoint for trial 1: it wasn't finished (−2)"));
   assert.equal(reasons(r, "results").filter((w) => w.startsWith("Precision")).length, 0, "the other two still agree");
+});
+
+// ---------------------------------------------------------------- check and retry (item 6)
+
+/** Logs a check of `id` with `text` as the lab does: marked with checkAnswer against the answers so far. */
+function check(r: AttemptRecord, id: CalculationId, text: string, answers: Partial<Record<CalculationId, string>> = {}) {
+  const draft = { ...Object.fromEntries(Object.entries(answers).map(([k, v]) => [ANSWER_IDS[k as CalculationId], v])), [ANSWER_IDS[id]]: text };
+  const { ok, off } = checkAnswer(r, draft, id);
+  return logEvent(r, "answer_checked", { answer: id, text, ok, off });
+}
+
+test("checks: say what's off (number first), never the value", () => {
+  const r = attempt();
+  const off = (id: CalculationId, text: string, answers = {}) => checkAnswer(r, { ...answers, [ANSWER_IDS[id]]: text }, id);
+  assert.deepEqual(off("average", "24.02 mL"), { ok: true, off: null });
+  assert.deepEqual(off("average", "24.50 mL"), { ok: false, off: "number" });
+  assert.deepEqual(off("average", "24.02"), { ok: false, off: "unit" });
+  assert.deepEqual(off("average", "24.0 mL"), { ok: false, off: "number" }, "24.0 isn't within 0.015 mL of 24.02");
+  assert.deepEqual(off("molesNaOH", "0.0024 mol"), { ok: false, off: "sigfigs" });
+  assert.deepEqual(off("molesNaOH", "abc"), { ok: false, off: "number" });
+  // Worked from the student's own earlier answer.
+  assert.deepEqual(off("molesNaOH", "0.00250 mol", { [ANSWER_IDS.average]: "25.00 mL" }), { ok: true, off: null });
+});
+
+test("checks: right on any of 3 tries is full points; the try is noted for the teacher", () => {
+  let r = attempt({ answers: { average: "24.50 mL" } });
+  r = check(r, "average", "24.50 mL");
+  r = check(r, "average", "24.02 mL");
+  assert.deepEqual(checkState(r, "average"), { tries: 2, right: true, locked: true, off: null, lastText: "24.02 mL", lockedText: "24.02 mL" });
+  // Even though the answer handed in was left as it was (the lab locks the box; this is the record's word).
+  const c = areaOf(r, "calculations");
+  assert.equal(c.points, 25);
+  assert.deepEqual(c.notes, ["Average titre: right on the second check."]);
+});
+
+test("checks: locked after 3 misses, then marked as it was locked; later checks don't count", () => {
+  let r = attempt({ answers: { molesNaOH: "0.0024 mol" } });
+  for (const t of ["0.0024 mol", "0.00241", "2.4 mmol"]) r = check(r, "molesNaOH", t);
+  const st = checkState(r, "molesNaOH");
+  assert.equal(st.locked, true);
+  assert.equal(st.right, false);
+  assert.equal(st.lockedText, "2.4 mmol");
+  // A fourth (right) check doesn't count.
+  r = check(r, "molesNaOH", "0.00240 mol");
+  assert.equal(checkState(r, "molesNaOH").right, false);
+  // Marked on the locked text: the number's right (2.4 mmol), 2 sig figs: −1.
+  assert.equal(areaOf(r, "calculations").points, 24);
+  assert.ok(areaOf(r, "calculations").notes?.includes("Moles of NaOH: checked 3 times, not right yet (locked)."));
+});
+
+test("checks: never checked, or checked and changed, is marked on the answer as today", () => {
+  // Average wrong (−4), and the moles of NaOH don't follow from it (−4).
+  assert.equal(areaOf(attempt({ answers: { average: "24.50 mL" } }), "calculations").points, 17);
+  let r = attempt();
+  r = check(r, "concentration", "0.0900 M");
+  assert.equal(areaOf(r, "calculations").points, 25, "missed once, then fixed without checking again");
+});
+
+test("scoring: the version is 2.0.0", () => {
+  assert.equal(SCORING_VERSION, "2.0.0");
 });

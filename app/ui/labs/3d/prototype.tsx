@@ -39,7 +39,7 @@ import {
   stageOf,
   stopcockReply,
 } from "@/lib/labs/titration/salty-script";
-import { accurateTitres, scoreAttempt, type Score } from "@/lib/labs/titration/scoring";
+import { ANSWER_IDS, CALCULATION_IDS, accurateTitres, checkAnswer, checkState, scoreAttempt, type Score } from "@/lib/labs/titration/scoring";
 import { freePlayReport } from "@/lib/labs/titration/report";
 import { recordOf, type ResumeState, type SavedAttempt } from "@/lib/labs/titration/saved";
 import { getLabAttempt, handInLabAttempt, startLabAttempt } from "@/lib/lab-attempt-actions";
@@ -117,7 +117,7 @@ const STEP_NAMES = SALTY_SCRIPT.steps.map((st, i) => {
 
 type Mode = "guided" | "free_play";
 /** Events saved at once (a reading, New trial, a restart, coming back); others within 10 seconds. */
-const SAVE_AT_ONCE = new Set(["record_reading", "reading_rejected", "new_trial", "trial_restarted", "calculate_titre", "resumed"]);
+const SAVE_AT_ONCE = new Set(["record_reading", "reading_rejected", "new_trial", "trial_restarted", "calculate_titre", "answer_checked", "resumed"]);
 /** How the student knows a trial (record trial 1 is the Rough column). */
 const trialTitle = (trial: number) => (trial === 1 ? "the rough trial" : `Trial ${trial - 1}`);
 
@@ -567,6 +567,20 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
     setRecord(recordOf(r.attempt, LAB_VERSION));
     setServerScore(r.score);
     return true;
+  };
+  // "Check my answers" (results sheet): each calculation filled in, changed
+  // since its last check and not locked gets a check, logged for scoring.
+  const checks = Object.fromEntries(CALCULATION_IDS.map((id) => [id, checkState(attempt, id)])) as Record<(typeof CALCULATION_IDS)[number], ReturnType<typeof checkState>>;
+  const checkAnswers = () => {
+    setAttempt((a) =>
+      CALCULATION_IDS.reduce((r, id) => {
+        const st = checkState(r, id);
+        const text = String(draft[ANSWER_IDS[id]] ?? "").trim();
+        if (st.locked || !text || text === st.lastText) return r;
+        const { ok, off } = checkAnswer(r, draft, id);
+        return logEvent(r, "answer_checked", { answer: id, text, ok, off });
+      }, a),
+    );
   };
   const handIn = () => {
     if (attempt.header.endedAt !== null || scoring) return;
@@ -1633,6 +1647,8 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
               questions={SALTY_QUESTIONS}
               draft={draft}
               onDraft={(id, v) => setDraft((d) => ({ ...d, [id]: v }))}
+              checks={checks}
+              onCheck={checkAnswers}
               onHandIn={handIn}
               score={score}
               scoring={scoring}

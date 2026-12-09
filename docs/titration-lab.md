@@ -41,10 +41,12 @@ it's applied). Canvas grade passback comes later.
 
 ## Scoring rubric (decided 2026-12-05)
 
-> **Changes decided 2026-12-09, not built yet:** Technique 30, Results 15
-> with looser limits, retries on calculations, and a completion-only
-> option. See items 5–7 under "Titration lab: fix before it's ready" in
-> `docs/roadmap.md`. Update this section when they're built.
+> **Rubric 2.0.0** (decided 2026-12-09, built on branch `lab-mvp`; see
+> `docs/lab-mvp-plan.md`, items 6 and 7): Technique 30, Results 15 with
+> looser limits, and up to 3 checks per calculation. Scores stored with
+> 1.0.0 (15 / 30 / 30 / 25) stay as stored; their report says they used
+> the earlier rubric. The completion-only option (item 5) is about the
+> grade, not the score: see the plan.
 
 - **Guided mode only, out of 100.** **Free play gets no score**: its
   attempt record is still kept, and its report shows readings and results
@@ -58,15 +60,38 @@ it's applied). Canvas grade passback comes later.
 
 | Area | Points | How |
 |---|---|---|
-| Technique | 15 | 5 checks, 3 points each: goggles on before handling chemicals; stopcock closed while filling; meniscus on the scale (tip filled) before the initial reading; indicator added after the sample; swirling near the endpoint. A check loses its 3 points on the first **repeat** of that mistake. |
+| Technique | 30 | 6 checks, 5 points each: goggles on before handling chemicals; stopcock closed while filling; meniscus on the scale (tip filled) before the initial reading; indicator added after the sample; swirling near the endpoint; the stopcock opened only when it's time (draining or titrating). A check loses its 5 points on the first **repeat** of that mistake. |
 | Burette readings | 30 | The 6 readings of the 3 accurate trials (initial and final), 5 points each. The rough trial isn't scored. The first rejected reading of the attempt is free; each rejected try after that costs 2 points from that reading (a reading can't go below 0). |
-| Results | 30 | **Endpoint (10):** a trial overshoots if more than 0.10 mL (2 drops) went in past the equivalence point; −4 per accurate trial that overshoots. **Precision (10):** best two accurate trials within 0.10 mL = 10, within 0.20 mL = 5, otherwise 0. **Accuracy (10):** the student's calculated concentration within 5% of the true unknown = 10, within 10% = 5, otherwise 0. |
-| Calculations and questions | 25 | Average volume, moles of NaOH, moles of HCl, concentration: 4 points each (16), checked against the student's **own** data, so an early mistake isn't punished again in later steps. Sig figs and units: 4. Salty's interpretation questions: 5, split evenly. |
+| Results | 15 | **Endpoint (5):** −2 per accurate trial more than 0.20 mL (4 drops) past the equivalence point, or still unfinished at hand-in (minimum 0). **Precision (5):** best two accurate titres within 0.20 mL = 5, within 0.40 mL = 3, otherwise 0. **Accuracy (5):** the student's calculated concentration within 5% of the true unknown = 5, within 10% = 3, otherwise 0. |
+| Calculations and questions | 25 | Average volume, moles of NaOH, moles of HCl, concentration: 4 points each (16), checked against the student's **own** data, so an early mistake isn't punished again in later steps. Sig figs and units: 4. Salty's interpretation questions: 5, split evenly. **Check my answers:** up to 3 checks per calculation; right on any of them = its full 5 points. |
 
 The end-of-lab report shows the score by area, and what lost points, in
 plain language ("Overshot the endpoint in trial 2 by 0.35 mL").
 
-**Built 2026-12-05** (`lib/labs/titration/scoring.ts`, tests in
+**Rubric 2.0.0, as built** (`lab-mvp`):
+
+- **Opening the stopcock too early** (the sixth technique check): a guided
+  student's stopcock opens only in the drain step and the titration steps.
+  Elsewhere it stays shut, Salty says why, and the lab logs
+  `stopcock_refused`; draining more than 2.00 mL past the 0.00 line closes
+  it and logs `drained_too_far`. Both are the same kind of mistake.
+- **Checks** (`answer_checked` events: the answer, the text checked,
+  right or not, and what was off). A check says ✓ or "Not quite" and which
+  part is off, the number first (units and sig figs only once the number's
+  right), never the value. Only the first 3 checks of an answer count. An
+  answer right on one of them gets its full 5 points (4 + the sig-fig
+  point), and the box locks. After 3 misses it locks and is marked as it
+  was locked. An answer never checked (or changed after a miss without
+  checking again) is marked as before. The report notes each answer's
+  checks for the teacher ("Average titre: right on the second check.").
+  Same trust as other events: the lab marks the check with the scoring
+  module's own `checkAnswer`, and the score takes the logged result.
+- **Restarted trials** never count: a restart clears that trial's
+  readings, and only the run that replaced it is scored. Mistakes made
+  before a restart still count. A trial without a positive titre counts as
+  unfinished.
+
+**Rubric 1.0.0, built 2026-12-05** (`lib/labs/titration/scoring.ts`, tests in
 `test/scoring.test.ts`). How the rubric was read where it left room (the
 user and PM may want to change any of these):
 

@@ -27,8 +27,8 @@ export function labScoreFor(attempt: SavedAttempt): LabScore {
   return { score, toStore: attempt.score ? null : JSON.stringify({ total: score.total, outOf: score.outOf, areas: score.areas }) };
 }
 
-/** A stored score as the report shows it. */
-export function storedScore(s: { total: number; areas: unknown[] }): Score | null {
+/** A stored score as the report shows it, with the rubric it was worked out with (older scores keep theirs). */
+export function storedScore(s: { total: number; areas: unknown[]; scoringVersion?: string }): Score | null {
   if (!Number.isFinite(s.total) || !Array.isArray(s.areas)) return null;
-  return { total: s.total, outOf: 100, areas: s.areas as Score["areas"] };
+  return { total: s.total, outOf: 100, areas: s.areas as Score["areas"], ...(s.scoringVersion ? { scoringVersion: s.scoringVersion } : {}) };
 }
