@@ -138,6 +138,32 @@ function CurrentNavItems({ compact, teacher, classes }: { compact: boolean; teac
 }
 
 /**
+ * What the navigation shows while the role is still loading: only what
+ * everyone has (Home), then grey bars where the role's own links will go,
+ * so nothing appears and then disappears (a student-only link like Labs
+ * used to flash on teacher pages). Teachers and students both have two
+ * more links, so the bars keep the same height.
+ */
+export function NavPlaceholder({ compact = false }: { compact?: boolean }) {
+  return (
+    <>
+      <NavLink item={navItems[0]} compact={compact} pathname={null} teacher={false} />
+      {[0, 1].map((i) => (
+        <span
+          key={i}
+          aria-hidden="true"
+          data-testid="nav-placeholder"
+          className={`flex shrink-0 items-center gap-3 rounded-md ${compact ? "px-3 py-1.5" : "px-3 py-2"}`}
+        >
+          <span className="size-5 shrink-0 rounded bg-slate-100" />
+          <span className={`h-3 rounded bg-slate-100 ${compact ? "w-12" : "w-24"}`} />
+        </span>
+      ))}
+    </>
+  );
+}
+
+/**
  * Main navigation links; `compact` renders the small-screen variant and
  * `teacher` adds the teacher-only items; `classes` are listed under My Classes
  * (Classes for students; large screens only).

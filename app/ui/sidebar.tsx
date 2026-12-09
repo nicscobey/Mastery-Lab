@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Logo } from "@/app/ui/logo";
-import { NavLinks } from "@/app/ui/nav-link";
+import { NavLinks, NavPlaceholder } from "@/app/ui/nav-link";
 import { getCurrentUser } from "@/lib/auth";
 import { getClassChoices } from "@/lib/class-content";
 import { getStudentCourses } from "@/lib/student-pages-data";
@@ -64,7 +64,7 @@ async function CompactSignOut() {
 }
 
 // The role comes from the session, so the role-specific links stream in; the
-// shell shows the links everyone has. Teachers also get this school year's
+// shell shows only Home and grey bars (NavPlaceholder), never a role's links. Teachers also get this school year's
 // open classes under My Classes, students their current classes under Classes
 // (large screens).
 async function RoleNav({ compact = false }: { compact?: boolean }) {
@@ -115,7 +115,7 @@ export function Sidebar() {
           aria-label="Main"
           className="flex gap-1 overflow-x-auto px-3 pb-2 sm:px-5"
         >
-          <Suspense fallback={<NavLinks compact />}>
+          <Suspense fallback={<NavPlaceholder compact />}>
             <RoleNav compact />
           </Suspense>
         </nav>
@@ -127,7 +127,7 @@ export function Sidebar() {
           <Logo />
         </div>
         <nav aria-label="Main" className="flex flex-1 flex-col gap-1 px-3 py-4">
-          <Suspense fallback={<NavLinks />}>
+          <Suspense fallback={<NavPlaceholder />}>
             <RoleNav />
           </Suspense>
         </nav>
