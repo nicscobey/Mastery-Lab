@@ -22,6 +22,8 @@ import {
   ACID_TOO_EARLY,
   BURETTE_EMPTY,
   CALCULATE_NOT_YET,
+  DRAIN_LIMIT_ML,
+  DRAINED_TOO_FAR,
   HAND_BUSY,
   NEW_TRIAL_NOT_YET,
   NOTHING_TO_SWIRL,
@@ -35,6 +37,7 @@ import {
   restartStep,
   restarted,
   stageOf,
+  stopcockReply,
 } from "@/lib/labs/titration/salty-script";
 import { accurateTitres, scoreAttempt, type Score } from "@/lib/labs/titration/scoring";
 import { freePlayReport } from "@/lib/labs/titration/report";
@@ -259,10 +262,13 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
     setDispensedDrops(0);
   };
 
+  // Checks on what's run out (set below, each render, so they see the lab as it is now).
+  const flowChecks = useRef<(dispensed: number) => void>(() => {});
   const onFlow = useCallback((dispensed: number, landed: number) => {
     if (dispensed) setDispensedDrops((d) => Math.min(CAPACITY_DROPS - (fillRef.current ?? 0), d + dispensed));
     if (landed && sampleInRef.current) setLandedDrops((l) => l + landed);
     else if (landed) setWasteDrops((w) => w + landed);
+    if (dispensed) flowChecks.current(dispensed);
   }, []);
   const jumpTo = (mL: number) => {
     const drops = Math.round(mL / DROP_ML);
@@ -492,10 +498,11 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
       landedML,
       equivalenceML: (concentration * ANALYTE_VOLUME_ML) / TITRANT_CONCENTRATION_M,
       readingML: reading,
+      buretteEmpty: fillDrops !== null && remainingDrops <= 0,
       trials: attempt.trials,
       calculated,
     }),
-    [view, goggles, indicator, opening, fillDrops, sampleIn, swirlingOn, landedML, concentration, reading, attempt.trials, calculated],
+    [view, goggles, indicator, opening, fillDrops, sampleIn, swirlingOn, landedML, concentration, reading, remainingDrops, attempt.trials, calculated],
   );
   const [store] = useState(() => createGuideStore(SALTY_SCRIPT, snapshot));
   const { guide, said } = useSyncExternalStore(store.subscribe, store.getState, store.getState);
@@ -810,8 +817,23 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
   const handBusy = () => tell(HAND_BUSY, "One thing at a time: let your hand finish.");
 
   // The controls, with a reason when a step isn't ready yet (never a click that does nothing).
+  const stopcockTries = useRef(0);
+  const lastRefusal = useRef(0);
   const tryOpen = (v: number) => {
     if (v > 0 && stopcock.current === 0 && fillDrops === null) return tell(BURETTE_EMPTY, "The burette is empty. Click the NaOH bottle to fill it first.");
+    // Guided: the stopcock opens only to bring the meniscus onto the scale, and to titrate.
+    const reply = guided && v > 0 && stopcock.current === 0 ? stopcockReply(stepId, stopcockTries.current) : null;
+    if (reply) {
+      // A drag on the slider is many tries in one: one reply (and one mistake, scoring.ts) per go.
+      const now = performance.now();
+      if (now - lastRefusal.current > 1500) {
+        stopcockTries.current += 1;
+        setAttempt((a) => logEvent(a, "stopcock_refused", { step: stepId }));
+        store.say(reply, REPLIES);
+      }
+      lastRefusal.current = now;
+      return;
+    }
     setOpen(v);
   };
   // At the computer both hands are on the keyboard: no swirling there.
@@ -846,6 +868,30 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
     }
     return attempt.trials.find((t) => t.initialReadingML !== null && t.finalReadingML === null)?.trial ?? null;
   };
+  useEffect(() => {
+    flowChecks.current = (dispensed: number) => {
+      if (fillDrops === null || stopcock.current === 0) return;
+      const nowML = (fillDrops + dispensedDrops + dispensed) * DROP_ML;
+      // The burette runs dry with the stopcock open: it closes, and the run
+      // can't give a titre. Guided, Salty asks for the trial to start over
+      // ("ran-out", from the snapshot); free play, a note.
+      if (remainingDrops - dispensed <= 0) {
+        setOpen(0);
+        const trial = openTrial();
+        setAttempt((a) => logEvent(a, "burette_ran_out", { trial }));
+        if (!guided) showToast(trial !== null ? "The burette's run dry. Click New trial to start this trial over." : "The burette's run dry. Click New trial for a refill.");
+        return;
+      }
+      // Guided, bringing the meniscus onto the scale: well past the 0.00 line
+      // is NaOH wasted (enough of it empties the burette), so the stopcock
+      // closes and Salty says so. It counts as opening the stopcock too early (scoring.ts).
+      if (guided && stepId === "drain-1" && nowML > DRAIN_LIMIT_ML + 1e-9) {
+        setOpen(0);
+        setAttempt((a) => logEvent(a, "drained_too_far", { readingML: Math.round(nowML * 100) / 100 }));
+        store.say(DRAINED_TOO_FAR, REPLIES);
+      }
+    };
+  });
   const tryNewTrial = () => {
     // Guided: the rough trial is set up by hand first.
     if (guided && !sampleIn) return tell(NEW_TRIAL_NOT_YET, "");
@@ -900,7 +946,8 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
       // Mid-trial, a refill means starting the trial over (or its initial reading would no longer hold).
       const open = openTrial();
       if (open !== null) return setConfirmRestart(open);
-      return tell(ALREADY_FILLED, "The burette is already filled. Click New trial for a refill.");
+      // Run dry between trials (free play): filled again, as from empty.
+      if (remainingDrops > 0) return tell(ALREADY_FILLED, "The burette is already filled. Click New trial for a refill.");
     }
     if (opening > 0) {
       // A technique check (scoring.ts): the stopcock is closed while filling.
@@ -1044,6 +1091,11 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
     );
     setCalculated((c) => c.filter((n) => n !== trial));
     if (selected.field === "initialReadingML") setSelected({ column: selected.column, field: "finalReadingML" });
+    // Free play: too little NaOH left for this trial (the expected endpoint, with 3.00 mL to spare)?
+    // Guided runs can't get there: the drain step stops at 2.00 mL, and each accurate trial starts full.
+    if (!guided && selected.field === "initialReadingML" && remainingDrops * DROP_ML < snapshot.equivalenceML + 3) {
+      showToast("Heads up: there may not be enough NaOH left for this trial. New trial starts it over with a full burette.");
+    }
     return true;
   };
   const onCalculate = () => {

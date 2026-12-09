@@ -92,8 +92,10 @@ the burette during setup. Nothing notices an empty burette mid-trial.
   the stopcock when it's time to titrate."), with new wording on repeats.
   The first time is free; each repeat costs a technique check (decision 1).
 - **In the drain step**, running more than 2.00 mL past the 0.00 line
-  (decision 2) gets a reply ("That's plenty; close the stopcock") and
-  counts as the same mistake.
+  (decision 2) closes the stopcock, gets a reply ("Whoa, that's plenty!")
+  and counts as the same mistake (`drained_too_far`). After the endpoint,
+  before the final reading, the stopcock is refused with its own reply
+  ("any more NaOH would spoil the final reading").
 - **Mid-trial, the burette runs out:** the lab detects it (the meniscus
   reaches the bottom of the scale with the stopcock open), closes the
   stopcock, and Salty asks the student to start the trial over (item 3's
@@ -101,8 +103,10 @@ the burette during setup. Nothing notices an empty burette mid-trial.
   never scored (its readings are cleared by the restart).
 - **Prevention:** when the student records an initial reading, if the
   NaOH left wouldn't reach the expected endpoint plus a 3.00 mL margin
-  (decision 3), Salty suggests refilling first (New trial). The student
-  can carry on anyway.
+  (decision 3), a note suggests New trial for a full burette. The student
+  can carry on anyway. *As built:* free play only, because a guided run
+  can't get there (the drain step stops at 2.00 mL, and every accurate
+  trial starts from a full burette).
 - **Free play:** the empty-burette and prevention situations get a short
   note in the lab (no Salty). The stopcock isn't restricted.
 

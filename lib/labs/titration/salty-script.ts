@@ -412,6 +412,7 @@ const interjections: Interjection[] = [
     once: false,
     say: [{ text: "Hold on: there's no indicator in the flask, so we won't see the endpoint. Close the stopcock and add phenolphthalein.", mood: "worried", gesture: "scratch", at: "indicator" }],
     // The task until it's put right, so the task box says what he just said.
+    // Put right once the indicator is in, whatever the stopcock (the titration task asks to close it).
     fix: {
       label: (s) =>
         s.stopcockOpen
@@ -420,8 +421,25 @@ const interjections: Interjection[] = [
             ? "Click the phenolphthalein bottle (the arrow shows which)"
             : "At the bench, click the indicator bottles, then click phenolphthalein",
       at: "indicator",
-      done: (s) => s.indicator !== null && !s.stopcockOpen,
+      done: (s) => s.indicator !== null,
     },
+    fixed: [{ text: "That's better: now we'll be able to see the endpoint.", mood: "happy", gesture: "thumbs", at: "flask" }],
+  },
+  {
+    id: "ran-out",
+    // The burette ran dry mid-trial (the lab closes the stopcock): that run can't give a titre.
+    urgent: true,
+    once: false,
+    when: (s) => s.buretteEmpty && s.sampleIn,
+    say: [
+      {
+        text: "Uh-oh, the burette's run dry, so this trial can't give us a titre. Let's start it over: a fresh sample and a full burette.",
+        mood: "worried",
+        gesture: "point",
+        at: "burette",
+      },
+    ],
+    fix: { label: "Click New trial to start this trial over", highlight: "new-trial", done: (s) => !s.buretteEmpty },
   },
   {
     id: "way-past",
@@ -452,6 +470,13 @@ for (const trial of [ROUGH, ...ACCURATE]) {
     say: [{ text: "Keep the flask swirling as the base runs in, so it mixes and you see the true endpoint. Click Swirl, or press S.", mood: "focused", gesture: "point", at: "flask" }],
     // Done by swirling, or by closing the stopcock (then the titration task carries on).
     fix: { label: "Click Swirl (or press S) to keep the flask swirling", highlight: "swirl", at: "flask", done: (s) => s.swirling || !s.stopcockOpen },
+    fixed: [
+      {
+        text: (s) => (s.swirling ? "That's it: keep it swirling as the base goes in." : "Good. Swirl as the base goes in when you open it again."),
+        mood: "happy",
+        at: "flask",
+      },
+    ],
   });
 }
 
@@ -489,6 +514,7 @@ for (const trial of [ROUGH, ...ACCURATE]) {
     relevant: (s) => s.swirling,
     say: [{ text: "The pink's staying, so you can stop swirling now. Click Stop swirling, or press S.", mood: "happy", gesture: "point", at: "flask" }],
     fix: { label: "Click Stop swirling (or press S)", highlight: "swirl", at: "flask", done: (s) => !s.swirling },
+    fixed: [{ text: "Good. Now for the final reading.", mood: "happy", at: "burette" }],
   });
 }
 
@@ -614,6 +640,42 @@ export const ACID_TOO_EARLY: Line[] = [
   },
 ];
 
+/**
+ * The steps where the stopcock may open (guided): bringing the meniscus onto
+ * the scale, and titrating. Anywhere else it stays shut, and Salty says why.
+ */
+export const STOPCOCK_STEPS: readonly string[] = [`drain-${ROUGH}`, ...[ROUGH, ...ACCURATE].map((t) => `titrate-${t}`)];
+/** Steps after a trial's endpoint, before the next one starts: more NaOH would spoil the final reading. */
+const AFTER_ENDPOINT = [ROUGH, ...ACCURATE].flatMap((t) => [`lookfinal-${t}`, `final-${t}`, `calculate-${t}`]);
+/** How far below the 0.00 line the drain step may run, mL, before Salty calls it. */
+export const DRAIN_LIMIT_ML = 2;
+
+/** The stopcock tried outside its steps: said in turn, so a repeat gets new words. */
+export const STOPCOCK_NOT_YET: Line[][] = [
+  [{ text: "Not yet: we'll open the stopcock when it's time to titrate.", mood: "thinking", gesture: "point", at: "stopcock" }],
+  [{ text: "Hold off on the stopcock for now. Every drop that runs out before we titrate is NaOH we can't count.", mood: "worried", gesture: "point", at: "stopcock" }],
+  [{ text: "Still not time for the stopcock. Let's finish setting up first: the task box says what's next.", mood: "worried", gesture: "scratch", at: "stopcock" }],
+];
+/** The stopcock tried after the endpoint, before the final reading's recorded. */
+export const STOPCOCK_TRIAL_DONE: Line[] = [
+  { text: "Not now: this trial's at its endpoint. Any more NaOH would spoil the final reading.", mood: "thinking", gesture: "point", at: "stopcock" },
+];
+/** Which reply the stopcock gets at this step (null: it may open). */
+export function stopcockReply(stepId: string | undefined, tries: number): Line[] | null {
+  if (!stepId || stepId === "wrap-up" || STOPCOCK_STEPS.includes(stepId)) return null;
+  if (AFTER_ENDPOINT.includes(stepId)) return STOPCOCK_TRIAL_DONE;
+  return STOPCOCK_NOT_YET[tries % STOPCOCK_NOT_YET.length];
+}
+/** Running more than DRAIN_LIMIT_ML out into the waste beaker (the lab closes the stopcock). */
+export const DRAINED_TOO_FAR: Line[] = [
+  {
+    text: "Whoa, that's plenty! The meniscus only needs to be on the scale, just past 0.00. NaOH in the waste beaker is NaOH we can't use.",
+    mood: "worried",
+    gesture: "point",
+    at: "stopcock",
+  },
+];
+
 /** Opening the stopcock with nothing in the burette. */
 export const BURETTE_EMPTY: Line[] = [
   { text: "There's nothing in the burette yet. Click the NaOH bottle to fill it first.", mood: "thinking", gesture: "point", at: "naoh" },
@@ -683,6 +745,9 @@ export const REPLIES: readonly Line[] = [
   ...INDICATOR_ALREADY_IN,
   ...ACID_TOO_EARLY,
   ...BURETTE_EMPTY,
+  ...STOPCOCK_NOT_YET.flat(),
+  ...STOPCOCK_TRIAL_DONE,
+  ...DRAINED_TOO_FAR,
   ...NOTHING_TO_SWIRL,
   ...NEW_TRIAL_NOT_YET,
   ...CALCULATE_NOT_YET,

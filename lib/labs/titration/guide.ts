@@ -44,6 +44,8 @@ export type LabSnapshot = {
   equivalenceML: number;
   /** Burette reading now, mL (negative: the meniscus is above the 0.00 line, off the scale). */
   readingML: number;
+  /** The burette has run dry (filled, but nothing left to run out). */
+  buretteEmpty: boolean;
   /** Rows of the results table (trial 1 = Rough, 2–4 = trials 1–3). */
   trials: TrialData[];
   /** Trials whose titre has been calculated. */
@@ -263,14 +265,19 @@ function takeQueued(g: GuideState, now = waiting(g)): GuideState {
  */
 export function observe(script: Script, g: GuideState, s: LabSnapshot, before: LabSnapshot): GuideState {
   let next = dropStale(script, g, s);
-  // A mistake put right: thanks, then on with the lesson.
+  // Lines no longer worth saying: a mistake's warnings once it's put right
+  // (or made again: the new warning replaces them, not repeated after it).
+  const stale = new Set<Line>();
+  const linesOf = (i: Interjection) => [i.say, ...(i.again ?? [])].flat();
+  // A mistake put right: its warning goes, and the thanks come at once; then
+  // the step's own task (and its highlight) is back.
   let urgent: Line[] = [];
   if (next.fixing && next.fixing.task.done(s)) {
+    const id = next.fixing.id;
+    script.interjections.filter((i) => i.id === id).forEach((i) => linesOf(i).forEach((l) => stale.add(l)));
     urgent = next.fixing.fixed;
     next = { ...next, fixing: null };
   }
-  // Earlier warnings for a mistake made again: replaced by the new one, not repeated after it.
-  const stale = new Set<Line>();
   const stepId = script.steps[g.step]?.id;
   for (const i of script.interjections) {
     const times = next.fired.filter((id) => id === i.id).length;
@@ -282,7 +289,7 @@ export function observe(script: Script, g: GuideState, s: LabSnapshot, before: L
       if (i.urgent) {
         // Its own earlier warnings, and those of the mistakes it covers.
         for (const j of script.interjections) {
-          if (j === i || i.covers?.includes(j.id)) [j.say, ...(j.again ?? [])].flat().forEach((l) => stale.add(l));
+          if (j === i || i.covers?.includes(j.id)) linesOf(j).forEach((l) => stale.add(l));
         }
         urgent = [...urgent, ...lines];
       } else next = { ...next, queue: [...next.queue, ...lines] };
@@ -291,11 +298,14 @@ export function observe(script: Script, g: GuideState, s: LabSnapshot, before: L
       if (i.urgent && i.fix && takeOver && !i.fix.done(s)) next = { ...next, fixing: { id: i.id, task: i.fix, fixed: i.fixed ?? [] } };
     }
   }
+  if (stale.size) {
+    next = { ...next, interjecting: next.interjecting && stale.has(next.interjecting) ? null : next.interjecting, queue: next.queue.filter((l) => !stale.has(l)) };
+  }
   if (urgent.length) {
     // Said now: the line being said (a reaction) goes back in the queue, after these.
     const [first, ...rest] = urgent;
-    const back = next.interjecting && !stale.has(next.interjecting) ? [next.interjecting] : [];
-    next = { ...next, interjecting: first, queue: [...rest, ...back, ...next.queue.filter((l) => !stale.has(l))] };
+    const back = next.interjecting ? [next.interjecting] : [];
+    next = { ...next, interjecting: first, queue: [...rest, ...back, ...next.queue] };
   }
   const task = next.fixing ? null : currentTask(script, next);
   if (task && task.done(s)) next = afterTask(script, next, s);

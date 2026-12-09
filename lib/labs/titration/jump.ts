@@ -110,6 +110,7 @@ export function snapshotOf(b: BenchAt, equivalenceML: number): LabSnapshot {
     landedML: b.landedDrops * DROP_ML,
     equivalenceML,
     readingML: readingOf(b),
+    buretteEmpty: false,
     trials: b.trials,
     calculated: b.calculated,
   };
