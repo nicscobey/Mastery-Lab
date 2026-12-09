@@ -174,6 +174,7 @@ async function Skill({ courseId, skillId, status }: { courseId: string; skillId:
                 objectiveId={skillId}
                 archivedSkill={skill.archived}
                 stats={questionStats(detail, content, q.id)}
+                held={detail.held.find((h) => h.questionId === q.id) ?? null}
               />
             ))}
           </ol>
@@ -190,7 +191,9 @@ async function Skill({ courseId, skillId, status }: { courseId: string; skillId:
 }
 
 function Stats({ content, detail, objective }: { content: ClassContent; detail: ClassSkillDetail; objective: ObjectiveDetail }) {
-  const active = objective.counts.active;
+  // Held questions (phase 8) are active but practice can't use them yet.
+  const held = detail.held.length;
+  const active = objective.counts.active - held;
   const { ready, needed } = readiness(active);
   const whole = detail.proficiency.find((p) => p.periodId === null);
   const labelFor = new Map(content.periods.map((p) => [p.id, p.label]));
@@ -203,7 +206,14 @@ function Stats({ content, detail, objective }: { content: ClassContent; detail: 
     <div className="grid gap-4 sm:grid-cols-3">
       <Card className="p-5">
         <h2 className="text-sm font-medium text-slate-600">Questions</h2>
-        <p className="mt-1 text-2xl font-semibold text-slate-900">{active} active</p>
+        <p className="mt-1 text-2xl font-semibold text-slate-900" data-testid="skill-active">
+          {active} active
+          {held > 0 && (
+            <span className="ml-1.5 text-base font-medium text-amber-800">
+              ({held} held for a test)
+            </span>
+          )}
+        </p>
         <p className={`mt-1 text-sm ${ready ? "text-accent-700" : "text-amber-800"}`}>
           {ready
             ? `Ready for practice (${MIN_ACTIVE_QUESTIONS} needed)`

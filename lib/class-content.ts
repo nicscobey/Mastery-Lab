@@ -66,7 +66,10 @@ export type ClassSkill = {
   homeCourse: { id: string; name: string };
   /** The teacher's other classes that have it (home or shared), by name. */
   otherClasses: { id: string; name: string }[];
+  /** Active questions practice can use (held questions left out). */
   activeQuestions: number;
+  /** Active questions held out of practice for a test (phase 8). */
+  heldQuestions: number;
 };
 
 export type OtherClass = { id: string; name: string; schoolYear: string; archived: boolean };
@@ -150,7 +153,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
   const homeIds = (homeSkills.data ?? []).map((s) => s.id);
   const skillIds = [...homeIds, ...sharedIds];
 
-  const [reviews, reviewSkills, assignments, sharedSkills, shares, questions, labAssignments, tests, testAssignments] = await Promise.all([
+  const [reviews, reviewSkills, assignments, sharedSkills, shares, questions, labAssignments, tests, testAssignments, held] = await Promise.all([
     reviewIds.length
       ? supabase.from("reviews").select("id, title, status, archived_at").in("id", reviewIds)
       : empty(),
@@ -166,7 +169,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
       : empty(),
     skillIds.length ? supabase.from("course_shared_skills").select("course_id, objective_id").in("objective_id", skillIds) : empty(),
     skillIds.length
-      ? supabase.from("questions").select("objective_id").in("objective_id", skillIds).eq("status", "active")
+      ? supabase.from("questions").select("id, objective_id").in("objective_id", skillIds).eq("status", "active")
       : empty(),
     labActivityIds.length
       ? supabase
@@ -183,6 +186,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
           .select("id, assessment_id, class_id, opens_at, closes_at, archived_at")
           .in("assessment_id", testIds)
       : empty(),
+    skillIds.length ? supabase.from("held_questions").select("question_id").in("objective_id", skillIds) : empty(),
   ]);
   if (
     reviews.error ||
@@ -193,7 +197,8 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
     questions.error ||
     labAssignments.error ||
     tests.error ||
-    testAssignments.error
+    testAssignments.error ||
+    held.error
   ) {
     throw new Error("Could not load this class.");
   }
@@ -207,7 +212,9 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
   const reviewFor = new Map((reviews.data ?? []).map((r) => [r.id, r]));
   const testFor = new Map((tests.data ?? []).map((t) => [t.id as string, t]));
   const skillCount = countBy((reviewSkills.data ?? []).map((r) => r.review_id));
-  const activeCount = countBy((questions.data ?? []).map((q) => q.objective_id));
+  const heldIds = new Set((held.data ?? []).map((h) => h.question_id as string));
+  const activeCount = countBy((questions.data ?? []).filter((q) => !heldIds.has(q.id)).map((q) => q.objective_id));
+  const heldCount = countBy((questions.data ?? []).filter((q) => heldIds.has(q.id)).map((q) => q.objective_id));
   const assignmentsFor = new Map<string, ClassActivity["assignments"]>();
   for (const a of assignments.data ?? []) {
     const list = assignmentsFor.get(a.review_id) ?? [];
@@ -240,6 +247,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
       homeCourse: { id: s.course_id, name: courseName.get(s.course_id) ?? "Another class" },
       otherClasses: [],
       activeQuestions: activeCount.get(s.id) ?? 0,
+      heldQuestions: heldCount.get(s.id) ?? 0,
     };
   };
   const sharedSkillFor = new Map((sharedSkills.data ?? []).map((s) => [s.id, s]));
@@ -394,6 +402,8 @@ export type ClassSkillDetail = {
   usedIn: { reviewId: string; title: string }[];
   stats: SkillQuestionStat[];
   proficiency: { periodId: string | null; active: number; proficient: number }[];
+  /** Its questions held out of practice for a test (phase 8, check C). */
+  held: { questionId: string; testTitle: string; assigned: boolean }[];
 };
 
 /** A skill as seen from one class, or null if it isn't in that class. */
@@ -406,7 +416,7 @@ export async function getClassSkill(
   await io();
   const supabase = await createClient();
   const reviewIds = content.activities.map((a) => a.reviewId);
-  const [uses, stats, proficiency] = await Promise.all([
+  const [uses, stats, proficiency, held] = await Promise.all([
     reviewIds.length
       ? supabase.from("review_objectives").select("review_id").eq("objective_id", skillId).in("review_id", reviewIds)
       : empty(),
@@ -416,8 +426,9 @@ export async function getClassSkill(
       .eq("course_id", content.course.id)
       .eq("objective_id", skillId),
     getClassProficiency(content.course.id, [skillId]),
+    supabase.from("held_questions").select("question_id, assessment_title, assigned").eq("objective_id", skillId),
   ]);
-  if (uses.error || stats.error) throw new Error("Could not load this skill.");
+  if (uses.error || stats.error || held.error) throw new Error("Could not load this skill.");
   const using = new Set((uses.data ?? []).map((u) => u.review_id));
 
   return {
@@ -435,6 +446,11 @@ export async function getClassSkill(
       topWrongPicks: r.top_wrong_picks,
     })),
     proficiency: proficiency.map(({ periodId, active, proficient }) => ({ periodId, active, proficient })),
+    held: (held.data ?? []).map((h) => ({
+      questionId: h.question_id as string,
+      testTitle: h.assessment_title as string,
+      assigned: Boolean(h.assigned),
+    })),
   };
 }
 

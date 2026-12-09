@@ -8,13 +8,15 @@ import { ClassSkeleton } from "@/app/ui/class-header";
 import { LocalTime } from "@/app/ui/local-time";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { TestQuestions, TestSettingsForm } from "@/app/ui/test-builder";
+import { TestAssignForm, TestPeriodEditForm } from "@/app/ui/test-period-forms";
 import { KindTag } from "@/app/ui/units-board";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
 import { classPath, classUnitsPath } from "@/lib/paths";
-import { publishTest, removeTest, setTestArchived, unpublishTest } from "@/lib/test-actions";
-import { kindLabel, pointsLabel, questionCount, questionsLabel, totalPoints } from "@/lib/test-rules";
-import { getTestBuilder } from "@/lib/tests";
+import { SHEETS } from "@/lib/reference-sheets/registry";
+import { publishTest, releaseTestResults, removeTest, setTestArchived, setTestPeriodArchived, unpublishTest } from "@/lib/test-actions";
+import { kindLabel, periodCountsText, pointsLabel, questionCount, questionsLabel, releaseLabel, totalPoints } from "@/lib/test-rules";
+import { getTestBuilder, type TestPeriod } from "@/lib/tests";
 
 export const metadata: Metadata = {
   title: "Test",
@@ -42,8 +44,10 @@ async function TestBuilderPage({ courseId, testId }: { courseId: string; testId:
   if (!builder) notFound();
   const { test, placed, items, started } = builder;
   const unit = content.units.find((u) => u.id === placed.unitId);
-  const assigned = placed.assignments.filter((a) => !a.archived);
   const everAssigned = placed.assignments.length > 0;
+  const now = new Date().getTime();
+  const taken = new Set(builder.periods.map((p) => p.periodId));
+  const unassigned = content.periods.filter((p) => !p.archived && !taken.has(p.id)).map((p) => ({ id: p.id, label: p.label }));
   const labelFor = new Map(content.periods.map((p) => [p.id, p.label]));
   const name = kindLabel(test.kind).toLowerCase();
 
@@ -120,21 +124,29 @@ async function TestBuilderPage({ courseId, testId }: { courseId: string; testId:
 
       <div className="mt-8 space-y-6">
         <Card title="Periods" description="Each period has its own dates and settings.">
-          {assigned.length === 0 ? (
+          {builder.periods.length === 0 ? (
             <p className="px-5 py-4 text-sm text-slate-500">
               {test.status === "draft" ? `Not assigned yet. Publish the ${name} to assign it to periods.` : "Not assigned yet."}
             </p>
           ) : (
             <ul className="divide-y divide-slate-100" data-testid="test-periods">
-              {assigned.map((a) => (
-                <li key={a.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 text-sm">
-                  <span className="font-medium text-slate-900">{labelFor.get(a.periodId) ?? "A period"}</span>
-                  <span className="text-slate-600">
-                    Opens <LocalTime value={a.opensAt} /> · closes <LocalTime value={a.closesAt} />
-                  </span>
-                </li>
-              ))}
+              {builder.periods
+                .slice()
+                .sort((x, y) => (labelFor.get(x.periodId) ?? "").localeCompare(labelFor.get(y.periodId) ?? "", undefined, { numeric: true }))
+                .map((p) => (
+                  <PeriodRow key={p.id} courseId={courseId} period={p} label={labelFor.get(p.periodId) ?? "A period"} testArchived={test.archived} now={now} />
+                ))}
             </ul>
+          )}
+          {!test.archived && test.status === "published" && unassigned.length > 0 && (
+            <details className="border-t border-slate-100 px-5 py-4" open={builder.periods.length === 0}>
+              <summary className="cursor-pointer text-sm font-semibold text-brand-700">
+                Assign to {builder.periods.length === 0 ? "periods" : "more periods"}
+              </summary>
+              <div className="mt-4">
+                <TestAssignForm courseId={courseId} testId={test.id} periods={unassigned} />
+              </div>
+            </details>
           )}
         </Card>
 
@@ -157,5 +169,77 @@ async function TestBuilderPage({ courseId, testId }: { courseId: string; testId:
         />
       </div>
     </>
+  );
+}
+
+function PeriodRow({
+  courseId,
+  period: p,
+  label,
+  testArchived,
+  now,
+}: {
+  courseId: string;
+  period: TestPeriod;
+  label: string;
+  testArchived: boolean;
+  now: number;
+}) {
+  const opened = Date.parse(p.opensAt) <= now;
+  const started = p.counts.inProgress + p.counts.submitted > 0;
+  const sheets = SHEETS.filter((s) => p.sheets.includes(s.id)).map((s) => s.title);
+  const canRelease = !p.archived && !p.releasedAt && p.release !== "on_submit";
+  return (
+    <li className="space-y-2 px-5 py-4 text-sm" data-testid="test-period-row">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="font-semibold text-slate-900">{label}</span>
+        {p.archived && <StatusBadge tone="slate">Archived</StatusBadge>}
+        {!p.graded && <StatusBadge tone="slate">Not graded</StatusBadge>}
+        <span className="text-slate-600">
+          {opened ? "Opened" : "Opens"} <LocalTime value={p.opensAt} /> · {Date.parse(p.closesAt) <= now ? "closed" : "closes"}{" "}
+          <LocalTime value={p.closesAt} />
+        </span>
+      </div>
+      <p className="text-slate-600" data-testid="test-period-counts">
+        {periodCountsText(p.counts)}
+      </p>
+      <p className="text-xs text-slate-500">
+        {[
+          `Results: ${releaseLabel(p.release).toLowerCase()}${p.releasedAt ? " (released)" : ""}`,
+          p.showAnswers ? "answers shown" : "answers not shown",
+          sheets.length ? `sheets: ${sheets.join(", ")}` : "no reference sheets",
+        ].join(" · ")}
+      </p>
+      <div className="flex flex-wrap items-center gap-1">
+        {canRelease && (
+          <ActionButton
+            action={releaseTestResults.bind(null, courseId, p.id)}
+            label="Release results"
+            pendingLabel="Releasing…"
+            tone="primary"
+            confirmMessage={`Release results in ${label}? Students who have submitted see their scores now.`}
+          />
+        )}
+        {!testArchived &&
+          (p.archived ? (
+            <ActionButton action={setTestPeriodArchived.bind(null, courseId, p.id, false)} label="Unarchive" pendingLabel="Unarchiving…" />
+          ) : (
+            <ActionButton
+              action={setTestPeriodArchived.bind(null, courseId, p.id, true)}
+              label="Archive"
+              pendingLabel="Archiving…"
+              confirmMessage={`Archive this test in ${label}? Students there stop seeing it; their work stays in Grades.`}
+            />
+          ))}
+      </div>
+      {!p.archived && !testArchived && (
+        <details>
+          <summary className="cursor-pointer text-sm font-medium text-brand-700">Edit dates and settings</summary>
+          <div className="mt-3">
+            <TestPeriodEditForm courseId={courseId} period={p} opened={opened} started={started} />
+          </div>
+        </details>
+      )}
+    </li>
   );
 }

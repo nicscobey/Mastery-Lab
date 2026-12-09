@@ -68,12 +68,21 @@ export function DateTimeField({
 }
 
 /** "Reference sheets allowed": one checkbox per sheet in the registry, submitted as `referenceSheets`. */
-function ReferenceSheetChoices({ initial = [] }: { initial?: SheetId[] }) {
+export function ReferenceSheetChoices({
+  initial = [],
+  during = "practice",
+  disabled = false,
+}: {
+  initial?: SheetId[];
+  /** Where students use them: "practice" or "the test". */
+  during?: string;
+  disabled?: boolean;
+}) {
   return (
-    <fieldset>
+    <fieldset disabled={disabled}>
       <legend className="text-sm font-medium text-slate-700">Reference sheets allowed</legend>
       <p className="mt-0.5 text-sm text-slate-500">
-        Students can open these during practice without leaving full screen. None are allowed unless you choose them.
+        Students can open these during {during} without leaving full screen. None are allowed unless you choose them.
       </p>
       <div className="mt-2 space-y-2">
         {SHEETS.map((s) => (

@@ -100,7 +100,7 @@ export async function getReview(teacherId: string, reviewId: string): Promise<Re
   if (!isUuid(reviewId)) return null;
   await io();
   const supabase = await createClient();
-  const [review, links, objectives, questions, assignments, classes, place, shares] = await Promise.all([
+  const [review, links, objectives, questions, assignments, classes, place, shares, held] = await Promise.all([
     supabase
       .from("reviews")
       .select("id, title, description, status, archived_at")
@@ -113,14 +113,16 @@ export async function getReview(teacherId: string, reviewId: string): Promise<Re
       .select("id, code, title, archived_at, course_id")
       .eq("teacher_id", teacherId)
       .order("title"),
-    supabase.from("questions").select("objective_id").eq("teacher_id", teacherId).eq("status", "active"),
+    supabase.from("questions").select("id, objective_id").eq("teacher_id", teacherId).eq("status", "active"),
     loadAssignments(supabase, teacherId, { reviewId }),
     supabase.from("classes").select("id, name, section, archived_at, course_id").eq("teacher_id", teacherId).order("name"),
     // The practice's class: only its skills (own or shared in) and its periods can be used.
     supabase.from("activities").select("id, course_id, unit_id").eq("review_id", reviewId).maybeSingle(),
     supabase.from("course_shared_skills").select("course_id, objective_id"),
+    // Held out of practice for a test (phase 8): not counted.
+    supabase.from("held_questions").select("question_id"),
   ]);
-  if (review.error || links.error || objectives.error || questions.error || classes.error || place.error || shares.error) {
+  if (review.error || links.error || objectives.error || questions.error || classes.error || place.error || shares.error || held.error) {
     throw new Error("Could not load this review.");
   }
   if (!review.data) return null;
@@ -131,7 +133,10 @@ export async function getReview(teacherId: string, reviewId: string): Promise<Re
   ]);
 
   const active = new Map<string, number>();
-  for (const q of questions.data ?? []) active.set(q.objective_id, (active.get(q.objective_id) ?? 0) + 1);
+  const heldIds = new Set((held.data ?? []).map((h) => h.question_id as string));
+  for (const q of questions.data ?? []) {
+    if (!heldIds.has(q.id as string)) active.set(q.objective_id, (active.get(q.objective_id) ?? 0) + 1);
+  }
   const toObjective = (o: { id: string; code: string | null; title: string; archived_at: string | null }) => {
     const n = active.get(o.id) ?? 0;
     return {

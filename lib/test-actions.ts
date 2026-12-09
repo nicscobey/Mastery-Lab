@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
 import { explain } from "@/lib/db-errors";
 import { classUnitsPath, testPath } from "@/lib/paths";
+import { isSheetId } from "@/lib/reference-sheets/registry";
 import { createClient } from "@/lib/supabase/server";
 import { itemsPayload, pointsProblem, readItems, timeLimitProblem } from "@/lib/test-rules";
 
@@ -208,6 +209,110 @@ export async function removeTest(courseId: string, testId: string): Promise<Test
 export async function releaseHeldQuestion(courseId: string, questionId: string): Promise<TestFormState> {
   if (!isUuid(courseId) || !isUuid(questionId)) return invalid;
   const { error } = await rpc("release_held_question", { p_question_id: questionId });
+  if (error) return { error };
+  refresh(courseId);
+  return { saved: true };
+}
+
+// ---------------------------------------------------------------------------
+// The test in a period
+
+const isIso = (v: string) => v !== "" && !Number.isNaN(Date.parse(v)) && /T.*(Z|[+-]\d\d:\d\d)$/.test(v);
+
+type PeriodSettings = {
+  opensAt: string;
+  closesAt: string;
+  graded: boolean;
+  sheets: string[];
+  release: "after_close" | "on_submit" | "manual";
+  showAnswers: boolean;
+};
+
+/** Opens (blank = now), closes, Graded or Not graded, sheets, when students see results, show answers. */
+function readPeriodSettings(formData: FormData): PeriodSettings | { error: string } {
+  const opensAt = String(formData.get("opensAt") ?? "");
+  const closesAt = String(formData.get("closesAt") ?? "");
+  const graded = String(formData.get("graded") ?? "graded");
+  const release = String(formData.get("release") ?? "after_close");
+  const sheets = [...new Set(formData.getAll("referenceSheets").map(String))];
+  if (opensAt !== "" && !isIso(opensAt)) return { error: "Enter a valid opening time." };
+  if (!isIso(closesAt)) return { error: "Enter when the test closes." };
+  const opens = opensAt || new Date().toISOString();
+  if (Date.parse(closesAt) <= Date.parse(opens)) return { error: "The test must close after it opens." };
+  if (graded !== "graded" && graded !== "not_graded") return { error: "Choose Graded or Not graded." };
+  if (release !== "after_close" && release !== "on_submit" && release !== "manual") return { error: "Choose when students see results." };
+  if (!sheets.every(isSheetId)) return { error: "Unknown reference sheet." };
+  return { opensAt: opens, closesAt, graded: graded === "graded", sheets, release, showAnswers: formData.get("showAnswers") === "on" };
+}
+
+/**
+ * Assigns the test to the ticked periods with the same settings, one
+ * assign_test per period. If one fails the others are still assigned; says
+ * which periods didn't and why.
+ */
+export async function assignTest(courseId: string, testId: string, _previous: TestFormState, formData: FormData): Promise<TestFormState> {
+  if (!isUuid(courseId) || !isUuid(testId)) return invalid;
+  const periodIds = [...new Set(formData.getAll("periodId").map(String))];
+  if (periodIds.length === 0 || !periodIds.every(isUuid)) return { error: "Choose at least one period." };
+  const settings = readPeriodSettings(formData);
+  if ("error" in settings) return settings;
+
+  const supabase = await createClient();
+  const { data: periods } = await supabase.from("classes").select("id, name, section").in("id", periodIds);
+  const labelFor = new Map((periods ?? []).map((p) => [p.id as string, (p.section as string | null) ?? (p.name as string)]));
+  const failed: string[] = [];
+  for (const periodId of periodIds) {
+    const { error } = await rpc("assign_test", {
+      p_assessment_id: testId,
+      p_class_id: periodId,
+      p_opens_at: settings.opensAt,
+      p_closes_at: settings.closesAt,
+      p_graded: settings.graded,
+      p_reference_sheet_ids: settings.sheets,
+      p_results_release: settings.release,
+      p_show_answers: settings.showAnswers,
+    });
+    if (error) failed.push(`${labelFor.get(periodId) ?? "A period"}: ${error}`);
+  }
+  refresh(courseId);
+  if (failed.length) {
+    const done = periodIds.length - failed.length;
+    return { error: `${done > 0 ? `Assigned to ${done} of ${periodIds.length} periods. ` : ""}${failed.join(" ")}` };
+  }
+  return { saved: true };
+}
+
+/** One period's dates and settings (after it opens: a later close time and the results settings only). */
+export async function updateTestPeriod(courseId: string, assignmentId: string, _previous: TestFormState, formData: FormData): Promise<TestFormState> {
+  if (!isUuid(courseId) || !isUuid(assignmentId)) return invalid;
+  const settings = readPeriodSettings(formData);
+  if ("error" in settings) return settings;
+  const { error } = await rpc("update_test_period", {
+    p_assignment_id: assignmentId,
+    p_opens_at: settings.opensAt,
+    p_closes_at: settings.closesAt,
+    p_graded: settings.graded,
+    p_reference_sheet_ids: settings.sheets,
+    p_results_release: settings.release,
+    p_show_answers: settings.showAnswers,
+  });
+  if (error) return { error };
+  refresh(courseId);
+  return { saved: true };
+}
+
+export async function setTestPeriodArchived(courseId: string, assignmentId: string, archived: boolean): Promise<TestFormState> {
+  if (!isUuid(courseId) || !isUuid(assignmentId) || typeof archived !== "boolean") return invalid;
+  const { error } = await rpc("set_test_period_archived", { p_assignment_id: assignmentId, p_archived: archived });
+  if (error) return { error };
+  refresh(courseId);
+  return { saved: true };
+}
+
+/** "Release results": students in the period see their scores now. */
+export async function releaseTestResults(courseId: string, assignmentId: string): Promise<TestFormState> {
+  if (!isUuid(courseId) || !isUuid(assignmentId)) return invalid;
+  const { error } = await rpc("release_test_results", { p_assignment_id: assignmentId });
   if (error) return { error };
   refresh(courseId);
   return { saved: true };

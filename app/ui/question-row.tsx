@@ -5,6 +5,8 @@ import { correctLabel, shortPeriod } from "@/lib/class-units";
 import { questionEditPath } from "@/lib/paths";
 import type { BankQuestion } from "@/lib/question-bank";
 import { questionAction } from "@/lib/question-bank-actions";
+import { releaseHeldQuestion } from "@/lib/test-actions";
+import { heldNote } from "@/lib/test-rules";
 
 /** This class's answers to one question: all periods together, and each period. */
 export type QuestionStats = {
@@ -26,6 +28,7 @@ export function QuestionRow({
   objectiveId,
   archivedSkill,
   stats,
+  held = null,
 }: {
   question: BankQuestion;
   number: number;
@@ -33,6 +36,8 @@ export function QuestionRow({
   objectiveId: string;
   archivedSkill: boolean;
   stats: QuestionStats;
+  /** Held out of practice for a test (phase 8, check C). */
+  held?: { testTitle: string; assigned: boolean } | null;
 }) {
   const act = (op: Parameters<typeof questionAction>[0]) => questionAction.bind(null, op, q.id, objectiveId, courseId);
   const editable = !q.issued && !archivedSkill;
@@ -53,6 +58,11 @@ export function QuestionRow({
               ▸
             </span>
             {q.prompt}
+            {held && (
+              <span className="mt-0.5 block text-xs font-medium text-amber-800" data-testid="held-note">
+                {heldNote(held.testTitle, held.assigned)}
+              </span>
+            )}
           </span>
           <span className="hidden sm:block">
             {q.status === "active" && <StatusBadge tone="accent">Active</StatusBadge>}
@@ -124,6 +134,15 @@ export function QuestionRow({
               )}
               {q.status === "draft" && (
                 <ActionButton action={act("activate")} label="Activate" pendingLabel="Activating…" tone="primary" />
+              )}
+              {held && (
+                <ActionButton
+                  action={releaseHeldQuestion.bind(null, courseId, q.id)}
+                  label="Release to practice"
+                  pendingLabel="Releasing…"
+                  tone="primary"
+                  confirmMessage={`Students may see this question in practice before they take ${held.testTitle}. Release it?`}
+                />
               )}
               {q.status === "archived" && (
                 <ActionButton action={act("reactivate")} label="Reactivate" pendingLabel="Reactivating…" tone="primary" />

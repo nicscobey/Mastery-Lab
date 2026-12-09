@@ -2,7 +2,8 @@ import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import type { ClassContent, ClassTest } from "@/lib/class-content";
 import { createClient } from "@/lib/supabase/server";
-import type { BuilderItem, TestKind } from "@/lib/test-rules";
+import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
+import type { BuilderItem, ReleaseRule, TestKind } from "@/lib/test-rules";
 
 // Read-only queries for the test builder (docs/redesign-phase-8-plan.md, 8a).
 // They run as the signed-in teacher, so RLS returns only their own rows. Call
@@ -29,6 +30,21 @@ export type BuilderSkill = {
   })[];
 };
 
+/** The test in one period: its dates, settings and how far students are. */
+export type TestPeriod = {
+  id: string;
+  periodId: string;
+  opensAt: string;
+  closesAt: string;
+  graded: boolean;
+  sheets: SheetId[];
+  release: ReleaseRule;
+  showAnswers: boolean;
+  releasedAt: string | null;
+  archived: boolean;
+  counts: { notStarted: number; inProgress: number; submitted: number; missing: number };
+};
+
 export type TestBuilder = {
   test: {
     id: string;
@@ -53,6 +69,8 @@ export type TestBuilder = {
   heldHere: string[];
   /** A student has started: the questions are locked. */
   started: boolean;
+  /** One per period it's assigned to (archived ones included). */
+  periods: TestPeriod[];
 };
 
 /** The builder for a test in this class, or null if it isn't one. */
@@ -83,7 +101,7 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
   const pickedIds = (items.data ?? []).filter((i) => i.kind === "question").map((i) => i.question_id as string);
   const skillIds = skills.map((s) => s.id);
   const assignmentIds = placed.assignments.map((a) => a.id);
-  const [bank, own, picked, stats, held, attempts] = await Promise.all([
+  const [bank, own, picked, stats, held, attempts, periods, cells] = await Promise.all([
     skillIds.length
       ? supabase
           .from("questions")
@@ -104,8 +122,19 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
     assignmentIds.length
       ? supabase.from("assessment_attempts").select("id").in("assignment_id", assignmentIds).limit(1)
       : empty(),
+    supabase
+      .from("assessment_assignments")
+      .select("id, class_id, opens_at, closes_at, graded, reference_sheet_ids, results_release, show_answers, results_released_at, archived_at")
+      .eq("assessment_id", testId),
+    assignmentIds.length
+      ? supabase
+          .from("test_gradebook_cells")
+          .select("assessment_assignment_id, status")
+          .in("assessment_assignment_id", assignmentIds)
+          .eq("enrollment_status", "active")
+      : empty(),
   ]);
-  if (bank.error || own.error || picked.error || stats.error || held.error || attempts.error) {
+  if (bank.error || own.error || picked.error || stats.error || held.error || attempts.error || periods.error || cells.error) {
     throw new Error("Could not load this test.");
   }
 
@@ -166,6 +195,23 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
     })),
     heldHere: (held.data ?? []).filter((h) => h.assessment_id === testId).map((h) => h.question_id as string),
     started: (attempts.data ?? []).length > 0,
+    periods: (periods.data ?? []).map((p) => {
+      const mine = (cells.data ?? []).filter((c) => c.assessment_assignment_id === p.id);
+      const n = (status: string) => mine.filter((c) => c.status === status).length;
+      return {
+        id: p.id as string,
+        periodId: p.class_id as string,
+        opensAt: p.opens_at as string,
+        closesAt: p.closes_at as string,
+        graded: Boolean(p.graded),
+        sheets: allowedSheets(p.reference_sheet_ids),
+        release: p.results_release as ReleaseRule,
+        showAnswers: Boolean(p.show_answers),
+        releasedAt: p.results_released_at as string | null,
+        archived: p.archived_at !== null,
+        counts: { notStarted: n("not_started"), inProgress: n("in_progress"), submitted: n("submitted"), missing: n("missing") },
+      };
+    }),
   };
 }
 

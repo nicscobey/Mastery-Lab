@@ -146,6 +146,30 @@ export function readItems(value: unknown, isId: (v: string) => boolean): Builder
   return items;
 }
 
+/** When students see their results in a period. */
+export type ReleaseRule = "after_close" | "on_submit" | "manual";
+
+export const RELEASE_CHOICES: [ReleaseRule, string][] = [
+  ["after_close", "After the window closes"],
+  ["on_submit", "Right after they submit"],
+  ["manual", "When you release them"],
+];
+
+/** "After the window closes", … (the period row's summary). */
+export const releaseLabel = (rule: ReleaseRule) => RELEASE_CHOICES.find(([r]) => r === rule)?.[1] ?? "After the window closes";
+
+/** "12 not started · 3 in progress · 9 submitted", with "2 missing" once the window has closed. */
+export function periodCountsText(c: { notStarted: number; inProgress: number; submitted: number; missing: number }): string {
+  return [
+    `${c.notStarted} not started`,
+    `${c.inProgress} in progress`,
+    `${c.submitted} submitted`,
+    c.missing > 0 && `${c.missing} missing`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 /** The skill page's note on a held question. */
 export const heldNote = (testTitle: string, assigned: boolean) =>
   assigned ? `Held for ${testTitle} until it closes` : `Held for ${testTitle} (not assigned yet)`;

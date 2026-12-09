@@ -9,6 +9,7 @@ import { authFile, screenshotDir, seed } from "./seed-data";
 // saved to a skill (held out of practice), sets points and the time limit,
 // and publishes. These tests change data, so they run in this order.
 const { chem } = seed;
+const [p2, p3] = chem.periods;
 const cls = `/classes/${chem.id}`;
 const QUIZ = "Moles check-in";
 const shot = (page: Page, name: string) => page.screenshot({ path: path.join(screenshotDir, `${name}.png`), fullPage: true });
@@ -32,6 +33,14 @@ async function writeQuestion(page: Page, prompt: string, saveTo: "Only on this t
   if (skill) await form.getByLabel("Skill", { exact: true }).selectOption({ label: skill });
   await form.getByRole("button", { name: "Save and add to test" }).click();
   await expect(items(page).filter({ hasText: prompt })).toBeVisible();
+}
+
+/** A date three days from now at 15:00, for a datetime-local field. */
+function inThreeDays(hour = 15) {
+  const d = new Date(Date.now() + 3 * 24 * 3600 * 1000);
+  d.setHours(hour, 0, 0, 0);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(hour)}:00`;
 }
 
 test.describe.configure({ mode: "serial" });
@@ -139,6 +148,85 @@ test.describe("teacher", () => {
     await expect(page.getByRole("link", { name: QUIZ, exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Moles practice", exact: true })).toHaveCount(0);
     await show.getByRole("button", { name: "All", exact: true }).click();
+  });
+
+  test("held question: the Units count leaves it out; the skill page marks it until released", async ({ page }) => {
+    await page.goto(`${cls}/units`);
+    await closeTour(page);
+    await expect(unit(page, "Unit 2: Moles").getByRole("link", { name: "Molar mass", exact: true }).locator("..")).toContainText("10 questions");
+    await unit(page, "Unit 2: Moles").getByRole("link", { name: "Molar mass", exact: true }).click();
+    await expect(page.getByTestId("skill-active")).toHaveText("10 active(1 held for a test)");
+    const row = page.locator("li").filter({ has: page.getByTestId("held-note") });
+    await expect(row.getByTestId("held-note")).toHaveText(`Held for ${QUIZ} (not assigned yet)`);
+    await noMasterWord(page);
+  });
+
+  test("assign to periods: rows with counts and settings, edit, release results, archive", async ({ page }) => {
+    await page.goto(`${cls}/units`);
+    await closeTour(page);
+    await page.getByRole("link", { name: QUIZ, exact: true }).click();
+    const form = page.getByTestId("test-assign-form");
+    await expect(form).toBeVisible();
+    // Graded by default; no Completion option.
+    await expect(form.getByRole("radio", { name: /^Graded/ })).toBeChecked();
+    await expect(form.getByText("Completion")).toHaveCount(0);
+    await expect(form.getByRole("radio", { name: "After the window closes" })).toBeChecked();
+    await form.getByLabel("Closes", { exact: true }).fill(inThreeDays());
+    await form.getByRole("checkbox", { name: "Periodic table" }).check();
+    await form.getByRole("radio", { name: "When you release them" }).check();
+    // Only Periods 2 and 3 (other specs may have added periods to this class).
+    for (const box of await form.getByRole("checkbox", { name: /^Period \d/ }).all()) {
+      const name = (await box.getAttribute("aria-label")) ?? (await box.evaluate((el) => el.closest("label")?.textContent ?? ""));
+      if (!name.includes(p2.label) && !name.includes(p3.label)) await box.uncheck();
+    }
+    await form.getByRole("button", { name: "Assign to 2 periods" }).click();
+
+    const rows = page.getByTestId("test-period-row");
+    await expect(rows).toHaveCount(2);
+    const row2 = rows.filter({ hasText: p2.label });
+    await expect(row2.getByTestId("test-period-counts")).toContainText("not started · 0 in progress · 0 submitted");
+    await expect(row2).toContainText("Results: when you release them · answers not shown · sheets: Periodic table");
+    await expect(rows.filter({ hasText: p3.label })).toBeVisible();
+
+    // Edit one period: a later close time and show answers.
+    await row2.getByText("Edit dates and settings").click();
+    const edit = row2.getByTestId("test-period-edit");
+    await edit.getByLabel("Closes", { exact: true }).fill(inThreeDays(16));
+    await edit.getByLabel(/^Show answers/).check();
+    await edit.getByRole("button", { name: "Save" }).click();
+    await expect(edit.getByText("Saved.")).toBeVisible();
+    await expect(row2).toContainText("answers shown");
+
+    // Release results (manual), then it's marked released.
+    acceptConfirm(page, `Release results in ${p3.label}? Students who have submitted see their scores now.`);
+    await rows.filter({ hasText: p3.label }).getByRole("button", { name: "Release results" }).click();
+    await expect(rows.filter({ hasText: p3.label })).toContainText("(released)");
+
+    // Archive in Period 3, then bring it back.
+    acceptConfirm(page, /^Archive this test in /);
+    await rows.filter({ hasText: p3.label }).getByRole("button", { name: "Archive" }).click();
+    await expect(rows.filter({ hasText: p3.label })).toContainText("Archived");
+    await rows.filter({ hasText: p3.label }).getByRole("button", { name: "Unarchive" }).click();
+    await expect(rows.filter({ hasText: p3.label }).getByRole("button", { name: "Archive" })).toBeVisible();
+
+    // Assigned: Remove gives way to Archive, and Back to draft is gone.
+    await expect(page.getByRole("button", { name: "Remove from class" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Back to draft" })).toHaveCount(0);
+    await noMasterWord(page);
+    await shot(page, "test-periods");
+  });
+
+  test("held question: the skill page says until it closes, and Release to practice ends the hold", async ({ page }) => {
+    await page.goto(`${cls}/units`);
+    await closeTour(page);
+    await unit(page, "Unit 2: Moles").getByRole("link", { name: "Molar mass", exact: true }).click();
+    const row = page.locator("li").filter({ has: page.getByTestId("held-note") });
+    await expect(row.getByTestId("held-note")).toHaveText(`Held for ${QUIZ} until it closes`);
+    await row.locator("summary").click();
+    acceptConfirm(page, `Students may see this question in practice before they take ${QUIZ}. Release it?`);
+    await row.getByRole("button", { name: "Release to practice" }).click();
+    await expect(page.getByTestId("held-note")).toHaveCount(0);
+    await expect(page.getByTestId("skill-active")).toHaveText("11 active");
   });
 
   test("a test that was never assigned can be removed", async ({ page }) => {
