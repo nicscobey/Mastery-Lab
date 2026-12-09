@@ -100,6 +100,13 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const nextRef = useRef<HTMLButtonElement>(null);
+  // Only the practice area goes full screen, not the whole page. With the
+  // whole page full screen, a Mac could keep laying the page out for the
+  // smaller window (the sidebar stopping short, the question scrolled up
+  // with its top cut off). The area fills the screen and scrolls on its own,
+  // with no sidebar.
+  const areaRef = useRef<HTMLDivElement>(null);
+  const fullscreenTarget = () => areaRef.current ?? document.documentElement;
 
   // Until the first action, the screen depends on the device (browser only).
   const phase: Phase =
@@ -263,10 +270,22 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
     return () => observer.disconnect();
   }, [watching, attempt.attemptId]);
 
-  // Move keyboard focus to "Next card" once feedback appears.
+  // Move keyboard focus to "Next card" once feedback appears (after the
+  // answer is saved: the button is disabled until then, and a disabled
+  // button can't take focus).
   useEffect(() => {
-    if (phase === "feedback") nextRef.current?.focus();
-  }, [phase]);
+    if (phase === "feedback" && !pending) nextRef.current?.focus();
+  }, [phase, pending]);
+
+  // Each new card starts at the top, with its skill name and the session
+  // tally on screen (a safeguard: the area usually scrolls back up by itself
+  // when the old card goes away).
+  const cardOnScreen = phase === "card" ? (shown?.itemId ?? null) : null;
+  useEffect(() => {
+    if (!cardOnScreen) return;
+    areaRef.current?.scrollTo({ top: 0 });
+    window.scrollTo({ top: 0 });
+  }, [cardOnScreen]);
 
   async function enterFullscreen() {
     setError(null);
@@ -274,7 +293,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
     // the student switched desktops): asking again fails, so just continue.
     if (!document.fullscreenElement) {
       try {
-        await document.documentElement.requestFullscreen();
+        await fullscreenTarget().requestFullscreen();
       } catch {
         setError("Your browser didn't allow full screen. Try again, or use a different browser.");
         return;
@@ -453,13 +472,15 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
 
   return (
     <div
-      className="space-y-6 select-none"
+      ref={areaRef}
+      className="select-none [&:fullscreen]:overflow-y-auto [&:fullscreen]:bg-slate-50 [&:fullscreen]:px-4 [&:fullscreen]:py-8 sm:[&:fullscreen]:px-10"
       onCopy={handleBlocked}
       onCut={handleBlocked}
       onContextMenu={handleBlocked}
       onDragStart={handleBlocked}
       data-testid="practice-area"
     >
+     <div className="mx-auto max-w-3xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         {back}
         <div className="flex flex-wrap gap-2">
@@ -497,7 +518,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
             </p>
             <button
               type="button"
-              onClick={() => void document.documentElement.requestFullscreen().catch(() => {})}
+              onClick={() => void fullscreenTarget().requestFullscreen().catch(() => {})}
               className={`${primaryButtonClass} mt-5`}
             >
               Return to full screen
@@ -618,6 +639,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           )}
         </Panel>
       )}
+     </div>
     </div>
   );
 }
