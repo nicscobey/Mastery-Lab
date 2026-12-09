@@ -1,0 +1,142 @@
+import Link from "next/link";
+import { Fragment } from "react";
+import { LocalTime } from "@/app/ui/local-time";
+import { shortPeriod } from "@/lib/class-units";
+import { cellText, percent, type GradeCell } from "@/lib/grades";
+import type { ClassGrades } from "@/lib/grades-data";
+import { practiceStudentPath, studentPath } from "@/lib/paths";
+
+/**
+ * The gradebook (docs/redesign-phase-5-plan.md §1): one row per student, one
+ * column per practice in unit order, the unit average, and a period average
+ * row. Every cell is words or a number, so nothing is told by color alone.
+ */
+export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseId: string }) {
+  const { columns, groups, averages, selected } = grades;
+  const averageLabel = grades.unit === "all" ? "Average" : "Unit average";
+  const span = columns.length + 2;
+
+  return (
+    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">
+      <table className="min-w-full border-collapse text-sm">
+        <thead>
+          <tr className="border-b border-slate-200 bg-slate-50 text-left align-bottom">
+            <th scope="col" className="sticky left-0 z-10 min-w-44 bg-slate-50 px-4 py-3 font-semibold text-slate-700">
+              Student
+            </th>
+            {columns.map((c) => (
+              <th key={c.activityId} scope="col" className="min-w-36 px-3 py-3 font-normal" data-testid="grades-column">
+                <span className="rounded-md bg-accent-50 px-1.5 py-0.5 text-xs font-semibold text-accent-700">Practice</span>
+                <span className="mt-1 block font-semibold text-slate-900">{c.title}</span>
+                <span className="block text-xs text-slate-500">
+                  {c.due.kind === "none" ? (
+                    "No grade"
+                  ) : c.due.kind === "vary" ? (
+                    "due dates vary"
+                  ) : c.due.kind === "date" ? (
+                    <>
+                      due <LocalTime value={c.due.dueAt} monthDay />
+                    </>
+                  ) : null}
+                </span>
+              </th>
+            ))}
+            <th scope="col" className="min-w-36 border-l border-slate-200 px-3 py-3 font-normal">
+              <span className="block font-semibold text-slate-900">{averageLabel}</span>
+              <span className="block text-xs text-slate-500">Averages work that&rsquo;s past due.</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {groups.map((g) => (
+            <Fragment key={g.period.id}>
+              {!selected && (
+                <tr className="border-b border-slate-200 bg-slate-50/60">
+                  <th scope="rowgroup" colSpan={span} className="sticky left-0 px-4 py-1.5 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    {g.period.label}
+                  </th>
+                </tr>
+              )}
+              {g.rows.length === 0 && (
+                <tr className="border-b border-slate-100">
+                  <td colSpan={span} className="px-4 py-4 text-slate-500">
+                    No students in {g.period.label} yet.
+                  </td>
+                </tr>
+              )}
+              {g.rows.map((r) => (
+                <tr key={`${g.period.id}:${r.studentId}`} className="border-b border-slate-100" data-testid="grades-row">
+                  <th scope="row" className="sticky left-0 z-10 bg-white px-4 py-2.5 text-left font-medium">
+                    <Link
+                      href={studentPath(courseId, r.studentId, { period: selected?.id })}
+                      className="text-slate-900 hover:text-brand-700"
+                    >
+                      {r.name}
+                    </Link>
+                  </th>
+                  {r.cells.map((cell, i) => (
+                    <Cell key={columns[i].activityId} cell={cell} href={cell && practiceStudentPath(courseId, cell.reviewId, cell.periodId, r.studentId)} />
+                  ))}
+                  <td className="border-l border-slate-200 px-3 py-2.5 font-semibold tabular-nums text-slate-900" data-testid="grades-average">
+                    {r.average === null ? <span className="font-normal text-slate-500">Not due yet</span> : percent(r.average)}
+                  </td>
+                </tr>
+              ))}
+            </Fragment>
+          ))}
+        </tbody>
+        <tfoot>
+          {averages.map((a) => (
+            <tr key={a.label} className="border-t border-slate-200 bg-slate-50 align-top" data-testid="grades-period-average">
+              <th scope="row" className="sticky left-0 z-10 bg-slate-50 px-4 py-2.5 text-left font-semibold text-slate-700">
+                {a.label === "All periods" ? "All periods" : `${shortPeriod(a.label)} average`}
+              </th>
+              {a.columns.map((c, i) => (
+                <td key={columns[i].activityId} className="px-3 py-2.5">
+                  <span className="block font-semibold tabular-nums text-slate-900">
+                    {c.average === null ? <span className="font-normal text-slate-500">Not due yet</span> : percent(c.average)}
+                  </span>
+                  {c.of > 0 && (
+                    <span className="block text-xs text-slate-500">
+                      {c.proficient} of {c.of} proficient
+                    </span>
+                  )}
+                </td>
+              ))}
+              <td className="border-l border-slate-200 px-3 py-2.5 font-semibold tabular-nums text-slate-900">
+                {a.average === null ? <span className="font-normal text-slate-500">Not due yet</span> : percent(a.average)}
+              </td>
+            </tr>
+          ))}
+        </tfoot>
+      </table>
+    </div>
+  );
+}
+
+function Cell({ cell, href }: { cell: GradeCell | null; href: string | null }) {
+  const { main, late } = cellText(cell);
+  if (!cell || !href) {
+    return (
+      <td className="px-3 py-2.5 text-slate-400" title="Not assigned, or not in the period then" data-testid="grades-cell">
+        —
+      </td>
+    );
+  }
+  const tone =
+    cell.status === "missing"
+      ? "bg-red-50 font-semibold text-red-800"
+      : cell.status === "graded"
+        ? "font-semibold text-slate-900"
+        : cell.status === "proficient"
+          ? "text-accent-700"
+          : "text-slate-600";
+  return (
+    <td className="px-1.5 py-1" data-testid="grades-cell">
+      <Link href={href} className={`block rounded-md px-1.5 py-1.5 tabular-nums hover:ring-1 hover:ring-brand-300 ${tone}`}>
+        {main}
+        {late && <span className="block text-xs font-medium text-amber-800">{late}</span>}
+      </Link>
+    </td>
+  );
+}

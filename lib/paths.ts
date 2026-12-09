@@ -22,6 +22,16 @@ export const periodPath = (courseId: string, periodId: string) => `/classes/${co
 /** The Students tab; `period` selects one period. */
 export const classStudentsPath = (courseId: string, periodId?: string | null) =>
   withQuery(`/classes/${courseId}/students`, { period: periodId });
+/** The Grades tab; `period` selects one period, `unit` is a unit id, "none" or "all", `all` shows practice that isn't graded too. */
+export const classGradesPath = (
+  courseId: string,
+  options: { period?: string | null; unit?: string | null; all?: boolean } = {},
+) => withQuery(`/classes/${courseId}/grades`, { period: options.period, unit: options.unit, all: options.all ? "1" : null });
+/** The Grades tab's CSV, with the same filters. */
+export const classGradesCsvPath = (
+  courseId: string,
+  options: { period?: string | null; unit?: string | null; all?: boolean } = {},
+) => withQuery(`/classes/${courseId}/grades/export`, { period: options.period, unit: options.unit, all: options.all ? "1" : null });
 /** One student in a class. `period` keeps Previous / Next in the period you picked; `unit` is a unit id or "all". */
 export const studentPath = (
   courseId: string,

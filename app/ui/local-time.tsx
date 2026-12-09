@@ -17,16 +17,24 @@ export function useInBrowser() {
 export function LocalTime({
   value,
   dateOnly = false,
+  monthDay = false,
 }: {
   value: string;
   dateOnly?: boolean;
+  /** Just the month and day: "Dec 12". */
+  monthDay?: boolean;
 }) {
   const inBrowser = useInBrowser();
   const date = new Date(value);
   const text = inBrowser
-    ? new Intl.DateTimeFormat(undefined, dateOnly
-        ? { dateStyle: "medium" }
-        : { dateStyle: "medium", timeStyle: "short" }).format(date)
+    ? new Intl.DateTimeFormat(
+        undefined,
+        monthDay
+          ? { month: "short", day: "numeric" }
+          : dateOnly
+            ? { dateStyle: "medium" }
+            : { dateStyle: "medium", timeStyle: "short" },
+      ).format(date)
     : "…";
   return <time dateTime={value}>{text}</time>;
 }
