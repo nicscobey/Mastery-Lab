@@ -1,6 +1,6 @@
 # Navigation redesign, phase 6: student pages
 
-Status: **built on branch `redesign-phase-6`, not live**. Plan and all 12
+Status: **live 2026-12-08** (migration applied to hosted first, then the app merged into main). Plan and all 12
 decisions approved as recommended; see "Built" at the end.
 
 Background: `docs/navigation-redesign-tech.md` (§1.6 `student_skill_status`,
