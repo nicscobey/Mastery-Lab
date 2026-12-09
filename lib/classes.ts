@@ -16,6 +16,8 @@ export type TeacherClassSummary = {
 
 export type StudentClass = {
   id: string;
+  /** The class (`courses` row) the period belongs to: the class page's address. */
+  courseId: string;
   name: string;
   section: string | null;
   schoolYear: string | null;
@@ -146,7 +148,7 @@ export async function getStudentClasses(studentId: string): Promise<StudentClass
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("class_enrollments")
-    .select("status, joined_at, classes(id, name, section, school_year, archived_at, teacher_id)")
+    .select("status, joined_at, classes(id, course_id, name, section, school_year, archived_at, teacher_id)")
     .eq("student_id", studentId)
     .order("joined_at", { ascending: false });
   if (error) throw new Error("Could not load your classes.");
@@ -156,6 +158,7 @@ export async function getStudentClasses(studentId: string): Promise<StudentClass
     joined_at: string;
     classes: {
       id: string;
+      course_id: string;
       name: string;
       section: string | null;
       school_year: string | null;
@@ -173,6 +176,7 @@ export async function getStudentClasses(studentId: string): Promise<StudentClass
     const c = row.classes!;
     return {
       id: c.id,
+      courseId: c.course_id,
       name: c.name,
       section: c.section,
       schoolYear: c.school_year,

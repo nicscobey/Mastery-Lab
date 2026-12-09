@@ -1,0 +1,290 @@
+import { io } from "next/cache";
+import { cache } from "react";
+import { isUuid } from "@/lib/classes";
+import {
+  assignmentState,
+  bySoonestDue,
+  closest,
+  improving,
+  skillsProficient,
+  unitOrder,
+  type Marks,
+  type SkillState,
+} from "@/lib/student-pages";
+import { createClient } from "@/lib/supabase/server";
+
+// Reads for the student pages (docs/redesign-phase-6-plan.md). RLS limits
+// everything to the signed-in student: their periods, their classes'
+// structure (migration 6), open assignments in their active periods, and
+// their own answers and progress.
+
+export type StudentAssignment = {
+  id: string;
+  reviewId: string;
+  periodId: string;
+  courseId: string;
+  title: string;
+  className: string;
+  mode: "formative" | "graded";
+  dueAt: string | null;
+  skillsTotal: number;
+  skillsProficient: number;
+  currentPct: number;
+  finalized: boolean;
+  gradePct: number | null;
+  inProgressAttemptId: string | null;
+  /** Any answer yet (Start or Practice). */
+  answered: boolean;
+  state: "open" | "done" | "past_due";
+  unitId: string | null;
+  /** The activity's position in its unit (unit order on the class page). */
+  position: number;
+};
+
+export type StudentSkill = {
+  id: string;
+  title: string;
+  unitId: string | null;
+  state: SkillState;
+  /** Developing: the evidence from the assignment where it's closest. */
+  marks: Marks;
+  distinct: number;
+  needed: number;
+  improvingRight: number | null;
+  /** Where Practice (or Start) goes: the closest assignment, or the soonest due one with the skill. */
+  assignmentId: string | null;
+};
+
+export type StudentUnit = { id: string; title: string; position: number };
+
+export type StudentCourse = {
+  id: string;
+  name: string;
+  periodLabel: string | null;
+  currentUnitId: string | null;
+  units: StudentUnit[];
+  assignments: StudentAssignment[];
+  skills: StudentSkill[];
+};
+
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+const num = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
+
+/** The student's periods (any status), each with its class's id. */
+async function enrollments(supabase: Supabase, studentId: string) {
+  const { data, error } = await supabase
+    .from("class_enrollments")
+    .select("status, classes(id, name, section, archived_at, course_id)")
+    .eq("student_id", studentId);
+  if (error) throw new Error("Could not load your classes.");
+  type Row = {
+    status: "active" | "removed";
+    classes: { id: string; name: string; section: string | null; archived_at: string | null; course_id: string } | null;
+  };
+  return ((data ?? []) as unknown as Row[])
+    .filter((r) => r.classes)
+    .map((r) => ({
+      periodId: r.classes!.id,
+      courseId: r.classes!.course_id,
+      name: r.classes!.name,
+      section: r.classes!.section,
+      archived: r.classes!.archived_at !== null,
+      active: r.status === "active",
+    }));
+}
+
+/** Where a class page address points: a class, an old period link, or nothing of theirs. */
+export async function resolveStudentClass(
+  studentId: string,
+  id: string,
+): Promise<
+  { kind: "course"; status: "active" | "removed" | "archived"; name: string } | { kind: "period"; courseId: string } | null
+> {
+  if (!isUuid(id)) return null;
+  await io();
+  const supabase = await createClient();
+  const rows = await enrollments(supabase, studentId);
+  const period = rows.find((r) => r.periodId === id);
+  if (period) return { kind: "period", courseId: period.courseId };
+  const mine = rows.filter((r) => r.courseId === id);
+  if (mine.length === 0) return null;
+  const active = mine.find((r) => r.active && !r.archived);
+  if (active) return { kind: "course", status: "active", name: active.name };
+  const archived = mine.find((r) => r.active);
+  return { kind: "course", status: archived ? "archived" : "removed", name: mine[0].name };
+}
+
+/**
+ * Every class the student is active in, with its units, their open
+ * assignments and the skills those assignments cover. Cached per request:
+ * Home, the class page and the sidebar share one read.
+ */
+export const getStudentCourses = cache(async (studentId: string): Promise<StudentCourse[]> => {
+  await io();
+  const supabase = await createClient();
+  const periods = (await enrollments(supabase, studentId)).filter((p) => p.active && !p.archived);
+  const courseIds = [...new Set(periods.map((p) => p.courseId))];
+  if (courseIds.length === 0) return [];
+  const periodIds = periods.map((p) => p.periodId);
+
+  const [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared] = await Promise.all([
+    supabase.from("courses").select("id, name, current_unit_id").in("id", courseIds),
+    supabase.from("units").select("id, course_id, title, position").in("course_id", courseIds).order("position"),
+    supabase.from("activities").select("course_id, review_id, unit_id, position").in("course_id", courseIds),
+    supabase.from("my_assignments").select("*").in("class_id", periodIds),
+    supabase.from("assignments").select("id, review_id").in("class_id", periodIds),
+    supabase.from("my_attempt_history").select("attempt_id, assignment_id").eq("status", "in_progress"),
+    supabase.from("student_skill_status").select("course_id, objective_id, status").eq("student_id", studentId).in("course_id", courseIds),
+    supabase
+      .from("student_objective_progress")
+      .select("assignment_id, objective_id, distinct_answered")
+      .eq("student_id", studentId),
+    supabase.from("my_recent_answers").select("assignment_id, objective_id, recency, is_correct"),
+    supabase.from("course_shared_skills").select("course_id, objective_id, unit_id").in("course_id", courseIds),
+  ]);
+  for (const r of [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared]) {
+    if (r.error) throw new Error("Could not load your classes.");
+  }
+
+  const assignmentIds = (mine.data ?? []).map((a) => a.assignment_id as string);
+  const skillLinks = assignmentIds.length
+    ? await supabase.from("assignment_objectives").select("assignment_id, objective_id").in("assignment_id", assignmentIds)
+    : { data: [], error: null };
+  if (skillLinks.error) throw new Error("Could not load your classes.");
+  const skillIds = [...new Set((skillLinks.data ?? []).map((l) => l.objective_id as string))];
+  const skillRows = skillIds.length
+    ? await supabase.from("learning_objectives").select("id, title, course_id, unit_id, archived_at").in("id", skillIds)
+    : { data: [], error: null };
+  if (skillRows.error) throw new Error("Could not load your classes.");
+
+  const now = new Date();
+  const reviewOf = new Map((links.data ?? []).map((l) => [l.id as string, l.review_id as string]));
+  const attemptOf = new Map((inProgress.data ?? []).map((r) => [r.assignment_id as string, r.attempt_id as string]));
+  const courseOfPeriod = new Map(periods.map((p) => [p.periodId, p.courseId]));
+  const placeOf = new Map(
+    (activities.data ?? []).map((a) => [`${a.course_id}:${a.review_id}`, { unitId: a.unit_id as string | null, position: a.position as number }]),
+  );
+  const skillsOf = new Map<string, string[]>();
+  for (const l of skillLinks.data ?? []) {
+    const list = skillsOf.get(l.assignment_id as string) ?? [];
+    list.push(l.objective_id as string);
+    skillsOf.set(l.assignment_id as string, list);
+  }
+  const distinctOf = new Map(
+    (progress.data ?? []).map((p) => [`${p.assignment_id}:${p.objective_id}`, num(p.distinct_answered)]),
+  );
+  const marksOf = new Map<string, { recency: number; right: boolean }[]>();
+  for (const r of recent.data ?? []) {
+    const key = `${r.assignment_id}:${r.objective_id}`;
+    const list = marksOf.get(key) ?? [];
+    list.push({ recency: r.recency as number, right: Boolean(r.is_correct) });
+    marksOf.set(key, list);
+  }
+  const statusOf = new Map(
+    (statuses.data ?? []).map((s) => [`${s.course_id}:${s.objective_id}`, s.status as "proficient" | "developing"]),
+  );
+  const skillInfo = new Map((skillRows.data ?? []).map((s) => [s.id as string, s]));
+  const sharedUnit = new Map((shared.data ?? []).map((s) => [`${s.course_id}:${s.objective_id}`, s.unit_id as string | null]));
+
+  const assignments: StudentAssignment[] = (mine.data ?? []).map((row) => {
+    const id = row.assignment_id as string;
+    const courseId = courseOfPeriod.get(row.class_id as string)!;
+    const reviewId = reviewOf.get(id) ?? "";
+    const place = placeOf.get(`${courseId}:${reviewId}`);
+    const skillsTotal = num(row.objective_count);
+    const currentPct = num(row.current_pct);
+    const base = {
+      mode: row.mode as "formative" | "graded",
+      dueAt: (row.due_at as string | null) ?? null,
+      finalized: Boolean(row.finalized),
+      skillsTotal,
+      skillsProficient: skillsProficient(currentPct, skillsTotal),
+      title: row.review_title as string,
+    };
+    return {
+      ...base,
+      id,
+      reviewId,
+      periodId: row.class_id as string,
+      courseId,
+      className: row.class_name as string,
+      currentPct,
+      gradePct: row.effective_pct === null ? null : num(row.effective_pct),
+      inProgressAttemptId: attemptOf.get(id) ?? null,
+      answered: (skillsOf.get(id) ?? []).some((o) => (distinctOf.get(`${id}:${o}`) ?? 0) > 0),
+      state: assignmentState(base, now),
+      unitId: place?.unitId ?? null,
+      position: place?.position ?? Number.MAX_SAFE_INTEGER,
+    };
+  });
+
+  return (courses.data ?? [])
+    .map((c) => {
+      const courseId = c.id as string;
+      const mineHere = assignments.filter((a) => a.courseId === courseId);
+      const period = periods.find((p) => p.courseId === courseId)!;
+      const ids = [...new Set(mineHere.flatMap((a) => skillsOf.get(a.id) ?? []))];
+      const skills: StudentSkill[] = ids
+        .map((id) => skillInfo.get(id))
+        .filter((s): s is NonNullable<typeof s> => Boolean(s) && s!.archived_at === null)
+        .map((s) => {
+          const id = s.id as string;
+          const withSkill = mineHere.filter((a) => (skillsOf.get(a.id) ?? []).includes(id));
+          const evidence = withSkill.map((a) => {
+            const key = `${a.id}:${id}`;
+            const marks = (marksOf.get(key) ?? []).sort((x, y) => x.recency - y.recency).map((x) => x.right);
+            return { assignmentId: a.id, distinct: distinctOf.get(key) ?? 0, marks };
+          });
+          const best = closest(evidence);
+          const state: SkillState = statusOf.get(`${courseId}:${id}`) ?? "not_started";
+          const soonest = [...withSkill].sort(bySoonestDue)[0];
+          return {
+            id,
+            title: s.title as string,
+            unitId: s.course_id === courseId ? (s.unit_id as string | null) : (sharedUnit.get(`${courseId}:${id}`) ?? null),
+            state,
+            marks: best?.marks ?? [],
+            distinct: best?.distinct ?? 0,
+            needed: best?.needed ?? 10,
+            improvingRight: best ? improving(best.marks) : null,
+            assignmentId: state === "developing" && best && best.marks.length > 0 ? best.assignmentId : (soonest?.id ?? null),
+          };
+        })
+        .sort((a, b) => a.title.localeCompare(b.title));
+
+      return {
+        id: courseId,
+        name: c.name as string,
+        periodLabel: period.section,
+        currentUnitId: (c.current_unit_id as string | null) ?? null,
+        units: unitOrder(
+          (units.data ?? [])
+            .filter((u) => u.course_id === courseId)
+            .map((u) => ({ id: u.id as string, title: u.title as string, position: u.position as number })),
+          (c.current_unit_id as string | null) ?? null,
+        ),
+        assignments: mineHere,
+        skills,
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+});
+
+/** The most recent unfinished practice session, for Continue on Home. */
+export async function getContinue(studentId: string): Promise<StudentAssignment | null> {
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("my_attempt_history")
+    .select("assignment_id, started_at")
+    .eq("status", "in_progress")
+    .order("started_at", { ascending: false });
+  if (error) throw new Error("Could not load your practice.");
+  const all = (await getStudentCourses(studentId)).flatMap((c) => c.assignments);
+  for (const row of data ?? []) {
+    const found = all.find((a) => a.id === row.assignment_id);
+    if (found) return found;
+  }
+  return null;
+}
