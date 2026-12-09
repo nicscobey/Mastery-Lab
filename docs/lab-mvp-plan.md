@@ -1,7 +1,7 @@
 # Titration lab: ready for students (MVP plan)
 
-Status: **draft for your OK**, on branch `lab-mvp` (from `main` at
-`a9904e6`, phase 7 live). Nothing is built yet.
+Status: **approved 2026-12-09** (with changes to decisions 4 and 8, below),
+building on branch `lab-mvp` (from `main` at `a9904e6`, phase 7 live).
 
 This plan covers the seven items under "Titration lab: fix before it's
 ready" in `docs/roadmap.md`: four bugs found in a full guided run on
@@ -44,13 +44,18 @@ to you before it's applied anywhere) would:
    `completion` as a last column. For a completion lab, a **guided attempt
    handed in by the student's deadline** is the grade: **100**, whether or
    not its score is stored yet (so "score pending" never applies). Nothing
-   by the deadline is **Missing** (0), and a hand-in after it shows **Late**
-   (decision 4). Score labs are unchanged, including "score pending".
-4. `student_missing_work` needs no change: it flags rows whose status is
-   `missing`, and the new rules set that status as above.
+   handed in at all is **Missing** (0); a hand-in only after the deadline
+   is **Late** (decision 4).
+4. Decision 4 also changes score labs and practice: work handed in only
+   after the deadline shows **Late** rather than Missing, with its grade 0
+   until the teacher changes it, and Needs attention says "Late: review
+   grade" for it. Truly missing work (nothing handed in) stays Missing. The
+   views and `student_missing_work` change to match (the details go in the
+   migration, shown to you first).
 
 DB tests: completion by the deadline → 100 (scored or not), after it →
-Missing with Late, nothing → Missing; score labs unchanged; the
+Late (0), nothing → Missing; late score labs and practice → Late, not
+Missing; the
 five-argument RPC calls still work; completion can't be set on a lab that
 isn't graded, or changed after the first attempt.
 
@@ -152,9 +157,9 @@ line.
   lab is assigned: Assign now in the picker, the lab's page (assign and
   Edit dates). Score is the default.
 - **Grades:** a completion cell shows **Complete** once handed in by the
-  deadline (before and after the deadline), **Missing** if not, and
-  "Late: Complete" for a hand-in after it. The CSV gives 100 (or 0 for
-  Missing). Averages count it as 100.
+  deadline, **Late** for a hand-in only after it (0 until the teacher
+  changes it), and **Missing** if nothing was handed in. The CSV gives 100
+  (0 for Late and Missing). Averages count Complete as 100.
 - **The lab's page:** the period row says "Completion"; the results still
   show each student's score (the report is unchanged).
 - **Student:** the banner says "Graded on completion: hand it in by the
@@ -200,8 +205,9 @@ marking as the scoring module.
 - **Burette readings, 30:** unchanged.
 - **Results, 15:**
   - **Endpoint, 5:** −2 for each accurate trial that went more than
-    0.20 mL past the endpoint (minimum 0). An unfinished trial counts the
-    same as an overshot one (decision 8).
+    0.20 mL past the endpoint (minimum 0). Only a trial still unfinished at
+    hand-in costs the same; a restarted trial never counts, only the run
+    that replaced it (decision 8).
   - **Precision, 5:** best two titres within 0.20 mL = 5, within 0.40 mL
     = 3, otherwise 0.
   - **Accuracy, 5:** within 5% of the true concentration = 5, within 10%
@@ -213,18 +219,20 @@ marking as the scoring module.
 - Scoring tests: each area at its limits, retries, old records without
   checks, and a 1.0.0 stored score still shown as stored.
 
-## Decisions for you
+## Decisions
+
+Approved 2026-12-09 as recommended, except 4 and 8 (marked).
 
 | # | Question | Options | Recommendation |
 |---|---|---|---|
 | 1 | **Technique points with the new check** | a) **6 checks × 5** = 30 (the five today plus "opened the stopcock too early"). b) 5 × 6 as in the roadmap table, with the early stopcock folded into "filled the burette with the stopcock open". | **a.** It's a different mistake, and the report should say which one it was. |
 | 2 | **Draining in the drain step** | a) Allowed until 2.00 mL past the 0.00 line, then a reply, and it counts as the early-stopcock mistake. b) No limit (only outside the drain step is refused). | **a.** This is how the burette got emptied in your run. |
 | 3 | **Prevention margin** | a) Suggest a refill if the NaOH left is under the expected endpoint + **3.00 mL**. b) + 5.00 mL. | **a.** Enough for a rough overshoot without nagging on a normal start. |
-| 4 | **Completion handed in late** | a) **Missing (0) with "Late: Complete"**, like a score lab's late work (the grade doesn't change). b) Late counts as complete (100). | **a.** As the roadmap says ("shows as Late, as for scored labs"). |
+| 4 | **Completion handed in late** | a) Missing (0) with "Late: Complete". b) Late counts as complete (100). | **Decided (changed):** neither. Work handed in only after the deadline shows **Late**, not Missing, for every kind: completion labs "Late" (0 until the teacher changes it), score labs "Late: 86%", practice "Late: 100%". Needs attention says "Late: review grade". Nothing handed in stays Missing. |
 | 5 | **Changing Score / Completion later** | a) Locked once a student has started, like Graded. b) Can change any time (grades recompute). | **a.** Same rule as Graded; changing it later would silently change grades already seen. |
 | 6 | **Mistakes before a restart** | a) Still count (technique and misreads happened); the restart itself is free. b) Cleared with the trial. | **a.** Otherwise restarting becomes a way to erase mistakes. |
 | 7 | **Student row for a completion lab** | a) **Done** (the score is in the report). b) "Done · 86%" as for score labs. | **a.** Showing a score that isn't the grade invites "why 86% if it's complete?". |
-| 8 | **Endpoint for an unfinished trial** | a) −2, the same as an overshoot. b) The whole 5. | **a.** Matches the gentler intent; Readings already costs 5 per missing reading. |
+| 8 | **Endpoint for an unfinished trial** | a) −2, the same as an overshoot. b) The whole 5. | **Decided: a,** for a trial still unfinished at hand-in only. Restarted trials never count. |
 | 9 | **Old 1.0.0 scores** | a) Keep as stored, with a note on the report. b) Rescore (needs a migration to replace a stored score). | **a.** Only test runs exist; scores stay what they were when given. |
 
 ## Order of work (commits)
