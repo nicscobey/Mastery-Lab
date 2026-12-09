@@ -64,7 +64,7 @@ const attemptStatus: Record<string, string> = {
   abandoned: "Ended",
 };
 
-/** The student's view of an assignment: progress per objective and practice. */
+/** The student's view of an assignment: progress per skill and practice. */
 export function PracticeOverview({ overview: a }: { overview: Overview }) {
   const mastered = a.objectives.filter((o) => o.mastered).length;
   return (
@@ -90,7 +90,7 @@ export function PracticeOverview({ overview: a }: { overview: Overview }) {
             <div className="border-b border-slate-100 px-5 py-4">
               <div className="flex items-baseline justify-between">
                 <p className="text-sm text-slate-600">
-                  Proficient in {mastered} of {a.objectives.length} {a.objectives.length === 1 ? "objective" : "objectives"}
+                  Proficient in {mastered} of {a.objectives.length} {a.objectives.length === 1 ? "skill" : "skills"}
                 </p>
                 <p className="text-lg font-semibold text-slate-900 tabular-nums" data-testid="overall-mastery">
                   {Math.round(a.currentPct)}%
@@ -133,7 +133,7 @@ export function PracticeOverview({ overview: a }: { overview: Overview }) {
           <Card className="p-5">
             <h2 className="text-base font-semibold text-slate-900">Practice</h2>
             <p className="mt-1 mb-4 text-sm text-slate-600">
-              Cards keep coming until you end the session, mixing your objectives. Questions come back so you can
+              Cards keep coming until you end the session, mixing your skills. Questions come back so you can
               show you&rsquo;ve got them, and get faster.
             </p>
             <PracticeButton assignmentId={a.id} resume={a.inProgressAttemptId !== null} />

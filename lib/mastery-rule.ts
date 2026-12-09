@@ -8,5 +8,5 @@ export const MASTERY_RULE = {
   recent: 5,
   recentRequired: 4,
   sentence:
-    "To be proficient in an objective, answer at least 10 different questions, getting 9 of your last 10 and 4 of your last 5 right.",
+    "To be proficient in a skill, answer at least 10 different questions, getting 9 of your last 10 and 4 of your last 5 right.",
 } as const;

@@ -1,7 +1,7 @@
 # Navigation redesign, phase 6: student pages
 
-Status: **draft for review**, on branch `redesign-phase-6`. Nothing is built
-yet; the decisions at the end need your OK first.
+Status: **built on branch `redesign-phase-6`, not live**. Plan and all 12
+decisions approved as recommended; see "Built" at the end.
 
 Background: `docs/navigation-redesign-tech.md` (§1.6 `student_skill_status`,
 §3.2 student routes, phase 6 row) and the wireframes "Student — Home",
@@ -182,3 +182,28 @@ move (roadmap); notifications.
 | 10 | **"Are you a teacher?"** | a) one small link under My classes. b) keep the card | **a.** The wireframe has no card; the link keeps the way in. |
 | 11 | **"Objective" on student pages** | a) say "skill" on the practice overview too. b) leave it | **a.** One word for one thing; teachers already see "skill". |
 | 12 | **Students removed from a class** | a) the class stays under Classes (marked Removed) with no class page content, as today; it isn't on Home. b) hide it | **a.** Matches today's behavior. |
+
+## Built
+
+- **Migration 6** (`20261212120000_mastery_lab_student_pages.sql`): as
+  planned, with one correction found by the DB tests: `my_recent_answers`
+  holds the latest answer to **each question** (newest 10), not the last 10
+  answers, because that's what the proficiency rule counts. Applied to the
+  local database only.
+- **Which assignments count**: students can only read open assignments, so
+  "assigned" means open; a skill in practice that hasn't opened yet doesn't
+  appear, and "Not open yet" never shows.
+- **How close** assumes each new answer is to a question not answered
+  before (exact then); when a question repeats, its old answer leaves the
+  list and the real number can differ.
+- **Sidebar**: Home · Classes (the student's current classes under it) ·
+  Labs. Labs stays, as for teachers, until labs move into units (phase 7).
+- **Class card line**: "Proficient in 2 of 5 skills in this unit" (unit
+  titles are free text, so "Unit 2 skills" isn't built from them).
+- **Code**: `lib/student-pages.ts` (rules, unit tested),
+  `lib/student-pages-data.ts` (reads), `app/ui/student-home.tsx`,
+  `student-class.tsx`, `my-skills.tsx`, `student-work.tsx`; route
+  `/classes/[id]/skills` (teachers are sent to the Units tab's skills).
+- **Tests**: `supabase/tests/student-pages.test.mjs`,
+  `lib/test/student-pages.test.ts`, `e2e/10-student-pages.spec.ts`;
+  screenshots 15–17 in `e2e/00-screenshots.spec.ts`.

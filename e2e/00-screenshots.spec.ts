@@ -1,12 +1,12 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { settled } from "./helpers";
+import { closeTour, settled } from "./helpers";
 import { authFile, screenshotDir, seed } from "./seed-data";
 
 // A screenshot of each main page, before the other tests change the data.
 mkdirSync(screenshotDir, { recursive: true });
-const { chem, earth } = seed;
+const { alg, chem, earth } = seed;
 const practice = `/classes/${chem.id}/practice/${chem.practice.molesPractice}`;
 
 const pages: [string, string, string | RegExp][] = [
@@ -55,9 +55,28 @@ test.describe("teacher pages", () => {
 test.describe("student", () => {
   test.use({ storageState: authFile("student"), viewport: { width: 1280, height: 900 } });
   test("screenshot: student class page", async ({ page }) => {
-    await page.goto(`/classes/${chem.periods[0].id}`);
+    await page.goto(`/classes/${chem.id}`);
     await expect(page.getByText("Moles practice").first()).toBeVisible();
     await settled(page);
     await page.screenshot({ path: path.join(screenshotDir, "09-student-class.png"), fullPage: true });
+  });
+  test("screenshot: student Home", async ({ page }) => {
+    await page.goto("/");
+    await closeTour(page);
+    await expect(page.getByTestId("continue")).toBeVisible();
+    await settled(page);
+    await page.screenshot({ path: path.join(screenshotDir, "15-student-home.png"), fullPage: true });
+  });
+  test("screenshot: student Unit work", async ({ page }) => {
+    await page.goto(`/classes/${alg.id}`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(alg.name);
+    await settled(page);
+    await page.screenshot({ path: path.join(screenshotDir, "16-student-unit-work.png"), fullPage: true });
+  });
+  test("screenshot: student My skills", async ({ page }) => {
+    await page.goto(`/classes/${alg.id}/skills`);
+    await expect(page.getByTestId("skills-summary")).toBeVisible();
+    await settled(page);
+    await page.screenshot({ path: path.join(screenshotDir, "17-student-my-skills.png"), fullPage: true });
   });
 });

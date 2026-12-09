@@ -221,6 +221,65 @@ try {
     throw error;
   }
 
+  // Phase 6 (student pages): Avery also takes Algebra, from another teacher.
+  // Unit 1 is done (both skills proficient, practice that isn't graded);
+  // Unit 2 is current: Function notation is developing and improving (4 of
+  // the newest 5 right, 1 of the 5 before), Domain and range is almost there
+  // (8 of 10, 2 more right needed), Graphing functions isn't started. Unit 3
+  // has nothing assigned, so it's hidden. Function notation is the practice
+  // Avery was last in the middle of (Continue).
+  const algTeacher = await makeTeacher('algteacher');
+  await name(algTeacher.id, 'Mr. Okafor');
+  const A = (sql, params) => s.as(algTeacher.id, sql, params);
+  const alg = await createCourse(s, algTeacher.id, `Algebra ${tag}`, ['Period 4']);
+  const algUnit = async (title) => (await A('select public.create_unit($1, $2) as id', [alg.courseId, title]))[0].id;
+  const linear = await algUnit('Unit 1: Linear equations');
+  const functions = await algUnit('Unit 2: Functions');
+  await algUnit('Unit 3: Quadratics');
+  await A('select public.set_current_unit($1, $2)', [alg.courseId, functions]);
+  const algSkill = async (unitId, title) => {
+    const [{ id }] = await A('select public.create_objective($1, $2, null, $3, $4) as id', [alg.courseId, unitId, title, `${title}.`]);
+    for (let i = 1; i <= 12; i += 1) {
+      const [{ q }] = await A(
+        `select public.create_question($1, $2, array['Right answer', 'Wrong answer A', 'Wrong answer B', 'Wrong answer C'], 1, 'Because.') as q`,
+        [id, `${title}: question ${i}`],
+      );
+      await A('select public.activate_question($1)', [q]);
+    }
+    return id;
+  };
+  const solving = await algSkill(linear, 'Solving equations');
+  const slope = await algSkill(linear, 'Slope');
+  const notation = await algSkill(functions, 'Function notation');
+  const domain = await algSkill(functions, 'Domain and range');
+  const graphing = await algSkill(functions, 'Graphing functions');
+  const algPractice = async (unitId, title, skills, mode, dueDays) => {
+    const [{ id }] = await A('select public.create_review($1, $2, $3, null) as id', [alg.courseId, unitId, title]);
+    await A('select public.set_review_objectives($1, $2::uuid[])', [id, skills]);
+    await A('select public.publish_review($1)', [id]);
+    const [{ id: assignmentId }] = await A(
+      `select public.create_assignment($1, $2, $3, now() - interval '1 day',
+              case when $4::int is null then null else now() + make_interval(days => $4::int) end, 20) as id`,
+      [id, alg.periods[0].id, mode, dueDays],
+    );
+    return { reviewId: id, assignmentId };
+  };
+  const linearReview = await algPractice(linear, 'Linear equations review', [solving, slope], 'formative', null);
+  const notationPractice = await algPractice(functions, 'Function notation practice', [notation], 'formative', 4);
+  const domainPractice = await algPractice(functions, 'Domain and range practice', [domain], 'graded', 6);
+  const functionsQuiz = await algPractice(functions, 'Graphing functions practice', [graphing], 'graded', 9);
+  await join(student.id, alg.periods[0].code);
+  await answerSome(student.id, linearReview.assignmentId, 20, () => true);
+  await answerSome(student.id, linearReview.assignmentId, 20, () => true);
+  await answerSome(student.id, domainPractice.assignmentId, 10, (i) => i !== 1 && i !== 2);
+  const improvingPattern = [false, false, false, true, false, true, true, true, false, true];
+  await answerSome(student.id, notationPractice.assignmentId, 10, (i) => improvingPattern[i]);
+  const linearDone = await s.owner(
+    'select count(*)::int as n from public.objective_mastery where assignment_id = $1 and student_id = $2 and is_mastered',
+    [linearReview.assignmentId, student.id],
+  );
+  if (linearDone[0].n !== 2) throw new Error('Seed: Avery should be proficient in both Unit 1 skills.');
+
   const seed = {
     tag,
     password: PASSWORD,
@@ -246,6 +305,19 @@ try {
       casey: { id: casey.id, name: `Casey Removed ${tag}` },
     },
     phys: { id: phys.courseId, name: `Physics ${tag}`, skills: { vectors }, practice: { vectorsPractice } },
+    alg: {
+      id: alg.courseId,
+      name: `Algebra ${tag}`,
+      period: { id: alg.periods[0].id, label: alg.periods[0].label },
+      units: { linear, functions },
+      skills: { solving, slope, notation, domain, graphing },
+      practice: {
+        linearReview: linearReview.assignmentId,
+        notationPractice: notationPractice.assignmentId,
+        domainPractice: domainPractice.assignmentId,
+        functionsQuiz: functionsQuiz.assignmentId,
+      },
+    },
     earth: {
       id: earth.courseId,
       name: `Earth Science ${tag}`,

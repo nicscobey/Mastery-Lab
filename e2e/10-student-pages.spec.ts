@@ -1,0 +1,154 @@
+import { expect, test, type Page } from "@playwright/test";
+import { closeTour } from "./helpers";
+import { authFile, seed } from "./seed-data";
+
+// Phase 6: the student's Home, class page (Unit work) and My skills
+// (docs/redesign-phase-6-plan.md). Uses Avery's Algebra class from the seed;
+// nothing here changes data.
+const { alg, chem } = seed;
+const cls = `/classes/${alg.id}`;
+
+const assignmentRow = (page: Page, title: string) =>
+  page.getByTestId("student-assignment").filter({ has: page.getByRole("link", { name: title, exact: true }) });
+
+/** No form of "master" on the page (CLAUDE.md wording rule). */
+async function noMasterWord(page: Page) {
+  await expect(page.locator("body")).not.toContainText(/master/i);
+}
+
+test.describe("student", () => {
+  test.use({ storageState: authFile("student") });
+
+  test("Home: Continue, assignments soonest due first, done ones tucked away", async ({ page }) => {
+    await page.goto("/");
+    await closeTour(page);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hi, Avery");
+    await expect(page.getByText("Here’s what to work on next.")).toBeVisible();
+
+    const resume = page.getByTestId("continue");
+    await expect(resume).toContainText("Pick up where you left off: Function notation practice");
+    await expect(resume).toContainText(`${alg.name} · 0 of 1 skill proficient`);
+    await expect(resume.getByRole("link", { name: "Resume" })).toHaveAttribute("href", /^\/attempts\//);
+
+    const open = page.getByRole("list", { name: "Open assignments" }).getByTestId("student-assignment");
+    const algebra = ["Function notation practice", "Domain and range practice", "Graphing functions practice"];
+    const shown = await open.evaluateAll((rows) => rows.map((r) => r.querySelector("a")?.textContent ?? ""));
+    expect(shown.filter((t) => algebra.includes(t))).toEqual(algebra);
+    expect(shown).toContain("Moles practice");
+    await expect(assignmentRow(page, "Graphing functions practice")).toContainText("Practice");
+    await expect(assignmentRow(page, "Graphing functions practice").getByRole("link", { name: "Start →" })).toBeVisible();
+    await expect(assignmentRow(page, "Function notation practice").getByRole("link", { name: "Resume →" })).toBeVisible();
+
+    const closed = page.getByTestId("done-past-due");
+    await expect(closed.locator("summary")).toHaveText("Done and past due (1)");
+    await expect(closed.getByText("Linear equations review")).toBeHidden();
+    await closed.locator("summary").click();
+    await expect(assignmentRow(page, "Linear equations review")).toContainText("Done");
+
+    const card = page.getByTestId("student-class-card").filter({ hasText: alg.name });
+    await expect(card).toContainText("Period 4 · Unit 2: Functions");
+    await expect(card).toContainText("Proficient in 0 of 3 skills in this unit");
+    await expect(page.getByTestId("student-class-card").filter({ hasText: chem.name })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Join a class" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Redeem a teacher invitation" })).toBeVisible();
+    await noMasterWord(page);
+
+    await card.click();
+    await expect(page).toHaveURL(cls);
+  });
+
+  test("sidebar: Home · Classes with the student's classes", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/");
+    await closeTour(page);
+    const nav = page.locator("aside").getByRole("navigation", { name: "Main" });
+    await expect(nav.getByRole("link", { name: "Classes", exact: true })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "My Classes" })).toHaveCount(0);
+    const classes = nav.getByRole("list", { name: "Your classes" });
+    await expect(classes.getByRole("link", { name: alg.name })).toHaveAttribute("href", cls);
+    await expect(classes.getByRole("link", { name: chem.name })).toHaveAttribute("href", `/classes/${chem.id}`);
+  });
+
+  test("Unit work: the current unit open with skill chips, other units closed", async ({ page }) => {
+    await page.goto(cls);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(alg.name);
+    await expect(page.getByText("Period 4 · Now: Unit 2: Functions")).toBeVisible();
+    const tabs = page.getByRole("navigation", { name: "Class" });
+    await expect(tabs.getByRole("link", { name: "Unit work" })).toHaveAttribute("aria-current", "page");
+
+    const units = page.getByTestId("student-unit");
+    await expect(units.locator("summary > span:first-child")).toHaveText(["Unit 2: FunctionsCurrent", "Unit 1: Linear equations"]);
+    const current = units.first();
+    await expect(current).toHaveAttribute("open", "");
+    await expect(current).toContainText("You’re proficient in 0 of 3 skills");
+    await expect(current.getByTestId("skill-chip")).toHaveText([
+      "◐Domain and range· Developing",
+      "◐Function notation· Developing",
+      "○Graphing functions· Not started",
+    ]);
+    await expect(current.getByRole("link", { name: "What to practice next" })).toHaveAttribute("href", `${cls}/skills`);
+
+    const older = units.nth(1);
+    await expect(older).not.toHaveAttribute("open", "");
+    await expect(older.locator("summary")).toContainText("Proficient in 2 of 2 skills · 1 of 1 done");
+    await older.locator("summary").click();
+    await expect(assignmentRow(page, "Linear equations review")).toContainText("Done");
+    await expect(page.getByText("Unit 3: Quadratics")).toHaveCount(0);
+
+    await expect(page.getByRole("link", { name: "Labs", exact: true }).last()).toHaveAttribute("href", "/labs");
+    await noMasterWord(page);
+  });
+
+  test("an old period link goes to the class", async ({ page }) => {
+    await page.goto(`/classes/${alg.period.id}`);
+    await expect(page).toHaveURL(cls);
+    await page.goto(`/classes/${alg.period.id}/skills`);
+    await expect(page).toHaveURL(`${cls}/skills`);
+  });
+
+  test("My skills: summary, the rule, Practice next, Not started, Going well", async ({ page }) => {
+    await page.goto(`${cls}/skills`);
+    await expect(page.getByRole("navigation", { name: "Class" }).getByRole("link", { name: "My skills" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(page.getByTestId("skills-summary")).toHaveText("Proficient in 2 of 5 skills");
+    await expect(page.getByText("2 developing · 1 not started")).toBeVisible();
+    await expect(page.getByTestId("proficiency-rule")).toHaveText(
+      "A skill is proficient when you've answered at least 10 different questions, getting 9 of your last 10 and 4 of your last 5 right.",
+    );
+
+    const next = page.getByTestId("practice-next-row");
+    await expect(next.getByTestId("skill-name")).toHaveText(["Function notation", "Domain and range"]);
+    const notation = next.first();
+    await expect(notation).toContainText("↑ Improving: 4 of your last 5 right");
+    await expect(notation.getByTestId("last-10")).toHaveAccessibleName("5 of your last 10 right");
+    await expect(notation.getByTestId("last-10")).toHaveText("✕✕✕✓✕✓✓✓✕✓");
+    await expect(notation.getByTestId("how-close")).toHaveText("5 of 10 · 5 more right to go");
+    await expect(next.nth(1).getByTestId("how-close")).toHaveText("8 of 10 · almost there");
+    await expect(next.nth(1)).toContainText("↑ Improving: 5 of your last 5 right"); // 5 right after 3 of 5
+
+    const notStarted = page.getByTestId("not-started");
+    await expect(notStarted).toContainText("Graphing functions");
+    await expect(notStarted.getByRole("link", { name: "Start" })).toHaveAttribute("href", `/assignments/${alg.practice.functionsQuiz}`);
+
+    const well = page.getByTestId("going-well");
+    await expect(well.locator("summary")).toHaveText(["Unit 1: Linear equations (2 of 2)"]);
+    await expect(well.getByTestId("skill-chip")).toHaveText(["✓Slope· Proficient", "✓Solving equations· Proficient"]);
+    await noMasterWord(page);
+
+    await notation.getByRole("link", { name: "Practice" }).click();
+    await expect(page).toHaveURL(`/assignments/${alg.practice.notationPractice}`);
+    await expect(page.getByText("Proficient in 0 of 1 skill")).toBeVisible();
+    await noMasterWord(page);
+  });
+});
+
+test.describe("teacher", () => {
+  test.use({ storageState: authFile("teacher") });
+
+  test("a teacher's My skills address goes to the Units tab's skills", async ({ page }) => {
+    await page.goto(`/classes/${chem.id}/skills`);
+    await expect(page).toHaveURL(`/classes/${chem.id}/units?show=skills`);
+  });
+});

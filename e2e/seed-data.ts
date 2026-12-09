@@ -27,6 +27,20 @@ export type Seed = {
   };
   phys: { id: string; name: string; skills: { vectors: string }; practice: { vectorsPractice: string } };
   /**
+   * Phase 6 (student pages): Avery's second class, from another teacher.
+   * Unit 1 done (both skills proficient); Unit 2 current: Function notation
+   * improving (Continue), Domain and range almost there, Graphing functions
+   * not started; Unit 3 has nothing assigned. `practice` holds assignment ids.
+   */
+  alg: {
+    id: string;
+    name: string;
+    period: { id: string; label: string };
+    units: { linear: string; functions: string };
+    skills: Record<"solving" | "slope" | "notation" | "domain" | "graphing", string>;
+    practice: Record<"linearReview" | "notationPractice" | "domainPractice" | "functionsQuiz", string>;
+  };
+  /**
    * Phase 5 (Grades): Period 1 and Period 4. Rocks practice is graded and past
    * due in P1 (due in 3 days in P4); Minerals practice is graded, not due yet;
    * Warm-up is formative. P1: Gia 100%, Mo missing, Lee 0% and late to 100%,
