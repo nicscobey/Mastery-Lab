@@ -1,6 +1,8 @@
 # Navigation redesign, phase 5: Grades tab, missing and inactive
 
-Status: **plan, waiting for approval**, on branch `redesign-phase-5`.
+Status: **approved 2026-12-08**, on branch `redesign-phase-5`. All 14
+decisions as recommended, except 5 (changed: averages count only work
+that's past due); the table at the end has the final wording.
 
 Background: `docs/navigation-redesign-tech.md` (phase 5 row, §1.5 school
 year, §6 decision 9 on moved students), `docs/redesign-phase-4-plan.md`
@@ -48,8 +50,9 @@ Tabs become **Overview · Units · Students · Grades**.
     formative ones say "No grade" when shown).
   - **Tests** and **Labs** columns appear here once they exist (phases 7
     and 8); nothing to build now beyond leaving room for the label.
-  - A **unit average** column per student at the end.
-  - A **period average** row at the bottom (decision 6).
+  - A **unit average** column per student at the end, with the help text
+    "Averages work that's past due." (decision 5).
+  - A **period average** row at the bottom (decision 6), same rule.
   - Clicking a cell opens that student's log for that practice (today's
     page).
 - **Cells for practice** (decisions 1, 3, 4): words first, so nothing is
@@ -77,7 +80,8 @@ Tabs become **Overview · Units · Students · Grades**.
 
 What's on screen, with the same filters (decision 7): one row per student
 (Student, Period), then one column per practice with the number (0–100),
-then the unit average, then counts of Missing and Late. A file name like
+then the unit average (past-due work only, as on screen), then counts of
+Missing and Late. A file name like
 `Chemistry - Period 3 - Unit 2 Moles - grades 2026-12-08.csv`. Served by a
 route handler under the Grades tab, teacher only.
 
@@ -106,19 +110,19 @@ Both use the same rules as Grades, so they can't disagree.
 Only additions and two view fixes, so the order is **migration first,
 then the app**.
 
-1. **`watch_dismissals` gets `kind`** (`flags`, the default for every
-   existing row; `missing`; `inactive`) and **`class_id`** (the period,
-   for inactive). Today a dismissal is keyed only by student and practice,
-   so without this, Mark as helped on "missing" would also hide a later
-   "struggling" on the same practice, and "inactive" would collide with
-   the speed flag. The two existing views that read dismissals
-   (`student_watch_list`, `student_struggling`) and `student_speed_flags`
-   are re-created to read only `kind = 'flags'`; their output doesn't
-   change.
-2. **`dismiss_attention(student, kind, assignment, period)`**: new RPC
-   for missing and inactive, same checks as `dismiss_watch` (the
-   teacher's own student and practice or period). `dismiss_watch` stays
-   as it is.
+1. **`attention_dismissals`**, a new table for Mark as helped on missing
+   and inactive: kind (`missing` with a practice, `inactive` with a
+   period), teacher, student, time. Today's dismissals
+   (`watch_dismissals`) are keyed only by student and practice (or none,
+   for the speed flag), so sharing them would let "missing" hide a later
+   "struggling" on the same practice, and "inactive" hide the speed flag.
+   A separate table keeps `watch_dismissals` and the three views that read
+   it exactly as they are. (Changed while writing the migration: the plan
+   first proposed a `kind` column on `watch_dismissals` and re-creating
+   those three views; this does the same with nothing existing touched.)
+2. **`dismiss_attention(student, kind, practice, period)`**: new RPC, same
+   checks as `dismiss_watch` (the teacher's own student and practice or
+   period). `dismiss_watch` stays as it is.
 3. **`gradebook_cells`** view (security invoker): one row per assignment
    and student who was in the period when it was open (removed students
    included, flagged), with course, unit, activity, mode, due dates, the
@@ -131,8 +135,7 @@ then the app**.
 4. **`student_missing_work`** and **`student_inactive`** views: the two
    new needs-attention reasons, with dismissals applied (same pattern as
    `student_struggling`).
-5. Catalog test: one new RPC, one changed table, three new views, three
-   re-created.
+5. Catalog test: one new table, one new RPC, three new views.
 
 ## Testing
 
@@ -173,7 +176,7 @@ changing a grade from the Grades tab (the practice page already does it;
 decision 8); past school years (Analytics, roadmap); per-teacher
 inactivity threshold; weights or categories for averages.
 
-## Decisions (for you)
+## Decisions (approved)
 
 | # | Question | Options | Recommendation |
 |---|---|---|---|
@@ -181,8 +184,8 @@ inactivity threshold; weights or categories for averages.
 | 2 | **"Only what counts for a grade"** default | a) on, kept in the address; with nothing graded in the unit, a note says so and offers to show all practice. b) off | **a.** It's the gradebook; the wireframe has it on. |
 | 3 | **Missing** | a) graded, past the student's own deadline (with extensions), was in the period then, and answered nothing before it. b) also formative practice past its due date and not started | **a.** Formative practice has no grade, so "missing" would be a second meaning. Formative past due just stays "Not started". |
 | 4 | **Late** | a) graded, and work after the deadline raised their share; the cell shows both ("67% · Late: 100%"), the grade doesn't change. b) late work replaces the grade | **a.** That's today's grading rule; the teacher can adjust the grade on the practice page if they accept late work. |
-| 5 | **Unit average** | a) the average of the cells shown that are graded or Missing (0), plus started work not yet due at its current share; not started and not due is skipped. b) only graded cells past due | **a**, and the column's help text says "Skips work that isn't due and hasn't been started". With Only what counts on, it's the graded-only average. |
-| 6 | **Period average row** with All periods | a) one row per period, then "All periods". b) only one class-wide row | **a.** Due dates differ by period, so a per-period row is what teachers compare. Practice columns also say "12 of 29 proficient". |
+| 5 | **Unit average** | a) the average of the cells shown that are graded or Missing (0), plus started work not yet due at its current share; not started and not due is skipped. b) only graded cells past due | **Approved: b (changed).** The average counts only work that's past due: graded cells, with Missing as 0. Work not yet due is shown in its column but left out of the average, even if started; formative practice is never in it. Help text under the column: "Averages work that's past due." The same rule applies to the CSV's average column and the period average row (a column with nothing past due says "Not due yet" there). |
+| 6 | **Period average row** with All periods | a) one row per period, then "All periods". b) only one class-wide row | **Approved: a.** Due dates differ by period, so a per-period row is what teachers compare. Practice columns also say "12 of 29 proficient". |
 | 7 | **CSV contents** | a) exactly what's on screen (filters applied), numbers 0–100, Missing as 0, empty for "—", plus Missing and Late counts. b) everything in the class regardless of filters | **a.** Predictable; teachers can pick All periods and All units for everything. |
 | 8 | **Editing grades on the Grades tab** | a) not in phase 5; the cell opens the log, and the practice page already adjusts grades. b) adjust in place | **a.** Keeps one place where grades change, with its audit trail. |
 | 9 | **Past school years** | a) a past-year class's Grades tab says "Grades show the current school year only" with no table. b) show its grades anyway | **a.** It's the approved rule (tech doc §1.5); comparing years is Analytics. |
