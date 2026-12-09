@@ -1,6 +1,7 @@
 # Navigation redesign, phase 5: Grades tab, missing and inactive
 
-Status: **approved 2026-12-08**, on branch `redesign-phase-5`. All 14
+Status: **live 2026-12-08** (migration applied to hosted first, then the
+app merged into main). Approved 2026-12-08. All 14
 decisions as recommended, except 5 (changed: averages count only work
 that's past due); the table at the end has the final wording.
 
@@ -162,8 +163,8 @@ then the app**.
 
 ## Built
 
-- **Migration 5** (`20261211120000_mastery_lab_grades.sql`), applied to the
-  local database only: `attention_dismissals`, `dismiss_attention`,
+- **Migration 5** (`20261211120000_mastery_lab_grades.sql`), applied to
+  hosted 2026-12-08: `attention_dismissals`, `dismiss_attention`,
   `gradebook_cells`, `student_missing_work`, `student_inactive`.
 - **Pages**: `/classes/[class]/grades` (`?period=`, `?unit=` a unit id,
   `none` or `all`, `?all=1` turns off "Only what counts for a grade") and
