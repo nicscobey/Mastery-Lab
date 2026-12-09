@@ -1,6 +1,9 @@
 import { io } from "next/cache";
 import { cache } from "react";
 import { isUuid } from "@/lib/classes";
+import type { MyLabStatus } from "@/lib/lab-grades";
+import { getMyLabAttempts } from "@/lib/labs/attempts";
+import { getLab } from "@/lib/labs/registry";
 import {
   assignmentState,
   bySoonestDue,
@@ -18,8 +21,23 @@ import { createClient } from "@/lib/supabase/server";
 // structure (migration 6), open assignments in their active periods, and
 // their own answers and progress.
 
+/** An assigned lab's own details (phase 7). */
+export type StudentLab = {
+  labId: string;
+  status: MyLabStatus;
+  bestPct: number | null;
+  /** "Trial 2 of 3" for the attempt in progress, if any. */
+  inProgressLabel: string | null;
+  inProgressAttemptId: string | null;
+  lastActivityAt: string | null;
+};
+
 export type StudentAssignment = {
+  /** Practice: the assignment id. Lab: the lab assignment id. */
   id: string;
+  kind: "practice" | "lab";
+  /** Labs only. */
+  lab: StudentLab | null;
   reviewId: string;
   periodId: string;
   courseId: string;
@@ -128,7 +146,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
   if (courseIds.length === 0) return [];
   const periodIds = periods.map((p) => p.periodId);
 
-  const [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared] = await Promise.all([
+  const [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, labAttempts] = await Promise.all([
     supabase.from("courses").select("id, name, current_unit_id").in("id", courseIds),
     supabase.from("units").select("id, course_id, title, position").in("course_id", courseIds).order("position"),
     supabase.from("activities").select("course_id, review_id, unit_id, position").in("course_id", courseIds),
@@ -142,8 +160,10 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       .eq("student_id", studentId),
     supabase.from("my_recent_answers").select("assignment_id, objective_id, recency, is_correct"),
     supabase.from("course_shared_skills").select("course_id, objective_id, unit_id").in("course_id", courseIds),
+    supabase.from("my_lab_assignments").select("*").in("class_id", periodIds),
+    getMyLabAttempts(studentId),
   ]);
-  for (const r of [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared]) {
+  for (const r of [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs]) {
     if (r.error) throw new Error("Could not load your classes.");
   }
 
@@ -205,6 +225,8 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
     return {
       ...base,
       id,
+      kind: "practice" as const,
+      lab: null,
       reviewId,
       periodId: row.class_id as string,
       courseId,
@@ -218,6 +240,47 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       position: place?.position ?? Number.MAX_SAFE_INTEGER,
     };
   });
+
+  // Assigned labs (phase 7): they sit with practice in the units, by position.
+  const labLabel = new Map(labAttempts.filter((a) => a.status === "in_progress" && a.assignmentId).map((a) => [a.id, a.progress.label]));
+  const periodName = new Map((mine.data ?? []).map((r) => [r.class_id as string, r.class_name as string]));
+  const coursePeriod = new Map(periods.map((p) => [p.periodId, p]));
+  for (const row of myLabs.data ?? []) {
+    const labId = row.lab_id as string;
+    const status = row.status as MyLabStatus;
+    const attemptId = (row.in_progress_attempt_id as string | null) ?? null;
+    const graded = Boolean(row.graded);
+    const period = coursePeriod.get(row.class_id as string);
+    assignments.push({
+      id: row.lab_assignment_id as string,
+      kind: "lab",
+      lab: {
+        labId,
+        status,
+        bestPct: row.best_pct === null ? null : num(row.best_pct),
+        inProgressLabel: attemptId ? (labLabel.get(attemptId) ?? null) : null,
+        inProgressAttemptId: attemptId,
+        lastActivityAt: (row.last_activity_at as string | null) ?? null,
+      },
+      reviewId: "",
+      periodId: row.class_id as string,
+      courseId: row.course_id as string,
+      title: getLab(labId)?.name ?? "Lab",
+      className: periodName.get(row.class_id as string) ?? period?.name ?? "",
+      mode: graded ? "graded" : "formative",
+      dueAt: (row.effective_due_at as string | null) ?? null,
+      skillsTotal: 0,
+      skillsProficient: 0,
+      currentPct: 0,
+      finalized: status === "done" || status === "late",
+      gradePct: graded && row.best_pct !== null ? num(row.best_pct) : null,
+      inProgressAttemptId: null,
+      answered: status !== "not_started",
+      state: status === "done" || status === "late" ? "done" : status === "missing" ? "past_due" : "open",
+      unitId: (row.unit_id as string | null) ?? null,
+      position: (row.activity_position as number | null) ?? Number.MAX_SAFE_INTEGER,
+    });
+  }
 
   return (courses.data ?? [])
     .map((c) => {
@@ -271,7 +334,10 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
     .sort((a, b) => a.name.localeCompare(b.name));
 });
 
-/** The most recent unfinished practice session, for Continue on Home. */
+/**
+ * The most recent unfinished work, for Continue on Home: a practice session
+ * (by when it started) or an assigned lab in progress (by its last save).
+ */
 export async function getContinue(studentId: string): Promise<StudentAssignment | null> {
   await io();
   const supabase = await createClient();
@@ -282,9 +348,18 @@ export async function getContinue(studentId: string): Promise<StudentAssignment 
     .order("started_at", { ascending: false });
   if (error) throw new Error("Could not load your practice.");
   const all = (await getStudentCourses(studentId)).flatMap((c) => c.assignments);
+  let practice: { a: StudentAssignment; at: string } | null = null;
   for (const row of data ?? []) {
-    const found = all.find((a) => a.id === row.assignment_id);
-    if (found) return found;
+    const found = all.find((a) => a.kind === "practice" && a.id === row.assignment_id);
+    if (found) {
+      practice = { a: found, at: row.started_at as string };
+      break;
+    }
   }
-  return null;
+  const lab = all
+    .filter((a) => a.kind === "lab" && a.lab?.inProgressAttemptId && a.state === "open")
+    .map((a) => ({ a, at: a.lab!.lastActivityAt ?? "" }))
+    .sort((x, y) => y.at.localeCompare(x.at))[0];
+  if (practice && lab) return new Date(lab.at).getTime() > new Date(practice.at).getTime() ? lab.a : practice.a;
+  return (practice ?? lab)?.a ?? null;
 }

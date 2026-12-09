@@ -28,12 +28,15 @@ export function LabStartPanel({
   audience,
   inProgress = {},
   initialMode,
+  assignment = null,
 }: {
   labId: string;
   modes: LabMode[];
   audience: "student" | "teacher";
   inProgress?: InProgress;
   initialMode?: LabMode;
+  /** An assigned lab (phase 7): its attempts belong to that assignment. */
+  assignment?: string | null;
 }) {
   const [mode, setMode] = useState<LabMode>(initialMode && modes.includes(initialMode) ? initialMode : modes[0]);
   const wide = useSyncExternalStore(subscribe, () => window.matchMedia(WIDE).matches, () => true);
@@ -76,15 +79,15 @@ export function LabStartPanel({
         </a>
       ) : current ? (
         <div className="space-y-2 text-center">
-          <a href={labRunHref(labId, mode)} className={button} data-testid="lab-resume">
+          <a href={labRunHref(labId, mode, { assignment })} className={button} data-testid="lab-resume">
             Resume attempt {current.number} · {current.label}
           </a>
-          <a href={labRunHref(labId, mode, { startNew: true })} className="inline-block text-sm font-medium text-brand-700 underline-offset-2 hover:underline" data-testid="lab-start-new">
+          <a href={labRunHref(labId, mode, { startNew: true, assignment })} className="inline-block text-sm font-medium text-brand-700 underline-offset-2 hover:underline" data-testid="lab-start-new">
             Start a new attempt instead
           </a>
         </div>
       ) : (
-        <a href={labRunHref(labId, mode)} className={button} data-testid="lab-enter">
+        <a href={labRunHref(labId, mode, { assignment })} className={button} data-testid="lab-enter">
           Enter the lab
         </a>
       )}

@@ -199,6 +199,12 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
   // mode (the test tools), both are offered.
   const modeParam = params.get("mode");
   const onlyMode: Mode | null = modeParam === "guided" ? "guided" : modeParam === "free" ? "free_play" : null;
+  // An assigned lab (?assignment=, phase 7): its attempt belongs to that assignment, guided only.
+  const assignmentParam = params.get("assignment");
+  const assignmentId =
+    onlyMode === "guided" && assignmentParam && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(assignmentParam)
+      ? assignmentParam
+      : null;
   const startNew = useRef(params.get("new") === "1");
   const router = useRouter();
   const [mode, setMode] = useState<Mode>(onlyMode ?? "guided");
@@ -373,7 +379,7 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
     setConnecting(true);
     syncRef.current?.stop();
     syncRef.current = null;
-    const r = await startLabAttempt(chosen, startNew).catch(() => ({ error: "unavailable" as const }));
+    const r = await startLabAttempt(chosen, startNew, chosen === "guided" ? assignmentId : null).catch(() => ({ error: "unavailable" as const }));
     if ("error" in r) {
       setSaveNote(r.error === "not_student" ? "preview" : "unsaved");
       startLocal(chosen);
@@ -412,7 +418,7 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
   const leaveLab = () => {
     void syncRef.current?.saveOnLeave();
     // Back to the lab page (your attempts, the report); the test tools' page stays.
-    if (onlyMode) router.push(labPageHref("titration"));
+    if (onlyMode) router.push(labPageHref("titration", assignmentId));
     setConfirmLeave(false);
     if (document.fullscreenElement) void document.exitFullscreen();
     setFallback(false);
@@ -1122,7 +1128,7 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
             </div>
             <p className="mt-3 text-xs text-slate-300">Press Esc to leave full screen at any time.</p>
             {onlyMode && (
-              <a href={labPageHref("titration")} className="mt-4 inline-block text-sm font-medium text-white underline-offset-2 hover:underline" data-testid="back-to-lab-page">
+              <a href={labPageHref("titration", assignmentId)} className="mt-4 inline-block text-sm font-medium text-white underline-offset-2 hover:underline" data-testid="back-to-lab-page">
                 ← Back to the lab page
               </a>
             )}

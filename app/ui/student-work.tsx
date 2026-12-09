@@ -2,6 +2,8 @@ import Link from "next/link";
 import { LocalTime } from "@/app/ui/local-time";
 import { ProgressBar } from "@/app/ui/progress-bar";
 import { MASTERY_RULE } from "@/lib/mastery-rule";
+import { myLabAction, myLabProgressText } from "@/lib/lab-grades";
+import { labPageHref, labRunHref } from "@/lib/labs/registry";
 import type { StudentAssignment, StudentSkill } from "@/lib/student-pages-data";
 import { SKILL_STATE_WORDS, skillsWord } from "@/lib/student-pages";
 
@@ -12,18 +14,34 @@ export const assignmentPath = (id: string) => `/assignments/${id}`;
 export const attemptPath = (id: string) => `/attempts/${id}`;
 export const studentSkillsPath = (courseId: string) => `/classes/${courseId}/skills`;
 
-/** "Practice" now; Test and Lab arrive with phases 7 and 8. */
-export function KindLabel() {
-  return (
+/** "Practice" or "Lab"; Test arrives with phase 8. */
+export function KindLabel({ kind = "practice" }: { kind?: "practice" | "lab" }) {
+  return kind === "lab" ? (
+    <span className="inline-flex w-16 shrink-0 justify-center rounded-md bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">
+      Lab
+    </span>
+  ) : (
     <span className="inline-flex w-16 shrink-0 justify-center rounded-md bg-accent-50 px-2 py-0.5 text-xs font-semibold text-accent-700">
       Practice
     </span>
   );
 }
 
+/** Where a row's title and button go. Labs: the lab's page, or straight back into the attempt in progress. */
 export function assignmentAction(a: StudentAssignment) {
-  if (a.inProgressAttemptId) return { label: "Resume", href: attemptPath(a.inProgressAttemptId) };
-  return { label: a.answered ? "Practice" : "Start", href: assignmentPath(a.id) };
+  if (a.kind === "lab" && a.lab) {
+    const page = labPageHref(a.lab.labId, a.id);
+    if (a.lab.inProgressAttemptId) return { label: "Resume", href: labRunHref(a.lab.labId, "guided", { assignment: a.id }), page };
+    return { label: "Start", href: page, page };
+  }
+  if (a.inProgressAttemptId) return { label: "Resume", href: attemptPath(a.inProgressAttemptId), page: assignmentPath(a.id) };
+  return { label: a.answered ? "Practice" : "Start", href: assignmentPath(a.id), page: assignmentPath(a.id) };
+}
+
+/** The progress line under the bar: skills for practice, the trial or best score for a lab. */
+export function workLine(a: StudentAssignment) {
+  if (a.kind === "lab" && a.lab) return myLabProgressText(a.lab) ?? "Not started";
+  return skillsLine(a);
 }
 
 export function skillsLine(a: { skillsProficient: number; skillsTotal: number }) {
@@ -33,12 +51,13 @@ export function skillsLine(a: { skillsProficient: number; skillsTotal: number })
 /** One assignment: label, title, class, progress, due date and its button. */
 export function AssignmentRow({ a, showClass = true }: { a: StudentAssignment; showClass?: boolean }) {
   const action = assignmentAction(a);
+  if (a.kind === "lab") return <LabRow a={a} action={action} showClass={showClass} />;
   const pct = a.skillsTotal > 0 ? (100 * a.skillsProficient) / a.skillsTotal : 0;
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5" data-testid="student-assignment">
       <KindLabel />
       <div className="min-w-0 flex-1 basis-48">
-        <Link href={assignmentPath(a.id)} className="block truncate font-medium text-slate-900 hover:text-brand-700">
+        <Link href={action.page} className="block truncate font-medium text-slate-900 hover:text-brand-700">
           {a.title}
         </Link>
         <p className="mt-0.5 truncate text-sm text-slate-500">
@@ -62,6 +81,48 @@ export function AssignmentRow({ a, showClass = true }: { a: StudentAssignment; s
         </span>
       ) : a.state === "past_due" ? (
         <span className="w-24 text-right text-sm font-medium text-amber-700">Past due</span>
+      ) : (
+        <Link href={action.href} className="w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800">
+          {action.label} &rarr;
+        </Link>
+      )}
+    </li>
+  );
+}
+
+/** An assigned lab: no skills bar, its trial or best score instead. */
+function LabRow({
+  a,
+  action,
+  showClass,
+}: {
+  a: StudentAssignment;
+  action: ReturnType<typeof assignmentAction>;
+  showClass: boolean;
+}) {
+  const lab = a.lab!;
+  const shown = myLabAction(lab);
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5" data-testid="student-assignment" data-kind="lab">
+      <KindLabel kind="lab" />
+      <div className="min-w-0 flex-1 basis-48">
+        <Link href={action.page} className="block truncate font-medium text-slate-900 hover:text-brand-700">
+          {a.title}
+        </Link>
+        <p className="mt-0.5 truncate text-sm text-slate-500">
+          {[showClass ? a.className : null, a.mode === "graded" ? "Graded" : null].filter(Boolean).join(" · ")}
+          {a.dueAt && (
+            <>
+              {showClass || a.mode === "graded" ? " · " : ""}due <LocalTime value={a.dueAt} monthDay />
+            </>
+          )}
+        </p>
+      </div>
+      <span className="w-[21rem] max-w-full text-sm text-slate-600 tabular-nums">{workLine(a)}</span>
+      {shown.kind === "done" ? (
+        <span className="w-24 text-right text-sm font-medium text-accent-700">{shown.text}</span>
+      ) : shown.kind === "past_due" ? (
+        <span className="w-24 text-right text-sm font-medium text-amber-700">{shown.text}</span>
       ) : (
         <Link href={action.href} className="w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800">
           {action.label} &rarr;

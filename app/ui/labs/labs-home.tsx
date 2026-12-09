@@ -154,10 +154,10 @@ function ContinueCard({ attempt }: { attempt: LabAttemptRow }) {
         </div>
         {attempt.progress.percent !== null && <ProgressBar value={attempt.progress.percent} label={`${lab.name} progress`} />}
         <div className="flex flex-wrap gap-3">
-          <a href={labRunHref(lab.id, attempt.mode)} className={primaryButtonClass} data-testid="continue-resume">
+          <a href={labRunHref(lab.id, attempt.mode, { assignment: attempt.assignmentId })} className={primaryButtonClass} data-testid="continue-resume">
             Resume lab
           </a>
-          <Link href={labPageHref(lab.id)} className={secondaryButtonClass}>
+          <Link href={labPageHref(lab.id, attempt.assignmentId)} className={secondaryButtonClass}>
             Lab details
           </Link>
         </div>

@@ -26,17 +26,31 @@ const failure = (error: DbError): { error: "not_student" | "unavailable" | "ende
   return { error: "unavailable" };
 };
 
-/** Resumes the student's attempt in this mode, or starts one (`startNew`: abandons the one in progress first). */
-export async function startLabAttempt(mode: "guided" | "free_play", startNew = false): Promise<LabAttemptResult> {
+/**
+ * Resumes the student's attempt in this mode, or starts one (`startNew`:
+ * abandons the one in progress first). With `assignmentId`, the attempt is
+ * for that lab assignment (guided only; phase 7): it never touches free play
+ * or another class's attempt.
+ */
+export async function startLabAttempt(
+  mode: "guided" | "free_play",
+  startNew = false,
+  assignmentId: string | null = null,
+): Promise<LabAttemptResult> {
   if (mode !== "guided" && mode !== "free_play") return { error: "unavailable" };
+  if (assignmentId !== null && (typeof assignmentId !== "string" || !isUuid(assignmentId) || mode !== "guided")) {
+    return { error: "unavailable" };
+  }
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("start_lab_attempt", {
     p_lab_id: LAB_ID,
     p_lab_version: LAB_VERSION,
     p_mode: mode,
     p_start_new: startNew === true,
+    p_assignment_id: assignmentId,
   });
-  if (error) return failure(error);
+  // An assignment that's closed or archived isn't "not a student": say it can't be saved.
+  if (error) return assignmentId && error.code === "42501" ? { error: "unavailable" } : failure(error);
   try {
     return { attempt: parseSavedAttempt(data), score: null };
   } catch {

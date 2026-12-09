@@ -4,7 +4,7 @@ import { GuidedTour } from "@/app/ui/guided-tour";
 import { JoinClassForm } from "@/app/ui/join-class-form";
 import { LocalTime } from "@/app/ui/local-time";
 import { primaryButtonClass } from "@/app/ui/form-styles";
-import { AssignmentRow, attemptPath, skillsLine } from "@/app/ui/student-work";
+import { AssignmentRow, assignmentAction, workLine } from "@/app/ui/student-work";
 import { STUDENT_HOME_TOUR } from "@/app/ui/tutorial-steps";
 import { bySoonestDue, skillsWord } from "@/lib/student-pages";
 import { getContinue, getStudentCourses, type StudentCourse } from "@/lib/student-pages-data";
@@ -42,7 +42,8 @@ export async function StudentHome({ userId, displayName }: { userId: string; dis
               <p className="text-xs font-semibold tracking-wide text-brand-700 uppercase">Continue</p>
               <p className="mt-1 font-semibold text-slate-900">Pick up where you left off: {resume.title}</p>
               <p className="mt-0.5 text-sm text-slate-600">
-                {resume.className} · {skillsLine(resume)}
+                {resume.className} · {resume.kind === "lab" ? "Lab · " : ""}
+                {workLine(resume)}
                 {resume.dueAt && (
                   <>
                     {" "}
@@ -51,7 +52,7 @@ export async function StudentHome({ userId, displayName }: { userId: string; dis
                 )}
               </p>
             </div>
-            <Link href={attemptPath(resume.inProgressAttemptId!)} className={primaryButtonClass}>
+            <Link href={assignmentAction(resume).href} className={primaryButtonClass}>
               Resume
             </Link>
           </section>
@@ -128,7 +129,13 @@ function ClassCard({ course }: { course: StudentCourse }) {
       </p>
       <p className="mt-4 text-sm text-slate-700">
         {counted.length === 0 ? (
-          current ? "Nothing assigned in this unit yet" : "No skills assigned yet"
+          course.assignments.some((a) => !current || a.unitId === current.id) ? (
+            current ? "No skills to practice in this unit" : "No skills to practice yet"
+          ) : current ? (
+            "Nothing assigned in this unit yet"
+          ) : (
+            "No skills assigned yet"
+          )
         ) : (
           <>
             Proficient in{" "}

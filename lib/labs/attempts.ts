@@ -27,6 +27,8 @@ export type LabAttemptRow = {
   progress: Progress;
   /** The stored score (guided, handed in); null if none yet. */
   score: number | null;
+  /** The lab assignment it's for (phase 7); null for free work. */
+  assignmentId: string | null;
 };
 
 export type StudentAttemptRow = LabAttemptRow & { studentName: string; classNames: string[] };
@@ -42,9 +44,10 @@ type Raw = {
   ended_at: string | null;
   resume_state: unknown;
   trials: unknown;
+  assignment_id: string | null;
 };
 
-const COLUMNS = "id, lab_id, student_id, mode, status, started_at, last_saved_at, ended_at, resume_state, trials";
+const COLUMNS = "id, lab_id, student_id, mode, status, started_at, last_saved_at, ended_at, resume_state, trials, assignment_id";
 
 function finishedTrials(trials: unknown): number {
   if (!Array.isArray(trials)) return 0;
@@ -81,6 +84,7 @@ async function toRows(supabase: Awaited<ReturnType<typeof createClient>>, raw: R
     number: numbers.get(r.id) ?? 1,
     progress: progressOf(r.mode, parseResumeState(r.resume_state), finishedTrials(r.trials)),
     score: scores.get(r.id) ?? null,
+    assignmentId: r.assignment_id,
   }));
 }
 

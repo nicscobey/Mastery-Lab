@@ -9,6 +9,9 @@ import { LabPicture } from "@/app/ui/labs/lab-catalog";
 import { AttemptStatus, scoreText } from "@/app/ui/labs/labs-home";
 import { LabStartPanel, type InProgress } from "@/app/ui/labs/lab-start-panel";
 import { requireUser } from "@/lib/auth";
+import { isUuid } from "@/lib/classes";
+import { formatScore } from "@/lib/lab-grades";
+import { createClient } from "@/lib/supabase/server";
 import { getMyLabAttempts } from "@/lib/labs/attempts";
 import { getLab, MODE_NAMES, reportHref } from "@/lib/labs/registry";
 
@@ -18,37 +21,114 @@ export const metadata: Metadata = {
 
 // A lab's page (docs/labs-dashboard-design.md): about the lab, the start
 // panel, and the student's own attempts. The lab opens full screen from here,
-// never from a single click on a catalog card.
-export default function LabPage({ params }: PageProps<"/labs/[labId]">) {
+// never from a single click on a catalog card. With ?assignment= (phase 7)
+// it's the student's assigned lab: guided only, its own attempts.
+export default function LabPage({ params, searchParams }: PageProps<"/labs/[labId]">) {
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Link href="/labs" className="text-sm font-medium text-slate-600 hover:text-slate-900">
-        &larr; Labs
-      </Link>
       <Suspense fallback={<div className="mt-6 h-96 rounded-xl bg-slate-200/50" aria-busy="true" aria-label="Loading the lab" />}>
-        {params.then(({ labId }) => (
-          <LabDetail labId={labId} />
+        {Promise.all([params, searchParams]).then(([{ labId }, query]) => (
+          <LabDetail labId={labId} assignmentParam={typeof query.assignment === "string" ? query.assignment : null} />
         ))}
       </Suspense>
     </main>
   );
 }
 
-async function LabDetail({ labId }: { labId: string }) {
+type AssignedLab = {
+  id: string;
+  courseId: string;
+  className: string;
+  graded: boolean;
+  dueAt: string | null;
+  status: string;
+  bestPct: number | null;
+};
+
+/** The student's assignment for this lab, if it's open to them. */
+async function assignedLab(labId: string, id: string): Promise<AssignedLab | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("my_lab_assignments")
+    .select("lab_assignment_id, course_id, graded, effective_due_at, status, best_pct")
+    .eq("lab_assignment_id", id)
+    .eq("lab_id", labId)
+    .maybeSingle();
+  if (error) throw new Error("Could not load this lab.");
+  if (!data) return null;
+  const course = await supabase.from("courses").select("name").eq("id", data.course_id).maybeSingle();
+  return {
+    id: data.lab_assignment_id as string,
+    courseId: data.course_id as string,
+    className: (course.data?.name as string | undefined) ?? "your class",
+    graded: Boolean(data.graded),
+    dueAt: (data.effective_due_at as string | null) ?? null,
+    status: data.status as string,
+    bestPct: data.best_pct === null ? null : Number(data.best_pct),
+  };
+}
+
+async function LabDetail({ labId, assignmentParam }: { labId: string; assignmentParam: string | null }) {
   const user = await requireUser();
   const lab = getLab(labId);
   // Coming-soon labs are shown to teachers only.
   if (!lab || (lab.status !== "available" && !user.isTeacher)) notFound();
-  const attempts = user.isTeacher || lab.status !== "available" ? [] : (await getMyLabAttempts(user.id)).filter((a) => a.labId === lab.id);
+  const wanted = !user.isTeacher && lab.status === "available" && assignmentParam && isUuid(assignmentParam) ? assignmentParam : null;
+  const [assignment, allAttempts] = await Promise.all([
+    wanted ? assignedLab(lab.id, wanted) : null,
+    user.isTeacher || lab.status !== "available" ? [] : getMyLabAttempts(user.id),
+  ]);
+  const ofLab = allAttempts.filter((a) => a.labId === lab.id);
+  // The assigned lab lists that assignment's attempts; the plain page lists
+  // them all, but resumes only free work (attempts in progress are per assignment).
+  const attempts = assignment ? ofLab.filter((a) => a.assignmentId === assignment.id) : ofLab;
+  const resumable = assignment ? attempts : attempts.filter((a) => a.assignmentId === null);
   const inProgress: InProgress = {};
-  for (const a of attempts) {
+  for (const a of resumable) {
     if (a.status === "in_progress" && !inProgress[a.mode]) inProgress[a.mode] = { number: a.number, label: a.progress.label };
   }
   // The mode chosen first: that of the attempt the student last worked on.
-  const initialMode = attempts.find((a) => a.status === "in_progress")?.mode;
+  const initialMode = resumable.find((a) => a.status === "in_progress")?.mode;
 
   return (
     <>
+      {assignment ? (
+        <Link href={`/classes/${assignment.courseId}`} className="text-sm font-medium text-slate-600 hover:text-slate-900">
+          &larr; {assignment.className}
+        </Link>
+      ) : (
+        <Link href="/labs" className="text-sm font-medium text-slate-600 hover:text-slate-900">
+          &larr; Labs
+        </Link>
+      )}
+      {assignment && (
+        <div className="mt-4 rounded-xl border border-brand-200 bg-brand-50 px-5 py-4 text-sm text-slate-700" data-testid="lab-assignment-banner">
+          <p className="font-semibold text-slate-900">
+            Assignment from {assignment.className}
+            {assignment.graded ? " · Graded" : " · Not graded"}
+            {assignment.dueAt && (
+              <>
+                {" "}
+                · due <LocalTime value={assignment.dueAt} />
+              </>
+            )}
+          </p>
+          <p className="mt-1">
+            {assignment.status === "missing"
+              ? "This lab is past due. You can still do it, and your teacher will see it, but your grade won't change."
+              : assignment.bestPct !== null
+                ? `You've handed it in. Your best score is ${formatScore(assignment.bestPct)}. You can try again to improve it.`
+                : assignment.graded
+                  ? "Do it in guided mode and hand in your results sheet. Your best score counts."
+                  : "Do it in guided mode and hand in your results sheet. It doesn't count for a grade."}
+          </p>
+        </div>
+      )}
+      {wanted && !assignment && (
+        <p className="mt-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200" data-testid="lab-assignment-closed">
+          That assignment isn&apos;t open to you anymore. You can still do this lab on your own below.
+        </p>
+      )}
       <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_24rem]">
         <div>
           <div className="overflow-hidden rounded-xl border border-slate-200">
@@ -79,7 +159,14 @@ async function LabDetail({ labId }: { labId: string }) {
         <aside>
           {lab.status === "available" ? (
             <Card className="p-5">
-              <LabStartPanel labId={lab.id} modes={lab.modes} audience={user.isTeacher ? "teacher" : "student"} inProgress={inProgress} initialMode={initialMode} />
+              <LabStartPanel
+                labId={lab.id}
+                modes={assignment ? lab.modes.filter((m) => m === "guided") : lab.modes}
+                audience={user.isTeacher ? "teacher" : "student"}
+                inProgress={inProgress}
+                initialMode={initialMode}
+                assignment={assignment?.id ?? null}
+              />
             </Card>
           ) : (
             <Card className="p-5">
@@ -106,6 +193,7 @@ async function LabDetail({ labId }: { labId: string }) {
                         <LocalTime value={a.startedAt} dateOnly />
                       </span>
                       <AttemptStatus attempt={a} />
+                      {!assignment && a.assignmentId && <span className="text-xs font-medium text-brand-700">Assigned</span>}
                     </div>
                     <div className="flex items-center gap-4">
                       {a.status === "handed_in" && <span className="font-semibold text-slate-900">{scoreText(a)}</span>}

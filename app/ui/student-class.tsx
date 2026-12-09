@@ -112,7 +112,7 @@ export function UnitWork({ course }: { course: StudentCourse }) {
       {groups.length === 0 && (
         <Card>
           <p className="px-5 py-6 text-sm text-slate-500">
-            No assignments in this class yet. They&rsquo;ll appear here when your teacher assigns practice.
+            No assignments in this class yet. They&rsquo;ll appear here when your teacher assigns work.
           </p>
         </Card>
       )}
