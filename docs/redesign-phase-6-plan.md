@@ -188,8 +188,15 @@ move (roadmap); notifications.
 - **Migration 6** (`20261212120000_mastery_lab_student_pages.sql`): as
   planned, with one correction found by the DB tests: `my_recent_answers`
   holds the latest answer to **each question** (newest 10), not the last 10
-  answers, because that's what the proficiency rule counts. Applied to the
-  local database only.
+  answers, because that's what the proficiency rule counts. Also found by
+  the DB tests: `skill_question_stats` and `skill_proficiency_by_period`
+  relied on `courses`' read rule to hide rows from students, so the
+  migration replaces them with an explicit "the class's teacher" condition
+  (same columns). An audit of every view reading `courses`, `units`,
+  `activities` or `course_shared_skills` found no others: `gradebook_cells`
+  and `student_inactive` already check the teacher, and
+  `student_missing_work` reads `gradebook_cells`. Applied to the local
+  database only.
 - **Which assignments count**: students can only read open assignments, so
   "assigned" means open; a skill in practice that hasn't opened yet doesn't
   appear, and "Not open yet" never shows.

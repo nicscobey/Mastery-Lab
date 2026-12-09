@@ -171,7 +171,7 @@ test('every subject in the list is accepted', async () => {
   }
 });
 
-test('teachers see only their own classes; students and others see none', async () => {
+test('teachers see only their own classes; their students read them too (phase 6); others see none', async () => {
   const t = await createTeacher(s, admin);
   const other = await createTeacher(s, admin);
   const id = await createCourse(t, 'Chemistry', ['Period 1']);
@@ -183,7 +183,8 @@ test('teachers see only their own classes; students and others see none', async 
   const read = (uid) => s.as(uid, 'select id from public.courses where id = $1', [id]);
   assert.equal((await read(t)).length, 1);
   assert.equal((await read(other)).length, 0);
-  assert.equal((await read(student)).length, 0);
+  assert.equal((await read(student)).length, 1); // migration 6; student-pages.test.mjs covers the rest
+  await rejects(s.as(student, `update public.courses set name = 'x' where id = $1`, [id]), '42501');
   await rejects(s.as(t, `update public.courses set name = 'x' where id = $1`, [id]), '42501');
   await rejects(s.as(t, 'delete from public.courses where id = $1', [id]), '42501');
   // The class summary view carries the class.

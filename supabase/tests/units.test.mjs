@@ -458,7 +458,7 @@ test('skill statistics count only this school year\'s open periods, per period a
   }
 });
 
-test('teachers read only their own units, activities and shared skills; students read none', async () => {
+test('teachers read only their own units, activities and shared skills; a student reads their own class\'s (phase 6)', async () => {
   const t = await createTeacher(s, admin);
   const a = await createCourse(s, t, 'Chem');
   const b = (await createCourse(s, t, 'Bio')).courseId;
@@ -470,8 +470,9 @@ test('teachers read only their own units, activities and shared skills; students
   for (const table of ['units', 'activities', 'course_shared_skills']) {
     assert.equal((await s.as(t, `select count(*)::int as n from public.${table}`))[0].n, 1, table);
     assert.equal((await s.as(t2, `select count(*)::int as n from public.${table}`))[0].n, 0, table);
-    assert.equal((await s.as(student, `select count(*)::int as n from public.${table}`))[0].n, 0, table);
+    assert.equal((await s.as(student, `select count(*)::int as n from public.${table}`))[0].n, 1, table);
     await assert.rejects(s.as(t, `delete from public.${table}`), /permission denied/);
+    await assert.rejects(s.as(student, `delete from public.${table}`), /permission denied/);
   }
 });
 

@@ -703,6 +703,7 @@ applies to the reader.
 | `gradebook_cells` | Redesign phase 5. Teachers, current school year only: one row per assignment and student who was in the period while it was open (removed students kept and flagged), with status (`not_started`, `in_progress`, `proficient`, `graded`, `missing`), grade (adjusted, else finalized, else best before the deadline; Missing 0), late work, and skills counts. Read by the Grades tab, its CSV and `student_missing_work`. |
 | `student_missing_work` | Redesign phase 5. Missing graded practice for active students in live periods, minus `attention_dismissals` made after the student's deadline |
 | `student_inactive` | Redesign phase 5. Active students in a current-year period with open practice and no answer in the class for 7 days (counted from the latest of their last answer, joining, and the earliest open practice opening), minus dismissals made after their last answer |
+| `my_recent_answers` | Redesign phase 6. Students, own rows only: per assignment and skill, the latest answer to each question, newest 10 first (`recency` 1 = newest): exactly the evidence the proficiency rule checks. Feeds the ✓ / ✕ marks and "how close" on My skills. Read rule for students on `courses`, `units`, `activities` and `course_shared_skills` via `private.is_course_student` (an active enrollment in a period of the class). Because of that, `skill_question_stats` and `skill_proficiency_by_period` now check the class's teacher explicitly (they had relied on `courses` hiding every row from students). |
 
 ## 12. Invariants
 

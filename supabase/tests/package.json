@@ -12,7 +12,8 @@
     "test:shuffle": "node run-tests.mjs shuffle.test.mjs",
     "test:lab-attempts": "node run-tests.mjs lab-attempts.test.mjs",
     "test:reference-sheets": "node run-tests.mjs reference-sheets.test.mjs",
-    "test:grades": "node run-tests.mjs grades.test.mjs"
+    "test:grades": "node run-tests.mjs grades.test.mjs",
+    "test:student-pages": "node run-tests.mjs student-pages.test.mjs"
   },
   "devDependencies": {
     "embedded-postgres": "17.12.0-beta.19",
