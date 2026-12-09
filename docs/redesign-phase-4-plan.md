@@ -1,7 +1,7 @@
 # Navigation redesign, phase 4: Students tab, one student, Manage periods
 
-Status: **built 2026-12-07** on branch `redesign-phase-4` (not pushed, not
-deployed); see "Built" below. Approved 2026-12-07: all 12 decisions as
+Status: **live 2026-12-08** (migration 4 applied to hosted, then the app
+merged into main); built 2026-12-07, see "Built" below. Approved 2026-12-07: all 12 decisions as
 recommended, except 1 (changed) and 3 and 7 (clarified); the table at the
 end has the final wording.
 
