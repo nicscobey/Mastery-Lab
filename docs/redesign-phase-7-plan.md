@@ -2,8 +2,8 @@
 
 Status: **approved 2026-12-08**, on branch `redesign-phase-7`: all 12
 decisions as recommended. Migration 7 approved and applied to the **local**
-database only. **Built 2026-12-08** (all seven steps below; not pushed, not
-deployed).
+database only. **Built 2026-12-08; live 2026-12-09** (both migrations applied to hosted,
+then the app merged into main).
 
 Follow-up (approved 2026-12-08, applied locally): migration
 `20261214120000_mastery_lab_lab_score_pending.sql`. A guided attempt
