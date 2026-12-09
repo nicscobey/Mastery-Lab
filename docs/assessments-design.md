@@ -2,7 +2,9 @@
 
 Status: **approved 2026-12-05** (§11 lists the decisions). **Phase 1
 (reference sheets in reviews) is done and live, 2026-12-06** (migration 20);
-phases 2–5 aren't built yet. Covers roadmap items 2 (formal assessments with a live
+phases 2–5 aren't built yet. Phases 2–4 are planned as navigation-redesign
+phase 8 (8a tests, 8b live view, 8c teacher controls) in
+`docs/redesign-phase-8-plan.md`, with decisions 11–15 (2026-12-09). Covers roadmap items 2 (formal assessments with a live
 teacher dashboard) and 3 (teacher-approved reference sheets) from
 `docs/roadmap.md`, "New ideas (added 2026-12-03)".
 
@@ -221,8 +223,9 @@ screen during the sitting.
   - answered (`12 / 20`);
   - departures (count, red when > 0);
   - actions: **Add time**, **View timeline**.
-  - Default sort: rows needing attention first (Away, Connection lost, most
-    departures), then by name.
+  - Default sort: **"Needs a look" first** (Away, Connection lost,
+    Paused), with a count at the top ("2 need a look"), then everyone else
+    by name (decision 11).
 - **Departure log** (side panel): newest first, one line each: "10:14:03
   Maya Chen left (switched tab), back after 0:12". Clicking a student
   filters it.
@@ -230,6 +233,13 @@ screen during the sitting.
   ("Maya Chen left the quiz: switched tab"), and plays an optional chime
   (off by default, teacher's choice remembered on the device). Toasts stack
   and fade; the log keeps everything.
+- **When the live view isn't the window the teacher is in** (decision 12;
+  a page can't bring itself to the front): a desktop notification (clicking
+  it focuses the live view), a **Pop out** mini live view that stays on top
+  (Document Picture-in-Picture; Chrome and Edge, hidden elsewhere), and the
+  tab title and icon turning red with a count until the tab is visible
+  again. An open pop-out counts as looking: no desktop notification then.
+  Turning alerts on: decision 15. No projector view (decision 14).
 
 ### 5.2 What counts as an alert
 
@@ -380,8 +390,9 @@ per-student time (§6.5), each change audited like deadline changes.
 After the window, the assignment page shows each student's score (points and
 percent), time used, departures, and **View paper**: the student's answers
 with correct/incorrect, plus the event timeline. Class summary: average,
-median, and per-question percent correct (the "item analysis" teachers
-expect from a test).
+median, and item analysis (decision 13): per question, the share right and
+the most-picked wrong answer, hardest first, plus the share right by
+skill.
 
 ### 6.5 During the sitting (teacher controls, phase 4)
 
@@ -571,3 +582,13 @@ Edge, keyboard-only included.
 | 8 | Reference sheets | **A code registry, built first and offered in reviews too**: approved; teacher uploads later |
 | 9 | Which attempt counts after a retake | **Changed: a per-assessment setting, highest (default) or latest** (§6.6) |
 | 10 | Late-save grace | **10 seconds**: approved (§4.7) |
+
+**Added 2026-12-09** (with the phase 8 plan, `docs/redesign-phase-8-plan.md`):
+
+| # | Question | Decision |
+|---|---|---|
+| 11 | Live view order | **"Needs a look" first** (away, lost connection, paused), with a count at the top; then everyone else by name (§5.1) |
+| 12 | Getting the teacher's attention when the live view isn't the window they're in | A page can't bring itself to the front, so: **desktop notifications** (Notification API; clicking one focuses the live view; a warning on the page if notifications are blocked), a **Pop out** mini live view that stays on top (Document Picture-in-Picture, Chrome and Edge; the button is hidden where unsupported), and the **tab title and icon turning red with a count** until the tab is visible again. No desktop notification while the live view is the focused, visible window or a pop-out is open. Sound stays **off** by default, remembered on the device. Alerts must still arrive promptly while the tab is in the background: timers there are throttled, so the Realtime connection must not depend on a page timer (its heartbeat runs in a Web Worker, and alerts are shown from the message handler) |
+| 13 | Results | Per question: the **share right** and the **most-picked wrong answer**, **hardest first**; plus the **share right by skill** (§6.4) |
+| 14 | Projector view | **None** |
+| 15 | Turning on alerts | The permission prompt only ever opens from a click on **Turn on test alerts**, never on page load. Offered the first time a teacher assigns a test, at the top of the live view while alerts are off, and in teacher settings (**Test alerts**, with **Send a test alert**). After allowing: a test notification and "Did you see it?"; **No** shows how to allow Chrome notifications in the computer's settings (Mac and Windows) and to turn off Focus / Do Not Disturb. If the browser has blocked the site, it shows how to unblock it from the address bar |
