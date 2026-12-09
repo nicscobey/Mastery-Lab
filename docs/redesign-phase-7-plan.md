@@ -1,7 +1,7 @@
 # Navigation redesign, phase 7: labs in units
 
-Status: **draft for review**, on branch `redesign-phase-7`. Nothing is built
-yet; the decisions at the end need your OK first.
+Status: **approved 2026-12-08**, on branch `redesign-phase-7`: all 12
+decisions as recommended. Migration 7 is written for review (not applied).
 
 Background: `docs/navigation-redesign-tech.md` §1.3 (activities), §3.1 (the
 lab route), §3.4 (the Labs dashboard is retired), §4.1 (labs), decision 12;
@@ -72,13 +72,13 @@ units. Like a practice's page:
   the **best score** as a percent; "Missing" in words after the deadline
   with nothing handed in (counts as 0, like practice); late work shown as
   for practice. Unit and period averages include lab columns like any
-  other column. Labs that aren't graded appear only with "Show practice
-  that isn't graded" (the existing toggle, renamed **Show work that isn't
-  graded**). The CSV follows.
+  other column. Labs that aren't graded are hidden while **Only what
+  counts for a grade** is checked (the existing checkbox, unchanged). The
+  CSV follows.
 - **Needs attention** (decision 6): missing graded labs are listed with
   missing practice ("Missing: Titration lab"), with Mark as helped. Saving
-  lab work counts as activity for "no practice in N days" (renamed "no
-  work in N days").
+  lab work counts as activity, so the inactive reason reads **"no work in
+  N days"** (was "no practice in N days"; approved).
 - **Overview**: labs in **Coming up** (Lab label, periods, due date); the
   per-lab numbers are on the lab's page.
 - **Home**: labs in the week's list, as in the wireframe.
@@ -118,8 +118,9 @@ kind and table; nothing it reads changes shape). Contents:
 
 1. **`activities`**: kind may be `lab`; new column `lab_id` (the catalog
    id, same format as `lab_attempts.lab_id`); the "exactly one column for
-   its kind" check covers it. RPC `add_lab_activity(course, unit, lab_id)`
-   (end of the unit's order), and `remove_activity` for an unstarted lab.
+   its kind" check covers it. RPCs `add_lab_activity(course, unit, lab_id)`
+   (end of the unit's order), `remove_lab_activity` (nobody has started it)
+   and `set_lab_activity_archived` (new `archived_at`, labs only).
    `move_activity` already works for any activity.
 2. **`lab_assignments`**: `id`, `teacher_id`, `activity_id`, `class_id`
    (period), `lab_id` (copied from the activity, for the attempt link),
@@ -127,9 +128,10 @@ kind and table; nothing it reads changes shape). Contents:
    `created_at`. One row per period and activity (unique). Same-class check
    (the period's class is the activity's class). RPCs
    `create_lab_assignment`, `update_lab_assignment` (dates; graded locked
-   after the first attempt), `archive_lab_assignment`.
+   after the first attempt), `set_lab_assignment_archived`.
    Per-student extensions reuse the idea of `assignment_student_deadlines`
-   in a small `lab_assignment_student_deadlines` (decision 4).
+   in a small `lab_student_deadlines`, set by `set_lab_student_deadline`
+   (decision 4).
 3. **`lab_attempts`**: drop the "no assignment yet" check; add the foreign
    key `(assignment_id, class_id) → lab_assignments (id, class_id)`; the
    one-in-progress rule becomes per student, lab, mode **and assignment**
@@ -198,7 +200,7 @@ Copy a unit or class (phase 9).
 | 4 | **Extensions** | a) per-student deadlines for labs, like practice (a small table, set from the lab's period results). b) none for now | **a.** Missing and late depend on the deadline; without extensions a teacher can't excuse an absent student. |
 | 5 | **Which attempt counts** | a) the **best** score among guided attempts handed in by the student's deadline; after it, a better late score shows as "late" (like practice). b) the latest. c) the first | **a.** Matches practice ("best before the deadline"), and the dashboard design's "best counts". |
 | 6 | **Needs attention for labs** | a) missing graded labs join "missing", and lab work counts as activity for "inactive". b) leave labs out | **a.** Otherwise a student doing only labs would show as inactive, and missing labs would go unnoticed. |
-| 7 | **Attempts allowed** | a) unlimited, best counts (decision 5). b) 1 / 2 / unlimited per assignment | **a** now; a limit is easy to add later (one column) if you want it. |
+| 7 | **Attempts allowed** | a) unlimited, best counts (decision 5). b) 1 / 2 / unlimited per assignment | **a** now; a limit is easy to add later (one column) if you want it. **Approved; "attempt limit per period for graded labs" is on the roadmap as an early follow-up.** |
 | 8 | **The lab's address in a class** | a) `/classes/[class]/labs/[activityId]`. b) `/classes/[class]/labs/[labId]` (tech doc) | **a.** The same lab can be in two units; the catalog id alone can't tell them apart. |
 | 9 | **Lab picker filter** | a) the class's subject, with **Show all labs**; coming-soon labs greyed. b) everything, grouped by subject | **a.** As the tech doc says; today every lab is chemistry. |
 | 10 | **Removing a lab from a unit** | a) Remove while nobody has started it; Archive once anyone has (hidden from students, kept in Grades history). b) always Archive | **a.** Same as practice: no history, no reason to keep it. |

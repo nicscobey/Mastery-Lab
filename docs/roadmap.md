@@ -46,6 +46,17 @@ flags (not automatic penalties) already exist in
   Respondus (ask a student or watch a practice quiz). If it doesn't leave the
   window, focus tracking won't catch it and the plan needs adjusting.
 
+## New ideas (added 2026-12-08)
+
+### 1. Attempt limit per period for graded labs (early follow-up to phase 7)
+
+- When a teacher assigns a graded lab to a period, let them limit how many
+  attempts count: 1, 2 or unlimited (phase 7 ships with unlimited, best
+  score by the deadline counts).
+- Set per period, like the due date, and locked once a student has started.
+  Students see "Attempt 1 of 2" on the lab's page.
+- Plan it soon after phase 7 (`docs/redesign-phase-7-plan.md`, decision 7).
+
 ## New ideas (added 2026-12-06)
 
 ### 1. Analytics: compare school years
