@@ -68,17 +68,19 @@ export function accurateTitres(record: AttemptRecord): (number | null)[] {
   });
 }
 
-/** How far past equivalence a trial went, mL: from the flask as the final reading was recorded, or else from its titre. */
+/** How far past equivalence a trial went, mL: from the flask as the final reading was recorded, or else from its titre (null without a titre). */
 export function overshootML(record: AttemptRecord, trial: number): number | null {
+  // No titre (unfinished, or a final reading not past the initial): no endpoint.
+  const row = trialOf(record, trial);
+  const titre = row ? trialVolumeML(row) : null;
+  if (titre === null) return null;
   const final = record.events.findLast((e) => e.type === "record_reading" && e.detail.trial === trial && e.detail.field === "finalReadingML");
   const flask = final?.detail.flaskML;
   if (typeof flask === "number") {
     const eq = typeof final?.detail.equivalenceML === "number" ? final.detail.equivalenceML : equivalenceOf(record);
     return round(flask - eq);
   }
-  const row = trialOf(record, trial);
-  const titre = row ? trialVolumeML(row) : null;
-  return titre === null ? null : round(titre - equivalenceOf(record));
+  return round(titre - equivalenceOf(record));
 }
 
 /**

@@ -332,3 +332,9 @@ test("scoring: each lost calculation line says what was written, the method and 
     { why: 'You wrote "same as NaOH", which isn\'t a number. Moles of HCl = moles of NaOH (they react 1 : 1) = 0.00240 mol.', points: 5 },
   ]);
 });
+
+test("scoring: a trial whose final reading isn't past its initial one has no titre (older records)", () => {
+  const r = attempt({ trials: { 2: { initial: 24.0, final: 0.1 } } });
+  assert.ok(reasons(r, "results").includes("No endpoint for trial 1: it wasn't finished (−4)"));
+  assert.equal(reasons(r, "results").filter((w) => w.startsWith("Precision")).length, 0, "the other two still agree");
+});

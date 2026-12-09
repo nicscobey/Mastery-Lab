@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TrialData } from "../attempt";
-import { BRIEFING_STEP, advance, currentLine, currentTask, enqueue, observe, resolve, startGuide, type GuideState, type LabSnapshot, type Script } from "../guide";
-import { LOOK_STEP, RECORD_STEP, SALTY_SCRIPT } from "../salty-script";
+import { BRIEFING_STEP, advance, currentLine, currentTask, enqueue, observe, resolve, restartAt, startGuide, type GuideState, type LabSnapshot, type Script } from "../guide";
+import { LOOK_STEP, RECORD_STEP, SALTY_SCRIPT, restartStep, restarted } from "../salty-script";
 
 const base: LabSnapshot = {
   view: "overview",
@@ -511,4 +511,45 @@ test("guide: already in the burette close-up when a reading comes up, the arrow 
   g = advance(SALTY_SCRIPT, g, s);
   assert.equal(g.step, look + 1);
   assert.equal(currentTask(SALTY_SCRIPT, g)?.highlight, "view-monitor");
+});
+
+test("guide: a step that says to skip itself is passed over when reached", () => {
+  const script: Script = { ...tiny, steps: [tiny.steps[0], { ...tiny.steps[1], skip: (s) => s.sampleIn }, tiny.steps[2]] };
+  let g = advance(script, startGuide(), base);
+  g = advance(script, g, base);
+  assert.equal(text(script, g), "bye", "skipped while the flask has its sample");
+  g = advance(script, advance(script, startGuide(), base), { ...base, sampleIn: false });
+  assert.equal(text(script, g), "do it", "not skipped otherwise");
+});
+
+// The bench right after a restart: fresh sample, burette refilled to 0.00, the trial's readings cleared.
+const restartedBench = (trial: number, trials: TrialData[] = []): LabSnapshot => ({ ...base, trials: trials.filter((t) => t.trial !== trial) });
+
+test("guide: starting the rough trial over goes back to its initial reading, and skips the sample", () => {
+  const steps = SALTY_SCRIPT.steps.map((st) => st.id);
+  // Mid-titration of the rough trial, with a reminder being put right.
+  const mid: GuideState = { ...startGuide(), step: steps.indexOf("titrate-1"), phase: "task", fixing: { id: "no-indicator", task: { label: "x", done: () => false }, fixed: [] } };
+  const s = restartedBench(1, [{ trial: 1, indicator: null, initialReadingML: 0.35, finalReadingML: null, rough: true }]);
+  let g = restartAt(SALTY_SCRIPT, mid, restartStep(1), s, restarted(1));
+  assert.equal(SALTY_SCRIPT.steps[g.step].id, "look-1");
+  assert.equal(g.fixing, null, "the reminder is gone: the restart put it right");
+  assert.match(text(SALTY_SCRIPT, g, s) ?? "", /Fresh start for rough trial/);
+  // Through the explanation, then look and record: the sample step is passed over (it's already in).
+  for (let i = 0; i < 10 && g.phase === "say"; i += 1) g = advance(SALTY_SCRIPT, g, s);
+  assert.equal(currentTask(SALTY_SCRIPT, g)?.highlight, "view-burette");
+  const look = { ...s, view: "burette" as const };
+  g = observe(SALTY_SCRIPT, g, look, s);
+  const typed = { ...look, view: "monitor" as const, trials: [{ trial: 1, indicator: null, initialReadingML: 0, finalReadingML: null, rough: true }] };
+  g = observe(SALTY_SCRIPT, g, typed, look);
+  for (let i = 0; i < 5 && currentLine(SALTY_SCRIPT, g); i += 1) g = advance(SALTY_SCRIPT, g, typed);
+  assert.equal(SALTY_SCRIPT.steps[g.step].id, "indicator-1", "straight on to the indicator");
+});
+
+test("guide: starting an accurate trial over goes back to its initial reading", () => {
+  const steps = SALTY_SCRIPT.steps.map((st) => st.id);
+  const mid: GuideState = { ...startGuide(), step: steps.indexOf("titrate-3"), phase: "task" };
+  const g = restartAt(SALTY_SCRIPT, mid, restartStep(3), restartedBench(3), restarted(3));
+  assert.equal(SALTY_SCRIPT.steps[g.step].id, LOOK_STEP.initialReadingML(3));
+  assert.match(text(SALTY_SCRIPT, g) ?? "", /Fresh start for trial 2/);
+  assert.equal(restartAt(SALTY_SCRIPT, mid, "no-such-step", base, []), mid, "an unknown step changes nothing");
 });

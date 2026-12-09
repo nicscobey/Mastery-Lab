@@ -72,6 +72,12 @@ export type Step = {
   task?: Task;
   /** Said once the task is done. */
   then?: Line[];
+  /**
+   * Passed over when reached, if true then (say, pipetting the sample when a
+   * restarted trial already has a fresh one), so Salty never asks for
+   * something already done.
+   */
+  skip?: (s: LabSnapshot) => boolean;
 };
 
 export type Interjection = {
@@ -175,6 +181,7 @@ export const resolve = <T>(v: T | ((s: LabSnapshot) => T), s: LabSnapshot): T =>
 /** Moves to the start of a step, skipping straight to its task if it has no opening lines. */
 function enterStep(script: Script, g: GuideState, step: number, s: LabSnapshot): GuideState {
   if (step >= script.steps.length) return { ...g, step, phase: "end", line: 0 };
+  if (script.steps[step].skip?.(s)) return enterStep(script, g, step + 1, s);
   const next: GuideState = { ...g, step, phase: "say", line: 0 };
   return script.steps[step].say.length ? next : afterSay(script, next, s);
 }
@@ -330,6 +337,19 @@ export function enqueue(g: GuideState, lines: Line[], supersedes: readonly Line[
   const [first, ...rest] = lines;
   // A reaction it cut into is said again after it.
   return { ...g, interjecting: first, queue: [...rest, ...(current ? [current] : []), ...queue] };
+}
+
+/**
+ * A trial started over (New trial mid-trial): back to the step `stepId`
+ * with the lab `s` as it is after the restart, `lines` said first. Whatever
+ * Salty was saying or waiting to say, and any mistake being put right, goes:
+ * the restart has put the bench right.
+ */
+export function restartAt(script: Script, g: GuideState, stepId: string, s: LabSnapshot, lines: Line[]): GuideState {
+  const index = script.steps.findIndex((st) => st.id === stepId);
+  if (index < 0) return g;
+  const back = enterStep(script, { ...g, queue: [], interjecting: null, fixing: null }, index, s);
+  return lines.length ? enqueue(back, lines) : back;
 }
 
 // ---------------------------------------------------------------- helpers for the script

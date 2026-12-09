@@ -54,6 +54,9 @@ test("attempt: trials are recorded, updated by number, and give the volume used"
   assert.equal(r.trials[1].indicator, "phenolphthalein");
   assert.equal(trialVolumeML(r.trials[1]), 24.25);
   assert.equal(trialVolumeML({ ...r.trials[1], finalReadingML: null }), null);
+  // Never zero or negative: no titre at all.
+  assert.equal(trialVolumeML({ ...r.trials[1], initialReadingML: 5, finalReadingML: 5 }), null);
+  assert.equal(trialVolumeML({ ...r.trials[1], initialReadingML: 24.3, finalReadingML: 0.1 }), null);
   assert.throws(() => recordTrial(r, { trial: 0 }), RangeError);
 });
 

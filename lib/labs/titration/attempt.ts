@@ -127,8 +127,14 @@ export function endAttempt(record: AttemptRecord, clock: Clock = systemClock): A
   return { ...record, header: { ...record.header, endedAt: clock().toISOString() } };
 }
 
-/** Volume delivered in a trial, mL (final − initial), or null until both readings exist. */
+/**
+ * Volume delivered in a trial, mL (final − initial), or null until both
+ * readings exist. A final reading at or above the initial one gives no titre
+ * (the lab refuses such a reading; older records may still hold one), so a
+ * titre is never zero or negative.
+ */
 export function trialVolumeML(trial: TrialData): number | null {
   if (trial.initialReadingML === null || trial.finalReadingML === null) return null;
-  return Math.round((trial.finalReadingML - trial.initialReadingML) * 100) / 100;
+  const titre = Math.round((trial.finalReadingML - trial.initialReadingML) * 100) / 100;
+  return titre > 0 ? titre : null;
 }

@@ -16,6 +16,7 @@ import {
   INDICATOR_ALREADY_IN,
   NO_SAMPLE_YET,
   READING_OFF_SCALE,
+  READING_OUT_OF_ORDER,
   READING_REPLIES,
   REPLIES,
   ACID_TOO_EARLY,
@@ -27,9 +28,12 @@ import {
   SALTY_QUESTIONS,
   SALTY_SCRIPT,
   SAMPLE_ALREADY_IN,
+  TITRE_NOT_POSITIVE,
   WRONG_INDICATOR,
   WELCOME_BACK,
   WRONG_READING,
+  restartStep,
+  restarted,
   stageOf,
 } from "@/lib/labs/titration/salty-script";
 import { accurateTitres, scoreAttempt, type Score } from "@/lib/labs/titration/scoring";
@@ -109,8 +113,10 @@ const STEP_NAMES = SALTY_SCRIPT.steps.map((st, i) => {
 });
 
 type Mode = "guided" | "free_play";
-/** Events saved at once (a reading, New trial, coming back); others within 10 seconds. */
-const SAVE_AT_ONCE = new Set(["record_reading", "reading_rejected", "new_trial", "calculate_titre", "resumed"]);
+/** Events saved at once (a reading, New trial, a restart, coming back); others within 10 seconds. */
+const SAVE_AT_ONCE = new Set(["record_reading", "reading_rejected", "new_trial", "trial_restarted", "calculate_titre", "resumed"]);
+/** How the student knows a trial (record trial 1 is the Rough column). */
+const trialTitle = (trial: number) => (trial === 1 ? "the rough trial" : `Trial ${trial - 1}`);
 
 /** Where Salty keeps his eye while the student works on a task. */
 const WATCH: Record<Highlight, Target> = {
@@ -223,6 +229,8 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  // New trial (or the NaOH bottle) mid-trial: the trial to start over, while its confirmation is open.
+  const [confirmRestart, setConfirmRestart] = useState<number | null>(null);
   const fpsRef = useRef<HTMLSpanElement>(null);
   const orbit = useRef<Orbit>({ yaw: 0, pitch: 0, zoom: 1 });
 
@@ -822,9 +830,27 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
     if (busy.current) return handBusy();
     setSwirl(true);
   };
+  /**
+   * The trial under way and not finished (no final reading yet), which New
+   * trial would start over rather than leave behind. Guided: the trial of
+   * the step Salty is on, once its flask is set up (before New trial in an
+   * accurate trial's first step, the bench still holds the last trial).
+   * Free play: a trial with an initial reading and no final one.
+   */
+  const openTrial = (): number | null => {
+    if (guided) {
+      const m = /^([a-z]+)-(\d+)$/.exec(SALTY_SCRIPT.steps[guide.step]?.id ?? "");
+      if (!m || m[1] === "fresh" || !sampleIn) return null;
+      const n = Number(m[2]);
+      return attempt.trials.find((t) => t.trial === n)?.finalReadingML != null ? null : n;
+    }
+    return attempt.trials.find((t) => t.initialReadingML !== null && t.finalReadingML === null)?.trial ?? null;
+  };
   const tryNewTrial = () => {
     // Guided: the rough trial is set up by hand first.
     if (guided && !sampleIn) return tell(NEW_TRIAL_NOT_YET, "");
+    const open = openTrial();
+    if (open !== null) return setConfirmRestart(open);
     newTrial();
   };
 
@@ -870,7 +896,12 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
   // Filling the burette: poured through a funnel to just above the 0.00 line.
   const onNaOH = () => {
     if (busy.current) return handBusy();
-    if (fillDrops !== null) return tell(ALREADY_FILLED, "The burette is already filled. Click New trial for a refill.");
+    if (fillDrops !== null) {
+      // Mid-trial, a refill means starting the trial over (or its initial reading would no longer hold).
+      const open = openTrial();
+      if (open !== null) return setConfirmRestart(open);
+      return tell(ALREADY_FILLED, "The burette is already filled. Click New trial for a refill.");
+    }
     if (opening > 0) {
       // A technique check (scoring.ts): the stopcock is closed while filling.
       setAttempt((a) => logEvent(a, "action_refused", { reason: "fill_stopcock_open" }));
@@ -905,6 +936,43 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
     setAttempt((a) => logEvent(a, "new_trial"));
     showToast("Fresh 25.00 mL sample in a clean flask; burette refilled to 0.00 mL.");
   };
+  /**
+   * Starts an unfinished trial over: its readings are cleared, the flask
+   * gets a fresh 25.00 mL sample and the burette is refilled to 0.00 mL. The
+   * trial keeps its number, and costs nothing by itself (mistakes made
+   * before it still count). Guided: Salty goes back to that trial's initial
+   * reading.
+   */
+  const restartTrial = (trial: number) => {
+    setConfirmRestart(null);
+    // Whatever the hand was doing stops (its change would land on the fresh flask).
+    timers.current.forEach((t) => window.clearTimeout(t));
+    timers.current = [];
+    busy.current = false;
+    setAction(null);
+    setOpen(0);
+    setSwirl(false);
+    fill(0);
+    putSample(true);
+    setLandedDrops(0);
+    setIndicator("none");
+    const clear = (trials: AttemptRecord["trials"]) => trials.map((t) => (t.trial === trial ? { ...t, initialReadingML: null, finalReadingML: null } : t));
+    setAttempt((a) => logEvent({ ...a, trials: clear(a.trials) }, "trial_restarted", { trial }));
+    const left = calculated.filter((n) => n !== trial);
+    setCalculated(left);
+    setSelected({ column: trial - 1, field: "initialReadingML" });
+    if (guided) {
+      store.restart(
+        restartStep(trial),
+        { ...snapshot, indicator: null, stopcockOpen: false, buretteFilled: true, sampleIn: true, swirling: false, landedML: 0, readingML: 0, trials: clear(attempt.trials), calculated: left },
+        restarted(trial),
+      );
+    } else {
+      const name = trialTitle(trial);
+      showToast(`${name[0].toUpperCase()}${name.slice(1)} started over: fresh 25.00 mL sample, burette refilled to 0.00 mL.`);
+    }
+    labRef.current?.focus({ preventScroll: true });
+  };
 
   // The things to click in the lab (pick.tsx), in Tab order: what each is called and does.
   useEffect(() => {
@@ -927,7 +995,7 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
 
   // For checks (test panel only): the bench actions, without clicking the 3D objects.
   useEffect(() => {
-    if (dev) Object.assign(window, { __labAct: { goggles: onGoggles, naoh: onNaOH, hcl: onHCl, indicator: onIndicator, open: setOpen }, __labPicks: picks });
+    if (dev) Object.assign(window, { __labAct: { goggles: onGoggles, naoh: onNaOH, hcl: onHCl, indicator: onIndicator, open: setOpen, newTrial: tryNewTrial }, __labPicks: picks });
   });
 
   // Ignore the loading stutter: no step-down while loading, or in the first 6 seconds after.
@@ -952,9 +1020,20 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
         store.say(offScale ? READING_OFF_SCALE : WRONG_READING[misreads.current++ % WRONG_READING.length], REPLIES);
         return false;
       }
-      // Right now: no more "are you sure?" about the earlier tries.
-      store.say([], READING_REPLIES);
     }
+    // A final reading must be past the initial one (and an initial one before the final), or the titre would be zero or less.
+    const row = attempt.trials.find((t) => t.trial === trial);
+    const outOfOrder =
+      selected.field === "finalReadingML"
+        ? row?.initialReadingML != null && typed <= row.initialReadingML + 1e-9
+        : row?.finalReadingML != null && typed >= row.finalReadingML - 1e-9;
+    if (outOfOrder) {
+      setAttempt((a) => logEvent(a, "reading_refused", { ...detail, reason: "out_of_order" }));
+      tell(READING_OUT_OF_ORDER, "The final reading must be bigger than the initial one. Check the burette again.");
+      return false;
+    }
+    // Right now: no more "are you sure?" about the earlier tries.
+    if (guided) store.say([], READING_REPLIES);
     setAttempt((a) =>
       logEvent(recordTrial(a, { trial, rough: selected.column === 0, [selected.field]: typed }), "record_reading", {
         ...detail,
@@ -972,6 +1051,9 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
     const trial = selected.column + 1;
     const t = attempt.trials.find((x) => x.trial === trial);
     const titre = t ? trialVolumeML(t) : null;
+    if (titre === null && t?.initialReadingML != null && t.finalReadingML !== null) {
+      return tell(TITRE_NOT_POSITIVE, "Those readings would give a titre of zero or less: the final reading must be bigger than the initial one.");
+    }
     if (titre === null) return tell(CALCULATE_NOT_YET, "Record both readings first: the titre is final minus initial.");
     setAttempt((a) => logEvent(a, "calculate_titre", { trial, titreML: titre }));
     setCalculated((c) => (c.includes(trial) ? c : [...c, trial]));
@@ -985,7 +1067,7 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
     if (target.closest("input, select, textarea")) return;
     if (target.closest("button") && (e.key === " " || e.key === "Enter" || e.key === "Tab")) return;
     // A dialog is open: only ? (to close the controls) gets through.
-    if ((helpOpen || confirmLeave || reportOpen) && e.key !== "?") return;
+    if ((helpOpen || confirmLeave || reportOpen || confirmRestart !== null) && e.key !== "?") return;
     if (e.key === "Tab") {
       // Through the objects in view; past the last (or before the first), on to the page's controls.
       const list = picks.tabbable();
@@ -1422,6 +1504,18 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
               <div className="mt-4 flex justify-end">
                 <button type="button" onClick={leaveLab} className={primaryButtonClass} data-testid="leave-yes">
                   Leave lab
+                </button>
+              </div>
+            </LabDialog>
+          )}
+          {confirmRestart !== null && (
+            <LabDialog title={`Start ${trialTitle(confirmRestart)} over?`} onClose={() => setConfirmRestart(null)} testId="restart-confirm" closeLabel="Keep going">
+              <p className="text-sm text-slate-700">
+                Its readings will be cleared, and you&apos;ll get a fresh 25.00 mL sample and a refilled burette. Your other trials stay as they are.
+              </p>
+              <div className="mt-4 flex justify-end">
+                <button type="button" onClick={() => restartTrial(confirmRestart)} className={primaryButtonClass} data-testid="restart-yes">
+                  Start over
                 </button>
               </div>
             </LabDialog>

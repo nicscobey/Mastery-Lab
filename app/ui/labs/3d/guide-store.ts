@@ -1,4 +1,4 @@
-import { advance, currentLine, enqueue, observe, resolve, startGuide, type GuideState, type LabSnapshot, type Line, type Script } from "@/lib/labs/titration/guide";
+import { advance, currentLine, enqueue, observe, resolve, restartAt, startGuide, type GuideState, type LabSnapshot, type Line, type Script } from "@/lib/labs/titration/guide";
 
 // Holds the guide (lib/labs/titration/guide.ts) for the page: the lab reports
 // each change with observe(), the panel moves on with next(). Each line's
@@ -47,6 +47,11 @@ export function createGuideStore(script: Script, start: LabSnapshot) {
     say(lines: Line[], supersedes: readonly Line[] = []) {
       // Fresh: the same reply again (the same click again) is said again.
       set(enqueue(state.guide, lines, supersedes), lines.length > 0);
+    },
+    /** A trial started over: Salty goes back to `stepId`, with the lab as the restart left it (see restartAt). */
+    restart(stepId: string, s: LabSnapshot, lines: Line[]) {
+      snap = s;
+      set(restartAt(script, state.guide, stepId, s, lines), true);
     },
     /** Back to a saved state (the test panel's rewind), with the lab as it was then. */
     restore(saved: GuideView, s: LabSnapshot) {

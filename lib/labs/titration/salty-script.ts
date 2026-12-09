@@ -98,6 +98,8 @@ function setUp(trial: number): Step[] {
       ],
       task: { label: "Click the unknown HCl bottle to pipette 25.00 mL into the flask", at: "hcl", done: (s) => s.sampleIn },
       then: [{ text: "25.00 mL of unknown acid, right under the burette.", mood: "happy", at: "flask" }],
+      // A restarted rough trial already has its fresh sample.
+      skip: (s) => s.sampleIn,
     });
   }
   steps.push(
@@ -631,6 +633,34 @@ export const NEW_TRIAL_NOT_YET: Line[] = [
   },
 ];
 
+/** Where Salty picks up when a trial is started over (New trial mid-trial): its initial reading. */
+export const restartStep = (trial: number) => LOOK_STEP.initialReadingML(trial);
+
+/** Said as a trial starts over, before that trial's first reading. */
+export const restarted = (trial: number): Line[] => [
+  {
+    text: `Fresh start for ${label(trial)}: a new 25.00 mL sample and a refilled burette. Its readings are cleared, so we'll record them again.`,
+    mood: "happy",
+    gesture: "thumbs",
+    at: "flask",
+  },
+];
+
+/** A final reading that isn't past the initial one (or an initial reading past the final one). */
+export const READING_OUT_OF_ORDER: Line[] = [
+  {
+    text: "That can't be right: the final reading is always bigger than the initial one, because the level goes down the burette as the NaOH runs out. Take another look at the burette.",
+    mood: "thinking",
+    gesture: "point",
+    at: "burette",
+  },
+];
+
+/** Calculate with readings that would give a titre of zero or less. */
+export const TITRE_NOT_POSITIVE: Line[] = [
+  { text: "Those readings would give a titre of zero or less. The final reading has to be bigger than the initial one: check both.", mood: "thinking", gesture: "point", at: "computer" },
+];
+
 /** Calculate before both of the trial's readings are recorded. */
 export const CALCULATE_NOT_YET: Line[] = [
   { text: "Record both readings first. The titre is the final reading minus the initial one.", mood: "thinking", gesture: "point", at: "computer" },
@@ -656,5 +686,7 @@ export const REPLIES: readonly Line[] = [
   ...NOTHING_TO_SWIRL,
   ...NEW_TRIAL_NOT_YET,
   ...CALCULATE_NOT_YET,
+  ...READING_OUT_OF_ORDER,
+  ...TITRE_NOT_POSITIVE,
   ...HAND_BUSY,
 ];
