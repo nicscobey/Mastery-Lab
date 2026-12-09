@@ -3,6 +3,60 @@
 Ideas for future work. Nothing here is approved for building yet; each item
 gets its own design doc (like the others in `docs/`) before any code.
 
+## Titration lab: fix before it's ready (MVP, found 2026-12-09)
+
+Found in a full guided run of an assigned lab. The lab isn't considered
+ready for students until these are fixed.
+
+### 1. Running out of NaOH
+
+- **Early NaOH isn't stopped.** In guided mode a student could run lots of
+  NaOH out of the burette before the step that calls for it. Opening the
+  stopcock before that step should get a Salty reply ("Not yet…", new
+  wording on repeats), and it should count as a technique mistake (first
+  one free, repeats cost points).
+- **Empty burette mid-trial goes unnoticed.** When the burette ran out
+  during a trial, Salty said nothing and the student was stuck. Detect it,
+  have Salty tell them to refill and start the trial over (with the usual
+  "Your turn" highlight), and never score that trial.
+- **Prevention:** before a trial starts, if the initial reading leaves too
+  little NaOH to reach the expected endpoint (estimate from the attempt's
+  unknown, with a margin), Salty suggests refilling first.
+- Free play: the same situations get a short note (no Salty).
+
+### 2. Stale "no indicator" reminder
+
+- If the student starts titrating without indicator, Salty says so and
+  that reminder becomes the task (with "Your turn" on the stopcock). After
+  the student adds the indicator, the reminder and highlight stay.
+- Fix: when the problem a reminder is about is solved, clear it, add a
+  short acknowledgment ("That's better: now we'll be able to see the
+  endpoint."), and restore the step's own task and highlight. Check every
+  reminder that becomes the task (no indicator, keep swirling, stop
+  swirling, any others).
+
+### 3. "New trial" during an unfinished trial
+
+- It should start **that same trial over**: ask first ("Start Trial 1
+  over? Its readings will be cleared."), clear that trial's readings on
+  the computer, give a fresh 25.00 mL sample and a refilled burette, keep
+  the same trial number, and log it (for example `trial_restarted`).
+  Restarting doesn't cost points by itself. Finished trials never change.
+  Same in free play.
+
+### 4. Negative titres (safety net)
+
+- A full run produced Initial 35.50, Final 26.70, Titre −8.80: the burette
+  was refilled mid-trial but the old initial reading stayed.
+- Refilling during an unfinished trial should only happen by restarting
+  the trial (clicking the NaOH bottle mid-trial asks "Start Trial N
+  over?").
+- A final reading lower than or equal to the initial reading is refused
+  (Salty explains in guided mode; a short note in free play) and never
+  recorded.
+- "Calculate titre" never gives a zero or negative titre, and scoring
+  ignores any such trial.
+
 ## New ideas (added 2026-12-07)
 
 ### 1. Secure test mode: additions to assessments (item 2 of 2026-12-03)

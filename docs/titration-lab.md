@@ -158,6 +158,10 @@ first.**
 
 ## Before students use it
 
+> **Before the lab is ready (MVP):** fix the four bugs listed under
+> "Titration lab: fix before it's ready" in `docs/roadmap.md` (found
+> 2026-12-09).
+
 Scoring, the results sheet and report, saving/resuming attempts and the
 Labs pages are built and **live** (deployed 2026-12-05, `main` at
 `d8f8a78`). Still to do, in order:
