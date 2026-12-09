@@ -1,0 +1,300 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { ActionButton } from "@/app/ui/action-button";
+import { Card } from "@/app/ui/card";
+import { ClassSkeleton } from "@/app/ui/class-header";
+import { secondaryButtonClass } from "@/app/ui/form-styles";
+import { LabAssignForm, LabAssignmentEditForm, LabExtendForm } from "@/app/ui/lab-assignment-forms";
+import { LocalTime } from "@/app/ui/local-time";
+import { StatusBadge } from "@/app/ui/student-class-list";
+import { KindTag } from "@/app/ui/units-board";
+import { requireTeacher } from "@/lib/auth";
+import { getClassContent } from "@/lib/class-content";
+import { getClassLab, type ClassLabDetail, type LabPeriodRow, type LabResultRow } from "@/lib/class-labs";
+import { formatScore, labCountsText, labPeriodCounts, labStatusText } from "@/lib/lab-grades";
+import { removeLabActivity, setLabActivityArchived, setLabAssignmentArchived } from "@/lib/lab-actions";
+import { labRunHref, labSourceLine, reportHref } from "@/lib/labs/registry";
+import { classPath, classUnitsPath, labActivityPath, studentPath } from "@/lib/paths";
+
+export const metadata: Metadata = {
+  title: "Lab",
+};
+
+// A lab in its class (docs/redesign-phase-7-plan.md §2): one row per period
+// (assign, dates, progress), then one period's results. Addressed by the
+// activity, since the same lab can be in a class twice (decision 8).
+export default function ClassLabPage({ params, searchParams }: PageProps<"/classes/[id]/labs/[activityId]">) {
+  return (
+    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+      <Suspense fallback={<ClassSkeleton />}>
+        {Promise.all([params, searchParams]).then(([{ id, activityId }, query]) => (
+          <ClassLab courseId={id} activityId={activityId} periodId={typeof query.period === "string" ? query.period : null} />
+        ))}
+      </Suspense>
+    </main>
+  );
+}
+
+async function ClassLab({ courseId, activityId, periodId }: { courseId: string; activityId: string; periodId: string | null }) {
+  const user = await requireTeacher();
+  const content = await getClassContent(user.id, courseId);
+  if (!content) notFound();
+  const detail = await getClassLab(content, activityId, periodId);
+  if (!detail) notFound();
+  const { lab, info, unit, periods, selected } = detail;
+  const name = info?.name ?? lab.labId;
+  const unassigned = periods.filter((p) => !p.assignment && !p.period.archived);
+
+  return (
+    <>
+      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
+        <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
+          {content.course.name}
+        </Link>
+        <span aria-hidden>/</span>
+        <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
+          {unit?.title ?? "No unit"}
+        </Link>
+        <span aria-hidden>/</span>
+        <span className="text-slate-900">{name}</span>
+      </nav>
+
+      <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-3">
+            <KindTag kind="lab" />
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{name}</h1>
+            {lab.archived && <StatusBadge tone="slate">Archived</StatusBadge>}
+          </div>
+          <p className="mt-1 text-sm text-slate-600">
+            {[unit?.title ?? "No unit", info ? labSourceLine(info) : "From STEMwise"].join(" · ")}
+          </p>
+          {info && <p className="mt-2 max-w-2xl text-slate-600">{info.teacherSummary}</p>}
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {info?.status === "available" && (
+            <a href={labRunHref(lab.labId, "guided", { preview: true })} className={secondaryButtonClass} data-testid="lab-preview">
+              Preview
+            </a>
+          )}
+          {lab.archived ? null : lab.started ? (
+            <ActionButton
+              action={setLabActivityArchived.bind(null, courseId, lab.activityId, true)}
+              label="Archive"
+              pendingLabel="Archiving…"
+              confirmMessage={`Archive ${name}? Students stop seeing it; their work stays in Grades.`}
+            />
+          ) : (
+            <ActionButton
+              action={removeLabActivity.bind(null, courseId, lab.activityId)}
+              label="Remove from class"
+              pendingLabel="Removing…"
+              tone="danger"
+              confirmMessage={`Remove ${name} from this class? Nobody has started it, so nothing is lost.`}
+            />
+          )}
+        </div>
+      </div>
+
+      {lab.archived && (
+        <div className="mt-6 flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-700">
+          <span>This lab is archived. Students don&rsquo;t see it; their work stays in Grades.</span>
+          <ActionButton
+            action={setLabActivityArchived.bind(null, courseId, lab.activityId, false)}
+            label="Unarchive"
+            pendingLabel="Unarchiving…"
+            tone="primary"
+          />
+        </div>
+      )}
+
+      <div className="mt-8 space-y-6">
+        <Card title="Periods" description="Each period has its own dates. Students do an assigned lab in Guided mode.">
+          <ul className="divide-y divide-slate-100">
+            {periods.map((row) => (
+              <PeriodRow key={row.period.id} courseId={courseId} detail={detail} row={row} selected={selected?.period.id === row.period.id} />
+            ))}
+          </ul>
+          {!lab.archived && unassigned.length > 0 && info?.status === "available" && (
+            <div className="border-t border-slate-100 p-5">
+              <h3 className="text-sm font-semibold text-slate-900">
+                {unassigned.length === periods.filter((p) => !p.period.archived).length ? "Assign to periods" : "Assign to more periods"}
+              </h3>
+              <div className="mt-4">
+                <LabAssignForm
+                  courseId={courseId}
+                  activityId={lab.activityId}
+                  periods={unassigned.map((p) => ({ id: p.period.id, label: p.period.label }))}
+                />
+              </div>
+            </div>
+          )}
+        </Card>
+
+        {selected?.assignment && <Results courseId={courseId} detail={detail} row={selected} />}
+      </div>
+    </>
+  );
+}
+
+function PeriodRow({ courseId, detail, row, selected }: { courseId: string; detail: ClassLabDetail; row: LabPeriodRow; selected: boolean }) {
+  const a = row.assignment;
+  return (
+    <li className="px-5 py-4 text-sm" data-testid="lab-period-row">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-semibold text-slate-900">
+            {row.period.label}
+            {a?.archived && <span className="ml-2 text-xs font-medium text-slate-500">Archived</span>}
+          </p>
+          {a ? (
+            <>
+              <p className="mt-0.5 text-slate-600">
+                {a.graded ? "Graded" : "Not graded"} · opens <LocalTime value={a.opensAt} dateOnly />
+                {a.dueAt ? (
+                  <>
+                    {" "}
+                    · due <LocalTime value={a.dueAt} />
+                  </>
+                ) : (
+                  " · no due date"
+                )}
+              </p>
+              {row.counts && <p className="mt-0.5 text-slate-500">{labCountsText(row.counts)}</p>}
+            </>
+          ) : (
+            <p className="mt-0.5 text-slate-400">Not assigned yet</p>
+          )}
+        </div>
+        {a && (
+          <div className="flex shrink-0 flex-wrap items-center gap-1">
+            {!selected && (
+              <Link
+                href={labActivityPath(courseId, detail.lab.activityId, row.period.id)}
+                className="rounded-md px-2 py-1 font-medium text-brand-700 hover:bg-brand-50"
+              >
+                Results
+              </Link>
+            )}
+            <ActionButton
+              action={setLabAssignmentArchived.bind(null, courseId, a.id, !a.archived)}
+              label={a.archived ? "Unarchive" : "Archive"}
+              pendingLabel="Saving…"
+              confirmMessage={a.archived ? undefined : `Archive this lab for ${row.period.label}? Students there stop seeing it.`}
+            />
+          </div>
+        )}
+      </div>
+      {a && !a.archived && !detail.lab.archived && (
+        <details className="mt-3">
+          <summary className="cursor-pointer text-sm font-medium text-slate-600 hover:text-slate-900">Edit dates</summary>
+          <div className="mt-3">
+            <LabAssignmentEditForm
+              courseId={courseId}
+              labAssignmentId={a.id}
+              opensAt={a.opensAt}
+              dueAt={a.dueAt}
+              graded={a.graded}
+              started={detail.lab.started}
+            />
+          </div>
+        </details>
+      )}
+    </li>
+  );
+}
+
+function Results({ courseId, detail, row }: { courseId: string; detail: ClassLabDetail; row: LabPeriodRow }) {
+  const a = row.assignment!;
+  const active = detail.results.filter((r) => !r.removed);
+  const counts = labPeriodCounts(active.map((r) => ({ status: r.status, inProgress: r.inProgress, bestPct: r.bestPct })));
+  return (
+    <Card title={`${row.period.label} results`} description={labCountsText(counts)}>
+      {detail.results.length === 0 ? (
+        <p className="px-5 py-4 text-sm text-slate-500">No students in {row.period.label} yet.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm" data-testid="lab-results">
+            <thead className="bg-slate-50 text-xs text-slate-500">
+              <tr>
+                <th className="px-5 py-2 font-medium">Student</th>
+                <th className="px-3 py-2 font-medium">Status</th>
+                <th className="px-3 py-2 font-medium">Best score</th>
+                <th className="px-3 py-2 font-medium">Late</th>
+                <th className="px-3 py-2 font-medium">Last activity</th>
+                <th className="px-5 py-2 font-medium">
+                  <span className="sr-only">Report and deadline</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-slate-800">
+              {detail.results.map((r) => (
+                <ResultRow key={r.studentId} courseId={courseId} detail={detail} labAssignmentId={a.id} graded={a.graded} row={r} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function ResultRow({
+  courseId,
+  detail,
+  labAssignmentId,
+  graded,
+  row: r,
+}: {
+  courseId: string;
+  detail: ClassLabDetail;
+  labAssignmentId: string;
+  graded: boolean;
+  row: LabResultRow;
+}) {
+  const shownScore = r.gradePct ?? r.bestPct;
+  return (
+    <tr data-testid="lab-result-row" className="align-top">
+      <td className="px-5 py-2.5 font-medium">
+        <Link href={studentPath(courseId, r.studentId)} className="text-slate-900 hover:text-brand-700">
+          {r.name}
+        </Link>
+        {r.removed && <span className="ml-2 text-xs font-normal text-slate-500">Removed</span>}
+      </td>
+      <td className={`px-3 py-2.5 ${r.status === "missing" ? "font-semibold text-red-800" : ""}`}>
+        {labStatusText(r.status)}
+        {r.inProgress && r.status !== "in_progress" && <span className="block text-xs text-slate-500">Another attempt in progress</span>}
+      </td>
+      <td className="px-3 py-2.5 tabular-nums">{r.status === "missing" ? "0%" : shownScore === null ? "—" : formatScore(shownScore)}</td>
+      <td className="px-3 py-2.5 text-amber-800">{r.latePct === null ? "" : formatScore(r.latePct)}</td>
+      <td className="px-3 py-2.5 whitespace-nowrap text-slate-600">{r.lastActivityAt ? <LocalTime value={r.lastActivityAt} /> : "—"}</td>
+      <td className="px-5 py-2.5 text-right">
+        <div className="flex flex-col items-end gap-1">
+          {r.reportAttemptId && (
+            <Link href={reportHref(detail.lab.labId, r.reportAttemptId)} className="font-medium whitespace-nowrap text-brand-700 hover:text-brand-900">
+              View report
+            </Link>
+          )}
+          {graded && !r.removed && (
+            <details className="text-left">
+              <summary className="cursor-pointer text-xs font-medium text-slate-600 hover:text-slate-900">
+                {r.extendedTo ? (
+                  <>
+                    Extended to <LocalTime value={r.extendedTo} dateOnly />
+                  </>
+                ) : (
+                  "Extend deadline"
+                )}
+              </summary>
+              <div className="mt-2">
+                <LabExtendForm courseId={courseId} labAssignmentId={labAssignmentId} studentId={r.studentId} extendedTo={r.extendedTo} />
+              </div>
+            </details>
+          )}
+        </div>
+      </td>
+    </tr>
+  );
+}

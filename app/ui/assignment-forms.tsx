@@ -17,7 +17,7 @@ type State = { error?: string; saved?: boolean } | undefined;
 
 const DEFAULT_QUESTIONS_PER_ATTEMPT = 10;
 
-function ErrorText({ state }: { state: State }) {
+export function ErrorText({ state }: { state: State }) {
   if (state?.error) {
     return (
       <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -33,7 +33,7 @@ function ErrorText({ state }: { state: State }) {
 }
 
 /** A datetime-local input whose ISO value is submitted under `name`. */
-function DateTimeField({
+export function DateTimeField({
   name,
   label,
   hint,
@@ -96,7 +96,7 @@ function ReferenceSheetChoices({ initial = [] }: { initial?: SheetId[] }) {
   );
 }
 
-function BrowserOnly({ children }: { children: React.ReactNode }) {
+export function BrowserOnly({ children }: { children: React.ReactNode }) {
   // Time inputs use the viewer's time zone, which the server doesn't know.
   return useInBrowser() ? <>{children}</> : <div className="h-40" aria-busy="true" />;
 }
