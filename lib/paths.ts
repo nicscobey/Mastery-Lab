@@ -15,7 +15,7 @@ const withQuery = (path: string, query: Record<string, string | null | undefined
 // A class and its tabs.
 export const classPath = (courseId: string) => `/classes/${courseId}`;
 /** The Units tab; `show` opens it on one filter (the old Reviews and Question Bank lists land here). */
-export const classUnitsPath = (courseId: string, show?: "practice" | "labs" | "skills") =>
+export const classUnitsPath = (courseId: string, show?: "practice" | "labs" | "tests" | "skills") =>
   withQuery(`/classes/${courseId}/units`, { show });
 /** The old period page; it redirects to the Students tab with that period selected (phase 4). */
 export const periodPath = (courseId: string, periodId: string) => `/classes/${courseId}/periods/${periodId}`;
@@ -60,6 +60,11 @@ export const newPracticePath = (courseId: string, unitId?: string | null) =>
 /** `period` shows that period's results. */
 export const labActivityPath = (courseId: string, activityId: string, periodId?: string | null) =>
   withQuery(`/classes/${courseId}/labs/${activityId}`, { period: periodId });
+
+// Tests (an `assessments` row, placed in a class as an activity).
+export const testPath = (courseId: string, testId: string) => `/classes/${courseId}/tests/${testId}`;
+export const newTestPath = (courseId: string, unitId?: string | null) =>
+  withQuery(`/classes/${courseId}/tests/new`, { unit: unitId });
 
 // Skills (a `learning_objectives` row: its home class, or shared with this one).
 export const skillPath = (courseId: string, skillId: string) => `/classes/${courseId}/skills/${skillId}`;

@@ -27,6 +27,8 @@ test("units before the current one are done, after it upcoming; with none curren
 });
 
 test("unit summaries", () => {
+  assert.equal(unitSummary({ practice: 1, labs: 1, tests: 2, skills: 3 }, "current"), "1 practice · 1 lab · 2 tests · 3 skills");
+  assert.equal(unitSummary({ practice: 0, tests: 1, skills: 0 }, "open"), "1 test");
   assert.equal(unitSummary({ practice: 2, skills: 6 }, "done"), "Done · 2 practice · 6 skills");
   assert.equal(unitSummary({ practice: 1, skills: 1 }, "upcoming"), "1 practice · 1 skill · not started");
   assert.equal(unitSummary({ practice: 0, skills: 0 }, "open"), "Empty");

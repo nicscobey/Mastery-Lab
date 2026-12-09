@@ -4,17 +4,17 @@ import { Suspense } from "react";
 import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
 import { UnitsBoard, type BoardFilter, type BoardSection } from "@/app/ui/units-board";
 import { requireTeacher } from "@/lib/auth";
-import { getClassContent, type ClassActivity, type ClassContent, type ClassLab } from "@/lib/class-content";
+import { getClassContent, type ClassActivity, type ClassContent, type ClassLab, type ClassTest } from "@/lib/class-content";
 import { dueSummary, periodsLabel, readiness, sharedWithLabel, unitStates, unitSummary } from "@/lib/class-units";
 import { getLab, LABS, labSourceLine } from "@/lib/labs/registry";
-import { labActivityPath, newPracticePath, newSkillPath, practicePath, skillPath } from "@/lib/paths";
+import { labActivityPath, newPracticePath, newSkillPath, newTestPath, practicePath, skillPath, testPath } from "@/lib/paths";
 
 export const metadata: Metadata = {
   title: "Units",
 };
 
 // A class's Units tab (docs/navigation-redesign-tech.md §3.2). ?show=practice,
-// ?show=labs or ?show=skills opens it on that filter.
+// ?show=labs, ?show=tests or ?show=skills opens it on that filter.
 export default function UnitsPage({ params, searchParams }: PageProps<"/classes/[id]/units">) {
   return (
     <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
@@ -22,7 +22,11 @@ export default function UnitsPage({ params, searchParams }: PageProps<"/classes/
         {Promise.all([params, searchParams]).then(([{ id }, query]) => (
           <Units
             courseId={id}
-            show={query.show === "practice" || query.show === "labs" || query.show === "skills" ? query.show : "all"}
+            show={
+              query.show === "practice" || query.show === "labs" || query.show === "tests" || query.show === "skills"
+                ? query.show
+                : "all"
+            }
           />
         ))}
       </Suspense>
@@ -41,6 +45,7 @@ async function Units({ courseId, show }: { courseId: string; show: BoardFilter }
         courseId={courseId}
         sections={boardSections(content, new Date())}
         newPracticeHref={newPracticePath(courseId)}
+        newTestHref={newTestPath(courseId)}
         newSkillHref={newSkillPath(courseId)}
         initialFilter={show}
         catalog={LABS}
@@ -97,11 +102,33 @@ function boardSections(content: ClassContent, now: Date): BoardSection[] {
     };
   };
 
+  const toTest = (t: ClassTest) => {
+    const live = t.assignments.filter((x) => !x.archived);
+    return {
+      activityId: t.activityId,
+      kind: "test" as const,
+      testKind: t.kind,
+      position: t.position,
+      href: testPath(course.id, t.testId),
+      title: t.title,
+      archived: t.archived,
+      badge: t.archived ? "Archived" : t.status === "draft" ? "Draft" : null,
+      detail: `${t.timeLimitMinutes} min`,
+      periods: live.length ? periodsLabel(live.map((x) => labelFor.get(x.periodId) ?? "")) : null,
+      due: dueSummary(
+        live.map((x) => x.closesAt),
+        now,
+      ),
+      closes: true,
+    };
+  };
+
   const section = (id: string | null, title: string): BoardSection => {
     const state = id ? states.get(id)! : "open";
     const acts = [
       ...activities.filter((a) => a.unitId === id).map(toActivity),
       ...content.labs.filter((l) => l.unitId === id).map(toLab),
+      ...content.tests.filter((t) => t.unitId === id).map(toTest),
     ].sort((x, y) => x.position - y.position);
     const sks = skills.filter((s) => s.unitId === id).sort((x, y) => x.position - y.position);
     return {
@@ -109,10 +136,16 @@ function boardSections(content: ClassContent, now: Date): BoardSection[] {
       title,
       state,
       summary: unitSummary(
-        { practice: acts.filter((a) => a.kind === "practice").length, labs: acts.filter((a) => a.kind === "lab").length, skills: sks.length },
+        {
+          practice: acts.filter((a) => a.kind === "practice").length,
+          labs: acts.filter((a) => a.kind === "lab").length,
+          tests: acts.filter((a) => a.kind === "test").length,
+          skills: sks.length,
+        },
         state,
       ),
       newPracticeHref: newPracticePath(course.id, id),
+      newTestHref: newTestPath(course.id, id),
       newSkillHref: newSkillPath(course.id, id),
       // eslint-disable-next-line @typescript-eslint/no-unused-vars -- position only orders the list
       activities: acts.map(({ position, ...a }) => a),

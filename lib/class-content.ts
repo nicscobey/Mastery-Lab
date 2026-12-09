@@ -37,6 +37,21 @@ export type ClassLab = {
   assignments: { id: string; periodId: string; opensAt: string; dueAt: string | null; graded: boolean; completion: boolean; archived: boolean }[];
 };
 
+/** A test (quiz or test) placed in this class (an `activities` row of kind test). */
+export type ClassTest = {
+  activityId: string;
+  testId: string;
+  title: string;
+  kind: "quiz" | "test";
+  status: "draft" | "published";
+  archived: boolean;
+  unitId: string | null;
+  position: number;
+  timeLimitMinutes: number;
+  /** One per period it's assigned to. */
+  assignments: { id: string; periodId: string; opensAt: string; closesAt: string; archived: boolean }[];
+};
+
 /** A skill in this class: its home class, or shared with it. */
 export type ClassSkill = {
   id: string;
@@ -70,6 +85,8 @@ export type ClassContent = {
   activities: ClassActivity[];
   /** Labs, in the same per-unit order as practice (positions are shared). */
   labs: ClassLab[];
+  /** Tests, in the same per-unit order as practice and labs. */
+  tests: ClassTest[];
   skills: ClassSkill[];
   /** The teacher's other classes (for Share and Copy). */
   otherClasses: OtherClass[];
@@ -109,7 +126,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
     supabase.from("units").select("id, title, position").eq("course_id", courseId).order("position"),
     supabase
       .from("activities")
-      .select("id, kind, review_id, lab_id, unit_id, position, archived_at")
+      .select("id, kind, review_id, lab_id, assessment_id, unit_id, position, archived_at")
       .eq("course_id", courseId)
       .order("position"),
     supabase
@@ -128,11 +145,12 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
 
   const reviewIds = (activities.data ?? []).filter((a) => a.kind === "practice").map((a) => a.review_id as string);
   const labActivityIds = (activities.data ?? []).filter((a) => a.kind === "lab").map((a) => a.id as string);
+  const testIds = (activities.data ?? []).filter((a) => a.kind === "test").map((a) => a.assessment_id as string);
   const sharedIds = (sharedIn.data ?? []).map((s) => s.objective_id);
   const homeIds = (homeSkills.data ?? []).map((s) => s.id);
   const skillIds = [...homeIds, ...sharedIds];
 
-  const [reviews, reviewSkills, assignments, sharedSkills, shares, questions, labAssignments] = await Promise.all([
+  const [reviews, reviewSkills, assignments, sharedSkills, shares, questions, labAssignments, tests, testAssignments] = await Promise.all([
     reviewIds.length
       ? supabase.from("reviews").select("id, title, status, archived_at").in("id", reviewIds)
       : empty(),
@@ -156,8 +174,27 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
           .select("id, activity_id, class_id, opens_at, due_at, graded, completion, archived_at")
           .in("activity_id", labActivityIds)
       : empty(),
+    testIds.length
+      ? supabase.from("assessments").select("id, title, kind, status, time_limit_minutes, archived_at").in("id", testIds)
+      : empty(),
+    testIds.length
+      ? supabase
+          .from("assessment_assignments")
+          .select("id, assessment_id, class_id, opens_at, closes_at, archived_at")
+          .in("assessment_id", testIds)
+      : empty(),
   ]);
-  if (reviews.error || reviewSkills.error || assignments.error || sharedSkills.error || shares.error || questions.error || labAssignments.error) {
+  if (
+    reviews.error ||
+    reviewSkills.error ||
+    assignments.error ||
+    sharedSkills.error ||
+    shares.error ||
+    questions.error ||
+    labAssignments.error ||
+    tests.error ||
+    testAssignments.error
+  ) {
     throw new Error("Could not load this class.");
   }
   const labAssignmentIds = (labAssignments.data ?? []).map((a) => a.id as string);
@@ -168,6 +205,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
   const startedAssignments = new Set((labAttempts.data ?? []).map((a) => a.assignment_id as string));
 
   const reviewFor = new Map((reviews.data ?? []).map((r) => [r.id, r]));
+  const testFor = new Map((tests.data ?? []).map((t) => [t.id as string, t]));
   const skillCount = countBy((reviewSkills.data ?? []).map((r) => r.review_id));
   const activeCount = countBy((questions.data ?? []).map((q) => q.objective_id));
   const assignmentsFor = new Map<string, ClassActivity["assignments"]>();
@@ -260,6 +298,31 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
             completion: Boolean(x.completion),
             archived: x.archived_at !== null,
           })),
+        };
+      }),
+    tests: (activities.data ?? [])
+      .filter((a) => a.kind === "test" && testFor.has(a.assessment_id as string))
+      .map((a) => {
+        const t = testFor.get(a.assessment_id as string)!;
+        return {
+          activityId: a.id as string,
+          testId: t.id as string,
+          title: t.title as string,
+          kind: t.kind as "quiz" | "test",
+          status: t.status as "draft" | "published",
+          archived: t.archived_at !== null,
+          unitId: a.unit_id as string | null,
+          position: a.position as number,
+          timeLimitMinutes: t.time_limit_minutes as number,
+          assignments: (testAssignments.data ?? [])
+            .filter((x) => x.assessment_id === t.id)
+            .map((x) => ({
+              id: x.id as string,
+              periodId: x.class_id as string,
+              opensAt: x.opens_at as string,
+              closesAt: x.closes_at as string,
+              archived: x.archived_at !== null,
+            })),
         };
       }),
     activities: (activities.data ?? [])

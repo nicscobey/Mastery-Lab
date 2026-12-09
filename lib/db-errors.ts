@@ -112,6 +112,18 @@ export function explain(error: DbError): string {
   if (error.message.includes("the new period is archived")) return "That period is archived. Reopen it first, or choose another.";
   if (error.message.includes("student is not actively enrolled")) return "This student isn't in that period anymore.";
   if (error.message.includes("extra time must be")) return "Choose None, 1.5× or 2×.";
+  // Tests (phase 8).
+  if (error.message.includes("a test needs at least one question")) return "Add at least one question before publishing.";
+  if (error.message.includes("a draft question is on this test")) {
+    return "A draft question is on this test. Activate it on its skill page, or take it off the test.";
+  }
+  if (error.message.includes("a random block asks for more questions than its skill has")) {
+    return "A random block asks for more questions than its skill has. Lower its number, or add questions to the skill.";
+  }
+  if (error.message.includes("students have started this test")) {
+    return "Students have started this test, so its questions, time limit and shuffles can't change.";
+  }
+  if (error.message.includes("that skill isn't available")) return "That skill can't be used here.";
   if (error.message.startsWith("mastery_lab: ")) {
     const text = error.message.slice("mastery_lab: ".length);
     return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;

@@ -234,7 +234,7 @@ composite foreign keys carrying `teacher_id` / `student_id`):
 | `assessment_attempts` | `id`, `assignment_id`, `student_id`, `attempt_number` (1 until 8c), `status` (`in_progress`/`submitted`/`submitted_by_timer`), `started_at`, `deadline_at`, `time_multiplier` (copied at start), `submitted_at` | One in progress at most; `deadline_at` only moves later |
 | `assessment_attempt_items` | `attempt_id`, `student_id`, `position`, `item_id`, `question_id`, `choice_order uuid[]`, `points` | The fixed paper, drawn and shuffled once at start; append-only |
 | `assessment_answers` | `attempt_id`, `student_id`, `question_id`, `choice_id` (null = cleared), `flagged`, `saved_at` | Frozen at submit (trigger) |
-| `assessment_events` | `id`, `attempt_id`, `assignment_id`, `student_id`, `kind`, `occurred_at`, `client_at`, `detail` (≤ 1 KB) | Append-only. Kinds now: `started`, `resumed`, `answered`, `left`, `returned`, `reference_opened`, `copy_blocked`, `page_modified`, `fullscreen_unavailable`, `submitted` (a text check, widened in 8b and 8c) |
+| `assessment_events` | `id`, `attempt_id`, `assignment_id`, `student_id`, `kind`, `occurred_at`, `client_at`, `detail` (≤ 2 KB; larger refused) | Append-only. Kinds now: `started`, `resumed`, `answered`, `left`, `returned`, `reference_opened`, `copy_blocked`, `page_modified`, `fullscreen_unavailable`, `submitted` (a text check, widened in 8b and 8c) |
 | `assessment_attempt_scores` | `attempt_id`, `points_earned`, `points_possible`, `score_percent`, `item_results`, `graded_at` | Append-only |
 | `assessment_question_holds` | `question_id` (PK), `assessment_id`, `teacher_id`, `created_at`, `released_at`, `released_by` | Questions held out of practice (check C) |
 
