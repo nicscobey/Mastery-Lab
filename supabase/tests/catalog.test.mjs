@@ -5,20 +5,20 @@ import assert from 'node:assert/strict';
 import { Session } from './lib/db.mjs';
 
 const RPCS = [
-  'acknowledge_result_discrepancy', 'activate_question', 'add_assignment_objectives', 'archive_assignment', 'archive_class',
+  'acknowledge_result_discrepancy', 'activate_question', 'add_assignment_objectives', 'add_lab_activity', 'archive_assignment', 'archive_class',
   'archive_objective', 'archive_question', 'archive_review', 'complete_attempt', 'complete_tutorial', 'copy_skill', 'create_assignment',
-  'create_class', 'create_course', 'create_objective', 'create_question', 'create_review',
+  'create_class', 'create_course', 'create_lab_assignment', 'create_objective', 'create_question', 'create_review',
   'create_teacher_invite', 'create_unit', 'delete_assignment', 'delete_question', 'delete_unit', 'dismiss_attention', 'dismiss_watch', 'duplicate_question', 'duplicate_review', 'extend_deadline',
   'extend_student_deadline', 'finalize_assignment', 'get_attempt', 'get_lab_attempt', 'hand_in_lab_attempt', 'join_class', 'merge_courses', 'move_activity', 'move_skill', 'move_student_period', 'next_card', 'override_grade',
-  'publish_review', 'reactivate_question', 'record_lab_score', 'record_practice_event', 'redeem_teacher_invite', 'remove_assignment_objective', 'remove_student', 'rename_unit', 'reorder_units', 'reset_tutorials', 'restore_student',
-  'revoke_teacher_invite', 'rotate_join_code', 'save_lab_progress', 'set_assignment_reference_sheets', 'set_current_unit', 'set_extra_time', 'set_formative_due_date', 'set_join_code_status',
+  'publish_review', 'reactivate_question', 'record_lab_score', 'record_practice_event', 'redeem_teacher_invite', 'remove_assignment_objective', 'remove_lab_activity', 'remove_student', 'rename_unit', 'reorder_units', 'reset_tutorials', 'restore_student',
+  'revoke_teacher_invite', 'rotate_join_code', 'save_lab_progress', 'set_assignment_reference_sheets', 'set_current_unit', 'set_extra_time', 'set_formative_due_date', 'set_join_code_status', 'set_lab_activity_archived', 'set_lab_assignment_archived', 'set_lab_student_deadline',
   'set_review_objectives', 'share_skill', 'start_attempt', 'start_lab_attempt', 'submit_response', 'unarchive_assignment', 'unarchive_class',
   'unarchive_objective', 'unarchive_review', 'unpublish_review', 'unshare_skill', 'update_assignment', 'update_class',
-  'update_course', 'update_my_profile', 'update_objective', 'update_period', 'update_question', 'update_review',
+  'update_course', 'update_lab_assignment', 'update_my_profile', 'update_objective', 'update_period', 'update_question', 'update_review',
 ];
 const RLS_HELPERS = [
   'can_read_assignment', 'can_read_objective', 'can_read_review', 'has_enrollment', 'has_history',
-  'is_active_student', 'is_admin', 'is_class_teacher', 'is_course_student', 'is_teacher', 'teaches_student',
+  'is_active_student', 'is_admin', 'is_class_teacher', 'is_course_student', 'is_lab_attempt_teacher', 'is_teacher', 'teaches_student',
 ];
 // Called by the statistics views, which run as the signed-in teacher.
 const VIEW_HELPERS = ['current_school_year', 'school_year_for'];
@@ -30,8 +30,8 @@ const DEFERRED_TRIGGER_FUNCTIONS = [
   'tg_check_shared_skill',
 ];
 const VIEWS = [
-  'assignment_summary', 'class_progress_summary', 'gradebook_cells', 'my_assignments', 'my_attempt_history',
-  'my_grade_history', 'my_recent_answers', 'skill_proficiency_by_period', 'skill_question_stats', 'student_assignment_grades', 'student_inactive', 'student_missing_work', 'student_objective_fluency', 'student_objective_progress', 'student_skill_status',
+  'assignment_summary', 'class_progress_summary', 'gradebook_cells', 'lab_gradebook_cells', 'my_assignments', 'my_attempt_history',
+  'my_grade_history', 'my_lab_assignments', 'my_recent_answers', 'skill_proficiency_by_period', 'skill_question_stats', 'student_assignment_grades', 'student_inactive', 'student_missing_work', 'student_objective_fluency', 'student_objective_progress', 'student_skill_status',
   'student_speed_flags', 'student_struggling', 'student_watch_list',
 ];
 
@@ -43,10 +43,10 @@ after(async () => {
   await s.close();
 });
 
-test('43 tables, all with RLS enabled', async () => {
+test('45 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 43);
+  assert.equal(rows.length, 45);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -60,10 +60,10 @@ test('RLS policies are SELECT-only and cover every table except enrollment_code_
   assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts']);
 });
 
-test('authenticated: SELECT on 41 tables + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 43 tables + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 41);
+  assert.equal(full.length, 43);
   assert.ok(!full.some((r) => ['enrollment_code_attempts', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
@@ -100,7 +100,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 77 RPCs, 11 RLS helpers and 2 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 84 RPCs, 12 RLS helpers and 2 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);
@@ -156,7 +156,7 @@ test('every deferrable constraint trigger runs a SECURITY DEFINER function', asy
   assert.ok(rows.every((r) => r.prosecdef));
 });
 
-test('18 views, all security_invoker and readable by authenticated only', async () => {
+test('20 views, all security_invoker and readable by authenticated only', async () => {
   const rows = await s.query(`select c.relname, c.reloptions, has_table_privilege('authenticated', c.oid, 'SELECT') as sel
     from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'v' order by 1`);
   assert.deepEqual(rows.map((r) => r.relname), VIEWS);

@@ -67,10 +67,10 @@ test('start: one in progress per mode; "start a new attempt" abandons the old on
   assert.ok(rows[0].ended_at);
 });
 
-test('start: titration only, no assignments yet', async () => {
+test('start: titration only; an unknown assignment is refused (assigned labs: labs-in-units.test.mjs)', async () => {
   const student = await createUser(s, 'student');
   await rejects(s.as(student, `select public.start_lab_attempt('flame-test', '1.0.0', 'guided')`), '22023');
-  await rejects(s.as(student, `select public.start_lab_attempt('titration', '1.0.0', 'guided', false, $1)`, [newId()]), '0A000');
+  await rejects(s.as(student, `select public.start_lab_attempt('titration', '1.0.0', 'guided', false, $1)`, [newId()]), '42501');
 });
 
 test('save: events append with no gaps; a lost reply from the same tab is retried safely', async () => {
