@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { Session } from './lib/db.mjs';
 
 const RPCS = [
-  'acknowledge_result_discrepancy', 'activate_question', 'add_assignment_objectives', 'add_lab_activity',
+  'acknowledge_result_discrepancy', 'activate_question', 'add_assignment_objectives', 'add_lab_activity', 'add_student_time',
+  'allow_another_attempt',
   'archive_assignment', 'archive_class', 'archive_objective', 'archive_question', 'archive_review', 'assessment_heartbeat', 'assign_test',
   'complete_attempt', 'complete_tutorial', 'copy_skill', 'create_assignment', 'create_class', 'create_course',
   'create_lab_assignment', 'create_objective', 'create_question', 'create_review', 'create_teacher_invite',
@@ -13,16 +14,16 @@ const RPCS = [
   'dismiss_attention', 'dismiss_watch', 'duplicate_question', 'duplicate_review', 'extend_deadline',
   'extend_student_deadline', 'finalize_assignment', 'get_assessment_live', 'get_assessment_result', 'get_attempt', 'get_lab_attempt',
   'hand_in_lab_attempt', 'join_class', 'merge_courses', 'move_activity', 'move_skill', 'move_student_period',
-  'next_card', 'override_grade', 'publish_review', 'publish_test', 'reactivate_question', 'record_assessment_event', 'record_connection_lost',
+  'next_card', 'override_grade', 'override_test_score', 'pause_student', 'publish_review', 'publish_test', 'reactivate_question', 'record_assessment_event', 'record_connection_lost',
   'record_lab_score', 'record_practice_event', 'redeem_teacher_invite', 'release_held_question',
   'release_test_results', 'remove_assignment_objective', 'remove_lab_activity', 'remove_student', 'remove_test',
   'rename_unit', 'reorder_units', 'reset_tutorials', 'restore_student', 'revoke_teacher_invite', 'rotate_join_code',
   'save_assessment_answer', 'save_lab_progress', 'set_assignment_reference_sheets', 'set_current_unit',
   'set_extra_time', 'set_formative_due_date', 'set_join_code_status', 'set_lab_activity_archived',
   'set_lab_assignment_archived', 'set_lab_student_deadline', 'set_review_objectives', 'set_test_archived',
-  'set_test_items', 'set_test_period_archived', 'share_skill', 'start_assessment_attempt', 'start_attempt',
-  'start_lab_attempt', 'submit_assessment_attempt', 'submit_response', 'unarchive_assignment', 'unarchive_class',
-  'unarchive_objective', 'unarchive_review', 'unpublish_review', 'unpublish_test', 'unshare_skill',
+  'set_test_attempt_counts', 'set_test_items', 'set_test_period_archived', 'set_test_student_time', 'share_skill', 'start_assessment_attempt', 'start_attempt',
+  'start_lab_attempt', 'submit_assessment_attempt', 'submit_for_student', 'submit_response', 'unarchive_assignment', 'unarchive_class',
+  'unarchive_objective', 'unarchive_review', 'unpause_student', 'unpublish_review', 'unpublish_test', 'unshare_skill',
   'update_assignment', 'update_class', 'update_course', 'update_lab_assignment', 'update_my_profile',
   'update_objective', 'update_period', 'update_question', 'update_review', 'update_test', 'update_test_period',
 ];
@@ -32,9 +33,13 @@ const RLS_HELPERS = [
   // Security definer for my_tests: a student's own count of a test's questions.
   'test_question_count',
   'results_released', 'teaches_student',
+  // 8c: the student's own channel, override-aware scores and the attempt
+  // that counts, and a student's own settings for my_tests.
+  'can_follow_attempt', 'test_attempt_score', 'test_counted_attempt',
+  'my_test_close_at', 'my_test_multiplier', 'my_test_opens_at',
 ];
 // Called by the statistics views, which run as the signed-in teacher.
-const VIEW_HELPERS = ['current_school_year', 'school_year_for', 'test_extra_minutes'];
+const VIEW_HELPERS = ['current_school_year', 'school_year_for', 'test_extra_minutes', 'test_student_close_at', 'test_student_multiplier'];
 const DEFERRED_TRIGGER_FUNCTIONS = [
   'tg_check_assignment_has_objectives', 'tg_check_deadline_consistency', 'tg_check_enrollment_events',
   'tg_check_join_code_archived', 'tg_check_objective_archive', 'tg_check_override_note',
@@ -56,10 +61,10 @@ after(async () => {
   await s.close();
 });
 
-test('55 tables, all with RLS enabled', async () => {
+test('57 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 55);
+  assert.equal(rows.length, 57);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -73,10 +78,10 @@ test('RLS policies are SELECT-only and cover every table except enrollment_code_
   assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts']);
 });
 
-test('authenticated: SELECT on 53 tables + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 55 tables + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 53);
+  assert.equal(full.length, 55);
   assert.ok(!full.some((r) => ['enrollment_code_attempts', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
@@ -113,7 +118,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 105 RPCs, 19 RLS helpers and 3 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 113 RPCs, 25 RLS helpers and 5 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

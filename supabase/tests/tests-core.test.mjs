@@ -432,7 +432,11 @@ test('submit: grades against the keys, once; students never read the keys', asyn
   const result = (await one(students[0], 'select public.get_assessment_result($1) as r', [r.attempt_id])).r;
   assert.equal(result.released, true);
   assert.equal(Number(result.score_percent), 40);
-  assert.equal(result.answers.length, 2);
+  // Answers wait until the test has closed for everyone (8c), even "on submit".
+  assert.equal(result.answers, null);
+  await closePeriod(aa, 60);
+  const after = (await one(students[0], 'select public.get_assessment_result($1) as r', [r.attempt_id])).r;
+  assert.equal(after.answers.length, 2);
 });
 
 test('expired attempts are closed and graded once, by the timer, from any path', async () => {
