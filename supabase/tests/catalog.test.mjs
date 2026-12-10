@@ -8,7 +8,7 @@ const RPCS = [
   'acknowledge_result_discrepancy', 'activate_question', 'add_assignment_objectives', 'add_lab_activity', 'add_student_time',
   'allow_another_attempt',
   'archive_assignment', 'archive_class', 'archive_objective', 'archive_question', 'archive_review', 'assessment_heartbeat', 'assign_test',
-  'complete_attempt', 'complete_tutorial', 'copy_skill', 'create_assignment', 'create_class', 'create_course',
+  'close_test_period_now', 'complete_attempt', 'complete_tutorial', 'copy_skill', 'create_assignment', 'create_class', 'create_course',
   'create_lab_assignment', 'create_objective', 'create_question', 'create_review', 'create_teacher_invite',
   'create_test', 'create_test_question', 'create_unit', 'delete_assignment', 'delete_question', 'delete_unit',
   'dismiss_attention', 'dismiss_watch', 'duplicate_question', 'duplicate_review', 'extend_deadline',
@@ -118,7 +118,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 113 RPCs, 25 RLS helpers and 5 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 114 RPCs, 25 RLS helpers and 5 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

@@ -55,6 +55,47 @@ export function TimeField({
   );
 }
 
+/** Closes at a set time, or when the teacher clicks "Close now". */
+function CloseChoice({ initial, noCloseFirst }: { initial: string | null; noCloseFirst: boolean }) {
+  const id = useId();
+  const [none, setNone] = useState(noCloseFirst);
+  return (
+    <fieldset>
+      <legend className="text-sm font-medium text-slate-700">Closes</legend>
+      <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-700">
+        <label className="flex items-center gap-2">
+          <input type="radio" name={`${id}-closes`} checked={!none} onChange={() => setNone(false)} className="accent-brand-600" />
+          At a set time
+        </label>
+        <label className="flex items-center gap-2">
+          <input type="radio" name={`${id}-closes`} checked={none} onChange={() => setNone(true)} className="accent-brand-600" />
+          When I close it
+        </label>
+      </div>
+      {none ? (
+        <>
+          <input type="hidden" name="closes" value="none" />
+          <input type="hidden" name="closesAt" value="" />
+          <p className="mt-2 text-sm text-slate-500">
+            It stays open until you click <span className="font-medium">Close now</span> on the period or in the live view.
+            Until then nobody is marked Missing, and results and answers set to wait for the close keep waiting.
+          </p>
+        </>
+      ) : (
+        <>
+          <div className="mt-3">
+            <TimeField name="closesAt" label="Closing time" initial={initial} required />
+          </div>
+          <p className="mt-2 text-sm text-slate-500">
+            Students can start until it closes; a late start gets only the time left. Extra time moves a student&rsquo;s
+            close time too.
+          </p>
+        </>
+      )}
+    </fieldset>
+  );
+}
+
 function GradedChoice({ graded, locked }: { graded: boolean; locked: boolean }) {
   const id = useId();
   const [value, setValue] = useState(graded);
@@ -181,11 +222,7 @@ function AssignFields({
           </div>
         )}
       </fieldset>
-      <TimeField name="closesAt" label="Closes" required />
-      <p className="-mt-3 text-sm text-slate-500">
-        Students can start until it closes; a late start gets only the time left. Extra time moves a student&rsquo;s close
-        time too.
-      </p>
+      <CloseChoice initial={null} noCloseFirst={false} />
       <GradedChoice graded locked={false} />
       <ReferenceSheetChoices during="the test" />
       <ResultsChoice release="after_close" showAnswers={false} />
@@ -212,7 +249,7 @@ export function TestPeriodEditForm({
   period: {
     id: string;
     opensAt: string;
-    closesAt: string;
+    closesAt: string | null;
     graded: boolean;
     sheets: SheetId[];
     release: ReleaseRule;
@@ -240,7 +277,7 @@ export function TestPeriodEditForm({
         ) : (
           <TimeField name="opensAt" label="Opens" initial={period.opensAt} required />
         )}
-        <TimeField name="closesAt" label="Closes" initial={period.closesAt} required />
+        <CloseChoice initial={period.closesAt} noCloseFirst={period.closesAt === null} />
         <GradedChoice graded={period.graded} locked={started} />
         {!opened && <ReferenceSheetChoices initial={period.sheets} during="the test" />}
         <ResultsChoice release={period.release} showAnswers={period.showAnswers} />

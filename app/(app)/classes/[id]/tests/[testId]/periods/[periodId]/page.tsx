@@ -84,7 +84,14 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
             {test.title}: {results.periodLabel}
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Closes <LocalTime value={results.closesAt} /> · Results: {releaseLabel(results.release)}
+            {results.closesAt ? (
+              <>
+                Closes <LocalTime value={results.closesAt} />
+              </>
+            ) : (
+              "Open until you close it"
+            )}{" "}
+            · Results: {releaseLabel(results.release)}
             {results.releasedAt && " (released)"}
             {rows.some((r) => r.attemptsUsed > 1) &&
               ` · With more than one attempt, ${results.attemptCounts === "latest" ? "the latest counts" : "the highest counts"}`}

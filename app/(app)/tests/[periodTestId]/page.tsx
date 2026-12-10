@@ -63,7 +63,13 @@ async function StudentTest({ periodTestId }: { periodTestId: string }) {
             </>
           ) : (
             <>
-              This {kindWord} closed <LocalTime value={test.closesAt} />. You didn&rsquo;t take it.
+              This {kindWord} closed{test.closesAt && (
+                <>
+                  {" "}
+                  <LocalTime value={test.closesAt} />
+                </>
+              )}
+              . You didn&rsquo;t take it.
             </>
           )}
         </p>

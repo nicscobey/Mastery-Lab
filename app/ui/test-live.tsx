@@ -7,6 +7,8 @@ import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
 import { TestAlertsSetup } from "@/app/ui/test-alerts";
 import { createClient } from "@/lib/supabase/client";
+import { closeTestPeriodNow } from "@/lib/test-actions";
+import { canCloseNow, closeNowConfirmText } from "@/lib/test-rules";
 import { addStudentTime, loadLiveState, pauseStudent, recordConnectionLost, resumeStudent, submitForStudent } from "@/lib/test-live-actions";
 import {
   addMinutesProblem,
@@ -30,6 +32,7 @@ import {
   type AlertedDeparture,
   type AttemptClock,
   type LiveEvent,
+  type LivePeriod,
   type LiveState,
   type LiveStudent,
 } from "@/lib/test-live";
@@ -467,6 +470,15 @@ export function LiveView({
         </div>
       </div>
 
+      <CloseNowBar
+        courseId={courseId}
+        kindWord={state.test.kind}
+        periods={live.filter((p) => canCloseNow(p.opensAt, p.closesAt, false, serverNow) && (period === null || p.periodId === period))}
+        periodLabels={periodLabels}
+        inProgress={(id) => state.students.filter((x) => x.periodTestId === id && x.status === "in_progress").length}
+        onClosed={() => void refresh()}
+      />
+
       <TestAlertsSetup variant="live" />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -873,4 +885,61 @@ function redIcon(count: number): () => void {
       else l.href = saved[i];
     });
   };
+}
+
+/** "Close now" for each open period shown (with a confirm); the live view refreshes after. */
+function CloseNowBar({
+  courseId,
+  kindWord,
+  periods,
+  periodLabels,
+  inProgress,
+  onClosed,
+}: {
+  courseId: string;
+  kindWord: string;
+  periods: LivePeriod[];
+  periodLabels: Record<string, string>;
+  inProgress: (periodTestId: string) => number;
+  onClosed: () => void;
+}) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  if (periods.length === 0) return null;
+  async function close(p: LivePeriod) {
+    const label = periodLabels[p.periodId] ?? "this period";
+    if (!window.confirm(closeNowConfirmText(label, kindWord, inProgress(p.id)))) return;
+    setBusy(p.id);
+    setError(null);
+    const r = await closeTestPeriodNow(courseId, p.id);
+    setBusy(null);
+    if (r?.error) setError(r.error);
+    else onClosed();
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="live-close-now">
+      {periods.map((p) => (
+        <span key={p.id} className="inline-flex items-center gap-2">
+          <span className="text-slate-600">
+            {periodLabels[p.periodId] ?? "Period"}:{" "}
+            {p.closesAt ? (
+              <>
+                closes <LocalTime value={p.closesAt} />
+              </>
+            ) : (
+              "open until you close it"
+            )}
+          </span>
+          <button type="button" onClick={() => void close(p)} disabled={busy !== null} className={secondaryButtonClass}>
+            {busy === p.id ? "Closing…" : periods.length > 1 ? `Close ${periodLabels[p.periodId] ?? "period"} now` : "Close now"}
+          </button>
+        </span>
+      ))}
+      {error && (
+        <p role="alert" className="w-full text-sm text-red-700">
+          {error}
+        </p>
+      )}
+    </div>
+  );
 }

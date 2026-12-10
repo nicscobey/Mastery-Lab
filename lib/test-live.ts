@@ -57,7 +57,8 @@ export type AttemptClock = {
   serverNow: string;
 };
 
-export type LivePeriod = { id: string; periodId: string; opensAt: string; closesAt: string };
+/** closesAt null: no close time (open until "Close now"). */
+export type LivePeriod = { id: string; periodId: string; opensAt: string; closesAt: string | null };
 
 export type LiveState = {
   serverNow: string;
@@ -85,7 +86,7 @@ export function toLiveState(raw: Raw): LiveState {
       id: String(p.id),
       periodId: String(p.class_id),
       opensAt: String(p.opens_at),
-      closesAt: String(p.closes_at),
+      closesAt: p.closes_at === null || p.closes_at === undefined ? null : String(p.closes_at),
     })),
     students: ((raw.students as Raw[]) ?? []).map((s) => {
       const away = s.away as Raw | null;
@@ -298,13 +299,13 @@ export function openPeriods(state: LiveState, serverNow: number): LivePeriod[] {
   return state.periods.filter(
     (p) =>
       Date.parse(p.opensAt) <= serverNow &&
-      (Date.parse(p.closesAt) > serverNow || state.students.some((s) => s.periodTestId === p.id && s.status === "in_progress")),
+      (p.closesAt === null || Date.parse(p.closesAt) > serverNow || state.students.some((s) => s.periodTestId === p.id && s.status === "in_progress")),
   );
 }
 
 /** Whether the "Open live view" link shows for a period: open now, or someone still working. */
-export const periodIsLive = (opensAt: string, closesAt: string, inProgress: number, now: number) =>
-  Date.parse(opensAt) <= now && (Date.parse(closesAt) > now || inProgress > 0);
+export const periodIsLive = (opensAt: string, closesAt: string | null, inProgress: number, now: number) =>
+  Date.parse(opensAt) <= now && (closesAt === null || Date.parse(closesAt) > now || inProgress > 0);
 
 /** Which browser's steps to show for alerts. Chrome-based browsers say "Chrome" or "Edg" in their user agent; Safari doesn't. */
 export type AlertsBrowser = "safari" | "chrome" | "edge" | "firefox" | "other";

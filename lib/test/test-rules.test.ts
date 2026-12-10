@@ -5,6 +5,8 @@ import {
   average,
   departuresLabel,
   durationLabel,
+  canCloseNow,
+  closeNowConfirmText,
   eventText,
   pausedLabel,
   releaseConfirmText,
@@ -178,4 +180,19 @@ test("8c: who can still take it, and the confirm before Release results", () => 
 
 test("timeline: a reload reads as not counted", () => {
   assert.equal(eventText("reloaded", {}), "Reloaded the page (not counted)");
+});
+
+test("Close now: offered once open and until closed; the confirm says who is taking it", () => {
+  const now = Date.parse("2026-12-10T12:00:00Z");
+  assert.equal(canCloseNow("2026-12-10T11:00:00Z", null, false, now), true);
+  assert.equal(canCloseNow("2026-12-10T11:00:00Z", "2026-12-10T13:00:00Z", false, now), true);
+  assert.equal(canCloseNow("2026-12-10T11:00:00Z", "2026-12-10T11:30:00Z", false, now), false);
+  assert.equal(canCloseNow("2026-12-10T13:00:00Z", null, false, now), false);
+  assert.equal(canCloseNow("2026-12-10T11:00:00Z", null, true, now), false);
+  assert.equal(closeNowConfirmText("Period 2", "quiz", 0), "Close this quiz in Period 2 now? Nobody can start it after this.");
+  assert.equal(
+    closeNowConfirmText("Period 2", "test", 1),
+    "Close this test in Period 2 now? Nobody can start it after this. 1 student is taking it: their answers are submitted now, as if time ran out (students with extra time get only their extra minutes).",
+  );
+  assert.equal(eventText("submitted", { by: "timer", reason: "closed" }), "Submitted when you closed the test");
 });

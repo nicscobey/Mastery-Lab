@@ -552,6 +552,20 @@ Also:
   - Nothing else is excused. A tab, window or full-screen space switch
     counts at once, however short. Pauses, the paused cover, the teacher's
     controls and submits never write a "left".
+- **D. A close time is optional** (from the 8c hand test).
+  - With none, the test stays open until the teacher clicks **Close now**,
+    on the period row or in the live view. A confirm says who is taking it.
+  - Until then nobody is Missing, and everything "after it closes" waits:
+    results, answers, held questions, and a graded test's place in Grades.
+  - Close now ends attempts in progress as the timer would (reason
+    `closed`: "Submitted when you closed the test"). Students with extra
+    time keep only their extra minutes after the close, a paused attempt
+    stays paused, and students' own windows aren't touched.
+  - The forms offer "At a set time" or "When I close it".
+  - SQL for review: `docs/review/8c-migration-changes.md`.
+- **E. Desktop alert summary counts students.** Only 4 or more different
+  students within 10 seconds become one summary. One student's several
+  departures (a "left" and its page-hidden pair) count once.
 
 Where things are:
 

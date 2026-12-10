@@ -241,3 +241,36 @@ test("a reload isn't leaving (\"reloaded\", not counted, no alert); a quick tab 
   await expect(timeline.getByRole("listitem").filter({ hasText: "Left the test" })).toHaveCount(1);
   await expect(timeline).toContainText("Left the test: switched tabs");
 });
+
+test("no close time: open until \"Close now\" in the live view; the period row offers it too", async ({ page }) => {
+  await openTest(page);
+  const form = page.getByTestId("test-assign-form");
+  await form.getByRole("radio", { name: "When I close it" }).check();
+  await expect(form.getByLabel("Closing time", { exact: true })).toHaveCount(0);
+  await expect(form).toContainText("It stays open until you click Close now");
+  for (const box of await form.getByRole("checkbox", { name: /^Period \d/ }).all()) {
+    const name = (await box.getAttribute("aria-label")) ?? (await box.evaluate((el) => el.closest("label")?.textContent ?? ""));
+    if (!name.includes(chem.periods[2].label)) await box.uncheck();
+    else await box.check();
+  }
+  await form.getByRole("button", { name: "Assign to 1 period" }).click();
+
+  const row = page.getByTestId("test-period-row").filter({ hasText: chem.periods[2].label });
+  await expect(row.getByTestId("test-period-no-close")).toHaveText("open until you close it");
+  await expect(row.getByRole("button", { name: "Close now" })).toBeVisible();
+
+  await row.getByTestId("open-live-view").click();
+  const bar = page.getByTestId("live-close-now");
+  await expect(bar).toContainText("open until you close it");
+  page.once("dialog", (d) => {
+    expect(d.message()).toBe(`Close this quiz in ${chem.periods[2].label} now? Nobody can start it after this.`);
+    void d.accept();
+  });
+  await bar.getByRole("button", { name: /Close .*now/ }).click();
+  await expect(bar).toHaveCount(0, { timeout: 10_000 });
+
+  await openTest(page);
+  const closed = page.getByTestId("test-period-row").filter({ hasText: chem.periods[2].label });
+  await expect(closed).toContainText(/ · closed /);
+  await expect(closed.getByRole("button", { name: "Close now" })).toHaveCount(0);
+});

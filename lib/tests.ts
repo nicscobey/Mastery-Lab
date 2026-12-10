@@ -35,7 +35,8 @@ export type TestPeriod = {
   id: string;
   periodId: string;
   opensAt: string;
-  closesAt: string;
+  /** null: no close time (open until "Close now"). */
+  closesAt: string | null;
   graded: boolean;
   sheets: SheetId[];
   release: ReleaseRule;
@@ -220,7 +221,7 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
         id: p.id as string,
         periodId: p.class_id as string,
         opensAt: p.opens_at as string,
-        closesAt: p.closes_at as string,
+        closesAt: (p.closes_at as string | null) ?? null,
         graded: Boolean(p.graded),
         sheets: allowedSheets(p.reference_sheet_ids),
         release: p.results_release as ReleaseRule,

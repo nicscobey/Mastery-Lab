@@ -235,6 +235,22 @@ export function releaseConfirmText(periodLabel: string, kindWord: string, showAn
   return `Release results in ${periodLabel}? Students who have submitted see their scores${showAnswers ? " and the answers" : ""} now.`;
 }
 
+/**
+ * "Close now" confirm: who is taking it now ends as if time ran out; extra
+ * time keeps only its extra minutes after the close.
+ */
+export function closeNowConfirmText(periodLabel: string, kindWord: string, inProgress: number): string {
+  const taking =
+    inProgress > 0
+      ? ` ${inProgress} ${inProgress === 1 ? "student is" : "students are"} taking it: their answers are submitted now, as if time ran out (students with extra time get only their extra minutes).`
+      : "";
+  return `Close this ${kindWord} in ${periodLabel} now? Nobody can start it after this.${taking}`;
+}
+
+/** Can "Close now" be offered: opened, not archived, and not closed yet. */
+export const canCloseNow = (opensAt: string, closesAt: string | null, archived: boolean, now: number) =>
+  !archived && Date.parse(opensAt) <= now && (closesAt === null || Date.parse(closesAt) > now);
+
 /** "Left the test" count: "Never", "Once", "3 times". */
 export const departuresLabel = (n: number) => (n === 0 ? "Never" : n === 1 ? "Once" : `${n} times`);
 
@@ -292,7 +308,11 @@ export function eventText(kind: string, detail: Record<string, unknown>, excused
       return "Full screen wasn't available on this device";
     case "submitted":
       if (detail.by === "teacher") return "Submitted by you";
-      if (detail.by === "timer") return detail.reason === "still_paused" ? "Submitted automatically: still paused a day after the close" : "Submitted when time ran out";
+      if (detail.by === "timer") {
+        if (detail.reason === "still_paused") return "Submitted automatically: still paused a day after the close";
+        if (detail.reason === "closed") return "Submitted when you closed the test";
+        return "Submitted when time ran out";
+      }
       return "Submitted";
     case "time_added": {
       const m = Number(detail.minutes);

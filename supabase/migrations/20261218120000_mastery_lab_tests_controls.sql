@@ -20,7 +20,9 @@
 --  11. A reload isn't leaving: a "left" from the page unloading, followed
 --      within 5 seconds by the same attempt opening again, is excused by a
 --      'reloaded' event (not counted, not alerted)
---  12. Privileges
+--  12. A test without a close time: open until the teacher clicks "Close
+--      now" (no Missing, and everything "after it closes" waits for it)
+--  13. Privileges
 
 
 -- -----------------------------------------------------------------------------
@@ -219,14 +221,16 @@ as $$
 $$;
 
 -- As in 20261216120000, with the student's own window and this test's
--- extra time: the window's close plus their extra minutes.
+-- extra time: the window's close plus their extra minutes. A period with no
+-- close time (section 12) closes at 'infinity' until the teacher closes it;
+-- views turn that back into null.
 create or replace function private.test_student_close_at(p_assignment_id uuid, p_student_id uuid)
 returns timestamptz
 language sql
 stable
 set search_path = ''
 as $$
-  select coalesce(s.closes_at, aa.closes_at)
+  select coalesce(s.closes_at, aa.closes_at, 'infinity'::timestamptz)
          + make_interval(mins => private.test_extra_minutes(t.time_limit_minutes,
                                    private.test_student_multiplier(aa.id, p_student_id)))
     from public.assessment_assignments aa
@@ -250,7 +254,7 @@ begin
     return 'infinity'::timestamptz;
   end if;
   return (select greatest(
-           aa.closes_at,
+           coalesce(aa.closes_at, 'infinity'::timestamptz),
            (select max(private.test_student_close_at(aa.id, e.student_id))
               from public.class_enrollments e
              where e.class_id = aa.class_id and e.status = 'active'),
@@ -1258,7 +1262,7 @@ with cells as (
 )
 select
   assessment_assignment_id, teacher_id, course_id, class_id, activity_id, assessment_id, unit_id, activity_position,
-  graded, opens_at, closes_at, effective_close_at, live, student_id, enrollment_status,
+  graded, opens_at, closes_at, nullif(effective_close_at, 'infinity'::timestamptz) as effective_close_at, live, student_id, enrollment_status,
   attempt_id, attempt_status, started_at, submitted_at, deadline_at,
   points_earned, points_possible, score_percent, coalesce(departures, 0) as departures,
   (now() >= effective_close_at) as past_close,
@@ -1350,7 +1354,8 @@ with mine as (
 )
 select mine.assessment_assignment_id, mine.class_id, mine.course_id, mine.activity_id, mine.unit_id,
        mine.activity_position, mine.assessment_id, mine.title, mine.kind, mine.time_limit_minutes,
-       mine.my_time_limit_minutes, mine.graded, mine.opens_at, mine.closes_at, mine.my_close_at,
+       mine.my_time_limit_minutes, mine.graded, mine.opens_at, mine.closes_at,
+       nullif(mine.my_close_at, 'infinity'::timestamptz) as my_close_at,
        mine.reference_sheet_ids, mine.results_release,
        att.attempt_id, att.submitted_at,
        case
@@ -1469,7 +1474,7 @@ begin
     return 'infinity'::timestamptz;
   end if;
   return (select greatest(
-           aa.closes_at,
+           coalesce(aa.closes_at, 'infinity'::timestamptz),
            (select max(private.test_student_close_at(aa.id, e.student_id))
               from public.class_enrollments e
              where e.class_id = aa.class_id and e.status = 'active'
@@ -1690,7 +1695,228 @@ $$;
 
 
 -- -----------------------------------------------------------------------------
--- 12. Read rules and privileges
+-- 12. A test without a close time
+-- -----------------------------------------------------------------------------
+-- A period's close time is optional. With none, the test stays open until the
+-- teacher clicks "Close now" (close_test_period_now), which sets the close to
+-- now. Until then there's no Missing, and everything that waits for the close
+-- waits for that: results "after it closes", show answers, held questions,
+-- and a graded test's place in Grades (grade_pct). Inside the database "no
+-- close" is 'infinity' (private.test_student_close_at), so every "has it
+-- closed?" check stays the same; the views give null.
+--
+-- Extra time is unchanged: a student's own close is the period's close plus
+-- their extra minutes. So "Close now" (like a scheduled close) ends attempts
+-- in progress at once for students without extra time (submitted by the
+-- timer), and shortens the others' to their extra minutes after the close.
+-- A paused attempt stays paused (Needs attention, then the 24-hour safety
+-- net, as with a scheduled close). A student's own window isn't affected.
+
+alter table public.assessment_assignments alter column closes_at drop not null;
+
+-- As in 20261216120000, except the close time may be left out (null).
+create or replace function private.check_test_period_settings(
+  p_opens_at timestamptz, p_closes_at timestamptz, p_graded boolean,
+  p_sheets text[], p_release text, p_show_answers boolean)
+returns void
+language plpgsql
+immutable
+set search_path = ''
+as $$
+begin
+  if p_opens_at is null or p_graded is null or p_release is null or p_show_answers is null then
+    raise exception 'mastery_lab: opens, graded and when students see results are required' using errcode = '22023';
+  end if;
+  if p_closes_at <= p_opens_at then
+    raise exception 'mastery_lab: a test must close after it opens' using errcode = '22023';
+  end if;
+  if p_release not in ('on_submit', 'after_close', 'manual') then
+    raise exception 'mastery_lab: unknown results setting' using errcode = '22023';
+  end if;
+  if exists (select 1 from unnest(coalesce(p_sheets, '{}')) s where s is null or s !~ '^[a-z0-9-]{1,40}$')
+     or cardinality(coalesce(p_sheets, '{}')) > 20 then
+    raise exception 'mastery_lab: unknown reference sheet' using errcode = '22023';
+  end if;
+end;
+$$;
+
+-- Attempts in progress (not paused, no window of their own) end at the
+-- student's close: shortened to it, or submitted by the timer when it has
+-- passed. Returns how many were submitted.
+create function private.end_attempts_at_close(p_assignment_id uuid)
+returns integer
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_at    public.assessment_attempts;
+  v_close timestamptz;
+  v_n     integer := 0;
+begin
+  for v_at in
+    select * from public.assessment_attempts at
+     where at.assignment_id = p_assignment_id and at.status = 'in_progress' and at.paused_at is null
+     order by at.id
+     for update
+  loop
+    v_close := private.test_student_close_at(v_at.assignment_id, v_at.student_id);
+    continue when v_close >= v_at.deadline_at;
+    if v_close <= now() then
+      perform private.grade_assessment_attempt(v_at.id, 'submitted_by_timer', jsonb_build_object('reason', 'closed'));
+      v_n := v_n + 1;
+    else
+      update public.assessment_attempts at set deadline_at = v_close where at.id = v_at.id;
+    end if;
+  end loop;
+  return v_n;
+end;
+$$;
+
+-- As in 20261216120000, except: the close time may be left out (open until
+-- "Close now"); once open, it still only moves later, and "no close time" is
+-- the latest. Setting one where there was none needs a time in the future,
+-- and attempts in progress end at it.
+create or replace function public.update_test_period(
+  p_assignment_id uuid,
+  p_opens_at timestamptz,
+  p_closes_at timestamptz,
+  p_graded boolean,
+  p_reference_sheet_ids text[],
+  p_results_release text,
+  p_show_answers boolean
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid  uuid := private.require_role('teacher');
+  v_aa   public.assessment_assignments;
+  v_open boolean;
+begin
+  select * into v_aa from public.assessment_assignments aa
+   where aa.id = p_assignment_id and aa.teacher_id = v_uid;
+  if v_aa.id is null then
+    perform private.deny();
+  end if;
+  perform 1 from public.classes c where c.id = v_aa.class_id for share;
+  select * into v_aa from public.assessment_assignments aa where aa.id = p_assignment_id for no key update;
+  perform private.check_test_period_settings(p_opens_at, p_closes_at, p_graded, p_reference_sheet_ids,
+                                             p_results_release, p_show_answers);
+  if v_aa.archived_at is not null then
+    raise exception 'mastery_lab: this test is archived in that period' using errcode = '22023';
+  end if;
+  v_open := v_aa.opens_at <= now();
+  if v_open and (p_opens_at is distinct from v_aa.opens_at
+                 or coalesce(p_reference_sheet_ids, '{}') is distinct from v_aa.reference_sheet_ids) then
+    raise exception 'mastery_lab: the test has opened, so only its close time and results settings can change'
+      using errcode = '23514';
+  end if;
+  if v_open and p_closes_at < v_aa.closes_at then
+    raise exception 'mastery_lab: the test has opened, so its close time can only move later' using errcode = '23514';
+  end if;
+  if v_open and v_aa.closes_at is null and p_closes_at <= now() then
+    raise exception 'mastery_lab: the close time has passed (use Close now to close it now)' using errcode = '23514';
+  end if;
+  if p_graded is distinct from v_aa.graded
+     and exists (select 1 from public.assessment_attempts at where at.assignment_id = v_aa.id) then
+    raise exception 'mastery_lab: students have started this test, so graded or not can''t change'
+      using errcode = '23514';
+  end if;
+
+  if v_open and p_closes_at is distinct from v_aa.closes_at then
+    insert into public.assessment_assignment_changes (assignment_id, teacher_id, kind, before, after, changed_by)
+    values (v_aa.id, v_uid, 'closes_at', to_jsonb(v_aa.closes_at), to_jsonb(p_closes_at), v_uid);
+  end if;
+  if v_open and (p_graded, p_results_release, p_show_answers)
+                is distinct from (v_aa.graded, v_aa.results_release, v_aa.show_answers) then
+    insert into public.assessment_assignment_changes (assignment_id, teacher_id, kind, before, after, changed_by)
+    values (v_aa.id, v_uid, 'settings',
+            jsonb_build_object('graded', v_aa.graded, 'results_release', v_aa.results_release, 'show_answers', v_aa.show_answers),
+            jsonb_build_object('graded', p_graded, 'results_release', p_results_release, 'show_answers', p_show_answers),
+            v_uid);
+  end if;
+
+  update public.assessment_assignments aa
+     set opens_at = p_opens_at, closes_at = p_closes_at, graded = p_graded,
+         reference_sheet_ids = coalesce(p_reference_sheet_ids, '{}'),
+         results_release = p_results_release, show_answers = p_show_answers
+   where aa.id = v_aa.id;
+  if v_open and v_aa.closes_at is null and p_closes_at is not null then
+    perform private.end_attempts_at_close(v_aa.id);
+  end if;
+end;
+$$;
+
+-- "Close now": the period's close becomes now (with or without a close time
+-- before). Only once it has opened and while it's still open. Audited.
+-- Returns the close time and how many attempts were submitted.
+create function public.close_test_period_now(p_assignment_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_role('teacher');
+  v_aa  public.assessment_assignments;
+  v_n   integer;
+begin
+  select * into v_aa from public.assessment_assignments aa
+   where aa.id = p_assignment_id and aa.teacher_id = v_uid;
+  if v_aa.id is null then
+    perform private.deny();
+  end if;
+  perform 1 from public.classes c where c.id = v_aa.class_id for share;
+  select * into v_aa from public.assessment_assignments aa where aa.id = p_assignment_id for no key update;
+  if v_aa.archived_at is not null then
+    raise exception 'mastery_lab: this test is archived in that period' using errcode = '22023';
+  end if;
+  if v_aa.opens_at >= now() then
+    raise exception 'mastery_lab: this test hasn''t opened yet' using errcode = '23514';
+  end if;
+  if v_aa.closes_at <= now() then
+    raise exception 'mastery_lab: this test has already closed' using errcode = '23514';
+  end if;
+  insert into public.assessment_assignment_changes (assignment_id, teacher_id, kind, before, after, changed_by)
+  values (v_aa.id, v_uid, 'closes_at', to_jsonb(v_aa.closes_at),
+          jsonb_build_object('closes_at', now(), 'closed_now', true), v_uid);
+  update public.assessment_assignments aa set closes_at = now() where aa.id = v_aa.id;
+  v_n := private.end_attempts_at_close(v_aa.id);
+  return jsonb_build_object('closes_at', now(), 'submitted', v_n);
+end;
+$$;
+
+-- As in 20261216120000, except a deadline may move earlier to exactly the
+-- student's close (a close time set where there was none, or "Close now").
+create or replace function private.tg_assessment_attempts_update()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if (new.id, new.assignment_id, new.class_id, new.teacher_id, new.student_id, new.attempt_number,
+      new.started_at, new.time_multiplier)
+     is distinct from
+     (old.id, old.assignment_id, old.class_id, old.teacher_id, old.student_id, old.attempt_number,
+      old.started_at, old.time_multiplier) then
+    raise exception 'mastery_lab: that column can''t change' using errcode = '42501';
+  end if;
+  if new.deadline_at < old.deadline_at
+     and new.deadline_at is distinct from private.test_student_close_at(new.assignment_id, new.student_id) then
+    raise exception 'mastery_lab: a deadline only moves later' using errcode = '23514';
+  end if;
+  if old.status <> 'in_progress' and (new.status, new.submitted_at) is distinct from (old.status, old.submitted_at) then
+    raise exception 'mastery_lab: a submitted attempt is final' using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+
+
+-- -----------------------------------------------------------------------------
+-- 13. Read rules and privileges
 -- -----------------------------------------------------------------------------
 
 alter table public.assessment_student_settings enable row level security;
@@ -1711,6 +1937,8 @@ grant select on public.assessment_student_settings, public.assessment_score_over
 
 revoke all on function
   private.assessment_reload_left(uuid),
+  private.end_attempts_at_close(uuid),
+  public.close_test_period_now(uuid),
   private.grade_assessment_attempt(uuid, text, jsonb),
   private.test_results_close(uuid),
   private.test_student_results_close(uuid, uuid),
@@ -1753,6 +1981,7 @@ grant execute on function
 to authenticated;
 
 grant execute on function
+  public.close_test_period_now(uuid),
   public.add_student_time(uuid, integer),
   public.pause_student(uuid),
   public.unpause_student(uuid),

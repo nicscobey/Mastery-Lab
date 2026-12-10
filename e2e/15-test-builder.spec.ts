@@ -171,7 +171,7 @@ test.describe("teacher", () => {
     await expect(form.getByRole("radio", { name: /^Graded/ })).toBeChecked();
     await expect(form.getByText("Completion")).toHaveCount(0);
     await expect(form.getByRole("radio", { name: "After the window closes" })).toBeChecked();
-    await form.getByLabel("Closes", { exact: true }).fill(inThreeDays());
+    await form.getByLabel("Closing time", { exact: true }).fill(inThreeDays());
     await form.getByRole("checkbox", { name: "Periodic table" }).check();
     await form.getByRole("radio", { name: "When you release them" }).check();
     // Only Periods 2 and 3 (other specs may have added periods to this class).
@@ -191,7 +191,7 @@ test.describe("teacher", () => {
     // Edit one period: a later close time and show answers.
     await row2.getByText("Edit dates and settings").click();
     const edit = row2.getByTestId("test-period-edit");
-    await edit.getByLabel("Closes", { exact: true }).fill(inThreeDays(16));
+    await edit.getByLabel("Closing time", { exact: true }).fill(inThreeDays(16));
     await edit.getByLabel(/^Show answers/).check();
     await edit.getByRole("button", { name: "Save" }).click();
     await expect(edit.getByText("Saved.")).toBeVisible();

@@ -36,7 +36,8 @@ export type ResultRow = {
   /** The counted score was set by the teacher. */
   overridden: boolean;
   /** Their own close time (their window and extra time). */
-  closeAt: string;
+  /** Their own close; null while the test has no close time. */
+  closeAt: string | null;
   pastClose: boolean;
   /** This test's settings for them: extra time (null = their usual), attempts allowed, their own window. */
   settings: { multiplier: number | null; attemptsAllowed: number; opensAt: string | null; closesAt: string | null } | null;
@@ -62,7 +63,8 @@ export type TestResults = {
   periodLabel: string;
   release: ReleaseRule;
   releasedAt: string | null;
-  closesAt: string;
+  /** null: no close time (open until "Close now"). */
+  closesAt: string | null;
   attemptCounts: "highest" | "latest";
   showAnswers: boolean;
   rows: ResultRow[];
@@ -171,7 +173,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
         attemptsUsed: Number(c.attempts_used ?? 0),
         countedAttemptId: (c.counted_attempt_id as string | null) ?? null,
         overridden: Boolean(c.overridden),
-        closeAt: c.effective_close_at as string,
+        closeAt: (c.effective_close_at as string | null) ?? null,
         pastClose: Boolean(c.past_close),
         settings: st
           ? {
@@ -214,7 +216,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
     periodLabel: period.label,
     release: aa.data.results_release as ReleaseRule,
     releasedAt: (aa.data.results_released_at as string | null) ?? null,
-    closesAt: aa.data.closes_at as string,
+    closesAt: (aa.data.closes_at as string | null) ?? null,
     attemptCounts: aa.data.attempt_counts === "latest" ? "latest" : "highest",
     showAnswers: Boolean(aa.data.show_answers),
     rows,

@@ -17,9 +17,20 @@ import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
 import { classPath, classUnitsPath, testLivePath, testPreviewPath, testResultsPath } from "@/lib/paths";
 import { SHEETS } from "@/lib/reference-sheets/registry";
-import { publishTest, releaseTestResults, removeTest, setTestArchived, setTestPeriodArchived, unpublishTest } from "@/lib/test-actions";
+import { closeTestPeriodNow, publishTest, releaseTestResults, removeTest, setTestArchived, setTestPeriodArchived, unpublishTest } from "@/lib/test-actions";
 import { periodIsLive } from "@/lib/test-live";
-import { kindLabel, periodCountsText, pointsLabel, questionCount, questionsLabel, releaseConfirmText, releaseLabel, totalPoints } from "@/lib/test-rules";
+import {
+  canCloseNow,
+  closeNowConfirmText,
+  kindLabel,
+  periodCountsText,
+  pointsLabel,
+  questionCount,
+  questionsLabel,
+  releaseConfirmText,
+  releaseLabel,
+  totalPoints,
+} from "@/lib/test-rules";
 import { getTestBuilder, type TestPeriod } from "@/lib/tests";
 
 export const metadata: Metadata = {
@@ -220,8 +231,14 @@ function PeriodRow({
         {p.archived && <StatusBadge tone="slate">Archived</StatusBadge>}
         {!p.graded && <StatusBadge tone="slate">Not graded</StatusBadge>}
         <span className="text-slate-600">
-          {opened ? "Opened" : "Opens"} <LocalTime value={p.opensAt} /> · {Date.parse(p.closesAt) <= now ? "closed" : "closes"}{" "}
-          <LocalTime value={p.closesAt} />
+          {opened ? "Opened" : "Opens"} <LocalTime value={p.opensAt} /> ·{" "}
+          {p.closesAt === null ? (
+            <span data-testid="test-period-no-close">open until you close it</span>
+          ) : (
+            <>
+              {Date.parse(p.closesAt) <= now ? "closed" : "closes"} <LocalTime value={p.closesAt} />
+            </>
+          )}
         </span>
       </div>
       <p className="text-slate-600" data-testid="test-period-counts">
@@ -251,6 +268,14 @@ function PeriodRow({
           >
             Results
           </Link>
+        )}
+        {!testArchived && canCloseNow(p.opensAt, p.closesAt, p.archived, now) && (
+          <ActionButton
+            action={closeTestPeriodNow.bind(null, courseId, p.id)}
+            label="Close now"
+            pendingLabel="Closing…"
+            confirmMessage={closeNowConfirmText(label, kindWord, p.counts.inProgress)}
+          />
         )}
         {canRelease && (
           <ActionButton

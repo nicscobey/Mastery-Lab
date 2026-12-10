@@ -24,7 +24,7 @@ const CHOICES = ['Right', 'Wrong 1', 'Wrong 2', 'Wrong 3'];
 
 // A published 30-minute quiz with two "Only on this test" questions in P1
 // (open now, closing in a day) and two students in P1.
-async function setup({ release = 'after_close', showAnswers = false, periods = ['P1'] } = {}) {
+async function setup({ release = 'after_close', showAnswers = false, periods = ['P1'], noClose = false } = {}) {
   const t = await createTeacher(s, admin);
   const c = await createCourse(s, t, 'Chem', periods);
   const p1 = c.periods[0];
@@ -37,7 +37,7 @@ async function setup({ release = 'after_close', showAnswers = false, periods = [
   await s.as(t, 'select public.publish_test($1)', [testId]);
   const { id: aaId } = await one(
     t,
-    `select public.assign_test($1, $2, now() - interval '1 hour', now() + interval '1 day', true, '{}', $3, $4) as id`,
+    `select public.assign_test($1, $2, now() - interval '1 hour', ${noClose ? 'null' : "now() + interval '1 day'"}, true, '{}', $3, $4) as id`,
     [testId, p1.id, release, showAnswers],
   );
   return { t, c, p1, a, b, testId, aaId };
@@ -660,4 +660,113 @@ test('pauses, the paused cover, the teacher\'s controls and submits never write 
   }
   assert.equal(await departed(t, aaId, a), 0);
   assert.equal(await departed(t, aaId, b), 0);
+});
+
+// --- 12. A test without a close time ------------------------------------------
+
+const cell = async (t, aaId, student) =>
+  (await s.as(t, `select status, past_close, effective_close_at, grade_pct from public.test_gradebook_cells
+                   where assessment_assignment_id = $1 and student_id = $2`, [aaId, student]))[0];
+const closeNow = async (uid, aaId) => (await one(uid, 'select public.close_test_period_now($1) as r', [aaId])).r;
+
+test('no close time: open until "Close now"; no Missing, and results, answers and grades wait for it', async () => {
+  const { t, a, b, p1, aaId } = await setup({ showAnswers: true, noClose: true });
+  const c = await enrollStudent(s, p1.code, 'c');
+  const bAttempt = await sit(b, aaId);
+  const st = await start(a, aaId);
+  // A full-length sitting: no close to cut it short.
+  const at = await attempt(st.attempt_id);
+  assert.equal((at.deadline_at - at.started_at) / 60000, 30);
+
+  assert.deepEqual(await cell(t, aaId, c), { status: 'not_started', past_close: false, effective_close_at: null, grade_pct: null });
+  assert.equal((await cell(t, aaId, b)).grade_pct, null);
+  const mine = (await s.as(c, 'select status, my_close_at from public.my_tests where assessment_assignment_id = $1', [aaId]))[0];
+  assert.deepEqual(mine, { status: 'open', my_close_at: null });
+  assert.equal((await result(b, bAttempt)).released, false);
+  assert.equal((await s.owner('select private.test_answers_open($1) as ok', [aaId]))[0].ok, false);
+  // Nothing past due, so nothing in Needs attention.
+  assert.equal((await s.as(t, 'select count(*)::int as n from public.student_missing_work where assessment_assignment_id = $1', [aaId]))[0].n, 0);
+
+  // Close now: the attempt in progress is submitted by the timer; audited.
+  const r = await closeNow(t, aaId);
+  assert.equal(r.submitted, 1);
+  assert.equal((await attempt(st.attempt_id)).status, 'submitted_by_timer');
+  assert.deepEqual((await events(st.attempt_id)).at(-1), { kind: 'submitted', detail: { by: 'timer', reason: 'closed' } });
+  const audit = (await changes(aaId)).filter((x) => x.kind === 'closes_at');
+  assert.equal(audit.length, 1);
+  assert.equal(audit[0].before, null);
+  assert.equal(audit[0].after.closed_now, true);
+
+  // Now it has closed: Missing, grades count, results and answers release.
+  assert.equal((await cell(t, aaId, c)).status, 'missing');
+  assert.equal((await cell(t, aaId, c)).past_close, true);
+  assert.notEqual((await cell(t, aaId, b)).grade_pct, null);
+  const res = await result(b, bAttempt);
+  assert.equal(res.released, true);
+  assert.ok(Array.isArray(res.answers));
+  assert.equal((await s.as(c, 'select status from public.my_tests where assessment_assignment_id = $1', [aaId]))[0].status, 'closed');
+  await rejects(start(c, aaId), '22023');
+  // Once.
+  await rejects(closeNow(t, aaId), '23514');
+});
+
+test('Close now: extra time keeps only its extra minutes; a paused attempt stays paused; own windows untouched', async () => {
+  const { t, a, b, p1, aaId } = await setup({ noClose: true });
+  const c = await enrollStudent(s, p1.code, 'c');
+  await s.as(t, 'select public.set_test_student_time($1, $2, 1.5)', [aaId, a]);
+  const sa = await start(a, aaId);
+  const sb = await start(b, aaId);
+  await s.as(t, 'select public.pause_student($1)', [sb.attempt_id]);
+  // c sat it, then got another attempt in a window of their own.
+  await sit(c, aaId);
+  await s.as(t, "select public.allow_another_attempt($1, $2, now() - interval '1 minute', now() + interval '2 hours')", [aaId, c]);
+  const sc = await start(c, aaId);
+  const cBefore = await attempt(sc.attempt_id);
+
+  const r = await closeNow(t, aaId);
+  assert.equal(r.submitted, 0);
+  const closesAt = new Date(r.closes_at);
+  // a: 15 extra minutes after the close (their 45-minute sitting is cut to that).
+  const aAfter = await attempt(sa.attempt_id);
+  assert.equal(aAfter.status, 'in_progress');
+  assert.equal((aAfter.deadline_at - closesAt) / 60000, 15);
+  const messagesForA = (await messages(`attempt:${sa.attempt_id}`)).map((m) => m.payload);
+  assert.equal(new Date(messagesForA.at(-1).deadline_at).getTime(), aAfter.deadline_at.getTime());
+  // b: still paused. c: their own window, unchanged.
+  assert.notEqual((await attempt(sb.attempt_id)).paused_at, null);
+  assert.equal((await attempt(sc.attempt_id)).deadline_at.getTime(), cBefore.deadline_at.getTime());
+  // A deadline still only moves later otherwise.
+  await rejects(s.owner("update public.assessment_attempts set deadline_at = deadline_at - interval '1 minute' where id = $1", [sc.attempt_id]), '23514');
+});
+
+test('Close now: only the period\'s teacher, only once it has opened, not when archived', async () => {
+  const { t, c: course, testId } = await setup({ noClose: true, periods: ['P1', 'P2'] });
+  const p2 = course.periods[1];
+  const { id: later } = await one(
+    t, "select public.assign_test($1, $2, now() + interval '1 hour', null, true, '{}', 'after_close', false) as id", [testId, p2.id]);
+  await rejects(closeNow(t, later), '23514');
+  await rejects(closeNow(await createTeacher(s, admin), later), '42501');
+  const student = await enrollStudent(s, p2.code, 'x');
+  await rejects(closeNow(student, later), '42501');
+});
+
+test('update_test_period: no close time is the latest; setting one later needs a future time, and attempts end at it', async () => {
+  const { t, a, aaId } = await setup({ noClose: true });
+  // As text: a JavaScript Date would drop the microseconds, and the open time can't change.
+  const opens = (await s.owner('select opens_at::text as o from public.assessment_assignments where id = $1', [aaId]))[0].o;
+  const upd = (closes) =>
+    s.as(t, "select public.update_test_period($1, $2, $3, true, '{}', 'after_close', false)", [aaId, opens, closes]);
+  const st = await start(a, aaId);
+  await rejects(upd(new Date(Date.now() - 60_000)), '23514');
+  const fiveMin = new Date(Date.now() + 5 * 60_000);
+  await upd(fiveMin);
+  assert.equal((await attempt(st.attempt_id)).deadline_at.getTime(), fiveMin.getTime());
+  // A close time can go back to none (later), not earlier.
+  await rejects(upd(new Date(Date.now() + 60_000)), '23514');
+  await upd(null);
+  assert.equal((await s.owner('select closes_at from public.assessment_assignments where id = $1', [aaId]))[0].closes_at, null);
+  assert.deepEqual((await changes(aaId)).filter((x) => x.kind === 'closes_at').map((x) => [x.before === null, x.after === null]), [
+    [true, false], [false, true]]);
+  // A close before the open is still refused.
+  await rejects(s.as(t, "select public.update_test_period($1, $2::timestamptz, $2::timestamptz - interval '1 minute', true, '{}', 'after_close', false)", [aaId, opens]), '22023');
 });

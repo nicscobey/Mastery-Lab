@@ -120,7 +120,14 @@ function LiveNow({ tests }: { tests: LiveTest[] }) {
               <span className="font-medium text-slate-900">{t.title}</span>
               <span className="text-slate-600">
                 {" "}
-                · {t.className} · {t.inProgress} working · closes <LocalTime value={t.closesAt} />
+                · {t.className} · {t.inProgress} working ·{" "}
+                {t.closesAt ? (
+                  <>
+                    closes <LocalTime value={t.closesAt} />
+                  </>
+                ) : (
+                  "open until you close it"
+                )}
               </span>
             </span>
             <Link href={testLivePath(t.courseId, t.testId, t.periodId)} className="font-medium text-red-800 hover:text-red-950">

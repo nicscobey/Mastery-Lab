@@ -221,14 +221,15 @@ const isIso = (v: string) => v !== "" && !Number.isNaN(Date.parse(v)) && /T.*(Z|
 
 type PeriodSettings = {
   opensAt: string;
-  closesAt: string;
+  /** null: no close time (open until "Close now"). */
+  closesAt: string | null;
   graded: boolean;
   sheets: string[];
   release: "after_close" | "on_submit" | "manual";
   showAnswers: boolean;
 };
 
-/** Opens (blank = now), closes, Graded or Not graded, sheets, when students see results, show answers. */
+/** Opens (blank = now), closes ("none": open until Close now), Graded or Not graded, sheets, when students see results, show answers. */
 function readPeriodSettings(formData: FormData): PeriodSettings | { error: string } {
   const opensAt = String(formData.get("opensAt") ?? "");
   const closesAt = String(formData.get("closesAt") ?? "");
@@ -236,13 +237,14 @@ function readPeriodSettings(formData: FormData): PeriodSettings | { error: strin
   const release = String(formData.get("release") ?? "after_close");
   const sheets = [...new Set(formData.getAll("referenceSheets").map(String))];
   if (opensAt !== "" && !isIso(opensAt)) return { error: "Enter a valid opening time." };
-  if (!isIso(closesAt)) return { error: "Enter when the test closes." };
+  const noClose = formData.get("closes") === "none";
+  if (!noClose && !isIso(closesAt)) return { error: "Enter when the test closes, or choose “When I close it”." };
   const opens = opensAt || new Date().toISOString();
-  if (Date.parse(closesAt) <= Date.parse(opens)) return { error: "The test must close after it opens." };
+  if (!noClose && Date.parse(closesAt) <= Date.parse(opens)) return { error: "The test must close after it opens." };
   if (graded !== "graded" && graded !== "not_graded") return { error: "Choose Graded or Not graded." };
   if (release !== "after_close" && release !== "on_submit" && release !== "manual") return { error: "Choose when students see results." };
   if (!sheets.every(isSheetId)) return { error: "Unknown reference sheet." };
-  return { opensAt: opens, closesAt, graded: graded === "graded", sheets, release, showAnswers: formData.get("showAnswers") === "on" };
+  return { opensAt: opens, closesAt: noClose ? null : closesAt, graded: graded === "graded", sheets, release, showAnswers: formData.get("showAnswers") === "on" };
 }
 
 /**
@@ -304,6 +306,19 @@ export async function updateTestPeriod(courseId: string, assignmentId: string, _
 export async function setTestPeriodArchived(courseId: string, assignmentId: string, archived: boolean): Promise<TestFormState> {
   if (!isUuid(courseId) || !isUuid(assignmentId) || typeof archived !== "boolean") return invalid;
   const { error } = await rpc("set_test_period_archived", { p_assignment_id: assignmentId, p_archived: archived });
+  if (error) return { error };
+  refresh(courseId);
+  return { saved: true };
+}
+
+/**
+ * "Close now": the period's test closes now (with or without a close time).
+ * Attempts in progress end as the timer would end them; students with extra
+ * time keep only their extra minutes.
+ */
+export async function closeTestPeriodNow(courseId: string, assignmentId: string): Promise<TestFormState> {
+  if (!isUuid(courseId) || !isUuid(assignmentId)) return invalid;
+  const { error } = await rpc("close_test_period_now", { p_assignment_id: assignmentId });
   if (error) return { error };
   refresh(courseId);
   return { saved: true };

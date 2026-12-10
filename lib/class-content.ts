@@ -49,7 +49,7 @@ export type ClassTest = {
   position: number;
   timeLimitMinutes: number;
   /** One per period it's assigned to. */
-  assignments: { id: string; periodId: string; opensAt: string; closesAt: string; archived: boolean; graded: boolean }[];
+  assignments: { id: string; periodId: string; opensAt: string; closesAt: string | null; archived: boolean; graded: boolean }[];
 };
 
 /** A skill in this class: its home class, or shared with it. */
@@ -328,7 +328,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
               id: x.id as string,
               periodId: x.class_id as string,
               opensAt: x.opens_at as string,
-              closesAt: x.closes_at as string,
+              closesAt: (x.closes_at as string | null) ?? null,
               archived: x.archived_at !== null,
               graded: Boolean(x.graded),
             })),

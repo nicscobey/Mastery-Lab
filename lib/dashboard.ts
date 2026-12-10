@@ -450,7 +450,8 @@ export type LiveTest = {
   courseId: string;
   periodId: string;
   className: string;
-  closesAt: string;
+  /** null: no close time (open until "Close now"). */
+  closesAt: string | null;
   inProgress: number;
 };
 
@@ -467,7 +468,7 @@ export async function getLiveTests(teacherId: string): Promise<LiveTest[]> {
     .eq("teacher_id", teacherId)
     .is("archived_at", null)
     .lte("opens_at", now.toISOString())
-    .gt("closes_at", since);
+    .or(`closes_at.is.null,closes_at.gt.${since}`);
   if (error) throw new Error("Could not load your tests.");
   if (!rows?.length) return [];
   const ids = rows.map((r) => r.id);
@@ -487,7 +488,7 @@ export async function getLiveTests(teacherId: string): Promise<LiveTest[]> {
       const c = classOf.get(r.class_id);
       const inProgress = working.get(r.id) ?? 0;
       if (!t || t.archived_at || !c || c.archived_at) return [];
-      if (Date.parse(r.closes_at) <= now.getTime() && inProgress === 0) return [];
+      if (r.closes_at !== null && Date.parse(r.closes_at) <= now.getTime() && inProgress === 0) return [];
       return [
         {
           id: r.id,
@@ -502,5 +503,6 @@ export async function getLiveTests(teacherId: string): Promise<LiveTest[]> {
         },
       ];
     })
-    .sort((x, y) => x.closesAt.localeCompare(y.closesAt));
+    // Soonest close first; no close time last.
+    .sort((x, y) => (x.closesAt ?? "\uffff").localeCompare(y.closesAt ?? "\uffff"));
 }

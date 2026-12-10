@@ -27,8 +27,8 @@ export type MyTest = {
   questions: number;
   graded: boolean;
   opensAt: string;
-  /** Their own close time (with extra time). */
-  closesAt: string;
+  /** Their own close time (with extra time); null: open until the teacher closes it. */
+  closesAt: string | null;
   sheets: SheetId[];
   release: ReleaseRule;
   status: MyTestStatus;
@@ -67,7 +67,7 @@ function toMyTest(r: Row): MyTest {
     questions: Number(r.question_count ?? 0),
     graded: Boolean(r.graded),
     opensAt: r.opens_at as string,
-    closesAt: r.my_close_at as string,
+    closesAt: (r.my_close_at as string | null) ?? null,
     sheets: allowedSheets(r.reference_sheet_ids),
     release: r.results_release as ReleaseRule,
     status: r.status as MyTestStatus,

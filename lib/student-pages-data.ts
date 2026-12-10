@@ -341,7 +341,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       title: row.title as string,
       className: periodName.get(row.class_id as string) ?? period?.name ?? "",
       mode: row.graded ? "graded" : "formative",
-      dueAt: row.my_close_at as string,
+      dueAt: (row.my_close_at as string | null) ?? null,
       skillsTotal: 0,
       skillsProficient: 0,
       currentPct: 0,
