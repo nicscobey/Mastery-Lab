@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { ActionButton } from "@/app/ui/action-button";
 import { Card } from "@/app/ui/card";
 import { ClassSkeleton } from "@/app/ui/class-header";
+import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { TestQuestions, TestSettingsForm } from "@/app/ui/test-builder";
@@ -12,7 +13,7 @@ import { TestAssignForm, TestPeriodEditForm } from "@/app/ui/test-period-forms";
 import { KindTag } from "@/app/ui/units-board";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
-import { classPath, classUnitsPath } from "@/lib/paths";
+import { classPath, classUnitsPath, testPreviewPath } from "@/lib/paths";
 import { SHEETS } from "@/lib/reference-sheets/registry";
 import { publishTest, releaseTestResults, removeTest, setTestArchived, setTestPeriodArchived, unpublishTest } from "@/lib/test-actions";
 import { kindLabel, periodCountsText, pointsLabel, questionCount, questionsLabel, releaseLabel, totalPoints } from "@/lib/test-rules";
@@ -85,6 +86,11 @@ async function TestBuilderPage({ courseId, testId }: { courseId: string; testId:
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {questionCount(items) > 0 && (
+            <Link href={testPreviewPath(courseId, test.id)} className={secondaryButtonClass}>
+              Preview as student
+            </Link>
+          )}
           {!test.archived && test.status === "draft" && (
             <ActionButton action={publishTest.bind(null, courseId, test.id)} label="Publish" pendingLabel="Publishing…" tone="primary" />
           )}
@@ -190,7 +196,7 @@ function PeriodRow({
   const sheets = SHEETS.filter((s) => p.sheets.includes(s.id)).map((s) => s.title);
   const canRelease = !p.archived && !p.releasedAt && p.release !== "on_submit";
   return (
-    <li className="space-y-2 px-5 py-4 text-sm" data-testid="test-period-row">
+    <li className="space-y-2 px-5 py-4 text-sm" data-testid="test-period-row" data-period-test-id={p.id}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="font-semibold text-slate-900">{label}</span>
         {p.archived && <StatusBadge tone="slate">Archived</StatusBadge>}

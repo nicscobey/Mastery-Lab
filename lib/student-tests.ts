@@ -1,0 +1,161 @@
+import { io } from "next/cache";
+import { isUuid } from "@/lib/classes";
+import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
+import { createClient } from "@/lib/supabase/server";
+import type { ReleaseRule, TestKind } from "@/lib/test-rules";
+import type { AttemptState } from "@/lib/test-sitting";
+
+// The signed-in student's tests (docs/redesign-phase-8-plan.md, 8a), from the
+// my_tests view (their active periods only; scores only once released). Call
+// after requireUser(), inside a <Suspense> boundary.
+
+export type MyTestStatus = "upcoming" | "open" | "in_progress" | "submitted" | "closed";
+
+export type MyTest = {
+  periodTestId: string;
+  courseId: string;
+  unitId: string | null;
+  activityPosition: number;
+  title: string;
+  kind: TestKind;
+  testId: string;
+  /** The time limit with their extra time. */
+  minutes: number;
+  /** Whether they have extra time on it. */
+  extraTime: boolean;
+  graded: boolean;
+  opensAt: string;
+  /** Their own close time (with extra time). */
+  closesAt: string;
+  sheets: SheetId[];
+  release: ReleaseRule;
+  status: MyTestStatus;
+  attemptId: string | null;
+  submittedAt: string | null;
+  released: boolean;
+  scorePercent: number | null;
+  pointsEarned: number | null;
+  pointsPossible: number | null;
+};
+
+const COLUMNS =
+  "assessment_assignment_id, assessment_id, course_id, unit_id, activity_position, title, kind, time_limit_minutes, my_time_limit_minutes, graded, opens_at, my_close_at, reference_sheet_ids, results_release, status, attempt_id, submitted_at, released, score_percent, points_earned, points_possible";
+
+type Row = Record<string, unknown>;
+
+function toMyTest(r: Row): MyTest {
+  const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+  return {
+    periodTestId: r.assessment_assignment_id as string,
+    courseId: r.course_id as string,
+    unitId: r.unit_id as string | null,
+    activityPosition: r.activity_position as number,
+    title: r.title as string,
+    kind: r.kind as TestKind,
+    testId: r.assessment_id as string,
+    minutes: r.my_time_limit_minutes as number,
+    extraTime: (r.my_time_limit_minutes as number) > (r.time_limit_minutes as number),
+    graded: Boolean(r.graded),
+    opensAt: r.opens_at as string,
+    closesAt: r.my_close_at as string,
+    sheets: allowedSheets(r.reference_sheet_ids),
+    release: r.results_release as ReleaseRule,
+    status: r.status as MyTestStatus,
+    attemptId: r.attempt_id as string | null,
+    submittedAt: r.submitted_at as string | null,
+    released: Boolean(r.released),
+    scorePercent: num(r.score_percent),
+    pointsEarned: num(r.points_earned),
+    pointsPossible: num(r.points_possible),
+  };
+}
+
+/** Every test in the student's active periods (from a week before it opens is up to the caller). */
+export async function getMyTests(): Promise<MyTest[]> {
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("my_tests").select(COLUMNS);
+  if (error) throw new Error("Could not load your tests.");
+  return (data ?? []).map(toMyTest);
+}
+
+/** One of the student's tests, or null. */
+export async function getMyTest(periodTestId: string): Promise<MyTest | null> {
+  if (!isUuid(periodTestId)) return null;
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("my_tests").select(COLUMNS).eq("assessment_assignment_id", periodTestId).maybeSingle();
+  if (error) throw new Error("Could not load this test.");
+  return data ? toMyTest(data) : null;
+}
+
+/** The test's instructions for the start page (students may read a test in their period). */
+export async function getTestInstructions(testId: string): Promise<string | null> {
+  await io();
+  const supabase = await createClient();
+  const { data } = await supabase.from("assessments").select("instructions").eq("id", testId).maybeSingle();
+  return (data?.instructions as string | null | undefined) ?? null;
+}
+
+/** Resumes the student's attempt in progress (start_assessment_attempt resumes; it never starts a second one). */
+export async function resumeAttempt(periodTestId: string): Promise<AttemptState | null> {
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("start_assessment_attempt", { p_assignment_id: periodTestId });
+  if (error) return null;
+  return data as AttemptState;
+}
+
+export type MyResult = {
+  status: "in_progress" | "submitted" | "submitted_by_timer";
+  submittedAt: string | null;
+  released: boolean;
+  pointsEarned: number | null;
+  pointsPossible: number | null;
+  scorePercent: number | null;
+  answers:
+    | {
+        position: number;
+        prompt: string;
+        points: number;
+        choices: { id: string; body: string }[];
+        choiceId: string | null;
+        correctChoiceId: string;
+        correct: boolean;
+      }[]
+    | null;
+};
+
+/** The student's result for an attempt: the score once released; each answer when the teacher shows them. */
+export async function getMyResult(attemptId: string): Promise<MyResult | null> {
+  if (!isUuid(attemptId)) return null;
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("get_assessment_result", { p_attempt_id: attemptId });
+  if (error || !data) return null;
+  return toResult(data as Row);
+}
+
+export function toResult(r: Row): MyResult {
+  const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+  const answers = r.answers as Row[] | null | undefined;
+  return {
+    status: r.status as MyResult["status"],
+    submittedAt: (r.submitted_at as string | null) ?? null,
+    released: Boolean(r.released),
+    pointsEarned: num(r.points_earned),
+    pointsPossible: num(r.points_possible),
+    scorePercent: num(r.score_percent),
+    answers: answers
+      ? answers.map((a) => ({
+          position: a.position as number,
+          prompt: a.prompt as string,
+          points: Number(a.points),
+          choices: a.choices as { id: string; body: string }[],
+          choiceId: (a.choice_id as string | null) ?? null,
+          correctChoiceId: a.correct_choice_id as string,
+          correct: Boolean(a.correct),
+        }))
+      : null,
+  };
+}

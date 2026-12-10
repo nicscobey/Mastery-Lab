@@ -77,3 +77,7 @@ export const questionEditPath = (courseId: string, skillId: string, questionId: 
 /** Canvas import into this class; `skillId` preselects that skill as the destination. */
 export const skillImportPath = (courseId: string, skillId?: string) =>
   withQuery(`/classes/${courseId}/skills/import`, { skill: skillId });
+
+// The student's own view of a test in their period: start page, sitting and result.
+export const studentTestPath = (periodTestId: string) => `/tests/${periodTestId}`;
+export const testPreviewPath = (courseId: string, testId: string) => `/classes/${courseId}/tests/${testId}/preview`;

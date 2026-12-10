@@ -1,0 +1,62 @@
+// The sitting's timer and wording (lib/test-sitting.ts).
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  clockOffset,
+  formatClock,
+  lateStartNote,
+  myMinutes,
+  paperCounts,
+  releaseSentence,
+  remainingMs,
+  savesFailing,
+  submitConfirmText,
+  timeWarning,
+} from "../test-sitting";
+
+test("the timer follows the server's clock, whatever the browser's says", () => {
+  // The browser is 90 seconds slow.
+  const browserNow = Date.parse("2026-12-09T10:00:00Z");
+  const offset = clockOffset("2026-12-09T10:01:30Z", browserNow);
+  assert.equal(offset, 90_000);
+  assert.equal(remainingMs("2026-12-09T10:31:30Z", browserNow, offset), 30 * 60_000);
+  assert.equal(remainingMs("2026-12-09T10:31:30Z", browserNow + 31 * 60_000, offset), 0);
+});
+
+test("clock text and warnings at 5 and 1 minute", () => {
+  assert.equal(formatClock(45 * 60_000), "45:00");
+  assert.equal(formatClock(299_001), "5:00");
+  assert.equal(formatClock(7_000), "0:07");
+  assert.equal(formatClock(65 * 60_000), "1:05:00");
+  assert.equal(timeWarning(6 * 60_000), null);
+  assert.equal(timeWarning(5 * 60_000), "five");
+  assert.equal(timeWarning(60_000), "one");
+});
+
+test("submit confirmation", () => {
+  assert.equal(submitConfirmText(3, 2), "3 unanswered, 2 flagged. Submit anyway?");
+  assert.equal(submitConfirmText(0, 1), "1 flagged. Submit anyway?");
+  assert.equal(submitConfirmText(0, 0), "Submit your answers? You can't change them after.");
+});
+
+test("extra time, a late start, and when results come", () => {
+  assert.equal(myMinutes(30, 1.5), 45);
+  assert.equal(myMinutes(25, 1.5), 38);
+  const now = Date.parse("2026-12-09T10:40:00Z");
+  assert.equal(lateStartNote("quiz", "2026-12-09T10:50:00Z", 30, now, "10:50"), "The quiz closes at 10:50, so you'll have 10 minutes.");
+  assert.equal(lateStartNote("quiz", "2026-12-09T12:00:00Z", 30, now, "12:00"), null);
+  assert.equal(releaseSentence("on_submit"), "You'll see your score right after you submit.");
+  assert.equal(releaseSentence("manual"), "You'll see your score when your teacher releases it.");
+});
+
+test("navigator counts and the failing-saves banner after 10 seconds", () => {
+  const counts = paperCounts([
+    { choice_id: "a", flagged: true },
+    { choice_id: null, flagged: true },
+    { choice_id: null, flagged: false },
+  ]);
+  assert.deepEqual(counts, { answered: 1, unanswered: 2, flagged: 2 });
+  assert.equal(savesFailing(null, 50_000), false);
+  assert.equal(savesFailing(1_000, 10_999), false);
+  assert.equal(savesFailing(1_000, 11_000), true);
+});

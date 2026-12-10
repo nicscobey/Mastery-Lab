@@ -1,0 +1,104 @@
+// Rules for the student's sitting (docs/redesign-phase-8-plan.md, 8a). Pure
+// functions: safe to import from client components, and unit-tested in
+// lib/test/test-sitting.test.ts.
+
+/** The paper and attempt as start_assessment_attempt returns them. */
+export type PaperQuestion = {
+  position: number;
+  question_id: string;
+  prompt: string;
+  points: number;
+  choices: { id: string; body: string }[];
+  choice_id: string | null;
+  flagged: boolean;
+};
+
+export type AttemptState = {
+  attempt_id: string;
+  status: "in_progress" | "submitted" | "submitted_by_timer";
+  started_at: string;
+  deadline_at: string;
+  submitted_at: string | null;
+  time_multiplier: number;
+  server_now: string;
+  title: string;
+  kind: "quiz" | "test";
+  instructions: string | null;
+  reference_sheet_ids: string[];
+  paper: PaperQuestion[] | null;
+};
+
+/**
+ * How far the browser's clock is behind the server's (ms to add to
+ * Date.now()), from a server time read at `receivedAt` (browser ms).
+ */
+export const clockOffset = (serverNow: string, receivedAt: number) => Date.parse(serverNow) - receivedAt;
+
+/** Milliseconds left, by the server's clock (never below 0). */
+export const remainingMs = (deadlineAt: string, browserNow: number, offset: number) =>
+  Math.max(0, Date.parse(deadlineAt) - (browserNow + offset));
+
+/** "45:00", "4:59", "0:07"; hours as "1:05:00". */
+export function formatClock(ms: number): string {
+  const total = Math.ceil(ms / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+}
+
+/** The warning to show: at 5 minutes and at 1 minute left. */
+export function timeWarning(ms: number): "five" | "one" | null {
+  if (ms <= 60_000) return "one";
+  if (ms <= 5 * 60_000) return "five";
+  return null;
+}
+
+/** The confirmation before submitting ("3 unanswered, 2 flagged. Submit anyway?"), or a plain one. */
+export function submitConfirmText(unanswered: number, flagged: number): string {
+  const parts = [unanswered > 0 && `${unanswered} unanswered`, flagged > 0 && `${flagged} flagged`].filter(Boolean);
+  return parts.length ? `${parts.join(", ")}. Submit anyway?` : "Submit your answers? You can't change them after.";
+}
+
+/** Whole minutes the student gets: the limit with their extra time (ceil, as the database). */
+export const myMinutes = (limit: number, multiplier: number) => Math.ceil(limit * multiplier);
+
+/**
+ * The line on the start page when the window closes before the full time
+ * would run out: "The quiz closes at 10:50, so you'll have 10 minutes."
+ * Null when the full time fits. `closeLabel` is the formatted close time.
+ */
+export function lateStartNote(
+  kindWord: string,
+  closeAt: string,
+  minutes: number,
+  now: number,
+  closeLabel: string,
+): string | null {
+  const left = Math.floor((Date.parse(closeAt) - now) / 60_000);
+  if (left >= minutes) return null;
+  if (left < 1) return `The ${kindWord} closes at ${closeLabel}, so you'll have less than a minute.`;
+  return `The ${kindWord} closes at ${closeLabel}, so you'll have ${left} ${left === 1 ? "minute" : "minutes"}.`;
+}
+
+/** When the student will see their score, for the start page. */
+export function releaseSentence(rule: "after_close" | "on_submit" | "manual"): string {
+  if (rule === "on_submit") return "You'll see your score right after you submit.";
+  if (rule === "manual") return "You'll see your score when your teacher releases it.";
+  return "You'll see your score after the window closes.";
+}
+
+/** Answered and flagged counts for the navigator and the submit check. */
+export function paperCounts(paper: { choice_id: string | null; flagged: boolean }[]) {
+  return {
+    answered: paper.filter((q) => q.choice_id !== null).length,
+    unanswered: paper.filter((q) => q.choice_id === null).length,
+    flagged: paper.filter((q) => q.flagged).length,
+  };
+}
+
+/** Whether saves have been failing long enough to warn (10 seconds). */
+export const SAVE_WARNING_MS = 10_000;
+export const savesFailing = (firstFailureAt: number | null, now: number) =>
+  firstFailureAt !== null && now - firstFailureAt >= SAVE_WARNING_MS;

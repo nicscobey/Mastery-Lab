@@ -1,0 +1,844 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { useInBrowser } from "@/app/ui/local-time";
+import { ReferenceSheets } from "@/app/ui/reference-sheets/reference-panel";
+import { createFullscreenGrace } from "@/lib/fullscreen-grace";
+import { allowedSheets, SHEETS } from "@/lib/reference-sheets/registry";
+import type { MyResult } from "@/lib/student-tests";
+import {
+  clockOffset,
+  formatClock,
+  lateStartNote,
+  paperCounts,
+  releaseSentence,
+  remainingMs,
+  savesFailing,
+  submitConfirmText,
+  timeWarning,
+  type AttemptState,
+  type PaperQuestion,
+} from "@/lib/test-sitting";
+import { saveTestAnswer, startTestAttempt, submitTestAttempt } from "@/lib/test-sitting-actions";
+
+// The student's sitting (docs/redesign-phase-8-plan.md, 8a): the rules, then
+// full screen, all questions on one page with a navigator, a timer from the
+// server's deadline, every click saved (retried; a banner after 10 seconds
+// of failures), reference sheets, departures reported to the teacher, submit
+// and auto-submit at 0:00. In preview (the teacher's "Preview as student")
+// nothing is sent anywhere.
+
+type Phase = "rules" | "gate" | "paper" | "done";
+type Answer = { choice: string | null; flagged: boolean };
+type Preview = { keys: Record<string, string>; minutes: number };
+
+type EventKind = "left" | "returned" | "reference_opened" | "copy_blocked" | "page_modified" | "fullscreen_unavailable";
+
+function sendEvent(attemptId: string, kind: EventKind, detail: Record<string, unknown> = {}, keepalive = false) {
+  return fetch("/api/test-events", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ attemptId, kind, clientAt: new Date().toISOString(), detail }),
+    keepalive,
+  }).catch(() => {});
+}
+
+const LETTERS = "ABCDEF";
+
+export function TestTaker({
+  periodTestId,
+  initial,
+  rules,
+  release,
+  preview = null,
+  exitHref,
+}: {
+  periodTestId: string;
+  /** An attempt in progress (resume), or null to show the rules first. */
+  initial: AttemptState | null;
+  /** The start page's rules, shown before the clock starts. */
+  rules: React.ReactNode;
+  release: "after_close" | "on_submit" | "manual";
+  /** The teacher's preview: the paper is built here and nothing is saved. */
+  preview?: (Preview & { state: AttemptState }) | null;
+  exitHref: string;
+}) {
+  const inBrowser = useInBrowser();
+  const [state, setState] = useState<AttemptState | null>(initial);
+  const [phase, setPhase] = useState<Phase>(initial ? "gate" : "rules");
+  const [offset, setOffset] = useState(() => (initial ? clockOffset(initial.server_now, Date.now()) : 0));
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const [result, setResult] = useState<MyResult | null>(null);
+  const [byTimer, setByTimer] = useState(false);
+  const [answers, setAnswers] = useState<Record<string, Answer>>(() => answersOf(initial));
+
+  const areaRef = useRef<HTMLDivElement>(null);
+  const live = preview === null;
+  const attemptId = state?.attempt_id ?? "";
+
+  function begin(next: AttemptState) {
+    setState(next);
+    setOffset(clockOffset(next.server_now, Date.now()));
+    setAnswers(answersOf(next));
+    if (next.status !== "in_progress") {
+      setPhase("done");
+      return;
+    }
+    setPhase("gate");
+  }
+
+  function start() {
+    setError(null);
+    if (!live) {
+      const now = new Date().toISOString();
+      begin({
+        ...preview.state,
+        server_now: now,
+        started_at: now,
+        deadline_at: new Date(Date.now() + preview.minutes * 60_000).toISOString(),
+      });
+      return;
+    }
+    startTransition(async () => {
+      const r = await startTestAttempt(periodTestId);
+      if (!r.ok) setError(r.error);
+      else begin(r.value);
+    });
+  }
+
+  if (phase === "rules") {
+    return (
+      <div className="space-y-6">
+        {rules}
+        {error && (
+          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+            {error}
+          </p>
+        )}
+        <button type="button" onClick={start} disabled={pending || !inBrowser} className={primaryButtonClass} data-testid="start-test">
+          {pending ? "Starting…" : live ? "Start" : "Start preview"}
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <Sitting
+      key={attemptId}
+      areaRef={areaRef}
+      state={state!}
+      offset={offset}
+      phase={phase}
+      setPhase={setPhase}
+      answers={answers}
+      setAnswers={setAnswers}
+      live={live}
+      preview={preview}
+      release={release}
+      result={result}
+      setResult={setResult}
+      byTimer={byTimer}
+      setByTimer={setByTimer}
+      exitHref={exitHref}
+    />
+  );
+}
+
+function answersOf(state: AttemptState | null): Record<string, Answer> {
+  return Object.fromEntries((state?.paper ?? []).map((q) => [q.question_id, { choice: q.choice_id, flagged: q.flagged }]));
+}
+
+
+function Sitting({
+  areaRef,
+  state,
+  offset,
+  phase,
+  setPhase,
+  answers,
+  setAnswers,
+  live,
+  preview,
+  release,
+  result,
+  setResult,
+  byTimer,
+  setByTimer,
+  exitHref,
+}: {
+  areaRef: React.RefObject<HTMLDivElement | null>;
+  state: AttemptState;
+  offset: number;
+  phase: Phase;
+  setPhase: (p: Phase) => void;
+  answers: Record<string, Answer>;
+  setAnswers: React.Dispatch<React.SetStateAction<Record<string, Answer>>>;
+  live: boolean;
+  preview: (Preview & { state: AttemptState }) | null;
+  release: "after_close" | "on_submit" | "manual";
+  result: MyResult | null;
+  setResult: (r: MyResult | null) => void;
+  byTimer: boolean;
+  setByTimer: (b: boolean) => void;
+  exitHref: string;
+}) {
+  const paper = state.paper ?? [];
+  const attemptId = state.attempt_id;
+  const sheets = allowedSheets(state.reference_sheet_ids);
+  const [now, setNow] = useState(() => Date.now());
+  const [away, setAway] = useState(false);
+  const [notice, setNotice] = useState(false);
+  const [grace, setGrace] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [failingSince, setFailingSince] = useState<number | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [unsupported, setUnsupported] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+
+  const panelOpenRef = useRef(false);
+  const awayRef = useRef(false);
+  const copyLogged = useRef(new Set<string>());
+  const queue = useRef(new Map<string, Answer>());
+  const flushing = useRef<Promise<void> | null>(null);
+  const submittedRef = useRef(false);
+  const unsupportedRef = useRef(false);
+  useEffect(() => {
+    unsupportedRef.current = unsupported;
+  }, [unsupported]);
+
+  const left = remainingMs(state.deadline_at, now, offset);
+  const warning = timeWarning(left);
+  const counts = paperCounts(paper.map((q) => ({ choice_id: answers[q.question_id]?.choice ?? null, flagged: answers[q.question_id]?.flagged ?? false })));
+  const event = useCallback(
+    (kind: EventKind, detail: Record<string, unknown> = {}, keepalive = false) => {
+      if (live) void sendEvent(attemptId, kind, detail, keepalive);
+    },
+    [live, attemptId],
+  );
+
+  // The clock.
+  useEffect(() => {
+    if (phase === "done") return;
+    const t = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, [phase]);
+
+  // Saving: the latest state of each changed question, one at a time, retried.
+  const flush = useCallback((): Promise<void> => {
+    if (!live) return Promise.resolve();
+    if (flushing.current) return flushing.current;
+    const run = (async () => {
+      setSaving(true);
+      while (queue.current.size > 0) {
+        const [questionId, value] = queue.current.entries().next().value as [string, Answer];
+        const r = await saveTestAnswer(attemptId, questionId, value.choice, value.flagged, new Date().toISOString());
+        if (r.ok) {
+          if (queue.current.get(questionId) === value) queue.current.delete(questionId);
+          setFailingSince(null);
+          if (!r.value.saved || r.value.status !== "in_progress") {
+            queue.current.clear();
+            break;
+          }
+        } else {
+          setFailingSince((f) => f ?? Date.now());
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+          if (submittedRef.current) break;
+        }
+      }
+      setSaving(false);
+      flushing.current = null;
+    })();
+    flushing.current = run;
+    return run;
+  }, [live, attemptId]);
+
+  function change(questionId: string, next: Answer) {
+    setAnswers((a) => ({ ...a, [questionId]: next }));
+    queue.current.set(questionId, next);
+    void flush();
+  }
+
+  const finish = useCallback(
+    async (timer: boolean) => {
+      if (submittedRef.current) return;
+      submittedRef.current = true;
+      setSubmitting(true);
+      setSubmitError(null);
+      if (!live) {
+        setByTimer(timer);
+        setPhase("done");
+        setSubmitting(false);
+        if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+        return;
+      }
+      await flush();
+      const r = await submitTestAttempt(attemptId);
+      if (!r.ok) {
+        submittedRef.current = false;
+        setSubmitting(false);
+        setSubmitError(r.error);
+        return;
+      }
+      setResult(r.value);
+      setByTimer(timer || r.value.status === "submitted_by_timer");
+      setPhase("done");
+      setSubmitting(false);
+      if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+    },
+    [live, attemptId, flush, setPhase, setResult, setByTimer],
+  );
+
+  // Auto-submit at 0:00.
+  useEffect(() => {
+    if (phase !== "done" && left === 0 && !submittedRef.current) {
+      const t = setTimeout(() => void finish(true), 0);
+      return () => clearTimeout(t);
+    }
+  }, [phase, left, finish]);
+
+  // An attempt already over (e.g. reopened after the timer closed it): show the result.
+  useEffect(() => {
+    if (phase === "done" && live && !result) {
+      submittedRef.current = true;
+      void submitTestAttempt(attemptId).then((r) => {
+        if (r.ok) {
+          setResult(r.value);
+          setByTimer(r.value.status === "submitted_by_timer");
+        }
+      });
+    }
+  }, [phase, live, result, attemptId, setResult, setByTimer]);
+
+  // Departures: leaving full screen, switching tabs or windows, closing the page.
+  const watching = phase === "paper";
+  useEffect(() => {
+    if (!watching) return;
+    const depart = (reason: string, keepalive = false) => {
+      if (awayRef.current && reason !== "page_left") return;
+      awayRef.current = true;
+      setAway(true);
+      event("left", { reason }, keepalive);
+    };
+    const comeBack = () => {
+      if (!awayRef.current) return;
+      if (!document.fullscreenElement && !unsupportedRef.current) return;
+      awayRef.current = false;
+      setAway(false);
+      setNotice(true);
+      event("returned");
+    };
+    const g = createFullscreenGrace({
+      onStart: () => setGrace(true),
+      onExcused: (awayMs) => {
+        setGrace(false);
+        event("left", { reason: "fullscreen_exit", reference_panel: true, excused: true, away_ms: Math.round(awayMs) });
+      },
+      onVoid: (cause) => {
+        setGrace(false);
+        depart(cause === "page_left" ? "page_left" : "fullscreen_exit", cause === "page_left");
+      },
+    });
+    const onVisibility = () => (document.hidden ? g.disturbed("tab_hidden") || depart("tab_hidden") : comeBack());
+    const onBlur = () => g.disturbed("window_blur") || depart("window_blur");
+    const onFocus = () => comeBack();
+    const onFullscreen = () => {
+      if (document.fullscreenElement) {
+        if (!g.returned()) comeBack();
+      } else if (!g.exit(panelOpenRef.current)) {
+        depart("fullscreen_exit");
+      }
+    };
+    const onPageHide = () => g.disturbed("page_left") || depart("page_left", true);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("fullscreenchange", onFullscreen);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("fullscreenchange", onFullscreen);
+      window.removeEventListener("pagehide", onPageHide);
+      g.dispose();
+      setGrace(false);
+    };
+  }, [watching, event]);
+
+  // Possible extension activity: elements the app didn't render.
+  useEffect(() => {
+    if (!watching) return;
+    const known = new Set(Array.from(document.body.children));
+    const ignore = new Set(["SCRIPT", "STYLE", "LINK", "NEXT-ROUTE-ANNOUNCER", "NEXTJS-PORTAL", "TEMPLATE"]);
+    let reported = false;
+    const observer = new MutationObserver((mutations) => {
+      if (reported) return;
+      const tags: string[] = [];
+      for (const m of mutations) {
+        for (const node of Array.from(m.addedNodes)) {
+          if (!(node instanceof Element) || ignore.has(node.tagName)) continue;
+          const topLevel = node.parentElement === document.body || node.parentElement === document.documentElement;
+          if ((topLevel && !known.has(node)) || node.tagName === "IFRAME" || node.tagName.includes("-")) tags.push(node.tagName.toLowerCase());
+        }
+      }
+      if (tags.length > 0) {
+        reported = true;
+        event("page_modified", { tags: [...new Set(tags)].slice(0, 5) });
+      }
+    });
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [watching, event]);
+
+  async function enterFullscreen() {
+    if (!document.fullscreenEnabled) {
+      setUnsupported(true);
+      event("fullscreen_unavailable", { userAgent: navigator.userAgent.slice(0, 200) });
+      setPhase("paper");
+      return;
+    }
+    if (!document.fullscreenElement) {
+      try {
+        await (areaRef.current ?? document.documentElement).requestFullscreen();
+      } catch {
+        setSubmitError("Your browser didn't allow full screen. Try again, or use a different browser.");
+        return;
+      }
+    }
+    setSubmitError(null);
+    awayRef.current = false;
+    setAway(false);
+    setPhase("paper");
+  }
+
+  // Copying is blocked (logged once per action).
+  function blocked(e: React.SyntheticEvent) {
+    if (phase !== "paper") return;
+    e.preventDefault();
+    const action = ({ copy: "copy", cut: "cut", contextmenu: "context_menu", dragstart: "drag" } as Record<string, string>)[e.type] ?? e.type;
+    if (copyLogged.current.has(action)) return;
+    copyLogged.current.add(action);
+    event("copy_blocked", { action });
+  }
+
+  const kindWord = state.kind === "test" ? "test" : "quiz";
+
+  return (
+    <div
+      ref={areaRef}
+      className="select-none [&:fullscreen]:overflow-y-auto [&:fullscreen]:bg-slate-50 [&:fullscreen]:px-4 [&:fullscreen]:py-6 sm:[&:fullscreen]:px-10"
+      onCopy={blocked}
+      onCut={blocked}
+      onContextMenu={blocked}
+      onDragStart={blocked}
+      data-testid="test-area"
+    >
+      <div className="mx-auto max-w-4xl space-y-5">
+        {phase === "done" ? (
+          <Done
+            title={state.title}
+            byTimer={byTimer}
+            result={result}
+            release={release}
+            live={live}
+            preview={preview}
+            paper={paper}
+            answers={answers}
+            exitHref={exitHref}
+          />
+        ) : (
+          <>
+            <header className="sticky top-0 z-20 -mx-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white/95 px-4 py-3 shadow-xs backdrop-blur">
+              <div className="min-w-0">
+                <p className="truncate font-semibold text-slate-900">
+                  {state.title}
+                  {!live && <span className="ml-2 text-xs font-medium text-amber-800">Preview · nothing is saved</span>}
+                </p>
+                <p className="text-xs text-slate-500" role="status" data-testid="save-status">
+                  {saving ? "Saving…" : "Saved"} · {counts.answered} of {paper.length} answered
+                  {counts.flagged > 0 && ` · ${counts.flagged} flagged`}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`rounded-lg px-3 py-1.5 font-mono text-lg font-semibold tabular-nums ${
+                    warning === "one" ? "bg-red-50 text-red-700" : warning === "five" ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-900"
+                  }`}
+                  aria-label="Time left"
+                  data-testid="test-timer"
+                >
+                  {formatClock(left)}
+                </span>
+                {sheets.length > 0 && (
+                  <ReferenceSheets
+                    sheetIds={sheets}
+                    onOpenChange={(open) => {
+                      panelOpenRef.current = open;
+                      if (open) event("reference_opened");
+                    }}
+                  />
+                )}
+                <button
+                  type="button"
+                  disabled={submitting || phase !== "paper"}
+                  onClick={() => setConfirming(true)}
+                  className={primaryButtonClass}
+                >
+                  {submitting ? "Submitting…" : "Submit"}
+                </button>
+              </div>
+            </header>
+
+            {confirming && phase === "paper" && (
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-brand-200 bg-white px-4 py-3 text-sm" data-testid="submit-confirm">
+                <span className="font-medium text-slate-900">{submitConfirmText(counts.unanswered, counts.flagged)}</span>
+                <span className="flex gap-2">
+                  <button type="button" onClick={() => setConfirming(false)} className={secondaryButtonClass}>
+                    Keep working
+                  </button>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => {
+                      setConfirming(false);
+                      void finish(false);
+                    }}
+                    className={primaryButtonClass}
+                  >
+                    Submit now
+                  </button>
+                </span>
+              </div>
+            )}
+            {warning && phase === "paper" && (
+              <p role="alert" className={`rounded-lg px-4 py-2 text-sm font-medium ${warning === "one" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-800"}`}>
+                {warning === "one" ? "Less than 1 minute left." : "5 minutes left."} Your answers are saved as you go and
+                are submitted when time runs out.
+              </p>
+            )}
+            {live && savesFailing(failingSince, now) && (
+              <p role="alert" className="rounded-lg bg-red-50 px-4 py-2 text-sm text-red-700" data-testid="save-failing">
+                Your last answers haven&rsquo;t saved yet. Check your connection; we&rsquo;ll keep trying. Don&rsquo;t close this
+                page.
+              </p>
+            )}
+            {notice && (
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-900" data-testid="left-notice">
+                <span>You left the {kindWord}. Your teacher has been notified.</span>
+                <button type="button" onClick={() => setNotice(false)} className="font-medium underline">
+                  OK
+                </button>
+              </div>
+            )}
+            {submitError && (
+              <p role="alert" className="rounded-lg bg-red-50 px-4 py-2 text-sm text-red-700">
+                {submitError}
+              </p>
+            )}
+
+            {phase === "gate" ? (
+              <div className="rounded-xl border border-slate-200 bg-white p-6 text-center">
+                <h2 className="text-lg font-semibold text-slate-900">The {kindWord} opens in full screen</h2>
+                <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">
+                  The clock is running. Stay on this screen until you submit: leaving full screen, switching tabs or
+                  opening another window is reported to your teacher.
+                </p>
+                <button type="button" onClick={() => void enterFullscreen()} className={`${primaryButtonClass} mt-5`} data-testid="enter-fullscreen">
+                  Enter full screen
+                </button>
+              </div>
+            ) : (
+              <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_12rem]">
+                <ol className="space-y-4">
+                  {paper.map((q, i) => (
+                    <QuestionCard
+                      key={q.question_id}
+                      number={i + 1}
+                      question={q}
+                      answer={answers[q.question_id] ?? { choice: null, flagged: false }}
+                      onChange={(next) => change(q.question_id, next)}
+                      disabled={submitting}
+                    />
+                  ))}
+                </ol>
+                <nav aria-label="Questions" className="order-first lg:order-none">
+                  <div className="sticky top-24 rounded-xl border border-slate-200 bg-white p-3">
+                    <p className="text-xs font-medium text-slate-500">Questions</p>
+                    <ol className="mt-2 grid grid-cols-6 gap-1.5 lg:grid-cols-4">
+                      {paper.map((q, i) => {
+                        const a = answers[q.question_id];
+                        return (
+                          <li key={q.question_id}>
+                            <a
+                              href={`#question-${i + 1}`}
+                              aria-label={`Question ${i + 1}${a?.choice ? ", answered" : ""}${a?.flagged ? ", flagged" : ""}`}
+                              className={`flex h-8 items-center justify-center rounded-md border text-xs font-semibold ${
+                                a?.choice ? "border-brand-600 bg-brand-600 text-white" : "border-slate-300 text-slate-700"
+                              } ${a?.flagged ? "ring-2 ring-amber-400" : ""}`}
+                            >
+                              {i + 1}
+                            </a>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                    <p className="mt-2 text-xs text-slate-500">Filled: answered. Ringed: flagged.</p>
+                  </div>
+                </nav>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {(away || grace) && phase === "paper" && !unsupported && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-900/90 p-4" data-testid="test-away">
+          <div className="max-w-md rounded-xl bg-white p-6 text-center">
+            <h2 className="text-lg font-semibold text-slate-900">{grace ? "You left full screen" : `You left the ${kindWord}`}</h2>
+            <p className="mt-2 text-sm text-slate-600">
+              {grace
+                ? "Go back within 5 seconds and it isn't reported. The clock keeps running."
+                : "Your teacher has been notified. The clock keeps running; go back to full screen to continue."}
+            </p>
+            <button
+              type="button"
+              onClick={() => void (areaRef.current ?? document.documentElement).requestFullscreen().catch(() => {})}
+              className={`${primaryButtonClass} mt-5`}
+            >
+              Return to full screen
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function QuestionCard({
+  number,
+  question: q,
+  answer,
+  onChange,
+  disabled,
+}: {
+  number: number;
+  question: PaperQuestion;
+  answer: Answer;
+  onChange: (a: Answer) => void;
+  disabled: boolean;
+}) {
+  const points = Number(q.points);
+  return (
+    <li id={`question-${number}`} className="scroll-mt-28 rounded-xl border border-slate-200 bg-white p-5" data-testid="test-question">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold text-slate-500">
+          Question {number} · {points} {points === 1 ? "point" : "points"}
+        </h2>
+        <label className="flex items-center gap-2 text-sm text-slate-600">
+          <input
+            type="checkbox"
+            checked={answer.flagged}
+            disabled={disabled}
+            onChange={(e) => onChange({ ...answer, flagged: e.target.checked })}
+            className="accent-amber-500"
+          />
+          Flag for review
+        </label>
+      </div>
+      <p className="mt-2 whitespace-pre-wrap text-slate-900">{q.prompt}</p>
+      <fieldset className="mt-3 space-y-2" disabled={disabled}>
+        <legend className="sr-only">Answer for question {number}</legend>
+        {q.choices.map((c, i) => (
+          <label
+            key={c.id}
+            className={`flex cursor-pointer gap-3 rounded-lg border px-3 py-2 text-sm ${
+              answer.choice === c.id ? "border-brand-500 bg-brand-50" : "border-slate-200 hover:bg-slate-50"
+            }`}
+          >
+            <input
+              type="radio"
+              name={`answer-${q.question_id}`}
+              checked={answer.choice === c.id}
+              onChange={() => onChange({ ...answer, choice: c.id })}
+              className="mt-0.5 accent-brand-600"
+            />
+            <span className="w-4 shrink-0 font-semibold text-slate-500">{LETTERS[i]}</span>
+            <span className="min-w-0 flex-1 whitespace-pre-wrap text-slate-900">{c.body}</span>
+          </label>
+        ))}
+      </fieldset>
+      {answer.choice && (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => onChange({ ...answer, choice: null })}
+          className="mt-2 text-xs font-medium text-slate-500 hover:text-slate-800"
+        >
+          Clear answer
+        </button>
+      )}
+    </li>
+  );
+}
+
+function Done({
+  title,
+  byTimer,
+  result,
+  release,
+  live,
+  preview,
+  paper,
+  answers,
+  exitHref,
+}: {
+  title: string;
+  byTimer: boolean;
+  result: MyResult | null;
+  release: "after_close" | "on_submit" | "manual";
+  live: boolean;
+  preview: Preview | null;
+  paper: PaperQuestion[];
+  answers: Record<string, Answer>;
+  exitHref: string;
+}) {
+  // The preview grades itself with the keys the teacher's page passed in.
+  const previewScore =
+    preview &&
+    paper.reduce(
+      (acc, q) => {
+        const pts = Number(q.points);
+        return {
+          earned: acc.earned + (answers[q.question_id]?.choice === preview.keys[q.question_id] ? pts : 0),
+          possible: acc.possible + pts,
+        };
+      },
+      { earned: 0, possible: 0 },
+    );
+  return (
+    <div className="space-y-5" data-testid="test-done">
+      <div className="rounded-xl border border-slate-200 bg-white p-6">
+        <h1 className="text-xl font-semibold text-slate-900">
+          {byTimer ? "Time's up: your answers were submitted" : "Your answers were submitted"}
+        </h1>
+        <p className="mt-1 text-sm text-slate-600">{title}</p>
+        {!live && previewScore && (
+          <p className="mt-3 text-slate-900" data-testid="preview-score">
+            Preview score: {previewScore.earned} / {previewScore.possible}. Nothing was saved.
+          </p>
+        )}
+        {live && !result && <p className="mt-3 text-sm text-slate-500">Loading your result…</p>}
+        {live && result && !result.released && <p className="mt-3 text-slate-700">{releaseSentence(release)}</p>}
+        {live && result?.released && (
+          <p className="mt-3 text-lg font-semibold text-slate-900" data-testid="test-score">
+            {result.pointsEarned} / {result.pointsPossible} points · {Math.round(result.scorePercent ?? 0)}%
+          </p>
+        )}
+        <Link href={exitHref} className={`${secondaryButtonClass} mt-5`}>
+          {live ? "Back to Home" : "Back to the test"}
+        </Link>
+      </div>
+      {live && result?.answers && <AnswerList answers={result.answers} />}
+    </div>
+  );
+}
+
+export function AnswerList({ answers }: { answers: NonNullable<MyResult["answers"]> }) {
+  return (
+    <ol className="space-y-3" data-testid="test-answers">
+      {answers.map((a) => (
+        <li key={a.position} className="rounded-xl border border-slate-200 bg-white p-5">
+          <p className="text-sm font-semibold text-slate-500">
+            Question {a.position} · {a.correct ? <span className="text-accent-700">Right</span> : <span className="text-red-700">Wrong</span>}
+          </p>
+          <p className="mt-2 whitespace-pre-wrap text-slate-900">{a.prompt}</p>
+          <ul className="mt-3 space-y-1.5">
+            {a.choices.map((c, i) => {
+              const mine = c.id === a.choiceId;
+              const right = c.id === a.correctChoiceId;
+              return (
+                <li
+                  key={c.id}
+                  className={`flex gap-2 rounded-md px-3 py-1.5 text-sm ${right ? "bg-accent-50 text-accent-900" : mine ? "bg-red-50 text-red-900" : "text-slate-700"}`}
+                >
+                  <span className="w-4 shrink-0 font-medium text-slate-500">{LETTERS[i]}</span>
+                  <span className="min-w-0 flex-1 whitespace-pre-wrap">{c.body}</span>
+                  {right && <span className="shrink-0 font-medium">Correct answer</span>}
+                  {mine && !right && <span className="shrink-0 font-medium">Your answer</span>}
+                </li>
+              );
+            })}
+          </ul>
+          {!a.choiceId && <p className="mt-2 text-xs text-slate-500">Not answered</p>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** The start page's rules (also the teacher's preview): time, sheets, full screen, when scores show. */
+export function TestRules({
+  title,
+  kind,
+  minutes,
+  extraTime,
+  closesAt,
+  now,
+  sheetIds,
+  release,
+  instructions,
+}: {
+  title: string;
+  kind: "quiz" | "test";
+  /** The time limit with this student's extra time. */
+  minutes: number;
+  extraTime: boolean;
+  /** This student's close time; null in preview. */
+  closesAt: string | null;
+  /** The server's time when the page was made. */
+  now: number;
+  sheetIds: string[];
+  release: "after_close" | "on_submit" | "manual";
+  instructions: string | null;
+}) {
+  const inBrowser = useInBrowser();
+  const sheets = allowedSheets(sheetIds);
+  const kindWord = kind === "test" ? "test" : "quiz";
+  const closeLabel =
+    closesAt && inBrowser ? new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(new Date(closesAt)) : "…";
+  const late = closesAt ? lateStartNote(kindWord, closesAt, minutes, now, closeLabel) : null;
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-6" data-testid="test-rules">
+      <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">{kind === "test" ? "Test" : "Quiz"}</p>
+      <h1 className="mt-1 text-2xl font-semibold text-slate-900">{title}</h1>
+      {instructions && <p className="mt-3 whitespace-pre-wrap text-slate-700">{instructions}</p>}
+      <ul className="mt-4 list-disc space-y-1.5 pl-5 text-slate-700">
+        <li data-testid="test-minutes">
+          You&rsquo;ll have {minutes} {minutes === 1 ? "minute" : "minutes"}
+          {extraTime && " (your extra time is included)"}. The clock starts when you press Start and keeps
+          running if you leave.
+        </li>
+        {late && (
+          <li className="font-medium text-amber-800" data-testid="late-start">
+            {late}
+          </li>
+        )}
+        <li>
+          {sheets.length > 0
+            ? `Reference sheets you can open: ${sheets.map((id) => SHEETS.find((s) => s.id === id)?.title ?? id).join(", ")}.`
+            : "No reference sheets are allowed."}
+        </li>
+        <li>
+          The {kindWord} runs in full screen. Leaving full screen, switching tabs or opening another window is reported to
+          your teacher.
+        </li>
+        <li>Your answers save as you go. If your computer restarts, open the {kindWord} again to pick up where you left off.</li>
+        <li>{releaseSentence(release)}</li>
+      </ul>
+    </div>
+  );
+}

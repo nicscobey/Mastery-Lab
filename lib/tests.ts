@@ -216,3 +216,64 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
 }
 
 const empty = () => Promise.resolve({ data: [] as never[], error: null });
+
+/**
+ * The teacher's "Preview as student": a paper as one student might get it
+ * (random blocks drawn now, shuffles applied), with the keys so the preview
+ * can score itself. Nothing is written.
+ */
+export async function getTestPreview(builder: TestBuilder): Promise<{
+  paper: { position: number; question_id: string; prompt: string; points: number; choices: { id: string; body: string }[]; choice_id: null; flagged: false }[];
+  keys: Record<string, string>;
+}> {
+  await io();
+  const picked: { questionId: string; points: number }[] = [];
+  const used = new Set(builder.items.flatMap((i) => (i.kind === "question" ? [i.questionId] : [])));
+  for (const item of builder.items) {
+    if (item.kind === "question") {
+      picked.push({ questionId: item.questionId, points: item.points });
+      continue;
+    }
+    const pool = shuffle((builder.skills.find((s) => s.id === item.objectiveId)?.questions ?? []).filter((q) => !used.has(q.id)));
+    for (const q of pool.slice(0, item.count)) {
+      used.add(q.id);
+      picked.push({ questionId: q.id, points: item.points });
+    }
+  }
+  const order = builder.test.shuffleQuestions ? shuffle(picked) : picked;
+  const ids = order.map((p) => p.questionId);
+  if (ids.length === 0) return { paper: [], keys: {} };
+  const supabase = await createClient();
+  const [questions, choices, keys] = await Promise.all([
+    supabase.from("questions").select("id, prompt").in("id", ids),
+    supabase.from("question_choices").select("id, question_id, body, position").in("question_id", ids).order("position"),
+    supabase.from("question_answer_keys").select("question_id, correct_choice_id").in("question_id", ids),
+  ]);
+  if (questions.error || choices.error || keys.error) throw new Error("Could not build the preview.");
+  const prompt = new Map((questions.data ?? []).map((q) => [q.id as string, q.prompt as string]));
+  const paper = order.map((p, i) => {
+    const own = (choices.data ?? []).filter((c) => c.question_id === p.questionId).map((c) => ({ id: c.id as string, body: c.body as string }));
+    return {
+      position: i + 1,
+      question_id: p.questionId,
+      prompt: prompt.get(p.questionId) ?? "",
+      points: p.points,
+      choices: builder.test.shuffleChoices ? shuffle(own) : own,
+      choice_id: null,
+      flagged: false as const,
+    };
+  });
+  return {
+    paper,
+    keys: Object.fromEntries((keys.data ?? []).map((k) => [k.question_id as string, k.correct_choice_id as string])),
+  };
+}
+
+function shuffle<T>(list: T[]): T[] {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}

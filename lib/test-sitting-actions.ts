@@ -1,0 +1,62 @@
+"use server";
+
+import { isUuid } from "@/lib/classes";
+import { explain } from "@/lib/db-errors";
+import { toResult, type MyResult } from "@/lib/student-tests";
+import { createClient } from "@/lib/supabase/server";
+import type { AttemptState } from "@/lib/test-sitting";
+
+// The student's sitting (docs/redesign-phase-8-plan.md, 8a): starting,
+// saving each answer, submitting, and the result. The database decides
+// everything (who may start, the deadline and its 10-second grace, grading,
+// when results are released); these pass the call on and say what failed.
+// No revalidatePath: that would re-render the sitting's page mid-sitting
+// (and log a resume); the pages read live data on the next visit.
+
+type Result<T> = { ok: true; value: T } | { ok: false; error: string };
+
+/** Starts the attempt (the clock starts now), or resumes the one in progress. */
+export async function startTestAttempt(periodTestId: string): Promise<Result<AttemptState>> {
+  if (!isUuid(periodTestId)) return { ok: false, error: "Invalid request." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("start_assessment_attempt", { p_assignment_id: periodTestId });
+  if (error || !data) return { ok: false, error: error ? explain(error) : "Something went wrong." };
+  return { ok: true, value: data as AttemptState };
+}
+
+export type SaveReply = { saved: boolean; status: AttemptState["status"]; deadline_at: string; server_now: string };
+
+/** Saves one question's answer (null clears it) and flag. */
+export async function saveTestAnswer(
+  attemptId: string,
+  questionId: string,
+  choiceId: string | null,
+  flagged: boolean,
+  clientAt: string,
+): Promise<Result<SaveReply>> {
+  if (!isUuid(attemptId) || !isUuid(questionId) || (choiceId !== null && !isUuid(choiceId)) || typeof flagged !== "boolean") {
+    return { ok: false, error: "Invalid request." };
+  }
+  const at = Number.isNaN(Date.parse(clientAt)) ? null : clientAt;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("save_assessment_answer", {
+    p_attempt_id: attemptId,
+    p_question_id: questionId,
+    p_choice_id: choiceId,
+    p_flagged: flagged,
+    p_client_at: at,
+  });
+  if (error || !data) return { ok: false, error: error ? explain(error) : "Something went wrong." };
+  return { ok: true, value: data as SaveReply };
+}
+
+/** Submits (grades at once), and returns the result the student may see. */
+export async function submitTestAttempt(attemptId: string): Promise<Result<MyResult>> {
+  if (!isUuid(attemptId)) return { ok: false, error: "Invalid request." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("submit_assessment_attempt", { p_attempt_id: attemptId });
+  if (error) return { ok: false, error: explain(error) };
+  const { data, error: readError } = await supabase.rpc("get_assessment_result", { p_attempt_id: attemptId });
+  if (readError || !data) return { ok: false, error: readError ? explain(readError) : "Something went wrong." };
+  return { ok: true, value: toResult(data as Record<string, unknown>) };
+}
