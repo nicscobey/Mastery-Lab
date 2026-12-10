@@ -216,6 +216,25 @@ export const TEST_TIME_CHOICES: [string, string][] = [
   ...[1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3].map((m): [string, string] => [String(m), `${m}×`]),
 ];
 
+/**
+ * Students who can still take the test in a period: working now (paused
+ * too), or before their own close time (their window, an extra attempt,
+ * extra time) with an attempt left.
+ */
+export function stillTakingCount(
+  rows: { removed: boolean; status: TestStudentStatus; pastClose: boolean; attemptsUsed: number; attemptsAllowed: number }[],
+): number {
+  return rows.filter((r) => !r.removed && (r.status === "in_progress" || (!r.pastClose && r.attemptsUsed < r.attemptsAllowed))).length;
+}
+
+/** The confirm before "Release results". With answers shown and students still able to take it, it asks about the answers. */
+export function releaseConfirmText(periodLabel: string, kindWord: string, showAnswers: boolean, stillTaking: number): string {
+  if (showAnswers && stillTaking > 0) {
+    return `${stillTaking} ${stillTaking === 1 ? "student" : "students"} can still take this ${kindWord}. Release answers anyway?`;
+  }
+  return `Release results in ${periodLabel}? Students who have submitted see their scores${showAnswers ? " and the answers" : ""} now.`;
+}
+
 /** "Left the test" count: "Never", "Once", "3 times". */
 export const departuresLabel = (n: number) => (n === 0 ? "Never" : n === 1 ? "Once" : `${n} times`);
 

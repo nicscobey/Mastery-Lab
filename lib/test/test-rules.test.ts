@@ -7,6 +7,8 @@ import {
   durationLabel,
   eventText,
   pausedLabel,
+  releaseConfirmText,
+  stillTakingCount,
   median,
   percentLabel,
   scoreLabel,
@@ -150,4 +152,26 @@ test("8c: the controls in the timeline and status words", () => {
   assert.equal(pausedLabel(3900), "1 h 5 min");
   assert.equal(testStatusText("submitted", false, { byTeacher: true }), "Submitted by you");
   assert.equal(testStatusText("in_progress", false, { paused: true }), "Paused");
+});
+
+test("8c: who can still take it, and the confirm before Release results", () => {
+  const r = (over: Partial<Parameters<typeof stillTakingCount>[0][number]>) => ({
+    removed: false, status: "not_started" as const, pastClose: false, attemptsUsed: 0, attemptsAllowed: 1, ...over,
+  });
+  assert.equal(
+    stillTakingCount([
+      r({}), // not started, open
+      r({ status: "in_progress", pastClose: true, attemptsUsed: 1 }), // working (or paused) past the close
+      r({ status: "submitted", attemptsUsed: 1 }), // done
+      r({ status: "submitted", attemptsUsed: 1, attemptsAllowed: 2 }), // another attempt, window open
+      r({ status: "submitted", attemptsUsed: 1, attemptsAllowed: 2, pastClose: true }), // its window closed
+      r({ status: "missing", pastClose: true }),
+      r({ removed: true }),
+    ]),
+    3,
+  );
+  assert.equal(releaseConfirmText("Period 3", "quiz", true, 2), "2 students can still take this quiz. Release answers anyway?");
+  assert.equal(releaseConfirmText("Period 3", "quiz", true, 1), "1 student can still take this quiz. Release answers anyway?");
+  assert.equal(releaseConfirmText("Period 3", "quiz", true, 0), "Release results in Period 3? Students who have submitted see their scores and the answers now.");
+  assert.equal(releaseConfirmText("Period 3", "test", false, 4), "Release results in Period 3? Students who have submitted see their scores now.");
 });

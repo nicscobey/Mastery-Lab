@@ -3,7 +3,7 @@ import { isUuid } from "@/lib/classes";
 import type { ClassContent, ClassTest } from "@/lib/class-content";
 import { createClient } from "@/lib/supabase/server";
 import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
-import type { BuilderItem, ReleaseRule, TestKind } from "@/lib/test-rules";
+import { stillTakingCount, type BuilderItem, type ReleaseRule, type TestKind, type TestStudentStatus } from "@/lib/test-rules";
 
 // Read-only queries for the test builder (docs/redesign-phase-8-plan.md, 8a).
 // They run as the signed-in teacher, so RLS returns only their own rows. Call
@@ -43,6 +43,8 @@ export type TestPeriod = {
   releasedAt: string | null;
   archived: boolean;
   counts: { notStarted: number; inProgress: number; submitted: number; missing: number };
+  /** Students who can still take it (working, or before their own close with an attempt left). */
+  stillTaking: number;
 };
 
 export type TestBuilder = {
@@ -103,7 +105,7 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
   const pickedIds = (items.data ?? []).filter((i) => i.kind === "question").map((i) => i.question_id as string);
   const skillIds = skills.map((s) => s.id);
   const assignmentIds = placed.assignments.map((a) => a.id);
-  const [bank, own, picked, stats, held, attempts, periods, cells] = await Promise.all([
+  const [bank, own, picked, stats, held, attempts, periods, cells, studentSettings] = await Promise.all([
     skillIds.length
       ? supabase
           .from("questions")
@@ -131,12 +133,25 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
     assignmentIds.length
       ? supabase
           .from("test_gradebook_cells")
-          .select("assessment_assignment_id, status")
+          .select("assessment_assignment_id, student_id, status, past_close, attempts_used")
           .in("assessment_assignment_id", assignmentIds)
           .eq("enrollment_status", "active")
       : empty(),
+    assignmentIds.length
+      ? supabase.from("assessment_student_settings").select("assignment_id, student_id, attempts_allowed").in("assignment_id", assignmentIds)
+      : empty(),
   ]);
-  if (bank.error || own.error || picked.error || stats.error || held.error || attempts.error || periods.error || cells.error) {
+  if (
+    bank.error ||
+    own.error ||
+    picked.error ||
+    stats.error ||
+    held.error ||
+    attempts.error ||
+    periods.error ||
+    cells.error ||
+    studentSettings.error
+  ) {
     throw new Error("Could not load this test.");
   }
 
@@ -213,6 +228,17 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
         releasedAt: p.results_released_at as string | null,
         archived: p.archived_at !== null,
         counts: { notStarted: n("not_started"), inProgress: n("in_progress"), submitted: n("submitted"), missing: n("missing") },
+        stillTaking: stillTakingCount(
+          mine.map((c) => ({
+            removed: false,
+            status: c.status as TestStudentStatus,
+            pastClose: Boolean(c.past_close),
+            attemptsUsed: Number(c.attempts_used ?? 0),
+            attemptsAllowed: Number(
+              (studentSettings.data ?? []).find((x) => x.assignment_id === p.id && x.student_id === c.student_id)?.attempts_allowed ?? 1,
+            ),
+          })),
+        ),
       };
     }),
   };

@@ -467,13 +467,37 @@ test('release (4): show answers waits for every window even "on submit"; a class
   await closePeriod(aaId, 31 * 60);
   r = await result(a, sa);
   assert.equal(r.answers.length, 2);
-  // When the teacher releases results by hand, answers still wait.
-  const x = await setup({ release: 'manual', showAnswers: true });
+});
+
+test('release by hand: "Release results" shows the answers at once, even while others can still take it', async () => {
+  const { t, a, b, aaId } = await setup({ release: 'manual', showAnswers: true });
+  const sa = await sit(a, aaId);
+  // b hasn't taken it and the window is open; a paused classmate or a retake changes nothing.
+  let r = await result(a, sa);
+  assert.equal(r.released, false);
+  assert.equal(r.answers, undefined);
+  await s.as(t, 'select public.release_test_results($1)', [aaId]);
+  r = await result(a, sa);
+  assert.equal(r.released, true);
+  assert.equal(r.answers.length, 2);
+  const sb = await start(b, aaId);
+  await s.as(t, 'select public.pause_student($1)', [sb.attempt_id]);
+  await s.as(t, 'select public.allow_another_attempt($1, $2)', [aaId, a]);
+  assert.equal((await result(a, sa)).answers.length, 2);
+  // Without "show answers", releasing shows the score only.
+  const x = await setup({ release: 'manual', showAnswers: false });
   const sx = await sit(x.a, x.aaId);
   await s.as(x.t, 'select public.release_test_results($1)', [x.aaId]);
   const rx = await result(x.a, sx);
   assert.equal(rx.released, true);
   assert.equal(rx.answers, null);
+  // "After it closes" released early by its button keeps answers waiting.
+  const y = await setup({ release: 'after_close', showAnswers: true });
+  const sy = await sit(y.a, y.aaId);
+  await s.as(y.t, 'select public.release_test_results($1)', [y.aaId]);
+  const ry = await result(y.a, sy);
+  assert.equal(ry.released, true);
+  assert.equal(ry.answers, null);
 });
 
 test('release (3): a paused attempt without its own window holds back the period\'s results', async () => {

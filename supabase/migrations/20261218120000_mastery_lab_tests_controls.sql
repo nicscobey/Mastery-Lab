@@ -1366,7 +1366,9 @@ left join lateral private.test_attempt_score(cnt.id) sc on true;
 
 -- As in 20261216120000, except the score has any override applied, and
 -- "show answers" waits until the test has closed for every student
--- (private.test_answers_open, defined below; plpgsql resolves it when run).
+-- (private.test_answers_open, defined below; plpgsql resolves it when run),
+-- unless results are released by hand ("Release results"): releasing shows
+-- the answers too, at once (the teacher was told who can still take it).
 create or replace function public.get_assessment_result(p_attempt_id uuid)
 returns jsonb
 language plpgsql
@@ -1397,7 +1399,9 @@ begin
     'status', v_at.status, 'submitted_at', v_at.submitted_at, 'released', true,
     'points_earned', v_eff.points_earned, 'points_possible', v_eff.points_possible, 'score_percent', v_eff.score_percent,
     'overridden', v_eff.overridden,
-    'answers', case when v_aa.show_answers and private.test_answers_open(v_aa.id) then (
+    'answers', case when v_aa.show_answers
+                     and (private.test_answers_open(v_aa.id)
+                          or (v_aa.results_release = 'manual' and v_aa.results_released_at is not null)) then (
       select jsonb_agg(jsonb_build_object(
                'position', i.position,
                'prompt', q.prompt,

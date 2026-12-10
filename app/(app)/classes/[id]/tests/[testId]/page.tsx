@@ -19,7 +19,7 @@ import { classPath, classUnitsPath, testLivePath, testPreviewPath, testResultsPa
 import { SHEETS } from "@/lib/reference-sheets/registry";
 import { publishTest, releaseTestResults, removeTest, setTestArchived, setTestPeriodArchived, unpublishTest } from "@/lib/test-actions";
 import { periodIsLive } from "@/lib/test-live";
-import { kindLabel, periodCountsText, pointsLabel, questionCount, questionsLabel, releaseLabel, totalPoints } from "@/lib/test-rules";
+import { kindLabel, periodCountsText, pointsLabel, questionCount, questionsLabel, releaseConfirmText, releaseLabel, totalPoints } from "@/lib/test-rules";
 import { getTestBuilder, type TestPeriod } from "@/lib/tests";
 
 export const metadata: Metadata = {
@@ -143,7 +143,7 @@ async function TestBuilderPage({ courseId, testId }: { courseId: string; testId:
                 .slice()
                 .sort((x, y) => (labelFor.get(x.periodId) ?? "").localeCompare(labelFor.get(y.periodId) ?? "", undefined, { numeric: true }))
                 .map((p) => (
-                  <PeriodRow key={p.id} courseId={courseId} testId={test.id} period={p} label={labelFor.get(p.periodId) ?? "A period"} testArchived={test.archived} now={now} />
+                  <PeriodRow key={p.id} courseId={courseId} testId={test.id} kindWord={name} period={p} label={labelFor.get(p.periodId) ?? "A period"} testArchived={test.archived} now={now} />
                 ))}
             </ul>
           )}
@@ -195,6 +195,7 @@ async function TestBuilderPage({ courseId, testId }: { courseId: string; testId:
 function PeriodRow({
   courseId,
   testId,
+  kindWord,
   period: p,
   label,
   testArchived,
@@ -202,6 +203,7 @@ function PeriodRow({
 }: {
   courseId: string;
   testId: string;
+  kindWord: string;
   period: TestPeriod;
   label: string;
   testArchived: boolean;
@@ -256,7 +258,7 @@ function PeriodRow({
             label="Release results"
             pendingLabel="Releasing…"
             tone="primary"
-            confirmMessage={`Release results in ${label}? Students who have submitted see their scores now.`}
+            confirmMessage={releaseConfirmText(label, kindWord, p.showAnswers && p.release === "manual", p.stillTaking)}
           />
         )}
         {!testArchived &&

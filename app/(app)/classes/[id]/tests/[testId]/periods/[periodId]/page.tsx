@@ -19,8 +19,10 @@ import {
   kindLabel,
   median,
   percentLabel,
+  releaseConfirmText,
   releaseLabel,
   scoreLabel,
+  stillTakingCount,
   testStatusText,
 } from "@/lib/test-rules";
 
@@ -94,7 +96,13 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
             label="Release results"
             pendingLabel="Releasing…"
             tone="primary"
-            confirmMessage={`Release results in ${results.periodLabel}? Students who have submitted see their scores now.`}
+            confirmMessage={releaseConfirmText(
+              results.periodLabel,
+              name,
+              // Answers come with a release by hand ("Release results"); "After it closes" keeps them until everyone is done.
+              results.showAnswers && results.release === "manual",
+              stillTakingCount(rows.map((r) => ({ ...r, attemptsAllowed: r.settings?.attemptsAllowed ?? 1 }))),
+            )}
           />
         )}
       </div>

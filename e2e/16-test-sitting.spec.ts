@@ -135,7 +135,8 @@ test.describe("teacher releases", () => {
     await openBuilder(page);
     const row = page.getByTestId("test-period-row").filter({ hasText: p2.label });
     await expect(row.getByTestId("test-period-counts")).toContainText("1 submitted");
-    acceptConfirm(page, `Release results in ${p2.label}? Students who have submitted see their scores now.`);
+    // Answers are shown here and classmates haven't taken it yet: the confirm says so (8c).
+    acceptConfirm(page, /^\d+ students? can still take this quiz\. Release answers anyway\?$/);
     await row.getByRole("button", { name: "Release results" }).click();
     await expect(row).toContainText("(released)");
   });
@@ -144,12 +145,10 @@ test.describe("teacher releases", () => {
 test.describe("student sees the score", () => {
   test.use({ storageState: authFile("student") });
 
-  test("the score once released; each answer once the quiz has closed for everyone", async ({ page }) => {
+  test("the score and each answer once released by hand (even while classmates can still take it)", async ({ page }) => {
     await page.goto(`/tests/${periodTestId}`);
     const main = page.getByRole("main");
     await expect(main.getByTestId("test-score")).toContainText(/ points · \d+%$/);
-    // 8c: answers wait until every student's window has closed (Period 3 hasn't sat it yet).
-    await expect(main.getByTestId("answers-later")).toHaveText("You’ll see each answer once the quiz has closed for everyone.");
-    await expect(main.getByTestId("test-answers")).toHaveCount(0);
+    await expect(main.getByTestId("test-answers").getByText("Correct answer").first()).toBeVisible();
   });
 });

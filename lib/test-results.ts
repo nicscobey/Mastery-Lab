@@ -63,6 +63,7 @@ export type TestResults = {
   releasedAt: string | null;
   closesAt: string;
   attemptCounts: "highest" | "latest";
+  showAnswers: boolean;
   rows: ResultRow[];
   items: ItemRow[];
   skills: SkillRow[];
@@ -101,7 +102,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
   await io();
   const supabase = await createClient();
   const [aa, cells, itemStats, skillStats, own, settings] = await Promise.all([
-    supabase.from("assessment_assignments").select("results_release, results_released_at, closes_at, attempt_counts").eq("id", placed.id).maybeSingle(),
+    supabase.from("assessment_assignments").select("results_release, results_released_at, closes_at, attempt_counts, show_answers").eq("id", placed.id).maybeSingle(),
     supabase
       .from("test_gradebook_cells")
       .select(
@@ -214,6 +215,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
     releasedAt: (aa.data.results_released_at as string | null) ?? null,
     closesAt: aa.data.closes_at as string,
     attemptCounts: aa.data.attempt_counts === "latest" ? "latest" : "highest",
+    showAnswers: Boolean(aa.data.show_answers),
     rows,
     items,
     skills,
