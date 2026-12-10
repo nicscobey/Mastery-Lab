@@ -1,16 +1,23 @@
 "use client";
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { SHEETS, type SheetId } from "@/lib/reference-sheets/registry";
 import { SHEET_VIEWS } from "./sheets";
 
 // The Reference button and its panel (docs/assessments-design.md §4.4).
-// The panel is rendered right here in the page, never in a portal: on the
-// practice page the whole document is the full-screen element, and Safari
-// hides anything outside it. Opening a sheet doesn't leave the page (no tab
-// change, no window blur, no full-screen exit), so it never voids a card.
-// Opening isn't logged yet.
+// The panel is position: fixed. By default it's rendered right here in the
+// page, not in a portal to <body>: on the practice page the whole document is
+// the full-screen element, Safari hides anything outside the full-screen
+// element, and a new node at the top of <body> would look like an extension
+// to the page-modified check. A page whose button sits inside something that
+// traps fixed children (a transform, filter or backdrop-filter, like the
+// test sitting's blurred header, which squashed the panel to the header's
+// height) passes `container`: the panel is portaled there instead (the test
+// sitting passes its test area, which is also its full-screen element).
+// Opening a sheet doesn't leave the page (no tab change, no window blur, no
+// full-screen exit), so it never voids a card.
 //
 // Zoom: the − and + buttons, the + and − keys (with or without Ctrl/⌘), a
 // trackpad pinch (Ctrl+wheel in Chrome, Edge and Firefox; gesture events in
@@ -27,14 +34,25 @@ const PAN_STEP = 80;
 // Safari's trackpad pinch events (not in the DOM typings).
 type GestureEvent = Event & { scale: number; clientX: number; clientY: number };
 
-export function ReferenceSheets({ sheetIds, onOpenChange }: { sheetIds: SheetId[]; onOpenChange?: (open: boolean) => void }) {
+export function ReferenceSheets({
+  sheetIds,
+  onOpenChange,
+  container,
+}: {
+  sheetIds: SheetId[];
+  onOpenChange?: (open: boolean) => void;
+  /** Where to render the panel, when the button sits inside something that traps fixed children. */
+  container?: React.RefObject<HTMLElement | null>;
+}) {
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState<SheetId | null>(null);
+  const [target, setTarget] = useState<HTMLElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   if (sheetIds.length === 0) return null;
   const current = sheet && sheetIds.includes(sheet) ? sheet : sheetIds[0];
 
   const toggle = (next: boolean) => {
+    if (next) setTarget(container?.current ?? null);
     setOpen(next);
     onOpenChange?.(next);
     if (!next) buttonRef.current?.focus();
@@ -52,7 +70,11 @@ export function ReferenceSheets({ sheetIds, onOpenChange }: { sheetIds: SheetId[
       >
         Reference
       </button>
-      {open && <ReferencePanel sheetIds={sheetIds} current={current} onSheet={setSheet} onClose={() => toggle(false)} />}
+      {open &&
+        (() => {
+          const panel = <ReferencePanel sheetIds={sheetIds} current={current} onSheet={setSheet} onClose={() => toggle(false)} />;
+          return target ? createPortal(panel, target) : panel;
+        })()}
     </>
   );
 }
@@ -76,6 +98,7 @@ function ReferencePanel({
   const [views, setViews] = useState<Partial<Record<SheetId, View>>>({});
   const { width: sheetW, height: sheetH, Sheet } = SHEET_VIEWS[current];
 
+  // `size` is only ever set to a real size (both sides above 0), so these never divide by zero.
   const fitScale = size ? Math.min(size.w / sheetW, size.h / sheetH) : 1;
   const fitted = useCallback(
     (s: { w: number; h: number }): View => {
@@ -154,7 +177,13 @@ function ReferencePanel({
   useLayoutEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
-    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight });
+    // A viewport with no size yet (not laid out, or squashed) isn't a size: the
+    // sheet waits, the zoom reads 100%, and the observer measures again once it has one.
+    const measure = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      setSize(w > 0 && h > 0 ? { w, h } : null);
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
@@ -273,7 +302,8 @@ function ReferencePanel({
   };
 
   const info = SHEETS.find((s) => s.id === current)!;
-  const pct = view ? Math.round((view.scale / fitScale) * 100) : 100;
+  const ratio = view ? view.scale / fitScale : 1;
+  const pct = Number.isFinite(ratio) && ratio > 0 ? Math.round(ratio * 100) : 100;
   const iconButton =
     "flex size-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-lg font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40";
 
@@ -327,6 +357,7 @@ function ReferencePanel({
           <button
             type="button"
             onClick={fit}
+            data-testid="reference-zoom"
             className="h-9 min-w-16 rounded-lg px-2 text-sm text-slate-600 tabular-nums hover:bg-slate-100"
             aria-label={`Zoom ${pct}%. Fit the sheet`}
             title="Fit the sheet (0)"
@@ -355,6 +386,7 @@ function ReferencePanel({
         {view && (
           <div
             className="absolute top-0 left-0 origin-top-left shadow-sm"
+            data-testid="reference-sheet"
             style={{ width: sheetW, height: sheetH, transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
           >
             <Sheet />

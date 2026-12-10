@@ -540,6 +540,8 @@ function Sitting({
                 {sheets.length > 0 && (
                   <ReferenceSheets
                     sheetIds={sheets}
+                    // The header's backdrop blur traps fixed children: render the panel in the test area.
+                    container={areaRef}
                     onOpenChange={(open) => {
                       panelOpenRef.current = open;
                       if (open) event("reference_opened");
