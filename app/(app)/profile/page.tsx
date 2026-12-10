@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { Card } from "@/app/ui/card";
 import { ProfileForm } from "@/app/ui/profile-form";
 import { ReplayTutorialsButton } from "@/app/ui/replay-tutorials-button";
 import { TestAlertsSetup } from "@/app/ui/test-alerts";
 import { requireUser } from "@/lib/auth";
+import { schoolYearOf } from "@/lib/school-calendar";
 
 export const metadata: Metadata = {
   title: "Profile",
@@ -41,6 +43,15 @@ async function Profile() {
           </div>
         </dl>
       </Card>
+      {user.isTeacher && (
+        <Card title="School calendar" description="Your school's days and bell times, so due times can follow them.">
+          <div className="px-5 py-4">
+            <Link href="/profile/school-calendar" className="font-medium text-brand-700 hover:text-brand-800" data-testid="school-calendar-link">
+              School calendar {schoolYearOf(new Date())} →
+            </Link>
+          </div>
+        </Card>
+      )}
       {user.isTeacher && (
         <Card title="Test alerts" description="A desktop alert when a student leaves a quiz or test, even while you're in another tab or app.">
           <TestAlertsSetup variant="settings" />

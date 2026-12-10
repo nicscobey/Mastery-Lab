@@ -51,5 +51,6 @@ next-env.d.ts
 /e2e/.seed.json
 /e2e/.auth/
 /e2e/screenshots/
+/e2e/.ical/
 /playwright-report/
 /test-results/

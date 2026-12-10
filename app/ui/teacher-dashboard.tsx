@@ -11,6 +11,7 @@ import { ProgressBar } from "@/app/ui/progress-bar";
 import { ModeBadge } from "@/app/ui/review-status";
 import { StatCard } from "@/app/ui/stat-card";
 import { WatchList } from "@/app/ui/watch-list";
+import { SchoolCalendarAttention } from "@/app/ui/school-calendar-attention";
 import { GuidedTour } from "@/app/ui/guided-tour";
 import { TEACHER_HOME_TOUR } from "@/app/ui/tutorial-steps";
 import { getCompletedTutorials } from "@/lib/tutorials";
@@ -68,6 +69,7 @@ export async function TeacherDashboard({ userId, displayName }: { userId: string
 
       {live.length > 0 && <LiveNow tests={live} />}
       <GettingStarted setup={data.setup} onlyClass={onlyClass} />
+      <SchoolCalendarAttention teacherId={userId} />
       <WatchList teacherId={userId} />
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

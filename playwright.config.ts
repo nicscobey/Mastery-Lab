@@ -1,3 +1,4 @@
+import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 import { localSupabase } from "./e2e/local-supabase.mjs";
 
@@ -7,6 +8,7 @@ import { localSupabase } from "./e2e/local-supabase.mjs";
 // server (port 3200, build folder .next-e2e) so it can sit next to yours.
 const supabase = localSupabase() as { apiUrl: string; publishableKey: string };
 const PORT = 3200;
+const ICAL_FIXTURES_DIR = path.join(__dirname, "e2e", ".ical");
 const baseURL = `http://127.0.0.1:${PORT}`;
 
 export default defineConfig({
@@ -39,6 +41,9 @@ export default defineConfig({
       STEMWISE_DIST_DIR: ".next-e2e",
       NEXT_PUBLIC_SUPABASE_URL: supabase.apiUrl,
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: supabase.publishableKey,
+      // School calendar feeds come from files the tests write here, never
+      // from Google (lib/school-calendar-feed.ts; e2e/23-school-calendar.spec.ts).
+      STEMWISE_ICAL_FIXTURES_DIR: ICAL_FIXTURES_DIR,
     },
   },
 });

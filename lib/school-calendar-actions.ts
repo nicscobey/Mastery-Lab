@@ -195,6 +195,24 @@ export async function linkSchoolPeriod(periodId: string, schoolPeriodId: string 
   return { ok: true, message: "Saved." };
 }
 
+/** "Link all N as guessed": several links, then one refresh. */
+export async function linkSchoolPeriods(links: { periodId: string; schoolPeriodId: string }[]): Promise<CalendarActionResult> {
+  await requireTeacher();
+  if (!Array.isArray(links) || links.length > 50 || links.some((l) => !isUuid(l.periodId) || !isUuid(l.schoolPeriodId))) {
+    return { error: "Invalid request." };
+  }
+  const supabase = await createClient();
+  for (const l of links) {
+    const { error } = await supabase.rpc("link_school_period", { p_class_id: l.periodId, p_school_period_id: l.schoolPeriodId });
+    if (error) {
+      refresh();
+      return { error: plain(error) };
+    }
+  }
+  refresh();
+  return { ok: true, message: `Linked ${links.length} ${links.length === 1 ? "period" : "periods"}.` };
+}
+
 /** "Mark this day…" for a date or a range: a kind of day, or "none" for no school. */
 export async function markDays(calendarId: string, from: string, to: string, dayTypeId: string | "none"): Promise<CalendarActionResult> {
   await requireTeacher();
