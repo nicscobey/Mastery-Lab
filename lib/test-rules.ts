@@ -269,6 +269,8 @@ export function eventText(kind: string, detail: Record<string, unknown>, excused
       return "Started";
     case "resumed":
       return "Opened it again (resumed)";
+    case "reloaded":
+      return "Reloaded the page (not counted)";
     case "answered":
       return "Answered";
     case "left":

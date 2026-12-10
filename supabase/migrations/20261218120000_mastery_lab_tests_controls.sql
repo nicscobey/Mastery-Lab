@@ -17,7 +17,10 @@
 --   9. When results and answers release
 --  10. A paused attempt never stays open forever (Needs attention; the
 --      timer job submits it 24 hours after the student's close time)
---  11. Privileges
+--  11. A reload isn't leaving: a "left" from the page unloading, followed
+--      within 5 seconds by the same attempt opening again, is excused by a
+--      'reloaded' event (not counted, not alerted)
+--  12. Privileges
 
 
 -- -----------------------------------------------------------------------------
@@ -40,7 +43,7 @@ alter table public.assessment_events drop constraint assessment_events_kind_chec
 alter table public.assessment_events add constraint assessment_events_kind_check check (kind in (
   'started', 'resumed', 'answered', 'left', 'returned', 'reference_opened', 'reference_closed', 'copy_blocked',
   'page_modified', 'fullscreen_unavailable', 'submitted', 'connection_lost',
-  'time_added', 'paused', 'unpaused'));
+  'time_added', 'paused', 'unpaused', 'reloaded'));
 
 -- Per-student changes to a period's test are audited here too.
 alter table public.assessment_assignment_changes drop constraint assessment_assignment_changes_kind_check;
@@ -449,8 +452,11 @@ begin
    where at.assignment_id = v_aa.id and at.student_id = v_uid
    order by at.attempt_number desc limit 1;
   if v_at.id is not null and v_at.status = 'in_progress' then
+    -- A reload (section 11): the page's "left" as it unloaded came within
+    -- the last 5 seconds. Otherwise they opened it again.
     insert into public.assessment_events (attempt_id, assignment_id, student_id, kind)
-    values (v_at.id, v_aa.id, v_uid, 'resumed');
+    values (v_at.id, v_aa.id, v_uid,
+            case when private.assessment_reload_left(v_at.id) is not null then 'reloaded' else 'resumed' end);
     return private.attempt_state(v_at.id, true);
   end if;
   v_allowed := coalesce((select s.attempts_allowed from public.assessment_student_settings s
@@ -561,13 +567,19 @@ security definer
 set search_path = ''
 as $f$
 declare
-  v_uid uuid := private.require_role('student');
-  v_at  public.assessment_attempts;
+  v_uid  uuid := private.require_role('student');
+  v_at   public.assessment_attempts;
+  v_last public.assessment_events;
 begin
   select * into v_at from public.assessment_attempts at
    where at.id = p_attempt_id and at.student_id = v_uid;
   if v_at.id is null then
     perform private.deny();
+  end if;
+  if p_kind = 'left' and p_detail->>'reason' = 'page_left' then
+    -- The page unloading and the reloaded page's start (resume) can arrive
+    -- in either order: the same lock as start_assessment_attempt.
+    perform pg_advisory_xact_lock(hashtextextended('assessment_attempt:' || v_at.assignment_id || ':' || v_uid, 0));
   end if;
   if p_kind is null or p_kind not in ('left', 'returned', 'reference_opened', 'reference_closed', 'copy_blocked',
                                       'page_modified', 'fullscreen_unavailable') then
@@ -585,6 +597,17 @@ begin
   end if;
   insert into public.assessment_events (attempt_id, assignment_id, student_id, kind, client_at, detail)
   values (v_at.id, v_at.assignment_id, v_uid, p_kind, p_client_at, coalesce(p_detail, '{}'::jsonb) - 'excused');
+  -- The reloaded page opened the attempt first (within 5 seconds, nothing
+  -- since): this "left" was its reload (section 11).
+  if p_kind = 'left' and p_detail->>'reason' = 'page_left' then
+    select * into v_last from public.assessment_events ev
+     where ev.attempt_id = v_at.id and ev.kind in ('left', 'returned', 'resumed', 'reloaded')
+     order by ev.id desc offset 1 limit 1;
+    if v_last.kind = 'resumed' and v_last.occurred_at >= now() - interval '5 seconds' then
+      insert into public.assessment_events (attempt_id, assignment_id, student_id, kind)
+      values (v_at.id, v_at.assignment_id, v_uid, 'reloaded');
+    end if;
+  end if;
 end;
 $f$;
 
@@ -1138,7 +1161,7 @@ begin
                where l.attempt_id = at.id and at.status = 'in_progress' and l.kind = 'left'
                  and not exists (select 1 from public.assessment_events x where x.excuses_event_id = l.id)
                  and not exists (select 1 from public.assessment_events r
-                                  where r.attempt_id = l.attempt_id and r.kind = 'returned' and r.id > l.id)
+                                  where r.attempt_id = l.attempt_id and r.kind in ('returned', 'reloaded') and r.id > l.id)
                order by l.id desc limit 1
             ) aw on true
             left join lateral (
@@ -1162,7 +1185,7 @@ begin
                where ev.assignment_id = any (v_ids)
                  and ev.kind in ('started', 'resumed', 'left', 'returned', 'connection_lost', 'submitted', 'reference_opened',
                                  'copy_blocked', 'page_modified', 'fullscreen_unavailable',
-                                 'time_added', 'paused', 'unpaused')
+                                 'time_added', 'paused', 'unpaused', 'reloaded')
                order by ev.id desc limit 200) ev), '[]'::jsonb)
   );
 end;
@@ -1581,7 +1604,93 @@ where x.status = 'in_progress'
 
 
 -- -----------------------------------------------------------------------------
--- 11. Read rules and privileges
+-- 11. A reload isn't leaving
+-- -----------------------------------------------------------------------------
+-- A reload unloads the page (its "left", reason page_left, sent as it
+-- closes) and opens the attempt again (start_assessment_attempt). When the
+-- two come within 5 seconds of each other, in either order, a 'reloaded'
+-- event is written and excuses that "left" (excuses_event_id, as a
+-- reference-sheet blip's "returned" does): never counted, and the live view
+-- holds a page_left "left" for its usual 5.5 seconds, so it never alerts.
+-- Every other "left" (switching tabs, windows or spaces, leaving full screen)
+-- counts at once, however short.
+
+-- The attempt's latest "left" that a reload opening the attempt now would
+-- excuse: page_left, within 5 seconds, nothing returned or opened since.
+create function private.assessment_reload_left(p_attempt_id uuid)
+returns bigint
+language sql
+stable
+set search_path = ''
+as $$
+  select l.id from (
+    select ev.* from public.assessment_events ev
+     where ev.attempt_id = p_attempt_id and ev.kind in ('left', 'returned', 'resumed', 'reloaded')
+     order by ev.id desc limit 1
+  ) l
+  where l.kind = 'left' and l.detail->>'reason' = 'page_left'
+    and l.occurred_at >= now() - interval '5 seconds';
+$$;
+
+-- As in 20261217120000, plus: a 'reloaded' excuses the attempt's latest
+-- "left" when that was the page unloading within 5 seconds of it.
+create or replace function private.tg_assessment_events_excuse()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_left public.assessment_events;
+begin
+  new.excuses_event_id := null;
+  if new.kind in ('returned', 'reloaded') then
+    select * into v_left from public.assessment_events l
+     where l.attempt_id = new.attempt_id and l.kind in ('left', 'returned', 'reloaded') and l.id < new.id
+     order by l.id desc limit 1;
+    if v_left.kind = 'left' and new.occurred_at - v_left.occurred_at <= interval '5 seconds' then
+      if new.kind = 'returned' and private.assessment_left_excusable(v_left.id) then
+        new.excuses_event_id := v_left.id;
+      elsif new.kind = 'reloaded' and v_left.detail->>'reason' = 'page_left' then
+        new.excuses_event_id := v_left.id;
+      end if;
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+-- As in 20261217120000, except a page_left "left" may be excused too (by a
+-- reload), so the live view holds it before alerting.
+create or replace function private.tg_assessment_events_live()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.kind <> 'connection_lost' then
+    update public.assessment_attempts at set last_seen_at = greatest(at.last_seen_at, new.occurred_at)
+     where at.id = new.attempt_id;
+  end if;
+  perform private.send_assessment_live(new.assignment_id, jsonb_build_object(
+    'event_id', new.id,
+    'attempt_id', new.attempt_id,
+    'student_id', new.student_id,
+    'kind', new.kind,
+    'reason', new.detail->>'reason',
+    -- A left the live view should hold for 5 seconds before alerting (it may
+    -- yet be excused), and on a returned or reloaded, the left it excused.
+    'may_be_excused', new.kind = 'left'
+                      and (new.detail->>'reason' = 'page_left' or private.assessment_left_excusable(new.id)),
+    'excuses_event_id', new.excuses_event_id,
+    'by', new.detail->>'by',
+    'at', new.occurred_at));
+  return null;
+end;
+$$;
+
+
+-- -----------------------------------------------------------------------------
+-- 12. Read rules and privileges
 -- -----------------------------------------------------------------------------
 
 alter table public.assessment_student_settings enable row level security;
@@ -1601,6 +1710,7 @@ revoke all on public.assessment_student_settings, public.assessment_score_overri
 grant select on public.assessment_student_settings, public.assessment_score_overrides to authenticated;
 
 revoke all on function
+  private.assessment_reload_left(uuid),
   private.grade_assessment_attempt(uuid, text, jsonb),
   private.test_results_close(uuid),
   private.test_student_results_close(uuid, uuid),

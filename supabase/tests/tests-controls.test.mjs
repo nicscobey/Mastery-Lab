@@ -554,3 +554,110 @@ test('A: the 24 hours count from that student\'s own close (their window and ext
   await closeExpired();
   assert.equal((await attempt(st.attempt_id)).status, 'submitted_by_timer');
 });
+
+// --- 11. A reload isn't leaving ----------------------------------------------
+
+const record = (uid, attemptId, kind, detail = {}) =>
+  s.as(uid, 'select public.record_assessment_event($1, $2, now(), $3::jsonb)', [attemptId, kind, JSON.stringify(detail)]);
+const timeline = (id) =>
+  s.owner('select id, kind, detail->>\'reason\' as reason, excuses_event_id from public.assessment_events where attempt_id = $1 and kind <> \'answered\' order by id', [id]);
+const departed = async (t, aaId, student) =>
+  (await s.as(t, 'select departures from public.test_gradebook_cells where assessment_assignment_id = $1 and student_id = $2', [aaId, student]))[0].departures;
+const liveRow = async (t, testId, student) =>
+  (await one(t, 'select public.get_assessment_live($1) as r', [testId])).r.students.find((x) => x.student_id === student);
+// Moves an attempt's events back in time (they're append-only for the app).
+async function backdate(attemptId, seconds) {
+  await s.begin();
+  try {
+    await s.query('alter table public.assessment_events disable trigger assessment_events_append_only');
+    await s.query("update public.assessment_events set occurred_at = occurred_at - make_interval(secs => $2::double precision) where attempt_id = $1",
+      [attemptId, seconds]);
+    await s.query('alter table public.assessment_events enable trigger assessment_events_append_only');
+    await s.commit();
+  } catch (error) {
+    await s.rollback().catch(() => {});
+    throw error;
+  }
+}
+
+test('reload: the page unloading, then the attempt opening again within 5 seconds, is "reloaded": not counted, not away, held from alerts', async () => {
+  const { t, a, aaId, testId } = await setup();
+  const st = await start(a, aaId);
+  await record(a, st.attempt_id, 'left', { reason: 'page_left' });
+  const again = await start(a, aaId);
+  assert.equal(again.attempt_id, st.attempt_id);
+  const ev = await timeline(st.attempt_id);
+  assert.deepEqual(ev.map((e) => e.kind), ['started', 'left', 'reloaded']);
+  assert.equal(String(ev[2].excuses_event_id), String(ev[1].id));
+  assert.equal(await departed(t, aaId, a), 0);
+  const row = await liveRow(t, testId, a);
+  assert.equal(row.departures, 0);
+  assert.equal(row.away, null);
+  const log = (await one(t, 'select public.get_assessment_live($1) as r', [testId])).r.events;
+  assert.ok(log.some((e) => e.kind === 'reloaded'));
+  assert.equal(log.find((e) => e.kind === 'left').excused, true);
+  // The live view holds the "left" (it may yet be a reload); the "reloaded" names it.
+  const msgs = (await messages(`assessment:${aaId}`)).map((m) => m.payload);
+  assert.equal(msgs.find((m) => m.kind === 'left').may_be_excused, true);
+  assert.equal(String(msgs.find((m) => m.kind === 'reloaded').excuses_event_id), String(ev[1].id));
+});
+
+test('reload, the other order: the new page opens the attempt first, then the old page\'s "left" arrives', async () => {
+  const { t, a, aaId } = await setup();
+  const st = await start(a, aaId);
+  await start(a, aaId);
+  await record(a, st.attempt_id, 'left', { reason: 'page_left' });
+  const ev = await timeline(st.attempt_id);
+  assert.deepEqual(ev.map((e) => e.kind), ['started', 'resumed', 'left', 'reloaded']);
+  assert.equal(String(ev[3].excuses_event_id), String(ev[2].id));
+  assert.equal(await departed(t, aaId, a), 0);
+});
+
+test('not a reload: opening again after 5 seconds, a tab switch (however quick), or leaving before the page closed', async () => {
+  const { t, a, b, aaId, testId } = await setup();
+  // Closed the page, came back 6 seconds later: counted, "resumed".
+  const st = await start(a, aaId);
+  await record(a, st.attempt_id, 'left', { reason: 'page_left' });
+  await backdate(st.attempt_id, 6);
+  await start(a, aaId);
+  assert.deepEqual((await timeline(st.attempt_id)).map((e) => [e.kind, e.excuses_event_id]), [
+    ['started', null], ['left', null], ['resumed', null]]);
+  assert.equal(await departed(t, aaId, a), 1);
+  // A quick tab switch counts at once, and opening the attempt again doesn't excuse it.
+  const sb = await start(b, aaId);
+  await record(b, sb.attempt_id, 'left', { reason: 'tab_hidden' });
+  await record(b, sb.attempt_id, 'returned');
+  assert.equal(await departed(t, aaId, b), 1);
+  await record(b, sb.attempt_id, 'left', { reason: 'tab_hidden' });
+  await start(b, aaId);
+  assert.equal(await departed(t, aaId, b), 2);
+  assert.equal((await timeline(sb.attempt_id)).at(-1).kind, 'resumed');
+  // Away in another tab, then that tab reloads: only the reload is excused.
+  await record(b, sb.attempt_id, 'left', { reason: 'window_blur' });
+  await record(b, sb.attempt_id, 'left', { reason: 'page_left' });
+  await start(b, aaId);
+  assert.equal((await timeline(sb.attempt_id)).at(-1).kind, 'reloaded');
+  assert.equal(await departed(t, aaId, b), 3);
+  assert.equal((await liveRow(t, testId, b)).departures, 3);
+  // A "reloaded" the caller writes isn't possible: not an event the page may send.
+  await rejects(record(b, sb.attempt_id, 'reloaded'), '22023');
+});
+
+test('pauses, the paused cover, the teacher\'s controls and submits never write a "left"', async () => {
+  const { t, a, b, aaId } = await setup();
+  const st = await start(a, aaId);
+  await s.as(t, 'select public.pause_student($1)', [st.attempt_id]);
+  // Anything the page reports while paused (the cover is up) is dropped.
+  await record(a, st.attempt_id, 'left', { reason: 'tab_hidden' });
+  await record(a, st.attempt_id, 'left', { reason: 'page_left' });
+  await start(a, aaId);
+  await s.as(t, 'select public.unpause_student($1)', [st.attempt_id]);
+  await s.as(t, 'select public.add_student_time($1, 5)', [st.attempt_id]);
+  await s.as(t, 'select public.submit_for_student($1)', [st.attempt_id]);
+  const sb = await sit(b, aaId);
+  for (const id of [st.attempt_id, sb]) {
+    assert.deepEqual((await timeline(id)).filter((e) => e.kind === 'left'), []);
+  }
+  assert.equal(await departed(t, aaId, a), 0);
+  assert.equal(await departed(t, aaId, b), 0);
+});

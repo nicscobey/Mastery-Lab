@@ -175,3 +175,7 @@ test("8c: who can still take it, and the confirm before Release results", () => 
   assert.equal(releaseConfirmText("Period 3", "quiz", true, 0), "Release results in Period 3? Students who have submitted see their scores and the answers now.");
   assert.equal(releaseConfirmText("Period 3", "test", false, 4), "Release results in Period 3? Students who have submitted see their scores now.");
 });
+
+test("timeline: a reload reads as not counted", () => {
+  assert.equal(eventText("reloaded", {}), "Reloaded the page (not counted)");
+});

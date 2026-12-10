@@ -2,6 +2,7 @@ import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import type { ClassContent, ClassTest } from "@/lib/class-content";
 import { createClient } from "@/lib/supabase/server";
+import { hiddenByReload } from "@/lib/test-live";
 import type { ReleaseRule, TestStudentStatus } from "@/lib/test-rules";
 
 // A test's results in one period (docs/redesign-phase-8-plan.md, 8a): each
@@ -22,7 +23,7 @@ export type ResultRow = {
   pointsEarned: number | null;
   pointsPossible: number | null;
   scorePercent: number | null;
-  /** Times they left (excused reference-panel exits not counted). */
+  /** Times they left (excused exits not counted: a reference-sheet blip, a reload). */
   departures: number;
   extraTime: number | null;
   /** 8c: submitted by the teacher (Submit for student). */
@@ -73,8 +74,8 @@ const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
 /**
  * Departures per attempt, leaving out exits the database excused (a
- * reference-sheet blip: the "returned" that follows names the "left" in
- * excuses_event_id). The same rule as test_gradebook_cells and the live view.
+ * reference-sheet blip or a reload: the "returned" or "reloaded" that follows
+ * names the "left" in excuses_event_id). The same rule as test_gradebook_cells and the live view.
  */
 async function departuresFor(supabase: Awaited<ReturnType<typeof createClient>>, attemptIds: string[]) {
   const out = new Map<string, number>();
@@ -82,7 +83,7 @@ async function departuresFor(supabase: Awaited<ReturnType<typeof createClient>>,
   const { data, error } = await supabase
     .from("assessment_events")
     .select("id, attempt_id, kind, excuses_event_id")
-    .in("kind", ["left", "returned"])
+    .in("kind", ["left", "returned", "reloaded"])
     .in("attempt_id", attemptIds);
   if (error) throw new Error("Could not load departures.");
   const excused = new Set((data ?? []).flatMap((e) => (e.excuses_event_id ? [String(e.excuses_event_id)] : [])));
@@ -250,7 +251,11 @@ export type PaperView = {
     correctChoiceId: string | null;
     flagged: boolean;
   }[];
-  /** excused: a "left" the database excused (reference-sheet blip); shown greyed, not counted. */
+  /**
+   * excused: shown greyed, not counted: a "left" the database excused
+   * (reference-sheet blip), or a "reloaded". The "left" a reload excused is
+   * left out; its "reloaded" stands for it.
+   */
   events: { id: number; kind: string; at: string; detail: Record<string, unknown>; excused: boolean }[];
 };
 
@@ -358,13 +363,17 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
     events: (() => {
       const excused = new Set((events.data ?? []).flatMap((e) => (e.excuses_event_id ? [String(e.excuses_event_id)] : [])));
       return (events.data ?? [])
-        .filter((e) => e.kind !== "answered")
+        .filter(
+          (e) =>
+            e.kind !== "answered" &&
+            !hiddenByReload({ kind: e.kind, reason: (e.detail as Record<string, unknown> | null)?.reason, excused: excused.has(String(e.id)) }),
+        )
         .map((e) => ({
           id: e.id as number,
           kind: e.kind as string,
           at: e.occurred_at as string,
           detail: (e.detail ?? {}) as Record<string, unknown>,
-          excused: excused.has(String(e.id)),
+          excused: excused.has(String(e.id)) || e.kind === "reloaded",
         }));
     })(),
   };

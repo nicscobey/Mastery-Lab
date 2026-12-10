@@ -541,6 +541,17 @@ Also:
 - **B. Which attempt counts stays hidden until results are released.**
   `my_tests.counted_attempt_id` is null until then, so with "highest" a
   student can't tell early whether a retake scored higher.
+- **C. A reload isn't leaving** (from the 8c hand test).
+  - A page unloading sends a "left" (reason `page_left`). If the same
+    attempt opens again within 5 seconds, in either order, the database
+    writes a `reloaded` event that excuses that "left", just as a
+    reference-sheet blip is excused.
+  - It is never counted, and the live view holds a `page_left` "left" for
+    its usual 5.5 seconds, so it never alerts. Timelines show only
+    "Reloaded the page (not counted)", greyed.
+  - Nothing else is excused. A tab, window or full-screen space switch
+    counts at once, however short. Pauses, the paused cover, the teacher's
+    controls and submits never write a "left".
 
 Where things are:
 
@@ -571,7 +582,7 @@ app.
 
 ### Tests
 
-- **DB** (`tests-controls.test.mjs`, 15 tests): add time only moves the deadline
+- **DB** (`tests-controls.test.mjs`, 20 tests): add time only moves the deadline
   later; pause stops saves and the timer close, resume adds the paused
   seconds exactly; submit for student grades; another attempt gets a new
   draw; highest vs latest; the per-test multiplier beats the standing

@@ -66,6 +66,7 @@ const SOUND_KEY = "stemwise.liveSound";
 const LOGGED = new Set([
   "started",
   "resumed",
+  "reloaded",
   "left",
   "returned",
   "connection_lost",
@@ -263,7 +264,7 @@ export function LiveView({
             periodTestId: st?.periodTestId ?? "",
             kind: m.kind,
             reason: m.reason ?? null,
-            excused: false,
+            excused: m.kind === "reloaded",
             at: m.at,
             by: m.by ?? null,
             minutes: null,
@@ -277,6 +278,11 @@ export function LiveView({
             next = { ...next, events: next.events.map((x) => (x.id === m.excuses_event_id ? { ...x, excused: true } : x)) };
           }
         }
+        // A reload: the "left" it excuses leaves the log (the "reloaded" stands for it).
+        if (m.kind === "reloaded") {
+          next = patch(next, m.student_id, { away: null, lostAt: null });
+          if (m.excuses_event_id) next = { ...next, events: next.events.filter((x) => x.id !== m.excuses_event_id) };
+        }
         if (m.kind === "connection_lost") next = patch(next, m.student_id, { lostAt: m.at });
         return next;
       });
@@ -288,11 +294,11 @@ export function LiveView({
           raise(`left:${m.event_id}`, m.student_id, "left", m.reason ?? null);
         }
       }
-      if (m.kind === "returned" && m.excuses_event_id) pending.current.delete(m.excuses_event_id);
+      if ((m.kind === "returned" || m.kind === "reloaded") && m.excuses_event_id) pending.current.delete(m.excuses_event_id);
       if (m.kind === "connection_lost" && m.event_id) {
         raise(`lost:${m.event_id}`, m.student_id, "connection_lost", null);
       }
-      if (["started", "resumed", "answered", "submitted", "time_added", "paused", "unpaused"].includes(m.kind)) refreshSoon();
+      if (["started", "resumed", "reloaded", "answered", "submitted", "time_added", "paused", "unpaused"].includes(m.kind)) refreshSoon();
       check();
     },
     [check, raise, refreshSoon],

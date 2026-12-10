@@ -4,7 +4,7 @@
 
 /** No sign of life for this long while a test is in progress: "Lost connection". */
 export const LOST_AFTER_MS = 45_000;
-/** A "left" that may yet be excused (reference sheet open) waits this long before alerting. */
+/** A "left" that may yet be excused (reference sheet open, or a reload) waits this long before alerting. */
 export const EXCUSE_HOLD_MS = 5_500;
 /** The full refresh, also run on reconnect and when the tab is visible again. */
 export const REFRESH_MS = 20_000;
@@ -111,19 +111,27 @@ export function toLiveState(raw: Raw): LiveState {
         attemptsAllowed: Number(s.attempts_allowed ?? 1),
       };
     }),
-    events: ((raw.events as Raw[]) ?? []).map((e) => ({
+    events: ((raw.events as Raw[]) ?? []).filter((e) => !hiddenByReload(e)).map((e) => ({
       id: Number(e.id),
       attemptId: String(e.attempt_id),
       studentId: String(e.student_id),
       periodTestId: String(e.assignment_id),
       kind: String(e.kind),
       reason: str(e.reason),
-      excused: Boolean(e.excused),
+      excused: Boolean(e.excused) || e.kind === "reloaded",
       at: String(e.at),
       by: str(e.by),
       minutes: e.minutes === null || e.minutes === undefined ? null : Number(e.minutes),
     })),
   };
+}
+
+/**
+ * A "left" from the page unloading that the database excused (a reload):
+ * timelines show only the "reloaded" that follows it.
+ */
+export function hiddenByReload(e: { kind?: unknown; reason?: unknown; excused?: unknown }): boolean {
+  return e.kind === "left" && e.reason === "page_left" && Boolean(e.excused);
 }
 
 export type Look = "away" | "lost" | null;
@@ -233,6 +241,8 @@ export function logText(e: Pick<LiveEvent, "kind" | "reason" | "excused"> & Part
       return `started the ${kindWord}`;
     case "resumed":
       return `opened the ${kindWord} again`;
+    case "reloaded":
+      return "reloaded the page (not counted)";
     case "left":
       return e.excused ? "left full screen (excused: reference sheet)" : `left: ${reasonWords(e.reason)}`;
     case "returned":

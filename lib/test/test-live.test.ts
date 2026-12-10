@@ -16,6 +16,7 @@ import {
   liveOrder,
   liveStatusText,
   liveTitle,
+  hiddenByReload,
   logText,
   lookOf,
   needsLookCount,
@@ -189,4 +190,13 @@ test("8c: paused is never \"needs a look\"; its time left is frozen at the pause
   assert.equal(minutesText(2), "2 minutes");
   assert.equal(addMinutesProblem(5), null);
   for (const bad of [0, 121, 2.5, Number.NaN]) assert.equal(addMinutesProblem(bad), "Add from 1 to 120 minutes.");
+});
+
+test("a reload: the excused page_left \"left\" is hidden, the \"reloaded\" is greyed and not counted; other lefts show", () => {
+  assert.equal(hiddenByReload({ kind: "left", reason: "page_left", excused: true }), true);
+  assert.equal(hiddenByReload({ kind: "left", reason: "page_left", excused: false }), false);
+  assert.equal(hiddenByReload({ kind: "left", reason: "tab_hidden", excused: true }), false);
+  assert.equal(hiddenByReload({ kind: "reloaded", reason: null, excused: false }), false);
+  assert.equal(logText({ kind: "reloaded", reason: null, excused: true }, "quiz"), "reloaded the page (not counted)");
+  assert.equal(logText({ kind: "left", reason: "page_left", excused: false }, "quiz"), "left: closed the page");
 });

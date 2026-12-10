@@ -6,8 +6,9 @@ import { authFile, seed } from "./seed-data";
 // after 15-18: "Moles check-in" is open in Periods 2 and 3, and Lena (Period
 // 3) and Avery (Period 2) have both submitted it. The teacher gives Lena
 // another attempt; she starts it while the teacher pauses her, adds time,
-// resumes and submits for her from the live view. Then the paper, a score
-// override, and extra time on this test for Avery.
+// resumes and submits for her from the live view (none of it is "leaving").
+// Then the paper, a score override, extra time on this test for Avery, and
+// Avery's own another attempt: a reload isn't leaving, a tab switch is.
 const { chem, students } = seed;
 const [p2, p3] = chem.periods;
 const cls = `/classes/${chem.id}`;
@@ -111,6 +112,8 @@ test("Pause, Add time, Resume and Submit for student reach the student's page at
     await expect(sp.getByTestId("test-done")).toContainText("Your teacher submitted your answers", { timeout: 5_000 });
     await expect(row).toContainText("Submitted by you", { timeout: 5_000 });
     await expect(page.getByTestId("live-log")).toContainText("was submitted by you");
+    // The pause, its cover, the added time and the teacher's submit never count as leaving.
+    await expect(row.getByTestId("live-departures")).toHaveText("0");
   } finally {
     await student.close();
   }
@@ -132,6 +135,7 @@ test("the paper: both attempts, the controls in the timeline, and the teacher's 
   for (const line of ["You paused it", "You added 5 minutes", /You resumed it/, "Submitted by you"]) {
     await expect(timeline).toContainText(line);
   }
+  await expect(timeline).not.toContainText("Left the test");
 
   const form = page.getByTestId("score-override");
   await form.getByLabel("Score (%)").fill("90");
@@ -162,4 +166,78 @@ test("extra time on this test for one student, over their usual extra time", asy
   const again = page.getByTestId("test-result-row").filter({ hasText: students.avery.name });
   await again.getByTestId("student-manage").locator("summary").click();
   await expect(again.getByTestId("student-extra-time").getByLabel("Extra time on this quiz")).toHaveValue("2");
+});
+
+/** A tab switch as the browser reports it (headless Chromium never hides a tab on its own). */
+async function switchTabAndBack(sp: Page) {
+  for (const hidden of [true, false]) {
+    await sp.evaluate((h) => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => h });
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (h ? "hidden" : "visible") });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  }
+}
+
+test("a reload isn't leaving (\"reloaded\", not counted, no alert); a quick tab switch is", async ({ page, browser }) => {
+  // Avery gets another attempt (the quiz is still open in Period 2).
+  await openTest(page);
+  const p2Row = page.getByTestId("test-period-row").filter({ hasText: p2.label });
+  const p2TestId = (await p2Row.getAttribute("data-period-test-id")) ?? "";
+  await p2Row.getByRole("link", { name: "Results" }).click();
+  const avery = page.getByTestId("test-result-row").filter({ hasText: students.avery.name });
+  await avery.getByTestId("student-manage").locator("summary").click();
+  await avery.getByTestId("allow-another-attempt").click();
+  await expect(avery.getByTestId("student-another-attempt").getByRole("status")).toHaveText("Saved.");
+
+  await openTest(page);
+  await page.getByTestId("test-period-row").filter({ hasText: p2.label }).getByTestId("open-live-view").click();
+  await expect(page.getByTestId("live-connection")).toHaveText("Live");
+  const row = page.getByTestId("live-row").filter({ hasText: students.avery.name });
+  const log = page.getByTestId("live-log");
+
+  const student = await browser.newContext({ storageState: authFile("student") });
+  const sp = await student.newPage();
+  try {
+    await sp.goto(`/tests/${p2TestId}`);
+    const main = sp.getByRole("main");
+    await main.getByTestId("start-test").click();
+    await main.getByTestId("enter-fullscreen").click();
+    await expect.poll(() => sp.evaluate(() => document.fullscreenElement?.getAttribute("data-testid") ?? null)).toBe("test-area");
+    await expect(row).toContainText("Working", { timeout: 10_000 });
+    await expect(row.getByTestId("live-departures")).toHaveText("0");
+
+    // She reloads: the same attempt opens again within 5 seconds.
+    await sp.reload();
+    await main.getByTestId("enter-fullscreen").click();
+    await expect(log).toContainText("reloaded the page (not counted)", { timeout: 10_000 });
+    // Past the live view's hold: still never counted, never alerted, and the
+    // page's "left" as it closed isn't in the log.
+    await page.waitForTimeout(6_000);
+    await expect(row.getByTestId("live-departures")).toHaveText("0");
+    await expect(page.getByTestId("live-toast")).toHaveCount(0);
+    await expect(log).not.toContainText("closed the page");
+    await expect(row).toContainText("Working");
+
+    // A tab switch, however quick, counts and alerts at once.
+    await switchTabAndBack(sp);
+    await expect(row.getByTestId("live-departures")).toHaveText("1", { timeout: 5_000 });
+    await expect(page.getByTestId("live-toast")).toContainText(`${students.avery.name} left the quiz: switched tab`);
+    await expect(main.getByTestId("left-notice")).toContainText("You left the quiz");
+
+    await main.getByTestId("submit-test").click();
+    await sp.getByRole("button", { name: "Submit now" }).click();
+    await expect(main.getByTestId("test-done")).toBeVisible();
+  } finally {
+    await student.close();
+  }
+
+  // Her new paper: "Reloaded the page (not counted)", then the tab switch: left once.
+  await openResults(page, p2.label);
+  await page.getByTestId("test-result-row").filter({ hasText: students.avery.name }).getByRole("link", { name: "View paper" }).click();
+  await expect(page.getByTestId("paper-summary")).toContainText("Attempt 2");
+  const timeline = page.getByTestId("paper-timeline");
+  await expect(timeline).toContainText("Reloaded the page (not counted)");
+  await expect(timeline.getByText(/^Left the test/)).toHaveCount(1);
+  await expect(timeline).toContainText("Left the test: switched tabs");
 });
