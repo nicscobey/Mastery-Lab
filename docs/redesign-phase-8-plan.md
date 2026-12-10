@@ -2,7 +2,8 @@
 
 Status: **approved 2026-12-09**: all 8 open questions as recommended, with
 additions to 3, 5 and 6 (marked in the table), and three checks added
-before building (A, B, C below). Building 8a on branch `phase-8`. Phase 8 is assessments phases 2–4 on the class-and-unit model,
+before building (A, B, C below). 8a and 8b are live; 8c is built on branch
+`phase-8c` (not deployed). Phase 8 is assessments phases 2–4 on the class-and-unit model,
 in three parts that each go live on their own: **8a Tests**, **8b Live
 view**, **8c Teacher controls**.
 
@@ -503,23 +504,85 @@ The test database gets a stand-in for `realtime.messages`,
   paused), `close_expired_assessment_attempts` (skips paused);
   `test_gradebook_cells` and `my_tests` pick the attempt that counts.
 
+### As built (2026-12-09, branch `phase-8c`)
+
+Migration `20261218120000_mastery_lab_tests_controls.sql`, reviewed with
+these changes:
+
+1. **The student's own channel.** Pause, added time and Submit for student
+   reach the student's page at once on a private Realtime topic per
+   attempt (`attempt:<id>`, only that student may listen); the 20-second
+   heartbeat is the backup.
+2. **Score overrides** (`assessment_score_overrides`): a percent and a
+   note, append-only; the newest wins, and null puts the graded score
+   back. Grades, results and the student's result use it ("set by you";
+   the student sees "set by your teacher", never the note).
+3. **A paused attempt holds the period open**: results "after the window
+   closes" wait while anyone without their own window is paused.
+4. **A student's own later window** (a retake or make-up) holds back only
+   that student's result. Everyone else's releases on the normal schedule.
+   **Show answers** waits until the test has closed for every student
+   (every window, retakes and extra time included), whatever the results
+   setting. The student's result says "You'll see each answer once the
+   quiz has closed for everyone."
+5. `test_student_close_at` and `test_student_multiplier` are granted to
+   signed-in users, because the views call them.
+
+Also:
+
+- **A. A paused attempt never stays open forever.**
+  - Once the student's close time has passed, Needs attention shows
+    "Paused: resume or submit", linked to the live view. It has no Mark as
+    helped: it goes once the teacher resumes or submits.
+  - If it is still paused 24 hours after that student's close time, the
+    timer job submits it as `submitted_by_timer`. The event is logged with
+    `reason: still_paused`, and the timeline reads "Submitted
+    automatically: still paused a day after the close".
+- **B. Which attempt counts stays hidden until results are released.**
+  `my_tests.counted_attempt_id` is null until then, so with "highest" a
+  student can't tell early whether a retake scored higher.
+
+Where things are:
+
+- **Live view:** Add time (1–120 minutes), Pause/Resume ("Paused 3:12",
+  the time left frozen) and Submit for student (confirmed first).
+- **Results:** each student's **Manage** has extra time on this test and
+  Allow another attempt. Its own window is required once the test has
+  closed for that student.
+- **Paper:** the student's attempts and which one counts; **Set the
+  score**.
+- **The test's Settings:** "With another attempt, which counts".
+
+Signatures that changed:
+
+- `private.grade_assessment_attempt` gains a `p_detail` argument. It is
+  dropped and recreated.
+- `student_missing_work` gains a `paused` column at the end.
+- `get_assessment_result` keeps its signature, but answers now wait for
+  everyone (above).
+
+The 8b app keeps working against this migration. The only change it would
+see is answers appearing later.
+
 ### Deploy
 
-Migration first (same signatures, so the 8a and 8b app keeps working),
-then the app.
+Migration first (the 8a and 8b app keeps working; see above), then the
+app.
 
 ### Tests
 
-- **DB** (`tests-controls.test.mjs`): add time only moves the deadline
+- **DB** (`tests-controls.test.mjs`, 15 tests): add time only moves the deadline
   later; pause stops saves and the timer close, resume adds the paused
   seconds exactly; submit for student grades; another attempt gets a new
   draw; highest vs latest; the per-test multiplier beats the standing
   one; everything audited; only the class's teacher can do any of it.
 - **Unit tests**: time-left text with pauses and added time; which attempt
   counts.
-- **Browser** (`18-tests-controls.spec.ts`): pause and resume seen on the
-  student's page; add time; submit for student; another attempt and
-  "highest counts" in Grades.
+- **DB, as built, also:** the release rules in 4, both parts of A, B, the
+  student channel policy, and overrides.
+- **Browser** (`21-tests-controls.spec.ts`; 18 was taken): pause and resume
+  seen on the student's page; add time; submit for student; another attempt
+  and its paper; a score override; extra time on one test.
 
 ---
 
