@@ -2,6 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  alertsBrowser,
+  alertsOutcome,
   alertText,
   alertsState,
   extraTimeText,
@@ -97,4 +99,22 @@ test("alerts set-up states from the browser's permission; when a period is live"
   assert.equal(periodIsLive(ago(-60), ago(-600), 0, NOW), false);
   assert.equal(periodIsLive(ago(6000), ago(60), 0, NOW), false);
   assert.equal(periodIsLive(ago(6000), ago(60), 1, NOW), true);
+});
+
+test("alerts: the browser from its user agent, and what a click ended in", () => {
+  const safari = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15";
+  const chrome = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+  const edge = `${chrome} Edg/131.0.0.0`;
+  const firefox = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:133.0) Gecko/20100101 Firefox/133.0";
+  assert.equal(alertsBrowser(safari), "safari");
+  assert.equal(alertsBrowser(chrome), "chrome");
+  assert.equal(alertsBrowser(edge), "edge");
+  assert.equal(alertsBrowser(firefox), "firefox");
+  assert.equal(alertsBrowser("curl/8"), "other");
+  assert.equal(alertsOutcome("granted", 3000), "on");
+  assert.equal(alertsOutcome("denied", 5), "blocked");
+  // Safari with "Allow websites to ask…" off: denied at once, permission still "default".
+  assert.equal(alertsOutcome("denied", 0, "default"), "not_asked");
+  assert.equal(alertsOutcome("default", 20), "not_asked");
+  assert.equal(alertsOutcome("default", 4000), "dismissed");
 });

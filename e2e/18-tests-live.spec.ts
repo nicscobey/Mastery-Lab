@@ -73,7 +73,14 @@ test("Open live view from the test; alerts are only offered, never asked on load
   periodTestId = (await row.getAttribute("data-period-test-id")) ?? "";
   expect(periodTestId).not.toBe("");
   // After assigning: the offer, with Not now.
-  await expect(page.getByTestId("test-alerts-assigned")).toContainText("Get an alert when a student leaves a test");
+  const offer = page.getByTestId("test-alerts-assigned");
+  await expect(offer).toContainText("Get an alert when a student leaves a test");
+  // A click always ends in something visible: here the browser answers at once without asking.
+  await offer.getByRole("button", { name: "Turn on test alerts" }).click();
+  await expect(offer.getByTestId("alerts-problem")).toContainText("Your browser answered without asking you");
+  await expect(offer.getByTestId("alerts-steps")).toHaveAttribute("data-browser", "chrome");
+  expect(await page.evaluate(() => (window as unknown as { __asked: number }).__asked)).toBe(1);
+  await page.evaluate(() => ((window as unknown as { __asked: number }).__asked = 0));
 
   await row.getByTestId("open-live-view").click();
   await expect(page.getByRole("heading", { level: 1, name: `Live: ${QUIZ}` })).toBeVisible();

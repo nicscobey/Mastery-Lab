@@ -246,3 +246,33 @@ export function openPeriods(state: LiveState, serverNow: number): LivePeriod[] {
 /** Whether the "Open live view" link shows for a period: open now, or someone still working. */
 export const periodIsLive = (opensAt: string, closesAt: string, inProgress: number, now: number) =>
   Date.parse(opensAt) <= now && (Date.parse(closesAt) > now || inProgress > 0);
+
+/** Which browser's steps to show for alerts. Chrome-based browsers say "Chrome" or "Edg" in their user agent; Safari doesn't. */
+export type AlertsBrowser = "safari" | "chrome" | "edge" | "firefox" | "other";
+export function alertsBrowser(userAgent: string): AlertsBrowser {
+  if (/Edg\//.test(userAgent)) return "edge";
+  if (/Firefox\//.test(userAgent)) return "firefox";
+  if (/Chrome\/|Chromium\/|CriOS\//.test(userAgent)) return "chrome";
+  if (/Safari\//.test(userAgent) && /Version\//.test(userAgent)) return "safari";
+  return "other";
+}
+
+/**
+ * What a click on "Turn on test alerts" ended in.
+ * - Safari (WebKit) with "Allow websites to ask for permission to send
+ *   notifications" off answers "denied" at once without asking, and leaves
+ *   Notification.permission at "default": that's "not asked", not blocked.
+ * - "default" comes back when the prompt was closed, or (answered this fast)
+ *   never shown.
+ */
+export type AlertsOutcome = "on" | "blocked" | "not_asked" | "dismissed" | "unsupported" | "insecure" | "error";
+export const NO_PROMPT_MS = 400;
+export function alertsOutcome(
+  result: NotificationPermission,
+  elapsedMs: number,
+  permissionAfter: NotificationPermission = result,
+): AlertsOutcome {
+  if (result === "granted") return "on";
+  if (result === "denied") return permissionAfter === "denied" ? "blocked" : "not_asked";
+  return elapsedMs < NO_PROMPT_MS ? "not_asked" : "dismissed";
+}
