@@ -1,0 +1,62 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { ClassSkeleton } from "@/app/ui/class-header";
+import { LiveView } from "@/app/ui/test-live";
+import { requireTeacher } from "@/lib/auth";
+import { getClassContent } from "@/lib/class-content";
+import { classPath, testPath } from "@/lib/paths";
+import { getLiveState, getTestBuilder } from "@/lib/tests";
+
+export const metadata: Metadata = {
+  title: "Live view",
+};
+
+// The live view of a test (docs/redesign-phase-8-plan.md, 8b): every period
+// taking it now, updated as students start, leave, come back and submit.
+export default function TestLivePage({ params, searchParams }: PageProps<"/classes/[id]/tests/[testId]/live">) {
+  return (
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+      <Suspense fallback={<ClassSkeleton />}>
+        {Promise.all([params, searchParams]).then(([{ id, testId }, sp]) => (
+          <Live courseId={id} testId={testId} period={typeof sp.period === "string" ? sp.period : null} />
+        ))}
+      </Suspense>
+    </main>
+  );
+}
+
+async function Live({ courseId, testId, period }: { courseId: string; testId: string; period: string | null }) {
+  const user = await requireTeacher();
+  const content = await getClassContent(user.id, courseId);
+  if (!content) notFound();
+  const builder = await getTestBuilder(content, testId);
+  if (!builder) notFound();
+  const initial = await getLiveState(testId);
+  if (!initial) notFound();
+  const periodLabels = Object.fromEntries(content.periods.map((p) => [p.id, p.label]));
+  return (
+    <>
+      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
+        <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
+          {content.course.name}
+        </Link>
+        <span aria-hidden>/</span>
+        <Link href={testPath(courseId, testId)} className="font-medium hover:text-slate-900">
+          {builder.test.title}
+        </Link>
+        <span aria-hidden>/</span>
+        <span className="text-slate-900">Live view</span>
+      </nav>
+      <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900">Live: {builder.test.title}</h1>
+      <LiveView
+        courseId={courseId}
+        testId={testId}
+        initial={initial}
+        periodLabels={periodLabels}
+        initialPeriod={period && periodLabels[period] ? period : null}
+      />
+    </>
+  );
+}

@@ -1,0 +1,248 @@
+// The live view's rules (docs/redesign-phase-8-plan.md §8b; decisions 11,
+// 12, 15). Pure functions: safe in client components, unit-tested in
+// lib/test/test-live.test.ts.
+
+/** No sign of life for this long while a test is in progress: "Lost connection". */
+export const LOST_AFTER_MS = 45_000;
+/** A "left" that may yet be excused (reference sheet open) waits this long before alerting. */
+export const EXCUSE_HOLD_MS = 5_500;
+/** The full refresh, also run on reconnect and when the tab is visible again. */
+export const REFRESH_MS = 20_000;
+
+export type LiveStudent = {
+  studentId: string;
+  name: string;
+  periodTestId: string;
+  periodId: string;
+  attemptId: string | null;
+  status: "not_started" | "in_progress" | "submitted" | "submitted_by_timer";
+  startedAt: string | null;
+  deadlineAt: string | null;
+  submittedAt: string | null;
+  lastSeenAt: string | null;
+  extraMinutes: number;
+  answered: number;
+  questions: number;
+  departures: number;
+  away: { since: string; reason: string | null } | null;
+  lostAt: string | null;
+};
+
+export type LiveEvent = {
+  id: number;
+  attemptId: string;
+  studentId: string;
+  periodTestId: string;
+  kind: string;
+  reason: string | null;
+  /** The database's decision: a reference-sheet blip (shown greyed, never counted or alerted). */
+  excused: boolean;
+  at: string;
+};
+
+export type LivePeriod = { id: string; periodId: string; opensAt: string; closesAt: string };
+
+export type LiveState = {
+  serverNow: string;
+  test: { id: string; title: string; kind: "quiz" | "test"; timeLimitMinutes: number };
+  periods: LivePeriod[];
+  students: LiveStudent[];
+  events: LiveEvent[];
+};
+
+type Raw = Record<string, unknown>;
+const str = (v: unknown) => (v === null || v === undefined ? null : String(v));
+
+/** get_assessment_live's JSON, typed. */
+export function toLiveState(raw: Raw): LiveState {
+  const test = raw.test as Raw;
+  return {
+    serverNow: String(raw.server_now),
+    test: {
+      id: String(test.id),
+      title: String(test.title),
+      kind: test.kind === "test" ? "test" : "quiz",
+      timeLimitMinutes: Number(test.time_limit_minutes),
+    },
+    periods: ((raw.periods as Raw[]) ?? []).map((p) => ({
+      id: String(p.id),
+      periodId: String(p.class_id),
+      opensAt: String(p.opens_at),
+      closesAt: String(p.closes_at),
+    })),
+    students: ((raw.students as Raw[]) ?? []).map((s) => {
+      const away = s.away as Raw | null;
+      return {
+        studentId: String(s.student_id),
+        name: String(s.name ?? "Unknown student"),
+        periodTestId: String(s.assignment_id),
+        periodId: String(s.class_id),
+        attemptId: str(s.attempt_id),
+        status: (s.status as LiveStudent["status"]) ?? "not_started",
+        startedAt: str(s.started_at),
+        deadlineAt: str(s.deadline_at),
+        submittedAt: str(s.submitted_at),
+        lastSeenAt: str(s.last_seen_at),
+        extraMinutes: Number(s.extra_minutes ?? 0),
+        answered: Number(s.answered ?? 0),
+        questions: Number(s.questions ?? 0),
+        departures: Number(s.departures ?? 0),
+        away: away ? { since: String(away.since), reason: str(away.reason) } : null,
+        lostAt: str(s.lost_at),
+      };
+    }),
+    events: ((raw.events as Raw[]) ?? []).map((e) => ({
+      id: Number(e.id),
+      attemptId: String(e.attempt_id),
+      studentId: String(e.student_id),
+      periodTestId: String(e.assignment_id),
+      kind: String(e.kind),
+      reason: str(e.reason),
+      excused: Boolean(e.excused),
+      at: String(e.at),
+    })),
+  };
+}
+
+export type Look = "away" | "lost" | null;
+
+/** Why a student needs a look now: away (left and not back) or lost (no sign of life for 45 seconds). */
+export function lookOf(s: LiveStudent, serverNow: number): Look {
+  if (s.status !== "in_progress") return null;
+  if (s.away) return "away";
+  if (s.lostAt) return "lost";
+  const seen = s.lastSeenAt ?? s.startedAt;
+  if (seen && serverNow - Date.parse(seen) >= LOST_AFTER_MS) return "lost";
+  return null;
+}
+
+/** Since when they've needed a look (for the order: longest first). */
+function lookSince(s: LiveStudent): string {
+  return s.away?.since ?? s.lostAt ?? s.lastSeenAt ?? s.startedAt ?? "";
+}
+
+/** "Needs a look" first (longest first), then everyone else by name. */
+export function liveOrder(students: LiveStudent[], serverNow: number): LiveStudent[] {
+  return [...students].sort((a, b) => {
+    const la = lookOf(a, serverNow) ? 0 : 1;
+    const lb = lookOf(b, serverNow) ? 0 : 1;
+    if (la !== lb) return la - lb;
+    if (la === 0) return lookSince(a).localeCompare(lookSince(b)) || a.name.localeCompare(b.name);
+    return a.name.localeCompare(b.name);
+  });
+}
+
+export const needsLookCount = (students: LiveStudent[], serverNow: number) =>
+  students.filter((s) => lookOf(s, serverNow) !== null).length;
+
+/** "2 need a look", "1 needs a look", "Nobody needs a look". */
+export function needsLookText(n: number): string {
+  if (n === 0) return "Nobody needs a look";
+  return n === 1 ? "1 needs a look" : `${n} need a look`;
+}
+
+/** Counts for the summary cards. */
+export function liveCounts(students: LiveStudent[], serverNow: number) {
+  return {
+    notStarted: students.filter((s) => s.status === "not_started").length,
+    inProgress: students.filter((s) => s.status === "in_progress").length,
+    submitted: students.filter((s) => s.status === "submitted" || s.status === "submitted_by_timer").length,
+    needsLook: needsLookCount(students, serverNow),
+  };
+}
+
+/** How a student left, in words: "switched tab". */
+export function reasonWords(reason: string | null): string {
+  switch (reason) {
+    case "fullscreen_exit":
+      return "left full screen";
+    case "tab_hidden":
+      return "switched tab";
+    case "window_blur":
+      return "switched to another window";
+    case "page_left":
+      return "closed the page";
+    default:
+      return "left the page";
+  }
+}
+
+/** A row's status in words. */
+export function liveStatusText(s: LiveStudent, serverNow: number): string {
+  const look = lookOf(s, serverNow);
+  if (look === "away") return `Away: ${reasonWords(s.away?.reason ?? null)}`;
+  if (look === "lost") return "Lost connection";
+  if (s.status === "in_progress") return "Working";
+  if (s.status === "submitted") return "Submitted";
+  if (s.status === "submitted_by_timer") return "Submitted (time ran out)";
+  return "Not started";
+}
+
+/** The alert: "Maya Chen left the quiz: switched tab", "Maya Chen lost connection". */
+export function alertText(name: string, kindWord: string, kind: "left" | "connection_lost", reason: string | null): string {
+  return kind === "connection_lost" ? `${name} lost connection` : `${name} left the ${kindWord}: ${reasonWords(reason)}`;
+}
+
+/** One line of "What's happened". */
+export function logText(e: Pick<LiveEvent, "kind" | "reason" | "excused">, kindWord: string): string {
+  switch (e.kind) {
+    case "started":
+      return `started the ${kindWord}`;
+    case "resumed":
+      return `opened the ${kindWord} again`;
+    case "left":
+      return e.excused ? "left full screen (excused: reference sheet)" : `left: ${reasonWords(e.reason)}`;
+    case "returned":
+      return "came back";
+    case "connection_lost":
+      return "lost connection";
+    case "submitted":
+      return "submitted";
+    case "reference_opened":
+      return "opened a reference sheet";
+    case "copy_blocked":
+      return "tried to copy (blocked)";
+    case "page_modified":
+      return "something changed the page (possibly an extension)";
+    case "fullscreen_unavailable":
+      return "can't use full screen on this device";
+    default:
+      return e.kind;
+  }
+}
+
+/** "+15 min" for a student with extra time; null without. */
+export const extraTimeText = (minutes: number) => (minutes > 0 ? `+${minutes} min` : null);
+
+/**
+ * A desktop notification only when the teacher isn't looking: the live view's
+ * tab is hidden or its window isn't focused, and no pop-out is open (an open
+ * pop-out is always on top, so it counts as looking).
+ */
+export const shouldNotify = (v: { hidden: boolean; focused: boolean; popoutOpen: boolean }) =>
+  (v.hidden || !v.focused) && !v.popoutOpen;
+
+/** The tab title: "(2) Live: Unit 3 quiz" while there are unseen alerts. */
+export const liveTitle = (title: string, unseen: number) => (unseen > 0 ? `(${unseen}) Live: ${title}` : `Live: ${title}`);
+
+/** What the alerts set-up shows for the browser's permission. */
+export type AlertsState = "unsupported" | "ask" | "on" | "blocked";
+export function alertsState(permission: NotificationPermission | "unsupported"): AlertsState {
+  if (permission === "unsupported") return "unsupported";
+  if (permission === "granted") return "on";
+  if (permission === "denied") return "blocked";
+  return "ask";
+}
+
+/** The periods to show: open now, or with someone still working (extra time past the close). */
+export function openPeriods(state: LiveState, serverNow: number): LivePeriod[] {
+  return state.periods.filter(
+    (p) =>
+      Date.parse(p.opensAt) <= serverNow &&
+      (Date.parse(p.closesAt) > serverNow || state.students.some((s) => s.periodTestId === p.id && s.status === "in_progress")),
+  );
+}
+
+/** Whether the "Open live view" link shows for a period: open now, or someone still working. */
+export const periodIsLive = (opensAt: string, closesAt: string, inProgress: number, now: number) =>
+  Date.parse(opensAt) <= now && (Date.parse(closesAt) > now || inProgress > 0);

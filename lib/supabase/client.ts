@@ -8,5 +8,8 @@ import { getSupabaseEnv } from "@/lib/supabase/env";
  */
 export function createClient() {
   const { url, publishableKey } = getSupabaseEnv();
-  return createBrowserClient(url, publishableKey);
+  // Realtime (the teacher's live view of a test) keeps its heartbeat in a
+  // Web Worker (an inline script, nothing fetched), so a background tab's
+  // throttled timers don't drop the connection.
+  return createBrowserClient(url, publishableKey, { realtime: { worker: true } });
 }

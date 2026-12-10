@@ -277,3 +277,13 @@ function shuffle<T>(list: T[]): T[] {
   }
   return out;
 }
+
+/** The live view's first state (get_assessment_live), or null if it isn't the teacher's test. */
+export async function getLiveState(testId: string): Promise<Record<string, unknown> | null> {
+  if (!isUuid(testId)) return null;
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("get_assessment_live", { p_assessment_id: testId });
+  if (error) return null;
+  return (data as Record<string, unknown>) ?? null;
+}

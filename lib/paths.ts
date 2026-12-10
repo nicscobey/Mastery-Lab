@@ -85,3 +85,5 @@ export const testResultsPath = (courseId: string, testId: string, periodId: stri
   `/classes/${courseId}/tests/${testId}/periods/${periodId}`;
 export const testPaperPath = (courseId: string, testId: string, attemptId: string) =>
   `/classes/${courseId}/tests/${testId}/attempts/${attemptId}`;
+export const testLivePath = (courseId: string, testId: string, periodId?: string | null) =>
+  withQuery(`/classes/${courseId}/tests/${testId}/live`, { period: periodId });
