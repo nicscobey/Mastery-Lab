@@ -51,7 +51,7 @@ export async function updateSession(request: NextRequest) {
   const path = request.nextUrl.pathname;
   const isAuthPage = path === "/login" || path === "/signup";
   // /api/keep-alive: the daily Vercel Cron ping is never signed in.
-  const isPublic = isAuthPage || path.startsWith("/auth/") || path === "/api/keep-alive";
+  const isPublic = isAuthPage || path.startsWith("/auth/") || path === "/api/keep-alive" || path.startsWith("/cal/");
   if (!signedIn && !isPublic) {
     return redirectPreservingSession(request, response, "/login");
   }
