@@ -243,7 +243,7 @@ test.describe("student", () => {
     await closeTour(page);
     const row = page.getByTestId("student-assignment").filter({ has: page.getByRole("link", { name: LAB, exact: true }) });
     await expect(row).toHaveAttribute("data-kind", "lab");
-    await expect(row).toContainText(`${chem.name} · Graded · due`);
+    await expect(row).toContainText(`${chem.name} · Graded · Due`);
     await expect(row).toContainText("Not started");
     await expect(row.getByRole("link", { name: "Start →" })).toHaveAttribute("href", /^\/labs\/titration\?assignment=/);
     await settled(page);

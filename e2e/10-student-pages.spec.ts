@@ -19,36 +19,35 @@ async function noMasterWord(page: Page) {
 test.describe("student", () => {
   test.use({ storageState: authFile("student") });
 
-  test("Home: Continue, assignments soonest due first, done ones tucked away", async ({ page }) => {
+  test("Home: Continue, homework soonest due first, quizzes and tests apart", async ({ page }) => {
     await page.goto("/");
     await closeTour(page);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hi, Avery");
-    await expect(page.getByText("Here’s what to work on next.")).toBeVisible();
+    await expect(page.getByTestId("home-summary")).toContainText(/due (tomorrow|Monday)/);
 
     const resume = page.getByTestId("continue");
     await expect(resume).toContainText("Pick up where you left off: Function notation practice");
     await expect(resume).toContainText(`${alg.name} · 0 of 1 skill proficient`);
     await expect(resume.getByRole("link", { name: "Resume" })).toHaveAttribute("href", /^\/attempts\//);
 
-    const open = page.getByRole("list", { name: "Open assignments" }).getByTestId("student-assignment");
+    // Every list below the past-due one, in order: soonest due first, no due date last.
+    const rows = page.getByTestId("homework").locator('[data-testid="due-today"], [data-testid="due-tomorrow"], [data-testid="coming-up"]').getByTestId("student-assignment");
     const algebra = [
       "Function notation practice",
       "Domain and range practice",
       "Graphing functions practice",
       "Inverse functions practice", // no due date: last
     ];
-    const shown = await open.evaluateAll((rows) => rows.map((r) => r.querySelector("a")?.textContent ?? ""));
+    const shown = await rows.evaluateAll((list) => list.map((r) => r.querySelector("a")?.textContent ?? ""));
     expect(shown.filter((t) => algebra.includes(t))).toEqual(algebra);
     expect(shown).toContain("Moles practice");
-    await expect(assignmentRow(page, "Graphing functions practice")).toContainText("Practice");
+    await expect(assignmentRow(page, "Graphing functions practice")).toContainText("Not started");
+    await expect(assignmentRow(page, "Graphing functions practice")).toContainText(`${alg.name} · Graded · Due`);
     await expect(assignmentRow(page, "Graphing functions practice").getByRole("link", { name: "Start →" })).toBeVisible();
     await expect(assignmentRow(page, "Function notation practice").getByRole("link", { name: "Resume →" })).toBeVisible();
-
-    const closed = page.getByTestId("done-past-due");
-    await expect(closed.locator("summary")).toHaveText("Done and past due (1)");
-    await expect(closed.getByText("Linear equations review")).toBeHidden();
-    await closed.locator("summary").click();
-    await expect(assignmentRow(page, "Linear equations review")).toContainText("Done");
+    await expect(assignmentRow(page, "Inverse functions practice")).toContainText("No due date");
+    // Done, with no due date: on the class page, not Home.
+    await expect(assignmentRow(page, "Linear equations review")).toHaveCount(0);
 
     const card = page.getByTestId("student-class-card").filter({ hasText: alg.name });
     await expect(card).toContainText("Period 4 · Unit 2: Functions");

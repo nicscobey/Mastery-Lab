@@ -34,9 +34,15 @@ export async function unitMenu(page: Page, title: string, item: string) {
 export async function closeTour(page: Page) {
   const gotIt = page.getByTestId("tour-got-it");
   await gotIt.waitFor({ timeout: 5_000 }).catch(() => {});
-  while (await gotIt.isVisible()) {
-    await gotIt.click();
-    await page.waitForTimeout(300);
+  // A step can wait for its target to appear (student Home's lists are drawn
+  // after hydration), so the tour is only closed once it stays gone.
+  for (;;) {
+    while (await gotIt.isVisible()) {
+      await gotIt.click();
+      await page.waitForTimeout(300);
+    }
+    const back = await gotIt.waitFor({ timeout: 1_500 }).then(() => true, () => false);
+    if (!back) return;
   }
 }
 

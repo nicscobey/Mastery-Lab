@@ -68,11 +68,12 @@ test.describe("teacher", () => {
 test.describe("student", () => {
   test.use({ storageState: authFile("student") });
 
-  test("Home lists the quiz as submitted, with the score once released", async ({ page }) => {
-    await page.goto("/");
+  // Home shows only quizzes and tests still to take (docs/due-days-design.md §5.2); a
+  // submitted one is on the class page.
+  test("the class page lists the quiz as submitted, with the score once released", async ({ page }) => {
+    await page.goto(cls);
     await closeTour(page);
     const main = page.getByRole("main");
-    await main.getByTestId("done-past-due").locator("summary").click();
     const row = main.locator('[data-testid="student-assignment"][data-kind="test"]').filter({ hasText: QUIZ });
     await expect(row).toContainText("Quiz");
     await expect(row).toContainText(/Submitted · \d+%/);
