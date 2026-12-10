@@ -75,6 +75,7 @@ async function Preview({ courseId, testId }: { courseId: string; testId: string 
         }}
         rules={
           <TestRules
+            key="rules"
             title={test.title}
             kind={test.kind}
             minutes={test.timeLimitMinutes}
