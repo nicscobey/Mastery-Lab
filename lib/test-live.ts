@@ -276,3 +276,74 @@ export function alertsOutcome(
   if (result === "denied") return permissionAfter === "denied" ? "blocked" : "not_asked";
   return elapsedMs < NO_PROMPT_MS ? "not_asked" : "dismissed";
 }
+
+/** A departure or lost connection that was alerted, for desktop notifications. */
+export type AlertedDeparture = {
+  at: number;
+  studentId: string;
+  attemptId: string;
+  name: string;
+  kind: "left" | "connection_lost";
+  reason: string | null;
+};
+
+export const BURST_MS = 10_000;
+export const BURST_COUNT = 4;
+
+/** One notification per attempt: a new one for the same student replaces it (and pops up again). */
+export const studentTag = (attemptId: string) => `stemwise-attempt:${attemptId}`;
+export const SUMMARY_TAG = "stemwise-live-summary";
+
+const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
+
+/** "4 students left Unit 2 Test: Maya, Jordan, Ava, +1" */
+export function summaryText(burst: AlertedDeparture[], testTitle: string): string {
+  const names: string[] = [];
+  for (const d of burst) if (!names.includes(d.studentId)) names.push(d.studentId);
+  const nameOf = (id: string) => firstName(burst.find((d) => d.studentId === id)!.name);
+  const shown = names.slice(0, 3).map(nameOf);
+  const more = names.length > 3 ? [`+${names.length - 3}`] : [];
+  const kinds = new Set(burst.map((d) => d.kind));
+  const what =
+    kinds.size > 1
+      ? `left or lost connection in ${testTitle}`
+      : kinds.has("left")
+        ? `left ${testTitle}`
+        : `lost connection in ${testTitle}`;
+  return `${names.length} students ${what}: ${[...shown, ...more].join(", ")}`;
+}
+
+/**
+ * The desktop notification for a new departure, given the recent ones:
+ * - 4 or more within 10 seconds, from 2 or more students: one summary
+ *   (replacing the earlier summary), and the burst's own notifications close;
+ * - otherwise one per student, tagged by attempt so it replaces that
+ *   student's earlier alert, with renotify so it still pops up.
+ */
+export function planNotification(
+  recent: AlertedDeparture[],
+  next: AlertedDeparture,
+  kindWord: string,
+  testTitle: string,
+):
+  | { recent: AlertedDeparture[]; show: { kind: "student"; tag: string; title: string; studentId: string } }
+  | { recent: AlertedDeparture[]; show: { kind: "summary"; tag: string; title: string }; close: string[] } {
+  const burst = [...recent.filter((d) => next.at - d.at < BURST_MS), next];
+  const students = new Set(burst.map((d) => d.studentId));
+  if (burst.length >= BURST_COUNT && students.size >= 2) {
+    return {
+      recent: burst,
+      show: { kind: "summary", tag: SUMMARY_TAG, title: summaryText(burst, testTitle) },
+      close: [...new Set(burst.map((d) => studentTag(d.attemptId)))],
+    };
+  }
+  return {
+    recent: burst,
+    show: {
+      kind: "student",
+      tag: studentTag(next.attemptId),
+      title: alertText(next.name, kindWord, next.kind, next.reason),
+      studentId: next.studentId,
+    },
+  };
+}

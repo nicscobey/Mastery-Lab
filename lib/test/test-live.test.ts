@@ -2,6 +2,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  planNotification,
+  SUMMARY_TAG,
+  studentTag,
+  summaryText,
+  type AlertedDeparture,
   alertsBrowser,
   alertsOutcome,
   alertText,
@@ -117,4 +122,43 @@ test("alerts: the browser from its user agent, and what a click ended in", () =>
   assert.equal(alertsOutcome("denied", 0, "default"), "not_asked");
   assert.equal(alertsOutcome("default", 20), "not_asked");
   assert.equal(alertsOutcome("default", 4000), "dismissed");
+});
+
+test("notifications: one per student, replaced by that student's next; 4 in 10 seconds become one summary", () => {
+  const d = (at: number, n: number, kind: "left" | "connection_lost" = "left"): AlertedDeparture => ({
+    at,
+    studentId: `s${n}`,
+    attemptId: `a${n}`,
+    name: ["Maya Chen", "Jordan Lee", "Ava Ruiz", "Sam Patel", "Lena Fox"][n],
+    kind,
+    reason: "tab_hidden",
+  });
+  let recent: AlertedDeparture[] = [];
+  const steps = [d(0, 0), d(1000, 1), d(2000, 0)].map((next) => {
+    const plan = planNotification(recent, next, "test", "Unit 2 Test");
+    recent = plan.recent;
+    return plan.show;
+  });
+  assert.deepEqual(
+    steps.map((s) => s.tag),
+    [studentTag("a0"), studentTag("a1"), studentTag("a0")],
+  );
+  assert.equal(steps[0].title, "Maya Chen left the test: switched tab");
+
+  // The 4th within 10 seconds, from several students: one summary that closes the burst's own.
+  const fourth = planNotification(recent, d(3000, 2), "test", "Unit 2 Test");
+  assert.equal(fourth.show.kind, "summary");
+  assert.equal(fourth.show.tag, SUMMARY_TAG);
+  assert.equal(fourth.show.title, "3 students left Unit 2 Test: Maya, Jordan, Ava");
+  assert.ok("close" in fourth && fourth.close.includes(studentTag("a0")) && fourth.close.includes(studentTag("a1")));
+  const fifth = planNotification(fourth.recent, d(4000, 3, "connection_lost"), "test", "Unit 2 Test");
+  assert.equal(fifth.show.title, "4 students left or lost connection in Unit 2 Test: Maya, Jordan, Ava, +1");
+
+  // Spread out: one each again.
+  assert.equal(planNotification(fifth.recent, d(20_000, 4), "test", "Unit 2 Test").show.kind, "student");
+  // One student leaving 4 times in 10 seconds: still just theirs, replaced.
+  let one: AlertedDeparture[] = [];
+  for (const at of [0, 1000, 2000]) one = planNotification(one, d(at, 0), "test", "T").recent;
+  assert.equal(planNotification(one, d(3000, 0), "test", "T").show.tag, studentTag("a0"));
+  assert.equal(summaryText([d(0, 0, "connection_lost"), d(1, 1, "connection_lost")], "Quiz 3"), "2 students lost connection in Quiz 3: Maya, Jordan");
 });

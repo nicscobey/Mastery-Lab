@@ -21,9 +21,11 @@ import {
   lookOf,
   needsLookText,
   openPeriods,
+  planNotification,
   REFRESH_MS,
   shouldNotify,
   toLiveState,
+  type AlertedDeparture,
   type LiveEvent,
   type LiveState,
   type LiveStudent,
@@ -100,6 +102,8 @@ export function LiveView({
   const [period, setPeriod] = useState<string | null>(initialPeriod);
   const [popout, setPopout] = useState<Window | null>(null);
   const [lastAlerts, setLastAlerts] = useState<{ id: number; text: string; at: number }[]>([]);
+  // The row a clicked desktop notification points at, briefly highlighted.
+  const [highlight, setHighlight] = useState<string | null>(null);
   const sound = useSyncExternalStore(
     (l) => {
       window.addEventListener("storage", l);
@@ -120,6 +124,8 @@ export function LiveView({
   const alerted = useRef(new Set<string>());
   const lostAsked = useRef(new Set<string>());
   const toastId = useRef(0);
+  const recentDepartures = useRef<AlertedDeparture[]>([]);
+  const notifications = useRef(new Map<string, Notification>());
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     stateRef.current = state;
@@ -130,10 +136,6 @@ export function LiveView({
 
   const serverNow = now + offset;
   const kindWord = state.test.kind === "test" ? "test" : "quiz";
-  const nameOf = useCallback(
-    (studentId: string) => stateRef.current.students.find((s) => s.studentId === studentId)?.name ?? "A student",
-    [],
-  );
 
   // The full state: first load, every 20 seconds, on reconnect and when the tab is visible again.
   const refresh = useCallback(async () => {
@@ -151,25 +153,64 @@ export function LiveView({
 
   // Raising an alert: toast, the last alerts (pop-out), the title count, a
   // desktop notification when not looking, and the sound if on.
-  const raise = useCallback((key: string, text: string) => {
-    if (alerted.current.has(key)) return;
-    alerted.current.add(key);
-    const id = ++toastId.current;
-    setToasts((t) => [...t.slice(-3), { id, text }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 8000);
-    setLastAlerts((a) => [{ id, text, at: Date.now() }, ...a].slice(0, 5));
-    const hidden = document.hidden;
-    const focused = document.hasFocus();
-    if (hidden || !focused) setUnseen((n) => n + 1);
-    if (shouldNotify({ hidden, focused, popoutOpen: popoutRef.current !== null }) && typeof Notification !== "undefined" && Notification.permission === "granted") {
-      const n = new Notification(text, { body: stateRef.current.test.title, tag: key });
-      n.onclick = () => {
-        window.focus();
-        n.close();
-      };
-    }
-    if (soundRef.current) beep();
-  }, []);
+  const raise = useCallback(
+    (key: string, studentId: string, kind: "left" | "connection_lost", reason: string | null) => {
+      if (alerted.current.has(key)) return;
+      alerted.current.add(key);
+      const s = stateRef.current;
+      const student = s.students.find((x) => x.studentId === studentId);
+      const text = alertText(student?.name ?? "A student", kindWordOf(s), kind, reason);
+      const id = ++toastId.current;
+      setToasts((t) => [...t.slice(-3), { id, text }]);
+      setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 8000);
+      setLastAlerts((a) => [{ id, text, at: Date.now() }, ...a].slice(0, 5));
+      const hidden = document.hidden;
+      const focused = document.hasFocus();
+      if (hidden || !focused) setUnseen((n) => n + 1);
+      const plan = planNotification(
+        recentDepartures.current,
+        { at: Date.now(), studentId, attemptId: student?.attemptId ?? studentId, name: student?.name ?? "A student", kind, reason },
+        kindWordOf(s),
+        s.test.title,
+      );
+      recentDepartures.current = plan.recent;
+      if (shouldNotify({ hidden, focused, popoutOpen: popoutRef.current !== null }) && typeof Notification !== "undefined" && Notification.permission === "granted") {
+        if ("close" in plan) {
+          for (const tag of plan.close) {
+            notifications.current.get(tag)?.close();
+            notifications.current.delete(tag);
+          }
+        }
+        const show = plan.show;
+        // Same tag replaces (one per student; one summary); renotify pops the replacement up again.
+        const options = { body: show.kind === "summary" ? "Open the live view to see who." : s.test.title, tag: show.tag, renotify: true };
+        const n = new Notification(show.title, options as NotificationOptions);
+        notifications.current.set(show.tag, n);
+        n.onclick = () => {
+          window.focus();
+          n.close();
+          notifications.current.delete(show.tag);
+          if (show.kind === "student") {
+            setPeriod((p) => (p && stateRef.current.students.find((x) => x.studentId === show.studentId)?.periodId !== p ? null : p));
+            setHighlight(show.studentId);
+          } else {
+            setHighlight(null);
+            window.scrollTo({ top: 0 });
+          }
+        };
+      }
+      if (soundRef.current) beep();
+    },
+    [],
+  );
+
+  // A clicked notification's row: scrolled to, then the highlight fades after a few seconds.
+  useEffect(() => {
+    if (!highlight) return;
+    document.querySelector(`[data-testid="live-row"][data-student-id="${highlight}"]`)?.scrollIntoView({ block: "center" });
+    const t = setTimeout(() => setHighlight(null), 8000);
+    return () => clearTimeout(t);
+  }, [highlight]);
 
   // Holds for a "left" that may yet be excused, and lost connections; run on
   // every message (other students' heartbeats arrive often) and on a timer.
@@ -179,7 +220,7 @@ export function LiveView({
       if (t - p.heldSince >= EXCUSE_HOLD_MS) {
         pending.current.delete(eventId);
         setState((s) => bump(s, p.studentId));
-        raise(`left:${eventId}`, alertText(nameOf(p.studentId), kindWordOf(stateRef.current), "left", p.reason));
+        raise(`left:${eventId}`, p.studentId, "left", p.reason);
       }
     }
     const srv = t + offsetRef.current;
@@ -193,7 +234,7 @@ export function LiveView({
       // The database writes it once per silence and broadcasts it; the alert comes with that message.
       void recordConnectionLost(s.attemptId);
     }
-  }, [nameOf, raise]);
+  }, [raise]);
 
   const onMessage = useCallback(
     (m: Message) => {
@@ -233,17 +274,17 @@ export function LiveView({
           pending.current.set(m.event_id, { studentId: m.student_id, reason: m.reason ?? null, heldSince: Date.now() });
         } else {
           setState((s) => bump(s, m.student_id));
-          raise(`left:${m.event_id}`, alertText(nameOf(m.student_id), kindWordOf(stateRef.current), "left", m.reason ?? null));
+          raise(`left:${m.event_id}`, m.student_id, "left", m.reason ?? null);
         }
       }
       if (m.kind === "returned" && m.excuses_event_id) pending.current.delete(m.excuses_event_id);
       if (m.kind === "connection_lost" && m.event_id) {
-        raise(`lost:${m.event_id}`, alertText(nameOf(m.student_id), kindWordOf(stateRef.current), "connection_lost", null));
+        raise(`lost:${m.event_id}`, m.student_id, "connection_lost", null);
       }
       if (["started", "resumed", "answered", "submitted"].includes(m.kind)) refreshSoon();
       check();
     },
-    [check, nameOf, raise, refreshSoon],
+    [check, raise, refreshSoon],
   );
 
   // One private channel per period on screen.
@@ -455,7 +496,7 @@ export function LiveView({
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {ordered.map((s) => (
-                  <Row key={s.studentId} s={s} serverNow={serverNow} periodLabel={multiplePeriods ? periodLabels[s.periodId] : null} paperHref={paperHref} />
+                  <Row key={s.studentId} s={s} highlighted={highlight === s.studentId} serverNow={serverNow} periodLabel={multiplePeriods ? periodLabels[s.periodId] : null} paperHref={paperHref} />
                 ))}
               </tbody>
             </table>
@@ -522,11 +563,13 @@ function Summary({ label, value, tone }: { label: string; value: number; tone?: 
 
 function Row({
   s,
+  highlighted,
   serverNow,
   periodLabel,
   paperHref,
 }: {
   s: LiveStudent;
+  highlighted: boolean;
   serverNow: number;
   periodLabel: string | null;
   paperHref: (attemptId: string) => string;
@@ -535,7 +578,13 @@ function Row({
   const left = s.status === "in_progress" && s.deadlineAt ? Math.max(0, Date.parse(s.deadlineAt) - serverNow) : null;
   const extra = extraTimeText(s.extraMinutes);
   return (
-    <tr className={look ? "bg-red-50" : undefined} data-testid="live-row" data-look={look ?? undefined}>
+    <tr
+      className={`${look ? "bg-red-50" : ""} ${highlighted ? "outline-2 -outline-offset-2 outline-amber-500" : ""}`}
+      data-testid="live-row"
+      data-student-id={s.studentId}
+      data-look={look ?? undefined}
+      data-highlighted={highlighted || undefined}
+    >
       <td className="px-4 py-2.5">
         <span className="font-medium text-slate-900">{s.name}</span>
         {periodLabel && <span className="block text-xs text-slate-500">{periodLabel}</span>}

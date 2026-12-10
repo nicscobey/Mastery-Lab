@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { closeTour } from "./helpers";
 import { authFile, seed } from "./seed-data";
@@ -21,6 +23,7 @@ async function stubBrowser(page: Page, permission: NotificationPermission, popou
     ({ permission, popout }) => {
       const w = window as unknown as Record<string, unknown>;
       w.__notes = [];
+      w.__closed = [];
       w.__asked = 0;
       w.__focused = 0;
       w.__away = false;
@@ -31,11 +34,15 @@ async function stubBrowser(page: Page, permission: NotificationPermission, popou
           return Promise.resolve(permission);
         }
         onclick: (() => void) | null = null;
-        constructor(title: string, options?: { body?: string }) {
-          (w.__notes as unknown[]).push({ title, body: options?.body });
+        tag?: string;
+        constructor(title: string, options?: { body?: string; tag?: string; renotify?: boolean }) {
+          (w.__notes as unknown[]).push({ title, body: options?.body, tag: options?.tag, renotify: options?.renotify });
+          this.tag = options?.tag;
           w.__lastNote = this;
         }
-        close() {}
+        close() {
+          (w.__closed as unknown[]).push(this.tag);
+        }
       }
       w.Notification = FakeNotification;
       Object.defineProperty(document, "hidden", { configurable: true, get: () => w.__away === true });
@@ -58,7 +65,8 @@ const setAway = (page: Page, away: boolean) =>
     document.dispatchEvent(new Event("visibilitychange"));
     if (!away) window.dispatchEvent(new Event("focus"));
   }, away);
-const notes = (page: Page) => page.evaluate(() => (window as unknown as { __notes: { title: string }[] }).__notes);
+type Note = { title: string; body?: string; tag?: string; renotify?: boolean };
+const notes = (page: Page) => page.evaluate(() => (window as unknown as { __notes: Note[] }).__notes);
 const fullscreenId = (page: Page) => page.evaluate(() => document.fullscreenElement?.getAttribute("data-testid") ?? null);
 
 let periodTestId = "";
@@ -97,7 +105,7 @@ test("Open live view from the test; alerts are only offered, never asked on load
   expect(await page.evaluate(() => (window as unknown as { __asked: number }).__asked)).toBe(0);
 });
 
-test("a student leaves: row, toast, log and count within seconds; one desktop alert while away; red title; click focuses", async ({ page, browser }) => {
+test("a student leaves: row, toast, log and count within seconds; her own desktop alert while away, replaced by her next; red title; click focuses and highlights her row", async ({ page, browser }) => {
   await stubBrowser(page, "granted", true);
   await page.goto(livePath);
   await expect(page.getByTestId("live-connection")).toHaveText("Live");
@@ -127,13 +135,19 @@ test("a student leaves: row, toast, log and count within seconds; one desktop al
     await expect(page.getByTestId("live-toast")).toContainText(`${seed.students.lena.name} left the quiz: left full screen`);
     await expect(page.getByTestId("live-needs-look")).toContainText("1 needs a look");
     await expect(page.getByTestId("live-log")).toContainText("left: left full screen");
-    await expect.poll(() => notes(page)).toEqual([{ title: `${seed.students.lena.name} left the quiz: left full screen`, body: QUIZ }]);
+    await expect.poll(() => notes(page)).toHaveLength(1);
+    const [first] = await notes(page);
+    expect(first).toMatchObject({ title: `${seed.students.lena.name} left the quiz: left full screen`, body: QUIZ, renotify: true });
+    // Tagged by her attempt: other students' alerts stack, her own next one replaces this.
+    expect(first.tag).toMatch(/^stemwise-attempt:[0-9a-f-]{36}$/);
     await expect(page).toHaveTitle(`(1) Live: ${QUIZ}`);
     expect(await page.evaluate(() => document.querySelector<HTMLLinkElement>('link[rel~="icon"]')?.href.startsWith("data:image/png"))).toBe(true);
 
-    // Clicking the alert brings the live view forward; looking clears the count.
+    // Clicking the alert brings the live view forward and highlights her row; looking clears the count.
     await page.evaluate(() => (window as unknown as { __lastNote: { onclick: () => void } }).__lastNote.onclick());
     expect(await page.evaluate(() => (window as unknown as { __focused: number }).__focused)).toBe(1);
+    await expect(row).toHaveAttribute("data-highlighted", "true");
+    await expect(page.getByTestId("live-row").and(page.locator("[data-highlighted]"))).toHaveCount(1);
     await setAway(page, false);
     await expect(page).toHaveTitle(`Live: ${QUIZ}`);
 
@@ -150,6 +164,17 @@ test("a student leaves: row, toast, log and count within seconds; one desktop al
     expect(await notes(page)).toHaveLength(1);
     await expect(page).toHaveTitle(`Live: ${QUIZ}`);
 
+    // Away again, she leaves again: a new notification with the same tag (replacing hers), popping up again.
+    await main.getByRole("button", { name: "Return to full screen" }).click();
+    await expect(row).toContainText("Working", { timeout: 5_000 });
+    await setAway(page, true);
+    await sp.evaluate(() => document.exitFullscreen());
+    await expect.poll(() => notes(page)).toHaveLength(2);
+    const second = (await notes(page))[1];
+    expect(second).toMatchObject({ tag: first.tag, renotify: true });
+    expect(second.title).toContain(`${seed.students.lena.name} left the quiz`);
+    await setAway(page, false);
+
     await main.getByRole("button", { name: "Return to full screen" }).click();
     await main.getByRole("button", { name: "Submit", exact: true }).click();
     await main.getByRole("button", { name: "Submit now" }).click();
@@ -158,6 +183,59 @@ test("a student leaves: row, toast, log and count within seconds; one desktop al
   } finally {
     await student.close();
   }
+});
+
+/** Sends live messages on a period test's private channel from the local database. */
+function broadcast(topicPeriodTestId: string, messages: Record<string, unknown>[]) {
+  execFileSync("node", [path.join(__dirname, "live-broadcast.mjs"), topicPeriodTestId, JSON.stringify(messages)], { stdio: "inherit" });
+}
+
+test("several students leave: each student's alert stacks; 4 in 10 seconds become one summary that opens the live view", async ({ page }) => {
+  await stubBrowser(page, "granted", true);
+  await page.goto(`${cls}${livePath.slice(livePath.indexOf("/tests/"))}`.replace(/\?.*$/, ""));
+  await expect(page.getByTestId("live-connection")).toHaveText("Live");
+  const rows = page.getByTestId("live-row");
+  const avery = await rows.filter({ hasText: seed.students.avery.name }).getAttribute("data-student-id");
+  const lena = await rows.filter({ hasText: seed.students.lena.name }).getAttribute("data-student-id");
+  expect(avery && lena).toBeTruthy();
+  await setAway(page, true);
+
+  const base = 900_000_000 + Math.floor(Math.random() * 1_000_000);
+  const left = (n: number, studentId: string) => ({
+    kind: "left",
+    event_id: base + n,
+    attempt_id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+    student_id: studentId,
+    reason: "tab_hidden",
+    may_be_excused: false,
+    at: new Date().toISOString(),
+  });
+  // Two students: their alerts stack (different tags); Lena's second replaces her first.
+  broadcast(periodTestId, [left(1, avery!), left(2, lena!), left(3, lena!)]);
+  await expect.poll(async () => (await notes(page)).length).toBe(3);
+  const [a, l1, l2] = await notes(page);
+  expect(a.title).toBe(`${seed.students.avery.name} left the quiz: switched tab`);
+  expect(l1.title).toBe(`${seed.students.lena.name} left the quiz: switched tab`);
+  expect(a.tag).not.toBe(l1.tag);
+  expect(l2).toMatchObject({ tag: l1.tag, renotify: true });
+
+  // The 4th within 10 seconds: one summary instead, and the students' own alerts close.
+  broadcast(periodTestId, [left(4, avery!)]);
+  await expect.poll(async () => (await notes(page)).length).toBe(4);
+  const summary = (await notes(page))[3];
+  const first = (name: string) => name.split(" ")[0];
+  expect(summary).toMatchObject({
+    title: `2 students left ${QUIZ}: ${first(seed.students.avery.name)}, ${first(seed.students.lena.name)}`,
+    tag: "stemwise-live-summary",
+    renotify: true,
+  });
+  const closed = await page.evaluate(() => (window as unknown as { __closed: string[] }).__closed);
+  expect(closed).toEqual(expect.arrayContaining([a.tag, l1.tag]));
+
+  // Clicking the summary focuses the live view (no single row to highlight).
+  await page.evaluate(() => (window as unknown as { __lastNote: { onclick: () => void } }).__lastNote.onclick());
+  expect(await page.evaluate(() => (window as unknown as { __focused: number }).__focused)).toBe(1);
+  await expect(page.locator("[data-highlighted]")).toHaveCount(0);
 });
 
 test("Profile: Test alerts with Send a test alert and Did you see it?", async ({ page }) => {
