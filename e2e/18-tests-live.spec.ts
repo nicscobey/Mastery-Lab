@@ -100,8 +100,8 @@ test("Open live view from the test; alerts are only offered, never asked on load
   await expect(page.getByTestId("live-popout")).toHaveCount(0);
   const lena = page.getByTestId("live-row").filter({ hasText: seed.students.lena.name });
   await expect(lena).toContainText("Not started");
-  await expect(lena.getByRole("button", { name: "Add time" })).toBeDisabled();
-  await expect(lena.getByRole("button", { name: "Pause" })).toBeDisabled();
+  // The controls (8c) are only on a student working.
+  await expect(lena.getByTestId("live-controls")).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as { __asked: number }).__asked)).toBe(0);
 });
 

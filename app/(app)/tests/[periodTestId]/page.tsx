@@ -6,7 +6,7 @@ import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
 import { AnswerList, TestRules, TestTaker } from "@/app/ui/test-sitting";
 import { requireUser } from "@/lib/auth";
-import { getMyResult, getMyTest, getTestInstructions, resumeAttempt } from "@/lib/student-tests";
+import { getMyResult, getMyTest, getShowsAnswers, getTestInstructions, resumeAttempt } from "@/lib/student-tests";
 import { countsSentence, releaseSentence } from "@/lib/test-sitting";
 
 export const metadata: Metadata = {
@@ -111,7 +111,10 @@ async function StudentTest({ periodTestId }: { periodTestId: string }) {
 async function Result({ test, kindWord }: { test: NonNullable<Awaited<ReturnType<typeof getMyTest>>>; kindWord: string }) {
   // The attempt that counts once released (with "highest", which one isn't shown before); else the latest.
   const shownAttempt = test.countedAttemptId ?? test.attemptId;
-  const result = shownAttempt ? await getMyResult(shownAttempt) : null;
+  const [result, showsAnswers] = await Promise.all([
+    shownAttempt ? getMyResult(shownAttempt) : Promise.resolve(null),
+    getShowsAnswers(test.periodTestId),
+  ]);
   return (
     <div className="space-y-5" data-testid="test-result">
       <div className="rounded-xl border border-slate-200 bg-white p-6">
@@ -144,7 +147,11 @@ async function Result({ test, kindWord }: { test: NonNullable<Awaited<ReturnType
           <p className="mt-3 text-slate-700">{releaseSentence(test.release)}</p>
         )}
         {result?.released && !result.answers && (
-          <p className="mt-2 text-sm text-slate-500">Your teacher isn&rsquo;t showing the answers for this {kindWord}.</p>
+          <p className="mt-2 text-sm text-slate-500" data-testid={showsAnswers ? "answers-later" : "answers-hidden"}>
+            {showsAnswers
+              ? `You’ll see each answer once the ${kindWord} has closed for everyone.`
+              : `Your teacher isn’t showing the answers for this ${kindWord}.`}
+          </p>
         )}
         <Link href="/" className={`${secondaryButtonClass} mt-5`}>
           Back to Home

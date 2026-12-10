@@ -112,6 +112,15 @@ export async function getTestInstructions(testId: string): Promise<string | null
   return (data?.instructions as string | null | undefined) ?? null;
 }
 
+/** Whether the teacher shows the answers in this period (they still wait until it has closed for everyone). */
+export async function getShowsAnswers(periodTestId: string): Promise<boolean> {
+  if (!isUuid(periodTestId)) return false;
+  await io();
+  const supabase = await createClient();
+  const { data } = await supabase.from("assessment_assignments").select("show_answers").eq("id", periodTestId).maybeSingle();
+  return Boolean(data?.show_answers);
+}
+
 /** Resumes the student's attempt in progress (start_assessment_attempt resumes; it never starts a second one). */
 export async function resumeAttempt(periodTestId: string): Promise<AttemptState | null> {
   await io();

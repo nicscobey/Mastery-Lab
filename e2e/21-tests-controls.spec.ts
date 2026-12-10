@@ -1,0 +1,165 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { closeTour } from "./helpers";
+import { authFile, seed } from "./seed-data";
+
+// Phase 8c: the teacher's controls (docs/redesign-phase-8-plan.md). Runs
+// after 15-18: "Moles check-in" is open in Periods 2 and 3, and Lena (Period
+// 3) and Avery (Period 2) have both submitted it. The teacher gives Lena
+// another attempt; she starts it while the teacher pauses her, adds time,
+// resumes and submits for her from the live view. Then the paper, a score
+// override, and extra time on this test for Avery.
+const { chem, students } = seed;
+const [p2, p3] = chem.periods;
+const cls = `/classes/${chem.id}`;
+const QUIZ = "Moles check-in";
+
+test.describe.configure({ mode: "serial" });
+test.use({ storageState: authFile("teacher") });
+
+/** The test's period row, from the class's Units tab. */
+async function openTest(page: Page) {
+  await page.goto(`${cls}/units`);
+  await closeTour(page);
+  await page.getByRole("link", { name: QUIZ, exact: true }).click();
+}
+
+async function openResults(page: Page, label: string) {
+  await openTest(page);
+  await page.getByTestId("test-period-row").filter({ hasText: label }).getByRole("link", { name: "Results" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`${QUIZ}: ${label}`);
+}
+
+let periodTestId = "";
+
+/** "12:34" or "1:02:03" in seconds. */
+const seconds = (clock: string) => clock.trim().split(":").map(Number).reduce((a, n) => a * 60 + n, 0);
+const timerSeconds = async (timer: Locator) => seconds((await timer.textContent()) ?? "");
+
+test("Allow another attempt from the results; which attempt counts is on the test", async ({ page }) => {
+  await openTest(page);
+  const counts = page.getByTestId("attempt-counts");
+  await expect(counts.getByLabel("With another attempt, which counts")).toHaveValue("highest");
+
+  const p3Row = page.getByTestId("test-period-row").filter({ hasText: p3.label });
+  periodTestId = (await p3Row.getAttribute("data-period-test-id")) ?? "";
+  expect(periodTestId).not.toBe("");
+  await p3Row.getByRole("link", { name: "Results" }).click();
+  const lena = page.getByTestId("test-result-row").filter({ hasText: students.lena.name });
+  await expect(lena).toContainText("Submitted");
+  await lena.getByTestId("student-manage").locator("summary").click();
+  const another = lena.getByTestId("student-another-attempt");
+  // The quiz is still open for her: her own window is optional.
+  await expect(another.getByLabel("Its own window (a make-up time)")).not.toBeChecked();
+  await another.getByTestId("allow-another-attempt").click();
+  await expect(another.getByRole("status")).toHaveText("Saved.");
+});
+
+test("Pause, Add time, Resume and Submit for student reach the student's page at once", async ({ page, browser }) => {
+  const student = await browser.newContext({ storageState: authFile("lena") });
+  const sp = await student.newPage();
+  try {
+    // The test page offers attempt 2.
+    await sp.goto(`/tests/${periodTestId}`);
+    const main = sp.getByRole("main");
+    await expect(main.getByTestId("test-attempt-note")).toContainText("Attempt 2. Your teacher gave you another attempt");
+    await expect(main.getByTestId("test-attempt-note")).toContainText("Your highest score counts.");
+    await main.getByTestId("start-test").click();
+    await main.getByTestId("enter-fullscreen").click();
+    const timer = main.getByTestId("test-timer");
+    await expect(timer).toBeVisible();
+
+    // The teacher's live view: Lena working, with the controls.
+    await openTest(page);
+    await page.getByTestId("test-period-row").filter({ hasText: p3.label }).getByTestId("open-live-view").click();
+    await expect(page.getByTestId("live-connection")).toHaveText("Live");
+    const row = page.getByTestId("live-row").filter({ hasText: students.lena.name });
+    await expect(row).toContainText("Working", { timeout: 10_000 });
+
+    // Pause: her page covers the paper and stops the clock; the row says Paused.
+    await row.getByTestId("live-pause").click();
+    await expect(sp.getByTestId("test-paused")).toContainText("Your teacher paused your quiz", { timeout: 5_000 });
+    await expect(timer).toHaveAttribute("data-paused", "true");
+    await expect(row).toHaveAttribute("data-paused", "true");
+    await expect(row).toContainText(/Paused \d+:\d\d/);
+    await expect(page.getByTestId("live-needs-look")).toHaveText("Nobody needs a look");
+    const frozen = await timerSeconds(timer);
+    await sp.waitForTimeout(2_000);
+    expect(await timerSeconds(timer)).toBe(frozen);
+    await expect(page.getByTestId("live-log")).toContainText("was paused");
+
+    // Add 5 minutes while paused: her stopped clock shows 5 more.
+    await row.getByTestId("live-add-time").click();
+    const form = row.getByTestId("live-add-form");
+    await form.getByLabel("Minutes").fill("5");
+    await form.getByRole("button", { name: "Add" }).click();
+    await expect.poll(() => timerSeconds(timer), { timeout: 5_000 }).toBe(frozen + 300);
+    await expect(page.getByTestId("live-log")).toContainText("got 5 minutes more");
+
+    // Resume: the paper is back and the clock runs from where it stopped.
+    await row.getByTestId("live-resume").click();
+    await expect(sp.getByTestId("test-paused")).toHaveCount(0, { timeout: 5_000 });
+    await expect(timer).not.toHaveAttribute("data-paused", "true");
+    await expect.poll(() => timerSeconds(timer), { timeout: 5_000 }).toBeLessThan(frozen + 300);
+    expect(await timerSeconds(timer)).toBeGreaterThan(frozen + 300 - 10);
+    await expect(page.getByTestId("live-log")).toContainText("was resumed");
+
+    // She answers one question; then the bell: Submit for student.
+    await main.getByTestId("test-question").first().getByRole("radio").first().check();
+    await expect(main.getByTestId("save-status")).toContainText("Saved");
+    page.once("dialog", (d) => void d.accept());
+    await row.getByTestId("live-submit-for").click();
+    await expect(sp.getByTestId("test-done")).toContainText("Your teacher submitted your answers", { timeout: 5_000 });
+    await expect(row).toContainText("Submitted by you", { timeout: 5_000 });
+    await expect(page.getByTestId("live-log")).toContainText("was submitted by you");
+  } finally {
+    await student.close();
+  }
+});
+
+test("the paper: both attempts, the controls in the timeline, and the teacher's own score", async ({ page }) => {
+  await openResults(page, p3.label);
+  const lena = page.getByTestId("test-result-row").filter({ hasText: students.lena.name });
+  await expect(lena).toContainText("Submitted by you");
+  await expect(lena).toContainText("2 attempts");
+  await lena.getByRole("link", { name: "View paper" }).click();
+
+  await expect(page.getByTestId("paper-summary")).toContainText("Attempt 2");
+  await expect(page.getByTestId("paper-summary")).toContainText("submitted by you");
+  const attempts = page.getByTestId("paper-attempts");
+  await expect(attempts.getByRole("listitem")).toHaveCount(2);
+  await expect(attempts.getByText("Counts")).toHaveCount(1);
+  const timeline = page.getByTestId("paper-timeline");
+  for (const line of ["You paused it", "You added 5 minutes", /You resumed it/, "Submitted by you"]) {
+    await expect(timeline).toContainText(line);
+  }
+
+  const form = page.getByTestId("score-override");
+  await form.getByLabel("Score (%)").fill("90");
+  await form.getByLabel("Why").fill("Question 2 was worded badly");
+  await form.getByRole("button", { name: "Set score" }).click();
+  await expect(form.getByRole("status")).toHaveText("Saved.");
+  await page.reload();
+  await expect(page.getByTestId("paper-summary")).toContainText("90% (set by you; graded");
+  await expect(page.getByTestId("override-note")).toContainText("Set to 90%: Question 2 was worded badly");
+
+  // With "highest", 90% counts; the results say so.
+  await openResults(page, p3.label);
+  const row = page.getByTestId("test-result-row").filter({ hasText: students.lena.name });
+  await expect(row.getByTestId("result-score")).toHaveText("90%set by you");
+});
+
+test("extra time on this test for one student, over their usual extra time", async ({ page }) => {
+  await openResults(page, p2.label);
+  const avery = page.getByTestId("test-result-row").filter({ hasText: students.avery.name });
+  await avery.getByTestId("student-manage").locator("summary").click();
+  const form = avery.getByTestId("student-extra-time");
+  const select = form.getByLabel("Extra time on this quiz");
+  await expect(select).toHaveValue("standing");
+  await select.selectOption("2");
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(form.getByRole("status")).toHaveText("Saved.");
+  await page.reload();
+  const again = page.getByTestId("test-result-row").filter({ hasText: students.avery.name });
+  await again.getByTestId("student-manage").locator("summary").click();
+  await expect(again.getByTestId("student-extra-time").getByLabel("Extra time on this quiz")).toHaveValue("2");
+});

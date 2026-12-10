@@ -144,10 +144,12 @@ test.describe("teacher releases", () => {
 test.describe("student sees the score", () => {
   test.use({ storageState: authFile("student") });
 
-  test("the score and each answer once released", async ({ page }) => {
+  test("the score once released; each answer once the quiz has closed for everyone", async ({ page }) => {
     await page.goto(`/tests/${periodTestId}`);
     const main = page.getByRole("main");
     await expect(main.getByTestId("test-score")).toContainText(/ points · \d+%$/);
-    await expect(main.getByTestId("test-answers").getByText("Correct answer").first()).toBeVisible();
+    // 8c: answers wait until every student's window has closed (Period 3 hasn't sat it yet).
+    await expect(main.getByTestId("answers-later")).toHaveText("You’ll see each answer once the quiz has closed for everyone.");
+    await expect(main.getByTestId("test-answers")).toHaveCount(0);
   });
 });
