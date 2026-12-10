@@ -86,6 +86,7 @@ async function StudentTest({ periodTestId }: { periodTestId: string }) {
           kind={test.kind}
           minutes={test.minutes}
           extraTime={test.extraTime}
+          questions={test.questions}
           closesAt={test.closesAt}
           now={now}
           sheetIds={test.sheets}

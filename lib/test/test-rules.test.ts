@@ -129,7 +129,10 @@ test("results: median, average, labels for time used and departures", () => {
 
 test("results: the paper's timeline in plain words", () => {
   assert.equal(eventText("left", { reason: "tab_hidden" }), "Left the test: switched tabs");
-  assert.equal(eventText("left", { reason: "fullscreen_exit", excused: true }), "Left full screen with the reference panel open; back within 5 seconds (not counted)");
+  // Only the database's decision excuses an exit; the page's flag means nothing.
+  assert.equal(eventText("left", { reason: "fullscreen_exit", excused: true }), "Left the test: left full screen");
+  assert.equal(eventText("left", { reason: "fullscreen_exit" }, true), "Left full screen (excused: reference sheet)");
+  assert.equal(eventText("connection_lost", {}), "Lost connection");
   assert.equal(eventText("submitted", { by: "timer" }), "Submitted when time ran out");
   assert.equal(eventText("submitted", { by: "student" }), "Submitted");
   assert.equal(eventText("copy_blocked", { action: "copy" }), "Tried to copy (blocked)");

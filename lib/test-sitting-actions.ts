@@ -60,3 +60,14 @@ export async function submitTestAttempt(attemptId: string): Promise<Result<MyRes
   if (readError || !data) return { ok: false, error: readError ? explain(readError) : "Something went wrong." };
   return { ok: true, value: toResult(data as Record<string, unknown>) };
 }
+
+export type HeartbeatReply = { status: AttemptState["status"]; server_now: string; deadline_at: string };
+
+/** A sign of life for the teacher's live view (every 20 seconds); returns the server's clock and deadline. */
+export async function testHeartbeat(attemptId: string): Promise<Result<HeartbeatReply>> {
+  if (!isUuid(attemptId)) return { ok: false, error: "Invalid request." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("assessment_heartbeat", { p_attempt_id: attemptId });
+  if (error || !data) return { ok: false, error: error ? explain(error) : "Something went wrong." };
+  return { ok: true, value: data as HeartbeatReply };
+}

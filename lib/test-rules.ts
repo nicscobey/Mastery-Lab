@@ -214,8 +214,11 @@ export function testStatusText(status: TestStudentStatus, byTimer = false): stri
   return "Not started";
 }
 
-/** One line of the paper's timeline, from an assessment_events row. */
-export function eventText(kind: string, detail: Record<string, unknown>): string {
+/**
+ * One line of a timeline, from an assessment_events row. `excused` is the
+ * database's decision (never the page's): a reference-sheet blip.
+ */
+export function eventText(kind: string, detail: Record<string, unknown>, excused = false): string {
   const reason = detail.reason as string | undefined;
   const why =
     reason === "fullscreen_exit"
@@ -235,12 +238,16 @@ export function eventText(kind: string, detail: Record<string, unknown>): string
     case "answered":
       return "Answered";
     case "left":
-      if (detail.excused) return `Left full screen with the reference panel open; back within 5 seconds (not counted)`;
+      if (excused) return "Left full screen (excused: reference sheet)";
       return why ? `Left the test: ${why}` : "Left the test";
     case "returned":
       return "Came back";
     case "reference_opened":
       return "Opened the reference sheets";
+    case "reference_closed":
+      return "Closed the reference sheets";
+    case "connection_lost":
+      return "Lost connection";
     case "copy_blocked":
       return "Tried to copy (blocked)";
     case "page_modified":

@@ -7,6 +7,7 @@ import { TestRules, TestTaker } from "@/app/ui/test-sitting";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
 import { testPath } from "@/lib/paths";
+import { questionCount } from "@/lib/test-rules";
 import { getTestBuilder, getTestPreview } from "@/lib/tests";
 
 export const metadata: Metadata = {
@@ -80,6 +81,7 @@ async function Preview({ courseId, testId }: { courseId: string; testId: string 
             kind={test.kind}
             minutes={test.timeLimitMinutes}
             extraTime={false}
+            questions={questionCount(builder.items)}
             closesAt={null}
             now={now.getTime()}
             sheetIds={sheets}

@@ -110,11 +110,15 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
         <Card title="Timeline">
           <ol className="divide-y divide-slate-100 text-sm" data-testid="paper-timeline">
             {paper.events.map((e) => (
-              <li key={e.id} className={`px-5 py-2.5 ${e.kind === "left" && !e.detail.excused ? "text-amber-900" : "text-slate-700"}`}>
+              <li
+                key={e.id}
+                className={`px-5 py-2.5 ${e.excused ? "text-slate-400" : e.kind === "left" || e.kind === "connection_lost" ? "text-amber-900" : "text-slate-700"}`}
+                data-excused={e.excused || undefined}
+              >
                 <span className="block text-xs text-slate-500">
                   <LocalTime value={e.at} />
                 </span>
-                {eventText(e.kind, e.detail)}
+                {eventText(e.kind, e.detail, e.excused)}
               </li>
             ))}
           </ol>

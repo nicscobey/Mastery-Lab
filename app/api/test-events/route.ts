@@ -3,12 +3,12 @@ import { isUuid } from "@/lib/classes";
 import { createClient } from "@/lib/supabase/server";
 
 // Browser-reported events during a test (left, returned, reference_opened,
-// copy_blocked, page_modified, fullscreen_unavailable). A Route Handler
+// reference_closed, copy_blocked, page_modified, fullscreen_unavailable). A Route Handler
 // rather than a Server Action so the page can send one with
 // `fetch(..., { keepalive: true })` while it's closing. The database checks
 // ownership, the kind, the 2 KB detail limit and the 500-event cap.
 
-const KINDS = new Set(["left", "returned", "reference_opened", "copy_blocked", "page_modified", "fullscreen_unavailable"]);
+const KINDS = new Set(["left", "returned", "reference_opened", "reference_closed", "copy_blocked", "page_modified", "fullscreen_unavailable"]);
 
 export async function POST(request: NextRequest) {
   let body: { attemptId?: unknown; kind?: unknown; clientAt?: unknown; detail?: unknown };

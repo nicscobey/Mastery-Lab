@@ -55,14 +55,23 @@ export type TestResults = {
 
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
-/** Departures per attempt from the events, leaving out excused reference-panel exits. */
+/**
+ * Departures per attempt, leaving out exits the database excused (a
+ * reference-sheet blip: the "returned" that follows names the "left" in
+ * excuses_event_id). The same rule as test_gradebook_cells and the live view.
+ */
 async function departuresFor(supabase: Awaited<ReturnType<typeof createClient>>, attemptIds: string[]) {
   const out = new Map<string, number>();
   if (attemptIds.length === 0) return out;
-  const { data, error } = await supabase.from("assessment_events").select("attempt_id, detail").eq("kind", "left").in("attempt_id", attemptIds);
+  const { data, error } = await supabase
+    .from("assessment_events")
+    .select("id, attempt_id, kind, excuses_event_id")
+    .in("kind", ["left", "returned"])
+    .in("attempt_id", attemptIds);
   if (error) throw new Error("Could not load departures.");
+  const excused = new Set((data ?? []).flatMap((e) => (e.excuses_event_id ? [String(e.excuses_event_id)] : [])));
   for (const e of data ?? []) {
-    if ((e.detail as Record<string, unknown>)?.excused) continue;
+    if (e.kind !== "left" || excused.has(String(e.id))) continue;
     out.set(e.attempt_id as string, (out.get(e.attempt_id as string) ?? 0) + 1);
   }
   return out;
@@ -195,7 +204,8 @@ export type PaperView = {
     correctChoiceId: string | null;
     flagged: boolean;
   }[];
-  events: { id: number; kind: string; at: string; detail: Record<string, unknown> }[];
+  /** excused: a "left" the database excused (reference-sheet blip); shown greyed, not counted. */
+  events: { id: number; kind: string; at: string; detail: Record<string, unknown>; excused: boolean }[];
 };
 
 /** One student's paper: their answers with right and wrong, and the event timeline. */
@@ -216,7 +226,7 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
     supabase.from("assessment_attempt_items").select("position, question_id, choice_order, points").eq("attempt_id", attemptId).order("position"),
     supabase.from("assessment_answers").select("question_id, choice_id, flagged").eq("attempt_id", attemptId),
     supabase.from("assessment_attempt_scores").select("points_earned, points_possible, score_percent").eq("attempt_id", attemptId).maybeSingle(),
-    supabase.from("assessment_events").select("id, kind, occurred_at, detail").eq("attempt_id", attemptId).order("id"),
+    supabase.from("assessment_events").select("id, kind, occurred_at, detail, excuses_event_id").eq("attempt_id", attemptId).order("id"),
     supabase.from("profiles").select("display_name").eq("id", at.student_id).maybeSingle(),
   ]);
   if (items.error || answers.error || score.error || events.error) throw new Error("Could not load this paper.");
@@ -255,8 +265,17 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
         flagged: Boolean(a?.flagged),
       };
     }),
-    events: (events.data ?? [])
-      .filter((e) => e.kind !== "answered")
-      .map((e) => ({ id: e.id as number, kind: e.kind as string, at: e.occurred_at as string, detail: (e.detail ?? {}) as Record<string, unknown> })),
+    events: (() => {
+      const excused = new Set((events.data ?? []).flatMap((e) => (e.excuses_event_id ? [String(e.excuses_event_id)] : [])));
+      return (events.data ?? [])
+        .filter((e) => e.kind !== "answered")
+        .map((e) => ({
+          id: e.id as number,
+          kind: e.kind as string,
+          at: e.occurred_at as string,
+          detail: (e.detail ?? {}) as Record<string, unknown>,
+          excused: excused.has(String(e.id)),
+        }));
+    })(),
   };
 }

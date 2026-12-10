@@ -21,7 +21,7 @@ import {
   type AttemptState,
   type PaperQuestion,
 } from "@/lib/test-sitting";
-import { saveTestAnswer, startTestAttempt, submitTestAttempt } from "@/lib/test-sitting-actions";
+import { saveTestAnswer, startTestAttempt, submitTestAttempt, testHeartbeat } from "@/lib/test-sitting-actions";
 
 // The student's sitting (docs/redesign-phase-8-plan.md, 8a): the rules, then
 // full screen, all questions on one page with a navigator, a timer from the
@@ -34,7 +34,17 @@ type Phase = "rules" | "gate" | "paper" | "done";
 type Answer = { choice: string | null; flagged: boolean };
 type Preview = { keys: Record<string, string>; minutes: number };
 
-type EventKind = "left" | "returned" | "reference_opened" | "copy_blocked" | "page_modified" | "fullscreen_unavailable";
+type EventKind =
+  | "left"
+  | "returned"
+  | "reference_opened"
+  | "reference_closed"
+  | "copy_blocked"
+  | "page_modified"
+  | "fullscreen_unavailable";
+
+/** Every 20 seconds while the paper is open, so the teacher's live view sees the student is still there. */
+const HEARTBEAT_MS = 20_000;
 
 function sendEvent(attemptId: string, kind: EventKind, detail: Record<string, unknown> = {}, keepalive = false) {
   return fetch("/api/test-events", {
@@ -206,19 +216,59 @@ function Sitting({
   const flushing = useRef<Promise<void> | null>(null);
   const submittedRef = useRef(false);
   const unsupportedRef = useRef(false);
+  // Events go out one at a time, in order: the database decides whether a
+  // "left" is excused from the order of reference_opened, reference_closed,
+  // left and returned.
+  const chainRef = useRef<Promise<unknown>>(Promise.resolve());
+  const graceActiveRef = useRef(false);
+  const closePendingRef = useRef(false);
+  const [deadlineAt, setDeadlineAt] = useState(state.deadline_at);
+  const [clockOffsetMs, setClockOffsetMs] = useState(offset);
   useEffect(() => {
     unsupportedRef.current = unsupported;
   }, [unsupported]);
 
-  const left = remainingMs(state.deadline_at, now, offset);
+  const left = remainingMs(deadlineAt, now, clockOffsetMs);
   const warning = timeWarning(left);
   const counts = paperCounts(paper.map((q) => ({ choice_id: answers[q.question_id]?.choice ?? null, flagged: answers[q.question_id]?.flagged ?? false })));
   const event = useCallback(
     (kind: EventKind, detail: Record<string, unknown> = {}, keepalive = false) => {
-      if (live) void sendEvent(attemptId, kind, detail, keepalive);
+      if (!live) return;
+      // A closing page can't wait its turn.
+      if (keepalive) void sendEvent(attemptId, kind, detail, true);
+      else chainRef.current = chainRef.current.then(() => sendEvent(attemptId, kind, detail));
     },
     [live, attemptId],
   );
+
+  // "Reference closed" waits until a full-screen exit that started around the
+  // same time (Esc closes the panel and leaves full screen) is settled, so the
+  // database sees the left while the sheet still counts as open.
+  const flushReferenceClosed = useCallback(() => {
+    if (closePendingRef.current && !graceActiveRef.current) {
+      closePendingRef.current = false;
+      event("reference_closed");
+    }
+  }, [event]);
+  function referenceClosed() {
+    closePendingRef.current = true;
+    setTimeout(flushReferenceClosed, 500);
+  }
+
+  // Signs of life for the teacher's live view, and the server's clock and
+  // deadline (which a teacher may extend).
+  useEffect(() => {
+    if (!live || phase === "done") return;
+    const beat = async () => {
+      const sentAt = Date.now();
+      const r = await testHeartbeat(attemptId);
+      if (!r.ok) return;
+      setClockOffsetMs(clockOffset(r.value.server_now, (sentAt + Date.now()) / 2));
+      setDeadlineAt((d) => (Date.parse(r.value.deadline_at) > Date.parse(d) ? r.value.deadline_at : d));
+    };
+    const t = setInterval(() => void beat(), HEARTBEAT_MS);
+    return () => clearInterval(t);
+  }, [live, phase, attemptId]);
 
   // The clock.
   useEffect(() => {
@@ -323,6 +373,8 @@ function Sitting({
       setAway(true);
       event("left", { reason }, keepalive);
     };
+    // The 5-second grace (reference panel open): the "left" goes out at
+    // once; the database excuses it if "returned" follows within 5 seconds.
     const comeBack = () => {
       if (!awayRef.current) return;
       if (!document.fullscreenElement && !unsupportedRef.current) return;
@@ -332,14 +384,26 @@ function Sitting({
       event("returned");
     };
     const g = createFullscreenGrace({
-      onStart: () => setGrace(true),
+      onStart: () => {
+        graceActiveRef.current = true;
+        setGrace(true);
+        event("left", { reason: "fullscreen_exit", reference_panel: true });
+      },
       onExcused: (awayMs) => {
+        graceActiveRef.current = false;
         setGrace(false);
-        event("left", { reason: "fullscreen_exit", reference_panel: true, excused: true, away_ms: Math.round(awayMs) });
+        event("returned", { away_ms: Math.round(awayMs) });
+        flushReferenceClosed();
       },
       onVoid: (cause) => {
+        graceActiveRef.current = false;
         setGrace(false);
-        depart(cause === "page_left" ? "page_left" : "fullscreen_exit", cause === "page_left");
+        // The "left" was already sent (one departure, whatever ended the
+        // grace); now they're away until they return.
+        void cause;
+        awayRef.current = true;
+        setAway(true);
+        flushReferenceClosed();
       },
     });
     const onVisibility = () => (document.hidden ? g.disturbed("tab_hidden") || depart("tab_hidden") : comeBack());
@@ -367,7 +431,7 @@ function Sitting({
       g.dispose();
       setGrace(false);
     };
-  }, [watching, event]);
+  }, [watching, event, flushReferenceClosed]);
 
   // Possible extension activity: elements the app didn't render.
   useEffect(() => {
@@ -479,6 +543,7 @@ function Sitting({
                     onOpenChange={(open) => {
                       panelOpenRef.current = open;
                       if (open) event("reference_opened");
+                      else referenceClosed();
                     }}
                   />
                 )}
@@ -786,6 +851,7 @@ export function TestRules({
   kind,
   minutes,
   extraTime,
+  questions,
   closesAt,
   now,
   sheetIds,
@@ -797,6 +863,8 @@ export function TestRules({
   /** The time limit with this student's extra time. */
   minutes: number;
   extraTime: boolean;
+  /** Questions each student gets. */
+  questions: number;
   /** This student's close time; null in preview. */
   closesAt: string | null;
   /** The server's time when the page was made. */
@@ -815,6 +883,9 @@ export function TestRules({
     <div className="rounded-xl border border-slate-200 bg-white p-6" data-testid="test-rules">
       <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">{kind === "test" ? "Test" : "Quiz"}</p>
       <h1 className="mt-1 text-2xl font-semibold text-slate-900">{title}</h1>
+      <p className="mt-1 text-slate-600" data-testid="test-size">
+        {questions} {questions === 1 ? "question" : "questions"} · {minutes} {minutes === 1 ? "minute" : "minutes"}
+      </p>
       {instructions && <p className="mt-3 whitespace-pre-wrap text-slate-700">{instructions}</p>}
       <ul className="mt-4 list-disc space-y-1.5 pl-5 text-slate-700">
         <li data-testid="test-minutes">

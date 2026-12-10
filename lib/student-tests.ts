@@ -23,6 +23,8 @@ export type MyTest = {
   minutes: number;
   /** Whether they have extra time on it. */
   extraTime: boolean;
+  /** Questions each student gets (a random block counts as its N). */
+  questions: number;
   graded: boolean;
   opensAt: string;
   /** Their own close time (with extra time). */
@@ -39,7 +41,7 @@ export type MyTest = {
 };
 
 const COLUMNS =
-  "assessment_assignment_id, assessment_id, course_id, unit_id, activity_position, title, kind, time_limit_minutes, my_time_limit_minutes, graded, opens_at, my_close_at, reference_sheet_ids, results_release, status, attempt_id, submitted_at, released, score_percent, points_earned, points_possible";
+  "assessment_assignment_id, assessment_id, course_id, unit_id, activity_position, title, kind, time_limit_minutes, my_time_limit_minutes, graded, opens_at, my_close_at, reference_sheet_ids, results_release, status, attempt_id, submitted_at, released, score_percent, points_earned, points_possible, question_count";
 
 type Row = Record<string, unknown>;
 
@@ -55,6 +57,7 @@ function toMyTest(r: Row): MyTest {
     testId: r.assessment_id as string,
     minutes: r.my_time_limit_minutes as number,
     extraTime: (r.my_time_limit_minutes as number) > (r.time_limit_minutes as number),
+    questions: Number(r.question_count ?? 0),
     graded: Boolean(r.graded),
     opensAt: r.opens_at as string,
     closesAt: r.my_close_at as string,

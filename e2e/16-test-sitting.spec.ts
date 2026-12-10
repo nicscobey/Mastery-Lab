@@ -80,6 +80,7 @@ test.describe("student", () => {
     const rules = page.getByRole("main").getByTestId("test-rules");
     // 45 minutes × 1.5, rounded up.
     await expect(rules.getByTestId("test-minutes")).toContainText("You’ll have 68 minutes (your extra time is included).");
+    await expect(rules.getByTestId("test-size")).toHaveText(/^\d+ questions · 68 minutes$/);
     await expect(rules).toContainText("Reference sheets you can open: Periodic table.");
     await expect(rules).toContainText("runs in full screen");
     await expect(rules).toContainText("You'll see your score when your teacher releases it.");
