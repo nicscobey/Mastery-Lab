@@ -244,6 +244,7 @@ test("a reload isn't leaving (\"reloaded\", not counted, no alert); a quick tab 
 
 test("no close time: open until \"Close now\" in the live view; the period row offers it too", async ({ page }) => {
   await openTest(page);
+  await page.getByText("Assign to more periods", { exact: true }).click();
   const form = page.getByTestId("test-assign-form");
   await form.getByRole("radio", { name: "When I close it" }).check();
   await expect(form.getByLabel("Closing time", { exact: true })).toHaveCount(0);
