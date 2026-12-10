@@ -13,7 +13,8 @@
 --      show_hidden_item. Teachers never read it: Grades, Late and Missing,
 --      Needs attention and Canvas sync are unchanged.
 --   3. A quiz or test's skills for the student's Home ("proficient in 1 of 2
---      skills", "Study 1 skill"): my_test_skills.
+--      skills", "Study 1 skill"): my_test_skills. "New results" for
+--      quizzes and tests released in the last 3 days: my_new_results.
 --   4. The private calendar feed (§5.5): calendar_feeds keeps only the
 --      SHA-256 of a 32-byte random token. make_calendar_feed returns a new
 --      token once (revoking any old one), turn_off_calendar_feed revokes it,
@@ -213,6 +214,48 @@ begin
 end;
 $$;
 
+-- "New results" on the student's Home: their quizzes and tests whose result
+-- was released to them in the last 3 days. Nothing stores when a result
+-- reached a student, so it is worked out from the rule that released it:
+-- "Release results" (results_released_at), on submit (the submit time of
+-- the attempt that counts) or after the window closes (the later of the
+-- period's close and their own), and never before they submitted. Only
+-- what private.results_released already shows them; no scores here.
+create function public.my_new_results()
+returns table (assessment_assignment_id uuid, released_at timestamptz)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_role('student');
+begin
+  return query
+  select x.id, x.released_at
+    from (
+      select aa.id,
+             greatest(at.submitted_at, least(
+               aa.results_released_at,
+               case when aa.results_release = 'on_submit' then at.submitted_at end,
+               case when aa.results_release = 'after_close'
+                    then greatest(private.test_results_close(aa.id), private.test_student_results_close(aa.id, v_uid)) end
+             )) as released_at
+        from public.class_enrollments ce
+        join public.classes c on c.id = ce.class_id and c.archived_at is null
+        join public.assessment_assignments aa on aa.class_id = c.id and aa.archived_at is null
+        join public.assessments t on t.id = aa.assessment_id and t.archived_at is null and t.status = 'published'
+        cross join lateral (select private.test_counted_attempt(aa.id, v_uid) as id) cnt
+        join public.assessment_attempts at on at.id = cnt.id
+       where ce.student_id = v_uid and ce.status = 'active'
+         and private.results_released(cnt.id)
+    ) x
+   where x.released_at > now() - interval '3 days' and x.released_at <= now()
+   order by x.released_at desc, x.id
+   limit 20;
+end;
+$$;
+
 
 -- -----------------------------------------------------------------------------
 -- 4. The private calendar feed
@@ -300,7 +343,8 @@ $$;
 -- closes) and homework with a due time (practice and labs), in their active
 -- periods, from 14 days ago to 60 days ahead, nothing archived, only what
 -- they can already see (opened). Never scores, proficiency, notes, extra-time
--- multipliers or other students. Null for an unknown or revoked link.
+-- multipliers, time limits (a time limit would show extra time if the
+-- calendar is shared) or other students. Null for an unknown or revoked link.
 -- last_fetched_at is written at most once every 5 minutes.
 create function public.calendar_feed(p_token text)
 returns jsonb
@@ -331,9 +375,7 @@ begin
       select jsonb_build_object(
                'kind', t.kind, 'id', aa.id, 'title', t.title, 'class', co.name, 'period', c.section,
                'starts_at', private.test_student_opens_at(aa.id, ce.student_id),
-               'ends_at', nullif(private.test_student_close_at(aa.id, ce.student_id), 'infinity'::timestamptz),
-               'minutes', t.time_limit_minutes
-                          + private.test_extra_minutes(t.time_limit_minutes, private.test_student_multiplier(aa.id, ce.student_id))) as e
+               'ends_at', nullif(private.test_student_close_at(aa.id, ce.student_id), 'infinity'::timestamptz)) as e
         from public.class_enrollments ce
         join public.classes c on c.id = ce.class_id and c.archived_at is null
         join public.courses co on co.id = c.course_id
@@ -345,7 +387,7 @@ begin
       -- Practice with a due time, once it has opened.
       select jsonb_build_object(
                'kind', 'practice', 'id', a.id, 'title', r.title, 'class', co.name, 'period', c.section,
-               'starts_at', greatest(a.due_at, coalesce(sd.due_at, a.due_at)), 'ends_at', null, 'minutes', null)
+               'starts_at', greatest(a.due_at, coalesce(sd.due_at, a.due_at)), 'ends_at', null)
         from public.class_enrollments ce
         join public.classes c on c.id = ce.class_id and c.archived_at is null
         join public.courses co on co.id = c.course_id
@@ -358,7 +400,7 @@ begin
       -- Labs with a due time, once opened (the app names the lab from lab_id).
       select jsonb_build_object(
                'kind', 'lab', 'id', la.id, 'title', null, 'lab_id', la.lab_id, 'class', co.name, 'period', c.section,
-               'starts_at', greatest(la.due_at, coalesce(sd.due_at, la.due_at)), 'ends_at', null, 'minutes', null)
+               'starts_at', greatest(la.due_at, coalesce(sd.due_at, la.due_at)), 'ends_at', null)
         from public.class_enrollments ce
         join public.classes c on c.id = ce.class_id and c.archived_at is null
         join public.courses co on co.id = c.course_id
@@ -388,6 +430,7 @@ revoke all on function
   public.hide_past_due_items(text, uuid[]),
   public.show_hidden_item(text, uuid),
   public.my_test_skills(uuid[]),
+  public.my_new_results(),
   public.make_calendar_feed(),
   public.turn_off_calendar_feed(),
   public.my_calendar_feed(),
@@ -399,6 +442,7 @@ grant execute on function
   public.hide_past_due_items(text, uuid[]),
   public.show_hidden_item(text, uuid),
   public.my_test_skills(uuid[]),
+  public.my_new_results(),
   public.make_calendar_feed(),
   public.turn_off_calendar_feed(),
   public.my_calendar_feed(),

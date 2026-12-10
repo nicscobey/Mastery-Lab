@@ -20,7 +20,6 @@ type Row = {
   period: string | null;
   starts_at: string;
   ends_at: string | null;
-  minutes: number | null;
 };
 
 const notFound = () => new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
@@ -46,7 +45,6 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/cal/[token]"
     period: e.period,
     startsAt: e.starts_at,
     endsAt: e.ends_at,
-    minutes: e.minutes,
     url:
       origin +
       (e.kind === "quiz" || e.kind === "test" ? studentTestPath(e.id) : e.kind === "practice" ? `/assignments/${e.id}` : labPageHref(e.lab_id ?? "", e.id)),

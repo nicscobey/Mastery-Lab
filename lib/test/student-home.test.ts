@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import {
   calendarDaysUntil,
   classColorHex,
+  distinctClassColors,
   countdownLabel,
   dayTimeText,
   dueSummary,
@@ -160,7 +161,6 @@ test("the calendar feed: escaped, folded, CRLF, stable UIDs, UTC times", () => {
         period: "Period 3",
         startsAt: "2026-12-14T17:55:00.000Z",
         endsAt: null,
-        minutes: 30,
         url: "https://example.test/tests/1",
       },
       {
@@ -171,7 +171,6 @@ test("the calendar feed: escaped, folded, CRLF, stable UIDs, UTC times", () => {
         period: null,
         startsAt: "2026-12-15T07:59:00.000Z",
         endsAt: null,
-        minutes: null,
         url: "https://example.test/assignments/2",
       },
     ],
@@ -182,7 +181,7 @@ test("the calendar feed: escaped, folded, CRLF, stable UIDs, UTC times", () => {
   assert.ok(!/[^\r]\n/.test(text), "every line ends in CRLF");
   for (const line of text.split("\r\n")) assert.ok(Buffer.byteLength(line) <= 75, line);
   assert.match(text, /UID:test-11111111-1111-1111-1111-111111111111@stemwise/);
-  assert.match(text, /DTSTART:20261214T175500Z\r\nDTEND:20261214T182500Z/);
+  assert.match(text, /DTSTART:20261214T175500Z\r\nDTEND:20261214T185500Z/);
   assert.match(text, /SUMMARY:Quiz: Cells\\, part 1 \(Biology\)/);
   assert.match(text, /UID:practice-2222/);
   assert.match(text, /DTSTART:20261215T075900Z\r\nDTEND:20261215T081400Z/);
@@ -200,4 +199,20 @@ test("due times read as days", () => {
   assert.equal(t(8, 9, 55), "Tue 9:55 AM");
   assert.equal(t(17, 9, 55), "Thu, Dec 17, 9:55 AM");
   assert.equal(longDate(now), "Thursday, December 10");
+});
+
+test("a student's classes get different colors, later classes moving to the next free color", () => {
+  const c = (name: string, color: string) => ({ name, color });
+  const got = distinctClassColors([c("Algebra", "blue"), c("Biology", "teal"), c("Chemistry", "blue"), c("Physics", "blue"), c("Spanish", "nope")]);
+  assert.deepEqual(got.map((x) => x.color), ["blue", "teal", "green", "amber", "purple"]);
+  // Unchanged classes are the same objects; the input is not changed.
+  const input = [c("A", "pink"), c("B", "pink")];
+  const out = distinctClassColors(input);
+  assert.equal(out[0], input[0]);
+  assert.equal(input[1].color, "pink");
+  assert.equal(out[1].color, "blue"); // wraps around the palette
+  // Past 8 classes a color repeats.
+  const nine = distinctClassColors(Array.from({ length: 9 }, (_, i) => c(`C${i}`, "red")));
+  assert.equal(new Set(nine.slice(0, 8).map((x) => x.color)).size, 8);
+  assert.equal(nine[8].color, "red");
 });

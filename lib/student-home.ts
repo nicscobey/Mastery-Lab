@@ -217,6 +217,28 @@ export const CLASS_COLORS: Record<string, { label: string; hex: string }> = {
 
 export const classColorHex = (color: string | null | undefined) => CLASS_COLORS[color ?? ""]?.hex ?? CLASS_COLORS.blue.hex;
 
+/**
+ * A student's classes in different colors. Colors are given per teacher, so
+ * two of a student's classes can share one; going down the list (their order
+ * on Home), a class whose color is already taken gets the next palette color
+ * this student isn't using yet. Past 8 classes a color repeats. Only what
+ * this student sees: the teacher's color is unchanged.
+ */
+export function distinctClassColors<T extends { color: string }>(classes: T[]): T[] {
+  const palette = Object.keys(CLASS_COLORS);
+  const used = new Set<string>();
+  return classes.map((c) => {
+    let color = CLASS_COLORS[c.color] ? c.color : "blue";
+    if (used.has(color)) {
+      const start = palette.indexOf(color);
+      const free = palette.map((_, i) => palette[(start + 1 + i) % palette.length]).find((p) => !used.has(p));
+      if (free) color = free;
+    }
+    used.add(color);
+    return color === c.color ? c : { ...c, color };
+  });
+}
+
 // The calendar feed ----------------------------------------------------------------
 
 export type FeedEvent = {
@@ -226,10 +248,8 @@ export type FeedEvent = {
   className: string;
   period: string | null;
   startsAt: string;
-  /** Tests: their close (null: no close time). Homework: null (15 minutes long). */
+  /** Tests: their close (null: no close time, shown as 1 hour). Homework: null (15 minutes long). */
   endsAt: string | null;
-  /** Tests: the time limit with their extra time. */
-  minutes: number | null;
   url: string;
 };
 
@@ -267,7 +287,7 @@ export function icalFeed(events: FeedEvent[], generatedAt: string): string {
     const isTest = e.kind === "quiz" || e.kind === "test";
     const start = e.startsAt;
     const end = isTest
-      ? (e.endsAt ?? new Date(Date.parse(start) + (e.minutes ?? 60) * 60_000).toISOString())
+      ? (e.endsAt ?? new Date(Date.parse(start) + 60 * 60_000).toISOString())
       : new Date(Date.parse(start) + 15 * 60_000).toISOString();
     const summary = isTest ? `${e.kind === "quiz" ? "Quiz" : "Test"}: ${e.title} (${e.className})` : `Due: ${e.title} (${e.className})`;
     const description = [e.period, isTest ? (e.endsAt ? null : "Open until your teacher closes it") : null].filter(Boolean).join("\n");

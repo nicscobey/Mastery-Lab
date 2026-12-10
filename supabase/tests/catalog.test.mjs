@@ -14,7 +14,7 @@ const RPCS = [
   'delete_question', 'delete_unit', 'dismiss_attention', 'dismiss_watch', 'duplicate_question', 'duplicate_review',
   'extend_deadline', 'extend_student_deadline', 'finalize_assignment', 'get_assessment_live', 'get_assessment_result',
   'get_attempt', 'get_lab_attempt', 'hand_in_lab_attempt', 'hide_past_due_items', 'join_class', 'make_calendar_feed',
-  'merge_courses', 'move_activity', 'move_skill', 'move_student_period', 'my_calendar_feed', 'my_test_skills',
+  'merge_courses', 'move_activity', 'move_skill', 'move_student_period', 'my_calendar_feed', 'my_new_results', 'my_test_skills',
   'next_card', 'override_grade', 'override_test_score', 'pause_student', 'publish_review', 'publish_test',
   'reactivate_question', 'record_assessment_event', 'record_connection_lost', 'record_lab_score',
   'record_practice_event', 'redeem_teacher_invite', 'release_held_question', 'release_test_results',
@@ -121,7 +121,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 122 RPCs, 25 RLS helpers and 5 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 123 RPCs, 25 RLS helpers and 5 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

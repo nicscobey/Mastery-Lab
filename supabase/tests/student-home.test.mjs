@@ -79,6 +79,61 @@ async function pastDue(table, id) {
     throw error;
   }
 }
+
+// "New results" -----------------------------------------------------------------
+
+const newResults = async (uid) => (await s.as(uid, 'select assessment_assignment_id as id from public.my_new_results()')).map((r) => r.id);
+const sitTest = async (uid, periodTestId) => {
+  const { r } = await one(uid, 'select public.start_assessment_attempt($1) as r', [periodTestId]);
+  await s.as(uid, 'select public.submit_assessment_attempt($1)', [r.attempt_id]);
+};
+
+test('new results: only released results from the last 3 days, only the student\'s own', async () => {
+  const { t, a, b, testId, p2, c } = await setup();
+  // Released by hand: nothing until the teacher releases.
+  const { id: manual } = await one(
+    t,
+    "select public.assign_test($1, $2, now() - interval '1 hour', now() + interval '1 hour', true, '{}', 'manual', false) as id",
+    [testId, p2.id],
+  );
+  await sitTest(b, manual);
+  assert.deepEqual(await newResults(b), []);
+  await s.as(t, 'select public.release_test_results($1)', [manual]);
+  assert.deepEqual(await newResults(b), [manual]);
+  // Not another student's, and nothing for the teacher.
+  assert.deepEqual(await newResults(a), []);
+  assert.deepEqual(await newResults(t), []);
+  // Released 4 days ago: no longer new.
+  await s.begin();
+  try {
+    for (const table of ['assessment_assignments', 'assessment_attempts']) await s.query(`alter table public.${table} disable trigger user`);
+    await s.query("update public.assessment_assignments set results_released_at = now() - interval '4 days' where id = $1", [manual]);
+    await s.query("update public.assessment_attempts set started_at = now() - interval '4 days 1 hour', submitted_at = now() - interval '4 days' where assignment_id = $1", [manual]);
+    for (const table of ['assessment_assignments', 'assessment_attempts']) await s.query(`alter table public.${table} enable trigger user`);
+    await s.commit();
+  } catch (error) {
+    await s.rollback().catch(() => {});
+    throw error;
+  }
+  assert.deepEqual(await newResults(b), []);
+
+  // On submit: new as soon as they hand it in; not before.
+  const { id: testId2 } = await one(t, "select public.create_test($1, null, 'Mass quiz', 'quiz') as id", [c.courseId]);
+  await s.as(t, 'select public.create_test_question($1, null, $2, $3, 1, null, 1)', [testId2, 'Q', CHOICES]);
+  await s.as(t, 'select public.publish_test($1)', [testId2]);
+  const { id: onSubmit } = await one(
+    t,
+    "select public.assign_test($1, $2, now() - interval '1 hour', now() + interval '1 hour', true, '{}', 'on_submit', false) as id",
+    [testId2, p2.id],
+  );
+  assert.deepEqual(await newResults(b), []);
+  await sitTest(b, onSubmit);
+  assert.deepEqual(await newResults(b), [onSubmit]);
+  // Leaving the period takes it off.
+  await s.as(t, 'select public.remove_student($1, $2)', [p2.id, b]);
+  assert.deepEqual(await newResults(b), []);
+});
+
 const hidden = (uid) => s.as(uid, 'select item_kind, item_id from public.student_hidden_items order by item_kind');
 const hide = async (uid, kind, ids) => (await one(uid, 'select public.hide_past_due_items($1, $2::uuid[]) as n', [kind, ids])).n;
 
@@ -176,8 +231,11 @@ test('calendar feed: a 43-character token, only its hash stored, the student\'s 
   assert.equal(quiz.title, 'Moles quiz');
   assert.equal(quiz.period, 'P1');
   assert.ok(quiz.ends_at);
+  // Only these keys: no time limit (it would show extra time if the
+  // calendar is shared), scores, proficiency, notes or multipliers.
+  assert.deepEqual(Object.keys(quiz).sort(), ['class', 'ends_at', 'id', 'kind', 'period', 'starts_at', 'title']);
   for (const e of f.events) {
-    assert.deepEqual(Object.keys(e).filter((k) => /score|pct|percent|proficien|multiplier|note|reason/.test(k)), []);
+    assert.deepEqual(Object.keys(e).filter((k) => /minute|limit|extra|score|pct|percent|proficien|multiplier|note|reason/.test(k)), []);
   }
   // B is in the other period: none of A's events.
   const tb = await make(b);

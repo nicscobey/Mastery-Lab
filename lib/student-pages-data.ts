@@ -15,6 +15,7 @@ import {
   type SkillState,
 } from "@/lib/student-pages";
 import { createClient } from "@/lib/supabase/server";
+import { distinctClassColors } from "@/lib/student-home";
 
 // Reads for the student pages (docs/redesign-phase-6-plan.md). RLS limits
 // everything to the signed-in student: their periods, their classes'
@@ -357,7 +358,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
     });
   }
 
-  return (courses.data ?? [])
+  const sorted = (courses.data ?? [])
     .map((c) => {
       const courseId = c.id as string;
       const mineHere = assignments.filter((a) => a.courseId === courseId);
@@ -408,6 +409,8 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
+  // Home's order, so a later class with a taken color is the one that changes.
+  return distinctClassColors(sorted);
 });
 
 /**
