@@ -26,8 +26,9 @@ export default defineConfig({
   projects: [
     { name: "setup", testMatch: /auth\.setup\.ts/ },
     { name: "chromium", use: { ...devices["Desktop Chrome"] }, dependencies: ["setup"], testIgnore: /\.webkit\.spec\.ts/ },
-    // Safari's own behavior where it differs (test alerts): Playwright's WebKit build.
-    { name: "webkit", use: { ...devices["Desktop Safari"] }, dependencies: ["setup"], testMatch: /\.webkit\.spec\.ts/ },
+    // Safari's own behavior where it differs: Playwright's WebKit build runs *.webkit.spec.ts
+    // (WebKit only) and *.both.spec.ts (also run in Chromium).
+    { name: "webkit", use: { ...devices["Desktop Safari"] }, dependencies: ["setup"], testMatch: /\.(webkit|both)\.spec\.ts/ },
   ],
   webServer: {
     command: `npx next dev --port ${PORT} --hostname 127.0.0.1`,
