@@ -18,6 +18,9 @@ test("Safari answers without asking: the click ends in Safari's steps, and Try a
   await expect(problem).toContainText("Your browser answered without asking you, so alerts are still off.");
   const steps = box.getByTestId("alerts-steps");
   await expect(steps).toHaveAttribute("data-browser", "safari");
+  await expect(steps.getByTestId("alerts-private")).toHaveText(
+    "Private windows can’t show alerts. If this is a Private window, open a normal window and sign in there.",
+  );
   await expect(steps).toContainText("Safari → Settings…");
   await expect(steps).toContainText("Allow websites to ask for permission to send notifications");
   await expect(steps).toContainText("System Settings → Notifications → Safari");

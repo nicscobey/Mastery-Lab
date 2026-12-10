@@ -265,9 +265,32 @@ const BROWSER_NAME: Record<AlertsBrowser, string> = {
 };
 
 /** How to let this site ask (or allow it), in this browser. */
+/**
+ * Private windows never show notifications: Safari answers without asking,
+ * Chrome and Edge refuse after a moment, Firefox refuses. Said first, since
+ * it's the one cause no setting fixes.
+ */
+const PRIVATE_NOTE: Record<AlertsBrowser, string | null> = {
+  safari:
+    "Private windows can’t show alerts. If this is a Private window, open a normal window and sign in there.",
+  chrome:
+    "Incognito windows can’t show alerts. If this is an Incognito window, open a normal window and sign in there.",
+  edge: "InPrivate windows can’t show alerts. If this is an InPrivate window, open a normal window and sign in there.",
+  firefox:
+    "Private windows can’t show alerts. If this is a private window, open a normal window and sign in there.",
+  other: null,
+};
+
 function BrowserSteps({ browser, blocked }: { browser: AlertsBrowser; blocked: boolean }) {
+  // Safari's private windows answer without asking, so its note goes with that message (not "blocked").
+  const privateNote = browser === "safari" && blocked ? null : PRIVATE_NOTE[browser];
   return (
     <div className="space-y-2 rounded-lg bg-white px-4 py-3 text-slate-700" data-testid="alerts-steps" data-browser={browser}>
+      {privateNote && (
+        <p className="font-medium text-slate-900" data-testid="alerts-private">
+          {privateNote}
+        </p>
+      )}
       {browser === "safari" ? (
         <ol className="list-decimal space-y-1 pl-5">
           <li>

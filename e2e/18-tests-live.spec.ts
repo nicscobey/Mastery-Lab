@@ -79,6 +79,7 @@ test("Open live view from the test; alerts are only offered, never asked on load
   await offer.getByRole("button", { name: "Turn on test alerts" }).click();
   await expect(offer.getByTestId("alerts-problem")).toContainText("Your browser answered without asking you");
   await expect(offer.getByTestId("alerts-steps")).toHaveAttribute("data-browser", "chrome");
+  await expect(offer.getByTestId("alerts-private")).toContainText("Incognito windows can’t show alerts.");
   expect(await page.evaluate(() => (window as unknown as { __asked: number }).__asked)).toBe(1);
   await page.evaluate(() => ((window as unknown as { __asked: number }).__asked = 0));
 
