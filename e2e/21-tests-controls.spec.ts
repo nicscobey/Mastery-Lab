@@ -238,6 +238,6 @@ test("a reload isn't leaving (\"reloaded\", not counted, no alert); a quick tab 
   await expect(page.getByTestId("paper-summary")).toContainText("Attempt 2");
   const timeline = page.getByTestId("paper-timeline");
   await expect(timeline).toContainText("Reloaded the page (not counted)");
-  await expect(timeline.getByText(/^Left the test/)).toHaveCount(1);
+  await expect(timeline.getByRole("listitem").filter({ hasText: "Left the test" })).toHaveCount(1);
   await expect(timeline).toContainText("Left the test: switched tabs");
 });
