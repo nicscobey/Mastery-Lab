@@ -169,6 +169,143 @@ sees the work.
 
 **"Add to my calendar":** a private calendar feed (iCal) for each student.
 
+### 3. Multiple attempts on quizzes and tests
+
+- An **Attempts** setting on a quiz or test, off by default (one attempt).
+- When on: attempts allowed (2, 3 or unlimited), which score counts
+  (highest, latest or average), an optional wait between attempts (none,
+  1 hour, until the next day).
+- Each attempt gets new random questions and new numbers. Right answers are
+  shown only after a student's last attempt, so early attempts can't be used
+  to collect the answer key.
+- Every attempt must start before the quiz closes. The teacher can give one
+  student an extra attempt from Results.
+- The gradebook (and Canvas) gets the one score that counts; Results shows
+  every attempt. Line up the words with the lab attempt limit (2026-12-08,
+  item 1).
+- Mocked up in the "STEMwise one-page test builder" design, Settings tab.
+
+### 4. Built-in calculator for practice, quizzes and tests
+
+- A per-item setting: **Off / Basic / Scientific** (set on the practice, or
+  in a quiz or test's settings, next to reference sheets).
+- Scientific needs what chemistry uses: EE (× 10ⁿ), log, ln, 10ˣ, eˣ, x²,
+  √, xʸ, parentheses, Ans, and a short history.
+- Opens as a movable panel inside the page, so students don't leave the
+  window (it works with focus tracking in secure test mode, 2026-12-07
+  item 1). "Copy to answer" puts the result in the answer box.
+- Works with the keyboard, and is read properly by screen readers.
+- Mocked up in the "STEMwise one-page test builder" design (student view).
+
+### 5. Click a value on a reference sheet to insert it
+
+- **Later:** after the movable reference-sheet windows and the typed
+  calculator (item 4) ship.
+- Clicking an atomic mass on the periodic table (or a value on the
+  electronegativity sheet) **inserts** it into whichever box the student
+  used last: the calculator or the answer box. A short "Inserted 22.99"
+  note confirms it.
+- Insert, not copy: one click instead of copy then paste, and it doesn't
+  rely on the system clipboard (important in secure test mode).
+- **Insert only, never calculate:** clicking Na then Cl never adds up a
+  molar mass. Students still have to pick the right element and value.
+- Only the numbers students use: atomic masses and electronegativity
+  values. Atomic numbers, ion formulas and the solubility chart stay plain.
+- Teacher setting, on by default: "Students can click values on reference
+  sheets" (in course defaults and per item).
+- Keyboard: arrow keys move around the table (not one Tab stop per
+  element); screen readers announce the element and value.
+- Optional: log which values a student inserted, so mistakes like using
+  Cl's mass for Cl₂ show up when reviewing their work.
+
+### 6. Message a student or teacher (opens Gmail)
+
+- **Later.** A **Message** item in the left sidebar (not inside an
+  assignment or assessment).
+- Teachers: it opens a small picker. Search for a student, or pick a class
+  and period, tick one or more students (or "Select all in Period 3"),
+  then **Open in Gmail**.
+- Students: **Message my teacher**, which goes straight to Gmail with
+  their teacher's address filled in (a picker only if they have more than
+  one STEMwise teacher).
+- Opens a new Gmail tab with the To field filled in, using
+  `https://mail.google.com/mail/?view=cm&fs=1&to=…` (optionally `su=` for
+  a subject). Nothing is sent until they press Send in Gmail.
+- Several students: put them in **BCC**, so students don't see each
+  other's addresses.
+- Use the sender's own school address in the link
+  (`mail.google.com/mail/u/<their email>/…`) so Gmail opens the right
+  account when they're signed into more than one.
+- Needs: show each person's sign-in email in STEMwise (the student list
+  doesn't show it yet). For schools that don't use Gmail, fall back to a
+  `mailto:` link (the computer's default email app).
+- Never put grades or scores in the pre-filled text: the link is saved in
+  browser history.
+
+### 7. Resources (like Canvas Pages, but next to the work)
+
+- **Principle:** information lives where it's used, not in a separate
+  "Pages" area students never find.
+- **A Resource is a kind of item in a unit**, next to Skills, Practice,
+  Assessments and Labs, ordered with drag and drop ("Molar mass notes"
+  just above "Moles practice"). No grade, no due date, no settings.
+  Name it "Resource"; the teacher's title says what it is ("Unit 5 study
+  guide", "Lab safety rules").
+- **Linked to other items, one copy:** a resource can be attached to a
+  practice ("Stuck? Review: Molar mass notes"), an assessment's start
+  screen ("Study first: Unit 5 study guide"), a lab, and student Home's
+  "what's due next" (`docs/due-days-design.md`). Editing it once updates
+  every place it shows.
+- **One editor everywhere:** the same rich-text editor as assessment
+  instructions (subscript/superscript, images, links), plus YouTube
+  videos, files, and buttons that open STEMwise items. Long resources get
+  an automatic table of contents; prints cleanly; reads well on a phone.
+- **Class-wide resources** (supply list, lab safety contract) are pinned
+  at the top of the class home page.
+- **Later:** draft/publish and "show starting Monday" per period, an
+  optional "Mark as read" for students and "22 of 30 opened" for the
+  teacher (never graded).
+- **Avoid:** a separate Pages area, nested folders, a Canvas-style front
+  page, making students search.
+- **Build order:** (1) resources in units + shared editor + linking;
+  (2) pinned class-wide resources; (3) release dates, read tracking,
+  embedded item buttons.
+
+### 8. Syllabus tab for each class
+
+- A **Syllabus** tab on every class, next to its other tabs, so students
+  always know where to find it.
+- Written with the same rich-text editor as resources.
+- **Parts filled in by STEMwise, never typed twice:** gradebook
+  categories and weights, and the late and missing work policy, come
+  straight from class settings and update when those change. Optionally,
+  the list of units in order.
+- Optional "I've read the syllabus" for students, with a count for the
+  teacher (not graded).
+- Prints or saves as a PDF (for back-to-school night or parents).
+- Copied with the class to next school year, ready to edit.
+
+### 9. Grade lock (and practice after it)
+
+- Replaces the "Closes" date on practice, assessments and labs with
+  **Grade locks** (optional, per period; blank = never). After it, nothing
+  changes the student's grade.
+- **After the grade locks** (a setting, with a course default per kind):
+  - practice and labs: "Students can keep practicing (grade stays the
+    same)" by default, or "It closes";
+  - assessments: "It closes" by default, or "Students can retake it for
+    practice" (warn that practice retakes show answers, so only allow it
+    once every period has taken it).
+- How the dates work together: before **Due** is on time; between Due and
+  the lock is late (late policy applies); after the lock the grade is final.
+- Students see "Your grade is locked at 85% (Dec 18). You can keep
+  practicing; it won't change your grade." Practice after the lock still
+  counts toward their skill levels, not the grade.
+- Teachers see a lock icon on those grade cells and can still change a
+  grade by hand. Canvas grade sync stops sending changes for that item.
+- Mocked up in the "STEMwise one-page test builder" design (Periods &
+  dates tabs, and Class settings › Course defaults).
+
 ## New ideas (added 2026-12-07)
 
 ### 1. Secure test mode: additions to assessments (item 2 of 2026-12-03)

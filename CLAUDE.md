@@ -20,3 +20,12 @@
   Developing → Proficient**. See `docs/navigation-redesign.md`.
 - Internal names (`objective_mastery`, `mastery_window`, the repo name) may
   stay for now but must never reach the screen.
+
+## UX principles
+
+- Follow `docs/ux-principles.md` for every new feature and every screen
+  change: one page per item, plain words, sensible defaults, always show
+  saved state, keyboard and phone-width support, and the shipping
+  checklist at the end of that file.
+- If a design has to break one of those rules, say so in its design doc and
+  explain why.

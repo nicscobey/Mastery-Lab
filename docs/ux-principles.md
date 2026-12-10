@@ -1,0 +1,169 @@
+# STEMwise UX principles
+
+Status: **in force** (2026-12-09). Every new feature and every change to a
+screen follows these rules. If a design needs to break one, say so in its
+design doc and explain why.
+
+They come from looking at what makes Canvas hard to use, and doing the
+opposite. Short version: **one place for each thing, plain words, sensible
+defaults, and never leave anyone wondering whether something worked.**
+
+---
+
+## 1. One page per item
+
+- Everything about an item (a practice, lab, assessment, resource) lives on
+  **its own page**: content, settings, dates and periods, results. Teachers
+  never go to a second screen to finish setting something up.
+- Long pages are split into **tabs on that page** (for example Questions ·
+  Settings · Periods & dates). Each tab label shows a short status line, and
+  each tab ends with a "Next →" button.
+- **One primary button per page**, in the same place every time (top right
+  of the page header). Section-level buttons stay inside their section.
+- Students get the same idea: **one student page per item** showing
+  instructions, due time, status, score, feedback, attempts left and linked
+  resources, top to bottom.
+
+## 2. Units are the only way content is organized
+
+- Content lives in units, in the teacher's order. Grades, Home, "what's due
+  next" and similar screens are **views** of that content, never separate
+  places to put things.
+- Don't add a new top-level area for a new kind of content. Add it as a kind
+  of item in a unit, or as a tab on the class (like Syllabus).
+- Information sits **next to the work that uses it** (for example a resource
+  linked from a practice), with one copy edited in one place.
+
+## 3. Plain words
+
+- No LMS jargon on screen (no "module", "assignment group", "posting
+  policy", "until"). Say what it does: "When do students see scores?",
+  "Last time to start".
+- Item names: Skill / Practice / Lab / Resource, plus the assessment name
+  in `docs/navigation-redesign.md`. Students see "homework" for assigned
+  work. Never "master"/"mastery" (see `CLAUDE.md`).
+- Buttons say what will happen: "Assign to 4 periods", not "Submit".
+- Every status is a word, not just a color or icon: Draft, Assigned, Live
+  now, Late, Missing, Scores released.
+
+## 4. Sensible defaults, few settings
+
+- **Every setting has a default** that works for a typical class, so a new
+  teacher can create and assign anything without changing a setting.
+- Defaults come from **course defaults** (class settings). A new item copies
+  them when it's made; changing a default never silently changes existing
+  items. Settings changed from the default are marked "● changed".
+- Before adding a setting, ask: could a good default plus one exception
+  cover it instead? Don't add a setting nobody will change.
+- Options that only matter when something is on (for example the attempt
+  rules) stay hidden until it's turned on.
+- Information STEMwise already knows (gradebook weights, late policy, bell
+  times) is **filled in, never typed twice**.
+
+## 5. Always show what happened
+
+- Edits **save as you go**. There is no Save button on builder pages, and
+  that has to be obvious:
+  - a green **"✓ Saved automatically"** pill in the page header, which
+    changes to "Saving…" while saving and to a red "Not saved, retrying…"
+    if the connection drops (never fail silently);
+  - next to it, who can see the change: "Only you can see this draft"
+    before assigning, "Changes reach students right away" after;
+  - a one-time tip the first time a teacher opens a builder ("There's no
+    Save button…", with Got it).
+  - a small green **"✓ Saved"** right next to the setting that was just
+    changed, for about 1.5 seconds, then it fades. For text boxes it
+    appears once the teacher stops typing, not on every key. If a save
+    fails, a red message stays next to that setting until it works.
+- **Toasts only for bigger actions**, never for each small save: for
+  example "Assigned to 4 periods", "Skill removed · Undo", "Late policy
+  applied to 14 grades". Offer Undo in the toast when the action can be
+  undone.
+- Screen readers hear the header status, not every field's checkmark, so
+  saves aren't announced over and over.
+- The **only** exception: changes that rewrite grades students already
+  have (for example the late policy). Those show "Not applied yet",
+  say how many grades will change, and have **Undo changes** and
+  **Apply to N grades** buttons.
+- Don't use orange dots or "changed" labels for anything except unsaved
+  or not-yet-applied changes. A setting that differs from the course
+  default gets a neutral "not the default" tag.
+- Students see "Saved" after every answer and a **receipt** after
+  submitting ("Submitted 10:42 AM · 8 of 8 answered").
+- Errors say what went wrong and what to do next, in plain words, next to
+  the thing that failed. Never lose what someone typed.
+- Anything hard to undo (archive, delete, release scores) asks first and
+  says exactly what will happen. Prefer undo over confirmation where
+  possible.
+
+## 6. Fewer clicks for common tasks
+
+- Design the most common task first and count its clicks.
+- Prefer **bulk actions** to one-at-a-time (all periods at once, shift all
+  dates, message all missing students).
+- Problems that need the teacher come to them ("Needs attention"), each
+  with its fix right there (waive late penalty, extra attempt, excuse).
+- Targets to keep re-checking:
+  - make and assign an assessment: **under 3 minutes**;
+  - a student finds what's due tomorrow: **under 10 seconds**;
+  - fix one student's late work: **2 clicks** from where it's flagged.
+
+## 7. Empty, loading and error states are designed, not left over
+
+- Every list and page has an empty state with one clear first step ("Add
+  your first unit").
+- Loading shows the page's shape (skeleton), not a blank screen or spinner
+  alone.
+- Every feature's design doc lists its empty, loading and error states.
+
+## 8. Works for everyone, on any screen
+
+- **Keyboard first:** everything works without a mouse. Drag and drop always
+  has a keyboard alternative (arrow keys or move up/down). Big grids (like
+  the periodic table) use arrow keys, not one Tab stop per cell.
+- Real buttons, links, inputs and labels (no clickable divs). Icon-only
+  buttons have labels. Text contrast at least 4.5:1. Never use color alone
+  to show meaning.
+- Works at **phone width** and on a **school Chromebook**: menus stack,
+  toolbars wrap, wide tables scroll inside a box. One website, no separate
+  app that can fall behind.
+- Accessibility is checked **before** shipping, not added later.
+
+## 9. Fast and reliable where it matters
+
+- The student test screen is the most important screen to keep fast: the
+  next question appears instantly, and a dropped connection never loses an
+  answer.
+- Test on a slow school Chromebook, not only on a fast computer.
+- Anything a student submits must visibly reach the teacher (the live view
+  and Results show real submitted state).
+
+## 10. Next year is part of the design
+
+- "Copy to next school year" is a core feature with a preview: what comes
+  over, which dates need resetting, what won't copy.
+- New features say in their design doc what happens to them when a class is
+  copied.
+
+---
+
+## Checklist before shipping a feature
+
+- [ ] Main task click count written down, and as low as it can be
+- [ ] One page per item; one primary button in the usual place
+- [ ] Every setting has a default; changed settings are marked
+- [ ] Plain words everywhere (no jargon, no "master")
+- [ ] Saved state, receipts and errors are visible
+- [ ] Empty, loading and error states designed
+- [ ] Works with keyboard only and with a screen reader
+- [ ] Works at phone width and on a Chromebook
+- [ ] Tested with at least one real student or teacher, without helping
+- [ ] Says what happens when the class is copied to next year
+
+## How we keep checking
+
+- **Watch real users:** sit with 2–3 students using a new feature, without
+  helping, before calling it done.
+- **Time the core tasks** above after big changes.
+- **Feedback button** on every page ("Something confusing?") that sends the
+  page and a note to the teacher-developer (planned).
