@@ -141,6 +141,34 @@ For now, "Accept late work" on a Late lab only moves that student's
 deadline to just after their latest hand-in, so it counts as on time
 (lab MVP, `docs/lab-mvp-plan.md`).
 
+### 2. Student Home: what's due next
+
+Design: artboard R-StudentDueNext.
+
+**(a) Quizzes & tests · next 3 days**, on its own at the top. For each:
+
+- a countdown (Tomorrow, 2 days);
+- the class, when it opens and how long it is;
+- how many of its skills the student is proficient in;
+- a "Study N skills" button.
+
+Below them, one line for the next quiz or test after those 3 days.
+
+**(b) Homework** below that, across all the student's STEMwise classes:
+
+- in order: past due, due tomorrow, then "Homework coming up";
+- each item shows its class color, exact due time and period, progress,
+  and one action.
+
+Quizzes and tests never appear in the homework lists.
+
+**Hiding past-due homework:** the student can hide past-due items, one at a
+time or with "Hide all". Hidden items stay under a "Hidden past due (N)"
+link. Hiding only changes the student's own Home: the teacher always still
+sees the work.
+
+**"Add to my calendar":** a private calendar feed (iCal) for each student.
+
 ## New ideas (added 2026-12-07)
 
 ### 1. Secure test mode: additions to assessments (item 2 of 2026-12-03)
