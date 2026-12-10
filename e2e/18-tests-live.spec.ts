@@ -197,9 +197,16 @@ test("several students leave: each student's alert stacks; 4 different students 
   const rows = page.getByTestId("live-row");
   const avery = await rows.filter({ hasText: seed.students.avery.name }).getAttribute("data-student-id");
   const lena = await rows.filter({ hasText: seed.students.lena.name }).getAttribute("data-student-id");
-  const riley = await rows.filter({ hasText: seed.students.riley.name }).getAttribute("data-student-id");
-  const casey = await rows.filter({ hasText: seed.students.casey.name }).getAttribute("data-student-id");
-  expect(avery && lena && riley && casey).toBeTruthy();
+  // Two Period 2 classmates (spec 08 removes Riley before the quiz is assigned).
+  const classmates = rows.filter({ hasText: /classmate\d+-/ });
+  const classmate = async (n: number) => {
+    const row = classmates.nth(n);
+    const name = (await row.textContent())?.match(new RegExp(`classmate\\d+-${seed.tag}`))?.[0] ?? "";
+    return { id: await row.getAttribute("data-student-id"), name };
+  };
+  const third = await classmate(0);
+  const fourth = await classmate(1);
+  expect(avery && lena && third.id && fourth.id && third.name && fourth.name).toBeTruthy();
   await setAway(page, true);
 
   const base = 900_000_000 + Math.floor(Math.random() * 1_000_000);
@@ -221,18 +228,18 @@ test("several students leave: each student's alert stacks; 4 different students 
   expect(a.tag).not.toBe(l1.tag);
   expect(l2).toMatchObject({ tag: l1.tag, renotify: true });
 
-  // Lena's 4th-in-10-seconds departure and Riley's: 4 events, 3 students: still one each.
-  broadcast(periodTestId, [left(4, riley!)]);
+  // A third student: 4 events, 3 students: still one alert each.
+  broadcast(periodTestId, [left(4, third.id!)]);
   await expect.poll(async () => (await notes(page)).length).toBe(4);
-  expect((await notes(page))[3].title).toBe(`${seed.students.riley.name} left the quiz: switched tab`);
+  expect((await notes(page))[3].title).toBe(`${third.name} left the quiz: switched tab`);
 
   // The 4th different student within 10 seconds: one summary instead, and the students' own alerts close.
-  broadcast(periodTestId, [left(5, casey!)]);
+  broadcast(periodTestId, [left(5, fourth.id!)]);
   await expect.poll(async () => (await notes(page)).length).toBe(5);
   const summary = (await notes(page))[4];
   const first = (name: string) => name.split(" ")[0];
   expect(summary).toMatchObject({
-    title: `4 students left ${QUIZ}: ${first(seed.students.avery.name)}, ${first(seed.students.lena.name)}, ${first(seed.students.riley.name)}, +1`,
+    title: `4 students left ${QUIZ}: ${first(seed.students.avery.name)}, ${first(seed.students.lena.name)}, ${first(third.name)}, +1`,
     tag: "stemwise-live-summary",
     renotify: true,
   });
