@@ -187,3 +187,9 @@ test("late and complete cells (lab MVP decision 4): Late is 0 until the teacher 
   assert.deepEqual(cellText(latePractice), { main: "Late: 60%", late: null });
   assert.equal(countedGrade(latePractice), 0);
 });
+
+test("8c: a test score the teacher set reads as a percent, marked", () => {
+  const t = (over: Partial<GradeCell>) => cell({ kind: "test", reviewId: null, status: "submitted", currentPct: 80, gradePct: 80, points: { earned: 8, possible: 10 }, ...over });
+  assert.deepEqual(cellText(t({})), { main: "8 / 10", late: null });
+  assert.deepEqual(cellText(t({ overridden: true })), { main: "80% (set by you)", late: null });
+});

@@ -52,6 +52,8 @@ export type GradeCell = {
   /** Tests: the points ("17 / 20") and the attempt "View paper" opens. */
   points?: { earned: number; possible: number } | null;
   testAttemptId?: string | null;
+  /** Tests: the teacher set the score (8c). */
+  overridden?: boolean;
 };
 
 const num2 = (n: number) => String(Math.round(n * 100) / 100);
@@ -77,6 +79,7 @@ export function cellText(cell: GradeCell | null): { main: string; late: string |
     case "complete":
       return { main: "Complete", late: null };
     case "submitted":
+      if (cell.overridden) return { main: `${percent(cell.currentPct)} (set by you)`, late: null };
       return { main: cell.points ? `${num2(cell.points.earned)} / ${num2(cell.points.possible)}` : percent(cell.currentPct), late: null };
     case "graded":
       return { main: percent(cell.gradePct ?? 0), late };

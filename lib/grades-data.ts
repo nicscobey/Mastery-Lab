@@ -118,6 +118,8 @@ type TestViewRow = {
   points_earned: number | string | null;
   points_possible: number | string | null;
   attempt_id: string | null;
+  counted_attempt_id: string | null;
+  overridden: boolean | null;
 };
 
 type ViewRow = {
@@ -249,7 +251,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     supabase
       .from("test_gradebook_cells")
       .select(
-        "assessment_assignment_id, class_id, activity_id, student_id, graded, opens_at, status, grade_pct, score_percent, points_earned, points_possible, attempt_id",
+        "assessment_assignment_id, class_id, activity_id, student_id, graded, opens_at, status, grade_pct, score_percent, points_earned, points_possible, attempt_id, counted_attempt_id, overridden",
       )
       .eq("course_id", courseId)
       .eq("live", true),
@@ -346,7 +348,9 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       skillsTotal: 0,
       opensAt: r.opens_at,
       points: earned !== null && possible !== null ? { earned, possible } : null,
-      testAttemptId: r.attempt_id,
+      // The paper that counts (the highest or the latest attempt), else the latest.
+      testAttemptId: r.counted_attempt_id ?? r.attempt_id,
+      overridden: r.overridden === true,
     });
     byKey.set(key, list);
   }

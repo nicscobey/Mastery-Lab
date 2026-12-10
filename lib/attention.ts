@@ -28,6 +28,13 @@ export type AttentionFlag =
       dueAt: string;
       /** Handed in after the deadline (lab MVP decision 4): "Late: review grade", not "Missing". */
       late: boolean;
+      /**
+       * 8c: a test the teacher paused, still paused after the student's close
+       * time: "Paused: resume or submit". It goes once they resume or submit
+       * (Mark as helped doesn't clear it); a day after the close the timer
+       * submits it.
+       */
+      paused: boolean;
     }
   | {
       kind: "inactive";
@@ -62,6 +69,7 @@ export const targetOf = (flag: AttentionFlag): AttentionTarget =>
  * "Late: review grade for Moles practice"; "Inactive: no work in 9 days".
  */
 export function flagText(flag: AttentionFlag): string {
+  if (flag.kind === "missing" && flag.paused) return `Paused: resume or submit ${flag.title}`;
   if (flag.kind === "missing") return flag.late ? `Late: review grade for ${flag.title}` : `Missing: ${flag.title}`;
   return `Inactive: no work in ${flag.quietDays} ${flag.quietDays === 1 ? "day" : "days"}`;
 }
@@ -72,7 +80,7 @@ export async function getAttentionFlags(teacherId: string, courseId?: string): P
   const supabase = await createClient();
   let missingQuery = supabase
     .from("student_missing_work")
-    .select("kind, assignment_id, lab_assignment_id, assessment_assignment_id, activity_id, class_id, course_id, student_id, review_id, effective_due_at, late")
+    .select("kind, assignment_id, lab_assignment_id, assessment_assignment_id, activity_id, class_id, course_id, student_id, review_id, effective_due_at, late, paused")
     .eq("teacher_id", teacherId);
   let inactiveQuery = supabase
     .from("student_inactive")
@@ -120,12 +128,13 @@ export async function getAttentionFlags(teacherId: string, courseId?: string): P
           periodId: r.class_id,
           dueAt: r.effective_due_at,
           late: r.late === true,
+          paused: r.paused === true,
         };
         if (r.kind === "test") {
           const t = testOf.get(r.activity_id);
           return {
             ...base,
-            key: `missing-test:${r.assessment_assignment_id}:${r.student_id}`,
+            key: `${r.paused ? "paused-test" : "missing-test"}:${r.assessment_assignment_id}:${r.student_id}`,
             work: { kind: "test", periodTestId: r.assessment_assignment_id, testId: t?.testId ?? "" },
             title: t?.title ?? "Test",
           };
@@ -163,22 +172,33 @@ export async function getAttentionFlags(teacherId: string, courseId?: string): P
   return flags;
 }
 
-type Summary = { courseId: string; missing: number; late: number; inactive: number };
+type Summary = { courseId: string; missing: number; late: number; inactive: number; paused: number };
 
 /** Home's one line per class (decision 12): how many students are missing work, have late work to review, and are inactive. */
 export function attentionSummary(flags: AttentionFlag[]): Summary[] {
-  const by = new Map<string, { missing: Set<string>; late: Set<string>; inactive: Set<string> }>();
+  const by = new Map<string, { missing: Set<string>; late: Set<string>; inactive: Set<string>; paused: Set<string> }>();
   for (const f of flags) {
-    const entry = by.get(f.courseId) ?? { missing: new Set(), late: new Set(), inactive: new Set() };
-    entry[f.kind === "missing" && f.late ? "late" : f.kind].add(f.studentId);
+    const entry = by.get(f.courseId) ?? { missing: new Set(), late: new Set(), inactive: new Set(), paused: new Set() };
+    entry[f.kind === "missing" && f.paused ? "paused" : f.kind === "missing" && f.late ? "late" : f.kind].add(f.studentId);
     by.set(f.courseId, entry);
   }
-  return [...by].map(([courseId, e]) => ({ courseId, missing: e.missing.size, late: e.late.size, inactive: e.inactive.size }));
+  return [...by].map(([courseId, e]) => ({
+    courseId,
+    missing: e.missing.size,
+    late: e.late.size,
+    inactive: e.inactive.size,
+    paused: e.paused.size,
+  }));
 }
 
-/** "3 missing, 1 late, 2 inactive" (counts of students). */
-export function summaryText({ missing, late, inactive }: Omit<Summary, "courseId">): string {
-  return [missing > 0 && `${missing} missing`, late > 0 && `${late} late`, inactive > 0 && `${inactive} inactive`]
+/** "1 paused, 3 missing, 1 late, 2 inactive" (counts of students). */
+export function summaryText({ missing, late, inactive, paused = 0 }: Omit<Summary, "courseId" | "paused"> & { paused?: number }): string {
+  return [
+    paused > 0 && `${paused} paused`,
+    missing > 0 && `${missing} missing`,
+    late > 0 && `${late} late`,
+    inactive > 0 && `${inactive} inactive`,
+  ]
     .filter(Boolean)
     .join(", ");
 }

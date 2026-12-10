@@ -26,6 +26,7 @@ import {
   practiceStudentPath,
   skillPath,
   studentPath,
+  testLivePath,
   testPath,
   testResultsPath,
 } from "@/lib/paths";
@@ -104,7 +105,9 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
             ? f.work.kind === "lab"
               ? "Graded lab"
               : f.work.kind === "test"
-                ? "Graded test"
+                ? f.paused
+                  ? "Their time has closed; a day after, it's submitted automatically"
+                  : "Graded test"
                 : "Graded practice"
             : "Work is open in their period",
         reasons: <AttentionNote note={{ text: flagText(f), dueAt: f.kind === "missing" ? f.dueAt : null }} />,
@@ -113,10 +116,13 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
             ? f.work.kind === "lab"
               ? labActivityPath(courseId, f.work.activityId, f.periodId)
               : f.work.kind === "test"
-                ? testResultsPath(courseId, f.work.testId, f.periodId)
+                ? f.paused
+                  ? testLivePath(courseId, f.work.testId, f.periodId)
+                  : testResultsPath(courseId, f.work.testId, f.periodId)
                 : practiceStudentPath(courseId, f.work.reviewId, f.periodId, f.studentId)
             : studentPath(courseId, f.studentId),
-        dismiss: dismissFlag.bind(null, f.studentId, targetOf(f)),
+        // A paused test goes once resumed or submitted, not by Mark as helped.
+        dismiss: f.kind === "missing" && f.paused ? null : dismissFlag.bind(null, f.studentId, targetOf(f)),
       })),
   ];
   const ATTENTION_SHOWN = 8;
@@ -205,7 +211,7 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
                         View
                       </Link>
                     )}
-                    <ActionButton action={item.dismiss} label="Mark as helped" pendingLabel="Saving…" />
+                    {item.dismiss && <ActionButton action={item.dismiss} label="Mark as helped" pendingLabel="Saving…" />}
                   </div>
                 </li>
               ))}
