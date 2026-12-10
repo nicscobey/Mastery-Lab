@@ -328,6 +328,7 @@ try {
     password: PASSWORD,
     teacher: { email: teacher.email },
     student: { email: student.email },
+    lena: { email: lena.email },
     newTeacher: { email: newTeacher.email },
     oneTeacher: { email: oneTeacher.email },
     bio: { id: bio.courseId, name: `Biology ${tag}` },

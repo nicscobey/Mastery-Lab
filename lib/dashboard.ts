@@ -473,7 +473,7 @@ export async function getLiveTests(teacherId: string): Promise<LiveTest[]> {
   const ids = rows.map((r) => r.id);
   const [tests, classes, attempts] = await Promise.all([
     supabase.from("assessments").select("id, title, kind, archived_at").in("id", [...new Set(rows.map((r) => r.assessment_id))]),
-    supabase.from("classes").select("id, course_id, name, section, archived").in("id", [...new Set(rows.map((r) => r.class_id))]),
+    supabase.from("classes").select("id, course_id, name, section, archived_at").in("id", [...new Set(rows.map((r) => r.class_id))]),
     supabase.from("assessment_attempts").select("assignment_id").in("assignment_id", ids).eq("status", "in_progress"),
   ]);
   if (tests.error || classes.error || attempts.error) throw new Error("Could not load your tests.");
@@ -486,7 +486,7 @@ export async function getLiveTests(teacherId: string): Promise<LiveTest[]> {
       const t = testOf.get(r.assessment_id);
       const c = classOf.get(r.class_id);
       const inProgress = working.get(r.id) ?? 0;
-      if (!t || t.archived_at || !c || c.archived) return [];
+      if (!t || t.archived_at || !c || c.archived_at) return [];
       if (Date.parse(r.closes_at) <= now.getTime() && inProgress === 0) return [];
       return [
         {

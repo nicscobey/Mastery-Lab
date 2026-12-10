@@ -7,6 +7,8 @@ export type Seed = {
   password: string;
   teacher: { email: string };
   student: { email: string };
+  /** Lena (Period 3): signs in for the live view (8b). */
+  lena: { email: string };
   newTeacher: { email: string };
   /** A teacher with exactly one class. */
   oneTeacher: { email: string };
@@ -74,7 +76,7 @@ export type Seed = {
 
 export const seed: Seed = JSON.parse(readFileSync(path.join(__dirname, ".seed.json"), "utf8"));
 
-export type Account = "teacher" | "student" | "newTeacher" | "oneTeacher";
+export type Account = "teacher" | "student" | "lena" | "newTeacher" | "oneTeacher";
 
 export const authFile = (who: Account) => path.join(__dirname, ".auth", `${who}.json`);
 
