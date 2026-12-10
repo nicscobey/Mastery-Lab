@@ -16,8 +16,8 @@ export const STUDENT_HOME_TOUR: TourStep[] = [
   },
   {
     target: "my-assignments",
-    title: "Assignments",
-    body: "Your assignments from every class, soonest due first. The bar shows how many skills you're proficient in.",
+    title: "Homework",
+    body: "Your homework from every class: past due, due today and tomorrow, then coming up. Quizzes and tests in the next 3 days are in their own box above.",
   },
   {
     target: "my-classes",

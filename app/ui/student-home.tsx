@@ -1,17 +1,20 @@
 import Link from "next/link";
-import { Card } from "@/app/ui/card";
 import { GuidedTour } from "@/app/ui/guided-tour";
 import { JoinClassForm } from "@/app/ui/join-class-form";
 import { LocalTime } from "@/app/ui/local-time";
 import { primaryButtonClass } from "@/app/ui/form-styles";
-import { AssignmentRow, assignmentAction, workLine } from "@/app/ui/student-work";
+import { StudentHomeDue } from "@/app/ui/student-home-due";
+import { assignmentAction, workLine } from "@/app/ui/student-work";
 import { STUDENT_HOME_TOUR } from "@/app/ui/tutorial-steps";
-import { bySoonestDue, skillsWord } from "@/lib/student-pages";
+import { classColorHex } from "@/lib/student-home";
+import { getStudentHome } from "@/lib/student-home-data";
+import { skillsWord } from "@/lib/student-pages";
 import { getContinue, getStudentCourses, type StudentCourse } from "@/lib/student-pages-data";
 import { getCompletedTutorials } from "@/lib/tutorials";
 
-// Home for students ("Student — Home", docs/redesign-phase-6-plan.md §1).
-// Rendered inside the dashboard's <Suspense> boundary.
+// Home for students ("Student — Home", docs/redesign-phase-6-plan.md §1,
+// reworked as "what's due next", docs/due-days-design.md §5). Rendered inside
+// the dashboard's <Suspense> boundary.
 export async function StudentHome({ userId, displayName }: { userId: string; displayName: string }) {
   const [courses, resume, tutorials] = await Promise.all([
     getStudentCourses(userId),
@@ -20,19 +23,15 @@ export async function StudentHome({ userId, displayName }: { userId: string; dis
   ]);
   const showTour = !tutorials.has("student_home");
   const steps = STUDENT_HOME_TOUR.filter((s) => s.target !== "continue" || resume);
-  const all = courses.flatMap((c) => c.assignments);
-  const open = all.filter((a) => a.state === "open").sort(bySoonestDue);
-  const closed = all.filter((a) => a.state !== "open").sort(bySoonestDue);
+  const home = await getStudentHome(userId, courses);
   const firstName = displayName.trim().split(/\s+/)[0] || displayName;
 
   return (
     <>
       <GuidedTour key={`student_home:${showTour}`} tourKey="student_home" steps={steps} show={showTour} />
       <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">Hi, {firstName}</h1>
-      <p className="mt-2 text-slate-600">Here&rsquo;s what to work on next.</p>
-
-      <div className="mt-8 space-y-8">
-        {resume && (
+      <StudentHomeDue data={home}>
+        {resume ? (
           <section
             data-tour="continue"
             data-testid="continue"
@@ -56,38 +55,10 @@ export async function StudentHome({ userId, displayName }: { userId: string; dis
               Resume
             </Link>
           </section>
-        )}
+        ) : null}
+      </StudentHomeDue>
 
-        <div data-tour="my-assignments">
-          <Card title="Assignments" description="Across all your classes, soonest due first.">
-            {open.length === 0 ? (
-              <p className="px-5 py-6 text-sm text-slate-500">
-                {all.length === 0
-                  ? "Nothing to practice yet. Assignments from your teachers will appear here."
-                  : "You're all caught up."}
-              </p>
-            ) : (
-              <ul className="divide-y divide-slate-100" aria-label="Open assignments">
-                {open.map((a) => (
-                  <AssignmentRow key={a.id} a={a} />
-                ))}
-              </ul>
-            )}
-            {closed.length > 0 && (
-              <details className="border-t border-slate-100" data-testid="done-past-due">
-                <summary className="cursor-pointer px-5 py-3 text-sm font-medium text-slate-600 hover:text-slate-900">
-                  Done and past due ({closed.length})
-                </summary>
-                <ul className="divide-y divide-slate-100 border-t border-slate-100">
-                  {closed.map((a) => (
-                    <AssignmentRow key={a.id} a={a} />
-                  ))}
-                </ul>
-              </details>
-            )}
-          </Card>
-        </div>
-
+      <div className="mt-8 space-y-8">
         <section data-tour="my-classes">
           <h2 className="text-base font-semibold text-slate-900">My classes</h2>
           <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -123,7 +94,10 @@ function ClassCard({ course }: { course: StudentCourse }) {
       className="block rounded-xl border border-slate-200 bg-white p-5 shadow-xs hover:border-brand-300"
       data-testid="student-class-card"
     >
-      <p className="font-semibold text-slate-900">{course.name}</p>
+      <p className="flex items-center gap-2 font-semibold text-slate-900">
+        <span aria-hidden="true" className="inline-block size-2.5 shrink-0 rounded-full" style={{ backgroundColor: classColorHex(course.color) }} />
+        {course.name}
+      </p>
       <p className="mt-0.5 text-sm text-slate-500">
         {[course.periodLabel, current?.title].filter(Boolean).join(" · ") || " "}
       </p>

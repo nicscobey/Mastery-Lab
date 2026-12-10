@@ -99,6 +99,8 @@ export type StudentUnit = { id: string; title: string; position: number };
 export type StudentCourse = {
   id: string;
   name: string;
+  /** The class color (courses.color): a palette name, shown as a dot beside the name. */
+  color: string;
   periodLabel: string | null;
   currentUnitId: string | null;
   units: StudentUnit[];
@@ -168,7 +170,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
   const periodIds = periods.map((p) => p.periodId);
 
   const [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, labAttempts, myTests] = await Promise.all([
-    supabase.from("courses").select("id, name, current_unit_id").in("id", courseIds),
+    supabase.from("courses").select("id, name, color, current_unit_id").in("id", courseIds),
     supabase.from("units").select("id, course_id, title, position").in("course_id", courseIds).order("position"),
     supabase.from("activities").select("course_id, review_id, unit_id, position").in("course_id", courseIds),
     supabase.from("my_assignments").select("*").in("class_id", periodIds),
@@ -392,6 +394,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       return {
         id: courseId,
         name: c.name as string,
+        color: (c.color as string | null) ?? "blue",
         periodLabel: period.section,
         currentUnitId: (c.current_unit_id as string | null) ?? null,
         units: unitOrder(
