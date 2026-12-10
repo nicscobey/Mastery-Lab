@@ -78,9 +78,11 @@ test("bell times: paste Day A, copy it for Day B and change it; link periods as 
   await expect(typeRow(page, "Day B")).toContainText(`${count("Day B")} days`);
 
   const links = page.getByTestId("link-periods");
+  const p2 = page.getByLabel(`School period for ${seed.chem.name} Period 2`);
+  // Day B's school periods show up once the page has reloaded after the save.
+  await expect(p2.getByRole("option", { name: "Period 2 · B days · 8:00 AM–8:50 AM" })).toHaveCount(1);
   await links.getByRole("button", { name: /as guessed/ }).click();
   await expect(page.getByTestId("link-message")).toContainText(/Linked \d+ periods/);
-  const p2 = page.getByLabel(`School period for ${seed.chem.name} Period 2`);
   await expect(p2.locator("option:checked")).toHaveText("Period 2 · B days · 8:00 AM–8:50 AM");
 });
 
