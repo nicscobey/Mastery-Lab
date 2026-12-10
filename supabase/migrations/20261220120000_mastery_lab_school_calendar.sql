@@ -228,18 +228,6 @@ as $$
               when p_title ~* '^day b($|[^[:alnum:]])' then 'B' end;
 $$;
 
--- Jul 1 – Jun 30: '2026-27'.
-create function private.school_year_of(p_date date)
-returns text
-language sql
-immutable
-set search_path = ''
-as $$
-  select case when extract(month from p_date) >= 7
-              then to_char(p_date, 'YYYY') || '-' || to_char((p_date + interval '1 year')::date, 'YY')
-              else to_char((p_date - interval '1 year')::date, 'YYYY') || '-' || to_char(p_date, 'YY') end;
-$$;
-
 create function private.valid_time_zone(p_zone text)
 returns boolean
 language sql
@@ -990,7 +978,7 @@ begin
   select c.id, c.google_calendar_id, c.school_year, c.first_day, c.last_day
     from public.school_calendars c
    where c.source = 'google'
-     and c.school_year = private.school_year_of((now() at time zone 'America/Los_Angeles')::date)
+     and c.school_year = private.school_year_for((now() at time zone 'America/Los_Angeles')::date)
    order by c.synced_at nulls first, c.id
    limit 500;
 end;
@@ -1311,7 +1299,6 @@ revoke all on private.calendar_sync_keys from public, anon, authenticated, servi
 revoke all on function
   private.day_title(text),
   private.day_title_base(text),
-  private.school_year_of(date),
   private.valid_time_zone(text),
   private.school_day_type(uuid, date),
   private.day_type_times_of(uuid),

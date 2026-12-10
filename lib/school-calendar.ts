@@ -307,3 +307,18 @@ export function todayIn(timeZone: string, now: Date): string {
 
 /** "This moves 5 due times." */
 export const movesHeading = (n: number) => `This moves ${n} due ${n === 1 ? "time" : "times"}.`;
+
+// Which periods meet on a day (the day panel) ------------------------------------
+
+export type DayTypeInfo = { id: string; title: string; base: "A" | "B" | null; timesSet: boolean; times: { schoolPeriodId: string; startsAt: string; endsAt: string }[] };
+
+/**
+ * The bell times a kind of day uses: its own once set; before that its base
+ * day's ("Day B"), provisionally; with no base day, none. As
+ * private.day_type_times_of in the database.
+ */
+export function timesFor(dayType: DayTypeInfo, all: DayTypeInfo[]): { times: DayTypeInfo["times"]; provisional: boolean } {
+  if (dayType.timesSet) return { times: dayType.times, provisional: false };
+  const base = dayType.base ? all.find((d) => d.title === `Day ${dayType.base}` && d.timesSet && d.id !== dayType.id) : null;
+  return base ? { times: base.times, provisional: true } : { times: [], provisional: false };
+}

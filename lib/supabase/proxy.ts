@@ -50,8 +50,13 @@ export async function updateSession(request: NextRequest) {
   // immediately bounce.
   const path = request.nextUrl.pathname;
   const isAuthPage = path === "/login" || path === "/signup";
-  // /api/keep-alive: the daily Vercel Cron ping is never signed in.
-  const isPublic = isAuthPage || path.startsWith("/auth/") || path === "/api/keep-alive" || path.startsWith("/cal/");
+  // /api/keep-alive and /api/school-calendar-sync: daily Vercel Cron jobs are never signed in.
+  const isPublic =
+    isAuthPage ||
+    path.startsWith("/auth/") ||
+    path === "/api/keep-alive" ||
+    path === "/api/school-calendar-sync" ||
+    path.startsWith("/cal/");
   if (!signedIn && !isPublic) {
     return redirectPreservingSession(request, response, "/login");
   }

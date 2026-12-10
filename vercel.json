@@ -4,6 +4,10 @@
     {
       "path": "/api/keep-alive",
       "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/school-calendar-sync",
+      "schedule": "0 12 * * *"
     }
   ]
 }
