@@ -64,3 +64,38 @@ grant usage on schema public to anon, authenticated, service_role;
 alter default privileges for role postgres in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges for role postgres in schema public grant all on sequences to anon, authenticated, service_role;
 alter default privileges for role postgres in schema public grant all on functions to anon, authenticated, service_role;
+
+-- Realtime (phase 8b): realtime.messages with RLS on and Supabase's grants,
+-- realtime.topic() as Supabase defines it, and a realtime.send() that only
+-- stores the message (so tests can read what would have been broadcast).
+-- On Supabase the table belongs to supabase_realtime_admin, and postgres may
+-- still add policies to it; here postgres owns it, which allows the same.
+create schema realtime authorization postgres;
+create table realtime.messages (
+  id           uuid not null default gen_random_uuid(),
+  topic        text not null,
+  extension    text not null,
+  payload      jsonb,
+  event        text,
+  private      boolean default false,
+  inserted_at  timestamp not null default timezone('utc', clock_timestamp())
+);
+alter table realtime.messages owner to postgres;
+alter table realtime.messages enable row level security;
+grant usage on schema realtime to anon, authenticated, service_role;
+grant select, insert, update on realtime.messages to anon, authenticated, service_role;
+
+create function realtime.topic() returns text
+language sql stable
+as $$
+  select nullif(current_setting('realtime.topic', true), '')::text;
+$$;
+alter function realtime.topic() owner to postgres;
+
+create function realtime.send(payload jsonb, event text, topic text, private boolean default true) returns void
+language sql
+as $$
+  insert into realtime.messages (topic, extension, payload, event, private) values (topic, 'broadcast', payload, event, private);
+$$;
+alter function realtime.send(jsonb, text, text, boolean) owner to postgres;
+grant execute on function realtime.topic() to anon, authenticated, service_role;

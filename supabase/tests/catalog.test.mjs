@@ -6,14 +6,14 @@ import { Session } from './lib/db.mjs';
 
 const RPCS = [
   'acknowledge_result_discrepancy', 'activate_question', 'add_assignment_objectives', 'add_lab_activity',
-  'archive_assignment', 'archive_class', 'archive_objective', 'archive_question', 'archive_review', 'assign_test',
+  'archive_assignment', 'archive_class', 'archive_objective', 'archive_question', 'archive_review', 'assessment_heartbeat', 'assign_test',
   'complete_attempt', 'complete_tutorial', 'copy_skill', 'create_assignment', 'create_class', 'create_course',
   'create_lab_assignment', 'create_objective', 'create_question', 'create_review', 'create_teacher_invite',
   'create_test', 'create_test_question', 'create_unit', 'delete_assignment', 'delete_question', 'delete_unit',
   'dismiss_attention', 'dismiss_watch', 'duplicate_question', 'duplicate_review', 'extend_deadline',
-  'extend_student_deadline', 'finalize_assignment', 'get_assessment_result', 'get_attempt', 'get_lab_attempt',
+  'extend_student_deadline', 'finalize_assignment', 'get_assessment_live', 'get_assessment_result', 'get_attempt', 'get_lab_attempt',
   'hand_in_lab_attempt', 'join_class', 'merge_courses', 'move_activity', 'move_skill', 'move_student_period',
-  'next_card', 'override_grade', 'publish_review', 'publish_test', 'reactivate_question', 'record_assessment_event',
+  'next_card', 'override_grade', 'publish_review', 'publish_test', 'reactivate_question', 'record_assessment_event', 'record_connection_lost',
   'record_lab_score', 'record_practice_event', 'redeem_teacher_invite', 'release_held_question',
   'release_test_results', 'remove_assignment_objective', 'remove_lab_activity', 'remove_student', 'remove_test',
   'rename_unit', 'reorder_units', 'reset_tutorials', 'restore_student', 'revoke_teacher_invite', 'rotate_join_code',
@@ -27,8 +27,10 @@ const RPCS = [
   'update_objective', 'update_period', 'update_question', 'update_review', 'update_test', 'update_test_period',
 ];
 const RLS_HELPERS = [
-  'can_read_assignment', 'can_read_objective', 'can_read_review', 'can_read_test', 'can_read_test_attempt', 'has_enrollment', 'has_history',
+  'can_read_assignment', 'can_read_objective', 'can_watch_assessment', 'can_read_review', 'can_read_test', 'can_read_test_attempt', 'has_enrollment', 'has_history',
   'is_active_student', 'is_admin', 'is_class_teacher', 'is_course_student', 'is_lab_attempt_teacher', 'is_teacher', 'my_time_multiplier', 'question_held',
+  // Security definer for my_tests: a student's own count of a test's questions.
+  'test_question_count',
   'results_released', 'teaches_student',
 ];
 // Called by the statistics views, which run as the signed-in teacher.
@@ -111,7 +113,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 102 RPCs, 17 RLS helpers and 3 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 105 RPCs, 19 RLS helpers and 3 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

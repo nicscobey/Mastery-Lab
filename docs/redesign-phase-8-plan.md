@@ -415,6 +415,20 @@ handlers. So:
   silence).
 - Nothing new is stored for alert settings: permission is the browser's;
   sound is per device.
+- **Added on review (2026-12-09):**
+  - The heartbeat also broadcasts a small "seen" message, so "Lost
+    connection" shows and clears within seconds.
+  - The database decides which exits are excused, never the page. A "left"
+    is excused when it was a full-screen exit while a reference sheet was
+    open (a `reference_opened` with no `reference_closed` or `returned`
+    after it) and the student came back within 5 seconds.
+  - The decision is stored on the "returned" event (`excuses_event_id`),
+    and the page's own flag is dropped.
+  - Excused exits aren't counted (Grades, results, live view) or alerted.
+    The live view holds a "left" that may yet be excused for 5 seconds.
+    They still show greyed in every timeline: "excused: reference sheet".
+  - `my_tests.question_count` feeds the start page ("12 questions · 45
+    minutes").
 
 ### Deploy checklist
 
