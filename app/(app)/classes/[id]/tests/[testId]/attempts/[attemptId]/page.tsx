@@ -5,9 +5,10 @@ import { Suspense } from "react";
 import { Card } from "@/app/ui/card";
 import { ClassSkeleton } from "@/app/ui/class-header";
 import { LocalTime } from "@/app/ui/local-time";
+import { ScoreOverrideForm } from "@/app/ui/test-student-controls";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
-import { classPath, testPath } from "@/lib/paths";
+import { classPath, testPaperPath, testPath } from "@/lib/paths";
 import { getTestPaper } from "@/lib/test-results";
 import { durationLabel, eventText, percentLabel, scoreLabel } from "@/lib/test-rules";
 
@@ -19,6 +20,8 @@ const LETTERS = "ABCDEF";
 
 // One student's paper (docs/redesign-phase-8-plan.md, 8a): each answer with
 // right and wrong, and the timeline of what happened during the sitting.
+// With 8c: the student's other attempts (which counts), and the teacher's
+// own score with a note.
 export default function TestPaperPage({ params }: PageProps<"/classes/[id]/tests/[testId]/attempts/[attemptId]">) {
   return (
     <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
@@ -58,13 +61,19 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
         {paper.studentName}: {test.title}
       </h1>
       <p className="mt-1 text-sm text-slate-600" data-testid="paper-summary">
-        {submitted && paper.pointsEarned !== null && paper.pointsPossible !== null
-          ? `${scoreLabel(paper.pointsEarned, paper.pointsPossible)} points · ${percentLabel(paper.scorePercent ?? 0)}`
-          : "In progress"}
+        {paper.attempts.length > 1 && `Attempt ${paper.attemptNumber} · `}
+        {submitted && paper.override?.percent !== null && paper.override?.percent !== undefined
+          ? `${percentLabel(paper.override.percent)} (set by you; graded ${percentLabel(paper.computedPercent ?? 0)})`
+          : submitted && paper.pointsEarned !== null && paper.pointsPossible !== null
+            ? `${scoreLabel(paper.pointsEarned, paper.pointsPossible)} points · ${percentLabel(paper.scorePercent ?? 0)}`
+            : paper.pausedAt
+              ? "Paused"
+              : "In progress"}
         {" · started "}
         <LocalTime value={paper.startedAt} />
         {paper.submittedAt && ` · time used ${durationLabel(paper.startedAt, paper.submittedAt)}`}
         {paper.status === "submitted_by_timer" && " · submitted when time ran out"}
+        {paper.status === "submitted_by_teacher" && " · submitted by you"}
         {paper.extraTime && ` · ${paper.extraTime}× time`}
       </p>
 
@@ -107,6 +116,44 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
             );
           })}
         </ol>
+        <div className="space-y-6">
+        {paper.attempts.length > 1 && (
+          <Card title="Attempts">
+            <ol className="divide-y divide-slate-100 text-sm" data-testid="paper-attempts">
+              {paper.attempts.map((a) => (
+                <li key={a.id} className="flex items-center justify-between gap-3 px-5 py-2.5">
+                  {a.id === paper.attemptId ? (
+                    <span className="font-semibold text-slate-900">Attempt {a.number}</span>
+                  ) : (
+                    <Link href={testPaperPath(courseId, testId, a.id)} className="font-medium text-brand-700 hover:text-brand-900">
+                      Attempt {a.number}
+                    </Link>
+                  )}
+                  <span className="text-slate-600 tabular-nums">
+                    {a.status === "in_progress" ? "In progress" : a.scorePercent === null ? "—" : percentLabel(a.scorePercent)}
+                    {a.counts && <span className="ml-2 rounded bg-accent-50 px-1.5 py-0.5 text-xs font-medium text-accent-800">Counts</span>}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </Card>
+        )}
+        {submitted && (
+          <Card title="Set the score" description="Your score replaces the graded one in Grades, with your note. The student sees the score, not the note.">
+            {paper.override && (
+              <p className="px-5 pt-4 text-sm text-slate-600" data-testid="override-note">
+                {paper.override.percent === null ? "Back to the graded score" : `Set to ${percentLabel(paper.override.percent)}`}:{" "}
+                {paper.override.note} (<LocalTime value={paper.override.at} />)
+              </p>
+            )}
+            <ScoreOverrideForm
+              courseId={courseId}
+              attemptId={paper.attemptId}
+              current={paper.scorePercent}
+              overridden={paper.override !== null && paper.override.percent !== null}
+            />
+          </Card>
+        )}
         <Card title="Timeline">
           <ol className="divide-y divide-slate-100 text-sm" data-testid="paper-timeline">
             {paper.events.map((e) => (
@@ -123,6 +170,7 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
             ))}
           </ol>
         </Card>
+        </div>
       </div>
     </>
   );

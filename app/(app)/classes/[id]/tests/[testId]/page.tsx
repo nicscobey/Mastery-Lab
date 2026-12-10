@@ -11,6 +11,7 @@ import { StatusBadge } from "@/app/ui/student-class-list";
 import { TestAlertsSetup } from "@/app/ui/test-alerts";
 import { TestQuestions, TestSettingsForm } from "@/app/ui/test-builder";
 import { TestAssignForm, TestPeriodEditForm } from "@/app/ui/test-period-forms";
+import { AttemptCountsForm } from "@/app/ui/test-student-controls";
 import { KindTag } from "@/app/ui/units-board";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
@@ -166,6 +167,12 @@ async function TestBuilderPage({ courseId, testId }: { courseId: string; testId:
         <Card title="Settings">
           <div className="px-5 py-4">
             <TestSettingsForm courseId={courseId} test={test} locked={started} />
+          </div>
+          <div className="border-t border-slate-100 px-5 py-4">
+            <AttemptCountsForm courseId={courseId} testId={test.id} value={test.attemptCounts} />
+            <p className="mt-2 text-xs text-slate-500">
+              Only matters when you give a student another attempt (on a period&rsquo;s results). Changing it updates every period.
+            </p>
           </div>
         </Card>
 

@@ -6,6 +6,7 @@ import {
   departuresLabel,
   durationLabel,
   eventText,
+  pausedLabel,
   median,
   percentLabel,
   scoreLabel,
@@ -136,4 +137,17 @@ test("results: the paper's timeline in plain words", () => {
   assert.equal(eventText("submitted", { by: "timer" }), "Submitted when time ran out");
   assert.equal(eventText("submitted", { by: "student" }), "Submitted");
   assert.equal(eventText("copy_blocked", { action: "copy" }), "Tried to copy (blocked)");
+});
+
+test("8c: the controls in the timeline and status words", () => {
+  assert.equal(eventText("submitted", { by: "teacher" }), "Submitted by you");
+  assert.equal(eventText("submitted", { by: "timer", reason: "still_paused" }), "Submitted automatically: still paused a day after the close");
+  assert.equal(eventText("time_added", { minutes: 5 }), "You added 5 minutes");
+  assert.equal(eventText("time_added", { minutes: 1 }), "You added 1 minute");
+  assert.equal(eventText("paused", {}), "You paused it");
+  assert.equal(eventText("unpaused", { paused_seconds: 190 }), "You resumed it (paused 3 min)");
+  assert.equal(pausedLabel(45), "45 s");
+  assert.equal(pausedLabel(3900), "1 h 5 min");
+  assert.equal(testStatusText("submitted", false, { byTeacher: true }), "Submitted by you");
+  assert.equal(testStatusText("in_progress", false, { paused: true }), "Paused");
 });

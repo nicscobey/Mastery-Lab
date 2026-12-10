@@ -6,6 +6,7 @@ import { ActionButton } from "@/app/ui/action-button";
 import { Card } from "@/app/ui/card";
 import { ClassSkeleton } from "@/app/ui/class-header";
 import { LocalTime } from "@/app/ui/local-time";
+import { StudentTestManage } from "@/app/ui/test-student-controls";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
 import { classPath, studentPath, testPaperPath, testPath } from "@/lib/paths";
@@ -30,6 +31,8 @@ export const metadata: Metadata = {
 // A test's results in one period (docs/redesign-phase-8-plan.md, 8a): each
 // student's score, time used and departures with View paper; the average
 // and median; item analysis, hardest first; and the share right by skill.
+// Per student (8c): extra time on this test and another attempt (Manage);
+// the score is the attempt that counts, marked when the teacher set it.
 export default function TestResultsPage({ params }: PageProps<"/classes/[id]/tests/[testId]/periods/[periodId]">) {
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
@@ -81,6 +84,8 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
           <p className="mt-1 text-sm text-slate-600">
             Closes <LocalTime value={results.closesAt} /> · Results: {releaseLabel(results.release)}
             {results.releasedAt && " (released)"}
+            {rows.some((r) => r.attemptsUsed > 1) &&
+              ` · With more than one attempt, ${results.attemptCounts === "latest" ? "the latest counts" : "the highest counts"}`}
           </p>
         </div>
         {!results.releasedAt && results.release !== "on_submit" && (
@@ -122,7 +127,7 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-800">
                   {rows.map((r) => (
-                    <StudentRow key={r.studentId} courseId={courseId} testId={testId} row={r} />
+                    <StudentRow key={r.studentId} courseId={courseId} testId={testId} periodTestId={results.periodTestId} kindWord={name} row={r} />
                   ))}
                 </tbody>
               </table>
@@ -185,7 +190,19 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function StudentRow({ courseId, testId, row: r }: { courseId: string; testId: string; row: ResultRow }) {
+function StudentRow({
+  courseId,
+  testId,
+  periodTestId,
+  kindWord,
+  row: r,
+}: {
+  courseId: string;
+  testId: string;
+  periodTestId: string;
+  kindWord: string;
+  row: ResultRow;
+}) {
   return (
     <tr data-testid="test-result-row" className="align-top">
       <td className="px-5 py-2.5 font-medium">
@@ -195,13 +212,19 @@ function StudentRow({ courseId, testId, row: r }: { courseId: string; testId: st
         {r.removed && <span className="ml-2 text-xs font-normal text-slate-500">Removed</span>}
         {r.extraTime && <span className="ml-2 text-xs font-normal text-slate-500">{r.extraTime}× time</span>}
       </td>
-      <td className={`px-3 py-2.5 ${r.status === "missing" ? "font-semibold text-red-800" : ""}`}>{testStatusText(r.status, r.byTimer)}</td>
-      <td className="px-3 py-2.5 tabular-nums">
-        {r.status === "submitted" && r.pointsEarned !== null && r.pointsPossible !== null
-          ? `${scoreLabel(r.pointsEarned, r.pointsPossible)} · ${percentLabel(r.scorePercent ?? 0)}`
-          : r.status === "missing"
-            ? "0%"
-            : "—"}
+      <td className={`px-3 py-2.5 ${r.status === "missing" ? "font-semibold text-red-800" : r.pausedAt ? "font-medium text-amber-800" : ""}`}>
+        {testStatusText(r.status, r.byTimer, { byTeacher: r.byTeacher, paused: r.pausedAt !== null })}
+        {r.attemptsUsed > 1 && <span className="block text-xs text-slate-500">{r.attemptsUsed} attempts</span>}
+      </td>
+      <td className="px-3 py-2.5 tabular-nums" data-testid="result-score">
+        {r.status === "submitted" && r.overridden
+          ? `${percentLabel(r.scorePercent ?? 0)}`
+          : r.status === "submitted" && r.pointsEarned !== null && r.pointsPossible !== null
+            ? `${scoreLabel(r.pointsEarned, r.pointsPossible)} · ${percentLabel(r.scorePercent ?? 0)}`
+            : r.status === "missing"
+              ? "0%"
+              : "—"}
+        {r.status === "submitted" && r.overridden && <span className="ml-1.5 text-xs font-normal text-slate-500">set by you</span>}
       </td>
       <td className="px-3 py-2.5 whitespace-nowrap text-slate-600">
         {r.startedAt && r.submittedAt ? durationLabel(r.startedAt, r.submittedAt) : "—"}
@@ -210,11 +233,26 @@ function StudentRow({ courseId, testId, row: r }: { courseId: string; testId: st
         {r.attemptId ? departuresLabel(r.departures) : "—"}
       </td>
       <td className="px-5 py-2.5 text-right">
-        {r.attemptId && (
-          <Link href={testPaperPath(courseId, testId, r.attemptId)} className="font-medium whitespace-nowrap text-brand-700 hover:text-brand-900">
-            View paper
-          </Link>
-        )}
+        <div className="flex flex-col items-end gap-1.5">
+          {r.attemptId && (
+            <Link href={testPaperPath(courseId, testId, r.attemptId)} className="font-medium whitespace-nowrap text-brand-700 hover:text-brand-900">
+              View paper
+            </Link>
+          )}
+          {!r.removed && (
+            <StudentTestManage
+              courseId={courseId}
+              periodTestId={periodTestId}
+              studentId={r.studentId}
+              name={r.name}
+              kindWord={kindWord}
+              multiplier={r.settings?.multiplier ?? null}
+              canRetake={r.attemptId !== null && r.status === "submitted" && r.attemptsUsed < 10}
+              inProgress={r.status === "in_progress"}
+              pastClose={r.pastClose}
+            />
+          )}
+        </div>
       </td>
     </tr>
   );

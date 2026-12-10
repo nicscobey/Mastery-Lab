@@ -201,16 +201,31 @@ export function durationLabel(startedAt: string, endedAt: string): string {
   return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
 
+/** How long a pause lasted: "45 s", "3 min", "1 h 5 min". */
+export function pausedLabel(seconds: number): string {
+  if (seconds < 60) return `${Math.round(seconds)} s`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
+/** Extra time on one test: "Their usual extra time", "None", "1.5×". */
+export const TEST_TIME_CHOICES: [string, string][] = [
+  ["standing", "Their usual extra time"],
+  ["1", "None on this test"],
+  ...[1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3].map((m): [string, string] => [String(m), `${m}×`]),
+];
+
 /** "Left the test" count: "Never", "Once", "3 times". */
 export const departuresLabel = (n: number) => (n === 0 ? "Never" : n === 1 ? "Once" : `${n} times`);
 
 export type TestStudentStatus = "submitted" | "missing" | "in_progress" | "not_started";
 
 /** The status words on results and in Grades. */
-export function testStatusText(status: TestStudentStatus, byTimer = false): string {
-  if (status === "submitted") return byTimer ? "Submitted (time ran out)" : "Submitted";
+export function testStatusText(status: TestStudentStatus, byTimer = false, extra: { byTeacher?: boolean; paused?: boolean } = {}): string {
+  if (status === "submitted") return byTimer ? "Submitted (time ran out)" : extra.byTeacher ? "Submitted by you" : "Submitted";
   if (status === "missing") return "Missing";
-  if (status === "in_progress") return "In progress";
+  if (status === "in_progress") return extra.paused ? "Paused" : "In progress";
   return "Not started";
 }
 
@@ -255,7 +270,19 @@ export function eventText(kind: string, detail: Record<string, unknown>, excused
     case "fullscreen_unavailable":
       return "Full screen wasn't available on this device";
     case "submitted":
-      return detail.by === "timer" ? "Submitted when time ran out" : "Submitted";
+      if (detail.by === "teacher") return "Submitted by you";
+      if (detail.by === "timer") return detail.reason === "still_paused" ? "Submitted automatically: still paused a day after the close" : "Submitted when time ran out";
+      return "Submitted";
+    case "time_added": {
+      const m = Number(detail.minutes);
+      return Number.isFinite(m) && m > 0 ? `You added ${m} ${m === 1 ? "minute" : "minutes"}` : "You added time";
+    }
+    case "paused":
+      return "You paused it";
+    case "unpaused": {
+      const sec = Number(detail.paused_seconds);
+      return Number.isFinite(sec) && sec > 0 ? `You resumed it (paused ${pausedLabel(sec)})` : "You resumed it";
+    }
     default:
       return kind;
   }

@@ -25,6 +25,20 @@ export type ResultRow = {
   /** Times they left (excused reference-panel exits not counted). */
   departures: number;
   extraTime: number | null;
+  /** 8c: submitted by the teacher (Submit for student). */
+  byTeacher: boolean;
+  /** Paused by the teacher since then. */
+  pausedAt: string | null;
+  attemptsUsed: number;
+  /** The attempt whose score counts (the highest or the latest). */
+  countedAttemptId: string | null;
+  /** The counted score was set by the teacher. */
+  overridden: boolean;
+  /** Their own close time (their window and extra time). */
+  closeAt: string;
+  pastClose: boolean;
+  /** This test's settings for them: extra time (null = their usual), attempts allowed, their own window. */
+  settings: { multiplier: number | null; attemptsAllowed: number; opensAt: string | null; closesAt: string | null } | null;
 };
 
 export type ItemRow = {
@@ -48,6 +62,7 @@ export type TestResults = {
   release: ReleaseRule;
   releasedAt: string | null;
   closesAt: string;
+  attemptCounts: "highest" | "latest";
   rows: ResultRow[];
   items: ItemRow[];
   skills: SkillRow[];
@@ -85,11 +100,13 @@ export async function getTestResults(content: ClassContent, testId: string, peri
   if (!test || !placed || !period) return null;
   await io();
   const supabase = await createClient();
-  const [aa, cells, itemStats, skillStats, own] = await Promise.all([
-    supabase.from("assessment_assignments").select("results_release, results_released_at, closes_at").eq("id", placed.id).maybeSingle(),
+  const [aa, cells, itemStats, skillStats, own, settings] = await Promise.all([
+    supabase.from("assessment_assignments").select("results_release, results_released_at, closes_at, attempt_counts").eq("id", placed.id).maybeSingle(),
     supabase
       .from("test_gradebook_cells")
-      .select("student_id, enrollment_status, status, attempt_id, attempt_status, started_at, submitted_at, points_earned, points_possible, score_percent")
+      .select(
+        "student_id, enrollment_status, status, attempt_id, attempt_status, started_at, submitted_at, points_earned, points_possible, score_percent, attempts_used, counted_attempt_id, overridden, paused_at, effective_close_at, past_close",
+      )
       .eq("assessment_assignment_id", placed.id),
     supabase
       .from("assessment_item_stats")
@@ -97,8 +114,9 @@ export async function getTestResults(content: ClassContent, testId: string, peri
       .eq("assessment_assignment_id", placed.id),
     supabase.from("assessment_skill_stats").select("objective_id, on_paper, right_count, share_right").eq("assessment_assignment_id", placed.id),
     supabase.from("assessments").select("test_only_objective_id").eq("id", testId).maybeSingle(),
+    supabase.from("assessment_student_settings").select("student_id, time_multiplier, attempts_allowed, opens_at, closes_at").eq("assignment_id", placed.id),
   ]);
-  if (aa.error || !aa.data || cells.error || itemStats.error || skillStats.error || own.error) {
+  if (aa.error || !aa.data || cells.error || itemStats.error || skillStats.error || own.error || settings.error) {
     throw new Error("Could not load the results.");
   }
 
@@ -125,11 +143,13 @@ export async function getTestResults(content: ClassContent, testId: string, peri
   const promptFor = byId(prompts.data, "prompt");
   const wrongFor = byId(wrong.data, "body");
   const ownSkill = own.data?.test_only_objective_id as string | undefined;
+  const settingFor = new Map((settings.data ?? []).map((x) => [x.student_id as string, x]));
   const skillName = (id: string) => (id === ownSkill ? "Only on this test" : ((byId(objectives.data, "title").get(id) as string) ?? "Skill"));
 
   const rows: ResultRow[] = (cells.data ?? [])
     .map((c) => {
       const multiplier = c.attempt_id ? num(multiplierFor.get(c.attempt_id as string)) : null;
+      const st = settingFor.get(c.student_id as string);
       return {
         studentId: c.student_id as string,
         name: (nameFor.get(c.student_id as string) as string) ?? "Unknown student",
@@ -144,6 +164,21 @@ export async function getTestResults(content: ClassContent, testId: string, peri
         scorePercent: num(c.score_percent),
         departures: c.attempt_id ? (departures.get(c.attempt_id as string) ?? 0) : 0,
         extraTime: multiplier !== null && multiplier > 1 ? multiplier : null,
+        byTeacher: c.attempt_status === "submitted_by_teacher",
+        pausedAt: (c.paused_at as string | null) ?? null,
+        attemptsUsed: Number(c.attempts_used ?? 0),
+        countedAttemptId: (c.counted_attempt_id as string | null) ?? null,
+        overridden: Boolean(c.overridden),
+        closeAt: c.effective_close_at as string,
+        pastClose: Boolean(c.past_close),
+        settings: st
+          ? {
+              multiplier: num(st.time_multiplier),
+              attemptsAllowed: Number(st.attempts_allowed),
+              opensAt: (st.opens_at as string | null) ?? null,
+              closesAt: (st.closes_at as string | null) ?? null,
+            }
+          : null,
       };
     })
     .sort((a, b) => Number(a.removed) - Number(b.removed) || a.name.localeCompare(b.name));
@@ -178,6 +213,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
     release: aa.data.results_release as ReleaseRule,
     releasedAt: (aa.data.results_released_at as string | null) ?? null,
     closesAt: aa.data.closes_at as string,
+    attemptCounts: aa.data.attempt_counts === "latest" ? "latest" : "highest",
     rows,
     items,
     skills,
@@ -187,7 +223,9 @@ export async function getTestResults(content: ClassContent, testId: string, peri
 export type PaperView = {
   attemptId: string;
   studentName: string;
-  status: "in_progress" | "submitted" | "submitted_by_timer";
+  status: "in_progress" | "submitted" | "submitted_by_timer" | "submitted_by_teacher";
+  pausedAt: string | null;
+  attemptNumber: number;
   startedAt: string;
   deadlineAt: string;
   submittedAt: string | null;
@@ -195,6 +233,12 @@ export type PaperView = {
   pointsEarned: number | null;
   pointsPossible: number | null;
   scorePercent: number | null;
+  /** The graded score, when the teacher set another. */
+  computedPercent: number | null;
+  /** The teacher's newest score for it (null percent: back to the computed one). */
+  override: { percent: number | null; note: string; at: string } | null;
+  /** Every attempt by this student in this period, oldest first; which counts. */
+  attempts: { id: string; number: number; status: string; scorePercent: number | null; counts: boolean }[];
   questions: {
     position: number;
     prompt: string;
@@ -217,19 +261,52 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
   const supabase = await createClient();
   const { data: at, error } = await supabase
     .from("assessment_attempts")
-    .select("id, assignment_id, student_id, status, started_at, deadline_at, submitted_at, time_multiplier")
+    .select("id, assignment_id, student_id, status, started_at, deadline_at, submitted_at, time_multiplier, paused_at, attempt_number")
     .eq("id", attemptId)
     .maybeSingle();
   if (error) throw new Error("Could not load this paper.");
   if (!at || !test.assignments.some((a) => a.id === at.assignment_id)) return null;
-  const [items, answers, score, events, name] = await Promise.all([
+  const [items, answers, score, events, name, overrides, siblings, cell] = await Promise.all([
     supabase.from("assessment_attempt_items").select("position, question_id, choice_order, points").eq("attempt_id", attemptId).order("position"),
     supabase.from("assessment_answers").select("question_id, choice_id, flagged").eq("attempt_id", attemptId),
     supabase.from("assessment_attempt_scores").select("points_earned, points_possible, score_percent").eq("attempt_id", attemptId).maybeSingle(),
     supabase.from("assessment_events").select("id, kind, occurred_at, detail, excuses_event_id").eq("attempt_id", attemptId).order("id"),
     supabase.from("profiles").select("display_name").eq("id", at.student_id).maybeSingle(),
+    supabase
+      .from("assessment_score_overrides")
+      .select("attempt_id, score_percent, note, created_at, id")
+      .eq("student_id", at.student_id)
+      .order("id", { ascending: false }),
+    supabase
+      .from("assessment_attempts")
+      .select("id, attempt_number, status")
+      .eq("assignment_id", at.assignment_id)
+      .eq("student_id", at.student_id)
+      .order("attempt_number"),
+    supabase
+      .from("test_gradebook_cells")
+      .select("counted_attempt_id")
+      .eq("assessment_assignment_id", at.assignment_id)
+      .eq("student_id", at.student_id)
+      .maybeSingle(),
   ]);
-  if (items.error || answers.error || score.error || events.error) throw new Error("Could not load this paper.");
+  if (items.error || answers.error || score.error || events.error || overrides.error || siblings.error || cell.error) {
+    throw new Error("Could not load this paper.");
+  }
+  const siblingIds = (siblings.data ?? []).map((x) => x.id as string);
+  const siblingScores = siblingIds.length
+    ? await supabase.from("assessment_attempt_scores").select("attempt_id, score_percent").in("attempt_id", siblingIds)
+    : { data: [] as Record<string, unknown>[], error: null };
+  if (siblingScores.error) throw new Error("Could not load this paper.");
+  // The newest override per attempt (null percent: the computed score again).
+  const newest = new Map<string, Record<string, unknown>>();
+  for (const o of overrides.data ?? []) if (!newest.has(o.attempt_id as string)) newest.set(o.attempt_id as string, o);
+  const effective = (attempt: string, computed: number | null) => {
+    const o = newest.get(attempt);
+    return o && o.score_percent !== null ? Number(o.score_percent) : computed;
+  };
+  const computedFor = new Map((siblingScores.data ?? []).map((x) => [x.attempt_id as string, num(x.score_percent)]));
+  const mine = newest.get(attemptId);
   const questionIds = (items.data ?? []).map((i) => i.question_id as string);
   const [prompts, choices, keys] = await Promise.all([
     supabase.from("questions").select("id, prompt").in("id", questionIds),
@@ -246,13 +323,24 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
     attemptId,
     studentName: (name.data?.display_name as string | undefined) ?? "Unknown student",
     status: at.status as PaperView["status"],
+    pausedAt: (at.paused_at as string | null) ?? null,
+    attemptNumber: Number(at.attempt_number),
     startedAt: at.started_at as string,
     deadlineAt: at.deadline_at as string,
     submittedAt: (at.submitted_at as string | null) ?? null,
     extraTime: multiplier > 1 ? multiplier : null,
     pointsEarned: num(score.data?.points_earned),
     pointsPossible: num(score.data?.points_possible),
-    scorePercent: num(score.data?.score_percent),
+    scorePercent: effective(attemptId, num(score.data?.score_percent)),
+    computedPercent: num(score.data?.score_percent),
+    override: mine ? { percent: num(mine.score_percent), note: mine.note as string, at: mine.created_at as string } : null,
+    attempts: (siblings.data ?? []).map((x) => ({
+      id: x.id as string,
+      number: Number(x.attempt_number),
+      status: x.status as string,
+      scorePercent: effective(x.id as string, computedFor.get(x.id as string) ?? null),
+      counts: x.id === cell.data?.counted_attempt_id,
+    })),
     questions: (items.data ?? []).map((i) => {
       const a = answer.get(i.question_id as string);
       return {

@@ -19,7 +19,7 @@ import { RELEASE_CHOICES, type ReleaseRule } from "@/lib/test-rules";
  * it submits the stored time exactly (the field shows minutes only, and the
  * database compares times exactly once a test has opened).
  */
-function TimeField({
+export function TimeField({
   name,
   label,
   initial = null,

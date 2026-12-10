@@ -55,6 +55,8 @@ export type TestBuilder = {
     timeLimitMinutes: number;
     shuffleQuestions: boolean;
     shuffleChoices: boolean;
+    /** With another attempt, which counts. */
+    attemptCounts: "highest" | "latest";
     archived: boolean;
     /** The hidden skill: "Only on this test". */
     ownSkillId: string;
@@ -85,7 +87,7 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
   const [test, items] = await Promise.all([
     supabase
       .from("assessments")
-      .select("id, title, kind, instructions, status, time_limit_minutes, shuffle_questions, shuffle_choices, archived_at, test_only_objective_id")
+      .select("id, title, kind, instructions, status, time_limit_minutes, shuffle_questions, shuffle_choices, attempt_counts, archived_at, test_only_objective_id")
       .eq("id", testId)
       .maybeSingle(),
     supabase
@@ -166,6 +168,7 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
       timeLimitMinutes: test.data.time_limit_minutes as number,
       shuffleQuestions: Boolean(test.data.shuffle_questions),
       shuffleChoices: Boolean(test.data.shuffle_choices),
+      attemptCounts: test.data.attempt_counts === "latest" ? "latest" : "highest",
       archived: test.data.archived_at !== null,
       ownSkillId,
     },

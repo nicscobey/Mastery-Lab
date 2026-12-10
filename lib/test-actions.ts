@@ -317,3 +317,83 @@ export async function releaseTestResults(courseId: string, assignmentId: string)
   refresh(courseId);
   return { saved: true };
 }
+
+// Teacher controls on one student (docs/redesign-phase-8-plan.md, 8c). The
+// database checks the period is the teacher's and the student is in it, and
+// audits each change.
+
+const readIso = (v: FormDataEntryValue | null) => {
+  const s = String(v ?? "").trim();
+  return s && !Number.isNaN(Date.parse(s)) ? new Date(s).toISOString() : null;
+};
+
+/** Extra time on this test for one student: "standing" (their usual extra time), or 1 to 3 in quarters. */
+export async function setTestStudentTime(
+  courseId: string,
+  assignmentId: string,
+  studentId: string,
+  _previous: TestFormState,
+  formData: FormData,
+): Promise<TestFormState> {
+  if (!isUuid(courseId) || !isUuid(assignmentId) || !isUuid(studentId)) return invalid;
+  const raw = String(formData.get("multiplier") ?? "");
+  const multiplier = raw === "standing" ? null : Number(raw);
+  if (multiplier !== null && !(multiplier >= 1 && multiplier <= 3 && Number.isInteger(multiplier * 4))) {
+    return { error: "Choose their usual extra time, none, or 1.25× to 3×." };
+  }
+  const { error } = await rpc("set_test_student_time", { p_assignment_id: assignmentId, p_student_id: studentId, p_multiplier: multiplier });
+  if (error) return { error };
+  refresh(courseId);
+  return { saved: true };
+}
+
+/** Another attempt for a student who has submitted, optionally in their own window. */
+export async function allowAnotherAttempt(
+  courseId: string,
+  assignmentId: string,
+  studentId: string,
+  _previous: TestFormState,
+  formData: FormData,
+): Promise<TestFormState> {
+  if (!isUuid(courseId) || !isUuid(assignmentId) || !isUuid(studentId)) return invalid;
+  const opensAt = readIso(formData.get("opensAt"));
+  const closesAt = readIso(formData.get("closesAt"));
+  if ((opensAt === null) !== (closesAt === null)) return { error: "Give both the open and close time, or neither." };
+  const { error } = await rpc("allow_another_attempt", {
+    p_assignment_id: assignmentId,
+    p_student_id: studentId,
+    p_opens_at: opensAt,
+    p_closes_at: closesAt,
+  });
+  if (error) return { error };
+  refresh(courseId);
+  return { saved: true };
+}
+
+/** The teacher's score for one attempt, with a note; "computed" puts the graded score back. */
+export async function overrideTestScore(courseId: string, attemptId: string, _previous: TestFormState, formData: FormData): Promise<TestFormState> {
+  if (!isUuid(courseId) || !isUuid(attemptId)) return invalid;
+  const computed = formData.get("computed") === "1";
+  const raw = String(formData.get("percent") ?? "").trim();
+  const percent = computed ? null : Number(raw);
+  if (!computed && (raw === "" || !Number.isFinite(percent) || percent! < 0 || percent! > 100)) {
+    return { error: "Enter a score from 0 to 100 percent." };
+  }
+  const note = String(formData.get("note") ?? "").trim();
+  if (note.length < 1 || note.length > 500) return { error: "Say why (up to 500 characters)." };
+  const { error } = await rpc("override_test_score", { p_attempt_id: attemptId, p_score_percent: percent, p_note: note });
+  if (error) return { error };
+  refresh(courseId);
+  return { saved: true };
+}
+
+/** Which attempt counts when a student has more than one: the highest or the latest. */
+export async function setTestAttemptCounts(courseId: string, testId: string, _previous: TestFormState, formData: FormData): Promise<TestFormState> {
+  if (!isUuid(courseId) || !isUuid(testId)) return invalid;
+  const value = String(formData.get("attemptCounts") ?? "");
+  if (value !== "highest" && value !== "latest") return invalid;
+  const { error } = await rpc("set_test_attempt_counts", { p_assessment_id: testId, p_attempt_counts: value });
+  if (error) return { error };
+  refresh(courseId);
+  return { saved: true };
+}
