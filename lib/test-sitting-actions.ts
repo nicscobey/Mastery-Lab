@@ -24,7 +24,7 @@ export async function startTestAttempt(periodTestId: string): Promise<Result<Att
   return { ok: true, value: data as AttemptState };
 }
 
-export type SaveReply = { saved: boolean; status: AttemptState["status"]; deadline_at: string; server_now: string };
+export type SaveReply = { saved: boolean; status: AttemptState["status"]; deadline_at: string; server_now: string; paused_at?: string | null };
 
 /** Saves one question's answer (null clears it) and flag. */
 export async function saveTestAnswer(
@@ -61,7 +61,7 @@ export async function submitTestAttempt(attemptId: string): Promise<Result<MyRes
   return { ok: true, value: toResult(data as Record<string, unknown>) };
 }
 
-export type HeartbeatReply = { status: AttemptState["status"]; server_now: string; deadline_at: string };
+export type HeartbeatReply = { status: AttemptState["status"]; server_now: string; deadline_at: string; paused_at?: string | null };
 
 /** A sign of life for the teacher's live view (every 20 seconds); returns the server's clock and deadline. */
 export async function testHeartbeat(attemptId: string): Promise<Result<HeartbeatReply>> {

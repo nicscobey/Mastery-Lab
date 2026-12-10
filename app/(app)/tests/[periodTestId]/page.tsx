@@ -7,7 +7,7 @@ import { LocalTime } from "@/app/ui/local-time";
 import { AnswerList, TestRules, TestTaker } from "@/app/ui/test-sitting";
 import { requireUser } from "@/lib/auth";
 import { getMyResult, getMyTest, getTestInstructions, resumeAttempt } from "@/lib/student-tests";
-import { releaseSentence } from "@/lib/test-sitting";
+import { countsSentence, releaseSentence } from "@/lib/test-sitting";
 
 export const metadata: Metadata = {
   title: "Test",
@@ -15,7 +15,8 @@ export const metadata: Metadata = {
 
 // The student's test in one of their periods (docs/redesign-phase-8-plan.md,
 // 8a): the start page while it's open, the sitting while an attempt is in
-// progress (a reload resumes it), and the result once submitted.
+// progress (a reload resumes it), and the result once submitted. With
+// another attempt from the teacher (8c), the start page again, as attempt N.
 
 export default function StudentTestPage({ params }: PageProps<"/tests/[periodTestId]">) {
   return (
@@ -49,7 +50,7 @@ async function StudentTest({ periodTestId }: { periodTestId: string }) {
     notFound();
   }
 
-  if (test.status === "submitted") return <Result test={test} kindWord={kindWord} />;
+  if (test.status === "submitted" && !test.anotherAttempt) return <Result test={test} kindWord={kindWord} />;
 
   if (test.status === "upcoming" || test.status === "closed") {
     return (
@@ -74,6 +75,7 @@ async function StudentTest({ periodTestId }: { periodTestId: string }) {
   }
 
   const instructions = await getTestInstructions(test.testId);
+  const attempt = test.anotherAttempt ? test.attemptsUsed + 1 : null;
   return (
     <TestTaker
       periodTestId={periodTestId}
@@ -81,6 +83,13 @@ async function StudentTest({ periodTestId }: { periodTestId: string }) {
       release={test.release}
       exitHref="/"
       rules={
+        <>
+          {attempt && (
+            <p className="rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-900" data-testid="test-attempt-note">
+              <span className="font-semibold">Attempt {attempt}.</span> Your teacher gave you another attempt, with new questions
+              or a new order. {countsSentence(test.attemptCounts)}
+            </p>
+          )}
         <TestRules
           title={test.title}
           kind={test.kind}
@@ -93,19 +102,26 @@ async function StudentTest({ periodTestId }: { periodTestId: string }) {
           release={test.release}
           instructions={instructions}
         />
+        </>
       }
     />
   );
 }
 
 async function Result({ test, kindWord }: { test: NonNullable<Awaited<ReturnType<typeof getMyTest>>>; kindWord: string }) {
-  const result = test.attemptId ? await getMyResult(test.attemptId) : null;
+  // The attempt that counts once released (with "highest", which one isn't shown before); else the latest.
+  const shownAttempt = test.countedAttemptId ?? test.attemptId;
+  const result = shownAttempt ? await getMyResult(shownAttempt) : null;
   return (
     <div className="space-y-5" data-testid="test-result">
       <div className="rounded-xl border border-slate-200 bg-white p-6">
         <h1 className="text-2xl font-semibold text-slate-900">{test.title}</h1>
         <p className="mt-1 text-sm text-slate-600">
-          {result?.status === "submitted_by_timer" ? "Submitted when time ran out" : "Submitted"}
+          {result?.status === "submitted_by_timer"
+            ? "Submitted when time ran out"
+            : result?.status === "submitted_by_teacher"
+              ? "Submitted by your teacher"
+              : "Submitted"}
           {test.submittedAt && (
             <>
               {" "}
@@ -113,9 +129,16 @@ async function Result({ test, kindWord }: { test: NonNullable<Awaited<ReturnType
             </>
           )}
         </p>
+        {test.attemptsUsed > 1 && (
+          <p className="mt-1 text-sm text-slate-600" data-testid="test-attempts">
+            {test.attemptsUsed} attempts. {countsSentence(test.attemptCounts)}
+          </p>
+        )}
         {result?.released ? (
           <p className="mt-3 text-lg font-semibold text-slate-900" data-testid="test-score">
-            {result.pointsEarned} / {result.pointsPossible} points · {Math.round(result.scorePercent ?? 0)}%
+            {result.overridden
+              ? `${Math.round(result.scorePercent ?? 0)}% (set by your teacher)`
+              : `${result.pointsEarned} / ${result.pointsPossible} points · ${Math.round(result.scorePercent ?? 0)}%`}
           </p>
         ) : (
           <p className="mt-3 text-slate-700">{releaseSentence(test.release)}</p>

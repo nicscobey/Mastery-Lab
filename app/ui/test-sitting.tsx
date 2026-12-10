@@ -5,17 +5,19 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { useInBrowser } from "@/app/ui/local-time";
 import { ReferenceSheets } from "@/app/ui/reference-sheets/reference-panel";
+import { createClient } from "@/lib/supabase/client";
 import { createFullscreenGrace } from "@/lib/fullscreen-grace";
 import { allowedSheets, SHEETS } from "@/lib/reference-sheets/registry";
 import type { MyResult } from "@/lib/student-tests";
 import {
   clockOffset,
+  doneHeading,
   formatClock,
   lateStartNote,
   paperCounts,
   releaseSentence,
-  remainingMs,
   savesFailing,
+  sittingLeftMs,
   submitConfirmText,
   timeWarning,
   type AttemptState,
@@ -28,7 +30,10 @@ import { saveTestAnswer, startTestAttempt, submitTestAttempt, testHeartbeat } fr
 // server's deadline, every click saved (retried; a banner after 10 seconds
 // of failures), reference sheets, departures reported to the teacher, submit
 // and auto-submit at 0:00. In preview (the teacher's "Preview as student")
-// nothing is sent anywhere.
+// nothing is sent anywhere. The teacher's controls (§8c) reach the page at
+// once on the attempt's private channel (the heartbeat is the backup): a
+// pause covers the paper and stops the clock, added time moves the deadline,
+// and Submit for student ends the sitting.
 
 type Phase = "rules" | "gate" | "paper" | "done";
 type Answer = { choice: string | null; flagged: boolean };
@@ -223,12 +228,22 @@ function Sitting({
   const graceActiveRef = useRef(false);
   const closePendingRef = useRef(false);
   const [deadlineAt, setDeadlineAt] = useState(state.deadline_at);
+  const [pausedAt, setPausedAt] = useState<string | null>(state.paused_at ?? null);
   const [clockOffsetMs, setClockOffsetMs] = useState(offset);
+  // Ended by the teacher (Submit for student) or the timer while the page was
+  // open: nothing left to save; show the result.
+  const endElsewhere = useCallback(() => {
+    queue.current.clear();
+    setPausedAt(null);
+    setPhase("done");
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+  }, [setPhase]);
   useEffect(() => {
     unsupportedRef.current = unsupported;
   }, [unsupported]);
 
-  const left = remainingMs(deadlineAt, now, clockOffsetMs);
+  const left = sittingLeftMs(deadlineAt, pausedAt, now, clockOffsetMs);
+  const paused = pausedAt !== null;
   const warning = timeWarning(left);
   const counts = paperCounts(paper.map((q) => ({ choice_id: answers[q.question_id]?.choice ?? null, flagged: answers[q.question_id]?.flagged ?? false })));
   const event = useCallback(
@@ -265,10 +280,39 @@ function Sitting({
       if (!r.ok) return;
       setClockOffsetMs(clockOffset(r.value.server_now, (sentAt + Date.now()) / 2));
       setDeadlineAt((d) => (Date.parse(r.value.deadline_at) > Date.parse(d) ? r.value.deadline_at : d));
+      setPausedAt(r.value.paused_at ?? null);
+      if (r.value.status !== "in_progress" && !submittedRef.current) endElsewhere();
     };
     const t = setInterval(() => void beat(), HEARTBEAT_MS);
     return () => clearInterval(t);
-  }, [live, phase, attemptId]);
+  }, [live, phase, attemptId, endElsewhere]);
+
+  // The teacher's controls, at once: this attempt's private channel (only
+  // this student may listen). The heartbeat above catches anything missed.
+  useEffect(() => {
+    if (!live || phase === "done") return;
+    const supabase = createClient();
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    let cancelled = false;
+    void (async () => {
+      await supabase.realtime.setAuth();
+      if (cancelled) return;
+      channel = supabase
+        .channel(`attempt:${attemptId}`, { config: { private: true } })
+        .on("broadcast", { event: "attempt" }, ({ payload }) => {
+          const p = payload as { status: string; deadline_at: string; paused_at: string | null; server_at: string };
+          setClockOffsetMs(clockOffset(p.server_at, Date.now()));
+          setDeadlineAt((d) => (Date.parse(p.deadline_at) > Date.parse(d) ? p.deadline_at : d));
+          setPausedAt(p.paused_at);
+          if (p.status !== "in_progress" && !submittedRef.current) endElsewhere();
+        })
+        .subscribe();
+    })();
+    return () => {
+      cancelled = true;
+      if (channel) void supabase.removeChannel(channel);
+    };
+  }, [live, phase, attemptId, endElsewhere]);
 
   // The clock.
   useEffect(() => {
@@ -287,8 +331,13 @@ function Sitting({
         const [questionId, value] = queue.current.entries().next().value as [string, Answer];
         const r = await saveTestAnswer(attemptId, questionId, value.choice, value.flagged, new Date().toISOString());
         if (r.ok) {
-          if (queue.current.get(questionId) === value) queue.current.delete(questionId);
           setFailingSince(null);
+          if (!r.value.saved && r.value.status === "in_progress" && r.value.paused_at) {
+            // Paused: keep the answer and send it after Resume.
+            setPausedAt(r.value.paused_at);
+            break;
+          }
+          if (queue.current.get(questionId) === value) queue.current.delete(questionId);
           if (!r.value.saved || r.value.status !== "in_progress") {
             queue.current.clear();
             break;
@@ -305,6 +354,11 @@ function Sitting({
     flushing.current = run;
     return run;
   }, [live, attemptId]);
+
+  // Resumed: send what waited.
+  useEffect(() => {
+    if (!paused && queue.current.size > 0) void flush();
+  }, [paused, flush]);
 
   function change(questionId: string, next: Answer) {
     setAnswers((a) => ({ ...a, [questionId]: next }));
@@ -327,10 +381,11 @@ function Sitting({
       }
       await flush();
       const r = await submitTestAttempt(attemptId);
-      if (!r.ok) {
+      if (!r.ok || r.value.status === "in_progress") {
+        // In progress still: the teacher paused it just now.
         submittedRef.current = false;
         setSubmitting(false);
-        setSubmitError(r.error);
+        setSubmitError(r.ok ? "Your teacher paused your test. You can submit after they resume it." : r.error);
         return;
       }
       setResult(r.value);
@@ -342,13 +397,14 @@ function Sitting({
     [live, attemptId, flush, setPhase, setResult, setByTimer],
   );
 
-  // Auto-submit at 0:00.
+  // Auto-submit at 0:00 (never while paused: the clock is stopped).
   useEffect(() => {
-    if (phase !== "done" && left === 0 && !submittedRef.current) {
+    if (phase !== "done" && left === 0 && !paused && !submittedRef.current) {
       const t = setTimeout(() => void finish(true), 0);
       return () => clearTimeout(t);
     }
-  }, [phase, left, finish]);
+  }, [phase, left, paused, finish]);
+
 
   // An attempt already over (e.g. reopened after the timer closed it): show the result.
   useEffect(() => {
@@ -506,6 +562,7 @@ function Sitting({
           <Done
             title={state.title}
             byTimer={byTimer}
+            status={result?.status ?? (state.status === "in_progress" ? null : state.status)}
             result={result}
             release={release}
             live={live}
@@ -530,10 +587,17 @@ function Sitting({
               <div className="flex flex-wrap items-center gap-2">
                 <span
                   className={`rounded-lg px-3 py-1.5 font-mono text-lg font-semibold tabular-nums ${
-                    warning === "one" ? "bg-red-50 text-red-700" : warning === "five" ? "bg-amber-50 text-amber-800" : "bg-slate-100 text-slate-900"
+                    paused
+                      ? "bg-amber-50 text-amber-800"
+                      : warning === "one"
+                        ? "bg-red-50 text-red-700"
+                        : warning === "five"
+                          ? "bg-amber-50 text-amber-800"
+                          : "bg-slate-100 text-slate-900"
                   }`}
-                  aria-label="Time left"
+                  aria-label={paused ? "Time left (paused)" : "Time left"}
                   data-testid="test-timer"
+                  data-paused={paused || undefined}
                 >
                   {formatClock(left)}
                 </span>
@@ -551,7 +615,7 @@ function Sitting({
                 )}
                 <button
                   type="button"
-                  disabled={submitting || phase !== "paper"}
+                  disabled={submitting || phase !== "paper" || paused}
                   onClick={() => setConfirming(true)}
                   className={primaryButtonClass}
                 >
@@ -581,7 +645,7 @@ function Sitting({
                 </span>
               </div>
             )}
-            {warning && phase === "paper" && (
+            {warning && phase === "paper" && !paused && (
               <p role="alert" className={`rounded-lg px-4 py-2 text-sm font-medium ${warning === "one" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-800"}`}>
                 {warning === "one" ? "Less than 1 minute left." : "5 minutes left."} Your answers are saved as you go and
                 are submitted when time runs out.
@@ -628,7 +692,7 @@ function Sitting({
                       question={q}
                       answer={answers[q.question_id] ?? { choice: null, flagged: false }}
                       onChange={(next) => change(q.question_id, next)}
-                      disabled={submitting}
+                      disabled={submitting || paused}
                     />
                   ))}
                 </ol>
@@ -662,7 +726,27 @@ function Sitting({
         )}
       </div>
 
-      {(away || grace) && phase === "paper" && !unsupported && (
+      {paused && phase !== "done" && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="paused-title"
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-900/90 p-4"
+          data-testid="test-paused"
+        >
+          <div className="max-w-md rounded-xl bg-white p-6 text-center">
+            <h2 id="paused-title" className="text-lg font-semibold text-slate-900">
+              Your teacher paused your {kindWord}
+            </h2>
+            <p className="mt-2 text-sm text-slate-600">
+              Your time is stopped at <span className="font-semibold tabular-nums text-slate-900">{formatClock(left)}</span>, and your
+              answers so far are saved. Stay on this page: the {kindWord} continues when your teacher resumes it.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {(away || grace) && phase === "paper" && !unsupported && !paused && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-900/90 p-4" data-testid="test-away">
           <div className="max-w-md rounded-xl bg-white p-6 text-center">
             <h2 className="text-lg font-semibold text-slate-900">{grace ? "You left full screen" : `You left the ${kindWord}`}</h2>
@@ -755,6 +839,7 @@ function QuestionCard({
 function Done({
   title,
   byTimer,
+  status,
   result,
   release,
   live,
@@ -765,6 +850,7 @@ function Done({
 }: {
   title: string;
   byTimer: boolean;
+  status: string | null;
   result: MyResult | null;
   release: "after_close" | "on_submit" | "manual";
   live: boolean;
@@ -790,7 +876,7 @@ function Done({
     <div className="space-y-5" data-testid="test-done">
       <div className="rounded-xl border border-slate-200 bg-white p-6">
         <h1 className="text-xl font-semibold text-slate-900">
-          {byTimer ? "Time's up: your answers were submitted" : "Your answers were submitted"}
+          {doneHeading(status, byTimer)}
         </h1>
         <p className="mt-1 text-sm text-slate-600">{title}</p>
         {!live && previewScore && (

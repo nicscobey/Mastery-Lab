@@ -15,7 +15,7 @@ export type PaperQuestion = {
 
 export type AttemptState = {
   attempt_id: string;
-  status: "in_progress" | "submitted" | "submitted_by_timer";
+  status: "in_progress" | "submitted" | "submitted_by_timer" | "submitted_by_teacher";
   started_at: string;
   deadline_at: string;
   submitted_at: string | null;
@@ -26,6 +26,11 @@ export type AttemptState = {
   instructions: string | null;
   reference_sheet_ids: string[];
   paper: PaperQuestion[] | null;
+  /** Paused by the teacher since then: the clock is stopped and nothing saves. */
+  paused_at?: string | null;
+  paused_seconds?: number;
+  attempt_number?: number;
+  attempts_allowed?: number;
 };
 
 /**
@@ -37,6 +42,27 @@ export const clockOffset = (serverNow: string, receivedAt: number) => Date.parse
 /** Milliseconds left, by the server's clock (never below 0). */
 export const remainingMs = (deadlineAt: string, browserNow: number, offset: number) =>
   Math.max(0, Date.parse(deadlineAt) - (browserNow + offset));
+
+/**
+ * Time left in the sitting: frozen at the pause while the teacher has paused
+ * it (on Resume the deadline moves later by the time paused), otherwise
+ * counting down by the server's clock.
+ */
+export function sittingLeftMs(deadlineAt: string, pausedAt: string | null, browserNow: number, offset: number): number {
+  if (pausedAt) return Math.max(0, Date.parse(deadlineAt) - Date.parse(pausedAt));
+  return remainingMs(deadlineAt, browserNow, offset);
+}
+
+/** With more than one attempt: which one counts. */
+export const countsSentence = (counts: "highest" | "latest") =>
+  counts === "latest" ? "Your latest attempt counts." : "Your highest score counts.";
+
+/** The heading once the sitting is over. */
+export function doneHeading(status: string | null, byTimer: boolean): string {
+  if (status === "submitted_by_teacher") return "Your teacher submitted your answers";
+  if (byTimer || status === "submitted_by_timer") return "Time's up: your answers were submitted";
+  return "Your answers were submitted";
+}
 
 /** "45:00", "4:59", "0:07"; hours as "1:05:00". */
 export function formatClock(ms: number): string {

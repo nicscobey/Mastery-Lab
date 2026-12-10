@@ -38,10 +38,17 @@ export type MyTest = {
   scorePercent: number | null;
   pointsEarned: number | null;
   pointsPossible: number | null;
+  attemptsUsed: number;
+  attemptsAllowed: number;
+  /** The teacher allowed another attempt and the student's window is open. */
+  anotherAttempt: boolean;
+  attemptCounts: "highest" | "latest";
+  /** The attempt whose score counts: null until the results are released. */
+  countedAttemptId: string | null;
 };
 
 const COLUMNS =
-  "assessment_assignment_id, assessment_id, course_id, unit_id, activity_position, title, kind, time_limit_minutes, my_time_limit_minutes, graded, opens_at, my_close_at, reference_sheet_ids, results_release, status, attempt_id, submitted_at, released, score_percent, points_earned, points_possible, question_count";
+  "assessment_assignment_id, assessment_id, course_id, unit_id, activity_position, title, kind, time_limit_minutes, my_time_limit_minutes, graded, opens_at, my_close_at, reference_sheet_ids, results_release, status, attempt_id, submitted_at, released, score_percent, points_earned, points_possible, question_count, attempts_used, attempts_allowed, another_attempt, attempt_counts, counted_attempt_id";
 
 type Row = Record<string, unknown>;
 
@@ -70,6 +77,11 @@ function toMyTest(r: Row): MyTest {
     scorePercent: num(r.score_percent),
     pointsEarned: num(r.points_earned),
     pointsPossible: num(r.points_possible),
+    attemptsUsed: Number(r.attempts_used ?? 0),
+    attemptsAllowed: Number(r.attempts_allowed ?? 1),
+    anotherAttempt: Boolean(r.another_attempt),
+    attemptCounts: r.attempt_counts === "latest" ? "latest" : "highest",
+    countedAttemptId: (r.counted_attempt_id as string | null) ?? null,
   };
 }
 
@@ -110,12 +122,14 @@ export async function resumeAttempt(periodTestId: string): Promise<AttemptState 
 }
 
 export type MyResult = {
-  status: "in_progress" | "submitted" | "submitted_by_timer";
+  status: "in_progress" | "submitted" | "submitted_by_timer" | "submitted_by_teacher";
   submittedAt: string | null;
   released: boolean;
   pointsEarned: number | null;
   pointsPossible: number | null;
   scorePercent: number | null;
+  /** The teacher set this score. */
+  overridden: boolean;
   answers:
     | {
         position: number;
@@ -149,6 +163,7 @@ export function toResult(r: Row): MyResult {
     pointsEarned: num(r.points_earned),
     pointsPossible: num(r.points_possible),
     scorePercent: num(r.score_percent),
+    overridden: Boolean(r.overridden),
     answers: answers
       ? answers.map((a) => ({
           position: a.position as number,

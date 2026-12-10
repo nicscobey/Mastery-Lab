@@ -45,6 +45,10 @@ export type StudentTest = {
   scorePercent: number | null;
   pointsEarned: number | null;
   pointsPossible: number | null;
+  /** The teacher allowed another attempt and the student's window is open: "Start attempt 2". */
+  anotherAttempt: boolean;
+  /** Attempts so far. */
+  attemptsUsed: number;
 };
 
 export type StudentAssignment = {
@@ -182,7 +186,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
     supabase
       .from("my_tests")
       .select(
-        "assessment_assignment_id, class_id, course_id, unit_id, activity_position, title, kind, my_time_limit_minutes, graded, opens_at, my_close_at, status, released, score_percent, points_earned, points_possible",
+        "assessment_assignment_id, class_id, course_id, unit_id, activity_position, title, kind, my_time_limit_minutes, graded, opens_at, my_close_at, status, released, score_percent, points_earned, points_possible, attempts_used, another_attempt",
       )
       .in("class_id", periodIds),
   ]);
@@ -328,6 +332,8 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
         scorePercent: score,
         pointsEarned: row.points_earned === null ? null : num(row.points_earned),
         pointsPossible: row.points_possible === null ? null : num(row.points_possible),
+        anotherAttempt: Boolean(row.another_attempt),
+        attemptsUsed: Number(row.attempts_used ?? 0),
       },
       reviewId: "",
       periodId: row.class_id as string,

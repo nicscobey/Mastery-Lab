@@ -39,6 +39,7 @@ export function KindLabel({ kind = "practice", testKind }: { kind?: "practice" |
 export function assignmentAction(a: StudentAssignment) {
   if (a.kind === "test") {
     const page = studentTestPath(a.id);
+    if (a.test?.anotherAttempt) return { label: `Start attempt ${a.test.attemptsUsed + 1}`, href: page, page };
     return { label: a.test?.status === "in_progress" ? "Resume" : "Start", href: page, page };
   }
   if (a.kind === "lab" && a.lab) {
@@ -148,6 +149,7 @@ function LabRow({
 
 /** "45 minutes"; "Submitted · 85%" once released. */
 function testLine(t: StudentTest) {
+  if (t.anotherAttempt) return "Your teacher gave you another attempt";
   if (t.status === "submitted") {
     return t.released && t.pointsEarned !== null && t.pointsPossible !== null
       ? `${Math.round(t.pointsEarned * 100) / 100} / ${Math.round(t.pointsPossible * 100) / 100} points`
@@ -187,7 +189,11 @@ function TestRow({
         </p>
       </div>
       <span className="w-[21rem] max-w-full text-sm text-slate-600 tabular-nums">{testLine(t)}</span>
-      {t.status === "submitted" ? (
+      {t.anotherAttempt ? (
+        <Link href={action.href} className="min-w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800" data-testid="test-another-attempt">
+          {action.label} &rarr;
+        </Link>
+      ) : t.status === "submitted" ? (
         <Link href={action.page} className="min-w-24 text-right text-sm font-medium text-accent-700 hover:text-accent-800">
           {t.released && t.scorePercent !== null ? `Submitted · ${Math.round(t.scorePercent)}%` : "Submitted"}
         </Link>

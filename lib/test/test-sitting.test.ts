@@ -3,6 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   clockOffset,
+  countsSentence,
+  doneHeading,
   formatClock,
   lateStartNote,
   myMinutes,
@@ -10,6 +12,7 @@ import {
   releaseSentence,
   remainingMs,
   savesFailing,
+  sittingLeftMs,
   submitConfirmText,
   timeWarning,
 } from "../test-sitting";
@@ -59,4 +62,21 @@ test("navigator counts and the failing-saves banner after 10 seconds", () => {
   assert.equal(savesFailing(null, 50_000), false);
   assert.equal(savesFailing(1_000, 10_999), false);
   assert.equal(savesFailing(1_000, 11_000), true);
+});
+
+test("8c: paused, the clock stops at the pause; the heading when the teacher submitted; which attempt counts", () => {
+  const deadline = "2026-12-10T10:30:00Z";
+  const pausedAt = "2026-12-10T10:20:00Z";
+  const later = Date.parse("2026-12-10T10:29:00Z");
+  // Paused with 10 minutes left: still 10 minutes, whatever the time now.
+  assert.equal(sittingLeftMs(deadline, pausedAt, later, 0), 600_000);
+  assert.equal(sittingLeftMs(deadline, pausedAt, later + 3_600_000, 0), 600_000);
+  assert.equal(sittingLeftMs(deadline, null, later, 0), 60_000);
+  assert.equal(sittingLeftMs(deadline, null, later, 5_000), 55_000);
+  assert.equal(doneHeading("submitted_by_teacher", false), "Your teacher submitted your answers");
+  assert.equal(doneHeading("submitted_by_timer", false), "Time's up: your answers were submitted");
+  assert.equal(doneHeading(null, true), "Time's up: your answers were submitted");
+  assert.equal(doneHeading("submitted", false), "Your answers were submitted");
+  assert.equal(countsSentence("highest"), "Your highest score counts.");
+  assert.equal(countsSentence("latest"), "Your latest attempt counts.");
 });
