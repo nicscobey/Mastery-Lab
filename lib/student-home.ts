@@ -1,0 +1,289 @@
+// Student Home: what's due next (docs/due-days-design.md §5), using today's
+// due times. Pure functions, run in the student's browser (their local
+// dates); unit-tested in lib/test/student-home.test.ts.
+
+/** School days are weekdays until a school calendar exists (Q3). */
+export const isSchoolDay = (d: Date) => d.getDay() !== 0 && d.getDay() !== 6;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Local midnight of the day `t` falls on. */
+export function startOfDay(t: Date): Date {
+  return new Date(t.getFullYear(), t.getMonth(), t.getDate());
+}
+
+/** The same local calendar day plus `n` days (DST-safe). */
+export function addDays(d: Date, n: number): Date {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+}
+
+/** Calendar days from today to the day of `t` (0 = today), in local time. */
+export function calendarDaysUntil(t: Date, now: Date): number {
+  return Math.round((startOfDay(t).getTime() - startOfDay(now).getTime()) / DAY_MS);
+}
+
+/** The n-th school day after today (n = 1: the next school day; Friday → Monday). */
+export function schoolDayAfter(now: Date, n: number): Date {
+  let d = startOfDay(now);
+  let left = n;
+  while (left > 0) {
+    d = addDays(d, 1);
+    if (isSchoolDay(d)) left -= 1;
+  }
+  return d;
+}
+
+/** "Today", "Tmrw", "2 days": the countdown badge (calendar days, Q3). */
+export function countdownLabel(t: Date, now: Date): string {
+  const n = calendarDaysUntil(t, now);
+  if (n <= 0) return "Today";
+  if (n === 1) return "Tmrw";
+  return `${n} days`;
+}
+
+/** "Today, 9:55 AM", "Tomorrow, 9:55 AM", "Thu 9:55 AM" within a week, else "Thu, Dec 17, 9:55 AM". */
+export function dayTimeText(iso: string, now: Date): string {
+  const t = new Date(iso);
+  const time = t.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  const n = calendarDaysUntil(t, now);
+  if (n === 0) return `Today, ${time}`;
+  if (n === 1) return `Tomorrow, ${time}`;
+  if (n === -1) return `Yesterday, ${time}`;
+  const weekday = t.toLocaleDateString("en-US", { weekday: "short" });
+  if (Math.abs(n) < 7) return `${weekday} ${time}`;
+  return `${weekday}, ${t.toLocaleDateString("en-US", { month: "short", day: "numeric" })}, ${time}`;
+}
+
+/** "Thursday, December 10": the header's date. */
+export const longDate = (now: Date) => now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+
+// Quizzes and tests ------------------------------------------------------------
+
+export type HomeTest = {
+  id: string;
+  title: string;
+  kind: "quiz" | "test";
+  courseId: string;
+  className: string;
+  color: string;
+  status: "upcoming" | "open" | "in_progress" | "submitted" | "closed";
+  opensAt: string;
+  /** Null: open until the teacher closes it. */
+  closesAt: string | null;
+  /** With their extra time. */
+  minutes: number;
+  /** Their extra minutes (0 without extra time). */
+  extraMinutes: number;
+  skillsTotal: number;
+  skillsProficient: number;
+};
+
+/**
+ * The card: quizzes and tests to take that are open now or open by the end of
+ * the 3rd school day after today, soonest first; and the next one after those.
+ */
+export function upcomingTests<T extends HomeTest>(tests: T[], now: Date, schoolDays = 3): { soon: T[]; after: T | null } {
+  const until = addDays(schoolDayAfter(now, schoolDays), 1).getTime();
+  const todo = tests
+    .filter((t) => t.status === "upcoming" || t.status === "open" || t.status === "in_progress")
+    .sort((a, b) => a.opensAt.localeCompare(b.opensAt) || a.title.localeCompare(b.title));
+  const soon = todo.filter((t) => Date.parse(t.opensAt) < until);
+  const after = todo.find((t) => Date.parse(t.opensAt) >= until) ?? null;
+  return { soon, after };
+}
+
+/** "20 min" or "20 min (+10 extra)". */
+export function lengthText(minutes: number, extraMinutes: number): string {
+  return extraMinutes > 0 ? `${minutes - extraMinutes} min (+${extraMinutes} extra)` : `${minutes} min`;
+}
+
+/** "proficient in 1 of 2 skills", or null when the test has none to count. */
+export function testSkillsText(proficient: number, total: number): string | null {
+  if (total === 0) return null;
+  return `proficient in ${proficient} of ${total} ${total === 1 ? "skill" : "skills"}`;
+}
+
+/** "Study 2 skills", or "Review" once every skill is Proficient. */
+export function studyLabel(proficient: number, total: number): string {
+  const left = total - proficient;
+  return left > 0 ? `Study ${left} ${left === 1 ? "skill" : "skills"}` : "Review";
+}
+
+// Homework -----------------------------------------------------------------------
+
+export type HomeHomework = {
+  kind: "practice" | "lab";
+  id: string;
+  title: string;
+  courseId: string;
+  className: string;
+  color: string;
+  /** Their own due time; null: no due date. */
+  dueAt: string | null;
+  /** Practice: every skill Proficient. Lab: handed in. */
+  finished: boolean;
+  hidden: boolean;
+};
+
+/** Past-due items drop off Home this long after the due time (Q9). */
+export const PAST_DUE_DAYS = 14;
+
+export type HomeworkLists<T> = {
+  pastDue: T[];
+  hiddenPastDue: T[];
+  today: T[];
+  /** The next school day (Friday → Monday). */
+  tomorrow: T[];
+  tomorrowDate: Date;
+  comingUp: T[];
+  doneThisWeek: T[];
+};
+
+const byDue = <T extends HomeHomework>(a: T, b: T) =>
+  (a.dueAt ?? "\uffff").localeCompare(b.dueAt ?? "\uffff") || a.title.localeCompare(b.title);
+
+/** Monday 00:00 of the local week `now` is in. */
+export function startOfWeek(now: Date): Date {
+  const d = startOfDay(now);
+  return addDays(d, -((d.getDay() + 6) % 7));
+}
+
+export function homeworkLists<T extends HomeHomework>(items: T[], now: Date): HomeworkLists<T> {
+  const t = now.getTime();
+  const todayEnd = addDays(startOfDay(now), 1).getTime();
+  const tomorrowDate = schoolDayAfter(now, 1);
+  const tomorrowStart = tomorrowDate.getTime();
+  const tomorrowEnd = addDays(tomorrowDate, 1).getTime();
+  const weekStart = startOfWeek(now).getTime();
+  const weekEnd = addDays(startOfWeek(now), 7).getTime();
+  const dropOff = t - PAST_DUE_DAYS * DAY_MS;
+  const due = (x: T) => (x.dueAt === null ? null : Date.parse(x.dueAt));
+
+  const open = items.filter((x) => !x.finished);
+  const past = open.filter((x) => {
+    const d = due(x);
+    return d !== null && d < t && d >= dropOff;
+  });
+  return {
+    pastDue: past.filter((x) => !x.hidden).sort(byDue),
+    hiddenPastDue: past.filter((x) => x.hidden).sort(byDue),
+    today: open.filter((x) => {
+      const d = due(x);
+      return d !== null && d >= t && d < todayEnd;
+    }).sort(byDue),
+    tomorrow: open.filter((x) => {
+      const d = due(x);
+      return d !== null && d >= Math.max(tomorrowStart, todayEnd) && d < tomorrowEnd;
+    }).sort(byDue),
+    tomorrowDate,
+    comingUp: open.filter((x) => {
+      const d = due(x);
+      // Between today and the next school day (a weekend) counts as coming up too.
+      return d === null || (d >= todayEnd && (d < tomorrowStart || d >= tomorrowEnd));
+    }).sort(byDue),
+    doneThisWeek: items.filter((x) => {
+      const d = due(x);
+      return x.finished && d !== null && d >= weekStart && d < weekEnd;
+    }).sort(byDue),
+  };
+}
+
+/** "2 things due tomorrow", "1 thing due Monday", "Nothing due tomorrow" (homework only). */
+export function dueSummary(count: number, tomorrowDate: Date, now: Date): string {
+  const when = calendarDaysUntil(tomorrowDate, now) === 1 ? "tomorrow" : tomorrowDate.toLocaleDateString("en-US", { weekday: "long" });
+  if (count === 0) return `Nothing due ${when}`;
+  return `${count} ${count === 1 ? "thing" : "things"} due ${when}`;
+}
+
+/** The heading for the next school day: "Tomorrow · Thursday" or "Monday". */
+export function tomorrowHeading(tomorrowDate: Date, now: Date): string {
+  const day = tomorrowDate.toLocaleDateString("en-US", { weekday: "long" });
+  return calendarDaysUntil(tomorrowDate, now) === 1 ? `Tomorrow · ${day}` : day;
+}
+
+// Class colors -------------------------------------------------------------------
+
+/** The palette (courses.color): accessible on white; always beside the class name. */
+export const CLASS_COLORS: Record<string, { label: string; hex: string }> = {
+  blue: { label: "Blue", hex: "#2563eb" },
+  teal: { label: "Teal", hex: "#0d9488" },
+  green: { label: "Green", hex: "#16a34a" },
+  amber: { label: "Amber", hex: "#b45309" },
+  purple: { label: "Purple", hex: "#9333ea" },
+  red: { label: "Red", hex: "#dc2626" },
+  orange: { label: "Orange", hex: "#c2410c" },
+  pink: { label: "Pink", hex: "#db2777" },
+};
+
+export const classColorHex = (color: string | null | undefined) => CLASS_COLORS[color ?? ""]?.hex ?? CLASS_COLORS.blue.hex;
+
+// The calendar feed ----------------------------------------------------------------
+
+export type FeedEvent = {
+  kind: "quiz" | "test" | "practice" | "lab";
+  id: string;
+  title: string;
+  className: string;
+  period: string | null;
+  startsAt: string;
+  /** Tests: their close (null: no close time). Homework: null (15 minutes long). */
+  endsAt: string | null;
+  /** Tests: the time limit with their extra time. */
+  minutes: number | null;
+  url: string;
+};
+
+/** iCal text escaping (RFC 5545 §3.3.11). */
+export function icalText(s: string): string {
+  return s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+}
+
+/** 20261210T145500Z */
+export function icalTime(iso: string): string {
+  return new Date(iso).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+}
+
+const bytes = (s: string) => new TextEncoder().encode(s).length;
+
+/** Lines longer than 75 octets are folded (RFC 5545 §3.1). */
+function fold(line: string): string {
+  const out: string[] = [];
+  let rest = line;
+  while (bytes(rest) > 75) {
+    let cut = 75;
+    while (bytes(rest.slice(0, cut)) > 75) cut -= 1;
+    out.push(rest.slice(0, cut));
+    rest = " " + rest.slice(cut);
+  }
+  out.push(rest);
+  return out.join("\r\n");
+}
+
+/** The whole feed as iCal text. */
+export function icalFeed(events: FeedEvent[], generatedAt: string): string {
+  const stamp = icalTime(generatedAt);
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//STEMwise//Due dates//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:STEMwise"];
+  for (const e of events) {
+    const isTest = e.kind === "quiz" || e.kind === "test";
+    const start = e.startsAt;
+    const end = isTest
+      ? (e.endsAt ?? new Date(Date.parse(start) + (e.minutes ?? 60) * 60_000).toISOString())
+      : new Date(Date.parse(start) + 15 * 60_000).toISOString();
+    const summary = isTest ? `${e.kind === "quiz" ? "Quiz" : "Test"}: ${e.title} (${e.className})` : `Due: ${e.title} (${e.className})`;
+    const description = [e.period, isTest ? (e.endsAt ? null : "Open until your teacher closes it") : null].filter(Boolean).join("\n");
+    lines.push(
+      "BEGIN:VEVENT",
+      `UID:${e.kind === "quiz" || e.kind === "test" ? "test" : e.kind}-${e.id}@stemwise`,
+      `DTSTAMP:${stamp}`,
+      `LAST-MODIFIED:${stamp}`,
+      `DTSTART:${icalTime(start)}`,
+      `DTEND:${icalTime(end)}`,
+      fold(`SUMMARY:${icalText(summary)}`),
+      ...(description ? [fold(`DESCRIPTION:${icalText(description)}`)] : []),
+      fold(`URL:${e.url}`),
+      "END:VEVENT",
+    );
+  }
+  lines.push("END:VCALENDAR");
+  return lines.join("\r\n") + "\r\n";
+}
