@@ -130,7 +130,7 @@ function CourseCard({ course: c, all }: { course: TeacherCourse; all: TeacherCou
           </p>
         </div>
         <CourseActions
-          course={{ id: c.id, name: c.name, subject: c.subject, schoolYear: c.schoolYear, archived: c.archived }}
+          course={{ id: c.id, name: c.name, subject: c.subject, schoolYear: c.schoolYear, color: c.color, archived: c.archived }}
           mergeTargets={targets}
         />
       </div>

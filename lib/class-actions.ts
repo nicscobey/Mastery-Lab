@@ -23,7 +23,7 @@ export type CourseFormState =
 export type SimpleState = { error?: string; saved?: boolean } | undefined;
 /** Edit class: the values the form should show next (saved, or typed after an error). */
 export type UpdateCourseState =
-  | { error?: string; saved?: boolean; values?: { name: string; subject: string; schoolYear: string } }
+  | { error?: string; saved?: boolean; values?: { name: string; subject: string; schoolYear: string; color?: string } }
   | undefined;
 
 function readCourseFields(formData: FormData) {
@@ -97,14 +97,19 @@ export async function updateCourse(
     p_school_year: values.schoolYear,
   });
   if (error) return { error: explain(error), values: typed };
+  const color = formData.get("color");
+  if (typeof color === "string" && color) {
+    const { error: colorError } = await supabase.rpc("set_course_color", { p_course_id: courseId, p_color: color });
+    if (colorError) return { error: explain(colorError), values: typed };
+  }
   const [{ data: periods }, { data: saved }] = await Promise.all([
     supabase.from("classes").select("id").eq("course_id", courseId),
-    supabase.from("courses").select("name, subject, school_year").eq("id", courseId).maybeSingle(),
+    supabase.from("courses").select("name, subject, school_year, color").eq("id", courseId).maybeSingle(),
   ]);
   refreshClasses(...(periods ?? []).map((p) => p.id));
   return {
     saved: true,
-    values: saved ? { name: saved.name, subject: saved.subject, schoolYear: saved.school_year } : typed,
+    values: saved ? { name: saved.name, subject: saved.subject, schoolYear: saved.school_year, color: saved.color } : typed,
   };
 }
 

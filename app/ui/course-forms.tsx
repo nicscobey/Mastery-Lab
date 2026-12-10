@@ -15,6 +15,7 @@ import {
 import { courseFormDefaults, type CourseValues } from "@/lib/course-form";
 import { managePeriodsPath } from "@/lib/paths";
 import { formatSchoolYear, SUBJECTS } from "@/lib/school-year";
+import { CLASS_COLORS } from "@/lib/student-home";
 
 // Forms for classes and their periods (docs/navigation-redesign-tech.md,
 // phase 1). On screen a `courses` row is a "class" and a `classes` row is a
@@ -185,7 +186,7 @@ export function CourseActions({
   course,
   mergeTargets,
 }: {
-  course: { id: string; name: string; subject: string; schoolYear: string; archived: boolean };
+  course: { id: string; name: string; subject: string; schoolYear: string; color: string; archived: boolean };
   /** The teacher's other open classes in the same school year. */
   mergeTargets: { id: string; name: string }[];
 }) {
@@ -226,11 +227,16 @@ export function CourseActions({
   );
 }
 
-function EditCourseForm({ course }: { course: { id: string; name: string; subject: string; schoolYear: string } }) {
+function EditCourseForm({
+  course,
+}: {
+  course: { id: string; name: string; subject: string; schoolYear: string; color: string };
+}) {
   const [state, action, pending] = useActionState(updateCourse.bind(null, course.id), undefined);
   return (
     <form action={action} className="space-y-4">
       <KeyedCourseFields returned={state?.values} fallback={course} />
+      <ColorField key={state?.values?.color ?? course.color} value={state?.values?.color ?? course.color} />
       <Message state={state} />
       <button type="submit" disabled={pending} className={secondaryButtonClass}>
         {pending ? "Saving…" : "Save class"}
@@ -336,6 +342,28 @@ function MergeForm({
 }
 
 // ---------------------------------------------------------------------------
+
+/** The class color students see beside its name on their Home (docs/due-days-design.md §5.3). */
+function ColorField({ value }: { value: string }) {
+  return (
+    <fieldset>
+      <legend className="block text-sm font-medium text-slate-700">Class color</legend>
+      <p className="text-sm text-slate-500">Students see it beside the class name on their Home.</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {Object.entries(CLASS_COLORS).map(([name, c]) => (
+          <label
+            key={name}
+            className="flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-300 bg-white px-2.5 py-1 text-sm text-slate-700 has-checked:border-slate-900 has-checked:ring-1 has-checked:ring-slate-900 has-focus-visible:outline-2 has-focus-visible:outline-brand-500"
+          >
+            <input type="radio" name="color" value={name} defaultChecked={name === value} className="sr-only" />
+            <span aria-hidden="true" className="inline-block size-3 rounded-full" style={{ backgroundColor: c.hex }} />
+            {c.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 
 /** Rename one period (Manage periods). */
 export function RenamePeriodForm({ periodId, label }: { periodId: string; label: string }) {

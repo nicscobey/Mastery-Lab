@@ -88,6 +88,8 @@ export type TeacherCourse = {
   name: string;
   subject: string;
   schoolYear: string;
+  /** The class color students see beside its name (a palette name, lib/student-home.ts). */
+  color: string;
   archived: boolean;
   periods: TeacherPeriod[];
   activeStudents: number;
@@ -98,7 +100,7 @@ export async function getTeacherCourses(teacherId: string): Promise<TeacherCours
   await io();
   const supabase = await createClient();
   const [courses, periods] = await Promise.all([
-    supabase.from("courses").select("id, name, subject, school_year, archived_at").eq("teacher_id", teacherId),
+    supabase.from("courses").select("id, name, subject, school_year, color, archived_at").eq("teacher_id", teacherId),
     supabase
       .from("class_progress_summary")
       .select("class_id, course_id, name, section, archived, active_students")
@@ -126,6 +128,7 @@ export async function getTeacherCourses(teacherId: string): Promise<TeacherCours
         name: c.name,
         subject: c.subject,
         schoolYear: c.school_year,
+        color: c.color ?? "blue",
         archived: c.archived_at !== null,
         periods: mine,
         activeStudents: mine.filter((p) => !p.archived).reduce((n, p) => n + p.activeStudents, 0),

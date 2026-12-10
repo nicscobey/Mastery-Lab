@@ -87,6 +87,49 @@ export function MySkills({ course }: { course: StudentCourse }) {
   );
 }
 
+/**
+ * "Study N skills" from Home: the skills on one quiz or test, each with its
+ * level and where to practice it (docs/due-days-design.md §5.2).
+ */
+export function TestStudy({
+  course,
+  study,
+}: {
+  course: StudentCourse;
+  study: { title: string; kind: "quiz" | "test"; skills: { id: string; title: string }[] };
+}) {
+  const mine = new Map(course.skills.map((s) => [s.id, s]));
+  const rows = study.skills.map((s) => mine.get(s.id) ?? { id: s.id, title: s.title, state: "not_started" as const, assignmentId: null });
+  const proficient = rows.filter((s) => s.state === "proficient").length;
+  return (
+    <Card
+      className="mt-8"
+      title={`Study for ${study.title}`}
+      description={`The skills on this ${study.kind}. You're proficient in ${proficient} of ${rows.length}.`}
+    >
+      <ul className="divide-y divide-slate-100" data-testid="test-study">
+        {rows.map((s) => (
+          <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3" data-testid="test-study-skill">
+            <SkillChip skill={s} />
+            {s.assignmentId ? (
+              <Link href={assignmentPath(s.assignmentId)} className={s.state === "proficient" ? secondaryButtonClass : primaryButtonClass}>
+                {s.state === "proficient" ? "Review" : "Practice"}
+              </Link>
+            ) : (
+              <span className="text-sm text-slate-500">No practice assigned for this skill yet</span>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p className="border-t border-slate-100 px-5 py-3 text-sm">
+        <Link href={`/classes/${course.id}/skills`} className="font-medium text-brand-700 hover:text-brand-800">
+          Show all my skills
+        </Link>
+      </p>
+    </Card>
+  );
+}
+
 function PracticeNextRow({ skill, unit }: { skill: StudentSkill; unit: string | null }) {
   return (
     <li className="grid gap-3 px-5 py-4 lg:grid-cols-[minmax(0,1fr)_20rem_20rem] lg:items-center" data-testid="practice-next-row">
