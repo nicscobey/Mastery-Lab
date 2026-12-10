@@ -24,8 +24,12 @@ export type HomeItem = HomeHomework & {
 
 export type HomeTestItem = HomeTest & { period: string | null; href: string; studyHref: string };
 
+/** "New results": a quiz or test whose result reached the student in the last 3 days. */
+export type NewResult = { id: string; title: string; kind: "quiz" | "test"; className: string; color: string; href: string };
+
 export type StudentHomeData = {
   tests: HomeTestItem[];
+  newResults: NewResult[];
   homework: HomeItem[];
   feed: { on: boolean; createdAt: string | null; lastFetchedAt: string | null };
 };
@@ -76,7 +80,7 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
       }),
   );
 
-  const [hidden, feed, myTests] = await Promise.all([
+  const [hidden, feed, myTests, released] = await Promise.all([
     supabase.from("student_hidden_items").select("item_kind, item_id"),
     supabase.rpc("my_calendar_feed"),
     courses.length
@@ -86,8 +90,23 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
           .in("course_id", courses.map((c) => c.id))
           .in("status", ["upcoming", "open", "in_progress"])
       : Promise.resolve({ data: [], error: null }),
+    courses.length ? supabase.rpc("my_new_results") : Promise.resolve({ data: [], error: null }),
   ]);
-  if (hidden.error || feed.error || myTests.error) throw new Error("Could not load your Home.");
+  if (hidden.error || feed.error || myTests.error || released.error) throw new Error("Could not load your Home.");
+
+  // Newest first, as my_new_results gives them.
+  const releasedIds = ((released.data ?? []) as { assessment_assignment_id: string }[]).map((r) => r.assessment_assignment_id);
+  const resultRows = releasedIds.length
+    ? await supabase.from("my_tests").select("assessment_assignment_id, course_id, title, kind").in("assessment_assignment_id", releasedIds)
+    : { data: [], error: null };
+  if (resultRows.error) throw new Error("Could not load your Home.");
+  const resultOf = new Map((resultRows.data ?? []).map((r) => [r.assessment_assignment_id as string, r]));
+  const newResults: NewResult[] = releasedIds.flatMap((id) => {
+    const r = resultOf.get(id);
+    const course = r ? byCourse.get(r.course_id as string) : undefined;
+    if (!r || !course) return [];
+    return [{ id, title: r.title as string, kind: r.kind as "quiz" | "test", className: course.name, color: course.color, href: studentTestPath(id) }];
+  });
 
   const hiddenKeys = new Set((hidden.data ?? []).map((h) => `${h.item_kind}:${h.item_id}`));
   for (const h of homework) h.hidden = hiddenKeys.has(`${h.kind}:${h.id}`);
@@ -150,6 +169,7 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
   const f = (feed.data ?? {}) as { on?: boolean; created_at?: string | null; last_fetched_at?: string | null };
   return {
     tests,
+    newResults,
     homework,
     feed: { on: Boolean(f.on), createdAt: f.created_at ?? null, lastFetchedAt: f.last_fetched_at ?? null },
   };

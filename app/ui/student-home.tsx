@@ -95,7 +95,13 @@ function ClassCard({ course }: { course: StudentCourse }) {
       data-testid="student-class-card"
     >
       <p className="flex items-center gap-2 font-semibold text-slate-900">
-        <span aria-hidden="true" className="inline-block size-2.5 shrink-0 rounded-full" style={{ backgroundColor: classColorHex(course.color) }} />
+        <span
+          aria-hidden="true"
+          className="inline-block size-2.5 shrink-0 rounded-full"
+          style={{ backgroundColor: classColorHex(course.color) }}
+          data-testid="class-color"
+          data-color={course.color}
+        />
         {course.name}
       </p>
       <p className="mt-0.5 text-sm text-slate-500">

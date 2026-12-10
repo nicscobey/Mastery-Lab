@@ -8,7 +8,8 @@ import { authFile, screenshotDir, seed } from "./seed-data";
 // The student's Home as "what's due next" (docs/due-days-design.md §5), in
 // Avery's Algebra period. Each run makes its own quiz (tomorrow, on a
 // proficient and a developing skill), a unit test 8 school days out, two
-// practices past due and one due on the next school day (e2e/home-fixture.mjs).
+// practices past due, one due on the next school day, and a quiz with results
+// on submit that the student has handed in (e2e/home-fixture.mjs).
 const { alg } = seed;
 const label = `Home ${Math.random().toString(36).slice(2, 7)}`;
 const QUIZ = `${label} quiz`;
@@ -16,16 +17,17 @@ const UNIT_TEST = `${label} unit test`;
 const PAST_A = `${label} past due A`;
 const PAST_B = `${label} past due B`;
 const TOMORROW = `${label} due tomorrow`;
+const RESULTS_QUIZ = `${label} results quiz`;
 
 test.describe.configure({ mode: "serial" });
 test.use({ storageState: authFile("student") });
 
-let ids = { quiz: "", unitTest: "", pastDueA: "", pastDueB: "", tomorrow: "" };
+let ids = { quiz: "", unitTest: "", pastDueA: "", pastDueB: "", tomorrow: "", resultsQuiz: "" };
 test.beforeAll(() => {
   ids = JSON.parse(
     execFileSync(
       "node",
-      [path.join(__dirname, "home-fixture.mjs"), alg.id, alg.period.id, label, alg.skills.solving, alg.skills.notation, alg.skills.graphing],
+      [path.join(__dirname, "home-fixture.mjs"), alg.id, alg.period.id, label, alg.skills.solving, alg.skills.notation, alg.skills.graphing, seed.studentId],
       { encoding: "utf8" },
     ),
   );
@@ -156,6 +158,28 @@ test("Add to my calendar: a private link that works signed out; Make a new link 
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId("add-to-calendar")).toBeFocused();
+});
+
+test("New results: a quiz whose result came out in the last 3 days, linking to it", async ({ page }) => {
+  await home(page);
+  const line = page.getByTestId("new-results");
+  await expect(line).toContainText("New results:");
+  const item = line.getByTestId("new-result").filter({ hasText: RESULTS_QUIZ });
+  await expect(item).toContainText(alg.name);
+  // No score on Home.
+  await expect(line).not.toContainText("%");
+  // A handed-in quiz isn't in the quizzes & tests card.
+  await expect(page.getByTestId("home-test").filter({ hasText: RESULTS_QUIZ })).toHaveCount(0);
+  await item.getByRole("link", { name: RESULTS_QUIZ, exact: true }).click();
+  await expect(page).toHaveURL(`/tests/${ids.resultsQuiz}`);
+  await expect(page.getByRole("heading", { name: RESULTS_QUIZ })).toBeVisible();
+});
+
+test("class colors: each of the student's classes has its own", async ({ page }) => {
+  await home(page);
+  const colors = await page.getByTestId("class-color").evaluateAll((els) => els.map((e) => e.getAttribute("data-color")));
+  expect(colors.length).toBeGreaterThan(1);
+  expect(new Set(colors).size).toBe(Math.min(colors.length, 8));
 });
 
 test("phone width: nothing runs off the side", async ({ page }) => {

@@ -93,10 +93,15 @@ export function GuidedTour({ tourKey, steps, show }: { tourKey: TutorialKey; ste
     position = { left: rect.right + GAP, top: Math.min(Math.max(GAP, rect.top - 8), window.innerHeight - 240) };
   } else {
     const left = Math.min(Math.max(GAP, rect.left), window.innerWidth - width - GAP);
+    // Below the target, else above it; a target taller than the screen
+    // (student Home's Homework) leaves no room for either, so the popup sits
+    // at the bottom of the screen, over it, and is never off-screen.
     position =
       window.innerHeight - rect.bottom > 240
         ? { left, top: rect.bottom + GAP }
-        : { left, bottom: window.innerHeight - rect.top + GAP };
+        : rect.top > 240
+          ? { left, bottom: window.innerHeight - rect.top + GAP }
+          : { left, bottom: GAP };
   }
 
   const titleId = `tour-${tourKey}-${index}`;

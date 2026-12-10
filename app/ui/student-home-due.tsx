@@ -103,6 +103,8 @@ function Due({ data, children }: { data: StudentHomeData; children?: React.React
 
       {children && <div className="mt-6">{children}</div>}
 
+      {data.newResults.length > 0 && <NewResults results={data.newResults} />}
+
       {soon.length > 0 && <TestsCard soon={soon} after={after} now={now} />}
 
       <section className="mt-8 rounded-xl border border-slate-200 bg-white shadow-xs" data-tour="my-assignments" data-testid="homework">
@@ -210,6 +212,24 @@ function Due({ data, children }: { data: StudentHomeData; children?: React.React
 }
 
 // Quizzes and tests ------------------------------------------------------------
+
+/** One line, only when a quiz or test result reached them in the last 3 days. No scores on Home. */
+function NewResults({ results }: { results: StudentHomeData["newResults"] }) {
+  return (
+    <p className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600" data-testid="new-results">
+      <span className="font-semibold text-slate-900">New results:</span>
+      {results.map((r, i) => (
+        <span key={r.id} className="inline-flex items-center gap-1.5" data-testid="new-result">
+          <Link href={r.href} className="font-medium text-brand-700 underline-offset-2 hover:text-brand-800 hover:underline">
+            {r.title}
+          </Link>
+          <ClassName name={r.className} color={r.color} />
+          {i < results.length - 1 && <span aria-hidden="true" className="text-slate-300">·</span>}
+        </span>
+      ))}
+    </p>
+  );
+}
 
 function TestsCard({ soon, after, now }: { soon: HomeTestItem[]; after: HomeTestItem | null; now: Date }) {
   return (
