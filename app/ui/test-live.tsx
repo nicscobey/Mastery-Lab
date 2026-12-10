@@ -7,8 +7,9 @@ import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
 import { TestAlertsSetup } from "@/app/ui/test-alerts";
 import { createClient } from "@/lib/supabase/client";
-import { loadLiveState, recordConnectionLost } from "@/lib/test-live-actions";
+import { addStudentTime, loadLiveState, pauseStudent, recordConnectionLost, resumeStudent, submitForStudent } from "@/lib/test-live-actions";
 import {
+  addMinutesProblem,
   alertText,
   EXCUSE_HOLD_MS,
   extraTimeText,
@@ -24,8 +25,10 @@ import {
   planNotification,
   REFRESH_MS,
   shouldNotify,
+  timeLeftMs,
   toLiveState,
   type AlertedDeparture,
+  type AttemptClock,
   type LiveEvent,
   type LiveState,
   type LiveStudent,
@@ -41,6 +44,8 @@ import { formatClock } from "@/lib/test-sitting";
 // or window unfocused, and no pop-out open); the tab title and icon turn red
 // with a count; an optional sound. Alerts are raised in the Realtime message
 // handler, never by a timer, so a throttled background tab still alerts.
+// The teacher's controls (§8c) on each student working: Add time,
+// Pause/Resume and Submit for student.
 
 type Message = {
   kind: string;
@@ -50,6 +55,7 @@ type Message = {
   reason?: string | null;
   may_be_excused?: boolean;
   excuses_event_id?: number | null;
+  by?: string | null;
   at: string;
 };
 
@@ -68,6 +74,9 @@ const LOGGED = new Set([
   "copy_blocked",
   "page_modified",
   "fullscreen_unavailable",
+  "time_added",
+  "paused",
+  "unpaused",
 ]);
 
 declare global {
@@ -225,7 +234,7 @@ export function LiveView({
     }
     const srv = t + offsetRef.current;
     for (const s of stateRef.current.students) {
-      if (s.status !== "in_progress" || !s.attemptId || s.lostAt) continue;
+      if (s.status !== "in_progress" || !s.attemptId || s.lostAt || s.pausedAt) continue;
       const seen = s.lastSeenAt ?? s.startedAt;
       if (!seen || srv - Date.parse(seen) < LOST_AFTER_MS) continue;
       const key = `${s.attemptId}:${seen}`;
@@ -256,6 +265,8 @@ export function LiveView({
             reason: m.reason ?? null,
             excused: false,
             at: m.at,
+            by: m.by ?? null,
+            minutes: null,
           };
           next = { ...next, events: [e, ...next.events.filter((x) => x.id !== e.id)].slice(0, 200) };
         }
@@ -281,7 +292,7 @@ export function LiveView({
       if (m.kind === "connection_lost" && m.event_id) {
         raise(`lost:${m.event_id}`, m.student_id, "connection_lost", null);
       }
-      if (["started", "resumed", "answered", "submitted"].includes(m.kind)) refreshSoon();
+      if (["started", "resumed", "answered", "submitted", "time_added", "paused", "unpaused"].includes(m.kind)) refreshSoon();
       check();
     },
     [check, raise, refreshSoon],
@@ -360,6 +371,21 @@ export function LiveView({
       restoreIcon?.();
     };
   }, [state.test.title, unseen]);
+
+  // A control's answer: the attempt's clock now (the 20-second refresh and the broadcast catch up the rest).
+  const applyClock = useCallback(
+    (studentId: string, c: AttemptClock) => {
+      setState((s) =>
+        patch(s, studentId, {
+          status: c.status as LiveStudent["status"],
+          deadlineAt: c.deadlineAt,
+          pausedAt: c.pausedAt,
+        }),
+      );
+      refreshSoon();
+    },
+    [refreshSoon],
+  );
 
   async function openPopout() {
     if (!window.documentPictureInPicture) return;
@@ -496,7 +522,16 @@ export function LiveView({
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {ordered.map((s) => (
-                  <Row key={s.studentId} s={s} highlighted={highlight === s.studentId} serverNow={serverNow} periodLabel={multiplePeriods ? periodLabels[s.periodId] : null} paperHref={paperHref} />
+                  <Row
+                    key={s.studentId}
+                    s={s}
+                    highlighted={highlight === s.studentId}
+                    serverNow={serverNow}
+                    periodLabel={multiplePeriods ? periodLabels[s.periodId] : null}
+                    paperHref={paperHref}
+                    kindWord={kindWord}
+                    onClock={applyClock}
+                  />
                 ))}
               </tbody>
             </table>
@@ -567,22 +602,27 @@ function Row({
   serverNow,
   periodLabel,
   paperHref,
+  kindWord,
+  onClock,
 }: {
   s: LiveStudent;
   highlighted: boolean;
   serverNow: number;
   periodLabel: string | null;
   paperHref: (attemptId: string) => string;
+  kindWord: string;
+  onClock: (studentId: string, c: AttemptClock) => void;
 }) {
   const look = lookOf(s, serverNow);
-  const left = s.status === "in_progress" && s.deadlineAt ? Math.max(0, Date.parse(s.deadlineAt) - serverNow) : null;
+  const left = timeLeftMs(s, serverNow);
   const extra = extraTimeText(s.extraMinutes);
   return (
     <tr
-      className={`${look ? "bg-red-50" : ""} ${highlighted ? "outline-2 -outline-offset-2 outline-amber-500" : ""}`}
+      className={`${look ? "bg-red-50" : s.pausedAt ? "bg-amber-50" : ""} ${highlighted ? "outline-2 -outline-offset-2 outline-amber-500" : ""}`}
       data-testid="live-row"
       data-student-id={s.studentId}
       data-look={look ?? undefined}
+      data-paused={s.pausedAt ? true : undefined}
       data-highlighted={highlighted || undefined}
     >
       <td className="px-4 py-2.5">
@@ -591,7 +631,7 @@ function Row({
       </td>
       <td className={`px-3 py-2.5 ${look ? "font-semibold text-red-800" : "text-slate-700"}`}>{liveStatusText(s, serverNow)}</td>
       <td className="px-3 py-2.5 whitespace-nowrap tabular-nums text-slate-700">
-        {left === null ? "—" : formatClock(left)}
+        {left === null ? "—" : s.pausedAt ? <span className="font-medium text-amber-800">Paused {formatClock(left)}</span> : formatClock(left)}
         {extra && <span className="ml-1.5 text-xs text-slate-500">{extra}</span>}
       </td>
       <td className="px-3 py-2.5 tabular-nums text-slate-700">{s.attemptId ? `${s.answered} / ${s.questions}` : "—"}</td>
@@ -605,15 +645,119 @@ function Row({
               View timeline
             </Link>
           )}
-          <button type="button" disabled title="Coming soon" className="rounded-md border border-slate-200 px-2 py-1 text-slate-400">
-            Add time
-          </button>
-          <button type="button" disabled title="Coming soon" className="rounded-md border border-slate-200 px-2 py-1 text-slate-400">
-            Pause
-          </button>
+          {s.status === "in_progress" && s.attemptId && (
+            <Controls attemptId={s.attemptId} studentId={s.studentId} name={s.name} paused={s.pausedAt !== null} kindWord={kindWord} onClock={onClock} />
+          )}
         </div>
       </td>
     </tr>
+  );
+}
+
+const controlClass = "rounded-md border border-slate-300 bg-white px-2 py-1 font-medium whitespace-nowrap text-slate-700 hover:bg-slate-50 disabled:opacity-50";
+
+/** Add time, Pause/Resume and Submit for student, on a student working. */
+function Controls({
+  attemptId,
+  studentId,
+  name,
+  paused,
+  kindWord,
+  onClock,
+}: {
+  attemptId: string;
+  studentId: string;
+  name: string;
+  paused: boolean;
+  kindWord: string;
+  onClock: (studentId: string, c: AttemptClock) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [minutes, setMinutes] = useState("5");
+  const inputId = `add-${attemptId}`;
+
+  async function run(action: () => Promise<{ ok: true; value: AttemptClock } | { ok: false; error: string }>) {
+    setBusy(true);
+    setError(null);
+    const r = await action();
+    setBusy(false);
+    if (!r.ok) {
+      setError(r.error);
+      return false;
+    }
+    onClock(studentId, r.value);
+    return true;
+  }
+
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    const n = Number(minutes);
+    const problem = addMinutesProblem(n);
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    if (await run(() => addStudentTime(attemptId, n))) setAdding(false);
+  }
+
+  return (
+    <div className="flex flex-col items-end gap-1" data-testid="live-controls">
+      <div className="flex flex-wrap justify-end gap-1.5">
+        <button type="button" className={controlClass} disabled={busy} aria-expanded={adding} onClick={() => setAdding((a) => !a)} data-testid="live-add-time">
+          Add time
+        </button>
+        <button
+          type="button"
+          className={controlClass}
+          disabled={busy}
+          onClick={() => void run(() => (paused ? resumeStudent(attemptId) : pauseStudent(attemptId)))}
+          data-testid={paused ? "live-resume" : "live-pause"}
+        >
+          {paused ? "Resume" : "Pause"}
+        </button>
+        <button
+          type="button"
+          className={controlClass}
+          disabled={busy}
+          onClick={() => {
+            if (window.confirm(`Submit ${name}'s ${kindWord} now? Their answers so far are graded, and they can't change them.`)) {
+              void run(() => submitForStudent(attemptId));
+            }
+          }}
+          data-testid="live-submit-for"
+        >
+          Submit for student
+        </button>
+      </div>
+      {adding && (
+        <form onSubmit={(e) => void add(e)} className="flex items-center gap-1.5" data-testid="live-add-form">
+          <label htmlFor={inputId} className="text-slate-600">
+            Minutes
+          </label>
+          <input
+            id={inputId}
+            type="number"
+            min={1}
+            max={120}
+            step={1}
+            required
+            value={minutes}
+            onChange={(e) => setMinutes(e.target.value)}
+            className="w-16 rounded-md border border-slate-300 px-2 py-1 text-right tabular-nums"
+          />
+          <button type="submit" className={controlClass} disabled={busy}>
+            Add
+          </button>
+        </form>
+      )}
+      {error && (
+        <p role="alert" className="max-w-56 text-right text-red-700">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 

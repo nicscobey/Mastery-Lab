@@ -22,6 +22,9 @@ import {
   needsLookText,
   periodIsLive,
   shouldNotify,
+  addMinutesProblem,
+  minutesText,
+  timeLeftMs,
   type LiveStudent,
 } from "@/lib/test-live";
 
@@ -46,6 +49,9 @@ function student(name: string, over: Partial<LiveStudent> = {}): LiveStudent {
     departures: 0,
     away: null,
     lostAt: null,
+    pausedAt: null,
+    attemptNumber: 1,
+    attemptsAllowed: 1,
     ...over,
   };
 }
@@ -161,4 +167,26 @@ test("notifications: one per student, replaced by that student's next; 4 in 10 s
   for (const at of [0, 1000, 2000]) one = planNotification(one, d(at, 0), "test", "T").recent;
   assert.equal(planNotification(one, d(3000, 0), "test", "T").show.tag, studentTag("a0"));
   assert.equal(summaryText([d(0, 0, "connection_lost"), d(1, 1, "connection_lost")], "Quiz 3"), "2 students lost connection in Quiz 3: Maya, Jordan");
+});
+
+test("8c: paused is never \"needs a look\"; its time left is frozen at the pause; the controls' words", () => {
+  const paused = student("A", { pausedAt: ago(120), deadlineAt: ago(-600), lastSeenAt: ago(300) });
+  assert.equal(lookOf(paused, NOW), null);
+  assert.equal(liveStatusText(paused, NOW), "Paused");
+  // 600 s left now + the 120 s since the pause: 720 s were left when paused.
+  assert.equal(timeLeftMs(paused, NOW), 720_000);
+  assert.equal(timeLeftMs(student("A", { deadlineAt: ago(-90) }), NOW), 90_000);
+  assert.equal(timeLeftMs(student("A", { deadlineAt: ago(30) }), NOW), 0);
+  assert.equal(timeLeftMs(student("A", { status: "submitted" }), NOW), null);
+  assert.equal(liveStatusText(student("A", { status: "submitted_by_teacher" }), NOW), "Submitted by you");
+  assert.equal(liveCounts([student("A", { status: "submitted_by_teacher" }), student("B", { status: "submitted_by_timer" }), paused], NOW).submitted, 2);
+  assert.equal(logText({ kind: "time_added", reason: null, excused: false, minutes: 5 }, "quiz"), "got 5 minutes more");
+  assert.equal(logText({ kind: "time_added", reason: null, excused: false, minutes: 1 }, "quiz"), "got 1 minute more");
+  assert.equal(logText({ kind: "paused", reason: null, excused: false }, "quiz"), "was paused");
+  assert.equal(logText({ kind: "unpaused", reason: null, excused: false }, "quiz"), "was resumed");
+  assert.equal(logText({ kind: "submitted", reason: null, excused: false, by: "teacher" }, "quiz"), "was submitted by you");
+  assert.equal(logText({ kind: "submitted", reason: null, excused: false, by: "timer" }, "quiz"), "submitted (time ran out)");
+  assert.equal(minutesText(2), "2 minutes");
+  assert.equal(addMinutesProblem(5), null);
+  for (const bad of [0, 121, 2.5, Number.NaN]) assert.equal(addMinutesProblem(bad), "Add from 1 to 120 minutes.");
 });

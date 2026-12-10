@@ -15,7 +15,7 @@ export type LiveStudent = {
   periodTestId: string;
   periodId: string;
   attemptId: string | null;
-  status: "not_started" | "in_progress" | "submitted" | "submitted_by_timer";
+  status: "not_started" | "in_progress" | "submitted" | "submitted_by_timer" | "submitted_by_teacher";
   startedAt: string | null;
   deadlineAt: string | null;
   submittedAt: string | null;
@@ -26,6 +26,10 @@ export type LiveStudent = {
   departures: number;
   away: { since: string; reason: string | null } | null;
   lostAt: string | null;
+  /** Paused by the teacher since then (the clock is stopped). */
+  pausedAt: string | null;
+  attemptNumber: number | null;
+  attemptsAllowed: number;
 };
 
 export type LiveEvent = {
@@ -38,6 +42,19 @@ export type LiveEvent = {
   /** The database's decision: a reference-sheet blip (shown greyed, never counted or alerted). */
   excused: boolean;
   at: string;
+  /** Who did it: "teacher" for the teacher's controls and Submit for student; "timer" when time ran out. */
+  by: string | null;
+  /** Minutes added (time_added). */
+  minutes: number | null;
+};
+
+/** What a teacher's control returns: the attempt's clock now. */
+export type AttemptClock = {
+  attemptId: string;
+  status: string;
+  deadlineAt: string;
+  pausedAt: string | null;
+  serverNow: string;
 };
 
 export type LivePeriod = { id: string; periodId: string; opensAt: string; closesAt: string };
@@ -89,6 +106,9 @@ export function toLiveState(raw: Raw): LiveState {
         departures: Number(s.departures ?? 0),
         away: away ? { since: String(away.since), reason: str(away.reason) } : null,
         lostAt: str(s.lost_at),
+        pausedAt: str(s.paused_at),
+        attemptNumber: s.attempt_number === null || s.attempt_number === undefined ? null : Number(s.attempt_number),
+        attemptsAllowed: Number(s.attempts_allowed ?? 1),
       };
     }),
     events: ((raw.events as Raw[]) ?? []).map((e) => ({
@@ -100,6 +120,8 @@ export function toLiveState(raw: Raw): LiveState {
       reason: str(e.reason),
       excused: Boolean(e.excused),
       at: String(e.at),
+      by: str(e.by),
+      minutes: e.minutes === null || e.minutes === undefined ? null : Number(e.minutes),
     })),
   };
 }
@@ -108,7 +130,8 @@ export type Look = "away" | "lost" | null;
 
 /** Why a student needs a look now: away (left and not back) or lost (no sign of life for 45 seconds). */
 export function lookOf(s: LiveStudent, serverNow: number): Look {
-  if (s.status !== "in_progress") return null;
+  // Paused: the teacher knows where they are (and their page stays quiet).
+  if (s.status !== "in_progress" || s.pausedAt) return null;
   if (s.away) return "away";
   if (s.lostAt) return "lost";
   const seen = s.lastSeenAt ?? s.startedAt;
@@ -146,7 +169,7 @@ export function liveCounts(students: LiveStudent[], serverNow: number) {
   return {
     notStarted: students.filter((s) => s.status === "not_started").length,
     inProgress: students.filter((s) => s.status === "in_progress").length,
-    submitted: students.filter((s) => s.status === "submitted" || s.status === "submitted_by_timer").length,
+    submitted: students.filter((s) => s.status !== "not_started" && s.status !== "in_progress").length,
     needsLook: needsLookCount(students, serverNow),
   };
 }
@@ -172,11 +195,31 @@ export function liveStatusText(s: LiveStudent, serverNow: number): string {
   const look = lookOf(s, serverNow);
   if (look === "away") return `Away: ${reasonWords(s.away?.reason ?? null)}`;
   if (look === "lost") return "Lost connection";
-  if (s.status === "in_progress") return "Working";
+  if (s.status === "in_progress") return s.pausedAt ? "Paused" : "Working";
   if (s.status === "submitted") return "Submitted";
   if (s.status === "submitted_by_timer") return "Submitted (time ran out)";
+  if (s.status === "submitted_by_teacher") return "Submitted by you";
   return "Not started";
 }
+
+/**
+ * Time left on an attempt in progress, in ms: frozen at the pause while
+ * paused (the deadline moves later by the time paused on Resume); null when
+ * not in progress.
+ */
+export function timeLeftMs(s: Pick<LiveStudent, "status" | "deadlineAt" | "pausedAt">, serverNow: number): number | null {
+  if (s.status !== "in_progress" || !s.deadlineAt) return null;
+  const at = s.pausedAt ? Date.parse(s.pausedAt) : serverNow;
+  return Math.max(0, Date.parse(s.deadlineAt) - at);
+}
+
+/** Add time: whole minutes from 1 to 120. Null when fine, else what's wrong. */
+export function addMinutesProblem(minutes: number): string | null {
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 120) return "Add from 1 to 120 minutes.";
+  return null;
+}
+
+export const minutesText = (n: number) => `${n} ${n === 1 ? "minute" : "minutes"}`;
 
 /** The alert: "Maya Chen left the quiz: switched tab", "Maya Chen lost connection". */
 export function alertText(name: string, kindWord: string, kind: "left" | "connection_lost", reason: string | null): string {
@@ -184,7 +227,7 @@ export function alertText(name: string, kindWord: string, kind: "left" | "connec
 }
 
 /** One line of "What's happened". */
-export function logText(e: Pick<LiveEvent, "kind" | "reason" | "excused">, kindWord: string): string {
+export function logText(e: Pick<LiveEvent, "kind" | "reason" | "excused"> & Partial<Pick<LiveEvent, "by" | "minutes">>, kindWord: string): string {
   switch (e.kind) {
     case "started":
       return `started the ${kindWord}`;
@@ -197,7 +240,13 @@ export function logText(e: Pick<LiveEvent, "kind" | "reason" | "excused">, kindW
     case "connection_lost":
       return "lost connection";
     case "submitted":
-      return "submitted";
+      return e.by === "teacher" ? "was submitted by you" : e.by === "timer" ? "submitted (time ran out)" : "submitted";
+    case "time_added":
+      return e.minutes ? `got ${minutesText(e.minutes)} more` : "got more time";
+    case "paused":
+      return "was paused";
+    case "unpaused":
+      return "was resumed";
     case "reference_opened":
       return "opened a reference sheet";
     case "copy_blocked":
