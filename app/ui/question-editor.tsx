@@ -135,7 +135,7 @@ function EditorFields({
                 aria-label={`Choice ${letters[index]} is correct`}
                 checked={correct === index}
                 onChange={() => setCorrect(index)}
-                className="size-4 shrink-0 accent-accent-600"
+                className="size-4 shrink-0 [--check:var(--color-accent-600)]"
               />
               <span className="w-4 shrink-0 text-sm font-medium text-slate-500">{letters[index]}</span>
               <input

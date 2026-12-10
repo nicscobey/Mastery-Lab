@@ -52,3 +52,69 @@ body {
   background: var(--background);
   color: var(--foreground);
 }
+
+/*
+  Checkboxes and radio buttons, in brand colors, everywhere in the app.
+  In the base layer, so a Tailwind class on one input still wins (for
+  example sr-only on card-style choices). The selectors start with
+  "input" on purpose: Tailwind's reset sets border-radius: 0 and a
+  transparent background on "input", and a selector with no element in
+  it would lose to that (square radio buttons, mostly noticed in Safari). For another color on
+  one input, set --check: className="[--check:var(--color-accent-600)]".
+*/
+@layer base {
+  input:where([type="checkbox"], [type="radio"]) {
+    -webkit-appearance: none;
+    appearance: none;
+    flex-shrink: 0;
+    width: 1.125rem;
+    height: 1.125rem;
+    margin: 0;
+    border: 1.5px solid var(--color-slate-400);
+    background-color: #fff;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: 0.75rem;
+    cursor: pointer;
+    vertical-align: middle;
+    transition: background-color 120ms, border-color 120ms, box-shadow 120ms;
+  }
+  input:where([type="checkbox"]) {
+    border-radius: 0.3rem;
+  }
+  input:where([type="radio"]) {
+    border-radius: 9999px;
+  }
+  input:where([type="checkbox"], [type="radio"]):hover:not(:disabled) {
+    border-color: var(--check, var(--color-brand-500));
+  }
+  input:where([type="checkbox"], [type="radio"]):focus-visible {
+    outline: 2px solid var(--color-brand-300);
+    outline-offset: 2px;
+  }
+  input:where([type="checkbox"]):checked {
+    border-color: var(--check, var(--color-brand-600));
+    background-color: var(--check, var(--color-brand-600));
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.2 5 8.5l4.5-5'/%3E%3C/svg%3E");
+  }
+  input:where([type="checkbox"]):indeterminate {
+    border-color: var(--check, var(--color-brand-600));
+    background-color: var(--check, var(--color-brand-600));
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='white' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M3 6h6'/%3E%3C/svg%3E");
+  }
+  input:where([type="radio"]):checked {
+    border-color: var(--check, var(--color-brand-600));
+    background-color: var(--check, var(--color-brand-600));
+    box-shadow: inset 0 0 0 3px #fff;
+  }
+  input:where([type="checkbox"], [type="radio"]):disabled {
+    cursor: not-allowed;
+    border-color: var(--color-slate-300);
+    background-color: var(--color-slate-100);
+  }
+  input:where([type="checkbox"], [type="radio"]):checked:disabled,
+  input:where([type="checkbox"]):indeterminate:disabled {
+    border-color: var(--color-brand-300);
+    background-color: var(--color-brand-300);
+  }
+}

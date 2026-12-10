@@ -795,7 +795,7 @@ function QuestionCard({
             checked={answer.flagged}
             disabled={disabled}
             onChange={(e) => onChange({ ...answer, flagged: e.target.checked })}
-            className="accent-amber-500"
+            className="[--check:var(--color-amber-500)]"
           />
           Flag for review
         </label>
