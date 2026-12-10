@@ -347,6 +347,7 @@ export type AlertedDeparture = {
 };
 
 export const BURST_MS = 10_000;
+/** Different students, not events. */
 export const BURST_COUNT = 4;
 
 /** One notification per attempt: a new one for the same student replaces it (and pops up again). */
@@ -374,8 +375,10 @@ export function summaryText(burst: AlertedDeparture[], testTitle: string): strin
 
 /**
  * The desktop notification for a new departure, given the recent ones:
- * - 4 or more within 10 seconds, from 2 or more students: one summary
- *   (replacing the earlier summary), and the burst's own notifications close;
+ * - 4 or more different students within 10 seconds: one summary (replacing
+ *   the earlier summary), and the burst's own notifications close. Students
+ *   are counted, not events: one student's several departures (a "left" and
+ *   its page-hidden pair, or leaving twice) count once;
  * - otherwise one per student, tagged by attempt so it replaces that
  *   student's earlier alert, with renotify so it still pops up.
  */
@@ -389,7 +392,7 @@ export function planNotification(
   | { recent: AlertedDeparture[]; show: { kind: "summary"; tag: string; title: string }; close: string[] } {
   const burst = [...recent.filter((d) => next.at - d.at < BURST_MS), next];
   const students = new Set(burst.map((d) => d.studentId));
-  if (burst.length >= BURST_COUNT && students.size >= 2) {
+  if (students.size >= BURST_COUNT) {
     return {
       recent: burst,
       show: { kind: "summary", tag: SUMMARY_TAG, title: summaryText(burst, testTitle) },
