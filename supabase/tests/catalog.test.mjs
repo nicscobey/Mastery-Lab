@@ -29,7 +29,14 @@ const RPCS = [
   'unarchive_objective', 'unarchive_review', 'unpause_student', 'unpublish_review', 'unpublish_test', 'unshare_skill',
   'update_assignment', 'update_class', 'update_course', 'update_lab_assignment', 'update_my_profile',
   'update_objective', 'update_period', 'update_question', 'update_review', 'update_test', 'update_test_period',
-];
+  // The school calendar (docs/due-days-design.md Part C).
+  'add_day_type', 'apply_calendar_moves', 'calendar_moves', 'clear_school_day_marks', 'copy_last_year_calendar',
+  'delete_day_type', 'fill_school_year', 'keep_calendar_times', 'link_school_period', 'mark_school_days',
+  'next_class_meetings', 'period_meeting', 'record_school_calendar_sync_error', 'save_day_type_times',
+  'save_school_calendar', 'set_item_due_day', 'sync_school_calendar',
+].sort();
+// The daily calendar sync has no session: anon, and each refuses without the sync key.
+const ANON_RPCS = ['calendar_feed', 'calendars_to_sync', 'keep_alive', 'record_school_calendar_sync_error_by_key', 'sync_school_calendar_by_key'];
 const RLS_HELPERS = [
   'can_read_assignment', 'can_read_objective', 'can_watch_assessment', 'can_read_review', 'can_read_test', 'can_read_test_attempt', 'has_enrollment', 'has_history',
   'is_active_student', 'is_admin', 'is_class_teacher', 'is_course_student', 'is_lab_attempt_teacher', 'is_teacher', 'my_time_multiplier', 'question_held',
@@ -64,10 +71,10 @@ after(async () => {
   await s.close();
 });
 
-test('59 tables, all with RLS enabled', async () => {
+test('66 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 59);
+  assert.equal(rows.length, 66);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -81,10 +88,10 @@ test('RLS policies are SELECT-only and cover every table except enrollment_code_
   assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts']);
 });
 
-test('authenticated: SELECT on 56 tables (not calendar_feeds) + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 63 tables (not calendar_feeds) + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 56);
+  assert.equal(full.length, 63);
   assert.ok(!full.some((r) => ['calendar_feeds', 'enrollment_code_attempts', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
@@ -106,7 +113,7 @@ test('authenticated: SELECT on 56 tables (not calendar_feeds) + teacher_invitati
   assert.deepEqual(writes, []);
 });
 
-test('anon and service_role: no table, column, sequence or private-schema access; anon executes only calendar_feed and keep_alive', async () => {
+test('anon and service_role: no table, column, sequence or private-schema access; anon executes only calendar_feed, keep_alive and the calendar sync', async () => {
   for (const role of ['anon', 'service_role']) {
     const tables = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where n.nspname in ('public', 'private') and c.relkind in ('r', 'v', 'S')
@@ -115,13 +122,13 @@ test('anon and service_role: no table, column, sequence or private-schema access
     assert.deepEqual(tables, [], `${role} has table access`);
     const fns = await s.query(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname in ('public', 'private') and has_function_privilege($1, p.oid, 'EXECUTE') order by 1`, [role]);
-    assert.deepEqual(fns.map((f) => f.proname), role === 'anon' ? ['calendar_feed', 'keep_alive'] : [], `${role} can execute functions`);
+    assert.deepEqual(fns.map((f) => f.proname), role === 'anon' ? ANON_RPCS : [], `${role} can execute functions`);
     const [{ usage }] = await s.query(`select has_schema_privilege($1, 'private', 'USAGE') as usage`, [role]);
     assert.equal(usage, false);
   }
 });
 
-test('authenticated can execute exactly the 123 RPCs, 25 RLS helpers and 5 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 140 RPCs, 25 RLS helpers and 5 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);
@@ -159,6 +166,7 @@ test('function security configuration', async () => {
   const definers = fns.filter((f) => f.prosecdef).map((f) => `${f.nspname}.${f.proname}`).sort();
   const expected = [
     ...RPCS.map((n) => `public.${n}`),
+    ...ANON_RPCS.filter((n) => n !== 'keep_alive' && n !== 'calendar_feed').map((n) => `public.${n}`),
     ...RLS_HELPERS.map((n) => `private.${n}`),
     'private.handle_new_user',
     ...DEFERRED_TRIGGER_FUNCTIONS.map((n) => `private.${n}`),
