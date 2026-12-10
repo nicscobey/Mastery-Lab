@@ -8,14 +8,16 @@ import { ClassSkeleton } from "@/app/ui/class-header";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
 import { StatusBadge } from "@/app/ui/student-class-list";
+import { TestAlertsSetup } from "@/app/ui/test-alerts";
 import { TestQuestions, TestSettingsForm } from "@/app/ui/test-builder";
 import { TestAssignForm, TestPeriodEditForm } from "@/app/ui/test-period-forms";
 import { KindTag } from "@/app/ui/units-board";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
-import { classPath, classUnitsPath, testPreviewPath, testResultsPath } from "@/lib/paths";
+import { classPath, classUnitsPath, testLivePath, testPreviewPath, testResultsPath } from "@/lib/paths";
 import { SHEETS } from "@/lib/reference-sheets/registry";
 import { publishTest, releaseTestResults, removeTest, setTestArchived, setTestPeriodArchived, unpublishTest } from "@/lib/test-actions";
+import { periodIsLive } from "@/lib/test-live";
 import { kindLabel, periodCountsText, pointsLabel, questionCount, questionsLabel, releaseLabel, totalPoints } from "@/lib/test-rules";
 import { getTestBuilder, type TestPeriod } from "@/lib/tests";
 
@@ -144,6 +146,11 @@ async function TestBuilderPage({ courseId, testId }: { courseId: string; testId:
                 ))}
             </ul>
           )}
+          {builder.periods.length > 0 && !test.archived && (
+            <div className="border-t border-slate-100 px-5 py-4">
+              <TestAlertsSetup variant="assigned" />
+            </div>
+          )}
           {!test.archived && test.status === "published" && unassigned.length > 0 && (
             <details className="border-t border-slate-100 px-5 py-4" open={builder.periods.length === 0}>
               <summary className="cursor-pointer text-sm font-semibold text-brand-700">
@@ -219,6 +226,15 @@ function PeriodRow({
         ].join(" · ")}
       </p>
       <div className="flex flex-wrap items-center gap-1">
+        {!p.archived && periodIsLive(p.opensAt, p.closesAt, p.counts.inProgress, now) && (
+          <Link
+            href={testLivePath(courseId, testId, p.periodId)}
+            className="rounded-md bg-red-50 px-2 py-1 font-medium text-red-800 hover:bg-red-100"
+            data-testid="open-live-view"
+          >
+            Open live view
+          </Link>
+        )}
         {(started || p.counts.missing > 0) && (
           <Link
             href={testResultsPath(courseId, testId, p.periodId)}

@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Card } from "@/app/ui/card";
 import { ProfileForm } from "@/app/ui/profile-form";
 import { ReplayTutorialsButton } from "@/app/ui/replay-tutorials-button";
+import { TestAlertsSetup } from "@/app/ui/test-alerts";
 import { requireUser } from "@/lib/auth";
 
 export const metadata: Metadata = {
@@ -40,6 +41,11 @@ async function Profile() {
           </div>
         </dl>
       </Card>
+      {user.isTeacher && (
+        <Card title="Test alerts" description="A desktop alert when a student leaves a quiz or test, even while you're in another tab or app.">
+          <TestAlertsSetup variant="settings" />
+        </Card>
+      )}
       <Card title="Tutorials" description="The guided popups that explain where things are.">
         <div className="px-5 py-4">
           <ReplayTutorialsButton />

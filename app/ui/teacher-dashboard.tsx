@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { classPath, classUnitsPath, labActivityPath, newPracticePath, practicePeriodPath } from "@/lib/paths";
+import { classPath, classUnitsPath, labActivityPath, newPracticePath, practicePeriodPath, testLivePath } from "@/lib/paths";
 import { labCountsText } from "@/lib/lab-grades";
 import { getLab } from "@/lib/labs/registry";
 import { KindTag } from "@/app/ui/units-board";
@@ -16,10 +16,12 @@ import { TEACHER_HOME_TOUR } from "@/app/ui/tutorial-steps";
 import { getCompletedTutorials } from "@/lib/tutorials";
 import {
   getTeacherDashboard,
+  getLiveTests,
   getTeacherLabs,
   type DashboardAssignment,
   type DashboardClass,
   type DashboardLab,
+  type LiveTest,
   type TeacherDashboardData,
 } from "@/lib/dashboard";
 
@@ -28,7 +30,12 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 // Rendered inside Home's <Suspense> boundary.
 export async function TeacherDashboard({ userId, displayName }: { userId: string; displayName: string }) {
-  const [data, labs, tutorials] = await Promise.all([getTeacherDashboard(userId), getTeacherLabs(userId), getCompletedTutorials()]);
+  const [data, labs, tutorials, live] = await Promise.all([
+    getTeacherDashboard(userId),
+    getTeacherLabs(userId),
+    getCompletedTutorials(),
+    getLiveTests(userId),
+  ]);
   const { totals } = data;
   const showTour = !tutorials.has("teacher_home");
   // Practice and skills are made inside a class: with one class, go straight there.
@@ -59,6 +66,7 @@ export async function TeacherDashboard({ userId, displayName }: { userId: string
         </Link>
       </div>
 
+      {live.length > 0 && <LiveNow tests={live} />}
       <GettingStarted setup={data.setup} onlyClass={onlyClass} />
       <WatchList teacherId={userId} />
 
@@ -95,6 +103,33 @@ export async function TeacherDashboard({ userId, displayName }: { userId: string
         </div>
       </div>
     </>
+  );
+}
+
+function LiveNow({ tests }: { tests: LiveTest[] }) {
+  return (
+    <section className="mt-8 rounded-xl border border-red-200 bg-red-50" aria-labelledby="live-now" data-testid="dashboard-live">
+      <h2 id="live-now" className="flex items-center gap-2 px-5 pt-4 text-base font-semibold text-red-900">
+        <span aria-hidden className="size-2 rounded-full bg-red-600" />
+        Live now
+      </h2>
+      <ul className="divide-y divide-red-100 px-5 pb-2">
+        {tests.map((t) => (
+          <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+            <span className="min-w-0">
+              <span className="font-medium text-slate-900">{t.title}</span>
+              <span className="text-slate-600">
+                {" "}
+                · {t.className} · {t.inProgress} working · closes <LocalTime value={t.closesAt} />
+              </span>
+            </span>
+            <Link href={testLivePath(t.courseId, t.testId, t.periodId)} className="font-medium text-red-800 hover:text-red-950">
+              Open live view
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

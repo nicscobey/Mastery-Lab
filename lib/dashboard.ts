@@ -440,3 +440,67 @@ export async function getWatchList(teacherId: string): Promise<WatchItem[]> {
   }
   return items;
 }
+
+export type LiveTest = {
+  /** The period test. */
+  id: string;
+  testId: string;
+  title: string;
+  kind: "quiz" | "test";
+  courseId: string;
+  periodId: string;
+  className: string;
+  closesAt: string;
+  inProgress: number;
+};
+
+/** Home's "Live now": tests open in a period now, or with a student still working. */
+export async function getLiveTests(teacherId: string): Promise<LiveTest[]> {
+  await io();
+  const supabase = await createClient();
+  const now = new Date();
+  // A sitting can run past the close by the time limit and extra time; a day covers it.
+  const since = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
+  const { data: rows, error } = await supabase
+    .from("assessment_assignments")
+    .select("id, assessment_id, class_id, opens_at, closes_at")
+    .eq("teacher_id", teacherId)
+    .is("archived_at", null)
+    .lte("opens_at", now.toISOString())
+    .gt("closes_at", since);
+  if (error) throw new Error("Could not load your tests.");
+  if (!rows?.length) return [];
+  const ids = rows.map((r) => r.id);
+  const [tests, classes, attempts] = await Promise.all([
+    supabase.from("assessments").select("id, title, kind, archived_at").in("id", [...new Set(rows.map((r) => r.assessment_id))]),
+    supabase.from("classes").select("id, course_id, name, section, archived").in("id", [...new Set(rows.map((r) => r.class_id))]),
+    supabase.from("assessment_attempts").select("assignment_id").in("assignment_id", ids).eq("status", "in_progress"),
+  ]);
+  if (tests.error || classes.error || attempts.error) throw new Error("Could not load your tests.");
+  const testOf = new Map((tests.data ?? []).map((t) => [t.id, t]));
+  const classOf = new Map((classes.data ?? []).map((c) => [c.id, c]));
+  const working = new Map<string, number>();
+  for (const a of attempts.data ?? []) working.set(a.assignment_id, (working.get(a.assignment_id) ?? 0) + 1);
+  return rows
+    .flatMap((r): LiveTest[] => {
+      const t = testOf.get(r.assessment_id);
+      const c = classOf.get(r.class_id);
+      const inProgress = working.get(r.id) ?? 0;
+      if (!t || t.archived_at || !c || c.archived) return [];
+      if (Date.parse(r.closes_at) <= now.getTime() && inProgress === 0) return [];
+      return [
+        {
+          id: r.id,
+          testId: t.id,
+          title: t.title,
+          kind: t.kind === "test" ? "test" : "quiz",
+          courseId: c.course_id,
+          periodId: c.id,
+          className: classLabel(c.name, c.section),
+          closesAt: r.closes_at,
+          inProgress,
+        },
+      ];
+    })
+    .sort((x, y) => x.closesAt.localeCompare(y.closesAt));
+}
