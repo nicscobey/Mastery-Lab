@@ -57,6 +57,48 @@ test.describe("teacher", () => {
     );
   });
 
+  test("Preview: Submit from the bottom of the paper shows the confirm in view; Tab stays in it, Esc cancels", async ({ page }) => {
+    await openBuilder(page);
+    await page.getByRole("link", { name: "Preview as student" }).click();
+    const main = page.getByRole("main");
+    await main.getByTestId("start-test").click();
+    await main.getByTestId("enter-fullscreen").click();
+    await expect.poll(() => fullscreenId(page)).toBe("test-area");
+
+    // Scroll to the bottom of the paper.
+    await main.getByTestId("test-area").evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await expect(main.getByTestId("test-question").last()).toBeInViewport();
+    await expect(main.getByTestId("test-question").first()).not.toBeInViewport();
+
+    const submit = main.getByTestId("submit-test");
+    await expect(submit).toBeInViewport();
+    await submit.click();
+    const dialog = main.getByRole("alertdialog");
+    await expect(dialog).toBeInViewport({ ratio: 1 });
+    await expect(dialog).toContainText("unanswered. Submit anyway?");
+    const keep = dialog.getByRole("button", { name: "Keep working" });
+    const now = dialog.getByRole("button", { name: "Submit now" });
+    await expect(keep).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(now).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(keep).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(now).toBeFocused();
+
+    // Esc cancels; focus goes back to Submit, still in full screen.
+    await dialog.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(submit).toBeFocused();
+    expect(await fullscreenId(page)).toBe("test-area");
+
+    await submit.click();
+    await expect(now).toBeInViewport({ ratio: 1 });
+    await now.click();
+    await expect(main.getByTestId("preview-score")).toContainText("Nothing was saved.");
+    await expect(main.getByTestId("test-done").getByRole("heading", { level: 1 })).toBeInViewport();
+  });
+
   test("Preview: the 5-minute warning, then auto-submit at 0:00", async ({ page }) => {
     await page.clock.install();
     await openBuilder(page);

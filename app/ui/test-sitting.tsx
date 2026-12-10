@@ -427,6 +427,7 @@ function Sitting({
       if (awayRef.current && reason !== "page_left") return;
       awayRef.current = true;
       setAway(true);
+      setConfirming(false);
       event("left", { reason }, keepalive);
     };
     // The 5-second grace (reference panel open): the "left" goes out at
@@ -443,6 +444,7 @@ function Sitting({
       onStart: () => {
         graceActiveRef.current = true;
         setGrace(true);
+        setConfirming(false);
         event("left", { reason: "fullscreen_exit", reference_panel: true });
       },
       onExcused: (awayMs) => {
@@ -573,7 +575,11 @@ function Sitting({
           />
         ) : (
           <>
-            <header className="sticky top-0 z-20 -mx-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white/95 px-4 py-3 shadow-xs backdrop-blur">
+            {/* The header and its notices stay in view wherever the page is
+                scrolled. Nothing position: fixed goes in here: the header's
+                backdrop blur would trap it. */}
+            <div className="sticky top-0 z-20 space-y-2" data-testid="test-top">
+            <header className="-mx-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white/95 px-4 py-3 shadow-xs backdrop-blur">
               <div className="min-w-0">
                 <p className="truncate font-semibold text-slate-900">
                   {state.title}
@@ -618,33 +624,13 @@ function Sitting({
                   disabled={submitting || phase !== "paper" || paused}
                   onClick={() => setConfirming(true)}
                   className={primaryButtonClass}
+                  data-testid="submit-test"
                 >
                   {submitting ? "Submitting…" : "Submit"}
                 </button>
               </div>
             </header>
 
-            {confirming && phase === "paper" && (
-              <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-brand-200 bg-white px-4 py-3 text-sm" data-testid="submit-confirm">
-                <span className="font-medium text-slate-900">{submitConfirmText(counts.unanswered, counts.flagged)}</span>
-                <span className="flex gap-2">
-                  <button type="button" onClick={() => setConfirming(false)} className={secondaryButtonClass}>
-                    Keep working
-                  </button>
-                  <button
-                    type="button"
-                    disabled={submitting}
-                    onClick={() => {
-                      setConfirming(false);
-                      void finish(false);
-                    }}
-                    className={primaryButtonClass}
-                  >
-                    Submit now
-                  </button>
-                </span>
-              </div>
-            )}
             {warning && phase === "paper" && !paused && (
               <p role="alert" className={`rounded-lg px-4 py-2 text-sm font-medium ${warning === "one" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-800"}`}>
                 {warning === "one" ? "Less than 1 minute left." : "5 minutes left."} Your answers are saved as you go and
@@ -670,6 +656,7 @@ function Sitting({
                 {submitError}
               </p>
             )}
+            </div>
 
             {phase === "gate" ? (
               <div className="rounded-xl border border-slate-200 bg-white p-6 text-center">
@@ -726,6 +713,18 @@ function Sitting({
         )}
       </div>
 
+      {confirming && phase === "paper" && !paused && !away && !grace && (
+        <SubmitConfirm
+          text={submitConfirmText(counts.unanswered, counts.flagged)}
+          submitting={submitting}
+          onCancel={() => setConfirming(false)}
+          onSubmit={() => {
+            setConfirming(false);
+            void finish(false);
+          }}
+        />
+      )}
+
       {paused && phase !== "done" && (
         <div
           role="alertdialog"
@@ -765,6 +764,78 @@ function Sitting({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+// The submit confirm: a dialog centered over the test area, whatever the
+// scroll. Focus starts on "Keep working", Tab stays inside, Esc cancels, and
+// focus goes back to Submit when it closes.
+function SubmitConfirm({
+  text,
+  submitting,
+  onCancel,
+  onSubmit,
+}: {
+  text: string;
+  submitting: boolean;
+  onCancel: () => void;
+  onSubmit: () => void;
+}) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    cancelRef.current?.focus();
+    return () => {
+      if (before?.isConnected) before.focus();
+    };
+  }, []);
+  function onKeyDown(e: React.KeyboardEvent) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      onCancel();
+      return;
+    }
+    if (e.key !== "Tab") return;
+    const buttons = Array.from(boxRef.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []);
+    if (buttons.length === 0) return;
+    const first = buttons[0];
+    const last = buttons[buttons.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    } else if (!buttons.includes(document.activeElement as HTMLButtonElement)) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 p-4" onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()}>
+      <div
+        ref={boxRef}
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="submit-confirm-text"
+        onKeyDown={onKeyDown}
+        className="w-full max-w-md rounded-xl bg-white p-6 shadow-lg"
+        data-testid="submit-confirm"
+      >
+        <p id="submit-confirm-text" className="font-medium text-slate-900">
+          {text}
+        </p>
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <button ref={cancelRef} type="button" onClick={onCancel} className={secondaryButtonClass}>
+            Keep working
+          </button>
+          <button type="button" disabled={submitting} onClick={onSubmit} className={primaryButtonClass}>
+            Submit now
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -859,6 +930,13 @@ function Done({
   answers: Record<string, Answer>;
   exitHref: string;
 }) {
+  // However the paper ended (Submit, the timer, the teacher), the result
+  // starts at the top, not wherever the paper was scrolled.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    headingRef.current?.focus({ preventScroll: true });
+  }, []);
   // The preview grades itself with the keys the teacher's page passed in.
   const previewScore =
     preview &&
@@ -875,7 +953,7 @@ function Done({
   return (
     <div className="space-y-5" data-testid="test-done">
       <div className="rounded-xl border border-slate-200 bg-white p-6">
-        <h1 className="text-xl font-semibold text-slate-900">
+        <h1 ref={headingRef} tabIndex={-1} className="text-xl font-semibold text-slate-900 outline-none">
           {doneHeading(status, byTimer)}
         </h1>
         <p className="mt-1 text-sm text-slate-600">{title}</p>
