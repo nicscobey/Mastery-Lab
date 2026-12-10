@@ -1,0 +1,221 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { ActionButton } from "@/app/ui/action-button";
+import { Card } from "@/app/ui/card";
+import { ClassSkeleton } from "@/app/ui/class-header";
+import { LocalTime } from "@/app/ui/local-time";
+import { requireTeacher } from "@/lib/auth";
+import { getClassContent } from "@/lib/class-content";
+import { classPath, studentPath, testPaperPath, testPath } from "@/lib/paths";
+import { releaseTestResults } from "@/lib/test-actions";
+import { getTestResults, type ResultRow } from "@/lib/test-results";
+import {
+  average,
+  departuresLabel,
+  durationLabel,
+  kindLabel,
+  median,
+  percentLabel,
+  releaseLabel,
+  scoreLabel,
+  testStatusText,
+} from "@/lib/test-rules";
+
+export const metadata: Metadata = {
+  title: "Test results",
+};
+
+// A test's results in one period (docs/redesign-phase-8-plan.md, 8a): each
+// student's score, time used and departures with View paper; the average
+// and median; item analysis, hardest first; and the share right by skill.
+export default function TestResultsPage({ params }: PageProps<"/classes/[id]/tests/[testId]/periods/[periodId]">) {
+  return (
+    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+      <Suspense fallback={<ClassSkeleton />}>
+        {params.then(({ id, testId, periodId }) => (
+          <Results courseId={id} testId={testId} periodId={periodId} />
+        ))}
+      </Suspense>
+    </main>
+  );
+}
+
+async function Results({ courseId, testId, periodId }: { courseId: string; testId: string; periodId: string }) {
+  const user = await requireTeacher();
+  const content = await getClassContent(user.id, courseId);
+  if (!content) notFound();
+  const results = await getTestResults(content, testId, periodId);
+  if (!results) notFound();
+  const { test, rows, items, skills } = results;
+  const scores = rows.filter((r) => r.status === "submitted" && r.scorePercent !== null && !r.removed).map((r) => r.scorePercent!);
+  const avg = average(scores);
+  const mid = median(scores);
+  const counts = {
+    submitted: rows.filter((r) => r.status === "submitted").length,
+    inProgress: rows.filter((r) => r.status === "in_progress").length,
+    missing: rows.filter((r) => r.status === "missing").length,
+  };
+  const name = kindLabel(test.kind).toLowerCase();
+
+  return (
+    <>
+      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
+        <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
+          {content.course.name}
+        </Link>
+        <span aria-hidden>/</span>
+        <Link href={testPath(courseId, testId)} className="font-medium hover:text-slate-900">
+          {test.title}
+        </Link>
+        <span aria-hidden>/</span>
+        <span className="text-slate-900">{results.periodLabel}</span>
+      </nav>
+
+      <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+            {test.title}: {results.periodLabel}
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Closes <LocalTime value={results.closesAt} /> · Results: {releaseLabel(results.release)}
+            {results.releasedAt && " (released)"}
+          </p>
+        </div>
+        {!results.releasedAt && results.release !== "on_submit" && (
+          <ActionButton
+            action={releaseTestResults.bind(null, courseId, results.periodTestId)}
+            label="Release results"
+            pendingLabel="Releasing…"
+            tone="primary"
+            confirmMessage={`Release results in ${results.periodLabel}? Students who have submitted see their scores now.`}
+          />
+        )}
+      </div>
+
+      <dl className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="test-summary">
+        <Stat label="Submitted" value={`${counts.submitted} of ${rows.filter((r) => !r.removed).length}`} />
+        <Stat label="Average" value={avg === null ? "—" : percentLabel(avg)} />
+        <Stat label="Median" value={mid === null ? "—" : percentLabel(mid)} />
+        <Stat label="In progress · missing" value={`${counts.inProgress} · ${counts.missing}`} />
+      </dl>
+
+      <div className="mt-8 space-y-6">
+        <Card title="Students">
+          {rows.length === 0 ? (
+            <p className="px-5 py-4 text-sm text-slate-500">No students in {results.periodLabel} yet.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm" data-testid="test-results">
+                <thead className="bg-slate-50 text-xs text-slate-500">
+                  <tr>
+                    <th className="px-5 py-2 font-medium">Student</th>
+                    <th className="px-3 py-2 font-medium">Status</th>
+                    <th className="px-3 py-2 font-medium">Score</th>
+                    <th className="px-3 py-2 font-medium">Time used</th>
+                    <th className="px-3 py-2 font-medium">Left the {name}</th>
+                    <th className="px-5 py-2 font-medium">
+                      <span className="sr-only">Paper</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-slate-800">
+                  {rows.map((r) => (
+                    <StudentRow key={r.studentId} courseId={courseId} testId={testId} row={r} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+
+        <Card title="By question" description="Hardest first, from submitted papers. A random block's questions reach only some students.">
+          {items.length === 0 ? (
+            <p className="px-5 py-4 text-sm text-slate-500">Nobody has submitted yet.</p>
+          ) : (
+            <ol className="divide-y divide-slate-100" data-testid="test-items">
+              {items.map((i) => (
+                <li key={i.questionId} className="flex flex-col gap-1 px-5 py-3 text-sm sm:flex-row sm:items-start sm:gap-4" data-testid="test-item-stat">
+                  <span className="w-16 shrink-0 text-lg font-semibold text-slate-900 tabular-nums">{percentLabel(i.shareRight)}</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="line-clamp-2 text-slate-900">{i.prompt}</p>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      {i.skill} · {i.right} of {i.onPaper} right · answered by {i.answered}
+                    </p>
+                    {i.topWrong && (
+                      <p className="mt-0.5 text-xs text-red-800">
+                        Most-picked wrong answer: {i.topWrong} ({i.topWrongCount})
+                      </p>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Card>
+
+        <Card title="By skill" description="The share of questions answered right, from submitted papers.">
+          {skills.length === 0 ? (
+            <p className="px-5 py-4 text-sm text-slate-500">Nobody has submitted yet.</p>
+          ) : (
+            <ul className="divide-y divide-slate-100" data-testid="test-skills">
+              {skills.map((s) => (
+                <li key={s.skill} className="flex items-center justify-between gap-4 px-5 py-3 text-sm">
+                  <span className="text-slate-900">{s.skill}</span>
+                  <span className="text-slate-600 tabular-nums">
+                    {s.shareRight === null ? "—" : percentLabel(s.shareRight)} · {s.right} of {s.onPaper}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+    </>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+      <dt className="text-xs font-medium text-slate-500">{label}</dt>
+      <dd className="mt-1 text-xl font-semibold text-slate-900 tabular-nums">{value}</dd>
+    </div>
+  );
+}
+
+function StudentRow({ courseId, testId, row: r }: { courseId: string; testId: string; row: ResultRow }) {
+  return (
+    <tr data-testid="test-result-row" className="align-top">
+      <td className="px-5 py-2.5 font-medium">
+        <Link href={studentPath(courseId, r.studentId)} className="text-slate-900 hover:text-brand-700">
+          {r.name}
+        </Link>
+        {r.removed && <span className="ml-2 text-xs font-normal text-slate-500">Removed</span>}
+        {r.extraTime && <span className="ml-2 text-xs font-normal text-slate-500">{r.extraTime}× time</span>}
+      </td>
+      <td className={`px-3 py-2.5 ${r.status === "missing" ? "font-semibold text-red-800" : ""}`}>{testStatusText(r.status, r.byTimer)}</td>
+      <td className="px-3 py-2.5 tabular-nums">
+        {r.status === "submitted" && r.pointsEarned !== null && r.pointsPossible !== null
+          ? `${scoreLabel(r.pointsEarned, r.pointsPossible)} · ${percentLabel(r.scorePercent ?? 0)}`
+          : r.status === "missing"
+            ? "0%"
+            : "—"}
+      </td>
+      <td className="px-3 py-2.5 whitespace-nowrap text-slate-600">
+        {r.startedAt && r.submittedAt ? durationLabel(r.startedAt, r.submittedAt) : "—"}
+      </td>
+      <td className={`px-3 py-2.5 ${r.departures > 0 ? "font-medium text-amber-800" : "text-slate-600"}`}>
+        {r.attemptId ? departuresLabel(r.departures) : "—"}
+      </td>
+      <td className="px-5 py-2.5 text-right">
+        {r.attemptId && (
+          <Link href={testPaperPath(courseId, testId, r.attemptId)} className="font-medium whitespace-nowrap text-brand-700 hover:text-brand-900">
+            View paper
+          </Link>
+        )}
+      </td>
+    </tr>
+  );
+}

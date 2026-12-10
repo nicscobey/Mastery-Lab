@@ -4,7 +4,8 @@ import { ProgressBar } from "@/app/ui/progress-bar";
 import { MASTERY_RULE } from "@/lib/mastery-rule";
 import { myLabAction, myLabProgressText } from "@/lib/lab-grades";
 import { labPageHref, labRunHref } from "@/lib/labs/registry";
-import type { StudentAssignment, StudentSkill } from "@/lib/student-pages-data";
+import type { StudentAssignment, StudentSkill, StudentTest } from "@/lib/student-pages-data";
+import { studentTestPath } from "@/lib/paths";
 import { SKILL_STATE_WORDS, skillsWord } from "@/lib/student-pages";
 
 // Pieces shared by the student's Home, class page and My skills
@@ -14,8 +15,15 @@ export const assignmentPath = (id: string) => `/assignments/${id}`;
 export const attemptPath = (id: string) => `/attempts/${id}`;
 export const studentSkillsPath = (courseId: string) => `/classes/${courseId}/skills`;
 
-/** "Practice" or "Lab"; Test arrives with phase 8. */
-export function KindLabel({ kind = "practice" }: { kind?: "practice" | "lab" }) {
+/** "Practice", "Lab", "Quiz" or "Test". */
+export function KindLabel({ kind = "practice", testKind }: { kind?: "practice" | "lab" | "test"; testKind?: "quiz" | "test" }) {
+  if (kind === "test") {
+    return (
+      <span className="inline-flex w-16 shrink-0 justify-center rounded-md bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">
+        {testKind === "quiz" ? "Quiz" : "Test"}
+      </span>
+    );
+  }
   return kind === "lab" ? (
     <span className="inline-flex w-16 shrink-0 justify-center rounded-md bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">
       Lab
@@ -29,6 +37,10 @@ export function KindLabel({ kind = "practice" }: { kind?: "practice" | "lab" }) 
 
 /** Where a row's title and button go. Labs: the lab's page, or straight back into the attempt in progress. */
 export function assignmentAction(a: StudentAssignment) {
+  if (a.kind === "test") {
+    const page = studentTestPath(a.id);
+    return { label: a.test?.status === "in_progress" ? "Resume" : "Start", href: page, page };
+  }
   if (a.kind === "lab" && a.lab) {
     const page = labPageHref(a.lab.labId, a.id);
     if (a.lab.inProgressAttemptId) return { label: "Resume", href: labRunHref(a.lab.labId, "guided", { assignment: a.id }), page };
@@ -40,6 +52,7 @@ export function assignmentAction(a: StudentAssignment) {
 
 /** The progress line under the bar: skills for practice, the trial or best score for a lab. */
 export function workLine(a: StudentAssignment) {
+  if (a.kind === "test" && a.test) return testLine(a.test);
   if (a.kind === "lab" && a.lab) return myLabProgressText(a.lab) ?? "Not started";
   return skillsLine(a);
 }
@@ -52,6 +65,7 @@ export function skillsLine(a: { skillsProficient: number; skillsTotal: number })
 export function AssignmentRow({ a, showClass = true }: { a: StudentAssignment; showClass?: boolean }) {
   const action = assignmentAction(a);
   if (a.kind === "lab") return <LabRow a={a} action={action} showClass={showClass} />;
+  if (a.kind === "test") return <TestRow a={a} action={action} showClass={showClass} />;
   const pct = a.skillsTotal > 0 ? (100 * a.skillsProficient) / a.skillsTotal : 0;
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5" data-testid="student-assignment">
@@ -123,6 +137,66 @@ function LabRow({
         <span className="min-w-24 text-right text-sm font-medium text-accent-700">{shown.text}</span>
       ) : shown.kind === "past_due" ? (
         <span className="w-24 text-right text-sm font-medium text-amber-700">{shown.text}</span>
+      ) : (
+        <Link href={action.href} className="w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800">
+          {action.label} &rarr;
+        </Link>
+      )}
+    </li>
+  );
+}
+
+/** "45 minutes"; "Submitted · 85%" once released. */
+function testLine(t: StudentTest) {
+  if (t.status === "submitted") {
+    return t.released && t.pointsEarned !== null && t.pointsPossible !== null
+      ? `${Math.round(t.pointsEarned * 100) / 100} / ${Math.round(t.pointsPossible * 100) / 100} points`
+      : "Submitted";
+  }
+  if (t.status === "closed") return "Not taken";
+  if (t.status === "in_progress") return "In progress · the clock is running";
+  return `${t.minutes} ${t.minutes === 1 ? "minute" : "minutes"}`;
+}
+
+/** A test in the student's period: Start, Resume, Submitted (the score once released), "Opens …" or "Closed". */
+function TestRow({
+  a,
+  action,
+  showClass,
+}: {
+  a: StudentAssignment;
+  action: ReturnType<typeof assignmentAction>;
+  showClass: boolean;
+}) {
+  const t = a.test!;
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5" data-testid="student-assignment" data-kind="test">
+      <KindLabel kind="test" testKind={t.kind} />
+      <div className="min-w-0 flex-1 basis-48">
+        <Link href={action.page} className="block truncate font-medium text-slate-900 hover:text-brand-700">
+          {a.title}
+        </Link>
+        <p className="mt-0.5 truncate text-sm text-slate-500">
+          {[showClass ? a.className : null, a.mode === "graded" ? "Graded" : null].filter(Boolean).join(" · ")}
+          {a.dueAt && (
+            <>
+              {showClass || a.mode === "graded" ? " · " : ""}
+              {t.status === "closed" || t.status === "submitted" ? "closed" : "closes"} <LocalTime value={a.dueAt} />
+            </>
+          )}
+        </p>
+      </div>
+      <span className="w-[21rem] max-w-full text-sm text-slate-600 tabular-nums">{testLine(t)}</span>
+      {t.status === "submitted" ? (
+        <Link href={action.page} className="min-w-24 text-right text-sm font-medium text-accent-700 hover:text-accent-800">
+          {t.released && t.scorePercent !== null ? `Submitted · ${Math.round(t.scorePercent)}%` : "Submitted"}
+        </Link>
+      ) : t.status === "closed" ? (
+        <span className="w-24 text-right text-sm font-medium text-amber-700">Closed</span>
+      ) : t.status === "upcoming" ? (
+        <span className="min-w-24 text-right text-sm text-slate-600">
+          Opens <LocalTime value={t.opensAt} />
+        </span>
       ) : (
         <Link href={action.href} className="w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800">
           {action.label} &rarr;

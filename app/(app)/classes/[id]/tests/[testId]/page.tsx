@@ -13,7 +13,7 @@ import { TestAssignForm, TestPeriodEditForm } from "@/app/ui/test-period-forms";
 import { KindTag } from "@/app/ui/units-board";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
-import { classPath, classUnitsPath, testPreviewPath } from "@/lib/paths";
+import { classPath, classUnitsPath, testPreviewPath, testResultsPath } from "@/lib/paths";
 import { SHEETS } from "@/lib/reference-sheets/registry";
 import { publishTest, releaseTestResults, removeTest, setTestArchived, setTestPeriodArchived, unpublishTest } from "@/lib/test-actions";
 import { kindLabel, periodCountsText, pointsLabel, questionCount, questionsLabel, releaseLabel, totalPoints } from "@/lib/test-rules";
@@ -140,7 +140,7 @@ async function TestBuilderPage({ courseId, testId }: { courseId: string; testId:
                 .slice()
                 .sort((x, y) => (labelFor.get(x.periodId) ?? "").localeCompare(labelFor.get(y.periodId) ?? "", undefined, { numeric: true }))
                 .map((p) => (
-                  <PeriodRow key={p.id} courseId={courseId} period={p} label={labelFor.get(p.periodId) ?? "A period"} testArchived={test.archived} now={now} />
+                  <PeriodRow key={p.id} courseId={courseId} testId={test.id} period={p} label={labelFor.get(p.periodId) ?? "A period"} testArchived={test.archived} now={now} />
                 ))}
             </ul>
           )}
@@ -180,12 +180,14 @@ async function TestBuilderPage({ courseId, testId }: { courseId: string; testId:
 
 function PeriodRow({
   courseId,
+  testId,
   period: p,
   label,
   testArchived,
   now,
 }: {
   courseId: string;
+  testId: string;
   period: TestPeriod;
   label: string;
   testArchived: boolean;
@@ -217,6 +219,14 @@ function PeriodRow({
         ].join(" · ")}
       </p>
       <div className="flex flex-wrap items-center gap-1">
+        {(started || p.counts.missing > 0) && (
+          <Link
+            href={testResultsPath(courseId, testId, p.periodId)}
+            className="rounded-md px-2 py-1 font-medium text-brand-700 hover:bg-brand-50"
+          >
+            Results
+          </Link>
+        )}
         {canRelease && (
           <ActionButton
             action={releaseTestResults.bind(null, courseId, p.id)}

@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 
 // A class's Grades tab (docs/redesign-phase-5-plan.md §1). Filters live in
 // the address: ?period=, ?unit= (a unit id, "none" or "all"), ?all=1 to show
-// practice and labs that aren't graded too.
+// practice, labs and tests that aren't graded too.
 export default function GradesPage({ params, searchParams }: PageProps<"/classes/[id]/grades">) {
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
@@ -87,7 +87,7 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
             <Empty>This class has no open periods yet.</Empty>
           ) : grades.practiceInUnit === 0 ? (
             <Empty>
-              No practice or labs in {grades.unitTitle} are assigned to {selected ? selected.label : "a period"} yet.
+              No practice, labs or tests in {grades.unitTitle} are assigned to {selected ? selected.label : "a period"} yet.
             </Empty>
           ) : grades.columns.length === 0 ? (
             <Empty>

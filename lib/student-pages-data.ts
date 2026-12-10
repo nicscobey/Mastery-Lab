@@ -34,12 +34,27 @@ export type StudentLab = {
   completion: boolean;
 };
 
+/** A test in the student's period (phase 8), from my_tests. */
+export type StudentTest = {
+  kind: "quiz" | "test";
+  status: "upcoming" | "open" | "in_progress" | "submitted" | "closed";
+  /** The time limit with their extra time. */
+  minutes: number;
+  opensAt: string;
+  released: boolean;
+  scorePercent: number | null;
+  pointsEarned: number | null;
+  pointsPossible: number | null;
+};
+
 export type StudentAssignment = {
-  /** Practice: the assignment id. Lab: the lab assignment id. */
+  /** Practice: the assignment id. Lab: the lab assignment id. Test: the test in the period. */
   id: string;
-  kind: "practice" | "lab";
+  kind: "practice" | "lab" | "test";
   /** Labs only. */
   lab: StudentLab | null;
+  /** Tests only. */
+  test?: StudentTest | null;
   reviewId: string;
   periodId: string;
   courseId: string;
@@ -148,7 +163,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
   if (courseIds.length === 0) return [];
   const periodIds = periods.map((p) => p.periodId);
 
-  const [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, labAttempts] = await Promise.all([
+  const [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, labAttempts, myTests] = await Promise.all([
     supabase.from("courses").select("id, name, current_unit_id").in("id", courseIds),
     supabase.from("units").select("id, course_id, title, position").in("course_id", courseIds).order("position"),
     supabase.from("activities").select("course_id, review_id, unit_id, position").in("course_id", courseIds),
@@ -164,8 +179,14 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
     supabase.from("course_shared_skills").select("course_id, objective_id, unit_id").in("course_id", courseIds),
     supabase.from("my_lab_assignments").select("*").in("class_id", periodIds),
     getMyLabAttempts(studentId),
+    supabase
+      .from("my_tests")
+      .select(
+        "assessment_assignment_id, class_id, course_id, unit_id, activity_position, title, kind, my_time_limit_minutes, graded, opens_at, my_close_at, status, released, score_percent, points_earned, points_possible",
+      )
+      .in("class_id", periodIds),
   ]);
-  for (const r of [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs]) {
+  for (const r of [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, myTests]) {
     if (r.error) throw new Error("Could not load your classes.");
   }
 
@@ -280,6 +301,49 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       inProgressAttemptId: null,
       answered: status !== "not_started",
       state: status === "done" || scorePending(status) || status === "late" ? "done" : status === "missing" ? "past_due" : "open",
+      unitId: (row.unit_id as string | null) ?? null,
+      position: (row.activity_position as number | null) ?? Number.MAX_SAFE_INTEGER,
+    });
+  }
+
+  // Tests (phase 8): listed from a week before they open; Start, Resume,
+  // Submitted, or Closed with the score once released.
+  const weekAhead = now.getTime() + 7 * 24 * 3600 * 1000;
+  for (const row of myTests.data ?? []) {
+    const status = row.status as StudentTest["status"];
+    if (status === "upcoming" && Date.parse(row.opens_at as string) > weekAhead) continue;
+    const released = Boolean(row.released);
+    const score = row.score_percent === null ? null : num(row.score_percent);
+    const period = coursePeriod.get(row.class_id as string);
+    assignments.push({
+      id: row.assessment_assignment_id as string,
+      kind: "test",
+      lab: null,
+      test: {
+        kind: row.kind as "quiz" | "test",
+        status,
+        minutes: row.my_time_limit_minutes as number,
+        opensAt: row.opens_at as string,
+        released,
+        scorePercent: score,
+        pointsEarned: row.points_earned === null ? null : num(row.points_earned),
+        pointsPossible: row.points_possible === null ? null : num(row.points_possible),
+      },
+      reviewId: "",
+      periodId: row.class_id as string,
+      courseId: row.course_id as string,
+      title: row.title as string,
+      className: periodName.get(row.class_id as string) ?? period?.name ?? "",
+      mode: row.graded ? "graded" : "formative",
+      dueAt: row.my_close_at as string,
+      skillsTotal: 0,
+      skillsProficient: 0,
+      currentPct: 0,
+      finalized: status === "submitted",
+      gradePct: released ? score : null,
+      inProgressAttemptId: null,
+      answered: status === "in_progress" || status === "submitted",
+      state: status === "submitted" ? "done" : status === "closed" ? "past_due" : "open",
       unitId: (row.unit_id as string | null) ?? null,
       position: (row.activity_position as number | null) ?? Number.MAX_SAFE_INTEGER,
     });

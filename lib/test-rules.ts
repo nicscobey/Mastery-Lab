@@ -173,3 +173,83 @@ export function periodCountsText(c: { notStarted: number; inProgress: number; su
 /** The skill page's note on a held question. */
 export const heldNote = (testTitle: string, assigned: boolean) =>
   assigned ? `Held for ${testTitle} until it closes` : `Held for ${testTitle} (not assigned yet)`;
+
+// Results (docs/redesign-phase-8-plan.md, 8a) ----------------------------
+
+/** The middle score (the mean of the middle two for an even count); null for none. */
+export function median(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const s = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
+/** The mean; null for none. */
+export const average = (values: number[]) => (values.length === 0 ? null : values.reduce((a, b) => a + b, 0) / values.length);
+
+/** "83%", "82.5%". */
+export const percentLabel = (pct: number) => `${Math.round(pct * 10) / 10}%`;
+
+/** "17 / 20" (points to two places at most). */
+export const scoreLabel = (earned: number, possible: number) => `${Math.round(earned * 100) / 100} / ${Math.round(possible * 100) / 100}`;
+
+/** Time used: "32 min", "under 1 min", "1 h 5 min". */
+export function durationLabel(startedAt: string, endedAt: string): string {
+  const minutes = Math.floor((Date.parse(endedAt) - Date.parse(startedAt)) / 60_000);
+  if (minutes < 1) return "under 1 min";
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
+/** "Left the test" count: "Never", "Once", "3 times". */
+export const departuresLabel = (n: number) => (n === 0 ? "Never" : n === 1 ? "Once" : `${n} times`);
+
+export type TestStudentStatus = "submitted" | "missing" | "in_progress" | "not_started";
+
+/** The status words on results and in Grades. */
+export function testStatusText(status: TestStudentStatus, byTimer = false): string {
+  if (status === "submitted") return byTimer ? "Submitted (time ran out)" : "Submitted";
+  if (status === "missing") return "Missing";
+  if (status === "in_progress") return "In progress";
+  return "Not started";
+}
+
+/** One line of the paper's timeline, from an assessment_events row. */
+export function eventText(kind: string, detail: Record<string, unknown>): string {
+  const reason = detail.reason as string | undefined;
+  const why =
+    reason === "fullscreen_exit"
+      ? "left full screen"
+      : reason === "tab_hidden"
+        ? "switched tabs"
+        : reason === "window_blur"
+          ? "switched windows"
+          : reason === "page_left"
+            ? "closed or left the page"
+            : null;
+  switch (kind) {
+    case "started":
+      return "Started";
+    case "resumed":
+      return "Opened it again (resumed)";
+    case "answered":
+      return "Answered";
+    case "left":
+      if (detail.excused) return `Left full screen with the reference panel open; back within 5 seconds (not counted)`;
+      return why ? `Left the test: ${why}` : "Left the test";
+    case "returned":
+      return "Came back";
+    case "reference_opened":
+      return "Opened the reference sheets";
+    case "copy_blocked":
+      return "Tried to copy (blocked)";
+    case "page_modified":
+      return "Something changed the page (possibly a browser extension)";
+    case "fullscreen_unavailable":
+      return "Full screen wasn't available on this device";
+    case "submitted":
+      return detail.by === "timer" ? "Submitted when time ran out" : "Submitted";
+    default:
+      return kind;
+  }
+}

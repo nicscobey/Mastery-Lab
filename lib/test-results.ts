@@ -1,0 +1,262 @@
+import { io } from "next/cache";
+import { isUuid } from "@/lib/classes";
+import type { ClassContent, ClassTest } from "@/lib/class-content";
+import { createClient } from "@/lib/supabase/server";
+import type { ReleaseRule, TestStudentStatus } from "@/lib/test-rules";
+
+// A test's results in one period (docs/redesign-phase-8-plan.md, 8a): each
+// student's score, time used and departures; item analysis (hardest first)
+// and the share right by skill; and one student's paper with its timeline.
+// Teacher reads (RLS: their own rows). Call after requireTeacher() and
+// getClassContent(), inside a <Suspense> boundary.
+
+export type ResultRow = {
+  studentId: string;
+  name: string;
+  removed: boolean;
+  status: TestStudentStatus;
+  byTimer: boolean;
+  attemptId: string | null;
+  startedAt: string | null;
+  submittedAt: string | null;
+  pointsEarned: number | null;
+  pointsPossible: number | null;
+  scorePercent: number | null;
+  /** Times they left (excused reference-panel exits not counted). */
+  departures: number;
+  extraTime: number | null;
+};
+
+export type ItemRow = {
+  questionId: string;
+  prompt: string;
+  skill: string;
+  onPaper: number;
+  answered: number;
+  right: number;
+  shareRight: number;
+  topWrong: string | null;
+  topWrongCount: number;
+};
+
+export type SkillRow = { skill: string; onPaper: number; right: number; shareRight: number | null };
+
+export type TestResults = {
+  test: ClassTest;
+  periodTestId: string;
+  periodLabel: string;
+  release: ReleaseRule;
+  releasedAt: string | null;
+  closesAt: string;
+  rows: ResultRow[];
+  items: ItemRow[];
+  skills: SkillRow[];
+};
+
+const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+
+/** Departures per attempt from the events, leaving out excused reference-panel exits. */
+async function departuresFor(supabase: Awaited<ReturnType<typeof createClient>>, attemptIds: string[]) {
+  const out = new Map<string, number>();
+  if (attemptIds.length === 0) return out;
+  const { data, error } = await supabase.from("assessment_events").select("attempt_id, detail").eq("kind", "left").in("attempt_id", attemptIds);
+  if (error) throw new Error("Could not load departures.");
+  for (const e of data ?? []) {
+    if ((e.detail as Record<string, unknown>)?.excused) continue;
+    out.set(e.attempt_id as string, (out.get(e.attempt_id as string) ?? 0) + 1);
+  }
+  return out;
+}
+
+export async function getTestResults(content: ClassContent, testId: string, periodId: string): Promise<TestResults | null> {
+  if (!isUuid(testId) || !isUuid(periodId)) return null;
+  const test = content.tests.find((t) => t.testId === testId);
+  const placed = test?.assignments.find((a) => a.periodId === periodId);
+  const period = content.periods.find((p) => p.id === periodId);
+  if (!test || !placed || !period) return null;
+  await io();
+  const supabase = await createClient();
+  const [aa, cells, itemStats, skillStats, own] = await Promise.all([
+    supabase.from("assessment_assignments").select("results_release, results_released_at, closes_at").eq("id", placed.id).maybeSingle(),
+    supabase
+      .from("test_gradebook_cells")
+      .select("student_id, enrollment_status, status, attempt_id, attempt_status, started_at, submitted_at, points_earned, points_possible, score_percent")
+      .eq("assessment_assignment_id", placed.id),
+    supabase
+      .from("assessment_item_stats")
+      .select("question_id, objective_id, on_paper, answered, right_count, share_right, top_wrong_choice_id, top_wrong_count")
+      .eq("assessment_assignment_id", placed.id),
+    supabase.from("assessment_skill_stats").select("objective_id, on_paper, right_count, share_right").eq("assessment_assignment_id", placed.id),
+    supabase.from("assessments").select("test_only_objective_id").eq("id", testId).maybeSingle(),
+  ]);
+  if (aa.error || !aa.data || cells.error || itemStats.error || skillStats.error || own.error) {
+    throw new Error("Could not load the results.");
+  }
+
+  const studentIds = (cells.data ?? []).map((c) => c.student_id as string);
+  const attemptIds = (cells.data ?? []).flatMap((c) => (c.attempt_id ? [c.attempt_id as string] : []));
+  const questionIds = (itemStats.data ?? []).map((i) => i.question_id as string);
+  const wrongIds = (itemStats.data ?? []).flatMap((i) => (i.top_wrong_choice_id ? [i.top_wrong_choice_id as string] : []));
+  const objectiveIds = [...new Set([...(itemStats.data ?? []), ...(skillStats.data ?? [])].map((r) => r.objective_id as string))];
+  const empty = Promise.resolve({ data: [] as Record<string, unknown>[], error: null });
+  const [names, attempts, departures, prompts, wrong, objectives] = await Promise.all([
+    studentIds.length ? supabase.from("profiles").select("id, display_name").in("id", studentIds) : empty,
+    attemptIds.length ? supabase.from("assessment_attempts").select("id, time_multiplier").in("id", attemptIds) : empty,
+    departuresFor(supabase, attemptIds),
+    questionIds.length ? supabase.from("questions").select("id, prompt").in("id", questionIds) : empty,
+    wrongIds.length ? supabase.from("question_choices").select("id, body").in("id", wrongIds) : empty,
+    objectiveIds.length ? supabase.from("learning_objectives").select("id, title").in("id", objectiveIds) : empty,
+  ]);
+  if (names.error || attempts.error || prompts.error || wrong.error || objectives.error) throw new Error("Could not load the results.");
+
+  const byId = <T extends Record<string, unknown>>(rows: T[] | null, key: string) =>
+    new Map((rows ?? []).map((r) => [r.id as string, r[key]]));
+  const nameFor = byId(names.data, "display_name");
+  const multiplierFor = byId(attempts.data, "time_multiplier");
+  const promptFor = byId(prompts.data, "prompt");
+  const wrongFor = byId(wrong.data, "body");
+  const ownSkill = own.data?.test_only_objective_id as string | undefined;
+  const skillName = (id: string) => (id === ownSkill ? "Only on this test" : ((byId(objectives.data, "title").get(id) as string) ?? "Skill"));
+
+  const rows: ResultRow[] = (cells.data ?? [])
+    .map((c) => {
+      const multiplier = c.attempt_id ? num(multiplierFor.get(c.attempt_id as string)) : null;
+      return {
+        studentId: c.student_id as string,
+        name: (nameFor.get(c.student_id as string) as string) ?? "Unknown student",
+        removed: c.enrollment_status !== "active",
+        status: c.status as TestStudentStatus,
+        byTimer: c.attempt_status === "submitted_by_timer",
+        attemptId: (c.attempt_id as string | null) ?? null,
+        startedAt: (c.started_at as string | null) ?? null,
+        submittedAt: (c.submitted_at as string | null) ?? null,
+        pointsEarned: num(c.points_earned),
+        pointsPossible: num(c.points_possible),
+        scorePercent: num(c.score_percent),
+        departures: c.attempt_id ? (departures.get(c.attempt_id as string) ?? 0) : 0,
+        extraTime: multiplier !== null && multiplier > 1 ? multiplier : null,
+      };
+    })
+    .sort((a, b) => Number(a.removed) - Number(b.removed) || a.name.localeCompare(b.name));
+
+  const items: ItemRow[] = (itemStats.data ?? [])
+    .map((i) => ({
+      questionId: i.question_id as string,
+      prompt: (promptFor.get(i.question_id as string) as string) ?? "",
+      skill: skillName(i.objective_id as string),
+      onPaper: i.on_paper as number,
+      answered: i.answered as number,
+      right: i.right_count as number,
+      shareRight: Number(i.share_right),
+      topWrong: i.top_wrong_choice_id ? ((wrongFor.get(i.top_wrong_choice_id as string) as string) ?? null) : null,
+      topWrongCount: i.top_wrong_count as number,
+    }))
+    .sort((a, b) => a.shareRight - b.shareRight || b.onPaper - a.onPaper || a.prompt.localeCompare(b.prompt));
+
+  const skills: SkillRow[] = (skillStats.data ?? [])
+    .map((s) => ({
+      skill: skillName(s.objective_id as string),
+      onPaper: s.on_paper as number,
+      right: s.right_count as number,
+      shareRight: num(s.share_right),
+    }))
+    .sort((a, b) => (a.shareRight ?? 0) - (b.shareRight ?? 0) || a.skill.localeCompare(b.skill));
+
+  return {
+    test,
+    periodTestId: placed.id,
+    periodLabel: period.label,
+    release: aa.data.results_release as ReleaseRule,
+    releasedAt: (aa.data.results_released_at as string | null) ?? null,
+    closesAt: aa.data.closes_at as string,
+    rows,
+    items,
+    skills,
+  };
+}
+
+export type PaperView = {
+  attemptId: string;
+  studentName: string;
+  status: "in_progress" | "submitted" | "submitted_by_timer";
+  startedAt: string;
+  deadlineAt: string;
+  submittedAt: string | null;
+  extraTime: number | null;
+  pointsEarned: number | null;
+  pointsPossible: number | null;
+  scorePercent: number | null;
+  questions: {
+    position: number;
+    prompt: string;
+    points: number;
+    choices: { id: string; body: string }[];
+    choiceId: string | null;
+    correctChoiceId: string | null;
+    flagged: boolean;
+  }[];
+  events: { id: number; kind: string; at: string; detail: Record<string, unknown> }[];
+};
+
+/** One student's paper: their answers with right and wrong, and the event timeline. */
+export async function getTestPaper(content: ClassContent, testId: string, attemptId: string): Promise<PaperView | null> {
+  if (!isUuid(testId) || !isUuid(attemptId)) return null;
+  const test = content.tests.find((t) => t.testId === testId);
+  if (!test) return null;
+  await io();
+  const supabase = await createClient();
+  const { data: at, error } = await supabase
+    .from("assessment_attempts")
+    .select("id, assignment_id, student_id, status, started_at, deadline_at, submitted_at, time_multiplier")
+    .eq("id", attemptId)
+    .maybeSingle();
+  if (error) throw new Error("Could not load this paper.");
+  if (!at || !test.assignments.some((a) => a.id === at.assignment_id)) return null;
+  const [items, answers, score, events, name] = await Promise.all([
+    supabase.from("assessment_attempt_items").select("position, question_id, choice_order, points").eq("attempt_id", attemptId).order("position"),
+    supabase.from("assessment_answers").select("question_id, choice_id, flagged").eq("attempt_id", attemptId),
+    supabase.from("assessment_attempt_scores").select("points_earned, points_possible, score_percent").eq("attempt_id", attemptId).maybeSingle(),
+    supabase.from("assessment_events").select("id, kind, occurred_at, detail").eq("attempt_id", attemptId).order("id"),
+    supabase.from("profiles").select("display_name").eq("id", at.student_id).maybeSingle(),
+  ]);
+  if (items.error || answers.error || score.error || events.error) throw new Error("Could not load this paper.");
+  const questionIds = (items.data ?? []).map((i) => i.question_id as string);
+  const [prompts, choices, keys] = await Promise.all([
+    supabase.from("questions").select("id, prompt").in("id", questionIds),
+    supabase.from("question_choices").select("id, question_id, body").in("question_id", questionIds),
+    supabase.from("question_answer_keys").select("question_id, correct_choice_id").in("question_id", questionIds),
+  ]);
+  if (prompts.error || choices.error || keys.error) throw new Error("Could not load this paper.");
+  const prompt = new Map((prompts.data ?? []).map((q) => [q.id as string, q.prompt as string]));
+  const choice = new Map((choices.data ?? []).map((c) => [c.id as string, c.body as string]));
+  const key = new Map((keys.data ?? []).map((k) => [k.question_id as string, k.correct_choice_id as string]));
+  const answer = new Map((answers.data ?? []).map((a) => [a.question_id as string, a]));
+  const multiplier = Number(at.time_multiplier);
+  return {
+    attemptId,
+    studentName: (name.data?.display_name as string | undefined) ?? "Unknown student",
+    status: at.status as PaperView["status"],
+    startedAt: at.started_at as string,
+    deadlineAt: at.deadline_at as string,
+    submittedAt: (at.submitted_at as string | null) ?? null,
+    extraTime: multiplier > 1 ? multiplier : null,
+    pointsEarned: num(score.data?.points_earned),
+    pointsPossible: num(score.data?.points_possible),
+    scorePercent: num(score.data?.score_percent),
+    questions: (items.data ?? []).map((i) => {
+      const a = answer.get(i.question_id as string);
+      return {
+        position: i.position as number,
+        prompt: prompt.get(i.question_id as string) ?? "",
+        points: Number(i.points),
+        choices: (i.choice_order as string[]).map((id) => ({ id, body: choice.get(id) ?? "" })),
+        choiceId: (a?.choice_id as string | null | undefined) ?? null,
+        correctChoiceId: key.get(i.question_id as string) ?? null,
+        flagged: Boolean(a?.flagged),
+      };
+    }),
+    events: (events.data ?? [])
+      .filter((e) => e.kind !== "answered")
+      .map((e) => ({ id: e.id as number, kind: e.kind as string, at: e.occurred_at as string, detail: (e.detail ?? {}) as Record<string, unknown> })),
+  };
+}

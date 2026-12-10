@@ -114,7 +114,7 @@ test.describe("teacher", () => {
     await expect(page).toHaveURL(/unit=all/);
     await expect(page.getByRole("columnheader", { name: /^Average/ })).toBeVisible();
     await page.getByRole("combobox", { name: "Unit" }).selectOption({ label: "Unit 2: Water" });
-    await expect(page.getByText("No practice or labs in Unit 2: Water are assigned to Period 1 yet.")).toBeVisible();
+    await expect(page.getByText("No practice, labs or tests in Unit 2: Water are assigned to Period 1 yet.")).toBeVisible();
     await expect(page.getByRole("link", { name: "Export CSV" })).toHaveCount(0);
   });
 

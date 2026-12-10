@@ -3,7 +3,8 @@ import { getLab } from "@/lib/labs/registry";
 import { createClient } from "@/lib/supabase/server";
 
 // Needs attention: missing and inactive (docs/redesign-phase-5-plan.md §3;
-// labs: docs/redesign-phase-7-plan.md §3, decision 6).
+// labs: docs/redesign-phase-7-plan.md §3, decision 6; tests:
+// docs/redesign-phase-8-plan.md).
 // Both come from views built on the same rules as the Grades tab
 // (student_missing_work reads gradebook_cells), with Mark as helped applied.
 // Call after requireTeacher(), inside <Suspense>.
@@ -19,7 +20,8 @@ export type AttentionFlag =
       /** A missing graded practice or lab. */
       work:
         | { kind: "practice"; assignmentId: string; reviewId: string }
-        | { kind: "lab"; labAssignmentId: string; activityId: string; labId: string };
+        | { kind: "lab"; labAssignmentId: string; activityId: string; labId: string }
+        | { kind: "test"; periodTestId: string; testId: string };
       /** The practice's title or the lab's name. */
       title: string;
       /** The student's own deadline. */
@@ -43,6 +45,7 @@ export type AttentionTarget =
   | { kind: "watch"; assignmentId: string | null }
   | { kind: "missing"; assignmentId: string }
   | { kind: "missing_lab"; labAssignmentId: string }
+  | { kind: "missing_test"; periodTestId: string }
   | { kind: "inactive"; periodId: string };
 
 export const targetOf = (flag: AttentionFlag): AttentionTarget =>
@@ -50,7 +53,9 @@ export const targetOf = (flag: AttentionFlag): AttentionTarget =>
     ? { kind: "inactive", periodId: flag.periodId }
     : flag.work.kind === "lab"
       ? { kind: "missing_lab", labAssignmentId: flag.work.labAssignmentId }
-      : { kind: "missing", assignmentId: flag.work.assignmentId };
+      : flag.work.kind === "test"
+        ? { kind: "missing_test", periodTestId: flag.work.periodTestId }
+        : { kind: "missing", assignmentId: flag.work.assignmentId };
 
 /**
  * "Missing: Moles practice" (the due date is shown next to it, in the viewer's time zone);
@@ -67,7 +72,7 @@ export async function getAttentionFlags(teacherId: string, courseId?: string): P
   const supabase = await createClient();
   let missingQuery = supabase
     .from("student_missing_work")
-    .select("kind, assignment_id, lab_assignment_id, activity_id, class_id, course_id, student_id, review_id, effective_due_at, late")
+    .select("kind, assignment_id, lab_assignment_id, assessment_assignment_id, activity_id, class_id, course_id, student_id, review_id, effective_due_at, late")
     .eq("teacher_id", teacherId);
   let inactiveQuery = supabase
     .from("student_inactive")
@@ -83,12 +88,22 @@ export async function getAttentionFlags(teacherId: string, courseId?: string): P
   const studentIds = [...new Set([...(missing.data ?? []), ...(inactive.data ?? [])].map((r) => r.student_id as string))];
   const reviewIds = [...new Set((missing.data ?? []).filter((r) => r.review_id).map((r) => r.review_id as string))];
   const labActivityIds = [...new Set((missing.data ?? []).filter((r) => r.kind === "lab").map((r) => r.activity_id as string))];
-  const [profiles, reviews, labActivities] = await Promise.all([
+  const testActivityIds = [...new Set((missing.data ?? []).filter((r) => r.kind === "test").map((r) => r.activity_id as string))];
+  const [profiles, reviews, labActivities, testActivities] = await Promise.all([
     studentIds.length ? supabase.from("profiles").select("id, display_name").in("id", studentIds) : none(),
     reviewIds.length ? supabase.from("reviews").select("id, title").in("id", reviewIds) : none(),
     labActivityIds.length ? supabase.from("activities").select("id, lab_id").in("id", labActivityIds) : none(),
+    testActivityIds.length
+      ? supabase.from("activities").select("id, assessment_id, assessments(title)").in("id", testActivityIds)
+      : none(),
   ]);
-  if (profiles.error || reviews.error || labActivities.error) throw new Error("Could not load who needs attention.");
+  if (profiles.error || reviews.error || labActivities.error || testActivities.error) throw new Error("Could not load who needs attention.");
+  const testOf = new Map(
+    ((testActivities.data ?? []) as { id: string; assessment_id: string; assessments: { title: string } | { title: string }[] | null }[]).map((a) => [
+      a.id,
+      { testId: a.assessment_id, title: (Array.isArray(a.assessments) ? a.assessments[0]?.title : a.assessments?.title) ?? "Test" },
+    ]),
+  );
   const labOf = new Map((labActivities.data ?? []).map((a: { id: string; lab_id: string }) => [a.id, a.lab_id]));
   const nameFor = new Map((profiles.data ?? []).map((p: { id: string; display_name: string }) => [p.id, p.display_name]));
   const titleFor = new Map((reviews.data ?? []).map((r: { id: string; title: string }) => [r.id, r.title]));
@@ -106,6 +121,15 @@ export async function getAttentionFlags(teacherId: string, courseId?: string): P
           dueAt: r.effective_due_at,
           late: r.late === true,
         };
+        if (r.kind === "test") {
+          const t = testOf.get(r.activity_id);
+          return {
+            ...base,
+            key: `missing-test:${r.assessment_assignment_id}:${r.student_id}`,
+            work: { kind: "test", periodTestId: r.assessment_assignment_id, testId: t?.testId ?? "" },
+            title: t?.title ?? "Test",
+          };
+        }
         if (r.kind === "lab") {
           const labId = labOf.get(r.activity_id) ?? "";
           return {

@@ -49,7 +49,7 @@ export type ClassTest = {
   position: number;
   timeLimitMinutes: number;
   /** One per period it's assigned to. */
-  assignments: { id: string; periodId: string; opensAt: string; closesAt: string; archived: boolean }[];
+  assignments: { id: string; periodId: string; opensAt: string; closesAt: string; archived: boolean; graded: boolean }[];
 };
 
 /** A skill in this class: its home class, or shared with it. */
@@ -183,7 +183,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
     testIds.length
       ? supabase
           .from("assessment_assignments")
-          .select("id, assessment_id, class_id, opens_at, closes_at, archived_at")
+          .select("id, assessment_id, class_id, opens_at, closes_at, archived_at, graded")
           .in("assessment_id", testIds)
       : empty(),
     skillIds.length ? supabase.from("held_questions").select("question_id").in("objective_id", skillIds) : empty(),
@@ -330,6 +330,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
               opensAt: x.opens_at as string,
               closesAt: x.closes_at as string,
               archived: x.archived_at !== null,
+              graded: Boolean(x.graded),
             })),
         };
       }),

@@ -5,7 +5,7 @@ import { shortPeriod } from "@/lib/class-units";
 import { cellText, percent, type GradeCell } from "@/lib/grades";
 import type { ClassGrades } from "@/lib/grades-data";
 import { reportHref } from "@/lib/labs/registry";
-import { labActivityPath, practiceStudentPath, studentPath } from "@/lib/paths";
+import { labActivityPath, practiceStudentPath, studentPath, testPaperPath, testResultsPath } from "@/lib/paths";
 import { KindTag } from "@/app/ui/units-board";
 import { AcceptLateWork } from "@/app/ui/lab-assignment-forms";
 
@@ -29,7 +29,7 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
             </th>
             {columns.map((c) => (
               <th key={c.activityId} scope="col" className="min-w-36 px-3 py-3 font-normal" data-testid="grades-column">
-                <KindTag kind={c.kind} />
+                <KindTag kind={c.kind} testKind={c.testKind} />
                 <span className="mt-1 block font-semibold text-slate-900">{c.title}</span>
                 <span className="block text-xs text-slate-500">
                   {c.due.kind === "none" ? (
@@ -38,7 +38,7 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                     "due dates vary"
                   ) : c.due.kind === "date" ? (
                     <>
-                      due <LocalTime value={c.due.dueAt} monthDay />
+                      {c.kind === "test" ? "closes" : "due"} <LocalTime value={c.due.dueAt} monthDay />
                     </>
                   ) : null}
                 </span>
@@ -104,12 +104,15 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
   );
 }
 
-/** Practice: the student's work in that period. Labs: the report that counts, else the lab's period results. */
+/** Practice: the student's work in that period. Labs: the report that counts, else the lab's period results. Tests: the paper, else the period's results. */
 function cellHref(courseId: string, column: ClassGrades["columns"][number], cell: GradeCell | null, studentId: string): string | null {
   if (!cell) return null;
   if (cell.kind === "practice" && cell.reviewId) return practiceStudentPath(courseId, cell.reviewId, cell.periodId, studentId);
   if (cell.kind === "lab" && column.labId) {
     return cell.reportAttemptId ? reportHref(column.labId, cell.reportAttemptId) : labActivityPath(courseId, column.activityId, cell.periodId);
+  }
+  if (cell.kind === "test" && column.testId) {
+    return cell.testAttemptId ? testPaperPath(courseId, column.testId, cell.testAttemptId) : testResultsPath(courseId, column.testId, cell.periodId);
   }
   return null;
 }
@@ -128,7 +131,11 @@ function AverageRow({ average: a, columns }: { average: ClassGrades["averages"][
           </span>
           {c.of > 0 && (
             <span className="block text-xs text-slate-500">
-              {columns[i].kind === "lab" ? `${c.handedIn} of ${c.of} handed in` : `${c.proficient} of ${c.of} proficient`}
+              {columns[i].kind === "lab"
+                ? `${c.handedIn} of ${c.of} handed in`
+                : columns[i].kind === "test"
+                  ? `${c.submitted} of ${c.of} submitted`
+                  : `${c.proficient} of ${c.of} proficient`}
             </span>
           )}
         </td>
@@ -163,7 +170,7 @@ function Cell({
       ? "bg-red-50 font-semibold text-red-800"
       : cell.status === "late"
         ? "bg-amber-50 font-semibold text-amber-900"
-        : cell.status === "graded" || cell.status === "complete"
+        : cell.status === "graded" || cell.status === "complete" || cell.status === "submitted"
         ? "font-semibold text-slate-900"
         : cell.status === "proficient" || cell.status === "handed_in"
           ? "text-accent-700"

@@ -310,6 +310,34 @@ question 2), enabling the extension is part of the migration.
 - **By hand** before deploy: a full sitting at 1280×800 in Chrome, Safari
   and Edge, keyboard only included.
 
+### As built (8a, 2026-12-09)
+
+Where the build differs from the plan above:
+
+- **One student address.** `/tests/[periodTestId]` is the start page, the
+  sitting and the result (no separate `/sitting`). Only the test area goes
+  full screen, as in practice. A reload resumes the attempt; the database
+  logs that as "resumed".
+- **The start page has no question count.** Students can't read a test's
+  items, so showing the count would need a small view change (a later
+  migration if wanted).
+- **Reordering uses ↑/↓ buttons**, not drag. Questions written in the
+  builder can't be edited there yet.
+- **Submit asks on the page** ("3 unanswered, 2 flagged. Submit anyway?"),
+  not in a browser dialog, because a dialog can blur the window, which
+  would count as leaving.
+- **Preview as student** (`…/tests/[testId]/preview`) draws a paper on the
+  server and scores itself. It uses the first period's sheets and release
+  rule. Nothing is saved or reported.
+- **Results** are at `…/tests/[testId]/periods/[periodId]`, and **View
+  paper** is at `…/tests/[testId]/attempts/[attemptId]`. "Left the test"
+  counts on the results page leave out excused exits with the reference
+  panel open. `test_gradebook_cells.departures` still counts them.
+- **Browser tests:** `15-test-builder`, `16-test-sitting` (auto-submit is
+  tested in the preview, using Playwright's clock) and `17-test-results`.
+  Missing tests in Needs attention are covered by the DB tests only: no
+  test window can close during a browser run.
+
 ---
 
 ## 8b. Live view

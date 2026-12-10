@@ -8,6 +8,7 @@
  * score_pending: a lab handed in by its deadline whose score isn't stored yet;
  * late_score_pending: the same, handed in after it (nothing scored by it).
  * complete: a completion lab handed in by its deadline (100 once past it).
+ * submitted: a test handed in (its score counts once the window closes).
  * late: work handed in (practice: answered) only after the deadline; its
  * grade is 0 until the teacher adjusts it (practice) or accepts it (labs).
  */
@@ -21,11 +22,12 @@ export type CellStatus =
   | "complete"
   | "graded"
   | "late"
-  | "missing";
+  | "missing"
+  | "submitted";
 
-/** One student's work on one practice or lab in one period (a gradebook_cells or lab_gradebook_cells row). */
+/** One student's work on one practice, lab or test in one period (a gradebook_cells, lab_gradebook_cells or test_gradebook_cells row). */
 export type GradeCell = {
-  kind: "practice" | "lab";
+  kind: "practice" | "lab" | "test";
   /** The practice's or the lab's assignment in that period. */
   assignmentId: string;
   periodId: string;
@@ -47,7 +49,12 @@ export type GradeCell = {
   opensAt: string;
   /** Labs graded on completion (docs/lab-mvp-plan.md). */
   completion?: boolean;
+  /** Tests: the points ("17 / 20") and the attempt "View paper" opens. */
+  points?: { earned: number; possible: number } | null;
+  testAttemptId?: string | null;
 };
+
+const num2 = (n: number) => String(Math.round(n * 100) / 100);
 
 /** A whole number with a percent sign: "67%". */
 export const percent = (n: number) => `${Math.round(n)}%`;
@@ -69,6 +76,8 @@ export function cellText(cell: GradeCell | null): { main: string; late: string |
       return { main: late ?? "Late", late: null };
     case "complete":
       return { main: "Complete", late: null };
+    case "submitted":
+      return { main: cell.points ? `${num2(cell.points.earned)} / ${num2(cell.points.possible)}` : percent(cell.currentPct), late: null };
     case "graded":
       return { main: percent(cell.gradePct ?? 0), late };
     case "proficient":
@@ -80,7 +89,7 @@ export function cellText(cell: GradeCell | null): { main: string; late: string |
     case "late_score_pending":
       return { main: "Handed in late · score pending", late: null };
     case "in_progress":
-      if (cell.kind === "lab") return { main: "In progress", late: null };
+      if (cell.kind !== "practice") return { main: "In progress", late: null };
       return {
         main: `${cell.skillsProficient} of ${cell.skillsTotal} ${cell.skillsTotal === 1 ? "skill" : "skills"}`,
         late: null,
@@ -95,7 +104,7 @@ export function countedGrade(cell: GradeCell | null): number | null {
   if (!cell) return null;
   if (cell.status === "missing") return 0;
   if (cell.status === "graded" || cell.status === "late") return cell.gradePct ?? 0;
-  if (cell.status === "complete") return cell.gradePct;
+  if (cell.status === "complete" || cell.status === "submitted") return cell.gradePct;
   return null;
 }
 
@@ -122,6 +131,9 @@ export const labHandedIn = (cell: GradeCell | null) =>
     cell.status === "graded" ||
     cell.status === "complete" ||
     cell.status === "late");
+
+/** A test handed in (for "12 of 29 submitted"). */
+export const testSubmitted = (cell: GradeCell | null) => !!cell && cell.kind === "test" && cell.status === "submitted";
 
 /**
  * Which row to show for a student and a practice. A student moved between
@@ -156,7 +168,7 @@ export type CsvInput = {
 };
 
 /**
- * What's on screen as CSV: Student, Period, one column per practice or lab
+ * What's on screen as CSV: Student, Period, one column per practice, lab or test
  * (the grade once past due, Missing as 0, else the current share of skills
  * proficient or the best lab score so far; empty for "—" and for a lab
  * whose score is pending), the average
@@ -168,8 +180,11 @@ export function gradesCsv({ columns, rows, averageLabel }: CsvInput): string {
   for (const r of rows) {
     // A lab whose score is pending has no number yet.
     // A completion lab handed in by the deadline is 100, before the deadline too.
+    // A test counts as its percent once submitted (Missing: 0); empty before.
     const values = r.cells.map((c) =>
-      c && c.status !== "score_pending" && c.status !== "late_score_pending" ? number(c.status === "complete" ? 100 : (countedGrade(c) ?? c.currentPct)) : "",
+      !c || c.status === "score_pending" || c.status === "late_score_pending" || (c.kind === "test" && c.status !== "submitted" && c.status !== "missing")
+        ? ""
+        : number(c.status === "complete" ? 100 : (countedGrade(c) ?? c.currentPct)),
     );
     const avg = studentAverage(r.cells);
     lines.push([

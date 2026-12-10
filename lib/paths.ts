@@ -81,3 +81,7 @@ export const skillImportPath = (courseId: string, skillId?: string) =>
 // The student's own view of a test in their period: start page, sitting and result.
 export const studentTestPath = (periodTestId: string) => `/tests/${periodTestId}`;
 export const testPreviewPath = (courseId: string, testId: string) => `/classes/${courseId}/tests/${testId}/preview`;
+export const testResultsPath = (courseId: string, testId: string, periodId: string) =>
+  `/classes/${courseId}/tests/${testId}/periods/${periodId}`;
+export const testPaperPath = (courseId: string, testId: string, attemptId: string) =>
+  `/classes/${courseId}/tests/${testId}/attempts/${attemptId}`;

@@ -2,6 +2,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  average,
+  departuresLabel,
+  durationLabel,
+  eventText,
+  median,
+  percentLabel,
+  scoreLabel,
+  testStatusText,
   groupBySkill,
   heldNote,
   itemsPayload,
@@ -100,4 +108,29 @@ test("items sent from the browser: checked, no repeats, and turned into the RPC'
 test("held note on the skill page", () => {
   assert.equal(heldNote("Unit 3 quiz", true), "Held for Unit 3 quiz until it closes");
   assert.equal(heldNote("Unit 3 quiz", false), "Held for Unit 3 quiz (not assigned yet)");
+});
+
+test("results: median, average, labels for time used and departures", () => {
+  assert.equal(median([]), null);
+  assert.equal(median([70, 90, 80]), 80);
+  assert.equal(median([60, 100, 70, 90]), 80);
+  assert.equal(average([]), null);
+  assert.equal(average([50, 100]), 75);
+  assert.equal(percentLabel(82.456), "82.5%");
+  assert.equal(scoreLabel(17, 20), "17 / 20");
+  assert.equal(scoreLabel(16.5, 20), "16.5 / 20");
+  assert.equal(durationLabel("2026-12-09T10:00:00Z", "2026-12-09T10:00:40Z"), "under 1 min");
+  assert.equal(durationLabel("2026-12-09T10:00:00Z", "2026-12-09T10:32:10Z"), "32 min");
+  assert.equal(durationLabel("2026-12-09T10:00:00Z", "2026-12-09T11:05:00Z"), "1 h 5 min");
+  assert.deepEqual([0, 1, 3].map(departuresLabel), ["Never", "Once", "3 times"]);
+  assert.equal(testStatusText("submitted", true), "Submitted (time ran out)");
+  assert.equal(testStatusText("not_started"), "Not started");
+});
+
+test("results: the paper's timeline in plain words", () => {
+  assert.equal(eventText("left", { reason: "tab_hidden" }), "Left the test: switched tabs");
+  assert.equal(eventText("left", { reason: "fullscreen_exit", excused: true }), "Left full screen with the reference panel open; back within 5 seconds (not counted)");
+  assert.equal(eventText("submitted", { by: "timer" }), "Submitted when time ran out");
+  assert.equal(eventText("submitted", { by: "student" }), "Submitted");
+  assert.equal(eventText("copy_blocked", { action: "copy" }), "Tried to copy (blocked)");
 });

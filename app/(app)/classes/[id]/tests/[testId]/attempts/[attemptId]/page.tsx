@@ -1,0 +1,125 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { Card } from "@/app/ui/card";
+import { ClassSkeleton } from "@/app/ui/class-header";
+import { LocalTime } from "@/app/ui/local-time";
+import { requireTeacher } from "@/lib/auth";
+import { getClassContent } from "@/lib/class-content";
+import { classPath, testPath } from "@/lib/paths";
+import { getTestPaper } from "@/lib/test-results";
+import { durationLabel, eventText, percentLabel, scoreLabel } from "@/lib/test-rules";
+
+export const metadata: Metadata = {
+  title: "Paper",
+};
+
+const LETTERS = "ABCDEF";
+
+// One student's paper (docs/redesign-phase-8-plan.md, 8a): each answer with
+// right and wrong, and the timeline of what happened during the sitting.
+export default function TestPaperPage({ params }: PageProps<"/classes/[id]/tests/[testId]/attempts/[attemptId]">) {
+  return (
+    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+      <Suspense fallback={<ClassSkeleton />}>
+        {params.then(({ id, testId, attemptId }) => (
+          <Paper courseId={id} testId={testId} attemptId={attemptId} />
+        ))}
+      </Suspense>
+    </main>
+  );
+}
+
+async function Paper({ courseId, testId, attemptId }: { courseId: string; testId: string; attemptId: string }) {
+  const user = await requireTeacher();
+  const content = await getClassContent(user.id, courseId);
+  if (!content) notFound();
+  const paper = await getTestPaper(content, testId, attemptId);
+  if (!paper) notFound();
+  const test = content.tests.find((t) => t.testId === testId)!;
+  const submitted = paper.status !== "in_progress";
+
+  return (
+    <>
+      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
+        <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
+          {content.course.name}
+        </Link>
+        <span aria-hidden>/</span>
+        <Link href={testPath(courseId, testId)} className="font-medium hover:text-slate-900">
+          {test.title}
+        </Link>
+        <span aria-hidden>/</span>
+        <span className="text-slate-900">{paper.studentName}</span>
+      </nav>
+
+      <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900">
+        {paper.studentName}: {test.title}
+      </h1>
+      <p className="mt-1 text-sm text-slate-600" data-testid="paper-summary">
+        {submitted && paper.pointsEarned !== null && paper.pointsPossible !== null
+          ? `${scoreLabel(paper.pointsEarned, paper.pointsPossible)} points · ${percentLabel(paper.scorePercent ?? 0)}`
+          : "In progress"}
+        {" · started "}
+        <LocalTime value={paper.startedAt} />
+        {paper.submittedAt && ` · time used ${durationLabel(paper.startedAt, paper.submittedAt)}`}
+        {paper.status === "submitted_by_timer" && " · submitted when time ran out"}
+        {paper.extraTime && ` · ${paper.extraTime}× time`}
+      </p>
+
+      <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <ol className="space-y-3" data-testid="paper-answers">
+          {paper.questions.map((q) => {
+            const right = q.choiceId !== null && q.choiceId === q.correctChoiceId;
+            return (
+              <li key={q.position} className="rounded-xl border border-slate-200 bg-white p-5">
+                <p className="text-sm font-semibold text-slate-500">
+                  Question {q.position} · {q.points} {q.points === 1 ? "point" : "points"} ·{" "}
+                  {q.choiceId === null ? (
+                    <span className="text-slate-600">Not answered</span>
+                  ) : right ? (
+                    <span className="text-accent-700">Right</span>
+                  ) : (
+                    <span className="text-red-700">Wrong</span>
+                  )}
+                  {q.flagged && <span className="ml-2 text-amber-700">Flagged</span>}
+                </p>
+                <p className="mt-2 whitespace-pre-wrap text-slate-900">{q.prompt}</p>
+                <ul className="mt-3 space-y-1.5">
+                  {q.choices.map((c, i) => {
+                    const mine = c.id === q.choiceId;
+                    const correct = c.id === q.correctChoiceId;
+                    return (
+                      <li
+                        key={c.id}
+                        className={`flex gap-2 rounded-md px-3 py-1.5 text-sm ${correct ? "bg-accent-50 text-accent-900" : mine ? "bg-red-50 text-red-900" : "text-slate-700"}`}
+                      >
+                        <span className="w-4 shrink-0 font-medium text-slate-500">{LETTERS[i]}</span>
+                        <span className="min-w-0 flex-1 whitespace-pre-wrap">{c.body}</span>
+                        {correct && <span className="shrink-0 font-medium">Correct answer</span>}
+                        {mine && !correct && <span className="shrink-0 font-medium">Their answer</span>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </li>
+            );
+          })}
+        </ol>
+        <Card title="Timeline">
+          <ol className="divide-y divide-slate-100 text-sm" data-testid="paper-timeline">
+            {paper.events.map((e) => (
+              <li key={e.id} className={`px-5 py-2.5 ${e.kind === "left" && !e.detail.excused ? "text-amber-900" : "text-slate-700"}`}>
+                <span className="block text-xs text-slate-500">
+                  <LocalTime value={e.at} />
+                </span>
+                {eventText(e.kind, e.detail)}
+              </li>
+            ))}
+          </ol>
+        </Card>
+      </div>
+    </>
+  );
+}
