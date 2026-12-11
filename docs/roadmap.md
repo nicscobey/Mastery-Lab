@@ -217,6 +217,15 @@ sees the work.
   every attempt. Line up the words with the lab attempt limit (2026-12-08,
   item 1).
 - Mocked up in the "STEMwise one-page test builder" design, Settings tab.
+- **Status (2026-12-11):** 8c built the per-student "Allow another attempt"
+  and "which attempt counts: **highest** or **latest**". Still to build, in
+  builder step 7 ("Attempts, class-wide", `docs/one-page-builder-design.md`
+  §7, §16):
+  - **Average** as the third choice for which attempt counts: the mean of
+    all submitted attempts' scores, after late deductions and overrides;
+  - attempts allowed for the whole class (2, 3 or unlimited);
+  - the wait between attempts;
+  - answers only after the last attempt.
 
 ### 4. Built-in calculator for practice, quizzes and tests
 
