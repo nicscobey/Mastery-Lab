@@ -3,11 +3,14 @@ import { expect, test, type Page } from "@playwright/test";
 import { acceptConfirm, closeTour, unit } from "./helpers";
 import { authFile, screenshotDir, seed } from "./seed-data";
 
-// Phase 8a: the test builder (docs/redesign-phase-8-plan.md). The teacher
-// makes a quiz in Chemistry's Unit 2 from + Add to unit, writes a question
-// only on the test, picks two from a skill, adds a random block, writes one
-// saved to a skill (held out of practice), sets points and the time limit,
-// and publishes. These tests change data, so they run in this order.
+// The assessment page (docs/one-page-builder-design.md §3–§5; phase 8a's
+// questions). The teacher makes a draft in Chemistry's Unit 2 from + Add to
+// unit (no New page, no Publish step), names it, writes a question only on
+// it, picks two from a skill, adds a random block, writes one saved to a
+// skill (held out of practice), sets points, then the time limit and results
+// on Settings, and assigns Periods 2 and 3 by date and time (no school
+// calendar yet: that's 23). These tests change data, so they run in this
+// order; 16–21 take the quiz.
 const { chem } = seed;
 const [p2, p3] = chem.periods;
 const cls = `/classes/${chem.id}`;
@@ -35,7 +38,7 @@ async function writeQuestion(page: Page, prompt: string, saveTo: "Only on this t
   await expect(items(page).filter({ hasText: prompt })).toBeVisible();
 }
 
-/** A date three days from now at 15:00, for a datetime-local field. */
+/** A date three days from now at `hour`:00, for a datetime-local field. */
 function inThreeDays(hour = 15) {
   const d = new Date(Date.now() + 3 * 24 * 3600 * 1000);
   d.setHours(hour, 0, 0, 0);
@@ -43,34 +46,68 @@ function inThreeDays(hour = 15) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(hour)}:00`;
 }
 
+/** inThreeDays() a day later (the same clock time). */
+function inFourDays(hour = 15) {
+  const d = new Date(Date.now() + 3 * 24 * 3600 * 1000);
+  d.setHours(hour, 0, 0, 0);
+  d.setDate(d.getDate() + 1);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(hour)}:00`;
+}
+
+const tab = (page: Page, name: RegExp) => page.getByRole("tablist", { name: "Assessment" }).getByRole("tab", { name });
+
 test.describe.configure({ mode: "serial" });
 
 test.describe("teacher", () => {
   test.use({ storageState: authFile("teacher") });
 
-  test("+ Add to unit → New test here makes a draft quiz in that unit", async ({ page }) => {
+  test("+ Add to unit → New assessment here makes a draft and opens it, the name selected; no Publish", async ({ page }) => {
     await page.goto(`${cls}/units`);
     await closeTour(page);
     await unit(page, "Unit 2: Moles").getByText("+ Add to unit").click();
-    await page.getByRole("menuitem", { name: /^New test here/ }).click();
-    await expect(page).toHaveURL(/\/tests\/new\?unit=/);
-    await expect(page.getByRole("heading", { level: 1, name: "New test", exact: true })).toBeVisible();
-    await expect(page.getByText(/^In Chemistry .* · Unit 2: Moles$/)).toBeVisible();
-    await page.getByLabel("Name").fill(QUIZ);
-    await page.getByRole("button", { name: "Create and add questions" }).click();
+    await unit(page, "Unit 2: Moles").getByRole("menuitem", { name: /^New assessment here/ }).click();
 
     await expect(page).toHaveURL(/\/tests\/[0-9a-f-]{36}$/);
-    await expect(page.getByRole("heading", { level: 1, name: QUIZ })).toBeVisible();
-    await expect(page.getByRole("main").getByText("Draft", { exact: true })).toBeVisible();
-    await expect(page.getByText("Not assigned yet. Publish the quiz to assign it to periods.")).toBeVisible();
-    await expect(totals(page)).toContainText("0 questions · 0 points");
-    // Publishing an empty test says what's missing.
-    await page.getByRole("button", { name: "Publish" }).click();
-    await expect(page.getByRole("main").getByRole("alert")).toContainText("Add at least one question before publishing.");
+    const name = page.getByTestId("assessment-name");
+    await expect(name).toHaveValue("Untitled quiz");
+    await expect(name).toBeFocused();
+    // Selected: typing replaces it.
+    await page.keyboard.type(QUIZ);
+    await expect(name).toHaveValue(QUIZ);
+    await expect(page.getByTestId("saved-check").first()).toHaveAttribute("data-visible", "true");
+    await expect(page.getByTestId("save-status")).toContainText("✓ Saved automatically");
+    await expect(page.getByTestId("save-status")).toContainText("Only you can see this draft");
+    await expect(page.getByTestId("assessment-status")).toHaveText("Draft");
+    await expect(page.getByTestId("assessment-header").getByText("Chemistry", { exact: false })).toBeVisible();
+    await expect(page.getByTestId("assessment-header").getByRole("link", { name: "Unit 2: Moles" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Publish" })).toHaveCount(0);
+    await expect(page.getByText(/^(Quiz|Test)$/)).toHaveCount(0);
+
+    // Tabs with status lines; ?tab= keeps the open one.
+    await expect(tab(page, /Questions/)).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("tab-questions-status")).toContainText("No questions yet");
+    await expect(page.getByTestId("tab-periods-status")).toContainText("Not assigned yet");
+    await tab(page, /Questions/).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(tab(page, /Settings/)).toHaveAttribute("aria-selected", "true");
+    await expect(page).toHaveURL(/\?tab=settings$/);
+    await page.keyboard.press("End");
+    await expect(tab(page, /Periods & dates/)).toHaveAttribute("aria-selected", "true");
+    // Nothing to assign yet: the blocker says what's missing and goes there.
+    await expect(page.getByTestId("blockers")).toContainText("Add at least one question before you can assign it.");
+    await expect(page.getByTestId("assign-button")).toBeDisabled();
+    await page.getByTestId("blockers").getByRole("button", { name: "Go to Questions" }).click();
+    await expect(tab(page, /Questions/)).toHaveAttribute("aria-selected", "true");
+
+    // Reload: the name was saved.
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 1, name: QUIZ })).toBeAttached();
+    await expect(page.getByTestId("assessment-name")).toHaveValue(QUIZ);
     await noMasterWord(page);
   });
 
-  test("builder: write, pick, random block, held question, points, settings, publish", async ({ page }) => {
+  test("Questions and Settings tabs: write, pick, random block, held question, points; time limit and results save as they change", async ({ page }) => {
     await page.goto(`${cls}/units`);
     await closeTour(page);
     await page.getByRole("link", { name: QUIZ, exact: true }).click();
@@ -116,35 +153,44 @@ test.describe("teacher", () => {
     await first.getByRole("spinbutton").press("Enter");
     await expect(totals(page)).toContainText("7 questions · 12 points");
 
-    // Settings.
-    const settings = page.getByTestId("test-settings");
-    await settings.getByLabel("Time limit (minutes)").fill("45");
-    await settings.getByRole("button", { name: "Save settings" }).click();
-    await expect(settings.getByText("Saved")).toBeVisible();
-    await expect(page.getByText(/45 min · 7 questions · 12 points/)).toBeVisible();
+    await expect(page.getByTestId("tab-questions-status")).toContainText("7 questions · 12 points");
+
+    // Settings: saved as they change, no Save button.
+    await tab(page, /Settings/).click();
+    const settings = page.getByTestId("assessment-settings");
+    await expect(settings.getByRole("button", { name: /^Save/ })).toHaveCount(0);
+    await expect(page.getByTestId("defaults-bar")).toContainText("Started from your course defaults");
+    await settings.getByLabel("Time limit").fill("45");
+    await expect(page.getByTestId("tab-settings-status")).toContainText("45 min");
+    await settings.getByTestId("show-scores").getByLabel("When you release them").check();
+    await expect(settings.getByTestId("show-scores").getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
+    await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
+    await expect(settings.getByTestId("not-default").first()).toBeVisible();
+    await expect(page.getByTestId("defaults-bar")).toContainText("2 settings here are different from your defaults.");
 
     // Reload: everything was saved.
     await page.reload();
+    await expect(page).toHaveURL(/\?tab=settings$/);
     await expect(totals(page)).toContainText("7 questions · 12 points");
-    await page.getByRole("button", { name: "Publish" }).click();
-    await expect(page.getByRole("main").getByText("Published", { exact: true })).toBeVisible();
-    await expect(page.getByRole("main").getByText("Not assigned yet.", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("assessment-settings").getByLabel("Time limit")).toHaveValue("45");
+    await expect(page.getByTestId("assessment-settings").getByTestId("show-scores").getByLabel("When you release them")).toBeChecked();
+    await expect(page.getByTestId("assessment-status")).toHaveText("Draft");
     await noMasterWord(page);
     await shot(page, "test-builder");
   });
 
-  test("Units tab: the quiz in its unit with a Quiz tag and the Tests filter; no hidden skill", async ({ page }) => {
+  test("Units tab: the quiz in its unit with an Assessment tag and the Assessments filter; no hidden skill", async ({ page }) => {
     await page.goto(`${cls}/units`);
     await closeTour(page);
     const moles = unit(page, "Unit 2: Moles");
     const row = moles.locator("li").filter({ has: page.getByRole("link", { name: QUIZ, exact: true }) });
-    await expect(row).toContainText("Quiz");
+    await expect(row).toContainText("Assessment");
     await expect(row).toContainText("45 min");
     await expect(row).toContainText("Not assigned yet");
     await expect(page.getByText("Only on this test")).toHaveCount(0);
 
     const show = page.getByRole("group", { name: "Show" });
-    await show.getByRole("button", { name: "Tests", exact: true }).click();
+    await show.getByRole("button", { name: "Assessments", exact: true }).click();
     await expect(page.getByRole("link", { name: QUIZ, exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Moles practice", exact: true })).toHaveCount(0);
     await show.getByRole("button", { name: "All", exact: true }).click();
@@ -161,59 +207,86 @@ test.describe("teacher", () => {
     await noMasterWord(page);
   });
 
-  test("assign to periods: rows with counts and settings, edit, release results, archive", async ({ page }) => {
+  test("Periods & dates without a school calendar: dates by hand, per-period Settings, Assign; then the rows: edit, release results, archive", async ({ page }) => {
     await page.goto(`${cls}/units`);
     await closeTour(page);
     await page.getByRole("link", { name: QUIZ, exact: true }).click();
-    const form = page.getByTestId("test-assign-form");
-    await expect(form).toBeVisible();
-    // Graded by default; no Completion option.
-    await expect(form.getByRole("radio", { name: /^Graded/ })).toBeChecked();
-    await expect(form.getByText("Completion")).toHaveCount(0);
-    // The class's course defaults (built in: scores right after they submit, the periodic table).
-    await expect(form.getByRole("radio", { name: "Right after they submit" })).toBeChecked();
-    await expect(form.getByRole("checkbox", { name: "Periodic table" })).toBeChecked();
-    await form.getByLabel("Closing time", { exact: true }).fill(inThreeDays());
-    await form.getByRole("checkbox", { name: "Periodic table" }).check();
-    await form.getByRole("radio", { name: "When you release them" }).check();
+    // A draft opens on Questions; the header's Assign… goes to Periods & dates.
+    await expect(tab(page, /Questions/)).toHaveAttribute("aria-selected", "true");
+    await page.getByTestId("header-assign").click();
+    await expect(tab(page, /Periods & dates/)).toHaveAttribute("aria-selected", "true");
+    const planner = page.getByTestId("assign-planner");
+    // No school calendar yet: type the dates, with a link to set one up.
+    await expect(planner.getByTestId("no-calendar")).toContainText("Type the dates and times below.");
+    await expect(planner.getByTestId("no-calendar").getByRole("link", { name: "Set up your school calendar" })).toBeVisible();
+
     // Only Periods 2 and 3 (other specs may have added periods to this class).
-    for (const box of await form.getByRole("checkbox", { name: /^Period \d/ }).all()) {
-      const name = (await box.getAttribute("aria-label")) ?? (await box.evaluate((el) => el.closest("label")?.textContent ?? ""));
-      if (!name.includes(p2.label) && !name.includes(p3.label)) await box.uncheck();
+    for (const box of await planner.getByTestId("assign-period").all()) {
+      const label = (await box.evaluate((el) => el.closest("label")?.textContent ?? "")).trim();
+      if (label === p2.label || label === p3.label) await box.check();
+      else await box.uncheck();
     }
-    await form.getByRole("button", { name: "Assign to 2 periods" }).click();
+    // Same dates for every period (on by default): one row for both.
+    await expect(planner.getByTestId("plan-row")).toHaveCount(1);
+    await expect(page.getByTestId("assign-button")).toHaveText("Assign to 2 periods");
+    await expect(page.getByTestId("assign-summary")).toHaveText(/^Say when it.s due\.$/);
+    await expect(page.getByTestId("assign-button")).toBeDisabled();
+    await planner.getByLabel("Due, All 2 periods", { exact: true }).fill(inThreeDays());
+    // Then each period on its own row, starting from those dates; Period 2 later, with its own Settings (answers shown).
+    await planner.getByTestId("same-dates").uncheck();
+    await expect(planner.getByTestId("plan-row")).toHaveCount(2);
+    await expect(planner.getByLabel(`Due, ${p3.label}`, { exact: true })).toHaveValue(inThreeDays());
+    await planner.getByLabel(`Due, ${p2.label}`, { exact: true }).fill(inThreeDays(16));
+    await expect(planner.getByLabel(`Due, ${p3.label}`, { exact: true })).toHaveValue(inThreeDays());
+    const p2Plan = planner.getByTestId("plan-row").filter({ hasText: p2.label });
+    await p2Plan.getByTestId("period-settings-button").click();
+    const popover = page.getByRole("group", { name: `Settings for ${p2.label}` });
+    // The item's settings: the periodic table and results when released.
+    await expect(popover.getByLabel("Periodic table")).toBeChecked();
+    await expect(popover.getByLabel("When you release them")).toBeChecked();
+    await popover.getByLabel("Also show which answers were right").check();
+    await popover.getByRole("button", { name: "Done" }).click();
+    await expect(p2Plan.getByTestId("custom-settings")).toBeVisible();
+    await expect(page.getByTestId("assign-summary")).toHaveText(/^Due on \w{3}, \w{3} \d{1,2} for all 2 periods\.$/);
+    await page.getByTestId("assign-button").click();
 
     const rows = page.getByTestId("test-period-row");
     await expect(rows).toHaveCount(2);
+    await expect(page.getByTestId("assessment-status")).toHaveText("Assigned · 2 periods");
+    await expect(page.getByTestId("assessment-header")).toContainText("Changes reach students right away");
+    await expect(page.getByTestId("tab-periods-status")).toContainText("Assigned · 2 periods");
     const row2 = rows.filter({ hasText: p2.label });
+    const row3 = rows.filter({ hasText: p3.label });
     await expect(row2.getByTestId("test-period-counts")).toContainText("not started · 0 in progress · 0 submitted");
-    await expect(row2).toContainText("Results: when you release them · answers not shown · sheets: Periodic table");
-    await expect(rows.filter({ hasText: p3.label })).toBeVisible();
+    await expect(row2.getByTestId("row-results")).toHaveText("Results: when you release them · answers shown · sheets: Periodic table");
+    await expect(row3.getByTestId("row-results")).toHaveText("Results: when you release them · answers not shown · sheets: Periodic table");
+    await expect(row2.getByLabel(`Due, ${p2.label}`, { exact: true })).toHaveValue(inThreeDays(16));
 
-    // Edit one period: a later close time and show answers.
-    await row2.getByText("Edit dates and settings").click();
-    const edit = row2.getByTestId("test-period-edit");
-    await edit.getByLabel("Closing time", { exact: true }).fill(inThreeDays(16));
-    await edit.getByLabel(/^Show answers/).check();
-    await edit.getByRole("button", { name: "Save" }).click();
-    await expect(edit.getByText("Saved.")).toBeVisible();
-    await expect(row2).toContainText("answers shown");
+    // A row's dates save as they change: +1 day. It has opened, so Due can only move later.
+    await row3.getByTestId("plus-one-day").click();
+    await expect(row3.getByLabel(`Due, ${p3.label}`, { exact: true })).toHaveValue(inFourDays());
+    await expect(row3.getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
+    await row3.getByLabel(`Due, ${p3.label}`, { exact: true }).fill(inThreeDays());
+    await expect(row3).toContainText("Not saved: The test has opened, so Due and Grade locks can only move later.");
+    await page.reload();
+    await expect(rows.filter({ hasText: p3.label }).getByLabel(`Due, ${p3.label}`, { exact: true })).toHaveValue(inFourDays());
 
     // Release results (manual), then it's marked released.
     acceptConfirm(page, `Release results in ${p3.label}? Students who have submitted see their scores now.`);
-    await rows.filter({ hasText: p3.label }).getByRole("button", { name: "Release results" }).click();
-    await expect(rows.filter({ hasText: p3.label })).toContainText("(released)");
+    await row3.getByRole("button", { name: "Release results" }).click();
+    await expect(row3).toContainText("(released)");
 
     // Archive in Period 3, then bring it back.
-    acceptConfirm(page, /^Archive this test in /);
-    await rows.filter({ hasText: p3.label }).getByRole("button", { name: "Archive" }).click();
-    await expect(rows.filter({ hasText: p3.label })).toContainText("Archived");
-    await rows.filter({ hasText: p3.label }).getByRole("button", { name: "Unarchive" }).click();
-    await expect(rows.filter({ hasText: p3.label }).getByRole("button", { name: "Archive" })).toBeVisible();
+    acceptConfirm(page, /^Archive this assessment in /);
+    await row3.getByRole("button", { name: "Archive" }).click();
+    await expect(row3).toContainText("Archived");
+    await row3.getByRole("button", { name: "Unarchive" }).click();
+    await expect(row3.getByRole("button", { name: "Archive" })).toBeVisible();
 
-    // Assigned: Remove gives way to Archive, and Back to draft is gone.
+    // Assigned: Remove gives way to Archive; the page now opens on Periods & dates.
     await expect(page.getByRole("button", { name: "Remove from class" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Back to draft" })).toHaveCount(0);
+    await page.goto(page.url().replace(/\?.*$/, ""));
+    await expect(tab(page, /Periods & dates/)).toHaveAttribute("aria-selected", "true");
     await noMasterWord(page);
     await shot(page, "test-periods");
   });
@@ -231,11 +304,18 @@ test.describe("teacher", () => {
     await expect(page.getByTestId("skill-active")).toHaveText("11 active");
   });
 
-  test("a test that was never assigned can be removed", async ({ page }) => {
-    await page.goto(`${cls}/tests/new`);
-    await page.getByLabel("Name").fill("Throwaway quiz");
-    await page.getByRole("button", { name: "Create and add questions" }).click();
-    await expect(page.getByRole("heading", { level: 1, name: "Throwaway quiz" })).toBeVisible();
+  test("a draft that was never assigned can be removed; + New → Assessment makes one in No unit", async ({ page }) => {
+    await page.goto(`${cls}/units`);
+    await closeTour(page);
+    await page.getByText("+ New", { exact: true }).click();
+    await page.getByRole("menuitem", { name: /^Assessment/ }).click();
+    await expect(page).toHaveURL(/\/tests\/[0-9a-f-]{36}$/);
+    await expect(page.getByTestId("assessment-header").getByRole("link", { name: "No unit" })).toBeVisible();
+    await page.getByTestId("assessment-name").fill("Throwaway quiz");
+    await page.getByTestId("assessment-name").press("Tab");
+    await expect(page.getByTestId("saved-check").first()).toHaveAttribute("data-visible", "true");
+    await page.reload();
+    await expect(page.getByTestId("assessment-name")).toHaveValue("Throwaway quiz");
     acceptConfirm(page, /^Remove Throwaway quiz from this class\?/);
     await page.getByRole("button", { name: "Remove from class" }).click();
     await expect(page).toHaveURL(new RegExp(`${cls}/units$`));

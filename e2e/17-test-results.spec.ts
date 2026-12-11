@@ -47,11 +47,11 @@ test.describe("teacher", () => {
     await expect(page.locator("body")).not.toContainText(/master/i);
   });
 
-  test("Grades: a Quiz column with points; Overview: Coming up", async ({ page }) => {
+  test("Grades: an Assessment column with points; Overview: Coming up", async ({ page }) => {
     await page.goto(`${cls}/grades?period=${p2.id}&unit=all&all=1`);
     const main = page.getByRole("main");
     const column = main.getByTestId("grades-column").filter({ hasText: QUIZ });
-    await expect(column).toContainText("Quiz");
+    await expect(column).toContainText("Assessment");
     await expect(column).toContainText("closes");
     const index = await main
       .getByTestId("grades-column")
@@ -61,7 +61,7 @@ test.describe("teacher", () => {
 
     await page.goto(cls);
     await closeTour(page);
-    await expect(page.getByRole("main").getByTestId("coming-up").filter({ hasText: QUIZ })).toContainText("Quiz");
+    await expect(page.getByRole("main").getByTestId("coming-up").filter({ hasText: QUIZ })).toContainText("Assessment");
   });
 });
 

@@ -38,8 +38,11 @@ const timerSeconds = async (timer: Locator) => seconds((await timer.textContent(
 
 test("Allow another attempt from the results; which attempt counts is on the test", async ({ page }) => {
   await openTest(page);
-  const counts = page.getByTestId("attempt-counts");
-  await expect(counts.getByLabel("With another attempt, which counts")).toHaveValue("highest");
+  // Which attempt counts is on the Settings tab (Highest unless the teacher changes it).
+  await page.getByRole("tablist", { name: "Assessment" }).getByRole("tab", { name: /Settings/ }).click();
+  const counts = page.getByRole("radiogroup", { name: "With another attempt, the score that counts" });
+  await expect(counts.getByLabel("Highest")).toBeChecked();
+  await page.getByRole("tablist", { name: "Assessment" }).getByRole("tab", { name: /Periods & dates/ }).click();
 
   const p3Row = page.getByTestId("test-period-row").filter({ hasText: p3.label });
   periodTestId = (await p3Row.getAttribute("data-period-test-id")) ?? "";
@@ -242,36 +245,29 @@ test("a reload isn't leaving (\"reloaded\", not counted, no alert); a quick tab 
   await expect(timeline).toContainText("Left the test: switched tabs");
 });
 
-test("no close time: open until \"Close now\" in the live view; the period row offers it too", async ({ page }) => {
+test("Assign to more periods: Period 5 by date and time; Close now on its row closes it", async ({ page }) => {
   await openTest(page);
-  await page.getByText("Assign to more periods", { exact: true }).click();
-  const form = page.getByTestId("test-assign-form");
-  await form.getByRole("radio", { name: "When I close it" }).check();
-  await expect(form.getByLabel("Closing time", { exact: true })).toHaveCount(0);
-  await expect(form).toContainText("It stays open until you click Close now");
-  for (const box of await form.getByRole("checkbox", { name: /^Period \d/ }).all()) {
-    const name = (await box.getAttribute("aria-label")) ?? (await box.evaluate((el) => el.closest("label")?.textContent ?? ""));
-    if (!name.includes(chem.periods[2].label)) await box.uncheck();
-    else await box.check();
+  const planner = page.getByTestId("assign-planner");
+  await expect(planner.getByRole("heading", { name: "Assign to more periods" })).toBeVisible();
+  for (const box of await planner.getByTestId("assign-period").all()) {
+    const label = (await box.evaluate((el) => el.closest("label")?.textContent ?? "")).trim();
+    if (label === chem.periods[2].label) await box.check();
+    else await box.uncheck();
   }
-  await form.getByRole("button", { name: "Assign to 1 period" }).click();
+  const due = new Date(Date.now() + 2 * 86_400_000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  await planner
+    .getByLabel(`Due, ${chem.periods[2].label}`, { exact: true })
+    .fill(`${due.getFullYear()}-${pad(due.getMonth() + 1)}-${pad(due.getDate())}T15:00`);
+  await page.getByTestId("assign-button").click();
 
   const row = page.getByTestId("test-period-row").filter({ hasText: chem.periods[2].label });
-  await expect(row.getByTestId("test-period-no-close")).toHaveText("open until you close it");
   await expect(row.getByRole("button", { name: "Close now" })).toBeVisible();
-
-  await row.getByTestId("open-live-view").click();
-  const bar = page.getByTestId("live-close-now");
-  await expect(bar).toContainText("open until you close it");
   page.once("dialog", (d) => {
-    expect(d.message()).toBe(`Close this quiz in ${chem.periods[2].label} now? Nobody can start it after this.`);
+    expect(d.message()).toMatch(new RegExp(`^Close this assessment in ${chem.periods[2].label} now\\?`));
     void d.accept();
   });
-  await bar.getByRole("button", { name: /Close .*now/ }).click();
-  await expect(bar).toHaveCount(0, { timeout: 10_000 });
-
-  await openTest(page);
-  const closed = page.getByTestId("test-period-row").filter({ hasText: chem.periods[2].label });
-  await expect(closed).toContainText(/ · closed /);
-  await expect(closed.getByRole("button", { name: "Close now" })).toHaveCount(0);
+  await row.getByRole("button", { name: "Close now" }).click();
+  await expect(row.getByTestId("row-closed")).toHaveText("Closed");
+  await expect(row.getByRole("button", { name: "Close now" })).toHaveCount(0);
 });

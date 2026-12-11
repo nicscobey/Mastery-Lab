@@ -15,6 +15,8 @@ try {
   for (const prompt of ['Which element is most electronegative?', 'What is the charge on sulfate?', 'Which metal is most reactive?']) {
     await one('select public.create_test_question($1, null, $2, $3, 1, null, 1) as id', [testId, prompt, ['Right', 'Wrong 1', 'Wrong 2', 'Wrong 3']]);
   }
+  // Every sheet on the assessment itself too: Preview as student follows its settings.
+  await s.as(teacher, 'select public.save_assessment_settings($1, $2::jsonb)', [testId, JSON.stringify({ reference_sheet_ids: SHEETS })]);
   await s.as(teacher, 'select public.publish_test($1)', [testId]);
   const { id: periodTestId } = await one(
     `select public.assign_test($1, $2, now() - interval '1 hour', now() + interval '1 day', true, $3, 'after_close', false) as id`,
