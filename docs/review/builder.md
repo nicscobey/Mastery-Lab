@@ -185,3 +185,254 @@ decide is listed here.
 | Unit | 264/264 |
 | DB | 255/255 |
 | Browser (Chromium + WebKit) | 189 passed |
+
+---
+
+# Steps 3 and 4: the assessment page and Periods & dates
+
+Same branch, `builder`. Before this work I merged `main` into it (73d52e3):
+main's school calendar files win (weekday times, calendar links). The only
+conflict was `supabase/tests/catalog.test.mjs`. Design:
+`docs/one-page-builder-design.md` §3–§5, §16 steps 3 and 4.
+
+## What to look at locally
+
+1. A class → Units → **+ Add to unit → New assessment here**. It makes a
+   draft named "Untitled quiz" and opens it with the name selected: type to
+   rename. There's no New page and no Publish button.
+2. The tabs: **Questions · Settings · Periods & dates**, each with its
+   status line. `?tab=` keeps the open tab; arrow keys, Home and End move
+   between tabs.
+3. **Settings:** instructions (the rich-text editor), Require an access
+   code, Show one question at a time (with "Students can go back"), the
+   calculator, reference sheets, the gradebook category, Show scores
+   (default "Right after they submit"), Also show answers, and which
+   attempt counts.
+4. **Periods & dates:**
+   - with your school calendar linked: In class next meeting, In class on…
+     (a month calendar), and Take-home, due next class;
+   - without one: type the dates, with a link to set the calendar up.
+
+   Then per-period rows, +1 day, per-period Settings, the blockers, and
+   **Assign to N periods**.
+5. **As a student:** the access code before Start, the instructions as
+   written, and one question at a time with Previous/Next and a question map.
+
+## Migration and its path
+
+`supabase/migrations/20261222120000_mastery_lab_assessment_page.sql`.
+Applied locally with the scratchpad `apply-sql.mjs`; the database was not
+reset.
+
+- **New columns.**
+  - `assessments`: `instructions_html`, `one_at_a_time`, `allow_back`,
+    `calculator`, `reference_sheet_ids`, `results_release`, `show_answers`.
+    The last three are the item's settings that each period copies.
+  - `assessment_assignments`: `due_at`, `grade_locks_at`, `after_lock`,
+    `calculator`.
+  - `assessment_attempts`: `furthest_position`.
+- **Backfill.**
+  - `instructions_html` comes from the old plain `instructions`, one
+    escaped `<p>` per line.
+  - The item's sheets, results and answers come from its first period.
+  - `due_at` comes from `closes_at`.
+  - `calculator` is 'off'.
+- **New table:** `assessment_access_codes`, readable by the teacher only.
+- **New RPCs:**
+  - `new_assessment`, `save_assessment_settings`;
+  - `set_assessment_access_code`, `copy_settings_to_periods`;
+  - `assign_assessment`, `save_assessment_period`;
+  - `assessment_reached`, `assessment_needs_code`.
+- **Replaced functions:**
+  - `start_assessment_attempt` gains an optional access code. The old
+    one-argument call still works.
+  - `private.attempt_state` returns the new fields.
+  - `private.calendar_moves`, `private.move_item` and `set_item_due_day`
+    move Due, keeping the grade lock's gap.
+  - Course defaults gain `calculator`, `one_at_a_time` and `allow_back`.
+  - The answers-frozen trigger refuses earlier questions when going back
+    is off.
+- **New triggers.**
+  - `assessment_assignments_due` keeps `due_at` in step when older code
+    writes only `closes_at`.
+  - `activities_test_graded` updates `graded` on periods nobody has
+    started when the category changes.
+- **Additive for the old code.** The old RPCs (`publish_test`,
+  `assign_test`, `update_test`, `update_test_period`) stay and still work.
+  The trigger fills Due from them.
+- **Order on hosted:** after `20261220…` (school calendar, already live)
+  and step 2's `20261221120000`:
+  1. dry run;
+  2. `db push --remote` for both, before the code;
+  3. spot-check that `assessment_access_codes` exists and
+     `assessment_assignments.due_at` is filled for every row;
+  4. ff `main`, push.
+- **Rollback:** revert the code. The columns and RPCs can stay; the old
+  page never reads them.
+
+## Decisions
+
+Each follows the design's recommendation where it gave one.
+
+### Step 3: the page and Settings
+
+- **No Publish step.** Assigning publishes (`status` becomes 'published').
+  The old publish/unpublish actions and the New test page are gone from
+  the app. `/classes/[id]/tests/new` now redirects to the class's units.
+- **The `kind` column stays.** New drafts are 'quiz', named "Untitled
+  quiz". Teacher screens say **Assessment** everywhere I touched:
+  - the kind tag on Units, Grades and the class overview;
+  - the Units filter ("Assessments");
+  - "+ New → Assessment" and "New assessment here";
+  - the confirms on the page.
+
+  Students still see their teacher's title and Quiz/Test, as in §17.
+- **Untouched drafts are cleaned up.** "New assessment here" removes this
+  teacher's untouched "Untitled quiz" drafts in that class: unchanged since
+  they were made, over a day old, no questions, instructions, code or
+  periods. So stray clicks don't pile up.
+- **The access code** lives in its own teacher-only table, because students
+  can read `assessments`.
+  - It's checked when an attempt starts, not on resume.
+  - It's case-insensitive and 4–12 letters and digits.
+  - A generated code has 6 characters, without 0/O/1/I/L.
+  - The live view shows it big, for the board.
+  - **Known limit:** there's no rate limit on wrong guesses.
+- **One question at a time.**
+  - Students get Previous / Next and a question map. Without "go back",
+    the map only shows earlier questions, and the database refuses answers
+    to them (`assessment_reached` records the furthest one).
+  - Moving on waits for earlier answers to save.
+  - A reload resumes at the furthest question.
+  - The start page says "you can't go back" when that's set.
+- **Locked once a student starts:** the time limit, the shuffles, one at a
+  time and go back, because they change how the paper is built.
+- **The calculator is stored only.** The Settings tab says "Saved now;
+  students get the calculator in an upcoming update" (the tool is step 8).
+- **Instructions** are stored as sanitized HTML in `instructions_html`. The
+  old `instructions` column stays, unused by the app.
+- **Grading.** "Counts in Grades" means it has a category, or the class has
+  no categories yet (the §15 fallback). Changing the category updates
+  periods nobody has started.
+- **"Which attempt counts"** moved into the Grading card as Highest /
+  Latest. The full Attempts card waits for step 7.
+- **Copying item settings to periods (§4.3).** Changing sheets, the
+  calculator, scores or answers asks "Also change Periods 3 and 5? They
+  haven't opened." Only unopened, unarchived periods are offered.
+- **Preview as student** uses the assessment's own settings, not the first
+  period's.
+- **Saving.** Field saves don't reload the page. The Settings tab passes
+  its live values to the tab status lines and to Periods & dates (the time
+  limit for the short-class warning, and the settings new periods copy).
+  Assigning, period saves and Reset to defaults do reload.
+- **Leaving while a change is still saving** now makes the browser ask
+  first. This is in the shared save-status provider, so it applies to the
+  Class settings page too.
+- **Where the page opens:** a draft opens on Questions; an assigned one on
+  Periods & dates, where the periods' next steps are (before step 5's
+  fuller after-assigning view).
+
+### Step 4: Periods & dates
+
+- **Due is required**, with Opens and Grade locks optional.
+  - Opens blank means "when you assign".
+  - `closes_at` is the grade lock, or Due without one. Students can start
+    late until the lock.
+  - The late deduction and practice retakes after the lock come in steps
+    6 and 7. "After the grade locks" is stored only for now.
+  - 8c's "open until you close it" rows still show and work. New ones
+    can't be made.
+- **Quick fill** uses each period's own school period and bell times, by
+  weekday:
+  - **In class next meeting:** today's class if it hasn't started yet,
+    otherwise the next one.
+  - **Take-home, due next class:** due at the start of the next class after
+    today. It opens when assigned. This is a new rule for tests,
+    `start_of_class`.
+  - **In class on…:** that day, or the period's next class after it, with
+    a note ("Doesn't meet Wed, Jan 13: its next class is Thu, Jan 14").
+
+  When the periods land on different days, "Same dates for every period"
+  turns off.
+- **Typing times.** A typed Opens or Due makes the rule "set by hand"
+  (exact). Typing a grade lock keeps the rule. Times are typed in the
+  browser's time zone; school times are shown in the calendar's.
+- **Calendar changes** move Due, and the grade lock keeps its gap. A
+  take-home keeps its Opens.
+- **+1 day.** On a calendar-linked row it moves to the next class.
+  Otherwise it adds 24 hours. After a period opens, Due and the lock can
+  only move later, and each change goes in the audit log.
+- **Planned rows** live only on the page until Assign; there's nothing to
+  save before that.
+- **Per-period Settings** follow the Settings tab until changed in that
+  row; a row that differs shows "Custom settings".
+- **Each period row shows** "Closed" once closed, and "Results: … ·
+  answers … · sheets: …".
+
+## Tests
+
+- **Unit:** `lib/test/assessment-page.test.ts`, 10 tests (tabs, settings
+  summaries, period differences, access codes, date checks, class
+  minutes, quick-fill labels, the assign summary, blockers).
+- **DB:** `supabase/tests/assessment-page.test.mjs`, 9 tests:
+  - a new draft's defaults and the cleanup;
+  - the settings checks and locks;
+  - the access code;
+  - assigning rules and the category trigger;
+  - copying settings to periods;
+  - saving a period;
+  - older functions keeping Due in step;
+  - one at a time without going back;
+  - quick-fill rules, calendar moves and the lock's gap.
+
+  `catalog`, `gradebook` and `school-calendar` tests were updated for the
+  new defaults and rules.
+- **Browser:**
+  - `e2e/15-test-builder.spec.ts` was rewritten for the new page:
+    - + Add to unit makes the draft;
+    - tabs and keys;
+    - the blocker;
+    - Settings autosave;
+    - assigning without a school calendar;
+    - per-period Settings;
+    - +1 day after opening;
+    - release, archive;
+    - + New → Assessment and Remove.
+  - Specs 16, 17 and 21 changed only where the old forms or the
+    "Quiz" tag were. `sheets-fixture.mjs` puts every sheet on the item too.
+  - New `e2e/26-assessment-page.spec.ts` (with `assessment-fixture.mjs`):
+    - instructions, access code, one at a time and the calculator, saved
+      and kept;
+    - assigning, and the code in the live view;
+    - the student's code, instructions and one question at a time, with a
+      reload;
+    - quick fill on the main teacher's A/B calendar (next meeting,
+      take-home);
+    - phone width;
+    - **your school's calendar** (`pacifica-christian.ics`): Day A and
+      Day B times, Day B different on Thursdays, Period 4 linked, then In
+      class on Thu Jan 14 (1:10–2:25 PM), Tue Jan 12 (9:25–10:40 AM), Wed
+      Jan 13 (an A day, so the next class), the short-class warning,
+      Assign, and +1 day to Fri Jan 15.
+
+    These Pacifica tests skip themselves after Jan 11, 2027 (the
+    fixture's dates).
+
+## Results (all checks, at 148a802)
+
+| Check | Result |
+|---|---|
+| Typecheck, lint, build | pass |
+| Unit | 286/286 |
+| DB | 272/272 |
+| Browser (Chromium + WebKit) | 201 passed |
+
+Two things failed along the way, both fixed or explained:
+
+- **The build** refused the old New test page's redirect, because it read
+  `params` outside `<Suspense>`. Fixed.
+- **Spec 18 is flaky under load.** In one full run, Lena's full screen
+  dropped ("Away") before the row said "Working", and spec 21, which needs
+  her submission, failed after it. The same pair failed once right after
+  the merge, before any of this work. Specs 15–21 passed in order three
+  times since, and the final full run passed.
