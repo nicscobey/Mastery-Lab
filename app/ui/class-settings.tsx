@@ -159,7 +159,7 @@ function Categories({
   return (
     <Card
       title="Gradebook categories"
-      description="Groups for your grades, like your gradebook or Canvas assignment groups. Every item goes in one, or in Not graded."
+      description="Groups for your grades, like the ones in your Canvas gradebook. Every item goes in one, or in Not graded."
     >
       <div className="space-y-4 px-5 py-4" data-testid="categories">
         <label className="flex items-center gap-3 text-sm text-slate-800">
