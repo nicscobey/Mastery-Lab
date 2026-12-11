@@ -158,7 +158,13 @@ function ResultsChoice({ release, showAnswers }: { release: ReleaseRule; showAns
 }
 
 /** Assign the test to one or more periods that don't have it yet, with the same settings. */
-export function TestAssignForm(props: { courseId: string; testId: string; periods: { id: string; label: string }[] }) {
+/** `defaults`: the class's course defaults for per-period settings (Class settings › Course defaults). */
+export function TestAssignForm(props: {
+  courseId: string;
+  testId: string;
+  periods: { id: string; label: string }[];
+  defaults?: { sheets: SheetId[]; release: ReleaseRule; showAnswers: boolean };
+}) {
   const { generation, markSubmitted } = useFreshAfterSubmit();
   return (
     <BrowserOnly>
@@ -171,11 +177,13 @@ function AssignFields({
   courseId,
   testId,
   periods,
+  defaults,
   onSubmit,
 }: {
   courseId: string;
   testId: string;
   periods: { id: string; label: string }[];
+  defaults?: { sheets: SheetId[]; release: ReleaseRule; showAnswers: boolean };
   onSubmit: () => void;
 }) {
   const id = useId();
@@ -224,8 +232,8 @@ function AssignFields({
       </fieldset>
       <CloseChoice initial={null} noCloseFirst={false} />
       <GradedChoice graded locked={false} />
-      <ReferenceSheetChoices during="the test" />
-      <ResultsChoice release="after_close" showAnswers={false} />
+      <ReferenceSheetChoices during="the test" initial={defaults?.sheets ?? []} />
+      <ResultsChoice release={defaults?.release ?? "after_close"} showAnswers={defaults?.showAnswers ?? false} />
       <ErrorText state={state} />
       <button type="submit" disabled={pending || chosen.length === 0} className={primaryButtonClass}>
         {pending

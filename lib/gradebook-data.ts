@@ -40,3 +40,11 @@ export async function getGradebookSettings(courseId: string): Promise<GradebookS
     drafts: drafts.data as Record<DefaultsKind, number>,
   };
 }
+
+/** The class's course defaults for the assign forms; null if they can't be read (the forms keep their own). */
+export async function getCourseDefaults(courseId: string): Promise<CourseDefaults | null> {
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("course_defaults_of", { p_course_id: courseId });
+  return error ? null : (data as CourseDefaults);
+}

@@ -11,6 +11,8 @@ import { StatusBadge } from "@/app/ui/student-class-list";
 import { TestAlertsSetup } from "@/app/ui/test-alerts";
 import { TestQuestions, TestSettingsForm } from "@/app/ui/test-builder";
 import { TestAssignForm, TestPeriodEditForm } from "@/app/ui/test-period-forms";
+import { getCourseDefaults } from "@/lib/gradebook-data";
+import { isSheetId } from "@/lib/reference-sheets/registry";
 import { AttemptCountsForm } from "@/app/ui/test-student-controls";
 import { KindTag } from "@/app/ui/units-board";
 import { requireTeacher } from "@/lib/auth";
@@ -53,7 +55,7 @@ export default function TestPage({ params }: PageProps<"/classes/[id]/tests/[tes
 
 async function TestBuilderPage({ courseId, testId }: { courseId: string; testId: string }) {
   const user = await requireTeacher();
-  const content = await getClassContent(user.id, courseId);
+  const [content, defaults] = await Promise.all([getClassContent(user.id, courseId), getCourseDefaults(courseId)]);
   if (!content) notFound();
   const builder = await getTestBuilder(content, testId);
   if (!builder) notFound();
@@ -169,7 +171,20 @@ async function TestBuilderPage({ courseId, testId }: { courseId: string; testId:
                 Assign to {builder.periods.length === 0 ? "periods" : "more periods"}
               </summary>
               <div className="mt-4">
-                <TestAssignForm courseId={courseId} testId={test.id} periods={unassigned} />
+                <TestAssignForm
+                  courseId={courseId}
+                  testId={test.id}
+                  periods={unassigned}
+                  defaults={
+                    defaults
+                      ? {
+                          sheets: defaults.assessment.reference_sheet_ids.filter(isSheetId),
+                          release: defaults.assessment.results_release,
+                          showAnswers: defaults.assessment.show_answers,
+                        }
+                      : undefined
+                  }
+                />
               </div>
             </details>
           )}

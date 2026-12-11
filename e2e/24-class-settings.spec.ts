@@ -104,7 +104,7 @@ test("course defaults: each saves on its own, with a check that fails shown next
   await panel.getByLabel("Time limit").fill("45");
   await expect(panel.getByText("Not saved: 1 to 300 minutes.")).toHaveCount(0);
   await savedNow(page);
-  await panel.getByRole("radio", { name: "After it closes" }).check();
+  await panel.getByRole("radio", { name: "After the window closes" }).check();
   await savedNow(page);
   await panel.getByRole("checkbox", { name: "Solubility chart" }).check();
   await savedNow(page);
@@ -125,7 +125,7 @@ test("course defaults: each saves on its own, with a check that fails shown next
   await expect(again.getByLabel("Gradebook category")).toHaveValue(/[0-9a-f-]{36}/);
   await expect(again.getByLabel("Gradebook category").locator("option:checked")).toHaveText("Quizzes and checks");
   await expect(again.getByLabel("Time limit")).toHaveValue("45");
-  await expect(again.getByRole("radio", { name: "After it closes" })).toBeChecked();
+  await expect(again.getByRole("radio", { name: "After the window closes" })).toBeChecked();
   await expect(again.getByRole("checkbox", { name: "Solubility chart" })).toBeChecked();
   await expect(again.getByRole("checkbox", { name: "Periodic table" })).toBeChecked();
   await page.getByTestId("course-defaults").getByRole("tab", { name: "Labs" }).click();

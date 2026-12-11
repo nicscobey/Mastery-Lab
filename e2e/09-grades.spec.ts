@@ -24,7 +24,7 @@ test.describe("teacher", () => {
   test("the Grades tab: filters, columns in unit order, no Send to Canvas", async ({ page }) => {
     await page.goto(cls);
     const tabs = page.getByRole("navigation", { name: "Class" });
-    await expect(tabs.getByRole("link")).toHaveText(["Overview", "Units", "Students", "Grades"]);
+    await expect(tabs.getByRole("link")).toHaveText(["Overview", "Units", "Students", "Grades", "Settings"]);
     await tabs.getByRole("link", { name: "Grades" }).click();
     await expect(page).toHaveURL(gradesUrl);
     await expect(tabs.getByRole("link", { name: "Grades" })).toHaveAttribute("aria-current", "page");

@@ -112,7 +112,8 @@ export function BrowserOnly({ children }: { children: React.ReactNode }) {
 
 // ---------------------------------------------------------------------------
 
-export function AssignForm(props: { reviewId: string; classes: { id: string; label: string }[] }) {
+/** `defaultSheets`: the class's course default for practice (Class settings › Course defaults). */
+export function AssignForm(props: { reviewId: string; classes: { id: string; label: string }[]; defaultSheets?: SheetId[] }) {
   const { generation, markSubmitted } = useFreshAfterSubmit();
   return (
     <BrowserOnly>
@@ -124,10 +125,12 @@ export function AssignForm(props: { reviewId: string; classes: { id: string; lab
 function AssignFields({
   reviewId,
   classes,
+  defaultSheets,
   onSubmit,
 }: {
   reviewId: string;
   classes: { id: string; label: string }[];
+  defaultSheets?: SheetId[];
   onSubmit: () => void;
 }) {
   const id = useId();
@@ -223,7 +226,7 @@ function AssignFields({
         required={mode === "graded"}
       />
 
-      <ReferenceSheetChoices />
+      <ReferenceSheetChoices initial={defaultSheets ?? []} />
 
       {/* Practice is a continuous loop: the stored per-attempt count is unused. */}
       <input type="hidden" name="questionsPerAttempt" value={DEFAULT_QUESTIONS_PER_ATTEMPT} />

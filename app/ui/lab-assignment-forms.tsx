@@ -58,7 +58,13 @@ export function LabGradingChoice({ grading, onChange, locked = false }: { gradin
 }
 
 /** Assign the lab to one or more periods that don't have it yet, with the same settings. */
-export function LabAssignForm(props: { courseId: string; activityId: string; periods: { id: string; label: string }[] }) {
+/** `defaultGrading`: the class's course default for labs (Class settings › Course defaults). */
+export function LabAssignForm(props: {
+  courseId: string;
+  activityId: string;
+  periods: { id: string; label: string }[];
+  defaultGrading?: "score" | "completion";
+}) {
   const { generation, markSubmitted } = useFreshAfterSubmit();
   return (
     <BrowserOnly>
@@ -71,17 +77,19 @@ function LabAssignFields({
   courseId,
   activityId,
   periods,
+  defaultGrading,
   onSubmit,
 }: {
   courseId: string;
   activityId: string;
   periods: { id: string; label: string }[];
+  defaultGrading?: "score" | "completion";
   onSubmit: () => void;
 }) {
   const id = useId();
   const [state, action, pending] = useActionState(createLabAssignments.bind(null, courseId, activityId), undefined);
   const [chosen, setChosen] = useState<string[]>(() => periods.map((p) => p.id));
-  const [grading, setGrading] = useState<LabGrading>("score");
+  const [grading, setGrading] = useState<LabGrading>(defaultGrading ?? "score");
   const graded = grading !== "none";
   const [opensNow, setOpensNow] = useState(true);
 

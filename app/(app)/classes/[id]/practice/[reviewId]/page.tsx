@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { getCourseDefaults } from "@/lib/gradebook-data";
+import { isSheetId } from "@/lib/reference-sheets/registry";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -43,9 +45,10 @@ async function Practice({ courseId, reviewId }: { courseId: string; reviewId: st
   if (!review || !review.courseId) notFound();
   // A link with the wrong class (copied by hand, say) goes to the right one.
   if (review.courseId !== courseId) redirect(practicePath(review.courseId, review.id));
-  const [content, rows] = await Promise.all([
+  const [content, rows, defaults] = await Promise.all([
     getClassContent(user.id, courseId),
     getReviewClasses(review.assignments, review).then(sortClassRows),
+    getCourseDefaults(courseId),
   ]);
   if (!content) notFound();
   const unit = content.units.find((u) => u.id === review.unitId) ?? null;
@@ -146,7 +149,7 @@ async function Practice({ courseId, reviewId }: { courseId: string; reviewId: st
               <h3 className="text-sm font-semibold text-slate-900">Assign to more periods</h3>
               {review.assignableClasses.length > 0 ? (
                 <div className="mt-4">
-                  <AssignForm reviewId={review.id} classes={review.assignableClasses} />
+                  <AssignForm reviewId={review.id} classes={review.assignableClasses} defaultSheets={defaults?.practice.reference_sheet_ids.filter(isSheetId)} />
                 </div>
               ) : (
                 <p className="mt-2 text-sm text-slate-500">

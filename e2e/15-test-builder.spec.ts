@@ -170,7 +170,9 @@ test.describe("teacher", () => {
     // Graded by default; no Completion option.
     await expect(form.getByRole("radio", { name: /^Graded/ })).toBeChecked();
     await expect(form.getByText("Completion")).toHaveCount(0);
-    await expect(form.getByRole("radio", { name: "After the window closes" })).toBeChecked();
+    // The class's course defaults (built in: scores right after they submit, the periodic table).
+    await expect(form.getByRole("radio", { name: "Right after they submit" })).toBeChecked();
+    await expect(form.getByRole("checkbox", { name: "Periodic table" })).toBeChecked();
     await form.getByLabel("Closing time", { exact: true }).fill(inThreeDays());
     await form.getByRole("checkbox", { name: "Periodic table" }).check();
     await form.getByRole("radio", { name: "When you release them" }).check();

@@ -30,9 +30,10 @@ export type PracticeDefaults = { category_id: string | null; reference_sheet_ids
 export type LabDefaults = { category_id: string | null; lab_grading: "score" | "completion" };
 export type CourseDefaults = { assessment: AssessmentDefaults; practice: PracticeDefaults; lab: LabDefaults };
 
+/** The same words as the test's own form (lib/test-rules.ts RELEASE_CHOICES), the default first. */
 export const RESULTS_RELEASE_LABELS: [ResultsRelease, string][] = [
   ["on_submit", "Right after they submit"],
-  ["after_close", "After it closes"],
+  ["after_close", "After the window closes"],
   ["manual", "When you release them"],
 ];
 

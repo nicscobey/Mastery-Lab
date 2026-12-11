@@ -17,6 +17,7 @@ import { formatScore, labCountsText, labPeriodCounts, labStatusText, scorePendin
 import { removeLabActivity, setLabActivityArchived, setLabAssignmentArchived } from "@/lib/lab-actions";
 import { labRunHref, labSourceLine, reportHref } from "@/lib/labs/registry";
 import { classPath, classUnitsPath, labActivityPath, studentPath } from "@/lib/paths";
+import { getCourseDefaults } from "@/lib/gradebook-data";
 
 export const metadata: Metadata = {
   title: "Lab",
@@ -39,7 +40,7 @@ export default function ClassLabPage({ params, searchParams }: PageProps<"/class
 
 async function ClassLab({ courseId, activityId, periodId }: { courseId: string; activityId: string; periodId: string | null }) {
   const user = await requireTeacher();
-  const content = await getClassContent(user.id, courseId);
+  const [content, defaults] = await Promise.all([getClassContent(user.id, courseId), getCourseDefaults(courseId)]);
   if (!content) notFound();
   const detail = await getClassLab(content, activityId, periodId);
   if (!detail) notFound();
@@ -127,6 +128,7 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
                   courseId={courseId}
                   activityId={lab.activityId}
                   periods={unassigned.map((p) => ({ id: p.period.id, label: p.period.label }))}
+                  defaultGrading={defaults?.lab.lab_grading}
                 />
               </div>
             </div>
