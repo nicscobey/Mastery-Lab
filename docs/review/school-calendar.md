@@ -32,10 +32,11 @@ Order on the hosted database, after `student-home`'s two migrations
    never reads the new tables, so the gap is harmless.
 3. **Sync key.** Do this the same way as the lab signing key; it's not part
    of the migration:
-   - Make a random key and set `CALENDAR_SYNC_KEY` in Vercel.
-   - Insert its SHA-256 into the hosted `private.calendar_sync_keys`:
-     `insert into private.calendar_sync_keys (key_hash) values (encode(sha256('<key>'::bytea), 'hex'));`.
-     Run this in the SQL editor and don't paste the key anywhere else.
+   - Make a random key, set it as `CALENDAR_SYNC_KEY` in Vercel, and
+     insert only its SHA-256 (a `bytea`) into the hosted
+     `private.calendar_sync_keys` with `decode('<hash hex>', 'hex')`. The
+     key itself never goes into the SQL editor. The exact steps are in
+     `docs/review/deploy-school-calendar.md`.
    - `CRON_SECRET` must be set in Vercel. If it's missing, the cron route
      refuses (401).
 4. Deploy the code (`vercel.json` adds the second cron at 12:00 UTC daily).
