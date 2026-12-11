@@ -415,8 +415,8 @@ Each follows the design's recommendation where it gave one.
       Jan 13 (an A day, so the next class), the short-class warning,
       Assign, and +1 day to Fri Jan 15.
 
-    These Pacifica tests skip themselves after Jan 11, 2027 (the
-    fixture's dates).
+    These Pacifica tests used to skip themselves after Jan 11, 2027. They
+    now always run: see "Review changes" below.
 
 ## Results (all checks, at 148a802)
 
@@ -436,3 +436,143 @@ Two things failed along the way, both fixed or explained:
   her submission, failed after it. The same pair failed once right after
   the merge, before any of this work. Specs 15–21 passed in order three
   times since, and the final full run passed.
+
+# Review changes: steps 3 and 4
+
+The migrations review approved steps 3 and 4 with five changes. All are in
+the same migration, `20261222120000_mastery_lab_assessment_page.sql` (not
+on hosted yet), and were applied locally as a delta: no reset.
+
+## 1. Wrong access codes: 5 in 10 minutes
+
+- **The limit.** `start_assessment_attempt` allows at most 5 wrong codes
+  per student per assessment period in 10 minutes. After that, every try,
+  even the right code, gets "Too many tries. Ask your teacher." That lasts
+  until the oldest of those 5 is 10 minutes old.
+- **What counts.** An empty box isn't a try. Resuming an attempt in
+  progress needs no code, so the limit never stops a student who has
+  started.
+- **The log.** Each wrong code adds an `assessment_events` row, kind
+  `code_wrong`. The row has no attempt and no detail, so the code itself is
+  never stored.
+  - `attempt_id` may now be null, but only for `code_wrong` (a new check).
+  - A partial index covers the count.
+  - Students can't write this kind: `record_assessment_event` keeps its own
+    list of kinds.
+- **Returned, not raised.** A wrong or refused code comes back as
+  `{"code_error": "..."}` instead of an error, so the log row isn't rolled
+  back. The app shows that text in the same alert as before.
+- **The live view.** `get_assessment_live` (copied from `20261218…`, plus
+  `code_wrong`) lists the tries. "What's happened" says "*Name* entered a
+  wrong access code", live as well as on load.
+
+## 2. "Assessment", not "test", in teacher-facing messages
+
+- **Section 8 of the migration** replaces the latest version of 13 older
+  functions. Only their message text changes: "this/the/a test" becomes
+  "this/the/an assessment".
+- **The step 3 and 4 RPCs** say "assessment" too, for example "The
+  assessment has opened, so Due and Grade locks can only move later."
+- **Messages students see stay as they were** ("this test has closed").
+  Students see the teacher's title; the word "test" there is older
+  wording, not part of this change.
+- **`lib/db-errors.ts`** matches both the old and the new wording, and its
+  own sentences say "assessment".
+- **Not changed:** UI labels outside the database that still say "test",
+  such as "Only on this test" and "None on this test" in the question
+  editor and extra time. They aren't database messages. Say if you want
+  them changed too.
+
+## 3. Pacifica browser tests always run
+
+A frozen browser clock alone can't work for these tests, for three reasons:
+
+- the server reads the school calendar for the real school year;
+- courses belong to the real school year;
+- the database decides what has opened with its own clock.
+
+So the fixture moves instead. In `e2e/26-assessment-page.spec.ts`,
+`pacificaShift` moves every event in the calendar file by whole weeks, so
+its week of Jan 11–15, 2027 starts at least 3 days from today.
+
+- Weekdays, A/B days and bell times stay the same.
+- The time zone's own rules don't move.
+- Until Jan 9, 2027 the shift is 0, so today's runs use the real dates.
+- The expected dates ("Thu, Jan 14") are computed from the shift.
+- The tests skip only when no school week is left before June 30, which
+  happens in about the last week of June.
+
+## 4. Due is optional for assessments
+
+- **No Due and no grade lock:** the assessment stays open until Close now,
+  as in 8c, and nobody is Missing until then. Close now sets Due to the
+  close time.
+- **A grade lock still needs a Due.**
+  - The tab says "Set a due time before the grade can lock."
+  - The database refuses it.
+- **Planner.**
+  - The Due field is no longer required. When empty, it says "Open until
+    you close it".
+  - The footer says "No due time: open until you close it, for Period 3."
+  - With some periods dated and some not, the footer says "Due on Thu,
+    Dec 10 for 1 of 2 periods; the other stays open until you close it."
+- **Assigned rows.**
+  - Due can be cleared (×), or added later.
+  - Once open, no Due counts as the latest time, so clearing it is allowed
+    and adding one must be in the future.
+- **Graded practice:** unchanged; Due is still required.
+
+## 5. Rich-text instructions are cleaned when shown
+
+- **Already true.**
+  - `RichText` (`app/ui/rich-text.tsx`) runs `sanitizeRichText` on every
+    render: the student's start page and Preview.
+  - The Settings editor cleans what it loads before it puts it on the page.
+- **Added: a browser test.** The fixture stores instructions straight into
+  the table, skipping the app's cleaning. They hold:
+  - `<script>`;
+  - `<img onerror=…>`;
+  - a `javascript:` link;
+  - `onclick`.
+
+  The test checks Preview, the Settings editor and the student's start
+  page. On each:
+  - none of those appear;
+  - clicking the link runs nothing;
+  - no dialog opens.
+
+## Tests added or changed
+
+- **DB:** `supabase/tests/assessment-page.test.mjs`.
+  - Wrong codes: 5 tries, then refused, even with the right code. 5 rows
+    logged with no code text; they show in the live view. Another student
+    isn't affected. Students can't write the kind. Tries open again after
+    10 minutes.
+  - Due optional: no Due → no close and Not started; with a lock and no
+    Due → refused; Close now → Due set and Missing.
+  - Wording: every replaced function's teacher-facing text says
+    "assessment".
+  - `grades.test.mjs`: the new `dismiss_attention` text.
+- **Unit:** `datesProblem` and the footer text.
+- **Browser:**
+  - spec 15: no Due → can assign; a lock without Due blocks; the new
+    wording;
+  - spec 26: the live log shows the wrong code (and not the code), the
+    unsafe instructions, no due time then Close now, and the Pacifica
+    shift.
+
+## Results (all checks, after the review changes)
+
+| Check | Result |
+|---|---|
+| Typecheck, lint, build | pass |
+| Unit | 286/286 |
+| DB | 275/275 |
+| Browser (Chromium + WebKit), full run | 202 passed, 1 failed |
+| Browser, specs 15–26 again after the fix | 80/80 |
+
+**The one failure was a real bug, now fixed.** After Close now on a row
+with no Due, the row said "Closed", but its Due box stayed empty until a
+reload. The database had already set Due to the close time. Rows now start
+again from what was saved when they close.
+
