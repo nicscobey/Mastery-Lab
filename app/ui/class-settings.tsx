@@ -1,0 +1,791 @@
+"use client";
+
+import Link from "next/link";
+import { useId, useRef, useState } from "react";
+import { Card } from "@/app/ui/card";
+import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { OneTimeTip } from "@/app/ui/one-time-tip";
+import { SavedCheck, SaveStatusPill, SaveStatusProvider, useAutosave } from "@/app/ui/save-status";
+import { ToastProvider, useToast } from "@/app/ui/toast";
+import {
+  categoryProblem,
+  DEFAULTS_KINDS,
+  KIND_LABELS,
+  KIND_SINGULAR,
+  MAX_CATEGORIES,
+  parseWeight,
+  RESULTS_RELEASE_LABELS,
+  STARTING_CATEGORIES,
+  weightTotal,
+  type CourseDefaults,
+  type DefaultsKind,
+} from "@/lib/gradebook";
+import { applyDefaultsToDrafts, saveCategories, saveCourseDefaults, type SavedCategory } from "@/lib/gradebook-actions";
+import type { GradebookSettings } from "@/lib/gradebook-data";
+import { managePeriodsPath } from "@/lib/paths";
+
+// Class settings › Gradebook & defaults (docs/one-page-builder-design.md §9).
+// Everything saves as the teacher edits: the pill at the top says whether it
+// worked, each field shows "✓ Saved" for a moment, and a check that fails says
+// what to fix next to the field.
+
+type Sheet = { id: string; title: string };
+
+export function ClassSettings({
+  courseId,
+  settings,
+  sheets,
+  showTip,
+}: {
+  courseId: string;
+  settings: GradebookSettings;
+  sheets: Sheet[];
+  showTip: boolean;
+}) {
+  // The saved categories, for the defaults' category menus.
+  const [saved, setSaved] = useState<SavedCategory[]>(() => settings.categories.map(({ id, name, weight }) => ({ id, name, weight })));
+  return (
+    <ToastProvider>
+      <SaveStatusProvider>
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold text-slate-900">Gradebook &amp; defaults</h2>
+            <SaveStatusPill />
+          </div>
+          <OneTimeTip tipKey="autosave_tip" show={showTip}>
+            There&rsquo;s no Save button: STEMwise saves every change as you make it.
+          </OneTimeTip>
+          <Categories courseId={courseId} settings={settings} onSaved={setSaved} />
+          <Defaults courseId={courseId} defaults={settings.defaults} drafts={settings.drafts} categories={saved} sheets={sheets} />
+          <Card title="More settings for this class">
+            <ul className="divide-y divide-slate-100 text-sm">
+              <li className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
+                <span className="text-slate-700">Periods: add, rename, archive</span>
+                <Link href={managePeriodsPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
+                  Manage periods
+                </Link>
+              </li>
+              <li className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
+                <span className="text-slate-700">School calendar and bell times (for all your classes)</span>
+                <Link href="/profile/school-calendar" className="font-medium text-brand-700 hover:text-brand-800">
+                  School calendar
+                </Link>
+              </li>
+            </ul>
+          </Card>
+        </div>
+      </SaveStatusProvider>
+    </ToastProvider>
+  );
+}
+
+// Gradebook categories (§9.1) ----------------------------------------------------
+
+type Row = { key: number; id: string | null; name: string; weight: string; items: number };
+
+function Categories({
+  courseId,
+  settings,
+  onSaved,
+}: {
+  courseId: string;
+  settings: GradebookSettings;
+  onSaved: (categories: SavedCategory[]) => void;
+}) {
+  const toast = useToast();
+  const nextKey = useRef(settings.categories.length + 1);
+  const [rows, setRows] = useState<Row[]>(() =>
+    settings.categories.map((c, i) => ({ key: i + 1, id: c.id, name: c.name, weight: String(c.weight), items: c.items })),
+  );
+  const [weighted, setWeighted] = useState(settings.weighted);
+  const [removing, setRemoving] = useState<Row | null>(null);
+  const [focusKey, setFocusKey] = useState<number | null>(null);
+
+  const autosave = useAutosave(async ({ rows: sent, weighted: w }: { rows: Row[]; weighted: boolean }) => {
+    const result = await saveCategories(
+      courseId,
+      w,
+      sent.map((r) => ({ id: r.id, name: r.name.trim().replace(/\s+/g, " "), weight: parseWeight(r.weight) ?? 0 })),
+    );
+    if (result.error || !result.categories) return { error: result.error ?? "Couldn't save.", retry: result.retry };
+    // New rows get their ids, by position in what was sent.
+    const ids = new Map(sent.map((r, i) => [r.key, result.categories![i]?.id]));
+    setRows((cur) => cur.map((r) => (r.id === null && ids.get(r.key) ? { ...r, id: ids.get(r.key)! } : r)));
+    onSaved(result.categories);
+  });
+
+  const problem = categoryProblem(rows);
+  /** Save the list as it is now (typing waits for a pause). */
+  const commit = (next: Row[], w = weighted, now = false) => {
+    setRows(next);
+    if (categoryProblem(next)) return;
+    if (now) autosave.saveNow({ rows: next, weighted: w });
+    else autosave.schedule({ rows: next, weighted: w });
+  };
+  const update = (key: number, change: Partial<Row>) => commit(rows.map((r) => (r.key === key ? { ...r, ...change } : r)));
+  const add = (name = "", weight = "0") => {
+    const key = nextKey.current++;
+    setFocusKey(key);
+    // A blank name doesn't save yet; it saves once it has one.
+    commit([...rows, { key, id: null, name, weight, items: 0 }], weighted, name !== "");
+  };
+  const move = (index: number, by: -1 | 1) => {
+    const next = [...rows];
+    const [row] = next.splice(index, 1);
+    next.splice(index + by, 0, row);
+    commit(next, weighted, true);
+  };
+  const removeEmpty = (row: Row) => {
+    const index = rows.findIndex((r) => r.key === row.key);
+    const next = rows.filter((r) => r.key !== row.key);
+    commit(next, weighted, true);
+    if (row.id === null && !row.name.trim()) return;
+    toast({
+      message: `Removed “${row.name.trim() || "Untitled"}”.`,
+      undo: () => {
+        const key = nextKey.current++;
+        setRows((cur) => {
+          const back = [...cur];
+          back.splice(Math.min(index, back.length), 0, { ...row, key, id: null });
+          if (!categoryProblem(back)) autosave.saveNow({ rows: back, weighted });
+          return back;
+        });
+      },
+    });
+  };
+
+  const total = weightTotal(rows.map((r) => parseWeight(r.weight) ?? 0));
+
+  return (
+    <Card
+      title="Gradebook categories"
+      description="Groups for your grades, like your gradebook or Canvas assignment groups. Every item goes in one, or in Not graded."
+    >
+      <div className="space-y-4 px-5 py-4" data-testid="categories">
+        <label className="flex items-center gap-3 text-sm text-slate-800">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={weighted}
+            onClick={() => {
+              setWeighted(!weighted);
+              commit(rows, !weighted, true);
+            }}
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
+              weighted ? "bg-brand-600" : "bg-slate-300"
+            }`}
+          >
+            <span className={`inline-block size-5 rounded-full bg-white shadow transition-transform ${weighted ? "translate-x-5" : "translate-x-0.5"}`} />
+          </button>
+          <span>
+            <span className="font-medium">Weight the categories</span>
+            <span className="block text-slate-500">
+              {weighted ? "Each category counts for a share of the grade." : "Grades are total points; categories only group items."}
+            </span>
+          </span>
+        </label>
+
+        {rows.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-slate-300 px-4 py-5 text-sm text-slate-600" data-testid="categories-empty">
+            <p className="font-medium text-slate-900">Set up your gradebook categories</p>
+            <p className="mt-1">
+              Until you do, everything in this class is Not graded by category. Start from a common set and change it, or add your own.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                className={primaryButtonClass}
+                onClick={() => {
+                  const next = STARTING_CATEGORIES.map((c) => ({ key: nextKey.current++, id: null, name: c.name, weight: String(c.weight), items: 0 }));
+                  commit(next, weighted, true);
+                }}
+              >
+                Use Tests 40 · Quizzes 25 · Labs 20 · Practice 15
+              </button>
+              <button type="button" className={secondaryButtonClass} onClick={() => add()}>
+                + Add category
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* relative: the sr-only headers stay inside the scroll box. */}
+            <div className="relative overflow-x-auto">
+              <table className="w-full min-w-[32rem] text-left text-sm">
+                <thead className="text-xs text-slate-500">
+                  <tr>
+                    <th scope="col" className="w-20 py-1 font-medium">
+                      <span className="sr-only">Order</span>
+                    </th>
+                    <th scope="col" className="py-1 font-medium">Name</th>
+                    {weighted && <th scope="col" className="w-28 py-1 font-medium">Weight</th>}
+                    <th scope="col" className="w-20 py-1 font-medium">Items</th>
+                    <th scope="col" className="w-24 py-1">
+                      <span className="sr-only">Remove</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r, i) => (
+                    <tr key={r.key} className="border-t border-slate-100" data-testid="category-row">
+                      <td className="py-2 pr-2 whitespace-nowrap">
+                        <button
+                          type="button"
+                          aria-label={`Move ${r.name || "category"} up`}
+                          disabled={i === 0}
+                          onClick={() => move(i, -1)}
+                          className="rounded px-1.5 py-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Move ${r.name || "category"} down`}
+                          disabled={i === rows.length - 1}
+                          onClick={() => move(i, 1)}
+                          className="rounded px-1.5 py-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+                        >
+                          ↓
+                        </button>
+                      </td>
+                      <td className="py-2 pr-3">
+                        <input
+                          aria-label={`Category ${i + 1} name`}
+                          className={`${inputClass} mt-0`}
+                          value={r.name}
+                          maxLength={60}
+                          autoFocus={focusKey === r.key}
+                          onChange={(e) => update(r.key, { name: e.target.value })}
+                          onBlur={() => !problem && autosave.saveNow()}
+                        />
+                      </td>
+                      {weighted && (
+                        <td className="py-2 pr-3">
+                          <span className="flex items-center gap-1">
+                            <input
+                              aria-label={`${r.name || `Category ${i + 1}`} weight, percent`}
+                              inputMode="decimal"
+                              className={`${inputClass} mt-0 w-20 text-right`}
+                              value={r.weight}
+                              onChange={(e) => update(r.key, { weight: e.target.value })}
+                              onBlur={() => !problem && autosave.saveNow()}
+                            />
+                            <span className="text-slate-500">%</span>
+                          </span>
+                        </td>
+                      )}
+                      <td className="py-2 pr-3 text-slate-600">{r.items}</td>
+                      <td className="py-2 text-right">
+                        <button
+                          type="button"
+                          className="rounded px-2 py-1 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-red-700"
+                          onClick={() => (r.items > 0 && r.id ? setRemoving(r) : removeEmpty(r))}
+                        >
+                          Remove
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <button type="button" className={secondaryButtonClass} disabled={rows.length >= MAX_CATEGORIES} onClick={() => add()}>
+                + Add category
+              </button>
+              <div className="flex flex-wrap items-center gap-3 text-sm">
+                {weighted && (
+                  <span data-testid="weight-total" className={total.ok ? "font-medium text-emerald-700" : "font-medium text-amber-800"}>
+                    {total.text}
+                  </span>
+                )}
+                {problem ? (
+                  <span className="text-xs font-medium text-red-700" data-testid="categories-problem">
+                    Not saved: {problem}
+                  </span>
+                ) : (
+                  <SavedCheck state={autosave.state} error={autosave.error} />
+                )}
+              </div>
+            </div>
+          </>
+        )}
+        {removing && (
+          <RemoveCategory
+            row={removing}
+            others={rows.filter((r) => r.key !== removing.key && r.id)}
+            onCancel={() => setRemoving(null)}
+            onRemove={async (target) => {
+              const keep = rows.filter((r) => r.key !== removing.key);
+              const result = await saveCategories(
+                courseId,
+                weighted,
+                keep.map((r) => ({ id: r.id, name: r.name.trim(), weight: parseWeight(r.weight) ?? 0 })),
+                { [removing.id!]: target },
+              );
+              if (result.error || !result.categories) return result.error ?? "Couldn't remove it.";
+              const moved = target ? keep.find((r) => r.id === target) : null;
+              setRows(
+                keep.map((r, i) => ({
+                  ...r,
+                  id: result.categories![i]?.id ?? r.id,
+                  items: r.key === moved?.key ? r.items + removing.items : r.items,
+                })),
+              );
+              onSaved(result.categories);
+              setRemoving(null);
+              toast({
+                message: `Removed “${removing.name}”; ${removing.items} ${removing.items === 1 ? "item" : "items"} moved to ${moved ? moved.name : "Not graded"}.`,
+              });
+              return null;
+            }}
+          />
+        )}
+      </div>
+    </Card>
+  );
+}
+
+function RemoveCategory({
+  row,
+  others,
+  onCancel,
+  onRemove,
+}: {
+  row: Row;
+  others: Row[];
+  onCancel: () => void;
+  onRemove: (target: string | null) => Promise<string | null>;
+}) {
+  const id = useId();
+  const [target, setTarget] = useState<string>(others[0]?.id ?? "");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div
+      role="group"
+      aria-labelledby={`${id}-title`}
+      data-testid="remove-category"
+      className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm"
+      onKeyDown={(e) => e.key === "Escape" && onCancel()}
+    >
+      <p id={`${id}-title`} className="font-medium text-slate-900">
+        Remove &ldquo;{row.name}&rdquo;? It has {row.items} {row.items === 1 ? "item" : "items"}.
+      </p>
+      <label className="mt-2 block text-slate-700">
+        Move {row.items === 1 ? "it" : "them"} to
+        <select autoFocus className={`${inputClass} w-auto`} value={target} onChange={(e) => setTarget(e.target.value)}>
+          {others.map((o) => (
+            <option key={o.key} value={o.id!}>
+              {o.name}
+            </option>
+          ))}
+          <option value="">Not graded</option>
+        </select>
+      </label>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          className={primaryButtonClass}
+          disabled={pending}
+          onClick={async () => {
+            setPending(true);
+            const problem = await onRemove(target || null);
+            setPending(false);
+            setError(problem);
+          }}
+        >
+          {pending ? "Removing…" : "Move and remove"}
+        </button>
+        <button type="button" className={secondaryButtonClass} onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+      {error && <p className="mt-2 text-xs font-medium text-red-700">{error}</p>}
+    </div>
+  );
+}
+
+// Course defaults (§9.3) ----------------------------------------------------------
+
+function Defaults({
+  courseId,
+  defaults,
+  drafts,
+  categories,
+  sheets,
+}: {
+  courseId: string;
+  defaults: CourseDefaults;
+  drafts: Record<DefaultsKind, number>;
+  categories: SavedCategory[];
+  sheets: Sheet[];
+}) {
+  const id = useId();
+  const [tab, setTab] = useState<DefaultsKind>("assessment");
+  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  return (
+    <Card
+      title="Course defaults"
+      description="What new items in this class start with. Changing a default never changes items you've already made."
+    >
+      <div className="px-5 pt-3" data-testid="course-defaults">
+        <div
+          role="tablist"
+          aria-label="Course defaults for"
+          className="flex gap-6 border-b border-slate-200"
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowRight" && e.key !== "ArrowLeft" && e.key !== "Home" && e.key !== "End") return;
+            e.preventDefault();
+            const i = DEFAULTS_KINDS.indexOf(tab);
+            const next =
+              e.key === "Home" ? 0 : e.key === "End" ? DEFAULTS_KINDS.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + DEFAULTS_KINDS.length) % DEFAULTS_KINDS.length;
+            setTab(DEFAULTS_KINDS[next]);
+            tabs.current[next]?.focus();
+          }}
+        >
+          {DEFAULTS_KINDS.map((k, i) => (
+            <button
+              key={k}
+              ref={(el) => {
+                tabs.current[i] = el;
+              }}
+              type="button"
+              role="tab"
+              id={`${id}-${k}-tab`}
+              aria-controls={`${id}-${k}-panel`}
+              aria-selected={tab === k}
+              tabIndex={tab === k ? 0 : -1}
+              onClick={() => setTab(k)}
+              className={`-mb-px border-b-2 px-0.5 py-2 text-sm font-medium ${
+                tab === k ? "border-brand-600 text-brand-800" : "border-transparent text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              {KIND_LABELS[k]}
+            </button>
+          ))}
+        </div>
+        {DEFAULTS_KINDS.map((k) => (
+          <div
+            key={k}
+            role="tabpanel"
+            id={`${id}-${k}-panel`}
+            aria-labelledby={`${id}-${k}-tab`}
+            hidden={tab !== k}
+            className="divide-y divide-slate-100"
+          >
+            <CategoryField courseId={courseId} kind={k} initial={defaults[k].category_id} categories={categories} />
+            {k === "assessment" && <AssessmentFields courseId={courseId} defaults={defaults.assessment} />}
+            {k === "lab" && (
+              <ChoiceField
+                courseId={courseId}
+                kind="lab"
+                setting="lab_grading"
+                legend="How it's graded"
+                initial={defaults.lab.lab_grading}
+                choices={[
+                  ["score", "Score (from the lab's own scoring)"],
+                  ["completion", "Completion (full credit for finishing)"],
+                ]}
+              />
+            )}
+            {k !== "lab" && <SheetsField courseId={courseId} kind={k} initial={defaults[k].reference_sheet_ids} sheets={sheets} />}
+            <ApplyToDrafts courseId={courseId} kind={k} count={drafts[k]} />
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+/** One default's row: label on the left, the control and its saved state on the right. */
+function FieldRow({ label, htmlFor, children, saved }: { label: string; htmlFor?: string; children: React.ReactNode; saved: React.ReactNode }) {
+  return (
+    <div className="grid gap-2 py-4 sm:grid-cols-[14rem_1fr] sm:items-start">
+      {htmlFor ? (
+        <label htmlFor={htmlFor} className="text-sm font-medium text-slate-700">
+          {label}
+        </label>
+      ) : (
+        <span className="text-sm font-medium text-slate-700">{label}</span>
+      )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        {children}
+        {saved}
+      </div>
+    </div>
+  );
+}
+
+function useDefaultSave<T>(courseId: string, kind: DefaultsKind, setting: string) {
+  return useAutosave(async (value: T) => saveCourseDefaults(courseId, kind, { [setting]: value }));
+}
+
+function CategoryField({
+  courseId,
+  kind,
+  initial,
+  categories,
+}: {
+  courseId: string;
+  kind: DefaultsKind;
+  initial: string | null;
+  categories: SavedCategory[];
+}) {
+  const id = useId();
+  const [value, setValue] = useState(initial ?? "");
+  const save = useDefaultSave<string | null>(courseId, kind, "category_id");
+  // A category removed above: shown as Not graded (the server moved it too).
+  const shown = value && categories.some((c) => c.id === value) ? value : "";
+  return (
+    <FieldRow label="Gradebook category" htmlFor={id} saved={<SavedCheck state={save.state} error={save.error} />}>
+      <select
+        id={id}
+        className={`${inputClass} mt-0 w-auto`}
+        value={shown}
+        onChange={(e) => {
+          setValue(e.target.value);
+          save.saveNow(e.target.value || null);
+        }}
+      >
+        {categories.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name}
+          </option>
+        ))}
+        <option value="">Not graded</option>
+      </select>
+      {categories.length === 0 && <span className="text-xs text-slate-500">Set up categories above to pick one.</span>}
+    </FieldRow>
+  );
+}
+
+function AssessmentFields({ courseId, defaults }: { courseId: string; defaults: CourseDefaults["assessment"] }) {
+  return (
+    <>
+      <TimeLimitField courseId={courseId} initial={defaults.time_limit_minutes} />
+      <SwitchField courseId={courseId} kind="assessment" setting="shuffle_questions" label="Shuffle questions" initial={defaults.shuffle_questions} />
+      <SwitchField courseId={courseId} kind="assessment" setting="shuffle_choices" label="Shuffle answer choices" initial={defaults.shuffle_choices} />
+      <ChoiceField
+        courseId={courseId}
+        kind="assessment"
+        setting="results_release"
+        legend="Show scores"
+        initial={defaults.results_release}
+        choices={RESULTS_RELEASE_LABELS}
+      />
+      <SwitchField
+        courseId={courseId}
+        kind="assessment"
+        setting="show_answers"
+        label="Also show which answers were right"
+        initial={defaults.show_answers}
+      />
+      <ChoiceField
+        courseId={courseId}
+        kind="assessment"
+        setting="attempt_counts"
+        legend="With another attempt, the score that counts"
+        initial={defaults.attempt_counts}
+        choices={[
+          ["highest", "Highest"],
+          ["latest", "Latest"],
+        ]}
+      />
+    </>
+  );
+}
+
+function TimeLimitField({ courseId, initial }: { courseId: string; initial: number }) {
+  const id = useId();
+  const [text, setText] = useState(String(initial));
+  const save = useDefaultSave<number>(courseId, "assessment", "time_limit_minutes");
+  const n = Number(text);
+  const valid = /^\d{1,3}$/.test(text.trim()) && n >= 1 && n <= 300;
+  return (
+    <FieldRow
+      label="Time limit"
+      htmlFor={id}
+      saved={valid ? <SavedCheck state={save.state} error={save.error} /> : <span className="text-xs font-medium text-red-700">Not saved: 1 to 300 minutes.</span>}
+    >
+      <span className="flex items-center gap-2 text-sm text-slate-700">
+        <input
+          id={id}
+          inputMode="numeric"
+          className={`${inputClass} mt-0 w-20 text-right`}
+          value={text}
+          aria-invalid={!valid || undefined}
+          onChange={(e) => {
+            setText(e.target.value);
+            const v = Number(e.target.value);
+            if (/^\d{1,3}$/.test(e.target.value.trim()) && v >= 1 && v <= 300) save.schedule(v);
+          }}
+          onBlur={() => valid && save.saveNow()}
+        />
+        minutes
+      </span>
+    </FieldRow>
+  );
+}
+
+function SwitchField({
+  courseId,
+  kind,
+  setting,
+  label,
+  initial,
+}: {
+  courseId: string;
+  kind: DefaultsKind;
+  setting: string;
+  label: string;
+  initial: boolean;
+}) {
+  const id = useId();
+  const [on, setOn] = useState(initial);
+  const save = useDefaultSave<boolean>(courseId, kind, setting);
+  return (
+    <FieldRow label={label} htmlFor={id} saved={<SavedCheck state={save.state} error={save.error} />}>
+      <input
+        id={id}
+        type="checkbox"
+        role="switch"
+        checked={on}
+        onChange={(e) => {
+          setOn(e.target.checked);
+          save.saveNow(e.target.checked);
+        }}
+        className="size-4 accent-brand-600"
+      />
+      <span className="text-sm text-slate-600">{on ? "On" : "Off"}</span>
+    </FieldRow>
+  );
+}
+
+function ChoiceField<T extends string>({
+  courseId,
+  kind,
+  setting,
+  legend,
+  initial,
+  choices,
+}: {
+  courseId: string;
+  kind: DefaultsKind;
+  setting: string;
+  legend: string;
+  initial: T;
+  choices: [T, string][];
+}) {
+  const id = useId();
+  const [value, setValue] = useState<T>(initial);
+  const save = useDefaultSave<T>(courseId, kind, setting);
+  return (
+    <div className="grid gap-2 py-4 sm:grid-cols-[14rem_1fr] sm:items-start">
+      <span id={`${id}-legend`} className="text-sm font-medium text-slate-700">
+        {legend}
+      </span>
+      <div role="radiogroup" aria-labelledby={`${id}-legend`} className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-800">
+        {choices.map(([v, label]) => (
+          <label key={v} className="flex items-center gap-2">
+            <input
+              type="radio"
+              name={`${id}-choice`}
+              checked={value === v}
+              onChange={() => {
+                setValue(v);
+                save.saveNow(v);
+              }}
+              className="accent-brand-600"
+            />
+            {label}
+          </label>
+        ))}
+        <SavedCheck state={save.state} error={save.error} />
+      </div>
+    </div>
+  );
+}
+
+function SheetsField({ courseId, kind, initial, sheets }: { courseId: string; kind: DefaultsKind; initial: string[]; sheets: Sheet[] }) {
+  const id = useId();
+  const [chosen, setChosen] = useState<string[]>(initial);
+  const save = useDefaultSave<string[]>(courseId, kind, "reference_sheet_ids");
+  return (
+    <div className="grid gap-2 py-4 sm:grid-cols-[14rem_1fr] sm:items-start">
+      <span id={`${id}-legend`} className="text-sm font-medium text-slate-700">
+        Reference sheets
+      </span>
+      <div role="group" aria-labelledby={`${id}-legend`} className="flex flex-wrap items-center gap-2 text-sm">
+        {sheets.map((s) => {
+          const on = chosen.includes(s.id);
+          return (
+            <label
+              key={s.id}
+              className={`flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1 ${on ? "border-brand-500 bg-brand-50 text-brand-900" : "border-slate-300 text-slate-700"}`}
+            >
+              <input
+                type="checkbox"
+                checked={on}
+                onChange={(e) => {
+                  // Keep the registry's order.
+                  const next = sheets.map((x) => x.id).filter((x) => (x === s.id ? e.target.checked : chosen.includes(x)));
+                  setChosen(next);
+                  save.saveNow(next);
+                }}
+                className="accent-brand-600"
+              />
+              {s.title}
+            </label>
+          );
+        })}
+        <SavedCheck state={save.state} error={save.error} />
+      </div>
+    </div>
+  );
+}
+
+function ApplyToDrafts({ courseId, kind, count }: { courseId: string; kind: DefaultsKind; count: number }) {
+  const toast = useToast();
+  const [asking, setAsking] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (count === 0) return null;
+  const [one, many] = KIND_SINGULAR[kind];
+  const noun = count === 1 ? one : many;
+  return (
+    <div className="flex flex-wrap items-center gap-3 py-4 text-sm text-slate-600" data-testid="apply-to-drafts">
+      <span>
+        {count} {noun} {count === 1 ? "isn't" : "aren't"} assigned yet and {count === 1 ? "keeps" : "keep"} the settings {count === 1 ? "it was" : "they were"} made with.
+      </span>
+      {asking ? (
+        <>
+          <button
+            type="button"
+            className={primaryButtonClass}
+            disabled={pending}
+            onClick={async () => {
+              setPending(true);
+              const result = await applyDefaultsToDrafts(courseId, kind);
+              setPending(false);
+              if (result.error) return setError(result.error);
+              setAsking(false);
+              setError(null);
+              toast({ message: result.message ?? "Applied." });
+            }}
+          >
+            {pending ? "Applying…" : `Apply to ${count} ${noun}`}
+          </button>
+          <button type="button" className={secondaryButtonClass} onClick={() => setAsking(false)}>
+            Cancel
+          </button>
+        </>
+      ) : (
+        <button type="button" className={secondaryButtonClass} onClick={() => setAsking(true)}>
+          Apply these defaults to {count === 1 ? "it" : "them"} too…
+        </button>
+      )}
+      {error && <span className="w-full text-xs font-medium text-red-700">{error}</span>}
+    </div>
+  );
+}

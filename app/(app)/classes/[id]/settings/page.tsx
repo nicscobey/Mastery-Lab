@@ -1,0 +1,43 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
+import { ClassSettings } from "@/app/ui/class-settings";
+import { requireTeacher } from "@/lib/auth";
+import { getClassContent } from "@/lib/class-content";
+import { getGradebookSettings } from "@/lib/gradebook-data";
+import { SHEETS } from "@/lib/reference-sheets/registry";
+import { getCompletedTutorials } from "@/lib/tutorials";
+
+export const metadata: Metadata = {
+  title: "Class settings",
+};
+
+// Class settings (docs/one-page-builder-design.md §9): gradebook categories and
+// course defaults, saved as the teacher edits, with links to the class's other
+// settings (periods, the school calendar).
+export default function ClassSettingsPage({ params }: PageProps<"/classes/[id]/settings">) {
+  return (
+    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+      <Suspense fallback={<ClassSkeleton />}>{params.then(({ id }) => <Settings courseId={id} />)}</Suspense>
+    </main>
+  );
+}
+
+async function Settings({ courseId }: { courseId: string }) {
+  const user = await requireTeacher();
+  const content = await getClassContent(user.id, courseId);
+  if (!content) notFound();
+  const [settings, tutorials] = await Promise.all([getGradebookSettings(courseId), getCompletedTutorials()]);
+  return (
+    <div className="space-y-6">
+      <ClassHeader content={content} tab="settings" />
+      <ClassSettings
+        courseId={courseId}
+        settings={settings}
+        sheets={SHEETS.map((s) => ({ id: s.id, title: s.title }))}
+        showTip={!tutorials.has("autosave_tip")}
+      />
+    </div>
+  );
+}

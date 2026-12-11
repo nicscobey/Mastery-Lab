@@ -44,6 +44,8 @@ export default defineConfig({
       // School calendar feeds come from files the tests write here, never
       // from Google (lib/school-calendar-feed.ts; e2e/23-school-calendar.spec.ts).
       STEMWISE_ICAL_FIXTURES_DIR: ICAL_FIXTURES_DIR,
+      // Test-only pages for shared components (app/(app)/dev/*), never in production.
+      STEMWISE_DEV_PAGES: "1",
     },
   },
 });

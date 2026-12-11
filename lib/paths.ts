@@ -38,6 +38,8 @@ export const studentPath = (
   studentId: string,
   options: { period?: string | null; unit?: string | null } = {},
 ) => withQuery(`/classes/${courseId}/students/${studentId}`, { period: options.period, unit: options.unit });
+/** Class settings: gradebook categories and course defaults. */
+export const classSettingsPath = (courseId: string) => `/classes/${courseId}/settings`;
 /** Manage periods: add, rename, archive and reopen. */
 export const managePeriodsPath = (courseId: string) => `/classes/${courseId}/periods`;
 

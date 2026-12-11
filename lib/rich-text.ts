@@ -165,7 +165,8 @@ export function sanitizeRichText(input: string | null | undefined): string {
     }
   };
   const emitText = (raw: string) => {
-    const text = decodeEntities(raw).replace(/[\t\n\r ]+/g, " ");
+    // Zero-width spaces are the editor's caret helpers, never content.
+    const text = decodeEntities(raw).replace(/\u200b/g, "").replace(/[\t\n\r ]+/g, " ");
     if (!text) return;
     if (text === " ") {
       pendingSpace = openBlockCount() > 0;

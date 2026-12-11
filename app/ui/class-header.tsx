@@ -2,7 +2,7 @@ import Link from "next/link";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import type { ClassContent } from "@/lib/class-content";
 import { periodsSentence } from "@/lib/class-units";
-import { classGradesPath, classPath, classStudentsPath, classUnitsPath } from "@/lib/paths";
+import { classGradesPath, classPath, classSettingsPath, classStudentsPath, classUnitsPath } from "@/lib/paths";
 import { formatSchoolYear, subjectLabel } from "@/lib/school-year";
 
 /** The top of a class's pages: name, periods and students, the current unit, and the tabs. */
@@ -12,7 +12,7 @@ export function ClassHeader({
   aside,
 }: {
   content: ClassContent;
-  tab: "overview" | "units" | "students" | "grades";
+  tab: "overview" | "units" | "students" | "grades" | "settings";
   aside?: React.ReactNode;
 }) {
   const { course, periods, units } = content;
@@ -30,6 +30,7 @@ export function ClassHeader({
     { id: "units", label: "Units", href: classUnitsPath(course.id) },
     { id: "students", label: "Students", href: classStudentsPath(course.id) },
     { id: "grades", label: "Grades", href: classGradesPath(course.id) },
+    { id: "settings", label: "Settings", href: classSettingsPath(course.id) },
   ] as const;
 
   return (
@@ -50,7 +51,7 @@ export function ClassHeader({
         </div>
         {aside}
       </div>
-      <nav aria-label="Class" className="flex gap-7 border-b border-slate-200">
+      <nav aria-label="Class" className="flex gap-7 overflow-x-auto border-b border-slate-200">
         {tabs.map((t) => (
           <Link
             key={t.id}

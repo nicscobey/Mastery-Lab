@@ -12,8 +12,10 @@ import { createContext, useCallback, useContext, useEffect, useId, useMemo, useR
 //   - <SavedCheck>: the small "✓ Saved" next to a field for about 1.5
 //     seconds, or its error until the save works.
 
-export type SaveState = "idle" | "saving" | "saved" | "error";
-export type SaveResult = { error?: string } | void;
+/** error: retrying on its own (the connection); failed: needs the teacher (a check the value didn't pass). */
+export type SaveState = "idle" | "saving" | "saved" | "error" | "failed";
+/** `retry: false` for an error trying again won't fix ("Two categories have the same name"). */
+export type SaveResult = { error?: string; retry?: boolean } | void;
 
 type Registry = {
   report: (id: string, state: SaveState) => void;
@@ -39,9 +41,11 @@ export function SaveStatusProvider({ children }: { children: React.ReactNode }) 
     [],
   );
   const values = Object.values(states);
-  const overall: SaveState = values.includes("error")
-    ? "error"
-    : values.includes("saving")
+  const overall: SaveState = values.includes("failed")
+    ? "failed"
+    : values.includes("error")
+      ? "error"
+      : values.includes("saving")
       ? "saving"
       : values.includes("saved")
         ? "saved"
@@ -94,13 +98,27 @@ export function useAutosave<T>(save: (value: T) => Promise<SaveResult>, { delay 
       running.current = true;
       setState("saving");
       let failed: string | null = null;
+      let retry = true;
       try {
         const result = await saveRef.current(pending.value);
-        if (result && result.error) failed = result.error;
+        if (result && result.error) {
+          failed = result.error;
+          retry = result.retry !== false;
+        }
       } catch {
         failed = "Couldn't reach STEMwise. Check your connection.";
       }
       running.current = false;
+      if (failed && !retry) {
+        // Waits for the teacher to change the value (schedule or saveNow).
+        setState("failed");
+        setError(failed);
+        if (again.current && latest.current !== pending) {
+          again.current = false;
+          void run.current();
+        }
+        return;
+      }
       if (failed) {
         setState("error");
         setError(failed);
@@ -162,9 +180,11 @@ export function SaveStatusPill({ audience }: { audience?: string }) {
       ? "Saving…"
       : overall === "error"
         ? "Not saved, retrying…"
-        : "✓ Saved automatically";
+        : overall === "failed"
+          ? "Not saved: see the message below"
+          : "✓ Saved automatically";
   const tone =
-    overall === "error"
+    overall === "error" || overall === "failed"
       ? "border-red-200 bg-red-50 text-red-800"
       : overall === "saving"
         ? "border-slate-200 bg-slate-50 text-slate-700"
@@ -178,7 +198,7 @@ export function SaveStatusPill({ audience }: { audience?: string }) {
       className={`inline-flex flex-wrap items-center gap-x-1.5 rounded-full border px-3 py-1 text-xs font-medium ${tone}`}
     >
       <span>{text}</span>
-      {audience && overall !== "error" && <span className="font-normal opacity-80">· {audience}</span>}
+      {audience && overall !== "error" && overall !== "failed" && <span className="font-normal opacity-80">· {audience}</span>}
     </p>
   );
 }
@@ -198,10 +218,11 @@ export function SavedCheck({ state, error, className = "" }: { state: SaveState;
       clearTimeout(off);
     };
   }, [state]);
-  if (state === "error") {
+  if (state === "error" || state === "failed") {
     return (
       <span className={`text-xs font-medium text-red-700 ${className}`} data-testid="field-error">
-        {error ?? "Not saved."} Retrying…
+        Not saved: {error ?? "try again."}
+        {state === "error" && " Retrying…"}
       </span>
     );
   }

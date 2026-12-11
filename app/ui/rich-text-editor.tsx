@@ -101,8 +101,39 @@ export function RichTextEditor({
 
   const run = (command: Command | "createLink" | "insertHTML" | "unlink" | "insertText", arg?: string) => {
     box.current?.focus();
+    if ((command === "subscript" || command === "superscript") && leaveAtCaret(command === "subscript" ? "SUB" : "SUP")) {
+      emit();
+      return;
+    }
     document.execCommand(command, false, arg);
     emit();
+  };
+
+  /**
+   * Turning subscript or superscript off with nothing selected: Chromium
+   * keeps typing inside the <sub>, so the caret moves just past it instead
+   * (onto an invisible character the sanitizer drops).
+   */
+  const leaveAtCaret = (tag: "SUB" | "SUP"): boolean => {
+    const el = box.current;
+    const sel = document.getSelection();
+    if (!el || !sel || sel.rangeCount === 0 || !sel.isCollapsed) return false;
+    let node: Node | null = sel.anchorNode;
+    while (node && node !== el && node.nodeName !== tag) node = node.parentNode;
+    if (!node || node === el) return false;
+    const after = document.createTextNode("\u200b");
+    node.parentNode?.insertBefore(after, node.nextSibling);
+    const range = document.createRange();
+    range.setStart(after, 1);
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    setActive((prev) => {
+      const next = new Set(prev);
+      next.delete(tag === "SUB" ? "subscript" : "superscript");
+      return next;
+    });
+    return true;
   };
 
   const saveRange = (): Range | null => {

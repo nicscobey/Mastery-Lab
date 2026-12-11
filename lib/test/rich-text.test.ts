@@ -77,6 +77,8 @@ test("empty and messy input; what Google Docs pastes", () => {
   assert.equal(s(null), "");
   assert.equal(s("<p><br></p><p> </p><strong></strong>"), "");
   assert.equal(s("<p>x<br><br></p>"), "<p>x</p>");
+  // The editor's invisible caret helpers never reach what's saved.
+  assert.equal(s("<p>H<sub>2</sub>\u200bO</p>"), "<p>H<sub>2</sub>O</p>");
   const docs =
     '<meta charset="utf-8"><b style="font-weight:normal;" id="docs-internal-guid-1"><p dir="ltr" style="line-height:1.38"><span style="font-weight:700">Read</span><span> the lab first.</span></p><ul><li dir="ltr"><p dir="ltr"><span>Goggles on</span></p></li></ul></b>';
   assert.equal(s(docs), "<p><strong>Read</strong> the lab first.</p><ul><li>Goggles on</li></ul>");
