@@ -24,6 +24,9 @@ export async function startTestAttempt(periodTestId: string, accessCode: string 
   const code = accessCode?.trim() ? accessCode.trim() : null;
   const { data, error } = await supabase.rpc("start_assessment_attempt", { p_assignment_id: periodTestId, p_access_code: code });
   if (error || !data) return { ok: false, error: error ? explain(error) : "Something went wrong." };
+  // A wrong or refused access code comes back as data (so its log row stays).
+  const codeError = (data as { code_error?: unknown }).code_error;
+  if (typeof codeError === "string") return { ok: false, error: codeError };
   return { ok: true, value: data as AttemptState };
 }
 

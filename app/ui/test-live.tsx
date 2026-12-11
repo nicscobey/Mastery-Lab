@@ -53,7 +53,7 @@ import { formatClock } from "@/lib/test-sitting";
 type Message = {
   kind: string;
   event_id?: number;
-  attempt_id: string;
+  attempt_id: string | null;
   student_id: string;
   reason?: string | null;
   may_be_excused?: boolean;
@@ -81,6 +81,7 @@ const LOGGED = new Set([
   "time_added",
   "paused",
   "unpaused",
+  "code_wrong",
 ]);
 
 declare global {
@@ -257,7 +258,7 @@ export function LiveView({
         return;
       }
       setState((s) => {
-        let next = patch(s, m.student_id, m.kind === "connection_lost" ? {} : { lastSeenAt: m.at });
+        let next = patch(s, m.student_id, m.kind === "connection_lost" || m.kind === "code_wrong" ? {} : { lastSeenAt: m.at });
         if (m.event_id && LOGGED.has(m.kind)) {
           const st = next.students.find((x) => x.studentId === m.student_id);
           const e: LiveEvent = {

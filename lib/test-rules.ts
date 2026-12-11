@@ -71,7 +71,7 @@ export function timeLimitProblem(minutes: number): string | null {
 export function publishProblem(items: BuilderItem[], pools: Map<string, number>, drafts: Set<string>): string | null {
   if (items.length === 0) return "Add at least one question before publishing.";
   if (items.some((i) => i.kind === "question" && drafts.has(i.questionId))) {
-    return "A draft question is on this test. Activate it on its skill page, or take it off the test.";
+    return "A draft question is on this assessment. Activate it on its skill page, or take it off the assessment.";
   }
   for (const i of items) {
     if (i.kind === "random" && randomBlockProblem(i.count, pools.get(i.objectiveId) ?? 0)) {

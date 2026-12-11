@@ -170,9 +170,13 @@ export type DueRule = "end_of_class" | "start_of_class" | "exact";
 /** One row of the dates table. Times are ISO; Opens null = as soon as you assign. */
 export type DateRow = { opensAt: string | null; dueAt: string | null; locksAt: string | null };
 
-/** What's wrong with a row before assigning or saving it (null = fine). `now` in ms. */
+/**
+ * What's wrong with a row before assigning or saving it (null = fine). `now`
+ * in ms. Due is optional: without one (and without a grade lock) it stays
+ * open until the teacher closes it.
+ */
 export function datesProblem(row: DateRow, now: number, { assigned = false }: { assigned?: boolean } = {}): string | null {
-  if (!row.dueAt) return "Say when it's due.";
+  if (!row.dueAt) return row.locksAt ? "Set a due time before the grade can lock." : null;
   const due = Date.parse(row.dueAt);
   const opens = row.opensAt ? Date.parse(row.opensAt) : now;
   if (!assigned && due <= now) return "The due time has passed.";
@@ -217,9 +221,14 @@ export const QUICK_FILL_LABELS: Record<QuickFill, string> = {
 export function assignSummary(rows: { dueAt: string | null; label: string }[], fill: QuickFill | null, timeZone?: string): string {
   const dated = rows.filter((r) => r.dueAt);
   if (rows.length === 0) return "Choose at least one period.";
-  if (dated.length < rows.length) return `${rows.length - dated.length} of ${rows.length} ${rows.length === 1 ? "period needs" : "periods need"} a due time.`;
-  const days = [...new Set(dated.map((r) => dayText(r.dueAt!, timeZone)))];
   const who = rows.length === 1 ? rows[0].label : `all ${rows.length} periods`;
+  if (dated.length === 0) return `No due time: open until you close it, for ${who}.`;
+  const days = [...new Set(dated.map((r) => dayText(r.dueAt!, timeZone)))];
+  if (dated.length < rows.length) {
+    const open = rows.length - dated.length;
+    const when = days.length === 1 ? `on ${days[0]}` : `on ${days.length} different days`;
+    return `Due ${when} for ${dated.length} of ${rows.length} periods; ${open === 1 ? "the other stays" : `the other ${open} stay`} open until you close ${open === 1 ? "it" : "them"}.`;
+  }
   if (fill === "take_home") return `Take-home, due at the start of next class for ${who}.`;
   const lead = fill ? "In class" : "Due";
   return days.length === 1 ? `${lead} on ${days[0]} for ${who}.` : `${lead} on ${days.length} different days (each period's own class).`;

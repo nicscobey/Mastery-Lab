@@ -93,10 +93,12 @@ test("access code: 6 readable characters; typed codes cleaned and checked", () =
   assert.equal(accessCodeProblem("mole-42"), "Use letters and digits only.");
 });
 
-test("dates: Due required and after Opens (blank = now); the lock not before Due; new rows not already due", () => {
+test("dates: Due optional (open until closed) and after Opens (blank = now); the lock not before Due; new rows not already due", () => {
   const now = Date.parse("2026-12-10T16:00:00Z");
   const at = (h: number) => new Date(now + h * 3_600_000).toISOString();
-  assert.equal(datesProblem({ opensAt: null, dueAt: null, locksAt: null }, now), "Say when it's due.");
+  assert.equal(datesProblem({ opensAt: null, dueAt: null, locksAt: null }, now), null);
+  assert.equal(datesProblem({ opensAt: at(1), dueAt: null, locksAt: null }, now), null);
+  assert.equal(datesProblem({ opensAt: null, dueAt: null, locksAt: at(5) }, now), "Set a due time before the grade can lock.");
   assert.equal(datesProblem({ opensAt: null, dueAt: at(2), locksAt: null }, now), null);
   assert.equal(datesProblem({ opensAt: null, dueAt: at(-1), locksAt: null }, now), "The due time has passed.");
   assert.equal(datesProblem({ opensAt: at(-3), dueAt: at(-1), locksAt: null }, now, { assigned: true }), null);
@@ -129,7 +131,12 @@ test("footer and header words", () => {
     "In class on 2 different days (each period's own class).",
   );
   assert.equal(assignSummary(rows, "take_home", la), "Take-home, due at the start of next class for all 2 periods.");
-  assert.equal(assignSummary([{ label: "P1", dueAt: null }, rows[0]], null, la), "1 of 2 periods need a due time.");
+  assert.equal(
+    assignSummary([{ label: "P1", dueAt: null }, rows[0]], null, la),
+    "Due on Thu, Dec 10 for 1 of 2 periods; the other stays open until you close it.",
+  );
+  assert.equal(assignSummary([{ label: "P1", dueAt: null }], null, la), "No due time: open until you close it, for P1.");
+  assert.equal(assignSummary([{ label: "P1", dueAt: null }, { label: "P2", dueAt: null }], null, la), "No due time: open until you close it, for all 2 periods.");
   assert.equal(assignSummary([], null, la), "Choose at least one period.");
   assert.equal(assignLabel(1), "Assign to 1 period");
   assert.equal(assignLabel(4), "Assign to 4 periods");

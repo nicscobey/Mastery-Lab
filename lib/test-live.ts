@@ -34,7 +34,8 @@ export type LiveStudent = {
 
 export type LiveEvent = {
   id: number;
-  attemptId: string;
+  /** Null only for a wrong access code (no attempt yet). */
+  attemptId: string | null;
   studentId: string;
   periodTestId: string;
   kind: string;
@@ -114,7 +115,7 @@ export function toLiveState(raw: Raw): LiveState {
     }),
     events: ((raw.events as Raw[]) ?? []).filter((e) => !hiddenByReload(e)).map((e) => ({
       id: Number(e.id),
-      attemptId: String(e.attempt_id),
+      attemptId: str(e.attempt_id),
       studentId: String(e.student_id),
       periodTestId: String(e.assignment_id),
       kind: String(e.kind),
@@ -266,6 +267,8 @@ export function logText(e: Pick<LiveEvent, "kind" | "reason" | "excused"> & Part
       return "something changed the page (possibly an extension)";
     case "fullscreen_unavailable":
       return "can't use full screen on this device";
+    case "code_wrong":
+      return "entered a wrong access code";
     default:
       return e.kind;
   }

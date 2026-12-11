@@ -148,7 +148,8 @@ export function AssessmentPeriodsTab({
           </h2>
           <ul className="divide-y divide-slate-100" data-testid="assigned-rows">
             {assigned.map((r) => (
-              <AssignedRow key={r.id} courseId={courseId} row={r} item={item} sheets={sheets} sheetTitle={sheetTitle} now={now} testArchived={archived} />
+              // A new key when it closes (Close now): the row starts again from what was saved, Due included.
+              <AssignedRow key={`${r.id}:${r.closed}`} courseId={courseId} row={r} item={item} sheets={sheets} sheetTitle={sheetTitle} now={now} testArchived={archived} />
             ))}
           </ul>
         </section>
@@ -563,7 +564,7 @@ function PlanRow({
         <DateTimeInput label={`Opens, ${label}`} value={plan.opensAt} onChange={(v) => onType("opensAt", v)} placeholder="When you assign" />
       </td>
       <td className="py-3 pr-3">
-        <DateTimeInput label={`Due, ${label}`} value={plan.dueAt} onChange={(v) => onType("dueAt", v)} required testId="due-input" />
+        <DateTimeInput label={`Due, ${label}`} value={plan.dueAt} onChange={(v) => onType("dueAt", v)} placeholder="Open until you close it" testId="due-input" />
       </td>
       <td className="py-3 pr-3">
         <DateTimeInput label={`Grade locks, ${label}`} value={plan.locksAt} onChange={(v) => onType("locksAt", v)} placeholder="Never" />
@@ -614,7 +615,6 @@ function DateTimeInput({
   value,
   onChange,
   disabled = false,
-  required = false,
   placeholder,
   testId,
 }: {
@@ -622,7 +622,6 @@ function DateTimeInput({
   value: string | null;
   onChange: (iso: string | null) => void;
   disabled?: boolean;
-  required?: boolean;
   placeholder?: string;
   testId?: string;
 }) {
@@ -633,13 +632,12 @@ function DateTimeInput({
         aria-label={label}
         value={isoToLocalInput(value)}
         disabled={disabled}
-        required={required}
         data-testid={testId}
         onChange={(e) => onChange(e.target.value ? localInputToIso(e.target.value) : null)}
         className={`${inputClass} mt-0 w-auto min-w-0 disabled:bg-slate-50 disabled:text-slate-500`}
       />
       {!value && placeholder && <span className="text-xs text-slate-400">{placeholder}</span>}
-      {value && !required && !disabled && (
+      {value && !disabled && (
         <button type="button" aria-label={`Clear ${label}`} className="rounded px-1 text-slate-400 hover:text-slate-700" onClick={() => onChange(null)}>
           ×
         </button>
@@ -868,11 +866,11 @@ function AssignedRow({
       settings: { reference_sheet_ids: v.settings.sheets, calculator: v.settings.calculator, results_release: v.settings.release, show_answers: v.settings.showAnswers },
     }),
   );
-  const problem = value.dueAt === null && row.dueAt === null ? null : datesProblem(value, now, { assigned: true });
+  const problem = datesProblem(value, now, { assigned: true });
   const readOnly = row.archived || testArchived;
   const change = (next: typeof value, at: "now" | "later" = "later") => {
     setValue(next);
-    const p = next.dueAt === null && row.dueAt === null ? null : datesProblem(next, now, { assigned: true });
+    const p = datesProblem(next, now, { assigned: true });
     if (p) return;
     if (at === "now") save.saveNow(next);
     else save.schedule(next);
@@ -930,13 +928,13 @@ function AssignedRow({
           </div>
           <div>
             <span className="block text-xs text-slate-500">Due</span>
-            {value.dueAt === null && row.dueAt === null ? (
-              <span className="block py-2 text-slate-600" data-testid="test-period-no-close">
-                Open until you close it
-              </span>
-            ) : (
-              <DateTimeInput label={`Due, ${row.label}`} value={value.dueAt} onChange={(v) => typed("dueAt", v)} required testId="row-due" />
-            )}
+            <DateTimeInput
+              label={`Due, ${row.label}`}
+              value={value.dueAt}
+              onChange={(v) => typed("dueAt", v)}
+              placeholder="Open until you close it"
+              testId="row-due"
+            />
           </div>
           <div>
             <span className="block text-xs text-slate-500">Grade locks</span>
