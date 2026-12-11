@@ -27,15 +27,34 @@ export function dayTitle(raw: string): string {
     .trim();
 }
 
-/** "A" or "B" for a title starting with "Day A" / "Day B". */
-export function dayTitleBase(title: string): "A" | "B" | null {
-  const m = /^day ([ab])(?:$|[^a-z0-9])/i.exec(title);
-  return m ? (m[1].toUpperCase() as "A" | "B") : null;
+/** The title is this kind of day, or "<kind> - <anything>" (titles normalized by dayTitle). */
+export function startsWithKind(title: string, kind: string): boolean {
+  const t = title.toLowerCase();
+  const k = kind.toLowerCase();
+  return t === k || t.startsWith(`${k} - `);
 }
 
-/** An all-day event counts as a school day when its title starts with "Day " (or the teacher added it). */
+/**
+ * An all-day event counts as a school day when its title starts with "Day ",
+ * is a title the teacher counts as a kind of day, or is "<one of those> -
+ * <anything>". As private.is_day_title in the database.
+ */
 export function isDayTitle(title: string, extraTitles: readonly string[] = []): boolean {
-  return /^day /i.test(title) || extraTitles.includes(title);
+  return /^day /i.test(title) || extraTitles.some((k) => startsWithKind(title, k));
+}
+
+/** The kind of day a title borrows times from: the longest other kind it starts with, followed by " - ". */
+export function parentKind(title: string, kinds: readonly string[]): string | null {
+  let best: string | null = null;
+  for (const k of kinds) {
+    if (k.length + 3 < title.length && startsWithKind(title, k) && title.toLowerCase() !== k.toLowerCase() && (!best || k.length > best.length)) best = k;
+  }
+  return best;
+}
+
+/** A short label for a kind of day's badge: "A" for "Day A", "3" for "Day 3", else its first letter. */
+export function shortLabel(title: string): string {
+  return /^day (\S{1,3})$/i.exec(title)?.[1] ?? title.slice(0, 1).toUpperCase();
 }
 
 /** Jul 1 – Jun 30: "2026-27". */
@@ -104,13 +123,15 @@ function timedStartDate(t: ICAL.Time, tzid: string | null, feedZone: string | nu
  * expanded (with EXDATE and edited instances, by ical.js) and cancelled ones
  * left out. All-day events all come back (other events are listed as
  * ignored); a multi-day one counts for each date it covers (DTEND is the day
- * after). A timed event comes back only when its title starts with "Day A" or
- * "Day B" (some school websites export "Day A" as 6:00 AM–10:00 PM), for the
- * date it starts on in the feed's zone, and only on a date without an all-day
- * day event; other timed events are skipped.
+ * after). A timed event comes back only when its title is one of the calendar's
+ * kinds of day (`kinds`), or one the feed itself names ("Day <word>", or an
+ * all-day day title), or starts with one followed by " - " (some school
+ * websites export "Day A" as 6:00 AM–10:00 PM): for the date it starts on in
+ * the feed's zone, and only on a date without an all-day day event; other
+ * timed events are skipped.
  * Throws on text that isn't iCal.
  */
-export function parseFeed(text: string, from: string, to: string): ParsedFeed {
+export function parseFeed(text: string, from: string, to: string, kinds: readonly string[] = []): ParsedFeed {
   const root = new ICAL.Component(ICAL.parse(text));
   if (root.name !== "vcalendar") throw new Error("not a calendar");
   const tz = root.getFirstPropertyValue("x-wr-timezone");
@@ -144,7 +165,6 @@ export function parseFeed(text: string, from: string, to: string): ParsedFeed {
     const title = dayTitle(String(item.summary ?? ""));
     if (!title) return;
     if (!start.isDate) {
-      if (!dayTitleBase(title)) return;
       const tzid = item.component.getFirstProperty("dtstart")?.getParameter("tzid");
       const date = timedStartDate(start, typeof tzid === "string" ? tzid : null, feedZone);
       if (date >= from && date <= to) timed.push({ date, title, uid: item.uid ?? "" });
@@ -162,7 +182,7 @@ export function parseFeed(text: string, from: string, to: string): ParsedFeed {
 
   for (const event of [...masters.values(), ...standalone]) {
     if (!event.startDate) continue;
-    if (!event.startDate.isDate && !dayTitleBase(dayTitle(String(event.summary ?? "")))) continue;
+    if (!event.startDate.isDate && !dayTitle(String(event.summary ?? ""))) continue;
     if (!event.isRecurring()) {
       add(event, event.startDate, event.endDate);
       continue;
@@ -179,8 +199,13 @@ export function parseFeed(text: string, from: string, to: string): ParsedFeed {
 
   // A timed day event counts only on a date without an all-day one (a timed
   // "Day B staff meeting" doesn't turn that Day B into a new kind of day).
-  const allDayDays = new Set(events.filter((e) => isDayTitle(e.title)).map((e) => e.date));
-  events.push(...timed.filter((e) => !allDayDays.has(e.date)));
+  const allDayDays = new Set(events.filter((e) => isDayTitle(e.title, kinds)).map((e) => e.date));
+  const roots = [
+    ...kinds,
+    ...new Set([...events, ...timed].map((e) => e.title).filter((t) => /^day \S+$/i.test(t))),
+    ...new Set(events.map((e) => e.title).filter((t) => isDayTitle(t, kinds))),
+  ];
+  events.push(...timed.filter((e) => !allDayDays.has(e.date) && roots.some((k) => startsWithKind(e.title, k))));
   events.sort((a, b) => (a.date === b.date ? a.title.localeCompare(b.title) : a.date < b.date ? -1 : 1));
   return { timeZone: typeof tz === "string" && tz ? tz : null, events };
 }
@@ -395,15 +420,59 @@ export const movesHeading = (n: number) => `This moves ${n} due ${n === 1 ? "tim
 
 // Which periods meet on a day (the day panel) ------------------------------------
 
-export type DayTypeInfo = { id: string; title: string; base: "A" | "B" | null; timesSet: boolean; times: { schoolPeriodId: string; startsAt: string; endsAt: string }[] };
+export type BellTime = { schoolPeriodId: string; startsAt: string; endsAt: string };
+/** A set of bell times: weekdays [] is "Every weekday"; [1, 5] is Mon & Fri (ISO: 1 = Monday). */
+export type TimeSet = { weekdays: number[]; times: BellTime[] };
+export type DayTypeInfo = { id: string; title: string; parentId: string | null; timesSet: boolean; sets: TimeSet[] };
+
+/** ISO weekday (1 = Monday … 7 = Sunday) of a "YYYY-MM-DD" date. */
+export function isoWeekday(date: string): number {
+  const d = new Date(`${date}T12:00:00Z`).getUTCDay();
+  return d === 0 ? 7 : d;
+}
+
+const WEEKDAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+export const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+/** "Every weekday", "Wed", "Mon & Fri", "Mon, Wed & Fri". */
+export function weekdaysLabel(weekdays: readonly number[]): string {
+  if (weekdays.length === 0) return "Every weekday";
+  const names = [...weekdays].sort((a, b) => a - b).map((w) => WEEKDAY_SHORT[w - 1]);
+  return names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} & ${names.at(-1)}`;
+}
 
 /**
- * The bell times a kind of day uses: its own once set; before that its base
- * day's ("Day B"), provisionally; with no base day, none. As
- * private.day_type_times_of in the database.
+ * The bell times a kind of day uses on a weekday: its set for that weekday,
+ * else its "Every weekday" set; a kind with neither borrows from its parent
+ * ("Day B" for "Day B - Pep Rally"), provisionally. As private.day_times in
+ * the database. `from` is the kind of day whose times they are.
  */
-export function timesFor(dayType: DayTypeInfo, all: DayTypeInfo[]): { times: DayTypeInfo["times"]; provisional: boolean } {
-  if (dayType.timesSet) return { times: dayType.times, provisional: false };
-  const base = dayType.base ? all.find((d) => d.title === `Day ${dayType.base}` && d.timesSet && d.id !== dayType.id) : null;
-  return base ? { times: base.times, provisional: true } : { times: [], provisional: false };
+export function timesOn(dayType: DayTypeInfo, weekday: number, all: readonly DayTypeInfo[]): { times: BellTime[]; provisional: boolean; from: DayTypeInfo | null } {
+  let d: DayTypeInfo | undefined = dayType;
+  for (let depth = 0; d && depth < 20; depth += 1) {
+    const set = d.sets.find((x) => x.weekdays.includes(weekday)) ?? d.sets.find((x) => x.weekdays.length === 0);
+    if (set) return { times: set.times, provisional: depth > 0, from: d };
+    const parentId: string | null = d.parentId;
+    d = parentId ? all.find((x) => x.id === parentId) : undefined;
+  }
+  return { times: [], provisional: false, from: null };
+}
+
+/** The kind of day whose times a kind borrows until it has its own (its nearest parent with times). */
+export function borrowsFrom(dayType: DayTypeInfo, all: readonly DayTypeInfo[]): DayTypeInfo | null {
+  if (dayType.sets.length > 0) return null;
+  let d = dayType.parentId ? all.find((x) => x.id === dayType.parentId) : undefined;
+  for (let depth = 0; d && depth < 20; depth += 1) {
+    if (d.sets.length > 0) return d;
+    const parentId: string | null = d.parentId;
+    d = parentId ? all.find((x) => x.id === parentId) : undefined;
+  }
+  return null;
+}
+
+/** "Reverse the order": the same time slots, the periods in the opposite order. */
+export function reverseOrder<T extends { period: string; startsAt: string; endsAt: string }>(rows: readonly T[]): T[] {
+  const sorted = [...rows].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  const periods = sorted.map((r) => r.period).reverse();
+  return sorted.map((r, i) => ({ ...r, period: periods[i] }));
 }

@@ -12,10 +12,17 @@ import {
   calendarSourceFrom,
   dateLabel,
   dayTitle,
-  dayTitleBase,
   googleFeedUrl,
   guessSchoolPeriod,
   isDayTitle,
+  isoWeekday,
+  parentKind,
+  reverseOrder,
+  shortLabel,
+  startsWithKind,
+  timesOn,
+  weekdaysLabel,
+  type DayTypeInfo,
   movesHeading,
   parseBellSchedule,
   parseFeed,
@@ -29,16 +36,25 @@ import {
 
 const fixture = (name: string) => fs.readFileSync(path.join(import.meta.dirname, "fixtures/school-calendar", name), "utf8");
 
-test("titles: dashes and spaces made one, base day, which events are days", () => {
+test("titles: dashes and spaces made one, the kind of day a title starts with, which events are days", () => {
   assert.equal(dayTitle("  Day B –  Pep   Rally "), "Day B - Pep Rally");
   assert.equal(dayTitle("Day B—Minimum Day"), "Day B - Minimum Day");
-  assert.equal(dayTitleBase("Day A - Late Start"), "A");
-  assert.equal(dayTitleBase("day b"), "B");
-  assert.equal(dayTitleBase("Day Assembly"), null);
-  assert.equal(dayTitleBase("Minimum Day"), null);
+  // Any kind of day, not only Day A / Day B: the longest one the title starts with, then " - ".
+  const kinds = ["Day A", "Day A - Late Start", "Day 3", "Red", "Odd Day"];
+  assert.equal(parentKind("Day A - Late Start", kinds), "Day A");
+  assert.equal(parentKind("Day A - Late Start - Assembly", kinds), "Day A - Late Start");
+  assert.equal(parentKind("Day 3 - Minimum Day", kinds), "Day 3");
+  assert.equal(parentKind("red - late start", kinds), "Red");
+  assert.equal(parentKind("Odd Day - Late Start", kinds), "Odd Day");
+  assert.equal(parentKind("Day A", kinds), null);
+  assert.equal(parentKind("Day Assembly", kinds), null);
+  assert.equal(parentKind("Reduced Day", kinds), null);
+  assert.ok(startsWithKind("Day 3 - Minimum Day", "Day 3") && !startsWithKind("Day 30", "Day 3") && !startsWithKind("Day B staff meeting", "Day B"));
   assert.ok(isDayTitle("Day A"));
   assert.ok(!isDayTitle("Winter Break"));
   assert.ok(isDayTitle("Rally schedule", ["Rally schedule"]));
+  assert.ok(isDayTitle("Red - Late Start", ["Red"]) && !isDayTitle("Redwood Trip", ["Red"]));
+  assert.deepEqual(["Day A", "Day 3", "Day Red", "Odd Day", "Minimum Day"].map(shortLabel), ["A", "3", "Red", "O", "M"]);
 });
 
 test("the fixture school year: A/B days, late starts, minimum days, a pep rally, irregular Fridays, breaks ignored", () => {
@@ -229,4 +245,59 @@ test("a calendar link: https or webcal (made https), not http; Google links stil
   for (const bad of ["https://calendar.google.com/calendar/u/0/r", "https://user:pw@school.example.org/c.ics", "https://school.example.org:8443/c.ics", "ftp://x.org/c.ics", "not a link", `https://school.example.org/${"x".repeat(300)}`]) {
     assert.ok("error" in calendarSourceFrom(bad), bad);
   }
+});
+
+test("timed day events: any kind of day, from the calendar or named by the feed (\"Day <word>\"), and \"<kind> - …\"", () => {
+  const feed = (events: string, kinds: string[] = []) =>
+    parseFeed(`BEGIN:VCALENDAR\r\nX-WR-TIMEZONE:America/Los_Angeles\r\n${events}END:VCALENDAR\r\n`, "2026-07-01", "2027-06-30", kinds).events.map((e) => [e.date, e.title]);
+  const ev = (uid: string, start: string, title: string) => `BEGIN:VEVENT\r\nUID:${uid}\r\nDTSTART;TZID=America/Los_Angeles:${start}\r\nSUMMARY:${title}\r\nEND:VEVENT\r\n`;
+  const rotation = ev("1", "20261214T070000", "Day 3") + ev("2", "20261215T070000", "Day 4 – Minimum Day") + ev("3", "20261215T150000", "Volleyball");
+  // "Day 3" names itself; "Day 4 - Minimum Day" counts only once "Day 4" is a kind of day (the calendar's, or in the feed).
+  assert.deepEqual(feed(rotation), [["2026-12-14", "Day 3"]]);
+  assert.deepEqual(feed(rotation, ["Day 4"]), [["2026-12-14", "Day 3"], ["2026-12-15", "Day 4 - Minimum Day"]]);
+  // A school whose kinds of day don't start with "Day": the teacher's kinds.
+  const colors = ev("4", "20261214T060000", "Red") + ev("5", "20261215T060000", "Red - Late Start") + ev("6", "20261216T060000", "Redwood field trip");
+  assert.deepEqual(feed(colors), []);
+  assert.deepEqual(feed(colors, ["Red"]), [["2026-12-14", "Red"], ["2026-12-15", "Red - Late Start"]]);
+});
+
+test("bell times by weekday: the weekday's set, else every weekday; a new kind borrows its parent's, provisionally", () => {
+  const t = (p: string, s: string, e: string) => ({ schoolPeriodId: p, startsAt: s, endsAt: e });
+  const dayA: DayTypeInfo = { id: "a", title: "Day A", parentId: null, timesSet: true, sets: [
+    { weekdays: [1, 5], times: [t("p1", "08:00", "09:15")] },
+    { weekdays: [3], times: [t("p1", "13:45", "15:00")] },
+  ] };
+  const late = { id: "l", title: "Day A - Late Start", parentId: "a", timesSet: true, sets: [{ weekdays: [3], times: [t("p1", "14:00", "15:00")] }] };
+  const pep = { id: "r", title: "Day A - Pep Rally", parentId: "a", timesSet: false, sets: [] };
+  const regular = { id: "x", title: "Regular", parentId: null, timesSet: true, sets: [{ weekdays: [], times: [t("p1", "08:30", "09:20")] }, { weekdays: [3], times: [] }] };
+  const all = [dayA, late, pep, regular];
+  const at = (d: DayTypeInfo, date: string) => {
+    const r = timesOn(d, isoWeekday(date), all);
+    return [r.times.map((x) => `${x.startsAt}-${x.endsAt}`).join(" "), r.provisional, r.from?.title ?? null];
+  };
+  assert.deepEqual(at(dayA, "2026-12-14"), ["08:00-09:15", false, "Day A"]); // Monday
+  assert.deepEqual(at(dayA, "2026-12-16"), ["13:45-15:00", false, "Day A"]); // Wednesday
+  assert.deepEqual(at(dayA, "2026-12-15"), ["", false, null]); // Tuesday: no set, no default
+  assert.deepEqual(at(late, "2026-12-16"), ["14:00-15:00", false, "Day A - Late Start"]);
+  assert.deepEqual(at(late, "2026-12-18"), ["08:00-09:15", true, "Day A"]); // Friday: borrows Day A's
+  assert.deepEqual(at(pep, "2026-12-18"), ["08:00-09:15", true, "Day A"]);
+  assert.deepEqual(at(regular, "2026-12-17"), ["08:30-09:20", false, "Regular"]);
+  assert.deepEqual(at(regular, "2026-12-16"), ["", false, "Regular"]); // an empty Wednesday set: nothing meets
+  assert.deepEqual([[], [3], [1, 5], [5, 1, 3]].map(weekdaysLabel), ["Every weekday", "Wed", "Mon & Fri", "Mon, Wed & Fri"]);
+  assert.deepEqual([isoWeekday("2026-12-14"), isoWeekday("2026-12-20")], [1, 7]);
+});
+
+test("Reverse the order: the same time slots, the periods the other way round", () => {
+  const rows = [
+    { period: "Period 2", startsAt: "09:25", endsAt: "10:40" },
+    { period: "Period 1", startsAt: "08:00", endsAt: "09:15" },
+    { period: "Period 3", startsAt: "10:50", endsAt: "12:05" },
+    { period: "Period 4", startsAt: "13:10", endsAt: "14:25" },
+  ];
+  assert.deepEqual(reverseOrder(rows), [
+    { period: "Period 4", startsAt: "08:00", endsAt: "09:15" },
+    { period: "Period 3", startsAt: "09:25", endsAt: "10:40" },
+    { period: "Period 2", startsAt: "10:50", endsAt: "12:05" },
+    { period: "Period 1", startsAt: "13:10", endsAt: "14:25" },
+  ]);
 });

@@ -68,7 +68,8 @@ async function readCapped(res: Response): Promise<string | null> {
 }
 
 /** The school year's day events from a Calendar ID or a calendar link, or a plain-words error. */
-export async function readSchoolCalendar(calendarId: string, schoolYear: string): Promise<FeedResult> {
+/** `kinds`: the calendar's kinds of day, so timed events titled with one count (parseFeed). */
+export async function readSchoolCalendar(calendarId: string, schoolYear: string, kinds: readonly string[] = []): Promise<FeedResult> {
   const { from, to } = schoolYearRange(schoolYear);
   const link = isCalendarLink(calendarId);
   let text = await fixtureText(calendarId);
@@ -106,7 +107,7 @@ export async function readSchoolCalendar(calendarId: string, schoolYear: string)
   }
   if (!text || !/BEGIN:VCALENDAR/i.test(text)) return { ok: false, error: link ? SYNC_ERRORS.linkNotCalendar : SYNC_ERRORS.notPublic };
   try {
-    return { ok: true, feed: parseFeed(text, from, to) };
+    return { ok: true, feed: parseFeed(text, from, to, kinds) };
   } catch {
     return { ok: false, error: link ? SYNC_ERRORS.linkNotCalendar : SYNC_ERRORS.notCalendar };
   }

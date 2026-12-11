@@ -29,7 +29,7 @@ export type DayType = DayTypeInfo & {
   days: number;
 };
 
-export type SchoolPeriod = { id: string; name: string; position: number; meets: "A" | "B" | null };
+export type SchoolPeriod = { id: string; name: string; position: number };
 
 /** One date: the day type it resolves to (a hand mark wins), what the calendar said, and any mark. */
 export type SchoolDay = {
@@ -121,8 +121,11 @@ export async function getSchoolCalendarPage(teacherId: string, year?: string): P
     syncFailedSince: row.sync_failed_since,
   };
   const [types, sps, days, changes, moves] = await Promise.all([
-    supabase.from("day_types").select("id, title, base, times_set_at, color, in_use, day_type_times(school_period_id, starts_at, ends_at)").eq("school_calendar_id", row.id),
-    supabase.from("school_periods").select("id, name, position, meets").eq("school_calendar_id", row.id).order("position"),
+    supabase
+      .from("day_types")
+      .select("id, title, parent_id, times_set_at, color, in_use, day_type_time_sets(weekdays, day_type_times(school_period_id, starts_at, ends_at))")
+      .eq("school_calendar_id", row.id),
+    supabase.from("school_periods").select("id, name, position").eq("school_calendar_id", row.id).order("position"),
     supabase.from("school_days").select("date, source, day_type_id, event_title, other_titles").eq("school_calendar_id", row.id).limit(5000),
     supabase.from("calendar_changes").select("detected_at").eq("school_calendar_id", row.id).eq("status", "pending").maybeSingle(),
     supabase.rpc("calendar_moves", { p_calendar_id: row.id }),
@@ -149,16 +152,17 @@ export async function getSchoolCalendarPage(teacherId: string, year?: string): P
     .map((t) => ({
       id: t.id as string,
       title: t.title as string,
-      base: (t.base as "A" | "B" | null) ?? null,
+      parentId: (t.parent_id as string | null) ?? null,
       timesSet: t.times_set_at !== null,
       color: (t.color as string | null) ?? null,
       inUse: Boolean(t.in_use),
       days: counts.get(t.id as string) ?? 0,
-      times: ((t.day_type_times ?? []) as { school_period_id: string; starts_at: string; ends_at: string }[]).map((x) => ({
-        schoolPeriodId: x.school_period_id,
-        startsAt: hhmm(x.starts_at),
-        endsAt: hhmm(x.ends_at),
-      })),
+      sets: ((t.day_type_time_sets ?? []) as { weekdays: number[]; day_type_times: { school_period_id: string; starts_at: string; ends_at: string }[] }[])
+        .map((set) => ({
+          weekdays: set.weekdays ?? [],
+          times: (set.day_type_times ?? []).map((x) => ({ schoolPeriodId: x.school_period_id, startsAt: hhmm(x.starts_at), endsAt: hhmm(x.ends_at) })),
+        }))
+        .sort((a, b) => (a.weekdays[0] ?? 0) - (b.weekdays[0] ?? 0)),
     }))
     .sort((a, b) => b.days - a.days || a.title.localeCompare(b.title));
 

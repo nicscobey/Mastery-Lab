@@ -43,10 +43,20 @@ async function storeFeed(calendarId: string, feed: ParsedFeed): Promise<Calendar
   return { ok: true, message: days === 1 ? "Synced: 1 school day." : `Synced: ${days} school days.` };
 }
 
+/** A calendar's kinds of day and the titles the teacher counts as one (timed events titled with one count). */
+async function kindsOf(calendarId: string): Promise<string[]> {
+  const supabase = await createClient();
+  const [types, cal] = await Promise.all([
+    supabase.from("day_types").select("title").eq("school_calendar_id", calendarId),
+    supabase.from("school_calendars").select("extra_day_titles").eq("id", calendarId).maybeSingle(),
+  ]);
+  return [...(types.data ?? []).map((t) => t.title as string), ...((cal.data?.extra_day_titles as string[] | null) ?? [])];
+}
+
 /** Fetch the feed and store it; a failure is recorded and the last good days stay. */
 async function syncCalendar(calendarId: string, googleId: string, schoolYear: string): Promise<CalendarActionResult> {
   const supabase = await createClient();
-  const result = await readSchoolCalendar(googleId, schoolYear);
+  const result = await readSchoolCalendar(googleId, schoolYear, await kindsOf(calendarId));
   if (!result.ok) {
     await supabase.rpc("record_school_calendar_sync_error", { p_calendar_id: calendarId, p_error: result.error });
     return { error: result.error };
@@ -138,7 +148,7 @@ export async function switchToGoogle(_: CalendarActionResult, formData: FormData
   const parsed = calendarSourceFrom(String(formData.get("calendar") ?? ""));
   if ("error" in parsed) return { error: parsed.error };
   const id = parsed.source;
-  const feed = await readSchoolCalendar(id, cal.school_year);
+  const feed = await readSchoolCalendar(id, cal.school_year, await kindsOf(calendarId));
   if (!feed.ok) return { error: feed.error };
   const supabase = await createClient();
   const { error } = await supabase.rpc("save_school_calendar", {
@@ -242,19 +252,46 @@ export async function copyLastYear(year: string): Promise<CalendarActionResult> 
 }
 
 /** A kind of day's bell times ("Edit times", paste, copy from another). */
-export async function saveDayTypeTimes(dayTypeId: string, rows: BellRow[], copiedFromId: string | null): Promise<CalendarActionResult> {
+const weekdaysOk = (w: unknown): w is number[] => Array.isArray(w) && w.length <= 7 && w.every((d) => Number.isInteger(d) && d >= 1 && d <= 7);
+
+/**
+ * Save one set of a kind of day's bell times: `weekdays` [] is "Every
+ * weekday", [1, 5] is Mon & Fri. `replaces`: the weekdays the set had before,
+ * when the teacher changed them.
+ */
+export async function saveDayTypeTimes(
+  dayTypeId: string,
+  rows: BellRow[],
+  copiedFromId: string | null,
+  weekdays: number[] = [],
+  replaces: number[] | null = null,
+): Promise<CalendarActionResult> {
   await requireTeacher();
   if (!isUuid(dayTypeId) || (copiedFromId !== null && !isUuid(copiedFromId))) return { error: "Invalid request." };
+  if (!weekdaysOk(weekdays) || (replaces !== null && !weekdaysOk(replaces))) return { error: "Invalid request." };
   if (!Array.isArray(rows) || rows.length > 30) return { error: "At most 30 periods." };
   const supabase = await createClient();
   const { error } = await supabase.rpc("save_day_type_times", {
     p_day_type_id: dayTypeId,
     p_times: rows.map((r) => ({ period: String(r.period ?? ""), starts_at: String(r.startsAt ?? ""), ends_at: String(r.endsAt ?? "") })),
     p_copied_from_id: copiedFromId,
+    p_weekdays: weekdays,
+    p_replaces: replaces,
   });
   if (error) return { error: plain(error) };
   refresh();
   return { ok: true, message: "Times saved." };
+}
+
+/** Remove one set of a kind of day's times ("Every weekday" too). */
+export async function deleteTimeSet(dayTypeId: string, weekdays: number[]): Promise<CalendarActionResult> {
+  await requireTeacher();
+  if (!isUuid(dayTypeId) || !weekdaysOk(weekdays)) return { error: "Invalid request." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("delete_day_type_time_set", { p_day_type_id: dayTypeId, p_weekdays: weekdays });
+  if (error) return { error: plain(error) };
+  refresh();
+  return { ok: true, message: "Times removed." };
 }
 
 /** "Add a kind of day" (by hand), or "Use as a kind of day" for one of the other events. */

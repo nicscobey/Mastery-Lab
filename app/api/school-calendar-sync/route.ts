@@ -30,8 +30,8 @@ export async function GET(request: NextRequest) {
 
   let synced = 0;
   let failed = 0;
-  for (const cal of (data ?? []) as { id: string; google_calendar_id: string; school_year: string }[]) {
-    const feed = await readSchoolCalendar(cal.google_calendar_id, cal.school_year);
+  for (const cal of (data ?? []) as { id: string; google_calendar_id: string; school_year: string; day_titles: string[] | null }[]) {
+    const feed = await readSchoolCalendar(cal.google_calendar_id, cal.school_year, cal.day_titles ?? []);
     if (!feed.ok) {
       failed += 1;
       await supabase.rpc("record_school_calendar_sync_error_by_key", { p_key: key, p_calendar_id: cal.id, p_error: feed.error });
