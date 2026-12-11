@@ -62,6 +62,7 @@ test('a new class starts with no categories, weighted on, and the built-in defau
     reference_sheet_ids: ['periodic-table'],
     results_release: 'on_submit',
     show_answers: false,
+    code_lock_after: null,
     attempt_counts: 'highest',
   });
   assert.deepEqual(d.practice, { category_id: null, reference_sheet_ids: [] });

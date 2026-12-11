@@ -123,7 +123,7 @@ test('save_assessment_settings: one key at a time, checked; how the paper is bui
   assert.equal(d.title, 'Moles quiz (A)');
 });
 
-test('access code: teacher-only, any case to start, not needed to resume', async () => {
+test('access code: teacher-only, kept as typed, an exact match (case included) to start, not needed to resume', async () => {
   const t = await createTeacher(s, admin);
   const c = await createCourse(s, t, 'Chem');
   const p1 = c.periods[0];
@@ -131,7 +131,8 @@ test('access code: teacher-only, any case to start, not needed to resume', async
   const b = await enrollStudent(s, p1.code, 'b');
   const id = await newDraft(t, c.courseId);
   await addQuestions(t, id);
-  assert.equal((await one(t, 'select public.set_assessment_access_code($1, $2) as c', [id, ' mole42 '])).c, 'MOLE42');
+  assert.equal((await one(t, 'select public.set_assessment_access_code($1, $2) as c', [id, ' Mole42 '])).c, 'Mole42');
+  assert.equal((await s.owner('select code from public.assessment_access_codes where assessment_id = $1', [id]))[0].code, 'Mole42');
   await rejects(s.as(t, 'select public.set_assessment_access_code($1, $2)', [id, 'ab1']), '22023');
   await rejects(s.as(t, 'select public.set_assessment_access_code($1, $2)', [id, 'mole-42']), '22023');
   const other = await createTeacher(s, admin);
@@ -141,14 +142,16 @@ test('access code: teacher-only, any case to start, not needed to resume', async
   assert.equal((await one(a, 'select public.assessment_needs_code($1) as n', [aaId])).n, true);
   assert.equal((await s.as(a, 'select * from public.assessment_access_codes')).length, 0, 'students never read the code');
   assert.equal((await s.as(t, 'select code from public.assessment_access_codes')).length, 1);
-  assert.deepEqual(await start(a, aaId), { code_error: 'Enter the access code your teacher gives you.' });
-  assert.deepEqual(await start(a, aaId, 'MOLE41'), { code_error: "That access code isn't right." });
-  const st = await start(a, aaId, 'mole42');
+  assert.deepEqual(await start(a, aaId), { code_error: 'Enter the access code your teacher gives you.', code_locked: false });
+  assert.deepEqual(await start(a, aaId, 'Mole41'), RIGHT_WRONG);
+  assert.deepEqual(await start(a, aaId, 'MOLE42'), RIGHT_WRONG, 'the case matters');
+  assert.deepEqual(await start(a, aaId, 'mole42'), RIGHT_WRONG);
+  const st = await start(a, aaId, ' Mole42 ');
   assert.equal(st.status, 'in_progress');
   // A reload resumes without the code; a new code doesn't affect it.
   await one(t, 'select public.set_assessment_access_code($1, $2) as c', [id, 'NEWCODE']);
   assert.equal((await start(a, aaId)).attempt_id, st.attempt_id);
-  assert.equal((await start(b, aaId, 'MOLE42')).code_error, "That access code isn't right.");
+  assert.equal((await start(b, aaId, 'Mole42')).code_error, "That access code isn't right.");
   // Off again: no code needed.
   await s.as(t, 'select public.set_assessment_access_code($1, null)', [id]);
   assert.equal((await one(b, 'select public.assessment_needs_code($1) as n', [aaId])).n, false);
@@ -159,7 +162,7 @@ test('access code: teacher-only, any case to start, not needed to resume', async
   await rejects(s.as(x, 'select public.assessment_needs_code($1)', [aaId]), '42501');
 });
 
-test('wrong access codes: 5 in 10 minutes per student and period, then "Too many tries"; each logged without the code', async () => {
+const codeSetup = async (lockAfter) => {
   const t = await createTeacher(s, admin);
   const c = await createCourse(s, t, 'Chem', ['P1', 'P2']);
   const [p1, p2] = c.periods;
@@ -168,34 +171,104 @@ test('wrong access codes: 5 in 10 minutes per student and period, then "Too many
   const id = await newDraft(t, c.courseId);
   await addQuestions(t, id);
   await one(t, 'select public.set_assessment_access_code($1, $2) as c', [id, 'MOLE42']);
+  await saveSettings(t, id, { code_lock_after: lockAfter });
   const past = new Date(Date.now() - 60_000).toISOString();
   const aaId = await assign(t, id, p1.id, { opens: past });
-  await assign(t, id, p2.id, { opens: past });
+  const other = await assign(t, id, p2.id, { opens: past });
+  return { t, c, a, b, id, aaId, other };
+};
+const wrongEvents = (aaId) =>
+  s.owner("select attempt_id, detail from public.assessment_events where assignment_id = $1 and kind = 'code_wrong' order by id", [aaId]);
+const RIGHT_WRONG = { code_error: "That access code isn't right.", code_locked: false };
+const LOCKED = { code_error: 'Ask your teacher to let you in.', code_locked: true };
 
+test('Lock after N wrong codes: the Nth locks the student out (even the right code) until the teacher lets them try again', async () => {
+  const { t, a, b, id, aaId, other } = await codeSetup(3);
+  assert.equal((await row(aaId)).code_lock_after, 3, 'copied to the period');
+  assert.equal((await row(other)).code_lock_after, 3);
   // An empty box isn't a try.
   assert.equal((await start(a, aaId, '  ')).code_error, 'Enter the access code your teacher gives you.');
-  for (let i = 1; i <= 5; i += 1) assert.equal((await start(a, aaId, `WRONG${i}`)).code_error, "That access code isn't right.");
-  // The 6th try is refused, even with the right code, and isn't logged again.
-  assert.deepEqual(await start(a, aaId, 'MOLE42'), { code_error: 'Too many tries. Ask your teacher.' });
-  assert.deepEqual(await start(a, aaId, 'WRONG6'), { code_error: 'Too many tries. Ask your teacher.' });
-  assert.equal((await s.owner('select count(*)::int as n from public.assessment_attempts where assignment_id = $1', [aaId]))[0].n, 0);
-  const ev = await s.owner("select attempt_id, detail from public.assessment_events where assignment_id = $1 and kind = 'code_wrong'", [aaId]);
-  assert.equal(ev.length, 5);
-  assert.ok(ev.every((e) => e.attempt_id === null && !JSON.stringify(e.detail ?? {}).includes('WRONG')), 'no attempt, no code text');
-  // Another student in the period isn't affected.
-  assert.equal((await start(b, aaId, 'mole42')).status, 'in_progress');
-  // The live view's log shows the tries.
-  const live = (await one(t, 'select public.get_assessment_live($1) as l', [id])).l;
-  assert.equal(live.events.filter((e) => e.kind === 'code_wrong' && e.student_id === a).length, 5);
-  // Students can't log one themselves.
-  await assert.rejects(s.as(a, "select public.record_assessment_event(null, 'code_wrong', now())"));
-  // 10 minutes after the oldest tries, the student can try again.
-  // (The log is append-only, so its guard is set aside for this one update.)
+  assert.deepEqual(await start(a, aaId, 'WRONG1'), RIGHT_WRONG);
+  assert.deepEqual(await start(a, aaId, 'WRONG2'), RIGHT_WRONG);
+  assert.deepEqual(await start(a, aaId, 'WRONG3'), LOCKED, 'the 3rd wrong code locks');
+  assert.deepEqual(await start(a, aaId, 'MOLE42'), LOCKED, 'even the right code');
+  // No time unlocks it.
   await s.owner(`alter table public.assessment_events disable trigger user;
-                 update public.assessment_events set occurred_at = now() - interval '11 minutes'
-                  where assignment_id = '${aaId}' and kind = 'code_wrong';
+                 update public.assessment_events set occurred_at = now() - interval '2 days' where assignment_id = '${aaId}';
                  alter table public.assessment_events enable trigger user;`);
-  assert.equal((await start(a, aaId, 'mole42')).status, 'in_progress');
+  assert.deepEqual(await start(a, aaId, 'MOLE42'), LOCKED);
+  assert.equal((await s.owner('select count(*)::int as n from public.assessment_attempts where assignment_id = $1', [aaId]))[0].n, 0);
+  // Logged without the code: 3 tries, the last marked as the lock.
+  const ev = await wrongEvents(aaId);
+  assert.equal(ev.length, 3);
+  assert.ok(ev.every((e) => e.attempt_id === null && !JSON.stringify(e.detail).includes('WRONG') && !JSON.stringify(e.detail).includes('MOLE')));
+  assert.deepEqual(ev.map((e) => e.detail.reason ?? null), [null, null, 'locked']);
+  // Another student isn't affected.
+  assert.equal((await start(b, aaId, 'MOLE42')).status, 'in_progress');
+
+  // The teacher sees who is locked out (live view and Results).
+  let live = (await one(t, 'select public.get_assessment_live($1) as l', [id])).l;
+  assert.equal(live.students.find((x) => x.student_id === a && x.assignment_id === aaId).code_locked, true);
+  assert.equal(live.students.find((x) => x.student_id === b).code_locked, false);
+  assert.equal(live.events.filter((e) => e.kind === 'code_wrong' && e.student_id === a).length, 3);
+  assert.deepEqual(await s.as(t, 'select * from public.assessment_code_locks($1)', [id]), [{ assignment_id: aaId, student_id: a }]);
+  // Only the teacher can let them in.
+  const stranger = await createTeacher(s, admin);
+  await rejects(s.as(stranger, 'select public.let_student_try_code_again($1, $2)', [aaId, a]), '42501');
+  await rejects(s.as(stranger, 'select * from public.assessment_code_locks($1)', [id]), '42501');
+  await assert.rejects(s.as(a, 'select public.let_student_try_code_again($1, $2)', [aaId, a]));
+  await assert.rejects(s.as(a, "select public.record_assessment_event(null, 'code_unlocked', now())"));
+  await s.as(t, 'select public.let_student_try_code_again($1, $2)', [aaId, a]);
+  live = (await one(t, 'select public.get_assessment_live($1) as l', [id])).l;
+  assert.equal(live.students.find((x) => x.student_id === a && x.assignment_id === aaId).code_locked, false);
+  assert.equal(live.events.filter((e) => e.kind === 'code_unlocked' && e.student_id === a).length, 1, 'logged');
+  assert.deepEqual(await s.as(t, 'select * from public.assessment_code_locks($1)', [id]), []);
+  // The count starts again: N more wrong codes lock again; the right one starts.
+  assert.deepEqual(await start(a, aaId, 'WRONG4'), RIGHT_WRONG);
+  assert.equal((await start(a, aaId, 'MOLE42')).status, 'in_progress');
+});
+
+test('lock off (the default): no lock, but each wrong code waits about 2 seconds; logged either way', async () => {
+  const { t, a, id, aaId } = await codeSetup(null);
+  assert.equal((await test_(id)).code_lock_after, null);
+  assert.equal((await row(aaId)).code_lock_after, null);
+  for (let i = 1; i <= 3; i += 1) {
+    const t0 = Date.now();
+    assert.deepEqual(await start(a, aaId, `WRONG${i}`), RIGHT_WRONG);
+    assert.ok(Date.now() - t0 >= 1900, `wrong code ${i} answered after the wait`);
+  }
+  const t0 = Date.now();
+  assert.equal((await start(a, aaId, 'MOLE42')).status, 'in_progress', 'never locked');
+  assert.ok(Date.now() - t0 < 1500, 'the right code has no wait');
+  assert.equal((await wrongEvents(aaId)).length, 3);
+  const live = (await one(t, 'select public.get_assessment_live($1) as l', [id])).l;
+  assert.equal(live.events.filter((e) => e.kind === 'code_wrong').length, 3);
+  assert.equal(live.students.find((x) => x.student_id === a).code_locked, false);
+});
+
+test('Lock after N wrong codes: a setting (3 to 20), a course default, per period and copied to periods that haven\'t opened', async () => {
+  const t = await createTeacher(s, admin);
+  const c = await createCourse(s, t, 'Chem', ['P1', 'P2']);
+  const [p1, p2] = c.periods;
+  await s.as(t, 'select public.save_course_defaults($1, $2, $3::jsonb)', [c.courseId, 'assessment', JSON.stringify({ code_lock_after: 5 })]);
+  await rejects(s.as(t, 'select public.save_course_defaults($1, $2, $3::jsonb)', [c.courseId, 'assessment', JSON.stringify({ code_lock_after: 2 })]), '22023', /3 to 20/);
+  const id = await newDraft(t, c.courseId);
+  assert.equal((await test_(id)).code_lock_after, 5, 'from the course default');
+  await addQuestions(t, id);
+  for (const bad of [2, 21, 4.5, 'five', true]) await rejects(saveSettings(t, id, { code_lock_after: bad }), '22023');
+  await saveSettings(t, id, { code_lock_after: 20 });
+  const open = await assign(t, id, p1.id, { opens: new Date(Date.now() - 60_000).toISOString() });
+  const notYet = await assign(t, id, p2.id, { opens: later(2), due: later(3), settings: { code_lock_after: null } });
+  assert.deepEqual([(await row(open)).code_lock_after, (await row(notYet)).code_lock_after], [20, null], 'a period can differ');
+  await saveSettings(t, id, { code_lock_after: 4 });
+  assert.equal((await one(t, 'select public.copy_settings_to_periods($1, $2) as n', [id, [open, notYet]])).n, 1);
+  assert.deepEqual([(await row(open)).code_lock_after, (await row(notYet)).code_lock_after], [20, 4]);
+  // An open period's row can still change it.
+  const r = await row(open);
+  await savePeriod(t, open, { opens: iso(r.opens_at), due: iso(r.due_at), settings: { code_lock_after: 6 } });
+  assert.equal((await row(open)).code_lock_after, 6);
+  await savePeriod(t, open, { opens: iso(r.opens_at), due: iso(r.due_at), settings: { code_lock_after: null } });
+  assert.equal((await row(open)).code_lock_after, null);
 });
 
 test('Due is optional: no Due and no lock stays open until Close now, and nobody is Missing until then', async () => {

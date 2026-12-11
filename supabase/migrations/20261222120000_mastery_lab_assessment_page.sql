@@ -8,10 +8,12 @@
 -- private.tg_activities_test_defaults, public.apply_course_defaults_to_drafts,
 -- private.calendar_moves, private.move_item, public.set_item_due_day,
 -- private.attempt_state, private.tg_assessment_answers_frozen,
--- public.start_assessment_attempt (now with an optional access code, and at
--- most 5 wrong codes in 10 minutes), public.get_assessment_live (wrong codes
--- in the log), and 13 functions whose teacher-facing messages now say
--- "assessment" (section 8; nothing else in them changed).
+-- public.start_assessment_attempt (now with an optional access code, matched
+-- exactly; "Lock after N wrong codes", or a 2-second wait per wrong code),
+-- public.get_assessment_live (wrong codes and unlocks in the log, who is
+-- locked out), public.create_test (the hidden skill's name), and 13
+-- functions whose teacher-facing messages now say "assessment" (section 8;
+-- nothing else in them changed).
 -- assign_test, update_test_period, publish_test and update_test stay as they
 -- are (older pages and the database tests use them); the new page calls the
 -- new functions.
@@ -26,8 +28,9 @@
 --      set_assessment_access_code, copy_settings_to_periods,
 --      assign_assessment, save_assessment_period.
 --   6. The calendar moves Due (not the close) and keeps the lock's gap.
---   7. The sitting: the access code (with a limit on wrong tries, logged),
---      one question at a time, new fields.
+--   7. The sitting: the access code (wrong tries logged; locked out after N
+--      until the teacher lets them try again, or slowed down), one question
+--      at a time, new fields.
 --   8. Teacher-facing wording: "assessment", not "test".
 --   9. Privileges.
 -- =============================================================================
@@ -45,7 +48,10 @@ alter table public.assessments
   add column reference_sheet_ids text[] not null default '{}'
     check (array_position(reference_sheet_ids, null) is null and cardinality(reference_sheet_ids) <= 20),
   add column results_release text not null default 'on_submit' check (results_release in ('on_submit', 'after_close', 'manual')),
-  add column show_answers boolean not null default false;
+  add column show_answers boolean not null default false,
+  -- "Lock after N wrong codes": null = off (each wrong code is answered
+  -- after a 2-second wait instead).
+  add column code_lock_after smallint check (code_lock_after between 3 and 20);
 
 -- Plain-text instructions become rich text: each non-empty line a paragraph,
 -- the text escaped. The old column stays (nothing writes it any more).
@@ -65,12 +71,12 @@ update public.assessments t
          order by aa.assessment_id, aa.created_at, aa.id) f
  where f.assessment_id = t.id;
 
--- Off unless a row is here. Letters and digits, stored in capitals (typed
--- in any case).
+-- Off unless a row is here. Letters and digits, stored exactly as the
+-- teacher typed them; students must type the same, case included.
 create table public.assessment_access_codes (
   assessment_id  uuid primary key,
   teacher_id     uuid not null,
-  code           text not null check (code ~ '^[A-Z0-9]{4,12}$'),
+  code           text not null check (code ~ '^[A-Za-z0-9]{4,12}$'),
   updated_at     timestamptz not null default now(),
   constraint assessment_access_codes_test_fk foreign key (assessment_id, teacher_id)
     references public.assessments (id, teacher_id) on delete cascade
@@ -94,7 +100,8 @@ alter table public.assessment_assignments
   add column due_at timestamptz,
   add column grade_locks_at timestamptz,
   add column after_lock text not null default 'closed' check (after_lock in ('closed', 'practice')),
-  add column calculator text check (calculator in ('off', 'basic', 'scientific'));
+  add column calculator text check (calculator in ('off', 'basic', 'scientific')),
+  add column code_lock_after smallint check (code_lock_after between 3 and 20);
 
 update public.assessment_assignments aa set due_at = aa.closes_at, calculator = 'off';
 alter table public.assessment_assignments alter column calculator set not null;
@@ -110,8 +117,8 @@ alter table public.assessment_assignments add constraint assessment_assignments_
   check (due_rule in ('end_of_class', 'start_of_class', 'exact'));
 
 -- Rows written by the older functions (assign_test, update_test_period, Close
--- now): the calculator comes from the test, and without a lock Due follows
--- the close time.
+-- now): the calculator and the wrong-code lock come from the test, and
+-- without a lock Due follows the close time.
 create function private.tg_assessment_assignments_due()
 returns trigger
 language plpgsql
@@ -120,6 +127,9 @@ as $$
 begin
   if new.calculator is null then
     new.calculator := coalesce((select t.calculator from public.assessments t where t.id = new.assessment_id), 'off');
+  end if;
+  if TG_OP = 'INSERT' and new.code_lock_after is null then
+    new.code_lock_after := (select t.code_lock_after from public.assessments t where t.id = new.assessment_id);
   end if;
   if TG_OP = 'INSERT' then
     if new.due_at is null and new.grade_locks_at is null then
@@ -171,6 +181,7 @@ as $$
       'reference_sheet_ids', jsonb_build_array('periodic-table'),
       'results_release', 'on_submit',
       'show_answers', false,
+      'code_lock_after', null,
       'attempt_counts', 'highest')
     when 'practice' then jsonb_build_object(
       'category_id', null,
@@ -181,8 +192,9 @@ as $$
   end;
 $$;
 
--- As in 20261221120000, plus one_at_a_time, allow_back (true or false) and
--- calculator (off, basic, scientific).
+-- As in 20261221120000, plus one_at_a_time, allow_back (true or false),
+-- calculator (off, basic, scientific) and code_lock_after (null = off, or
+-- 3 to 20 wrong codes).
 create or replace function private.clean_course_defaults(p_course_id uuid, p_kind text, p_settings jsonb)
 returns jsonb
 language plpgsql
@@ -227,6 +239,12 @@ begin
       when 'calculator' then
         if jsonb_typeof(v_val) <> 'string' or (v_val #>> '{}') not in ('off', 'basic', 'scientific') then
           raise exception 'mastery_lab: the calculator is off, basic or scientific' using errcode = '22023';
+        end if;
+      when 'code_lock_after' then
+        if jsonb_typeof(v_val) <> 'null' and (jsonb_typeof(v_val) <> 'number'
+             or (v_val #>> '{}')::numeric <> floor((v_val #>> '{}')::numeric)
+             or (v_val #>> '{}')::numeric not between 3 and 20) then
+          raise exception 'mastery_lab: lock after 3 to 20 wrong codes' using errcode = '22023';
         end if;
       when 'reference_sheet_ids' then
         if jsonb_typeof(v_val) <> 'array' or jsonb_array_length(v_val) > 20 then
@@ -278,6 +296,7 @@ as $$
          reference_sheet_ids = array(select jsonb_array_elements_text(p_set -> 'reference_sheet_ids')),
          results_release     = p_set ->> 'results_release',
          show_answers        = (p_set ->> 'show_answers')::boolean,
+         code_lock_after     = (p_set ->> 'code_lock_after')::smallint,
          attempt_counts      = p_set ->> 'attempt_counts'
    where t.id = p_assessment_id;
 $$;
@@ -414,8 +433,8 @@ $$;
 -- Any of the item's settings, saved as the teacher edits (only the keys
 -- given): title, instructions_html (sanitized by the app; null or '' = none),
 -- time_limit_minutes, shuffle_questions, shuffle_choices, one_at_a_time,
--- allow_back, calculator, reference_sheet_ids, results_release, show_answers.
--- How the paper is built (time limit, shuffles, one at a time, going back)
+-- allow_back, calculator, reference_sheet_ids, results_release, show_answers,
+-- code_lock_after. How the paper is built (time limit, shuffles, one at a time, going back)
 -- is fixed once a student has started. Periods keep their own copies (§4.3):
 -- copy_settings_to_periods updates them.
 create function public.save_assessment_settings(p_assessment_id uuid, p_settings jsonb)
@@ -452,7 +471,7 @@ begin
         end if;
         update public.assessments t set instructions_html = nullif(btrim(coalesce(v_val #>> '{}', '')), '') where t.id = v_test.id;
       when 'time_limit_minutes', 'shuffle_questions', 'shuffle_choices', 'one_at_a_time', 'allow_back',
-           'calculator', 'reference_sheet_ids', 'results_release', 'show_answers' then
+           'calculator', 'reference_sheet_ids', 'results_release', 'show_answers', 'code_lock_after' then
         v_clean := private.clean_course_defaults(v_act.course_id, 'assessment', jsonb_build_object(v_key, v_val));
         v_val := v_clean -> v_key;
         if v_key in ('time_limit_minutes', 'shuffle_questions', 'shuffle_choices', 'one_at_a_time', 'allow_back')
@@ -471,7 +490,8 @@ begin
                reference_sheet_ids = case when v_key = 'reference_sheet_ids'
                                           then array(select jsonb_array_elements_text(v_val)) else t.reference_sheet_ids end,
                results_release     = case when v_key = 'results_release' then v_val #>> '{}' else t.results_release end,
-               show_answers        = case when v_key = 'show_answers' then (v_val #>> '{}')::boolean else t.show_answers end
+               show_answers        = case when v_key = 'show_answers' then (v_val #>> '{}')::boolean else t.show_answers end,
+               code_lock_after     = case when v_key = 'code_lock_after' then (v_val #>> '{}')::smallint else t.code_lock_after end
          where t.id = v_test.id;
       else
         raise exception 'mastery_lab: unknown setting %', v_key using errcode = '22023';
@@ -481,8 +501,9 @@ begin
 end;
 $$;
 
--- "Require an access code": a code (4–12 letters and digits, any case), or
--- null to turn it off. Attempts already started aren't affected.
+-- "Require an access code": a code (4–12 letters and digits, kept as typed:
+-- the case matters), or null to turn it off. Attempts already started
+-- aren't affected.
 create function public.set_assessment_access_code(p_assessment_id uuid, p_code text)
 returns text
 language plpgsql
@@ -492,7 +513,7 @@ as $$
 declare
   v_uid  uuid := private.require_role('teacher');
   v_test public.assessments;
-  v_code text := upper(btrim(coalesce(p_code, '')));
+  v_code text := btrim(coalesce(p_code, ''));
 begin
   v_test := private.lock_own_test(p_assessment_id, v_uid);
   if p_code is null then
@@ -500,7 +521,7 @@ begin
     update public.assessments t set updated_at = now() where t.id = v_test.id;
     return null;
   end if;
-  if v_code !~ '^[A-Z0-9]{4,12}$' then
+  if v_code !~ '^[A-Za-z0-9]{4,12}$' then
     raise exception 'mastery_lab: an access code is 4 to 12 letters and digits' using errcode = '22023';
   end if;
   insert into public.assessment_access_codes (assessment_id, teacher_id, code)
@@ -512,7 +533,7 @@ end;
 $$;
 
 -- "Also change Periods 3 and 5? They haven't opened.": the item's sheets,
--- calculator, results and answers settings copied to those periods. Only
+-- calculator, results, answers and wrong-code lock settings copied to those periods. Only
 -- periods that haven't opened; others are left as they are. Returns how
 -- many changed.
 create function public.copy_settings_to_periods(p_assessment_id uuid, p_assignment_ids uuid[])
@@ -532,7 +553,8 @@ begin
   end if;
   update public.assessment_assignments aa
      set reference_sheet_ids = v_test.reference_sheet_ids, calculator = v_test.calculator,
-         results_release = v_test.results_release, show_answers = v_test.show_answers
+         results_release = v_test.results_release, show_answers = v_test.show_answers,
+         code_lock_after = v_test.code_lock_after
    where aa.assessment_id = v_test.id and aa.id = any (p_assignment_ids)
      and aa.opens_at > now() and aa.archived_at is null;
   get diagnostics v_n = row_count;
@@ -542,7 +564,7 @@ $$;
 
 -- Checks a period's dates and its "different from the item" settings.
 -- p_settings: any of reference_sheet_ids, calculator, results_release,
--- show_answers; the rest come from p_base.
+-- show_answers, code_lock_after; the rest come from p_base.
 create function private.period_settings(p_course_id uuid, p_base jsonb, p_settings jsonb)
 returns jsonb
 language plpgsql
@@ -559,7 +581,7 @@ begin
     raise exception 'mastery_lab: invalid settings' using errcode = '22023';
   end if;
   for v_key in select jsonb_object_keys(p_settings) loop
-    if v_key not in ('reference_sheet_ids', 'calculator', 'results_release', 'show_answers') then
+    if v_key not in ('reference_sheet_ids', 'calculator', 'results_release', 'show_answers', 'code_lock_after') then
       raise exception 'mastery_lab: unknown setting %', v_key using errcode = '22023';
     end if;
   end loop;
@@ -639,7 +661,8 @@ begin
   end if;
   v_set := private.period_settings(v_act.course_id,
              jsonb_build_object('reference_sheet_ids', to_jsonb(v_test.reference_sheet_ids), 'calculator', v_test.calculator,
-                                'results_release', v_test.results_release, 'show_answers', v_test.show_answers),
+                                'results_release', v_test.results_release, 'show_answers', v_test.show_answers,
+                                'code_lock_after', v_test.code_lock_after),
              p_settings);
   if v_test.status = 'draft' then
     update public.assessments t set status = 'published', updated_at = now() where t.id = v_test.id;
@@ -650,7 +673,7 @@ begin
                              v_set ->> 'results_release', (v_set ->> 'show_answers')::boolean);
   update public.assessment_assignments aa
      set due_at = p_due_at, grade_locks_at = p_grade_locks_at, after_lock = p_after_lock,
-         calculator = v_set ->> 'calculator',
+         calculator = v_set ->> 'calculator', code_lock_after = (v_set ->> 'code_lock_after')::smallint,
          due_day = case when p_due_rule in ('end_of_class', 'start_of_class') then p_due_day end,
          due_rule = p_due_rule
    where aa.id = v_id;
@@ -703,7 +726,8 @@ begin
   end if;
   v_set := private.period_settings(v_act.course_id,
              jsonb_build_object('reference_sheet_ids', to_jsonb(v_aa.reference_sheet_ids), 'calculator', v_aa.calculator,
-                                'results_release', v_aa.results_release, 'show_answers', v_aa.show_answers),
+                                'results_release', v_aa.results_release, 'show_answers', v_aa.show_answers,
+                                'code_lock_after', v_aa.code_lock_after),
              p_settings);
   v_open := v_aa.opens_at <= now();
   if v_open and (v_set ->> 'calculator') is distinct from v_aa.calculator then
@@ -730,7 +754,7 @@ begin
                                     v_set ->> 'results_release', (v_set ->> 'show_answers')::boolean);
   update public.assessment_assignments aa
      set due_at = p_due_at, grade_locks_at = p_grade_locks_at, after_lock = p_after_lock,
-         calculator = v_set ->> 'calculator',
+         calculator = v_set ->> 'calculator', code_lock_after = (v_set ->> 'code_lock_after')::smallint,
          due_day = case when p_due_rule in ('end_of_class', 'start_of_class') then p_due_day else aa.due_day end,
          due_rule = p_due_rule
    where aa.id = v_aa.id;
@@ -1011,27 +1035,104 @@ end;
 $$;
 
 -- A wrong access code is logged for the live view, before any attempt
--- exists: the one kind of event without an attempt. The code itself is never
--- stored.
+-- exists ('code_wrong'; reason 'locked' on the try that locks the student
+-- out), and so is the teacher's "Let them try again" ('code_unlocked'): the
+-- two kinds of event without an attempt. The code itself is never stored.
 alter table public.assessment_events alter column attempt_id drop not null;
 alter table public.assessment_events drop constraint assessment_events_kind_check;
 alter table public.assessment_events add constraint assessment_events_kind_check check (kind in (
   'started', 'resumed', 'answered', 'left', 'returned', 'reference_opened', 'reference_closed', 'copy_blocked',
   'page_modified', 'fullscreen_unavailable', 'submitted', 'connection_lost',
-  'time_added', 'paused', 'unpaused', 'reloaded', 'code_wrong'));
+  'time_added', 'paused', 'unpaused', 'reloaded', 'code_wrong', 'code_unlocked'));
 alter table public.assessment_events add constraint assessment_events_attempt_check
-  check (attempt_id is not null or kind = 'code_wrong');
-create index assessment_events_code_tries_idx on public.assessment_events (assignment_id, student_id, occurred_at)
-  where kind = 'code_wrong';
+  check (attempt_id is not null or kind in ('code_wrong', 'code_unlocked'));
+create index assessment_events_code_tries_idx on public.assessment_events (assignment_id, student_id, id)
+  where kind in ('code_wrong', 'code_unlocked');
+
+-- Wrong codes since the teacher last let the student try again.
+create function private.code_tries(p_assignment_id uuid, p_student_id uuid)
+returns integer
+language sql
+stable
+set search_path = ''
+as $$
+  select count(*)::integer from public.assessment_events ev
+   where ev.assignment_id = p_assignment_id and ev.student_id = p_student_id and ev.kind = 'code_wrong'
+     and ev.id > coalesce((select max(u.id) from public.assessment_events u
+                            where u.assignment_id = p_assignment_id and u.student_id = p_student_id
+                              and u.kind = 'code_unlocked'), 0);
+$$;
+
+-- Locked out: the period locks after N wrong codes and the student has made
+-- N since the teacher last let them try again. No time unlocks it.
+create function private.code_locked(p_assignment_id uuid, p_student_id uuid)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select coalesce((select aa.code_lock_after is not null
+                          and private.code_tries(aa.id, p_student_id) >= aa.code_lock_after
+                     from public.assessment_assignments aa where aa.id = p_assignment_id), false);
+$$;
+
+-- "Let them try again" (live view and Results): the teacher unlocks one
+-- student in one period; their count of wrong codes starts again. Logged.
+create function public.let_student_try_code_again(p_assignment_id uuid, p_student_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_role('teacher');
+  v_aa  public.assessment_assignments;
+begin
+  select * into v_aa from public.assessment_assignments aa where aa.id = p_assignment_id and aa.teacher_id = v_uid;
+  if v_aa.id is null or not exists (select 1 from public.class_enrollments e
+                                     where e.class_id = v_aa.class_id and e.student_id = p_student_id) then
+    perform private.deny();
+  end if;
+  insert into public.assessment_events (attempt_id, assignment_id, student_id, kind, detail)
+  values (null, v_aa.id, p_student_id, 'code_unlocked', jsonb_build_object('by', 'teacher'));
+end;
+$$;
+
+-- Who is locked out, for Results: one row per locked student and period.
+create function public.assessment_code_locks(p_assessment_id uuid)
+returns table (assignment_id uuid, student_id uuid)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_role('teacher');
+begin
+  if not exists (select 1 from public.assessments t where t.id = p_assessment_id and t.teacher_id = v_uid) then
+    perform private.deny();
+  end if;
+  return query
+    select distinct ev.assignment_id, ev.student_id
+      from public.assessment_assignments aa
+      join public.assessment_events ev on ev.assignment_id = aa.id and ev.kind = 'code_wrong'
+     where aa.assessment_id = p_assessment_id and aa.teacher_id = v_uid and aa.code_lock_after is not null
+       and private.code_locked(aa.id, ev.student_id);
+end;
+$$;
 
 -- As in 20261218120000, plus the access code: a new attempt needs it when
--- the test has one (typed in any case). Resuming an attempt in progress
+-- the test has one (typed exactly, case included). Resuming an attempt in progress
 -- doesn't. One more argument (optional), so the old one is dropped.
 --
--- Wrong codes: each is logged ('code_wrong', no code), and after 5 in 10
--- minutes for this student and period, every try is refused until the
--- oldest of them is 10 minutes old. A wrong or refused code returns
--- {"code_error": "..."} instead of raising, so the log row stays.
+-- Wrong codes: each is logged ('code_wrong', no code). With "Lock after N
+-- wrong codes" on for the period, the Nth locks the student out until the
+-- teacher lets them try again (every try is refused, even the right code).
+-- With it off, each wrong code is answered after a 2-second wait, so a
+-- script can't run through codes (the student's tries already queue on the
+-- advisory lock below). A wrong or refused code returns
+-- {"code_error": "...", "code_locked": bool} instead of raising, so the log
+-- row stays.
 drop function public.start_assessment_attempt(uuid);
 create function public.start_assessment_attempt(p_assignment_id uuid, p_access_code text default null)
 returns jsonb
@@ -1049,6 +1150,7 @@ declare
   v_limit   integer;
   v_close   timestamptz;
   v_code    text;
+  v_tries   integer;
 begin
   select aa.* into v_aa
     from public.assessment_assignments aa
@@ -1091,18 +1193,24 @@ begin
   end if;
   select c.code into v_code from public.assessment_access_codes c where c.assessment_id = v_test.id;
   if v_code is not null then
-    if (select count(*) from public.assessment_events ev
-         where ev.assignment_id = v_aa.id and ev.student_id = v_uid and ev.kind = 'code_wrong'
-           and ev.occurred_at > now() - interval '10 minutes') >= 5 then
-      return jsonb_build_object('code_error', 'Too many tries. Ask your teacher.');
+    v_tries := private.code_tries(v_aa.id, v_uid);
+    if v_aa.code_lock_after is not null and v_tries >= v_aa.code_lock_after then
+      return jsonb_build_object('code_error', 'Ask your teacher to let you in.', 'code_locked', true);
     end if;
     if nullif(btrim(coalesce(p_access_code, '')), '') is null then
-      return jsonb_build_object('code_error', 'Enter the access code your teacher gives you.');
+      return jsonb_build_object('code_error', 'Enter the access code your teacher gives you.', 'code_locked', false);
     end if;
-    if upper(btrim(p_access_code)) is distinct from v_code then
-      insert into public.assessment_events (attempt_id, assignment_id, student_id, kind)
-      values (null, v_aa.id, v_uid, 'code_wrong');
-      return jsonb_build_object('code_error', 'That access code isn''t right.');
+    if btrim(p_access_code) is distinct from v_code then
+      insert into public.assessment_events (attempt_id, assignment_id, student_id, kind, detail)
+      values (null, v_aa.id, v_uid, 'code_wrong',
+              case when v_aa.code_lock_after is not null and v_tries + 1 >= v_aa.code_lock_after
+                   then jsonb_build_object('reason', 'locked') else '{}'::jsonb end);
+      if v_aa.code_lock_after is null then
+        perform pg_sleep(2);
+      elsif v_tries + 1 >= v_aa.code_lock_after then
+        return jsonb_build_object('code_error', 'Ask your teacher to let you in.', 'code_locked', true);
+      end if;
+      return jsonb_build_object('code_error', 'That access code isn''t right.', 'code_locked', false);
     end if;
   end if;
 
@@ -1124,8 +1232,9 @@ begin
 end;
 $$;
 
--- As in 20261218120000, plus wrong access codes ('code_wrong', no attempt)
--- in the log.
+-- As in 20261218120000, plus wrong access codes and "Let them try again"
+-- ('code_wrong', 'code_unlocked': no attempt) in the log, and whether each
+-- student is locked out.
 create or replace function public.get_assessment_live(p_assessment_id uuid, p_assignment_ids uuid[] default null)
 returns jsonb
 language plpgsql
@@ -1185,7 +1294,8 @@ begin
                    'paused_at', at.paused_at,
                    'paused_seconds', coalesce(at.paused_seconds, 0),
                    'attempt_number', at.attempt_number,
-                   'attempts_allowed', coalesce(ss.attempts_allowed, 1)) as s
+                   'attempts_allowed', coalesce(ss.attempts_allowed, 1),
+                   'code_locked', private.code_locked(aa.id, e.student_id)) as s
             from public.assessment_assignments aa
             join public.class_enrollments e on e.class_id = aa.class_id and e.status = 'active'
             join public.profiles p on p.id = e.student_id
@@ -1225,7 +1335,7 @@ begin
                where ev.assignment_id = any (v_ids)
                  and ev.kind in ('started', 'resumed', 'left', 'returned', 'connection_lost', 'submitted', 'reference_opened',
                                  'copy_blocked', 'page_modified', 'fullscreen_unavailable',
-                                 'time_added', 'paused', 'unpaused', 'reloaded', 'code_wrong')
+                                 'time_added', 'paused', 'unpaused', 'reloaded', 'code_wrong', 'code_unlocked')
                order by ev.id desc limit 200) ev), '[]'::jsonb)
   );
 end;
@@ -1898,7 +2008,11 @@ revoke all on function
   public.save_assessment_period(uuid, timestamptz, timestamptz, timestamptz, text, date, text, jsonb),
   public.assessment_reached(uuid, integer),
   public.start_assessment_attempt(uuid, text),
-  public.assessment_needs_code(uuid)
+  public.assessment_needs_code(uuid),
+  private.code_tries(uuid, uuid),
+  private.code_locked(uuid, uuid),
+  public.let_student_try_code_again(uuid, uuid),
+  public.assessment_code_locks(uuid)
 from public, anon, authenticated, service_role;
 
 grant execute on function
@@ -1910,5 +2024,7 @@ grant execute on function
   public.save_assessment_period(uuid, timestamptz, timestamptz, timestamptz, text, date, text, jsonb),
   public.assessment_reached(uuid, integer),
   public.start_assessment_attempt(uuid, text),
-  public.assessment_needs_code(uuid)
+  public.assessment_needs_code(uuid),
+  public.let_student_try_code_again(uuid, uuid),
+  public.assessment_code_locks(uuid)
 to authenticated;
