@@ -76,18 +76,18 @@ async function fixtureSchool() {
 test('sync: day events become kinds of day, other events are counted, the feed sets the zone and the year', async () => {
   const { t, cal, summary } = await fixtureSchool();
   assert.equal(summary.days, 169);
-  const types = await s.as(t, `select d.title, d.base, d.color is not null as dot, d.times_set_at is not null as set, count(sd.date)::int as days
-    from public.day_types d left join public.school_days sd on sd.day_type_id = d.id
+  const types = await s.as(t, `select d.title, p.title as parent, d.color is not null as dot, d.times_set_at is not null as set, count(sd.date)::int as days
+    from public.day_types d left join public.day_types p on p.id = d.parent_id left join public.school_days sd on sd.day_type_id = d.id
    where d.school_calendar_id = $1 group by 1, 2, 3, 4 order by days desc, title`, [cal]);
   assert.deepEqual(types, [
-    { title: 'Day B', base: 'B', dot: false, set: true, days: 82 },
-    { title: 'Day A', base: 'A', dot: false, set: true, days: 79 },
-    { title: 'Day A - Minimum Day', base: 'A', dot: true, set: false, days: 3 },
+    { title: 'Day B', parent: null, dot: false, set: true, days: 82 },
+    { title: 'Day A', parent: null, dot: false, set: true, days: 79 },
+    { title: 'Day A - Minimum Day', parent: 'Day A', dot: true, set: false, days: 3 },
     // "Day A – Late Start" (en dash) and "Day A - Late Start" are one kind of day.
-    { title: 'Day A - Late Start', base: 'A', dot: true, set: false, days: 2 },
-    { title: 'Day A - Pep Rally', base: 'A', dot: true, set: false, days: 1 },
-    { title: 'Day B - Late Start', base: 'B', dot: true, set: false, days: 1 },
-    { title: 'Day B - Minimum Day', base: 'B', dot: true, set: false, days: 1 },
+    { title: 'Day A - Late Start', parent: 'Day A', dot: true, set: false, days: 2 },
+    { title: 'Day A - Pep Rally', parent: 'Day A', dot: true, set: false, days: 1 },
+    { title: 'Day B - Late Start', parent: 'Day B', dot: true, set: false, days: 1 },
+    { title: 'Day B - Minimum Day', parent: 'Day B', dot: true, set: false, days: 1 },
   ]);
   const [c] = await s.as(t, 'select first_day::text, last_day::text, time_zone, ignored_events, synced_at is not null as synced from public.school_calendars where id = $1', [cal]);
   assert.equal(c.first_day, '2026-08-17');
@@ -98,10 +98,10 @@ test('sync: day events become kinds of day, other events are counted, the feed s
   // Irregular Fridays: Friday Oct 30 has school, Friday Nov 6 doesn't.
   const fri = await s.as(t, "select date::text from public.school_days where school_calendar_id = $1 and date in ('2026-10-30', '2026-11-06')", [cal]);
   assert.deepEqual(fri.map((r) => r.date), ['2026-10-30']);
-  // The school periods come from the times typed, each with its A/B guess.
+  // The school periods come from the times typed.
   assert.deepEqual(
-    await s.as(t, 'select name, meets from public.school_periods where school_calendar_id = $1 order by name', [cal]),
-    [{ name: 'Period 1', meets: 'A' }, { name: 'Period 2', meets: 'B' }, { name: 'Period 3', meets: 'A' }, { name: 'Period 4', meets: 'B' }],
+    (await s.as(t, 'select name from public.school_periods where school_calendar_id = $1 order by name', [cal])).map((r) => r.name),
+    ['Period 1', 'Period 2', 'Period 3', 'Period 4'],
   );
 });
 
