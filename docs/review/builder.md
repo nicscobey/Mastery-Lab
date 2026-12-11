@@ -576,3 +576,179 @@ with no Due, the row said "Closed", but its Due box stayed empty until a
 reload. The database had already set Due to the close time. Rows now start
 again from what was saved when they close.
 
+
+# Hand-test changes (2026-12-11)
+
+From the hand test of steps 3 and 4.
+
+## Rich-text editor shortcuts
+
+The modifier is Ctrl on Windows and Chromebooks and ⌘ on a Mac; either one
+works on any computer.
+
+| Shortcut | What it does |
+|---|---|
+| +B, +I, +U | Bold, italic, underline |
+| +K | Add a link |
+| +Shift+7 | Numbered list |
+| +Shift+8 | Bulleted list |
+| +Z | Undo |
+| +Shift+Z, or Ctrl+Y | Redo |
+
+- **Tooltips:** each toolbar button's tooltip names its shortcut, as "Bold
+  (⌘B)" on a Mac and "Bold (Ctrl+B)" elsewhere.
+- **Screen readers:** `aria-keyshortcuts` gives both spellings, for example
+  "Control+B Meta+B".
+- **The server's first render says Ctrl**, then a Mac switches to ⌘.
+- **Tests:** spec 25 checks the tooltips and every shortcut in Chromium. I
+  also ran it once in WebKit, as a check that isn't part of the suite.
+- **Safari's underline carryover: fixed** (see "Second hand-test round"
+  below).
+
+## Naming
+
+- **New drafts** are "Untitled assessment". The cleanup of old empty drafts
+  matches both names.
+- **The hidden skill** is "Only on this assessment" for new assessments,
+  and existing ones are renamed in the same migration (`create_test` is
+  replaced for this).
+- **Teacher labels changed to "assessment":**
+  - "None on this assessment" (extra time);
+  - the question editor's "Only on this assessment", "On this assessment"
+    and "Held out of practice until this assessment closes";
+  - the locked-questions note;
+  - the empty units board;
+  - the live alerts offer.
+- **Not changed:** "Test alerts" and "Send a test alert". There, "test"
+  means trying an alert out.
+
+## Roadmap
+
+- **The multiple-attempts item now has a status line.**
+  - **Built in 8c:** highest or latest.
+  - **Still to build in step 7:** Average, class-wide attempts, the wait,
+    and answers after the last attempt.
+
+# Second hand-test round (2026-12-11)
+
+All of this is on `builder`. The changes to `20261222120000` (not on
+hosted yet) were made in place and applied locally as deltas: no reset.
+
+## The access code box
+
+- **After a wrong code,** a missing code or a lockout, the student's box is
+  emptied and the cursor goes back in it.
+- **No more capitals.** The box no longer shows capitals, and phones no
+  longer capitalize what's typed.
+- **The hint** says "Type it exactly, capitals and all."
+
+## Access codes keep the teacher's case
+
+- **Stored and shown exactly as typed:** letters and digits, 4 to 12. The
+  check allows `[A-Za-z0-9]`.
+- **An exact match to start,** case included. `upper()` is gone from both
+  `set_assessment_access_code` and `start_assessment_attempt`. Spaces
+  around the code are still ignored.
+- **Generated codes** are still capitals and digits, without look-alikes
+  (0/O, 1/I/L).
+
+## Lock after N wrong codes (replaces the 10-minute limit)
+
+- **The setting.** It's off by default; turning it on starts at 5, and it
+  takes 3 to 20.
+  - In Settings, under the access code. It gets the "not your default" tag
+    like the others.
+  - In Class settings, under course defaults, for new assessments.
+- **Copied to periods** like the other item settings:
+  - when assigning;
+  - by "copy to periods that haven't opened";
+  - kept by older paths through the trigger;
+  - saved with a period's own settings.
+
+  There's no control for it in a period's own settings yet: a period
+  follows the item unless the copy prompt is declined.
+- **On.**
+  - The Nth wrong code locks the student out for that assessment period,
+    and every try after that gets "Ask your teacher to let you in.", even
+    the right code.
+  - No time unlocks it. Only the teacher can, with "Let them try again" on
+    the student's row in the live view or on Results. That clicks
+    `let_student_try_code_again` and is logged as `code_unlocked`, and the
+    student's count starts again.
+- **Off.** There's no lock, but the database answers each wrong code after
+  `pg_sleep(2)`.
+  - One student's tries already queue on a per-student lock, so a script
+    can't run them in parallel.
+  - The wait happens inside the database call. Only that student's own
+    lock and connection are held; nothing other students need.
+- **Logged either way** as `code_wrong`, never with the code.
+  - The try that locks is marked `reason: locked`.
+  - The live view's log says "entered a wrong access code" or "… and is
+    locked out", and "can try the access code again (you let them)".
+  - The row shows "Locked out (wrong codes)" live.
+- **The database, in `20261222120000`:**
+  - columns `code_lock_after` on `assessments` and `assessment_assignments`;
+  - the course-defaults key;
+  - `private.code_tries` and `private.code_locked`;
+  - `public.let_student_try_code_again` (the teacher's own period; the
+    student must be in it);
+  - `public.assessment_code_locks` (for Results);
+  - `get_assessment_live` gains `code_locked`;
+  - `start_assessment_attempt` returns `{code_error, code_locked}`.
+
+## Safari underline carryover: fixed
+
+- **What happened.** Safari turned underline off for typing but brought it
+  back after Enter, as an empty `<u>` on the new line.
+- **The fix.** The editor remembers bold, italic or underline turned off
+  with nothing selected. If the next input is Enter, it removes those empty
+  wrappers from the new line.
+  - A first attempt moved the caret with an invisible character. That
+    broke Safari's redo, so it was dropped.
+- **Covered in both browsers.** The shortcuts test now runs in Chromium
+  and WebKit (`e2e/25-rich-text-keys.both.spec.ts`), and checks that the
+  line after the underline is plain.
+- **A sanitizer fix that came out of this.** A space between two inline
+  pieces ("`<b>bold</b> <i>italic</i>`") used to be dropped. It's kept now;
+  spaces between blocks still aren't. Unit tests cover it.
+
+## Tests
+
+- **DB**
+  - Locks after N; even the right code is refused; no time unlocks it.
+  - Logged without the code, the last try marked as the lock.
+  - Another student isn't affected.
+  - The live view and `assessment_code_locks` show the lock, and the
+    teacher (only) lets them in; logged.
+  - The count starts again after that.
+  - Off: every wrong code waits about 2 seconds, the right code doesn't,
+    and there's no lock.
+  - The setting: 3 to 20, the course default, per period, the copy.
+  - The exact-case code.
+  - Catalog and defaults lists updated.
+- **Browser (spec 26)**
+  - Exact case, and the emptied, focused box.
+  - The setting in Settings.
+  - The lockout as a student.
+  - Results and the live view showing it, and "Let them try again".
+  - Let in again.
+  - The Class settings default reaching a new assessment.
+- **Unit:** code rules, the lock rule, the log lines, the sanitizer.
+
+## One note
+
+- **One DB run hung** once with an idle connection, after more than 35
+  minutes. I stopped it; I don't know the cause.
+  - Each file then passed on its own.
+  - The next full run passed in about 3 minutes.
+
+## Results
+
+| Check | Result |
+|---|---|
+| Full browser suite, first round (b9dd9f4, after the Close now fix) | 206/206 |
+| Typecheck, lint, build (this round) | pass |
+| Unit | 288/288 |
+| DB | 277/277 |
+| Browser (Chromium + WebKit), full suite | 211/211 |
+
