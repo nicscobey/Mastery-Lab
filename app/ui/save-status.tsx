@@ -1,0 +1,219 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+
+// Saving without a Save button (docs/ux-principles.md §5,
+// docs/one-page-builder-design.md §3.3):
+//   - useAutosave: one field's save, after a short pause in typing, retried
+//     when it fails, never losing what was typed;
+//   - <SaveStatusProvider> + <SaveStatusPill>: the page header's status,
+//     made from every field on the page ("✓ Saved automatically", "Saving…",
+//     "Not saved, retrying…"); the only part screen readers hear;
+//   - <SavedCheck>: the small "✓ Saved" next to a field for about 1.5
+//     seconds, or its error until the save works.
+
+export type SaveState = "idle" | "saving" | "saved" | "error";
+export type SaveResult = { error?: string } | void;
+
+type Registry = {
+  report: (id: string, state: SaveState) => void;
+  remove: (id: string) => void;
+};
+
+const SaveContext = createContext<{ registry: Registry; overall: SaveState } | null>(null);
+
+/** Wrap a page whose fields save themselves; the pill shows them all. */
+export function SaveStatusProvider({ children }: { children: React.ReactNode }) {
+  const [states, setStates] = useState<Record<string, SaveState>>({});
+  const registry = useMemo<Registry>(
+    () => ({
+      report: (id, state) => setStates((prev) => (prev[id] === state ? prev : { ...prev, [id]: state })),
+      remove: (id) =>
+        setStates((prev) => {
+          if (!(id in prev)) return prev;
+          const next = { ...prev };
+          delete next[id];
+          return next;
+        }),
+    }),
+    [],
+  );
+  const values = Object.values(states);
+  const overall: SaveState = values.includes("error")
+    ? "error"
+    : values.includes("saving")
+      ? "saving"
+      : values.includes("saved")
+        ? "saved"
+        : "idle";
+  const value = useMemo(() => ({ registry, overall }), [registry, overall]);
+  return <SaveContext.Provider value={value}>{children}</SaveContext.Provider>;
+}
+
+const RETRY_MS = [2_000, 5_000, 10_000, 20_000];
+
+/**
+ * One field's saving. `save(value)` returns { error } when it fails; a
+ * failure is retried with the latest value (2, 5, 10, then every 20 seconds)
+ * until it works, and the field keeps what was typed throughout.
+ * `schedule(value)` saves after `delay` ms with no further change (typing);
+ * `saveNow(value)` saves at once (switches, menus, leaving a text box).
+ */
+export function useAutosave<T>(save: (value: T) => Promise<SaveResult>, { delay = 800 }: { delay?: number } = {}) {
+  const id = useId();
+  const ctx = useContext(SaveContext);
+  const [state, setState] = useState<SaveState>("idle");
+  const [error, setError] = useState<string | null>(null);
+  const saveRef = useRef(save);
+  const latest = useRef<{ value: T } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const running = useRef(false);
+  const again = useRef(false);
+  const attempt = useRef(0);
+  const run = useRef<() => Promise<void>>(async () => {});
+
+  useEffect(() => {
+    saveRef.current = save;
+  }, [save]);
+
+  const report = ctx?.registry.report;
+  useEffect(() => {
+    report?.(id, state);
+  }, [report, id, state]);
+  const remove = ctx?.registry.remove;
+  useEffect(() => () => remove?.(id), [remove, id]);
+
+  useEffect(() => {
+    run.current = async () => {
+      if (running.current) {
+        again.current = true;
+        return;
+      }
+      const pending = latest.current;
+      if (!pending) return;
+      running.current = true;
+      setState("saving");
+      let failed: string | null = null;
+      try {
+        const result = await saveRef.current(pending.value);
+        if (result && result.error) failed = result.error;
+      } catch {
+        failed = "Couldn't reach STEMwise. Check your connection.";
+      }
+      running.current = false;
+      if (failed) {
+        setState("error");
+        setError(failed);
+        const wait = RETRY_MS[Math.min(attempt.current, RETRY_MS.length - 1)];
+        attempt.current += 1;
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = setTimeout(() => void run.current(), wait);
+        return;
+      }
+      attempt.current = 0;
+      setError(null);
+      if (latest.current !== pending) {
+        // A newer value came in while saving: save it now if it asked to
+        // be, otherwise its own timer will (still "Saving…" until then).
+        if (again.current) {
+          again.current = false;
+          void run.current();
+        }
+        return;
+      }
+      again.current = false;
+      latest.current = null;
+      setState("saved");
+    };
+  });
+
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  const schedule = useCallback(
+    (value: T) => {
+      latest.current = { value };
+      attempt.current = 0;
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => void run.current(), delay);
+    },
+    [delay],
+  );
+  const saveNow = useCallback((value?: T) => {
+    if (value !== undefined) latest.current = { value };
+    attempt.current = 0;
+    if (timer.current) clearTimeout(timer.current);
+    void run.current();
+  }, []);
+
+  return { state, error, schedule, saveNow };
+}
+
+/** The header pill. `audience` says who sees the change. */
+export function SaveStatusPill({ audience }: { audience?: string }) {
+  const ctx = useContext(SaveContext);
+  const overall = ctx?.overall ?? "idle";
+  const text =
+    overall === "saving"
+      ? "Saving…"
+      : overall === "error"
+        ? "Not saved, retrying…"
+        : "✓ Saved automatically";
+  const tone =
+    overall === "error"
+      ? "border-red-200 bg-red-50 text-red-800"
+      : overall === "saving"
+        ? "border-slate-200 bg-slate-50 text-slate-700"
+        : "border-emerald-200 bg-emerald-50 text-emerald-800";
+  return (
+    <p
+      role="status"
+      aria-live="polite"
+      data-testid="save-status"
+      data-state={overall}
+      className={`inline-flex flex-wrap items-center gap-x-1.5 rounded-full border px-3 py-1 text-xs font-medium ${tone}`}
+    >
+      <span>{text}</span>
+      {audience && overall !== "error" && <span className="font-normal opacity-80">· {audience}</span>}
+    </p>
+  );
+}
+
+/** "✓ Saved" next to a field for about 1.5 seconds after it saves; its error stays until the save works. */
+export function SavedCheck({ state, error, className = "" }: { state: SaveState; error?: string | null; className?: string }) {
+  const [flash, setFlash] = useState(false);
+  const previous = useRef<SaveState>(state);
+  useEffect(() => {
+    const was = previous.current;
+    previous.current = state;
+    if (state !== "saved" || was === "saved") return;
+    const on = setTimeout(() => setFlash(true), 0);
+    const off = setTimeout(() => setFlash(false), 1_500);
+    return () => {
+      clearTimeout(on);
+      clearTimeout(off);
+    };
+  }, [state]);
+  if (state === "error") {
+    return (
+      <span className={`text-xs font-medium text-red-700 ${className}`} data-testid="field-error">
+        {error ?? "Not saved."} Retrying…
+      </span>
+    );
+  }
+  const visible = flash && state === "saved";
+  return (
+    <span
+      aria-hidden="true"
+      data-testid="saved-check"
+      data-visible={visible ? "true" : "false"}
+      className={`text-xs font-medium text-emerald-700 transition-opacity duration-500 ${visible ? "opacity-100" : "opacity-0"} ${className}`}
+    >
+      ✓ Saved
+    </span>
+  );
+}

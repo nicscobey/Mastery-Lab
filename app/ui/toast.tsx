@@ -1,0 +1,88 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+
+// Toasts, only for bigger actions (docs/ux-principles.md §5): "Assigned to 4
+// periods", "Category removed · Undo". Never for each small save: that's the
+// save-status pill's job. One toast at a time; a new one replaces it. With
+// Undo it stays 10 seconds, otherwise 5; hovering or focusing it keeps it.
+
+type Toast = { id: number; message: string; undo?: () => Promise<{ error?: string } | void> | void };
+
+const ToastContext = createContext<((toast: Omit<Toast, "id">) => void) | null>(null);
+
+/** Show a toast: `toast({ message, undo })`. Outside a ToastProvider it does nothing. */
+export function useToast() {
+  return useContext(ToastContext) ?? (() => {});
+}
+
+export function ToastProvider({ children }: { children: React.ReactNode }) {
+  const [toast, setToast] = useState<Toast | null>(null);
+  const [undoing, setUndoing] = useState(false);
+  const [held, setHeld] = useState(false);
+  const next = useRef(1);
+
+  const show = useCallback((t: Omit<Toast, "id">) => {
+    setUndoing(false);
+    setToast({ ...t, id: next.current++ });
+  }, []);
+
+  useEffect(() => {
+    if (!toast || held || undoing) return;
+    const timer = setTimeout(() => setToast(null), toast.undo ? 10_000 : 5_000);
+    return () => clearTimeout(timer);
+  }, [toast, held, undoing]);
+
+  const value = useMemo(() => show, [show]);
+  return (
+    <ToastContext.Provider value={value}>
+      {children}
+      <div
+        role="status"
+        aria-live="polite"
+        className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4"
+      >
+        {toast && (
+          <div
+            key={toast.id}
+            data-testid="toast"
+            className="pointer-events-auto flex max-w-md items-center gap-4 rounded-lg bg-slate-900 px-4 py-3 text-sm text-white shadow-lg"
+            onMouseEnter={() => setHeld(true)}
+            onMouseLeave={() => setHeld(false)}
+            onFocus={() => setHeld(true)}
+            onBlur={() => setHeld(false)}
+          >
+            <span>{toast.message}</span>
+            {toast.undo && (
+              <button
+                type="button"
+                className="font-semibold text-brand-200 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-white disabled:opacity-60"
+                disabled={undoing}
+                onClick={async () => {
+                  setUndoing(true);
+                  const result = await toast.undo?.();
+                  if (result && result.error) {
+                    setUndoing(false);
+                    setToast({ id: next.current++, message: result.error });
+                    return;
+                  }
+                  setToast({ id: next.current++, message: "Undone." });
+                }}
+              >
+                {undoing ? "Undoing…" : "Undo"}
+              </button>
+            )}
+            <button
+              type="button"
+              aria-label="Dismiss"
+              className="text-slate-300 hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+              onClick={() => setToast(null)}
+            >
+              ×
+            </button>
+          </div>
+        )}
+      </div>
+    </ToastContext.Provider>
+  );
+}

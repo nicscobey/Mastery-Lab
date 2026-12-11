@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 // Guided tours a user has finished (migration 18; RLS: own rows only).
 // Call inside <Suspense>, after requireUser().
 
-export const TUTORIAL_KEYS = ["student_home", "student_practice", "teacher_home"] as const;
+export const TUTORIAL_KEYS = ["student_home", "student_practice", "teacher_home", "autosave_tip"] as const;
 export type TutorialKey = (typeof TUTORIAL_KEYS)[number];
 
 export async function getCompletedTutorials(): Promise<Set<string>> {
