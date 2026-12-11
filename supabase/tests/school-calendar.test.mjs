@@ -383,3 +383,76 @@ test('This moves N due times: worked out again, Move and Keep the old times, thr
   await rejects(s.as(other, 'select public.set_item_due_day($1, $2, $3, $4)', ['practice', formative, a3, 'start_of_class']), '42501');
   await rejects(s.as(other, 'select * from public.calendar_moves($1)', [cal]), '42501');
 });
+
+test('switching a Google calendar to by hand and back keeps kinds of day, times, linked periods and hand marks', async () => {
+  const { t, cal, types, p1, p2 } = await fixtureSchool();
+  const counts = async () =>
+    one(t, `select
+      (select count(*)::int from public.day_types where school_calendar_id = $1) as types,
+      (select count(*)::int from public.day_type_times tt join public.day_types d on d.id = tt.day_type_id where d.school_calendar_id = $1) as times,
+      (select count(*)::int from public.school_periods where school_calendar_id = $1) as periods,
+      (select count(*)::int from public.classes where id = any($2::uuid[]) and school_period_id is not null) as linked,
+      (select count(*)::int from public.school_days where school_calendar_id = $1 and source = 'calendar') as synced,
+      (select count(*)::int from public.school_days where school_calendar_id = $1 and source = 'teacher') as marks`, [cal, [p1.id, p2.id]]);
+  await s.as(t, "select public.mark_school_days($1, '2026-12-14', '2026-12-14', null)", [cal]);
+  const before = await counts();
+  assert.ok(before.synced > 100);
+  const { first_day: first, last_day: last, time_zone: tz } = await one(t, 'select first_day::text, last_day::text, time_zone from public.school_calendars where id = $1', [cal]);
+
+  // "Mark days by hand instead" (what switchToManual sends).
+  assert.equal((await one(t, "select public.save_school_calendar('2026-27', 'manual', null, $1, $2, $3) as id", [tz, first, last])).id, cal);
+  const manual = await counts();
+  assert.deepEqual(manual, { ...before, synced: 0 });
+  const row = await one(t, 'select source, google_calendar_id, sync_error, synced_at from public.school_calendars where id = $1', [cal]);
+  assert.deepEqual(row, { source: 'manual', google_calendar_id: null, sync_error: null, synced_at: null });
+  // The usual week fills the year around the hand mark.
+  await s.as(t, 'select public.fill_school_year($1, $2::uuid[])', [cal, Array(5).fill(types['Day A'])]);
+  assert.equal((await meeting(t, p1.id, '2026-12-15')).on, '2026-12-15', 'every weekday is Day A now');
+  assert.equal((await meeting(t, p1.id, '2026-12-14')).on, '2026-12-15', 'the hand mark (no school) stayed');
+
+  // "Use a Google Calendar instead": hand marks (the usual week too) still win until cleared.
+  await s.as(t, "select public.save_school_calendar('2026-27', 'google', 'c_school@group.calendar.google.com', $1)", [tz]);
+  await sync(t, cal, feedOf('ab-days.ics').events);
+  const back = await counts();
+  assert.equal(back.synced, before.synced);
+  assert.equal(back.types, before.types);
+  assert.equal(back.linked, 2);
+  assert.ok(back.marks > before.marks);
+  assert.equal(await meeting(t, p2.id, '2026-12-15'), null, 'every day is still Day A (filled), so Period 2 never meets');
+  await s.as(t, 'select public.clear_school_day_marks($1, null, null)', [cal]);
+  assert.equal((await meeting(t, p2.id, '2026-12-14')).on, '2026-12-14', "cleared: Mon Dec 14 is the calendar's Day B again");
+});
+
+test('a calendar link (a school website, https) is saved like a Calendar ID; http, user:password@ and other text are refused', async () => {
+  const t = await createTeacher(s, admin);
+  const link = 'https://www.example-school.org/about/calendar/?export=1&t=1796953589&outlook=1';
+  const save = (id) => one(t, "select public.save_school_calendar('2026-27', 'google', $1, 'America/Los_Angeles') as id", [id]);
+  const cal = (await save(link)).id;
+  assert.equal((await one(t, 'select google_calendar_id from public.school_calendars where id = $1', [cal])).google_calendar_id, link);
+  for (const bad of ['http://www.example-school.org/cal.ics', 'https://user:pw@example-school.org/cal.ics', 'https://', 'webcal://example-school.org/cal.ics', 'https://example-school.org/a b.ics', `https://example-school.org/${'x'.repeat(300)}`]) {
+    await assert.rejects(save(bad), (e) => e.code === '22023' || e.code === '23514', bad);
+  }
+  await sync(t, cal, feedOf('ab-days.ics').events);
+  assert.ok((await one(t, "select count(*)::int as n from public.school_days where school_calendar_id = $1 and source = 'calendar'", [cal])).n > 100);
+});
+
+test('a feed that covers a window: synced days before today that it no longer has are kept; today and later follow the feed', async () => {
+  const { t, cal } = await fixtureSchool();
+  const synced = async () => (await s.as(t, "select date::text from public.school_days where school_calendar_id = $1 and source = 'calendar' order by date", [cal])).map((r) => r.date);
+  const all = await synced();
+  const today = (await one(t, "select (now() at time zone 'America/Los_Angeles')::date::text as d")).d;
+  // The export now starts 2 months back and no longer has the last 5 school days.
+  const windowStart = (await one(t, "select ((now() at time zone 'America/Los_Angeles')::date - 61)::text as d")).d;
+  const dropped = all.slice(-5);
+  const events = feedOf('ab-days.ics').events.filter((e) => e.date >= windowStart && !dropped.includes(e.date));
+  await sync(t, cal, events);
+  const after = await synced();
+  for (const d of all.filter((d) => d < today)) assert.ok(after.includes(d), `past day ${d} kept`);
+  for (const d of dropped.filter((d) => d >= today)) assert.ok(!after.includes(d), `future day ${d} removed`);
+  // A past day the feed still has is updated as before.
+  const past = events.find((e) => e.date < today && e.title === 'Day A');
+  if (past) {
+    await sync(t, cal, events.map((e) => (e.date === past.date ? { ...e, title: 'Day B' } : e)));
+    assert.equal((await one(t, "select d.title from public.school_days s join public.day_types d on d.id = s.day_type_id where s.school_calendar_id = $1 and s.date = $2", [cal, past.date])).title, 'Day B');
+  }
+});
