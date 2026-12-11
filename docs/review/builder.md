@@ -176,3 +176,12 @@ decide is listed here.
   - `e2e/25-rich-text.spec.ts`, 3 tests: typing, bold, lists, subscript
     and links; pasting HTML with scripts and handlers; a failed save
     retrying, and a toast's Undo.
+
+## Results (all checks, at dcad3d5)
+
+| Check | Result |
+|---|---|
+| Typecheck, lint, build | pass |
+| Unit | 264/264 |
+| DB | 255/255 |
+| Browser (Chromium + WebKit) | 189 passed |
