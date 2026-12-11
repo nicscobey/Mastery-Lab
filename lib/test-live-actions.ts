@@ -72,3 +72,12 @@ export async function submitForStudent(attemptId: string): Promise<Result<Attemp
   if (!isUuid(attemptId)) return { ok: false, error: "Invalid request." };
   return control("submit_for_student", { p_attempt_id: attemptId });
 }
+
+/** "Let them try again": a student locked out by wrong access codes may try again (live view and Results). */
+export async function letStudentTryAgain(periodTestId: string, studentId: string): Promise<Result<true>> {
+  if (!isUuid(periodTestId) || !isUuid(studentId)) return { ok: false, error: "Invalid request." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("let_student_try_code_again", { p_assignment_id: periodTestId, p_student_id: studentId });
+  if (error) return { ok: false, error: explain(error) };
+  return { ok: true, value: true };
+}

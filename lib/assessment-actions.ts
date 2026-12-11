@@ -83,6 +83,11 @@ export async function saveAssessmentSettings(courseId: string, testId: string, s
     } else if (key === "results_release") {
       if (value !== "on_submit" && value !== "after_close" && value !== "manual") return invalid;
       clean[key] = value;
+    } else if (key === "code_lock_after") {
+      if (value !== null && (typeof value !== "number" || !Number.isInteger(value) || value < 3 || value > 20)) {
+        return { error: "Use 3 to 20.", retry: false };
+      }
+      clean[key] = value;
     } else {
       return invalid;
     }
@@ -135,7 +140,7 @@ export async function resetToDefaults(courseId: string, testId: string, started:
   const { data: defaults, error } = await supabase.rpc("course_defaults_of", { p_course_id: courseId });
   if (error || !defaults) return error ? plain(error) : invalid;
   const a = (defaults as { assessment: Record<string, unknown> }).assessment;
-  const keys = ["calculator", "reference_sheet_ids", "results_release", "show_answers"];
+  const keys = ["calculator", "reference_sheet_ids", "results_release", "show_answers", "code_lock_after"];
   if (!started) keys.push("time_limit_minutes", "shuffle_questions", "shuffle_choices", "one_at_a_time", "allow_back");
   const saved = await supabase.rpc("save_assessment_settings", {
     p_assessment_id: testId,

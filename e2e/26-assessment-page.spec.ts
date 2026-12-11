@@ -19,7 +19,9 @@ import { authFile, seed } from "./seed-data";
 //    January 11–15, 2027 is moved by whole weeks to start at least 3 days
 //    from today (no move until then), so the tests run any day of any year:
 //    see pacificaShift.
-// 4. Stored instructions with a script, onerror= and a javascript: link
+// 4. Lock after wrong codes: the student locked out, the teacher's "Let them
+//    try again" (live view, Results), the course default.
+// 5. Stored instructions with a script, onerror= and a javascript: link
 //    render safely; no Due: open until Close now.
 // The assessments come from e2e/assessment-fixture.mjs (questions written
 // in 15-test-builder); these tests change data, so they run in order.
@@ -36,7 +38,7 @@ function makeAssessment(
   courseId: string,
   title: string,
   questions: number,
-  options: { rawInstructions?: string; assignClass?: string } = {},
+  options: { rawInstructions?: string; assignClass?: string; accessCode?: string; codeLockAfter?: number } = {},
 ): { unit: string; test: string; assignment: string | null } {
   const args = [path.join(__dirname, "assessment-fixture.mjs"), courseId, title, String(questions), JSON.stringify(options)];
   return JSON.parse(execFileSync("node", args, { encoding: "utf8" }));
@@ -127,12 +129,21 @@ test.describe("settings and the student's side", () => {
     await settings.getByTestId("access-code-switch").check();
     const code = settings.getByTestId("access-code");
     await expect(code).toHaveValue(/^[A-HJ-NP-Z2-9]{6}$/);
-    // Letters and digits only, shown in capitals.
+    // Letters and digits only, kept exactly as typed (the case matters).
     await code.fill("lab-42x");
     await expect(settings).toContainText("Not saved: Use letters and digits only.");
-    await code.fill("lab42x");
-    await expect(code).toHaveValue("LAB42X");
+    await code.fill("Lab42x");
+    await expect(code).toHaveValue("Lab42x");
     await code.blur();
+
+    // Lock after wrong codes: off by default; 5 when turned on, 3 to 20.
+    const lock = settings.getByRole("switch", { name: "Lock after wrong codes" });
+    await expect(lock).not.toBeChecked();
+    await lock.check();
+    await expect(settings.getByTestId("code-lock-count")).toHaveValue("5");
+    await settings.getByTestId("code-lock-count").fill("2");
+    await expect(settings).toContainText("Not saved: Use 3 to 20.");
+    await settings.getByTestId("code-lock-count").fill("8");
 
     await settings.getByRole("switch", { name: "Show one question at a time" }).check();
     const back = settings.getByRole("switch", { name: "Students can go back to earlier questions" });
@@ -145,7 +156,13 @@ test.describe("settings and the student's side", () => {
     await page.reload();
     await expect(settings.getByRole("textbox", { name: "Instructions (optional)" })).toContainText("Bring a pencil. No notes.");
     await expect(settings.getByRole("textbox", { name: "Instructions (optional)" }).locator("strong, b")).toHaveText("No notes.");
-    await expect(settings.getByTestId("access-code")).toHaveValue("LAB42X");
+    await expect(settings.getByTestId("access-code")).toHaveValue("Lab42x");
+    await expect(settings.getByRole("switch", { name: "Lock after wrong codes" })).toBeChecked();
+    await expect(settings.getByTestId("code-lock-count")).toHaveValue("8");
+    // Off again for this one: the student below tries wrong codes without a lock.
+    await settings.getByRole("switch", { name: "Lock after wrong codes" }).uncheck();
+    await expect(settings.getByTestId("code-lock-count")).toHaveCount(0);
+    await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
     await expect(settings.getByRole("switch", { name: "Show one question at a time" })).toBeChecked();
     await expect(settings.getByRole("switch", { name: "Students can go back to earlier questions" })).not.toBeChecked();
     await expect(settings.getByTestId("calculator").getByLabel("Scientific")).toBeChecked();
@@ -166,7 +183,7 @@ test.describe("settings and the student's side", () => {
     await expect(row.getByTestId("row-rule")).toHaveText("");
 
     await row.getByTestId("open-live-view").click();
-    await expect(page.getByTestId("live-access-code")).toContainText("LAB42X");
+    await expect(page.getByTestId("live-access-code")).toContainText("Lab42x");
   });
 });
 
@@ -180,10 +197,15 @@ test.describe("student", () => {
     await expect(main.getByTestId("test-instructions").locator("strong, b")).toHaveText("No notes.");
     await expect(main.getByTestId("one-at-a-time-rule")).toHaveText("You see one question at a time, and you can't go back to a question once you move on.");
     const code = main.getByTestId("student-access-code");
-    await code.fill("WRONG1");
-    await main.getByTestId("start-test").click();
-    await expect(main.getByRole("alert")).toHaveText("That access code isn't right.");
-    await code.fill("lab42x");
+    // The case matters; a wrong code empties the box and puts the cursor back in it (no lock here, so no limit).
+    for (const wrong of ["WRONG1", "lab42x"]) {
+      await code.fill(wrong);
+      await main.getByTestId("start-test").click();
+      await expect(main.getByRole("alert")).toHaveText("That access code isn't right.");
+      await expect(code).toHaveValue("");
+      await expect(code).toBeFocused();
+    }
+    await code.fill("Lab42x");
     await main.getByTestId("start-test").click();
     await main.getByTestId("enter-fullscreen").click();
 
@@ -268,6 +290,88 @@ test.describe("the live view", () => {
     const log = page.getByTestId("live-log");
     await expect(log).toContainText("entered a wrong access code");
     await expect(log).not.toContainText("WRONG1");
+  });
+});
+
+// Lock after 3 wrong codes (fixture): the student is locked out until the
+// teacher lets them try again from the live view; Results shows it too.
+let locked = { unit: "", test: "", assignment: null as string | null };
+
+test.describe("lock after wrong codes, student", () => {
+  test.use({ storageState: authFile("student") });
+
+  test("3 wrong codes lock the student out, even with the right code; the box empties each time", async ({ page }) => {
+    locked = makeAssessment(chem.id, "Locked check", 1, { assignClass: p2.id, accessCode: "Mole42", codeLockAfter: 3 });
+    await page.goto(`/tests/${locked.assignment}`);
+    const main = page.getByRole("main");
+    const code = main.getByTestId("student-access-code");
+    for (const [wrong, message] of [
+      ["mole42", "That access code isn't right."],
+      ["MOLE42", "That access code isn't right."],
+      ["Mole41", "Ask your teacher to let you in."],
+      ["Mole42", "Ask your teacher to let you in."],
+    ]) {
+      await code.fill(wrong);
+      await main.getByTestId("start-test").click();
+      await expect(main.getByRole("alert")).toHaveText(message);
+      await expect(code).toHaveValue("");
+      await expect(code).toBeFocused();
+    }
+  });
+});
+
+test.describe("lock after wrong codes, teacher", () => {
+  test("Results and the live view show who is locked out; Let them try again unlocks them", async ({ page }) => {
+    await page.goto(`${cls}/tests/${locked.test}/periods/${p2.id}`);
+    const resultRow = page.getByTestId("test-result-row").filter({ has: page.getByTestId("code-locked") });
+    await expect(resultRow).toHaveCount(1);
+    await expect(resultRow.getByRole("button", { name: /try the access code again/ })).toBeVisible();
+
+    await page.goto(`${cls}/tests/${locked.test}/live`);
+    const log = page.getByTestId("live-log");
+    await expect(log).toContainText("entered a wrong access code and is locked out");
+    const row = page.getByTestId("live-row").filter({ has: page.getByTestId("code-locked") });
+    await expect(row).toHaveCount(1);
+    await row.getByRole("button", { name: /try the access code again/ }).click();
+    await expect(page.getByTestId("code-locked")).toHaveCount(0);
+    await expect(log).toContainText("can try the access code again (you let them)");
+
+    await page.goto(`${cls}/tests/${locked.test}/periods/${p2.id}`);
+    await expect(page.getByTestId("code-locked")).toHaveCount(0);
+  });
+});
+
+test.describe("lock after wrong codes, student again", () => {
+  test.use({ storageState: authFile("student") });
+
+  test("let in again: the right code starts it", async ({ page }) => {
+    await page.goto(`/tests/${locked.assignment}`);
+    const main = page.getByRole("main");
+    await main.getByTestId("student-access-code").fill("Mole42");
+    await main.getByTestId("start-test").click();
+    await expect(main.getByTestId("enter-fullscreen")).toBeVisible();
+  });
+});
+
+test.describe("lock after wrong codes, course default", () => {
+  test("Class settings: Lock after wrong access codes for new assessments", async ({ page }) => {
+    await page.goto(`${cls}/settings`);
+    await closeTour(page);
+    const lock = page.getByRole("switch", { name: "Lock after wrong access codes" });
+    await expect(lock).not.toBeChecked();
+    await lock.check();
+    await expect(page.getByTestId("code-lock-count")).toHaveValue("5");
+    await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
+    await page.reload();
+    await expect(page.getByRole("switch", { name: "Lock after wrong access codes" })).toBeChecked();
+    const fresh = makeAssessment(chem.id, "Default lock", 1);
+    await page.goto(`${cls}/tests/${fresh.test}?tab=settings`);
+    await expect(page.getByRole("switch", { name: "Lock after wrong codes" })).toBeChecked();
+    await expect(page.getByTestId("code-lock-count")).toHaveValue("5");
+    // Back off, as the other tests expect.
+    await page.goto(`${cls}/settings`);
+    await page.getByRole("switch", { name: "Lock after wrong access codes" }).uncheck();
+    await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
   });
 });
 

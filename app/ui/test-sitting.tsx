@@ -86,6 +86,7 @@ export function TestTaker({
 }) {
   const inBrowser = useInBrowser();
   const [code, setCode] = useState("");
+  const codeRef = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<AttemptState | null>(initial);
   const [phase, setPhase] = useState<Phase>(initial ? "gate" : "rules");
   const [offset, setOffset] = useState(() => (initial ? clockOffset(initial.server_now, Date.now()) : 0));
@@ -124,8 +125,14 @@ export function TestTaker({
     }
     startTransition(async () => {
       const r = await startTestAttempt(periodTestId, needsCode ? code : null);
-      if (!r.ok) setError(r.error);
-      else begin(r.value);
+      if (!r.ok) {
+        setError(r.error);
+        // A wrong code (or a lockout): an empty box, ready for the next try.
+        if ("codeError" in r) {
+          setCode("");
+          codeRef.current?.focus();
+        }
+      } else begin(r.value);
     });
   }
 
@@ -154,15 +161,20 @@ export function TestTaker({
                 id="access-code"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
+                ref={codeRef}
                 autoComplete="off"
-                autoCapitalize="characters"
+                autoCapitalize="none"
+                autoCorrect="off"
                 spellCheck={false}
                 maxLength={12}
                 required
-                className={`${inputClass} w-40 font-mono uppercase tracking-widest`}
+                aria-describedby="access-code-hint"
+                className={`${inputClass} w-40 font-mono tracking-widest`}
                 data-testid="student-access-code"
               />
-              <p className="mt-1 text-xs text-slate-500">Your teacher gives you this code.</p>
+              <p id="access-code-hint" className="mt-1 text-xs text-slate-500">
+                Your teacher gives you this code. Type it exactly, capitals and all.
+              </p>
             </div>
           )}
           <button type="submit" disabled={pending || !inBrowser} className={primaryButtonClass} data-testid="start-test">

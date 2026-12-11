@@ -17,21 +17,24 @@ import {
   parseTab,
   periodDifferences,
   settingsFromDefaults,
+  CODE_LOCK_DEFAULT,
+  codeLockProblem,
   settingsSummary,
   shortClassWarning,
   statusTag,
 } from "../assessment-page";
 
-const DEFAULTS = settingsFromDefaults({
+const DEFAULTS_RAW = {
   category_id: null,
   time_limit_minutes: 30,
   shuffle_questions: true,
   shuffle_choices: true,
   reference_sheet_ids: ["periodic-table"],
-  results_release: "on_submit",
+  results_release: "on_submit" as const,
   show_answers: false,
-  attempt_counts: "highest",
-});
+  attempt_counts: "highest" as const,
+};
+const DEFAULTS = settingsFromDefaults(DEFAULTS_RAW);
 
 test("tabs: ?tab= picks one, anything else is Questions", () => {
   assert.equal(parseTab("settings"), "settings");
@@ -47,6 +50,14 @@ test("course defaults: older saved defaults get the new settings' built-ins", ()
   assert.equal(DEFAULTS.oneAtATime, false);
   assert.equal(DEFAULTS.allowBack, true);
   assert.equal(DEFAULTS.calculator, "off");
+  assert.equal(DEFAULTS.codeLockAfter, null, "Lock after wrong codes: off");
+  assert.equal(settingsFromDefaults({ ...DEFAULTS_RAW, code_lock_after: 7 }).codeLockAfter, 7);
+});
+
+test("Lock after N wrong codes: 3 to 20", () => {
+  assert.equal(CODE_LOCK_DEFAULT, 5);
+  for (const ok of ["3", "5", " 20 "]) assert.equal(codeLockProblem(ok), null);
+  for (const bad of ["2", "21", "", "4.5", "five", "-3"]) assert.equal(codeLockProblem(bad), "Use 3 to 20.");
 });
 
 test("not the default: which settings differ, sheets in any order", () => {
@@ -86,8 +97,9 @@ test("access code: 6 readable characters; typed codes cleaned and checked", () =
   assert.match(code, /^[A-Z2-9]{6}$/);
   assert.doesNotMatch(code, /[01IOL]/);
   for (let n = 0; n < 50; n += 1) assert.match(newAccessCode(), /^[A-HJKMNP-Z2-9]{6}$/);
-  assert.equal(cleanAccessCode(" mo le42 "), "MOLE42");
+  assert.equal(cleanAccessCode(" Mo le42 "), "Mole42", "kept as typed, case included");
   assert.equal(accessCodeProblem("mole42"), null);
+  assert.equal(accessCodeProblem("MoLe42"), null);
   assert.equal(accessCodeProblem("ab1"), "Use 4 to 12 letters and digits.");
   assert.equal(accessCodeProblem("abcdefghijklm"), "Use 4 to 12 letters and digits.");
   assert.equal(accessCodeProblem("mole-42"), "Use letters and digits only.");

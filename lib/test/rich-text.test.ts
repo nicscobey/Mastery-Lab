@@ -22,6 +22,13 @@ test("loose text gets a paragraph; tags are closed", () => {
   assert.equal(s("<p>one<p>two"), "<p>one</p><p>two</p>");
 });
 
+test("a space between two inline pieces is kept (the editor's caret helper in between), not between blocks", () => {
+  assert.equal(s("<p><b>bold</b> <i>italic</i></p>"), "<p><strong>bold</strong> <em>italic</em></p>");
+  assert.equal(s("<p><b>bold</b>\u200b <i>italic</i>\u200b <u>under</u></p>"), "<p><strong>bold</strong> <em>italic</em> <u>under</u></p>");
+  assert.equal(s("<p>one</p> <p>two</p>"), "<p>one</p><p>two</p>");
+  assert.equal(s("<ul> <li>a</li> <li>b</li> </ul>"), "<ul><li>a</li><li>b</li></ul>");
+});
+
 test("scripts, handlers and dangerous links never survive", () => {
   const attacks = [
     "<script>alert(1)</script>",

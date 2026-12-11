@@ -41,6 +41,8 @@ export type ResultRow = {
   pastClose: boolean;
   /** This test's settings for them: extra time (null = their usual), attempts allowed, their own window. */
   settings: { multiplier: number | null; attemptsAllowed: number; opensAt: string | null; closesAt: string | null } | null;
+  /** Locked out by wrong access codes until the teacher lets them try again. */
+  codeLocked: boolean;
 };
 
 export type ItemRow = {
@@ -104,7 +106,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
   if (!test || !placed || !period) return null;
   await io();
   const supabase = await createClient();
-  const [aa, cells, itemStats, skillStats, own, settings] = await Promise.all([
+  const [aa, cells, itemStats, skillStats, own, settings, locks] = await Promise.all([
     supabase.from("assessment_assignments").select("results_release, results_released_at, closes_at, attempt_counts, show_answers").eq("id", placed.id).maybeSingle(),
     supabase
       .from("test_gradebook_cells")
@@ -119,8 +121,9 @@ export async function getTestResults(content: ClassContent, testId: string, peri
     supabase.from("assessment_skill_stats").select("objective_id, on_paper, right_count, share_right").eq("assessment_assignment_id", placed.id),
     supabase.from("assessments").select("test_only_objective_id").eq("id", testId).maybeSingle(),
     supabase.from("assessment_student_settings").select("student_id, time_multiplier, attempts_allowed, opens_at, closes_at").eq("assignment_id", placed.id),
+    supabase.rpc("assessment_code_locks", { p_assessment_id: testId }),
   ]);
-  if (aa.error || !aa.data || cells.error || itemStats.error || skillStats.error || own.error || settings.error) {
+  if (aa.error || !aa.data || cells.error || itemStats.error || skillStats.error || own.error || settings.error || locks.error) {
     throw new Error("Could not load the results.");
   }
 
@@ -148,6 +151,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
   const wrongFor = byId(wrong.data, "body");
   const ownSkill = own.data?.test_only_objective_id as string | undefined;
   const settingFor = new Map((settings.data ?? []).map((x) => [x.student_id as string, x]));
+  const locked = new Set(((locks.data ?? []) as { assignment_id: string; student_id: string }[]).filter((l) => l.assignment_id === placed.id).map((l) => l.student_id));
   const skillName = (id: string) => (id === ownSkill ? "Only on this assessment" : ((byId(objectives.data, "title").get(id) as string) ?? "Skill"));
 
   const rows: ResultRow[] = (cells.data ?? [])
@@ -183,6 +187,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
               closesAt: (st.closes_at as string | null) ?? null,
             }
           : null,
+        codeLocked: locked.has(c.student_id as string),
       };
     })
     .sort((a, b) => Number(a.removed) - Number(b.removed) || a.name.localeCompare(b.name));

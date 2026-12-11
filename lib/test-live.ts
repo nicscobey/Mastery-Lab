@@ -30,6 +30,8 @@ export type LiveStudent = {
   pausedAt: string | null;
   attemptNumber: number | null;
   attemptsAllowed: number;
+  /** Locked out by wrong access codes until the teacher lets them try again. */
+  codeLocked: boolean;
 };
 
 export type LiveEvent = {
@@ -111,6 +113,7 @@ export function toLiveState(raw: Raw): LiveState {
         pausedAt: str(s.paused_at),
         attemptNumber: s.attempt_number === null || s.attempt_number === undefined ? null : Number(s.attempt_number),
         attemptsAllowed: Number(s.attempts_allowed ?? 1),
+        codeLocked: Boolean(s.code_locked),
       };
     }),
     events: ((raw.events as Raw[]) ?? []).filter((e) => !hiddenByReload(e)).map((e) => ({
@@ -268,7 +271,9 @@ export function logText(e: Pick<LiveEvent, "kind" | "reason" | "excused"> & Part
     case "fullscreen_unavailable":
       return "can't use full screen on this device";
     case "code_wrong":
-      return "entered a wrong access code";
+      return e.reason === "locked" ? "entered a wrong access code and is locked out" : "entered a wrong access code";
+    case "code_unlocked":
+      return "can try the access code again (you let them)";
     default:
       return e.kind;
   }

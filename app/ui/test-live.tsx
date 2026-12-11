@@ -4,12 +4,20 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
+import { LetTryAgain } from "@/app/ui/let-try-again";
 import { LocalTime } from "@/app/ui/local-time";
 import { TestAlertsSetup } from "@/app/ui/test-alerts";
 import { createClient } from "@/lib/supabase/client";
 import { closeTestPeriodNow } from "@/lib/test-actions";
 import { canCloseNow, closeNowConfirmText } from "@/lib/test-rules";
-import { addStudentTime, loadLiveState, pauseStudent, recordConnectionLost, resumeStudent, submitForStudent } from "@/lib/test-live-actions";
+import {
+  addStudentTime,
+  loadLiveState,
+  pauseStudent,
+  recordConnectionLost,
+  resumeStudent,
+  submitForStudent,
+} from "@/lib/test-live-actions";
 import {
   addMinutesProblem,
   alertText,
@@ -82,6 +90,7 @@ const LOGGED = new Set([
   "paused",
   "unpaused",
   "code_wrong",
+  "code_unlocked",
 ]);
 
 declare global {
@@ -258,7 +267,7 @@ export function LiveView({
         return;
       }
       setState((s) => {
-        let next = patch(s, m.student_id, m.kind === "connection_lost" || m.kind === "code_wrong" ? {} : { lastSeenAt: m.at });
+        let next = patch(s, m.student_id, m.kind === "connection_lost" || m.kind === "code_wrong" || m.kind === "code_unlocked" ? {} : { lastSeenAt: m.at });
         if (m.event_id && LOGGED.has(m.kind)) {
           const st = next.students.find((x) => x.studentId === m.student_id);
           const e: LiveEvent = {
@@ -288,6 +297,8 @@ export function LiveView({
           if (m.excuses_event_id) next = { ...next, events: next.events.filter((x) => x.id !== m.excuses_event_id) };
         }
         if (m.kind === "connection_lost") next = patch(next, m.student_id, { lostAt: m.at });
+        if (m.kind === "code_wrong" && m.reason === "locked") next = patch(next, m.student_id, { codeLocked: true });
+        if (m.kind === "code_unlocked") next = patch(next, m.student_id, { codeLocked: false });
         return next;
       });
       if (m.kind === "left" && m.event_id) {
@@ -664,6 +675,7 @@ function Row({
               View timeline
             </Link>
           )}
+          {s.codeLocked && <LetTryAgain periodTestId={s.periodTestId} studentId={s.studentId} name={s.name} />}
           {s.status === "in_progress" && s.attemptId && (
             <Controls attemptId={s.attemptId} studentId={s.studentId} name={s.name} paused={s.pausedAt !== null} kindWord={kindWord} onClock={onClock} />
           )}

@@ -3,7 +3,8 @@
 // question editor itself is tested in 15-test-builder). Puts it in a new unit.
 // Options (JSON, optional): "rawInstructions" stores instructions as given,
 // straight into the table (as if saved without the app's cleaning), and
-// "assignClass" assigns it to that period, open now with no due time.
+// "assignClass" assigns it to that period, open now with no due time;
+// "accessCode" and "codeLockAfter" set those settings first.
 // Prints {"unit", "test", "assignment"}.
 //   node e2e/assessment-fixture.mjs <courseId> <title> <questions> [options]
 import { localSupabase } from './local-supabase.mjs';
@@ -21,6 +22,10 @@ try {
   await s.as(teacher, 'select public.save_assessment_settings($1, $2::jsonb)', [test, JSON.stringify({ title })]);
   for (let i = 1; i <= Number(n); i += 1) {
     await s.as(teacher, 'select public.create_test_question($1, null, $2, $3, 1, null, 1)', [test, `Question ${i}`, ['Right', 'Wrong 1', 'Wrong 2', 'Wrong 3']]);
+  }
+  if (options.accessCode) await s.as(teacher, 'select public.set_assessment_access_code($1, $2)', [test, options.accessCode]);
+  if (options.codeLockAfter) {
+    await s.as(teacher, 'select public.save_assessment_settings($1, $2::jsonb)', [test, JSON.stringify({ code_lock_after: options.codeLockAfter })]);
   }
   if (options.rawInstructions) {
     await s.owner('update public.assessments set instructions_html = $2 where id = $1', [test, options.rawInstructions]);

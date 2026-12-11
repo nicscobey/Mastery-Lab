@@ -21,6 +21,7 @@ const INPUT_MAX_LENGTH = 200_000;
 
 type Tag = "p" | "br" | "strong" | "em" | "u" | "sub" | "sup" | "ul" | "ol" | "li" | "a" | "img";
 
+const INLINE_TAGS = new Set<string>(["strong", "em", "u", "sub", "sup", "a", "img"]);
 const SYNONYMS: Record<string, Tag> = {
   p: "p",
   div: "p",
@@ -219,6 +220,9 @@ export function sanitizeRichText(input: string | null | undefined): string {
     }
     const tag = SYNONYMS[name];
     if (!tag) continue; // unknown: dropped, its text kept
+    // A space between two inline pieces ("<b>bold</b> <i>italic</i>") is
+    // kept; between blocks it isn't.
+    if (pendingSpace && !closing && INLINE_TAGS.has(tag)) out.push(" ");
     pendingSpace = false;
 
     if (closing) {

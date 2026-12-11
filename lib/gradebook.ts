@@ -24,6 +24,8 @@ export type AssessmentDefaults = {
   reference_sheet_ids: string[];
   results_release: ResultsRelease;
   show_answers: boolean;
+  /** "Lock after N wrong codes": null = off. */
+  code_lock_after: number | null;
   attempt_counts: "highest" | "latest";
 };
 export type PracticeDefaults = { category_id: string | null; reference_sheet_ids: string[] };

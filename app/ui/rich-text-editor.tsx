@@ -35,6 +35,10 @@ const BUTTONS: { command: Command; label: string; text: React.ReactNode; classNa
 ];
 const LINK_SHORTCUT: Shortcut = { key: "K", code: "KeyK" };
 
+/** Formats Safari can carry into the next line after they were turned off (see offForTyping). */
+const CARRIED: Command[] = ["bold", "italic", "underline"];
+const FORMAT_TAGS: Partial<Record<Command, string[]>> = { bold: ["B", "STRONG"], italic: ["I", "EM"], underline: ["U"] };
+
 /** "⌘B" / "⌘⇧7" on a Mac, "Ctrl+B" / "Ctrl+Shift+7" elsewhere. */
 function shortcutText(s: Shortcut, mac: boolean): string {
   return mac ? `⌘${s.shift ? "⇧" : ""}${s.key}` : `Ctrl+${s.shift ? "Shift+" : ""}${s.key}`;
@@ -43,6 +47,13 @@ function shortcutText(s: Shortcut, mac: boolean): string {
 function ariaShortcut(s: Shortcut): string {
   const k = `${s.shift ? "Shift+" : ""}${s.key}`;
   return `Control+${k} Meta+${k}`;
+}
+function queryState(c: Command): boolean {
+  try {
+    return document.queryCommandState(c);
+  } catch {
+    return false;
+  }
 }
 const onMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 const noSubscribe = () => () => {};
@@ -139,8 +150,50 @@ export function RichTextEditor({
       emit();
       return;
     }
+    const carried = CARRIED.includes(command as Command) && document.getSelection()?.isCollapsed && queryState(command as Command);
     document.execCommand(command, false, arg);
+    if (carried) offForTyping.current.add(command as Command);
     emit();
+  };
+
+  /**
+   * Bold, italic or underline turned off with nothing selected: Safari stops
+   * it for typing, but Enter brings it back on the next line. So the
+   * editor remembers it until the next input, and if that input is Enter and
+   * the format is on again, turns it off with the same command (so undo and
+   * redo still work).
+   */
+  const offForTyping = useRef<Set<Command>>(new Set());
+  const afterInput = (e: React.FormEvent<HTMLDivElement>) => {
+    const off = offForTyping.current;
+    if (off.size > 0 && (e.nativeEvent as InputEvent).inputType === "insertParagraph") unwrapEmpty(off);
+    off.clear();
+    emit();
+  };
+
+  /** The new, empty line's copies of formats that were turned off (Safari's <u><br></u>) are taken away. */
+  const unwrapEmpty = (off: Set<Command>) => {
+    const el = box.current;
+    const sel = document.getSelection();
+    if (!el || !sel || !sel.isCollapsed || !sel.anchorNode) return;
+    const tags = new Set([...off].flatMap((c) => FORMAT_TAGS[c] ?? []));
+    let node: Node | null = sel.anchorNode.nodeType === Node.ELEMENT_NODE ? sel.anchorNode : sel.anchorNode.parentNode;
+    let changed = false;
+    while (node && node !== el && tags.has(node.nodeName) && !(node.textContent ?? "").replace(/\u200b/g, "")) {
+      const parent: Node | null = node.parentNode;
+      while (node.firstChild) parent?.insertBefore(node.firstChild, node);
+      parent?.removeChild(node);
+      node = parent;
+      changed = true;
+    }
+    if (changed && node) {
+      const range = document.createRange();
+      range.setStart(node, 0);
+      range.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      for (const c of off) if (queryState(c)) document.execCommand(c, false);
+    }
   };
 
   /**
@@ -276,7 +329,7 @@ export function RichTextEditor({
             suppressContentEditableWarning
             data-testid={testId ? `${testId}-box` : undefined}
             className={`min-h-28 px-3 py-2 outline-none ${richTextClass}`}
-            onInput={emit}
+            onInput={afterInput}
             onBlur={() => {
               // Tidy what the browser wrote (the caret isn't here now).
               const el = box.current;

@@ -55,7 +55,7 @@ export async function getAssessmentPage(content: ClassContent, testId: string): 
   const [test, code, activity, categories, defaults, rows, attempts, classes] = await Promise.all([
     supabase
       .from("assessments")
-      .select("title, instructions, instructions_html, one_at_a_time, allow_back, calculator, reference_sheet_ids, results_release, show_answers, updated_at")
+      .select("title, instructions, instructions_html, one_at_a_time, allow_back, calculator, reference_sheet_ids, results_release, show_answers, code_lock_after, updated_at")
       .eq("id", testId)
       .single(),
     supabase.from("assessment_access_codes").select("code").eq("assessment_id", testId).maybeSingle(),
@@ -100,6 +100,7 @@ export async function getAssessmentPage(content: ClassContent, testId: string): 
     sheets: allowedSheets(t.reference_sheet_ids),
     release: t.results_release as ResultsRelease,
     showAnswers: Boolean(t.show_answers),
+    codeLockAfter: (t.code_lock_after as number | null) ?? null,
     attemptCounts: builder.test.attemptCounts,
     categoryId: (activity.data.category_id as string | null) ?? null,
   };

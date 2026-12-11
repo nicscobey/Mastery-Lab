@@ -49,6 +49,8 @@ export type ItemSettings = {
   sheets: string[];
   release: ResultsRelease;
   showAnswers: boolean;
+  /** "Lock after N wrong codes": null = off (each wrong code waits 2 seconds instead). */
+  codeLockAfter: number | null;
   attemptCounts: "highest" | "latest";
   categoryId: string | null;
 };
@@ -65,12 +67,15 @@ export const SETTING_DB_KEYS: Record<SettingKey, string> = {
   sheets: "reference_sheet_ids",
   release: "results_release",
   showAnswers: "show_answers",
+  codeLockAfter: "code_lock_after",
   attemptCounts: "attempt_counts",
   categoryId: "category_id",
 };
 
 /** The course defaults as item settings. */
-export function settingsFromDefaults(d: AssessmentDefaults & Partial<{ one_at_a_time: boolean; allow_back: boolean; calculator: string }>): ItemSettings {
+export function settingsFromDefaults(
+  d: Omit<AssessmentDefaults, "code_lock_after"> & Partial<{ one_at_a_time: boolean; allow_back: boolean; calculator: string; code_lock_after: number | null }>,
+): ItemSettings {
   return {
     timeLimitMinutes: d.time_limit_minutes,
     shuffleQuestions: d.shuffle_questions,
@@ -81,6 +86,7 @@ export function settingsFromDefaults(d: AssessmentDefaults & Partial<{ one_at_a_
     sheets: d.reference_sheet_ids,
     release: d.results_release,
     showAnswers: d.show_answers,
+    codeLockAfter: d.code_lock_after ?? null,
     attemptCounts: d.attempt_counts,
     categoryId: d.category_id,
   };
@@ -152,12 +158,19 @@ export function newAccessCode(random: () => number = Math.random): string {
   return out;
 }
 
-/** As stored: capitals, no spaces. */
-export const cleanAccessCode = (text: string) => text.replace(/\s+/g, "").toUpperCase();
+/** As stored: exactly as typed (the case matters), without spaces. */
+export const cleanAccessCode = (text: string) => text.replace(/\s+/g, "");
+
+/** "Lock after N wrong codes": 3 to 20, 5 when first turned on. */
+export const CODE_LOCK_DEFAULT = 5;
+export function codeLockProblem(text: string): string | null {
+  const n = Number(text.trim());
+  return /^\d{1,2}$/.test(text.trim()) && n >= 3 && n <= 20 ? null : "Use 3 to 20.";
+}
 
 export function accessCodeProblem(text: string): string | null {
   const code = cleanAccessCode(text);
-  if (!/^[A-Z0-9]*$/.test(code)) return "Use letters and digits only.";
+  if (!/^[A-Za-z0-9]*$/.test(code)) return "Use letters and digits only.";
   if (code.length < 4 || code.length > 12) return "Use 4 to 12 letters and digits.";
   return null;
 }

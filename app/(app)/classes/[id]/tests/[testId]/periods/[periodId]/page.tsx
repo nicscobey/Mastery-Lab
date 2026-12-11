@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { ActionButton } from "@/app/ui/action-button";
 import { Card } from "@/app/ui/card";
 import { ClassSkeleton } from "@/app/ui/class-header";
+import { LetTryAgain } from "@/app/ui/let-try-again";
 import { LocalTime } from "@/app/ui/local-time";
 import { StudentTestManage } from "@/app/ui/test-student-controls";
 import { requireTeacher } from "@/lib/auth";
@@ -249,6 +250,7 @@ function StudentRow({
       </td>
       <td className="px-5 py-2.5 text-right">
         <div className="flex flex-col items-end gap-1.5">
+          {r.codeLocked && <LetTryAgain periodTestId={periodTestId} studentId={r.studentId} name={r.name} reload />}
           {r.attemptId && (
             <Link href={testPaperPath(courseId, testId, r.attemptId)} className="font-medium whitespace-nowrap text-brand-700 hover:text-brand-900">
               View paper

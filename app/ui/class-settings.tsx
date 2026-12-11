@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useId, useRef, useState } from "react";
 import { Card } from "@/app/ui/card";
+import { CodeLockControl } from "@/app/ui/code-lock-control";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { OneTimeTip } from "@/app/ui/one-time-tip";
 import { SavedCheck, SaveStatusPill, SaveStatusProvider, useAutosave } from "@/app/ui/save-status";
@@ -574,6 +575,7 @@ function AssessmentFields({ courseId, defaults }: { courseId: string; defaults: 
         initial={defaults.results_release}
         choices={RESULTS_RELEASE_LABELS}
       />
+      <CodeLockDefault courseId={courseId} initial={defaults.code_lock_after ?? null} />
       <SwitchField
         courseId={courseId}
         kind="assessment"
@@ -593,6 +595,26 @@ function AssessmentFields({ courseId, defaults }: { courseId: string; defaults: 
         ]}
       />
     </>
+  );
+}
+
+/** "Lock after N wrong codes" for new assessments (off by default). */
+function CodeLockDefault({ courseId, initial }: { courseId: string; initial: number | null }) {
+  const [value, setValue] = useState(initial);
+  const save = useDefaultSave<number | null>(courseId, "assessment", "code_lock_after");
+  return (
+    <FieldRow label="Lock after wrong access codes" saved={null}>
+      <CodeLockControl
+        label="Lock after wrong access codes"
+        value={value}
+        saved={<SavedCheck state={save.state} error={save.error} />}
+        onChange={(v, now) => {
+          setValue(v);
+          if (now) save.saveNow(v);
+          else save.schedule(v);
+        }}
+      />
+    </FieldRow>
   );
 }
 

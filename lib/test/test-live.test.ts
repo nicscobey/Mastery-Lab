@@ -53,6 +53,7 @@ function student(name: string, over: Partial<LiveStudent> = {}): LiveStudent {
     pausedAt: null,
     attemptNumber: 1,
     attemptsAllowed: 1,
+    codeLocked: false,
     ...over,
   };
 }
@@ -193,6 +194,9 @@ test("8c: paused is never \"needs a look\"; its time left is frozen at the pause
   assert.equal(liveStatusText(student("A", { status: "submitted_by_teacher" }), NOW), "Submitted by you");
   assert.equal(liveCounts([student("A", { status: "submitted_by_teacher" }), student("B", { status: "submitted_by_timer" }), paused], NOW).submitted, 2);
   assert.equal(logText({ kind: "time_added", reason: null, excused: false, minutes: 5 }, "quiz"), "got 5 minutes more");
+  assert.equal(logText({ kind: "code_wrong", reason: null, excused: false }, "quiz"), "entered a wrong access code");
+  assert.equal(logText({ kind: "code_wrong", reason: "locked", excused: false }, "quiz"), "entered a wrong access code and is locked out");
+  assert.equal(logText({ kind: "code_unlocked", reason: null, excused: false }, "quiz"), "can try the access code again (you let them)");
   assert.equal(logText({ kind: "time_added", reason: null, excused: false, minutes: 1 }, "quiz"), "got 1 minute more");
   assert.equal(logText({ kind: "paused", reason: null, excused: false }, "quiz"), "was paused");
   assert.equal(logText({ kind: "unpaused", reason: null, excused: false }, "quiz"), "was resumed");

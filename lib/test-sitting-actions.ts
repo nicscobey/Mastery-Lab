@@ -15,18 +15,25 @@ import type { AttemptState } from "@/lib/test-sitting";
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
-/** Starts the attempt (the clock starts now), or resumes the one in progress. */
-export async function startTestAttempt(periodTestId: string, accessCode: string | null = null): Promise<Result<AttemptState>> {
+/**
+ * Starts the attempt (the clock starts now), or resumes the one in progress.
+ * `codeError`: the access code was wrong, missing or locked out (the box is
+ * cleared for another try).
+ */
+export async function startTestAttempt(
+  periodTestId: string,
+  accessCode: string | null = null,
+): Promise<Result<AttemptState> | { ok: false; error: string; codeError: true }> {
   if (!isUuid(periodTestId) || (accessCode !== null && (typeof accessCode !== "string" || accessCode.length > 40))) {
     return { ok: false, error: "Invalid request." };
   }
   const supabase = await createClient();
-  const code = accessCode?.trim() ? accessCode.trim() : null;
+  const code = accessCode?.trim() ? accessCode.trim() : null; // the case matters: kept as typed
   const { data, error } = await supabase.rpc("start_assessment_attempt", { p_assignment_id: periodTestId, p_access_code: code });
   if (error || !data) return { ok: false, error: error ? explain(error) : "Something went wrong." };
   // A wrong or refused access code comes back as data (so its log row stays).
   const codeError = (data as { code_error?: unknown }).code_error;
-  if (typeof codeError === "string") return { ok: false, error: codeError };
+  if (typeof codeError === "string") return { ok: false, error: codeError, codeError: true };
   return { ok: true, value: data as AttemptState };
 }
 

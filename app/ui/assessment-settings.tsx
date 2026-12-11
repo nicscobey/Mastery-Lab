@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { useLiveSettings, useSetTabStatus } from "@/app/ui/assessment-shell";
 import { Card } from "@/app/ui/card";
+import { CodeLockControl } from "@/app/ui/code-lock-control";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { RichTextEditor } from "@/app/ui/rich-text-editor";
 import { SavedCheck, useAutosave, type SaveResult } from "@/app/ui/save-status";
@@ -113,6 +114,13 @@ export function AssessmentSettingsTab({
         <div className="divide-y divide-slate-100 px-5">
           <InstructionsField courseId={courseId} testId={testId} initial={initial.instructionsHtml} disabled={archived} />
           <AccessCodeField courseId={courseId} testId={testId} initial={initial.accessCode} disabled={archived} />
+          <CodeLockField
+            value={values.codeLockAfter}
+            save={saveKey("codeLockAfter")}
+            onChange={(v) => set("codeLockAfter", v)}
+            disabled={archived}
+            tag={tag("codeLockAfter")}
+          />
         </div>
       </Card>
 
@@ -440,7 +448,7 @@ function AccessCodeField({ courseId, testId, initial, disabled }: { courseId: st
               if (!accessCodeProblem(v)) save.schedule(v);
             }}
             onBlur={() => !problem && save.saveNow()}
-            className={`${inputClass} mt-0 w-36 font-mono uppercase tracking-widest`}
+            className={`${inputClass} mt-0 w-36 font-mono tracking-widest`}
           />
           <button
             type="button"
@@ -456,6 +464,42 @@ function AccessCodeField({ courseId, testId, initial, disabled }: { courseId: st
           </button>
         </>
       )}
+    </Row>
+  );
+}
+
+/** "Lock after N wrong codes" (only matters with an access code). */
+function CodeLockField({
+  value,
+  save: saveValue,
+  onChange,
+  disabled,
+  tag,
+}: {
+  value: number | null;
+  save: (v: number | null) => Promise<SaveResult>;
+  onChange: (v: number | null) => void;
+  disabled: boolean;
+  tag: React.ReactNode;
+}) {
+  const save = useAutosave(saveValue);
+  return (
+    <Row
+      label="Lock after wrong codes"
+      hint="With an access code. On: after that many wrong codes, a student waits for you to let them try again (live view or Results). Off: each wrong code takes 2 seconds to answer."
+      tag={tag}
+    >
+      <CodeLockControl
+        label="Lock after wrong codes"
+        value={value}
+        disabled={disabled}
+        saved={<SavedCheck state={save.state} error={save.error} />}
+        onChange={(v, now) => {
+          onChange(v);
+          if (now) save.saveNow(v);
+          else save.schedule(v);
+        }}
+      />
     </Row>
   );
 }
