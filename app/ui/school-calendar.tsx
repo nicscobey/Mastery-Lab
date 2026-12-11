@@ -4,14 +4,21 @@ import { useActionState, useState, useTransition } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import {
   bellTimeLabel,
+  borrowsFrom,
   dateLabel,
   guessSchoolPeriod,
+  isoWeekday,
   movesHeading,
   parseBellSchedule,
+  reverseOrder,
   schoolTimeText,
-  timesFor,
+  shortLabel,
+  timesOn,
+  WEEKDAY_NAMES,
+  weekdaysLabel,
   yearMonths,
   type BellRow,
+  type TimeSet,
 } from "@/lib/school-calendar";
 import {
   addDayType,
@@ -20,6 +27,7 @@ import {
   connectGoogleCalendar,
   copyLastYear,
   deleteDayType,
+  deleteTimeSet,
   fillYear,
   keepTimes,
   linkSchoolPeriod,
@@ -28,6 +36,8 @@ import {
   saveCalendarSettings,
   saveDayTypeTimes,
   startManualCalendar,
+  switchToGoogle,
+  switchToManual,
   syncNow,
   type CalendarActionResult,
 } from "@/lib/school-calendar-actions";
@@ -106,11 +116,11 @@ export function SchoolCalendarSetup({ schoolYear, canCopyLastYear }: { schoolYea
         </Section>
       )}
       {!byHand ? (
-        <Section title="1. Paste the Calendar ID" description="Your school's schedule as a shared Google Calendar, with one all-day event per school day (Day A, Day B, …).">
+        <Section title="1. Paste the Calendar ID or link" description="Your school's schedule as a shared Google Calendar or a calendar link from the school's website, with one event per school day (Day A, Day B, …).">
           <form action={connect} className="space-y-4">
             <input type="hidden" name="year" value={schoolYear} />
             <label className="block text-sm font-medium text-slate-700">
-              Calendar ID
+              Calendar ID or link
               <input
                 name="calendar"
                 required
@@ -122,7 +132,8 @@ export function SchoolCalendarSetup({ schoolYear, canCopyLastYear }: { schoolYea
             </label>
             <p id="calendar-id-help" className="text-sm text-slate-500">
               In Google Calendar, open the school calendar&apos;s <strong>Settings and sharing</strong>, then <strong>Integrate calendar</strong>, and
-              copy the <strong>Calendar ID</strong>. The calendar&apos;s public address or embed link works too.
+              copy the <strong>Calendar ID</strong>. The calendar&apos;s public address or embed link works too. Or paste the calendar link from your
+              school&apos;s website: it starts with https:// or webcal://, often under <strong>Subscribe</strong> or <strong>Export</strong>.
             </p>
             <label className="block max-w-xs text-sm font-medium text-slate-700">
               Time zone
@@ -199,18 +210,30 @@ export function SchoolCalendarView({ page, calendar, today }: { page: SchoolCale
   );
 }
 
+type SwitchForm = { state: CalendarActionResult; action: (formData: FormData) => void; pending: boolean };
+
 function SyncStatus({ calendar }: { calendar: SchoolCalendar }) {
   const [result, setResult] = useState<CalendarActionResult | null>(null);
   const [pending, start] = useTransition();
+  // Kept here: the switch forms go away once the source changes, their message stays.
+  const [toManual, switchManual, switchingManual] = useActionState(switchToManual, {});
+  const [toGoogle, switchGoogle, switchingGoogle] = useActionState(switchToGoogle, {});
+  const switched = calendar.source === "manual" ? toManual : toGoogle;
   if (calendar.source === "manual") {
-    return <p className="text-sm text-slate-600" data-testid="sync-status">Marked by hand · {calendar.timeZone.replace("_", " ")}</p>;
+    return (
+      <div data-testid="sync-status">
+        <p className="text-sm text-slate-600">Marked by hand · {calendar.timeZone.replace("_", " ")}</p>
+        {switched.ok && <Message result={switched} testId="switched-message" />}
+        <UseGoogleInstead calendar={calendar} form={{ state: toGoogle, action: switchGoogle, pending: switchingGoogle }} />
+      </div>
+    );
   }
   return (
     <div data-testid="sync-status">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-slate-600">
         <span>
           {calendar.syncedAt ? `Synced ${schoolTimeText(calendar.syncedAt, calendar.timeZone)}` : "Not synced yet"} ·{" "}
-          <span className="font-mono text-xs">{calendar.googleCalendarId}</span>
+          <span className="font-mono text-xs break-all">{calendar.googleCalendarId}</span>
         </span>
         <button
           type="button"
@@ -223,23 +246,116 @@ function SyncStatus({ calendar }: { calendar: SchoolCalendar }) {
       </div>
       {calendar.syncError && (
         <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" data-testid="sync-error">
-          {calendar.syncError} The last days that synced are still used.
+          {calendar.syncError} {calendar.syncedAt ? "The last days that synced are still used." : "No days have synced yet."}
         </p>
       )}
       <Message result={result} testId="sync-message" />
+      {switched.ok && <Message result={switched} testId="switched-message" />}
+      <MarkByHandInstead
+        calendar={calendar}
+        prominent={Boolean(calendar.syncError)}
+        form={{ state: toManual, action: switchManual, pending: switchingManual }}
+      />
     </div>
+  );
+}
+
+/** A Google calendar or calendar link → marked by hand (often one that can't sync: not public). */
+function MarkByHandInstead({ calendar, prominent, form }: { calendar: SchoolCalendar; prominent: boolean; form: SwitchForm }) {
+  const [open, setOpen] = useState(false);
+  const { state, action, pending } = form;
+  const needsDays = !calendar.firstDay || !calendar.lastDay;
+  if (!open) {
+    return (
+      <button
+        type="button"
+        className={prominent ? `${secondaryButtonClass} mt-3` : "mt-2 text-sm font-medium text-brand-700 hover:text-brand-800"}
+        onClick={() => setOpen(true)}
+      >
+        Mark days by hand instead
+      </button>
+    );
+  }
+  return (
+    <form action={action} className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm" data-testid="switch-to-manual">
+      <input type="hidden" name="calendarId" value={calendar.id} />
+      <p className="text-slate-700">
+        Your kinds of day, bell times and linked periods stay. The days from the school calendar are no longer used: you fill the year from your
+        usual week and mark days off. You can switch back later.
+      </p>
+      {needsDays && (
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <label className="block font-medium text-slate-700">
+            First day of school
+            <input type="date" name="firstDay" required className={inputClass} />
+          </label>
+          <label className="block font-medium text-slate-700">
+            Last day of school
+            <input type="date" name="lastDay" required className={inputClass} />
+          </label>
+        </div>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button type="submit" className={primaryButtonClass} disabled={pending}>
+          {pending ? "Switching…" : "Mark days by hand"}
+        </button>
+        <button type="button" className={secondaryButtonClass} onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+      </div>
+      {state.error && <Message result={state} testId="switch-message" />}
+    </form>
+  );
+}
+
+/** A by-hand calendar → a Google calendar or calendar link; switches only once its feed reads. */
+function UseGoogleInstead({ calendar, form }: { calendar: SchoolCalendar; form: SwitchForm }) {
+  const [open, setOpen] = useState(false);
+  const { state, action, pending } = form;
+  if (!open) {
+    return (
+      <button type="button" className="mt-2 text-sm font-medium text-brand-700 hover:text-brand-800" onClick={() => setOpen(true)}>
+        Use a Google Calendar instead
+      </button>
+    );
+  }
+  return (
+    <form action={action} className="mt-3 max-w-2xl rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm" data-testid="switch-to-google">
+      <input type="hidden" name="calendarId" value={calendar.id} />
+      <label className="block font-medium text-slate-700">
+        Calendar ID or link
+        <input name="calendar" required autoComplete="off" placeholder="c_abc123@group.calendar.google.com" className={inputClass} />
+      </label>
+      <p className="mt-2 text-slate-600">
+        The calendar has to be public. Your kinds of day, bell times and linked periods stay. Days you marked by hand (your usual week too) stay
+        and still win over the school calendar until you clear them.
+      </p>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button type="submit" className={primaryButtonClass} disabled={pending}>
+          {pending ? "Reading the calendar…" : "Connect"}
+        </button>
+        <button type="button" className={secondaryButtonClass} onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+      </div>
+      {state.error && <Message result={state} testId="switch-message" />}
+    </form>
   );
 }
 
 // "This moves N due times" -----------------------------------------------------------
 
-function moveLine(m: CalendarMove, zone: string): string {
+function moveLine(m: CalendarMove, zone: string, dayTypes: DayType[]): string {
   const isTest = m.kind === "quiz" || m.kind === "test";
   const day = m.newOpensAt ?? m.newDueAt;
   const t = (iso: string | null, withDate = false) => (iso ? schoolTimeText(iso, zone, withDate) : "—");
   const when = isTest ? `${t(m.oldOpensAt, true)}–${t(m.oldDueAt)} → ${t(m.newOpensAt, true)}–${t(m.newDueAt)}` : `${t(m.oldDueAt, true)} → ${t(m.newDueAt, true)}`;
   const parts = [`${m.title}${m.period ? ` · ${m.period}` : ""} · ${when}`];
-  if (m.dayTitle && day) parts.push(`(${m.dayTitle}${m.provisional ? `, using ${m.dayTitle.slice(0, 5)} times` : ""})`);
+  if (m.dayTitle && day) {
+    const type = dayTypes.find((d) => d.title === m.dayTitle);
+    const from = type ? timesOn(type, isoWeekday(day.slice(0, 10)), dayTypes).from : null;
+    parts.push(`(${m.dayTitle}${m.provisional ? `, using ${from && from.id !== type?.id ? from.title : "borrowed"} times` : ""})`);
+  }
   return parts.join(" ");
 }
 
@@ -299,7 +415,7 @@ function Moves({ page, calendar }: { page: SchoolCalendarPage; calendar: SchoolC
                   }
                 />
                 <span>
-                  {moveLine(m, calendar.timeZone)}
+                  {moveLine(m, calendar.timeZone, page.dayTypes)}
                   {m.state === "earlier" && <span className="ml-1 font-medium text-amber-800">· earlier</span>}
                   {warn && <span className="ml-1 font-medium text-red-700">⚠ {warn}</span>}
                 </span>
@@ -336,11 +452,11 @@ function Moves({ page, calendar }: { page: SchoolCalendarPage; calendar: SchoolC
 
 // Kinds of day and their times ---------------------------------------------------------
 
-function Dot({ type }: { type: Pick<DayType, "color" | "base" | "title"> }) {
+function Dot({ type }: { type: Pick<DayType, "color" | "title"> }) {
   if (type.color) return <span aria-hidden="true" className="inline-block size-2.5 shrink-0 rounded-full" style={{ backgroundColor: classColorHex(type.color) }} />;
   return (
     <span aria-hidden="true" className="inline-flex size-5 shrink-0 items-center justify-center rounded bg-slate-100 text-xs font-semibold text-slate-700">
-      {type.base ?? type.title.slice(0, 1)}
+      {shortLabel(type.title)}
     </span>
   );
 }
@@ -355,7 +471,7 @@ function DayTypes({ page, calendar }: { page: SchoolCalendarPage; calendar: Scho
   const isNew = (d: DayType) => !d.timesSet && d.days > 0;
   const ordered = [...used.filter(isNew), ...used.filter((d) => !isNew(d))];
   const row = (d: DayType) => {
-    const { provisional } = timesFor(d, page.dayTypes);
+    const from = borrowsFrom(d, page.dayTypes);
     return (
       <li key={d.id} className="py-3" data-testid="day-type">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -366,10 +482,14 @@ function DayTypes({ page, calendar }: { page: SchoolCalendarPage; calendar: Scho
           </span>
           {isNew(d) ? (
             <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
-              New kind of day: set its times{provisional ? ` (using Day ${d.base} times until then)` : ""}
+              New kind of day: set its times{from ? ` (using ${from.title} times until then)` : ""}
             </span>
           ) : !d.timesSet ? (
-            <span className="text-sm text-slate-500">Times not set</span>
+            <span className="text-sm text-slate-500">{from ? `Using ${from.title} times` : "Times not set"}</span>
+          ) : d.sets.some((x) => x.weekdays.length > 0) ? (
+            <span className="text-sm text-slate-500" data-testid="time-sets-summary">
+              {d.sets.map((x) => weekdaysLabel(x.weekdays)).join(" · ")}
+            </span>
           ) : null}
           <span className="ml-auto flex gap-2">
             <button
@@ -401,7 +521,7 @@ function DayTypes({ page, calendar }: { page: SchoolCalendarPage; calendar: Scho
   return (
     <Section
       title="Kinds of day"
-      description="Each kind of day has its own bell times. A period missing from a day doesn't meet that day."
+      description="Each kind of day has its own bell times, the same every weekday or different on some. A period missing from a day doesn't meet that day."
       testId="day-types"
     >
       {ordered.length === 0 ? (
@@ -470,53 +590,183 @@ function DayTypes({ page, calendar }: { page: SchoolCalendarPage; calendar: Scho
 
 type EditRow = BellRow & { key: number };
 
+/** Every set of every kind of day, for "Copy from…": "Day A" alone, or "Day A · Mon & Fri". */
+function copySources(page: SchoolCalendarPage) {
+  return page.dayTypes.flatMap((d) =>
+    d.sets.map((set, i) => ({
+      key: `${d.id}:${i}`,
+      dayType: d,
+      set,
+      label: d.sets.length === 1 && set.weekdays.length === 0 ? d.title : `${d.title} · ${weekdaysLabel(set.weekdays)}`,
+    })),
+  );
+}
+
+/**
+ * A kind of day's bell times: "Every weekday", then a set for each group of
+ * weekdays with different times ("+ Different times on…"). Each set saves on
+ * its own; saving closes the editor.
+ */
 function TimesEditor({ dayType, page, onDone }: { dayType: DayType; page: SchoolCalendarPage; onDone: (r: CalendarActionResult) => void }) {
+  const defaultSet = dayType.sets.find((x) => x.weekdays.length === 0) ?? null;
+  const weekdaySets = dayType.sets.filter((x) => x.weekdays.length > 0);
+  const from = borrowsFrom(dayType, page.dayTypes);
+  const [adding, setAdding] = useState(false);
+  const takenBy = (set: TimeSet | null) => dayType.sets.filter((x) => x !== set && x.weekdays.length > 0).flatMap((x) => x.weekdays);
+  // A kind of day with only weekday sets shows "Every weekday" only when asked.
+  const [showDefault, setShowDefault] = useState(defaultSet !== null || weekdaySets.length === 0);
+  return (
+    <div className="mt-3 space-y-4 rounded-lg border border-slate-200 bg-slate-50 p-2 sm:p-4" data-testid="times-editor">
+      {showDefault && (
+        <SetEditor
+          dayType={dayType}
+          page={page}
+          set={defaultSet}
+          start={defaultSet?.times ?? (from ? (from.sets.find((x) => x.weekdays.length === 0)?.times ?? from.sets[0]?.times ?? []) : [])}
+          startCopiedFrom={!defaultSet && from ? from.id : null}
+          taken={[]}
+          onDone={onDone}
+        />
+      )}
+      {weekdaySets.map((set) => (
+        <SetEditor key={set.weekdays.join(",")} dayType={dayType} page={page} set={set} start={set.times} startCopiedFrom={null} taken={takenBy(set)} onDone={onDone} />
+      ))}
+      {adding ? (
+        <SetEditor dayType={dayType} page={page} set={null} weekdaySet start={[]} startCopiedFrom={null} taken={takenBy(null)} onDone={onDone} onCancel={() => setAdding(false)} />
+      ) : (
+        <div className="flex flex-wrap gap-4">
+          <button type="button" className="text-sm font-medium text-brand-700 hover:text-brand-800" onClick={() => setAdding(true)}>
+            + Different times on…
+          </button>
+          {!showDefault && (
+            <button type="button" className="text-sm font-medium text-brand-700 hover:text-brand-800" onClick={() => setShowDefault(true)}>
+              + Times for every other weekday
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SetEditor({
+  dayType,
+  page,
+  set,
+  weekdaySet = false,
+  start,
+  startCopiedFrom,
+  taken,
+  onDone,
+  onCancel,
+}: {
+  dayType: DayType;
+  page: SchoolCalendarPage;
+  /** The saved set this edits; null for a new one. */
+  set: TimeSet | null;
+  /** A new set for some weekdays (not "Every weekday"). */
+  weekdaySet?: boolean;
+  start: TimeSet["times"];
+  startCopiedFrom: string | null;
+  /** Weekdays other sets of this kind of day already have. */
+  taken: number[];
+  onDone: (r: CalendarActionResult) => void;
+  onCancel?: () => void;
+}) {
   const nameOf = (id: string) => page.schoolPeriods.find((p) => p.id === id)?.name ?? "";
-  const start = timesFor(dayType, page.dayTypes);
-  const fromTimes = (times: DayType["times"]): EditRow[] =>
+  const fromTimes = (times: TimeSet["times"]): EditRow[] =>
     times
       .map((t, i) => ({ key: i, period: nameOf(t.schoolPeriodId), startsAt: t.startsAt, endsAt: t.endsAt }))
       .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  const isWeekdays = weekdaySet || (set !== null && set.weekdays.length > 0);
+  const [weekdays, setWeekdays] = useState<number[]>(set?.weekdays ?? []);
   const [rows, setRows] = useState<EditRow[]>(() => {
-    const r = fromTimes(start.times);
+    const r = fromTimes(start);
     return r.length ? r : [{ key: 0, period: "Period 1", startsAt: "", endsAt: "" }];
   });
-  const [copiedFrom, setCopiedFrom] = useState<string | null>(start.provisional ? (page.dayTypes.find((d) => d.title === `Day ${dayType.base}`)?.id ?? null) : null);
+  const [copiedFrom, setCopiedFrom] = useState<string | null>(startCopiedFrom);
   const [paste, setPaste] = useState("");
   const [note, setNote] = useState<string | null>(null);
   const [result, setResult] = useState<CalendarActionResult | null>(null);
   const [pending, startSave] = useTransition();
   let nextKey = rows.reduce((m, r) => Math.max(m, r.key), 0) + 1;
   const update = (key: number, patch: Partial<BellRow>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  const others = page.dayTypes.filter((d) => d.id !== dayType.id && d.timesSet);
+  const sources = copySources(page).filter((x) => !(x.dayType.id === dayType.id && x.set === set));
+  const title = isWeekdays ? (weekdays.length ? weekdaysLabel(weekdays) : "Different times on…") : "Every weekday";
+  const save = () =>
+    startSave(async () => {
+      const r = await saveDayTypeTimes(
+        dayType.id,
+        rows.filter((x) => x.period.trim()).map(({ period, startsAt, endsAt }) => ({ period, startsAt, endsAt })),
+        copiedFrom,
+        isWeekdays ? weekdays : [],
+        set && set.weekdays.join(",") !== weekdays.join(",") ? set.weekdays : null,
+      );
+      setResult(r);
+      onDone(r);
+    });
   return (
-    <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-4" data-testid="times-editor">
+    <fieldset className="min-w-0 rounded-md border border-slate-200 bg-white p-2 sm:p-3" data-testid="time-set" data-weekdays={isWeekdays ? weekdays.join(",") : ""}>
+      <legend className="px-1 text-sm font-semibold text-slate-800">{title}</legend>
+      {isWeekdays && (
+        <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-700" role="group" aria-label="Weekdays">
+          {WEEKDAY_NAMES.slice(0, 5).map((name, i) => {
+            const day = i + 1;
+            const other = taken.includes(day);
+            return (
+              <label key={day} className={`flex items-center gap-1.5 ${other ? "text-slate-400" : ""}`}>
+                <input
+                  type="checkbox"
+                  className="size-4"
+                  checked={weekdays.includes(day)}
+                  disabled={other}
+                  onChange={(e) => setWeekdays((w) => (e.target.checked ? [...w, day].sort((a, b) => a - b) : w.filter((x) => x !== day)))}
+                />
+                {name}
+                {other && <span className="sr-only"> (has its own times)</span>}
+              </label>
+            );
+          })}
+        </div>
+      )}
       <div className="flex flex-wrap items-end gap-3">
-        {others.length > 0 && (
+        {sources.length > 0 && (
           <label className="block text-sm font-medium text-slate-700">
             Copy from…
             <select
               className={inputClass}
               value=""
               onChange={(e) => {
-                const from = page.dayTypes.find((d) => d.id === e.target.value);
-                if (!from) return;
-                setRows(fromTimes(from.times).map((r) => ({ ...r, key: nextKey++ })));
-                setCopiedFrom(from.id);
-                setNote(`Copied from ${from.title}. Change only the rows that differ.`);
+                const src = sources.find((x) => x.key === e.target.value);
+                if (!src) return;
+                setRows(fromTimes(src.set.times).map((r) => ({ ...r, key: nextKey++ })));
+                setCopiedFrom(src.dayType.id);
+                setNote(`Copied from ${src.label}. Change only the rows that differ.`);
               }}
             >
               <option value="">Pick a kind of day</option>
-              {others.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.title}
+              {sources.map((x) => (
+                <option key={x.key} value={x.key}>
+                  {x.label}
                 </option>
               ))}
             </select>
           </label>
         )}
+        <button
+          type="button"
+          className={secondaryButtonClass}
+          disabled={rows.filter((r) => r.period.trim()).length < 2}
+          onClick={() => {
+            setRows((rs) => reverseOrder(rs.filter((r) => r.startsAt)).concat(rs.filter((r) => !r.startsAt)));
+            setNote("Reversed: the same times, the periods in the opposite order.");
+          }}
+        >
+          Reverse the order
+        </button>
       </div>
-      <table className="mt-3 w-full text-sm">
+      <div className="relative mt-3 overflow-x-auto">
+      <table className="w-full text-sm">
         <thead>
           <tr className="text-left text-xs font-medium text-slate-500">
             <th scope="col" className="py-1 pr-2">School period</th>
@@ -551,6 +801,7 @@ function TimesEditor({ dayType, page, onDone }: { dayType: DayType; page: School
           ))}
         </tbody>
       </table>
+      </div>
       <button
         type="button"
         className="mt-2 text-sm font-medium text-brand-700 hover:text-brand-800"
@@ -589,45 +840,54 @@ function TimesEditor({ dayType, page, onDone }: { dayType: DayType; page: School
           {note}
         </p>
       )}
-      <div className="mt-4 flex gap-3">
-        <button
-          type="button"
-          className={primaryButtonClass}
-          disabled={pending}
-          onClick={() =>
-            startSave(async () => {
-              const r = await saveDayTypeTimes(
-                dayType.id,
-                rows.filter((x) => x.period.trim()).map(({ period, startsAt, endsAt }) => ({ period, startsAt, endsAt })),
-                copiedFrom,
-              );
-              setResult(r);
-              onDone(r);
-            })
-          }
-        >
+      <div className="mt-4 flex flex-wrap gap-3">
+        <button type="button" className={primaryButtonClass} disabled={pending || (isWeekdays && weekdays.length === 0)} onClick={save}>
           {pending ? "Saving…" : "Save times"}
         </button>
+        {set && (
+          <button
+            type="button"
+            className="rounded-md px-2 py-1 text-sm font-medium text-red-700 hover:bg-red-50"
+            disabled={pending}
+            onClick={() => {
+              if (window.confirm(`Remove ${dayType.title}'s times for ${weekdaysLabel(set.weekdays).toLowerCase()}?`)) {
+                startSave(async () => {
+                  const r = await deleteTimeSet(dayType.id, set.weekdays);
+                  setResult(r);
+                  onDone(r);
+                });
+              }
+            }}
+          >
+            Remove these times
+          </button>
+        )}
+        {onCancel && (
+          <button type="button" className={secondaryButtonClass} onClick={onCancel}>
+            Cancel
+          </button>
+        )}
       </div>
       <Message result={result?.error ? result : null} />
-    </div>
+    </fieldset>
   );
 }
 
 // Linking periods ------------------------------------------------------------------
 
 function meetsText(schoolPeriodId: string, page: SchoolCalendarPage): string {
-  const parts: string[] = [];
-  for (const base of ["A", "B"] as const) {
-    const d = page.dayTypes.find((x) => x.title === `Day ${base}` && x.timesSet);
-    const t = d?.times.find((x) => x.schoolPeriodId === schoolPeriodId);
-    if (t) parts.push(`${base} days · ${bellTimeLabel(t.startsAt)}–${bellTimeLabel(t.endsAt)}`);
-  }
-  if (parts.length === 0) {
-    const any = page.dayTypes.filter((d) => d.timesSet).flatMap((d) => d.times.filter((t) => t.schoolPeriodId === schoolPeriodId).map((t) => ({ d, t })))[0];
-    if (any) parts.push(`${any.d.title} · ${bellTimeLabel(any.t.startsAt)}–${bellTimeLabel(any.t.endsAt)}`);
-  }
-  return parts.join(", ");
+  // Kinds of day of their own ("Day A", "Day 3", "Red") with a time for this period, set by set.
+  const parts = page.dayTypes
+    .filter((d) => d.parentId === null)
+    .flatMap((d) =>
+      d.sets.flatMap((set) => {
+        const t = set.times.find((x) => x.schoolPeriodId === schoolPeriodId);
+        if (!t) return [];
+        const when = d.sets.length === 1 && set.weekdays.length === 0 ? d.title : `${d.title} (${weekdaysLabel(set.weekdays)})`;
+        return [`${when} · ${bellTimeLabel(t.startsAt)}–${bellTimeLabel(t.endsAt)}`];
+      }),
+    );
+  return parts.length > 3 ? `${parts.slice(0, 3).join(", ")}, …` : parts.join(", ");
 }
 
 function LinkPeriods({ page }: { page: SchoolCalendarPage }) {
@@ -725,13 +985,13 @@ function YearView({ page, calendar, today }: { page: SchoolCalendarPage; calenda
           inRange ? "ring-2 ring-brand-500" : ""
         } ${type ? "bg-white font-medium text-slate-800 hover:bg-brand-50" : "bg-slate-100 text-slate-400 hover:bg-slate-200"} ${date === today ? "underline" : ""}`}
       >
-        {type ? (type.color ? <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: classColorHex(type.color) }} /> : (type.base ?? type.title.slice(0, 1))) : Number(date.slice(8))}
+        {type ? (type.color ? <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: classColorHex(type.color) }} /> : shortLabel(type.title)) : Number(date.slice(8))}
         {d?.marked && <span aria-hidden="true" className="absolute top-0 right-0 size-0 border-t-[6px] border-l-[6px] border-t-brand-600 border-l-transparent" />}
       </button>
     );
   };
   return (
-    <Section title="The year at a glance" description="A or B for plain days, a dot for special days, grey for no school. Click a day to see it; shift-click to pick a range." testId="year-view">
+    <Section title="The year at a glance" description="A short label for each plain kind of day (A for Day A), a dot for special days, grey for no school. Click a day to see it; shift-click to pick a range." testId="year-view">
       <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {months.map((m) => (
           <div key={m.key}>
@@ -774,11 +1034,11 @@ function DayPanel({ picked, page, calendar, onClose }: { picked: { from: string;
   const [pending, start] = useTransition();
   const meets = (() => {
     if (!single || !type) return [];
-    const { times, provisional } = timesFor(type, page.dayTypes);
+    const { times, provisional, from } = timesOn(type, isoWeekday(picked.from), page.dayTypes);
     return page.periods
       .map((p) => ({ p, t: times.find((x) => x.schoolPeriodId === p.schoolPeriodId) }))
       .filter((x) => x.t)
-      .map((x) => `${x.p.className} · ${x.p.section ?? ""} · ${bellTimeLabel(x.t!.startsAt)}–${bellTimeLabel(x.t!.endsAt)}${provisional ? ` (using Day ${type.base} times)` : ""}`);
+      .map((x) => `${x.p.className} · ${x.p.section ?? ""} · ${bellTimeLabel(x.t!.startsAt)}–${bellTimeLabel(x.t!.endsAt)}${provisional && from ? ` (using ${from.title} times)` : ""}`);
   })();
   return (
     <div className="mt-6 rounded-lg border border-brand-200 bg-brand-50/40 p-4" data-testid="day-panel" role="region" aria-label="The picked day">

@@ -73,47 +73,67 @@ later (open question Q1).
 
 ### 2.2 How a school day is read from the calendar
 
-The school's calendar has one all-day event per school day. Its title names
-the day:
+STEMwise works for any school's schedule: the same day every day, A/B days, a
+6-day rotation, odd/even block days, colors. Nothing about one school is in
+the code. Every school is described by the same three things:
 
-| Title | Day type | Base day |
+- **Kinds of day.** Each distinct day title is a **kind of day** ("Day A",
+  "Day 3", "Odd Day", "Red", "Regular"). The teacher sets its bell times.
+- **Bell times by weekday** (updated 2026-12-10). A kind of day has a set of
+  times for **every weekday**, and optional sets for **some weekdays** ("Mon
+  & Fri", "Wed"; one set can cover several weekdays, and a weekday belongs to
+  at most one set of a kind of day). A date uses its kind of day's set for
+  that weekday if there is one, else the "every weekday" set. A school whose
+  Day A runs P1–P4 on Mondays and Fridays and P4–P1 on Wednesdays has two
+  sets on Day A and no "every weekday" set.
+- **Special days borrow.** A title "<kind of day> - <anything>" ("Day B -
+  Pep Rally", "Day 3 - Minimum Day", "Red - Late Start", "Odd Day - Late
+  Start") has that kind of day as its **parent**: the longest existing kind
+  of day it starts with, followed by " - ". Until the teacher sets its own
+  times it uses its parent's times for that weekday, and it's flagged. Once
+  it has its own sets, a weekday none of them covers still borrows the
+  parent's times for that weekday (flagged).
+
+| Title | Kind of day | Parent |
 |---|---|---|
-| Day A | Day A | (itself) |
-| Day B | Day B | (itself) |
+| Day A | Day A | (none) |
 | Day A - Late Start | Day A - Late Start | Day A |
-| Day B - Pep Rally | Day B - Pep Rally | Day B |
-| Day B - Minimum Day | Day B - Minimum Day | Day B |
+| Day 3 - Minimum Day | Day 3 - Minimum Day | Day 3 |
+| Red - Late Start | Red - Late Start | Red (when "Red" is a kind of day) |
 
-- **Day types.** Each distinct title is a **day type**. The teacher sets its
-  bell times once, and they're used on every date with that title.
-- **Base day.** A title starting with "Day A" or "Day B" has that as its
-  base day.
-- **Which events count.** An all-day event whose title starts with "Day " is
-  a day event. Other events ("Back to School Night", "Winter Break") are
-  ignored, and the School calendar page lists them under "Other events
-  (ignored)". The teacher can mark one of those titles as a day type if their
-  school names days differently.
+- **Which events count.** An all-day event counts when its title starts with
+  "Day ", is a title the teacher counts as a kind of day ("Use as a kind of
+  day" on an ignored event, or added by hand), or is "<one of those> -
+  <anything>". A **timed** event counts, for the date it starts on in the
+  feed's zone, when its title is one of the calendar's kinds of day, a
+  "Day <word>" title the feed itself names, or "<one of those> - <anything>";
+  and only on a date without an all-day day event. Other events ("Back to
+  School Night", "Winter Break", a timed "Basketball - Home") are ignored;
+  ignored all-day events are listed under "Other events (ignored)".
 - **No school.** A date with no day event is a day with no school: weekends,
   breaks, holidays, and the Fridays without school.
-- **Fridays.** Fridays are irregular (often every other week, not always).
-  They need no special handling: a Friday with a day event is a school day
-  of that type, and a Friday without one has no school.
+- **Rotations** that skip holidays need nothing special: the school's
+  calendar names each date's kind of day ("Day 1" … "Day 6"), so a holiday
+  simply has none and the next date carries on.
 - **Titles are matched after trimming**, with runs of spaces and the dash
   variants (-, –, —) treated as the same, so "Day B – Pep Rally" and
-  "Day B - Pep Rally" are one day type.
+  "Day B - Pep Rally" are one kind of day.
 - **Two day events on one date** (a mistake in the school's calendar) is
-  flagged on the School calendar page. Until the teacher picks one, the first
-  event by title is used (Q11).
+  flagged on the School calendar page. Until the teacher picks one, the
+  longest title is used, then the first by title (Q11).
 
 **A new kind of day.** A title not seen before shows up as **"New kind of
 day: set its times"**, in Needs attention and on the School calendar page.
-Until the teacher sets its times:
+Until the teacher sets its times, a kind of day with a parent uses the
+parent's times ("Day B - Assembly: using Day B times until you set them");
+one without a parent has no meetings, so nothing can be assigned to it by day
+(an exact time still works).
 
-- if the title starts with "Day A" or "Day B", the date uses its base day's
-  times, and the panel and Needs attention flag it ("Day B - Assembly: using
-  Day B times until you set them");
-- otherwise no period meets that date. It's flagged the same way, and nothing
-  can be assigned to it by day (an exact time still works).
+**Setting times** (the "Set times" editor): "Every weekday" first, then "+
+Different times on…" for a set of weekdays. Each set has the paste box, "Copy
+from…" (any kind of day, any of its sets) and "Reverse the order" (the same
+time slots, the periods the other way round). These are helpers only: no
+school's rules are built in.
 
 ### 2.3 Tables
 
@@ -128,19 +148,23 @@ school_calendars                    -- one per teacher per school year
   unique (teacher_id, school_year)
 
 school_periods                      -- the slots: "Period 1" … "Period 7", "Advisory"
-  id, school_calendar_id, name, position,
-  meets text null                   -- 'A' | 'B' | null (both, or not set); guessed from the times
+  id, school_calendar_id, name, position
 
 day_types                           -- one per distinct day title
   id, school_calendar_id, title,    -- the normalized title, unique per calendar
-  base text null                    -- 'A' | 'B' | null, from the title's start
-  times_set_at timestamptz null     -- null = new: "set its times" (falls back to base)
-  copied_from_id null, color        -- the calendar dot; specials get a color, plain A/B none
+  parent_id null                    -- the kind of day it starts with ("Day B" for "Day B - Pep Rally")
+  times_set_at timestamptz null     -- null = no times yet: "set its times" (borrows the parent's)
+  copied_from_id null, color        -- the calendar dot: kinds with a parent get a color
   first_seen_at
 
-day_type_times                      -- a slot's times on that kind of day;
-  day_type_id, school_period_id,    -- no row = that slot doesn't meet
-  starts_at time, ends_at time,
+day_type_time_sets                  -- a kind of day's sets of times
+  id, day_type_id,
+  weekdays smallint[]               -- ISO weekdays (1 = Mon); '{}' = every weekday
+  unique (day_type_id, weekdays)    -- and a weekday is in at most one set (checked on save)
+
+day_type_times                      -- a slot's times in a set;
+  set_id, day_type_id,              -- no row = that slot doesn't meet on those days
+  school_period_id, starts_at time, ends_at time,
   check (starts_at < ends_at), check (starts_at >= '05:00' and ends_at <= '22:00')
 
 school_days                         -- one row per date with school, plus teacher marks
@@ -165,15 +189,16 @@ classes  (existing table, the period)
 - **Teacher marks.** A teacher can override a date the calendar has wrong,
   for example a lockdown drill day the office never added. The mark shows as
   "Marked by you", with "Go back to the school calendar".
-- **School periods that meet on A or B days.** `school_periods.meets` is for
-  display and the guess only. The rule is always the times: a period meets on
-  a date when that date's day type has a time for its school period.
+- **No A/B in the data.** `day_types.base` and `school_periods.meets` (A/B
+  only) were replaced by `parent_id` and the times on 2026-12-10; the two
+  columns are unused and dropped by a later migration.
 
 **Meeting days** fall out of these tables. A period meets on a date when:
 
-- that date has a day type, and
-- that day type (or its base day, while its times aren't set) has a time for
-  the period's school period.
+- that date has a kind of day, and
+- that date's times (the kind of day's set for that weekday, else its "every
+  weekday" set; or, with neither, its parent's, provisionally) include the
+  period's school period.
 
 All rows are teacher-owned with the usual RLS. Students can read only what
 they need through a definer function: the resolved time of their own periods.
@@ -190,8 +215,10 @@ private.period_meeting(class_id, on_date date)
 
 1. Find the day type for `on_date`: the teacher's mark if there is one,
    otherwise the synced day. If there's neither, there's no school that day.
-2. Take its times. If they aren't set yet, use the base day's times and
-   return `provisional = true`. With no base day, the date has no meetings.
+2. Take that date's times (`private.day_times(day_type_id, date)`): the kind
+   of day's set for the date's weekday, else its "every weekday" set; a kind
+   with neither uses its parent's, the same way, and returns `provisional =
+   true`. With nothing, the date has no meetings.
 3. If the period's school period has no time that day, move to the next date
    and repeat, up to the year's `last_day`. Past that, return nothing, and the
    panel says "No class meeting after Jun 12".
@@ -211,8 +238,9 @@ The rules per kind:
 | Quiz, test | **Start of class** on the test day | **End of class** that day |
 
 A time worked out from a provisional day is stored like any other. The Assign
-panel marks it "(using Day B times)", and setting the day type's times later
-goes through §3.5 like any other change.
+panel marks it "(using Day B times)", and setting the kind of day's times
+later goes through §3.5 like any other change. "Next class", due times and
+the calendar-change preview all go through `private.period_meeting`.
 
 ### 2.5 What an assigned item stores
 
@@ -358,24 +386,25 @@ It's also linked from:
 
    Other events are listed folded: "12 other events ignored (Winter Break,
    Back to School Night, …)".
-4. **Set the times for each day type.**
-   - Start with Day A and Day B. Each is a grid: one row per school period,
-     with start and end.
+4. **Set the times for each kind of day.**
+   - Start with the plain kinds of day (Day A and Day B, Day 1 … Day 6, …).
+     Each is a grid: one row per school period, with start and end, for
+     "Every weekday"; "+ Different times on…" adds a set for some weekdays
+     (§2.2).
    - **Paste** from the school's bell schedule. Rows like "Period 3 9:55
      10:45" or "P3 9:55 AM - 10:45 AM" fill in. A period missing from a day
      doesn't meet that day.
-   - Each other day type starts as a **copy of its base day** ("Day B -
-     Minimum Day" starts from "Day B"). "Copy from…" picks any other day type.
-     Only the rows that differ need changing.
-   - A day type can be left for later. It then shows as "Set its times" and
-     uses its base day meanwhile (§2.2).
-   - The school periods are the union of the rows typed. Each one's A or B
-     (`meets`) is guessed from the times: a period only in Day A's times
-     meets on A days.
+   - A special kind of day starts as a **copy of its parent** ("Day B -
+     Minimum Day" starts from "Day B"). "Copy from…" picks any kind of day
+     and any of its sets; "Reverse the order" keeps the time slots and
+     reverses the periods. Only the rows that differ need changing.
+   - A kind of day can be left for later. It then shows as "Set its times"
+     and uses its parent's times meanwhile (§2.2).
+   - The school periods are the union of the rows typed.
 5. **Link your periods.** Each STEMwise period gets a school period:
    - STEMwise guesses from the period's label ("Period 3" → Period 3).
-   - The choice shows when it meets, for example "Period 3 · A days ·
-     9:55–10:45".
+   - The choice shows when it meets, for example "Period 3 · Day A (Mon &
+     Fri) · 10:50–12:05".
    - The teacher fixes any guesses that are wrong.
    - A period left unlinked keeps working with exact times (§4.4).
 
@@ -535,7 +564,8 @@ period row opens it with only that period ticked.
    - quick picks: "Next class" and "In 2 classes" (counted per period);
    - a month calendar:
      - past days and no-school days are disabled;
-     - each day shows its day type, A or B, and special days have a dot.
+     - each day shows its kind of day's short label (A for Day A, 3 for Day
+       3), and special days have a dot.
        Screen readers hear it too ("December 16, Day B - Minimum Day").
      - A day using a new day type's fallback times says so ("using Day B
        times").
@@ -917,8 +947,8 @@ any assigning changes.
     - `SchoolTime` display.
   - Home starts saying "(Period 3)" and "start of class" where it applies.
   - Database tests: the DST dates (Nov 1 and Mar 14 2027), "next meeting"
-    across a break, A-day and B-day periods on the same date, a new day type
-    falling back to its base day, a teacher mark winning over the calendar,
+    across a break, A-day and B-day periods on the same date, a new kind of
+    day falling back to its parent, a teacher mark winning over the calendar,
     and running past the year's end.
 - **C2, the Google Calendar sync:**
   - Setup by Calendar ID (§3.2), "Sync now", and the daily Vercel cron with

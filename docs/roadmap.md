@@ -141,6 +141,29 @@ equations and teacher-written ones. Each skill's questions are also split
 into banks by type and difficulty (Easy / Hard). Draft design, not
 approved: `docs/balancing-equations-design.md`. Tabled for now.
 
+### 2. Private school calendars, sent by a script
+
+Many schools keep their Google Calendar private, so STEMwise can't read it.
+The teacher pastes a small Google Apps Script once into their own Google
+account; every morning it reads the calendar's all-day events and sends
+them to STEMwise with a private token (only its hash is stored). Plan, not
+built: `docs/private-calendar-script-plan.md`.
+
+### 3. Timed events in the school calendar's "Other events" list
+
+Today the "Other events (ignored)" list on the School calendar page shows
+only all-day events. A school whose feed has only timed events, with kinds
+of day that don't start with "Day" (for example "Red" and "White"), has
+nothing to click: the teacher must add "Red" by hand. Show timed events in
+that list too, so "Use as a kind of day" works for them with one click.
+
+### 4. Drop the old A/B columns
+
+`day_types.base` and `school_periods.meets` (A/B only) are unused since the
+weekday-times change (migration `20261220140000`). They were kept so the
+code live during that deploy kept working. Drop them in a later migration,
+once that change is live.
+
 ## New ideas (added 2026-12-09)
 
 ### 1. Lab grade adjustments
