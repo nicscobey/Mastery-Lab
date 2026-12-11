@@ -378,7 +378,7 @@ test('This moves N due times: worked out again, Move and Keep the old times, thr
 
   await s.as(t, 'select public.set_item_due_day($1, $2, $3, $4)', ['lab', lab, a3, 'end_of_day']);
   assert.equal((await one(t, 'select count(*)::int as n from public.lab_deadline_changes where lab_assignment_id = $1', [lab])).n, 2);
-  await rejects(s.as(t, 'select public.set_item_due_day($1, $2, $3, $4)', ['quiz', quiz, a3, 'start_of_class']), '22023');
+  await rejects(s.as(t, 'select public.set_item_due_day($1, $2, $3, $4)', ['quiz', quiz, a3, 'end_of_day']), '22023');
   const other = await createTeacher(s, admin);
   await rejects(s.as(other, 'select public.set_item_due_day($1, $2, $3, $4)', ['practice', formative, a3, 'start_of_class']), '42501');
   await rejects(s.as(other, 'select * from public.calendar_moves($1)', [cal]), '42501');

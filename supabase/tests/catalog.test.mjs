@@ -37,6 +37,9 @@ const RPCS = [
   // Gradebook categories and course defaults (docs/one-page-builder-design.md §9).
   'apply_course_defaults_to_drafts', 'course_defaults_of', 'course_draft_counts', 'save_course_defaults',
   'save_gradebook_categories', 'set_item_category',
+  // The assessment page (docs/one-page-builder-design.md §4–§5, steps 3 and 4).
+  'assessment_needs_code', 'assessment_reached', 'assign_assessment', 'copy_settings_to_periods', 'new_assessment',
+  'save_assessment_period', 'save_assessment_settings', 'set_assessment_access_code',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 const ANON_RPCS = ['calendar_feed', 'calendars_to_sync', 'keep_alive', 'record_school_calendar_sync_error_by_key', 'sync_school_calendar_by_key'];
@@ -74,10 +77,10 @@ after(async () => {
   await s.close();
 });
 
-test('69 tables, all with RLS enabled', async () => {
+test('70 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 69);
+  assert.equal(rows.length, 70);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -91,10 +94,10 @@ test('RLS policies are SELECT-only and cover every table except enrollment_code_
   assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts']);
 });
 
-test('authenticated: SELECT on 66 tables (not calendar_feeds) + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 67 tables (not calendar_feeds) + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 66);
+  assert.equal(full.length, 67);
   assert.ok(!full.some((r) => ['calendar_feeds', 'enrollment_code_attempts', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
@@ -131,7 +134,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 147 RPCs, 25 RLS helpers and 5 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 155 RPCs, 25 RLS helpers and 5 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

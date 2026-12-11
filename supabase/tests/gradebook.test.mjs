@@ -56,6 +56,9 @@ test('a new class starts with no categories, weighted on, and the built-in defau
     time_limit_minutes: 30,
     shuffle_questions: true,
     shuffle_choices: true,
+    one_at_a_time: false,
+    allow_back: true,
+    calculator: 'off',
     reference_sheet_ids: ['periodic-table'],
     results_release: 'on_submit',
     show_answers: false,
@@ -157,7 +160,9 @@ test('course defaults are checked, merged and copied to new items of each kind',
 
   await rejects(saveDefaults(t, c.courseId, 'assessment', { time_limit_minutes: 0 }), '22023', /1 to 300/);
   await rejects(saveDefaults(t, c.courseId, 'assessment', { time_limit_minutes: 20.5 }), '22023');
-  await rejects(saveDefaults(t, c.courseId, 'assessment', { calculator: 'basic' }), '22023', /unknown setting/);
+  await rejects(saveDefaults(t, c.courseId, 'assessment', { lab_grading: 'score' }), '22023', /unknown setting/);
+  await rejects(saveDefaults(t, c.courseId, 'assessment', { calculator: 'graphing' }), '22023', /off, basic or scientific/);
+  await rejects(saveDefaults(t, c.courseId, 'practice', { calculator: 'basic' }), '22023', /unknown setting/);
   await rejects(saveDefaults(t, c.courseId, 'practice', { time_limit_minutes: 20 }), '22023', /unknown setting/);
   await rejects(saveDefaults(t, c.courseId, 'lab', { lab_grading: 'points' }), '22023');
   await rejects(saveDefaults(t, c.courseId, 'assessment', { results_release: 'later' }), '22023');
