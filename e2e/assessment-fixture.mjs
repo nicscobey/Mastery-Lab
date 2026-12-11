@@ -1,13 +1,17 @@
 // Makes a draft assessment with questions in a class in the LOCAL database,
 // as the class's teacher, for the assessment page browser tests (the
 // question editor itself is tested in 15-test-builder). Puts it in a new unit.
-// Prints {"unit", "test"}.
-//   node e2e/assessment-fixture.mjs <courseId> <title> <questions>
+// Options (JSON, optional): "rawInstructions" stores instructions as given,
+// straight into the table (as if saved without the app's cleaning), and
+// "assignClass" assigns it to that period, open now with no due time.
+// Prints {"unit", "test", "assignment"}.
+//   node e2e/assessment-fixture.mjs <courseId> <title> <questions> [options]
 import { localSupabase } from './local-supabase.mjs';
 
 process.env.DATABASE_URL = localSupabase().dbUrl;
 const { Session } = await import('../supabase/tests/lib/db.mjs');
-const [courseId, title, n] = process.argv.slice(2);
+const [courseId, title, n, optionsJson] = process.argv.slice(2);
+const options = optionsJson ? JSON.parse(optionsJson) : {};
 
 const s = await Session.open('e2e-assessment-fixture');
 try {
@@ -18,7 +22,17 @@ try {
   for (let i = 1; i <= Number(n); i += 1) {
     await s.as(teacher, 'select public.create_test_question($1, null, $2, $3, 1, null, 1)', [test, `Question ${i}`, ['Right', 'Wrong 1', 'Wrong 2', 'Wrong 3']]);
   }
-  process.stdout.write(JSON.stringify({ unit, test }));
+  if (options.rawInstructions) {
+    await s.owner('update public.assessments set instructions_html = $2 where id = $1', [test, options.rawInstructions]);
+  }
+  let assignment = null;
+  if (options.assignClass) {
+    [{ id: assignment }] = await s.as(teacher, "select public.assign_assessment($1, $2, now() - interval '1 minute', null, null, 'closed', null, null) as id", [
+      test,
+      options.assignClass,
+    ]);
+  }
+  process.stdout.write(JSON.stringify({ unit, test, assignment }));
 } finally {
   await s.close();
 }

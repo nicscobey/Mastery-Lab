@@ -229,8 +229,14 @@ test.describe("teacher", () => {
     // Same dates for every period (on by default): one row for both.
     await expect(planner.getByTestId("plan-row")).toHaveCount(1);
     await expect(page.getByTestId("assign-button")).toHaveText("Assign to 2 periods");
-    await expect(page.getByTestId("assign-summary")).toHaveText(/^Say when it.s due\.$/);
+    // Due is optional: without one it stays open until Close now.
+    await expect(page.getByTestId("assign-summary")).toHaveText("No due time: open until you close it, for all 2 periods.");
+    await expect(page.getByTestId("assign-button")).toBeEnabled();
+    // A grade lock needs a Due.
+    await planner.getByLabel("Grade locks, All 2 periods", { exact: true }).fill(inThreeDays());
     await expect(page.getByTestId("assign-button")).toBeDisabled();
+    await expect(page.getByTestId("assign-blocked")).toHaveText("Set a due time before the grade can lock.");
+    await planner.getByRole("button", { name: "Clear Grade locks, All 2 periods" }).click();
     await planner.getByLabel("Due, All 2 periods", { exact: true }).fill(inThreeDays());
     // Then each period on its own row, starting from those dates; Period 2 later, with its own Settings (answers shown).
     await planner.getByTestId("same-dates").uncheck();
@@ -267,7 +273,7 @@ test.describe("teacher", () => {
     await expect(row3.getByLabel(`Due, ${p3.label}`, { exact: true })).toHaveValue(inFourDays());
     await expect(row3.getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
     await row3.getByLabel(`Due, ${p3.label}`, { exact: true }).fill(inThreeDays());
-    await expect(row3).toContainText("Not saved: The test has opened, so Due and Grade locks can only move later.");
+    await expect(row3).toContainText("Not saved: The assessment has opened, so Due and Grade locks can only move later.");
     await page.reload();
     await expect(rows.filter({ hasText: p3.label }).getByLabel(`Due, ${p3.label}`, { exact: true })).toHaveValue(inFourDays());
 

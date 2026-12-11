@@ -15,7 +15,12 @@ import { authFile, seed } from "./seed-data";
 // 3. A real school's calendar (lib/test/fixtures/school-calendar/
 //    pacifica-christian.ics, 2026-27) for the one-class teacher: A/B days,
 //    Day B with different bell times on Thursdays, "In class on…" a day the
-//    period doesn't meet, and +1 day on the assigned row.
+//    period doesn't meet, and +1 day on the assigned row. Its week of
+//    January 11–15, 2027 is moved by whole weeks to start at least 3 days
+//    from today (no move until then), so the tests run any day of any year:
+//    see pacificaShift.
+// 4. Stored instructions with a script, onerror= and a javascript: link
+//    render safely; no Due: open until Close now.
 // The assessments come from e2e/assessment-fixture.mjs (questions written
 // in 15-test-builder); these tests change data, so they run in order.
 const { chem, bio } = seed;
@@ -27,9 +32,52 @@ const PACIFICA = path.join(__dirname, "..", "lib", "test", "fixtures", "school-c
 test.describe.configure({ mode: "serial" });
 test.use({ timezoneId: "America/Los_Angeles", storageState: authFile("teacher") });
 
-function makeAssessment(courseId: string, title: string, questions: number): { unit: string; test: string } {
-  const out = execFileSync("node", [path.join(__dirname, "assessment-fixture.mjs"), courseId, title, String(questions)], { encoding: "utf8" });
-  return JSON.parse(out);
+function makeAssessment(
+  courseId: string,
+  title: string,
+  questions: number,
+  options: { rawInstructions?: string; assignClass?: string } = {},
+): { unit: string; test: string; assignment: string | null } {
+  const args = [path.join(__dirname, "assessment-fixture.mjs"), courseId, title, String(questions), JSON.stringify(options)];
+  return JSON.parse(execFileSync("node", args, { encoding: "utf8" }));
+}
+
+// Pacifica's week of Mon, Jan 11 to Fri, Jan 15, 2027 (Day B on Tue, Thu and
+// Fri; Day A on Wed). The browser's clock alone can't be frozen for these
+// tests: the server reads the calendar for the real school year, courses
+// belong to it, and the database decides what has opened with its own clock.
+// So the fixture moves instead, by whole weeks (weekdays and bell times stay
+// as they are).
+const DAY_MS = 86_400_000;
+const FIXTURE_MONDAY = Date.UTC(2027, 0, 11);
+/** Weeks to move the fixture (0 until early January 2027); null when this school year has no room left before June 30. */
+function pacificaShift(now: Date): number | null {
+  const [y, m, d] = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" })
+    .format(now)
+    .split("-")
+    .map(Number);
+  const today = Date.UTC(y, m - 1, d);
+  const weeks = Math.max(0, Math.ceil((today + 3 * DAY_MS - FIXTURE_MONDAY) / (7 * DAY_MS)));
+  const friday = FIXTURE_MONDAY + (weeks * 7 + 4) * DAY_MS;
+  return friday <= Date.UTC(m >= 7 ? y + 1 : y, 5, 30) ? weeks : null;
+}
+const SHIFT = pacificaShift(new Date());
+/** The fixture's day `jan` of January 2027, moved: "2027-01-14", "Thu, Jan 14", "January 2027". */
+function fixtureDay(jan: number) {
+  const t = new Date(Date.UTC(2027, 0, jan) + (SHIFT ?? 0) * 7 * DAY_MS);
+  return {
+    date: t.toISOString().slice(0, 10),
+    text: t.toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" }),
+    month: t.toLocaleDateString("en-US", { timeZone: "UTC", month: "long", year: "numeric" }),
+  };
+}
+/** The calendar file with every event moved by `weeks` (not the time zone's own rules). */
+function shiftedCalendar(text: string, weeks: number): string {
+  if (weeks === 0) return text;
+  return text.replace(/^((?:DTSTART|DTEND);TZID=[^:\r\n]*:|DTSTAMP:|LAST-MODIFIED:)(\d{4})(\d{2})(\d{2})/gm, (_all, head: string, y: string, mo: string, d: string) => {
+    const t = new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d)) + weeks * 7 * DAY_MS);
+    return `${head}${t.toISOString().slice(0, 10).replace(/-/g, "")}`;
+  });
 }
 
 const tabs = (page: Page) => page.getByRole("tablist", { name: "Assessment" });
@@ -213,15 +261,89 @@ test.describe("quick fill from the school calendar", () => {
   });
 });
 
+test.describe("the live view", () => {
+  test("the student's wrong access code is in What's happened (never the code)", async ({ page }) => {
+    await page.goto(`${cls}/tests/${accessTest.test}?tab=periods`);
+    await page.getByTestId("test-period-row").filter({ hasText: p2.label }).getByTestId("open-live-view").click();
+    const log = page.getByTestId("live-log");
+    await expect(log).toContainText("entered a wrong access code");
+    await expect(log).not.toContainText("WRONG1");
+  });
+});
+
+// Instructions stored with a script, an onerror= and a javascript: link (as
+// if saved without the app's cleaning): every page shows them cleaned.
+const UNSAFE =
+  '<p>Read carefully.</p><script>window.hacked=1</script><img src="x" onerror="window.hacked=2">' +
+  '<p><a href="javascript:window.hacked=3">Click me</a></p><p onclick="window.hacked=4">Done</p>';
+let unsafe = { unit: "", test: "", assignment: null as string | null };
+
+async function renderedSafely(page: Page, box: ReturnType<Page["getByTestId"]>) {
+  await expect(box).toContainText("Read carefully.");
+  await expect(box).toContainText("Done");
+  await expect(box.locator("script, [onerror], [onclick], [href^='javascript' i]")).toHaveCount(0);
+  expect(await box.evaluate((el) => /<script|onerror|onclick|javascript:/i.test(el.innerHTML))).toBe(false);
+  const link = box.getByText("Click me");
+  if ((await link.count()) > 0) await link.click();
+  expect(await page.evaluate(() => (window as unknown as { hacked?: number }).hacked)).toBeUndefined();
+}
+
+test.describe("unsafe stored instructions", () => {
+  test("Preview and the Settings editor show them cleaned", async ({ page }) => {
+    unsafe = makeAssessment(chem.id, "Safe instructions", 1, { rawInstructions: UNSAFE, assignClass: p2.id });
+    const dialogs: string[] = [];
+    page.on("dialog", (d) => {
+      dialogs.push(d.message());
+      void d.dismiss();
+    });
+    await page.goto(`${cls}/tests/${unsafe.test}/preview`);
+    await renderedSafely(page, page.getByTestId("test-instructions"));
+    await page.goto(`${cls}/tests/${unsafe.test}?tab=settings`);
+    await closeTour(page);
+    await renderedSafely(page, page.getByTestId("assessment-settings").getByRole("textbox", { name: "Instructions (optional)" }));
+    expect(dialogs).toEqual([]);
+  });
+});
+
+test.describe("unsafe stored instructions, student", () => {
+  test.use({ storageState: authFile("student") });
+
+  test("the student's start page shows them cleaned", async ({ page }) => {
+    await page.goto(`/tests/${unsafe.assignment}`);
+    await renderedSafely(page, page.getByRole("main").getByTestId("test-instructions"));
+  });
+});
+
+test.describe("no due time", () => {
+  test("assigned without Due: open until you close it; Close now closes it and sets Due", async ({ page }) => {
+    const t = makeAssessment(chem.id, "Open-ended check", 1);
+    await page.goto(`${cls}/tests/${t.test}?tab=periods`);
+    await closeTour(page);
+    await choose(page, [p3.label]);
+    await expect(page.getByTestId("assign-summary")).toHaveText(`No due time: open until you close it, for ${p3.label}.`);
+    await page.getByTestId("assign-button").click();
+    const row = page.getByTestId("test-period-row").filter({ hasText: p3.label });
+    await expect(row.getByLabel(`Due, ${p3.label}`, { exact: true })).toHaveValue("");
+    await expect(row).toContainText("Open until you close it");
+    await page.reload();
+    await expect(row.getByLabel(`Due, ${p3.label}`, { exact: true })).toHaveValue("");
+    page.once("dialog", (d) => void d.accept());
+    await row.getByRole("button", { name: "Close now" }).click();
+    await expect(row.getByTestId("row-closed")).toHaveText("Closed");
+    await expect(row.getByLabel(`Due, ${p3.label}`, { exact: true })).not.toHaveValue("");
+    await noMasterWord(page);
+  });
+});
+
 // A real school's 2026-27 calendar: Day A/B, and Thursdays' Day B bell times differ.
 test.describe("A/B days with weekday bell times (Pacifica Christian, 2026-27)", () => {
   test.use({ storageState: authFile("oneTeacher") });
-  // The fixture's dates: these tests need January 2027 still ahead.
-  test.skip(() => new Date() > new Date("2027-01-11T00:00:00-08:00"), "the 2026-27 fixture is past");
+  // Only in the last days of June, when no school week is left this year.
+  test.skip(SHIFT === null, "no school week left before June 30");
 
   test.beforeAll(() => {
     fs.mkdirSync(DIR, { recursive: true });
-    fs.copyFileSync(PACIFICA, path.join(DIR, "pacifica.ics"));
+    fs.writeFileSync(path.join(DIR, "pacifica.ics"), shiftedCalendar(fs.readFileSync(PACIFICA, "utf8"), SHIFT ?? 0));
   });
 
   const typeRow = (page: Page, title: string) => page.getByTestId("day-type").filter({ has: page.getByText(title, { exact: true }) });
@@ -288,37 +410,38 @@ test.describe("A/B days with weekday bell times (Pacifica Christian, 2026-27)", 
       await picker.locator(`[data-date="${date}"]`).click();
     };
 
+    const [tue, wed, thu, fri] = [12, 13, 14, 15].map(fixtureDay);
     // Thursday, January 14: Day B, Thursday's times.
-    await pick("2027-01-14", "January 2027");
-    await expect(row.getByTestId("school-time")).toContainText(/Day B · Thu, Jan 14 · 1:10\s?–\s?2:25\sPM/);
-    await expect(row.getByLabel("Opens, Period 4", { exact: true })).toHaveValue("2027-01-14T13:10");
-    await expect(row.getByLabel("Due, Period 4", { exact: true })).toHaveValue("2027-01-14T14:25");
+    await pick(thu.date, thu.month);
+    await expect(row.getByTestId("school-time")).toContainText(new RegExp(`Day B · ${thu.text} · 1:10\\s?–\\s?2:25\\sPM`));
+    await expect(row.getByLabel("Opens, Period 4", { exact: true })).toHaveValue(`${thu.date}T13:10`);
+    await expect(row.getByLabel("Due, Period 4", { exact: true })).toHaveValue(`${thu.date}T14:25`);
     await expect(row.getByTestId("short-class")).toHaveText("Day B: 75 minutes, shorter than the 90-minute time limit");
 
     // Tuesday, January 12: Day B's usual times.
-    await pick("2027-01-12", "January 2027");
-    await expect(row.getByTestId("school-time")).toContainText(/Day B · Tue, Jan 12 · 9:25\s?–\s?10:40\sAM/);
-    await expect(row.getByLabel("Due, Period 4", { exact: true })).toHaveValue("2027-01-12T10:40");
+    await pick(tue.date, tue.month);
+    await expect(row.getByTestId("school-time")).toContainText(new RegExp(`Day B · ${tue.text} · 9:25\\s?–\\s?10:40\\sAM`));
+    await expect(row.getByLabel("Due, Period 4", { exact: true })).toHaveValue(`${tue.date}T10:40`);
 
     // Wednesday, January 13 is an A day: Period 4 meets next on Thursday.
-    await pick("2027-01-13", "January 2027");
-    await expect(row.getByTestId("fill-note")).toHaveText("Doesn't meet Wed, Jan 13: its next class is Thu, Jan 14.");
-    await expect(row.getByLabel("Due, Period 4", { exact: true })).toHaveValue("2027-01-14T14:25");
-    await expect(page.getByTestId("assign-summary")).toHaveText("In class on Thu, Jan 14 for Period 4.");
+    await pick(wed.date, wed.month);
+    await expect(row.getByTestId("fill-note")).toHaveText(`Doesn't meet ${wed.text}: its next class is ${thu.text}.`);
+    await expect(row.getByLabel("Due, Period 4", { exact: true })).toHaveValue(`${thu.date}T14:25`);
+    await expect(page.getByTestId("assign-summary")).toHaveText(`In class on ${thu.text} for Period 4.`);
 
     await page.getByTestId("assign-button").click();
     const assigned = page.getByTestId("test-period-row").filter({ hasText: "Period 4" });
     await expect(assigned.getByTestId("row-rule")).toHaveText("In class · follows the school calendar");
-    await expect(assigned.getByLabel("Due, Period 4", { exact: true })).toHaveValue("2027-01-14T14:25");
+    await expect(assigned.getByLabel("Due, Period 4", { exact: true })).toHaveValue(`${thu.date}T14:25`);
 
     // +1 day: the next class (Friday, Day B, the usual times), Opens moving with it.
     await assigned.getByTestId("plus-one-day").click();
-    await expect(assigned.getByLabel("Due, Period 4", { exact: true })).toHaveValue("2027-01-15T10:40");
-    await expect(assigned.getByLabel("Opens, Period 4", { exact: true })).toHaveValue("2027-01-15T09:25");
-    await expect(assigned).toContainText("Day B · Fri, Jan 15");
+    await expect(assigned.getByLabel("Due, Period 4", { exact: true })).toHaveValue(`${fri.date}T10:40`);
+    await expect(assigned.getByLabel("Opens, Period 4", { exact: true })).toHaveValue(`${fri.date}T09:25`);
+    await expect(assigned).toContainText(`Day B · ${fri.text}`);
     await expect(assigned.getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
     await page.reload();
-    await expect(page.getByTestId("test-period-row").filter({ hasText: "Period 4" }).getByLabel("Due, Period 4", { exact: true })).toHaveValue("2027-01-15T10:40");
+    await expect(page.getByTestId("test-period-row").filter({ hasText: "Period 4" }).getByLabel("Due, Period 4", { exact: true })).toHaveValue(`${fri.date}T10:40`);
     await noMasterWord(page);
   });
 });
