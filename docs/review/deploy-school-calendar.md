@@ -25,7 +25,7 @@ or deployed. The decisions behind it are in `school-calendar.md`.
 | Typecheck, lint, build | pass |
 | Unit | 258/258 |
 | DB | 247/247 |
-| Browser (Chromium + WebKit) | see `README.md` |
+| Browser (Chromium + WebKit) | 180 passed |
 
 ## Two secrets
 
