@@ -141,6 +141,14 @@ equations and teacher-written ones. Each skill's questions are also split
 into banks by type and difficulty (Easy / Hard). Draft design, not
 approved: `docs/balancing-equations-design.md`. Tabled for now.
 
+### 2. Private school calendars, sent by a script
+
+Many schools keep their Google Calendar private, so STEMwise can't read it.
+The teacher pastes a small Google Apps Script once into their own Google
+account; every morning it reads the calendar's all-day events and sends
+them to STEMwise with a private token (only its hash is stored). Plan, not
+built: `docs/private-calendar-script-plan.md`.
+
 ## New ideas (added 2026-12-09)
 
 ### 1. Lab grade adjustments
