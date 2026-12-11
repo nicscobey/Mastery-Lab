@@ -46,12 +46,20 @@ object types; teachers think in classes and units.
 | `learning_objectives` | Skill | Skill |
 | `reviews` | Practice | Practice |
 | `assignments` | "assigned to Period 3" / period settings | Assignment |
-| assessments (planned) | Test (type: quiz or test) | Test |
+| `assessments` | Assessment (no quiz/test type; 2026-12-10) | The teacher's title ("Moles quiz") |
 | labs | Lab | Lab |
 | (new) units | Unit | Unit |
 
 Never show database names to users. Keep this table up to date; it is the
 glossary for anyone working on the code.
+
+**Assessment (decided 2026-12-10, `docs/one-page-builder-design.md` §17.1).**
+The Quiz/Test switch is gone, so there is one name. Teacher screens say
+**Assessment** ("New assessment", "Assessments" in course defaults).
+Students see the teacher's own title for it ("Start Moles quiz"), never a
+generic word. This replaces "Test" in the model above. Screens built
+before this change still say "Test" until the one-page builder (§16 step
+3) replaces them.
 
 ## Navigation
 

@@ -131,6 +131,16 @@ free; repeats cost points. Update the "Scoring rubric" section of
 `docs/titration-lab.md` and the scoring module together. Decided
 2026-12-09.
 
+## New ideas (added 2026-12-10)
+
+### 1. Balancing equations + Easy/Hard question banks (tabled 2026-12-10)
+
+A second question type, **Balance an equation**, next to multiple choice:
+it works in skills, Practice, tests and Grades, with a built-in set of
+equations and teacher-written ones. Each skill's questions are also split
+into banks by type and difficulty (Easy / Hard). Draft design, not
+approved: `docs/balancing-equations-design.md`. Tabled for now.
+
 ## New ideas (added 2026-12-09)
 
 ### 1. Lab grade adjustments
