@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { richTextClass } from "@/app/ui/rich-text";
 import { plainToRichText, RICH_TEXT_MAX_LENGTH, safeImageUrl, safeLinkUrl, sanitizeRichText } from "@/lib/rich-text";
@@ -12,21 +12,53 @@ import { plainToRichText, RICH_TEXT_MAX_LENGTH, safeImageUrl, safeLinkUrl, sanit
 // the parent only ever saves safe HTML. Pasting from Google Docs or Word keeps
 // bold, italic, lists and links, and drops everything else.
 //
-// Keyboard: Ctrl/⌘+B, I and U format; Ctrl/⌘+K adds a link; Tab leaves the
-// box (it doesn't indent). Images are added by address (https) for now;
+// Keyboard (Ctrl on Windows and Chromebooks, ⌘ on a Mac; either works):
+// +B, +I and +U format; +K adds a link; +Shift+7 and +Shift+8 make a
+// numbered or bulleted list; +Z undoes and +Shift+Z (or Ctrl+Y) redoes.
+// Each button's tooltip and aria-keyshortcuts name its shortcut. Tab leaves
+// the box (it doesn't indent). Images are added by address (https) for now;
 // uploading comes with Resources.
 
 type Command = "bold" | "italic" | "underline" | "subscript" | "superscript" | "insertUnorderedList" | "insertOrderedList";
 
-const BUTTONS: { command: Command; label: string; text: React.ReactNode; className?: string }[] = [
-  { command: "bold", label: "Bold", text: "B", className: "font-bold" },
-  { command: "italic", label: "Italic", text: "I", className: "italic font-serif" },
-  { command: "underline", label: "Underline", text: "U", className: "underline" },
+/** A shortcut: the key with Ctrl or ⌘, and whether Shift is held. `code` is the physical key (Shift+7 types "&"). */
+type Shortcut = { key: string; code: string; shift?: boolean };
+
+const BUTTONS: { command: Command; label: string; text: React.ReactNode; className?: string; shortcut?: Shortcut }[] = [
+  { command: "bold", label: "Bold", text: "B", className: "font-bold", shortcut: { key: "B", code: "KeyB" } },
+  { command: "italic", label: "Italic", text: "I", className: "italic font-serif", shortcut: { key: "I", code: "KeyI" } },
+  { command: "underline", label: "Underline", text: "U", className: "underline", shortcut: { key: "U", code: "KeyU" } },
   { command: "subscript", label: "Subscript", text: <>x<sub>2</sub></> },
   { command: "superscript", label: "Superscript", text: <>x<sup>2</sup></> },
-  { command: "insertUnorderedList", label: "Bulleted list", text: "• List" },
-  { command: "insertOrderedList", label: "Numbered list", text: "1. List" },
+  { command: "insertUnorderedList", label: "Bulleted list", text: "• List", shortcut: { key: "8", code: "Digit8", shift: true } },
+  { command: "insertOrderedList", label: "Numbered list", text: "1. List", shortcut: { key: "7", code: "Digit7", shift: true } },
 ];
+const LINK_SHORTCUT: Shortcut = { key: "K", code: "KeyK" };
+
+/** "⌘B" / "⌘⇧7" on a Mac, "Ctrl+B" / "Ctrl+Shift+7" elsewhere. */
+function shortcutText(s: Shortcut, mac: boolean): string {
+  return mac ? `⌘${s.shift ? "⇧" : ""}${s.key}` : `Ctrl+${s.shift ? "Shift+" : ""}${s.key}`;
+}
+/** For aria-keyshortcuts: both spellings, "Control+B Meta+B". */
+function ariaShortcut(s: Shortcut): string {
+  const k = `${s.shift ? "Shift+" : ""}${s.key}`;
+  return `Control+${k} Meta+${k}`;
+}
+const onMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const noSubscribe = () => () => {};
+
+/** What a key press with Ctrl or ⌘ does in the box (null: the browser's own). */
+function shortcutFor(e: { key: string; code: string; shiftKey: boolean; altKey: boolean }): Command | "link" | "undo" | "redo" | null {
+  if (e.altKey) return null;
+  const key = e.key.toLowerCase();
+  if (key === "z" || e.code === "KeyZ") return e.shiftKey ? "redo" : "undo";
+  if ((key === "y" || e.code === "KeyY") && !e.shiftKey) return "redo";
+  if (e.code === LINK_SHORTCUT.code && !e.shiftKey) return "link";
+  for (const b of BUTTONS) {
+    if (b.shortcut && e.code === b.shortcut.code && Boolean(b.shortcut.shift) === e.shiftKey) return b.command;
+  }
+  return null;
+}
 
 type Panel = { kind: "link" | "image"; range: Range | null } | null;
 
@@ -56,6 +88,8 @@ export function RichTextEditor({
   const [length, setLength] = useState(() => sanitizeRichText(value).length);
   const [panel, setPanel] = useState<Panel>(null);
   const [initial] = useState(() => sanitizeRichText(value));
+  // The server doesn't know the keyboard: Ctrl until the browser says Mac.
+  const mac = useSyncExternalStore(noSubscribe, onMac, () => false);
 
   // The starting content goes in once; after that the box is the source.
   useEffect(() => {
@@ -99,7 +133,7 @@ export function RichTextEditor({
     onChange(html);
   };
 
-  const run = (command: Command | "createLink" | "insertHTML" | "unlink" | "insertText", arg?: string) => {
+  const run = (command: Command | "createLink" | "insertHTML" | "unlink" | "insertText" | "undo" | "redo", arg?: string) => {
     box.current?.focus();
     if ((command === "subscript" || command === "superscript") && leaveAtCaret(command === "subscript" ? "SUB" : "SUP")) {
       emit();
@@ -172,7 +206,8 @@ export function RichTextEditor({
               key={b.command}
               type="button"
               aria-label={b.label}
-              title={b.label}
+              title={b.shortcut ? `${b.label} (${shortcutText(b.shortcut, mac)})` : b.label}
+              aria-keyshortcuts={b.shortcut ? ariaShortcut(b.shortcut) : undefined}
               aria-pressed={active.has(b.command)}
               // Keep the selection in the box.
               onMouseDown={(e) => e.preventDefault()}
@@ -184,7 +219,8 @@ export function RichTextEditor({
           ))}
           <button
             type="button"
-            title="Link (Ctrl+K)"
+            title={`Link (${shortcutText(LINK_SHORTCUT, mac)})`}
+            aria-keyshortcuts={ariaShortcut(LINK_SHORTCUT)}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setPanel({ kind: "link", range: saveRange() })}
             className="rounded px-2 py-1 text-xs text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-brand-500"
@@ -260,10 +296,12 @@ export function RichTextEditor({
             }}
             onDrop={(e) => e.preventDefault()}
             onKeyDown={(e) => {
-              if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-                e.preventDefault();
-                setPanel({ kind: "link", range: saveRange() });
-              }
+              if (!(e.metaKey || e.ctrlKey)) return;
+              const action = shortcutFor(e);
+              if (!action) return;
+              e.preventDefault();
+              if (action === "link") setPanel({ kind: "link", range: saveRange() });
+              else run(action);
             }}
           />
         </div>
