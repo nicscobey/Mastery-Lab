@@ -65,17 +65,56 @@ function datesBetween(start: ICAL.Time, end: ICAL.Time, cap = 60): string[] {
   return out;
 }
 
+/** A zone's offset from UTC (ms) at an instant. */
+function zoneOffset(zone: string, at: number): number {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      .formatToParts(new Date(at))
+      .map((p) => [p.type, p.value]),
+  );
+  return Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second) - at;
+}
+
+const validZone = (zone: string | null | undefined): zone is string => {
+  if (!zone) return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 /**
- * The all-day events of a feed between two dates (inclusive), recurring ones
+ * The date a timed event starts on, in the feed's zone. A start in the feed's
+ * own zone, or floating, is read as written; a UTC start, or one in another
+ * named zone, is moved into the feed's zone first.
+ */
+function timedStartDate(t: ICAL.Time, tzid: string | null, feedZone: string | null): string {
+  const zone = t.zone?.tzid === "UTC" ? "UTC" : tzid;
+  if (!zone || zone === "floating" || !validZone(feedZone) || zone === feedZone) return isoDate(t);
+  const wall = Date.UTC(t.year, t.month - 1, t.day, t.hour, t.minute, t.second);
+  const instant = zone === "UTC" ? wall : validZone(zone) ? wall - zoneOffset(zone, wall) : null;
+  if (instant === null) return isoDate(t);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: feedZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(instant));
+}
+
+/**
+ * The day events of a feed between two dates (inclusive), recurring ones
  * expanded (with EXDATE and edited instances, by ical.js) and cancelled ones
- * left out. Timed events are skipped: a school day is an all-day event. A
- * multi-day event counts for each date it covers (DTEND is the day after).
+ * left out. All-day events all come back (other events are listed as
+ * ignored); a multi-day one counts for each date it covers (DTEND is the day
+ * after). A timed event comes back only when its title starts with "Day A" or
+ * "Day B" (some school websites export "Day A" as 6:00 AM–10:00 PM), for the
+ * date it starts on in the feed's zone, and only on a date without an all-day
+ * day event; other timed events are skipped.
  * Throws on text that isn't iCal.
  */
 export function parseFeed(text: string, from: string, to: string): ParsedFeed {
   const root = new ICAL.Component(ICAL.parse(text));
   if (root.name !== "vcalendar") throw new Error("not a calendar");
   const tz = root.getFirstPropertyValue("x-wr-timezone");
+  const feedZone = typeof tz === "string" && tz ? tz : (root.getFirstSubcomponent("vtimezone")?.getFirstPropertyValue("tzid") as string | null) ?? null;
   const vevents = root.getAllSubcomponents("vevent");
 
   // Edited instances (RECURRENCE-ID) belong to their series.
@@ -99,11 +138,18 @@ export function parseFeed(text: string, from: string, to: string): ParsedFeed {
   const windowEnd = ICAL.Time.fromDateString(to);
   windowEnd.adjust(1, 0, 0, 0);
   const events: DayEvent[] = [];
+  const timed: DayEvent[] = [];
   const add = (item: ICAL.Event, start: ICAL.Time, end: ICAL.Time | null) => {
-    if (!start.isDate) return;
     if (String(item.component.getFirstPropertyValue("status") ?? "").toUpperCase() === "CANCELLED") return;
     const title = dayTitle(String(item.summary ?? ""));
     if (!title) return;
+    if (!start.isDate) {
+      if (!dayTitleBase(title)) return;
+      const tzid = item.component.getFirstProperty("dtstart")?.getParameter("tzid");
+      const date = timedStartDate(start, typeof tzid === "string" ? tzid : null, feedZone);
+      if (date >= from && date <= to) timed.push({ date, title, uid: item.uid ?? "" });
+      return;
+    }
     let last = end && end.isDate && end.compare(start) > 0 ? end : null;
     if (!last) {
       last = start.clone();
@@ -115,7 +161,8 @@ export function parseFeed(text: string, from: string, to: string): ParsedFeed {
   };
 
   for (const event of [...masters.values(), ...standalone]) {
-    if (!event.startDate?.isDate) continue;
+    if (!event.startDate) continue;
+    if (!event.startDate.isDate && !dayTitleBase(dayTitle(String(event.summary ?? "")))) continue;
     if (!event.isRecurring()) {
       add(event, event.startDate, event.endDate);
       continue;
@@ -130,6 +177,10 @@ export function parseFeed(text: string, from: string, to: string): ParsedFeed {
     }
   }
 
+  // A timed day event counts only on a date without an all-day one (a timed
+  // "Day B staff meeting" doesn't turn that Day B into a new kind of day).
+  const allDayDays = new Set(events.filter((e) => isDayTitle(e.title)).map((e) => e.date));
+  events.push(...timed.filter((e) => !allDayDays.has(e.date)));
   events.sort((a, b) => (a.date === b.date ? a.title.localeCompare(b.title) : a.date < b.date ? -1 : 1));
   return { timeZone: typeof tz === "string" && tz ? tz : null, events };
 }
@@ -178,6 +229,40 @@ export function calendarIdFrom(input: string): string | null {
   }
   return valid(param);
 }
+
+const NOT_A_CALENDAR =
+  "That doesn't look like a Calendar ID or a calendar link. A Calendar ID ends in @group.calendar.google.com; a link starts with https:// or webcal://.";
+
+/**
+ * What the teacher pasted, as it's stored on the calendar: a Google Calendar
+ * ID (from the ID or any Google Calendar link, as before), or another
+ * school's calendar link (https://, or webcal:// made https://). A link is
+ * not a secret. It's only fetched under lib/safe-fetch.ts's rules.
+ */
+export function calendarSourceFrom(input: string): { source: string } | { error: string } {
+  const id = calendarIdFrom(input);
+  if (id) return { source: id };
+  const text = input.trim();
+  if (/^http:\/\//i.test(text)) return { error: "Use the calendar's https:// (or webcal://) link: STEMwise doesn't read http:// links." };
+  if (!/^(https|webcal):\/\//i.test(text)) return { error: NOT_A_CALENDAR };
+  let url: URL;
+  try {
+    url = new URL(text.replace(/^webcal:/i, "https:"));
+  } catch {
+    return { error: NOT_A_CALENDAR };
+  }
+  // A Google Calendar link without the calendar's ID in it (calendarIdFrom found none).
+  if (/(^|\.)google\.com$/i.test(url.hostname)) return { error: NOT_A_CALENDAR };
+  if (url.username || url.password || (url.port !== "" && url.port !== "443")) {
+    return { error: "This link can't be used. Paste a calendar link like https://school.org/calendar.ics." };
+  }
+  url.hash = "";
+  if (url.href.length > 300) return { error: "This calendar link is too long (over 300 characters)." };
+  return { source: url.href };
+}
+
+/** A stored calendar source that's a link, not a Google Calendar ID. */
+export const isCalendarLink = (source: string) => /^https:\/\//i.test(source);
 
 export const googleFeedUrl = (calendarId: string) =>
   `https://calendar.google.com/calendar/ical/${encodeURIComponent(calendarId)}/public/basic.ics`;

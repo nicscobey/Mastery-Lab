@@ -9,6 +9,7 @@ import {
   bellTime,
   bellTimeLabel,
   calendarIdFrom,
+  calendarSourceFrom,
   dateLabel,
   dayTitle,
   dayTitleBase,
@@ -155,4 +156,77 @@ test("dates and times: the school year, the year view, the school's zone across 
   assert.equal(todayIn("America/Los_Angeles", new Date("2026-12-11T05:00:00Z")), "2026-12-10");
   assert.equal(movesHeading(1), "This moves 1 due time.");
   assert.equal(movesHeading(5), "This moves 5 due times.");
+});
+
+// A real school website's export (Pacifica Christian High School, fetched
+// 2026-12-10, trimmed: the day events, "No School" and "Minimum Day - No
+// Classes" events and a few others, without descriptions). Every event is
+// timed: the day events run 6:00 AM–10:00 PM with TZID=America/Los_Angeles.
+// The export covers a rolling window (from about two months back), so its
+// days start mid-October.
+test("a school website's feed: timed Day A / Day B events count on the date they start; No School days are not school days", () => {
+  const text = fixture("pacifica-christian.ics");
+  const feed = parseFeed(text, "2026-07-01", "2027-06-30");
+  assert.equal(feed.timeZone, "America/Los_Angeles");
+  const { dayTypes, otherEvents } = summarizeFeed(feed.events);
+  const count = Object.fromEntries(dayTypes.map((t) => [t.title, t.days]));
+  assert.equal(count["Day A"], 49);
+  assert.equal(count["Day B"], 52);
+  assert.equal(count["Day B - Late Start"], 1);
+  // "Day A - Late Start" and "Day A- Late Start" are one kind of day.
+  assert.equal(count["Day A - Late Start"], 3);
+  assert.equal(count["Day B - Thanksgiving Potluck"], 1);
+  assert.equal(count["Day B - Minimum Day"], 5);
+  assert.equal(count["Day B - Pep Rally"], 1);
+  assert.equal(dayTypes.length, 12);
+  // Other timed events (games, No School, Minimum Day - No Classes) are skipped, not listed.
+  assert.deepEqual(otherEvents, []);
+  const days = new Set(feed.events.map((e) => e.date));
+  assert.equal(feed.events[0].date, "2026-10-13");
+  assert.equal(feed.events.at(-1)!.date, "2027-05-14");
+  assert.equal(days.size, feed.events.length, "one day event per date");
+
+  // Every "No School - …" and "Minimum Day - No Classes - …" date has no day event.
+  const noSchool = text
+    .split("BEGIN:VEVENT")
+    .filter((e) => /\nSUMMARY:(No School - |Minimum Day - No Classes - )/.test(e))
+    .map((e) => /DTSTART;TZID=America\/Los_Angeles:(\d{4})(\d{2})(\d{2})/.exec(e)!)
+    .map((m) => `${m[1]}-${m[2]}-${m[3]}`);
+  assert.ok(noSchool.length >= 25, `${noSchool.length} no-school dates`);
+  for (const date of ["2026-10-12", "2026-10-21", "2026-11-11", "2026-11-23", "2026-11-27"]) assert.ok(noSchool.includes(date), date);
+  for (const date of noSchool) assert.equal(days.has(date), false, `${date} is no school`);
+  // A Day event at 6:00 AM Pacific is that date, not the UTC date.
+  assert.ok(days.has("2026-10-13") && !days.has("2026-10-12"));
+});
+
+test("timed day events: the start's date in the feed's zone, from UTC or another zone; other timed events skipped", () => {
+  const feed = (events: string) =>
+    parseFeed(`BEGIN:VCALENDAR\r\nX-WR-TIMEZONE:America/Los_Angeles\r\n${events}END:VCALENDAR\r\n`, "2026-07-01", "2027-06-30").events.map((e) => [e.date, e.title]);
+  const ev = (uid: string, start: string, title: string) => `BEGIN:VEVENT\r\nUID:${uid}\r\nDTSTART${start}\r\nSUMMARY:${title}\r\nEND:VEVENT\r\n`;
+  assert.deepEqual(
+    feed(
+      ev("1", ":20261215T060000Z", "Day A") + // 10 PM Dec 14 in Los Angeles
+        ev("2", ";TZID=America/New_York:20261216T010000", "Day B") + // 10 PM Dec 15 in Los Angeles
+        ev("3", ";TZID=America/Los_Angeles:20261217T060000", "Day A – Late Start") +
+        ev("4", ":20261218T100000", "Day B") + // floating: as written
+        ev("5", ";TZID=America/Los_Angeles:20261217T150000", "Basketball - Home") +
+        ev("6", ";VALUE=DATE:20261221", "Winter Break") +
+        ev("7", ";TZID=America/Los_Angeles:20261222T060000", "Day of Giving") + // not "Day A"/"Day B"
+        ev("8", ";VALUE=DATE:20270104", "Day A") +
+        ev("9", ";TZID=America/Los_Angeles:20270104T150000", "Day B staff meeting"), // an all-day day event wins
+    ),
+    [["2026-12-14", "Day A"], ["2026-12-15", "Day B"], ["2026-12-17", "Day A - Late Start"], ["2026-12-18", "Day B"], ["2026-12-21", "Winter Break"], ["2027-01-04", "Day A"]],
+  );
+});
+
+test("a calendar link: https or webcal (made https), not http; Google links still give the Calendar ID", () => {
+  const link = "webcal://www.pacificachristian.org/about/calendar/?export=1&t=1796953589&outlook=1";
+  assert.deepEqual(calendarSourceFrom(link), { source: "https://www.pacificachristian.org/about/calendar/?export=1&t=1796953589&outlook=1" });
+  assert.deepEqual(calendarSourceFrom(" https://school.example.org/cal.ics#top "), { source: "https://school.example.org/cal.ics" });
+  assert.deepEqual(calendarSourceFrom("webcal://calendar.google.com/calendar/ical/school%40example.org/public/basic.ics"), { source: "school@example.org" });
+  assert.deepEqual(calendarSourceFrom("c_abc123@group.calendar.google.com"), { source: "c_abc123@group.calendar.google.com" });
+  assert.match((calendarSourceFrom("http://school.example.org/cal.ics") as { error: string }).error, /https/);
+  for (const bad of ["https://calendar.google.com/calendar/u/0/r", "https://user:pw@school.example.org/c.ics", "https://school.example.org:8443/c.ics", "ftp://x.org/c.ics", "not a link", `https://school.example.org/${"x".repeat(300)}`]) {
+    assert.ok("error" in calendarSourceFrom(bad), bad);
+  }
 });

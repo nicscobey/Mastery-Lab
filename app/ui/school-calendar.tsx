@@ -28,6 +28,8 @@ import {
   saveCalendarSettings,
   saveDayTypeTimes,
   startManualCalendar,
+  switchToGoogle,
+  switchToManual,
   syncNow,
   type CalendarActionResult,
 } from "@/lib/school-calendar-actions";
@@ -106,11 +108,11 @@ export function SchoolCalendarSetup({ schoolYear, canCopyLastYear }: { schoolYea
         </Section>
       )}
       {!byHand ? (
-        <Section title="1. Paste the Calendar ID" description="Your school's schedule as a shared Google Calendar, with one all-day event per school day (Day A, Day B, …).">
+        <Section title="1. Paste the Calendar ID or link" description="Your school's schedule as a shared Google Calendar or a calendar link from the school's website, with one event per school day (Day A, Day B, …).">
           <form action={connect} className="space-y-4">
             <input type="hidden" name="year" value={schoolYear} />
             <label className="block text-sm font-medium text-slate-700">
-              Calendar ID
+              Calendar ID or link
               <input
                 name="calendar"
                 required
@@ -122,7 +124,8 @@ export function SchoolCalendarSetup({ schoolYear, canCopyLastYear }: { schoolYea
             </label>
             <p id="calendar-id-help" className="text-sm text-slate-500">
               In Google Calendar, open the school calendar&apos;s <strong>Settings and sharing</strong>, then <strong>Integrate calendar</strong>, and
-              copy the <strong>Calendar ID</strong>. The calendar&apos;s public address or embed link works too.
+              copy the <strong>Calendar ID</strong>. The calendar&apos;s public address or embed link works too. Or paste the calendar link from your
+              school&apos;s website: it starts with https:// or webcal://, often under <strong>Subscribe</strong> or <strong>Export</strong>.
             </p>
             <label className="block max-w-xs text-sm font-medium text-slate-700">
               Time zone
@@ -199,18 +202,30 @@ export function SchoolCalendarView({ page, calendar, today }: { page: SchoolCale
   );
 }
 
+type SwitchForm = { state: CalendarActionResult; action: (formData: FormData) => void; pending: boolean };
+
 function SyncStatus({ calendar }: { calendar: SchoolCalendar }) {
   const [result, setResult] = useState<CalendarActionResult | null>(null);
   const [pending, start] = useTransition();
+  // Kept here: the switch forms go away once the source changes, their message stays.
+  const [toManual, switchManual, switchingManual] = useActionState(switchToManual, {});
+  const [toGoogle, switchGoogle, switchingGoogle] = useActionState(switchToGoogle, {});
+  const switched = calendar.source === "manual" ? toManual : toGoogle;
   if (calendar.source === "manual") {
-    return <p className="text-sm text-slate-600" data-testid="sync-status">Marked by hand · {calendar.timeZone.replace("_", " ")}</p>;
+    return (
+      <div data-testid="sync-status">
+        <p className="text-sm text-slate-600">Marked by hand · {calendar.timeZone.replace("_", " ")}</p>
+        {switched.ok && <Message result={switched} testId="switched-message" />}
+        <UseGoogleInstead calendar={calendar} form={{ state: toGoogle, action: switchGoogle, pending: switchingGoogle }} />
+      </div>
+    );
   }
   return (
     <div data-testid="sync-status">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-slate-600">
         <span>
           {calendar.syncedAt ? `Synced ${schoolTimeText(calendar.syncedAt, calendar.timeZone)}` : "Not synced yet"} ·{" "}
-          <span className="font-mono text-xs">{calendar.googleCalendarId}</span>
+          <span className="font-mono text-xs break-all">{calendar.googleCalendarId}</span>
         </span>
         <button
           type="button"
@@ -223,11 +238,100 @@ function SyncStatus({ calendar }: { calendar: SchoolCalendar }) {
       </div>
       {calendar.syncError && (
         <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" data-testid="sync-error">
-          {calendar.syncError} The last days that synced are still used.
+          {calendar.syncError} {calendar.syncedAt ? "The last days that synced are still used." : "No days have synced yet."}
         </p>
       )}
       <Message result={result} testId="sync-message" />
+      {switched.ok && <Message result={switched} testId="switched-message" />}
+      <MarkByHandInstead
+        calendar={calendar}
+        prominent={Boolean(calendar.syncError)}
+        form={{ state: toManual, action: switchManual, pending: switchingManual }}
+      />
     </div>
+  );
+}
+
+/** A Google calendar or calendar link → marked by hand (often one that can't sync: not public). */
+function MarkByHandInstead({ calendar, prominent, form }: { calendar: SchoolCalendar; prominent: boolean; form: SwitchForm }) {
+  const [open, setOpen] = useState(false);
+  const { state, action, pending } = form;
+  const needsDays = !calendar.firstDay || !calendar.lastDay;
+  if (!open) {
+    return (
+      <button
+        type="button"
+        className={prominent ? `${secondaryButtonClass} mt-3` : "mt-2 text-sm font-medium text-brand-700 hover:text-brand-800"}
+        onClick={() => setOpen(true)}
+      >
+        Mark days by hand instead
+      </button>
+    );
+  }
+  return (
+    <form action={action} className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm" data-testid="switch-to-manual">
+      <input type="hidden" name="calendarId" value={calendar.id} />
+      <p className="text-slate-700">
+        Your kinds of day, bell times and linked periods stay. The days from the school calendar are no longer used: you fill the year from your
+        usual week and mark days off. You can switch back later.
+      </p>
+      {needsDays && (
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <label className="block font-medium text-slate-700">
+            First day of school
+            <input type="date" name="firstDay" required className={inputClass} />
+          </label>
+          <label className="block font-medium text-slate-700">
+            Last day of school
+            <input type="date" name="lastDay" required className={inputClass} />
+          </label>
+        </div>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button type="submit" className={primaryButtonClass} disabled={pending}>
+          {pending ? "Switching…" : "Mark days by hand"}
+        </button>
+        <button type="button" className={secondaryButtonClass} onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+      </div>
+      {state.error && <Message result={state} testId="switch-message" />}
+    </form>
+  );
+}
+
+/** A by-hand calendar → a Google calendar or calendar link; switches only once its feed reads. */
+function UseGoogleInstead({ calendar, form }: { calendar: SchoolCalendar; form: SwitchForm }) {
+  const [open, setOpen] = useState(false);
+  const { state, action, pending } = form;
+  if (!open) {
+    return (
+      <button type="button" className="mt-2 text-sm font-medium text-brand-700 hover:text-brand-800" onClick={() => setOpen(true)}>
+        Use a Google Calendar instead
+      </button>
+    );
+  }
+  return (
+    <form action={action} className="mt-3 max-w-2xl rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm" data-testid="switch-to-google">
+      <input type="hidden" name="calendarId" value={calendar.id} />
+      <label className="block font-medium text-slate-700">
+        Calendar ID or link
+        <input name="calendar" required autoComplete="off" placeholder="c_abc123@group.calendar.google.com" className={inputClass} />
+      </label>
+      <p className="mt-2 text-slate-600">
+        The calendar has to be public. Your kinds of day, bell times and linked periods stay. Days you marked by hand (your usual week too) stay
+        and still win over the school calendar until you clear them.
+      </p>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button type="submit" className={primaryButtonClass} disabled={pending}>
+          {pending ? "Reading the calendar…" : "Connect"}
+        </button>
+        <button type="button" className={secondaryButtonClass} onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+      </div>
+      {state.error && <Message result={state} testId="switch-message" />}
+    </form>
   );
 }
 
