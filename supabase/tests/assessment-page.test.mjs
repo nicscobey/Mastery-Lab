@@ -141,14 +141,14 @@ test('access code: teacher-only, any case to start, not needed to resume', async
   assert.equal((await one(a, 'select public.assessment_needs_code($1) as n', [aaId])).n, true);
   assert.equal((await s.as(a, 'select * from public.assessment_access_codes')).length, 0, 'students never read the code');
   assert.equal((await s.as(t, 'select code from public.assessment_access_codes')).length, 1);
-  await rejects(start(a, aaId), '22023', /enter the access code/);
-  await rejects(start(a, aaId, 'MOLE41'), '22023', /isn't right/);
+  assert.deepEqual(await start(a, aaId), { code_error: 'Enter the access code your teacher gives you.' });
+  assert.deepEqual(await start(a, aaId, 'MOLE41'), { code_error: "That access code isn't right." });
   const st = await start(a, aaId, 'mole42');
   assert.equal(st.status, 'in_progress');
   // A reload resumes without the code; a new code doesn't affect it.
   await one(t, 'select public.set_assessment_access_code($1, $2) as c', [id, 'NEWCODE']);
   assert.equal((await start(a, aaId)).attempt_id, st.attempt_id);
-  await rejects(start(b, aaId, 'MOLE42'), '22023');
+  assert.equal((await start(b, aaId, 'MOLE42')).code_error, "That access code isn't right.");
   // Off again: no code needed.
   await s.as(t, 'select public.set_assessment_access_code($1, null)', [id]);
   assert.equal((await one(b, 'select public.assessment_needs_code($1) as n', [aaId])).n, false);
@@ -159,7 +159,96 @@ test('access code: teacher-only, any case to start, not needed to resume', async
   await rejects(s.as(x, 'select public.assessment_needs_code($1)', [aaId]), '42501');
 });
 
-test('assign_assessment: no Publish step; Due required; closes at the lock or Due; item settings copied, a period can differ', async () => {
+test('wrong access codes: 5 in 10 minutes per student and period, then "Too many tries"; each logged without the code', async () => {
+  const t = await createTeacher(s, admin);
+  const c = await createCourse(s, t, 'Chem', ['P1', 'P2']);
+  const [p1, p2] = c.periods;
+  const a = await enrollStudent(s, p1.code, 'a');
+  const b = await enrollStudent(s, p1.code, 'b');
+  const id = await newDraft(t, c.courseId);
+  await addQuestions(t, id);
+  await one(t, 'select public.set_assessment_access_code($1, $2) as c', [id, 'MOLE42']);
+  const past = new Date(Date.now() - 60_000).toISOString();
+  const aaId = await assign(t, id, p1.id, { opens: past });
+  await assign(t, id, p2.id, { opens: past });
+
+  // An empty box isn't a try.
+  assert.equal((await start(a, aaId, '  ')).code_error, 'Enter the access code your teacher gives you.');
+  for (let i = 1; i <= 5; i += 1) assert.equal((await start(a, aaId, `WRONG${i}`)).code_error, "That access code isn't right.");
+  // The 6th try is refused, even with the right code, and isn't logged again.
+  assert.deepEqual(await start(a, aaId, 'MOLE42'), { code_error: 'Too many tries. Ask your teacher.' });
+  assert.deepEqual(await start(a, aaId, 'WRONG6'), { code_error: 'Too many tries. Ask your teacher.' });
+  assert.equal((await s.owner('select count(*)::int as n from public.assessment_attempts where assignment_id = $1', [aaId]))[0].n, 0);
+  const ev = await s.owner("select attempt_id, detail from public.assessment_events where assignment_id = $1 and kind = 'code_wrong'", [aaId]);
+  assert.equal(ev.length, 5);
+  assert.ok(ev.every((e) => e.attempt_id === null && !JSON.stringify(e.detail ?? {}).includes('WRONG')), 'no attempt, no code text');
+  // Another student in the period isn't affected.
+  assert.equal((await start(b, aaId, 'mole42')).status, 'in_progress');
+  // The live view's log shows the tries.
+  const live = (await one(t, 'select public.get_assessment_live($1) as l', [id])).l;
+  assert.equal(live.events.filter((e) => e.kind === 'code_wrong' && e.student_id === a).length, 5);
+  // Students can't log one themselves.
+  await assert.rejects(s.as(a, "select public.record_assessment_event(null, 'code_wrong', now())"));
+  // 10 minutes after the oldest tries, the student can try again.
+  // (The log is append-only, so its guard is set aside for this one update.)
+  await s.owner(`alter table public.assessment_events disable trigger user;
+                 update public.assessment_events set occurred_at = now() - interval '11 minutes'
+                  where assignment_id = '${aaId}' and kind = 'code_wrong';
+                 alter table public.assessment_events enable trigger user;`);
+  assert.equal((await start(a, aaId, 'mole42')).status, 'in_progress');
+});
+
+test('Due is optional: no Due and no lock stays open until Close now, and nobody is Missing until then', async () => {
+  const t = await createTeacher(s, admin);
+  const c = await createCourse(s, t, 'Chem');
+  const p1 = c.periods[0];
+  const a = await enrollStudent(s, p1.code, 'a');
+  const id = await newDraft(t, c.courseId);
+  await addQuestions(t, id);
+  await rejects(assign(t, id, p1.id, { due: null, locks: later(5) }), '22023', /lock before/);
+  const aaId = await assign(t, id, p1.id, { opens: new Date(Date.now() - 60_000).toISOString(), due: null });
+  let r = await row(aaId);
+  assert.deepEqual([r.due_at, r.grade_locks_at, r.closes_at], [null, null, null]);
+  const status = async () =>
+    (await s.as(t, 'select status from public.test_gradebook_cells where assessment_assignment_id = $1 and student_id = $2', [aaId, a]))[0]?.status ?? null;
+  assert.equal(await status(), 'not_started');
+  // Saving the row without a Due keeps it open; adding one later is fine, clearing it again too.
+  await savePeriod(t, aaId, { opens: iso(r.opens_at), due: null });
+  await savePeriod(t, aaId, { opens: iso(r.opens_at), due: later(2) });
+  assert.equal(iso((await row(aaId)).closes_at), iso((await row(aaId)).due_at));
+  await savePeriod(t, aaId, { opens: iso(r.opens_at), due: null });
+  assert.equal((await row(aaId)).closes_at, null);
+  // Close now: Due becomes now, and the student who didn't take it is Missing.
+  await s.as(t, 'select public.close_test_period_now($1)', [aaId]);
+  r = await row(aaId);
+  assert.ok(r.closes_at && iso(r.due_at) === iso(r.closes_at));
+  assert.equal(await status(), 'missing');
+});
+
+test('teacher-facing messages say "assessment", not "test"', async () => {
+  const t = await createTeacher(s, admin);
+  const c = await createCourse(s, t, 'Chem');
+  const id = await newDraft(t, c.courseId);
+  await rejects(assign(t, id, c.periods[0].id), '23514', /^mastery_lab: an assessment needs at least one question$/);
+  await addQuestions(t, id);
+  const aaId = await assign(t, id, c.periods[0].id, { opens: new Date(Date.now() - 60_000).toISOString() });
+  const r = await row(aaId);
+  await rejects(savePeriod(t, aaId, { opens: iso(r.opens_at), due: new Date(Date.parse(iso(r.due_at)) - 60_000).toISOString() }), '23514',
+    /the assessment has opened, so Due and Grade locks can only move later/);
+  const fns = await s.owner(`select p.proname, p.prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                              where n.nspname in ('public', 'private') and p.proname in (
+                                'check_test_period_settings', 'lock_student_settings', 'test_items_problem', 'allow_another_attempt',
+                                'assign_test', 'close_test_period_now', 'create_test_question', 'set_test_items', 'dismiss_attention',
+                                'remove_test', 'set_test_student_time', 'update_test_period', 'assign_assessment',
+                                'save_assessment_period', 'save_assessment_settings')`);
+  for (const f of fns) {
+    const teacherTest = (f.prosrc.match(/'[^']*\b(?:the|this|a) test\b[^']*'/gi) ?? [])
+      .filter((m) => !/paused this test|hasn''t opened yet|has closed/i.test(m));
+    assert.deepEqual(teacherTest, [], `${f.proname} still says "test"`);
+  }
+});
+
+test('assign_assessment: no Publish step; Due optional; closes at the lock or Due; item settings copied, a period can differ', async () => {
   const t = await createTeacher(s, admin);
   const c = await createCourse(s, t, 'Chem', ['P1', 'P2', 'P3']);
   const [p1, p2, p3] = c.periods;
@@ -168,7 +257,6 @@ test('assign_assessment: no Publish step; Due required; closes at the lock or Du
   await addQuestions(t, id);
   await saveSettings(t, id, { calculator: 'basic', reference_sheet_ids: ['periodic-table'], results_release: 'on_submit', show_answers: false });
 
-  await rejects(assign(t, id, p1.id, { due: null }), '22023', /due/);
   await rejects(assign(t, id, p1.id, { due: later(24), locks: later(23) }), '22023', /lock before/);
   await rejects(assign(t, id, p1.id, { opens: later(30), due: later(24) }), '22023', /after it opens/);
   await rejects(assign(t, id, p1.id, { after: 'later' }), '22023');
@@ -240,7 +328,7 @@ test('save_assessment_period: in place; once open, Due and the lock only move la
   r = await row(aaId);
   assert.equal(r.grade_locks_at, null);
   assert.equal(iso(r.closes_at), iso(r.due_at), 'no lock: closes at Due');
-  await rejects(savePeriod(t, aaId, { opens: later(0.5), due: null }), '22023');
+  await rejects(savePeriod(t, aaId, { opens: later(0.5), due: null, locks: later(5) }), '22023', /lock before/);
   await rejects(savePeriod(t, aaId, { opens: later(0.5), due: later(0.25) }), '22023');
 
   // Opened.

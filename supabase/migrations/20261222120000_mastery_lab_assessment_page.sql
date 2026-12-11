@@ -7,8 +7,11 @@
 -- what changed): private.builtin_course_defaults, private.clean_course_defaults,
 -- private.tg_activities_test_defaults, public.apply_course_defaults_to_drafts,
 -- private.calendar_moves, private.move_item, public.set_item_due_day,
--- private.attempt_state, private.tg_assessment_answers_frozen and
--- public.start_assessment_attempt (now with an optional access code).
+-- private.attempt_state, private.tg_assessment_answers_frozen,
+-- public.start_assessment_attempt (now with an optional access code, and at
+-- most 5 wrong codes in 10 minutes), public.get_assessment_live (wrong codes
+-- in the log), and 13 functions whose teacher-facing messages now say
+-- "assessment" (section 8; nothing else in them changed).
 -- assign_test, update_test_period, publish_test and update_test stay as they
 -- are (older pages and the database tests use them); the new page calls the
 -- new functions.
@@ -23,8 +26,10 @@
 --      set_assessment_access_code, copy_settings_to_periods,
 --      assign_assessment, save_assessment_period.
 --   6. The calendar moves Due (not the close) and keeps the lock's gap.
---   7. The sitting: the access code, one question at a time, new fields.
---   8. Privileges.
+--   7. The sitting: the access code (with a limit on wrong tries, logged),
+--      one question at a time, new fields.
+--   8. Teacher-facing wording: "assessment", not "test".
+--   9. Privileges.
 -- =============================================================================
 
 
@@ -453,7 +458,7 @@ begin
         if v_key in ('time_limit_minutes', 'shuffle_questions', 'shuffle_choices', 'one_at_a_time', 'allow_back')
            and (to_jsonb(v_test) -> v_key) is distinct from v_val
            and private.test_has_attempts(v_test.id) then
-          raise exception 'mastery_lab: students have started this test, so how its paper is built can''t change'
+          raise exception 'mastery_lab: students have started this assessment, so how its paper is built can''t change'
             using errcode = '23514';
         end if;
         update public.assessments t
@@ -590,8 +595,9 @@ $$;
 
 -- "Assign to N periods", one period per call: the draft becomes assigned
 -- (no Publish step), with the item's settings unless p_settings says
--- otherwise for this period. Opens: null = now. Due is required. Grade
--- locks: null = never. p_due_day / p_due_rule: the quick fill's rule (so
+-- otherwise for this period. Opens: null = now. Due: null = no due time,
+-- open until "Close now" (8c), which needs no grade lock. Grade locks:
+-- null = never. p_due_day / p_due_rule: the quick fill's rule (so
 -- calendar changes can move it), or null / 'exact' for times typed by hand.
 create function public.assign_assessment(
   p_assessment_id uuid,
@@ -620,15 +626,12 @@ declare
 begin
   v_test := private.lock_own_test(p_assessment_id, v_uid);
   v_act := private.test_activity(v_test.id);
-  if p_due_at is null then
-    raise exception 'mastery_lab: say when it''s due' using errcode = '22023';
-  end if;
   perform private.check_period_dates(v_opens, p_due_at, p_grade_locks_at, p_after_lock, p_due_day, p_due_rule);
   if p_due_rule in ('end_of_class', 'start_of_class') and private.class_calendar(p_class_id) is null then
     raise exception 'mastery_lab: link this period to a school period first' using errcode = '22023';
   end if;
   if v_test.archived_at is not null then
-    raise exception 'mastery_lab: this test is archived' using errcode = '22023';
+    raise exception 'mastery_lab: this assessment is archived' using errcode = '22023';
   end if;
   v_problem := private.test_items_problem(v_test.id);
   if v_problem is not null then
@@ -655,7 +658,8 @@ begin
 end;
 $$;
 
--- One assigned period's row, edited in place (§5.3): the same rules as
+-- One assigned period's row, edited in place (§5.3). Due may be null (open
+-- until Close now) when there's no grade lock. the same rules as
 -- update_test_period (once it has opened: Opens and the sheets are fixed, it
 -- only closes later; graded or not stays as the category made it), plus Due
 -- and Grade locks only move later once it has opened, and the calculator is
@@ -694,9 +698,6 @@ begin
   if p_opens_at is null then
     raise exception 'mastery_lab: say when it opens' using errcode = '22023';
   end if;
-  if p_due_at is null and v_aa.due_at is not null then
-    raise exception 'mastery_lab: say when it''s due' using errcode = '22023';
-  end if;
   if p_due_rule in ('end_of_class', 'start_of_class') and private.class_calendar(v_aa.class_id) is null then
     raise exception 'mastery_lab: link this period to a school period first' using errcode = '22023';
   end if;
@@ -706,11 +707,13 @@ begin
              p_settings);
   v_open := v_aa.opens_at <= now();
   if v_open and (v_set ->> 'calculator') is distinct from v_aa.calculator then
-    raise exception 'mastery_lab: the test has opened, so its calculator is fixed' using errcode = '23514';
+    raise exception 'mastery_lab: the assessment has opened, so its calculator is fixed' using errcode = '23514';
   end if;
+  -- Once open, only later: no due time counts as latest (open until Close now).
   if v_open and (p_due_at < v_aa.due_at or p_grade_locks_at < v_aa.grade_locks_at
+                 or (v_aa.due_at is null and p_due_at is not null and p_due_at <= now())
                  or (v_aa.grade_locks_at is null and p_grade_locks_at is not null and p_grade_locks_at <= now())) then
-    raise exception 'mastery_lab: the test has opened, so Due and Grade locks can only move later' using errcode = '23514';
+    raise exception 'mastery_lab: the assessment has opened, so Due and Grade locks can only move later' using errcode = '23514';
   end if;
   if v_open and (p_due_at, p_grade_locks_at, p_after_lock)
                 is distinct from (v_aa.due_at, v_aa.grade_locks_at, v_aa.after_lock) then
@@ -1007,9 +1010,28 @@ begin
 end;
 $$;
 
+-- A wrong access code is logged for the live view, before any attempt
+-- exists: the one kind of event without an attempt. The code itself is never
+-- stored.
+alter table public.assessment_events alter column attempt_id drop not null;
+alter table public.assessment_events drop constraint assessment_events_kind_check;
+alter table public.assessment_events add constraint assessment_events_kind_check check (kind in (
+  'started', 'resumed', 'answered', 'left', 'returned', 'reference_opened', 'reference_closed', 'copy_blocked',
+  'page_modified', 'fullscreen_unavailable', 'submitted', 'connection_lost',
+  'time_added', 'paused', 'unpaused', 'reloaded', 'code_wrong'));
+alter table public.assessment_events add constraint assessment_events_attempt_check
+  check (attempt_id is not null or kind = 'code_wrong');
+create index assessment_events_code_tries_idx on public.assessment_events (assignment_id, student_id, occurred_at)
+  where kind = 'code_wrong';
+
 -- As in 20261218120000, plus the access code: a new attempt needs it when
 -- the test has one (typed in any case). Resuming an attempt in progress
 -- doesn't. One more argument (optional), so the old one is dropped.
+--
+-- Wrong codes: each is logged ('code_wrong', no code), and after 5 in 10
+-- minutes for this student and period, every try is refused until the
+-- oldest of them is 10 minutes old. A wrong or refused code returns
+-- {"code_error": "..."} instead of raising, so the log row stays.
 drop function public.start_assessment_attempt(uuid);
 create function public.start_assessment_attempt(p_assignment_id uuid, p_access_code text default null)
 returns jsonb
@@ -1068,11 +1090,20 @@ begin
     raise exception 'mastery_lab: this test has closed' using errcode = '22023';
   end if;
   select c.code into v_code from public.assessment_access_codes c where c.assessment_id = v_test.id;
-  if v_code is not null and upper(btrim(coalesce(p_access_code, ''))) is distinct from v_code then
-    raise exception 'mastery_lab: %', case when nullif(btrim(coalesce(p_access_code, '')), '') is null
-                                           then 'enter the access code your teacher gives you'
-                                           else 'that access code isn''t right' end
-      using errcode = '22023';
+  if v_code is not null then
+    if (select count(*) from public.assessment_events ev
+         where ev.assignment_id = v_aa.id and ev.student_id = v_uid and ev.kind = 'code_wrong'
+           and ev.occurred_at > now() - interval '10 minutes') >= 5 then
+      return jsonb_build_object('code_error', 'Too many tries. Ask your teacher.');
+    end if;
+    if nullif(btrim(coalesce(p_access_code, '')), '') is null then
+      return jsonb_build_object('code_error', 'Enter the access code your teacher gives you.');
+    end if;
+    if upper(btrim(p_access_code)) is distinct from v_code then
+      insert into public.assessment_events (attempt_id, assignment_id, student_id, kind)
+      values (null, v_aa.id, v_uid, 'code_wrong');
+      return jsonb_build_object('code_error', 'That access code isn''t right.');
+    end if;
   end if;
 
   v_mult := private.test_student_multiplier(v_aa.id, v_uid);
@@ -1090,6 +1121,113 @@ begin
           case when v_at.attempt_number > 1 then jsonb_build_object('attempt_number', v_at.attempt_number)
                else '{}'::jsonb end);
   return private.attempt_state(v_at.id, true);
+end;
+$$;
+
+-- As in 20261218120000, plus wrong access codes ('code_wrong', no attempt)
+-- in the log.
+create or replace function public.get_assessment_live(p_assessment_id uuid, p_assignment_ids uuid[] default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid  uuid := private.require_role('teacher');
+  v_test public.assessments;
+  v_aa   uuid;
+  v_ids  uuid[];
+begin
+  select * into v_test from public.assessments t where t.id = p_assessment_id and t.teacher_id = v_uid;
+  if v_test.id is null then
+    perform private.deny();
+  end if;
+  select coalesce(array_agg(aa.id), '{}') into v_ids
+    from public.assessment_assignments aa
+   where aa.assessment_id = v_test.id and aa.teacher_id = v_uid and aa.archived_at is null
+     and (p_assignment_ids is null or aa.id = any (p_assignment_ids));
+  foreach v_aa in array v_ids loop
+    perform private.close_expired_assessment_attempts(v_aa);
+  end loop;
+
+  return jsonb_build_object(
+    'server_now', now(),
+    'test', jsonb_build_object('id', v_test.id, 'title', v_test.title, 'kind', v_test.kind,
+                               'time_limit_minutes', v_test.time_limit_minutes),
+    'periods', coalesce((
+      select jsonb_agg(jsonb_build_object('id', aa.id, 'class_id', aa.class_id, 'opens_at', aa.opens_at,
+                                          'closes_at', aa.closes_at) order by aa.opens_at)
+        from public.assessment_assignments aa where aa.id = any (v_ids)), '[]'::jsonb),
+    'students', coalesce((
+      select jsonb_agg(s order by s->>'name')
+        from (
+          select jsonb_build_object(
+                   'student_id', e.student_id,
+                   'name', p.display_name,
+                   'assignment_id', aa.id,
+                   'class_id', aa.class_id,
+                   'attempt_id', at.id,
+                   'status', coalesce(at.status, 'not_started'),
+                   'started_at', at.started_at,
+                   'deadline_at', at.deadline_at,
+                   'submitted_at', at.submitted_at,
+                   'last_seen_at', at.last_seen_at,
+                   'extra_minutes', private.test_extra_minutes(v_test.time_limit_minutes,
+                                      coalesce(at.time_multiplier, private.test_student_multiplier(aa.id, e.student_id))),
+                   'answered', (select count(*) from public.assessment_answers an
+                                 where an.attempt_id = at.id and an.choice_id is not null),
+                   'questions', (select count(*) from public.assessment_attempt_items i where i.attempt_id = at.id),
+                   'departures', (select count(*) from public.assessment_events ev
+                                   where ev.attempt_id = at.id and ev.kind = 'left'
+                                     and not exists (select 1 from public.assessment_events x where x.excuses_event_id = ev.id)),
+                   'away', aw.away,
+                   'lost_at', lost.occurred_at,
+                   'paused_at', at.paused_at,
+                   'paused_seconds', coalesce(at.paused_seconds, 0),
+                   'attempt_number', at.attempt_number,
+                   'attempts_allowed', coalesce(ss.attempts_allowed, 1)) as s
+            from public.assessment_assignments aa
+            join public.class_enrollments e on e.class_id = aa.class_id and e.status = 'active'
+            join public.profiles p on p.id = e.student_id
+            left join public.assessment_student_settings ss on ss.assignment_id = aa.id and ss.student_id = e.student_id
+            left join lateral (
+              select a2.* from public.assessment_attempts a2
+               where a2.assignment_id = aa.id and a2.student_id = e.student_id
+               order by a2.attempt_number desc limit 1
+            ) at on true
+            left join lateral (
+              select jsonb_build_object('since', l.occurred_at, 'reason', l.detail->>'reason') as away
+                from public.assessment_events l
+               where l.attempt_id = at.id and at.status = 'in_progress' and l.kind = 'left'
+                 and not exists (select 1 from public.assessment_events x where x.excuses_event_id = l.id)
+                 and not exists (select 1 from public.assessment_events r
+                                  where r.attempt_id = l.attempt_id and r.kind in ('returned', 'reloaded') and r.id > l.id)
+               order by l.id desc limit 1
+            ) aw on true
+            left join lateral (
+              select cl.occurred_at from public.assessment_events cl
+               where cl.attempt_id = at.id and at.status = 'in_progress' and cl.kind = 'connection_lost'
+                 and cl.occurred_at >= coalesce(at.last_seen_at, at.started_at)
+               order by cl.id desc limit 1
+            ) lost on true
+           where aa.id = any (v_ids)
+        ) rows(s)), '[]'::jsonb),
+    'events', coalesce((
+      select jsonb_agg(jsonb_build_object('id', ev.id, 'attempt_id', ev.attempt_id, 'student_id', ev.student_id,
+                                          'assignment_id', ev.assignment_id, 'kind', ev.kind,
+                                          'reason', ev.detail->>'reason',
+                                          'excused', exists (select 1 from public.assessment_events x
+                                                              where x.excuses_event_id = ev.id),
+                                          'excuses_event_id', ev.excuses_event_id,
+                                          'by', ev.detail->>'by', 'at', ev.occurred_at,
+                                          'minutes', (ev.detail->>'minutes')::int) order by ev.id desc)
+        from (select * from public.assessment_events ev
+               where ev.assignment_id = any (v_ids)
+                 and ev.kind in ('started', 'resumed', 'left', 'returned', 'connection_lost', 'submitted', 'reference_opened',
+                                 'copy_blocked', 'page_modified', 'fullscreen_unavailable',
+                                 'time_added', 'paused', 'unpaused', 'reloaded', 'code_wrong')
+               order by ev.id desc limit 200) ev), '[]'::jsonb)
+  );
 end;
 $$;
 
@@ -1117,7 +1255,588 @@ $$;
 
 
 -- -----------------------------------------------------------------------------
--- 8. Privileges
+-- 8. Teacher-facing wording: teachers see "assessment" (§17). Each function
+--    below is its latest version with only its messages changed; the
+--    messages students see ("this test has closed") stay as they were.
+-- -----------------------------------------------------------------------------
+
+-- private.check_test_period_settings: as in 20261218120000, the teacher's messages say "assessment".
+create or replace function private.check_test_period_settings(
+  p_opens_at timestamptz, p_closes_at timestamptz, p_graded boolean,
+  p_sheets text[], p_release text, p_show_answers boolean)
+returns void
+language plpgsql
+immutable
+set search_path = ''
+as $$
+begin
+  if p_opens_at is null or p_graded is null or p_release is null or p_show_answers is null then
+    raise exception 'mastery_lab: opens, graded and when students see results are required' using errcode = '22023';
+  end if;
+  if p_closes_at <= p_opens_at then
+    raise exception 'mastery_lab: an assessment must close after it opens' using errcode = '22023';
+  end if;
+  if p_release not in ('on_submit', 'after_close', 'manual') then
+    raise exception 'mastery_lab: unknown results setting' using errcode = '22023';
+  end if;
+  if exists (select 1 from unnest(coalesce(p_sheets, '{}')) s where s is null or s !~ '^[a-z0-9-]{1,40}$')
+     or cardinality(coalesce(p_sheets, '{}')) > 20 then
+    raise exception 'mastery_lab: unknown reference sheet' using errcode = '22023';
+  end if;
+end;
+$$;
+
+-- private.lock_student_settings: as in 20261218120000, the teacher's messages say "assessment".
+create or replace function private.lock_student_settings(p_assignment_id uuid, p_student_id uuid, p_uid uuid)
+returns public.assessment_student_settings
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_aa public.assessment_assignments;
+  v_s  public.assessment_student_settings;
+begin
+  select * into v_aa from public.assessment_assignments aa
+   where aa.id = p_assignment_id and aa.teacher_id = p_uid;
+  if v_aa.id is null
+     or not exists (select 1 from public.class_enrollments e
+                     where e.class_id = v_aa.class_id and e.student_id = p_student_id and e.status = 'active') then
+    perform private.deny();
+  end if;
+  if v_aa.archived_at is not null then
+    raise exception 'mastery_lab: this assessment is archived in that period' using errcode = '22023';
+  end if;
+  insert into public.assessment_student_settings (assignment_id, class_id, teacher_id, student_id)
+  values (v_aa.id, v_aa.class_id, v_aa.teacher_id, p_student_id)
+  on conflict (assignment_id, student_id) do nothing;
+  select * into v_s from public.assessment_student_settings s
+   where s.assignment_id = v_aa.id and s.student_id = p_student_id
+   for no key update;
+  return v_s;
+end;
+$$;
+
+-- private.test_items_problem: as in 20261216120000, the teacher's messages say "assessment".
+create or replace function private.test_items_problem(p_assessment_id uuid)
+returns text
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_block record;
+begin
+  if not exists (select 1 from public.assessment_items i where i.assessment_id = p_assessment_id) then
+    return 'an assessment needs at least one question';
+  end if;
+  if exists (select 1 from public.assessment_items i join public.questions q on q.id = i.question_id
+              where i.assessment_id = p_assessment_id and q.status = 'draft') then
+    return 'a draft question is on this assessment';
+  end if;
+  for v_block in select i.objective_id, i.draw_count from public.assessment_items i
+                  where i.assessment_id = p_assessment_id and i.kind = 'random' loop
+    if (select count(*) from private.random_pool(p_assessment_id, v_block.objective_id)) < v_block.draw_count then
+      return 'a random block asks for more questions than its skill has';
+    end if;
+  end loop;
+  return null;
+end;
+$$;
+
+-- private.tg_assessment_assignments_same_class: as in 20261216120000, the teacher's messages say "assessment".
+create or replace function private.tg_assessment_assignments_same_class()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if (select c.course_id from public.classes c where c.id = new.class_id)
+     is distinct from (select a.course_id from public.activities a where a.assessment_id = new.assessment_id) then
+    raise exception 'mastery_lab: an assessment can only be assigned to periods of its own class'
+      using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+
+-- public.allow_another_attempt: as in 20261218120000, the teacher's messages say "assessment".
+create or replace function public.allow_another_attempt(
+  p_assignment_id uuid,
+  p_student_id uuid,
+  p_opens_at timestamptz default null,
+  p_closes_at timestamptz default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid   uuid := private.require_role('teacher');
+  v_s     public.assessment_student_settings;
+  v_used  integer;
+begin
+  if (p_opens_at is null) <> (p_closes_at is null) then
+    raise exception 'mastery_lab: give both the open and close time, or neither' using errcode = '22023';
+  end if;
+  if p_closes_at is not null and (p_closes_at <= p_opens_at or p_closes_at <= now()) then
+    raise exception 'mastery_lab: the window must close after it opens, and in the future' using errcode = '22023';
+  end if;
+  v_s := private.lock_student_settings(p_assignment_id, p_student_id, v_uid);
+  perform private.close_expired_assessment_attempts(p_assignment_id);
+  if exists (select 1 from public.assessment_attempts at
+              where at.assignment_id = p_assignment_id and at.student_id = p_student_id and at.status = 'in_progress') then
+    raise exception 'mastery_lab: this student is still taking the assessment' using errcode = '23514';
+  end if;
+  select coalesce(max(at.attempt_number), 0) into v_used from public.assessment_attempts at
+   where at.assignment_id = p_assignment_id and at.student_id = p_student_id;
+  if v_used = 0 then
+    raise exception 'mastery_lab: this student hasn''t taken the assessment yet' using errcode = '23514';
+  end if;
+  if v_used >= 10 then
+    raise exception 'mastery_lab: at most 10 attempts' using errcode = '23514';
+  end if;
+
+  update public.assessment_student_settings s
+     set attempts_allowed = v_used + 1,
+         opens_at = coalesce(p_opens_at, s.opens_at),
+         closes_at = coalesce(p_closes_at, s.closes_at),
+         updated_at = now()
+   where s.assignment_id = p_assignment_id and s.student_id = p_student_id;
+  if now() >= private.test_student_close_at(p_assignment_id, p_student_id) then
+    raise exception 'mastery_lab: the assessment has closed for this student: set a window for the new attempt'
+      using errcode = '22023';
+  end if;
+  insert into public.assessment_assignment_changes (assignment_id, teacher_id, student_id, kind, before, after, changed_by)
+  values (p_assignment_id, v_uid, p_student_id, 'another_attempt',
+          jsonb_build_object('attempts_allowed', v_s.attempts_allowed, 'opens_at', v_s.opens_at, 'closes_at', v_s.closes_at),
+          jsonb_build_object('attempts_allowed', v_used + 1, 'opens_at', coalesce(p_opens_at, v_s.opens_at),
+                             'closes_at', coalesce(p_closes_at, v_s.closes_at)),
+          v_uid);
+end;
+$$;
+
+-- public.assign_test: as in 20261216120000, the teacher's messages say "assessment".
+create or replace function public.assign_test(
+  p_assessment_id uuid,
+  p_class_id uuid,
+  p_opens_at timestamptz,
+  p_closes_at timestamptz,
+  p_graded boolean,
+  p_reference_sheet_ids text[],
+  p_results_release text,
+  p_show_answers boolean
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid     uuid := private.require_role('teacher');
+  v_test    public.assessments;
+  v_id      uuid;
+  v_problem text;
+begin
+  v_test := private.lock_own_test(p_assessment_id, v_uid);
+  if not exists (select 1 from public.classes c where c.id = p_class_id and c.teacher_id = v_uid) then
+    perform private.deny();
+  end if;
+  perform 1 from public.classes c where c.id = p_class_id for share;
+  perform private.check_test_period_settings(p_opens_at, p_closes_at, p_graded, p_reference_sheet_ids,
+                                             p_results_release, p_show_answers);
+  if p_closes_at <= now() then
+    raise exception 'mastery_lab: the close time has passed' using errcode = '22023';
+  end if;
+  if exists (select 1 from public.classes c where c.id = p_class_id and c.archived_at is not null) then
+    raise exception 'mastery_lab: that period is archived' using errcode = '22023';
+  end if;
+  if v_test.archived_at is not null then
+    raise exception 'mastery_lab: this assessment is archived' using errcode = '22023';
+  end if;
+  if v_test.status <> 'published' then
+    raise exception 'mastery_lab: publish the assessment before assigning it' using errcode = '22023';
+  end if;
+  v_problem := private.test_items_problem(v_test.id);
+  if v_problem is not null then
+    raise exception 'mastery_lab: %', v_problem using errcode = '23514';
+  end if;
+  if exists (select 1 from public.assessment_assignments aa
+              where aa.assessment_id = v_test.id and aa.class_id = p_class_id) then
+    raise exception 'mastery_lab: this assessment is already assigned to that period' using errcode = '23505';
+  end if;
+
+  insert into public.assessment_assignments (
+    teacher_id, assessment_id, class_id, opens_at, closes_at, graded, reference_sheet_ids, results_release, show_answers)
+  values (v_uid, v_test.id, p_class_id, p_opens_at, p_closes_at, p_graded, coalesce(p_reference_sheet_ids, '{}'),
+          p_results_release, p_show_answers)
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+
+-- public.close_test_period_now: as in 20261218120000, the teacher's messages say "assessment".
+create or replace function public.close_test_period_now(p_assignment_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_role('teacher');
+  v_aa  public.assessment_assignments;
+  v_n   integer;
+begin
+  select * into v_aa from public.assessment_assignments aa
+   where aa.id = p_assignment_id and aa.teacher_id = v_uid;
+  if v_aa.id is null then
+    perform private.deny();
+  end if;
+  perform 1 from public.classes c where c.id = v_aa.class_id for share;
+  select * into v_aa from public.assessment_assignments aa where aa.id = p_assignment_id for no key update;
+  if v_aa.archived_at is not null then
+    raise exception 'mastery_lab: this assessment is archived in that period' using errcode = '22023';
+  end if;
+  if v_aa.opens_at >= now() then
+    raise exception 'mastery_lab: this assessment hasn''t opened yet' using errcode = '23514';
+  end if;
+  if v_aa.closes_at <= now() then
+    raise exception 'mastery_lab: this assessment has already closed' using errcode = '23514';
+  end if;
+  insert into public.assessment_assignment_changes (assignment_id, teacher_id, kind, before, after, changed_by)
+  values (v_aa.id, v_uid, 'closes_at', to_jsonb(v_aa.closes_at),
+          jsonb_build_object('closes_at', now(), 'closed_now', true), v_uid);
+  update public.assessment_assignments aa set closes_at = now() where aa.id = v_aa.id;
+  v_n := private.end_attempts_at_close(v_aa.id);
+  return jsonb_build_object('closes_at', now(), 'submitted', v_n);
+end;
+$$;
+
+-- public.create_test_question: as in 20261216120000, the teacher's messages say "assessment".
+create or replace function public.create_test_question(
+  p_assessment_id uuid,
+  p_objective_id uuid,
+  p_prompt text,
+  p_choices text[],
+  p_correct_index integer,
+  p_explanation text,
+  p_points numeric,
+  p_shuffle_choices boolean default true
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid  uuid := private.require_role('teacher');
+  v_test public.assessments;
+  v_act  public.activities;
+  v_obj  uuid;
+  v_id   uuid;
+begin
+  v_test := private.lock_own_test(p_assessment_id, v_uid);
+  v_act := private.test_activity(v_test.id);
+  if private.test_has_attempts(v_test.id) then
+    raise exception 'mastery_lab: students have started this assessment, so its questions can''t change'
+      using errcode = '23514';
+  end if;
+  v_obj := coalesce(p_objective_id, v_test.test_only_objective_id);
+  if v_obj <> v_test.test_only_objective_id
+     and (private.is_test_only_skill(v_obj)
+          or not exists (select 1 from public.learning_objectives lo where lo.id = v_obj and lo.teacher_id = v_uid)
+          or not private.skill_in_course(v_obj, v_act.course_id)) then
+    perform private.deny();
+  end if;
+  perform 1 from public.learning_objectives lo where lo.id = v_obj for share;
+  if exists (select 1 from public.learning_objectives lo where lo.id = v_obj and lo.archived_at is not null) then
+    raise exception 'mastery_lab: objective is archived' using errcode = '22023';
+  end if;
+
+  perform private.allow_test_writes();
+  insert into public.questions (teacher_id, objective_id, prompt, status, shuffle_choices)
+  values (v_uid, v_obj, btrim(p_prompt), 'draft', coalesce(p_shuffle_choices, true))
+  returning id into v_id;
+  perform private.write_question_children(v_id, p_choices, p_correct_index, p_explanation);
+  update public.questions q set status = 'active', updated_at = now() where q.id = v_id;
+  perform private.assert_question_valid(v_id);
+
+  insert into public.assessment_items (assessment_id, teacher_id, position, kind, question_id, points)
+  values (v_test.id, v_uid,
+          coalesce((select max(i.position) from public.assessment_items i where i.assessment_id = v_test.id), 0) + 1,
+          'question', v_id, coalesce(p_points, 1));
+  if v_obj <> v_test.test_only_objective_id then
+    insert into public.assessment_question_holds (question_id, assessment_id, teacher_id)
+    values (v_id, v_test.id, v_uid);
+  end if;
+  update public.assessments t set updated_at = now() where t.id = v_test.id;
+  return v_id;
+end;
+$$;
+
+-- public.set_test_items: as in 20261216120000, the teacher's messages say "assessment".
+create or replace function public.set_test_items(p_assessment_id uuid, p_items jsonb)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid    uuid := private.require_role('teacher');
+  v_test   public.assessments;
+  v_act    public.activities;
+  v_item   jsonb;
+  v_pos    integer := 0;
+  v_points numeric;
+  v_obj    uuid;
+  v_q      uuid;
+begin
+  v_test := private.lock_own_test(p_assessment_id, v_uid);
+  v_act := private.test_activity(v_test.id);
+  perform private.lock_own_course(v_act.course_id, v_uid);
+  if private.test_has_attempts(v_test.id) then
+    raise exception 'mastery_lab: students have started this assessment, so its questions can''t change'
+      using errcode = '23514';
+  end if;
+  if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) > 200 then
+    raise exception 'mastery_lab: items must be an array of at most 200' using errcode = '22023';
+  end if;
+
+  delete from public.assessment_items i where i.assessment_id = v_test.id;
+  for v_item in select value from jsonb_array_elements(p_items) loop
+    v_pos := v_pos + 1;
+    v_points := coalesce((v_item->>'points')::numeric, 1);
+    if v_item->>'kind' = 'question' then
+      v_q := (v_item->>'question_id')::uuid;
+      select q.objective_id into v_obj from public.questions q
+       where q.id = v_q and q.teacher_id = v_uid and q.status <> 'archived';
+      if v_obj is null
+         or not (v_obj = v_test.test_only_objective_id
+                 or (not private.is_test_only_skill(v_obj) and private.skill_in_course(v_obj, v_act.course_id))) then
+        perform private.deny();
+      end if;
+      insert into public.assessment_items (assessment_id, teacher_id, position, kind, question_id, points)
+      values (v_test.id, v_uid, v_pos, 'question', v_q, v_points);
+    elsif v_item->>'kind' = 'random' then
+      v_obj := (v_item->>'objective_id')::uuid;
+      if v_obj is null or private.is_test_only_skill(v_obj)
+         or not exists (select 1 from public.learning_objectives lo where lo.id = v_obj and lo.teacher_id = v_uid)
+         or not private.skill_in_course(v_obj, v_act.course_id) then
+        perform private.deny();
+      end if;
+      insert into public.assessment_items (assessment_id, teacher_id, position, kind, objective_id, draw_count, points)
+      values (v_test.id, v_uid, v_pos, 'random', v_obj, (v_item->>'count')::integer, v_points);
+    else
+      raise exception 'mastery_lab: an item is a question or a random block' using errcode = '22023';
+    end if;
+  end loop;
+
+  -- A published test must stay publishable.
+  if v_test.status = 'published' and private.test_items_problem(v_test.id) is not null then
+    raise exception 'mastery_lab: %', private.test_items_problem(v_test.id) using errcode = '23514';
+  end if;
+  update public.assessments t set updated_at = now() where t.id = v_test.id;
+end;
+$$;
+
+-- public.dismiss_attention: as in 20261216120000, the teacher's messages say "assessment".
+create or replace function public.dismiss_attention(
+  p_student_id uuid,
+  p_kind text,
+  p_assignment_id uuid,
+  p_class_id uuid,
+  p_lab_assignment_id uuid default null,
+  p_assessment_assignment_id uuid default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_role('teacher');
+begin
+  if p_kind = 'missing' and p_class_id is null
+     and num_nonnulls(p_assignment_id, p_lab_assignment_id, p_assessment_assignment_id) = 1 then
+    if p_assignment_id is not null and not exists (
+      select 1 from public.assignments a
+      join public.class_enrollments e on e.class_id = a.class_id and e.student_id = p_student_id
+      where a.id = p_assignment_id and a.teacher_id = v_uid
+    ) then
+      perform private.deny();
+    end if;
+    if p_lab_assignment_id is not null and not exists (
+      select 1 from public.lab_assignments la
+      join public.class_enrollments e on e.class_id = la.class_id and e.student_id = p_student_id
+      where la.id = p_lab_assignment_id and la.teacher_id = v_uid
+    ) then
+      perform private.deny();
+    end if;
+    if p_assessment_assignment_id is not null and not exists (
+      select 1 from public.assessment_assignments aa
+      join public.class_enrollments e on e.class_id = aa.class_id and e.student_id = p_student_id
+      where aa.id = p_assessment_assignment_id and aa.teacher_id = v_uid
+    ) then
+      perform private.deny();
+    end if;
+  elsif p_kind = 'inactive' and p_class_id is not null
+        and num_nonnulls(p_assignment_id, p_lab_assignment_id, p_assessment_assignment_id) = 0 then
+    if not exists (
+      select 1 from public.classes c
+      join public.class_enrollments e on e.class_id = c.id and e.student_id = p_student_id
+      where c.id = p_class_id and c.teacher_id = v_uid
+    ) then
+      perform private.deny();
+    end if;
+  else
+    raise exception 'mastery_lab: dismiss missing with a practice, a lab or an assessment, or inactive with a period'
+      using errcode = '22023';
+  end if;
+
+  insert into public.attention_dismissals (
+    teacher_id, student_id, kind, assignment_id, class_id, lab_assignment_id, assessment_assignment_id)
+  values (v_uid, p_student_id, p_kind, p_assignment_id, p_class_id, p_lab_assignment_id, p_assessment_assignment_id);
+end;
+$$;
+
+-- public.remove_test: as in 20261216120000, the teacher's messages say "assessment".
+create or replace function public.remove_test(p_assessment_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid  uuid := private.require_role('teacher');
+  v_test public.assessments;
+  v_act  public.activities;
+begin
+  v_test := private.lock_own_test(p_assessment_id, v_uid);
+  v_act := private.test_activity(v_test.id);
+  perform private.lock_own_course(v_act.course_id, v_uid);
+  if exists (select 1 from public.assessment_assignments aa where aa.assessment_id = v_test.id) then
+    raise exception 'mastery_lab: this assessment has been assigned; archive it instead' using errcode = '23514';
+  end if;
+  delete from public.assessment_question_holds h where h.assessment_id = v_test.id;
+  delete from public.assessment_items i where i.assessment_id = v_test.id;
+  delete from public.activities a where a.id = v_act.id;
+  delete from public.assessments t where t.id = v_test.id;
+  perform private.allow_test_writes();
+  update public.learning_objectives lo set archived_at = now()
+   where lo.id = v_test.test_only_objective_id and lo.archived_at is null;
+  perform private.renumber_activities(v_act.course_id, v_act.unit_id);
+end;
+$$;
+
+-- public.set_test_student_time: as in 20261218120000, the teacher's messages say "assessment".
+create or replace function public.set_test_student_time(p_assignment_id uuid, p_student_id uuid, p_multiplier numeric)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_role('teacher');
+  v_s   public.assessment_student_settings;
+begin
+  if p_multiplier is not null
+     and not (p_multiplier between 1.00 and 3.00 and p_multiplier * 4 = trunc(p_multiplier * 4)) then
+    raise exception 'mastery_lab: extra time is none, or 1.25× to 3× in quarters' using errcode = '22023';
+  end if;
+  v_s := private.lock_student_settings(p_assignment_id, p_student_id, v_uid);
+  if exists (select 1 from public.assessment_attempts at
+              where at.assignment_id = p_assignment_id and at.student_id = p_student_id and at.status = 'in_progress') then
+    raise exception 'mastery_lab: this student is taking the assessment now: use Add time' using errcode = '23514';
+  end if;
+  if v_s.time_multiplier is not distinct from p_multiplier then
+    return;
+  end if;
+  update public.assessment_student_settings s set time_multiplier = p_multiplier, updated_at = now()
+   where s.assignment_id = p_assignment_id and s.student_id = p_student_id;
+  insert into public.assessment_assignment_changes (assignment_id, teacher_id, student_id, kind, before, after, changed_by)
+  values (p_assignment_id, v_uid, p_student_id, 'student_time',
+          jsonb_build_object('time_multiplier', v_s.time_multiplier),
+          jsonb_build_object('time_multiplier', p_multiplier), v_uid);
+end;
+$$;
+
+-- public.update_test_period: as in 20261218120000, the teacher's messages say "assessment".
+create or replace function public.update_test_period(
+  p_assignment_id uuid,
+  p_opens_at timestamptz,
+  p_closes_at timestamptz,
+  p_graded boolean,
+  p_reference_sheet_ids text[],
+  p_results_release text,
+  p_show_answers boolean
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid  uuid := private.require_role('teacher');
+  v_aa   public.assessment_assignments;
+  v_open boolean;
+begin
+  select * into v_aa from public.assessment_assignments aa
+   where aa.id = p_assignment_id and aa.teacher_id = v_uid;
+  if v_aa.id is null then
+    perform private.deny();
+  end if;
+  perform 1 from public.classes c where c.id = v_aa.class_id for share;
+  select * into v_aa from public.assessment_assignments aa where aa.id = p_assignment_id for no key update;
+  perform private.check_test_period_settings(p_opens_at, p_closes_at, p_graded, p_reference_sheet_ids,
+                                             p_results_release, p_show_answers);
+  if v_aa.archived_at is not null then
+    raise exception 'mastery_lab: this assessment is archived in that period' using errcode = '22023';
+  end if;
+  v_open := v_aa.opens_at <= now();
+  if v_open and (p_opens_at is distinct from v_aa.opens_at
+                 or coalesce(p_reference_sheet_ids, '{}') is distinct from v_aa.reference_sheet_ids) then
+    raise exception 'mastery_lab: the assessment has opened, so only its close time and results settings can change'
+      using errcode = '23514';
+  end if;
+  if v_open and p_closes_at < v_aa.closes_at then
+    raise exception 'mastery_lab: the assessment has opened, so its close time can only move later' using errcode = '23514';
+  end if;
+  if v_open and v_aa.closes_at is null and p_closes_at <= now() then
+    raise exception 'mastery_lab: the close time has passed (use Close now to close it now)' using errcode = '23514';
+  end if;
+  if p_graded is distinct from v_aa.graded
+     and exists (select 1 from public.assessment_attempts at where at.assignment_id = v_aa.id) then
+    raise exception 'mastery_lab: students have started this assessment, so graded or not can''t change'
+      using errcode = '23514';
+  end if;
+
+  if v_open and p_closes_at is distinct from v_aa.closes_at then
+    insert into public.assessment_assignment_changes (assignment_id, teacher_id, kind, before, after, changed_by)
+    values (v_aa.id, v_uid, 'closes_at', to_jsonb(v_aa.closes_at), to_jsonb(p_closes_at), v_uid);
+  end if;
+  if v_open and (p_graded, p_results_release, p_show_answers)
+                is distinct from (v_aa.graded, v_aa.results_release, v_aa.show_answers) then
+    insert into public.assessment_assignment_changes (assignment_id, teacher_id, kind, before, after, changed_by)
+    values (v_aa.id, v_uid, 'settings',
+            jsonb_build_object('graded', v_aa.graded, 'results_release', v_aa.results_release, 'show_answers', v_aa.show_answers),
+            jsonb_build_object('graded', p_graded, 'results_release', p_results_release, 'show_answers', p_show_answers),
+            v_uid);
+  end if;
+
+  update public.assessment_assignments aa
+     set opens_at = p_opens_at, closes_at = p_closes_at, graded = p_graded,
+         reference_sheet_ids = coalesce(p_reference_sheet_ids, '{}'),
+         results_release = p_results_release, show_answers = p_show_answers
+   where aa.id = v_aa.id;
+  if v_open and v_aa.closes_at is null and p_closes_at is not null then
+    perform private.end_attempts_at_close(v_aa.id);
+  end if;
+end;
+$$;
+
+
+-- -----------------------------------------------------------------------------
+-- 9. Privileges
 -- -----------------------------------------------------------------------------
 
 revoke all on public.assessment_access_codes from anon, authenticated, service_role;
