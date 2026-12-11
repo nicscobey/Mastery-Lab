@@ -8,7 +8,8 @@ import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
 import { testPath } from "@/lib/paths";
 import { questionCount } from "@/lib/test-rules";
-import { getTestBuilder, getTestPreview } from "@/lib/tests";
+import { getAssessmentPage } from "@/lib/assessment-data";
+import { getTestPreview } from "@/lib/tests";
 
 export const metadata: Metadata = {
   title: "Preview as student",
@@ -34,22 +35,23 @@ async function Preview({ courseId, testId }: { courseId: string; testId: string 
   const user = await requireTeacher();
   const content = await getClassContent(user.id, courseId);
   if (!content) notFound();
-  const builder = await getTestBuilder(content, testId);
-  if (!builder) notFound();
+  const page = await getAssessmentPage(content, testId);
+  if (!page) notFound();
+  const { builder, settings } = page;
   const { paper, keys } = await getTestPreview(builder);
   const { test } = builder;
-  // The first period's settings, if it's assigned anywhere; otherwise the defaults.
-  const period = builder.periods.find((p) => !p.archived) ?? null;
-  const sheets = period?.sheets ?? [];
-  const release = period?.release ?? "after_close";
+  // The assessment's own settings (each period starts with a copy of them).
+  const sheets = settings.sheets;
+  const release = settings.release;
+  const instructionsHtml = settings.instructionsHtml.trim() === "" ? null : settings.instructionsHtml;
   const now = new Date();
   const back = testPath(courseId, test.id);
 
   return (
     <div className="space-y-4">
       <p className="rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-900" data-testid="preview-banner">
-        Preview as student: {period ? "this uses the first period's settings" : "not assigned yet, so no reference sheets"}.
-        Nothing is saved. <Link href={back} className="font-medium underline">Back to the {test.kind === "test" ? "test" : "quiz"}</Link>
+        Preview as student, with this assessment&rsquo;s settings (a period with its own settings may differ). Nothing is
+        saved. <Link href={back} className="font-medium underline">Back to the assessment</Link>
       </p>
       <TestTaker
         periodTestId=""
@@ -70,7 +72,12 @@ async function Preview({ courseId, testId }: { courseId: string; testId: string 
             title: test.title,
             kind: test.kind,
             instructions: test.instructions,
+            instructions_html: instructionsHtml,
             reference_sheet_ids: sheets,
+            calculator: settings.calculator,
+            one_at_a_time: settings.oneAtATime,
+            allow_back: settings.allowBack,
+            furthest_position: 1,
             paper,
           },
         }}
@@ -86,7 +93,8 @@ async function Preview({ courseId, testId }: { courseId: string; testId: string 
             now={now.getTime()}
             sheetIds={sheets}
             release={release}
-            instructions={test.instructions}
+            instructionsHtml={instructionsHtml}
+            oneAtATime={settings.oneAtATime ? { allowBack: settings.allowBack } : null}
           />
         }
       />

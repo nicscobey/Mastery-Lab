@@ -6,7 +6,7 @@ import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
 import { AnswerList, TestRules, TestTaker } from "@/app/ui/test-sitting";
 import { requireUser } from "@/lib/auth";
-import { getMyResult, getMyTest, getShowsAnswers, getTestInstructions, resumeAttempt } from "@/lib/student-tests";
+import { getMyResult, getMyTest, getShowsAnswers, getTestStartInfo, resumeAttempt } from "@/lib/student-tests";
 import { countsSentence, releaseSentence } from "@/lib/test-sitting";
 
 export const metadata: Metadata = {
@@ -80,13 +80,14 @@ async function StudentTest({ periodTestId }: { periodTestId: string }) {
     );
   }
 
-  const instructions = await getTestInstructions(test.testId);
+  const start = await getTestStartInfo(test.testId, periodTestId);
   const attempt = test.anotherAttempt ? test.attemptsUsed + 1 : null;
   return (
     <TestTaker
       periodTestId={periodTestId}
       initial={null}
       release={test.release}
+      needsCode={start.needsCode}
       exitHref="/"
       rules={
         <>
@@ -106,7 +107,8 @@ async function StudentTest({ periodTestId }: { periodTestId: string }) {
           now={now}
           sheetIds={test.sheets}
           release={test.release}
-          instructions={instructions}
+          instructionsHtml={start.instructionsHtml}
+          oneAtATime={start.oneAtATime ? { allowBack: start.allowBack } : null}
         />
         </>
       }

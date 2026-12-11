@@ -1,6 +1,7 @@
 import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
+import { plainToRichText } from "@/lib/rich-text";
 import { createClient } from "@/lib/supabase/server";
 import type { ReleaseRule, TestKind } from "@/lib/test-rules";
 import type { AttemptState } from "@/lib/test-sitting";
@@ -105,11 +106,24 @@ export async function getMyTest(periodTestId: string): Promise<MyTest | null> {
 }
 
 /** The test's instructions for the start page (students may read a test in their period). */
-export async function getTestInstructions(testId: string): Promise<string | null> {
+/** What the start page says before the clock starts: the instructions, one question at a time, and whether an access code is asked. */
+export type TestStartInfo = { instructionsHtml: string | null; oneAtATime: boolean; allowBack: boolean; needsCode: boolean };
+
+export async function getTestStartInfo(testId: string, periodTestId: string): Promise<TestStartInfo> {
   await io();
   const supabase = await createClient();
-  const { data } = await supabase.from("assessments").select("instructions").eq("id", testId).maybeSingle();
-  return (data?.instructions as string | null | undefined) ?? null;
+  const [{ data }, code] = await Promise.all([
+    supabase.from("assessments").select("instructions, instructions_html, one_at_a_time, allow_back").eq("id", testId).maybeSingle(),
+    supabase.rpc("assessment_needs_code", { p_assignment_id: periodTestId }),
+  ]);
+  const html = (data?.instructions_html as string | null | undefined) ?? null;
+  const plain = (data?.instructions as string | null | undefined) ?? null;
+  return {
+    instructionsHtml: html && html.trim() !== "" ? html : plain ? plainToRichText(plain) : null,
+    oneAtATime: Boolean(data?.one_at_a_time),
+    allowBack: data?.allow_back !== false,
+    needsCode: code.data === true,
+  };
 }
 
 /** Whether the teacher shows the answers in this period (they still wait until it has closed for everyone). */

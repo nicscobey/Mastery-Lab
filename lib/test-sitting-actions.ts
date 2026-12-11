@@ -16,12 +16,24 @@ import type { AttemptState } from "@/lib/test-sitting";
 type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
 /** Starts the attempt (the clock starts now), or resumes the one in progress. */
-export async function startTestAttempt(periodTestId: string): Promise<Result<AttemptState>> {
-  if (!isUuid(periodTestId)) return { ok: false, error: "Invalid request." };
+export async function startTestAttempt(periodTestId: string, accessCode: string | null = null): Promise<Result<AttemptState>> {
+  if (!isUuid(periodTestId) || (accessCode !== null && (typeof accessCode !== "string" || accessCode.length > 40))) {
+    return { ok: false, error: "Invalid request." };
+  }
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("start_assessment_attempt", { p_assignment_id: periodTestId });
+  const code = accessCode?.trim() ? accessCode.trim() : null;
+  const { data, error } = await supabase.rpc("start_assessment_attempt", { p_assignment_id: periodTestId, p_access_code: code });
   if (error || !data) return { ok: false, error: error ? explain(error) : "Something went wrong." };
   return { ok: true, value: data as AttemptState };
+}
+
+/** One question at a time: the student moved on to `position` (1-based). Returns the furthest reached. */
+export async function reachQuestion(attemptId: string, position: number): Promise<Result<number>> {
+  if (!isUuid(attemptId) || !Number.isInteger(position) || position < 1 || position > 500) return { ok: false, error: "Invalid request." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("assessment_reached", { p_attempt_id: attemptId, p_position: position });
+  if (error) return { ok: false, error: explain(error) };
+  return { ok: true, value: Number(data) };
 }
 
 export type SaveReply = { saved: boolean; status: AttemptState["status"]; deadline_at: string; server_now: string; paused_at?: string | null };

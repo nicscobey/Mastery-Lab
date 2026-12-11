@@ -2,15 +2,13 @@
 
 import Link from "next/link";
 import { useActionState, useId, useRef, useState, useTransition } from "react";
-import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { inputClass, primaryButtonClass } from "@/app/ui/form-styles";
 import { correctLabel } from "@/lib/class-units";
 import { skillPath } from "@/lib/paths";
-import { createTest, saveTestItems, updateTestSettings, writeTestQuestion, type TestFormState } from "@/lib/test-actions";
+import { saveTestItems, writeTestQuestion, type TestFormState } from "@/lib/test-actions";
 import {
   groupBySkill,
   MAX_DRAW,
-  MAX_TIME_LIMIT,
-  MIN_TIME_LIMIT,
   moveItem,
   pointsLabel,
   pointsProblem,
@@ -19,7 +17,6 @@ import {
   randomBlockProblem,
   totalPoints,
   type BuilderItem,
-  type TestKind,
 } from "@/lib/test-rules";
 import type { BuilderQuestion, BuilderSkill } from "@/lib/tests";
 
@@ -37,162 +34,6 @@ function Alert({ children }: { children: React.ReactNode }) {
     </p>
   );
 }
-
-function KindChoice({ value, onChange, name = "kind" }: { value: TestKind; onChange?: (k: TestKind) => void; name?: string }) {
-  return (
-    <fieldset>
-      <legend className="block text-sm font-medium text-slate-700">Type</legend>
-      <div className="mt-1 flex gap-4 text-sm text-slate-700">
-        {(["quiz", "test"] as const).map((k) => (
-          <label key={k} className="flex items-center gap-2">
-            <input type="radio" name={name} value={k} defaultChecked={value === k} onChange={() => onChange?.(k)} />
-            {k === "quiz" ? "Quiz" : "Test"}
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// New test
-
-export function NewTestForm({ courseId, unitId, cancelHref }: { courseId: string; unitId: string | null; cancelHref: string }) {
-  const id = useId();
-  const [state, action, pending] = useActionState(createTest.bind(null, courseId, unitId), undefined);
-  return (
-    <form action={action} className="space-y-5">
-      <KindChoice value="quiz" />
-      <div>
-        <label htmlFor={`${id}-title`} className="block text-sm font-medium text-slate-700">
-          Name
-        </label>
-        <input id={`${id}-title`} name="title" required maxLength={200} placeholder="e.g. Unit 3 quiz" className={inputClass} />
-      </div>
-      <div>
-        <label htmlFor={`${id}-instructions`} className="block text-sm font-medium text-slate-700">
-          Instructions <span className="font-normal text-slate-500">(optional)</span>
-        </label>
-        <textarea
-          id={`${id}-instructions`}
-          name="instructions"
-          rows={3}
-          maxLength={5000}
-          placeholder="Shown to students before they start."
-          className={inputClass}
-        />
-      </div>
-      {state?.error && <Alert>{state.error}</Alert>}
-      <div className="flex items-center gap-3">
-        <button type="submit" disabled={pending} className={primaryButtonClass}>
-          {pending ? "Creating…" : "Create and add questions"}
-        </button>
-        <Link href={cancelHref} className="text-sm font-medium text-slate-600 hover:text-slate-900">
-          Cancel
-        </Link>
-      </div>
-    </form>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Settings
-
-export function TestSettingsForm({
-  courseId,
-  test,
-  locked,
-}: {
-  courseId: string;
-  test: {
-    id: string;
-    title: string;
-    kind: TestKind;
-    instructions: string | null;
-    timeLimitMinutes: number;
-    shuffleQuestions: boolean;
-    shuffleChoices: boolean;
-  };
-  /** A student has started: the time limit and shuffles can't change. */
-  locked: boolean;
-}) {
-  const id = useId();
-  const [state, action, pending] = useActionState(
-    async (previous: TestFormState, formData: FormData) => updateTestSettings(courseId, test.id, previous, formData),
-    undefined,
-  );
-  return (
-    <form action={action} className="space-y-4" data-testid="test-settings">
-      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-        <div>
-          <label htmlFor={`${id}-title`} className="block text-sm font-medium text-slate-700">
-            Name
-          </label>
-          <input id={`${id}-title`} name="title" required maxLength={200} defaultValue={test.title} className={inputClass} />
-        </div>
-        <KindChoice value={test.kind} />
-        <div>
-          <label htmlFor={`${id}-limit`} className="block text-sm font-medium text-slate-700">
-            Time limit (minutes)
-          </label>
-          <input
-            id={`${id}-limit`}
-            name="timeLimit"
-            type="number"
-            required
-            min={MIN_TIME_LIMIT}
-            max={MAX_TIME_LIMIT}
-            step={1}
-            defaultValue={test.timeLimitMinutes}
-            readOnly={locked}
-            className={`${inputClass} w-28 read-only:bg-slate-50`}
-          />
-        </div>
-      </div>
-      <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-700">
-        <label className="flex items-center gap-2">
-          <input type="checkbox" name="shuffleQuestions" defaultChecked={test.shuffleQuestions} disabled={locked} />
-          Shuffle questions
-        </label>
-        <label className="flex items-center gap-2">
-          <input type="checkbox" name="shuffleChoices" defaultChecked={test.shuffleChoices} disabled={locked} />
-          Shuffle answer choices
-        </label>
-        {/* A disabled checkbox isn't sent: keep the saved values when locked. */}
-        {locked && test.shuffleQuestions && <input type="hidden" name="shuffleQuestions" value="on" />}
-        {locked && test.shuffleChoices && <input type="hidden" name="shuffleChoices" value="on" />}
-      </div>
-      <div>
-        <label htmlFor={`${id}-instructions`} className="block text-sm font-medium text-slate-700">
-          Instructions <span className="font-normal text-slate-500">(optional, shown before students start)</span>
-        </label>
-        <textarea
-          id={`${id}-instructions`}
-          name="instructions"
-          rows={2}
-          maxLength={5000}
-          defaultValue={test.instructions ?? ""}
-          className={inputClass}
-        />
-      </div>
-      <p className="text-xs text-slate-500">
-        {locked
-          ? "Students have started, so the time limit and shuffles are fixed (each student's paper is set when they start)."
-          : "Dates, reference sheets and extra time are set for each period when you assign the test."}
-      </p>
-      {state?.error && <Alert>{state.error}</Alert>}
-      <div className="flex items-center gap-3">
-        <button type="submit" disabled={pending} className={secondaryButtonClass}>
-          {pending ? "Saving…" : "Save settings"}
-        </button>
-        {state?.saved && !pending && <span className="text-sm text-slate-500">Saved</span>}
-      </div>
-    </form>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Questions and Add questions
 
 type Units = { id: string; title: string }[];
 

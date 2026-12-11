@@ -1,0 +1,146 @@
+// The assessment page's rules (lib/assessment-page.ts).
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  accessCodeProblem,
+  alsoChangeText,
+  assignBlocker,
+  assignLabel,
+  assignSummary,
+  classMinutes,
+  cleanAccessCode,
+  datesProblem,
+  defaultsBarText,
+  differentFromDefaults,
+  meetingTimeText,
+  newAccessCode,
+  parseTab,
+  periodDifferences,
+  settingsFromDefaults,
+  settingsSummary,
+  shortClassWarning,
+  statusTag,
+} from "../assessment-page";
+
+const DEFAULTS = settingsFromDefaults({
+  category_id: null,
+  time_limit_minutes: 30,
+  shuffle_questions: true,
+  shuffle_choices: true,
+  reference_sheet_ids: ["periodic-table"],
+  results_release: "on_submit",
+  show_answers: false,
+  attempt_counts: "highest",
+});
+
+test("tabs: ?tab= picks one, anything else is Questions", () => {
+  assert.equal(parseTab("settings"), "settings");
+  assert.equal(parseTab("periods"), "periods");
+  assert.equal(parseTab("grades"), "questions");
+  assert.equal(parseTab(["settings"]), "questions");
+  assert.equal(parseTab(undefined), "questions");
+  assert.equal(parseTab(undefined, true), "periods");
+  assert.equal(parseTab("settings", true), "settings");
+});
+
+test("course defaults: older saved defaults get the new settings' built-ins", () => {
+  assert.equal(DEFAULTS.oneAtATime, false);
+  assert.equal(DEFAULTS.allowBack, true);
+  assert.equal(DEFAULTS.calculator, "off");
+});
+
+test("not the default: which settings differ, sheets in any order", () => {
+  assert.deepEqual(differentFromDefaults(DEFAULTS, DEFAULTS), []);
+  assert.deepEqual(differentFromDefaults({ ...DEFAULTS, timeLimitMinutes: 45, calculator: "basic" }, DEFAULTS), ["timeLimitMinutes", "calculator"]);
+  const two = { ...DEFAULTS, sheets: ["solubility", "periodic-table"] };
+  assert.deepEqual(differentFromDefaults(two, { ...DEFAULTS, sheets: ["periodic-table", "solubility"] }), []);
+  assert.equal(defaultsBarText(0), "Started from your course defaults. Everything here matches them.");
+  assert.equal(defaultsBarText(1), "Started from your course defaults. 1 setting here is different from your defaults.");
+  assert.equal(defaultsBarText(2), "Started from your course defaults. 2 settings here are different from your defaults.");
+});
+
+test("Settings tab status: minutes, the category (or what counts), one attempt", () => {
+  assert.equal(settingsSummary(25, "Quizzes", true), "25 min · Quizzes · 1 attempt");
+  assert.equal(settingsSummary(25, null, true), "25 min · Not graded · 1 attempt");
+  assert.equal(settingsSummary(30, null, false), "30 min · Counts in Grades · 1 attempt");
+});
+
+test("a period's own settings: what differs, in words", () => {
+  const item = { sheets: ["periodic-table"], calculator: "off" as const, release: "on_submit" as const, showAnswers: false };
+  const title = (id: string) => (id === "periodic-table" ? "Periodic table" : "Solubility rules");
+  assert.deepEqual(periodDifferences(item, item, title), []);
+  assert.deepEqual(
+    periodDifferences(item, { sheets: [], calculator: "scientific", release: "manual", showAnswers: true }, title),
+    ["No reference sheets", "Calculator: Scientific", "Scores: when you release them", "Answers shown"],
+  );
+  assert.deepEqual(periodDifferences(item, { ...item, sheets: ["solubility"] }, title), ["Sheets: Solubility rules"]);
+  assert.equal(alsoChangeText(["Period 3"]), "Also change Period 3? It hasn't opened.");
+  assert.equal(alsoChangeText(["Period 3", "Period 5"]), "Also change Period 3 and Period 5? They haven't opened.");
+  assert.equal(alsoChangeText(["P1", "P3", "P5"]), "Also change P1, P3 and P5? They haven't opened.");
+});
+
+test("access code: 6 readable characters; typed codes cleaned and checked", () => {
+  let i = 0;
+  const seq = [0, 0.5, 0.99, 0.1, 0.2, 0.3];
+  const code = newAccessCode(() => seq[i++]);
+  assert.match(code, /^[A-Z2-9]{6}$/);
+  assert.doesNotMatch(code, /[01IOL]/);
+  for (let n = 0; n < 50; n += 1) assert.match(newAccessCode(), /^[A-HJKMNP-Z2-9]{6}$/);
+  assert.equal(cleanAccessCode(" mo le42 "), "MOLE42");
+  assert.equal(accessCodeProblem("mole42"), null);
+  assert.equal(accessCodeProblem("ab1"), "Use 4 to 12 letters and digits.");
+  assert.equal(accessCodeProblem("abcdefghijklm"), "Use 4 to 12 letters and digits.");
+  assert.equal(accessCodeProblem("mole-42"), "Use letters and digits only.");
+});
+
+test("dates: Due required and after Opens (blank = now); the lock not before Due; new rows not already due", () => {
+  const now = Date.parse("2026-12-10T16:00:00Z");
+  const at = (h: number) => new Date(now + h * 3_600_000).toISOString();
+  assert.equal(datesProblem({ opensAt: null, dueAt: null, locksAt: null }, now), "Say when it's due.");
+  assert.equal(datesProblem({ opensAt: null, dueAt: at(2), locksAt: null }, now), null);
+  assert.equal(datesProblem({ opensAt: null, dueAt: at(-1), locksAt: null }, now), "The due time has passed.");
+  assert.equal(datesProblem({ opensAt: at(-3), dueAt: at(-1), locksAt: null }, now, { assigned: true }), null);
+  assert.equal(datesProblem({ opensAt: at(3), dueAt: at(2), locksAt: null }, now), "It must be due after it opens.");
+  assert.equal(datesProblem({ opensAt: at(1), dueAt: at(2), locksAt: at(1.5) }, now), "The grade can't lock before it's due.");
+  assert.equal(datesProblem({ opensAt: at(1), dueAt: at(2), locksAt: at(2) }, now), null);
+});
+
+test("school times: class length, a short-day warning, the time range in the school's zone", () => {
+  assert.equal(classMinutes("2026-12-10T16:05:00Z", "2026-12-10T16:40:00Z"), 35);
+  assert.equal(shortClassWarning("Day B - Minimum Day", 35, 45), "Day B - Minimum Day: 35 minutes, shorter than the 45-minute time limit");
+  assert.equal(shortClassWarning(null, 35, 45), "35 minutes, shorter than the 45-minute time limit");
+  assert.equal(shortClassWarning("Day A", 50, 45), null);
+  const la = "America/Los_Angeles";
+  assert.equal(meetingTimeText("2026-12-10T16:05:00Z", "2026-12-10T17:00:00Z", la), "8:05–9:00 AM");
+  assert.equal(meetingTimeText("2026-12-10T19:30:00Z", "2026-12-10T20:20:00Z", la), "11:30 AM–12:20 PM");
+});
+
+test("footer and header words", () => {
+  const la = "America/Los_Angeles";
+  const rows = [
+    { label: "Period 1", dueAt: "2026-12-10T17:00:00Z" },
+    { label: "Period 3", dueAt: "2026-12-10T19:00:00Z" },
+  ];
+  assert.equal(assignSummary(rows, "next_class", la), "In class on Thu, Dec 10 for all 2 periods.");
+  assert.equal(assignSummary(rows, null, la), "Due on Thu, Dec 10 for all 2 periods.");
+  assert.equal(assignSummary([rows[0]], "on_day", la), "In class on Thu, Dec 10 for Period 1.");
+  assert.equal(
+    assignSummary([rows[0], { label: "Period 2", dueAt: "2026-12-11T17:00:00Z" }], "next_class", la),
+    "In class on 2 different days (each period's own class).",
+  );
+  assert.equal(assignSummary(rows, "take_home", la), "Take-home, due at the start of next class for all 2 periods.");
+  assert.equal(assignSummary([{ label: "P1", dueAt: null }, rows[0]], null, la), "1 of 2 periods need a due time.");
+  assert.equal(assignSummary([], null, la), "Choose at least one period.");
+  assert.equal(assignLabel(1), "Assign to 1 period");
+  assert.equal(assignLabel(4), "Assign to 4 periods");
+  assert.equal(statusTag(0), "Draft");
+  assert.equal(statusTag(1), "Assigned · 1 period");
+  assert.equal(statusTag(4), "Assigned · 4 periods");
+});
+
+test("blockers: no questions, a draft question, a random block bigger than its pool", () => {
+  assert.equal(assignBlocker([], new Map(), new Set()), "Add at least one question before you can assign it.");
+  assert.equal(assignBlocker([{ kind: "question", questionId: "q1" }], new Map(), new Set(["q1"])), "A draft question is on it. Activate it on its skill page, or take it off.");
+  assert.equal(assignBlocker([{ kind: "random", objectiveId: "s", count: 3 }], new Map([["s", 2]]), new Set()), "A random block asks for more questions than its skill has.");
+  assert.equal(assignBlocker([{ kind: "random", objectiveId: "s", count: 2 }, { kind: "question", questionId: "q1" }], new Map([["s", 2]]), new Set()), null);
+});

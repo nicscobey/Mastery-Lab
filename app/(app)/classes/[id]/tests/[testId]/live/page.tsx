@@ -7,6 +7,7 @@ import { LiveView } from "@/app/ui/test-live";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
 import { classPath, testPath } from "@/lib/paths";
+import { getAccessCode } from "@/lib/assessment-data";
 import { getLiveState, getTestBuilder } from "@/lib/tests";
 
 export const metadata: Metadata = {
@@ -33,7 +34,7 @@ async function Live({ courseId, testId, period }: { courseId: string; testId: st
   if (!content) notFound();
   const builder = await getTestBuilder(content, testId);
   if (!builder) notFound();
-  const initial = await getLiveState(testId);
+  const [initial, accessCode] = await Promise.all([getLiveState(testId), getAccessCode(testId)]);
   if (!initial) notFound();
   const periodLabels = Object.fromEntries(content.periods.map((p) => [p.id, p.label]));
   return (
@@ -50,6 +51,11 @@ async function Live({ courseId, testId, period }: { courseId: string; testId: st
         <span className="text-slate-900">Live view</span>
       </nav>
       <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900">Live: {builder.test.title}</h1>
+      {accessCode && (
+        <p className="mt-2 text-slate-700" data-testid="live-access-code">
+          Access code: <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xl font-semibold tracking-widest text-slate-900">{accessCode}</span>
+        </p>
+      )}
       <LiveView
         courseId={courseId}
         testId={testId}

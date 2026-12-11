@@ -1,0 +1,743 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useId, useState } from "react";
+import { useLiveSettings, useSetTabStatus } from "@/app/ui/assessment-shell";
+import { Card } from "@/app/ui/card";
+import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { RichTextEditor } from "@/app/ui/rich-text-editor";
+import { SavedCheck, useAutosave, type SaveResult } from "@/app/ui/save-status";
+import { useToast } from "@/app/ui/toast";
+import {
+  copySettingsToPeriods,
+  resetToDefaults,
+  saveAccessCode,
+  saveAssessmentCategory,
+  saveAssessmentSettings,
+  saveAttemptCounts,
+} from "@/lib/assessment-actions";
+import {
+  accessCodeProblem,
+  alsoChangeText,
+  CALCULATOR_CHOICES,
+  cleanAccessCode,
+  defaultsBarText,
+  differentFromDefaults,
+  newAccessCode,
+  SETTING_DB_KEYS,
+  settingsSummary,
+  type ItemSettings,
+  type PeriodSettings,
+  type SettingKey,
+} from "@/lib/assessment-page";
+import type { AssessmentSettings } from "@/lib/assessment-data";
+import { RESULTS_RELEASE_LABELS } from "@/lib/gradebook";
+import { classSettingsPath } from "@/lib/paths";
+
+// The Settings tab (docs/one-page-builder-design.md §4.2): four cards, every
+// field saved as it changes (the header pill and a "✓ Saved" by the field),
+// a "not the default" tag on settings that differ from the class's course
+// defaults, and Reset to defaults. Settings each period copies when assigned
+// (sheets, calculator, scores, answers) offer to update periods that haven't
+// opened (§4.3).
+
+type Sheet = { id: string; title: string };
+/** An assigned period that hasn't opened, with its own copy of the settings. */
+export type UnopenedPeriod = PeriodSettings & { id: string; label: string };
+
+export function AssessmentSettingsTab({
+  courseId,
+  testId,
+  initial,
+  defaults,
+  categories,
+  sheets,
+  unopened,
+  started,
+  archived,
+}: {
+  courseId: string;
+  testId: string;
+  initial: AssessmentSettings;
+  defaults: ItemSettings;
+  categories: { id: string; name: string; weight: number }[];
+  sheets: Sheet[];
+  unopened: UnopenedPeriod[];
+  /** A student has started: how the paper is built is fixed. */
+  started: boolean;
+  archived: boolean;
+}) {
+  const [values, setValues] = useState<ItemSettings>(initial);
+  const [offer, setOffer] = useState<UnopenedPeriod[]>([]);
+  const different = new Set(differentFromDefaults(values, defaults));
+
+  // A copied setting changed: offer the periods that haven't opened and now differ.
+  const changed = (next: ItemSettings) => {
+    setValues(next);
+    const item: PeriodSettings = { sheets: next.sheets, calculator: next.calculator, release: next.release, showAnswers: next.showAnswers };
+    setOffer(
+      unopened.filter(
+        (p) =>
+          p.calculator !== item.calculator ||
+          p.release !== item.release ||
+          p.showAnswers !== item.showAnswers ||
+          [...p.sheets].sort().join() !== [...item.sheets].sort().join(),
+      ),
+    );
+  };
+  const setStatus = useSetTabStatus();
+  const { setLive } = useLiveSettings();
+  const set = <K extends SettingKey>(key: K, value: ItemSettings[K], copied = false) => {
+    const next = { ...values, [key]: value };
+    setLive({
+      timeLimit: next.timeLimitMinutes,
+      item: { sheets: next.sheets, calculator: next.calculator, release: next.release, showAnswers: next.showAnswers },
+    });
+    if (key === "timeLimitMinutes" || key === "categoryId") {
+      const category = categories.find((c) => c.id === next.categoryId)?.name ?? null;
+      setStatus("settings", { tone: "done", text: settingsSummary(next.timeLimitMinutes, category, categories.length > 0) });
+    }
+    if (copied) changed(next);
+    else setValues(next);
+  };
+  const saveKey = (key: SettingKey) => (value: unknown) => saveAssessmentSettings(courseId, testId, { [SETTING_DB_KEYS[key]]: value });
+  const tag = (key: SettingKey) => (different.has(key) ? <NotDefault /> : null);
+  const paperLocked = started || archived;
+
+  return (
+    <div className="space-y-6" data-testid="assessment-settings">
+      <DefaultsBar courseId={courseId} testId={testId} different={different.size} started={started} disabled={archived} />
+
+      <Card title="Before they start">
+        <div className="divide-y divide-slate-100 px-5">
+          <InstructionsField courseId={courseId} testId={testId} initial={initial.instructionsHtml} disabled={archived} />
+          <AccessCodeField courseId={courseId} testId={testId} initial={initial.accessCode} disabled={archived} />
+        </div>
+      </Card>
+
+      <Card title="During the assessment">
+        <div className="divide-y divide-slate-100 px-5">
+          <TimeLimitField
+            initial={values.timeLimitMinutes}
+            save={saveKey("timeLimitMinutes")}
+            onChange={(v) => set("timeLimitMinutes", v)}
+            disabled={paperLocked}
+            tag={tag("timeLimitMinutes")}
+          />
+          <SwitchField
+            label="Shuffle questions"
+            value={values.shuffleQuestions}
+            save={saveKey("shuffleQuestions")}
+            onChange={(v) => set("shuffleQuestions", v)}
+            disabled={paperLocked}
+            tag={tag("shuffleQuestions")}
+          />
+          <SwitchField
+            label="Shuffle answer choices"
+            value={values.shuffleChoices}
+            save={saveKey("shuffleChoices")}
+            onChange={(v) => set("shuffleChoices", v)}
+            disabled={paperLocked}
+            tag={tag("shuffleChoices")}
+          />
+          <SwitchField
+            label="Show one question at a time"
+            value={values.oneAtATime}
+            save={saveKey("oneAtATime")}
+            onChange={(v) => set("oneAtATime", v)}
+            disabled={paperLocked}
+            tag={tag("oneAtATime")}
+            testId="one-at-a-time"
+          >
+            {values.oneAtATime && (
+              <SwitchField
+                label="Students can go back to earlier questions"
+                hint="Off: each question locks once they move on."
+                value={values.allowBack}
+                save={saveKey("allowBack")}
+                onChange={(v) => set("allowBack", v)}
+                disabled={paperLocked}
+                tag={tag("allowBack")}
+                nested
+                testId="allow-back"
+              />
+            )}
+          </SwitchField>
+          {started && (
+            <p className="py-3 text-sm text-slate-500">Students have started, so the time limit, shuffles and one-at-a-time can&rsquo;t change.</p>
+          )}
+          <ChoiceField
+            legend="Calculator"
+            hint="Saved now; students get the calculator in an upcoming update."
+            value={values.calculator}
+            choices={CALCULATOR_CHOICES}
+            save={saveKey("calculator")}
+            onChange={(v) => set("calculator", v, true)}
+            disabled={archived}
+            tag={tag("calculator")}
+            testId="calculator"
+          />
+          <SheetsField
+            sheets={sheets}
+            value={values.sheets}
+            save={saveKey("sheets")}
+            onChange={(v) => set("sheets", v, true)}
+            disabled={archived}
+            tag={tag("sheets")}
+          />
+        </div>
+      </Card>
+
+      <Card title="Grading and results">
+        <div className="divide-y divide-slate-100 px-5">
+          <CategoryField
+            courseId={courseId}
+            value={values.categoryId}
+            categories={categories}
+            save={(v) => saveAssessmentCategory(courseId, testId, v)}
+            onChange={(v) => set("categoryId", v)}
+            disabled={archived}
+            tag={tag("categoryId")}
+          />
+          <ChoiceField
+            legend="Show scores"
+            value={values.release}
+            choices={RESULTS_RELEASE_LABELS.map(([v, l]) => [v, v === "after_close" ? "After it closes" : l])}
+            save={saveKey("release")}
+            onChange={(v) => set("release", v, true)}
+            disabled={archived}
+            tag={tag("release")}
+            testId="show-scores"
+          />
+          <SwitchField
+            label="Also show which answers were right"
+            value={values.showAnswers}
+            save={saveKey("showAnswers")}
+            onChange={(v) => set("showAnswers", v, true)}
+            disabled={archived}
+            tag={tag("showAnswers")}
+            testId="show-answers"
+          />
+          <ChoiceField
+            legend="With another attempt, the score that counts"
+            hint="Only matters when you give a student another attempt (on a period's results)."
+            value={values.attemptCounts}
+            choices={[
+              ["highest", "Highest"],
+              ["latest", "Latest"],
+            ]}
+            save={(v) => saveAttemptCounts(courseId, testId, v as "highest" | "latest")}
+            onChange={(v) => set("attemptCounts", v)}
+            disabled={archived}
+            tag={tag("attemptCounts")}
+          />
+        </div>
+      </Card>
+
+      {offer.length > 0 && (
+        <AlsoChange
+          courseId={courseId}
+          testId={testId}
+          periods={offer}
+          onDone={() => setOffer([])}
+        />
+      )}
+    </div>
+  );
+}
+
+function NotDefault() {
+  return (
+    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600" data-testid="not-default">
+      not the default
+    </span>
+  );
+}
+
+function DefaultsBar({ courseId, testId, different, started, disabled }: { courseId: string; testId: string; different: number; started: boolean; disabled: boolean }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [asking, setAsking] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700" data-testid="defaults-bar">
+      <span className="min-w-0 flex-1">{defaultsBarText(different)}</span>
+      {different > 0 && !disabled && !asking && (
+        <button type="button" className={secondaryButtonClass} onClick={() => setAsking(true)}>
+          Reset to defaults
+        </button>
+      )}
+      {asking && (
+        <>
+          <span className="w-full text-slate-600 sm:w-auto">
+            Put {different === 1 ? "it" : `all ${different}`} back to your course defaults?
+            {started ? " The time limit and shuffles stay: students have started." : ""}
+          </span>
+          <button
+            type="button"
+            className={primaryButtonClass}
+            disabled={pending}
+            onClick={async () => {
+              setPending(true);
+              const r = await resetToDefaults(courseId, testId, started);
+              setPending(false);
+              if (r.error) return setError(r.error);
+              setAsking(false);
+              setError(null);
+              toast({ message: r.message ?? "Back to your course defaults." });
+              router.refresh();
+            }}
+          >
+            {pending ? "Resetting…" : "Reset"}
+          </button>
+          <button type="button" className={secondaryButtonClass} onClick={() => setAsking(false)}>
+            Cancel
+          </button>
+        </>
+      )}
+      <Link href={classSettingsPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
+        Edit course defaults
+      </Link>
+      {error && <span className="w-full text-xs font-medium text-red-700">{error}</span>}
+    </div>
+  );
+}
+
+function AlsoChange({ courseId, testId, periods, onDone }: { courseId: string; testId: string; periods: UnopenedPeriod[]; onDone: () => void }) {
+  const toast = useToast();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-testid="also-change">
+      <span className="min-w-0 flex-1">
+        Periods you&rsquo;ve assigned keep the settings they were assigned with. {alsoChangeText(periods.map((p) => p.label))}
+      </span>
+      <button
+        type="button"
+        className={primaryButtonClass}
+        disabled={pending}
+        onClick={async () => {
+          setPending(true);
+          const r = await copySettingsToPeriods(courseId, testId, periods.map((p) => p.id));
+          setPending(false);
+          if (r.error) return setError(r.error);
+          toast({ message: r.message ?? "Updated." });
+          onDone();
+        }}
+      >
+        {pending ? "Changing…" : periods.length === 1 ? "Change it" : "Change them"}
+      </button>
+      <button type="button" className={secondaryButtonClass} onClick={onDone}>
+        Keep as they are
+      </button>
+      {error && <span className="w-full text-xs font-medium text-red-700">{error}</span>}
+    </div>
+  );
+}
+
+// Fields ---------------------------------------------------------------------------
+
+function Row({ label, htmlFor, hint, tag, saved, children }: { label: string; htmlFor?: string; hint?: string; tag?: React.ReactNode; saved?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="grid gap-2 py-4 sm:grid-cols-[15rem_1fr] sm:items-start">
+      <div>
+        {htmlFor ? (
+          <label htmlFor={htmlFor} className="text-sm font-medium text-slate-700">
+            {label}
+          </label>
+        ) : (
+          <span className="text-sm font-medium text-slate-700">{label}</span>
+        )}
+        {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
+      </div>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+        {children}
+        {tag}
+        {saved}
+      </div>
+    </div>
+  );
+}
+
+function InstructionsField({ courseId, testId, initial, disabled }: { courseId: string; testId: string; initial: string; disabled: boolean }) {
+  const save = useAutosave((html: string) => saveAssessmentSettings(courseId, testId, { instructions_html: html }), { delay: 1000 });
+  return (
+    <div className="py-4" data-testid="instructions-field">
+      {disabled ? (
+        <p className="text-sm text-slate-500">Instructions can&rsquo;t change while it&rsquo;s archived.</p>
+      ) : (
+        <RichTextEditor
+          label="Instructions (optional)"
+          value={initial}
+          onChange={(html) => save.schedule(html)}
+          onBlur={() => save.saveNow()}
+          placeholder="What students read before they start"
+          testId="instructions-editor"
+        />
+      )}
+      <div className="mt-1 min-h-5">
+        <SavedCheck state={save.state} error={save.error} />
+      </div>
+    </div>
+  );
+}
+
+function AccessCodeField({ courseId, testId, initial, disabled }: { courseId: string; testId: string; initial: string | null; disabled: boolean }) {
+  const id = useId();
+  const [on, setOn] = useState(initial !== null);
+  const [code, setCode] = useState(initial ?? "");
+  const problem = on ? accessCodeProblem(code) : null;
+  const save = useAutosave(async (value: string | null): Promise<SaveResult> => {
+    const r = await saveAccessCode(courseId, testId, value);
+    return r.error ? { error: r.error, retry: r.retry } : undefined;
+  });
+  return (
+    <Row
+      label="Require an access code"
+      htmlFor={`${id}-switch`}
+      hint="Students type it to start. Put it on the board when it's time."
+      saved={problem ? <span className="text-xs font-medium text-red-700">Not saved: {problem}</span> : <SavedCheck state={save.state} error={save.error} />}
+    >
+      <input
+        id={`${id}-switch`}
+        type="checkbox"
+        role="switch"
+        checked={on}
+        disabled={disabled}
+        data-testid="access-code-switch"
+        onChange={(e) => {
+          setOn(e.target.checked);
+          if (e.target.checked) {
+            const fresh = code && !accessCodeProblem(code) ? code : newAccessCode();
+            setCode(fresh);
+            save.saveNow(fresh);
+          } else {
+            save.saveNow(null);
+          }
+        }}
+        className="size-4 accent-brand-600"
+      />
+      <span className="text-sm text-slate-600">{on ? "On" : "Off"}</span>
+      {on && (
+        <>
+          <label htmlFor={`${id}-code`} className="sr-only">
+            Access code
+          </label>
+          <input
+            id={`${id}-code`}
+            value={code}
+            disabled={disabled}
+            maxLength={12}
+            autoComplete="off"
+            spellCheck={false}
+            data-testid="access-code"
+            aria-invalid={problem ? true : undefined}
+            onChange={(e) => {
+              const v = cleanAccessCode(e.target.value);
+              setCode(v);
+              if (!accessCodeProblem(v)) save.schedule(v);
+            }}
+            onBlur={() => !problem && save.saveNow()}
+            className={`${inputClass} mt-0 w-36 font-mono uppercase tracking-widest`}
+          />
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            disabled={disabled}
+            onClick={() => {
+              const fresh = newAccessCode();
+              setCode(fresh);
+              save.saveNow(fresh);
+            }}
+          >
+            New code
+          </button>
+        </>
+      )}
+    </Row>
+  );
+}
+
+function TimeLimitField({
+  initial,
+  save: saveValue,
+  onChange,
+  disabled,
+  tag,
+}: {
+  initial: number;
+  save: (v: number) => Promise<SaveResult>;
+  onChange: (v: number) => void;
+  disabled: boolean;
+  tag: React.ReactNode;
+}) {
+  const id = useId();
+  const [text, setText] = useState(String(initial));
+  const save = useAutosave(saveValue);
+  const n = Number(text);
+  const valid = /^\d{1,3}$/.test(text.trim()) && n >= 1 && n <= 300;
+  return (
+    <Row
+      label="Time limit"
+      htmlFor={id}
+      tag={tag}
+      saved={valid ? <SavedCheck state={save.state} error={save.error} /> : <span className="text-xs font-medium text-red-700">Not saved: 1 to 300 minutes.</span>}
+    >
+      <span className="flex items-center gap-2 text-sm text-slate-700">
+        <input
+          id={id}
+          inputMode="numeric"
+          className={`${inputClass} mt-0 w-20 text-right`}
+          value={text}
+          disabled={disabled}
+          aria-invalid={!valid || undefined}
+          data-testid="time-limit"
+          onChange={(e) => {
+            setText(e.target.value);
+            const v = Number(e.target.value);
+            if (/^\d{1,3}$/.test(e.target.value.trim()) && v >= 1 && v <= 300) {
+              onChange(v);
+              save.schedule(v);
+            }
+          }}
+          onBlur={() => valid && save.saveNow()}
+        />
+        minutes
+      </span>
+    </Row>
+  );
+}
+
+function SwitchField({
+  label,
+  hint,
+  value,
+  save: saveValue,
+  onChange,
+  disabled,
+  tag,
+  nested = false,
+  testId,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  value: boolean;
+  save: (v: boolean) => Promise<SaveResult>;
+  onChange: (v: boolean) => void;
+  disabled: boolean;
+  tag: React.ReactNode;
+  nested?: boolean;
+  testId?: string;
+  children?: React.ReactNode;
+}) {
+  const id = useId();
+  const save = useAutosave(saveValue);
+  const control = (
+    <>
+      <input
+        id={id}
+        type="checkbox"
+        role="switch"
+        checked={value}
+        disabled={disabled}
+        data-testid={testId}
+        onChange={(e) => {
+          onChange(e.target.checked);
+          save.saveNow(e.target.checked);
+        }}
+        className="size-4 accent-brand-600"
+      />
+      <span className="text-sm text-slate-600">{value ? "On" : "Off"}</span>
+    </>
+  );
+  if (nested) {
+    return (
+      <div className="mt-3 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <label htmlFor={id} className="text-sm font-medium text-slate-700">
+            {label}
+          </label>
+          {control}
+          {tag}
+          <SavedCheck state={save.state} error={save.error} />
+        </div>
+        {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
+      </div>
+    );
+  }
+  return (
+    <Row label={label} htmlFor={id} hint={hint} tag={tag} saved={<SavedCheck state={save.state} error={save.error} />}>
+      {control}
+      {children}
+    </Row>
+  );
+}
+
+function ChoiceField<T extends string>({
+  legend,
+  hint,
+  value,
+  choices,
+  save: saveValue,
+  onChange,
+  disabled,
+  tag,
+  testId,
+}: {
+  legend: string;
+  hint?: string;
+  value: T;
+  choices: [T, string][];
+  save: (v: T) => Promise<SaveResult>;
+  onChange: (v: T) => void;
+  disabled: boolean;
+  tag: React.ReactNode;
+  testId?: string;
+}) {
+  const id = useId();
+  const save = useAutosave(saveValue);
+  return (
+    <div className="grid gap-2 py-4 sm:grid-cols-[15rem_1fr] sm:items-start">
+      <div>
+        <span id={`${id}-legend`} className="text-sm font-medium text-slate-700">
+          {legend}
+        </span>
+        {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
+      </div>
+      <div role="radiogroup" aria-labelledby={`${id}-legend`} className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-800" data-testid={testId}>
+        {choices.map(([v, label]) => (
+          <label key={v} className="flex items-center gap-2">
+            <input
+              type="radio"
+              name={`${id}-choice`}
+              value={v}
+              checked={value === v}
+              disabled={disabled}
+              onChange={() => {
+                onChange(v);
+                save.saveNow(v);
+              }}
+              className="accent-brand-600"
+            />
+            {label}
+          </label>
+        ))}
+        {tag}
+        <SavedCheck state={save.state} error={save.error} />
+      </div>
+    </div>
+  );
+}
+
+function SheetsField({
+  sheets,
+  value,
+  save: saveValue,
+  onChange,
+  disabled,
+  tag,
+}: {
+  sheets: Sheet[];
+  value: string[];
+  save: (v: string[]) => Promise<SaveResult>;
+  onChange: (v: string[]) => void;
+  disabled: boolean;
+  tag: React.ReactNode;
+}) {
+  const id = useId();
+  const save = useAutosave(saveValue);
+  return (
+    <div className="grid gap-2 py-4 sm:grid-cols-[15rem_1fr] sm:items-start">
+      <span id={`${id}-legend`} className="text-sm font-medium text-slate-700">
+        Reference sheets
+      </span>
+      <div role="group" aria-labelledby={`${id}-legend`} className="flex flex-wrap items-center gap-2 text-sm" data-testid="sheets">
+        {sheets.map((s) => {
+          const on = value.includes(s.id);
+          return (
+            <label
+              key={s.id}
+              className={`flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1 ${on ? "border-brand-500 bg-brand-50 text-brand-900" : "border-slate-300 text-slate-700"}`}
+            >
+              <input
+                type="checkbox"
+                checked={on}
+                disabled={disabled}
+                onChange={(e) => {
+                  // Keep the registry's order.
+                  const next = sheets.map((x) => x.id).filter((x) => (x === s.id ? e.target.checked : value.includes(x)));
+                  onChange(next);
+                  save.saveNow(next);
+                }}
+                className="accent-brand-600"
+              />
+              {s.title}
+            </label>
+          );
+        })}
+        {tag}
+        <SavedCheck state={save.state} error={save.error} />
+      </div>
+    </div>
+  );
+}
+
+function CategoryField({
+  courseId,
+  value,
+  categories,
+  save: saveValue,
+  onChange,
+  disabled,
+  tag,
+}: {
+  courseId: string;
+  value: string | null;
+  categories: { id: string; name: string; weight: number }[];
+  save: (v: string | null) => Promise<SaveResult>;
+  onChange: (v: string | null) => void;
+  disabled: boolean;
+  tag: React.ReactNode;
+}) {
+  const id = useId();
+  const save = useAutosave(saveValue);
+  if (categories.length === 0) {
+    return (
+      <Row label="Gradebook category">
+        <span className="text-sm text-slate-600" data-testid="no-categories">
+          Counts in Grades. To sort it into a category or mark it Not graded,{" "}
+          <Link href={classSettingsPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
+            set up gradebook categories
+          </Link>
+          .
+        </span>
+      </Row>
+    );
+  }
+  return (
+    <Row label="Gradebook category" htmlFor={id} tag={tag} saved={<SavedCheck state={save.state} error={save.error} />}>
+      <select
+        id={id}
+        className={`${inputClass} mt-0 w-auto`}
+        value={value ?? ""}
+        disabled={disabled}
+        data-testid="category"
+        onChange={(e) => {
+          const v = e.target.value || null;
+          onChange(v);
+          save.saveNow(v);
+        }}
+      >
+        {categories.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name} ({c.weight}%)
+          </option>
+        ))}
+        <option value="">Not graded</option>
+      </select>
+    </Row>
+  );
+}

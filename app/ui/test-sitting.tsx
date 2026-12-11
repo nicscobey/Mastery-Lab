@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { useInBrowser } from "@/app/ui/local-time";
 import { ReferenceSheets } from "@/app/ui/reference-sheets/reference-panel";
+import { RichText } from "@/app/ui/rich-text";
 import { createClient } from "@/lib/supabase/client";
 import { createFullscreenGrace } from "@/lib/fullscreen-grace";
 import { allowedSheets, SHEETS } from "@/lib/reference-sheets/registry";
@@ -23,7 +24,7 @@ import {
   type AttemptState,
   type PaperQuestion,
 } from "@/lib/test-sitting";
-import { saveTestAnswer, startTestAttempt, submitTestAttempt, testHeartbeat } from "@/lib/test-sitting-actions";
+import { reachQuestion, saveTestAnswer, startTestAttempt, submitTestAttempt, testHeartbeat } from "@/lib/test-sitting-actions";
 
 // The student's sitting (docs/redesign-phase-8-plan.md, 8a): the rules, then
 // full screen, all questions on one page with a navigator, a timer from the
@@ -68,6 +69,7 @@ export function TestTaker({
   rules,
   release,
   preview = null,
+  needsCode = false,
   exitHref,
 }: {
   periodTestId: string;
@@ -78,9 +80,12 @@ export function TestTaker({
   release: "after_close" | "on_submit" | "manual";
   /** The teacher's preview: the paper is built here and nothing is saved. */
   preview?: (Preview & { state: AttemptState }) | null;
+  /** The teacher requires an access code to start (each new attempt). */
+  needsCode?: boolean;
   exitHref: string;
 }) {
   const inBrowser = useInBrowser();
+  const [code, setCode] = useState("");
   const [state, setState] = useState<AttemptState | null>(initial);
   const [phase, setPhase] = useState<Phase>(initial ? "gate" : "rules");
   const [offset, setOffset] = useState(() => (initial ? clockOffset(initial.server_now, Date.now()) : 0));
@@ -118,7 +123,7 @@ export function TestTaker({
       return;
     }
     startTransition(async () => {
-      const r = await startTestAttempt(periodTestId);
+      const r = await startTestAttempt(periodTestId, needsCode ? code : null);
       if (!r.ok) setError(r.error);
       else begin(r.value);
     });
@@ -133,9 +138,37 @@ export function TestTaker({
             {error}
           </p>
         )}
-        <button type="button" onClick={start} disabled={pending || !inBrowser} className={primaryButtonClass} data-testid="start-test">
-          {pending ? "Starting…" : live ? "Start" : "Start preview"}
-        </button>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            start();
+          }}
+          className="flex flex-wrap items-end gap-3"
+        >
+          {needsCode && live && (
+            <div>
+              <label htmlFor="access-code" className="block text-sm font-medium text-slate-700">
+                Access code
+              </label>
+              <input
+                id="access-code"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                maxLength={12}
+                required
+                className={`${inputClass} w-40 font-mono uppercase tracking-widest`}
+                data-testid="student-access-code"
+              />
+              <p className="mt-1 text-xs text-slate-500">Your teacher gives you this code.</p>
+            </div>
+          )}
+          <button type="submit" disabled={pending || !inBrowser} className={primaryButtonClass} data-testid="start-test">
+            {pending ? "Starting…" : live ? "Start" : "Start preview"}
+          </button>
+        </form>
       </div>
     );
   }
@@ -202,6 +235,13 @@ function Sitting({
 }) {
   const paper = state.paper ?? [];
   const attemptId = state.attempt_id;
+  // One question at a time (docs/one-page-builder-design.md §10.3): Previous /
+  // Next and a map. Without "go back", earlier questions are locked (the
+  // database refuses them too), and the map only shows where they are.
+  const oneAtATime = Boolean(state.one_at_a_time) && paper.length > 0;
+  const canGoBack = state.allow_back !== false;
+  const [furthest, setFurthest] = useState(() => Math.min(Math.max(1, state.furthest_position ?? 1), Math.max(1, paper.length)));
+  const [position, setPosition] = useState(furthest);
   const sheets = allowedSheets(state.reference_sheet_ids);
   const [now, setNow] = useState(() => Date.now());
   const [away, setAway] = useState(false);
@@ -364,6 +404,15 @@ function Sitting({
     setAnswers((a) => ({ ...a, [questionId]: next }));
     queue.current.set(questionId, next);
     void flush();
+  }
+
+  /** One at a time: show question `n` (1-based). Moving on is recorded after the answers so far have saved. */
+  function goTo(n: number) {
+    if (n < 1 || n > paper.length || (!canGoBack && n < position)) return;
+    setPosition(n);
+    if (n <= furthest) return;
+    setFurthest(n);
+    if (live) void flush().then(() => reachQuestion(attemptId, n));
   }
 
   const finish = useCallback(
@@ -671,6 +720,53 @@ function Sitting({
               </div>
             ) : (
               <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_12rem]">
+                {oneAtATime ? (
+                  <div className="space-y-4">
+                    <ol start={position}>
+                      {paper.slice(position - 1, position).map((q) => (
+                        <QuestionCard
+                          key={q.question_id}
+                          number={position}
+                          question={q}
+                          answer={answers[q.question_id] ?? { choice: null, flagged: false }}
+                          onChange={(next) => change(q.question_id, next)}
+                          disabled={submitting || paused}
+                        />
+                      ))}
+                    </ol>
+                    <div className="flex flex-wrap items-center justify-between gap-3" data-testid="one-at-a-time">
+                      {canGoBack ? (
+                        <button
+                          type="button"
+                          onClick={() => goTo(position - 1)}
+                          disabled={position <= 1 || submitting || paused}
+                          className={secondaryButtonClass}
+                        >
+                          ← Previous
+                        </button>
+                      ) : (
+                        <span className="text-xs text-slate-500">You can&rsquo;t go back to earlier questions.</span>
+                      )}
+                      <span className="text-sm text-slate-600" data-testid="question-position">
+                        Question {position} of {paper.length}
+                      </span>
+                      {position < paper.length ? (
+                        <button type="button" onClick={() => goTo(position + 1)} disabled={submitting || paused} className={primaryButtonClass}>
+                          Next →
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={submitting || phase !== "paper" || paused}
+                          onClick={() => setConfirming(true)}
+                          className={primaryButtonClass}
+                        >
+                          Review and submit
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ) : (
                 <ol className="space-y-4">
                   {paper.map((q, i) => (
                     <QuestionCard
@@ -683,12 +779,35 @@ function Sitting({
                     />
                   ))}
                 </ol>
+                )}
                 <nav aria-label="Questions" className="order-first lg:order-none">
                   <div className="sticky top-24 rounded-xl border border-slate-200 bg-white p-3">
                     <p className="text-xs font-medium text-slate-500">Questions</p>
                     <ol className="mt-2 grid grid-cols-6 gap-1.5 lg:grid-cols-4">
                       {paper.map((q, i) => {
                         const a = answers[q.question_id];
+                        const mapClass = `flex h-8 w-full items-center justify-center rounded-md border text-xs font-semibold ${
+                          a?.choice ? "border-brand-600 bg-brand-600 text-white" : "border-slate-300 text-slate-700"
+                        } ${a?.flagged ? "ring-2 ring-amber-400" : ""} ${oneAtATime && i + 1 === position ? "outline-2 outline-offset-2 outline-slate-900" : ""}`;
+                        const name = `Question ${i + 1}${a?.choice ? ", answered" : ""}${a?.flagged ? ", flagged" : ""}`;
+                        if (oneAtATime) {
+                          // Reached questions only; without "go back", none behind this one.
+                          const open = i + 1 <= furthest && (canGoBack || i + 1 >= position);
+                          return (
+                            <li key={q.question_id}>
+                              <button
+                                type="button"
+                                aria-label={name}
+                                aria-current={i + 1 === position ? "step" : undefined}
+                                disabled={!open || submitting || paused}
+                                onClick={() => goTo(i + 1)}
+                                className={`${mapClass} disabled:cursor-default disabled:opacity-50`}
+                              >
+                                {i + 1}
+                              </button>
+                            </li>
+                          );
+                        }
                         return (
                           <li key={q.question_id}>
                             <a
@@ -1022,7 +1141,8 @@ export function TestRules({
   now,
   sheetIds,
   release,
-  instructions,
+  instructionsHtml,
+  oneAtATime = null,
 }: {
   title: string;
   kind: "quiz" | "test";
@@ -1037,7 +1157,10 @@ export function TestRules({
   now: number;
   sheetIds: string[];
   release: "after_close" | "on_submit" | "manual";
-  instructions: string | null;
+  /** The teacher's instructions (sanitized rich text). */
+  instructionsHtml: string | null;
+  /** One question at a time, and whether students can go back. */
+  oneAtATime?: { allowBack: boolean } | null;
 }) {
   const inBrowser = useInBrowser();
   const sheets = allowedSheets(sheetIds);
@@ -1052,7 +1175,7 @@ export function TestRules({
       <p className="mt-1 text-slate-600" data-testid="test-size">
         {questions} {questions === 1 ? "question" : "questions"} · {minutes} {minutes === 1 ? "minute" : "minutes"}
       </p>
-      {instructions && <p className="mt-3 whitespace-pre-wrap text-slate-700">{instructions}</p>}
+      {instructionsHtml && <RichText html={instructionsHtml} className="mt-3 text-slate-700" testId="test-instructions" />}
       <ul className="mt-4 list-disc space-y-1.5 pl-5 text-slate-700">
         <li data-testid="test-minutes">
           You&rsquo;ll have {minutes} {minutes === 1 ? "minute" : "minutes"}
@@ -1073,6 +1196,13 @@ export function TestRules({
           The {kindWord} runs in full screen. Leaving full screen, switching tabs or opening another window is reported to
           your teacher.
         </li>
+        {oneAtATime && (
+          <li className={oneAtATime.allowBack ? undefined : "font-medium text-amber-800"} data-testid="one-at-a-time-rule">
+            {oneAtATime.allowBack
+              ? "You see one question at a time. You can go back to earlier questions."
+              : "You see one question at a time, and you can't go back to a question once you move on."}
+          </li>
+        )}
         <li>Your answers save as you go. If your computer restarts, open the {kindWord} again to pick up where you left off.</li>
         <li>{releaseSentence(release)}</li>
       </ul>

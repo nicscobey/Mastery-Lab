@@ -3,8 +3,8 @@
 import { useActionState, useId, useState } from "react";
 import { BrowserOnly, ErrorText } from "@/app/ui/assignment-forms";
 import { inputClass, secondaryButtonClass } from "@/app/ui/form-styles";
-import { TimeField } from "@/app/ui/test-period-forms";
-import { allowAnotherAttempt, overrideTestScore, setTestAttemptCounts, setTestStudentTime } from "@/lib/test-actions";
+import { isoToLocalInput, localInputToIso } from "@/app/ui/local-time";
+import { allowAnotherAttempt, overrideTestScore, setTestStudentTime } from "@/lib/test-actions";
 import { TEST_TIME_CHOICES } from "@/lib/test-rules";
 
 // A teacher's controls on one student and one test (docs/redesign-phase-8-plan.md,
@@ -198,27 +198,43 @@ export function ScoreOverrideForm({
   );
 }
 
-/** In the test's settings: which attempt counts when a student has more than one. */
-export function AttemptCountsForm({ courseId, testId, value }: { courseId: string; testId: string; value: "highest" | "latest" }) {
+/**
+ * A datetime-local field submitting an ISO time under `name`. Left as it was,
+ * it submits the stored time exactly (the field shows minutes only, and the
+ * database compares times exactly once a test has opened).
+ */
+function TimeField({
+  name,
+  label,
+  initial = null,
+  required = false,
+  disabled = false,
+}: {
+  name: string;
+  label: string;
+  initial?: string | null;
+  required?: boolean;
+  disabled?: boolean;
+}) {
   const id = useId();
-  const [state, action, pending] = useActionState(setTestAttemptCounts.bind(null, courseId, testId), undefined);
+  const start = isoToLocalInput(initial);
+  const [local, setLocal] = useState(start);
+  const value = initial && local === start ? initial : localInputToIso(local);
   return (
-    <form action={action} className="flex flex-wrap items-end gap-3" data-testid="attempt-counts">
-      <div>
-        <label htmlFor={id} className="block text-sm font-medium text-slate-700">
-          With another attempt, which counts
-        </label>
-        <select id={id} name="attemptCounts" defaultValue={value} className={inputClass}>
-          <option value="highest">The highest score</option>
-          <option value="latest">The latest attempt</option>
-        </select>
-      </div>
-      <button type="submit" disabled={pending} className={secondaryButtonClass}>
-        {pending ? "Saving…" : "Save"}
-      </button>
-      <div className="basis-full">
-        <ErrorText state={state} />
-      </div>
-    </form>
+    <div>
+      <label htmlFor={id} className="block text-sm font-medium text-slate-700">
+        {label}
+      </label>
+      <input
+        id={id}
+        type="datetime-local"
+        required={required}
+        disabled={disabled}
+        value={local}
+        onChange={(e) => setLocal(e.target.value)}
+        className={`${inputClass} max-w-xs disabled:bg-slate-50`}
+      />
+      <input type="hidden" name={name} value={value} />
+    </div>
   );
 }

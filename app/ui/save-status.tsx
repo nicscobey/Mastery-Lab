@@ -51,6 +51,14 @@ export function SaveStatusProvider({ children }: { children: React.ReactNode }) 
         ? "saved"
         : "idle";
   const value = useMemo(() => ({ registry, overall }), [registry, overall]);
+  // Leaving while a change hasn't saved: the browser asks first.
+  const unsaved = overall === "saving" || overall === "error";
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
   return <SaveContext.Provider value={value}>{children}</SaveContext.Provider>;
 }
 

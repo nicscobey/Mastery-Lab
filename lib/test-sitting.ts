@@ -24,7 +24,16 @@ export type AttemptState = {
   title: string;
   kind: "quiz" | "test";
   instructions: string | null;
+  /** The instructions as the teacher wrote them (sanitized rich text). */
+  instructions_html?: string | null;
   reference_sheet_ids: string[];
+  /** Stored only for now: the calculator tool comes later (docs/one-page-builder-design.md §16 step 8). */
+  calculator?: "off" | "basic" | "scientific";
+  /** One question at a time; without allow_back, never back to an earlier one. */
+  one_at_a_time?: boolean;
+  allow_back?: boolean;
+  /** The furthest question reached (1-based), for one at a time. */
+  furthest_position?: number;
   paper: PaperQuestion[] | null;
   /** Paused by the teacher since then: the clock is stopped and nothing saves. */
   paused_at?: string | null;

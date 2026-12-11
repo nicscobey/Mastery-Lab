@@ -65,8 +65,6 @@ export const labActivityPath = (courseId: string, activityId: string, periodId?:
 
 // Tests (an `assessments` row, placed in a class as an activity).
 export const testPath = (courseId: string, testId: string) => `/classes/${courseId}/tests/${testId}`;
-export const newTestPath = (courseId: string, unitId?: string | null) =>
-  withQuery(`/classes/${courseId}/tests/new`, { unit: unitId });
 
 // Skills (a `learning_objectives` row: its home class, or shared with this one).
 export const skillPath = (courseId: string, skillId: string) => `/classes/${courseId}/skills/${skillId}`;

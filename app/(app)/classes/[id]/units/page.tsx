@@ -7,7 +7,7 @@ import { requireTeacher } from "@/lib/auth";
 import { getClassContent, type ClassActivity, type ClassContent, type ClassLab, type ClassTest } from "@/lib/class-content";
 import { dueSummary, periodsLabel, readiness, sharedWithLabel, unitStates, unitSummary } from "@/lib/class-units";
 import { getLab, LABS, labSourceLine } from "@/lib/labs/registry";
-import { labActivityPath, newPracticePath, newSkillPath, newTestPath, practicePath, skillPath, testPath } from "@/lib/paths";
+import { labActivityPath, newPracticePath, newSkillPath, practicePath, skillPath, testPath } from "@/lib/paths";
 
 export const metadata: Metadata = {
   title: "Units",
@@ -45,7 +45,6 @@ async function Units({ courseId, show }: { courseId: string; show: BoardFilter }
         courseId={courseId}
         sections={boardSections(content, new Date())}
         newPracticeHref={newPracticePath(courseId)}
-        newTestHref={newTestPath(courseId)}
         newSkillHref={newSkillPath(courseId)}
         initialFilter={show}
         catalog={LABS}
@@ -145,7 +144,6 @@ function boardSections(content: ClassContent, now: Date): BoardSection[] {
         state,
       ),
       newPracticeHref: newPracticePath(course.id, id),
-      newTestHref: newTestPath(course.id, id),
       newSkillHref: newSkillPath(course.id, id),
       // eslint-disable-next-line @typescript-eslint/no-unused-vars -- position only orders the list
       activities: acts.map(({ position, ...a }) => a),

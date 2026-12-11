@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState, useId, useRef, useState, useTransition } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LabPicker } from "@/app/ui/lab-picker";
+import { addAssessment } from "@/lib/assessment-actions";
 import { LocalTime } from "@/app/ui/local-time";
 import { matchesSearch, startsExpanded, stepAmong, type UnitState as Standing } from "@/lib/class-units";
 import type { LabInfo } from "@/lib/labs/registry";
@@ -58,7 +59,6 @@ export type BoardSection = {
   state: Standing;
   summary: string;
   newPracticeHref: string;
-  newTestHref: string;
   newSkillHref: string;
   activities: BoardActivity[];
   skills: BoardSkill[];
@@ -75,7 +75,6 @@ export function UnitsBoard({
   courseId,
   sections,
   newPracticeHref,
-  newTestHref,
   newSkillHref,
   initialFilter = "all",
   catalog,
@@ -86,7 +85,6 @@ export function UnitsBoard({
   /** Units in order, then No unit (always last). */
   sections: BoardSection[];
   newPracticeHref: string;
-  newTestHref: string;
   newSkillHref: string;
   /** From ?show= (the old Reviews and Question Bank lists land on a filter). */
   initialFilter?: Filter;
@@ -196,7 +194,7 @@ export function UnitsBoard({
                     : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                 }`}
               >
-                {{ all: "All", practice: "Practice", labs: "Labs", tests: "Tests", skills: "Skills" }[f]}
+                {{ all: "All", practice: "Practice", labs: "Labs", tests: "Assessments", skills: "Skills" }[f]}
               </button>
             ))}
           </div>
@@ -216,7 +214,7 @@ export function UnitsBoard({
         </div>
         <NewMenu
           practiceHref={newPracticeHref}
-          testHref={newTestHref}
+          courseId={courseId}
           skillHref={newSkillHref}
           onNewUnit={() => setCreating(true)}
           onNewLab={() => setPicking({ unitId: null, title: "No unit" })}
@@ -290,7 +288,6 @@ export function UnitsBoard({
                 onRun={run}
                 onAddLab={() => setPicking({ unitId: section.id, title: section.title })}
                 newPracticeHref={section.newPracticeHref}
-                newTestHref={section.newTestHref}
                 newSkillHref={section.newSkillHref}
                 others={sections.filter((s) => s.id !== section.id)}
               />
@@ -311,13 +308,13 @@ export function UnitsBoard({
 
 function NewMenu({
   practiceHref,
-  testHref,
+  courseId,
   skillHref,
   onNewUnit,
   onNewLab,
 }: {
   practiceHref: string;
-  testHref: string;
+  courseId: string;
   skillHref: string;
   onNewUnit: () => void;
   onNewLab: () => void;
@@ -340,7 +337,7 @@ function NewMenu({
         >
           Lab<span className="text-xs text-slate-500"> · from the STEMwise catalog</span>
         </button>
-        <MenuLink href={testHref} label="Test" hint="a timed quiz or test" />
+        <NewAssessmentItem courseId={courseId} unitId={null} label="Assessment" hint="a timed quiz or test" />
         <MenuLink href={skillHref} label="Skill" hint="with its questions" />
         <button
           type="button"
@@ -355,6 +352,38 @@ function NewMenu({
         </button>
       </div>
     </details>
+  );
+}
+
+/** Makes a draft assessment here and opens it (no New page: docs/one-page-builder-design.md §3). */
+function NewAssessmentItem({ courseId, unitId, label, hint }: { courseId: string; unitId: string | null; label: string; hint: string }) {
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      <button
+        type="button"
+        role="menuitem"
+        disabled={pending}
+        onClick={() =>
+          startTransition(async () => {
+            setError(null);
+            const r = await addAssessment(courseId, unitId);
+            if (r?.error) setError(r.error);
+          })
+        }
+        className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50 disabled:opacity-60"
+        data-testid="new-assessment"
+      >
+        {pending ? "Making a draft…" : label}
+        {!pending && <span className="text-xs text-slate-500"> · {hint}</span>}
+      </button>
+      {error && (
+        <p role="alert" className="px-3 pb-2 text-xs text-red-700">
+          {error}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -427,7 +456,6 @@ type SectionProps = {
   onRun: (action: () => Promise<UnitState>) => void;
   onAddLab: () => void;
   newPracticeHref: string;
-  newTestHref: string;
   newSkillHref: string;
   others: BoardSection[];
 };
@@ -698,19 +726,23 @@ function SkillRow({
   );
 }
 
-/** "Practice", "Lab", "Quiz" or "Test", the same width so titles line up. */
-export function KindTag({ kind, testKind }: { kind: "practice" | "lab" | "test"; testKind?: "quiz" | "test" }) {
+/**
+ * "Practice", "Lab" or "Assessment" (teachers see "Assessment" whatever the
+ * kind column says: docs/one-page-builder-design.md §17), the same width so
+ * titles line up.
+ */
+export function KindTag({ kind }: { kind: "practice" | "lab" | "test"; testKind?: "quiz" | "test" }) {
   if (kind === "test") {
     return (
-      <span className="inline-block w-16 rounded-md bg-amber-50 px-2 py-0.5 text-center text-xs font-semibold text-amber-800">
-        {testKind === "quiz" ? "Quiz" : "Test"}
+      <span className="inline-block w-24 rounded-md bg-amber-50 px-2 py-0.5 text-center text-xs font-semibold text-amber-800">
+        Assessment
       </span>
     );
   }
   return kind === "lab" ? (
-    <span className="inline-block w-16 rounded-md bg-brand-50 px-2 py-0.5 text-center text-xs font-semibold text-brand-700">Lab</span>
+    <span className="inline-block w-24 rounded-md bg-brand-50 px-2 py-0.5 text-center text-xs font-semibold text-brand-700">Lab</span>
   ) : (
-    <span className="inline-block w-16 rounded-md bg-accent-50 px-2 py-0.5 text-center text-xs font-semibold text-accent-700">Practice</span>
+    <span className="inline-block w-24 rounded-md bg-accent-50 px-2 py-0.5 text-center text-xs font-semibold text-accent-700">Practice</span>
   );
 }
 
@@ -783,12 +815,12 @@ function MoveControls({
 // ---------------------------------------------------------------------------
 
 /** "+ Add to unit": new practice, a lab or a skill here, or move something here from elsewhere in the class. */
-function AddToUnit({ section, others, newPracticeHref, newTestHref, newSkillHref, onMove, onAddLab }: SectionProps) {
+function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, onMove, onAddLab }: SectionProps) {
   const ref = useRef<HTMLDetailsElement>(null);
   const elsewhere = others.flatMap((o) => [
     ...o.activities.map((a) => ({
       value: `activity:${a.activityId}`,
-      label: `${a.kind === "lab" ? "Lab" : a.kind === "test" ? (a.testKind === "quiz" ? "Quiz" : "Test") : "Practice"} · ${a.title} (${o.title})`,
+      label: `${a.kind === "lab" ? "Lab" : a.kind === "test" ? "Assessment" : "Practice"} · ${a.title} (${o.title})`,
     })),
     ...o.skills.map((k) => ({ value: `skill:${k.id}`, label: `Skill · ${k.title} (${o.title})` })),
   ]);
@@ -809,7 +841,7 @@ function AddToUnit({ section, others, newPracticeHref, newTestHref, newSkillHref
         >
           Lab here<span className="text-xs text-slate-500"> · from the STEMwise catalog</span>
         </button>
-        <MenuLink href={newTestHref} label="New test here" hint="quiz or test" />
+        <NewAssessmentItem courseId={courseId} unitId={section.id} label="New assessment here" hint="a timed quiz or test" />
         <MenuLink href={newSkillHref} label="New skill here" />
         {elsewhere.length > 0 && (
           <label className="block border-t border-slate-100 px-3 py-2 text-sm text-slate-700">
