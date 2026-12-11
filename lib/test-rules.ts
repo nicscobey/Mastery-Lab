@@ -212,7 +212,7 @@ export function pausedLabel(seconds: number): string {
 /** Extra time on one test: "Their usual extra time", "None", "1.5×". */
 export const TEST_TIME_CHOICES: [string, string][] = [
   ["standing", "Their usual extra time"],
-  ["1", "None on this test"],
+  ["1", "None on this assessment"],
   ...[1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3].map((m): [string, string] => [String(m), `${m}×`]),
 ];
 

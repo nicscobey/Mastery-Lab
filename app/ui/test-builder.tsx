@@ -25,7 +25,7 @@ import type { BuilderQuestion, BuilderSkill } from "@/lib/tests";
 // right (pick from the class's skills, a random block, or write one here).
 // Every change to the questions saves the whole list in one RPC.
 
-const OWN = "Only on this test";
+const OWN = "Only on this assessment";
 
 function Alert({ children }: { children: React.ReactNode }) {
   return (
@@ -145,7 +145,7 @@ export function TestQuestions({
 
       {locked ? (
         <p className="rounded-xl border border-slate-200 bg-slate-50 px-5 py-4 text-sm text-slate-600">
-          The questions are locked: students have started this test, and each student&rsquo;s paper is fixed when they
+          The questions are locked: students have started this assessment, and each student&rsquo;s paper is fixed when they
           start.
         </p>
       ) : (
@@ -202,7 +202,7 @@ function ItemRow({
             : question?.status === "draft"
               ? "Draft: activate it on its skill page before publishing"
               : held
-                ? "Held out of practice until this test closes"
+                ? "Held out of practice until this assessment closes"
                 : null}
         </span>
       </span>
@@ -421,7 +421,7 @@ function PickQuestions({
                         <span className="line-clamp-2 text-slate-900">{q.prompt}</span>
                         <span className="block text-xs text-slate-500">
                           {already
-                            ? "On this test"
+                            ? "On this assessment"
                             : [
                                 `Correct in practice: ${correct.text}`,
                                 q.topWrong && `most picked wrong: “${q.topWrong}”`,
@@ -471,7 +471,7 @@ function RandomBlock({
   const [count, setCount] = useState("3");
   const [points, setPoints] = useState("1");
   if (choices.length === 0) {
-    return <p className="text-sm text-slate-500">Every skill in this class already has a random block on this test.</p>;
+    return <p className="text-sm text-slate-500">Every skill in this class already has a random block on this assessment.</p>;
   }
   const size = skillId ? pool(skillId) : 0;
   const problem = skillId ? (randomBlockProblem(Number(count), size) ?? pointsProblem(Number(points))) : null;
@@ -694,7 +694,7 @@ function WriteFields({
         )}
         {saveTo !== "test" && (
           <p className="mt-2 text-xs text-slate-500">
-            It stays out of practice until this test has closed in every period (you can release it sooner from the
+            It stays out of practice until this assessment has closed in every period (you can release it sooner from the
             skill&rsquo;s page).
           </p>
         )}

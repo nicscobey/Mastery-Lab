@@ -82,7 +82,7 @@ test("Open live view from the test; alerts are only offered, never asked on load
   expect(periodTestId).not.toBe("");
   // After assigning: the offer, with Not now.
   const offer = page.getByTestId("test-alerts-assigned");
-  await expect(offer).toContainText("Get an alert when a student leaves a test");
+  await expect(offer).toContainText("Get an alert when a student leaves an assessment");
   // A click always ends in something visible: here the browser answers at once without asking.
   await offer.getByRole("button", { name: "Turn on test alerts" }).click();
   await expect(offer.getByTestId("alerts-problem")).toContainText("Your browser answered without asking you");

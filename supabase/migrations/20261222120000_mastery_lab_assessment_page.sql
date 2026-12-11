@@ -379,7 +379,7 @@ create trigger activities_test_graded
   after update of category_id on public.activities
   for each row execute function private.tg_activities_test_graded();
 
--- "+ Add to unit": a new draft named "Untitled quiz" with the course
+-- "+ Add to unit": a new draft named "Untitled assessment" with the course
 -- defaults. First removes this teacher's untitled drafts in the class that
 -- were left empty and unchanged for a day (§2).
 create function public.new_assessment(p_course_id uuid, p_unit_id uuid)
@@ -397,7 +397,7 @@ begin
     select t.id from public.assessments t
       join public.activities a on a.assessment_id = t.id
      where a.course_id = p_course_id and t.teacher_id = v_uid
-       and t.title = 'Untitled quiz' and t.status = 'draft' and t.archived_at is null
+       and t.title in ('Untitled assessment', 'Untitled quiz') and t.status = 'draft' and t.archived_at is null
        and t.updated_at = t.created_at and t.created_at < now() - interval '1 day'
        and t.instructions_html is null
        and not exists (select 1 from public.assessment_items i where i.assessment_id = t.id)
@@ -407,7 +407,7 @@ begin
   loop
     perform public.remove_test(v_old);
   end loop;
-  return public.create_test(p_course_id, p_unit_id, 'Untitled quiz', 'quiz');
+  return public.create_test(p_course_id, p_unit_id, 'Untitled assessment', 'quiz');
 end;
 $$;
 
@@ -1834,6 +1834,47 @@ begin
 end;
 $$;
 
+
+-- The hidden skill of "Only on this assessment" questions: new ones get that
+-- name, and existing ones are renamed (teachers see it in Results).
+create or replace function public.create_test(p_course_id uuid, p_unit_id uuid, p_title text, p_kind text)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid    uuid := private.require_role('teacher');
+  v_skill  uuid;
+  v_id     uuid;
+begin
+  perform private.lock_own_course(p_course_id, v_uid);
+  perform private.require_unit_in_course(p_unit_id, p_course_id);
+  if p_kind is null or p_kind not in ('quiz', 'test') then
+    raise exception 'mastery_lab: an assessment is a quiz or a test' using errcode = '22023';
+  end if;
+
+  perform private.allow_test_writes();
+  insert into public.learning_objectives (teacher_id, title, course_id, unit_id, position, kind)
+  values (v_uid, 'Only on this assessment', p_course_id, null, 1, 'test_only')
+  returning id into v_skill;
+
+  insert into public.assessments (teacher_id, title, kind, test_only_objective_id)
+  values (v_uid, btrim(p_title), p_kind, v_skill)
+  returning id into v_id;
+
+  insert into public.activities (teacher_id, course_id, unit_id, position, kind, assessment_id)
+  values (v_uid, p_course_id, p_unit_id,
+          coalesce((select max(a.position) from public.activities a
+                     where a.course_id = p_course_id and a.unit_id is not distinct from p_unit_id), 0) + 1,
+          'test', v_id);
+  return v_id;
+end;
+$$;
+
+select private.allow_test_writes();
+update public.learning_objectives lo set title = 'Only on this assessment'
+ where lo.kind = 'test_only' and lo.title = 'Only on this test';
 
 -- -----------------------------------------------------------------------------
 -- 9. Privileges

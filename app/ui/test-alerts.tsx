@@ -176,7 +176,7 @@ export function TestAlertsSetup({ variant }: { variant: "settings" | "live" | "a
         {shown === "ask" && (
           <>
             <p className="text-slate-800">
-              <span className="font-semibold">Get an alert when a student leaves a test</span>, even when you&rsquo;re in
+              <span className="font-semibold">Get an alert when a student leaves an assessment</span>, even when you&rsquo;re in
               another tab or app. Your browser will ask you to allow notifications.
             </p>
             <div className="flex flex-wrap gap-2">

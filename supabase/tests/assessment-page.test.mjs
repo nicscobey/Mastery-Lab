@@ -44,7 +44,7 @@ const savePeriod = (t, aaId, { opens, due, locks = null, after = 'closed', day =
 const start = async (uid, aaId, code = null) =>
   (await one(uid, 'select public.start_assessment_attempt($1, $2) as r', [aaId, code])).r;
 
-test('+ Add to unit: an "Untitled quiz" draft with every course default; old empty ones are cleaned up', async () => {
+test('+ Add to unit: an "Untitled assessment" draft with every course default; old empty ones are cleaned up', async () => {
   const t = await createTeacher(s, admin);
   const c = await createCourse(s, t, 'Chem');
   await s.as(t, 'select public.save_course_defaults($1, $2, $3::jsonb)', [c.courseId, 'assessment', JSON.stringify({
@@ -53,7 +53,7 @@ test('+ Add to unit: an "Untitled quiz" draft with every course default; old emp
   })]);
   const id = await newDraft(t, c.courseId);
   const d = await test_(id);
-  assert.equal(d.title, 'Untitled quiz');
+  assert.equal(d.title, 'Untitled assessment');
   assert.equal(d.status, 'draft');
   assert.deepEqual(
     [d.time_limit_minutes, d.one_at_a_time, d.allow_back, d.calculator, d.reference_sheet_ids, d.results_release, d.show_answers],

@@ -49,7 +49,7 @@ async function setup() {
 test('create_test makes one hidden skill, and "Only on this test" questions go into it', async () => {
   const { t, testId, hidden, hiddenQuestions } = await setup();
   const [lo] = await s.owner('select kind, title, unit_id, archived_at from public.learning_objectives where id = $1', [hidden]);
-  assert.deepEqual(lo, { kind: 'test_only', title: 'Only on this test', unit_id: null, archived_at: null });
+  assert.deepEqual(lo, { kind: 'test_only', title: 'Only on this assessment', unit_id: null, archived_at: null });
   const qs = await s.owner('select objective_id, status from public.questions where id = any($1::uuid[])', [hiddenQuestions]);
   assert.ok(qs.every((q) => q.objective_id === hidden && q.status === 'active'));
   // The teacher still reads the questions (the builder), but not the skill.
@@ -136,7 +136,7 @@ test('refused: practice, sharing, copying, moving, editing, archiving, importing
 
   // Nothing changed.
   const [lo] = await s.owner('select title, archived_at, course_id from public.learning_objectives where id = $1', [hidden]);
-  assert.deepEqual(lo, { title: 'Only on this test', archived_at: null, course_id: c.courseId });
+  assert.deepEqual(lo, { title: 'Only on this assessment', archived_at: null, course_id: c.courseId });
   const shared = await s.owner('select * from public.course_shared_skills where objective_id = $1', [hidden]);
   assert.deepEqual(shared, []);
   const [{ n }] = await s.owner('select count(*)::int as n from public.questions where objective_id = $1', [hidden]);

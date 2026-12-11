@@ -24,7 +24,7 @@ async function noMasterWord(page: Page) {
   await expect(page.locator("body")).not.toContainText(/master/i);
 }
 
-async function writeQuestion(page: Page, prompt: string, saveTo: "Only on this test" | "Add to an existing skill", skill?: string) {
+async function writeQuestion(page: Page, prompt: string, saveTo: "Only on this assessment" | "Add to an existing skill", skill?: string) {
   const form = page.getByTestId("write-question");
   await page.getByRole("tab", { name: "Write new" }).click();
   await form.getByLabel("Question").fill(prompt);
@@ -70,7 +70,7 @@ test.describe("teacher", () => {
 
     await expect(page).toHaveURL(/\/tests\/[0-9a-f-]{36}$/);
     const name = page.getByTestId("assessment-name");
-    await expect(name).toHaveValue("Untitled quiz");
+    await expect(name).toHaveValue("Untitled assessment");
     await expect(name).toBeFocused();
     // Selected: typing replaces it.
     await page.keyboard.type(QUIZ);
@@ -113,9 +113,9 @@ test.describe("teacher", () => {
     await page.getByRole("link", { name: QUIZ, exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: QUIZ })).toBeVisible();
 
-    // Only on this test.
-    await writeQuestion(page, "Which unit is the mole?", "Only on this test");
-    await expect(page.getByRole("heading", { level: 3, name: "Only on this test" })).toBeVisible();
+    // Only on this assessment.
+    await writeQuestion(page, "Which unit is the mole?", "Only on this assessment");
+    await expect(page.getByRole("heading", { level: 3, name: "Only on this assessment" })).toBeVisible();
     await expect(totals(page)).toContainText("1 question · 1 point");
 
     // Pick two from a skill, with how the class does on them in practice.
@@ -143,7 +143,7 @@ test.describe("teacher", () => {
     // Saved to a real skill: held out of practice until the test closes.
     await writeQuestion(page, "How many grams in a mole of carbon?", "Add to an existing skill", "Molar mass");
     await expect(items(page).filter({ hasText: "How many grams in a mole of carbon?" })).toContainText(
-      "Held out of practice until this test closes",
+      "Held out of practice until this assessment closes",
     );
     await expect(totals(page)).toContainText("7 questions · 10 points");
 
@@ -187,7 +187,7 @@ test.describe("teacher", () => {
     await expect(row).toContainText("Assessment");
     await expect(row).toContainText("45 min");
     await expect(row).toContainText("Not assigned yet");
-    await expect(page.getByText("Only on this test")).toHaveCount(0);
+    await expect(page.getByText("Only on this assessment")).toHaveCount(0);
 
     const show = page.getByRole("group", { name: "Show" });
     await show.getByRole("button", { name: "Assessments", exact: true }).click();

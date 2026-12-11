@@ -61,7 +61,7 @@ export type TestBuilder = {
     /** With another attempt, which counts. */
     attemptCounts: "highest" | "latest";
     archived: boolean;
-    /** The hidden skill: "Only on this test". */
+    /** The hidden skill: "Only on this assessment". */
     ownSkillId: string;
   };
   placed: ClassTest;

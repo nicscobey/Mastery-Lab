@@ -148,7 +148,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
   const wrongFor = byId(wrong.data, "body");
   const ownSkill = own.data?.test_only_objective_id as string | undefined;
   const settingFor = new Map((settings.data ?? []).map((x) => [x.student_id as string, x]));
-  const skillName = (id: string) => (id === ownSkill ? "Only on this test" : ((byId(objectives.data, "title").get(id) as string) ?? "Skill"));
+  const skillName = (id: string) => (id === ownSkill ? "Only on this assessment" : ((byId(objectives.data, "title").get(id) as string) ?? "Skill"));
 
   const rows: ResultRow[] = (cells.data ?? [])
     .map((c) => {

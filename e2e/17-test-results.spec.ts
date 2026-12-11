@@ -34,7 +34,7 @@ test.describe("teacher", () => {
     const items = main.getByTestId("test-item-stat");
     expect(await items.count()).toBeGreaterThan(3);
     await expect(items.first()).toContainText("answered by");
-    await expect(main.getByTestId("test-skills")).toContainText("Only on this test");
+    await expect(main.getByTestId("test-skills")).toContainText("Only on this assessment");
 
     await avery.getByRole("link", { name: "View paper" }).click();
     await expect(main.getByTestId("paper-summary")).toContainText("1.5× time");
