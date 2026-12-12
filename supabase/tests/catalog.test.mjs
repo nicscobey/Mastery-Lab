@@ -45,6 +45,8 @@ const RPCS = [
   'set_assessment_access_code',
   // Late and missing work (step 6).
   'apply_late_policy', 'discard_late_policy_draft', 'late_policy_of', 'save_late_policy_draft', 'set_late_waiver',
+  // Class-wide attempts (step 7).
+  'set_test_attempts',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 const ANON_RPCS = ['calendar_feed', 'calendars_to_sync', 'keep_alive', 'record_school_calendar_sync_error_by_key', 'sync_school_calendar_by_key'];
@@ -60,12 +62,17 @@ const RLS_HELPERS = [
   'my_test_close_at', 'my_test_multiplier', 'my_test_opens_at',
   // Step 6: the class policy, waivers and late-aware scores for the grade views.
   'class_late_policy', 'late_policy', 'late_waived', 'practice_policy_grade', 'test_attempt_graded',
+  // Step 7: the wait before a student's next attempt (their own or their
+  // teacher's), and whether practice retakes are open.
+  'test_next_attempt_at', 'test_practice_open',
 ];
 // Called by the statistics views, which run as the signed-in teacher.
 const VIEW_HELPERS = [
   'current_school_year', 'school_year_for', 'test_extra_minutes', 'test_student_close_at', 'test_student_multiplier',
   // Step 6: the late rules.
   'late_points', 'late_score', 'missing_grade', 'test_student_due_at',
+  // Step 7: attempts allowed and used, and the score that counts.
+  'test_attempts_allowed', 'test_attempts_used', 'test_counted_score',
 ];
 const DEFERRED_TRIGGER_FUNCTIONS = [
   'tg_check_assignment_has_objectives', 'tg_check_deadline_consistency', 'tg_check_enrollment_events',
@@ -145,7 +152,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 163 RPCs, 30 RLS helpers and 9 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 164 RPCs, 32 RLS helpers and 12 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

@@ -64,6 +64,8 @@ test('a new class starts with no categories, weighted on, and the built-in defau
     show_answers: false,
     code_lock_after: null,
     attempt_counts: 'highest',
+    attempts_allowed: 1,
+    attempt_wait: 'none',
   });
   assert.deepEqual(d.practice, { category_id: null, reference_sheet_ids: [] });
   assert.deepEqual(d.lab, { category_id: null, lab_grading: 'score' });
