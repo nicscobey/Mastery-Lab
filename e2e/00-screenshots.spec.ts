@@ -19,7 +19,6 @@ const pages: [string, string, string | RegExp][] = [
   ["05c-student", `/classes/${chem.id}/students/${seed.students.lena.id}`, seed.students.lena.name],
   ["05d-student-all-units", `/classes/${chem.id}/students/${seed.studentId}?unit=all`, seed.students.avery.name],
   ["05e-manage-periods", `/classes/${chem.id}/periods`, "Manage periods"],
-  ["06-new-practice", `/classes/${chem.id}/practice/new?unit=${chem.units.moles}`, "New practice"],
   ["07-new-skill", `/classes/${chem.id}/skills/new?unit=${chem.units.moles}`, "New skill"],
   ["08-practice", practice, "Moles practice"],
   ["08b-practice-in-a-period", `${practice}/periods/${chem.periods[0].id}`, "Moles practice"],

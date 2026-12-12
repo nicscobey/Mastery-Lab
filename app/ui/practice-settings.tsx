@@ -1,0 +1,223 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { useSetTabStatus } from "@/app/ui/builder-shell";
+import { CategoryField, ChoiceField, NotDefault, SheetsField } from "@/app/ui/assessment-settings";
+import { Card } from "@/app/ui/card";
+import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { usePracticeCategory } from "@/app/ui/practice-shell";
+import { RichTextEditor } from "@/app/ui/rich-text-editor";
+import { SavedCheck, useAutosave } from "@/app/ui/save-status";
+import { useToast } from "@/app/ui/toast";
+import { CALCULATOR_CHOICES, defaultsBarText, type Calculator } from "@/lib/assessment-page";
+import { classSettingsPath } from "@/lib/paths";
+import { savePracticeCategory, savePracticeSettings } from "@/lib/practice-page-actions";
+import type { PracticeDefaults, PracticeSettings } from "@/lib/practice-page-data";
+import { GRADING_RULE, practiceSettingsSummary } from "@/lib/practice-page";
+
+// The practice's Settings tab (docs/one-page-builder-design.md §12.2): the
+// course-defaults bar, Before they start (instructions), Grading (the
+// category and the plain rule), Tools for students (calculator, reference
+// sheets) and How practice works (nothing to set). Each change saves on its
+// own; reference sheets and the calculator reach every period.
+
+type Sheet = { id: string; title: string };
+type Values = { calculator: Calculator; sheets: string[]; categoryId: string | null };
+
+const sameSheets = (a: string[], b: string[]) => [...a].sort().join() === [...b].sort().join();
+
+export function PracticeSettingsTab({
+  courseId,
+  reviewId,
+  initial,
+  defaults,
+  categories,
+  sheets,
+  assigned,
+  archived,
+}: {
+  courseId: string;
+  reviewId: string;
+  initial: PracticeSettings;
+  defaults: PracticeDefaults;
+  categories: { id: string; name: string; weight: number }[];
+  sheets: Sheet[];
+  /** Periods it's assigned to. */
+  assigned: number;
+  archived: boolean;
+}) {
+  const [values, setValues] = useState<Values>({ calculator: initial.calculator, sheets: initial.sheets, categoryId: initial.categoryId });
+  const setStatus = useSetTabStatus();
+  const { setCategoryId } = usePracticeCategory();
+  const different = {
+    calculator: values.calculator !== defaults.calculator,
+    sheets: !sameSheets(values.sheets, defaults.sheets),
+    categoryId: values.categoryId !== defaults.categoryId,
+  };
+  const apply = (next: Values) => {
+    setValues(next);
+    const category = categories.find((c) => c.id === next.categoryId)?.name ?? null;
+    setStatus("settings", { tone: "done", text: practiceSettingsSummary(category, categories.length > 0, next.calculator) });
+    if (next.categoryId !== values.categoryId) setCategoryId(next.categoryId);
+  };
+  const set = <K extends keyof Values>(key: K, value: Values[K]) => apply({ ...values, [key]: value });
+  const tag = (key: keyof Values) => (different[key] ? <NotDefault /> : null);
+
+  return (
+    <div className="space-y-6" data-testid="practice-settings">
+      <DefaultsBar
+        courseId={courseId}
+        reviewId={reviewId}
+        defaults={defaults}
+        different={Object.values(different).filter(Boolean).length}
+        disabled={archived}
+        onReset={() => apply({ calculator: defaults.calculator, sheets: defaults.sheets, categoryId: defaults.categoryId })}
+      />
+
+      <Card title="Before they start">
+        <div className="px-5">
+          <InstructionsField courseId={courseId} reviewId={reviewId} initial={initial.instructionsHtml} disabled={archived} />
+        </div>
+      </Card>
+
+      <Card title="Grading">
+        <div className="divide-y divide-slate-100 px-5">
+          <CategoryField
+            courseId={courseId}
+            value={values.categoryId}
+            categories={categories}
+            save={(v) => savePracticeCategory(courseId, reviewId, v)}
+            onChange={(v) => set("categoryId", v)}
+            disabled={archived}
+            tag={tag("categoryId")}
+          />
+          <p className="py-4 text-sm text-slate-600" data-testid="grading-rule">
+            {GRADING_RULE}
+            {assigned > 0 && categories.length > 0 && " Periods already assigned keep whether they're graded."}
+          </p>
+        </div>
+      </Card>
+
+      <Card title="Tools for students" description="Every period gets the same tools.">
+        <div className="divide-y divide-slate-100 px-5">
+          <ChoiceField
+            legend="Calculator"
+            value={values.calculator}
+            choices={CALCULATOR_CHOICES}
+            save={(v) => savePracticeSettings(courseId, reviewId, { calculator: v })}
+            onChange={(v) => set("calculator", v)}
+            disabled={archived}
+            tag={tag("calculator")}
+            testId="calculator"
+          />
+          <SheetsField
+            sheets={sheets}
+            value={values.sheets}
+            save={(v) => savePracticeSettings(courseId, reviewId, { reference_sheet_ids: v })}
+            onChange={(v) => set("sheets", v)}
+            disabled={archived}
+            tag={tag("sheets")}
+          />
+        </div>
+      </Card>
+
+      <Card title="How practice works">
+        <ul className="list-disc space-y-1 px-10 py-4 text-sm text-slate-600" data-testid="how-practice-works">
+          <li>Unlimited rounds: students keep practicing until they&rsquo;re proficient in every skill.</li>
+          <li>Instant feedback after each answer, with the explanation.</li>
+          <li>New questions each round, drawn from each skill&rsquo;s active questions.</li>
+          <li>10 questions per round (fixed for now).</li>
+        </ul>
+      </Card>
+    </div>
+  );
+}
+
+function DefaultsBar({
+  courseId,
+  reviewId,
+  defaults,
+  different,
+  disabled,
+  onReset,
+}: {
+  courseId: string;
+  reviewId: string;
+  defaults: PracticeDefaults;
+  different: number;
+  disabled: boolean;
+  /** Puts the fields on this page back to the defaults (they aren't remounted). */
+  onReset: () => void;
+}) {
+  const router = useRouter();
+  const toast = useToast();
+  const [asking, setAsking] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700" data-testid="defaults-bar">
+      <span className="min-w-0 flex-1">{defaultsBarText(different)}</span>
+      {different > 0 && !disabled && !asking && (
+        <button type="button" className={secondaryButtonClass} onClick={() => setAsking(true)}>
+          Reset to defaults
+        </button>
+      )}
+      {asking && (
+        <>
+          <span className="w-full text-slate-600 sm:w-auto">Put {different === 1 ? "it" : `all ${different}`} back to your course defaults?</span>
+          <button
+            type="button"
+            className={primaryButtonClass}
+            disabled={pending}
+            onClick={async () => {
+              setPending(true);
+              const a = await savePracticeSettings(courseId, reviewId, { calculator: defaults.calculator, reference_sheet_ids: defaults.sheets });
+              const b = a.error ? a : await savePracticeCategory(courseId, reviewId, defaults.categoryId);
+              setPending(false);
+              if (b.error) return setError(b.error);
+              setAsking(false);
+              setError(null);
+              onReset();
+              toast({ message: "Back to your course defaults." });
+              router.refresh();
+            }}
+          >
+            {pending ? "Resetting…" : "Reset"}
+          </button>
+          <button type="button" className={secondaryButtonClass} onClick={() => setAsking(false)}>
+            Cancel
+          </button>
+        </>
+      )}
+      <Link href={classSettingsPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
+        Edit course defaults
+      </Link>
+      {error && <span className="w-full text-xs font-medium text-red-700">{error}</span>}
+    </div>
+  );
+}
+
+function InstructionsField({ courseId, reviewId, initial, disabled }: { courseId: string; reviewId: string; initial: string; disabled: boolean }) {
+  const save = useAutosave((html: string) => savePracticeSettings(courseId, reviewId, { instructions_html: html }), { delay: 1000 });
+  return (
+    <div className="py-4" data-testid="instructions-field">
+      {disabled ? (
+        <p className="text-sm text-slate-500">Instructions can&rsquo;t change while it&rsquo;s archived.</p>
+      ) : (
+        <RichTextEditor
+          label="Instructions (optional)"
+          value={initial}
+          onChange={(html) => save.schedule(html)}
+          onBlur={() => save.saveNow()}
+          placeholder="What students read before they start"
+          testId="instructions-editor"
+        />
+      )}
+      <div className="mt-1 min-h-5">
+        <SavedCheck state={save.state} error={save.error} />
+      </div>
+    </div>
+  );
+}

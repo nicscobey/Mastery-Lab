@@ -17,10 +17,12 @@ test.describe("a teacher with classes", () => {
     );
   });
 
-  test("26. an old + New link with ?class= goes to that class's New practice", async ({ page }) => {
+  test("26. an old + New link with ?class= makes a draft practice in that class and unit", async ({ page }) => {
     await page.goto(`/reviews/new?class=${chem.id}&unit=${chem.units.atoms}`);
-    await expect(page).toHaveURL(`/classes/${chem.id}/practice/new?unit=${chem.units.atoms}`);
-    await expect(page.getByText(`In ${chem.name} · Unit 1: Atoms`)).toBeVisible();
+    // The first visit compiles the page in dev: allow for it.
+    await expect(page).toHaveURL(new RegExp(`/classes/${chem.id}/practice/[0-9a-f-]{36}\\?new=1$`), { timeout: 90_000 });
+    await expect(page.getByTestId("practice-name")).toHaveValue("Untitled practice");
+    await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Unit 1: Atoms");
   });
 
   test("26. New skill from a class's + New lands on its skill page in that unit", async ({ page }) => {

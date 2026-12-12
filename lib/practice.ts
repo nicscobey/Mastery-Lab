@@ -1,6 +1,7 @@
 import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
+import { plainToRichText } from "@/lib/rich-text";
 import { createClient } from "@/lib/supabase/server";
 
 // Student-side reads. RLS limits everything to the signed-in student's own
@@ -21,6 +22,12 @@ export type MyAssignment = {
   bestPctBeforeDue: number | null;
   finalized: boolean;
   effectivePct: number | null;
+  /** The late policy's grade once past Due (null: no policy, or not past Due). */
+  policyGradePct: number | null;
+  /** When this student's grade locks (the period's Grade locks, or their own later Due); null: never. */
+  gradeLocksAt: string | null;
+  afterLock: "practice" | "closed";
+  gradeLocked: boolean;
   inProgressAttemptId: string | null;
 };
 
@@ -50,6 +57,8 @@ export type PracticeOverview = MyAssignment & {
   attempts: AttemptSummary[];
   /** Finalized grade details (graded assignments), from my_grade_history. */
   grade: { finalPct: number; adjustedPct: number | null; note: string | null } | null;
+  /** The teacher's instructions (rich text, sanitized when shown); "" for none. */
+  instructionsHtml: string;
 };
 
 /** A dealt card. Content is absent for voided cards. */
@@ -101,6 +110,10 @@ type MyAssignmentRow = {
   best_pct_before_due: number | string | null;
   finalized: boolean;
   effective_pct: number | string | null;
+  policy_grade_pct?: number | string | null;
+  grade_locks_at?: string | null;
+  after_lock?: string | null;
+  grade_locked?: boolean | null;
 };
 
 function toMyAssignment(row: MyAssignmentRow, inProgress: Map<string, string>): MyAssignment {
@@ -118,6 +131,10 @@ function toMyAssignment(row: MyAssignmentRow, inProgress: Map<string, string>): 
     bestPctBeforeDue: num(row.best_pct_before_due),
     finalized: row.finalized,
     effectivePct: num(row.effective_pct),
+    policyGradePct: num(row.policy_grade_pct ?? null),
+    gradeLocksAt: row.grade_locks_at ?? null,
+    afterLock: row.after_lock === "closed" ? "closed" : "practice",
+    gradeLocked: Boolean(row.grade_locked),
     inProgressAttemptId: inProgress.get(row.assignment_id) ?? null,
   };
 }
@@ -182,6 +199,11 @@ export async function getPracticeOverview(studentId: string, assignmentId: strin
     : { data: [], error: null };
   if (error) throw new Error("Could not load this assignment.");
   const titleFor = new Map((titles ?? []).map((t) => [t.id, t]));
+  // The practice's instructions (RLS: a student reads the practice they're assigned).
+  const { data: place } = await supabase.from("assignments").select("review_id").eq("id", assignmentId).maybeSingle();
+  const { data: review } = place
+    ? await supabase.from("reviews").select("instructions_html, description").eq("id", place.review_id).maybeSingle()
+    : { data: null };
   const progressFor = new Map((progress.data ?? []).map((p) => [p.objective_id, p]));
   const fluencyFor = new Map((fluency.data ?? []).map((f) => [f.objective_id, f]));
 
@@ -217,6 +239,7 @@ export async function getPracticeOverview(studentId: string, assignmentId: strin
       answered: Number(a.answered_count),
       items: Number(a.item_count),
     })),
+    instructionsHtml: (review?.instructions_html as string | null) ?? plainToRichText(review?.description as string | null),
   };
 }
 

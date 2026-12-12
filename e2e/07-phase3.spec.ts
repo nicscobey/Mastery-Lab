@@ -10,6 +10,12 @@ const [p2, p3] = chem.periods;
 const cls = `/classes/${chem.id}`;
 const moles = `${cls}/practice/${chem.practice.molesPractice}`;
 const atoms = `${cls}/practice/${chem.practice.atomsReview}`;
+const pad = (n: number) => String(n).padStart(2, "0");
+/** A datetime-local value `days` from now at `hour`:00. */
+function localTime(days: number, hour: number) {
+  const d = new Date(Date.now() + days * 86_400_000);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(hour)}:00`;
+}
 
 test.describe("old addresses", () => {
   test.use({ storageState: authFile("teacher") });
@@ -18,7 +24,8 @@ test.describe("old addresses", () => {
     const r = chem.practice.molesPractice;
     const cases: [string, string][] = [
       [`/reviews/${r}`, moles],
-      [`/reviews/${r}/edit`, `${moles}/edit`],
+      // Edit is the Settings tab now.
+      [`/reviews/${r}/edit`, `${moles}?tab=settings`],
       [`/reviews/${r}/preview?assignment=${chem.assignments.molesP2}`, `${moles}/preview?assignment=${chem.assignments.molesP2}`],
       [`/reviews/${r}/classes/${p2.id}`, `${moles}/periods/${p2.id}`],
       [`/reviews/${r}/classes/${p2.id}/students/${seed.studentId}`, `${moles}/periods/${p2.id}/students/${seed.studentId}`],
@@ -110,9 +117,11 @@ test.describe("teacher pages", () => {
     const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });
     await expect(crumbs.getByRole("link", { name: chem.name })).toHaveAttribute("href", cls);
     await expect(crumbs.getByRole("link", { name: "Unit 2: Moles" })).toHaveAttribute("href", `${cls}/units`);
-    await expect(crumbs).toContainText("Moles practice");
-    await expect(page.getByRole("heading", { level: 2, name: "Skills" })).toBeVisible();
-    await expect(page.getByRole("heading", { level: 2, name: "Periods" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Moles practice");
+    // Assigned: Periods & progress first, then the dates by period.
+    await expect(page.getByRole("heading", { level: 2, name: "Periods & progress" })).toBeVisible();
+    await expect(page.getByTestId("progress-row")).toHaveCount(2);
+    await expect(page.getByRole("heading", { level: 2, name: "Dates and settings by period" })).toBeVisible();
 
     const rows = page.getByTestId("class-row");
     await expect(rows).toHaveCount(2);
@@ -120,7 +129,7 @@ test.describe("teacher pages", () => {
     await expect(page).toHaveURL(`${moles}/periods/${p2.id}`);
 
     await page.goto(moles);
-    await page.getByRole("link", { name: "Try it" }).click();
+    await page.getByRole("link", { name: "Try it as a student" }).click();
     await expect(page).toHaveURL(`${moles}/preview`);
     await expect(page.getByTestId("preview-tally")).toContainText("skills");
     await page.getByRole("link", { name: "Exit preview" }).click();
@@ -155,26 +164,28 @@ test.describe("teacher pages", () => {
     await expect(page).toHaveURL(period);
   });
 
-  test("Edit practice saves back to the practice page", async ({ page }) => {
-    await page.goto(atoms);
-    await page.getByRole("link", { name: "Edit", exact: true }).click();
-    await expect(page).toHaveURL(`${atoms}/edit`);
-    await page.getByLabel("Description").fill("Protons, neutrons and electrons.");
-    await page.getByRole("button", { name: "Save changes" }).click();
-    await expect(page).toHaveURL(atoms);
-    await expect(page.getByRole("textbox", { name: /Description/ })).toHaveCount(0);
-    await expect(page.getByRole("main").getByText("Protons, neutrons and electrons.")).toBeVisible();
+  test("Edit practice opens the Settings tab, where instructions save on their own", async ({ page }) => {
+    await page.goto(`${atoms}/edit`);
+    await expect(page).toHaveURL(`${atoms}?tab=settings`);
+    await page.getByTestId("instructions-editor").click();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("Protons, neutrons and electrons.");
+    await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
+    await page.reload();
+    await expect(page.getByTestId("instructions-editor")).toContainText("Protons, neutrons and electrons.");
   });
 
   test("Assign to more periods offers only this class's other periods", async ({ page }) => {
-    await page.goto(atoms);
-    await expect(page.getByRole("heading", { name: "Assign to more periods" })).toBeVisible();
-    await expect(page.getByLabel(`${chem.name} · Period 2`)).toBeVisible();
-    await expect(page.getByLabel(new RegExp(phys.name))).toHaveCount(0);
-    await page.getByLabel(`${chem.name} · Period 3`).check();
-    await page.getByRole("button", { name: "Assign to 1 period" }).click();
-    await expect(page).toHaveURL(atoms);
-    await expect(page.getByTestId("class-row").filter({ hasText: "Period 3" })).toBeVisible();
+    await page.goto(`${atoms}?tab=periods`);
+    const planner = page.getByTestId("assign-planner");
+    await expect(planner.getByRole("checkbox", { name: "Period 3", exact: true })).toBeVisible();
+    await expect(planner).not.toContainText(phys.name);
+    for (const box of await planner.getByRole("checkbox").all()) await box.uncheck();
+    await planner.getByRole("checkbox", { name: "Period 3", exact: true }).check();
+    if (await planner.getByTestId("due-input").count()) await planner.getByTestId("due-input").first().fill(localTime(3, 9));
+    await planner.getByTestId("assign-button").click();
+    await expect(page.getByText("Assigned to 1 period")).toBeVisible();
+    await expect(page.getByTestId("progress-row").filter({ hasText: "Period 3" })).toBeVisible();
   });
 
   test("Move to… on the practice page changes its unit", async ({ page }) => {
@@ -251,8 +262,9 @@ test.describe("teacher pages", () => {
     const quiz = `${cls}/practice/${chem.practice.molesQuiz}`;
     await page.goto(quiz);
     acceptConfirm(page, /^Archive this practice\?/);
-    await page.getByRole("button", { name: "Archive practice" }).click();
-    await expect(page.getByText("This practice is archived.", { exact: false })).toBeVisible();
+    await page.getByTestId("more-menu").locator("summary").click();
+    await page.getByTestId("more-menu").getByRole("button", { name: "Archive" }).click();
+    await expect(page.getByTestId("practice-status")).toHaveText("Archived");
 
     await page.goto(`${cls}/units`);
     const main = page.getByRole("main");

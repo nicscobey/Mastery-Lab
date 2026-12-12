@@ -37,6 +37,7 @@ export type Card = {
 export type ActionResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
 function practiceError(message: string): string {
+  if (message.includes("this practice has closed")) return "This practice has closed: its grade lock has passed.";
   if (message.includes("practice is not available")) {
     return "This assignment isn't open for practice right now.";
   }

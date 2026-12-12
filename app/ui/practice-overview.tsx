@@ -4,9 +4,11 @@ import { LocalTime } from "@/app/ui/local-time";
 import { PracticeButton } from "@/app/ui/practice-button";
 import { ProgressBar } from "@/app/ui/progress-bar";
 import { ModeBadge } from "@/app/ui/review-status";
+import { RichText } from "@/app/ui/rich-text";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { MASTERY_RULE } from "@/lib/mastery-rule";
 import type { ObjectiveProgress, PracticeOverview as Overview } from "@/lib/practice";
+import { lockedNote } from "@/lib/practice-page";
 
 function Meter({ value, of, need, label }: { value: number; of: number; need: number; label: string }) {
   const met = value >= need;
@@ -83,6 +85,16 @@ export function PracticeOverview({ overview: a }: { overview: Overview }) {
           "No due date"
         )}
       </p>
+      {a.gradeLocked && a.gradeLocksAt && (
+        <p className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800" data-testid="grade-locked">
+          {lockedNote(a.grade ? (a.grade.adjustedPct ?? a.grade.finalPct) : (a.policyGradePct ?? a.bestPctBeforeDue), a.gradeLocksAt, a.afterLock)}
+        </p>
+      )}
+      {a.instructionsHtml && (
+        <div className="mt-4 max-w-3xl rounded-xl border border-slate-200 bg-white px-5 py-4" data-testid="practice-instructions">
+          <RichText html={a.instructionsHtml} />
+        </div>
+      )}
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_18rem]">
         <div className="space-y-6">
@@ -136,7 +148,13 @@ export function PracticeOverview({ overview: a }: { overview: Overview }) {
               Cards keep coming until you end the session, mixing your skills. Questions come back so you can
               show you&rsquo;ve got them, and get faster.
             </p>
-            <PracticeButton assignmentId={a.id} resume={a.inProgressAttemptId !== null} />
+            {a.gradeLocked && a.afterLock === "closed" ? (
+              <p className="text-sm font-medium text-slate-700" data-testid="practice-closed">
+                This practice has closed.
+              </p>
+            ) : (
+              <PracticeButton assignmentId={a.id} resume={a.inProgressAttemptId !== null} />
+            )}
           </Card>
           {a.attempts.length > 0 && (
             <Card title="Past sessions">

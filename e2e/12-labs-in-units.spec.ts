@@ -191,23 +191,22 @@ test.describe("teacher", () => {
     await expect(labRow(page, "Unit 1: Atoms")).toContainText(p3.label.replace("Period ", "P"));
   });
 
-  test("Assign now on Publish: publish a practice and assign it in one step", async ({ page }) => {
-    await page.goto(`/classes/${earth.id}/practice/${earth.practice.rocksQuiz}`);
-    const form = page.getByTestId("publish-form");
-    await expect(form.getByRole("button", { name: "Publish practice" })).toBeVisible();
-    await form.getByTestId("assign-now-toggle").check();
+  test("Assign a draft practice: no Publish step, it's assigned in one step", async ({ page }) => {
+    await page.goto(`/classes/${earth.id}/practice/${earth.practice.rocksQuiz}?tab=periods`);
+    await expect(page.getByRole("button", { name: /Publish/ })).toHaveCount(0);
+    const form = page.getByTestId("assign-planner");
     const [e1, e4] = earth.periods;
     await expect(form.getByRole("checkbox", { name: e1.label, exact: true })).toBeChecked();
     await form.getByRole("checkbox", { name: e4.label, exact: true }).uncheck();
-    await expect(form.getByRole("radio", { name: /^Graded/ })).toBeChecked();
-    await form.getByLabel("Due", { exact: true }).fill(inThreeDays());
+    await expect(form.getByTestId("graded-note")).toContainText("Graded: Due is required");
+    await form.getByLabel(`Due, ${e1.label}`).fill(inThreeDays());
     await settled(page);
     await noMasterWord(page);
     await shot(page, "28-publish-and-assign");
-    await form.getByRole("button", { name: "Publish and assign to 1 period" }).click();
+    await form.getByTestId("assign-button").click();
 
-    await expect(page.getByRole("button", { name: "Unpublish" })).toBeVisible();
-    const rows = page.getByTestId("class-row");
+    await expect(page.getByTestId("practice-status")).toHaveText("Assigned · 1 period");
+    const rows = page.getByTestId("progress-row");
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText(e1.label);
     await expect(rows.first()).toContainText("Graded");

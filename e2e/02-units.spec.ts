@@ -148,11 +148,11 @@ test("15. + Add to unit → New practice here lands in that unit", async ({ page
   const gases = unit(page, "Unit 3: Gases");
   await gases.locator("summary", { hasText: "+ Add to unit" }).click();
   await gases.getByRole("menuitem", { name: "New practice here" }).click();
-  await expect(page).toHaveURL(`/classes/${chem.id}/practice/new?unit=${chem.units.gases}`);
-  await expect(page.getByText(`In ${chem.name} · Unit 3: Gases`)).toBeVisible();
-  await page.getByLabel("Title").fill("Gas laws practice");
-  await page.getByRole("button", { name: "Create practice" }).click();
-  await expect(page).toHaveURL(new RegExp(`/classes/${chem.id}/practice/[0-9a-f-]{36}$`));
+  // A draft, its name ready to type (docs/one-page-builder-design.md §3). The first visit compiles the page in dev.
+  await expect(page).toHaveURL(new RegExp(`/classes/${chem.id}/practice/[0-9a-f-]{36}(\\?new=1)?$`), { timeout: 90_000 });
+  await expect(page.getByTestId("practice-name")).toBeFocused();
+  await page.keyboard.type("Gas laws practice");
+  await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
   await page.goto(units);
   await unit(page, "Unit 3: Gases").getByRole("button", { name: "Unit 3: Gases" }).click();
   await expect(practiceIn(page, "Unit 3: Gases")).toContainText(["Gas laws practice"]);
