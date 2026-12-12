@@ -1,0 +1,385 @@
+# Report, Dec 12, 2026: builder-3 (steps 9, 8 and 10) and fixes-1
+
+Nothing was pushed or deployed, and the hosted database was not touched.
+
+- **`dropper-grip`** (from `main`, 2 commits): the titration dropper sits
+  in the hand for the whole indicator action, with a visual check in
+  every camera view. Ready for review (told earlier).
+- **`fixes-1`** (from `dropper-grip`, 1 commit): `docs/roadmap.md` marks
+  builder steps 1–7, the late policy and grade lock, class-wide attempts
+  with Average, and the school calendar as live.
+- **`builder-3`** (from `fixes-1`, 8 commits, 55392d4…b5ac790). Two new
+  migrations, applied to the local database only (no reset):
+  - `20261227120000` (step 9, the practice page);
+  - `20261228120000` (step 10, printing).
+
+Every migration, decision and test: `docs/review/builder-3.md`.
+
+## Done
+
+- **Step 9, the practice page:** Skills · Settings · Periods & dates tabs
+  in the same frame as the assessment page. Settings: instructions,
+  calculator, reference sheets. Periods & dates: quick fill from the
+  school calendar (Due next class, Due in 2 classes, Due on…), Grade
+  locks with "keep practicing" or "it closes", and blockers before
+  Assign. After assigning, Periods & progress comes first. Course
+  defaults gain the practice calculator and After the grade locks.
+- **Step 8, student tools:** a basic or scientific calculator and the
+  reference sheets in windows students can move, resize, minimize and
+  close. Under 1280 px they sit side by side with the questions; wider,
+  they float. Students can switch between the two, and reset the layout.
+  Used in assessments, practice and Preview as student.
+- **Step 10, printing:** Print… on an assessment makes blank copies
+  (the same paper, or N unique versions), answer keys (one per version
+  or one), an optional summary grid, and the reference sheets. Versions
+  are saved, so reprints match. A paper score can be typed in a
+  student's Manage panel and counts as an attempt.
+
+## Checks
+
+- **Typecheck, lint, build:** pass.
+- **Unit:** 333/333. **DB:** 306/306.
+- **Browser:** full Chromium run 232 passed, 1 failed, 1 didn't run
+  (spec 31, a test bug, fixed; specs 23 and 31 then 20/20). Full WebKit
+  run 14/14 on rerun; the first try hit the known "Could not load your
+  classes" timeout.
+
+## Needs you
+
+1. **Review `dropper-grip`, then `builder-3`** (it includes `fixes-1`).
+2. **To deploy builder-3,** the two migrations go to the hosted database
+   in order, after `20261226120000`. Run a `db push --dry-run` first.
+3. **Choices to check** (all in `docs/review/builder-3.md`):
+   - students' tool windows open below the tool buttons and can be
+     dragged anywhere (step 8, decision 14);
+   - a paper score is scored at the typed percent and doesn't move
+     skill levels (step 10, decision 10);
+   - printing is allowed on drafts, and printed questions can no longer
+     be edited (step 10, decisions 5 and 6).
+
+# Report, Dec 12, 2026: builder-2 (one-page builder steps 5, 6 and 7)
+
+On a new branch `builder-2` from `main`, 14 commits. Nothing was pushed or
+deployed, and the hosted database was not touched. Four new migrations
+are applied to the local database only (no reset):
+
+- `20261223120000` (step 5);
+- `20261224120000` (step 6);
+- `20261225120000` (step 7);
+- `20261226120000` (after review: who has seen the right answers).
+
+**Update after review (approved):** "Allow another attempt" now warns
+when the student has already seen the right answers. It is still allowed.
+Last full browser run, both browsers: 221 passed. Spec 21 failed because
+the new warning opened and the test didn't accept it. It now accepts it,
+and its chain (specs 15–18, 21) passed 33/33.
+
+Every migration, decision and test: `docs/review/builder-2.md`.
+
+## Done
+
+- **Step 5, after assigning:**
+  - Periods & results come first, with each period's stage and a
+    next-step button;
+  - the header's primary slot (Live now / Assign…);
+  - the locked Questions card, with View questions and Duplicate to edit;
+  - More ▾ › Duplicate, and Shift all dates.
+- **Step 6, late and missing work:**
+  - a class policy in Class settings (missing grade; late deduction per
+    day or hour, with a lowest grade);
+  - "Apply to N grades" with Undo. Nothing changes until you click Apply.
+    Without a policy, grades work as today;
+  - Waive for one student, on assessment, lab and practice results;
+  - the grade lock in grades;
+  - a `grade_sync_states` view, ready for Canvas;
+  - practice loses points only on what was gained after Due.
+- **Step 7, attempts:**
+  - an Attempts card: 1, 2, 3 or Unlimited; the wait between attempts
+    (none, 1 hour, until the next school day); Highest, Latest or Average;
+  - the same choices as course defaults;
+  - the student's result offers "Start attempt 2 of 3" or says when the
+    wait ends;
+  - each attempt asks for the access code again and gets its own late
+    deduction;
+  - answers show only after the last attempt;
+  - after the lock, "Retake for practice": no code, and it never counts.
+  - 8c's per-student "Allow another attempt" adds one on top.
+- **Two bugs found and fixed during the checks:**
+  - Autosave said "Saved" during the 800 ms before a typed change was
+    sent, so a quick reload lost it. This predates builder-2. It now says
+    "Saving…" until the change is sent.
+  - After Shift all dates (step 5), the period rows still showed the old
+    dates.
+
+## Checks
+
+- **Typecheck, lint, build:** pass.
+- **Unit:** 302/302.
+- **DB:** 297/297.
+- **Browser, both browsers:**
+  - First full run: 202 passed, 3 failed. Those were spec 21 (needed the
+    new "Start attempt" step), spec 26 (the autosave bug) and spec 27 (a
+    timing assumption, plus hidden-page matches).
+  - Second full run, after those fixes: 212 passed, 2 failed, 8 didn't
+    run. The failures were spec 12 (lab results, the known flake; it
+    passed 15/15 when run alone) and spec 27 (the Shift all dates bug,
+    now fixed).
+  - After that last fix, specs 23, 26 and 27 together pass 32/32
+    (Chromium). The suite hasn't had a third full run.
+
+## Failed
+
+Nothing open.
+
+## Needs you
+
+1. **Answers and 8c's extra attempt.** The design says answers wait for a
+   student's last attempt. I hold them back only until the class's last
+   attempt. An extra attempt you give one student doesn't hide answers
+   they've already seen, which keeps 8c's tested behavior. This is step 7
+   decision 2; say if you want it the other way.
+2. **After submitting, students see their result first,** then "Start
+   attempt 2". This now applies to 8c's extra attempt too: before, the
+   start page opened straight away.
+3. **Attempts are set as a radio group** (1, 2, 3, Unlimited), not the
+   switch the design sketches.
+4. **The autosave fix is app-wide.** Every autosaving field now shows
+   "Saving…" while a typed change waits to be sent.
+5. **To deploy,** the four migrations above go to the hosted database in
+   order. Run a `db push --dry-run` first.
+6. **Hand-test suggestions:**
+   - set a late policy on a real class and look at the Apply count before
+     clicking;
+   - try "Until the next school day" across a weekend with your calendar
+     linked.
+7. **The local database has grown** (about 1,200 courses). Under heavy
+   machine load, a few views hit the statement timeout ("Could not load
+   your classes"), which made some browser runs fail at sign-in. Reruns
+   passed. Spec 26's quick-fill test also needs spec 23 to run first (it
+   uses that spec's calendar); it does in the full suite.
+
+# Report, Dec 11, 2026 (later): wrong codes refused, not delayed; deploy steps
+
+On `builder`, one more commit. Nothing was pushed or deployed, and the hosted database was not touched.
+
+- **No more 2-second sleep.** With the lock setting off, a try less than 2 seconds after the student's last wrong code gets "Wait a moment and try again." The code isn't checked and the try isn't logged. No function calls `pg_sleep`. The app keeps what the student typed on that refusal.
+- **The test timeouts** are `SET` on each test connection only. They don't touch the hosted database, the app or the migrations. The test helper now refuses any database not on this machine.
+- **Checks:** typecheck, lint, build pass; unit 288/288; DB 278/278. Full browser suite: 203 passed, 1 failed (spec 12, lab results, Chromium); the tests after it in that file didn't run. The spec passed 15/15 on a rerun.
+- **Deploy steps:** `docs/review/deploy-builder.md`.
+
+# Report, Dec 11, 2026: builder pre-deploy checks
+
+On `builder`, one commit after df0172d. Nothing was pushed or deployed, and the hosted database was not touched. `20261222120000` was edited in place and the changed function applied locally.
+
+- **The 2-second wait held other students' locks.** It ran after closing the period's expired attempts, which locks and grades other students' rows. It now runs first, holding only the student's own lock, before anything is written. A new DB test proves it: during A's wait, B starts with the right code, and D saves, each in under a second. The test fails on the old function.
+- **"Log, commit, then wait" isn't possible** inside one database call. A wait in the app could be skipped by calling the database directly. So the wait stays in the database, now before any lock.
+- **Risk:** each waiting call holds a database connection for 2 seconds; many at once could briefly use up the pool. Recommended later: refuse a wrong try made under 2 seconds after the last one, instead of waiting. Not built.
+- **The hung run:** cause unknown. A held lock can't explain it, since every test connection times out a lock wait in 20 s. The likely kinds are a test promise that never settles or a connection never closed. Guards added: a 3-minute limit per test, 30 s for a transaction left open, and 90 s per query.
+- **Per-period lock control:** not added (your answer).
+- **Checks:** DB 278/278; browser specs 15, 23, 26 (Chromium) 37/37.
+
+Details: `docs/review/builder.md`, section "Pre-deploy checks".
+
+# Report, Dec 11, 2026: builder hand-test rounds 1 and 2
+
+On `builder`, 6 commits (94e08a5 to df0172d). Nothing was pushed or deployed, and the hosted database was not touched. Changes to `20261222120000` were made in place and applied locally as deltas, without a reset.
+
+- **Round 1**
+  - Editor keyboard shortcuts, named in each button's tooltip.
+  - "Untitled assessment" and "Only on this assessment" (existing hidden skills renamed).
+  - Other teacher labels say "assessment".
+  - The roadmap lists Average for step 7.
+  - Full browser suite after the Close now fix: 206/206.
+- **Round 2**
+  - The access code box empties and refocuses after a wrong code.
+  - Codes keep the teacher's case and need an exact match.
+  - "Lock after N wrong codes" replaces the 10-minute limit. It is off by default; when on, the student waits for "Let them try again" in the live view or on Results. When off, each wrong code takes 2 seconds.
+  - Safari's underline carryover is fixed.
+  - The sanitizer now keeps a space between two inline pieces.
+- **Checks:** typecheck, lint and build pass; unit 288/288; DB 277/277; browser (both browsers) 211/211.
+- **One DB run hung once.** I stopped it and don't know why; the next full run passed.
+- **Your decision:** a period has no control of its own for the lock setting yet. It follows the item unless you decline the copy to periods. Say if you want one.
+
+Details: `docs/review/builder.md`, sections "Hand-test changes" and "Second hand-test round".
+
+# Report, Dec 10, 2026 (late night): builder review changes
+
+Nothing was pushed or deployed. The hosted database was not touched. The local database was not reset; the changed parts of `20261222120000` were applied to it as a delta.
+
+## Done (branch `builder`, 4 commits: 54d13ab, 38950e8, 23f024f, 7bd291b)
+
+1. **Access code guesses.**
+   - At most 5 wrong codes per student per period in 10 minutes. After that, even the right code gets "Too many tries. Ask your teacher." until 10 minutes pass.
+   - Each wrong try is logged without the code, and the live view's log says "*Name* entered a wrong access code".
+   - An empty box doesn't count. Resuming an attempt in progress needs no code.
+2. **"Assessment" in teacher-facing database messages.** 13 older functions were re-created with only their messages changed, plus the step 3–4 RPCs. Messages students see were left as they were.
+3. **Pacifica browser tests always run.**
+   - A frozen browser clock alone can't work: the server, the courses' school year and the database all use real time.
+   - Instead, the test moves the calendar file by whole weeks so its Jan 11–15 week is always just ahead. Until Jan 9, 2027 the move is 0, so it uses the real dates.
+   - The tests skip only in about the last week of June.
+4. **Due is optional for assessments.** With no Due and no lock, an assessment stays open until Close now, and nobody is Missing until then. A grade lock still needs a Due. Graded practice is unchanged.
+5. **Rich text was already cleaned when shown**, on the student page and Preview, and in the editor. A new browser test stores a script, onerror= and a javascript: link directly in the table and checks that all three pages show them safely.
+
+## Checks
+
+- Typecheck, lint, build: pass.
+- Unit: 286/286.
+- DB: 275/275.
+- Browser, full run in both browsers: 202 passed, 1 failed.
+  - The failure was a real bug: after Close now, a row with no Due kept an empty Due box until a reload.
+  - It's fixed, and specs 15–26 then passed 80/80.
+
+## Your decision
+
+- **Other "test" wording.** Some teacher UI labels outside the database still say "test", such as "Only on this test" and "None on this test". I left them because you asked about database messages. Say if you want them changed.
+
+Details: `docs/review/builder.md` on `builder`, section "Review changes".
+
+# Report, Dec 10, 2026 (night): the one-page builder, steps 3 and 4
+
+Nothing was pushed or deployed. The hosted database was not touched. The local database was not reset, stopped or started; one migration was applied to it.
+
+## Done
+
+- **Task 1: merge.** `main` is merged into `builder` (73d52e3).
+  - Main's school calendar files were kept: the weekday-times model and calendar links.
+  - The only conflict was `supabase/tests/catalog.test.mjs`.
+  - The gradebook migration (20261221120000) still applies after main's migrations.
+- **Task 2: steps 3 and 4,** on `builder` in 4 commits (e6402fd, 8d6a28d, 148a802, a7488ed).
+  - **The assessment page:** Questions · Settings · Periods & dates.
+    - "+ Add to unit" makes a draft and opens it. There's no New page, no Publish step and no Quiz/Test switch; teacher screens say "Assessment".
+    - The new settings: rich-text instructions, an access code, one question at a time (with go back), the calculator (stored only), and scores right after submitting by default.
+    - Item settings are offered to periods that haven't opened.
+  - **Periods & dates:**
+    - quick fill from the school calendar (In class next meeting, In class on… with the month calendar, Take-home due next class);
+    - per-period rows, +1 day and per-period Settings;
+    - the blockers, and Assign to N periods;
+    - the date-and-time fallback without a calendar.
+
+    It replaces TestAssignForm / TestPeriodEditForm.
+  - **The student side:** the access code, the instructions, and one question at a time.
+  - **Tested with your school's calendar** (`pacifica-christian.ics`): Day A/B, Day B with its own Thursday times, a Wednesday A day going to the next class, and +1 day.
+- **Task 3: notes.** The migration's path and every decision are in `builder.md` (branch `builder`).
+
+| Check (at a7488ed) | Result |
+|---|---|
+| Typecheck, lint, build | pass |
+| Unit | 286/286 |
+| DB | 272/272 |
+| Browser (Chromium + WebKit) | 201 passed |
+
+The branch is in the worktree `/private/tmp/claude-502/s/673731204950/scratchpad/wt-b`. Your main folder is still on `main`, and your dev server on port 3000 was left alone.
+
+## Failed along the way
+
+- **Build (fixed).** The old New test page's redirect read `params` outside `<Suspense>`.
+- **Stale values between tabs (fixed).** Periods & dates kept the page-load time limit and settings after Settings changed them. The short-class warning was wrong as a result.
+- **Phone width (fixed).** A hidden table label escaped its scroll box and made the page 500 px too wide.
+- **Spec 18 is flaky under heavy load (not fixed).** Twice, Lena's full screen dropped before her row said "Working", and spec 21 failed after it. Both times specs 15–21 passed on rerun, and the final full run passed.
+
+## Needs you
+
+1. **Review the migration** `supabase/migrations/20261222120000_mastery_lab_assessment_page.sql`.
+   - It's additive: the old RPCs still work.
+   - It goes on hosted after step 2's `20261221120000`. Neither is on hosted yet.
+   - The local database already has it.
+2. **No limit on wrong access-code guesses.** Say if you want one now rather than with step 7.
+3. **Wording from the database.** After a period opens, moving Due earlier says "The test has opened…". It's a database message, so it says "test" on a teacher screen. It's a small fix if you want "assessment".
+4. **The Pacifica browser tests skip themselves after Jan 11, 2027.** The fixture is that year's real calendar, so it will need refreshing for 2027-28.
+5. **Decisions to check** (all in `builder.md`):
+   - untouched "Untitled quiz" drafts older than a day are cleaned up;
+   - new assignments always need a Due ("open until you close it" can't be made anymore);
+   - an assigned assessment opens on Periods & dates;
+   - leaving the page while a change is saving now asks first, on Class settings too.
+
+---
+
+# Report, Dec 10, 2026 (afternoon)
+
+Nothing was pushed or deployed. The hosted database was not changed. A read-only dry run was tried, but it didn't get through (see Needs you, item 1). The local database was not reset, stopped or started. Migrations were only applied to it.
+
+## Done
+
+- **Task 1: deploy prep.**
+  - I merged `main` into `phase-8c` (3d9cda3), then `phase-8c` into `student-home` (387bad9). There were no conflicts.
+  - The deploy steps are in `deploy-8c-student-home.md`.
+- **Task 2: school calendar.** Branch `school-calendar`, from `student-home`, in 4 commits (5da9c3f, 6a05309, 95c72e4, fcc8c45).
+  - It covers Part C (C1 and C2) plus the "This moves N due times" preview and Needs attention.
+  - It has one additive migration, `20261220120000`, applied locally.
+  - The migration path and all 23 decisions are in `school-calendar.md`.
+  - Its branch is checked out in a worktree at `/private/tmp/claude-502/s/673731204950/scratchpad/wt-sc`. Your main folder is still on `student-home`.
+- **Task 3: every check passes on all three branches.**
+
+| Check | phase-8c | student-home | school-calendar |
+|---|---|---|---|
+| Typecheck, lint, build | pass | pass | pass |
+| Unit | 240/240 | 250/250 | 258/258 |
+| DB | 228/228 | 237/237 | 247/247 |
+| Browser (Chromium + WebKit) | 168 passed | 175 passed | 180 passed |
+
+## Failed along the way (all fixed)
+
+- **Spec 23 (school calendar).** In a full run, "Link all as guessed" was clicked before the page had reloaded with Day B's periods. The test now waits for them.
+- **Spec 22.** The Home tour's popup could sit off-screen next to a tall Homework section. It now stays on screen.
+- **phase-8c's typecheck** failed on stale generated types in `.next-e2e/dev/types`. Deleting that folder fixed it; it wasn't a code problem.
+
+## Needs you
+
+1. **The deploy dry run needs your login.** `npx supabase db push --remote --dry-run` hung after printing the target. The CLI wants `supabase login` or the database password. Run it yourself before deploying; see `deploy-8c-student-home.md`.
+2. **Review the migrations.**
+   - `student-home`: `my_new_results` is new since you approved it.
+   - `school-calendar`: the whole migration.
+3. **School calendar on hosted needs secrets** (steps in `school-calendar.md`):
+   - `CALENDAR_SYNC_KEY` in Vercel, with its hash in hosted `private.calendar_sync_keys`;
+   - `CRON_SECRET` must be set, or the daily sync refuses.
+4. **Graded practice can't move earlier** when the calendar changes (Q4). The current deadline rule only lets it move later. Changing that isn't additive, so it's left for Part E. Those rows show as "stays" in the preview.
+5. **Not built, by choice:**
+   - the pop-up on the teacher's next visit (Needs attention and the page do that job for now);
+   - Home's "(Period 3)" / "start of class" wording, which waits for Part D.
+
+   Say if you want either sooner.
+6. **The local database now has the school-calendar migration.** The other two branches run fine with it (it's additive), but switching branches doesn't remove it.
+
+**Student Home is ready for you to look at locally.** The main folder is on `student-home`, and your dev server on port 3000 was left alone.
+
+---
+
+# Overnight report (Dec 10, 2026)
+
+Nothing was pushed or deployed, and the hosted database wasn't touched. The local database was never reset, stopped or started; migrations were only applied to it. This file isn't committed, so it shows on any branch.
+
+## Done
+
+- **Task 1, on `phase-8c`.** Optional close time with "Close now", and the alert summary counting different students.
+  - Commits: 1543e30, 7ad6f48, 52e94cc, b7e513e.
+  - The exact 8c migration diff (against e0c1144) and the SQL applied locally are in `8c-migration-changes.md`.
+- **Task 2, on `student-home`.** The student Home from due-days-design §5: the tests card, homework by day, Hide, the calendar feed and class colors.
+  - The branch is 6 commits on top of `phase-8c`.
+  - The migration is `supabase/migrations/20261219120000_mastery_lab_student_home.sql`, applied locally.
+  - Every decision I made is in `student-home.md`.
+- **Task 3: every check passes on both branches.**
+
+| Check | phase-8c | student-home |
+|---|---|---|
+| Typecheck, lint, build | pass | pass |
+| Unit | 240/240 | 249/249 |
+| DB | 228/228 | 236/236 |
+| Browser (Chromium + WebKit) | 168 passed | 173 passed |
+
+## What failed along the way (all fixed)
+
+- **Spec 18, alert summary (my 1543e30).** The test used Riley, but spec 08 removes Riley before the quiz is assigned. It passed alone and failed in a full run. It now uses two Period 2 classmates (52e94cc).
+- **Spec 21, Close now (from Task 1).** The test had never run in a full suite, because an earlier failure in the same file skipped it. When it ran, it couldn't find the form, which sits inside the closed "Assign to more periods". Fixed in b7e513e.
+- **Slow-machine timeouts.** Docker was using a lot of CPU for a few hours. Several runs failed with timeouts: a click waiting 15 minutes, a server action still "Saving…". These passed on re-run once the load dropped. The final runs above were clean.
+- **`closeTour` in the browser tests.** It could stop while the Home tour waited for the homework list to appear. It now waits until the tour stays closed.
+
+## Needs you
+
+1. **Review the 8c migration changes** (`8c-migration-changes.md`) and the new student-home migration. Neither is on hosted.
+2. **Class colors are per teacher.** A student with classes from two teachers can see the same color twice (Algebra and Chemistry are both blue in the seed). Options:
+   - keep it, since the name is always next to the dot;
+   - let students pick their own colors;
+   - pick colors per student. Your call.
+3. **Submitted and closed tests are no longer on Home.** The design keeps quizzes and tests out of the homework lists. Results stay on the class page. Say if you want a "Recent results" line on Home.
+4. **The local database now has the student-home migration.** phase-8c runs fine with it (the new column fills itself in), but switching back to phase-8c doesn't remove it.
+5. **To deploy, merge first.** `main` has a local commit, d6a9e0b (the due-days doc), that the branches don't have. So deploying either branch needs a merge with main first. Nothing is pushed.

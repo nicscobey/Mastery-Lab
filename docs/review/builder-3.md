@@ -1,0 +1,348 @@
+# builder-3: one-page builder steps 9, 8 and 10
+
+Branch `builder-3`, from `fixes-1` (main at 1d4b45d + the dropper fix + the
+roadmap update). Not pushed, not deployed. Design:
+`docs/one-page-builder-design.md` §10, §11, §12, §16. Every migration here is
+applied to the local database only (as a file, with the scratchpad
+`apply-sql.mjs`; no reset).
+
+Decisions follow the design's recommendations. Where the design is silent,
+the choice made is written under "Decisions" in each step, so you can
+change it.
+
+## Migrations
+
+| Step | File | Applied locally |
+|---|---|---|
+| 9 | `supabase/migrations/20261227120000_mastery_lab_practice_page.sql` | yes |
+| 8 | none (the calculator setting was already stored) | n/a |
+| 10 | `supabase/migrations/20261228120000_mastery_lab_print_sets.sql` | yes |
+
+# Step 9: the practice page
+
+Status: built. Migration `supabase/migrations/20261227120000_mastery_lab_practice_page.sql`.
+
+## Migration
+
+- **Additive.** New columns default to today's behavior, and replaced
+  functions and views keep their arguments and columns. New columns go only
+  at the end.
+- **On the practice** (`reviews`): `instructions_html`, `calculator`
+  (off / basic / scientific) and `reference_sheet_ids`. The sheets are
+  copied to every period, where students' practice already reads them.
+- **On each period** (`assignments`): `grade_locks_at` (null: never) and
+  `after_lock` ('practice', the default, or 'closed'). Checks: the lock is
+  on or after Due, and after it opens.
+- **Course defaults for practice:** `calculator` and `after_lock` join the
+  category and sheets. A new draft practice takes the calculator and sheets
+  (trigger `activities_practice_defaults`). "Apply to those drafts too"
+  now updates them as well (`apply_course_defaults_to_drafts`).
+- **The lock in grading:**
+  - `private.practice_lock_at(assignment, student)` is the later of the
+    period's Grade locks and the student's own Due. A student given more
+    time keeps it.
+  - `private.practice_policy_grade` cuts the work at the lock.
+  - `gradebook_cells` and `my_assignments` use the score at the lock.
+  - `gradebook_cells` gains `locked`. `my_assignments` gains
+    `grade_locks_at` (the student's own), `after_lock` and `grade_locked`.
+  - Skill levels still move after the lock; only the grade stops.
+- **"It closes":** after a student's lock, a trigger on `practice_attempts`
+  and `question_responses` refuses new sessions and answers ("this practice
+  has closed").
+- **RPCs:**
+  - `save_practice_settings(review, jsonb)`: name, instructions, calculator
+    and sheets; the sheets are copied to every period.
+  - `save_practice_lock(assignment, locks_at, after_lock)`.
+  - `duplicate_review` copies the new settings.
+- **Order on hosted:** after `20261226120000`. The live app doesn't call
+  anything new, so the database can go first.
+- **DB tests:** `supabase/tests/practice-page.test.mjs` (4 tests). The
+  catalog test now expects 167 RPCs and 14 view helpers.
+
+## What's on the page
+
+- **One page, three tabs:** Skills · Settings · Periods & dates. Once it's
+  assigned, Periods & progress comes first. The frame (sticky header, the
+  name typed in place, the save pill, tab status lines, Next / Back) is
+  now shared with the assessment page (`app/ui/builder-shell.tsx`).
+- **Skills:**
+  - The list saves on its own: add, remove (with Undo) and move up or down.
+  - A skill with fewer than 10 active questions is flagged in amber ("6 of
+    10 questions needed") with "+ Add 4 questions".
+  - The Add skills panel has a search box and a unit filter; this unit's
+    skills are listed first.
+- **Settings:**
+  - The course-defaults bar, with Reset to defaults.
+  - Instructions (rich text, replacing the old description).
+  - Grading: the category and the plain rule.
+  - Tools for students: calculator and reference sheets.
+  - How practice works (nothing to set).
+- **Periods & dates:**
+  - The blockers bar, with Go to Skills.
+  - Assign to: chips, and Same dates for every period.
+  - Quick fill: Due next class, Due in 2 classes, Due on… (the month
+    calendar).
+  - The dates table: Opens, Due (required only when graded) and Grade
+    locks.
+  - After the grade locks: "Students can keep practicing (grade stays the
+    same)" (the default) or "It closes".
+  - Assign to N periods.
+- **After assigning:**
+  - **Periods & progress:** due status (with the lock), a Proficient /
+    Developing / Not started bar, and Progress.
+  - Grade locks is edited in place on graded periods.
+  - **Below it:** the existing per-period editor (Opens, Due, extend the
+    deadline, sheets, close or remove, apply to all).
+- **Students:**
+  - The practice's instructions on their assignment page.
+  - Once their grade locks: "Your grade is locked at 85% (Dec 18). You can
+    keep practicing; it won't change your grade."
+  - With "It closes": "This practice has closed." in place of the Practice
+    button.
+- **Old pages:**
+  - "New practice" makes a draft named "Untitled practice" and opens it,
+    with the name selected.
+  - `/practice/[id]/edit` opens the Settings tab.
+
+## Decisions
+
+1. **When the lock applies:** at the later of the period's Grade locks and
+   the student's own Due, so a student given more time is never locked out
+   early.
+2. **The lock only changes grades when the class has a late policy.**
+   Without one, work after Due already doesn't count (today's rule), so
+   there is nothing to lock. "It closes" applies either way.
+3. **Not audited:** saving practice settings and the lock.
+   `assignment_deadline_changes` needs old and new Due and a reason, and
+   assessment settings aren't audited either.
+4. **The new helpers run as the caller** (security invoker), like the other
+   view helpers. The lock helper works out the student's own Due itself
+   instead of calling `effective_due_at`, which the app can't execute.
+5. **Instructions replace the description.** Saving instructions clears the
+   old plain description, so clearing the instructions doesn't bring it
+   back. Until then the description is shown as the instructions.
+6. **Built-in calculator default: Off**, the same as assessments. The
+   design's defaults table says Scientific; change the built-in if you
+   prefer that.
+7. **Graded or not comes from the category.** A practice counts in Grades
+   unless it's in "Not graded" (with categories set up). Without categories
+   it counts.
+   - Due is required only when graded.
+   - Changing the category later doesn't change periods already assigned;
+     the Settings tab says so.
+8. **Quick fill means "due at the start of class".** "Due next class" is
+   the first class after today, not today's class. It stores the rule
+   (`start_of_class`, `due_day`) through `set_item_due_day`, so calendar
+   changes can move it.
+9. **Every period gets the same skills** (§17.2):
+   - a skill added is added to every period that has the practice;
+   - a skill removed is removed where nobody has practiced it yet, and the
+     message names the periods that keep it;
+   - a new order changes the practice's order; periods keep theirs.
+10. **Once assigned, only ready skills can be added** (the existing publish
+    rule). The Add button says why.
+11. **No Publish step.** Assign publishes a draft first, and the page no
+    longer offers Unpublish.
+12. **No per-period settings popover when assigning practice.** Every
+    period gets the practice's tools. One period can still differ through
+    the per-period editor after assigning.
+13. **Dates of assigned periods:**
+    - Grade locks is edited in place on the progress row.
+    - Opens, Due and extensions stay in the existing per-period editor
+      below it, with its rules (a graded deadline only moves later, with a
+      reason).
+    - This keeps §5.3's checks without rebuilding them.
+14. **The header's primary slot after assigning:** Progress when exactly
+    one period is live; otherwise nothing. The table comes first anyway.
+15. **More ▾:** Duplicate and Archive, for drafts too. Practice has no
+    delete.
+16. **"New practice" makes the draft from the browser** (on the
+    `/practice/new` page, once). A link prefetch or a server render never
+    makes one, and Back doesn't make another (the redirect replaces the
+    page in history).
+17. **Left out, as the design says:** "Message students who haven't
+    started" (roadmap item 6).
+
+# Step 8: the student calculator and tool windows
+
+No migration: the calculator setting was already stored (reviews from step 9,
+tests and assessment periods from the assessment page), and window layouts
+live in the student's browser.
+
+## What's built
+
+- `lib/calculator.ts`: the calculator's parser and evaluator (no `eval`),
+  the result format (10 significant figures, E notation below 1E-6 and from
+  1E10), the keys, and the history (last 10). Tests:
+  `lib/test/calculator.test.ts`.
+- `lib/student-tools.ts`: the window layout rules (side by side under
+  1280 px, floating from 1280 px, first positions, keeping the title bar on
+  screen, Alt+arrow moves, reading a stored layout safely). Tests:
+  `lib/test/student-tools.test.ts`.
+- `app/ui/student-tools/`: `StudentTools` (the Calculator and Reference
+  buttons, the windows, Side by side / Floating, Reset layout),
+  `Calculator`, and `SheetViewer` (the sheet zoom and pan, moved out of the
+  old reference panel, which is gone).
+- Used in practice (`attempt-runner`), the test sitting and its preview
+  (`test-sitting`), and Preview as student for practice
+  (`review-preview-runner`).
+
+## Decisions
+
+1. **No "Copy to answer".** Every question is multiple choice for now
+   (question bank roadmap), so there's no answer box to copy into. It comes
+   with typed-answer questions.
+2. **Basic keys:** the digits, + − × ÷, %, √, AC, ⌫ and = (the design's
+   list). **Scientific keys** are laid out five to a row; 2nd swaps sin, cos,
+   tan for their inverses and log, ln for 10ˣ, eˣ, and turns itself off
+   after one key, as on a handheld calculator.
+3. **(−) types a minus sign** at the cursor (the parser reads a leading or
+   inner minus as negative), rather than flipping the sign of the whole line.
+4. **Esc in the calculator line clears it;** with the line already empty,
+   Esc closes the window (outside full screen; in full screen, Esc leaves
+   full screen and the window stays, so the practice grace applies).
+5. **Several sheets:** with more than one sheet allowed, Reference opens a
+   menu of sheets (with a tick on the open ones); each opens its own window.
+   With one sheet, Reference opens it directly.
+6. **Side by side and floating:** "Floating windows" / "Side by side" and
+   "Reset layout" show in the header only while a window is open, so the
+   header stays as it was for students who never use the tools. On phones
+   (under 640 px) the windows always dock and cover the full width, and the
+   switch is hidden.
+7. **Side by side moves the question over** by however much of it the dock
+   would cover (a right padding on the practice or test area), so the
+   question and the tool are both readable.
+8. **What's remembered** (sessionStorage, per student per item, for the
+   rest of the sitting, reloads included): each window's position and size,
+   and the side-by-side choice. Not remembered: which windows were open,
+   the zoom, the calculator's line and history. Reopening is one click,
+   and showing the windows only after the student asks keeps the page the
+   same on the server and in the browser.
+9. **Zoom:** a resized window fits its sheet again. Ctrl/⌘ + and − zoom the
+   sheet used last, wherever the focus is (so the page itself never zooms,
+   as before).
+10. **Test events:** "reference_opened" and "reference_closed" now mean "the
+    first tool window opened" and "the last one closed", calculator
+    included, so a full-screen exit with the calculator open is excused the
+    same way. The teacher's log reads "Opened a reference sheet or the
+    calculator". No migration: the event names are unchanged.
+11. **The calculator in practice comes from the practice's setting**
+    (`reviews.calculator`, set on the practice page), the same for every
+    period. Assessments use the period's setting, which can differ per
+    period (§9).
+12. **Course defaults:** Class settings › Defaults gains **Calculator** on
+    the Assessments and Practice tabs, and **After the grade locks** on the
+    Practice tab (the database already took them; only the form was
+    missing).
+13. **Practice settings no longer reload under the teacher** after each
+    save (step 9 fix found in testing): the Settings tab used to be
+    remounted whenever a save changed the page, which dropped the save
+    status and could interrupt typing. Reset to defaults now resets the
+    fields itself.
+14. **Windows open below the tool buttons**, wherever the header ends
+    (it wraps to two rows in the teacher's preview), so they never cover
+    Calculator, Reference or Submit. They can still be dragged anywhere.
+    Each further sheet opens 32 px further in, but only as far as its
+    whole window (with the zoom buttons) still fits on screen.
+15. **The sheet menu opens above the windows**, and a window's place in
+    the page never changes while it's open (only its stacking does), so
+    Close works on the first click even on a window underneath (both
+    found by the browser tests).
+
+# Step 10: printing assessments
+
+## Migration
+
+`supabase/migrations/20261228120000_mastery_lab_print_sets.sql`:
+
+- **`print_sets`** (assessment, teacher, mode `same`/`versions`, count,
+  options) and **`print_versions`** (set, number, seed, paper: each
+  question, its choices in print order and its points). Teachers read their
+  own; nobody writes them except through the RPC; both are append-only.
+- **`create_print_set(assessment, mode, count, options)`**: checks the
+  teacher owns the assessment, it has questions and the count is 1 to 200,
+  cleans the options, then draws each version (`private.print_paper`) and
+  marks the printed questions as issued.
+- **`assessment_attempts.paper`, `paper_version`** and
+  **`record_paper_score(period, student, percent, version)`**: a typed
+  paper score.
+- Tests: `supabase/tests/print-sets.test.mjs` (4). Catalog: 2 more RPCs,
+  2 more tables.
+
+## What's built
+
+- **Print…** in the assessment's header opens the dialog
+  (`app/ui/print-dialog.tsx`): student copies (same version × copies, or a
+  different version on every copy × versions), the answer key choice, the
+  summary grid, what goes on each copy, a preview of page 1, and the sets
+  printed before (each can be printed again).
+- **Make PDFs** saves the set, then offers two pages: **Student copies** and
+  **Answer keys** (`/print/tests/<assessment>/<set>?part=copies|keys`). Each
+  is a print-ready page; "Print or save as PDF" opens the browser's print
+  dialog.
+- **Paper score** in a student's Manage menu on the period's results.
+- Pure rules in `lib/print.ts` (tests: `lib/test/print.test.ts`); reads in
+  `lib/print-data.ts`; actions in `lib/print-actions.ts`.
+
+## Decisions
+
+1. **PDFs are made by the browser** (print → Save as PDF), from two
+   print-ready pages, not a PDF library on the server. The design leaves
+   the choice to the tech plan; the browser prints the same fonts,
+   subscripts and superscripts the student sees, with nothing new to
+   install. Two separate pages keep keys out of the student stack.
+2. **"Same version for everyone" keeps your order** (questions and
+   choices as on the Questions tab); random blocks are drawn once for the
+   whole stack. **"A different version on every copy" always shuffles**
+   questions and choices (choices only where the question allows it, as
+   online) and draws random blocks again for each version.
+3. **One version per copy:** "how many versions" is also how many copies
+   print (copy 7 is version 7). For 30 students, ask for 30 versions.
+4. **What's saved:** each version's seed and its full paper (question
+   order, choice order, points), so reprinting gives the same copies and
+   keys even after the question bank changes order. Prompts and choices
+   are read fresh when printing; a question can't be edited once printed
+   (next point), so they match.
+5. **Printed questions count as issued**, like questions on an online
+   paper: they can't be edited any more (the bank's revision rule), only
+   replaced with a new version.
+6. **Printing is allowed any time**, drafts included. Sets can't be
+   deleted; the dialog lists the latest 20.
+7. **"Version 7" on every page:** at the top of every page of a copy (a
+   repeating table header) and on each reference sheet page.
+8. **Keys:** "Same version" always has one key. With versions, "One key
+   per version" (default) or "One key (version 1)". The summary grid (off
+   by default) is a version × question table of answer letters, on its own
+   page after the keys.
+9. **On each copy, all on by default:** name/period/date lines,
+   instructions (offered only if there are any), points per question (and
+   the total), space to show work, and the reference sheets at the end
+   (offered only if the assessment has any), each on its own page.
+10. **Paper scores** are a submitted attempt with no online paper, scored
+    at the typed percent of the assessment's points, plus a score override
+    noted "Paper, version 7" (or "Paper"), so Results shows where it came
+    from. It counts as one of the student's attempts (attempts allowed,
+    Highest/Latest/Average as usual) and isn't accepted while they're
+    sitting it online. It doesn't record answers per question, so it
+    doesn't change skill levels.
+11. **Not built:** scanning (out of scope in the design) and per-question
+    paper marking.
+
+# Checks (at b5ac790)
+
+- **Typecheck, lint, build:** pass.
+- **Unit:** 333/333.
+- **DB:** 306/306, all migrations from empty. The two gradebook tests
+  that expected practice defaults without `calculator` and `after_lock`
+  now expect them (step 9 added both).
+- **Browser:**
+  - Full Chromium run: 232 passed, 1 failed, 1 didn't run (spec 31's
+    Assign test and the one after it). Cause: another spec had added a
+    period with no class meetings to the class, so quick fill couldn't
+    date it, plus a test bug (`.all()` doesn't wait). Fixed in b5ac790;
+    specs 23 and 31 together then passed 20/20.
+  - Full WebKit run: 9 passed, 1 failed (spec 20, "Could not load your
+    classes": the local DB statement timeout under load, see the builder-2
+    report), 4 didn't run. Rerun: 14/14.
+  - Spec 20 (tool windows, both browsers) after the last window fix: 17
+    and 11 passed.
