@@ -13,6 +13,9 @@
 // in (its dates are set back afterwards). "attempts": { allowed, wait,
 // counts, afterLock } sets the attempt settings before assigning (allowed
 // null = unlimited; afterLock "practice" allows practice retakes).
+// "backdateJoins": [classId, ...] moves those classes' enrollment events a
+// day back (order kept), so students count for periods that closed before
+// the seed ran.
 // Prints {"unit", "test", "assignment", "assignments"}.
 //   node e2e/assessment-fixture.mjs <courseId> <title> <questions> [options]
 import { localSupabase } from './local-supabase.mjs';
@@ -49,6 +52,13 @@ try {
       test,
       options.assignClass,
     ]);
+  }
+  for (const classId of options.backdateJoins ?? []) {
+    await s.owner(
+      `alter table public.class_enrollment_events disable trigger class_enrollment_events_append_only;
+       update public.class_enrollment_events set occurred_at = occurred_at - interval '1 day' where class_id = '${classId}';
+       alter table public.class_enrollment_events enable trigger class_enrollment_events_append_only;`,
+    );
   }
   const assignments = [];
   for (const p of options.periods ?? []) {

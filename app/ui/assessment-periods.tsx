@@ -866,6 +866,16 @@ function AssignedRow({
       settings: { reference_sheet_ids: v.settings.sheets, calculator: v.settings.calculator, results_release: v.settings.release, show_answers: v.settings.showAnswers },
     }),
   );
+  // Dates saved elsewhere (Shift all dates): shown here, unless this row has
+  // a change of its own still saving.
+  const savedDates = `${row.opensAt}|${row.dueAt}|${row.locksAt}|${row.dueDay}|${row.rule}`;
+  const [seenDates, setSeenDates] = useState(savedDates);
+  if (seenDates !== savedDates) {
+    setSeenDates(savedDates);
+    if (save.state !== "saving") {
+      setValue((v) => ({ ...v, opensAt: row.opensAt, dueAt: row.dueAt, locksAt: row.locksAt, dueDay: row.dueDay, rule: row.rule }));
+    }
+  }
   const problem = datesProblem(value, now, { assigned: true });
   const readOnly = row.archived || testArchived;
   const change = (next: typeof value, at: "now" | "later" = "later") => {

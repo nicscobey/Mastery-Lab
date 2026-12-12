@@ -30,6 +30,8 @@ test("Periods & results first: each period's stage and next step; the header say
   // Period 2 closed half an hour ago with scores released by hand (the signed-in student submitted);
   // Period 3 is open with Lena working.
   made = makeAssessment("Results table quiz", {
+    // The students joined when the seed ran: before Period 2's close.
+    backdateJoins: [p2.id],
     periods: [
       { classId: p2.id, opensMinutes: -90, dueMinutes: -30, release: "manual" },
       { classId: p3.id, opensMinutes: -10, dueMinutes: 60, release: "on_submit" },
@@ -88,13 +90,14 @@ test("locked Questions card: View questions, and Duplicate to edit makes an edit
 
   await tabs(page).getByRole("tab", { name: /Periods & results/ }).click();
   await card.getByRole("button", { name: "Duplicate to edit" }).click();
-  await expect(page.getByTestId("assessment-name")).toHaveValue("Copy of Results table quiz");
-  await expect(page.getByTestId("assessment-status")).toHaveText("Draft");
+  // The page we came from can stay in the page, hidden, after the move.
+  await expect(page.getByTestId("assessment-name").filter({ visible: true })).toHaveValue("Copy of Results table quiz");
+  await expect(page.getByTestId("assessment-status").filter({ visible: true })).toHaveText("Draft");
   await expect(page).not.toHaveURL(new RegExp(made.test));
   // A draft again: Questions first, numbered, nothing locked, the same questions.
-  await expect(tabs(page).getByRole("tab")).toHaveText([/^1\.Questions/, /^2\.Settings/, /^3\.Periods & dates/]);
-  await expect(page.getByTestId("tab-questions-status")).toContainText("2 questions · 2 points");
-  await expect(page.getByTestId("locked-note")).toHaveCount(0);
+  await expect(tabs(page).filter({ visible: true }).getByRole("tab")).toHaveText([/^1\.Questions/, /^2\.Settings/, /^3\.Periods & dates/]);
+  await expect(page.getByTestId("tab-questions-status").filter({ visible: true })).toContainText("2 questions · 2 points");
+  await expect(page.getByTestId("locked-note").filter({ visible: true })).toHaveCount(0);
 });
 
 test("More ▾ › Duplicate; Shift all dates moves every open period later", async ({ page }) => {
@@ -114,12 +117,13 @@ test("More ▾ › Duplicate; Shift all dates moves every open period later", as
   await page.getByLabel("Move every period that hasn’t closed").fill("2");
   await page.getByTestId("shift-dates-apply").click();
   await expect(page.getByTestId("shift-dates-done")).toHaveText("✓ Moved 1 period.");
-  const after = await due.inputValue();
-  expect(Date.parse(after) - Date.parse(before)).toBe(2 * 86_400_000);
+  // The row shows the new Due once the page has refreshed.
+  await expect.poll(async () => Date.parse(await due.inputValue()) - Date.parse(before)).toBe(2 * 86_400_000);
 
   await page.getByTestId("more-menu").locator("summary").click();
   await page.getByTestId("more-menu").getByRole("button", { name: "Duplicate" }).click();
-  await expect(page.getByTestId("assessment-name")).toHaveValue("Copy of Shift quiz");
+  // The page we came from can stay in the page, hidden, after the move.
+  await expect(page.getByTestId("assessment-name").filter({ visible: true })).toHaveValue("Copy of Shift quiz");
 });
 
 test("phone width: the results table scrolls inside its box", async ({ page }) => {
