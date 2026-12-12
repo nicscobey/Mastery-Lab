@@ -79,6 +79,15 @@ test('a new practice takes the class defaults for its calculator and sheets; dup
     '22023',
   );
 
+  // "Apply to those drafts too": the draft takes the new calculator and sheets.
+  await s.as(t, 'select public.save_course_defaults($1, $2, $3::jsonb)', [c.courseId, 'practice', JSON.stringify({ calculator: 'scientific', reference_sheet_ids: [] })]);
+  const { n } = await one(t, "select public.apply_course_defaults_to_drafts($1, 'practice') as n", [c.courseId]);
+  assert.equal(n, 1);
+  const [applied] = await s.owner('select calculator, reference_sheet_ids from public.reviews where id = $1', [reviewId]);
+  assert.deepEqual(applied, { calculator: 'scientific', reference_sheet_ids: [] });
+  await s.as(t, 'select public.save_course_defaults($1, $2, $3::jsonb)', [c.courseId, 'practice', JSON.stringify({ calculator: 'basic', reference_sheet_ids: ['periodic-table'] })]);
+  await s.as(t, "select public.apply_course_defaults_to_drafts($1, 'practice')", [c.courseId]);
+
   await settings(t, reviewId, { instructions_html: '<p>Hi</p>', calculator: 'scientific' });
   const { id: copy } = await one(t, 'select public.duplicate_review($1) as id', [reviewId]);
   const [d] = await s.owner('select instructions_html, calculator, reference_sheet_ids from public.reviews where id = $1', [copy]);

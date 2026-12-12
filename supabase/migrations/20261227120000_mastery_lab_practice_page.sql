@@ -548,7 +548,8 @@ begin
         if jsonb_typeof(v_val) not in ('string', 'null') or length(coalesce(v_val #>> '{}', '')) > 20000 then
           raise exception 'mastery_lab: invalid instructions' using errcode = '22023';
         end if;
-        update public.reviews set instructions_html = nullif(v_val #>> '{}', '') where id = p_review_id;
+        -- The rich text replaces the old plain description (shown until then).
+        update public.reviews set instructions_html = nullif(v_val #>> '{}', ''), description = null where id = p_review_id;
       when 'calculator' then
         if coalesce(v_val #>> '{}', '') not in ('off', 'basic', 'scientific') or jsonb_typeof(v_val) <> 'string' then
           raise exception 'mastery_lab: the calculator is off, basic or scientific' using errcode = '22023';
@@ -640,6 +641,54 @@ begin
   select v_id, ro.objective_id, v_uid, ro.position
   from public.review_objectives ro where ro.review_id = p_review_id;
   return v_id;
+end;
+$$;
+
+
+-- As in 20261222120000, plus a draft practice's calculator and reference sheets.
+create or replace function public.apply_course_defaults_to_drafts(p_course_id uuid, p_kind text)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid  uuid := private.require_role('teacher');
+  v_set  jsonb;
+  v_cat  uuid;
+  v_ids  uuid[];
+  v_n    integer;
+  v_test uuid;
+begin
+  perform private.lock_own_course(p_course_id, v_uid);
+  if p_kind is null or p_kind not in ('assessment', 'practice', 'lab') then
+    raise exception 'mastery_lab: unknown kind of item' using errcode = '22023';
+  end if;
+  v_set := private.course_defaults_for(p_course_id, p_kind);
+  v_cat := (v_set ->> 'category_id')::uuid;
+
+  v_ids := array(select d from private.course_drafts(p_course_id, p_kind) d);
+  -- Lock them, then check again (a period may have been assigned meanwhile).
+  perform 1 from public.activities a where a.id = any (v_ids) order by a.id for update;
+  v_ids := array(select d from private.course_drafts(p_course_id, p_kind) d where d = any (v_ids));
+  v_n := cardinality(v_ids);
+
+  update public.activities a set category_id = v_cat
+   where a.id = any (v_ids) and a.category_id is distinct from v_cat;
+  if p_kind = 'assessment' then
+    for v_test in select a.assessment_id from public.activities a where a.id = any (v_ids) order by a.id loop
+      perform private.apply_test_defaults(v_test, v_set);
+      update public.assessments t set updated_at = now() where t.id = v_test;
+    end loop;
+  end if;
+  if p_kind = 'practice' then
+    update public.reviews r
+       set calculator = coalesce(v_set ->> 'calculator', 'off'),
+           reference_sheet_ids = coalesce(array(select jsonb_array_elements_text(v_set -> 'reference_sheet_ids')), '{}')
+      from public.activities a
+     where a.id = any (v_ids) and r.id = a.review_id;
+  end if;
+  return v_n;
 end;
 $$;
 
