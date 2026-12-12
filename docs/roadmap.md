@@ -226,6 +226,8 @@ sees the work.
   - attempts allowed for the whole class (2, 3 or unlimited);
   - the wait between attempts;
   - answers only after the last attempt.
+- **Done on branch builder-2 (2026-12-12), not live yet:** all of the
+  above (step 7). As built, see `docs/review/builder-2.md` (Step 7).
 
 ### 4. Built-in calculator for practice, quizzes and tests
 
@@ -347,6 +349,11 @@ sees the work.
   grade by hand. Canvas grade sync stops sending changes for that item.
 - Mocked up in the "STEMwise one-page test builder" design (Periods &
   dates tabs, and Class settings › Course defaults).
+- **Status (2026-12-12):** the dates and "after the grade locks" are live
+  (builder steps 3–4).
+- **Done on branch builder-2, not live yet:** the lock in grades and the
+  late policy between Due and the lock (step 6), and practice retakes after
+  the lock for assessments (step 7). See `docs/review/builder-2.md`.
 
 ## New ideas (added 2026-12-07)
 
