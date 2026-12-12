@@ -148,7 +148,7 @@ test("4. Periods & dates: quick fill (or typed), Grade locks, Assign; then Perio
   await expect(page.getByRole("button", { name: "Add Gas laws" })).toBeDisabled();
 });
 
-test("5. the student sees the instructions; old links open the page", async ({ browser, page }) => {
+test("5. the student sees the instructions and the tools; old links open the page", async ({ browser, page }) => {
   await page.goto(`${practiceUrl}/edit`);
   await expect(page).toHaveURL(`${practiceUrl}?tab=settings`);
   await expect(page.getByTestId("panel-settings")).toBeVisible();
@@ -161,5 +161,17 @@ test("5. the student sees the instructions; old links open the page", async ({ b
   await expect(student.getByTestId("practice-instructions")).toContainText("Use the periodic table for molar masses.");
   await expect(student.getByTestId("grade-locked")).toHaveCount(0);
   await expect(student.locator("body")).not.toContainText(/master/i);
+  // Practicing: the practice's tools (step 8), the scientific calculator and the periodic table.
+  await student.getByRole("button", { name: /^(Start|Continue) practice$/ }).click();
+  await expect(student).toHaveURL(/\/attempts\//);
+  await closeTour(student);
+  await student.getByRole("button", { name: "Enter full screen" }).click();
+  await student.getByTestId("calculator-button").click();
+  await expect(student.getByTestId("calculator")).toHaveAttribute("data-kind", "scientific");
+  await student.getByTestId("calculator-input").fill("2^10");
+  await student.getByTestId("calculator-input").press("Enter");
+  await expect(student.getByTestId("calculator-result")).toHaveText("= 1024");
+  await student.getByTestId("reference-button").click();
+  await expect(student.getByRole("dialog", { name: "Periodic table" })).toBeVisible();
   await context.close();
 });

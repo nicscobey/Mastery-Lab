@@ -187,7 +187,7 @@ export function AssessmentSettingsTab({
           )}
           <ChoiceField
             legend="Calculator"
-            hint="Saved now; students get the calculator in an upcoming update."
+            hint="Students open it from the top of the page, in its own window."
             value={values.calculator}
             choices={CALCULATOR_CHOICES}
             save={saveKey("calculator")}

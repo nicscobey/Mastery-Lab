@@ -249,7 +249,7 @@ export function logText(e: Pick<LiveEvent, "kind" | "reason" | "excused"> & Part
     case "reloaded":
       return "reloaded the page (not counted)";
     case "left":
-      return e.excused ? "left full screen (excused: reference sheet)" : `left: ${reasonWords(e.reason)}`;
+      return e.excused ? "left full screen (excused: reference sheet or calculator open)" : `left: ${reasonWords(e.reason)}`;
     case "returned":
       return "came back";
     case "connection_lost":

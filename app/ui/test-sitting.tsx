@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { useInBrowser } from "@/app/ui/local-time";
-import { ReferenceSheets } from "@/app/ui/reference-sheets/reference-panel";
+import { StudentTools } from "@/app/ui/student-tools/student-tools";
 import { RichText } from "@/app/ui/rich-text";
 import { createClient } from "@/lib/supabase/client";
 import { createFullscreenGrace } from "@/lib/fullscreen-grace";
@@ -256,6 +256,7 @@ function Sitting({
   const [furthest, setFurthest] = useState(() => Math.min(Math.max(1, state.furthest_position ?? 1), Math.max(1, paper.length)));
   const [position, setPosition] = useState(furthest);
   const sheets = allowedSheets(state.reference_sheet_ids);
+  const calculator = state.calculator === "basic" || state.calculator === "scientific" ? state.calculator : "off";
   const [now, setNow] = useState(() => Date.now());
   const [away, setAway] = useState(false);
   const [notice, setNotice] = useState(false);
@@ -669,10 +670,12 @@ function Sitting({
                 >
                   {formatClock(left)}
                 </span>
-                {sheets.length > 0 && (
-                  <ReferenceSheets
+                {(sheets.length > 0 || calculator !== "off") && (
+                  <StudentTools
+                    item={`test:${attemptId}`}
                     sheetIds={sheets}
-                    // The header's backdrop blur traps fixed children: render the panel in the test area.
+                    calculator={calculator}
+                    // The header's backdrop blur traps fixed children: render the windows in the test area.
                     container={areaRef}
                     onOpenChange={(open) => {
                       panelOpenRef.current = open;

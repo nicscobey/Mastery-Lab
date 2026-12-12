@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Card } from "@/app/ui/card";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { ProgressBar } from "@/app/ui/progress-bar";
-import { ReferenceSheets } from "@/app/ui/reference-sheets/reference-panel";
+import { StudentTools } from "@/app/ui/student-tools/student-tools";
 import { MASTERY_RULE } from "@/lib/mastery-rule";
 import type { SheetId } from "@/lib/reference-sheets/registry";
 import type { PreviewQuestion, ReviewPreview } from "@/lib/reviews";
@@ -53,6 +53,8 @@ export function ReviewPreviewRunner({
   exitHref: string;
 }) {
   const objectives = useMemo(() => preview.objectives.filter((o) => o.questions.length > 0), [preview]);
+  // The tools' side-by-side dock makes room by padding this area.
+  const areaRef = useRef<HTMLDivElement>(null);
   const [answers, setAnswers] = useState<Record<string, Answer[]>>({});
   const [recent, setRecent] = useState<string[]>([]);
   const [dealt, setDealt] = useState(0);
@@ -114,7 +116,7 @@ export function ReviewPreviewRunner({
   );
 
   return (
-    <div className="space-y-6">
+    <div ref={areaRef} className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="truncate text-xl font-semibold text-slate-900">Preview: {preview.title}</h1>
@@ -124,7 +126,12 @@ export function ReviewPreviewRunner({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <ReferenceSheets sheetIds={assignment?.sheets ?? []} />
+          <StudentTools
+            item={`preview:${preview.id}`}
+            sheetIds={assignment?.sheets ?? preview.sheets}
+            calculator={preview.calculator}
+            container={areaRef}
+          />
           {tally.answered > 0 && (
             <button type="button" onClick={restart} className={secondaryButtonClass}>
               Start over

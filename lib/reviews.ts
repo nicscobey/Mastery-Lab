@@ -464,6 +464,9 @@ export type ReviewPreview = {
   title: string;
   status: ReviewStatus;
   objectives: { id: string; title: string; questions: PreviewQuestion[] }[];
+  /** The practice's own tools (a period's sheets win when previewing from a period). */
+  calculator: "off" | "basic" | "scientific";
+  sheets: SheetId[];
 };
 
 /**
@@ -474,11 +477,18 @@ export type ReviewPreview = {
 export async function getReviewPreview(teacherId: string, reviewId: string): Promise<ReviewPreview | null> {
   const review = await getReview(teacherId, reviewId);
   if (!review) return null;
-  const details = await Promise.all(review.objectives.map((o) => getObjective(teacherId, o.id)));
+  const supabase = await createClient();
+  const [details, tools] = await Promise.all([
+    Promise.all(review.objectives.map((o) => getObjective(teacherId, o.id))),
+    supabase.from("reviews").select("calculator, reference_sheet_ids").eq("id", reviewId).maybeSingle(),
+  ]);
+  const calculator = tools.data?.calculator;
   return {
     id: review.id,
     title: review.title,
     status: review.status,
+    calculator: calculator === "basic" || calculator === "scientific" ? calculator : "off",
+    sheets: allowedSheets(tools.data?.reference_sheet_ids),
     objectives: review.objectives.map((o, i) => ({
       id: o.id,
       title: o.title,

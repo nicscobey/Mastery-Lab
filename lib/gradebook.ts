@@ -65,8 +65,16 @@ export type AssessmentDefaults = {
   /** Attempts each student gets: 1 to 10, null = unlimited (step 7). */
   attempts_allowed?: number | null;
   attempt_wait?: AttemptWait;
+  /** Student calculator (builder step 8). */
+  calculator?: "off" | "basic" | "scientific";
 };
-export type PracticeDefaults = { category_id: string | null; reference_sheet_ids: string[] };
+export type PracticeDefaults = {
+  category_id: string | null;
+  reference_sheet_ids: string[];
+  /** Student calculator, and what happens after the grade locks (builder step 9). */
+  calculator?: "off" | "basic" | "scientific";
+  after_lock?: "practice" | "closed";
+};
 export type LabDefaults = { category_id: string | null; lab_grading: "score" | "completion" };
 export type CourseDefaults = { assessment: AssessmentDefaults; practice: PracticeDefaults; lab: LabDefaults };
 

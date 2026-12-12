@@ -292,14 +292,14 @@ export function eventText(kind: string, detail: Record<string, unknown>, excused
     case "answered":
       return "Answered";
     case "left":
-      if (excused) return "Left full screen (excused: reference sheet)";
+      if (excused) return "Left full screen (excused: reference sheet or calculator open)";
       return why ? `Left the test: ${why}` : "Left the test";
     case "returned":
       return "Came back";
     case "reference_opened":
-      return "Opened the reference sheets";
+      return "Opened a reference sheet or the calculator";
     case "reference_closed":
-      return "Closed the reference sheets";
+      return "Closed the reference sheets and calculator";
     case "connection_lost":
       return "Lost connection";
     case "copy_blocked":

@@ -27,6 +27,7 @@ import {
   type CourseDefaults,
   type DefaultsKind,
 } from "@/lib/gradebook";
+import { CALCULATOR_CHOICES } from "@/lib/assessment-page";
 import { applyDefaultsToDrafts, saveCategories, saveCourseDefaults, type SavedCategory } from "@/lib/gradebook-actions";
 import type { GradebookSettings } from "@/lib/gradebook-data";
 import type { LatePolicyState } from "@/lib/late-policy";
@@ -501,6 +502,29 @@ function Defaults({
               />
             )}
             {k !== "lab" && <SheetsField courseId={courseId} kind={k} initial={defaults[k].reference_sheet_ids} sheets={sheets} />}
+            {k !== "lab" && (
+              <ChoiceField
+                courseId={courseId}
+                kind={k}
+                setting="calculator"
+                legend="Calculator"
+                initial={defaults[k].calculator ?? "off"}
+                choices={CALCULATOR_CHOICES}
+              />
+            )}
+            {k === "practice" && (
+              <ChoiceField
+                courseId={courseId}
+                kind="practice"
+                setting="after_lock"
+                legend="After the grade locks"
+                initial={defaults.practice.after_lock ?? "practice"}
+                choices={[
+                  ["practice", "Students can keep practicing (grade stays the same)"],
+                  ["closed", "It closes"],
+                ]}
+              />
+            )}
             <ApplyToDrafts courseId={courseId} kind={k} count={drafts[k]} />
           </div>
         ))}

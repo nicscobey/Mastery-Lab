@@ -88,7 +88,7 @@ test("words: status, alerts, the log (excused greyed by the database's decision)
   assert.equal(liveStatusText(student("A", { status: "submitted_by_timer" }), NOW), "Submitted (time ran out)");
   assert.equal(alertText("Maya Chen", "quiz", "left", "tab_hidden"), "Maya Chen left the quiz: switched tab");
   assert.equal(alertText("Maya Chen", "test", "connection_lost", null), "Maya Chen lost connection");
-  assert.equal(logText({ kind: "left", reason: "fullscreen_exit", excused: true }, "quiz"), "left full screen (excused: reference sheet)");
+  assert.equal(logText({ kind: "left", reason: "fullscreen_exit", excused: true }, "quiz"), "left full screen (excused: reference sheet or calculator open)");
   assert.equal(logText({ kind: "left", reason: "window_blur", excused: false }, "quiz"), "left: switched to another window");
   assert.equal(extraTimeText(15), "+15 min");
   assert.equal(extraTimeText(0), null);

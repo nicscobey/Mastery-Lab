@@ -92,8 +92,11 @@ export type AttemptView = {
   reviewTitle: string;
   /** Reference sheets the teacher allows on this assignment (registry order). */
   referenceSheets: SheetId[];
+  /** The practice's calculator (docs/one-page-builder-design.md §10.1). */
+  calculator: "off" | "basic" | "scientific";
 };
 
+const calculatorOf = (v: unknown): "off" | "basic" | "scientific" => (v === "basic" || v === "scientific" ? v : "off");
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
 type MyAssignmentRow = {
@@ -302,7 +305,7 @@ export async function getAttempt(attemptId: string): Promise<AttemptView | null>
   const [links, history, sheets] = await Promise.all([
     supabase.from("assignment_objectives").select("objective_id, position").eq("assignment_id", p.assignment_id).order("position"),
     supabase.from("my_attempt_history").select("review_title").eq("attempt_id", attemptId).maybeSingle(),
-    supabase.from("assignments").select("reference_sheet_ids").eq("id", p.assignment_id).maybeSingle(),
+    supabase.from("assignments").select("reference_sheet_ids, reviews(calculator)").eq("id", p.assignment_id).maybeSingle(),
   ]);
   const ids = (links.data ?? []).map((l) => l.objective_id);
   const { data: titles } = ids.length
@@ -324,5 +327,6 @@ export async function getAttempt(attemptId: string): Promise<AttemptView | null>
     items: p.items.map(toAttemptItem),
     // Optional extras: if they can't be read, practice goes on without them.
     referenceSheets: allowedSheets(sheets.data?.reference_sheet_ids),
+    calculator: calculatorOf((sheets.data?.reviews as { calculator?: unknown } | null)?.calculator),
   };
 }

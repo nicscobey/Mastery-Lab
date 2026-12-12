@@ -4,7 +4,9 @@ import { expect, test, type Page } from "@playwright/test";
 import { authFile, seed } from "./seed-data";
 
 // Every reference sheet in a test sitting and in Preview as student, with and
-// without full screen, in Chromium and WebKit. The sitting's header has a
+// without full screen, in Chromium and WebKit; and the student tools: the
+// calculator and the windows, side by side or floating
+// (docs/one-page-builder-design.md §10). The sitting's header has a
 // backdrop blur, which traps fixed children: the panel used to be squashed to
 // the header's height, the sheet wasn't drawn and the zoom read "NaN%".
 // Each run makes its own quiz (every sheet, open now in Period 2, Avery's).
@@ -34,19 +36,16 @@ async function start(page: Page, fullscreen: boolean) {
   await expect(main.getByTestId("test-question").first()).toBeVisible();
 }
 
-/** Opens Reference and checks each sheet is drawn at a real size with a numeric zoom. */
+/** Opens each sheet in its own window from the Reference menu and checks it's drawn at a real size with a numeric zoom. */
 async function checkEverySheet(page: Page) {
-  await page.getByTestId("reference-button").click();
-  const panel = page.getByTestId("reference-panel");
-  await expect(panel).toBeVisible();
-  const viewport = panel.getByRole("region");
-  const window = page.viewportSize()!;
   for (const name of SHEETS) {
-    await panel.getByRole("tab", { name, exact: true }).click();
-    await expect(panel.getByRole("tab", { name, exact: true })).toHaveAttribute("aria-selected", "true");
-    // The panel is the screen's height, not the header's.
-    const box = (await viewport.boundingBox())!;
-    expect(box.height, `${name}: viewport height`).toBeGreaterThan(window.height * 0.6);
+    await page.getByTestId("reference-button").click();
+    await page.getByTestId("reference-menu").getByRole("menuitemcheckbox", { name, exact: true }).click();
+    const panel = page.getByRole("dialog", { name, exact: true });
+    await expect(panel).toBeVisible();
+    // The sheet's own area has a real height (not squashed to the header's).
+    const box = (await panel.getByRole("region").boundingBox())!;
+    expect(box.height, `${name}: viewport height`).toBeGreaterThan(250);
     const sheet = panel.getByTestId("reference-sheet");
     await expect(sheet, name).toBeVisible();
     const drawn = (await sheet.boundingBox())!;
@@ -57,9 +56,37 @@ async function checkEverySheet(page: Page) {
     await expect(panel.getByTestId("reference-zoom"), name).toHaveText("125%");
     await panel.getByTestId("reference-zoom").click();
     await expect(panel.getByTestId("reference-zoom"), name).toHaveText("100%");
+    await panel.getByTestId("reference-close").click();
+    await expect(panel).toHaveCount(0);
   }
-  await panel.getByTestId("reference-close").click();
-  await expect(panel).toHaveCount(0);
+  // More than one sheet at once.
+  for (const name of ["Periodic table", "Solubility chart"]) {
+    await page.getByTestId("reference-button").click();
+    await page.getByTestId("reference-menu").getByRole("menuitemcheckbox", { name, exact: true }).click();
+  }
+  await expect(page.getByTestId("reference-panel")).toHaveCount(2);
+  // Closing the window underneath works on the first click.
+  await page.getByRole("dialog", { name: "Periodic table", exact: true }).getByTestId("reference-close").click();
+  await expect(page.getByTestId("reference-panel")).toHaveCount(1);
+  await page.getByRole("dialog", { name: "Solubility chart", exact: true }).getByTestId("reference-close").click();
+  await expect(page.getByTestId("reference-panel")).toHaveCount(0);
+}
+
+/** The calculator: typed and clicked, degrees by default, with a history. */
+async function checkCalculator(page: Page) {
+  await page.getByTestId("calculator-button").click();
+  const calc = page.getByTestId("calculator-window");
+  await expect(calc).toBeVisible();
+  const line = calc.getByTestId("calculator-input");
+  await expect(line).toBeFocused();
+  await line.fill("45.0/(22.99+35.45)");
+  await line.press("Enter");
+  await expect(calc.getByTestId("calculator-result")).toHaveText("= 0.7700205339");
+  await line.press("Escape");
+  await expect(line).toHaveValue("");
+  for (const key of ["sine", "3", "0", "close parenthesis", "equals"]) await calc.getByRole("button", { name: key, exact: true }).click();
+  await expect(calc.getByTestId("calculator-result")).toHaveText("= 0.5");
+  await expect(calc.getByTestId("calculator-history").getByRole("listitem")).toHaveCount(2);
 }
 
 test.describe("student sitting", () => {
@@ -78,6 +105,73 @@ test.describe("student sitting", () => {
     await page.getByRole("main").getByTestId("enter-fullscreen").click();
     await expect(page.getByRole("main").getByTestId("test-question").first()).toBeVisible();
     await checkEverySheet(page);
+  });
+
+  test("tools: the calculator, side by side or floating, and the layout is remembered", async ({ page }) => {
+    await noFullscreen(page);
+    await page.goto(`/tests/${quiz.periodTestId}`);
+    await page.getByRole("main").getByTestId("enter-fullscreen").click();
+    await expect(page.getByRole("main").getByTestId("test-question").first()).toBeVisible();
+    await checkCalculator(page);
+
+    // 1280 px wide: floating. Drag it by the title bar; Alt+arrow moves it too.
+    const mode = page.getByTestId("tools-mode");
+    await expect(mode).toHaveAttribute("data-mode", "float");
+    const calc = page.getByTestId("calculator-window");
+    const start = (await calc.boundingBox())!;
+    const bar = (await calc.getByTestId("tool-titlebar").boundingBox())!;
+    await page.mouse.move(bar.x + 40, bar.y + bar.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(bar.x - 260, bar.y + bar.height / 2 + 80, { steps: 5 });
+    await page.mouse.up();
+    const moved = (await calc.boundingBox())!;
+    expect(Math.round(moved.x - start.x)).toBe(-300);
+    expect(Math.round(moved.y - start.y)).toBe(80);
+    await calc.focus();
+    await page.keyboard.press("Alt+ArrowDown");
+    await expect.poll(async () => Math.round((await calc.boundingBox())!.y - moved.y)).toBe(24);
+
+    // Side by side: docked at the right, the question moved over to make room.
+    await mode.click();
+    await expect(mode).toHaveAttribute("data-mode", "side");
+    const dock = page.getByTestId("tools-dock");
+    await expect(dock).toBeVisible();
+    const dockBox = (await dock.boundingBox())!;
+    const question = (await page.getByTestId("test-question").first().boundingBox())!;
+    expect(question.x + question.width).toBeLessThanOrEqual(dockBox.x + 1);
+
+    // Remembered for the sitting: after a reload the calculator docks again.
+    await page.reload();
+    await page.getByRole("main").getByTestId("enter-fullscreen").click();
+    await page.getByTestId("calculator-button").click();
+    await expect(page.getByTestId("tools-dock")).toBeVisible();
+    // Floating again: the dragged position is back.
+    await page.getByTestId("tools-mode").click();
+    await expect.poll(async () => Math.round((await calc.boundingBox())!.x)).toBe(Math.round(moved.x));
+    // Reset layout puts it back where it started.
+    await page.getByTestId("tools-reset").click();
+    await expect.poll(async () => Math.round((await calc.boundingBox())!.x)).toBe(Math.round(start.x));
+    // Minimize keeps the calculator's line; close returns focus to its button.
+    await calc.getByTestId("calculator-input").fill("2^10");
+    await calc.getByTestId("tool-minimize").click();
+    await expect(calc.getByTestId("calculator-input")).toBeHidden();
+    await calc.getByTestId("tool-minimize").click();
+    await expect(calc.getByTestId("calculator-input")).toHaveValue("2^10");
+    await calc.getByTestId("calculator-close").click();
+    await expect(calc).toHaveCount(0);
+    await expect(page.getByTestId("calculator-button")).toBeFocused();
+  });
+
+  test("tools: under 1280 px the windows open side by side", async ({ page }) => {
+    await noFullscreen(page);
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.goto(`/tests/${quiz.periodTestId}`);
+    // A fresh tab: nothing remembered.
+    await page.getByRole("main").getByTestId("enter-fullscreen").click();
+    await page.getByTestId("reference-button").click();
+    await page.getByTestId("reference-menu").getByRole("menuitemcheckbox", { name: "Periodic table" }).click();
+    await expect(page.getByTestId("tools-mode")).toHaveAttribute("data-mode", "side");
+    await expect(page.getByTestId("tools-dock").getByTestId("reference-panel")).toBeVisible();
   });
 });
 

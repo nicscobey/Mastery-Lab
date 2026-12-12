@@ -150,7 +150,7 @@ test.describe("settings and the student's side", () => {
     await expect(back).toBeChecked();
     await back.uncheck();
     await settings.getByTestId("calculator").getByLabel("Scientific").check();
-    await expect(settings.getByText("Saved now; students get the calculator in an upcoming update.")).toBeVisible();
+    await expect(settings.getByText("Students open it from the top of the page, in its own window.")).toBeVisible();
     await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
 
     await page.reload();
