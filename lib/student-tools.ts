@@ -32,23 +32,28 @@ export function dockWidth(viewportWidth: number): number {
 }
 
 /**
- * Where a window first opens when floating. The calculator sits at the right;
- * sheets cascade from the top left, each 32 px further in.
+ * Where a window first opens when floating: just below `top` (the bottom of
+ * the page's tool buttons, so the header stays usable). The calculator sits
+ * at the right; sheets cascade from the left, each 32 px further in.
  */
 export function defaultRect(
   kind: "calculator" | "sheet",
   index: number,
   viewport: { w: number; h: number },
   calculator: "basic" | "scientific" = "scientific",
+  top = 96,
 ): Rect {
+  const y = Math.max(0, Math.min(top, viewport.h - 240));
   if (kind === "calculator") {
     const size = CALC_SIZE[calculator];
-    return clampRect({ x: viewport.w - size.w - 24, y: 96, ...size }, viewport);
+    return clampRect({ x: viewport.w - size.w - 24, y, ...size }, viewport);
   }
   const w = Math.min(Math.round(viewport.w * 0.55), 900);
-  const h = Math.min(Math.round(viewport.h * 0.7), 680);
-  const step = 32 * (index % 6);
-  return clampRect({ x: 24 + step, y: 96 + step, w, h }, viewport);
+  // Each sheet 32 px further in, as far as its whole window still fits on screen.
+  const room = viewport.h - y - 16 - SHEET_MIN.h;
+  const step = Math.max(0, Math.min(32 * (index % 6), room));
+  const h = Math.min(Math.round(viewport.h * 0.7), Math.max(SHEET_MIN.h, viewport.h - y - step - 16), 680);
+  return clampRect({ x: 24 + 32 * (index % 6), y: y + step, w, h }, viewport);
 }
 
 /** Keeps a window's title bar inside the page and its size sensible. */

@@ -49,8 +49,10 @@ async function checkEverySheet(page: Page) {
     const sheet = panel.getByTestId("reference-sheet");
     await expect(sheet, name).toBeVisible();
     const drawn = (await sheet.boundingBox())!;
-    expect(drawn.width, `${name}: drawn width`).toBeGreaterThan(200);
+    // Fitted whole into the window: a portrait page is narrow, a landscape one short.
+    expect(drawn.width, `${name}: drawn width`).toBeGreaterThan(150);
     expect(drawn.height, `${name}: drawn height`).toBeGreaterThan(100);
+    expect(Math.max(drawn.width, drawn.height), `${name}: drawn size`).toBeGreaterThan(250);
     await expect(panel.getByTestId("reference-zoom"), name).toHaveText("100%");
     await panel.getByRole("button", { name: "Zoom in" }).click();
     await expect(panel.getByTestId("reference-zoom"), name).toHaveText("125%");

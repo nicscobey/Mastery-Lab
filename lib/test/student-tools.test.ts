@@ -24,6 +24,15 @@ test("first positions: the calculator at the right, sheets cascading from the le
   assert.equal(b.x - a.x, 32);
   assert.equal(b.y - a.y, 32);
   assert.ok(a.w <= 900 && a.h <= 680);
+  // Below a header whose buttons wrapped to a second row.
+  assert.equal(defaultRect("sheet", 0, screen, "scientific", 140).y, 140);
+  assert.equal(defaultRect("calculator", 0, screen, "basic", 140).y, 140);
+  const low = defaultRect("sheet", 0, { w: 1280, h: 720 }, "scientific", 140);
+  assert.ok(low.y + low.h <= 720, "fits below the header");
+  for (let i = 0; i < 6; i += 1) {
+    const r = defaultRect("sheet", i, { w: 1280, h: 720 }, "scientific", 140);
+    assert.ok(r.y + r.h <= 720, `sheet ${i} fits on screen`);
+  }
 });
 
 test("a window's title bar always stays on screen", () => {

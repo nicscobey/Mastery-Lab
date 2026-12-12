@@ -94,6 +94,8 @@ export function StudentTools({
   const [layout, setLayout] = useState<ToolsLayout | null>(null);
   const [viewport, setViewport] = useState<Viewport | null>(null);
   const [target, setTarget] = useState<HTMLElement | null>(null);
+  // The bottom of the tool buttons when a window opened: new windows open below it.
+  const [toolbarBottom, setToolbarBottom] = useState(96);
   // The sheet menu's place (open) or null (closed).
   const [menu, setMenu] = useState<{ top: number; right: number } | null>(null);
   const calcButton = useRef<HTMLButtonElement>(null);
@@ -108,6 +110,19 @@ export function StudentTools({
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, [anyOpen]);
+
+  // The header can wrap once the layout buttons show (or the screen resizes):
+  // windows that haven't been moved keep opening below the tool buttons.
+  useLayoutEffect(() => {
+    if (!anyOpen) return;
+    const measure = () => {
+      const bottoms = [calcButton.current, refButton.current].flatMap((b) => (b ? [b.getBoundingClientRect().bottom] : []));
+      if (bottoms.length) setToolbarBottom(Math.round(Math.max(...bottoms)) + 12);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [anyOpen, viewport]);
 
   const phone = viewport !== null && viewport.w < PHONE;
   const mode: ToolsMode = phone ? "side" : (layout?.mode ?? (viewport ? defaultMode(viewport.w) : "float"));
@@ -139,8 +154,8 @@ export function StudentTools({
   const rectOf = (id: WindowId, l: ToolsLayout, v: Viewport): Rect => {
     const stored = l.windows[id]?.rect;
     if (stored) return clampRect(stored, v);
-    if (id === "calculator") return defaultRect("calculator", 0, v, calculator === "basic" ? "basic" : "scientific");
-    return defaultRect("sheet", sheetIds.indexOf(id), v);
+    if (id === "calculator") return defaultRect("calculator", 0, v, calculator === "basic" ? "basic" : "scientific", toolbarBottom);
+    return defaultRect("sheet", sheetIds.indexOf(id), v, "scientific", toolbarBottom);
   };
 
   const openWindow = (id: WindowId) => {

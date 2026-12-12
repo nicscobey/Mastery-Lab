@@ -67,7 +67,7 @@ test('a new class starts with no categories, weighted on, and the built-in defau
     attempts_allowed: 1,
     attempt_wait: 'none',
   });
-  assert.deepEqual(d.practice, { category_id: null, reference_sheet_ids: [] });
+  assert.deepEqual(d.practice, { category_id: null, reference_sheet_ids: [], calculator: 'off', after_lock: 'practice' });
   assert.deepEqual(d.lab, { category_id: null, lab_grading: 'score' });
   // A new item with no defaults set: Not graded, today's test settings.
   const { testId, activity } = await newTest(t, c.courseId);
@@ -165,7 +165,8 @@ test('course defaults are checked, merged and copied to new items of each kind',
   await rejects(saveDefaults(t, c.courseId, 'assessment', { time_limit_minutes: 20.5 }), '22023');
   await rejects(saveDefaults(t, c.courseId, 'assessment', { lab_grading: 'score' }), '22023', /unknown setting/);
   await rejects(saveDefaults(t, c.courseId, 'assessment', { calculator: 'graphing' }), '22023', /off, basic or scientific/);
-  await rejects(saveDefaults(t, c.courseId, 'practice', { calculator: 'basic' }), '22023', /unknown setting/);
+  await rejects(saveDefaults(t, c.courseId, 'practice', { calculator: 'graphing' }), '22023');
+  await rejects(saveDefaults(t, c.courseId, 'practice', { after_lock: 'never' }), '22023');
   await rejects(saveDefaults(t, c.courseId, 'practice', { time_limit_minutes: 20 }), '22023', /unknown setting/);
   await rejects(saveDefaults(t, c.courseId, 'lab', { lab_grading: 'points' }), '22023');
   await rejects(saveDefaults(t, c.courseId, 'assessment', { results_release: 'later' }), '22023');
