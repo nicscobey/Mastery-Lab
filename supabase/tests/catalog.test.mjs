@@ -39,6 +39,8 @@ const RPCS = [
   'save_gradebook_categories', 'set_item_category',
   // The assessment page (docs/one-page-builder-design.md §4–§5, steps 3 and 4).
   'assessment_code_locks', 'assessment_needs_code', 'assessment_reached', 'assign_assessment', 'copy_settings_to_periods',
+  // After assigning (step 5).
+  'duplicate_assessment',
   'let_student_try_code_again', 'new_assessment', 'save_assessment_period', 'save_assessment_settings',
   'set_assessment_access_code',
 ].sort();
@@ -135,7 +137,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 157 RPCs, 25 RLS helpers and 5 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 158 RPCs, 25 RLS helpers and 5 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);
