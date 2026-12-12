@@ -164,6 +164,8 @@ export function useAutosave<T>(save: (value: T) => Promise<SaveResult>, { delay 
     (value: T) => {
       latest.current = { value };
       attempt.current = 0;
+      // Not saved yet: the page says "Saving…" until it is, so leaving now isn't "saved".
+      setState("saving");
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => void run.current(), delay);
     },
