@@ -15,6 +15,13 @@ Nothing was pushed or deployed, and the hosted database was not touched.
 
 Every migration, decision and test: `docs/review/builder-3.md`.
 
+**Update after your questions:** draft questions now print (and stay
+drafts); Results says which attempt counts, paper scores included; moving
+Due past Grade locks gives a plain message; "It closes" also stops new
+questions in a round left open; one reference sheet id check. Both
+migrations changed in place (local only). Unit 337/337, DB 311/311, spec
+32 passes. Details: the end of `docs/review/builder-3.md`.
+
 ## Done
 
 - **Step 9, the practice page:** Skills · Settings · Periods & dates tabs

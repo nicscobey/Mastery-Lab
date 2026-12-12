@@ -346,3 +346,54 @@ live in the student's browser.
     report), 4 didn't run. Rerun: 14/14.
   - Spec 20 (tool windows, both browsers) after the last window fix: 17
     and 11 passed.
+
+# After review questions (Dec 12)
+
+Both migrations were changed in place (local only, never on hosted) and the
+changed parts re-applied to the local database. Typecheck and lint pass,
+unit 337/337, DB 311/311, spec 32 passes (Chromium).
+
+1. **Printing with a draft question** used to fail: printing marked every
+   printed question issued, and `questions_draft_never_issued` refuses that
+   for a draft. Now a draft question prints as it is and **stays a draft**
+   (not issued, so still editable); every other printed question is issued
+   as before. The Print dialog says so when there are drafts ("printing
+   this set again shows the edit"). DB test: "a draft question still
+   prints…".
+2. **Paper scores past "attempts allowed"** are kept (as before) and count
+   like any attempt under Highest, Latest or Average. A paper score uses
+   one of the attempts: with all used, opening the assessment online shows
+   the last attempt and starts nothing new. Results now says which score
+   counts:
+   - each student row with more than one attempt: "Attempt 1 (on paper,
+     version 2) counts (the highest)", or "The average of 3 attempts counts
+     (1 on paper)";
+   - the attempt page: "Scored on paper, version 2: 80%", a note that the
+     answers aren't online, and in Attempts each one labeled "(on paper)",
+     with **Counts** on the one that counts, or **In the average** on every
+     one that's averaged.
+
+   Code: `lib/attempt-counting.ts` (unit tests). DB test: "paper scores
+   past attempts allowed…". Spec 32 adds a second paper score.
+3. **Due later than Grade locks** was refused by `assignments_lock_after_due`,
+   and the teacher saw "Something went wrong. Please try again." Now: "Due
+   can't be after Grade locks. On the practice's Periods & progress, move
+   Grade locks later (or clear it), then change Due." The opening-time check
+   has its own message. Unit test in `period-errors.test.ts`. DB test: the
+   refusal names the check, and Due can follow once the lock moves.
+4. **"It closes", as the student:** the earlier test checked only that no
+   new round starts. A new test runs as three students: an answer to a
+   question already on screen at the lock is refused, and a student with
+   their own later Due keeps practicing. It found a gap: a round left open
+   at the lock resumed and could still deal a new question (the answer was
+   then refused). A trigger on `attempt_items` now refuses new questions
+   too. The student sees "This practice has closed: its grade lock has
+   passed."
+5. **Reference sheet ids:** one check, `private.valid_sheet_ids` (an array
+   of at most 20 strings, each a lowercase letter then up to 39 lowercase
+   letters, digits or hyphens), used by course defaults and
+   `save_practice_settings`. That's the rule the assessment settings
+   already used. Practice used to allow 10 sheets and ids starting with a
+   digit or hyphen; it now allows 20 (`reviews_reference_sheets_count`
+   too), like assessments. DB test: both places accept and refuse the same
+   lists.
