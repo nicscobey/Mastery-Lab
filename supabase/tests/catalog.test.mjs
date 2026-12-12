@@ -49,6 +49,8 @@ const RPCS = [
   'set_test_attempts',
   // Who has seen the right answers (builder-2 review).
   'test_answers_seen',
+  // The practice page (step 9).
+  'save_practice_lock', 'save_practice_settings',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 const ANON_RPCS = ['calendar_feed', 'calendars_to_sync', 'keep_alive', 'record_school_calendar_sync_error_by_key', 'sync_school_calendar_by_key'];
@@ -75,6 +77,8 @@ const VIEW_HELPERS = [
   'late_points', 'late_score', 'missing_grade', 'test_student_due_at',
   // Step 7: attempts allowed and used, and the score that counts.
   'test_attempts_allowed', 'test_attempts_used', 'test_counted_score',
+  // Step 9: when a practice grade locks, and the score it locked at.
+  'practice_lock_at', 'practice_pct_at_lock',
 ];
 const DEFERRED_TRIGGER_FUNCTIONS = [
   'tg_check_assignment_has_objectives', 'tg_check_deadline_consistency', 'tg_check_enrollment_events',
@@ -154,7 +158,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 165 RPCs, 32 RLS helpers and 12 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 167 RPCs, 32 RLS helpers and 14 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);
