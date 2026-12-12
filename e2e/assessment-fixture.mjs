@@ -5,7 +5,12 @@
 // straight into the table (as if saved without the app's cleaning), and
 // "assignClass" assigns it to that period, open now with no due time;
 // "accessCode" and "codeLockAfter" set those settings first.
-// Prints {"unit", "test", "assignment"}.
+// "periods": [{ classId, opensMinutes, dueMinutes, release }] assigns to each
+// (minutes from now; dueMinutes null = no Due), then "work": [{ period (index
+// in "periods"), studentId, submit }] starts (and submits) attempts as those
+// students; a period whose Due has passed is closed only after its work is
+// in (its dates are set back afterwards).
+// Prints {"unit", "test", "assignment", "assignments"}.
 //   node e2e/assessment-fixture.mjs <courseId> <title> <questions> [options]
 import { localSupabase } from './local-supabase.mjs';
 
@@ -37,7 +42,29 @@ try {
       options.assignClass,
     ]);
   }
-  process.stdout.write(JSON.stringify({ unit, test, assignment }));
+  const assignments = [];
+  for (const p of options.periods ?? []) {
+    // Open now while the work goes in; the real dates are set after.
+    const [{ id }] = await s.as(teacher, "select public.assign_assessment($1, $2, now() - interval '2 hours', null, null, 'closed', null, null, $3::jsonb) as id", [
+      test,
+      p.classId,
+      JSON.stringify({ results_release: p.release ?? 'on_submit' }),
+    ]);
+    assignments.push(id);
+  }
+  for (const w of options.work ?? []) {
+    const [{ r }] = await s.as(w.studentId, 'select public.start_assessment_attempt($1, $2) as r', [assignments[w.period], options.accessCode ?? null]);
+    if (w.submit) await s.as(w.studentId, 'select public.submit_assessment_attempt($1)', [r.attempt_id]);
+  }
+  for (const [i, p] of (options.periods ?? []).entries()) {
+    const at = (m) => (m === null || m === undefined ? null : new Date(Date.now() + m * 60_000).toISOString());
+    await s.owner(
+      `alter table public.assessment_assignments disable trigger user;
+       update public.assessment_assignments set opens_at = $2, due_at = $3, closes_at = $3 where id = $1;
+       alter table public.assessment_assignments enable trigger user;`.replace(/\$(\d)/g, (_, n) => ['', `'${assignments[i]}'`, `'${at(p.opensMinutes ?? -60)}'`, at(p.dueMinutes) ? `'${at(p.dueMinutes)}'` : 'null'][n]),
+    );
+  }
+  process.stdout.write(JSON.stringify({ unit, test, assignment, assignments }));
 } finally {
   await s.close();
 }

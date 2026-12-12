@@ -395,3 +395,96 @@ export async function saveAssessmentPeriod(courseId: string, assignmentId: strin
   refresh(courseId);
   return { ok: true };
 }
+
+// After assigning (§6) -------------------------------------------------------------------
+
+/** More › Duplicate and "Duplicate to edit": a new draft with the same settings and questions, then its page. */
+export async function duplicateAssessment(courseId: string, testId: string): Promise<AssessmentResult> {
+  await requireTeacher();
+  if (!isUuid(courseId) || !isUuid(testId)) return invalid;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("duplicate_assessment", { p_assessment_id: testId });
+  if (error || typeof data !== "string") return error ? plain(error) : { error: "Something went wrong." };
+  refresh(courseId);
+  redirect(`${testPath(courseId, data)}?new=1`);
+}
+
+/**
+ * "Shift all dates…": every period that hasn't closed moves `count` class
+ * meetings later when its dates follow the school calendar, else `count`
+ * days later. Opens moves only if it hasn't passed; Due and the grade lock
+ * move when set. Each period is saved on its own (the same checks as
+ * editing it); the message says which couldn't move.
+ */
+export async function shiftAssessmentDates(courseId: string, testId: string, count: number): Promise<AssessmentResult> {
+  await requireTeacher();
+  if (!isUuid(courseId) || !isUuid(testId) || !Number.isInteger(count) || count < 1 || count > 10) return invalid;
+  const supabase = await createClient();
+  const { data: rows, error } = await supabase
+    .from("assessment_assignments")
+    .select("id, class_id, opens_at, closes_at, due_at, grade_locks_at, after_lock, due_day, due_rule, reference_sheet_ids, calculator, results_release, show_answers, archived_at, classes(section, school_period_id)")
+    .eq("assessment_id", testId)
+    .is("archived_at", null);
+  if (error) return plain(error);
+  const now = Date.now();
+  const failed: string[] = [];
+  let moved = 0;
+  for (const r of rows ?? []) {
+    if (r.closes_at && Date.parse(r.closes_at as string) <= now) continue;
+    const cls = r.classes as unknown as { section: string | null; school_period_id: string | null } | null;
+    const label = cls?.section ?? "A period";
+    const opened = Date.parse(r.opens_at as string) <= now;
+    const rule = r.due_rule as DueRule | null;
+    let opensAt = r.opens_at as string;
+    let dueAt = r.due_at as string | null;
+    let locksAt = r.grade_locks_at as string | null;
+    let dueDay = r.due_day as string | null;
+    try {
+      if (rule && rule !== "exact" && dueDay && dueAt && cls?.school_period_id) {
+        let meeting: Meeting | null = null;
+        for (let i = 0; i < count; i += 1) {
+          meeting = await meetingOn(supabase, r.class_id as string, nextDate(meeting?.meetsOn ?? dueDay));
+          if (!meeting) break;
+        }
+        if (!meeting) {
+          failed.push(`${label} (no more classes this year)`);
+          continue;
+        }
+        const to = rule === "end_of_class" ? meeting.endsAt : meeting.startsAt;
+        const gap = Date.parse(to) - Date.parse(dueAt);
+        if (locksAt) locksAt = new Date(Date.parse(locksAt) + gap).toISOString();
+        if (!opened && rule === "end_of_class") opensAt = meeting.startsAt;
+        dueAt = to;
+        dueDay = meeting.meetsOn;
+      } else {
+        const later = (iso: string | null) => (iso ? new Date(Date.parse(iso) + count * 86_400_000).toISOString() : null);
+        if (!opened) opensAt = later(opensAt) as string;
+        dueAt = later(dueAt);
+        locksAt = later(locksAt);
+      }
+    } catch {
+      failed.push(label);
+      continue;
+    }
+    const { error: saveError } = await supabase.rpc("save_assessment_period", {
+      p_assignment_id: r.id,
+      p_opens_at: opensAt,
+      p_due_at: dueAt,
+      p_grade_locks_at: locksAt,
+      p_after_lock: r.after_lock,
+      p_due_day: rule === "end_of_class" || rule === "start_of_class" ? dueDay : null,
+      p_due_rule: rule,
+      p_settings: {
+        reference_sheet_ids: r.reference_sheet_ids,
+        calculator: r.calculator,
+        results_release: r.results_release,
+        show_answers: r.show_answers,
+      },
+    });
+    if (saveError) failed.push(label);
+    else moved += 1;
+  }
+  refresh(courseId);
+  if (failed.length > 0) return { error: `Moved ${moved}. Couldn't move ${failed.join(", ")}.`, retry: false };
+  return { ok: true, message: moved === 0 ? "Nothing to move: every period has closed." : `Moved ${moved} ${moved === 1 ? "period" : "periods"}.` };
+}

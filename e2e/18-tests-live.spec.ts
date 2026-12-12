@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { closeTour } from "./helpers";
+import { closeTour, resultsRow } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // Phase 8b: the live view (docs/redesign-phase-8-plan.md). Runs after
@@ -91,7 +91,7 @@ test("Open live view from the test; alerts are only offered, never asked on load
   expect(await page.evaluate(() => (window as unknown as { __asked: number }).__asked)).toBe(1);
   await page.evaluate(() => ((window as unknown as { __asked: number }).__asked = 0));
 
-  await row.getByTestId("open-live-view").click();
+  await resultsRow(page, p3.label).getByTestId("open-live-view").click();
   await expect(page.getByRole("heading", { level: 1, name: `Live: ${QUIZ}` })).toBeVisible();
   livePath = new URL(page.url()).pathname + new URL(page.url()).search;
   await expect(page.getByTestId("live-connection")).toHaveText("Live");

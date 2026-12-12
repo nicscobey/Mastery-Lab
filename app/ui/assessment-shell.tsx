@@ -7,12 +7,15 @@ import { OneTimeTip } from "@/app/ui/one-time-tip";
 import { SavedCheck, SaveStatusPill, SaveStatusProvider, useAutosave } from "@/app/ui/save-status";
 import { ToastProvider } from "@/app/ui/toast";
 import { saveAssessmentSettings } from "@/lib/assessment-actions";
-import { ASSESSMENT_TABS, statusTag, TAB_LABELS, type AssessmentTab, type PeriodSettings, type TabStatus } from "@/lib/assessment-page";
+import { statusTag, tabLabel, tabOrder, type AssessmentTab, type HeaderPrimary, type PeriodSettings, type TabStatus } from "@/lib/assessment-page";
+import { classPath, testLivePath } from "@/lib/paths";
 
 // The assessment page's frame (docs/one-page-builder-design.md §3): a sticky
 // header (breadcrumb, the name typed in place, the save pill, Draft or
-// "Assigned · N periods", Preview as student, Assign…), then the three tabs
-// with a status line each and Next / Back at the end of each. The panels are
+// "Assigned · N periods", Preview as student, the primary slot: Assign… for
+// a draft, the most urgent thing once assigned, §6), then the three tabs
+// with a status line each and Next / Back at the end of each. Once assigned
+// the tabs start with Periods & results. The panels are
 // rendered by the server page and passed in; all stay mounted (hidden) so
 // nothing typed is lost when switching. The open tab is in the URL (?tab=).
 
@@ -64,6 +67,7 @@ export function AssessmentShell({
   statuses,
   panels,
   more,
+  primary,
 }: {
   courseId: string;
   testId: string;
@@ -80,9 +84,12 @@ export function AssessmentShell({
   showTip: boolean;
   statuses: Record<AssessmentTab, TabStatus>;
   panels: Record<AssessmentTab, React.ReactNode>;
-  /** Archive / Remove from class. */
+  /** Archive / Remove from class, or the More menu. */
   more: React.ReactNode;
+  /** Once assigned: the header's primary slot (null: nothing urgent). A draft always shows Assign…. */
+  primary?: HeaderPrimary;
 }) {
+  const tabs = tabOrder(assigned > 0);
   const id = useId();
   const [tab, setTab] = useState<AssessmentTab>(initialTab);
   // Server statuses, with what a tab reported since (cleared when the server's change).
@@ -102,7 +109,7 @@ export function AssessmentShell({
     url.searchParams.set("tab", next);
     url.searchParams.delete("new");
     window.history.replaceState(window.history.state, "", url);
-    if (focus) tabRefs.current[ASSESSMENT_TABS.indexOf(next)]?.focus();
+    if (focus) tabRefs.current[tabs.indexOf(next)]?.focus();
     else top.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   };
 
@@ -121,7 +128,8 @@ export function AssessmentShell({
   }, [tab, statuses]);
 
   const audience = assigned > 0 ? "Changes reach students right away" : "Only you can see this draft";
-  const index = ASSESSMENT_TABS.indexOf(tab);
+  const index = tabs.indexOf(tab);
+  const slot: HeaderPrimary = assigned > 0 ? (primary ?? null) : { kind: "assign" };
 
   return (
     <ToastProvider>
@@ -153,10 +161,25 @@ export function AssessmentShell({
                 ) : (
                   <span className="text-xs text-slate-500">Add a question to preview it</span>
                 )}
-                {!archived && (
+                {!archived && slot?.kind === "assign" && (
                   <button type="button" className={primaryButtonClass} onClick={() => go("periods")} data-testid="header-assign">
                     Assign…
                   </button>
+                )}
+                {!archived && slot?.kind === "live" && (
+                  <Link
+                    href={testLivePath(courseId, testId, slot.periodId)}
+                    className="inline-flex items-center gap-2 rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800"
+                    data-testid="header-live"
+                  >
+                    <span aria-hidden className="h-2 w-2 rounded-full bg-white" />
+                    {slot.label}
+                  </Link>
+                )}
+                {!archived && slot?.kind === "attention" && (
+                  <Link href={`${classPath(courseId)}#needs-attention`} className={primaryButtonClass} data-testid="header-attention">
+                    {slot.label}
+                  </Link>
                 )}
                 {more}
               </div>
@@ -168,7 +191,7 @@ export function AssessmentShell({
               There&rsquo;s no Save button: STEMwise saves every change as you make it. Students see nothing until you Assign.
             </OneTimeTip>
           </div>
-          {locked && (
+          {locked && !(assigned > 0 && tab === "periods") && (
             <p className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-700" data-testid="locked-note">
               Locked: students have started. The questions, time limit and shuffles can&rsquo;t change; dates and score
               release still can.
@@ -182,12 +205,12 @@ export function AssessmentShell({
             onKeyDown={(e) => {
               if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
               e.preventDefault();
-              const n = ASSESSMENT_TABS.length;
+              const n = tabs.length;
               const next = e.key === "Home" ? 0 : e.key === "End" ? n - 1 : (index + (e.key === "ArrowRight" ? 1 : -1) + n) % n;
-              go(ASSESSMENT_TABS[next], true);
+              go(tabs[next], true);
             }}
           >
-            {ASSESSMENT_TABS.map((t, i) => {
+            {tabs.map((t, i) => {
               const s = live[t];
               return (
                 <button
@@ -208,8 +231,8 @@ export function AssessmentShell({
                   }`}
                 >
                   <span className={`block text-sm font-semibold ${tab === t ? "text-brand-800" : "text-slate-700"}`}>
-                    <span className="mr-1 text-slate-400">{i + 1}.</span>
-                    {TAB_LABELS[t]}
+                    {assigned === 0 && <span className="mr-1 text-slate-400">{i + 1}.</span>}
+                    {tabLabel(t, assigned > 0)}
                   </span>
                   <span
                     className={`mt-0.5 block truncate text-xs ${
@@ -225,7 +248,7 @@ export function AssessmentShell({
             })}
           </div>
 
-          {ASSESSMENT_TABS.map((t, i) => (
+          {tabs.map((t, i) => (
             <section
               key={t}
               role="tabpanel"
@@ -239,15 +262,15 @@ export function AssessmentShell({
               {panels[t]}
               <div className="mt-8 flex items-center justify-between border-t border-slate-200 pt-4">
                 {i > 0 ? (
-                  <button type="button" className={secondaryButtonClass} onClick={() => go(ASSESSMENT_TABS[i - 1])}>
-                    ← {TAB_LABELS[ASSESSMENT_TABS[i - 1]]}
+                  <button type="button" className={secondaryButtonClass} onClick={() => go(tabs[i - 1])}>
+                    ← {tabLabel(tabs[i - 1], assigned > 0)}
                   </button>
                 ) : (
                   <span />
                 )}
-                {i < ASSESSMENT_TABS.length - 1 && (
-                  <button type="button" className={secondaryButtonClass} onClick={() => go(ASSESSMENT_TABS[i + 1])} data-testid={`next-${t}`}>
-                    Next: {TAB_LABELS[ASSESSMENT_TABS[i + 1]]} →
+                {i < tabs.length - 1 && (
+                  <button type="button" className={secondaryButtonClass} onClick={() => go(tabs[i + 1])} data-testid={`next-${t}`}>
+                    Next: {tabLabel(tabs[i + 1], assigned > 0)} →
                   </button>
                 )}
               </div>

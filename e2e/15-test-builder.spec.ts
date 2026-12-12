@@ -289,10 +289,10 @@ test.describe("teacher", () => {
     await row3.getByRole("button", { name: "Unarchive" }).click();
     await expect(row3.getByRole("button", { name: "Archive" })).toBeVisible();
 
-    // Assigned: Remove gives way to Archive; the page now opens on Periods & dates.
+    // Assigned: Remove gives way to More ▾ (Duplicate, Archive); the page now opens on Periods & results.
     await expect(page.getByRole("button", { name: "Remove from class" })).toHaveCount(0);
     await page.goto(page.url().replace(/\?.*$/, ""));
-    await expect(tab(page, /Periods & dates/)).toHaveAttribute("aria-selected", "true");
+    await expect(tab(page, /Periods & results/)).toHaveAttribute("aria-selected", "true");
     await noMasterWord(page);
     await shot(page, "test-periods");
   });

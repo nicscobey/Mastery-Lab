@@ -50,3 +50,6 @@ export async function closeTour(page: Page) {
 export async function settled(page: Page) {
   await expect(page.locator("time", { hasText: "…" })).toHaveCount(0);
 }
+
+/** A period's row in an assessment's "Periods & results" table (shown once it's assigned). */
+export const resultsRow = (page: Page, label: string) => page.getByTestId("results-row").filter({ hasText: label });

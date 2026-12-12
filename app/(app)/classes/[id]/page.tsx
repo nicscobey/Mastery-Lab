@@ -183,6 +183,7 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
       <ClassHeader content={content} tab="overview" aside={periodFilter} />
 
       <div className="grid items-start gap-6 md:grid-cols-2">
+        <div id="needs-attention" className="scroll-mt-4">
         <Card title="Needs your attention">
           {attention.length === 0 ? (
             <p className="px-5 py-4 text-sm text-slate-500">
@@ -225,6 +226,7 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
             </ul>
           )}
         </Card>
+        </div>
 
         <Card title="Coming up" description={`Due in the next ${COMING_UP_DAYS} days`}>
           {comingUp.length === 0 ? (

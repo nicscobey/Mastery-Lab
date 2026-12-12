@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { closeTour } from "./helpers";
+import { closeTour, resultsRow } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // Phase 8a: results and tests across the app (docs/redesign-phase-8-plan.md).
@@ -19,7 +19,7 @@ test.describe("teacher", () => {
     await page.goto(`${cls}/units`);
     await closeTour(page);
     await page.getByRole("link", { name: QUIZ, exact: true }).click();
-    await page.getByTestId("test-period-row").filter({ hasText: p2.label }).getByRole("link", { name: "Results" }).click();
+    await resultsRow(page, p2.label).getByRole("link", { name: "Results" }).click();
     const main = page.getByRole("main");
     await expect(main.getByRole("heading", { level: 1 })).toHaveText(`${QUIZ}: ${p2.label}`);
     await expect(main.getByTestId("test-summary")).toContainText("Average");

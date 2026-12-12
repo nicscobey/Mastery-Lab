@@ -24,6 +24,12 @@ export function parseTab(value: unknown, assigned = false): AssessmentTab {
   return assigned ? "periods" : "questions";
 }
 
+/** The tabs in order: Questions · Settings · Periods & dates for a draft; Periods & results first once assigned (§6). */
+export const tabOrder = (assigned: boolean): AssessmentTab[] => (assigned ? ["periods", "questions", "settings"] : [...ASSESSMENT_TABS]);
+
+/** "Periods & results" once assigned. */
+export const tabLabel = (tab: AssessmentTab, assigned: boolean) => (tab === "periods" && assigned ? "Periods & results" : TAB_LABELS[tab]);
+
 /** A tab's status line: done (green check), needs work (amber "!"), not done (orange). */
 export type TabStatus = { tone: "done" | "warn" | "todo"; text: string };
 
@@ -272,4 +278,83 @@ export function assignBlocker(items: BlockItem[], pools: Map<string, number>, dr
     return "A random block asks for more questions than its skill has.";
   }
   return null;
+}
+
+// After assigning (§6) ---------------------------------------------------------------
+
+/**
+ * Where a period is: archived; not open yet; live (someone is working);
+ * open (nobody working right now); closed; scores released (by hand, or
+ * "after it closes" once nobody can still take it).
+ */
+export type PeriodStage = "archived" | "not_open" | "live" | "open" | "closed" | "released";
+/** The period's main button: Edit settings → Open live view → Release scores → Results. */
+export type NextStep = "settings" | "live" | "release" | "results";
+
+export type StageInput = {
+  opensAt: string;
+  closesAt: string | null;
+  archived: boolean;
+  release: ResultsRelease;
+  released: boolean;
+  stillTaking: number;
+  counts: { notStarted: number; inProgress: number; submitted: number; missing: number };
+};
+
+export function periodStage(p: StageInput, now: number): { stage: PeriodStage; next: NextStep | null; primary: boolean } {
+  const work = p.counts.inProgress + p.counts.submitted + p.counts.missing > 0;
+  if (p.archived) return { stage: "archived", next: work ? "results" : null, primary: false };
+  if (Date.parse(p.opensAt) > now) return { stage: "not_open", next: "settings", primary: false };
+  const closed = p.closesAt !== null && Date.parse(p.closesAt) <= now;
+  if (p.counts.inProgress > 0) return { stage: "live", next: "live", primary: true };
+  if (!closed) return { stage: "open", next: "live", primary: false };
+  if (p.release === "manual" && !p.released) return { stage: "closed", next: "release", primary: true };
+  const released = p.released || (p.release === "after_close" && p.stillTaking === 0);
+  return { stage: released ? "released" : "closed", next: "results", primary: false };
+}
+
+export const STAGE_LABELS: Record<Exclude<PeriodStage, "not_open">, string> = {
+  archived: "Archived",
+  live: "Live now",
+  open: "Open",
+  closed: "Closed",
+  released: "Scores released",
+};
+
+export const NEXT_STEP_LABELS: Record<NextStep, string> = {
+  settings: "Edit settings",
+  live: "Open live view",
+  release: "Release scores",
+  results: "Results",
+};
+
+/** The students bar's widths (percent of the period) and its line: "11 submitted · 17 in progress · 3 not started · 2 missing". */
+export function studentsBar(c: StageInput["counts"]): { submitted: number; inProgress: number; text: string } {
+  const total = c.notStarted + c.inProgress + c.submitted + c.missing;
+  const pct = (n: number) => (total === 0 ? 0 : Math.round((n / total) * 1000) / 10);
+  const parts = [
+    c.submitted > 0 && `${c.submitted} submitted`,
+    c.inProgress > 0 && `${c.inProgress} in progress`,
+    c.notStarted > 0 && `${c.notStarted} not started`,
+    c.missing > 0 && `${c.missing} missing`,
+  ].filter(Boolean);
+  return { submitted: pct(c.submitted), inProgress: pct(c.inProgress), text: parts.length ? parts.join(" · ") : "No students yet" };
+}
+
+/**
+ * The header's primary slot once assigned (§3.1, §6): the most urgent thing.
+ * Live in one period → "Live now in Period 3"; in several → "Live now in 2
+ * periods"; else "Needs attention · N"; else Assign… while a period is left.
+ */
+export type HeaderPrimary =
+  | { kind: "live"; label: string; periodId: string | null }
+  | { kind: "attention"; label: string }
+  | { kind: "assign" }
+  | null;
+
+export function headerPrimary(live: { periodId: string; label: string }[], attention: number, canAssign: boolean): HeaderPrimary {
+  if (live.length === 1) return { kind: "live", label: `Live now in ${live[0].label}`, periodId: live[0].periodId };
+  if (live.length > 1) return { kind: "live", label: `Live now in ${live.length} periods`, periodId: null };
+  if (attention > 0) return { kind: "attention", label: `Needs attention · ${attention}` };
+  return canAssign ? { kind: "assign" } : null;
 }

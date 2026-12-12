@@ -3,20 +3,23 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActionButton } from "@/app/ui/action-button";
+import { MoreMenu } from "@/app/ui/assessment-after";
 import { AssessmentPeriodsTab, type AssignedRowView } from "@/app/ui/assessment-periods";
+import { LockedQuestionsCard, PeriodsResults, type ResultsRow } from "@/app/ui/assessment-results";
 import { AssessmentSettingsTab } from "@/app/ui/assessment-settings";
 import { AssessmentShell } from "@/app/ui/assessment-shell";
 import { ClassSkeleton } from "@/app/ui/class-header";
 import { TestAlertsSetup } from "@/app/ui/test-alerts";
 import { TestQuestions } from "@/app/ui/test-builder";
 import { getAssessmentPage, type AssignedRow } from "@/lib/assessment-data";
-import { assignBlocker, parseTab, settingsSummary, statusTag, type AssessmentTab, type TabStatus } from "@/lib/assessment-page";
+import { duplicateAssessment } from "@/lib/assessment-actions";
+import { assignBlocker, headerPrimary, parseTab, periodStage, settingsSummary, statusTag, type AssessmentTab, type TabStatus } from "@/lib/assessment-page";
+import { getAttentionFlags } from "@/lib/attention";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
-import { classPath, classUnitsPath, testLivePath, testPreviewPath, testResultsPath } from "@/lib/paths";
+import { classPath, classUnitsPath, testPreviewPath } from "@/lib/paths";
 import { SHEETS } from "@/lib/reference-sheets/registry";
 import { closeTestPeriodNow, releaseTestResults, removeTest, setTestArchived, setTestPeriodArchived } from "@/lib/test-actions";
-import { periodIsLive } from "@/lib/test-live";
 import {
   canCloseNow,
   closeNowConfirmText,
@@ -50,7 +53,7 @@ export default function AssessmentPage({ params, searchParams }: PageProps<"/cla
 
 async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { courseId: string; testId: string; tab: unknown; isNew: boolean }) {
   const user = await requireTeacher();
-  const [content, tutorials] = await Promise.all([getClassContent(user.id, courseId), getCompletedTutorials()]);
+  const [content, tutorials, flags] = await Promise.all([getClassContent(user.id, courseId), getCompletedTutorials(), getAttentionFlags(user.id, courseId)]);
   if (!content) notFound();
   const page = await getAssessmentPage(content, testId);
   if (!page) notFound();
@@ -110,18 +113,43 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
     countsText: periodCountsText(r.counts),
     released: r.releasedAt !== null,
     closed: r.closesAt !== null && Date.parse(r.closesAt) <= now,
-    actions: <RowActions courseId={courseId} testId={test.id} row={r} label={labelFor.get(r.periodId) ?? "A period"} testArchived={test.archived} now={now} />,
+    actions: <RowActions courseId={courseId} row={r} label={labelFor.get(r.periodId) ?? "A period"} testArchived={test.archived} now={now} />,
   }));
 
+  // After assigning (§6): each period's stage and next step, and the header's most urgent thing.
+  const results: ResultsRow[] = rows.map((r) => ({
+    id: r.id,
+    periodId: r.periodId,
+    label: labelFor.get(r.periodId) ?? "A period",
+    opensAt: r.opensAt,
+    closesAt: r.closesAt,
+    dueAt: r.dueAt,
+    archived: r.archived,
+    release: r.release,
+    released: r.releasedAt !== null,
+    stillTaking: r.stillTaking,
+    counts: r.counts,
+    showAnswers: r.showAnswers,
+  }));
+  const live = results.filter((r) => periodStage(r, now).stage === "live").map((r) => ({ periodId: r.periodId, label: r.label }));
+  const attention = new Set(
+    flags.flatMap((f) => (f.kind === "missing" && f.work.kind === "test" && f.work.testId === test.id ? [f.studentId] : [])),
+  ).size;
+  const primary = headerPrimary(live, attention, !test.archived && unassigned.length > 0);
+
+  const duplicate = <ActionButton action={duplicateAssessment.bind(null, courseId, test.id)} label="Duplicate" pendingLabel="Duplicating…" />;
   const more = test.archived ? (
     <ActionButton action={setTestArchived.bind(null, courseId, test.id, false)} label="Unarchive" pendingLabel="Unarchiving…" />
   ) : assignedCount > 0 ? (
-    <ActionButton
-      action={setTestArchived.bind(null, courseId, test.id, true)}
-      label="Archive"
-      pendingLabel="Archiving…"
-      confirmMessage={`Archive ${test.title}? Students stop seeing it; their work stays in Grades.`}
-    />
+    <MoreMenu>
+      {duplicate}
+      <ActionButton
+        action={setTestArchived.bind(null, courseId, test.id, true)}
+        label="Archive"
+        pendingLabel="Archiving…"
+        confirmMessage={`Archive ${test.title}? Students stop seeing it; their work stays in Grades.`}
+      />
+    </MoreMenu>
   ) : (
     <ActionButton
       action={removeTest.bind(null, courseId, test.id)}
@@ -159,6 +187,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
       showTip={!tutorials.has("autosave_tip")}
       statuses={statuses}
       more={more}
+      primary={primary}
       panels={{
         questions: (
           <TestQuestions
@@ -198,6 +227,21 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
         ),
         periods: (
           <>
+            {assignedCount > 0 && (
+              <div className="mb-6 space-y-4">
+                <PeriodsResults
+                  courseId={courseId}
+                  testId={test.id}
+                  rows={results}
+                  now={now}
+                  canAssignMore={!test.archived && unassigned.length > 0}
+                  canShift={!test.archived && rows.some((r) => !r.archived && (r.closesAt === null || Date.parse(r.closesAt) > now))}
+                  calendar={rows.some((r) => linkedFor.get(r.periodId) && r.rule !== null && r.rule !== "exact")}
+                  archived={test.archived}
+                />
+                {started && <LockedQuestionsCard courseId={courseId} testId={test.id} summary={`${questionsLabel(n)}, ${pointsLabel(totalPoints(items))}`} />}
+              </div>
+            )}
             <AssessmentPeriodsTab
               key={rows.map((r) => r.id).join()}
               courseId={courseId}
@@ -225,36 +269,25 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
   );
 }
 
-/** A period's next steps: Live view, Results, Close now, Release results, Archive. */
+/** A period's other actions (its main next step is in Periods & results): Close now, Release results early, Archive. */
 function RowActions({
   courseId,
-  testId,
   row: p,
   label,
   testArchived,
   now,
 }: {
   courseId: string;
-  testId: string;
   row: AssignedRow;
   label: string;
   testArchived: boolean;
   now: number;
 }) {
-  const started = p.counts.inProgress + p.counts.submitted > 0;
-  const canRelease = !p.archived && !p.releasedAt && p.release !== "on_submit";
+  // "Release scores" is the period's next step once it has closed (manual); before that it can be released early here.
+  const canRelease =
+    !p.archived && !p.releasedAt && p.release !== "on_submit" && periodStage({ ...p, released: false }, now).next !== "release";
   return (
     <>
-      {!p.archived && periodIsLive(p.opensAt, p.closesAt, p.counts.inProgress, now) && (
-        <Link href={testLivePath(courseId, testId, p.periodId)} className="rounded-md bg-red-50 px-2 py-1 font-medium text-red-800 hover:bg-red-100" data-testid="open-live-view">
-          Open live view
-        </Link>
-      )}
-      {(started || p.counts.missing > 0) && (
-        <Link href={testResultsPath(courseId, testId, p.periodId)} className="rounded-md px-2 py-1 font-medium text-brand-700 hover:bg-brand-50">
-          Results
-        </Link>
-      )}
       {!testArchived && canCloseNow(p.opensAt, p.closesAt, p.archived, now) && (
         <ActionButton
           action={closeTestPeriodNow.bind(null, courseId, p.id)}

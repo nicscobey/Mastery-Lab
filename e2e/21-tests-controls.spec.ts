@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { closeTour } from "./helpers";
+import { closeTour, resultsRow } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // Phase 8c: the teacher's controls (docs/redesign-phase-8-plan.md). Runs
@@ -26,7 +26,7 @@ async function openTest(page: Page) {
 
 async function openResults(page: Page, label: string) {
   await openTest(page);
-  await page.getByTestId("test-period-row").filter({ hasText: label }).getByRole("link", { name: "Results" }).click();
+  await resultsRow(page, label).getByRole("link", { name: "Results" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`${QUIZ}: ${label}`);
 }
 
@@ -42,12 +42,12 @@ test("Allow another attempt from the results; which attempt counts is on the tes
   await page.getByRole("tablist", { name: "Assessment" }).getByRole("tab", { name: /Settings/ }).click();
   const counts = page.getByRole("radiogroup", { name: "With another attempt, the score that counts" });
   await expect(counts.getByLabel("Highest")).toBeChecked();
-  await page.getByRole("tablist", { name: "Assessment" }).getByRole("tab", { name: /Periods & dates/ }).click();
+  await page.getByRole("tablist", { name: "Assessment" }).getByRole("tab", { name: /Periods & results/ }).click();
 
   const p3Row = page.getByTestId("test-period-row").filter({ hasText: p3.label });
   periodTestId = (await p3Row.getAttribute("data-period-test-id")) ?? "";
   expect(periodTestId).not.toBe("");
-  await p3Row.getByRole("link", { name: "Results" }).click();
+  await resultsRow(page, p3.label).getByRole("link", { name: "Results" }).click();
   const lena = page.getByTestId("test-result-row").filter({ hasText: students.lena.name });
   await expect(lena).toContainText("Submitted");
   await lena.getByTestId("student-manage").locator("summary").click();
@@ -74,7 +74,7 @@ test("Pause, Add time, Resume and Submit for student reach the student's page at
 
     // The teacher's live view: Lena working, with the controls.
     await openTest(page);
-    await page.getByTestId("test-period-row").filter({ hasText: p3.label }).getByTestId("open-live-view").click();
+    await resultsRow(page, p3.label).getByTestId("open-live-view").click();
     await expect(page.getByTestId("live-connection")).toHaveText("Live");
     const row = page.getByTestId("live-row").filter({ hasText: students.lena.name });
     await expect(row).toContainText("Working", { timeout: 10_000 });
@@ -187,14 +187,14 @@ test("a reload isn't leaving (\"reloaded\", not counted, no alert); a quick tab 
   await openTest(page);
   const p2Row = page.getByTestId("test-period-row").filter({ hasText: p2.label });
   const p2TestId = (await p2Row.getAttribute("data-period-test-id")) ?? "";
-  await p2Row.getByRole("link", { name: "Results" }).click();
+  await resultsRow(page, p2.label).getByRole("link", { name: "Results" }).click();
   const avery = page.getByTestId("test-result-row").filter({ hasText: students.avery.name });
   await avery.getByTestId("student-manage").locator("summary").click();
   await avery.getByTestId("allow-another-attempt").click();
   await expect(avery.getByTestId("student-another-attempt").getByRole("status")).toHaveText("Saved.");
 
   await openTest(page);
-  await page.getByTestId("test-period-row").filter({ hasText: p2.label }).getByTestId("open-live-view").click();
+  await resultsRow(page, p2.label).getByTestId("open-live-view").click();
   await expect(page.getByTestId("live-connection")).toHaveText("Live");
   const row = page.getByTestId("live-row").filter({ hasText: students.avery.name });
   const log = page.getByTestId("live-log");

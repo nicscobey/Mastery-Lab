@@ -22,6 +22,11 @@ import {
   settingsSummary,
   shortClassWarning,
   statusTag,
+  headerPrimary,
+  periodStage,
+  studentsBar,
+  tabLabel,
+  tabOrder,
 } from "../assessment-page";
 
 const DEFAULTS_RAW = {
@@ -162,4 +167,60 @@ test("blockers: no questions, a draft question, a random block bigger than its p
   assert.equal(assignBlocker([{ kind: "question", questionId: "q1" }], new Map(), new Set(["q1"])), "A draft question is on it. Activate it on its skill page, or take it off.");
   assert.equal(assignBlocker([{ kind: "random", objectiveId: "s", count: 3 }], new Map([["s", 2]]), new Set()), "A random block asks for more questions than its skill has.");
   assert.equal(assignBlocker([{ kind: "random", objectiveId: "s", count: 2 }, { kind: "question", questionId: "q1" }], new Map([["s", 2]]), new Set()), null);
+});
+
+// After assigning (§6) -------------------------------------------------------------
+
+test("tab order: Questions first for a draft, Periods & results first once assigned", () => {
+  assert.deepEqual(tabOrder(false), ["questions", "settings", "periods"]);
+  assert.deepEqual(tabOrder(true), ["periods", "questions", "settings"]);
+  assert.equal(tabLabel("periods", false), "Periods & dates");
+  assert.equal(tabLabel("periods", true), "Periods & results");
+  assert.equal(tabLabel("questions", true), "Questions");
+});
+
+test("periodStage: Edit settings → Open live view → Release scores → Results", () => {
+  const NOW = Date.parse("2026-12-10T15:00:00Z");
+  const base = {
+    opensAt: "2026-12-10T14:00:00Z",
+    closesAt: "2026-12-10T16:00:00Z",
+    archived: false,
+    release: "manual" as const,
+    released: false,
+    stillTaking: 0,
+    counts: { notStarted: 3, inProgress: 0, submitted: 0, missing: 0 },
+  };
+  assert.deepEqual(periodStage({ ...base, opensAt: "2026-12-11T14:00:00Z" }, NOW), { stage: "not_open", next: "settings", primary: false });
+  assert.deepEqual(periodStage(base, NOW), { stage: "open", next: "live", primary: false });
+  assert.deepEqual(periodStage({ ...base, counts: { ...base.counts, inProgress: 2 } }, NOW), { stage: "live", next: "live", primary: true });
+  const closed = { ...base, closesAt: "2026-12-10T14:30:00Z", counts: { notStarted: 0, inProgress: 0, submitted: 5, missing: 1 } };
+  assert.deepEqual(periodStage(closed, NOW), { stage: "closed", next: "release", primary: true });
+  assert.deepEqual(periodStage({ ...closed, released: true }, NOW), { stage: "released", next: "results", primary: false });
+  assert.deepEqual(periodStage({ ...closed, release: "after_close" }, NOW), { stage: "released", next: "results", primary: false });
+  assert.deepEqual(periodStage({ ...closed, release: "after_close", stillTaking: 1 }, NOW), { stage: "closed", next: "results", primary: false });
+  assert.deepEqual(periodStage({ ...closed, release: "on_submit" }, NOW), { stage: "closed", next: "results", primary: false });
+  // Someone still working after the close (extra time) keeps it live.
+  assert.deepEqual(periodStage({ ...closed, counts: { ...closed.counts, inProgress: 1 } }, NOW), { stage: "live", next: "live", primary: true });
+  // No close time: open until Close now.
+  assert.equal(periodStage({ ...base, closesAt: null }, NOW).stage, "open");
+  assert.deepEqual(periodStage({ ...closed, archived: true }, NOW), { stage: "archived", next: "results", primary: false });
+  assert.deepEqual(periodStage({ ...base, archived: true }, NOW), { stage: "archived", next: null, primary: false });
+});
+
+test("studentsBar: widths and the counts line", () => {
+  assert.deepEqual(studentsBar({ notStarted: 3, inProgress: 17, submitted: 11, missing: 0 }), {
+    submitted: 35.5,
+    inProgress: 54.8,
+    text: "11 submitted · 17 in progress · 3 not started",
+  });
+  assert.equal(studentsBar({ notStarted: 0, inProgress: 0, submitted: 28, missing: 2 }).text, "28 submitted · 2 missing");
+  assert.deepEqual(studentsBar({ notStarted: 0, inProgress: 0, submitted: 0, missing: 0 }), { submitted: 0, inProgress: 0, text: "No students yet" });
+});
+
+test("headerPrimary: live first, then needs attention, then Assign…", () => {
+  assert.deepEqual(headerPrimary([{ periodId: "p3", label: "Period 3" }], 4, true), { kind: "live", label: "Live now in Period 3", periodId: "p3" });
+  assert.deepEqual(headerPrimary([{ periodId: "a", label: "A" }, { periodId: "b", label: "B" }], 0, false), { kind: "live", label: "Live now in 2 periods", periodId: null });
+  assert.deepEqual(headerPrimary([], 3, true), { kind: "attention", label: "Needs attention · 3" });
+  assert.deepEqual(headerPrimary([], 0, true), { kind: "assign" });
+  assert.equal(headerPrimary([], 0, false), null);
 });

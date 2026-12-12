@@ -144,7 +144,7 @@ export function AssessmentPeriodsTab({
       {assigned.length > 0 && (
         <section aria-labelledby="assigned-heading" className="rounded-xl border border-slate-200 bg-white">
           <h2 id="assigned-heading" className="border-b border-slate-100 px-5 py-3 text-base font-semibold text-slate-900">
-            Assigned
+            Dates and settings by period
           </h2>
           <ul className="divide-y divide-slate-100" data-testid="assigned-rows">
             {assigned.map((r) => (
@@ -341,7 +341,7 @@ function AssignPlanner({
         : null;
 
   return (
-    <section aria-labelledby={`${id}-heading`} className="space-y-5 rounded-xl border border-slate-200 bg-white p-5" data-testid="assign-planner">
+    <section id="assign-planner" aria-labelledby={`${id}-heading`} className="scroll-mt-24 space-y-5 rounded-xl border border-slate-200 bg-white p-5" data-testid="assign-planner">
       <h2 id={`${id}-heading`} className="text-base font-semibold text-slate-900">
         {more ? "Assign to more periods" : "Assign"}
       </h2>
@@ -897,7 +897,7 @@ function AssignedRow({
   }
 
   return (
-    <li className="space-y-2 px-5 py-4 text-sm" data-testid="test-period-row" data-period-test-id={row.id}>
+    <li id={`period-${row.id}`} className="scroll-mt-24 space-y-2 px-5 py-4 text-sm target:bg-brand-50" data-testid="test-period-row" data-period-test-id={row.id}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="font-semibold text-slate-900">{row.label}</span>
         {row.archived && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700">Archived</span>}

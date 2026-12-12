@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { closeTour } from "./helpers";
+import { closeTour, resultsRow } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // The assessment page's new settings and Periods & dates with a school
@@ -182,7 +182,7 @@ test.describe("settings and the student's side", () => {
     expect(periodTestId).not.toBe("");
     await expect(row.getByTestId("row-rule")).toHaveText("");
 
-    await row.getByTestId("open-live-view").click();
+    await resultsRow(page, p2.label).getByTestId("open-live-view").click();
     await expect(page.getByTestId("live-access-code")).toContainText("Lab42x");
   });
 });
@@ -285,7 +285,7 @@ test.describe("quick fill from the school calendar", () => {
     await expect(page.getByTestId("assessment-settings")).toBeVisible();
     let overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);
-    await tabs(page).getByRole("tab", { name: /Periods & dates/ }).click();
+    await tabs(page).getByRole("tab", { name: /Periods & results/ }).click();
     await expect(page.getByTestId("periods-tab")).toBeVisible();
     overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);
@@ -295,7 +295,7 @@ test.describe("quick fill from the school calendar", () => {
 test.describe("the live view", () => {
   test("the student's wrong access code is in What's happened (never the code)", async ({ page }) => {
     await page.goto(`${cls}/tests/${accessTest.test}?tab=periods`);
-    await page.getByTestId("test-period-row").filter({ hasText: p2.label }).getByTestId("open-live-view").click();
+    await resultsRow(page, p2.label).getByTestId("open-live-view").click();
     const log = page.getByTestId("live-log");
     await expect(log).toContainText("entered a wrong access code");
     await expect(log).not.toContainText("WRONG1");
