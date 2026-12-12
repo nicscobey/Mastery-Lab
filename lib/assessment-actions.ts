@@ -9,6 +9,7 @@ import { toAttemptCounts, toAttemptsAllowed, toAttemptWait, type AttemptCounts, 
 import { testPath } from "@/lib/paths";
 import { isSheetId } from "@/lib/reference-sheets/registry";
 import { RICH_TEXT_MAX_LENGTH, richTextToPlain, sanitizeRichText } from "@/lib/rich-text";
+import { isDate, meetingOn, nextDate, shortDate, zonesOf, type Meeting } from "@/lib/school-meetings";
 import { todayIn } from "@/lib/school-calendar";
 import { createClient } from "@/lib/supabase/server";
 
@@ -186,7 +187,7 @@ export async function copySettingsToPeriods(courseId: string, testId: string, as
 
 // Quick fill (§5.1) ------------------------------------------------------------------
 
-export type Meeting = { meetsOn: string; startsAt: string; endsAt: string; provisional: boolean; dayTitle: string | null };
+export type { Meeting };
 /** One period's worked-out times. No meeting: `note` says why (typed by hand instead). */
 export type FillRow = {
   periodId: string;
@@ -197,37 +198,6 @@ export type FillRow = {
   meeting: Meeting | null;
   note: string | null;
 };
-
-const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T12:00:00Z`));
-const nextDate = (d: string) => new Date(Date.parse(`${d}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
-const shortDate = (d: string) =>
-  new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
-
-type Supabase = Awaited<ReturnType<typeof createClient>>;
-
-async function meetingOn(supabase: Supabase, classId: string, date: string): Promise<Meeting | null> {
-  const { data, error } = await supabase.rpc("period_meeting", { p_class_id: classId, p_date: date });
-  if (error) throw new Error("Could not read the school calendar.");
-  const m = (data as { meets_on: string; starts_at: string; ends_at: string; provisional: boolean; day_title: string | null }[] | null)?.[0];
-  return m
-    ? { meetsOn: m.meets_on, startsAt: new Date(m.starts_at).toISOString(), endsAt: new Date(m.ends_at).toISOString(), provisional: m.provisional, dayTitle: m.day_title }
-    : null;
-}
-
-/** Each period's school zone, or null when it isn't linked to a school period. */
-async function zonesOf(supabase: Supabase, periodIds: string[]): Promise<Map<string, string | null>> {
-  const { data, error } = await supabase
-    .from("classes")
-    .select("id, school_period_id, school_periods(school_calendars(time_zone))")
-    .in("id", periodIds);
-  if (error) throw new Error("Could not read the periods.");
-  const out = new Map<string, string | null>();
-  for (const row of data ?? []) {
-    const sp = row.school_periods as unknown as { school_calendars: { time_zone: string } | null } | null;
-    out.set(row.id as string, row.school_period_id ? (sp?.school_calendars?.time_zone ?? null) : null);
-  }
-  return out;
-}
 
 /**
  * Quick fill for the ticked periods, each from its own calendar and bell

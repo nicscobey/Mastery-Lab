@@ -80,11 +80,7 @@ export async function getAssessmentPage(content: ClassContent, testId: string): 
   const t = test.data;
   const startedIds = new Set((attempts.data ?? []).map((a) => a.assignment_id as string));
   const extra = new Map((rows.data ?? []).map((r) => [r.id as string, r]));
-  const link = new Map<string, { calendarId: string; timeZone: string } | null>();
-  for (const c of classes.data ?? []) {
-    const sp = c.school_periods as unknown as { school_calendar_id: string; school_calendars: { time_zone: string } | null } | null;
-    link.set(c.id as string, c.school_period_id && sp?.school_calendars ? { calendarId: sp.school_calendar_id, timeZone: sp.school_calendars.time_zone } : null);
-  }
+  const link = linksOf(classes.data ?? []);
 
   const course = defaults.data as CourseDefaults;
   const settings: AssessmentSettings = {
@@ -139,8 +135,19 @@ export async function getAssessmentPage(content: ClassContent, testId: string): 
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
+type ClassLinkRow = { id: unknown; school_period_id: unknown; school_periods: unknown };
+/** Each period's school calendar and zone (null: not linked to a school period). */
+export function linksOf(rows: ClassLinkRow[]): Map<string, { calendarId: string; timeZone: string } | null> {
+  const link = new Map<string, { calendarId: string; timeZone: string } | null>();
+  for (const c of rows) {
+    const sp = c.school_periods as { school_calendar_id: string; school_calendars: { time_zone: string } | null } | null;
+    link.set(c.id as string, c.school_period_id && sp?.school_calendars ? { calendarId: sp.school_calendar_id, timeZone: sp.school_calendars.time_zone } : null);
+  }
+  return link;
+}
+
 /** The next ~6 months of school days on the class's calendars (a hand mark wins over the synced day). */
-async function schoolDaysAhead(supabase: Supabase, calendarIds: string[], timeZone: string | null): Promise<SchoolDays | null> {
+export async function schoolDaysAhead(supabase: Supabase, calendarIds: string[], timeZone: string | null): Promise<SchoolDays | null> {
   if (calendarIds.length === 0 || !timeZone) return null;
   const from = todayIn(timeZone, new Date());
   const to = new Date(Date.parse(`${from}T12:00:00Z`) + 183 * 86_400_000).toISOString().slice(0, 10);

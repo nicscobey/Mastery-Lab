@@ -610,7 +610,7 @@ function SchoolTime({ label, plan, zone, timeLimit }: { label: string | null; pl
   );
 }
 
-function DateTimeInput({
+export function DateTimeInput({
   label,
   value,
   onChange,
@@ -647,7 +647,7 @@ function DateTimeInput({
 }
 
 /** "In class on… ▾": a month at a time; school days show their kind ("A", "B"), days without school can't be picked. */
-function MonthPicker({ days, busy, onPick, onClose }: { days: SchoolDays; busy: boolean; onPick: (day: string) => void; onClose: () => void }) {
+export function MonthPicker({ days, busy, onPick, onClose }: { days: SchoolDays; busy: boolean; onPick: (day: string) => void; onClose: () => void }) {
   const months = useMemo(() => yearMonths(days.from, days.to), [days.from, days.to]);
   const [index, setIndex] = useState(0);
   const month = months[index];

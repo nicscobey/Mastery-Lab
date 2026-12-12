@@ -297,7 +297,7 @@ export function AssessmentSettingsTab({
   );
 }
 
-function NotDefault() {
+export function NotDefault() {
   return (
     <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600" data-testid="not-default">
       not the default
@@ -389,7 +389,7 @@ function AlsoChange({ courseId, testId, periods, onDone }: { courseId: string; t
 
 // Fields ---------------------------------------------------------------------------
 
-function Row({ label, htmlFor, hint, tag, saved, children }: { label: string; htmlFor?: string; hint?: string; tag?: React.ReactNode; saved?: React.ReactNode; children: React.ReactNode }) {
+export function Row({ label, htmlFor, hint, tag, saved, children }: { label: string; htmlFor?: string; hint?: string; tag?: React.ReactNode; saved?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="grid gap-2 py-4 sm:grid-cols-[15rem_1fr] sm:items-start">
       <div>
@@ -662,7 +662,7 @@ function SwitchField({
   );
 }
 
-function ChoiceField<T extends string>({
+export function ChoiceField<T extends string>({
   legend,
   hint,
   value,
@@ -718,7 +718,7 @@ function ChoiceField<T extends string>({
   );
 }
 
-function SheetsField({
+export function SheetsField({
   sheets,
   value,
   save: saveValue,
@@ -771,7 +771,7 @@ function SheetsField({
   );
 }
 
-function CategoryField({
+export function CategoryField({
   courseId,
   value,
   categories,
