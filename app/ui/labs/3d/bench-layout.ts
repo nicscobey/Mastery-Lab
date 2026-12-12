@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { IndicatorId } from "@/lib/labs/titration/indicators";
 import { BURETTE_TOP, TILE_TOP } from "./geometry";
 
 // Where the setup things stand on the bench (meters; bench top y = 0, the
@@ -22,3 +23,10 @@ export const FUNNEL_TOP = FUNNEL.y + FUNNEL.height;
 export const BEAKER = { rInner: 0.0345, floor: 0.0025 };
 /** Height of liquid in the waste beaker above its base, for a volume (mL). */
 export const beakerLevel = (mL: number) => BEAKER.floor + (Math.max(0, mL) * 1e-6) / (Math.PI * BEAKER.rInner ** 2);
+
+/** The rack of indicator dropper bottles, and where each bottle stands on it. */
+export const INDICATOR_RACK = new THREE.Vector3(0.17, 0, 0.2);
+export const BOTTLE_ORDER: IndicatorId[] = ["phenolphthalein", "bromothymol_blue", "methyl_orange"];
+export const BOTTLE_SPACING = 0.042;
+export const indicatorBottleAt = (id: IndicatorId) =>
+  new THREE.Vector3(INDICATOR_RACK.x + (BOTTLE_ORDER.indexOf(id) - 1) * BOTTLE_SPACING, 0, INDICATOR_RACK.z);

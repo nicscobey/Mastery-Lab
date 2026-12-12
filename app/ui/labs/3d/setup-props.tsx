@@ -8,6 +8,7 @@ import { useGlass } from "./materials";
 import { usePick } from "./pick";
 import type { Quality } from "./quality";
 import { ACTION_TIMES, actionElapsed, carrying, type HandAction } from "./hand-actions";
+import { DROPPER_PINCH_YAW } from "./hand-pose";
 import { REAGENT_BOTTLE, ReagentBottle } from "./room";
 
 // Setting up the rough trial by hand: the NaOH and unknown HCl bottles (the
@@ -200,7 +201,18 @@ export function FillFunnel({ action, quality }: { action: HandAction | null; qua
 // ---------------------------------------------------------------- dropper and pipette (carried)
 
 /** An indicator dropper out of its bottle: glass tube, collar and rubber bulb. Origin at the tip. */
-export function Dropper() {
+/**
+ * The indicator dropper. Origin at the tip. `squeeze` (0…1, read each frame)
+ * squashes the bulb between the thumb and index finger (along DROPPER_PINCH_YAW).
+ */
+export function Dropper({ squeeze }: { squeeze?: React.RefObject<number> }) {
+  const squash = useRef<THREE.Group>(null);
+  useFrame(() => {
+    if (!squash.current) return;
+    const s = squeeze?.current ?? 0;
+    // Pressed in by up to 1.6 mm a side (of 6.2 mm), bulging a little the other way.
+    squash.current.scale.set(1 - 0.26 * s, 1, 1 + 0.1 * s);
+  });
   const bulb = useMemo(() => {
     const pts: THREE.Vector2[] = [];
     for (let i = 0; i <= 16; i += 1) {
@@ -220,9 +232,13 @@ export function Dropper() {
         <cylinderGeometry args={[0.0078, 0.0078, 0.01, 24]} />
         <meshStandardMaterial color="#1c1d20" roughness={0.5} />
       </mesh>
-      <mesh geometry={bulb} position={[0, 0.069, 0]}>
-        <meshPhysicalMaterial color="#232325" roughness={0.55} sheen={0.4} />
-      </mesh>
+      <group rotation={[0, -DROPPER_PINCH_YAW, 0]}>
+        <group ref={squash}>
+          <mesh geometry={bulb} position={[0, 0.069, 0]} rotation={[0, DROPPER_PINCH_YAW, 0]}>
+            <meshPhysicalMaterial color="#232325" roughness={0.55} sheen={0.4} />
+          </mesh>
+        </group>
+      </group>
     </group>
   );
 }

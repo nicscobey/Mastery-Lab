@@ -9,139 +9,19 @@ import type { IndicatorId } from "@/lib/labs/titration/indicators";
 import { SafetyGoggles, indicatorBottleAt } from "./bench-props";
 import type { SwirlMotion } from "./flow";
 import { BURETTE, TILE_TOP } from "./geometry";
-import { ACTION_TIMES, GRIPS, actionElapsed, actionShot, actionKeys, carrying, type HandAction, type HandActionKind, type Key } from "./hand-actions";
+import { DROPPER, GRIP, PINCH, RELAXED, aim, lerpPose, poseHand, squeezeOf, type Pose } from "./hand-pose";
+import { ACTION_TIMES, GRIPS, actionElapsed, smooth, actionShot, actionKeys, carrying, shownAction, type HandAction, type HandActionKind, type Key } from "./hand-actions";
 import type { Quality } from "./quality";
 import { CarriedBottle, Dropper, Pipette } from "./setup-props";
 
 // First-person hands: the MIT-licensed WebXR "generic-hand" models
 // (public/labs/titration/hands, see CREDITS.md), posed by bending the finger
 // joints, in nitrile gloves or bare, with a lab-coat cuff. They ride with
-// the camera at the bottom corners, like a first-person game.
-//
-// The models' joints are all direct children of the armature, in hand space
-// (as WebXR hand tracking drives them). Bending a joint rotates it, and
-// every joint beyond it, about the joint's own x axis.
-
-const FINGERS = {
-  thumb: ["thumb-metacarpal", "thumb-phalanx-proximal", "thumb-phalanx-distal", "thumb-tip"],
-  index: ["index-finger-metacarpal", "index-finger-phalanx-proximal", "index-finger-phalanx-intermediate", "index-finger-phalanx-distal", "index-finger-tip"],
-  middle: ["middle-finger-metacarpal", "middle-finger-phalanx-proximal", "middle-finger-phalanx-intermediate", "middle-finger-phalanx-distal", "middle-finger-tip"],
-  ring: ["ring-finger-metacarpal", "ring-finger-phalanx-proximal", "ring-finger-phalanx-intermediate", "ring-finger-phalanx-distal", "ring-finger-tip"],
-  pinky: ["pinky-finger-metacarpal", "pinky-finger-phalanx-proximal", "pinky-finger-phalanx-intermediate", "pinky-finger-phalanx-distal", "pinky-finger-tip"],
-} as const;
-type Finger = keyof typeof FINGERS;
-
-/**
- * Bend (radians, + = toward the palm) at each joint of each finger, from the
- * base; `thumbSwing` also turns the whole thumb at its base (a rotation
- * vector in hand space: axis × angle), to bring it across to face the fingers.
- */
-type Pose = Record<Finger, number[]> & { thumbSwing?: [number, number, number] };
-const RELAXED: Pose = {
-  thumb: [0.1, 0.2, 0.25],
-  index: [0, 0.32, 0.42, 0.25],
-  middle: [0, 0.4, 0.5, 0.3],
-  ring: [0, 0.48, 0.55, 0.32],
-  pinky: [0, 0.56, 0.6, 0.34],
-};
-
-/**
- * Holding the flask by the neck, as people do: the middle of the index and
- * middle fingers round the neck (34 mm across: a loose curl, not a fist; the
- * palm and the web of the thumb stand off the glass), ring and little
- * fingers resting on the cone below it, the thumb swung across to the near
- * side (toward the student), pointing across the front of the flask (toward the fingers) close to
- * the glass with gentle bends (fitted so it follows the glass, not sticking
- * out from it). Fitted with the hand placement (DEFAULT_GRIP)
- * so no part of the glove passes through the glass or over the mouth, where
- * the titrant falls.
- */
-const GRIP: Pose = {
-  // Fitted by measuring the glove against the glass (nothing more than about
-  // half a millimeter inside it, every finger touching): the hand sits well
-  // back, so the neck rests against the middle of the fingers, not in the
-  // web of the thumb, and the thumb lies along the near side almost straight
-  // (no joint bent much, none bent backward), each finger in a natural curl.
-  thumb: [0.42, 0.32, 0.34],
-  thumbSwing: [1.75, 1.15, -0.5],
-  index: [0, 0.84, 0.92, 0.5],
-  middle: [0, 0.8, 0.88, 0.48],
-  ring: [0, 0.66, 0.73, 0.4],
-  pinky: [0, 0.43, 0.47, 0.26],
-};
-
-/** Thumb and index pinching the stopcock paddle, the other fingers tucked. */
-const PINCH: Pose = {
-  thumb: [0.45, 0.35, 0.3],
-  index: [0, 0.7, 0.8, 0.4],
-  middle: [0, 1.0, 1.1, 0.6],
-  ring: [0, 1.15, 1.1, 0.6],
-  pinky: [0, 1.25, 1.1, 0.55],
-};
-
-const lerpPose = (a: Pose, b: Pose, k: number): Pose => {
-  const out = Object.fromEntries((Object.keys(FINGERS) as Finger[]).map((f) => [f, a[f].map((v, i) => v + ((b[f][i] ?? 0) - v) * k)])) as Pose;
-  const sa = a.thumbSwing ?? [0, 0, 0];
-  const sb = b.thumbSwing ?? [0, 0, 0];
-  out.thumbSwing = [0, 1, 2].map((i) => sa[i] + (sb[i] - sa[i]) * k) as [number, number, number];
-  return out;
-};
+// the camera at the bottom corners, like a first-person game. The finger
+// poses and the posing itself are in hand-pose.ts.
 
 /** Render layer for the hands (the main camera enables it). */
 export const HANDS_LAYER = 1;
-
-/** Sign that makes "+" bend toward the palm in these models. */
-const FLEX_SIGN = -1;
-
-function poseHand(root: THREE.Object3D, pose: Pose) {
-  const bones = new Map<string, THREE.Object3D>();
-  root.traverse((o) => bones.set(o.name, o));
-  // Always pose from the model's rest pose (stored the first time).
-  const rest = (root.userData.rest ??= Object.fromEntries(
-    [...bones].map(([name, b]) => [name, { p: b.position.clone(), q: b.quaternion.clone() }]),
-  )) as Record<string, { p: THREE.Vector3; q: THREE.Quaternion }>;
-  bones.forEach((b, name) => {
-    const r = rest[name];
-    if (r) {
-      b.position.copy(r.p);
-      b.quaternion.copy(r.q);
-    }
-  });
-  const axis = new THREE.Vector3();
-  const turn = new THREE.Quaternion();
-  /** Turns a chain from joint i on: about `local` (the joint's own axis), or `space` (hand space). */
-  const turnChain = (chain: THREE.Object3D[], i: number, local: THREE.Vector3, angle: number, space = false) => {
-    const joint = chain[i];
-    axis.copy(local);
-    if (!space) axis.applyQuaternion(joint.quaternion);
-    axis.normalize();
-    turn.setFromAxisAngle(axis, angle);
-    const pivot = joint.position.clone();
-    for (let m = i; m < chain.length; m += 1) {
-      const b = chain[m];
-      if (m > i) b.position.sub(pivot).applyQuaternion(turn).add(pivot);
-      b.quaternion.premultiply(turn);
-    }
-  };
-  for (const finger of Object.keys(FINGERS) as Finger[]) {
-    const chain = FINGERS[finger].map((n) => bones.get(n)).filter((b): b is THREE.Object3D => !!b);
-    if (finger === "thumb" && pose.thumbSwing && chain.length) {
-      const r = new THREE.Vector3(...pose.thumbSwing);
-      if (r.lengthSq() > 1e-8) turnChain(chain, 0, r, r.length(), true);
-    }
-    pose[finger].forEach((angle, i) => {
-      if (angle && i < chain.length - 1) turnChain(chain, i, new THREE.Vector3(1, 0, 0), FLEX_SIGN * angle);
-    });
-  }
-}
-
-/** Rotation taking the model's finger direction (−y) to `fingers` and the back of the hand (+x) to `back`. */
-function aim(fingers: THREE.Vector3, back: THREE.Vector3): THREE.Quaternion {
-  const y = fingers.clone().normalize().negate();
-  const x = back.clone().sub(y.clone().multiplyScalar(back.dot(y))).normalize();
-  const z = new THREE.Vector3().crossVectors(x, y);
-  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
-}
 
 /**
  * The hand model closes off 22 mm past the wrist joint in a rim that the
@@ -170,7 +50,7 @@ function tuckGloveEnd(root: THREE.Object3D) {
 }
 
 /** `curl` (read each frame, 0…1) blends the fingers from relaxed to `target`. */
-function HandModel({ side, gloved, curl, target }: { side: "left" | "right"; gloved: boolean; curl?: () => number; target?: Pose }) {
+function HandModel({ side, gloved, curl, target }: { side: "left" | "right"; gloved: boolean; curl?: () => number; target?: Pose | (() => Pose) }) {
   const { scene } = useGLTF(`/labs/titration/hands/${side}.glb`);
   const model = useMemo(() => {
     const m = cloneSkinned(scene);
@@ -202,14 +82,17 @@ function HandModel({ side, gloved, curl, target }: { side: "left" | "right"; glo
   useEffect(() => () => material.dispose(), [material]);
   // Curl the fingers as the hand takes hold.
   const applied = useRef(0);
+  const appliedTarget = useRef<Pose | null>(null);
   useFrame(() => {
     if (!curl || !target) return;
     // Tuning hook (test scripts): a live grip pose for the right hand.
     const live = side === "right" ? (window as unknown as TuningHooks).__labGripPose : undefined;
     const k = Math.round(curl() * 50) / 50;
-    if (k === applied.current && !live) return;
+    const goal = typeof target === "function" ? target() : target;
+    if (k === applied.current && goal === appliedTarget.current && !live) return;
     applied.current = k;
-    poseHand(model, lerpPose(RELAXED, live ?? target, k));
+    appliedTarget.current = goal;
+    poseHand(model, lerpPose(RELAXED, live ?? goal, k));
   });
   // Wrist joint in model space: the pivot for the cuff and the placement.
   const wrist = useMemo(() => model.getObjectByName("wrist")?.position.clone() ?? new THREE.Vector3(), [model]);
@@ -357,7 +240,6 @@ function advanceStopcockHand(s: StopcockHand, open: number, now: number, dt: num
   s.angle += (open * (Math.PI / 2) - s.angle) * (1 - Math.exp(-dt * 10));
 }
 
-const smooth = (k: number) => k * k * (3 - 2 * k);
 
 /** Shows the thing the hand is carrying now (none, without an action). */
 function showCarried(carried: Record<HandActionKind, THREE.Group | null>, action: HandAction | null) {
@@ -454,7 +336,7 @@ export function FirstPersonHands({
   motion,
   stopcock,
   resting,
-  action,
+  action: liveAction,
   quality,
 }: {
   gloved: boolean;
@@ -500,7 +382,16 @@ export function FirstPersonHands({
   );
   // The right hand's bench actions: their keyframes and grips (computed once per action).
   const actionCurl = useRef(0);
-  const keys = useMemo(() => (action ? actionKeys(action, indicatorBottleAt((action.indicator ?? "phenolphthalein") as IndicatorId)) : null), [action]);
+  // Keyframes per action (the action shown can come from the test hook, so looked up each frame).
+  const keyCache = useRef<{ action: HandAction; keys: Key[] } | null>(null);
+  const keysOf = (a: HandAction | null) => {
+    if (!a) return null;
+    if (keyCache.current?.action !== a) keyCache.current = { action: a, keys: actionKeys(a, indicatorBottleAt((a.indicator ?? "phenolphthalein") as IndicatorId)) };
+    return keyCache.current.keys;
+  };
+  // The right hand's finger pose: the dropper pinch while adding indicator, otherwise the flask grip.
+  const shownKind = useRef<HandActionKind | null>(null);
+  const rightTarget = useMemo(() => () => (shownKind.current === "indicator" ? DROPPER : GRIP), []);
   const grips = useMemo(
     () =>
       Object.fromEntries(
@@ -514,6 +405,7 @@ export function FirstPersonHands({
   // Scene objects moved every frame (filled in by ref callbacks).
   const carried = useMemo<Record<HandActionKind, THREE.Group | null>>(() => ({ goggles: null, indicator: null, naoh: null, hcl: null }), []);
   const pipetteFill = useRef(0);
+  const dropperSqueeze = useRef(0);
   const arms = useMemo<Record<"left" | "right", { upper: THREE.Mesh | null; elbow: THREE.Mesh | null }>>(
     () => ({ left: { upper: null, elbow: null }, right: { upper: null, elbow: null } }),
     [],
@@ -552,7 +444,10 @@ export function FirstPersonHands({
 
     // Right: to the flask neck while swirling, moving (and tipping) with the flask.
     // A bench action (goggles, indicator, filling, pipetting) takes it over.
+    const action = shownAction(liveAction);
+    const keys = keysOf(action);
     const acting = action && keys ? actionElapsed(action) : -1;
+    shownKind.current = action && acting >= 0 && acting < ACTION_TIMES[action.kind].end ? action.kind : null;
     if (right.current && action && keys && acting >= 0 && acting < ACTION_TIMES[action.kind].end) {
       tmp.idlePos.copy(place.right.wrist).multiplyScalar(NEAR).applyQuaternion(camera.quaternion).add(camera.position).add(tmp.sway);
       tmp.idleQuat.copy(camera.quaternion).multiply(rotations.right);
@@ -615,6 +510,7 @@ export function FirstPersonHands({
     // student's own shoulder would be, so the upper arm would fill the shot.
     // Putting on goggles, the elbow comes up close in front of the chest: no upper arm then either.
     const offBody = actionShot(action) !== null || action?.kind === "goggles";
+    dropperSqueeze.current = action?.kind === "indicator" && shownKind.current ? squeezeOf(actionCurl.current) : 0;
     placeArm(arms.left, left.current, -1, camera, offBody);
     placeArm(arms.right, right.current, 1, camera, offBody);
   });
@@ -641,13 +537,13 @@ export function FirstPersonHands({
         <HandModel side="left" gloved={gloved} curl={leftCurl} target={PINCH} />
       </group>
       <group ref={right}>
-        <HandModel side="right" gloved={gloved} curl={rightCurl} target={GRIP} />
+        <HandModel side="right" gloved={gloved} curl={rightCurl} target={rightTarget} />
         {/* What the right hand carries in a bench action. */}
         <group {...carry("goggles")}>
           <SafetyGoggles x={0} z={0} />
         </group>
         <group {...carry("indicator")}>
-          <Dropper />
+          <Dropper squeeze={dropperSqueeze} />
         </group>
         <group {...carry("naoh")}>
           <CarriedBottle quality={quality} />

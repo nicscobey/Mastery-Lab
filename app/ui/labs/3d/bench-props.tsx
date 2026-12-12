@@ -5,7 +5,8 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { INDICATORS, type IndicatorId } from "@/lib/labs/titration/indicators";
 import { RadioProp } from "./radio-prop";
-import { GOGGLES_PICK, GOGGLES_YAW, carrying, type HandAction } from "./hand-actions";
+import { BOTTLE_ORDER, BOTTLE_SPACING, INDICATOR_RACK, indicatorBottleAt } from "./bench-layout";
+import { GOGGLES_PICK, GOGGLES_YAW, carrying, shownAction, type HandAction } from "./hand-actions";
 import { usePick } from "./pick";
 import { PointerArrow } from "./setup-props";
 import { labelTexture } from "./textures";
@@ -16,12 +17,8 @@ import { labelTexture } from "./textures";
 // current task is about.
 
 export const GOGGLES_AT = GOGGLES_PICK;
-export const INDICATOR_RACK = new THREE.Vector3(0.17, 0, 0.2);
-export const BOTTLE_ORDER: IndicatorId[] = ["phenolphthalein", "bromothymol_blue", "methyl_orange"];
-const BOTTLE_SPACING = 0.042;
-/** Where each dropper bottle stands. */
-export const indicatorBottleAt = (id: IndicatorId) =>
-  new THREE.Vector3(INDICATOR_RACK.x + (BOTTLE_ORDER.indexOf(id) - 1) * BOTTLE_SPACING, 0, INDICATOR_RACK.z);
+// The dropper bottles' places are in bench-layout.ts (the hand's path and its tests use them too).
+export { BOTTLE_ORDER, INDICATOR_RACK, indicatorBottleAt } from "./bench-layout";
 
 export type BenchPropsProps = {
   /** The goggles are still on the bench (not yet put on). */
@@ -39,10 +36,11 @@ export function BenchProps({ gogglesOnBench, mark, radio, action }: BenchPropsPr
   const droppers = useRef<Partial<Record<IndicatorId, THREE.Group | null>>>({});
   const pickGoggles = usePick("goggles", goggles);
   useFrame(() => {
-    if (goggles.current) goggles.current.visible = !carrying(action, "goggles");
+    const shown = shownAction(action);
+    if (goggles.current) goggles.current.visible = !carrying(shown, "goggles");
     for (const id of BOTTLE_ORDER) {
       const top = droppers.current[id];
-      if (top) top.visible = !(action?.indicator === id && carrying(action, "indicator"));
+      if (top) top.visible = !(shown?.indicator === id && carrying(shown, "indicator"));
     }
   });
   return (

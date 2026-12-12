@@ -42,7 +42,7 @@ export function meniscusY(readingML: number): number {
 // 250 mL Erlenmeyer: 85 mm base, 146 mm tall, 34 mm neck. Profiles are
 // (radius, height above the tile) pairs, bottom to top.
 
-const FLASK_OUTER: [number, number][] = [
+export const FLASK_OUTER: [number, number][] = [
   [0, 0],
   [0.036, 0],
   [0.0412, 0.0018],

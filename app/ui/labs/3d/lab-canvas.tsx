@@ -15,7 +15,7 @@ import { FlowSystem, SwirlDriver, useSwirlMotion } from "./flow";
 import { FirstPersonHands, HANDS_LAYER } from "./hands";
 import { BURETTE, TILE_TOP, flaskLiquidTop, meniscusY } from "./geometry";
 import { HCL_AT, NAOH_AT, beakerLevel } from "./bench-layout";
-import { GOGGLES_PICK, actionShot, type HandAction, type Shot } from "./hand-actions";
+import { GOGGLES_PICK, actionShot, shownAction, type HandAction, type Shot } from "./hand-actions";
 import { FillFunnel, PointerArrow, ReagentBottles, SetupDriver, WasteBeaker, useSetupLayout, type ReagentClicks } from "./setup-props";
 import { PickLabel } from "./pick";
 import { MONITOR, Monitor, type ResultsProps } from "./monitor";
@@ -411,7 +411,7 @@ function CameraRig({
   useFrame((_, dt) => {
     // Screenshot hook: a fixed camera set from the test scripts.
     const fixed = (window as unknown as { __labCam?: { pos: number[]; target: number[] } }).__labCam;
-    const shot = actionShot(action);
+    const shot = actionShot(shownAction(action));
     const goal = fixed ? { pos: new THREE.Vector3(...fixed.pos), target: new THREE.Vector3(...fixed.target) } : viewFor(shot ?? view, readingML);
     const k = 1 - Math.exp(-Math.min(dt, 0.1) * 3.2);
     const ko = 1 - Math.exp(-Math.min(dt, 0.1) * 9);

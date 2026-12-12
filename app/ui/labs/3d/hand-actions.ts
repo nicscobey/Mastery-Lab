@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { IndicatorId } from "@/lib/labs/titration/indicators";
 import { FLASK_RIM_Y, TILE_TOP } from "./geometry";
-import { ASIDE, FUNNEL_TOP, HCL_AT, NAOH_AT, UNDER } from "./bench-layout";
+import { ASIDE, FUNNEL_TOP, HCL_AT, NAOH_AT } from "./bench-layout";
 
 // The right hand's short actions at the bench: putting on the goggles,
 // adding indicator, filling the burette from the NaOH bottle and pipetting
@@ -43,6 +43,26 @@ export function actionShot(a: HandAction | null, now = performance.now()): Shot 
   const t = actionElapsed(a, now);
   return ACTION_SHOTS[a.kind].find(([from, to]) => t >= from && t < to)?.[2] ?? null;
 }
+
+/**
+ * Test-script hook, like the camera's __labCam: `window.__labAction =
+ * { kind, indicator, at }` shows that action held at `at` seconds, whatever
+ * the lab is doing (e2e/30-lab-dropper.spec.ts photographs the dropper grip
+ * this way). Read every frame by what draws the action.
+ */
+type ActionHook = { kind: HandActionKind; indicator?: IndicatorId; at: number };
+let hooked: { from: ActionHook; action: HandAction } | null = null;
+export function shownAction(action: HandAction | null, now = performance.now()): HandAction | null {
+  if (typeof window === "undefined") return action;
+  const hook = (window as unknown as { __labAction?: ActionHook }).__labAction;
+  if (!hook) return action;
+  if (hooked?.from !== hook) hooked = { from: hook, action: { kind: hook.kind, indicator: hook.indicator, startedAt: 0 } };
+  hooked.action.startedAt = now - hook.at * 1000;
+  return hooked.action;
+}
+
+/** Ease in and out (0…1), as the hands move between keyframes. */
+export const smooth = (k: number) => k * k * (3 - 2 * k);
 
 /** Elapsed seconds of an action (performance.now() based). */
 export const actionElapsed = (a: HandAction, now = performance.now()) => (now - a.startedAt) / 1000;
@@ -93,25 +113,32 @@ export function actionKeys(a: HandAction, indicatorAt: THREE.Vector3): Key[] {
       ];
     }
     case "indicator": {
-      // The dropper comes out of its bottle, goes over the flask (beside the burette tip) and gives two drops.
-      const tip = indicatorAt.clone().add(new THREE.Vector3(0, 0.045, 0));
-      const over = new THREE.Vector3(0.012, TILE_TOP + FLASK_RIM_Y + 0.012, 0.014).add(UNDER).setY(TILE_TOP + FLASK_RIM_Y + 0.012);
+      // The dropper comes out of its bottle (from where it sits, so it doesn't
+      // jump when the hand takes it), goes into the flask's mouth beside the
+      // burette tip, leaning out from the burette so the bulb and the fingers
+      // pinching it clear the stopcock and the tube, and gives two drops.
+      // It goes in and out along its own length.
+      const seated = indicatorAt.clone().add(DROPPER_SEAT);
+      const above = up(seated, DROPPER_LIFT);
+      const lean = DROPPER_LEAN.q;
+      const back = (d: number) => world(DROPPER_OVER.clone().addScaledVector(DROPPER_LEAN.axis, d), lean);
+      const over = world(DROPPER_OVER, lean);
       return [
         { t: 0, pose: "idle", curl: 0 },
-        { t: 0.5, pose: world(up(tip, 0.03)), curl: 0.2 },
-        { t: 0.7, pose: world(tip), curl: 0.8 },
-        { t: 1.0, pose: world(up(tip, 0.09)), curl: 0.8 },
-        { t: 1.6, pose: world(up(over, 0.05)), curl: 0.8 },
-        { t: 1.85, pose: world(over), curl: 0.8 },
+        { t: 0.5, pose: world(up(seated, 0.03)), curl: 0.2 },
+        { t: 0.7, pose: world(seated), curl: 0.8 },
+        { t: 1.0, pose: world(above), curl: 0.8 },
+        { t: 1.6, pose: back(0.05), curl: 0.8 },
+        { t: 1.85, pose: over, curl: 0.8 },
         // Squeeze, squeeze.
-        { t: 2.05, pose: world(over), curl: 1 },
-        { t: 2.2, pose: world(over), curl: 0.8 },
-        { t: 2.4, pose: world(over), curl: 1 },
-        { t: 2.6, pose: world(over), curl: 0.8 },
-        { t: 2.85, pose: world(up(over, 0.06)), curl: 0.8 },
-        { t: 3.3, pose: world(up(tip, 0.06)), curl: 0.8 },
-        { t: 3.5, pose: world(tip), curl: 0.8 },
-        { t: 3.65, pose: world(up(tip, 0.02)), curl: 0.2 },
+        { t: 2.05, pose: over, curl: 1 },
+        { t: 2.2, pose: over, curl: 0.8 },
+        { t: 2.4, pose: over, curl: 1 },
+        { t: 2.6, pose: over, curl: 0.8 },
+        { t: 2.85, pose: back(0.06), curl: 0.8 },
+        { t: 3.3, pose: world(above), curl: 0.8 },
+        { t: 3.5, pose: world(seated), curl: 0.8 },
+        { t: 3.65, pose: world(up(seated, 0.02)), curl: 0.2 },
         { t: 4.1, pose: "idle", curl: 0 },
       ];
     }
@@ -154,6 +181,26 @@ export function actionKeys(a: HandAction, indicatorAt: THREE.Vector3): Key[] {
   }
 }
 
+/**
+ * The dropper (its tip, setup-props.tsx's Dropper) as it sits in its bottle:
+ * its collar and bulb exactly where the bottle draws them (bench-props.tsx).
+ */
+export const DROPPER_SEAT = new THREE.Vector3(0, 0.002, 0);
+/** Lifted this far, its tip is clear of the bottle's neck (58 mm tall) by 4 cm. */
+export const DROPPER_LIFT = 0.1;
+/**
+ * Over the flask: the tip 8 mm into the mouth (15.5 mm inner radius), 8 mm
+ * above the rim, toward the front right; the dropper leans 18° that way, so
+ * its tube passes 12 mm clear of the stopcock and the pinching fingers clear
+ * the burette.
+ */
+const LEAN_TOWARD = new THREE.Vector3(0.3, 0, 0.95).normalize();
+export const DROPPER_OVER = new THREE.Vector3(0, TILE_TOP + FLASK_RIM_Y + 0.008, 0).addScaledVector(LEAN_TOWARD, 0.008);
+export const DROPPER_LEAN = (() => {
+  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(LEAN_TOWARD.z, 0, -LEAN_TOWARD.x), (18 * Math.PI) / 180);
+  return { q, axis: new THREE.Vector3(0, 1, 0).applyQuaternion(q) };
+})();
+
 /** Where the hand takes the goggles from (the lens's center, on the bench). */
 // Toward the back of the bench, clear of Salty's dialogue panel in the corner of the screen.
 export const GOGGLES_PICK = new THREE.Vector3(-0.47, 0, -0.06);
@@ -161,14 +208,30 @@ export const GOGGLES_PICK = new THREE.Vector3(-0.47, 0, -0.06);
 export const GOGGLES_YAW = Math.PI - 0.5;
 
 /**
- * How each thing sits in the hand (hand space). Bottles, the dropper and the
- * pipette are held upright in a palm that faces left, fingers forward; the
- * goggles hang from a palm-down hand by their brow bar.
+ * The dropper grip was fitted with the pinch running front to back; the
+ * dropper is round, so turning the grip about its axis keeps the fit. A
+ * quarter turn puts the back of the hand toward the student, the thumb on
+ * the right and the index finger on the left, so the bulb shows between
+ * them from the bench, the bottles and the titration close-up.
+ */
+export const DROPPER_GRIP_TURN = -Math.PI / 2;
+function aboutDropper(v: THREE.Vector3) {
+  return v.applyAxisAngle(new THREE.Vector3(0, 1, 0), DROPPER_GRIP_TURN);
+}
+
+/**
+ * How each thing sits in the hand (hand space). Bottles and the pipette are
+ * held upright in a palm that faces left, fingers forward; the dropper is
+ * pinched by its bulb, fingertips down; the goggles are held by an arm.
  */
 export const GRIPS: Record<HandActionKind, { hand: { fingers: THREE.Vector3; back: THREE.Vector3 }; offset: THREE.Vector3 }> = {
   naoh: { hand: { fingers: new THREE.Vector3(-0.35, 0, -0.94), back: new THREE.Vector3(0.94, 0, -0.35) }, offset: new THREE.Vector3(-0.058, -0.085, 0.078) },
   hcl: { hand: { fingers: new THREE.Vector3(-0.35, 0, -0.94), back: new THREE.Vector3(0.94, 0, -0.35) }, offset: new THREE.Vector3(-0.024, -0.07, 0.36) },
-  indicator: { hand: { fingers: new THREE.Vector3(-0.35, -0.2, -0.92), back: new THREE.Vector3(0.94, 0, -0.35) }, offset: new THREE.Vector3(-0.022, -0.075, 0.085) },
+  // The dropper's bulb pinched between thumb and index (hand-pose.ts, DROPPER): fitted, see there.
+  indicator: {
+    hand: { fingers: aboutDropper(new THREE.Vector3(0.447, -0.887, 0.118)), back: aboutDropper(new THREE.Vector3(0.778, 0.627, 0.041)) },
+    offset: new THREE.Vector3(-0.1015, -0.1813, -0.0368),
+  },
   goggles: gogglesGrip(),
 };
 
