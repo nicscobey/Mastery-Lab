@@ -151,6 +151,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
       title={settings.title}
       hasRandomBlocks={printing.hasRandomBlocks}
       questionCount={printing.questionCount}
+      draftCount={printing.draftCount}
       hasInstructions={settings.instructionsHtml.replace(/<[^>]*>/g, "").trim() !== ""}
       sheetCount={settings.sheets.length}
       sample={sampleQuestion ? { prompt: sampleQuestion.prompt, choices: [] } : null}

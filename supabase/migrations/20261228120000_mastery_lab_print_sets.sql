@@ -8,7 +8,8 @@
 --      different version on every copy" shuffles questions and choices on
 --      every version (choices only where the question allows it) and draws
 --      random blocks again for each. Printed questions count as issued,
---      like questions on an online paper.
+--      like questions on an online paper (draft questions print but stay
+--      drafts).
 --   3. Paper scores: record_paper_score saves a student's typed total as a
 --      submitted attempt with no online paper (assessment_attempts.paper),
 --      scored at that percent, with a score override noting
@@ -182,12 +183,15 @@ begin
   -- Don't leave the session's random numbers predictable.
   perform setseed(extract(microseconds from clock_timestamp())::double precision / 60000000);
 
-  -- Printed: these questions can't be edited any more (the bank's revision rule).
+  -- Printed: these questions can't be edited any more (the bank's revision
+  -- rule). A draft question prints as it is and stays a draft (a draft is
+  -- never issued: questions_draft_never_issued), so printing still works.
   update public.questions q
      set first_issued_at = now()
     from public.print_versions v
     cross join lateral jsonb_array_elements(v.paper) e
-   where v.set_id = v_set and q.id = (e ->> 'question_id')::uuid and q.first_issued_at is null;
+   where v.set_id = v_set and q.id = (e ->> 'question_id')::uuid and q.first_issued_at is null
+     and q.status <> 'draft';
 
   return v_set;
 end;
@@ -206,8 +210,10 @@ alter table public.assessment_attempts
 -- A student's score on a printed copy (0 to 100 percent), typed by the
 -- teacher: a new submitted attempt with no online paper, scored at that
 -- percent of the assessment's points, with a score override noting the
--- version. Counts like any other attempt (attempts allowed, Highest or
--- Latest). Not while the student has an attempt in progress.
+-- version. Allowed even past "attempts allowed" (a make-up or a retake on
+-- paper); it then counts like any other attempt under Highest, Latest or
+-- Average, and Results names the attempt that counts. Not while the student
+-- has an attempt in progress.
 create function public.record_paper_score(p_assignment_id uuid, p_student_id uuid, p_score_percent numeric, p_version integer default null)
 returns uuid
 language plpgsql

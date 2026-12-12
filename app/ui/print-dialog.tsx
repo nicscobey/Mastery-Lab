@@ -39,6 +39,7 @@ export function PrintDialog({
   title,
   hasRandomBlocks,
   questionCount,
+  draftCount,
   hasInstructions,
   sheetCount,
   sample,
@@ -49,6 +50,7 @@ export function PrintDialog({
   title: string;
   hasRandomBlocks: boolean;
   questionCount: number;
+  draftCount: number;
   hasInstructions: boolean;
   sheetCount: number;
   /** The first question, for the preview. */
@@ -71,6 +73,7 @@ export function PrintDialog({
           title={title}
           hasRandomBlocks={hasRandomBlocks}
           questionCount={questionCount}
+          draftCount={draftCount}
           hasInstructions={hasInstructions}
           sheetCount={sheetCount}
           sample={sample}
@@ -92,6 +95,7 @@ function PrintPanel({
   title,
   hasRandomBlocks,
   questionCount,
+  draftCount,
   hasInstructions,
   sheetCount,
   sample,
@@ -103,6 +107,7 @@ function PrintPanel({
   title: string;
   hasRandomBlocks: boolean;
   questionCount: number;
+  draftCount: number;
   hasInstructions: boolean;
   sheetCount: number;
   sample: { prompt: string; choices: string[] } | null;
@@ -225,6 +230,13 @@ function PrintPanel({
                 {warning && (
                   <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800" data-testid="print-warning">
                     {warning}
+                  </p>
+                )}
+                {draftCount > 0 && (
+                  <p className="text-xs text-slate-500" data-testid="print-drafts">
+                    {draftCount === 1
+                      ? "1 question is a draft: it prints as it is now and stays a draft, so if you edit it, printing this set again shows the edit."
+                      : `${draftCount} questions are drafts: they print as they are now and stay drafts, so if you edit one, printing this set again shows the edit.`}
                   </p>
                 )}
                 {count === null && <p className="text-xs font-medium text-red-700">Enter a number from 1 to 200.</p>}

@@ -15,6 +15,8 @@ export type PrintInfo = {
   /** Random blocks make versions differ in questions, not just order. */
   hasRandomBlocks: boolean;
   questionCount: number;
+  /** Draft questions on it: they print as they are, but stay drafts (not locked like printed ones). */
+  draftCount: number;
 };
 
 export async function getPrintInfo(testId: string): Promise<PrintInfo> {
@@ -22,7 +24,7 @@ export async function getPrintInfo(testId: string): Promise<PrintInfo> {
   const supabase = await createClient();
   const [sets, items] = await Promise.all([
     supabase.from("print_sets").select("id, created_at, mode, count, options").eq("assessment_id", testId).order("created_at", { ascending: false }).limit(20),
-    supabase.from("assessment_items").select("kind, draw_count").eq("assessment_id", testId),
+    supabase.from("assessment_items").select("kind, draw_count, questions(status)").eq("assessment_id", testId),
   ]);
   if (sets.error || items.error) throw new Error("Could not load printing.");
   return {
@@ -35,6 +37,10 @@ export async function getPrintInfo(testId: string): Promise<PrintInfo> {
     })),
     hasRandomBlocks: (items.data ?? []).some((i) => i.kind === "random"),
     questionCount: (items.data ?? []).reduce((n, i) => n + (i.kind === "random" ? (i.draw_count ?? 0) : 1), 0),
+    draftCount: (items.data ?? []).filter((i) => {
+      const q = i.questions as { status?: string } | { status?: string }[] | null;
+      return (Array.isArray(q) ? q[0]?.status : q?.status) === "draft";
+    }).length,
   };
 }
 

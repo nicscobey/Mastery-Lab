@@ -90,4 +90,24 @@ test("a paper score for one student: counted, noted with the version", async ({ 
   await page.reload();
   const row = page.getByTestId("test-result-row").filter({ hasText: students.avery.name });
   await expect(row.getByTestId("result-score")).toContainText("80%");
+
+  // A second paper score, past the one attempt allowed: kept, and Results says which counts.
+  await row.getByTestId("student-manage").locator("summary").click();
+  const again = row.getByTestId("paper-score");
+  await again.getByLabel("Score (%)").fill("60");
+  await again.getByRole("button", { name: "Save paper score" }).click();
+  await expect(again.getByRole("status")).toHaveText("✓ Saved");
+  await page.reload();
+  const twice = page.getByTestId("test-result-row").filter({ hasText: students.avery.name });
+  await expect(twice.getByTestId("result-score")).toContainText("80%");
+  await expect(twice).toContainText("2 attempts");
+  await expect(twice.getByTestId("result-counted")).toHaveText("Attempt 1 (on paper, version 2) counts (the highest)");
+
+  // Its page: scored on paper, no answers online, and which attempt counts.
+  await twice.getByRole("link", { name: "View paper" }).click();
+  await expect(page.getByTestId("paper-summary")).toContainText("Scored on paper: 60%");
+  await expect(page.getByTestId("paper-on-paper")).toBeVisible();
+  const attempts = page.getByTestId("paper-attempts");
+  await expect(attempts.locator("li")).toHaveText([/Attempt 1 \(on paper, version 2\).*80%.*Counts/, /Attempt 2 \(on paper\).*60%/]);
+  await expect(attempts.getByTestId("attempt-counts-badge")).toHaveCount(1);
 });

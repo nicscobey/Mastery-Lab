@@ -233,6 +233,11 @@ function StudentRow({
       <td className={`px-3 py-2.5 ${r.status === "missing" ? "font-semibold text-red-800" : r.pausedAt ? "font-medium text-amber-800" : ""}`}>
         {testStatusText(r.status, r.byTimer, { byTeacher: r.byTeacher, paused: r.pausedAt !== null })}
         {r.attemptsUsed > 1 && <span className="block text-xs text-slate-500">{r.attemptsUsed} attempts</span>}
+        {r.countedNote && (
+          <span className="block text-xs text-slate-500" data-testid="result-counted">
+            {r.countedNote}
+          </span>
+        )}
       </td>
       <td className="px-3 py-2.5 tabular-nums" data-testid="result-score">
         {r.status === "submitted" && r.overridden

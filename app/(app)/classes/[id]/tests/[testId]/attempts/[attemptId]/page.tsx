@@ -62,22 +62,29 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
       </h1>
       <p className="mt-1 text-sm text-slate-600" data-testid="paper-summary">
         {paper.attempts.length > 1 && `Attempt ${paper.attemptNumber} · `}
-        {submitted && paper.override?.percent !== null && paper.override?.percent !== undefined
+        {paper.paper
+          ? `Scored on paper${paper.paperVersion !== null ? `, version ${paper.paperVersion}` : ""}: ${percentLabel(paper.scorePercent ?? 0)}`
+          : submitted && paper.override?.percent !== null && paper.override?.percent !== undefined
           ? `${percentLabel(paper.override.percent)} (set by you; graded ${percentLabel(paper.computedPercent ?? 0)})`
           : submitted && paper.pointsEarned !== null && paper.pointsPossible !== null
             ? `${scoreLabel(paper.pointsEarned, paper.pointsPossible)} points · ${percentLabel(paper.scorePercent ?? 0)}`
             : paper.pausedAt
               ? "Paused"
               : "In progress"}
-        {" · started "}
+        {paper.paper ? " · typed in " : " · started "}
         <LocalTime value={paper.startedAt} />
-        {paper.submittedAt && ` · time used ${durationLabel(paper.startedAt, paper.submittedAt)}`}
+        {!paper.paper && paper.submittedAt && ` · time used ${durationLabel(paper.startedAt, paper.submittedAt)}`}
         {paper.status === "submitted_by_timer" && " · submitted when time ran out"}
-        {paper.status === "submitted_by_teacher" && " · submitted by you"}
+        {paper.status === "submitted_by_teacher" && !paper.paper && " · submitted by you"}
         {paper.extraTime && ` · ${paper.extraTime}× time`}
       </p>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        {paper.paper && paper.questions.length === 0 ? (
+          <p className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600" data-testid="paper-on-paper">
+            This attempt was done on a printed copy, so its answers aren&rsquo;t online: only the score you typed in.
+          </p>
+        ) : (
         <ol className="space-y-3" data-testid="paper-answers">
           {paper.questions.map((q) => {
             const right = q.choiceId !== null && q.choiceId === q.correctChoiceId;
@@ -116,22 +123,27 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
             );
           })}
         </ol>
+        )}
         <div className="space-y-6">
         {paper.attempts.length > 1 && (
-          <Card title="Attempts">
+          <Card title="Attempts" description={paper.countedNote ?? undefined}>
             <ol className="divide-y divide-slate-100 text-sm" data-testid="paper-attempts">
               {paper.attempts.map((a) => (
                 <li key={a.id} className="flex items-center justify-between gap-3 px-5 py-2.5">
                   {a.id === paper.attemptId ? (
-                    <span className="font-semibold text-slate-900">Attempt {a.number}</span>
+                    <span className="font-semibold text-slate-900">{a.label}</span>
                   ) : (
                     <Link href={testPaperPath(courseId, testId, a.id)} className="font-medium text-brand-700 hover:text-brand-900">
-                      Attempt {a.number}
+                      {a.label}
                     </Link>
                   )}
                   <span className="text-slate-600 tabular-nums">
                     {a.status === "in_progress" ? "In progress" : a.scorePercent === null ? "—" : percentLabel(a.scorePercent)}
-                    {a.counts && <span className="ml-2 rounded bg-accent-50 px-1.5 py-0.5 text-xs font-medium text-accent-800">Counts</span>}
+                    {a.counts && (
+                      <span className="ml-2 rounded bg-accent-50 px-1.5 py-0.5 text-xs font-medium text-accent-800" data-testid="attempt-counts-badge">
+                        {paper.attemptCounts === "average" ? "In the average" : "Counts"}
+                      </span>
+                    )}
                   </span>
                 </li>
               ))}

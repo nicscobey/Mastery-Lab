@@ -143,3 +143,42 @@ test('paper scores: a submitted paper attempt at the typed percent, noted with t
   await s.as(st, 'select public.start_assessment_attempt($1, null)', [aaId]);
   await rejects(one(t, 'select public.record_paper_score($1, $2, $3)', [aaId, st, 50]), '23514', /in progress/);
 });
+
+test('a draft question still prints, and stays a draft (never issued); the rest are issued', async () => {
+  const { t, testId, own } = await setup();
+  await s.owner("update public.questions set status = 'draft' where id = $1", [own[0]]);
+  const setId = await print(t, testId, 'versions', 3);
+  assert.equal((await versions(t, setId)).length, 3);
+  const [draft] = await s.owner('select status, first_issued_at from public.questions where id = $1', [own[0]]);
+  assert.deepEqual(draft, { status: 'draft', first_issued_at: null });
+  const [{ n }] = await s.owner('select count(*)::int as n from public.questions where id = any($1::uuid[]) and first_issued_at is not null', [own.slice(1)]);
+  assert.equal(n, 2);
+});
+
+test('paper scores past "attempts allowed" are kept, and count under Highest, Latest and Average', async () => {
+  const { t, c, testId } = await setup();
+  const p1 = c.periods[0];
+  await s.as(t, 'select public.publish_test($1)', [testId]);
+  const { id: aaId } = await one(
+    t,
+    `select public.assign_test($1, $2, now() - interval '1 hour', now() + interval '1 day', true, '{}', 'on_submit', false) as id`,
+    [testId, p1.id],
+  );
+  const st = await enrollStudent(s, p1.code, 'a');
+  assert.equal((await s.owner('select attempts_allowed from public.assessment_assignments where id = $1', [aaId]))[0].attempts_allowed, 1);
+  const first = (await one(t, 'select public.record_paper_score($1, $2, $3, 1) as id', [aaId, st, 90])).id;
+  const second = (await one(t, 'select public.record_paper_score($1, $2, $3, 2) as id', [aaId, st, 60])).id;
+  const cell = () =>
+    one(t, 'select score_percent::float as score, counted_attempt_id as counted, attempts_used as used from public.test_gradebook_cells where assessment_assignment_id = $1 and student_id = $2', [aaId, st]);
+  const rule = (r) => s.as(t, 'select public.set_test_attempt_counts($1, $2)', [testId, r]);
+  assert.deepEqual(await cell(), { score: 90, counted: first, used: 2 }, 'Highest: 2 of 1 attempts, the first counts');
+  await rule('latest');
+  assert.deepEqual(await cell(), { score: 60, counted: second, used: 2 });
+  await rule('average');
+  assert.equal((await cell()).score, 75, 'Average: both paper scores');
+  // A paper score uses an attempt: with the one allowed used, opening it online
+  // shows their last (paper) attempt and starts nothing new.
+  const [{ r }] = await s.as(st, 'select public.start_assessment_attempt($1, null) as r', [aaId]);
+  assert.deepEqual([r.attempt_id, r.status, r.attempts_used, r.attempts_allowed], [second, 'submitted_by_teacher', 2, 1]);
+  assert.equal((await s.owner('select count(*)::int as n from public.assessment_attempts where assignment_id = $1 and student_id = $2', [aaId, st]))[0].n, 2);
+});
