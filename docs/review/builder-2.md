@@ -425,3 +425,22 @@ additive and applied to the local database only.
   - the wait message;
   - a practice retake after the lock without a code.
 - **Fixture:** `e2e/assessment-fixture.mjs` gained `attempts`.
+
+# Fixes found by the final checks
+
+1. **Autosave said "Saved" too early.** For 800 ms after a typed change,
+   the page still said everything was saved, so a quick reload lost the
+   change. This predates builder-2. Spec 26 caught it: a lock count of 8
+   was never sent. A change waiting to save now shows "Saving…".
+   (`app/ui/save-status.tsx`)
+2. **Shift all dates (step 5) left the period rows showing the old dates.**
+   An edit to that row afterward would have saved the old dates back. A
+   row now takes the saved dates when they change, unless it has its own
+   change still saving. (`app/ui/assessment-periods.tsx`)
+3. **Test fixes.**
+   - Spec 21: the student now starts the allowed attempt from her result
+     (step 7).
+   - Spec 27: its closed period counts students who joined when the seed
+     ran (the fixture's `backdateJoins`).
+   - Spec 27: its checks after Duplicate look at the visible page only,
+     since Next keeps the previous page in the page, hidden.
