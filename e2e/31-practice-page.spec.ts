@@ -98,8 +98,11 @@ test("3. Settings: instructions, calculator and sheets save on their own", async
   const panel = page.getByTestId("practice-settings");
   await expect(panel.getByTestId("grading-rule")).toContainText("The grade is the best skill level each student reaches by Due.");
   await expect(panel.getByTestId("how-practice-works")).toContainText("Unlimited rounds");
-  await panel.getByTestId("instructions-editor").click();
+  const box = panel.getByTestId("instructions-editor").locator("[contenteditable]");
+  await box.click();
+  await expect(box).toBeFocused();
   await page.keyboard.type("Use the periodic table for molar masses.");
+  await expect(box).toHaveText("Use the periodic table for molar masses.");
   await panel.getByTestId("calculator").getByRole("radio", { name: "Scientific" }).check();
   await expect(panel.getByTestId("calculator")).toContainText("Saved");
   await panel.getByTestId("sheets").getByRole("checkbox", { name: "Periodic table" }).check();
@@ -117,7 +120,13 @@ test("4. Periods & dates: quick fill (or typed), Grade locks, Assign; then Perio
   await page.goto(`${practiceUrl}?tab=periods`);
   const planner = page.getByTestId("assign-planner");
   await expect(page.getByTestId("blockers")).toHaveCount(0);
-  for (const label of ["Period 3", "Period 5"]) await planner.getByRole("checkbox", { name: label, exact: true }).uncheck();
+  // Only Period 2 (earlier specs may have added other periods to this class).
+  await expect(planner.getByRole("checkbox", { name: "Period 5", exact: true })).toBeVisible();
+  for (const box of await planner.getByTestId("assign-period").all()) {
+    if ((await box.evaluate((el) => el.parentElement?.textContent?.trim())) !== "Period 2") await box.uncheck();
+  }
+  await expect(planner.getByRole("checkbox", { name: "Period 2", exact: true })).toBeChecked();
+  await expect(planner.getByTestId("assign-period").and(page.locator(":checked"))).toHaveCount(1);
   if (await page.getByTestId("quick-fill").count()) {
     await planner.getByRole("button", { name: "Due next class" }).click();
     await expect(planner.getByTestId("school-time").first()).toBeVisible();
