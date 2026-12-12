@@ -205,6 +205,8 @@ test("a reload isn't leaving (\"reloaded\", not counted, no alert); a quick tab 
   try {
     await sp.goto(`/tests/${p2TestId}`);
     const main = sp.getByRole("main");
+    // Her result offers the attempt the teacher allowed.
+    await main.getByTestId("start-next-attempt").click();
     await main.getByTestId("start-test").click();
     await main.getByTestId("enter-fullscreen").click();
     await expect.poll(() => sp.evaluate(() => document.fullscreenElement?.getAttribute("data-testid") ?? null)).toBe("test-area");

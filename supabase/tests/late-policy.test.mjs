@@ -372,7 +372,7 @@ test('practice views: past Due with a policy, late work counts reduced and missi
 // Labs
 
 const addLab = async (t, courseId) => (await one(t, "select public.add_lab_activity($1, null, 'titration') as id", [courseId])).id;
-const assignLab = async (t, activityId, classId, completion = false) =>
+const assignLab = async (t, activityId, classId) =>
   (await one(t, `select public.create_lab_assignment($1, $2, now() - interval '1 hour', now() + interval '1 hour', true) as id`, [activityId, classId])).id;
 async function handInScored(uid, assignmentId, total) {
   const { r } = await one(uid, `select public.start_lab_attempt('titration', '1.0.0', 'guided'::public.lab_mode, true, $1) as r`, [assignmentId]);
