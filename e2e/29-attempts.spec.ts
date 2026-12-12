@@ -38,6 +38,32 @@ test.describe("teacher", () => {
     await page.getByTestId("attempts-allowed").getByLabel("Unlimited").check();
     await expect(page.getByTestId("tab-settings-status")).toContainText("Unlimited attempts");
   });
+
+  test("Allow another attempt warns when the student has seen the right answers (still allowed)", async ({ page }) => {
+    const made = make("Answers seen quiz", {
+      showAnswers: true,
+      backdateJoins: [p2.id],
+      periods: [{ classId: p2.id, opensMinutes: -180, dueMinutes: -60, release: "on_submit" }],
+      work: [{ period: 0, studentId: seed.studentId, submit: true }],
+    });
+    await page.goto(`/classes/${chem.id}/tests/${made.test}/periods/${p2.id}`);
+    const row = page.getByTestId("test-result-row").filter({ hasText: "Submitted" }).first();
+    await row.getByTestId("student-manage").locator("summary").click();
+    const another = row.getByTestId("student-another-attempt");
+    let message = "";
+    page.once("dialog", (dialog) => {
+      message = dialog.message();
+      void dialog.dismiss();
+    });
+    await another.getByTestId("allow-another-attempt").click();
+    expect(message).toMatch(/ has already seen the right answers for this assessment\.$/);
+    await expect(another.getByRole("status")).toBeHidden();
+    page.once("dialog", (dialog) => void dialog.accept());
+    await another.getByLabel("Opens").fill("2030-01-01T09:00");
+    await another.getByLabel("Closes").fill("2030-01-01T10:00");
+    await another.getByTestId("allow-another-attempt").click();
+    await expect(another.getByRole("status")).toHaveText("Saved.");
+  });
 });
 
 test.describe("student", () => {

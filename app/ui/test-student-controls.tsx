@@ -23,6 +23,7 @@ export function StudentTestManage({
   canRetake,
   inProgress,
   pastClose,
+  answersSeen,
 }: {
   courseId: string;
   periodTestId: string;
@@ -36,6 +37,8 @@ export function StudentTestManage({
   inProgress: boolean;
   /** Closed for them: another attempt needs its own window. */
   pastClose: boolean;
+  /** Their result has shown them the right answers. */
+  answersSeen: boolean;
 }) {
   return (
     <details className="text-left" data-testid="student-manage">
@@ -44,7 +47,15 @@ export function StudentTestManage({
         <div className="mt-3 w-72 space-y-5 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
           <ExtraTimeForm courseId={courseId} periodTestId={periodTestId} studentId={studentId} multiplier={multiplier} inProgress={inProgress} kindWord={kindWord} />
           {canRetake && (
-            <AnotherAttemptForm courseId={courseId} periodTestId={periodTestId} studentId={studentId} name={name} kindWord={kindWord} pastClose={pastClose} />
+            <AnotherAttemptForm
+              courseId={courseId}
+              periodTestId={periodTestId}
+              studentId={studentId}
+              name={name}
+              kindWord={kindWord}
+              pastClose={pastClose}
+              answersSeen={answersSeen}
+            />
           )}
         </div>
       </BrowserOnly>
@@ -103,6 +114,7 @@ function AnotherAttemptForm({
   name,
   kindWord,
   pastClose,
+  answersSeen,
 }: {
   courseId: string;
   periodTestId: string;
@@ -110,6 +122,7 @@ function AnotherAttemptForm({
   name: string;
   kindWord: string;
   pastClose: boolean;
+  answersSeen: boolean;
 }) {
   const [state, action, pending] = useActionState(allowAnotherAttempt.bind(null, courseId, periodTestId, studentId), undefined);
   const [ownWindow, setOwnWindow] = useState(pastClose);
@@ -135,7 +148,16 @@ function AnotherAttemptForm({
         </>
       )}
       <ErrorText state={state} />
-      <button type="submit" disabled={pending} className={secondaryButtonClass} data-testid="allow-another-attempt">
+      <button
+        type="submit"
+        disabled={pending}
+        className={secondaryButtonClass}
+        data-testid="allow-another-attempt"
+        onClick={(event) => {
+          // Still allowed: the teacher decides (builder-2 review).
+          if (answersSeen && !window.confirm(`${name} has already seen the right answers for this assessment.`)) event.preventDefault();
+        }}
+      >
         {pending ? "Saving…" : "Allow another attempt"}
       </button>
     </form>

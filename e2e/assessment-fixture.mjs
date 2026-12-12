@@ -4,7 +4,8 @@
 // Options (JSON, optional): "rawInstructions" stores instructions as given,
 // straight into the table (as if saved without the app's cleaning), and
 // "assignClass" assigns it to that period, open now with no due time;
-// "accessCode" and "codeLockAfter" set those settings first.
+// "accessCode" and "codeLockAfter" set those settings first; "showAnswers"
+// shows the right answers on results.
 // "periods": [{ classId, opensMinutes, dueMinutes, lockMinutes, release }]
 // assigns to each (minutes from now; dueMinutes null = no Due; lockMinutes:
 // Grade locks, where it then closes), then "work": [{ period (index
@@ -37,6 +38,9 @@ try {
   if (options.accessCode) await s.as(teacher, 'select public.set_assessment_access_code($1, $2)', [test, options.accessCode]);
   if (options.codeLockAfter) {
     await s.as(teacher, 'select public.save_assessment_settings($1, $2::jsonb)', [test, JSON.stringify({ code_lock_after: options.codeLockAfter })]);
+  }
+  if (options.showAnswers) {
+    await s.as(teacher, 'select public.save_assessment_settings($1, $2::jsonb)', [test, JSON.stringify({ show_answers: true })]);
   }
   if (options.attempts) {
     const a = options.attempts;

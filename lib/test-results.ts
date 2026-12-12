@@ -46,6 +46,8 @@ export type ResultRow = {
   settings: { multiplier: number | null; attemptsAllowed: number; opensAt: string | null; closesAt: string | null } | null;
   /** Locked out by wrong access codes until the teacher lets them try again. */
   codeLocked: boolean;
+  /** Their result has shown them the right answers ("Allow another attempt" warns). */
+  answersSeen: boolean;
   /** The grade (late deduction applied; the missing grade for missing work); null until it has one. */
   gradePct: number | null;
   /** Points the class's late policy took off the counted attempt (step 6). */
@@ -116,7 +118,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
   if (!test || !placed || !period) return null;
   await io();
   const supabase = await createClient();
-  const [aa, cells, itemStats, skillStats, own, settings, locks] = await Promise.all([
+  const [aa, cells, itemStats, skillStats, own, settings, locks, seen] = await Promise.all([
     supabase.from("assessment_assignments").select("results_release, results_released_at, closes_at, attempt_counts, show_answers").eq("id", placed.id).maybeSingle(),
     supabase
       .from("test_gradebook_cells")
@@ -132,8 +134,9 @@ export async function getTestResults(content: ClassContent, testId: string, peri
     supabase.from("assessments").select("test_only_objective_id").eq("id", testId).maybeSingle(),
     supabase.from("assessment_student_settings").select("student_id, time_multiplier, attempts_allowed, opens_at, closes_at").eq("assignment_id", placed.id),
     supabase.rpc("assessment_code_locks", { p_assessment_id: testId }),
+    supabase.rpc("test_answers_seen", { p_assignment_id: placed.id }),
   ]);
-  if (aa.error || !aa.data || cells.error || itemStats.error || skillStats.error || own.error || settings.error || locks.error) {
+  if (aa.error || !aa.data || cells.error || itemStats.error || skillStats.error || own.error || settings.error || locks.error || seen.error) {
     throw new Error("Could not load the results.");
   }
 
@@ -162,6 +165,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
   const ownSkill = own.data?.test_only_objective_id as string | undefined;
   const settingFor = new Map((settings.data ?? []).map((x) => [x.student_id as string, x]));
   const locked = new Set(((locks.data ?? []) as { assignment_id: string; student_id: string }[]).filter((l) => l.assignment_id === placed.id).map((l) => l.student_id));
+  const sawAnswers = new Set(((seen.data ?? []) as { student_id: string }[]).map((r) => r.student_id));
   const skillName = (id: string) => (id === ownSkill ? "Only on this assessment" : ((byId(objectives.data, "title").get(id) as string) ?? "Skill"));
 
   const rows: ResultRow[] = (cells.data ?? [])
@@ -199,6 +203,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
             }
           : null,
         codeLocked: locked.has(c.student_id as string),
+        answersSeen: sawAnswers.has(c.student_id as string),
         gradePct: num(c.grade_pct),
         lateDeduction: Number(c.late_deduction ?? 0),
         lateWaived: Boolean(c.late_waived),

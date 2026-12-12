@@ -309,3 +309,25 @@ test('after the lock without practice retakes: closed means closed', async () =>
   await assert.rejects(start(a, aaId).then((r) => { if (!r.paper) throw new Error('refused'); return r; }));
   assert.equal((await attempts(aaId, a)).length, 1);
 });
+
+// ---------------------------------------------------------------------------
+// Who has seen the right answers ("Allow another attempt" warns)
+
+test('test_answers_seen: the students whose result shows the right answers; teachers of the test only', async () => {
+  const { t, testId, a, b, aaId } = await setup({ allowed: 2 });
+  const seen = async () => (await s.as(t, 'select student_id from public.test_answers_seen($1)', [aaId])).map((r) => r.student_id);
+  await sit(a, aaId, 1);
+  assert.deepEqual(await seen(), [], 'answers not shown: nobody');
+  await s.owner('update public.assessment_assignments set show_answers = true where id = $1', [aaId]);
+  await s.owner('update public.assessments set show_answers = true where id = $1', [testId]);
+  assert.deepEqual(await seen(), [], 'an attempt left: answers held');
+  await sit(a, aaId, 2);
+  await s.as(t, 'select public.close_test_period_now($1)', [aaId]);
+  assert.deepEqual(await seen(), [a], 'closed, attempts used: a has; b never sat it');
+  const first = (await attempts(aaId, a))[0].id;
+  assert.ok((await one(a, 'select public.get_assessment_result($1) as r', [first])).r.answers?.length, 'the same rule as the result page');
+
+  const other = await createTeacher(s, admin);
+  await rejects(s.as(other, 'select * from public.test_answers_seen($1)', [aaId]), '42501');
+  await rejects(s.as(b, 'select * from public.test_answers_seen($1)', [aaId]), '42501');
+});

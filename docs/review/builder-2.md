@@ -444,3 +444,37 @@ additive and applied to the local database only.
      ran (the fixture's `backdateJoins`).
    - Spec 27: its checks after Duplicate look at the visible page only,
      since Next keeps the previous page in the page, hidden.
+
+# After review: "Allow another attempt" warns about seen answers
+
+Asked for in the review (2026-12-12). When a student has already seen the
+right answers, "Allow another attempt" asks first: "<name> has already seen
+the right answers for this assessment." Clicking OK still allows the
+attempt. Cancel leaves everything as it was.
+
+## Migration
+
+`supabase/migrations/20261226120000_mastery_lab_answers_seen.sql`. It is
+additive: one new teacher RPC, `test_answers_seen(assignment)`, which
+returns the students who have seen the answers. It refuses anyone but the
+period's teacher. It is applied locally only. Deploy it after the other
+three.
+
+## Decisions
+
+1. **"Seen" means the answers were shown**, not that the page was opened.
+   Nothing records page views. A student counts once an attempt of theirs
+   has a released result and step 7's answers rule shows the answers. The
+   check uses the same rule as the student's result page, and a DB test
+   compares the two. A practice retake whose answers showed counts too.
+2. **The message is a browser confirm**, like the other confirms in the
+   app. The message says "assessment" whatever the kind (quiz or test),
+   as the review asked.
+
+## Tests
+
+- **DB:** one test in `attempts.test.mjs` (answers held: nobody; closed:
+  the student who sat it; other teachers and students refused). The
+  catalog test now counts 165 RPCs.
+- **Browser:** one test in `e2e/29-attempts.spec.ts`. Cancel leaves it as
+  it was, and OK saves it. The fixture gained `showAnswers`.

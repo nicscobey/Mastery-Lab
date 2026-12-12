@@ -282,6 +282,7 @@ function StudentRow({
               canRetake={r.attemptId !== null && r.status === "submitted" && r.attemptsUsed < 10}
               inProgress={r.status === "in_progress"}
               pastClose={r.pastClose}
+              answersSeen={r.answersSeen}
             />
           )}
         </div>
