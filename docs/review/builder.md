@@ -679,8 +679,9 @@ hosted yet) were made in place and applied locally as deltas: no reset.
   `pg_sleep(2)`.
   - One student's tries already queue on a per-student lock, so a script
     can't run them in parallel.
-  - The wait happens inside the database call. Only that student's own
-    lock and connection are held; nothing other students need.
+  - The wait happens inside the database call. (Corrected in the
+    pre-deploy check below: as first built, it also held locks other
+    students could need.)
 - **Logged either way** as `code_wrong`, never with the code.
   - The try that locks is marked `reason: locked`.
   - The live view's log says "entered a wrong access code" or "… and is
@@ -752,3 +753,89 @@ hosted yet) were made in place and applied locally as deltas: no reset.
 | DB | 277/277 |
 | Browser (Chromium + WebKit), full suite | 211/211 |
 
+
+# Pre-deploy checks (2026-12-11)
+
+## 1. The 2-second wait no longer holds shared locks
+
+- **What was wrong.** `start_assessment_attempt` first closed the period's
+  expired attempts, then took the student's own lock, logged the wrong
+  try, then waited.
+  - Closing expired attempts locks and grades other students' attempts
+    (`for update skip locked`).
+  - So for 2 seconds, those students' saves, and Results or Close now on
+    them, waited on a wrong code someone else typed.
+- **Now** the order is:
+  1. The student's own lock (only their own tries queue on it).
+  2. A read-only check: lock setting off, a code set, this one wrong, no
+     attempt to resume, and an attempt left to start. If so, the 2-second
+     wait happens here.
+  3. Closing expired attempts, the checks, then logging the wrong try.
+- **"Log, commit, then wait" isn't possible** in one database call: it's
+  one transaction, and the log row is only committed when the call ends.
+  Waiting in the app server instead would be skipped by anyone calling the
+  database directly with their own login. So the wait stays in the
+  database, before anything is locked or written.
+- **New DB test** (`assessment-page.test.mjs`, "the 2-second wait holds no
+  shared lock"). While student A's wrong code is in its wait:
+  - A's connection has written nothing, and holds no lock but its own;
+  - student B in the same period starts with the right code within 1
+    second;
+  - student D, whose attempt ran out, saves within 1 second;
+  - afterwards A still waited about 2 seconds, the try is logged, and no
+    transaction is left open.
+  - Against the old function this test fails ("nothing written yet").
+- **A risk that stays.** Each waiting call holds one database connection
+  for 2 seconds. Many wrong codes at once (a class mistyping together, or
+  a script with many logins) could use up the connection pool for a
+  moment, and then everyone's requests wait for a free connection.
+  - **Recommendation for later:** instead of waiting, refuse a wrong try
+    at once when the student's last wrong try was under 2 seconds ago
+    ("Wait a moment and try again"). Same guessing speed, nothing held.
+    Not built; it changes what students see, so it's your call.
+- **Not added:** a lock control per period. The setting stays on the
+  assessment only (your answer).
+
+## 2. The DB run that hung
+
+- **What I can tell from it: not much.** Its output went through a pipe
+  that only prints at the end, so I can't see which file it stopped in.
+  - My note said "one idle connection", but the process list I saved was
+    cut off before the database connections. I can't confirm that now.
+- **A held lock can't explain 35 minutes.** Every test connection sets
+  `lock_timeout` 20 s and `statement_timeout` 60 s, so a query that waits
+  on a lock fails within a minute. The `pg_sleep(2)` is well inside that.
+- **What can hang a run with no end:**
+  - A promise in a test that never settles. Node's test runner has no
+    time limit by default.
+  - A test file whose connection is never closed: its process never exits,
+    and the connection sits idle. This fits "an idle connection" best.
+    - I checked every `Session.open`: each is closed in `after`, or in
+      `finally` in the new test.
+- **Transactions a failing test can leave open:**
+  - Five places call `begin()` and then assert or query with no rollback
+    on failure (`assignment-objectives` line 94, `functional` line 29,
+    `concurrency` lines 37, 136 and 412).
+  - If one fails mid-way, the transaction stays open, holding its locks,
+    until the file ends. Other connections in that file would then fail
+    after 20 seconds, not hang, and the next file starts clean.
+  - The new test can't do this: the waiting call ends itself after 2
+    seconds, and the test closes its connections in `finally`.
+- **Guards added, so a stuck run fails within minutes instead of hanging:**
+  - `run-tests.mjs`: `--test-timeout=180000`. Any test that runs over 3
+    minutes fails, and the run moves on. The longest test takes about 25 s.
+  - Each test connection: `idle_in_transaction_session_timeout` 30 s. The
+    server ends a transaction left open, and its locks, after 30 idle
+    seconds.
+  - Each test connection: a 90-second client `query_timeout`. A query
+    whose answer never arrives fails the test.
+- **Cause still unknown.** If it happens again, the timeout now names the
+  test that stuck.
+
+## Results
+
+| Check | Result |
+|---|---|
+| DB, full suite (with the new test and the guards) | 278/278 in 170 s |
+| The new test against the old function | fails, as it should |
+| Browser, specs 15, 23 and 26 (Chromium) | 37/37 |

@@ -15,10 +15,17 @@ export class Session {
     const client = new pg.Client({
       connectionString: process.env.DATABASE_URL,
       application_name: `mastery-lab-test:${name}`,
+      // A query whose answer never comes (a dead connection) fails the test
+      // instead of hanging it; the server's own limit below is 60 s.
+      query_timeout: 90_000,
     });
     await client.connect();
-    // Fail instead of hanging if a lock is never released.
-    await client.query(`set lock_timeout = '20s'; set statement_timeout = '60s'`);
+    // Fail instead of hanging if a lock is never released. A transaction a
+    // failed test leaves open (begin without commit or rollback) is ended by
+    // the server after 30 idle seconds, so its locks don't outlive it.
+    await client.query(
+      `set lock_timeout = '20s'; set statement_timeout = '60s'; set idle_in_transaction_session_timeout = '30s'`,
+    );
     const { rows } = await client.query('select pg_backend_pid() as pid');
     return new Session(client, name, rows[0].pid);
   }

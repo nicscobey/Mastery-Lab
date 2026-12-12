@@ -5,7 +5,7 @@
 // and the calendar moving Due (not the close).
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { Session } from './lib/db.mjs';
+import { Session, settle, settlesWithin, sleep } from './lib/db.mjs';
 import { createAdmin, createCourse, createTeacher, enrollStudent } from './lib/fixtures.mjs';
 
 let s;
@@ -244,6 +244,56 @@ test('lock off (the default): no lock, but each wrong code waits about 2 seconds
   const live = (await one(t, 'select public.get_assessment_live($1) as l', [id])).l;
   assert.equal(live.events.filter((e) => e.kind === 'code_wrong').length, 3);
   assert.equal(live.students.find((x) => x.student_id === a).code_locked, false);
+});
+
+test('lock off: the 2-second wait holds no shared lock; other students in the period start and save without waiting', async () => {
+  const { a, b, aaId, c } = await codeSetup(null);
+  // A third student whose attempt has run out: closing it is the first thing
+  // the wrong-code call would otherwise lock and write.
+  const d = await enrollStudent(s, c.periods[0].code, 'd');
+  const st = await start(d, aaId, 'MOLE42');
+  await s.owner(`alter table public.assessment_attempts disable trigger user;
+                 update public.assessment_attempts set deadline_at = now() - interval '1 minute' where id = '${st.attempt_id}';
+                 alter table public.assessment_attempts enable trigger user;`);
+  const [sa, sb, sd, monitor] = await Promise.all(['wrong-a', 'right-b', 'save-d', 'monitor'].map((n) => Session.open(n)));
+  try {
+    const t0 = Date.now();
+    const wrong = settle(sa.as(a, 'select public.start_assessment_attempt($1, $2) as r', [aaId, 'WRONG1']));
+    // Wait until a's call is in the sleep.
+    let act;
+    for (let i = 0; i < 200; i += 1) {
+      [act] = await monitor.query('select wait_event, backend_xid::text as xid from pg_stat_activity where pid = $1', [sa.pid]);
+      if (act?.wait_event === 'PgSleep') break;
+      await sleep(10);
+    }
+    assert.equal(act.wait_event, 'PgSleep', "a's wrong code is waiting");
+    assert.equal(act.xid, null, 'nothing written yet (no transaction id, so no row locks)');
+    const held = await monitor.query(
+      `select locktype, mode from pg_locks where pid = $1 and granted
+         and not (locktype = 'relation' and mode = 'AccessShareLock') and locktype <> 'virtualxid'`, [sa.pid]);
+    assert.deepEqual(held, [{ locktype: 'advisory', mode: 'ExclusiveLock' }], "only a's own advisory lock");
+
+    // b starts with the right code, and d saves (or is told time is up), while a sleeps.
+    const right = sb.as(b, 'select public.start_assessment_attempt($1, $2) as r', [aaId, 'MOLE42']);
+    assert.ok(await settlesWithin(right, 1000), "b's start doesn't wait for a's wrong code");
+    assert.equal((await right)[0].r.status, 'in_progress');
+    const save = settle(sd.as(d, 'select public.save_assessment_answer($1, $2, $3, false)',
+      [st.attempt_id, st.paper[0].question_id, st.paper[0].choices[0].id]));
+    assert.ok(await settlesWithin(save, 1000), "d's save doesn't wait for a's wrong code");
+    assert.ok(Date.now() - t0 < 1900, 'both done while a was still waiting');
+
+    const r = await wrong;
+    assert.ok(r.ok, r.error?.message);
+    assert.deepEqual(r.value[0].r, RIGHT_WRONG);
+    assert.ok(Date.now() - t0 >= 1900, 'a still waited');
+    assert.equal((await wrongEvents(aaId)).length, 1, 'the wrong try is logged');
+    assert.notEqual((await s.owner('select status from public.assessment_attempts where id = $1', [st.attempt_id]))[0].status, 'in_progress');
+    const idle = await monitor.query(
+      "select count(*)::int as n from pg_stat_activity where pid = any($1) and state <> 'idle'", [[sa.pid, sb.pid, sd.pid]]);
+    assert.equal(idle[0].n, 0, 'no transaction left open');
+  } finally {
+    await Promise.all([sa, sb, sd, monitor].map((x) => x.close()));
+  }
 });
 
 test('Lock after N wrong codes: a setting (3 to 20), a course default, per period and copied to periods that haven\'t opened', async () => {

@@ -1130,7 +1130,11 @@ $$;
 -- teacher lets them try again (every try is refused, even the right code).
 -- With it off, each wrong code is answered after a 2-second wait, so a
 -- script can't run through codes (the student's tries already queue on the
--- advisory lock below). A wrong or refused code returns
+-- advisory lock below). The wait comes first, holding only that student's
+-- own advisory lock: before closing expired attempts (which locks and
+-- grades other students' rows) and before any write, so no other student's
+-- start or save waits on it. The wrong try is logged after the wait.
+-- A wrong or refused code returns
 -- {"code_error": "...", "code_locked": bool} instead of raising, so the log
 -- row stays.
 drop function public.start_assessment_attempt(uuid);
@@ -1159,8 +1163,29 @@ begin
   if v_aa.id is null then
     perform private.deny();
   end if;
-  perform private.close_expired_assessment_attempts(v_aa.id);
   perform pg_advisory_xact_lock(hashtextextended('assessment_attempt:' || v_aa.id || ':' || v_uid, 0));
+
+  -- The wrong-code wait (lock setting off), read-only and before anything
+  -- shared is locked: a code is set and this one doesn't match, and the
+  -- student has no attempt to resume and may start one.
+  if v_aa.code_lock_after is null
+     and nullif(btrim(coalesce(p_access_code, '')), '') is not null
+     and exists (select 1 from public.assessment_assignments aa2
+                   join public.assessment_access_codes c on c.assessment_id = aa2.assessment_id
+                  where aa2.id = v_aa.id and c.code is distinct from btrim(p_access_code))
+     and not exists (select 1 from public.assessment_attempts at
+                      where at.assignment_id = v_aa.id and at.student_id = v_uid and at.status = 'in_progress'
+                        and ((at.paused_at is null and at.deadline_at + interval '10 seconds' >= now())
+                             or (at.paused_at is not null
+                                 and now() <= private.test_student_close_at(v_aa.id, v_uid) + interval '24 hours')))
+     and coalesce((select max(at.attempt_number) from public.assessment_attempts at
+                    where at.assignment_id = v_aa.id and at.student_id = v_uid), 0)
+         < coalesce((select s.attempts_allowed from public.assessment_student_settings s
+                      where s.assignment_id = v_aa.id and s.student_id = v_uid), 1) then
+    perform pg_sleep(2);
+  end if;
+
+  perform private.close_expired_assessment_attempts(v_aa.id);
 
   select * into v_at from public.assessment_attempts at
    where at.assignment_id = v_aa.id and at.student_id = v_uid
@@ -1205,9 +1230,7 @@ begin
       values (null, v_aa.id, v_uid, 'code_wrong',
               case when v_aa.code_lock_after is not null and v_tries + 1 >= v_aa.code_lock_after
                    then jsonb_build_object('reason', 'locked') else '{}'::jsonb end);
-      if v_aa.code_lock_after is null then
-        perform pg_sleep(2);
-      elsif v_tries + 1 >= v_aa.code_lock_after then
+      if v_aa.code_lock_after is not null and v_tries + 1 >= v_aa.code_lock_after then
         return jsonb_build_object('code_error', 'Ask your teacher to let you in.', 'code_locked', true);
       end if;
       return jsonb_build_object('code_error', 'That access code isn''t right.', 'code_locked', false);

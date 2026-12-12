@@ -40,7 +40,9 @@ const files = (requested.length
 ).map((f) => path.resolve(here, f));
 
 const exitCode = await new Promise((resolve) => {
-  const child = spawn(process.execPath, ['--test', '--test-concurrency=1', ...files], {
+  // A test that never finishes fails after 3 minutes (the longest takes about
+  // 25 s), so the run can't hang with no output.
+  const child = spawn(process.execPath, ['--test', '--test-concurrency=1', '--test-timeout=180000', ...files], {
     stdio: 'inherit',
     env: process.env,
   });
