@@ -266,3 +266,162 @@ Status: built. Migration `supabase/migrations/20261224120000_mastery_lab_late_po
   so a failure can't change other specs' grades.
 - **Fixture:** `e2e/assessment-fixture.mjs` gained `lockMinutes` (Grade
   locks) and `right` (answer every question right).
+
+# Step 7: attempts, class-wide
+
+Design: `docs/one-page-builder-design.md` §7 and §8.3, on top of 8c.
+
+## Migration
+
+`supabase/migrations/20261225120000_mastery_lab_attempts.sql`. It is
+additive and applied to the local database only.
+
+- **New columns.** Their defaults keep today's behavior: one attempt, no
+  wait, nothing practice.
+  - `assessments` and `assessment_assignments`:
+    - `attempts_allowed` (1 to 10, null = unlimited, default 1);
+    - `attempt_wait` (`none`, `hour` or `next_day`, default `none`).
+  - `assessment_attempts.practice` (default false).
+  - `attempt_counts` also accepts `average`. Its check constraints are
+    dropped and added again.
+  - The trigger that copies `attempt_counts` to a new period now copies
+    `attempts_allowed` and `attempt_wait` too.
+- **New helpers:**
+  - `test_attempts_allowed`;
+  - `test_attempts_used` (practice retakes aren't counted);
+  - `test_next_attempt_at` (the wait);
+  - `test_practice_open`;
+  - `test_counted_score` (highest, latest or average, each attempt after
+    its own late deduction).
+- **Replaced, with the same arguments and columns:**
+  - `start_assessment_attempt`;
+  - `attempt_state`;
+  - `results_released`;
+  - `get_assessment_result`;
+  - `test_counted_attempt`;
+  - the four close and results helpers, which now skip practice retakes;
+  - `set_test_attempt_counts`;
+  - the course defaults functions;
+  - `duplicate_assessment`;
+  - the views `test_gradebook_cells` and `my_tests`.
+- **New columns at the end of views:**
+  - `test_gradebook_cells`: `attempts_allowed`;
+  - `my_tests`: `next_attempt_at`, `practice_retake`, `practice`,
+    `attempt_wait`.
+- **New RPC:** `set_test_attempts(assessment, allowed, wait)`. It sets the
+  assessment and every period, and is audited for periods that have
+  opened.
+
+## What's on the page
+
+- **Settings tab, new Attempts card:**
+  - Attempts allowed: 1, 2, 3 or Unlimited;
+  - Wait between attempts (shown when attempts aren't 1): None, 1 hour,
+    or Until the next school day;
+  - The score that counts: Highest, Latest or Average. This field moved
+    here from "Grading and results".
+
+  The status line says "· 3 attempts". Reset to defaults puts attempts
+  and the wait back too.
+- **Class settings › Assessments defaults:** the same three settings.
+- **Student result page:**
+  - "Attempt 1 of 2 · Your highest score counts.";
+  - a **Start attempt 2 of 2** button, or "You can start attempt 2 of 3
+    <time>" during the wait;
+  - after the lock, **Retake for practice**, with "Your grade is final. A
+    practice retake won't change it."
+  - a practice retake's own result shows under the result that counts.
+- **Start page:**
+  - "Attempt 2 of 2. New questions or a new order." plus which score
+    counts;
+  - or "Practice retake. It won't change your grade.", with no access
+    code box.
+- **Home:** "You can take it again", and a "Start attempt 2" link that goes
+  straight to the start page.
+- **Results:** "still taking" counts students with unlimited attempts.
+
+## Decisions
+
+1. **Attempts allowed** for a student is the period's number. If 8c's
+   "Allow another attempt" gave that student more, the larger number
+   wins. Unlimited stays unlimited.
+2. **Answers after the last attempt.** Answers wait until the student has
+   used the **period's** attempts, or until the assessment has closed for
+   them. This combines with 8c's rules (closed for everyone, or released
+   by hand).
+   - An extra attempt the teacher gives one student (8c) doesn't hide
+     answers the student has already seen.
+   - This keeps the 8c test "Release results shows the answers at once"
+     passing.
+   - The design says "their last attempt". This is the one place that
+     differs.
+3. **Attempts are set as a radio group** (1, 2, 3, Unlimited), not the
+   switch the design sketches. There are fewer clicks, and the choices are
+   the same.
+4. **New paper each attempt and answers only after the last attempt** are
+   always on, with no setting. The paper is drawn fresh every time already
+   (8c), and the design says answers can't be shown earlier while attempts
+   are greater than 1.
+5. **The wait** counts from when the last attempt was submitted.
+   - "Until the next school day" is midnight at the start of the next day
+     the class's school calendar marks, in the calendar's time zone,
+     looking up to 60 days ahead.
+   - With no calendar, or no marked day, it is the next day in the time
+     zone of the teacher's calendar, else America/Los_Angeles.
+   - During the wait, starting is refused and the reply says until when.
+     The result page shows the time instead of the button.
+6. **Practice retakes** need:
+   - the period's "after the lock" set to practice;
+   - the assessment closed for every period;
+   - at least one attempt of the student's own.
+
+   They need no access code and aren't capped by the close. They never
+   count toward the score or attempts used, and never hold anyone's close,
+   results or answers. Their result and answers show at once if the
+   assessment shows answers.
+7. **Average** is the mean of every submitted attempt that counts, each
+   after its own late deduction and override.
+   - The points are that mean percent of the latest paper's points.
+   - "Late" means any attempt was late.
+   - The deduction shown is the mean deduction.
+   - "View paper" opens the latest attempt.
+8. **The access code** is asked again for every attempt. This was already
+   true. The start page now says each attempt asks again.
+9. **After submitting, students see their result first.** The design says
+   attempt N+1 starts "from their result page", and that now applies to
+   8c's teacher-given attempt too. Spec 21 was updated: it clicks "Start
+   attempt 2" and sees "Attempt 2 of 2".
+10. **Settings that are the same for every period:** attempts and the wait
+    are item settings copied to every period, like `attempt_counts`. A
+    period can't differ yet.
+
+## Tests
+
+- **DB** (`attempts.test.mjs`, 9 tests):
+  - settings, checks and audit;
+  - 2 attempts, then none;
+  - 8c's extra attempt on top;
+  - unlimited;
+  - a new paper and the code on every attempt;
+  - Average with a late attempt (95 = mean of 100 and 90);
+  - course defaults and Duplicate;
+  - the one-hour wait;
+  - the next school day across a weekend, and the fallback without a
+    calendar;
+  - answers after the last attempt;
+  - a practice retake (no code, not counted, answers shown, doesn't hold
+    the close);
+  - closed means closed without practice.
+
+  Also updated:
+  - the catalog test: 164 RPCs, 32 RLS helpers, 12 view helpers;
+  - the gradebook test: the new built-in defaults.
+- **Unit** (`lib/test/attempts.test.ts`): choices and labels, the status
+  line, old course defaults, "Attempt 2 of 3", what the result offers
+  next, and still taking with unlimited attempts.
+- **Browser** (`e2e/29-attempts.spec.ts`):
+  - the Attempts card saves and is kept after a reload;
+  - "Start attempt 2 of 2" asks for the code;
+  - the wait message;
+  - a practice retake after the lock without a code.
+- **Fixture:** `e2e/assessment-fixture.mjs` gained `attempts`.
