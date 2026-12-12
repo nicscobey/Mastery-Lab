@@ -5,7 +5,7 @@
 // lib/test/assessment-page.test.ts. The database checks the same rules
 // (migration 20261222120000); these let the page say what's wrong first.
 
-import type { AssessmentDefaults, ResultsRelease } from "@/lib/gradebook";
+import { attemptsLabel, toAttemptCounts, toAttemptsAllowed, toAttemptWait, type AssessmentDefaults, type AttemptCounts, type AttemptWait, type ResultsRelease } from "@/lib/gradebook";
 
 // Tabs (§3.2) --------------------------------------------------------------------
 
@@ -57,7 +57,10 @@ export type ItemSettings = {
   showAnswers: boolean;
   /** "Lock after N wrong codes": null = off (instead, 2 seconds between a wrong code and the next try). */
   codeLockAfter: number | null;
-  attemptCounts: "highest" | "latest";
+  attemptCounts: AttemptCounts;
+  /** Attempts each student gets (null = unlimited) and the wait between them (§7). */
+  attemptsAllowed: number | null;
+  attemptWait: AttemptWait;
   categoryId: string | null;
 };
 export type SettingKey = keyof ItemSettings;
@@ -75,6 +78,8 @@ export const SETTING_DB_KEYS: Record<SettingKey, string> = {
   showAnswers: "show_answers",
   codeLockAfter: "code_lock_after",
   attemptCounts: "attempt_counts",
+  attemptsAllowed: "attempts_allowed",
+  attemptWait: "attempt_wait",
   categoryId: "category_id",
 };
 
@@ -93,7 +98,9 @@ export function settingsFromDefaults(
     release: d.results_release,
     showAnswers: d.show_answers,
     codeLockAfter: d.code_lock_after ?? null,
-    attemptCounts: d.attempt_counts,
+    attemptCounts: toAttemptCounts(d.attempt_counts),
+    attemptsAllowed: d.attempts_allowed === undefined ? 1 : toAttemptsAllowed(d.attempts_allowed),
+    attemptWait: toAttemptWait(d.attempt_wait),
     categoryId: d.category_id,
   };
 }
@@ -114,9 +121,9 @@ export function defaultsBarText(different: number): string {
 }
 
 /** "25 min · Quizzes · 1 attempt" for the Settings tab's status line. */
-export function settingsSummary(minutes: number, category: string | null, hasCategories: boolean): string {
+export function settingsSummary(minutes: number, category: string | null, hasCategories: boolean, attempts: number | null = 1): string {
   const grading = category ?? (hasCategories ? "Not graded" : "Counts in Grades");
-  return `${minutes} min · ${grading} · 1 attempt`;
+  return `${minutes} min · ${grading} · ${attemptsLabel(attempts)}`;
 }
 
 // A period's own settings (§4.3, §5.4) -------------------------------------------

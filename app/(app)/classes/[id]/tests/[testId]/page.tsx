@@ -83,7 +83,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
     questions: blocker
       ? { tone: n === 0 ? "todo" : "warn", text: n === 0 ? "No questions yet" : blocker }
       : { tone: "done", text: `${questionsLabel(n)} · ${pointsLabel(totalPoints(items))}` },
-    settings: { tone: "done", text: settingsSummary(settings.timeLimitMinutes, categoryName, page.categories.length > 0) },
+    settings: { tone: "done", text: settingsSummary(settings.timeLimitMinutes, categoryName, page.categories.length > 0, settings.attemptsAllowed) },
     periods: assignedCount === 0 ? { tone: "todo", text: "Not assigned yet" } : { tone: "done", text: statusTag(assignedCount) },
   };
 

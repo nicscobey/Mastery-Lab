@@ -63,8 +63,32 @@ export function sittingLeftMs(deadlineAt: string, pausedAt: string | null, brows
 }
 
 /** With more than one attempt: which one counts. */
-export const countsSentence = (counts: "highest" | "latest") =>
-  counts === "latest" ? "Your latest attempt counts." : "Your highest score counts.";
+export const countsSentence = (counts: "highest" | "latest" | "average") =>
+  counts === "latest" ? "Your latest attempt counts." : counts === "average" ? "The average of your attempts counts." : "Your highest score counts.";
+
+/** "Attempt 2 of 3"; with unlimited attempts, "Attempt 4". */
+export const attemptOf = (n: number, allowed: number | null) => (allowed === null ? `Attempt ${n}` : `Attempt ${n} of ${allowed}`);
+
+/**
+ * What the result page offers next (docs/one-page-builder-design.md §7):
+ * the next attempt, the wait before it, or (after the lock) a practice
+ * retake; null: nothing more.
+ */
+export type NextStep =
+  | { kind: "start"; attempt: number }
+  | { kind: "wait"; attempt: number; until: string }
+  | { kind: "practice" }
+  | null;
+export function nextStep(
+  t: { anotherAttempt: boolean; nextAttemptAt: string | null; practiceRetake: boolean; attemptsUsed: number },
+  now: number,
+): NextStep {
+  if (t.anotherAttempt) {
+    if (t.nextAttemptAt && Date.parse(t.nextAttemptAt) > now) return { kind: "wait", attempt: t.attemptsUsed + 1, until: t.nextAttemptAt };
+    return { kind: "start", attempt: t.attemptsUsed + 1 };
+  }
+  return t.practiceRetake ? { kind: "practice" } : null;
+}
 
 /** The heading once the sitting is over. */
 export function doneHeading(status: string | null, byTimer: boolean): string {

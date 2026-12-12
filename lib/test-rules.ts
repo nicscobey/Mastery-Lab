@@ -219,12 +219,14 @@ export const TEST_TIME_CHOICES: [string, string][] = [
 /**
  * Students who can still take the test in a period: working now (paused
  * too), or before their own close time (their window, an extra attempt,
- * extra time) with an attempt left.
+ * extra time) with an attempt left (null attempts allowed: unlimited).
  */
 export function stillTakingCount(
-  rows: { removed: boolean; status: TestStudentStatus; pastClose: boolean; attemptsUsed: number; attemptsAllowed: number }[],
+  rows: { removed: boolean; status: TestStudentStatus; pastClose: boolean; attemptsUsed: number; attemptsAllowed: number | null }[],
 ): number {
-  return rows.filter((r) => !r.removed && (r.status === "in_progress" || (!r.pastClose && r.attemptsUsed < r.attemptsAllowed))).length;
+  return rows.filter(
+    (r) => !r.removed && (r.status === "in_progress" || (!r.pastClose && (r.attemptsAllowed === null || r.attemptsUsed < r.attemptsAllowed))),
+  ).length;
 }
 
 /** The confirm before "Release results". With answers shown and students still able to take it, it asks about the answers. */

@@ -1,6 +1,7 @@
 import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import type { ClassContent, ClassTest } from "@/lib/class-content";
+import { toAttemptCounts, type AttemptCounts } from "@/lib/gradebook";
 import { createClient } from "@/lib/supabase/server";
 import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
 import { stillTakingCount, type BuilderItem, type ReleaseRule, type TestKind, type TestStudentStatus } from "@/lib/test-rules";
@@ -59,7 +60,7 @@ export type TestBuilder = {
     shuffleQuestions: boolean;
     shuffleChoices: boolean;
     /** With another attempt, which counts. */
-    attemptCounts: "highest" | "latest";
+    attemptCounts: AttemptCounts;
     archived: boolean;
     /** The hidden skill: "Only on this assessment". */
     ownSkillId: string;
@@ -106,7 +107,7 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
   const pickedIds = (items.data ?? []).filter((i) => i.kind === "question").map((i) => i.question_id as string);
   const skillIds = skills.map((s) => s.id);
   const assignmentIds = placed.assignments.map((a) => a.id);
-  const [bank, own, picked, stats, held, attempts, periods, cells, studentSettings] = await Promise.all([
+  const [bank, own, picked, stats, held, attempts, periods, cells] = await Promise.all([
     skillIds.length
       ? supabase
           .from("questions")
@@ -134,12 +135,9 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
     assignmentIds.length
       ? supabase
           .from("test_gradebook_cells")
-          .select("assessment_assignment_id, student_id, status, past_close, attempts_used")
+          .select("assessment_assignment_id, student_id, status, past_close, attempts_used, attempts_allowed")
           .in("assessment_assignment_id", assignmentIds)
           .eq("enrollment_status", "active")
-      : empty(),
-    assignmentIds.length
-      ? supabase.from("assessment_student_settings").select("assignment_id, student_id, attempts_allowed").in("assignment_id", assignmentIds)
       : empty(),
   ]);
   if (
@@ -150,8 +148,7 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
     held.error ||
     attempts.error ||
     periods.error ||
-    cells.error ||
-    studentSettings.error
+    cells.error
   ) {
     throw new Error("Could not load this test.");
   }
@@ -184,7 +181,7 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
       timeLimitMinutes: test.data.time_limit_minutes as number,
       shuffleQuestions: Boolean(test.data.shuffle_questions),
       shuffleChoices: Boolean(test.data.shuffle_choices),
-      attemptCounts: test.data.attempt_counts === "latest" ? "latest" : "highest",
+      attemptCounts: toAttemptCounts(test.data.attempt_counts),
       archived: test.data.archived_at !== null,
       ownSkillId,
     },
@@ -235,9 +232,8 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
             status: c.status as TestStudentStatus,
             pastClose: Boolean(c.past_close),
             attemptsUsed: Number(c.attempts_used ?? 0),
-            attemptsAllowed: Number(
-              (studentSettings.data ?? []).find((x) => x.assignment_id === p.id && x.student_id === c.student_id)?.attempts_allowed ?? 1,
-            ),
+            // The period's attempts, or more for this student (8c); null = unlimited.
+            attemptsAllowed: c.attempts_allowed === null ? null : Number(c.attempts_allowed ?? 1),
           })),
         ),
       };

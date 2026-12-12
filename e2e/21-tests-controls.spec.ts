@@ -40,7 +40,7 @@ test("Allow another attempt from the results; which attempt counts is on the tes
   await openTest(page);
   // Which attempt counts is on the Settings tab (Highest unless the teacher changes it).
   await page.getByRole("tablist", { name: "Assessment" }).getByRole("tab", { name: /Settings/ }).click();
-  const counts = page.getByRole("radiogroup", { name: "With another attempt, the score that counts" });
+  const counts = page.getByRole("radiogroup", { name: "The score that counts" });
   await expect(counts.getByLabel("Highest")).toBeChecked();
   await page.getByRole("tablist", { name: "Assessment" }).getByRole("tab", { name: /Periods & results/ }).click();
 
@@ -62,10 +62,11 @@ test("Pause, Add time, Resume and Submit for student reach the student's page at
   const student = await browser.newContext({ storageState: authFile("lena") });
   const sp = await student.newPage();
   try {
-    // The test page offers attempt 2.
+    // Her result offers attempt 2 (one more than the period's one).
     await sp.goto(`/tests/${periodTestId}`);
     const main = sp.getByRole("main");
-    await expect(main.getByTestId("test-attempt-note")).toContainText("Attempt 2. Your teacher gave you another attempt");
+    await main.getByTestId("start-next-attempt").click();
+    await expect(main.getByTestId("test-attempt-note")).toContainText("Attempt 2 of 2. New questions or a new order.");
     await expect(main.getByTestId("test-attempt-note")).toContainText("Your highest score counts.");
     await main.getByTestId("start-test").click();
     await main.getByTestId("enter-fullscreen").click();

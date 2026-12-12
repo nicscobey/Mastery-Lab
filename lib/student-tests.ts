@@ -2,6 +2,7 @@ import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
 import { plainToRichText } from "@/lib/rich-text";
+import { toAttemptCounts, type AttemptCounts } from "@/lib/gradebook";
 import { createClient } from "@/lib/supabase/server";
 import type { ReleaseRule, TestKind } from "@/lib/test-rules";
 import type { AttemptState } from "@/lib/test-sitting";
@@ -39,11 +40,19 @@ export type MyTest = {
   scorePercent: number | null;
   pointsEarned: number | null;
   pointsPossible: number | null;
+  /** Attempts used (practice retakes aren't counted). */
   attemptsUsed: number;
-  attemptsAllowed: number;
-  /** The teacher allowed another attempt and the student's window is open. */
+  /** The period's attempts, or more for this student (8c); null = unlimited. */
+  attemptsAllowed: number | null;
+  /** Another attempt is left and their window is open (maybe after a wait: nextAttemptAt). */
   anotherAttempt: boolean;
-  attemptCounts: "highest" | "latest";
+  /** The wait between attempts ends then (null: no wait). */
+  nextAttemptAt: string | null;
+  /** After the lock: they may retake it for practice (not counted). */
+  practiceRetake: boolean;
+  /** Their latest attempt is a practice retake. */
+  practice: boolean;
+  attemptCounts: AttemptCounts;
   /** The attempt whose score counts: null until the results are released. */
   countedAttemptId: string | null;
   /** Points the class's late policy took off the counted attempt (once released; step 6). */
@@ -51,7 +60,7 @@ export type MyTest = {
 };
 
 const COLUMNS =
-  "assessment_assignment_id, assessment_id, course_id, unit_id, activity_position, title, kind, time_limit_minutes, my_time_limit_minutes, graded, opens_at, my_close_at, reference_sheet_ids, results_release, status, attempt_id, submitted_at, released, score_percent, points_earned, points_possible, question_count, attempts_used, attempts_allowed, another_attempt, attempt_counts, counted_attempt_id, late_deduction";
+  "assessment_assignment_id, assessment_id, course_id, unit_id, activity_position, title, kind, time_limit_minutes, my_time_limit_minutes, graded, opens_at, my_close_at, reference_sheet_ids, results_release, status, attempt_id, submitted_at, released, score_percent, points_earned, points_possible, question_count, attempts_used, attempts_allowed, another_attempt, attempt_counts, counted_attempt_id, late_deduction, next_attempt_at, practice_retake, practice";
 
 type Row = Record<string, unknown>;
 
@@ -81,9 +90,12 @@ function toMyTest(r: Row): MyTest {
     pointsEarned: num(r.points_earned),
     pointsPossible: num(r.points_possible),
     attemptsUsed: Number(r.attempts_used ?? 0),
-    attemptsAllowed: Number(r.attempts_allowed ?? 1),
+    attemptsAllowed: r.attempts_allowed === null ? null : Number(r.attempts_allowed ?? 1),
     anotherAttempt: Boolean(r.another_attempt),
-    attemptCounts: r.attempt_counts === "latest" ? "latest" : "highest",
+    nextAttemptAt: (r.next_attempt_at as string | null) ?? null,
+    practiceRetake: Boolean(r.practice_retake),
+    practice: Boolean(r.practice),
+    attemptCounts: toAttemptCounts(r.attempt_counts),
     countedAttemptId: (r.counted_attempt_id as string | null) ?? null,
     lateDeduction: Number(r.late_deduction ?? 0),
   };

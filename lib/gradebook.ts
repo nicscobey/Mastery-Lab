@@ -16,6 +16,41 @@ export const KIND_SINGULAR: Record<DefaultsKind, [string, string]> = {
 export type GradebookCategory = { id: string; name: string; weight: number; items: number };
 
 export type ResultsRelease = "on_submit" | "after_close" | "manual";
+
+// Attempts (docs/one-page-builder-design.md §7) ------------------------------------
+
+/** With more than one attempt, the score that counts. */
+export type AttemptCounts = "highest" | "latest" | "average";
+/** The wait between attempts: none, an hour, or until the next school day. */
+export type AttemptWait = "none" | "hour" | "next_day";
+export const toAttemptCounts = (v: unknown): AttemptCounts => (v === "latest" || v === "average" ? v : "highest");
+export const toAttemptWait = (v: unknown): AttemptWait => (v === "hour" || v === "next_day" ? v : "none");
+/** Attempts allowed as stored: 1 to 10, null = unlimited (anything else: 1). */
+export const toAttemptsAllowed = (v: unknown): number | null =>
+  v === null ? null : Number.isInteger(Number(v)) && Number(v) >= 1 && Number(v) <= 10 ? Number(v) : 1;
+
+export const ATTEMPT_COUNTS_LABELS: [AttemptCounts, string][] = [
+  ["highest", "Highest"],
+  ["latest", "Latest"],
+  ["average", "Average"],
+];
+export const ATTEMPT_WAIT_LABELS: [AttemptWait, string][] = [
+  ["none", "None"],
+  ["hour", "1 hour"],
+  ["next_day", "Until the next school day"],
+];
+/** The radio value for attempts allowed ("unlimited" for null). */
+export const attemptsKey = (n: number | null) => (n === null ? "unlimited" : String(n));
+export const fromAttemptsKey = (k: string): number | null => (k === "unlimited" ? null : toAttemptsAllowed(Number(k)));
+/** 1, 2, 3 and Unlimited; a number set some other way (4 to 10) is kept as a choice. */
+export function attemptsChoices(current: number | null): [string, string][] {
+  const out: [string, string][] = [["1", "1"], ["2", "2"], ["3", "3"]];
+  if (current !== null && current > 3) out.push([String(current), String(current)]);
+  out.push(["unlimited", "Unlimited"]);
+  return out;
+}
+/** "1 attempt", "3 attempts", "Unlimited attempts". */
+export const attemptsLabel = (n: number | null) => (n === null ? "Unlimited attempts" : n === 1 ? "1 attempt" : `${n} attempts`);
 export type AssessmentDefaults = {
   category_id: string | null;
   time_limit_minutes: number;
@@ -26,7 +61,10 @@ export type AssessmentDefaults = {
   show_answers: boolean;
   /** "Lock after N wrong codes": null = off. */
   code_lock_after: number | null;
-  attempt_counts: "highest" | "latest";
+  attempt_counts: AttemptCounts;
+  /** Attempts each student gets: 1 to 10, null = unlimited (step 7). */
+  attempts_allowed?: number | null;
+  attempt_wait?: AttemptWait;
 };
 export type PracticeDefaults = { category_id: string | null; reference_sheet_ids: string[] };
 export type LabDefaults = { category_id: string | null; lab_grading: "score" | "completion" };

@@ -10,7 +10,9 @@
 // Grade locks, where it then closes), then "work": [{ period (index
 // in "periods"), studentId, submit, right }] starts (and submits) attempts as
 // those students (right: every answer right first); a period whose Due has passed is closed only after its work is
-// in (its dates are set back afterwards).
+// in (its dates are set back afterwards). "attempts": { allowed, wait,
+// counts, afterLock } sets the attempt settings before assigning (allowed
+// null = unlimited; afterLock "practice" allows practice retakes).
 // Prints {"unit", "test", "assignment", "assignments"}.
 //   node e2e/assessment-fixture.mjs <courseId> <title> <questions> [options]
 import { localSupabase } from './local-supabase.mjs';
@@ -32,6 +34,11 @@ try {
   if (options.accessCode) await s.as(teacher, 'select public.set_assessment_access_code($1, $2)', [test, options.accessCode]);
   if (options.codeLockAfter) {
     await s.as(teacher, 'select public.save_assessment_settings($1, $2::jsonb)', [test, JSON.stringify({ code_lock_after: options.codeLockAfter })]);
+  }
+  if (options.attempts) {
+    const a = options.attempts;
+    await s.as(teacher, 'select public.set_test_attempts($1, $2, $3)', [test, a.allowed === undefined ? 1 : a.allowed, a.wait ?? 'none']);
+    if (a.counts) await s.as(teacher, 'select public.set_test_attempt_counts($1, $2)', [test, a.counts]);
   }
   if (options.rawInstructions) {
     await s.owner('update public.assessments set instructions_html = $2 where id = $1', [test, options.rawInstructions]);
@@ -67,10 +74,12 @@ try {
     const at = (m) => (m === null || m === undefined ? null : new Date(Date.now() + m * 60_000).toISOString());
     await s.owner(
       `alter table public.assessment_assignments disable trigger user;
-       update public.assessment_assignments set opens_at = $2, due_at = $3, grade_locks_at = $4, closes_at = coalesce($4, $3) where id = $1;
+       update public.assessment_assignments set opens_at = $2, due_at = $3, grade_locks_at = $4, closes_at = coalesce($4, $3),
+              after_lock = $5 where id = $1;
        alter table public.assessment_assignments enable trigger user;`.replace(/\$(\d)/g, (_, n) =>
         ['', `'${assignments[i]}'`, `'${at(p.opensMinutes ?? -60)}'`, at(p.dueMinutes) ? `'${at(p.dueMinutes)}'::timestamptz` : 'null::timestamptz',
-         at(p.lockMinutes) ? `'${at(p.lockMinutes)}'::timestamptz` : 'null::timestamptz'][n]),
+         at(p.lockMinutes) ? `'${at(p.lockMinutes)}'::timestamptz` : 'null::timestamptz',
+         options.attempts?.afterLock === 'practice' ? "'practice'" : "'closed'"][n]),
     );
   }
   process.stdout.write(JSON.stringify({ unit, test, assignment, assignments }));

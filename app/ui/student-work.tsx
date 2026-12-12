@@ -39,7 +39,7 @@ export function KindLabel({ kind = "practice", testKind }: { kind?: "practice" |
 export function assignmentAction(a: StudentAssignment) {
   if (a.kind === "test") {
     const page = studentTestPath(a.id);
-    if (a.test?.anotherAttempt) return { label: `Start attempt ${a.test.attemptsUsed + 1}`, href: page, page };
+    if (a.test?.anotherAttempt) return { label: `Start attempt ${a.test.attemptsUsed + 1}`, href: `${page}?attempt=next`, page };
     return { label: a.test?.status === "in_progress" ? "Resume" : "Start", href: page, page };
   }
   if (a.kind === "lab" && a.lab) {
@@ -149,7 +149,7 @@ function LabRow({
 
 /** "45 minutes"; "Submitted · 85%" once released. */
 function testLine(t: StudentTest) {
-  if (t.anotherAttempt) return "Your teacher gave you another attempt";
+  if (t.anotherAttempt) return "You can take it again";
   if (t.status === "submitted") {
     return t.released && t.pointsEarned !== null && t.pointsPossible !== null
       ? `${Math.round(t.pointsEarned * 100) / 100} / ${Math.round(t.pointsPossible * 100) / 100} points`

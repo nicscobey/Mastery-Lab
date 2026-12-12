@@ -17,6 +17,7 @@ import {
   saveAssessmentCategory,
   saveAssessmentSettings,
   saveAttemptCounts,
+  saveAttempts,
 } from "@/lib/assessment-actions";
 import {
   accessCodeProblem,
@@ -33,7 +34,16 @@ import {
   type SettingKey,
 } from "@/lib/assessment-page";
 import type { AssessmentSettings } from "@/lib/assessment-data";
-import { RESULTS_RELEASE_LABELS } from "@/lib/gradebook";
+import {
+  ATTEMPT_COUNTS_LABELS,
+  ATTEMPT_WAIT_LABELS,
+  attemptsChoices,
+  attemptsKey,
+  fromAttemptsKey,
+  RESULTS_RELEASE_LABELS,
+  type AttemptCounts,
+  type AttemptWait,
+} from "@/lib/gradebook";
 import { classSettingsPath } from "@/lib/paths";
 
 // The Settings tab (docs/one-page-builder-design.md §4.2): four cards, every
@@ -95,9 +105,9 @@ export function AssessmentSettingsTab({
       timeLimit: next.timeLimitMinutes,
       item: { sheets: next.sheets, calculator: next.calculator, release: next.release, showAnswers: next.showAnswers },
     });
-    if (key === "timeLimitMinutes" || key === "categoryId") {
+    if (key === "timeLimitMinutes" || key === "categoryId" || key === "attemptsAllowed") {
       const category = categories.find((c) => c.id === next.categoryId)?.name ?? null;
-      setStatus("settings", { tone: "done", text: settingsSummary(next.timeLimitMinutes, category, categories.length > 0) });
+      setStatus("settings", { tone: "done", text: settingsSummary(next.timeLimitMinutes, category, categories.length > 0, next.attemptsAllowed) });
     }
     if (copied) changed(next);
     else setValues(next);
@@ -220,6 +230,7 @@ export function AssessmentSettingsTab({
           />
           <SwitchField
             label="Also show which answers were right"
+            hint={values.attemptsAllowed === 1 ? undefined : "Only after a student's last attempt."}
             value={values.showAnswers}
             save={saveKey("showAnswers")}
             onChange={(v) => set("showAnswers", v, true)}
@@ -227,18 +238,49 @@ export function AssessmentSettingsTab({
             tag={tag("showAnswers")}
             testId="show-answers"
           />
+        </div>
+      </Card>
+
+      <Card title="Attempts">
+        <div className="divide-y divide-slate-100 px-5">
           <ChoiceField
-            legend="With another attempt, the score that counts"
-            hint="Only matters when you give a student another attempt (on a period's results)."
+            legend="Attempts allowed"
+            hint={
+              values.attemptsAllowed === 1
+                ? "You can still give one student another attempt on a period's results."
+                : "Each attempt gets new questions or a new order, and asks for the access code again."
+            }
+            value={attemptsKey(values.attemptsAllowed)}
+            choices={attemptsChoices(values.attemptsAllowed)}
+            save={(k) => saveAttempts(courseId, testId, fromAttemptsKey(k), values.attemptWait)}
+            onChange={(k) => set("attemptsAllowed", fromAttemptsKey(k))}
+            disabled={archived}
+            tag={tag("attemptsAllowed")}
+            testId="attempts-allowed"
+          />
+          {values.attemptsAllowed !== 1 && (
+            <ChoiceField<AttemptWait>
+              legend="Wait between attempts"
+              hint="Until the next school day uses the class's school calendar."
+              value={values.attemptWait}
+              choices={ATTEMPT_WAIT_LABELS}
+              save={(v) => saveAttempts(courseId, testId, values.attemptsAllowed, v)}
+              onChange={(v) => set("attemptWait", v)}
+              disabled={archived}
+              tag={tag("attemptWait")}
+              testId="attempt-wait"
+            />
+          )}
+          <ChoiceField<AttemptCounts>
+            legend="The score that counts"
+            hint={values.attemptsAllowed === 1 ? "Only matters when you give a student another attempt." : undefined}
             value={values.attemptCounts}
-            choices={[
-              ["highest", "Highest"],
-              ["latest", "Latest"],
-            ]}
-            save={(v) => saveAttemptCounts(courseId, testId, v as "highest" | "latest")}
+            choices={ATTEMPT_COUNTS_LABELS}
+            save={(v) => saveAttemptCounts(courseId, testId, v)}
             onChange={(v) => set("attemptCounts", v)}
             disabled={archived}
             tag={tag("attemptCounts")}
+            testId="attempt-counts"
           />
         </div>
       </Card>

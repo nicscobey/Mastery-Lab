@@ -97,7 +97,7 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
             · Results: {releaseLabel(results.release)}
             {results.releasedAt && " (released)"}
             {rows.some((r) => r.attemptsUsed > 1) &&
-              ` · With more than one attempt, ${results.attemptCounts === "latest" ? "the latest counts" : "the highest counts"}`}
+              ` · With more than one attempt, ${results.attemptCounts === "latest" ? "the latest counts" : results.attemptCounts === "average" ? "the average counts" : "the highest counts"}`}
           </p>
         </div>
         {!results.releasedAt && results.release !== "on_submit" && (
@@ -111,7 +111,7 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
               name,
               // Answers come with a release by hand ("Release results"); "After it closes" keeps them until everyone is done.
               results.showAnswers && results.release === "manual",
-              stillTakingCount(rows.map((r) => ({ ...r, attemptsAllowed: r.settings?.attemptsAllowed ?? 1 }))),
+              stillTakingCount(rows),
             )}
           />
         )}

@@ -16,6 +16,11 @@ import {
   KIND_SINGULAR,
   MAX_CATEGORIES,
   parseWeight,
+  ATTEMPT_COUNTS_LABELS,
+  ATTEMPT_WAIT_LABELS,
+  attemptsChoices,
+  attemptsKey,
+  fromAttemptsKey,
   RESULTS_RELEASE_LABELS,
   STARTING_CATEGORIES,
   weightTotal,
@@ -588,18 +593,62 @@ function AssessmentFields({ courseId, defaults }: { courseId: string; defaults: 
         label="Also show which answers were right"
         initial={defaults.show_answers}
       />
+      <AttemptsDefault courseId={courseId} initial={defaults.attempts_allowed === undefined ? 1 : defaults.attempts_allowed} />
+      <ChoiceField
+        courseId={courseId}
+        kind="assessment"
+        setting="attempt_wait"
+        legend="Wait between attempts"
+        initial={defaults.attempt_wait ?? "none"}
+        choices={ATTEMPT_WAIT_LABELS}
+      />
       <ChoiceField
         courseId={courseId}
         kind="assessment"
         setting="attempt_counts"
-        legend="With another attempt, the score that counts"
+        legend="With more than one attempt, the score that counts"
         initial={defaults.attempt_counts}
-        choices={[
-          ["highest", "Highest"],
-          ["latest", "Latest"],
-        ]}
+        choices={ATTEMPT_COUNTS_LABELS}
       />
     </>
+  );
+}
+
+/** Attempts allowed for new assessments: 1 (the default), 2, 3 or Unlimited (§7). */
+function AttemptsDefault({ courseId, initial }: { courseId: string; initial: number | null }) {
+  const id = useId();
+  const [value, setValue] = useState(initial);
+  const save = useDefaultSave<number | null>(courseId, "assessment", "attempts_allowed");
+  return (
+    <div className="grid gap-2 py-4 sm:grid-cols-[14rem_1fr] sm:items-start">
+      <span id={`${id}-legend`} className="text-sm font-medium text-slate-700">
+        Attempts allowed
+      </span>
+      <div
+        role="radiogroup"
+        aria-labelledby={`${id}-legend`}
+        className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-800"
+        data-testid="default-attempts-allowed"
+      >
+        {attemptsChoices(value).map(([k, label]) => (
+          <label key={k} className="flex items-center gap-2">
+            <input
+              type="radio"
+              name={`${id}-choice`}
+              checked={attemptsKey(value) === k}
+              onChange={() => {
+                const v = fromAttemptsKey(k);
+                setValue(v);
+                save.saveNow(v);
+              }}
+              className="accent-brand-600"
+            />
+            {label}
+          </label>
+        ))}
+        <SavedCheck state={save.state} error={save.error} />
+      </div>
+    </div>
   );
 }
 

@@ -35,6 +35,10 @@ export async function startTestAttempt(
   // A wrong or refused access code comes back as data (so its log row stays).
   const { code_error: codeError, code_wait: codeWait } = data as { code_error?: unknown; code_wait?: unknown };
   if (typeof codeError === "string") return { ok: false, error: codeError, codeError: true, codeWait: codeWait === true };
+  // The wait between attempts isn't over (the result page says until when).
+  if ((data as { attempt_wait_until?: unknown }).attempt_wait_until) {
+    return { ok: false, error: "Your next attempt can't start yet. Your result page says when." };
+  }
   return { ok: true, value: data as AttemptState };
 }
 

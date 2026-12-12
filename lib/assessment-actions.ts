@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { isCalculator, type AfterLock, type DueRule, type QuickFill } from "@/lib/assessment-page";
+import { toAttemptCounts, toAttemptsAllowed, toAttemptWait, type AttemptCounts, type AttemptWait } from "@/lib/gradebook";
 import { testPath } from "@/lib/paths";
 import { isSheetId } from "@/lib/reference-sheets/registry";
 import { RICH_TEXT_MAX_LENGTH, richTextToPlain, sanitizeRichText } from "@/lib/rich-text";
@@ -112,12 +113,22 @@ export async function saveAssessmentCategory(courseId: string, testId: string, c
   return { ok: true };
 }
 
-/** With another attempt, which counts: the highest or the latest (every period follows). */
-export async function saveAttemptCounts(courseId: string, testId: string, value: "highest" | "latest"): Promise<AssessmentResult> {
+/** With more than one attempt, which counts: the highest, the latest or the average (every period follows). */
+export async function saveAttemptCounts(courseId: string, testId: string, value: AttemptCounts): Promise<AssessmentResult> {
   await requireTeacher();
-  if (!isUuid(courseId) || !isUuid(testId) || (value !== "highest" && value !== "latest")) return invalid;
+  if (!isUuid(courseId) || !isUuid(testId) || toAttemptCounts(value) !== value) return invalid;
   const supabase = await createClient();
   const { error } = await supabase.rpc("set_test_attempt_counts", { p_assessment_id: testId, p_attempt_counts: value });
+  if (error) return plain(error);
+  return { ok: true };
+}
+
+/** Attempts allowed (1 to 10, null = unlimited) and the wait between them (every period follows, §7). */
+export async function saveAttempts(courseId: string, testId: string, allowed: number | null, wait: AttemptWait): Promise<AssessmentResult> {
+  await requireTeacher();
+  if (!isUuid(courseId) || !isUuid(testId) || toAttemptsAllowed(allowed) !== allowed || toAttemptWait(wait) !== wait) return invalid;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_test_attempts", { p_assessment_id: testId, p_attempts_allowed: allowed, p_attempt_wait: wait });
   if (error) return plain(error);
   return { ok: true };
 }
@@ -149,6 +160,12 @@ export async function resetToDefaults(courseId: string, testId: string, started:
   if (saved.error) return plain(saved.error);
   const counts = await supabase.rpc("set_test_attempt_counts", { p_assessment_id: testId, p_attempt_counts: a.attempt_counts });
   if (counts.error) return plain(counts.error);
+  const attempts = await supabase.rpc("set_test_attempts", {
+    p_assessment_id: testId,
+    p_attempts_allowed: a.attempts_allowed === undefined ? 1 : a.attempts_allowed,
+    p_attempt_wait: a.attempt_wait ?? "none",
+  });
+  if (attempts.error) return plain(attempts.error);
   const category = await saveAssessmentCategory(courseId, testId, (a.category_id as string | null) ?? null);
   if (category.error) return category;
   refresh(courseId);

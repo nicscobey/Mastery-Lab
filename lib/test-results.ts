@@ -1,6 +1,7 @@
 import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import type { ClassContent, ClassTest } from "@/lib/class-content";
+import { toAttemptCounts, type AttemptCounts } from "@/lib/gradebook";
 import { createClient } from "@/lib/supabase/server";
 import { hiddenByReload } from "@/lib/test-live";
 import type { ReleaseRule, TestStudentStatus } from "@/lib/test-rules";
@@ -31,6 +32,8 @@ export type ResultRow = {
   /** Paused by the teacher since then. */
   pausedAt: string | null;
   attemptsUsed: number;
+  /** The period's attempts, or more for this student (8c); null = unlimited. */
+  attemptsAllowed: number | null;
   /** The attempt whose score counts (the highest or the latest). */
   countedAttemptId: string | null;
   /** The counted score was set by the teacher. */
@@ -74,7 +77,7 @@ export type TestResults = {
   releasedAt: string | null;
   /** null: no close time (open until "Close now"). */
   closesAt: string | null;
-  attemptCounts: "highest" | "latest";
+  attemptCounts: AttemptCounts;
   showAnswers: boolean;
   rows: ResultRow[];
   items: ItemRow[];
@@ -118,7 +121,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
     supabase
       .from("test_gradebook_cells")
       .select(
-        "student_id, enrollment_status, status, attempt_id, attempt_status, started_at, submitted_at, points_earned, points_possible, score_percent, attempts_used, counted_attempt_id, overridden, paused_at, effective_close_at, past_close, grade_pct, late_deduction, late_waived, policy_on",
+        "student_id, enrollment_status, status, attempt_id, attempt_status, started_at, submitted_at, points_earned, points_possible, score_percent, attempts_used, attempts_allowed, counted_attempt_id, overridden, paused_at, effective_close_at, past_close, grade_pct, late_deduction, late_waived, policy_on",
       )
       .eq("assessment_assignment_id", placed.id),
     supabase
@@ -182,6 +185,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
         byTeacher: c.attempt_status === "submitted_by_teacher",
         pausedAt: (c.paused_at as string | null) ?? null,
         attemptsUsed: Number(c.attempts_used ?? 0),
+        attemptsAllowed: c.attempts_allowed === null ? null : Number(c.attempts_allowed ?? 1),
         countedAttemptId: (c.counted_attempt_id as string | null) ?? null,
         overridden: Boolean(c.overridden),
         closeAt: (c.effective_close_at as string | null) ?? null,
@@ -233,7 +237,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
     release: aa.data.results_release as ReleaseRule,
     releasedAt: (aa.data.results_released_at as string | null) ?? null,
     closesAt: (aa.data.closes_at as string | null) ?? null,
-    attemptCounts: aa.data.attempt_counts === "latest" ? "latest" : "highest",
+    attemptCounts: toAttemptCounts(aa.data.attempt_counts),
     showAnswers: Boolean(aa.data.show_answers),
     rows,
     items,

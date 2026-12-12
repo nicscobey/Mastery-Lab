@@ -1,7 +1,7 @@
 import { io } from "next/cache";
 import { isCalculator, settingsFromDefaults, type AfterLock, type Calculator, type DueRule, type ItemSettings } from "@/lib/assessment-page";
 import type { ClassContent } from "@/lib/class-content";
-import type { CourseDefaults, ResultsRelease } from "@/lib/gradebook";
+import { toAttemptsAllowed, toAttemptWait, type CourseDefaults, type ResultsRelease } from "@/lib/gradebook";
 import { allowedSheets } from "@/lib/reference-sheets/registry";
 import { plainToRichText } from "@/lib/rich-text";
 import { shortLabel, todayIn } from "@/lib/school-calendar";
@@ -55,7 +55,7 @@ export async function getAssessmentPage(content: ClassContent, testId: string): 
   const [test, code, activity, categories, defaults, rows, attempts, classes] = await Promise.all([
     supabase
       .from("assessments")
-      .select("title, instructions, instructions_html, one_at_a_time, allow_back, calculator, reference_sheet_ids, results_release, show_answers, code_lock_after, updated_at")
+      .select("title, instructions, instructions_html, one_at_a_time, allow_back, calculator, reference_sheet_ids, results_release, show_answers, code_lock_after, attempts_allowed, attempt_wait, updated_at")
       .eq("id", testId)
       .single(),
     supabase.from("assessment_access_codes").select("code").eq("assessment_id", testId).maybeSingle(),
@@ -102,6 +102,8 @@ export async function getAssessmentPage(content: ClassContent, testId: string): 
     showAnswers: Boolean(t.show_answers),
     codeLockAfter: (t.code_lock_after as number | null) ?? null,
     attemptCounts: builder.test.attemptCounts,
+    attemptsAllowed: toAttemptsAllowed(t.attempts_allowed),
+    attemptWait: toAttemptWait(t.attempt_wait),
     categoryId: (activity.data.category_id as string | null) ?? null,
   };
 
