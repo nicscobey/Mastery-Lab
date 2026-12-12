@@ -1,0 +1,104 @@
+import { io } from "next/cache";
+import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
+import { createClient } from "@/lib/supabase/server";
+import { printOptionsOf, type PrintedQuestion, type PrintMode, type PrintOptions } from "@/lib/print";
+
+// Reads for printing assessments (docs/one-page-builder-design.md §11): the
+// saved print sets of an assessment, and one set with every version's
+// questions, choices in print order and answers. Teacher-only (RLS: own
+// rows).
+
+export type PrintSetSummary = { id: string; createdAt: string; mode: PrintMode; count: number; options: PrintOptions };
+
+export type PrintInfo = {
+  sets: PrintSetSummary[];
+  /** Random blocks make versions differ in questions, not just order. */
+  hasRandomBlocks: boolean;
+  questionCount: number;
+};
+
+export async function getPrintInfo(testId: string): Promise<PrintInfo> {
+  await io();
+  const supabase = await createClient();
+  const [sets, items] = await Promise.all([
+    supabase.from("print_sets").select("id, created_at, mode, count, options").eq("assessment_id", testId).order("created_at", { ascending: false }).limit(20),
+    supabase.from("assessment_items").select("kind, draw_count").eq("assessment_id", testId),
+  ]);
+  if (sets.error || items.error) throw new Error("Could not load printing.");
+  return {
+    sets: (sets.data ?? []).map((s) => ({
+      id: s.id,
+      createdAt: s.created_at,
+      mode: s.mode === "versions" ? "versions" : "same",
+      count: s.count,
+      options: printOptionsOf(s.options),
+    })),
+    hasRandomBlocks: (items.data ?? []).some((i) => i.kind === "random"),
+    questionCount: (items.data ?? []).reduce((n, i) => n + (i.kind === "random" ? (i.draw_count ?? 0) : 1), 0),
+  };
+}
+
+export type PrintSet = PrintSetSummary & {
+  title: string;
+  kind: "quiz" | "test";
+  instructionsHtml: string | null;
+  sheets: SheetId[];
+  versions: { number: number; questions: PrintedQuestion[] }[];
+};
+
+type PaperEntry = { item_id: string; question_id: string; points: number | string; choices: string[] | null };
+
+export async function getPrintSet(testId: string, setId: string): Promise<PrintSet | null> {
+  await io();
+  const supabase = await createClient();
+  const [set, test, versions] = await Promise.all([
+    supabase.from("print_sets").select("id, created_at, mode, count, options, assessment_id").eq("id", setId).maybeSingle(),
+    supabase.from("assessments").select("title, kind, instructions_html, reference_sheet_ids").eq("id", testId).maybeSingle(),
+    supabase.from("print_versions").select("number, paper").eq("set_id", setId).order("number"),
+  ]);
+  if (set.error || test.error || versions.error) throw new Error("Could not load this print set.");
+  if (!set.data || !test.data || set.data.assessment_id !== testId) return null;
+
+  const papers = (versions.data ?? []).map((v) => ({ number: v.number, paper: (v.paper ?? []) as PaperEntry[] }));
+  const ids = [...new Set(papers.flatMap((p) => p.paper.map((e) => e.question_id)))];
+  const [questions, choices, keys] = ids.length
+    ? await Promise.all([
+        supabase.from("questions").select("id, prompt").in("id", ids),
+        supabase.from("question_choices").select("id, question_id, body").in("question_id", ids),
+        supabase.from("question_answer_keys").select("question_id, correct_choice_id, explanation").in("question_id", ids),
+      ])
+    : [{ data: [], error: null }, { data: [], error: null }, { data: [], error: null }];
+  if (questions.error || choices.error || keys.error) throw new Error("Could not load this print set's questions.");
+  const question = new Map((questions.data ?? []).map((q) => [q.id, q]));
+  const choice = new Map((choices.data ?? []).map((c) => [c.id, c]));
+  const key = new Map((keys.data ?? []).map((k) => [k.question_id, k.correct_choice_id as string | null]));
+  const why = new Map((keys.data ?? []).map((k) => [k.question_id, k.explanation as string | null]));
+
+  return {
+    id: set.data.id,
+    createdAt: set.data.created_at,
+    mode: set.data.mode === "versions" ? "versions" : "same",
+    count: set.data.count,
+    options: printOptionsOf(set.data.options),
+    title: test.data.title,
+    kind: test.data.kind === "test" ? "test" : "quiz",
+    instructionsHtml: test.data.instructions_html ?? null,
+    sheets: allowedSheets(test.data.reference_sheet_ids),
+    versions: papers.map((p) => ({
+      number: p.number,
+      questions: p.paper.map((e) => {
+        const order = (e.choices ?? []).filter((id) => choice.has(id));
+        const right = key.get(e.question_id) ?? null;
+        const at = right ? order.indexOf(right) : -1;
+        return {
+          questionId: e.question_id,
+          prompt: question.get(e.question_id)?.prompt ?? "",
+          points: Number(e.points),
+          choices: order.map((id) => ({ id, body: choice.get(id)!.body })),
+          correct: at >= 0 ? at : null,
+          explanation: why.get(e.question_id) ?? null,
+        };
+      }),
+    })),
+  };
+}

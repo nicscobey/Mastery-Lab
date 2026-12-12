@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActionButton } from "@/app/ui/action-button";
 import { MoreMenu } from "@/app/ui/assessment-after";
+import { PrintDialog } from "@/app/ui/print-dialog";
+import { getPrintInfo } from "@/lib/print-data";
 import { AssessmentPeriodsTab, type AssignedRowView } from "@/app/ui/assessment-periods";
 import { LockedQuestionsCard, PeriodsResults, type ResultsRow } from "@/app/ui/assessment-results";
 import { AssessmentSettingsTab } from "@/app/ui/assessment-settings";
@@ -59,6 +61,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
   if (!page) notFound();
   const { builder, settings } = page;
   const { test, placed, items } = builder;
+  const printing = await getPrintInfo(test.id);
   const now = new Date().getTime();
   const unit = content.units.find((u) => u.id === placed.unitId);
   const labelFor = new Map(content.periods.map((p) => [p.id, p.label]));
@@ -138,6 +141,22 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
   const primary = headerPrimary(live, attention, !test.archived && unassigned.length > 0);
 
   const duplicate = <ActionButton action={duplicateAssessment.bind(null, courseId, test.id)} label="Duplicate" pendingLabel="Duplicating…" />;
+  // Print… (§11): any time, drafts included.
+  const firstQuestion = items.flatMap((i) => (i.kind === "question" ? [i.questionId] : []))[0];
+  const sampleQuestion = builder.questions.find((q) => q.id === firstQuestion);
+  const print = (
+    <PrintDialog
+      courseId={courseId}
+      testId={test.id}
+      title={settings.title}
+      hasRandomBlocks={printing.hasRandomBlocks}
+      questionCount={printing.questionCount}
+      hasInstructions={settings.instructionsHtml.replace(/<[^>]*>/g, "").trim() !== ""}
+      sheetCount={settings.sheets.length}
+      sample={sampleQuestion ? { prompt: sampleQuestion.prompt, choices: [] } : null}
+      sets={printing.sets}
+    />
+  );
   const more = test.archived ? (
     <ActionButton action={setTestArchived.bind(null, courseId, test.id, false)} label="Unarchive" pendingLabel="Unarchiving…" />
   ) : assignedCount > 0 ? (
@@ -186,7 +205,12 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
       isNew={isNew}
       showTip={!tutorials.has("autosave_tip")}
       statuses={statuses}
-      more={more}
+      more={
+        <>
+          {print}
+          {more}
+        </>
+      }
       primary={primary}
       panels={{
         questions: (

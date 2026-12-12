@@ -4,6 +4,7 @@ import { useActionState, useId, useState } from "react";
 import { BrowserOnly, ErrorText } from "@/app/ui/assignment-forms";
 import { inputClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { isoToLocalInput, localInputToIso } from "@/app/ui/local-time";
+import { PaperScoreForm } from "@/app/ui/paper-score-form";
 import { allowAnotherAttempt, overrideTestScore, setTestStudentTime } from "@/lib/test-actions";
 import { TEST_TIME_CHOICES } from "@/lib/test-rules";
 
@@ -57,6 +58,8 @@ export function StudentTestManage({
               answersSeen={answersSeen}
             />
           )}
+          {/* A printed copy's score (§11); not while they're sitting it online. */}
+          {!inProgress && <PaperScoreForm courseId={courseId} periodTestId={periodTestId} studentId={studentId} name={name} />}
         </div>
       </BrowserOnly>
     </details>
