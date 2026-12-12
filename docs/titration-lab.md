@@ -328,6 +328,32 @@ applied locally too (`npx supabase migration up`).
     wrist, a smooth fade from 10 cm past it, gone by 24 cm, so no end, cap or
     edge ever shows (2026-12-03; a try at always drawing the upper arm
     looked like a bent tube across the bench, and was dropped);
+  - **the dropper in the hand** (2026-12-12, branch `dropper-grip`): the
+    hand used the flask grip for the dropper, so the dropper floated beside
+    the fingers (thumb and index 65–70 mm from the bulb, the other fingers
+    3 mm into it), and it jumped 4 cm when the hand took it from the bottle.
+    Now:
+    - the thumb and index pads pinch the rubber bulb from opposite sides,
+      the middle finger beside the index, the ring and little fingers
+      tucked;
+    - a squeeze presses the pads in 1.3–1.6 mm, and the bulb squashes to
+      match, twice;
+    - it's taken from exactly where it sits in the bottle and put back
+      there;
+    - over the flask its tip is 8 mm into the mouth, and it leans 18° out
+      to the front right, going in and out along its length, so it and the
+      fingers clear the stopcock and the burette.
+
+    The pose and grip were fitted by measuring the real hand model against
+    the dropper and the bench (`app/ui/labs/3d/dropper-fit.ts`).
+    `lib/labs/titration/test/dropper-grip.test.ts` checks:
+    - the pinch, at holding and at a squeeze;
+    - that nothing goes into the glass;
+    - that over the whole action, for every bottle, nothing touches the
+      bottles, burette, stopcock, flask or bench.
+
+    `e2e/30-lab-dropper.spec.ts` photographs six moments from every view,
+    into `e2e/screenshots/lab-dropper/`;
   - **the next step is marked clearly** (2026-12-02): the control to use
     gets a solid amber ring with a glow, a ring that keeps spreading out from
     it, and a bouncing "Your turn" tag pointing at it; a thing on the bench
