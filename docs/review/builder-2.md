@@ -478,3 +478,5 @@ three.
   catalog test now counts 165 RPCs.
 - **Browser:** one test in `e2e/29-attempts.spec.ts`. Cancel leaves it as
   it was, and OK saves it. The fixture gained `showAnswers`.
+- **Spec 21** now accepts the warning for Avery. Period 2's results were
+  released by hand with the answers in spec 16, so she has seen them.

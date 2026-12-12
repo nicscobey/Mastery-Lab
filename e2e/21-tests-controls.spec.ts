@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { closeTour, resultsRow } from "./helpers";
+import { acceptConfirm, closeTour, resultsRow } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // Phase 8c: the teacher's controls (docs/redesign-phase-8-plan.md). Runs
@@ -191,6 +191,8 @@ test("a reload isn't leaving (\"reloaded\", not counted, no alert); a quick tab 
   await resultsRow(page, p2.label).getByRole("link", { name: "Results" }).click();
   const avery = page.getByTestId("test-result-row").filter({ hasText: students.avery.name });
   await avery.getByTestId("student-manage").locator("summary").click();
+  // Period 2's results were released by hand (spec 16) with the answers: she has seen them.
+  acceptConfirm(page, `${students.avery.name} has already seen the right answers for this assessment.`);
   await avery.getByTestId("allow-another-attempt").click();
   await expect(avery.getByTestId("student-another-attempt").getByRole("status")).toHaveText("Saved.");
 
