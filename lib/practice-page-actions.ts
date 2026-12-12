@@ -5,6 +5,7 @@ import { redirect, RedirectType } from "next/navigation";
 import { requireTeacher } from "@/lib/auth";
 import { isCalculator, type AfterLock, type DueRule } from "@/lib/assessment-page";
 import { isUuid } from "@/lib/classes";
+import { LOCK_AFTER_DUE, LOCK_AFTER_OPEN } from "@/lib/db-errors";
 import { classLabel, practicePath } from "@/lib/paths";
 import type { PracticeFill } from "@/lib/practice-page";
 import { isSheetId } from "@/lib/reference-sheets/registry";
@@ -27,6 +28,8 @@ const invalid: PracticeResult = { error: "Invalid request.", retry: false };
 /** "mastery_lab: the calculator is off, basic or scientific" → a sentence; anything unexpected gets a generic one. */
 function plain(error: { code?: string; message: string }): { error: string; retry: boolean } {
   if (error.code === "42501") return { error: "You don't have permission to do that.", retry: false };
+  if (error.message.includes("assignments_lock_after_due")) return { error: LOCK_AFTER_DUE, retry: false };
+  if (error.message.includes("assignments_lock_after_open")) return { error: LOCK_AFTER_OPEN, retry: false };
   const m = /^mastery_lab: (.+)$/.exec(error.message);
   if (m && ["22023", "23514", "23505", "P0001", "55000"].includes(error.code ?? "")) {
     return { error: m[1].charAt(0).toUpperCase() + m[1].slice(1) + ".", retry: false };

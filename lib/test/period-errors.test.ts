@@ -43,3 +43,11 @@ test("students tab refusals (phase 4) in teacher wording", () => {
   assert.equal(say("student is already in that period"), "This student is already in that period.");
   assert.equal(say("extra time must be from 1.25x to 3x in steps of 0.25"), "Choose None, 1.5× or 2×.");
 });
+
+test("moving Due past Grade locks (or the opening past it) says what to change first", () => {
+  const due = explain(db('new row for relation "assignments" violates check constraint "assignments_lock_after_due"'));
+  assert.match(due, /^Due can't be after Grade locks\./);
+  assert.match(due, /move Grade locks later \(or clear it\), then change Due\.$/);
+  const open = explain(db('new row for relation "assignments" violates check constraint "assignments_lock_after_open"'));
+  assert.match(open, /^Grade locks has to be after the practice opens\./);
+});

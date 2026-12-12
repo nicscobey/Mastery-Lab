@@ -4,6 +4,13 @@
 export type DbError = { code?: string; message: string };
 
 /** Turns a database error into something a teacher can act on. */
+/** Due moved past the period's Grade locks (assignments_lock_after_due). */
+export const LOCK_AFTER_DUE =
+  "Due can't be after Grade locks. On the practice's Periods & progress, move Grade locks later (or clear it), then change Due.";
+/** Opening moved to or past the period's Grade locks (assignments_lock_after_open). */
+export const LOCK_AFTER_OPEN =
+  "Grade locks has to be after the practice opens. On the practice's Periods & progress, move Grade locks later (or clear it) first.";
+
 export function explain(error: DbError): string {
   if (error.code === "42501") return "You don't have permission to do that.";
   // Archiving and reopening a period (archive_class / unarchive_class).
@@ -125,6 +132,9 @@ export function explain(error: DbError): string {
     return "Students have started this assessment, so its questions, time limit and shuffles can't change.";
   }
   if (error.message.includes("that skill isn't available")) return "That skill can't be used here.";
+  // Practice page (step 9): the grade lock is checked against Due and the opening time.
+  if (error.message.includes("assignments_lock_after_due")) return LOCK_AFTER_DUE;
+  if (error.message.includes("assignments_lock_after_open")) return LOCK_AFTER_OPEN;
   if (error.message.startsWith("mastery_lab: ")) {
     const text = error.message.slice("mastery_lab: ".length);
     return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;

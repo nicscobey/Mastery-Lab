@@ -5,8 +5,8 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { Session, sleep } from './lib/db.mjs';
 import {
-  createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, createTeacher, enrollStudent,
-  practice,
+  answer, createAdmin, createAssignment, createCourse, createObjective, createPublishedReview, createTeacher, dealCard,
+  enrollStudent, practice, startAttempt,
 } from './lib/fixtures.mjs';
 
 let s;
@@ -154,4 +154,73 @@ test('the lock: work after it never changes the grade (skill levels still move);
   await s.owner('update public.assignments set grade_locks_at = now() + interval \'1 day\' where id = $1', [a1]);
   await practice(s, worker, a1, 1, true);
   assert.equal((await one(worker, 'select grade_locked from public.my_assignments where assignment_id = $1', [a1])).grade_locked, false);
+});
+
+test('"It closes", as the student: no answer to a question on screen, no new question in an open round; their own later Due keeps it open', async () => {
+  const t = await createTeacher(s, admin);
+  const c = await createCourse(s, t, 'Chem', ['P1']);
+  const { objectiveId } = await createObjective(s, t, 10, 'Skill 1', c.courseId);
+  const reviewId = await createPublishedReview(s, t, [objectiveId], 'Moles practice', c.courseId);
+  const a1 = await createAssignment(s, t, { reviewId, classId: c.periods[0].id, mode: 'graded', dueInSeconds: 3 });
+  const onScreen = await enrollStudent(s, c.periods[0].code);
+  const between = await enrollStudent(s, c.periods[0].code);
+  const away = await enrollStudent(s, c.periods[0].code);
+  // Before Due and the lock: a question on screen; a round with its question
+  // answered; and a question on screen for a student who'll get more time.
+  const shown = await dealCard(s, onScreen, (await startAttempt(s, onScreen, a1)).attempt_id);
+  const round = (await startAttempt(s, between, a1)).attempt_id;
+  await answer(s, between, (await dealCard(s, between, round)).item_id, true);
+  const awayCard = await dealCard(s, away, (await startAttempt(s, away, a1)).attempt_id);
+  await sleep(3400);
+  await s.as(t, "select public.extend_student_deadline($1, $2, now() + interval '1 day', 'Away')", [a1, away]);
+  await lock(t, a1, new Date().toISOString(), 'closed');
+
+  // Past their lock: the question on screen can't be answered…
+  await rejects(answer(s, onScreen, shown.item_id, true), 'P0001', /this practice has closed/);
+  // …an open round resumes but deals no new question…
+  assert.equal((await startAttempt(s, between, a1)).attempt_id, round);
+  await rejects(dealCard(s, between, round), 'P0001', /this practice has closed/);
+  // …and nothing of theirs was recorded after the lock.
+  const [{ n }] = await s.owner('select count(*)::int as n from public.question_responses where student_id = any($1) and answered_at > now() - interval \'3 seconds\'', [[onScreen, between]]);
+  assert.equal(n, 0);
+  const mine = await one(onScreen, 'select grade_locked, after_lock from public.my_assignments where assignment_id = $1', [a1]);
+  assert.deepEqual([mine.grade_locked, mine.after_lock], [true, 'closed']);
+
+  // Their own Due is tomorrow, so their lock is too: still open.
+  await answer(s, away, awayCard.item_id, true);
+  await practice(s, away, a1, 1, true);
+  const mineAway = await one(away, 'select grade_locked, grade_locks_at from public.my_assignments where assignment_id = $1', [a1]);
+  assert.equal(mineAway.grade_locked, false);
+  assert.ok(new Date(mineAway.grade_locks_at).getTime() > Date.now() + 23 * 3600 * 1000, 'their lock is their own Due');
+});
+
+test('moving Due past Grade locks is refused with the check the app words plainly', async () => {
+  const { t, a1 } = await setup();
+  const at = (await one(t, "select (due_at + interval '1 hour') as at from public.assignments where id = $1", [a1])).at;
+  await lock(t, a1, at.toISOString());
+  await rejects(
+    s.as(t, "select public.extend_deadline($1, now() + interval '2 days', 'Snow day')", [a1]),
+    '23514',
+    /assignments_lock_after_due/,
+  );
+  // Grade locks moved later first: then Due can follow.
+  await lock(t, a1, new Date(Date.now() + 3 * 86400 * 1000).toISOString());
+  await s.as(t, "select public.extend_deadline($1, now() + interval '2 days', 'Snow day')", [a1]);
+});
+
+test('reference sheet ids: practice settings and course defaults accept and refuse the same lists', async () => {
+  const { t, c, reviewId } = await setup();
+  const twenty = Array.from({ length: 20 }, (_, i) => `sheet-${i}`);
+  const save = {
+    practice: (ids) => settings(t, reviewId, { reference_sheet_ids: ids }),
+    defaults: (ids) => s.as(t, 'select public.save_course_defaults($1, $2, $3::jsonb)', [c.courseId, 'practice', JSON.stringify({ reference_sheet_ids: ids })]),
+  };
+  for (const [where, put] of Object.entries(save)) {
+    for (const ok of [[], ['periodic-table', 'solubility'], twenty]) await put(ok);
+    for (const bad of [[...twenty, 'one-more'], ['1-table'], ['-table'], ['Periodic'], [true], [5], 'periodic-table']) {
+      await rejects(put(bad), '22023', /invalid reference sheets/).catch((e) => {
+        throw new Error(`${where} took ${JSON.stringify(bad)}: ${e.message}`);
+      });
+    }
+  }
 });

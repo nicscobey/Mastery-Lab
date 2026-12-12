@@ -32,7 +32,7 @@ alter table public.reviews
 alter table public.reviews
   add constraint reviews_calculator_check check (calculator in ('off', 'basic', 'scientific')),
   add constraint reviews_instructions_length check (instructions_html is null or length(instructions_html) <= 20000),
-  add constraint reviews_reference_sheets_count check (cardinality(reference_sheet_ids) <= 10);
+  add constraint reviews_reference_sheets_count check (cardinality(reference_sheet_ids) <= 20);
 
 -- On each period: Grade locks (null: never) and what happens after it:
 -- 'practice' (they can keep practicing; the grade stays) or 'closed'.
@@ -83,7 +83,24 @@ as $$
   end;
 $$;
 
--- As in 20261225120000, plus "after the lock" (practice: keep practicing, or it closes).
+-- A list of reference sheet ids, as every setting that takes one checks it:
+-- an array of at most 20 strings, each a sheet id (a lowercase letter, then
+-- up to 39 lowercase letters, digits or hyphens). Course defaults and
+-- save_practice_settings both use it (the assessment settings use the same rule).
+create function private.valid_sheet_ids(p_ids jsonb)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select jsonb_typeof(p_ids) = 'array'
+     and jsonb_array_length(p_ids) <= 20
+     and not exists (select 1 from jsonb_array_elements(p_ids) e
+                      where jsonb_typeof(e) <> 'string' or (e #>> '{}') !~ '^[a-z][a-z0-9-]{0,39}$');
+$$;
+
+-- As in 20261225120000, plus "after the lock" (practice: keep practicing, or
+-- it closes); reference sheets checked by private.valid_sheet_ids.
 create or replace function private.clean_course_defaults(p_course_id uuid, p_kind text, p_settings jsonb)
 returns jsonb
 language plpgsql
@@ -95,7 +112,6 @@ declare
   v_out     jsonb := '{}'::jsonb;
   v_key     text;
   v_val     jsonb;
-  v_sheet   text;
 begin
   if v_builtin is null then
     raise exception 'mastery_lab: unknown kind of item' using errcode = '22023';
@@ -136,14 +152,9 @@ begin
           raise exception 'mastery_lab: lock after 3 to 20 wrong codes' using errcode = '22023';
         end if;
       when 'reference_sheet_ids' then
-        if jsonb_typeof(v_val) <> 'array' or jsonb_array_length(v_val) > 20 then
+        if not private.valid_sheet_ids(v_val) then
           raise exception 'mastery_lab: invalid reference sheets' using errcode = '22023';
         end if;
-        for v_sheet in select jsonb_array_elements_text(v_val) loop
-          if v_sheet !~ '^[a-z][a-z0-9-]{0,39}$' then
-            raise exception 'mastery_lab: invalid reference sheets' using errcode = '22023';
-          end if;
-        end loop;
         -- Same order, no repeats.
         v_val := coalesce((select jsonb_agg(s order by first) from (
                    select s, min(o) as first from jsonb_array_elements_text(v_val) with ordinality as e(s, o) group by s) d),
@@ -477,8 +488,8 @@ where ce.student_id = (select auth.uid())
   and c.archived_at is null
   and a.opens_at <= now();
 
--- "It closes": once a student's lock has passed, no new practice round and
--- no new answer. ("Keep practicing" lets both through; the grade ignores them.)
+-- "It closes": once a student's lock has passed, no new practice round, no
+-- new question dealt and no new answer. ("Keep practicing" lets both through; the grade ignores them.)
 create function private.tg_practice_closed_after_lock()
 returns trigger
 language plpgsql
@@ -503,6 +514,10 @@ create trigger practice_attempts_closed_after_lock
   for each row execute function private.tg_practice_closed_after_lock();
 create trigger question_responses_closed_after_lock
   before insert on public.question_responses
+  for each row execute function private.tg_practice_closed_after_lock();
+-- A round still open at the lock resumes, but deals no new question.
+create trigger attempt_items_closed_after_lock
+  before insert on public.attempt_items
   for each row execute function private.tg_practice_closed_after_lock();
 
 
@@ -556,9 +571,7 @@ begin
         end if;
         update public.reviews set calculator = v_val #>> '{}' where id = p_review_id;
       when 'reference_sheet_ids' then
-        if jsonb_typeof(v_val) <> 'array' or jsonb_array_length(v_val) > 10
-           or exists (select 1 from jsonb_array_elements(v_val) e
-                       where jsonb_typeof(e) <> 'string' or (e #>> '{}') !~ '^[a-z0-9-]{1,40}$') then
+        if not private.valid_sheet_ids(v_val) then
           raise exception 'mastery_lab: invalid reference sheets' using errcode = '22023';
         end if;
         v_sheets := array(select x.id from (select e #>> '{}' as id, min(n) as first
@@ -697,6 +710,7 @@ $$;
 -- 5. Privileges
 -- -----------------------------------------------------------------------------
 
+revoke all on function private.valid_sheet_ids(jsonb) from public, anon, authenticated, service_role;
 revoke all on function private.practice_lock_at(uuid, uuid) from public, anon, authenticated, service_role;
 revoke all on function private.practice_pct_at_lock(uuid, uuid, timestamptz) from public, anon, authenticated, service_role;
 grant execute on function private.practice_lock_at(uuid, uuid) to authenticated;
