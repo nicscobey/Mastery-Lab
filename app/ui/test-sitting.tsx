@@ -128,8 +128,9 @@ export function TestTaker({
       if (!r.ok) {
         setError(r.error);
         // A wrong code (or a lockout): an empty box, ready for the next try.
+        // Too soon after a wrong code: the code wasn't checked, so it stays.
         if ("codeError" in r) {
-          setCode("");
+          if (!r.codeWait) setCode("");
           codeRef.current?.focus();
         }
       } else begin(r.value);

@@ -5,7 +5,7 @@
 // and the calendar moving Due (not the close).
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { Session, settle, settlesWithin, sleep } from './lib/db.mjs';
+import { Session } from './lib/db.mjs';
 import { createAdmin, createCourse, createTeacher, enrollStudent } from './lib/fixtures.mjs';
 
 let s;
@@ -143,9 +143,13 @@ test('access code: teacher-only, kept as typed, an exact match (case included) t
   assert.equal((await s.as(a, 'select * from public.assessment_access_codes')).length, 0, 'students never read the code');
   assert.equal((await s.as(t, 'select code from public.assessment_access_codes')).length, 1);
   assert.deepEqual(await start(a, aaId), { code_error: 'Enter the access code your teacher gives you.', code_locked: false });
+  // (Each wrong code is moved 2 seconds back, past the wait between tries.)
   assert.deepEqual(await start(a, aaId, 'Mole41'), RIGHT_WRONG);
+  await ageWrongCodes(aaId, a, 2.1);
   assert.deepEqual(await start(a, aaId, 'MOLE42'), RIGHT_WRONG, 'the case matters');
+  await ageWrongCodes(aaId, a, 2.1);
   assert.deepEqual(await start(a, aaId, 'mole42'), RIGHT_WRONG);
+  await ageWrongCodes(aaId, a, 2.1);
   const st = await start(a, aaId, ' Mole42 ');
   assert.equal(st.status, 'in_progress');
   // A reload resumes without the code; a new code doesn't affect it.
@@ -228,71 +232,74 @@ test('Lock after N wrong codes: the Nth locks the student out (even the right co
   assert.equal((await start(a, aaId, 'MOLE42')).status, 'in_progress');
 });
 
-test('lock off (the default): no lock, but each wrong code waits about 2 seconds; logged either way', async () => {
-  const { t, a, id, aaId } = await codeSetup(null);
+const WAIT = { code_error: 'Wait a moment and try again.', code_locked: false, code_wait: true };
+// Moves the student's wrong codes back in time (occurred_at is guarded for the app).
+const ageWrongCodes = (aaId, student, seconds) =>
+  s.owner(`alter table public.assessment_events disable trigger user;
+           update public.assessment_events set occurred_at = occurred_at - interval '${seconds} seconds'
+            where assignment_id = '${aaId}' and student_id = '${student}' and kind = 'code_wrong';
+           alter table public.assessment_events enable trigger user;`);
+const timed = async (promise) => {
+  const t0 = Date.now();
+  const value = await promise;
+  return { value, ms: Date.now() - t0 };
+};
+
+test('lock off (the default): no lock; a try within 2 seconds of a wrong code is refused unchecked, and nothing waits', async () => {
+  const { t, a, b, id, aaId } = await codeSetup(null);
   assert.equal((await test_(id)).code_lock_after, null);
   assert.equal((await row(aaId)).code_lock_after, null);
-  for (let i = 1; i <= 3; i += 1) {
-    const t0 = Date.now();
-    assert.deepEqual(await start(a, aaId, `WRONG${i}`), RIGHT_WRONG);
-    assert.ok(Date.now() - t0 >= 1900, `wrong code ${i} answered after the wait`);
-  }
-  const t0 = Date.now();
+  let r = await timed(start(a, aaId, 'WRONG1'));
+  assert.deepEqual(r.value, RIGHT_WRONG);
+  assert.ok(r.ms < 1000, 'answered at once');
+  // Within 2 seconds: refused without checking the code, even the right one; not logged.
+  r = await timed(start(a, aaId, 'WRONG2'));
+  assert.deepEqual(r.value, WAIT);
+  assert.ok(r.ms < 1000, 'refused at once, no wait');
+  assert.deepEqual(await start(a, aaId, 'MOLE42'), WAIT, 'the code is not checked');
+  assert.equal((await wrongEvents(aaId)).length, 1, 'refused tries are not logged');
+  // Another student isn't held back by a's wrong code.
+  assert.equal((await start(b, aaId, 'MOLE42')).status, 'in_progress');
+  // 2 seconds later a's next try is checked again; never locked.
+  await ageWrongCodes(aaId, a, 2.1);
+  assert.deepEqual(await start(a, aaId, 'WRONG2'), RIGHT_WRONG);
+  assert.deepEqual(await start(a, aaId, 'WRONG3'), WAIT);
+  await ageWrongCodes(aaId, a, 2.1);
+  assert.deepEqual(await start(a, aaId, 'WRONG3'), RIGHT_WRONG);
+  await ageWrongCodes(aaId, a, 2.1);
   assert.equal((await start(a, aaId, 'MOLE42')).status, 'in_progress', 'never locked');
-  assert.ok(Date.now() - t0 < 1500, 'the right code has no wait');
   assert.equal((await wrongEvents(aaId)).length, 3);
   const live = (await one(t, 'select public.get_assessment_live($1) as l', [id])).l;
   assert.equal(live.events.filter((e) => e.kind === 'code_wrong').length, 3);
   assert.equal(live.students.find((x) => x.student_id === a).code_locked, false);
+  // Lock on: the 2 seconds don't apply (each wrong code counts toward the lock).
+  const on = await codeSetup(3);
+  assert.deepEqual(await start(on.a, on.aaId, 'WRONG1'), RIGHT_WRONG);
+  assert.deepEqual(await start(on.a, on.aaId, 'WRONG2'), RIGHT_WRONG);
+  // No function in the app's schemas sleeps.
+  const sleepers = await s.owner(
+    `select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname in ('public', 'private') and p.prosrc ilike '%pg\_sleep%'`);
+  assert.deepEqual(sleepers, []);
 });
 
-test('lock off: the 2-second wait holds no shared lock; other students in the period start and save without waiting', async () => {
-  const { a, b, aaId, c } = await codeSetup(null);
-  // A third student whose attempt has run out: closing it is the first thing
-  // the wrong-code call would otherwise lock and write.
-  const d = await enrollStudent(s, c.periods[0].code, 'd');
-  const st = await start(d, aaId, 'MOLE42');
-  await s.owner(`alter table public.assessment_attempts disable trigger user;
-                 update public.assessment_attempts set deadline_at = now() - interval '1 minute' where id = '${st.attempt_id}';
-                 alter table public.assessment_attempts enable trigger user;`);
-  const [sa, sb, sd, monitor] = await Promise.all(['wrong-a', 'right-b', 'save-d', 'monitor'].map((n) => Session.open(n)));
+test('lock off: wrong codes tried at once by one student queue, then are refused; other students never wait', async () => {
+  const { a, b, aaId } = await codeSetup(null);
+  const [sa1, sa2, sb] = await Promise.all(['wrong-a1', 'wrong-a2', 'right-b'].map((n) => Session.open(n)));
   try {
-    const t0 = Date.now();
-    const wrong = settle(sa.as(a, 'select public.start_assessment_attempt($1, $2) as r', [aaId, 'WRONG1']));
-    // Wait until a's call is in the sleep.
-    let act;
-    for (let i = 0; i < 200; i += 1) {
-      [act] = await monitor.query('select wait_event, backend_xid::text as xid from pg_stat_activity where pid = $1', [sa.pid]);
-      if (act?.wait_event === 'PgSleep') break;
-      await sleep(10);
-    }
-    assert.equal(act.wait_event, 'PgSleep', "a's wrong code is waiting");
-    assert.equal(act.xid, null, 'nothing written yet (no transaction id, so no row locks)');
-    const held = await monitor.query(
-      `select locktype, mode from pg_locks where pid = $1 and granted
-         and not (locktype = 'relation' and mode = 'AccessShareLock') and locktype <> 'virtualxid'`, [sa.pid]);
-    assert.deepEqual(held, [{ locktype: 'advisory', mode: 'ExclusiveLock' }], "only a's own advisory lock");
-
-    // b starts with the right code, and d saves (or is told time is up), while a sleeps.
-    const right = sb.as(b, 'select public.start_assessment_attempt($1, $2) as r', [aaId, 'MOLE42']);
-    assert.ok(await settlesWithin(right, 1000), "b's start doesn't wait for a's wrong code");
-    assert.equal((await right)[0].r.status, 'in_progress');
-    const save = settle(sd.as(d, 'select public.save_assessment_answer($1, $2, $3, false)',
-      [st.attempt_id, st.paper[0].question_id, st.paper[0].choices[0].id]));
-    assert.ok(await settlesWithin(save, 1000), "d's save doesn't wait for a's wrong code");
-    assert.ok(Date.now() - t0 < 1900, 'both done while a was still waiting');
-
-    const r = await wrong;
-    assert.ok(r.ok, r.error?.message);
-    assert.deepEqual(r.value[0].r, RIGHT_WRONG);
-    assert.ok(Date.now() - t0 >= 1900, 'a still waited');
-    assert.equal((await wrongEvents(aaId)).length, 1, 'the wrong try is logged');
-    assert.notEqual((await s.owner('select status from public.assessment_attempts where id = $1', [st.attempt_id]))[0].status, 'in_progress');
-    const idle = await monitor.query(
-      "select count(*)::int as n from pg_stat_activity where pid = any($1) and state <> 'idle'", [[sa.pid, sb.pid, sd.pid]]);
-    assert.equal(idle[0].n, 0, 'no transaction left open');
+    // Two tries by a at the same moment: one is checked, the other refused.
+    const both = await Promise.all([
+      sa1.as(a, 'select public.start_assessment_attempt($1, $2) as r', [aaId, 'WRONG1']),
+      sa2.as(a, 'select public.start_assessment_attempt($1, $2) as r', [aaId, 'WRONG2']),
+    ]);
+    assert.deepEqual(both.map((x) => x[0].r.code_error).sort(), [RIGHT_WRONG.code_error, WAIT.code_error].sort());
+    assert.equal((await wrongEvents(aaId)).length, 1);
+    // b in the same period starts with the right code at once.
+    const r = await timed(sb.as(b, 'select public.start_assessment_attempt($1, $2) as r', [aaId, 'MOLE42']));
+    assert.equal(r.value[0].r.status, 'in_progress');
+    assert.ok(r.ms < 1000);
   } finally {
-    await Promise.all([sa, sb, sd, monitor].map((x) => x.close()));
+    await Promise.all([sa1, sa2, sb].map((x) => x.close()));
   }
 });
 

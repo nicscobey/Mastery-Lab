@@ -49,7 +49,7 @@ export type ItemSettings = {
   sheets: string[];
   release: ResultsRelease;
   showAnswers: boolean;
-  /** "Lock after N wrong codes": null = off (each wrong code waits 2 seconds instead). */
+  /** "Lock after N wrong codes": null = off (instead, 2 seconds between a wrong code and the next try). */
   codeLockAfter: number | null;
   attemptCounts: "highest" | "latest";
   categoryId: string | null;

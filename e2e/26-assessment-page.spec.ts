@@ -198,13 +198,22 @@ test.describe("student", () => {
     await expect(main.getByTestId("one-at-a-time-rule")).toHaveText("You see one question at a time, and you can't go back to a question once you move on.");
     const code = main.getByTestId("student-access-code");
     // The case matters; a wrong code empties the box and puts the cursor back in it (no lock here, so no limit).
-    for (const wrong of ["WRONG1", "lab42x"]) {
-      await code.fill(wrong);
-      await main.getByTestId("start-test").click();
-      await expect(main.getByRole("alert")).toHaveText("That access code isn't right.");
-      await expect(code).toHaveValue("");
-      await expect(code).toBeFocused();
-    }
+    await code.fill("WRONG1");
+    await main.getByTestId("start-test").click();
+    await expect(main.getByRole("alert")).toHaveText("That access code isn't right.");
+    await expect(code).toHaveValue("");
+    await expect(code).toBeFocused();
+    // Within 2 seconds of a wrong code, a try is refused unchecked, and what was typed stays.
+    await code.fill("lab42x");
+    await main.getByTestId("start-test").click();
+    await expect(main.getByRole("alert")).toHaveText("Wait a moment and try again.");
+    await expect(code).toHaveValue("lab42x");
+    await expect(code).toBeFocused();
+    await page.waitForTimeout(2100); // the rule is about time: nothing on the page to wait for
+    await main.getByTestId("start-test").click();
+    await expect(main.getByRole("alert")).toHaveText("That access code isn't right.");
+    await expect(code).toHaveValue("");
+    await page.waitForTimeout(2100);
     await code.fill("Lab42x");
     await main.getByTestId("start-test").click();
     await main.getByTestId("enter-fullscreen").click();

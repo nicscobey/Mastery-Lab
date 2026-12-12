@@ -839,3 +839,48 @@ hosted yet) were made in place and applied locally as deltas: no reset.
 | DB, full suite (with the new test and the guards) | 278/278 in 170 s |
 | The new test against the old function | fails, as it should |
 | Browser, specs 15, 23 and 26 (Chromium) | 37/37 |
+
+# The wait becomes a refusal (2026-12-11)
+
+You agreed to the recommendation above, so the 2-second wait is gone.
+
+- **Lock setting off:** a try less than 2 seconds after the student's last
+  wrong code gets "Wait a moment and try again." The code isn't checked
+  and the try isn't logged.
+  - Nothing sleeps, and no lock or connection is held for longer than the
+    call takes. No function in `public` or `private` calls `pg_sleep`.
+  - A student's tries still queue on their own lock, so two at once give
+    one checked try and one refusal.
+  - The refusal also returns `code_wait: true`. The app then keeps what
+    the student typed (the code wasn't checked) and puts the cursor back.
+- **Lock setting on:** unchanged; every wrong code counts toward the lock.
+- **Wording:** Settings and Class settings now say "Off: after a wrong
+  code, a student waits 2 seconds before trying again."
+- **Tests:**
+  - DB: the off-mode test (refused unchecked, even the right code; not
+    logged; answered at once; checked again after 2 seconds; no `pg_sleep`
+    anywhere). A second test runs two tries by one student at once and
+    another student's start. The exact-case test moves each wrong code 2
+    seconds back between tries.
+  - Browser (spec 26): wrong code, then a refused try that keeps the text,
+    then after 2 seconds a checked try, then the right code.
+- **The test timeouts** (lock 20 s, statement 60 s, idle in transaction
+  30 s, client query 90 s) are `SET` on each test connection only. They
+  don't change the hosted database, the app or the migrations. The
+  helper that sets them now refuses any database not on this machine.
+  It's used by the DB tests and the browser tests' local fixtures.
+- **Deploy steps:** `docs/review/deploy-builder.md`.
+
+## Results
+
+| Check | Result |
+|---|---|
+| Typecheck, lint, build | pass |
+| Unit | 288/288 |
+| DB | 278/278 |
+| Browser, full suite (Chromium + WebKit) | 203 passed, 1 failed; the rest of that file didn't run |
+| Spec 12 rerun (both browsers) | 15/15 |
+
+- **The one failure** was spec 12's lab results test in Chromium: clicking
+  Lena's report didn't open it in time. It has nothing to do with access
+  codes, and it passed on the rerun.

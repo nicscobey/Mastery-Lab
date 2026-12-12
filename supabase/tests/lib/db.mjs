@@ -1,6 +1,7 @@
 // Database sessions for the tests. Each Session is its own connection, so
 // several Sessions are genuinely concurrent PostgreSQL backends.
 import pg from 'pg';
+import { assertLocalDatabaseUrl } from './env.mjs';
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -12,6 +13,8 @@ export class Session {
   }
 
   static async open(name) {
+    // Only ever a database on this machine (embedded, or local Supabase).
+    assertLocalDatabaseUrl(process.env.DATABASE_URL);
     const client = new pg.Client({
       connectionString: process.env.DATABASE_URL,
       application_name: `mastery-lab-test:${name}`,
@@ -20,6 +23,8 @@ export class Session {
       query_timeout: 90_000,
     });
     await client.connect();
+    // These settings are for this connection only (SET, not ALTER ROLE or
+    // DATABASE): they change nothing for the app or the migrations.
     // Fail instead of hanging if a lock is never released. A transaction a
     // failed test leaves open (begin without commit or rollback) is ended by
     // the server after 30 idle seconds, so its locks don't outlive it.

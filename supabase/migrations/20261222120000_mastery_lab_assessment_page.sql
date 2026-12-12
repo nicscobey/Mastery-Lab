@@ -9,7 +9,7 @@
 -- private.calendar_moves, private.move_item, public.set_item_due_day,
 -- private.attempt_state, private.tg_assessment_answers_frozen,
 -- public.start_assessment_attempt (now with an optional access code, matched
--- exactly; "Lock after N wrong codes", or a 2-second wait per wrong code),
+-- exactly; "Lock after N wrong codes", or 2 seconds between wrong codes),
 -- public.get_assessment_live (wrong codes and unlocks in the log, who is
 -- locked out), public.create_test (the hidden skill's name), and 13
 -- functions whose teacher-facing messages now say "assessment" (section 8;
@@ -49,8 +49,8 @@ alter table public.assessments
     check (array_position(reference_sheet_ids, null) is null and cardinality(reference_sheet_ids) <= 20),
   add column results_release text not null default 'on_submit' check (results_release in ('on_submit', 'after_close', 'manual')),
   add column show_answers boolean not null default false,
-  -- "Lock after N wrong codes": null = off (each wrong code is answered
-  -- after a 2-second wait instead).
+  -- "Lock after N wrong codes": null = off (instead, a try within 2
+  -- seconds of the student's last wrong code is refused).
   add column code_lock_after smallint check (code_lock_after between 3 and 20);
 
 -- Plain-text instructions become rich text: each non-empty line a paragraph,
@@ -1128,15 +1128,15 @@ $$;
 -- Wrong codes: each is logged ('code_wrong', no code). With "Lock after N
 -- wrong codes" on for the period, the Nth locks the student out until the
 -- teacher lets them try again (every try is refused, even the right code).
--- With it off, each wrong code is answered after a 2-second wait, so a
--- script can't run through codes (the student's tries already queue on the
--- advisory lock below). The wait comes first, holding only that student's
--- own advisory lock: before closing expired attempts (which locks and
--- grades other students' rows) and before any write, so no other student's
--- start or save waits on it. The wrong try is logged after the wait.
--- A wrong or refused code returns
+-- With it off, a try less than 2 seconds after the student's last wrong
+-- code is refused with "Wait a moment and try again." without checking
+-- the code (and isn't logged), so a script can't run through codes. One
+-- student's tries queue on the advisory lock below, so they can't go in
+-- parallel either. Nothing waits: no sleep, and no lock or connection is
+-- held for longer than the call takes. A wrong or refused code returns
 -- {"code_error": "...", "code_locked": bool} instead of raising, so the log
--- row stays.
+-- row stays; the 2-second refusal adds "code_wait": true (the app keeps
+-- what the student typed).
 drop function public.start_assessment_attempt(uuid);
 create function public.start_assessment_attempt(p_assignment_id uuid, p_access_code text default null)
 returns jsonb
@@ -1164,27 +1164,6 @@ begin
     perform private.deny();
   end if;
   perform pg_advisory_xact_lock(hashtextextended('assessment_attempt:' || v_aa.id || ':' || v_uid, 0));
-
-  -- The wrong-code wait (lock setting off), read-only and before anything
-  -- shared is locked: a code is set and this one doesn't match, and the
-  -- student has no attempt to resume and may start one.
-  if v_aa.code_lock_after is null
-     and nullif(btrim(coalesce(p_access_code, '')), '') is not null
-     and exists (select 1 from public.assessment_assignments aa2
-                   join public.assessment_access_codes c on c.assessment_id = aa2.assessment_id
-                  where aa2.id = v_aa.id and c.code is distinct from btrim(p_access_code))
-     and not exists (select 1 from public.assessment_attempts at
-                      where at.assignment_id = v_aa.id and at.student_id = v_uid and at.status = 'in_progress'
-                        and ((at.paused_at is null and at.deadline_at + interval '10 seconds' >= now())
-                             or (at.paused_at is not null
-                                 and now() <= private.test_student_close_at(v_aa.id, v_uid) + interval '24 hours')))
-     and coalesce((select max(at.attempt_number) from public.assessment_attempts at
-                    where at.assignment_id = v_aa.id and at.student_id = v_uid), 0)
-         < coalesce((select s.attempts_allowed from public.assessment_student_settings s
-                      where s.assignment_id = v_aa.id and s.student_id = v_uid), 1) then
-    perform pg_sleep(2);
-  end if;
-
   perform private.close_expired_assessment_attempts(v_aa.id);
 
   select * into v_at from public.assessment_attempts at
@@ -1224,6 +1203,15 @@ begin
     end if;
     if nullif(btrim(coalesce(p_access_code, '')), '') is null then
       return jsonb_build_object('code_error', 'Enter the access code your teacher gives you.', 'code_locked', false);
+    end if;
+    -- Lock setting off: 2 seconds between a wrong code and the next try.
+    -- The previous try's occurred_at is its transaction's start, so a try
+    -- that queued behind it on the advisory lock is refused too.
+    if v_aa.code_lock_after is null
+       and exists (select 1 from public.assessment_events ev
+                    where ev.assignment_id = v_aa.id and ev.student_id = v_uid and ev.kind = 'code_wrong'
+                      and ev.occurred_at > clock_timestamp() - interval '2 seconds') then
+      return jsonb_build_object('code_error', 'Wait a moment and try again.', 'code_locked', false, 'code_wait', true);
     end if;
     if btrim(p_access_code) is distinct from v_code then
       insert into public.assessment_events (attempt_id, assignment_id, student_id, kind, detail)

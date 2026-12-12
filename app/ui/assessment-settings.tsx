@@ -486,7 +486,7 @@ function CodeLockField({
   return (
     <Row
       label="Lock after wrong codes"
-      hint="With an access code. On: after that many wrong codes, a student waits for you to let them try again (live view or Results). Off: each wrong code takes 2 seconds to answer."
+      hint="With an access code. On: after that many wrong codes, a student waits for you to let them try again (live view or Results). Off: after a wrong code, a student waits 2 seconds before trying again."
       tag={tag}
     >
       <CodeLockControl

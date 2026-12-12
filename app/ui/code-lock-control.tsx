@@ -7,8 +7,8 @@ import { CODE_LOCK_DEFAULT, codeLockProblem } from "@/lib/assessment-page";
 // "Lock after N wrong codes" (an assessment's Settings and the class's course
 // defaults): a switch, and when on, how many wrong access codes lock a
 // student out until the teacher lets them try again. Off by default; 5 when
-// first turned on. Off: no lock, but each wrong code is answered after a
-// 2-second wait. `onChange` gets null (off) or a valid N; while the number
+// first turned on. Off: no lock, but after a wrong code the student waits 2
+// seconds before the next try. `onChange` gets null (off) or a valid N; while the number
 // typed isn't valid, nothing is saved and the row says why.
 
 export function CodeLockControl({
