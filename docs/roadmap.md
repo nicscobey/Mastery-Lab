@@ -3,6 +3,22 @@
 Ideas for future work. Nothing here is approved for building yet; each item
 gets its own design doc (like the others in `docs/`) before any code.
 
+## Live recently (updated 2026-12-12)
+
+- **School calendar** (live 2026-12-10): a Google Calendar or a school
+  website calendar link, kinds of day, and bell times by weekday. Design:
+  `docs/review/school-calendar.md`, `docs/review/calendar-weekday-times.md`,
+  `docs/review/hotfix-calendar-source.md`.
+- **One-page builder, steps 1–7** (`docs/one-page-builder-design.md` §16):
+  steps 1–4 live 2026-12-11, steps 5–7 live 2026-12-12. Notes:
+  `docs/review/builder.md`, `docs/review/builder-2.md`. This includes:
+  - **the late and missing work policy and the grade lock** (step 6;
+    item 9 of 2026-12-09 below);
+  - **class-wide attempts, with Average** (step 7; item 3 of 2026-12-09
+    below).
+- Still to build from the same design: steps 8 (calculator and movable
+  windows), 9 (the practice page) and 10 (printing).
+
 ## Titration lab: fix before it's ready (MVP, found 2026-12-09)
 
 **Done: items 1–7 live 2026-12-09** (lab MVP; design and what was built in
@@ -162,7 +178,8 @@ that list too, so "Use as a kind of day" works for them with one click.
 `day_types.base` and `school_periods.meets` (A/B only) are unused since the
 weekday-times change (migration `20261220140000`). They were kept so the
 code live during that deploy kept working. Drop them in a later migration,
-once that change is live.
+once that change is live. **The weekday-times change is live
+(2026-12-10), so this can be done now.**
 
 ## New ideas (added 2026-12-09)
 
@@ -226,8 +243,8 @@ sees the work.
   - attempts allowed for the whole class (2, 3 or unlimited);
   - the wait between attempts;
   - answers only after the last attempt.
-- **Done on branch builder-2 (2026-12-12), not live yet:** all of the
-  above (step 7). As built, see `docs/review/builder-2.md` (Step 7).
+- **Done, live 2026-12-12:** all of the above (builder step 7). As
+  built, see `docs/review/builder-2.md` (Step 7).
 
 ### 4. Built-in calculator for practice, quizzes and tests
 
@@ -351,9 +368,9 @@ sees the work.
   dates tabs, and Class settings › Course defaults).
 - **Status (2026-12-12):** the dates and "after the grade locks" are live
   (builder steps 3–4).
-- **Done on branch builder-2, not live yet:** the lock in grades and the
-  late policy between Due and the lock (step 6), and practice retakes after
-  the lock for assessments (step 7). See `docs/review/builder-2.md`.
+- **Done, live 2026-12-12:** the lock in grades and the late policy
+  between Due and the lock (step 6), and practice retakes after the lock
+  for assessments (step 7). See `docs/review/builder-2.md`.
 
 ## New ideas (added 2026-12-07)
 
@@ -428,6 +445,13 @@ at a time. Ideas for a better flow:
   practice" for things assigned together.
 - **Bulk changes:** extend or shift every period's dates at once (for a
   snow day or assembly), with a preview like Apply to all.
+- **Status (2026-12-12), mostly live:**
+  - the dates table with "Same dates for every period" (builder steps 3–4);
+  - each period's schedule from the school calendar (live 2026-12-10);
+  - quick fills from the school calendar for assessments, and "Shift all
+    dates…" (step 5).
+  - Practice quick fills come in builder step 9.
+  - "Copy dates from another activity" isn't built.
 
 ## New ideas (added 2026-12-06)
 
