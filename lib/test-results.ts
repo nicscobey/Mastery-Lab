@@ -43,6 +43,13 @@ export type ResultRow = {
   settings: { multiplier: number | null; attemptsAllowed: number; opensAt: string | null; closesAt: string | null } | null;
   /** Locked out by wrong access codes until the teacher lets them try again. */
   codeLocked: boolean;
+  /** The grade (late deduction applied; the missing grade for missing work); null until it has one. */
+  gradePct: number | null;
+  /** Points the class's late policy took off the counted attempt (step 6). */
+  lateDeduction: number;
+  lateWaived: boolean;
+  /** The class has a late and missing policy applied. */
+  policyOn: boolean;
 };
 
 export type ItemRow = {
@@ -111,7 +118,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
     supabase
       .from("test_gradebook_cells")
       .select(
-        "student_id, enrollment_status, status, attempt_id, attempt_status, started_at, submitted_at, points_earned, points_possible, score_percent, attempts_used, counted_attempt_id, overridden, paused_at, effective_close_at, past_close",
+        "student_id, enrollment_status, status, attempt_id, attempt_status, started_at, submitted_at, points_earned, points_possible, score_percent, attempts_used, counted_attempt_id, overridden, paused_at, effective_close_at, past_close, grade_pct, late_deduction, late_waived, policy_on",
       )
       .eq("assessment_assignment_id", placed.id),
     supabase
@@ -188,6 +195,10 @@ export async function getTestResults(content: ClassContent, testId: string, peri
             }
           : null,
         codeLocked: locked.has(c.student_id as string),
+        gradePct: num(c.grade_pct),
+        lateDeduction: Number(c.late_deduction ?? 0),
+        lateWaived: Boolean(c.late_waived),
+        policyOn: Boolean(c.policy_on),
       };
     })
     .sort((a, b) => Number(a.removed) - Number(b.removed) || a.name.localeCompare(b.name));

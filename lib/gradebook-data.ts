@@ -1,5 +1,6 @@
 import { io } from "next/cache";
 import type { CourseDefaults, DefaultsKind, GradebookCategory } from "@/lib/gradebook";
+import { toLatePolicyState, type LatePolicyState } from "@/lib/late-policy";
 import { createClient } from "@/lib/supabase/server";
 
 // Reads for Class settings › Gradebook & defaults (docs/one-page-builder-design.md
@@ -47,4 +48,13 @@ export async function getCourseDefaults(courseId: string): Promise<CourseDefault
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("course_defaults_of", { p_course_id: courseId });
   return error ? null : (data as CourseDefaults);
+}
+
+/** The class late and missing policy for Class settings (late_policy_of). */
+export async function getLatePolicy(courseId: string): Promise<LatePolicyState> {
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("late_policy_of", { p_course_id: courseId });
+  if (error) throw new Error("Could not load the late work policy.");
+  return toLatePolicyState(data);
 }

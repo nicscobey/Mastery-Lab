@@ -20,8 +20,13 @@ export type GradebookRow = {
   bestPctBeforeDue: number | null;
   finalPct: number | null;
   adjustedPct: number | null;
-  /** The grade that counts: the adjustment if any, else the finalized grade. */
+  /** The grade that counts: the adjustment if any, else the class late policy's grade (past Due), else the finalized grade. */
   gradePct: number | null;
+  /** Points the class's late policy took off (step 6). */
+  lateDeduction: number;
+  lateWaived: boolean;
+  /** The class has a late and missing policy applied. */
+  policyOn: boolean;
   hasAdjustment: boolean;
   studentExplanation: string | null;
   internalReason: string | null;
@@ -57,7 +62,7 @@ export async function getGradebook(assignmentId: string, classId: string): Promi
     supabase
       .from("student_assignment_grades")
       .select(
-        "student_id, student_display_name, enrollment_status, effective_due_at, has_individual_deadline, current_pct, best_pct_before_due, final_pct, adjusted_pct, effective_pct, student_explanation, internal_reason",
+        "student_id, student_display_name, enrollment_status, effective_due_at, has_individual_deadline, current_pct, best_pct_before_due, final_pct, adjusted_pct, effective_pct, student_explanation, internal_reason, policy_grade_pct, late_deduction, late_waived",
       )
       .eq("assignment_id", assignmentId),
     supabase.from("assignment_results").select("student_id, verification_mismatch").eq("assignment_id", assignmentId),
@@ -125,7 +130,10 @@ export async function getGradebook(assignmentId: string, classId: string): Promi
         bestPctBeforeDue: num(g.best_pct_before_due),
         finalPct: num(g.final_pct),
         adjustedPct: num(g.adjusted_pct),
-        gradePct: num(g.effective_pct),
+        gradePct: g.policy_grade_pct !== null && g.policy_grade_pct !== undefined ? num(g.policy_grade_pct) : num(g.effective_pct),
+        lateDeduction: Number(g.late_deduction ?? 0),
+        lateWaived: g.late_waived === true,
+        policyOn: g.policy_grade_pct !== null && g.policy_grade_pct !== undefined,
         hasAdjustment: g.adjusted_pct !== null,
         studentExplanation: g.student_explanation,
         internalReason: g.internal_reason,

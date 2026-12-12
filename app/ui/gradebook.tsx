@@ -4,6 +4,8 @@ import { Fragment, useActionState, useId, useState, useTransition } from "react"
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime, isoToLocalInput, localInputToIso, useInBrowser } from "@/app/ui/local-time";
 import { StatusBadge } from "@/app/ui/student-class-list";
+import { WaiveLate } from "@/app/ui/waive-late";
+import { deductionLabel } from "@/lib/late-policy";
 import {
   acknowledgeFlag,
   adjustGrade,
@@ -41,7 +43,7 @@ function Message({ state }: { state: FormState }) {
   ) : null;
 }
 
-export function Gradebook({ assignmentId, data }: { assignmentId: string; data: GradebookData }) {
+export function Gradebook({ assignmentId, courseId, data }: { assignmentId: string; courseId: string; data: GradebookData }) {
   const [open, setOpen] = useState<{ studentId: string; panel: "extend" | "adjust" | "review" } | null>(null);
   const toggle = (studentId: string, panel: "extend" | "adjust" | "review") =>
     setOpen((o) => (o?.studentId === studentId && o.panel === panel ? null : { studentId, panel }));
@@ -91,6 +93,12 @@ export function Gradebook({ assignmentId, data }: { assignmentId: string; data: 
                         )}
                       </span>
                     )}
+                    {r.lateDeduction > 0 && (
+                      <span className="block text-xs font-medium text-amber-800" data-testid="late-deduction">
+                        {deductionLabel(r.lateDeduction)}
+                      </span>
+                    )}
+                    {r.lateWaived && <span className="block text-xs text-slate-500">Late deduction waived</span>}
                   </td>
                   <td className="px-3 py-3">
                     <Status row={r} />
@@ -105,6 +113,9 @@ export function Gradebook({ assignmentId, data }: { assignmentId: string; data: 
                       <button type="button" onClick={() => toggle(r.studentId, "adjust")} className="rounded px-2 py-1 font-medium text-brand-700 hover:bg-brand-50">
                         Change grade
                       </button>
+                    )}
+                    {r.policyOn && (r.lateDeduction > 0 || r.lateWaived) && r.enrollment === "active" && (
+                      <WaiveLate courseId={courseId} kind="practice" itemId={assignmentId} studentId={r.studentId} waived={r.lateWaived} />
                     )}
                     {r.flagged && (
                       <button type="button" onClick={() => toggle(r.studentId, "review")} className="rounded px-2 py-1 font-medium text-amber-700 hover:bg-amber-50">

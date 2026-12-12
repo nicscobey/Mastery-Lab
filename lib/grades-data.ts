@@ -91,6 +91,8 @@ export type ClassGrades = {
 };
 
 type LabViewRow = {
+  late_deduction?: number | string | null;
+  policy_on?: boolean | null;
   lab_assignment_id: string;
   class_id: string;
   activity_id: string;
@@ -106,6 +108,8 @@ type LabViewRow = {
 };
 
 type TestViewRow = {
+  late_deduction?: number | string | null;
+  policy_on?: boolean | null;
   assessment_assignment_id: string;
   class_id: string;
   activity_id: string;
@@ -123,6 +127,8 @@ type TestViewRow = {
 };
 
 type ViewRow = {
+  late_deduction?: number | string | null;
+  policy_on?: boolean | null;
   assignment_id: string;
   class_id: string;
   review_id: string;
@@ -241,17 +247,19 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     supabase
       .from("gradebook_cells")
       .select(
-        "assignment_id, class_id, review_id, activity_id, student_id, mode, opens_at, status, grade_pct, current_pct, late_pct, skills_proficient, skills_total",
+        "assignment_id, class_id, review_id, activity_id, student_id, mode, opens_at, status, grade_pct, current_pct, late_pct, skills_proficient, skills_total, late_deduction, policy_on",
       )
       .eq("course_id", courseId),
     supabase
       .from("lab_gradebook_cells")
-      .select("lab_assignment_id, class_id, activity_id, student_id, graded, completion, opens_at, status, grade_pct, best_pct, late_pct, report_attempt_id")
+      .select(
+        "lab_assignment_id, class_id, activity_id, student_id, graded, completion, opens_at, status, grade_pct, best_pct, late_pct, report_attempt_id, late_deduction, policy_on",
+      )
       .eq("course_id", courseId),
     supabase
       .from("test_gradebook_cells")
       .select(
-        "assessment_assignment_id, class_id, activity_id, student_id, graded, opens_at, status, grade_pct, score_percent, points_earned, points_possible, attempt_id, counted_attempt_id, overridden",
+        "assessment_assignment_id, class_id, activity_id, student_id, graded, opens_at, status, grade_pct, score_percent, points_earned, points_possible, attempt_id, counted_attempt_id, overridden, late_deduction, policy_on",
       )
       .eq("course_id", courseId)
       .eq("live", true),
@@ -303,6 +311,8 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       skillsProficient: r.skills_proficient,
       skillsTotal: r.skills_total,
       opensAt: r.opens_at,
+      lateDeduction: Number(r.late_deduction ?? 0),
+      policyOn: r.policy_on === true,
     });
     byKey.set(key, list);
   }
@@ -324,6 +334,8 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       skillsTotal: 0,
       opensAt: r.opens_at,
       completion: r.completion,
+      lateDeduction: Number(r.late_deduction ?? 0),
+      policyOn: r.policy_on === true,
     });
     byKey.set(key, list);
   }
@@ -351,6 +363,8 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       // The paper that counts (the highest or the latest attempt), else the latest.
       testAttemptId: r.counted_attempt_id ?? r.attempt_id,
       overridden: r.overridden === true,
+      lateDeduction: Number(r.late_deduction ?? 0),
+      policyOn: r.policy_on === true,
     });
     byKey.set(key, list);
   }

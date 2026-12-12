@@ -50,6 +50,8 @@ export type StudentTest = {
   anotherAttempt: boolean;
   /** Attempts so far. */
   attemptsUsed: number;
+  /** Points the class's late policy took off (once released). */
+  lateDeduction: number;
 };
 
 export type StudentAssignment = {
@@ -189,7 +191,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
     supabase
       .from("my_tests")
       .select(
-        "assessment_assignment_id, class_id, course_id, unit_id, activity_position, title, kind, my_time_limit_minutes, graded, opens_at, my_close_at, status, released, score_percent, points_earned, points_possible, attempts_used, another_attempt",
+        "assessment_assignment_id, class_id, course_id, unit_id, activity_position, title, kind, my_time_limit_minutes, graded, opens_at, my_close_at, status, released, score_percent, points_earned, points_possible, attempts_used, another_attempt, late_deduction",
       )
       .in("class_id", periodIds),
   ]);
@@ -262,7 +264,8 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       courseId,
       className: row.class_name as string,
       currentPct,
-      gradePct: row.effective_pct === null ? null : num(row.effective_pct),
+      // With a class late policy, the grade it gives once past Due (step 6).
+      gradePct: row.policy_grade_pct != null ? num(row.policy_grade_pct) : row.effective_pct === null ? null : num(row.effective_pct),
       inProgressAttemptId: attemptOf.get(id) ?? null,
       answered: (skillsOf.get(id) ?? []).some((o) => (distinctOf.get(`${id}:${o}`) ?? 0) > 0),
       state: assignmentState(base, now),
@@ -304,7 +307,12 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       skillsProficient: 0,
       currentPct: 0,
       finalized: status === "done" || scorePending(status) || status === "late",
-      gradePct: graded && !row.completion && !scorePending(status) && row.best_pct !== null ? num(row.best_pct) : null,
+      gradePct:
+        row.policy_grade_pct != null
+          ? num(row.policy_grade_pct)
+          : graded && !row.completion && !scorePending(status) && row.best_pct !== null
+            ? num(row.best_pct)
+            : null,
       inProgressAttemptId: null,
       answered: status !== "not_started",
       state: status === "done" || scorePending(status) || status === "late" ? "done" : status === "missing" ? "past_due" : "open",
@@ -337,6 +345,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
         pointsPossible: row.points_possible === null ? null : num(row.points_possible),
         anotherAttempt: Boolean(row.another_attempt),
         attemptsUsed: Number(row.attempts_used ?? 0),
+        lateDeduction: Number(row.late_deduction ?? 0),
       },
       reviewId: "",
       periodId: row.class_id as string,

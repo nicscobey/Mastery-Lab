@@ -8,9 +8,11 @@ import { ClassSkeleton } from "@/app/ui/class-header";
 import { LetTryAgain } from "@/app/ui/let-try-again";
 import { LocalTime } from "@/app/ui/local-time";
 import { StudentTestManage } from "@/app/ui/test-student-controls";
+import { WaiveLate } from "@/app/ui/waive-late";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
 import { classPath, studentPath, testPaperPath, testPath } from "@/lib/paths";
+import { deductionLabel } from "@/lib/late-policy";
 import { releaseTestResults } from "@/lib/test-actions";
 import { getTestResults, type ResultRow } from "@/lib/test-results";
 import {
@@ -238,9 +240,19 @@ function StudentRow({
           : r.status === "submitted" && r.pointsEarned !== null && r.pointsPossible !== null
             ? `${scoreLabel(r.pointsEarned, r.pointsPossible)} · ${percentLabel(r.scorePercent ?? 0)}`
             : r.status === "missing"
-              ? "0%"
+              ? percentLabel(r.gradePct ?? 0)
               : "—"}
         {r.status === "submitted" && r.overridden && <span className="ml-1.5 text-xs font-normal text-slate-500">set by you</span>}
+        {r.lateDeduction > 0 && (
+          <span className="block text-xs font-medium text-amber-800" data-testid="late-deduction">
+            {deductionLabel(r.lateDeduction)}
+          </span>
+        )}
+        {r.lateWaived && (
+          <span className="block text-xs text-slate-500" data-testid="late-waived">
+            Late deduction waived
+          </span>
+        )}
       </td>
       <td className="px-3 py-2.5 whitespace-nowrap text-slate-600">
         {r.startedAt && r.submittedAt ? durationLabel(r.startedAt, r.submittedAt) : "—"}
@@ -250,6 +262,9 @@ function StudentRow({
       </td>
       <td className="px-5 py-2.5 text-right">
         <div className="flex flex-col items-end gap-1.5">
+          {r.policyOn && (r.lateDeduction > 0 || r.lateWaived) && (
+            <WaiveLate courseId={courseId} kind="assessment" itemId={periodTestId} studentId={r.studentId} waived={r.lateWaived} />
+          )}
           {r.codeLocked && <LetTryAgain periodTestId={periodTestId} studentId={r.studentId} name={r.name} reload />}
           {r.attemptId && (
             <Link href={testPaperPath(courseId, testId, r.attemptId)} className="font-medium whitespace-nowrap text-brand-700 hover:text-brand-900">

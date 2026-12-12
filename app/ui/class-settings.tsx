@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useId, useRef, useState } from "react";
 import { Card } from "@/app/ui/card";
 import { CodeLockControl } from "@/app/ui/code-lock-control";
+import { LatePolicyCard } from "@/app/ui/late-policy-card";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { OneTimeTip } from "@/app/ui/one-time-tip";
 import { SavedCheck, SaveStatusPill, SaveStatusProvider, useAutosave } from "@/app/ui/save-status";
@@ -23,6 +24,7 @@ import {
 } from "@/lib/gradebook";
 import { applyDefaultsToDrafts, saveCategories, saveCourseDefaults, type SavedCategory } from "@/lib/gradebook-actions";
 import type { GradebookSettings } from "@/lib/gradebook-data";
+import type { LatePolicyState } from "@/lib/late-policy";
 import { managePeriodsPath } from "@/lib/paths";
 
 // Class settings › Gradebook & defaults (docs/one-page-builder-design.md §9).
@@ -37,11 +39,13 @@ export function ClassSettings({
   settings,
   sheets,
   showTip,
+  latePolicy,
 }: {
   courseId: string;
   settings: GradebookSettings;
   sheets: Sheet[];
   showTip: boolean;
+  latePolicy: LatePolicyState;
 }) {
   // The saved categories, for the defaults' category menus.
   const [saved, setSaved] = useState<SavedCategory[]>(() => settings.categories.map(({ id, name, weight }) => ({ id, name, weight })));
@@ -57,6 +61,7 @@ export function ClassSettings({
             There&rsquo;s no Save button: STEMwise saves every change as you make it.
           </OneTimeTip>
           <Categories courseId={courseId} settings={settings} onSaved={setSaved} />
+          <LatePolicyCard courseId={courseId} initial={latePolicy} />
           <Defaults courseId={courseId} defaults={settings.defaults} drafts={settings.drafts} categories={saved} sheets={sheets} />
           <Card title="More settings for this class">
             <ul className="divide-y divide-slate-100 text-sm">

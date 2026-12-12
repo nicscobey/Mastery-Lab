@@ -154,6 +154,11 @@ async function Result({ test, kindWord }: { test: NonNullable<Awaited<ReturnType
         ) : (
           <p className="mt-3 text-slate-700">{releaseSentence(test.release)}</p>
         )}
+        {result?.released && test.lateDeduction > 0 && shownAttempt === test.countedAttemptId && (
+          <p className="mt-1 text-sm font-medium text-amber-800" data-testid="test-late">
+            Handed in late: {Math.round(test.lateDeduction * 100) / 100} points off. Your grade: {Math.round(test.scorePercent ?? 0)}%.
+          </p>
+        )}
         {result?.released && !result.answers && (
           <p className="mt-2 text-sm text-slate-500" data-testid={showsAnswers ? "answers-later" : "answers-hidden"}>
             {showsAnswers

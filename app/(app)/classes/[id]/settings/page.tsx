@@ -5,7 +5,7 @@ import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
 import { ClassSettings } from "@/app/ui/class-settings";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
-import { getGradebookSettings } from "@/lib/gradebook-data";
+import { getGradebookSettings, getLatePolicy } from "@/lib/gradebook-data";
 import { SHEETS } from "@/lib/reference-sheets/registry";
 import { getCompletedTutorials } from "@/lib/tutorials";
 
@@ -13,8 +13,8 @@ export const metadata: Metadata = {
   title: "Class settings",
 };
 
-// Class settings (docs/one-page-builder-design.md §9): gradebook categories and
-// course defaults, saved as the teacher edits, with links to the class's other
+// Class settings (docs/one-page-builder-design.md §9): gradebook categories, the
+// late and missing work policy (§8.1) and course defaults, saved as the teacher edits, with links to the class's other
 // settings (periods, the school calendar).
 export default function ClassSettingsPage({ params }: PageProps<"/classes/[id]/settings">) {
   return (
@@ -28,7 +28,11 @@ async function Settings({ courseId }: { courseId: string }) {
   const user = await requireTeacher();
   const content = await getClassContent(user.id, courseId);
   if (!content) notFound();
-  const [settings, tutorials] = await Promise.all([getGradebookSettings(courseId), getCompletedTutorials()]);
+  const [settings, latePolicy, tutorials] = await Promise.all([
+    getGradebookSettings(courseId),
+    getLatePolicy(courseId),
+    getCompletedTutorials(),
+  ]);
   return (
     <div className="space-y-6">
       <ClassHeader content={content} tab="settings" />
@@ -37,6 +41,7 @@ async function Settings({ courseId }: { courseId: string }) {
         settings={settings}
         sheets={SHEETS.map((s) => ({ id: s.id, title: s.title }))}
         showTip={!tutorials.has("autosave_tip")}
+        latePolicy={latePolicy}
       />
     </div>
   );

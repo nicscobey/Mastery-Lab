@@ -24,6 +24,11 @@ export type LabResultRow = {
   /** Their latest hand-in (for "Accept late work"). */
   lastHandedInAt: string | null;
   removed: boolean;
+  /** Points the class's late policy took off (step 6). */
+  lateDeduction: number;
+  lateWaived: boolean;
+  /** The class has a late and missing policy: late and missing work have a grade. */
+  policyOn: boolean;
 };
 
 export type LabPeriodRow = {
@@ -55,6 +60,9 @@ type CellRow = {
   report_attempt_id: string | null;
   enrollment_status: "active" | "removed";
   last_handed_in_at: string | null;
+  late_deduction: number | string | null;
+  late_waived: boolean | null;
+  policy_on: boolean | null;
 };
 
 const num = (v: number | string | null) => (v === null ? null : Number(v));
@@ -71,7 +79,7 @@ export async function getClassLab(content: ClassContent, activityId: string, per
       ? supabase
           .from("lab_gradebook_cells")
           .select(
-            "lab_assignment_id, student_id, status, in_progress, best_pct, grade_pct, late_pct, last_activity_at, report_attempt_id, enrollment_status, last_handed_in_at",
+            "lab_assignment_id, student_id, status, in_progress, best_pct, grade_pct, late_pct, last_activity_at, report_attempt_id, enrollment_status, last_handed_in_at, late_deduction, late_waived, policy_on",
           )
           .in("lab_assignment_id", assignmentIds)
       : Promise.resolve({ data: [] as CellRow[], error: null }),
@@ -124,6 +132,9 @@ export async function getClassLab(content: ClassContent, activityId: string, per
         extendedTo: extendedFor.get(r.student_id) ?? null,
         lastHandedInAt: r.last_handed_in_at,
         removed: r.enrollment_status === "removed",
+        lateDeduction: Number(r.late_deduction ?? 0),
+        lateWaived: r.late_waived === true,
+        policyOn: r.policy_on === true,
       }))
       .sort((a, b) => Number(a.removed) - Number(b.removed) || a.name.localeCompare(b.name));
   }

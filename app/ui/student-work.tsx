@@ -195,7 +195,9 @@ function TestRow({
         </Link>
       ) : t.status === "submitted" ? (
         <Link href={action.page} className="min-w-24 text-right text-sm font-medium text-accent-700 hover:text-accent-800">
-          {t.released && t.scorePercent !== null ? `Submitted · ${Math.round(t.scorePercent)}%` : "Submitted"}
+          {t.released && t.scorePercent !== null
+            ? `Submitted · ${Math.round(t.scorePercent)}%${t.lateDeduction > 0 ? " (late)" : ""}`
+            : "Submitted"}
         </Link>
       ) : t.status === "closed" ? (
         <span className="w-24 text-right text-sm font-medium text-amber-700">Closed</span>

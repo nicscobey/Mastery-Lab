@@ -54,6 +54,10 @@ export type GradeCell = {
   testAttemptId?: string | null;
   /** Tests: the teacher set the score (8c). */
   overridden?: boolean;
+  /** Points the class's late policy took off (step 6); 0 or missing without one. */
+  lateDeduction?: number;
+  /** The class has a late and missing policy applied: late work counts (reduced) and Missing has its grade. */
+  policyOn?: boolean;
 };
 
 const num2 = (n: number) => String(Math.round(n * 100) / 100);
@@ -69,6 +73,7 @@ export const percent = (n: number) => `${Math.round(n)}%`;
  */
 export function cellText(cell: GradeCell | null): { main: string; late: string | null } {
   if (!cell) return { main: "—", late: null };
+  if (cell.policyOn) return policyCellText(cell);
   const late = cell.latePct === null ? null : `Late: ${percent(cell.latePct)}`;
   switch (cell.status) {
     case "missing":
@@ -102,10 +107,35 @@ export function cellText(cell: GradeCell | null): { main: string; late: string |
   }
 }
 
-/** What a cell adds to an average (decision 5): only work that's past due, Missing as 0; null when it doesn't count. */
+/**
+ * With a class policy (step 6): late work shows its grade after the
+ * deduction ("77%", with "Late −10" under it), Missing shows the missing
+ * grade when there is one ("Missing · 50%").
+ */
+function policyCellText(cell: GradeCell): { main: string; late: string | null } {
+  const off = cell.lateDeduction && cell.lateDeduction > 0 ? `Late −${num2(cell.lateDeduction)}` : null;
+  const lateWord = off ?? (cell.latePct !== null || cell.status === "late" ? "Late" : null);
+  switch (cell.status) {
+    case "missing":
+      return { main: cell.gradePct ? `Missing · ${percent(cell.gradePct)}` : "Missing", late: null };
+    case "late":
+      if (cell.gradePct === null) return { main: "Late", late: null };
+      return { main: percent(cell.gradePct), late: lateWord };
+    case "graded":
+      return { main: percent(cell.gradePct ?? 0), late: lateWord };
+    case "submitted": {
+      const base = cellText({ ...cell, policyOn: false });
+      return { main: base.main, late: off };
+    }
+    default:
+      return cellText({ ...cell, policyOn: false });
+  }
+}
+
+/** What a cell adds to an average (decision 5): only work that's past due, Missing as its grade (0 without a policy); null when it doesn't count. */
 export function countedGrade(cell: GradeCell | null): number | null {
   if (!cell) return null;
-  if (cell.status === "missing") return 0;
+  if (cell.status === "missing") return cell.gradePct ?? 0;
   if (cell.status === "graded" || cell.status === "late") return cell.gradePct ?? 0;
   if (cell.status === "complete" || cell.status === "submitted") return cell.gradePct;
   return null;
