@@ -1,0 +1,76 @@
+# How we work (standing rules for Claude Code)
+
+The user is a teacher, not a developer. Prompts will be short ("build
+roadmap item 5", "deploy builder-3"). These rules fill in everything else,
+so finish whole batches without asking for each step.
+
+## A batch, start to finish (do all of this without being asked)
+
+1. **Branch.** Start a new branch from the latest `main`. Before finishing,
+   merge `main` in again.
+2. **Build** from the design doc. Where the design is silent, choose the
+   sensible default that fits `docs/ux-principles.md`, and write the choice
+   under "Decisions" in the review doc. Don't stop to ask about these.
+3. **Migrations:** apply to the local database only, never reset it. New
+   columns default to today's behavior.
+4. **Tests for every change**, including the edge cases below.
+5. **Self-review** (next section), and fix what it finds.
+6. **Full checks:** typecheck, lint, build, unit tests, the full DB suite,
+   the full browser suite in Chromium and WebKit. Rerun a one-off timeout
+   once and say which.
+7. **Write `docs/review/<branch>.md`:** migrations and what they do,
+   decisions made, checks, and whether the database can go live before the
+   code. Put a short entry at the top of `docs/review/README.md`.
+8. **Write a hand test** at the end of the review doc: 5–10 numbered steps
+   the teacher clicks through, each with what they should see. Only what
+   automated tests can't judge (does it look right, is it clear).
+9. **Report** (short): what's built, decisions to look at, checks, and
+   anything that truly needs the user. Then stop. Don't push.
+
+## Self-review before reporting
+
+- **Security:** every new table has RLS; every security definer function
+  checks the caller (teacher of that class, or the student themselves) and
+  sets `search_path = ''`; grants are revoked from public/anon and given
+  only where needed; answer keys never reach students.
+- **Test as the real role.** Anything that limits a student (locks,
+  closing, limits, hidden answers) gets a DB test that runs as the student,
+  and must fail closed: if the check can't read what it needs, refuse.
+- **Edge cases to always try:** draft vs published items; a student with
+  their own later Due or extra attempts; limits reached (attempts, counts,
+  locks); dates in the wrong order (what does the teacher see?); teacher
+  overrides; removed or re-added students; archived items; an empty item.
+- **Every error a teacher or student can hit** shows a plain message that
+  says what to do, never "Something went wrong".
+- **Wording:** never "master"/"mastery" on screen (see CLAUDE.md); teachers
+  see "Assessment"; teachers never see the noun "assignment".
+- **UX:** saved state always shown; works by keyboard; works at phone width
+  (except where full screen is required, which says so).
+- **Stored data:** never change how existing attempts or scores are read
+  without saying so in the report.
+
+## Ask first (stop and ask only for these)
+
+- Anything that changes stored scores, grades or attempt logs.
+- Deleting data, or a migration that can't be undone.
+- Security or permission changes the design doesn't cover.
+- Pushing, merging to `main` (except docs-only commits), or touching the
+  hosted database: only after the user says "deploy".
+
+## When the user says "deploy <branch>"
+
+1. Confirm the branch has `main` merged in and every check passed since its
+   last change; if not, run them first.
+2. Dry run: `npx supabase db push --remote --dry-run`. It needs the user's
+   Supabase login: if it hangs or asks for a password, stop and give the
+   user the exact command to paste. It must list exactly the branch's new
+   migrations; anything else, stop.
+3. If the review doc says the database can go first: push the database,
+   then run the spot-check SQL from the review doc and show its output.
+4. `git checkout main && git merge --ff-only <branch> && git push origin main`.
+5. Tell the user what to check once Vercel shows Ready (2–3 things).
+
+## Housekeeping
+
+- Commit new docs promptly; don't leave them untracked.
+- New ideas go in `docs/roadmap.md` (see CLAUDE.md).

@@ -1,4 +1,5 @@
 @AGENTS.md
+@docs/how-we-work.md
 
 ## Future ideas: one place only
 
