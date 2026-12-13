@@ -481,7 +481,8 @@ select
      where n.nspname = 'public' and p.proname in ('save_practice_settings', 'save_practice_lock', 'create_print_set', 'record_paper_score')) as new_rpcs,
   has_function_privilege('anon', 'public.create_print_set(uuid,text,integer,jsonb)', 'execute') as anon_can_print,
   has_function_privilege('anon', 'public.record_paper_score(uuid,uuid,numeric,integer)', 'execute') as anon_can_score,
-  private.builtin_course_defaults('practice') as practice_defaults;
+  (select p.prosrc like '%''after_lock'', ''practice''%' and p.prosrc like '%''calculator'', ''off''%' from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'private' and p.proname = 'builtin_course_defaults') as practice_defaults_updated;
 ```
 
 Expected on hosted, right after the push and before the code deploys:
@@ -492,8 +493,8 @@ Expected on hosted, right after the push and before the code deploys:
 - `print_rls_on` true;
 - `new_triggers` 4 and `new_rpcs` 4;
 - `anon_can_print` and `anon_can_score` both false;
-- `practice_defaults` `{"after_lock": "practice", "calculator": "off",
-  "category_id": null, "reference_sheet_ids": []}`.
+- `practice_defaults_updated` true. This reads the function's source,
+  because the hosted query role can't call `private` functions.
 
 The query ran on the local database (the counts there reflect test data,
 and local migrations aren't recorded because they were applied as files).
@@ -518,6 +519,23 @@ and local migrations aren't recorded because they were applied as files).
   classes", the local database's statement timeout under load (see the
   builder-2 report). Rerun once: specs 23 and 31, 20/20. Full WebKit
   rerun: 14/14.
+
+## Deployed (Dec 12)
+
+- **Dry run:** `npx supabase db push --remote --dry-run` listed exactly
+  the two migrations.
+- **Database pushed first** (`db push --remote --yes`, confirmed by you):
+  both migrations applied.
+- **Spot check on hosted** (`supabase db query --remote --read-only`), as
+  expected:
+  - `migrations_recorded` 2;
+  - `periods_with_a_lock`, `practice_with_new_settings`, `paper_attempts`
+    and `print_sets` all 0;
+  - `print_rls_on` true;
+  - `new_triggers` 4 and `new_rpcs` 4;
+  - `anon_can_print` and `anon_can_score` both false;
+  - `practice_defaults_updated` true.
+- **Then the code:** `main` fast-forwarded to `builder-3` and pushed.
 
 ## Hand test (after the code is live)
 
