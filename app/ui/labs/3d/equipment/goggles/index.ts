@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { GRIP } from "../../hand-pose";
+import { GOGGLES_HOLD } from "../../hand-pose";
 import type { FittedGrip } from "../../hands/grips";
 import type { Equipment } from "../types";
 
@@ -26,7 +26,7 @@ function armGrip() {
   return { hand: { fingers, back }, offset: wrist.clone().negate().applyQuaternion(hand.clone().invert()) };
 }
 
-export const GOGGLES_PINCH: FittedGrip = { tool: "goggles", family: "pinch", side: "right", pose: GRIP, holdCurl: 0.8, place: { kind: "held", ...armGrip() } };
+export const GOGGLES_PINCH: FittedGrip = { tool: "goggles", family: "pinch", side: "right", pose: GOGGLES_HOLD, holdCurl: 0.8, place: { kind: "held", ...armGrip() } };
 
 export const GOGGLES_EQUIPMENT: Equipment = {
   id: "goggles",

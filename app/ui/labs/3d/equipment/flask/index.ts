@@ -26,7 +26,7 @@ export const FLASK_POWER: FittedGrip = {
   side: "right",
   pose: GRIP,
   holdCurl: 1,
-  place: { kind: "on", anchor: new THREE.Vector3(0, FLASK_NECK_Y, 0), offset: turned(0.0666, -0.0172, 0.0842), fingers: turned(0.12, -0.18, -0.993), back: turned(0.993, 0, 0.12) },
+  place: { kind: "on", anchor: new THREE.Vector3(0, FLASK_NECK_Y, 0), offset: new THREE.Vector3(0.1059, -0.01806, 0.02711), fingers: turned(0.12, -0.18, -0.993), back: turned(0.993, 0, 0.12) },
 };
 
 /** Swirling: on or off, the right hand on the neck. */

@@ -49,18 +49,62 @@ export const GRIP: Pose = {
   // web of the thumb, and the thumb lies along the near side almost straight
   // (no joint bent much, none bent backward), each finger in a natural curl.
   thumb: [0.42, 0.32, 0.34],
-  thumbSwing: [1.75, 1.15, -0.5],
+  thumbSwing: [1.75, 1.279, -0.5],
+  index: [0, 0.84, 0.927, 0.529],
+  middle: [0, 0.812, 0.88, 0.48],
+  ring: [0, 0.663, 0.73, 0.401],
+  pinky: [0, 0.43, 0.47, 0.289],
+};
+
+/**
+ * Picking up the goggles by the right arm: the flask grip's thumb, index
+ * and middle finger, with the ring and little fingers held straighter, so
+ * they stay above the bench as the hand reaches down to the goggles lying
+ * there (lib/labs/titration/test/hand-fit.test.ts, every moment).
+ */
+export const GOGGLES_HOLD: Pose = { ...GRIP, thumb: [0.42, 0.32, 0.5], middle: [0, 0.7, 0.75, 0.25], ring: [0, 0.3, 0.35, 0.2], pinky: [0, 0.1, 0.15, 0.1] };
+
+/**
+ * Holding a reagent bottle (84 mm across) round its body: the fingers wrap
+ * the far side, the thumb the near side, the palm a little off the glass.
+ * Fitted with REAGENT_BOTTLE_POWER (equipment/reagent-bottle) by measuring
+ * the glove against the bottle: nothing more than 0.3 mm inside it, every
+ * finger touching (lib/labs/titration/test/hand-fit.test.ts).
+ */
+export const BOTTLE: Pose = {
+  thumb: [0.01, 0.32, 0.34],
+  thumbSwing: [2.847, 0.918, -0.314],
+  index: [0, 0.71, 0.92, 0.5],
+  middle: [0, 0.792, 0.823, 0.481],
+  ring: [0, 0.532, 0.747, 0.476],
+  pinky: [0, 0.068, 0.47, 0.26],
+};
+
+/**
+ * Holding the pipette (7 mm across, 22 mm at the bulb) upright: thumb,
+ * index and middle fingers round the stem, the others clear of it. Fitted
+ * with PIPETTE_POWER (equipment/pipette) by measuring the glove against
+ * the pipette (lib/labs/titration/test/hand-fit.test.ts).
+ */
+export const PIPETTE_HOLD: Pose = {
+  thumb: [0.648, 0.32, 0.34],
+  thumbSwing: [1.617, 1.004, -0.353],
   index: [0, 0.84, 0.92, 0.5],
   middle: [0, 0.8, 0.88, 0.48],
   ring: [0, 0.66, 0.73, 0.4],
   pinky: [0, 0.43, 0.47, 0.26],
 };
 
-/** Thumb and index pinching the stopcock paddle, the other fingers tucked. */
+/**
+ * Thumb and index pinching the stopcock paddle, the other fingers tucked.
+ * Fitted with STOPCOCK_PINCH (equipment/burette) against the stopcock's
+ * real shape: the thumb's pad and the side of the index finger on the
+ * paddle, neither more than 0.3 mm in.
+ */
 export const PINCH: Pose = {
-  thumb: [0.45, 0.35, 0.3],
+  thumb: [0.45, 0.346, 0.286],
   index: [0, 0.7, 0.8, 0.4],
-  middle: [0, 1.0, 1.1, 0.6],
+  middle: [0, 1, 1.1, 0.6],
   ring: [0, 1.15, 1.1, 0.6],
   pinky: [0, 1.25, 1.1, 0.55],
 };
