@@ -6,13 +6,19 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import type { IndicatorId } from "@/lib/labs/titration/indicators";
-import { SafetyGoggles, indicatorBottleAt } from "./bench-props";
+import { indicatorBottleAt } from "./bench-props";
+import { SafetyGoggles } from "./equipment/goggles/model";
+import { Dropper } from "./equipment/dropper/model";
+import { Pipette } from "./equipment/pipette/model";
+import { FLASK_NECK_Y, FLASK_POWER } from "./equipment/flask/index";
+import { STOPCOCK_PINCH } from "./equipment/burette/index";
+import type { FittedGrip } from "./hands/grips";
 import type { SwirlMotion } from "./flow";
 import { BURETTE, TILE_TOP } from "./geometry";
-import { DROPPER, GRIP, PINCH, RELAXED, aim, lerpPose, poseHand, squeezeOf, type Pose } from "./hand-pose";
-import { ACTION_TIMES, GRIPS, actionElapsed, smooth, actionShot, actionKeys, carrying, shownAction, type HandAction, type HandActionKind, type Key } from "./hand-actions";
+import { RELAXED, aim, lerpPose, poseHand, type Pose } from "./hand-pose";
+import { ACTION_GRIPS, ACTION_TIMES, GRIPS, actionElapsed, smooth, actionShot, actionKeys, carrying, shownAction, type HandAction, type HandActionKind, type Key } from "./hand-actions";
 import type { Quality } from "./quality";
-import { CarriedBottle, Dropper, Pipette } from "./setup-props";
+import { CarriedBottle } from "./setup-props";
 
 // First-person hands: the MIT-licensed WebXR "generic-hand" models
 // (public/labs/titration/hands, see CREDITS.md), posed by bending the finger
@@ -182,33 +188,16 @@ function placement(): Record<"left" | "right", Placement> {
 
 /** A hand at work: wrist offset from a point, and finger and back directions (world). */
 type TaskPlacement = { offset: THREE.Vector3; fingers: THREE.Vector3; back: THREE.Vector3 };
-/** Right hand on the flask neck (offset from the neck center). */
-/**
- * Fitted with the hand square to the student, then turned about the flask's
- * axis (the neck and cone are round, so the fit holds) so the hand comes in
- * from the right and the arm stays out of the flask view.
- */
-const GRIP_APPROACH = 0.65;
-const turnToApproach = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), GRIP_APPROACH);
-const DEFAULT_GRIP: TaskPlacement = {
-  offset: turnToApproach(0.0666, -0.0172, 0.0842),
-  fingers: turnToApproach(0.12, -0.18, -0.993),
-  back: turnToApproach(0.993, 0, 0.12),
+/** The right hand on the flask's neck to swirl, and the left on the stopcock: each tool's fitted grip (equipment/flask, equipment/burette). */
+const onTool = (g: FittedGrip): TaskPlacement => {
+  if (g.place.kind !== "on") throw new Error("not an on-tool grip");
+  return { offset: g.place.offset, fingers: g.place.fingers, back: g.place.back };
 };
-const NECK_Y = TILE_TOP + 0.128;
-/**
- * Left hand pinching the stopcock paddle (offset from the plug's axis, closed).
- * The forearm slopes down and back toward the student's left shoulder (the
- * level grip turned about the pinch), so from the bench the arm doesn't run
- * flat across the view at eye height.
- */
-const DEFAULT_STOPCOCK: TaskPlacement = {
-  offset: new THREE.Vector3(-0.123, 0.002, 0.071),
-  fingers: new THREE.Vector3(0.875, 0.345, -0.433),
-  back: new THREE.Vector3(0.049, 0.315, 1.01),
-};
+const DEFAULT_GRIP = onTool(FLASK_POWER);
+const NECK_Y = TILE_TOP + FLASK_NECK_Y;
+const DEFAULT_STOPCOCK = onTool(STOPCOCK_PINCH);
 /** The stopcock plug's axis runs along x through this point. */
-const STOPCOCK_PIVOT = new THREE.Vector3(0, BURETTE.stopcockY, 0);
+const STOPCOCK_PIVOT = STOPCOCK_PINCH.place.kind === "on" ? STOPCOCK_PINCH.place.anchor : new THREE.Vector3(0, BURETTE.stopcockY, 0);
 
 /**
  * Test-script hooks, like the camera's __labCam: a live grip placement and
@@ -389,9 +378,9 @@ export function FirstPersonHands({
     if (keyCache.current?.action !== a) keyCache.current = { action: a, keys: actionKeys(a, indicatorBottleAt((a.indicator ?? "phenolphthalein") as IndicatorId)) };
     return keyCache.current.keys;
   };
-  // The right hand's finger pose: the dropper pinch while adding indicator, otherwise the flask grip.
+  // The right hand's finger pose: the grip on what it carries in an action, otherwise the flask grip (swirling).
   const shownKind = useRef<HandActionKind | null>(null);
-  const rightTarget = useMemo(() => () => (shownKind.current === "indicator" ? DROPPER : GRIP), []);
+  const rightTarget = useMemo(() => () => (shownKind.current ? ACTION_GRIPS[shownKind.current].pose : FLASK_POWER.pose), []);
   const grips = useMemo(
     () =>
       Object.fromEntries(
@@ -510,7 +499,8 @@ export function FirstPersonHands({
     // student's own shoulder would be, so the upper arm would fill the shot.
     // Putting on goggles, the elbow comes up close in front of the chest: no upper arm then either.
     const offBody = actionShot(action) !== null || action?.kind === "goggles";
-    dropperSqueeze.current = action?.kind === "indicator" && shownKind.current ? squeezeOf(actionCurl.current) : 0;
+    const squeeze = action && shownKind.current ? ACTION_GRIPS[action.kind].squeeze : undefined;
+    dropperSqueeze.current = squeeze ? squeeze(actionCurl.current) : 0;
     placeArm(arms.left, left.current, -1, camera, offBody);
     placeArm(arms.right, right.current, 1, camera, offBody);
   });
@@ -534,7 +524,7 @@ export function FirstPersonHands({
   return (
     <>
       <group ref={left}>
-        <HandModel side="left" gloved={gloved} curl={leftCurl} target={PINCH} />
+        <HandModel side="left" gloved={gloved} curl={leftCurl} target={STOPCOCK_PINCH.pose} />
       </group>
       <group ref={right}>
         <HandModel side="right" gloved={gloved} curl={rightCurl} target={rightTarget} />

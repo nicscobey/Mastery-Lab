@@ -4,12 +4,12 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { RGBA } from "@/lib/labs/titration/indicators";
-import { usePick } from "./pick";
-import { TILE_TOP, flaskInnerRadius, flaskLiquidProfile, flaskLiquidTop, flaskShellProfile } from "./geometry";
-import { useGlass } from "./materials";
-import type { SwirlMotion } from "./flow";
-import type { Quality } from "./quality";
-import type { SetupLayout } from "./setup-props";
+import { usePick } from "../../pick";
+import { TILE_TOP, flaskInnerRadius, flaskLiquidProfile, flaskLiquidTop, flaskShellProfile } from "../../geometry";
+import { useGlass } from "../../materials";
+import type { SwirlMotion } from "../../flow";
+import type { Quality } from "../../quality";
+import type { SetupLayout } from "../../setup-props";
 
 const v2 = (pts: [number, number][]) => pts.map(([x, y]) => new THREE.Vector2(x, y));
 

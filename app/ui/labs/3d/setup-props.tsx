@@ -1,15 +1,14 @@
 "use client";
 
 import { useFrame } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
+import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { ASIDE, BEAKER, FUNNEL, FUNNEL_TOP, HCL_AT, NAOH_AT, UNDER, beakerLevel } from "./bench-layout";
 import { useGlass } from "./materials";
 import { usePick } from "./pick";
 import type { Quality } from "./quality";
 import { ACTION_TIMES, actionElapsed, carrying, type HandAction } from "./hand-actions";
-import { DROPPER_PINCH_YAW } from "./hand-pose";
-import { REAGENT_BOTTLE, ReagentBottle } from "./room";
+import { REAGENT_BOTTLE, ReagentBottle } from "./equipment/reagent-bottle/model";
 
 // Setting up the rough trial by hand: the NaOH and unknown HCl bottles (the
 // student clicks them), the waste beaker that stands under the burette until
@@ -193,104 +192,6 @@ export function FillFunnel({ action, quality }: { action: HandAction | null; qua
       <mesh ref={stream} position={[0.004, FUNNEL_TOP - 0.004 + 0.012, 0]} visible={false} renderOrder={4}>
         <cylinderGeometry args={[0.0024, 0.0018, 0.03, 12, 1, true]} />
         <meshPhysicalMaterial color="#eef6ff" transparent opacity={0.55} roughness={0} clearcoat={1} depthWrite={false} />
-      </mesh>
-    </group>
-  );
-}
-
-// ---------------------------------------------------------------- dropper and pipette (carried)
-
-/** An indicator dropper out of its bottle: glass tube, collar and rubber bulb. Origin at the tip. */
-/**
- * The indicator dropper. Origin at the tip. `squeeze` (0…1, read each frame)
- * squashes the bulb between the thumb and index finger (along DROPPER_PINCH_YAW).
- */
-export function Dropper({ squeeze }: { squeeze?: React.RefObject<number> }) {
-  const squash = useRef<THREE.Group>(null);
-  useFrame(() => {
-    if (!squash.current) return;
-    const s = squeeze?.current ?? 0;
-    // Pressed in by up to 1.6 mm a side (of 6.2 mm), bulging a little the other way.
-    squash.current.scale.set(1 - 0.26 * s, 1, 1 + 0.1 * s);
-  });
-  const bulb = useMemo(() => {
-    const pts: THREE.Vector2[] = [];
-    for (let i = 0; i <= 16; i += 1) {
-      const a = (i / 16) * Math.PI;
-      pts.push(new THREE.Vector2(Math.max(0.0001, Math.sin(a) * 0.0062), 0.009 - Math.cos(a) * 0.012));
-    }
-    return new THREE.LatheGeometry(pts, 24);
-  }, []);
-  useEffect(() => () => bulb.dispose(), [bulb]);
-  return (
-    <group>
-      <mesh position={[0, 0.03, 0]}>
-        <cylinderGeometry args={[0.0028, 0.0012, 0.06, 16]} />
-        <meshPhysicalMaterial color="#f4f8fb" transparent opacity={0.5} roughness={0.05} clearcoat={1} />
-      </mesh>
-      <mesh position={[0, 0.064, 0]}>
-        <cylinderGeometry args={[0.0078, 0.0078, 0.01, 24]} />
-        <meshStandardMaterial color="#1c1d20" roughness={0.5} />
-      </mesh>
-      <group rotation={[0, -DROPPER_PINCH_YAW, 0]}>
-        <group ref={squash}>
-          <mesh geometry={bulb} position={[0, 0.069, 0]} rotation={[0, DROPPER_PINCH_YAW, 0]}>
-            <meshPhysicalMaterial color="#232325" roughness={0.55} sheen={0.4} />
-          </mesh>
-        </group>
-      </group>
-    </group>
-  );
-}
-
-/** A 25 mL volumetric pipette with a pipette filler on top. Origin at the tip; `fill` 0…1 shows the acid drawn up. */
-export function Pipette({ fill }: { fill: React.RefObject<number> }) {
-  const liquid = useRef<THREE.Group>(null);
-  useFrame(() => {
-    if (!liquid.current) return;
-    const f = fill.current ?? 0;
-    liquid.current.visible = f > 0.01;
-    liquid.current.scale.y = Math.max(0.001, f);
-  });
-  const profile = useMemo(
-    () =>
-      [
-        [0.0012, 0],
-        [0.0032, 0.03],
-        [0.0034, 0.15],
-        [0.011, 0.175],
-        [0.011, 0.245],
-        [0.0034, 0.27],
-        [0.0034, 0.42],
-      ].map(([r, y]) => new THREE.Vector2(r, y)),
-    [],
-  );
-  return (
-    <group>
-      <mesh>
-        <latheGeometry args={[profile, 24]} />
-        <meshPhysicalMaterial color="#f4f8fb" transparent opacity={0.35} roughness={0.04} clearcoat={1} side={THREE.DoubleSide} depthWrite={false} />
-      </mesh>
-      {/* The 25.00 mL mark. */}
-      <mesh position={[0, 0.33, 0]}>
-        <cylinderGeometry args={[0.0036, 0.0036, 0.0012, 20, 1, true]} />
-        <meshBasicMaterial color="#1a2433" />
-      </mesh>
-      {/* Acid in the pipette, filling from the tip up to the mark. */}
-      <group ref={liquid} visible={false}>
-        <mesh position={[0, 0.165, 0]}>
-          <cylinderGeometry args={[0.0028, 0.0028, 0.33, 12]} />
-          <meshPhysicalMaterial color="#dfeaf3" transparent opacity={0.5} roughness={0.05} />
-        </mesh>
-        <mesh position={[0, 0.21, 0]}>
-          <cylinderGeometry args={[0.0102, 0.0102, 0.068, 20]} />
-          <meshPhysicalMaterial color="#dfeaf3" transparent opacity={0.4} roughness={0.05} />
-        </mesh>
-      </group>
-      {/* Pipette filler: a red rubber bulb. */}
-      <mesh position={[0, 0.445, 0]}>
-        <sphereGeometry args={[0.014, 20, 14]} />
-        <meshPhysicalMaterial color="#b3262d" roughness={0.5} sheen={0.4} />
       </mesh>
     </group>
   );

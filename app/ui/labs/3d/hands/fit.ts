@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import { BURETTE, FLASK_OUTER, FLASK_RIM_Y, TILE_TOP } from "./geometry";
-import { aim, lerpPose, poseHand, RELAXED, type Pose } from "./hand-pose";
+import { BURETTE, FLASK_OUTER, FLASK_RIM_Y, TILE_TOP } from "../geometry";
+import { aim, lerpPose, poseHand, RELAXED, type Pose } from "../hand-pose";
 
 // Measuring the right hand against the dropper and what's around it, for
 // fitting the dropper grip and for the unit test that checks it

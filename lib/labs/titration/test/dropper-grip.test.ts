@@ -4,7 +4,7 @@ import { before, test } from "node:test";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { indicatorBottleAt } from "@/app/ui/labs/3d/bench-layout";
-import { benchDistance, dropperDistance, handMesh, isPad, posedVertices, toHeld, type HandMesh } from "@/app/ui/labs/3d/dropper-fit";
+import { benchDistance, dropperDistance, handMesh, isPad, posedVertices, toHeld, type HandMesh } from "@/app/ui/labs/3d/hands/fit";
 import { ACTION_TIMES, DROPPER_SEAT, GRIPS, actionKeys, smooth, type Key } from "@/app/ui/labs/3d/hand-actions";
 import { DROPPER, DROPPER_PINCH_YAW, aim } from "@/app/ui/labs/3d/hand-pose";
 
@@ -14,7 +14,7 @@ import { DROPPER, DROPPER_PINCH_YAW, aim } from "@/app/ui/labs/3d/hand-pose";
 // squeeze presses them in, nothing goes into the glass, and over the whole
 // action (pick up, over the flask, squeeze, put down) no part of the glove
 // goes into a bottle, the burette, the stopcock, the flask or the bench.
-// e2e/30-lab-dropper.spec.ts takes the pictures to look at.
+// e2e/30-lab-grips.spec.ts takes the pictures to look at.
 
 let hand: HandMesh;
 before(async () => {
@@ -79,9 +79,11 @@ test("dropper grip: no part of the glove goes into the glass, and only the pads 
 });
 
 test("dropper: taken from exactly where it sits in the bottle (no jump when the hand takes it)", () => {
-  // The bottle draws its collar centered 66 mm up and its bulb from 71 mm
-  // (bench-props.tsx, DropperBottle, 4 mm up on the rack); the dropper draws
-  // them 64 and 69 mm above its tip (setup-props.tsx, Dropper).
+  // The bottle draws the same dropper model (equipment/dropper/model.tsx),
+  // seated: its tip at DROPPER_SEAT, so its collar is centered 66 mm up and
+  // its bulb starts at 71 mm, where the hand takes it from.
+  const src = readFileSync(new URL("../../../../app/ui/labs/3d/bench-props.tsx", import.meta.url), "utf8");
+  assert.match(src, /<group ref=\{top\} position=\{\[0, DROPPER_SEAT\.y - 0\.004, 0\]\}>\s*<Dropper castShadow \/>/);
   assert.equal(+(DROPPER_SEAT.y + 0.064).toFixed(4), 0.066);
   assert.equal(+(DROPPER_SEAT.y + 0.069).toFixed(4), 0.071);
 });

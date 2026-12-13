@@ -345,14 +345,14 @@ applied locally too (`npx supabase migration up`).
       fingers clear the stopcock and the burette.
 
     The pose and grip were fitted by measuring the real hand model against
-    the dropper and the bench (`app/ui/labs/3d/dropper-fit.ts`).
+    the dropper and the bench (`app/ui/labs/3d/hands/fit.ts`).
     `lib/labs/titration/test/dropper-grip.test.ts` checks:
     - the pinch, at holding and at a squeeze;
     - that nothing goes into the glass;
     - that over the whole action, for every bottle, nothing touches the
       bottles, burette, stopcock, flask or bench.
 
-    `e2e/30-lab-dropper.spec.ts` photographs six moments from every view,
+    `e2e/30-lab-grips.spec.ts` photographs six moments from every view,
     into `e2e/screenshots/lab-dropper/`;
   - **the next step is marked clearly** (2026-12-02): the control to use
     gets a solid amber ring with a glow, a ring that keeps spreading out from

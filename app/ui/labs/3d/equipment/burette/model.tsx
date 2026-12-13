@@ -4,12 +4,12 @@ import { RoundedBox } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { BURETTE, BURETTE_TOP, BURETTE_Y0, meniscusY } from "./geometry";
-import { DECAL_ARC, DECAL_RADIUS, DECAL_TOP_MARGIN, createGraduationSegments } from "./graduation-texture";
-import { useGlass, useMaterial } from "./materials";
-import { usePick } from "./pick";
-import type { Quality } from "./quality";
-import { cuspTexture, schellbachTexture } from "./textures";
+import { BURETTE, BURETTE_TOP, BURETTE_Y0, meniscusY } from "../../geometry";
+import { DECAL_ARC, DECAL_RADIUS, DECAL_TOP_MARGIN, createGraduationSegments } from "../../graduation-texture";
+import { useGlass, useMaterial } from "../../materials";
+import { usePick } from "../../pick";
+import type { Quality } from "../../quality";
+import { cuspTexture, schellbachTexture } from "../../textures";
 
 /** "titrate": the close-up the bench eases to while the stopcock is open; "indicators": the dropper bottles, close up. */
 export type View = "overview" | "burette" | "flask" | "monitor" | "titrate" | "indicators";

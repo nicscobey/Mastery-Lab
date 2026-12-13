@@ -47,6 +47,8 @@ import { generateUnknown } from "@/lib/labs/titration/unknown";
 import { flaskPH } from "@/lib/labs/titration/ph";
 import { answerChecks, check, flowCheck, perform, type Action, type Bench, type Done, type Refusal } from "@/lib/labs/titration/model";
 import { DROP_ML, flowLabel } from "./flow";
+import { STOPCOCK } from "./equipment/burette/index";
+import { stepControl } from "@/lib/labs/core/controls";
 import { createCheckpoints } from "./checkpoints";
 import { createGuideStore, type GuideView } from "./guide-store";
 import { ACTION_TIMES, type HandAction, type HandActionKind } from "./hand-actions";
@@ -1166,9 +1168,10 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
       e.preventDefault();
       Object.assign(orbit.current, clampOrbit(view, { ...o, ...look[e.key] }));
     } else if (e.key === "]") {
-      tryOpen(stopcock.current + 0.05);
+      // A step of the burette's stopcock control (equipment/burette).
+      tryOpen(stepControl(STOPCOCK, stopcock.current, 1));
     } else if (e.key === "[") {
-      setOpen(stopcock.current - 0.05);
+      setOpen(stepControl(STOPCOCK, stopcock.current, -1));
     } else if (e.key === "\\") {
       setOpen(0);
     } else if (e.key === " " || e.key === "s" || e.key === "S") {

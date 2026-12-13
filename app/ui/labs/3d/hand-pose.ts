@@ -72,7 +72,7 @@ export const PINCH: Pose = {
  * pads rest on the rubber; at 1 (a squeeze) they press 1.3–1.6 mm in and the
  * bulb squashes to match (squeezeOf). Fitted with the grip in hand-actions.ts
  * (GRIPS.indicator) by measuring the glove against the dropper and the bench
- * (dropper-fit.ts); lib/labs/titration/test/dropper-grip.test.ts checks it.
+ * (hands/fit.ts); lib/labs/titration/test/dropper-grip.test.ts checks it.
  */
 export const DROPPER: Pose = {
   thumb: [0.783, 0.377, 0.432],

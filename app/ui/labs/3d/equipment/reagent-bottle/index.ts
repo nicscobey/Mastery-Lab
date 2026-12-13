@@ -1,0 +1,42 @@
+import * as THREE from "three";
+import { GRIP } from "../../hand-pose";
+import { latheDistance } from "../../hands/fit";
+import type { FittedGrip } from "../../hands/grips";
+import type { Equipment } from "../types";
+
+// A glass reagent bottle (model.tsx): the 0.100 M NaOH and the unknown HCl.
+// Origin at the center of its base.
+
+export const REAGENT_BOTTLE = { h: 0.17, r: 0.042 };
+const { h, r } = REAGENT_BOTTLE;
+/** Its outside, closed (the model's lathe profile, model.tsx bottleProfile). */
+const OUTLINE: [number, number][] = [[0, 0], [r - 0.003, 0], [r, 0.004], [r, h * 0.74], [r * 0.82, h * 0.84], [r * 0.42, h * 0.92], [r * 0.42, h], [0, h]];
+
+/**
+ * `reagent-bottle.power`: held upright in a palm that faces left, fingers
+ * forward, with the flask grip's pose (hand-pose.ts, GRIP). Not fitted to
+ * the bottle yet: hand-fit.test.ts measures how far the fingers go into it.
+ */
+export const REAGENT_BOTTLE_POWER: FittedGrip = {
+  tool: "reagent-bottle",
+  family: "power",
+  side: "right",
+  pose: GRIP,
+  holdCurl: 0.7,
+  place: {
+    kind: "held",
+    hand: { fingers: new THREE.Vector3(-0.35, 0, -0.94), back: new THREE.Vector3(0.94, 0, -0.35) },
+    offset: new THREE.Vector3(-0.058, -0.085, 0.078),
+  },
+};
+
+export const REAGENT_BOTTLE_EQUIPMENT: Equipment = {
+  id: "reagent-bottle",
+  name: "Reagent bottle",
+  grips: [REAGENT_BOTTLE_POWER],
+  ports: { mouth: new THREE.Vector3(0, h, 0) },
+  controls: [],
+  verbs: ["pick-up", "put-down", "pour"],
+  solid: (p) => latheDistance(p, OUTLINE),
+  keyboard: "0.100 M NaOH: fill the burette",
+};
