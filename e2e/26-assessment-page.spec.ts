@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { schoolYearOf, todayIn } from "../lib/school-calendar";
+import { schoolYearFeed } from "../lib/test/fixtures/school-calendar/make-feed.mjs";
 import { closeTour, resultsRow } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
@@ -26,6 +28,10 @@ import { authFile, seed } from "./seed-data";
 // The assessments come from e2e/assessment-fixture.mjs (questions written
 // in 15-test-builder); these tests change data, so they run in order.
 const { chem, bio } = seed;
+// The school days of Chemistry's calendar (as 23-school-calendar writes it).
+const calendarStart = Number(schoolYearOf(new Date()).slice(0, 4));
+const calendarDays = schoolYearFeed(calendarStart, { last: `${calendarStart + 1}-06-30` }).days;
+const nextDay = (title: string) => calendarDays.find(([d, t]) => d > todayIn("America/Los_Angeles", new Date()) && t === title)?.[0] ?? null;
 const [p2, p3] = chem.periods;
 const cls = `/classes/${chem.id}`;
 const DIR = path.join(__dirname, ".ical");
@@ -245,6 +251,8 @@ test.describe("student", () => {
 
 test.describe("quick fill from the school calendar", () => {
   test("In class next meeting: Period 2 on a B day and Period 3 on an A day, each at its own time; Take-home; Assign", async ({ page }) => {
+    // Chemistry's calendar (23-school-calendar) has school days until June 30: on its last days there may be no A or B day left.
+    test.skip(!(nextDay("Day A") && nextDay("Day B")), "No A or B day left after today in this school year (the last days of June)");
     const t = makeAssessment(chem.id, "Bell ringer quiz", 2);
     await page.goto(`${cls}/tests/${t.test}?tab=periods`);
     await closeTour(page);

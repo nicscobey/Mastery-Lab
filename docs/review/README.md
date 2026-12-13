@@ -1,34 +1,9 @@
-# Waiting for you
+# Queue, Dec 13, 2026 (batch A)
 
-## Batch A (date-proof tests): the premise was my mistake
-
-I reported that specs 16, 17, 21 and 26 fail because of today's date.
-That was wrong. In the deploy run on the same Sunday (Dec 13), all four
-passed. Their earlier failures came from the Mac's load (the server
-logged "Could not load…" database errors) and from running them alone,
-without spec 15, which creates the "Moles check-in" quiz they need.
-
-What I did find that really depends on the date:
-- **June 12–30.** The test school calendar (made for the current school
-  year, August 17 to June 11) has no school days left. Spec 26's "In
-  class next meeting" then has no meeting to use, and spec 23 skips its
-  "due day moves" test. On June 30 there's no school day left in the
-  year at all, so no fixture can fix that window: only a test clock for
-  the server could.
-- Specs 16, 17 and 21 use "three days from now at 3 PM". That works on
-  any day.
-
-**Question:** should I still do batch A, and how far?
-- **(a) Fixture only (my suggestion):** extend the test calendar's
-  school days to June 30. Tests that need a day "a week ahead" fall back
-  to the nearest one, or skip with a clear reason on the last days of
-  June.
-- **(b) Test clock:** add a test-only clock for the server, so every
-  spec can run "as if" on any date. This changes app code in many places
-  (every "now", including the database's).
-- **(c) Drop batch A.**
-
-I've moved on to batch B (hand-fit pass) meanwhile.
+- **`date-proof-tests`** (from `labs-0c`, batch A, option (a)): the test
+  school calendar has school days until June 30; specs 23 and 26 fall back
+  or skip with a reason on the last days of June. Test files only. Review:
+  `docs/review/date-proof-tests.md`.
 
 # Fix, Dec 13, 2026: lab-preview-note
 
