@@ -21,6 +21,7 @@ export const VERB_IDS = [
   "wait-until-steady",
   "heat",
   "place-in",
+  "slide-in-solid",
   "remove-from",
   "light",
   "extinguish",
@@ -41,7 +42,9 @@ export type VerbRefusal =
   /** It's in already (indicator in a flask that has some). */
   | "already_added"
   /** Delivering a sample into a container that has one. */
-  | "target_has_sample";
+  | "target_has_sample"
+  /** Taring a balance with nothing settled on it, or reading one that hasn't settled. */
+  | "not_steady";
 
 /** Pour into a container (filling a burette from a bottle): full first, then an open outlet. */
 export function pour(to: { full: boolean; outletOpen: boolean }): VerbRefusal | null {
@@ -67,3 +70,22 @@ export const fillToMark = (pipetteML: number) => ({ holdsML: pipetteML });
 
 /** Put on goggles: always possible; the lab records that they're on. */
 export const putOnGoggles = () => ({ goggles: true as const });
+
+/**
+ * Tare a balance: what's on it now reads zero. Only once it's steady (a
+ * tare while the number moves would zero the wrong value). Returns the new
+ * offset (subtracted from the true mass from now on).
+ */
+export function tare(balance: { steady: boolean; onPanG: number }): { refused: VerbRefusal } | { offsetG: number } {
+  return balance.steady ? { offsetG: balance.onPanG } : { refused: "not_steady" };
+}
+
+/** Wait until steady: a reading taken before the instrument settles isn't trusted. */
+export const waitUntilSteady = (instrument: { steady: boolean }): VerbRefusal | null => (instrument.steady ? null : "not_steady");
+
+/**
+ * Put a solid into a liquid in a container: tilted, it slides down the wall
+ * (no splash); upright, it drops (a splash: some liquid is lost, and the
+ * container can crack). Returns whether it splashed.
+ */
+export const slideInSolid = (container: { tilted: boolean }) => ({ splashed: !container.tilted });

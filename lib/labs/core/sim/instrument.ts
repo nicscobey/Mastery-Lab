@@ -1,6 +1,6 @@
 // Instruments (docs/labs/lab-framework.md §10): what a scale shows at its
-// resolution, and whether a typed reading is acceptable. Settling and noise
-// arrive with the first lab that needs them (the density lab's balance).
+// resolution, whether a typed reading is acceptable, and settling (a
+// balance's number moves for a moment after something goes on it).
 
 export type Instrument = {
   /** Smallest step the student can read, in the instrument's unit (0.05 mL for a burette read to a drop). */
@@ -27,4 +27,15 @@ export function judgeReading(instrument: Instrument, typed: number, actual: numb
   if (actual < instrument.min - EPS || actual > instrument.max + EPS) return { accepted: false, reason: "off_scale" };
   if (Math.abs(typed - actual) > instrument.tolerance + EPS) return { accepted: false, reason: "misread" };
   return { accepted: true };
+}
+
+/**
+ * Settling: an instrument whose reading changed `sinceChange` seconds ago is
+ * steady once `settleSeconds` have passed (a balance: about 1 s). Before
+ * that, it shows a value on its way from `from` to the true one.
+ */
+export function settling(settleSeconds: number, sinceChange: number, from: number, to: number): { steady: boolean; showing: number } {
+  if (sinceChange >= settleSeconds - EPS) return { steady: true, showing: to };
+  const k = Math.max(0, sinceChange) / settleSeconds;
+  return { steady: false, showing: from + (to - from) * (1 - (1 - k) ** 3) };
 }

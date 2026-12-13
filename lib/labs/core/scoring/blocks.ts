@@ -54,6 +54,13 @@ export function spread(values: readonly number[]): number {
   return best;
 }
 
+/** How far apart values are, relative to their mean: (largest − smallest) ÷ mean (0.03 is 3%); Infinity for fewer than two. */
+export function relativeRange(values: readonly number[]): number {
+  if (values.length < 2) return Infinity;
+  const mean = sum(values) / values.length;
+  return (Math.max(...values) - Math.min(...values)) / mean;
+}
+
 /**
  * Multiple-choice questions worth `outOf` together, split evenly: one
  * reason for each not answered right.
