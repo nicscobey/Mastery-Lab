@@ -262,9 +262,11 @@ sees the work.
 
 ### 5. Click a value on a reference sheet to insert it
 
-- **Next** (decided 2026-12-12; first in `docs/queue.md`): the movable
-  reference-sheet windows and the calculator (item 4) are live. Not
-  started.
+- **Built, not live yet** (2026-12-12, branch `sheet-insert`; see
+  `docs/review/sheet-insert.md`). Values go into the calculator only, and
+  only when the calculator is on (no separate teacher setting yet). Still
+  to come: the answer box, once typed answers exist; the separate teacher
+  setting, if wanted; logging inserted values.
 - Clicking an atomic mass on the periodic table (or a value on the
   electronegativity sheet) **inserts** it into whichever box the student
   used last: the calculator or the answer box. A short "Inserted 22.99"

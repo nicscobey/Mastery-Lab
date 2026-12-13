@@ -1,3 +1,11 @@
+# Queue, Dec 12, 2026
+
+Working through `docs/queue.md`. Nothing pushed or deployed.
+
+- **`sheet-insert`** (from `main`, batch 1): click an atomic mass or an
+  electronegativity value on a reference sheet to insert it into the
+  calculator. No migrations. Review: `docs/review/sheet-insert.md`.
+
 # Report, Dec 12, 2026: builder-3 (steps 9, 8 and 10) and fixes-1
 
 Nothing was pushed or deployed, and the hosted database was not touched.

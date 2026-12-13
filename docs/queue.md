@@ -5,13 +5,6 @@ Batches for Claude Code, top to bottom (rules: `docs/how-we-work.md`,
 
 ## To do
 
-1. **Reference sheets: click a value to insert it** (roadmap item 5 of the
-   built-in calculator section). Clicking an atomic mass on the periodic
-   table, or a value on another sheet, inserts it at the cursor in the
-   calculator (the last-used box, once typed answers exist). A short
-   "Inserted 22.99" note. Insert only, never calculate. Keyboard and
-   screen reader friendly. Works inside full-screen practice and tests.
-
 2. **Labs phase 0a: the lab model** (`docs/labs/lab-framework.md` §6, §7,
    §11–13). Move what each titration action does out of `prototype.tsx`
    into a pure model (`apply` / `tick`); scoring blocks out of
@@ -41,4 +34,5 @@ Batches for Claude Code, top to bottom (rules: `docs/how-we-work.md`,
 
 ## Done
 
-(none yet)
+- **Reference sheets: click a value to insert it**: branch
+  `sheet-insert` (from `main`), 2026-12-12. Review: `docs/review/sheet-insert.md`.
