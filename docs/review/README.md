@@ -33,6 +33,12 @@ the queue is done.
    - **My suggestion:** against the metal they named (they lose the
      identification's 5 points, but not the percent error as well).
 
+# Fix, Dec 13, 2026: lab-preview-note
+
+- **`lab-preview-note`** (from `main`): in a lab Preview, the note
+  "Preview: nothing is saved." no longer covers "← Back to bench"; it
+  sits beside the Menu. No migrations. Review:
+  `docs/review/lab-preview-note.md`.
 # Queue, Dec 12, 2026
 
 Working through `docs/queue.md`. Nothing pushed or deployed.

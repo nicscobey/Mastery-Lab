@@ -1358,6 +1358,25 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
             </div>
           )}
           <div className="absolute top-3 right-3 z-40 flex gap-2">
+            {/* Next to the menu, not top center: there it covered "Back to bench" in a close-up. */}
+            {started && (saveNote || syncStatus === "elsewhere" || syncStatus === "ended") && (
+              <div className="flex max-w-md items-center self-center gap-3 rounded-full bg-amber-50 px-4 py-1.5 text-sm text-amber-900 shadow ring-1 ring-amber-200" role="status" data-testid="save-note">
+                {syncStatus === "elsewhere" ? (
+                  <>
+                    This lab is open in another tab or window, so this one has stopped saving.
+                    <button type="button" onClick={() => window.location.reload()} className="font-semibold underline">
+                      Continue here
+                    </button>
+                  </>
+                ) : syncStatus === "ended" ? (
+                  "This attempt has already been handed in, so changes here aren't saved."
+                ) : saveNote === "preview" ? (
+                  "Preview: nothing is saved."
+                ) : (
+                  "Can't reach the server: your progress isn't being saved."
+                )}
+              </div>
+            )}
             {dev && (
               <button type="button" onClick={() => setPanelOpen((o) => !o)} className={secondaryButtonClass} data-testid="toggle-panel">
                 {panelOpen ? "Hide test panel" : "Test panel"}
@@ -1599,24 +1618,6 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
                 leaveLab();
               }}
             />
-          )}
-          {started && (saveNote || syncStatus === "elsewhere" || syncStatus === "ended") && (
-            <div className="absolute top-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-full bg-amber-50 px-4 py-1.5 text-sm text-amber-900 shadow ring-1 ring-amber-200" role="status" data-testid="save-note">
-              {syncStatus === "elsewhere" ? (
-                <>
-                  This lab is open in another tab or window, so this one has stopped saving.
-                  <button type="button" onClick={() => window.location.reload()} className="font-semibold underline">
-                    Continue here
-                  </button>
-                </>
-              ) : syncStatus === "ended" ? (
-                "This attempt has already been handed in, so changes here aren't saved."
-              ) : saveNote === "preview" ? (
-                "Preview: nothing is saved."
-              ) : (
-                "Can't reach the server: your progress isn't being saved."
-              )}
-            </div>
           )}
           {!started && (
             <LabLoading
