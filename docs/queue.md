@@ -5,11 +5,6 @@ Batches for Claude Code, top to bottom (rules: `docs/how-we-work.md`,
 
 ## To do
 
-B. **Hand-fit pass.** Fix the six gaps listed in
-   `docs/review/labs-0b.md` (worst: the NaOH bottle, about 21 mm), then
-   tighten the measured hand-fit test to a real limit for every tool. No
-   other behavior change.
-
 5. **Density lab** (questions answered 2026-12-13; see the spec) (`docs/labs/density-lab.md`), after phase 0: its
    equipment, definition, model, Salty script, golden runs, the notebook
    side panel, and the `tare` / `wait-until-steady` verbs. Before
@@ -18,6 +13,9 @@ B. **Hand-fit pass.** Fix the six gaps listed in
 
 ## Done
 
+- **Hand-fit pass** (batch B): branch `hand-fit` (from
+  `date-proof-tests`), 2026-12-13; the screenshot check is still to do.
+  Review: `docs/review/hand-fit.md`.
 - **Date-proof tests** (batch A, option (a)): branch `date-proof-tests` (from
   `labs-0c`), 2026-12-13. Review: `docs/review/date-proof-tests.md`.
 - **Labs phase 0c: sims and notebook widgets**: branch `labs-0c` (from
