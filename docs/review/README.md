@@ -5,6 +5,10 @@ Working through `docs/queue.md`. Nothing pushed or deployed.
 - **`sheet-insert`** (from `main`, batch 1): click an atomic mass or an
   electronegativity value on a reference sheet to insert it into the
   calculator. No migrations. Review: `docs/review/sheet-insert.md`.
+- **`labs-0a`** (from `sheet-insert`, batch 2): titration as a pure
+  model, the shared scoring blocks, event aliases and golden runs. No
+  behavior or score change, and no migrations. Review:
+  `docs/review/labs-0a.md`.
 
 # Report, Dec 12, 2026: builder-3 (steps 9, 8 and 10) and fixes-1
 

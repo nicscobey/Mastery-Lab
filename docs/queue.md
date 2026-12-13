@@ -5,14 +5,6 @@ Batches for Claude Code, top to bottom (rules: `docs/how-we-work.md`,
 
 ## To do
 
-2. **Labs phase 0a: the lab model** (`docs/labs/lab-framework.md` §6, §7,
-   §11–13). Move what each titration action does out of `prototype.tsx`
-   into a pure model (`apply` / `tick`); scoring blocks out of
-   `scoring.ts`; titration's event names registered as aliases (stored
-   logs untouched); the golden-run runner with titration's perfect,
-   typical and free-play runs. **No behavior change**: titration's tests
-   and a guided run's score must be unchanged.
-
 3. **Labs phase 0b: equipment, grips, verbs, controls** (§8, §9, §9a).
    One model per tool drawn at rest and in hand; grip families with
    per-tool fitted grips (the dropper fix moves in; `DROPPER_OVER` comes
@@ -34,5 +26,7 @@ Batches for Claude Code, top to bottom (rules: `docs/how-we-work.md`,
 
 ## Done
 
+- **Labs phase 0a: the lab model**: branch `labs-0a` (from
+  `sheet-insert`), 2026-12-12. Review: `docs/review/labs-0a.md`.
 - **Reference sheets: click a value to insert it**: branch
   `sheet-insert` (from `main`), 2026-12-12. Review: `docs/review/sheet-insert.md`.
