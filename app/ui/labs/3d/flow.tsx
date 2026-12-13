@@ -4,6 +4,9 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { BURETTE, TILE_TOP, flaskInnerRadius } from "./geometry";
+import { DROP_ML } from "@/lib/labs/titration/constants";
+// How fast it runs: shared with the pure model (lib/labs/titration/model.ts) and golden runs.
+import { flowRate } from "@/lib/labs/titration/flow";
 
 // The stopcock, the liquid leaving the burette, and swirling the flask.
 //
@@ -11,20 +14,7 @@ import { BURETTE, TILE_TOP, flaskInnerRadius } from "./geometry";
 // always agree: a drop leaves the burette the moment it forms at the tip,
 // and lands in the flask a fraction of a second later.
 
-export const DROP_ML = 0.05;
-
-/** How far open the stopcock is (0 closed … 1 fully open) → mL per second. */
-export function flowRate(open: number): number {
-  if (open < 0.05) return 0;
-  if (open < 0.4) {
-    // Dropwise: from one drop every 2 s to 6 drops a second.
-    const dropsPerSecond = 0.5 + ((open - 0.05) / 0.35) * 5.5;
-    return dropsPerSecond * DROP_ML;
-  }
-  // A stream: 0.4 to 1.5 mL a second, like a real burette wide open (a full
-  // burette empties in well under a minute).
-  return 0.4 + ((open - 0.4) / 0.6) * 1.1;
-}
+export { DROP_ML };
 
 export function flowLabel(open: number): string {
   if (open < 0.05) return "Closed";

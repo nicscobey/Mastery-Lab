@@ -1,5 +1,8 @@
 import { trialVolumeML, type AnswerValue, type AttemptRecord, type LabEvent, type TrialData } from "./attempt";
 import { ANALYTE_VOLUME_ML, TITRANT_CONCENTRATION_M } from "./constants";
+import { isEvent } from "@/lib/labs/core/events";
+import { EPS, area, band, percentError, pts, questionsScore, round, spread, sum, techniqueCheck, type Area } from "@/lib/labs/core/scoring/blocks";
+import { TITRATION_ALIASES } from "./events";
 
 // The scoring module (docs/titration-lab.md, "Scoring rubric"): a guided
 // attempt's score out of 100, worked out from its attempt record alone (event
@@ -14,6 +17,10 @@ import { ANALYTE_VOLUME_ML, TITRANT_CONCENTRATION_M } from "./constants";
 // checked up to 3 times and is worth full points if right by the third.
 //
 // Every point lost comes with a plain-language reason for the report.
+//
+// The rules every lab shares (the corrections rule, bands, precision,
+// questions) are the scoring blocks in lib/labs/core/scoring/blocks.ts; the
+// numbers and wording here are titration's.
 
 /**
  * Stored with every score. Bump it whenever a change here would change a
@@ -41,16 +48,8 @@ export const CALCULATION_IDS = Object.keys(ANSWER_IDS) as CalculationId[];
 export type Question = { id: string; text: string; choices: string[]; correct: number };
 
 export type AreaId = "technique" | "readings" | "results" | "calculations";
-export type AreaScore = {
-  id: AreaId;
-  name: string;
-  points: number;
-  outOf: number;
-  /** What lost points, in plain language, each with the points it cost. */
-  lost: { why: string; points: number }[];
-  /** Worth knowing but costing nothing (say, how many checks an answer took). Not in 1.0.0 scores. */
-  notes?: string[];
-};
+/** An area's points; `lost` says what lost points, in plain language; `notes` (not in 1.0.0 scores) what's worth knowing but costs nothing. */
+export type AreaScore = Area<AreaId>;
 export type Score = {
   total: number;
   outOf: 100;
@@ -61,12 +60,9 @@ export type Score = {
 
 // ---------------------------------------------------------------- reading the record
 
-const EPS = 1e-9;
-const round = (n: number, places = 2) => Math.round(n * 10 ** places) / 10 ** places;
 const fmt2 = (n: number) => n.toFixed(2);
-const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0);
-/** Points without float noise, to a tenth (2.5 points a question, say). */
-const pts = (n: number) => Math.round(n * 10) / 10;
+/** A reading as recorded (titration's `record_reading`, the standard `reading_taken`). */
+const isReading = (e: LabEvent) => isEvent(e, "reading_taken", TITRATION_ALIASES);
 
 const trialOf = (record: AttemptRecord, trial: number): TrialData | undefined => record.trials.find((t) => t.trial === trial);
 
@@ -87,7 +83,7 @@ export function overshootML(record: AttemptRecord, trial: number): number | null
   const row = trialOf(record, trial);
   const titre = row ? trialVolumeML(row) : null;
   if (titre === null) return null;
-  const final = record.events.findLast((e) => e.type === "record_reading" && e.detail.trial === trial && e.detail.field === "finalReadingML");
+  const final = record.events.findLast((e) => isReading(e) && e.detail.trial === trial && e.detail.field === "finalReadingML");
   const flask = final?.detail.flaskML;
   if (typeof flask === "number") {
     const eq = typeof final?.detail.equivalenceML === "number" ? final.detail.equivalenceML : equivalenceOf(record);
@@ -274,7 +270,7 @@ const TECHNIQUE: { why: string; is: (e: LabEvent) => boolean }[] = [
 const TECHNIQUE_POINTS = 5;
 
 function technique(record: AttemptRecord): AreaScore {
-  const lost = TECHNIQUE.filter((check) => record.events.filter(check.is).length >= 2).map((check) => ({ why: check.why, points: TECHNIQUE_POINTS }));
+  const lost = TECHNIQUE.map((check) => techniqueCheck(record.events, check, TECHNIQUE_POINTS)).filter((l) => l !== null);
   return area("technique", "Technique", TECHNIQUE.length * TECHNIQUE_POINTS, lost);
 }
 
@@ -288,7 +284,7 @@ function readings(record: AttemptRecord): AreaScore {
     for (const field of ["initialReadingML", "finalReadingML"] as const) {
       const name = `${trialName(trial)[0].toUpperCase()}${trialName(trial).slice(1)} ${FIELD_NAME[field]} reading`;
       const value = trialOf(record, trial)?.[field] ?? null;
-      const last = record.events.findLast((e) => e.type === "record_reading" && e.detail.trial === trial && e.detail.field === field);
+      const last = record.events.findLast((e) => isReading(e) && e.detail.trial === trial && e.detail.field === field);
       if (value === null) {
         lost.push({ why: `${name}: not recorded`, points: 5 });
         continue;
@@ -339,11 +335,9 @@ function results(record: AttemptRecord, calcs: Calc[]): AreaScore {
   const titres = accurateTitres(record).filter((t): t is number => t !== null);
   if (titres.length < 2) lost.push({ why: "Precision: fewer than two accurate titres to compare", points: 5 });
   else {
-    let best = Infinity;
-    for (let i = 0; i < titres.length; i += 1) for (let j = i + 1; j < titres.length; j += 1) best = Math.min(best, round(Math.abs(titres[i] - titres[j])));
-    const why = `Your two closest titres differ by ${fmt2(best)} mL (full marks within ${fmt2(PRECISION.full)} mL)`;
-    if (best > PRECISION.part + EPS) lost.push({ why, points: 5 });
-    else if (best > PRECISION.full + EPS) lost.push({ why, points: PART_COST });
+    const best = spread(titres);
+    const cost = band(best, [[PRECISION.full, 0], [PRECISION.part, PART_COST]], 5);
+    if (cost) lost.push({ why: `Your two closest titres differ by ${fmt2(best)} mL (full marks within ${fmt2(PRECISION.full)} mL)`, points: cost });
   }
 
   // Accuracy (5): the student's own concentration against the true unknown.
@@ -351,14 +345,14 @@ function results(record: AttemptRecord, calcs: Calc[]): AreaScore {
   const c = calcs.find((x) => x.id === "concentration");
   if (!c?.parsed) lost.push({ why: "Accuracy: no concentration was given", points: 5 });
   else {
-    const off = Math.abs(c.parsed.value - truth) / truth;
+    const off = percentError(c.parsed.value, truth);
     const yours = withUnit(c);
     const why =
       off > 1 + EPS
         ? `Your concentration, ${yours}, is far from the true value (${truth.toFixed(3)} M).`
         : `Your concentration, ${yours}, is ${(off * 100).toFixed(1)}% from the true value (${truth.toFixed(3)} M; full marks within 5%).`;
-    if (off > ACCURACY.part + EPS) lost.push({ why, points: 5 });
-    else if (off > ACCURACY.full + EPS) lost.push({ why, points: PART_COST });
+    const cost = band(off, [[ACCURACY.full, 0], [ACCURACY.part, PART_COST]], 5);
+    if (cost) lost.push({ why, points: cost });
   }
   return area("results", "Results", 15, lost);
 }
@@ -473,22 +467,9 @@ function calculations(record: AttemptRecord, calcs: Calc[], questions: Question[
   }
 
   // Salty's questions: 5 points, split evenly.
-  const each = questions.length ? 5 / questions.length : 0;
-  for (const q of questions) {
-    const a = record.answers[q.id];
-    if (a === q.correct) continue;
-    const picked = typeof a === "number" ? q.choices[a] : undefined;
-    lost.push({
-      why: picked === undefined ? `"${q.text}": not answered` : `"${q.text}": you chose "${picked}"; the answer is "${q.choices[q.correct]}"`,
-      points: pts(each),
-    });
-  }
+  lost.push(...questionsScore(questions, record.answers, 5));
   if (!questions.length) lost.push({ why: "Salty's questions weren't asked", points: 5 });
   return { ...area("calculations", "Calculations and questions", 25, lost), ...(notes.length ? { notes } : {}) };
-}
-
-function area(id: AreaId, name: string, outOf: number, lost: AreaScore["lost"]): AreaScore {
-  return { id, name, outOf, lost, points: pts(Math.max(0, outOf - sum(lost.map((l) => l.points)))) };
 }
 
 /** The attempt's score out of 100 (guided mode only: null for free play). */

@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { labPageHref } from "@/lib/labs/registry";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
-import { endAttempt, logEvent, recordTrial, setAnswer, startAttempt, trialVolumeML, type AnswerValue, type AttemptRecord } from "@/lib/labs/titration/attempt";
+import { endAttempt, logEvent, setAnswer, startAttempt, type AnswerValue, type AttemptRecord } from "@/lib/labs/titration/attempt";
 import { formatReading } from "@/lib/labs/titration/burette";
 import { ANALYTE_VOLUME_ML, BURETTE_CAPACITY_ML, LAB_VERSION, TITRANT_CONCENTRATION_M } from "@/lib/labs/titration/constants";
 import { BRIEFING_STEP, currentLine, currentTask, resolve, startGuide, type Highlight, type LabSnapshot, type Target } from "@/lib/labs/titration/guide";
@@ -22,7 +22,6 @@ import {
   ACID_TOO_EARLY,
   BURETTE_EMPTY,
   CALCULATE_NOT_YET,
-  DRAIN_LIMIT_ML,
   DRAINED_TOO_FAR,
   HAND_BUSY,
   NEW_TRIAL_NOT_YET,
@@ -39,13 +38,14 @@ import {
   stageOf,
   stopcockReply,
 } from "@/lib/labs/titration/salty-script";
-import { ANSWER_IDS, CALCULATION_IDS, accurateTitres, checkAnswer, checkState, scoreAttempt, type Score } from "@/lib/labs/titration/scoring";
+import { CALCULATION_IDS, accurateTitres, checkState, scoreAttempt, type Score } from "@/lib/labs/titration/scoring";
 import { freePlayReport } from "@/lib/labs/titration/report";
 import { recordOf, type ResumeState, type SavedAttempt } from "@/lib/labs/titration/saved";
 import { getLabAttempt, handInLabAttempt, startLabAttempt } from "@/lib/lab-attempt-actions";
 import { createAttemptSync, type AttemptSync, type SyncSnapshot, type SyncStatus } from "./attempt-sync";
 import { generateUnknown } from "@/lib/labs/titration/unknown";
 import { flaskPH } from "@/lib/labs/titration/ph";
+import { answerChecks, check, flowCheck, perform, type Action, type Bench, type Done, type Refusal } from "@/lib/labs/titration/model";
 import { DROP_ML, flowLabel } from "./flow";
 import { createCheckpoints } from "./checkpoints";
 import { createGuideStore, type GuideView } from "./guide-store";
@@ -571,17 +571,7 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
   // "Check my answers" (results sheet): each calculation filled in, changed
   // since its last check and not locked gets a check, logged for scoring.
   const checks = Object.fromEntries(CALCULATION_IDS.map((id) => [id, checkState(attempt, id)])) as Record<(typeof CALCULATION_IDS)[number], ReturnType<typeof checkState>>;
-  const checkAnswers = () => {
-    setAttempt((a) =>
-      CALCULATION_IDS.reduce((r, id) => {
-        const st = checkState(r, id);
-        const text = String(draft[ANSWER_IDS[id]] ?? "").trim();
-        if (st.locked || !text || text === st.lastText) return r;
-        const { ok, off } = checkAnswer(r, draft, id);
-        return logEvent(r, "answer_checked", { answer: id, text, ok, off });
-      }, a),
-    );
-  };
+  const checkAnswers = () => setAttempt((a) => answerChecks(a, draft).reduce((r, e) => logEvent(r, e.type, e.detail), a));
   const handIn = () => {
     if (attempt.header.endedAt !== null || scoring) return;
     void finish(Object.entries(draft).reduce((r, [id, v]) => setAnswer(r, id, v), logEvent(attempt, "hand_in")));
@@ -830,25 +820,122 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
   const tell = (lines: Parameters<typeof store.say>[0], note: string) => (guided ? store.say(lines, REPLIES) : showToast(note));
   const handBusy = () => tell(HAND_BUSY, "One thing at a time: let your hand finish.");
 
+  // ---------------------------------------------------------------- The lab model (lib/labs/titration/model.ts)
+  // What each action does, and why one is refused, lives in the pure model;
+  // this page asks it, plays the motion, and shows Salty's reply or a note.
+  /** The bench as this render has it, for the model. */
+  const benchNow = (): Bench => ({
+    mode,
+    stepId,
+    equivalenceML: snapshot.equivalenceML,
+    goggles,
+    fillDrops,
+    dispensedDrops,
+    landedDrops,
+    wasteDrops,
+    sampleIn,
+    indicator: indicator === "none" ? null : indicator,
+    stopcock: stopcock.current,
+    swirling: swirling.current,
+    trials: attempt.trials,
+    calculated,
+    selected,
+    flowCarry: 0,
+  });
+  /** Puts what the model changed on the bench, and logs its events. */
+  const commit = ({ patch: p, events }: Done) => {
+    if (p.stopcock !== undefined) setOpen(p.stopcock);
+    if (p.swirling !== undefined) setSwirl(p.swirling);
+    if (p.goggles !== undefined) setGoggles(p.goggles);
+    if (p.indicator !== undefined) setIndicator(p.indicator ?? "none");
+    if (p.fillDrops !== undefined) {
+      fillRef.current = p.fillDrops;
+      setFillDrops(p.fillDrops);
+    }
+    if (p.dispensedDrops !== undefined) setDispensedDrops(p.dispensedDrops);
+    if (p.landedDrops !== undefined) setLandedDrops(p.landedDrops);
+    if (p.wasteDrops !== undefined) setWasteDrops(p.wasteDrops);
+    if (p.sampleIn !== undefined) putSample(p.sampleIn);
+    if (p.calculated !== undefined) setCalculated(p.calculated);
+    if (p.selected !== undefined) setSelected(p.selected);
+    const trials = p.trials;
+    if (trials || events.length) setAttempt((a) => events.reduce((r, e) => logEvent(r, e.type, e.detail), trials ? { ...a, trials } : a));
+  };
+  /** The model's refusal, as Salty's reply (guided) or a note (free play); refusals that count are logged. */
+  const refused = (r: Refusal) => {
+    if (r.events.length) setAttempt((a) => r.events.reduce((x, e) => logEvent(x, e.type, e.detail), a));
+    switch (r.refused) {
+      case "wrong_indicator":
+        return store.say(WRONG_INDICATOR, REPLIES);
+      case "indicator_no_sample":
+        return tell(NO_SAMPLE_YET, "The flask is empty. Pipette the acid in first.");
+      case "indicator_already_in":
+        if (guided) return store.say(INDICATOR_ALREADY_IN, REPLIES);
+        return indicator !== "none" && showToast(`This flask already has ${INDICATORS[indicator].name.toLowerCase()}. Start a new trial for a fresh flask.`);
+      case "trial_open":
+        return setConfirmRestart(r.trial ?? null);
+      case "already_filled":
+        return tell(ALREADY_FILLED, "The burette is already filled. Click New trial for a refill.");
+      case "fill_stopcock_open":
+        return tell(FILL_STOPCOCK_OPEN, "Close the stopcock first, or the NaOH will run straight through.");
+      case "sample_already_in":
+        return tell(SAMPLE_ALREADY_IN, "The flask already has its sample. Click New trial for a fresh one.");
+      case "acid_too_early":
+        return tell(ACID_TOO_EARLY, "");
+      case "new_trial_not_yet":
+        return tell(NEW_TRIAL_NOT_YET, "");
+      case "burette_empty":
+        return tell(BURETTE_EMPTY, "The burette is empty. Click the NaOH bottle to fill it first.");
+      case "nothing_to_swirl":
+        return tell(NOTHING_TO_SWIRL, "The flask is empty: nothing to swirl yet. Pipette the acid in first.");
+      case "off_scale":
+        return store.say(READING_OFF_SCALE, REPLIES);
+      case "misread":
+        return store.say(WRONG_READING[misreads.current++ % WRONG_READING.length], REPLIES);
+      case "out_of_order":
+        return tell(READING_OUT_OF_ORDER, "The final reading must be bigger than the initial one. Check the burette again.");
+      case "titre_not_positive":
+        return tell(TITRE_NOT_POSITIVE, "Those readings would give a titre of zero or less: the final reading must be bigger than the initial one.");
+      case "calculate_not_yet":
+        return tell(CALCULATE_NOT_YET, "Record both readings first: the titre is final minus initial.");
+      case "stopcock_not_now":
+      case "no_cell":
+        // Handled where they happen (tryOpen; the results table's cell).
+        return;
+    }
+  };
+  /** Asks the model: refused (and said why), or what doing it would change. */
+  const attemptAction = (a: Action): Done | null => {
+    const b = benchNow();
+    const no = check(b, a);
+    if (no) {
+      refused(no);
+      return null;
+    }
+    return perform(b, a);
+  };
+
   // The controls, with a reason when a step isn't ready yet (never a click that does nothing).
   const stopcockTries = useRef(0);
   const lastRefusal = useRef(0);
   const tryOpen = (v: number) => {
-    if (v > 0 && stopcock.current === 0 && fillDrops === null) return tell(BURETTE_EMPTY, "The burette is empty. Click the NaOH bottle to fill it first.");
+    const a: Action = { type: "stopcock", open: v };
+    const no = check(benchNow(), a);
     // Guided: the stopcock opens only to bring the meniscus onto the scale, and to titrate.
-    const reply = guided && v > 0 && stopcock.current === 0 ? stopcockReply(stepId, stopcockTries.current) : null;
-    if (reply) {
+    if (no?.refused === "stopcock_not_now") {
       // A drag on the slider is many tries in one: one reply (and one mistake, scoring.ts) per go.
+      const reply = stopcockReply(stepId, stopcockTries.current);
       const now = performance.now();
       if (now - lastRefusal.current > 1500) {
         stopcockTries.current += 1;
-        setAttempt((a) => logEvent(a, "stopcock_refused", { step: stepId }));
-        store.say(reply, REPLIES);
+        setAttempt((x) => no.events.reduce((r, e) => logEvent(r, e.type, e.detail), x));
+        if (reply) store.say(reply, REPLIES);
       }
       lastRefusal.current = now;
       return;
     }
-    setOpen(v);
+    if (no) return refused(no);
+    commit(perform(benchNow(), a));
   };
   // At the computer both hands are on the keyboard: no swirling there.
   const atComputer = view === "monitor";
@@ -862,64 +949,40 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
   const trySwirl = () => {
     if (swirling.current) return setSwirl(false);
     if (atComputer) return;
-    if (!sampleIn) return tell(NOTHING_TO_SWIRL, "The flask is empty: nothing to swirl yet. Pipette the acid in first.");
+    const no = check(benchNow(), { type: "swirl", on: true });
+    if (no) return refused(no);
     if (busy.current) return handBusy();
     setSwirl(true);
   };
-  /**
-   * The trial under way and not finished (no final reading yet), which New
-   * trial would start over rather than leave behind. Guided: the trial of
-   * the step Salty is on, once its flask is set up (before New trial in an
-   * accurate trial's first step, the bench still holds the last trial).
-   * Free play: a trial with an initial reading and no final one.
-   */
-  const openTrial = (): number | null => {
-    if (guided) {
-      const m = /^([a-z]+)-(\d+)$/.exec(SALTY_SCRIPT.steps[guide.step]?.id ?? "");
-      if (!m || m[1] === "fresh" || !sampleIn) return null;
-      const n = Number(m[2]);
-      return attempt.trials.find((t) => t.trial === n)?.finalReadingML != null ? null : n;
-    }
-    return attempt.trials.find((t) => t.initialReadingML !== null && t.finalReadingML === null)?.trial ?? null;
-  };
   useEffect(() => {
+    // The burette running dry (it closes; that trial can't give a titre: guided,
+    // Salty asks for it to start over), or, guided, draining well past 0.00 (model.ts).
     flowChecks.current = (dispensed: number) => {
-      if (fillDrops === null || stopcock.current === 0) return;
-      const nowML = (fillDrops + dispensedDrops + dispensed) * DROP_ML;
-      // The burette runs dry with the stopcock open: it closes, and the run
-      // can't give a titre. Guided, Salty asks for the trial to start over
-      // ("ran-out", from the snapshot); free play, a note.
-      if (remainingDrops - dispensed <= 0) {
-        setOpen(0);
-        const trial = openTrial();
-        setAttempt((a) => logEvent(a, "burette_ran_out", { trial }));
-        if (!guided) showToast(trial !== null ? "The burette's run dry. Click New trial to start this trial over." : "The burette's run dry. Click New trial for a refill.");
-        return;
-      }
-      // Guided, bringing the meniscus onto the scale: well past the 0.00 line
-      // is NaOH wasted (enough of it empties the burette), so the stopcock
-      // closes and Salty says so. It counts as opening the stopcock too early (scoring.ts).
-      if (guided && stepId === "drain-1" && nowML > DRAIN_LIMIT_ML + 1e-9) {
-        setOpen(0);
-        setAttempt((a) => logEvent(a, "drained_too_far", { readingML: Math.round(nowML * 100) / 100 }));
-        store.say(DRAINED_TOO_FAR, REPLIES);
-      }
+      const found = flowCheck(benchNow(), dispensed);
+      if (!found.close) return;
+      setOpen(0);
+      setAttempt((a) => found.events.reduce((r, e) => logEvent(r, e.type, e.detail), a));
+      if (found.why === "drained_too_far") store.say(DRAINED_TOO_FAR, REPLIES);
+      else if (!guided) showToast(found.trial != null ? "The burette's run dry. Click New trial to start this trial over." : "The burette's run dry. Click New trial for a refill.");
     };
   });
   const tryNewTrial = () => {
-    // Guided: the rough trial is set up by hand first.
-    if (guided && !sampleIn) return tell(NEW_TRIAL_NOT_YET, "");
-    const open = openTrial();
-    if (open !== null) return setConfirmRestart(open);
-    newTrial();
+    // Guided: the rough trial is set up by hand first; mid-trial, New trial asks to start it over.
+    const done = attemptAction({ type: "new_trial" });
+    if (!done) return;
+    commit(done);
+    showToast("Fresh 25.00 mL sample in a clean flask; burette refilled to 0.00 mL.");
   };
 
-  const onGoggles = () =>
-    busy.current ? handBusy() : runAction("goggles", () => {
-      setGoggles(true);
-      setAttempt((a) => logEvent(a, "put_on_goggles"));
+  const onGoggles = () => {
+    if (busy.current) return handBusy();
+    const done = attemptAction({ type: "goggles" });
+    if (!done) return;
+    runAction("goggles", () => {
+      commit(done);
       if (!guided) showToast("Goggles on.");
     });
+  };
   const onIndicator = (id: IndicatorId) => {
     if (busy.current) return handBusy();
     // From further away, the first click takes a closer look (the labels are small).
@@ -927,25 +990,13 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
       setView("indicators");
       return;
     }
-    if (guided && id !== "phenolphthalein") {
-      store.say(WRONG_INDICATOR, REPLIES);
-      return;
-    }
-    if (!sampleIn) {
-      // A technique check (scoring.ts): indicator goes in after the sample.
-      setAttempt((a) => logEvent(a, "action_refused", { reason: "indicator_no_sample" }));
-      return tell(NO_SAMPLE_YET, "The flask is empty. Pipette the acid in first.");
-    }
-    if (indicator !== "none") {
-      if (guided) store.say(INDICATOR_ALREADY_IN, REPLIES);
-      else showToast(`This flask already has ${INDICATORS[indicator].name.toLowerCase()}. Start a new trial for a fresh flask.`);
-      return;
-    }
+    // Guided: phenolphthalein only. Never before the sample (a technique check), or into a flask that has some.
+    const done = attemptAction({ type: "indicator", id });
+    if (!done) return;
     runAction(
       "indicator",
       () => {
-        setIndicator(id);
-        setAttempt((a) => logEvent(a, "add_indicator", { indicator: id, drops: 2 }));
+        commit(done);
         showToast(`Added 2 drops of ${INDICATORS[id].name.toLowerCase()}.`);
       },
       { indicator: id },
@@ -956,46 +1007,19 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
   // Filling the burette: poured through a funnel to just above the 0.00 line.
   const onNaOH = () => {
     if (busy.current) return handBusy();
-    if (fillDrops !== null) {
-      // Mid-trial, a refill means starting the trial over (or its initial reading would no longer hold).
-      const open = openTrial();
-      if (open !== null) return setConfirmRestart(open);
-      // Run dry between trials (free play): filled again, as from empty.
-      if (remainingDrops > 0) return tell(ALREADY_FILLED, "The burette is already filled. Click New trial for a refill.");
-    }
-    if (opening > 0) {
-      // A technique check (scoring.ts): the stopcock is closed while filling.
-      setAttempt((a) => logEvent(a, "action_refused", { reason: "fill_stopcock_open" }));
-      return tell(FILL_STOPCOCK_OPEN, "Close the stopcock first, or the NaOH will run straight through.");
-    }
-    runAction("naoh", () => {
-      const above = -(6 + Math.floor(Math.random() * 12));
-      fill(above);
-      setAttempt((a) => logEvent(a, "fill_burette", { readingML: above * DROP_ML }));
-    });
+    // Filled to a little above the 0.00 line, as a student pours it. Refused mid-trial (New trial
+    // starts it over), when it's already filled, or with the stopcock open (a technique check).
+    const done = attemptAction({ type: "fill", aboveDrops: -(6 + Math.floor(Math.random() * 12)) });
+    if (!done) return;
+    runAction("naoh", () => commit(done));
   };
   // Pipetting exactly 25.00 mL of the unknown into the flask, which then goes under the burette.
   const onHCl = () => {
     if (busy.current) return handBusy();
-    if (sampleIn) return tell(SAMPLE_ALREADY_IN, "The flask already has its sample. Click New trial for a fresh one.");
     // Guided rough trial: the acid goes in last (burette filled, on the scale, starting reading recorded), so nothing run out lands in it.
-    const initialIn = attempt.trials.some((t) => t.trial === 1 && t.initialReadingML !== null);
-    if (guided && (fillDrops === null || reading < 0 || !initialIn)) return tell(ACID_TOO_EARLY, "");
-    runAction("hcl", () => {
-      putSample(true);
-      setLandedDrops(0);
-      setAttempt((a) => logEvent(a, "pipette_sample", { volumeML: ANALYTE_VOLUME_ML }));
-    });
-  };
-  // A fresh 25.00 mL sample in a clean flask, and the burette refilled to 0.00 mL (done for the student, to save time).
-  const newTrial = () => {
-    setOpen(0);
-    fill(0);
-    putSample(true);
-    setLandedDrops(0);
-    setIndicator("none");
-    setAttempt((a) => logEvent(a, "new_trial"));
-    showToast("Fresh 25.00 mL sample in a clean flask; burette refilled to 0.00 mL.");
+    const done = attemptAction({ type: "pipette" });
+    if (!done) return;
+    runAction("hcl", () => commit(done));
   };
   /**
    * Starts an unfinished trial over: its readings are cleared, the flask
@@ -1011,21 +1035,14 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
     timers.current = [];
     busy.current = false;
     setAction(null);
-    setOpen(0);
-    setSwirl(false);
-    fill(0);
-    putSample(true);
-    setLandedDrops(0);
-    setIndicator("none");
-    const clear = (trials: AttemptRecord["trials"]) => trials.map((t) => (t.trial === trial ? { ...t, initialReadingML: null, finalReadingML: null } : t));
-    setAttempt((a) => logEvent({ ...a, trials: clear(a.trials) }, "trial_restarted", { trial }));
-    const left = calculated.filter((n) => n !== trial);
-    setCalculated(left);
-    setSelected({ column: trial - 1, field: "initialReadingML" });
+    // The stopcock closes, swirling stops, the flask is fresh and the burette refilled; the trial's readings clear.
+    const done = perform(benchNow(), { type: "restart_trial", trial });
+    commit(done);
+    const left = done.patch.calculated ?? calculated;
     if (guided) {
       store.restart(
         restartStep(trial),
-        { ...snapshot, indicator: null, stopcockOpen: false, buretteFilled: true, sampleIn: true, swirling: false, landedML: 0, readingML: 0, trials: clear(attempt.trials), calculated: left },
+        { ...snapshot, indicator: null, stopcockOpen: false, buretteFilled: true, sampleIn: true, swirling: false, landedML: 0, readingML: 0, trials: done.patch.trials ?? attempt.trials, calculated: left },
         restarted(trial),
       );
     } else {
@@ -1070,60 +1087,26 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
   // recorded; Salty asks the student to look again. Free play: what's typed
   // is recorded. Every entry is logged, for scoring.
   const onRecord = (typed: number) => {
-    if (!selected) return false;
-    const trial = selected.column + 1;
-    const detail = { trial, field: selected.field, typedML: typed, readingML: reading, buretteFilled: fillDrops !== null };
-    if (guided) {
-      const offScale = fillDrops === null || reading < 0;
-      const wrong = offScale || Math.abs(typed - reading) > DROP_ML + 1e-9;
-      if (wrong) {
-        setAttempt((a) => logEvent(a, "reading_rejected", { ...detail, reason: offScale ? "off_scale" : "misread" }));
-        store.say(offScale ? READING_OFF_SCALE : WRONG_READING[misreads.current++ % WRONG_READING.length], REPLIES);
-        return false;
-      }
-    }
-    // A final reading must be past the initial one (and an initial one before the final), or the titre would be zero or less.
-    const row = attempt.trials.find((t) => t.trial === trial);
-    const outOfOrder =
-      selected.field === "finalReadingML"
-        ? row?.initialReadingML != null && typed <= row.initialReadingML + 1e-9
-        : row?.finalReadingML != null && typed >= row.finalReadingML - 1e-9;
-    if (outOfOrder) {
-      setAttempt((a) => logEvent(a, "reading_refused", { ...detail, reason: "out_of_order" }));
-      tell(READING_OUT_OF_ORDER, "The final reading must be bigger than the initial one. Check the burette again.");
+    const a: Action = { type: "record", typedML: typed };
+    const b = benchNow();
+    const no = check(b, a);
+    if (no) {
+      refused(no);
       return false;
     }
     // Right now: no more "are you sure?" about the earlier tries.
     if (guided) store.say([], READING_REPLIES);
-    setAttempt((a) =>
-      logEvent(recordTrial(a, { trial, rough: selected.column === 0, [selected.field]: typed }), "record_reading", {
-        ...detail,
-        correct: fillDrops !== null && Math.abs(typed - reading) <= DROP_ML + 1e-9,
-        // For scoring the endpoint: what's in the flask as the final reading goes in, against what it needed.
-        ...(selected.field === "finalReadingML" ? { flaskML: landedML, equivalenceML: snapshot.equivalenceML } : {}),
-      }),
-    );
-    setCalculated((c) => c.filter((n) => n !== trial));
-    if (selected.field === "initialReadingML") setSelected({ column: selected.column, field: "finalReadingML" });
+    commit(perform(b, a));
     // Free play: too little NaOH left for this trial (the expected endpoint, with 3.00 mL to spare)?
     // Guided runs can't get there: the drain step stops at 2.00 mL, and each accurate trial starts full.
-    if (!guided && selected.field === "initialReadingML" && remainingDrops * DROP_ML < snapshot.equivalenceML + 3) {
+    if (!guided && selected?.field === "initialReadingML" && remainingDrops * DROP_ML < snapshot.equivalenceML + 3) {
       showToast("Heads up: there may not be enough NaOH left for this trial. New trial starts it over with a full burette.");
     }
     return true;
   };
   const onCalculate = () => {
-    if (!selected) return;
-    const trial = selected.column + 1;
-    const t = attempt.trials.find((x) => x.trial === trial);
-    const titre = t ? trialVolumeML(t) : null;
-    if (titre === null && t?.initialReadingML != null && t.finalReadingML !== null) {
-      return tell(TITRE_NOT_POSITIVE, "Those readings would give a titre of zero or less: the final reading must be bigger than the initial one.");
-    }
-    if (titre === null) return tell(CALCULATE_NOT_YET, "Record both readings first: the titre is final minus initial.");
-    setAttempt((a) => logEvent(a, "calculate_titre", { trial, titreML: titre }));
-    setCalculated((c) => (c.includes(trial) ? c : [...c, trial]));
-    if (selected.column < 3) setSelected({ column: selected.column + 1, field: "initialReadingML" });
+    const done = attemptAction({ type: "calculate" });
+    if (done) commit(done);
   };
 
   // Keyboard: the objects (Tab, Enter), views, look around, stopcock, swirl.
