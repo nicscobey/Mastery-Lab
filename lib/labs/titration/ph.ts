@@ -1,3 +1,4 @@
+import { diluted } from "@/lib/labs/core/sim/mix";
 import { ANALYTE_VOLUME_ML, KW, TITRANT_CONCENTRATION_M } from "./constants";
 
 // pH of the flask from the exact charge balance, including water's
@@ -49,8 +50,8 @@ export function hydrogenIonConcentration(input: FlaskInput): number {
 
   // Exact amounts (mmol) over the total volume (mL) give mol/L.
   const totalML = acidVolume + input.baseVolumeML;
-  const acidTotal = (input.acidConcentrationM * acidVolume) / totalML;
-  const sodium = (baseConcentration * input.baseVolumeML) / totalML;
+  const acidTotal = diluted(input.acidConcentrationM, acidVolume, totalML);
+  const sodium = diluted(baseConcentration, input.baseVolumeML, totalML);
 
   // Charge balance residual; increasing in [H+], so bisect on log10([H+]).
   const residual = (h: number) => h + sodium - KW / h - conjugateBase(acid, acidTotal);

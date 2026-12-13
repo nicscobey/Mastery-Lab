@@ -1,3 +1,4 @@
+import type { Instrument } from "@/lib/labs/core/sim/instrument";
 import { BURETTE_CAPACITY_ML, DROP_ML } from "./constants";
 
 // The burette. Volumes are kept in hundredths of a mL (integers) so adding
@@ -16,6 +17,9 @@ const DROP = Math.round(DROP_ML * HUNDREDTHS);
 
 const toHundredths = (mL: number) => Math.round(mL * HUNDREDTHS);
 const toML = (hundredths: number) => hundredths / HUNDREDTHS;
+
+/** The burette as an instrument: read to a drop, and a typed reading counts within one drop. */
+export const BURETTE_SCALE: Instrument = { resolution: DROP_ML, tolerance: DROP_ML, min: 0, max: BURETTE_CAPACITY_ML };
 
 /** A burette filled so it reads `initialReadingML` (default 0.00, i.e. full). */
 export function fillBurette(initialReadingML = 0): BuretteState {

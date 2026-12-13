@@ -1,6 +1,7 @@
 // Real-world dimensions (meters) and glassware profiles for the 3D lab.
 // The bench top is y = 0; the burette and flask are centered on x = z = 0.
 
+import { container, lengthPerML, levelFor, meniscusAt, radiusAt } from "@/lib/labs/core/sim/liquid";
 import { BURETTE_CAPACITY_ML } from "@/lib/labs/titration/constants";
 
 // ---------------------------------------------------------------- bench
@@ -27,15 +28,14 @@ export const BURETTE = {
   /** Tip end, about 1 cm inside the flask neck. */
   tipY: 0.152,
 };
-export const ML_LENGTH = 1e-6 / (Math.PI * BURETTE.rInner ** 2);
+export const ML_LENGTH = lengthPerML(BURETTE.rInner);
 /** y of the 0.00 mL line. */
 export const BURETTE_Y0 = BURETTE.y50 + BURETTE_CAPACITY_ML * ML_LENGTH;
 export const BURETTE_TOP = BURETTE_Y0 + 0.045;
 
 /** y of the bottom of the meniscus for a burette reading (mL). Negative readings are above the 0.00 line (just after filling). */
 export function meniscusY(readingML: number): number {
-  const clamped = Math.min(BURETTE_CAPACITY_ML, Math.max(-3, readingML));
-  return BURETTE_Y0 - clamped * ML_LENGTH;
+  return meniscusAt({ zeroY: BURETTE_Y0, perML: ML_LENGTH, direction: "down", min: -3, max: BURETTE_CAPACITY_ML }, readingML);
 }
 
 // ---------------------------------------------------------------- flask
@@ -76,43 +76,16 @@ export function flaskShellProfile(): [number, number][] {
 
 /** Inner radius of the flask at height y above the tile. */
 export function flaskInnerRadius(y: number): number {
-  const pts = FLASK_INNER;
-  if (y <= pts[0][1]) return 0;
-  for (let i = 1; i < pts.length; i += 1) {
-    const [r0, y0] = pts[i - 1];
-    const [r1, y1] = pts[i];
-    if (y <= y1) return y1 === y0 ? r1 : r0 + ((r1 - r0) * (y - y0)) / (y1 - y0);
-  }
-  return pts[pts.length - 1][0];
+  return radiusAt(FLASK_INNER, y);
 }
 
-// Cumulative volume table (0.1 mm steps) for volume → liquid height.
-const STEP = 0.0001;
-const FLASK_FLOOR = FLASK_INNER[0][1];
-const volumeTable: number[] = (() => {
-  const table = [0];
-  let v = 0;
-  for (let y = FLASK_FLOOR; y < FLASK_RIM_Y; y += STEP) {
-    const r = flaskInnerRadius(y + STEP / 2);
-    v += Math.PI * r * r * STEP;
-    table.push(v);
-  }
-  return table;
-})();
+// Volume ↔ height in 0.1 mm slices (lib/labs/core/sim/liquid.ts).
+const FLASK = container(FLASK_INNER, FLASK_RIM_Y);
+const FLASK_FLOOR = FLASK.floor;
 
 /** Height of the liquid surface above the tile for a volume (mL). */
 export function flaskLiquidTop(volumeML: number): number {
-  const target = Math.max(0, volumeML) * 1e-6;
-  let lo = 0;
-  let hi = volumeTable.length - 1;
-  if (target >= volumeTable[hi]) return FLASK_RIM_Y;
-  while (hi - lo > 1) {
-    const mid = (lo + hi) >> 1;
-    if (volumeTable[mid] < target) lo = mid;
-    else hi = mid;
-  }
-  const frac = (target - volumeTable[lo]) / (volumeTable[hi] - volumeTable[lo] || 1);
-  return FLASK_FLOOR + (lo + frac) * STEP;
+  return levelFor(FLASK, volumeML);
 }
 
 /** Lathe outline of the liquid: follows the inside wall up to `top`, then (if `cap`) a flat surface. */

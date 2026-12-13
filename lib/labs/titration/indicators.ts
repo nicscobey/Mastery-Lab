@@ -2,7 +2,9 @@
 // the indicator's transition range (linear in pH between color stops), and
 // holds the end colors outside it.
 
-export type RGBA = { r: number; g: number; b: number; a: number };
+import { gradientColor, type RGBA } from "@/lib/labs/core/sim/mix";
+
+export { toCss, type RGBA } from "@/lib/labs/core/sim/mix";
 
 export type IndicatorId = "phenolphthalein" | "bromothymol_blue" | "methyl_orange";
 
@@ -58,27 +60,8 @@ export const INDICATORS: Record<IndicatorId, Indicator> = {
   },
 };
 
-const mix = (a: number, b: number, t: number) => a + (b - a) * t;
-
 /** The indicator's color at a pH (clamped to its end colors outside the range). */
 export function indicatorColor(id: IndicatorId, pH: number): RGBA {
   const indicator = INDICATORS[id];
-  const { stops } = indicator;
-  const t = Math.min(1, Math.max(0, (pH - indicator.lowPH) / (indicator.highPH - indicator.lowPH)));
-  const position = t * (stops.length - 1);
-  const i = Math.min(stops.length - 2, Math.floor(position));
-  const local = position - i;
-  const from = stops[i];
-  const to = stops[i + 1];
-  return {
-    r: Math.round(mix(from.r, to.r, local)),
-    g: Math.round(mix(from.g, to.g, local)),
-    b: Math.round(mix(from.b, to.b, local)),
-    a: Math.round(mix(from.a, to.a, local) * 1000) / 1000,
-  };
-}
-
-/** CSS / SVG fill string for a color. */
-export function toCss(color: RGBA): string {
-  return `rgba(${color.r}, ${color.g}, ${color.b}, ${color.a})`;
+  return gradientColor(indicator.stops, indicator.lowPH, indicator.highPH, pH);
 }

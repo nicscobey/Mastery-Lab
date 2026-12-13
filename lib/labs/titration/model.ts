@@ -6,7 +6,9 @@ import type { IndicatorId } from "./indicators";
 import { DRAIN_LIMIT_ML, stopcockReply } from "./salty-script";
 import { ANSWER_IDS, CALCULATION_IDS, checkAnswer, checkState } from "./scoring";
 import type { LabModel, ModelEvent, Refused } from "@/lib/labs/core/model";
+import { judgeReading, type ReadingVerdict } from "@/lib/labs/core/sim/instrument";
 import { deliver, fillToMark, pour, putOnGoggles, squeezeDropper } from "@/lib/labs/core/verbs";
+import { BURETTE_SCALE } from "./burette";
 
 // The titration lab as a pure model (docs/labs/lab-framework.md §7): what
 // each action does to the bench, the reason it's refused, and what goes in
@@ -227,10 +229,9 @@ export function check(b: Bench, a: Action): Refusal | null {
       const detail = readingDetail(b, b.selected, a.typedML);
       if (guided(b)) {
         // Guided: one more than a drop off (or off the scale) isn't recorded; Salty asks the student to look again.
-        const offScale = b.fillDrops === null || detail.readingML < 0;
-        const wrong = offScale || Math.abs(a.typedML - detail.readingML) > DROP_ML + 1e-9;
-        if (wrong) {
-          const reason = offScale ? "off_scale" : "misread";
+        const verdict: ReadingVerdict = b.fillDrops === null ? { accepted: false, reason: "off_scale" } : judgeReading(BURETTE_SCALE, a.typedML, detail.readingML);
+        if (!verdict.accepted) {
+          const reason = verdict.reason;
           return refuse(reason, [ev("reading_rejected", { ...detail, reason })]);
         }
       }
