@@ -67,3 +67,20 @@ test("results: accuracy and precision bands", () => {
   assert.match(lost[0], /^results −2: Accuracy: /);
   assert.match(lost[1], /^results −(2|5): Precision: /);
 });
+
+test("Check my answers: from the student's own data; percent error against the metal named", async () => {
+  const { checkAnswer, CALCULATIONS } = await import("../scoring");
+  const { b, record } = perfectRun(15);
+  for (const c of CALCULATIONS) assert.deepEqual(checkAnswer(c.id, record.rows, record.answers), { right: true, off: null }, c.id);
+  const v1 = record.answers[ANSWER_IDS.volume(0)] as string;
+  assert.deepEqual(checkAnswer(ANSWER_IDS.volume(0), record.rows, { ...record.answers, [ANSWER_IDS.volume(0)]: v1.replace(" mL", "") }).off, "unit");
+  assert.deepEqual(checkAnswer(ANSWER_IDS.volume(0), record.rows, { ...record.answers, [ANSWER_IDS.volume(0)]: "1.0 mL" }).off, "number");
+  const d1 = parseFloat(record.answers[ANSWER_IDS.density(0)] as string);
+  assert.equal(checkAnswer(ANSWER_IDS.density(0), record.rows, { ...record.answers, [ANSWER_IDS.density(0)]: `${d1.toPrecision(2)} g/cm³` }).off, "sigfigs");
+  // No metal named: percent error can't be checked right.
+  const { [ANSWER_IDS.metal]: _named, ...noMetal } = record.answers;
+  assert.equal(checkAnswer(ANSWER_IDS.percentError, record.rows, noMetal).right, false);
+  // Unknown ids are never right.
+  assert.equal(checkAnswer("nope", record.rows, record.answers).right, false);
+  assert.ok(b);
+});

@@ -27,7 +27,7 @@ test("registry: search matches every word in name, unit, keywords or standards",
   assert.ok(matchesSearch(lab, "HS-PS1-7"));
   assert.ok(matchesSearch(lab, ""));
   assert.ok(!matchesSearch(lab, "acid syringe"));
-  assert.deepEqual(unitsOf(LABS), ["Acids & bases", "Gases", "Energy"]);
+  assert.deepEqual(unitsOf(LABS), ["Acids & bases", "Matter & measurement", "Gases", "Energy"]);
 });
 
 test("registry: the lab's own route, in a mode", () => {
