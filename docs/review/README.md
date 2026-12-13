@@ -1,3 +1,10 @@
+# Fix, Dec 13, 2026: lab-preview-note
+
+- **`lab-preview-note`** (from `main`): in a lab Preview, the note
+  "Preview: nothing is saved." no longer covers "← Back to bench"; it
+  sits beside the Menu. No migrations. Review:
+  `docs/review/lab-preview-note.md`.
+
 # Report, Dec 12, 2026: builder-3 (steps 9, 8 and 10) and fixes-1
 
 Nothing was pushed or deployed, and the hosted database was not touched.
