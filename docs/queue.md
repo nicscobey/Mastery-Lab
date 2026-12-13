@@ -5,12 +5,7 @@ Batches for Claude Code, top to bottom (rules: `docs/how-we-work.md`,
 
 ## To do
 
-4. **Labs phase 0c: sims and notebook widgets** (§10, §12). `liquid`,
-   `mix`, `instrument`; DataTable, AnswerBox, ChoiceQuestion showing
-   inside titration's in-room computer screen. Then a full guided run
-   checked against the same score. No behavior change.
-
-5. **Density lab** (`docs/labs/density-lab.md`), after phase 0: its
+5. **Density lab** (waiting: three questions in `docs/review/README.md`) (`docs/labs/density-lab.md`), after phase 0: its
    equipment, definition, model, Salty script, golden runs, the notebook
    side panel, and the `tare` / `wait-until-steady` verbs. Before
    building, list any chemistry or rubric question in "Waiting for you"
@@ -18,6 +13,8 @@ Batches for Claude Code, top to bottom (rules: `docs/how-we-work.md`,
 
 ## Done
 
+- **Labs phase 0c: sims and notebook widgets**: branch `labs-0c` (from
+  `labs-0b`), 2026-12-13. Review: `docs/review/labs-0c.md`.
 - **Labs phase 0b: equipment, grips, verbs, controls**: branch `labs-0b`
   (from `labs-0a`), 2026-12-12. Review: `docs/review/labs-0b.md`.
 - **Labs phase 0a: the lab model**: branch `labs-0a` (from

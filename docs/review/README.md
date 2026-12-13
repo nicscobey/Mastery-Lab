@@ -1,3 +1,38 @@
+# Waiting for you
+
+## Density lab (queue batch 5): three questions before building
+
+From `docs/labs/density-lab.md`. Nothing is built for it yet. The rest of
+the queue is done.
+
+1. **Small, dense samples can't be measured accurately enough.** The
+   spec has samples of 15–60 g, read in a 100 mL cylinder to 0.1 mL.
+   - A 15 g piece of lead is only 1.3 cm³. Reading each level to the
+     nearest 0.1 mL already makes its density up to about 8 % off.
+     Readings are accepted within ±0.2 mL, so it can be off by up to
+     30 %.
+   - So a careful student could miss the 2 % and 5 % accuracy bands and
+     the 3 % precision band, and could even name the wrong metal. Zinc
+     (7.14) and iron (7.87) are only 10 % apart.
+   - **My suggestion:** choose each sample by volume, 8–15 cm³ (the mass
+     follows from the metal's density). A careful student is then within
+     about 1 %, and three samples still fit in the 100 mL cylinder if the
+     student keeps adding them.
+   - Or: keep the masses and use a 25 mL cylinder with 0.1 mL markings.
+   - Or: widen the bands.
+2. **The calculations area doesn't add up to 25.**
+   - The spec lists: volume ×1, density per sample 3, average 3, percent
+     error 4, sig figs and units 4, questions 5. That makes 20, or 26 if
+     the density counts 3 for each sample.
+   - **My suggestion:** volumes 3 (1 each), densities 6 (2 each),
+     average 3, percent error 4, sig figs and units 4, questions 5
+     (1.25 each). That makes 25.
+3. **Percent error after a wrong identification.**
+   - If a student names the wrong metal, is their percent error marked
+     against the metal they named, or against the true one?
+   - **My suggestion:** against the metal they named (they lose the
+     identification's 5 points, but not the percent error as well).
+
 # Queue, Dec 12, 2026
 
 Working through `docs/queue.md`. Nothing pushed or deployed.
@@ -14,6 +49,15 @@ Working through `docs/queue.md`. Nothing pushed or deployed.
   controls, and a measured hand-fit test. One small visual change (the
   dropper in the indicator bottle). Six known fit gaps listed for a
   fitting pass. No migrations. Review: `docs/review/labs-0b.md`.
+- **`labs-0c`** (from `labs-0b`, batch 4): shared simulations (liquid,
+  mix, instrument) and notebook widgets (DataTable, AnswerBox,
+  ChoiceQuestion), with titration unchanged to the last digit. New
+  browser spec 34: a guided run to the end through the widgets; its
+  score equals the scoring module's. No migrations. Review:
+  `docs/review/labs-0c.md`.
+- **Date-dependent tests:** Assessment specs 16, 17, 21 and 26 fail
+  today (Sunday, Dec 13) on `main` too: a missing quiz link, and the
+  school calendar not found. They need a look in their own batch.
 
 # Report, Dec 12, 2026: builder-3 (steps 9, 8 and 10) and fixes-1
 
