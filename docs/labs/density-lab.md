@@ -15,18 +15,21 @@ significant figures.
 - Unknown metal (one per attempt), true density at 20 °C:
   aluminum 2.70, zinc 7.14, iron 7.87, copper 8.96, lead 11.34 g/cm³
   (chosen so no two are within 0.7 g/cm³).
-- Three samples of the same metal, each a different size (random mass
-  15–60 g, rounded to 0.01 g). True volume = mass ÷ density.
-- Balance: shows mass to 0.01 g (+ tare offset if not tared), settles
-  after ~1 s.
+- Three samples of the same metal, each a different size: true volume
+  random from 15 to 25 cm³; mass = volume × density, rounded to 0.01 g
+  (about 40–285 g). (Decided 2026-12-13: big enough that a careful
+  student's reading error stays near 1 %.)
+- Balance: 400 g capacity, shows mass to 0.01 g (+ tare offset if not
+  tared), settles after ~1 s.
 - Graduated cylinder (100 mL, 1 mL markings): true water level known; the
   student reads to 0.1 mL; accepted within ±0.2 mL of the true level.
 - Small realistic noise: the sample's true volume ±0.5 % (real samples
   aren't perfect), so results land near, not exactly on, the table value.
 
 ## 3. Randomized per attempt
-Metal (of 5); three sample masses; starting water volume the student pours
-(their choice, 40–60 mL suggested).
+Metal (of 5); three sample volumes (15–25 cm³, so the masses); starting
+water in the cylinder, random 40–50 mL, so the final level stays under
+80 mL.
 
 ## 4. Equipment
 Balance + weigh boat; 100 mL graduated cylinder; wash bottle (to fill);
@@ -37,12 +40,13 @@ metal samples in a dish; paper towel; goggles. New in the library:
 1. Goggles on.
 2. Put the weigh boat on the balance and **tare** it.
 3. Mass sample 1 (dry); type the mass into the notebook.
-4. Fill the cylinder to about 50 mL; get eye level (camera view
+4. The cylinder holds its starting water (40–50 mL); get eye level (camera view
    "Cylinder, eye level"); read and record the initial volume.
 5. **Tilt the cylinder and slide** sample 1 in (don't drop it).
 6. Read and record the final volume.
-7. Repeat 2–6 for samples 2 and 3 (pour out and dry between samples, or
-   keep adding, either is accepted if readings are right).
+7. Repeat 2–6 for samples 2 and 3: pour out, dry the sample, and refill
+   to 40–50 mL with the wash bottle between samples. (Keeping all three
+   in one cylinder would go past 100 mL with 15–25 cm³ samples.)
 8. Calculations: volume of each sample, density of each, average density,
    identify the metal, percent error.
 9. Questions, then Hand in.
@@ -72,10 +76,13 @@ Mass to 0.01 g; volumes to 0.1 mL.
 - **Results 15:** identification correct 5; accuracy of the average
   density: within 2 % = 5, within 5 % = 3; precision: the three densities
   within 3 % of each other = 5, within 6 % = 3.
-- **Calculations and questions 25:** volume ×1 (any sample, others follow
-  the same pattern), density per sample 3, average 3, percent error 4 —
-  each checked against the student's own data, Check my answers ×3 —
-  sig figs and units 4; questions 5.
+- **Calculations and questions 25:** volumes 3 (1 each), densities 6
+  (2 each), average 3, percent error 4, each checked against the
+  student's own data (Check my answers ×3); sig figs and units 4;
+  questions 5 (1.25 each). (Decided 2026-12-13.)
+- **Percent error is marked against the metal the student named.** A
+  wrong identification loses only the identification's 5 points.
+  (Decided 2026-12-13.)
 
 ## 9. Questions (choose one answer)
 1. Why slide the sample in instead of dropping it? (splashing loses water
@@ -117,7 +124,7 @@ metal table, sample sizes, true volumes with ±0.5 % noise) and events
 | goggles | Put on your goggles | `goggles_on` | Safety first: goggles on. |
 | tare | Tare the balance with the weigh boat | balance reads 0.00 with boat | Put the boat on, then press Tare. |
 | mass-n | Mass sample n | `reading_taken` balance accepted | Let the number settle before you write it down. |
-| fill | Fill the cylinder to about 50 mL | cylinder 40–60 mL | Fill it with the wash bottle. |
+| fill | Refill the cylinder to 40–50 mL (samples 2 and 3; sample 1's water is already in) | cylinder 40–50 mL | Fill it with the wash bottle. |
 | read-initial-n | Read the water level at eye level | `reading_taken` level, eye level | Get down to eye level and read the bottom of the meniscus. |
 | slide-n | Tilt and slide sample n in | sample in, no splash | Tilt it and let it slide in gently. |
 | read-final-n | Read the new level | `reading_taken` level, eye level | Read it the same way. |

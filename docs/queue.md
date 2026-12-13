@@ -5,7 +5,17 @@ Batches for Claude Code, top to bottom (rules: `docs/how-we-work.md`,
 
 ## To do
 
-5. **Density lab** (waiting: three questions in `docs/review/README.md`) (`docs/labs/density-lab.md`), after phase 0: its
+A. **Date-proof tests.** Specs 16, 17, 21 and 26 fail on some dates
+   (the "Moles check-in" quiz link and the school calendar). Make them
+   set up their own dates and calendar, so they pass on any day of the
+   year.
+
+B. **Hand-fit pass.** Fix the six gaps listed in
+   `docs/review/labs-0b.md` (worst: the NaOH bottle, about 21 mm), then
+   tighten the measured hand-fit test to a real limit for every tool. No
+   other behavior change.
+
+5. **Density lab** (questions answered 2026-12-13; see the spec) (`docs/labs/density-lab.md`), after phase 0: its
    equipment, definition, model, Salty script, golden runs, the notebook
    side panel, and the `tare` / `wait-until-steady` verbs. Before
    building, list any chemistry or rubric question in "Waiting for you"
