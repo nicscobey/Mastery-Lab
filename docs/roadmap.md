@@ -16,8 +16,8 @@ gets its own design doc (like the others in `docs/`) before any code.
     item 9 of 2026-12-09 below);
   - **class-wide attempts, with Average** (step 7; item 3 of 2026-12-09
     below).
-- Still to build from the same design: steps 8 (calculator and movable
-  windows), 9 (the practice page) and 10 (printing).
+- Built on branch `builder-3`, not live yet: steps 8 (calculator and
+  movable windows), 9 (the practice page) and 10 (printing).
 
 ## Titration lab: fix before it's ready (MVP, found 2026-12-09)
 
@@ -260,8 +260,9 @@ sees the work.
 
 ### 5. Click a value on a reference sheet to insert it
 
-- **Later:** after the movable reference-sheet windows and the typed
-  calculator (item 4) ship.
+- **Next** (decided 2026-12-12): the next batch, now that the movable
+  reference-sheet windows and the calculator (item 4) are built (builder
+  step 8, branch `builder-3`, not live yet). Not started.
 - Clicking an atomic mass on the periodic table (or a value on the
   electronegativity sheet) **inserts** it into whichever box the student
   used last: the calculator or the answer box. A short "Inserted 22.99"
