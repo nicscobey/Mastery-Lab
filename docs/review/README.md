@@ -9,6 +9,11 @@ Working through `docs/queue.md`. Nothing pushed or deployed.
   model, the shared scoring blocks, event aliases and golden runs. No
   behavior or score change, and no migrations. Review:
   `docs/review/labs-0a.md`.
+- **`labs-0b`** (from `labs-0a`, batch 3): the equipment library (one
+  model per tool, at rest and in hand), grips as data, shared verbs and
+  controls, and a measured hand-fit test. One small visual change (the
+  dropper in the indicator bottle). Six known fit gaps listed for a
+  fitting pass. No migrations. Review: `docs/review/labs-0b.md`.
 
 # Report, Dec 12, 2026: builder-3 (steps 9, 8 and 10) and fixes-1
 
