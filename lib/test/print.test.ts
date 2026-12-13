@@ -9,6 +9,7 @@ import {
   parsePrintCount,
   pointsLabel,
   printOptionsOf,
+  printCount,
   printSummary,
   summaryGrid,
   totalPoints,
@@ -47,8 +48,9 @@ test("options: stored values win, anything missing or odd is the default", () =>
 });
 
 test("the dialog's words, and the warning without random blocks", () => {
-  assert.equal(printSummary("same", 25), "25 copies, all the same version");
-  assert.equal(printSummary("same", 1), "1 copy, all the same version");
+  // Same version: one copy; the printer's dialog makes more (an old count is ignored).
+  assert.equal(printSummary("same", 1), "1 copy, the same version for everyone");
+  assert.equal(printSummary("same", 25), "1 copy, the same version for everyone");
   assert.equal(printSummary("versions", 12), "12 different versions, one per copy");
   assert.equal(versionsWarning("versions", false), "These copies only differ in order.");
   assert.equal(versionsWarning("versions", true), null);
@@ -56,7 +58,12 @@ test("the dialog's words, and the warning without random blocks", () => {
 });
 
 test("which versions print and which get keys", () => {
-  assert.deepEqual(copyVersions("same", 3), [1, 1, 1]);
+  assert.deepEqual(copyVersions("same", 1), [1]);
+  assert.deepEqual(copyVersions("same", 3), [1], "an old count is ignored");
+  assert.equal(printCount("same", 30), 1);
+  assert.equal(printCount("same", null), 1, "no versions box to get wrong");
+  assert.equal(printCount("versions", 4), 4);
+  assert.equal(printCount("versions", null), null);
   assert.deepEqual(copyVersions("versions", 3), [1, 2, 3]);
   assert.deepEqual(keyVersions("same", 1, "per_version"), [1]);
   assert.deepEqual(keyVersions("versions", 3, "per_version"), [1, 2, 3]);

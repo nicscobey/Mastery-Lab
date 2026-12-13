@@ -272,8 +272,8 @@ live in the student's browser.
 ## What's built
 
 - **Print…** in the assessment's header opens the dialog
-  (`app/ui/print-dialog.tsx`): student copies (same version × copies, or a
-  different version on every copy × versions), the answer key choice, the
+  (`app/ui/print-dialog.tsx`): student copies (same version for everyone, one
+  copy, or a different version on every copy × versions), the answer key choice, the
   summary grid, what goes on each copy, a preview of page 1, and the sets
   printed before (each can be printed again).
 - **Make PDFs** saves the set, then offers two pages: **Student copies** and
@@ -416,3 +416,17 @@ unit 337/337, DB 311/311, spec 32 passes (Chromium).
   cursor in the line.
 - Code: `lineAfterResult`/`continuesFromAnswer` in `lib/calculator.ts`
   (unit test); spec 20 checks it in both browsers.
+
+# Printing: "Same version" prints one copy (Dec 12)
+
+- "Same version for everyone" no longer asks how many copies. It prints
+  one copy and one key, and the hint under it says "Choose how many copies
+  in your printer's dialog." It's saved as count 1: the dialog sends 1,
+  the server action sends 1, and `create_print_set` stores 1 for "same"
+  whatever it's given (migration changed in place, re-applied locally).
+- "A different version on every copy" keeps its box, now labeled
+  **Versions**. Typing in it picks that option, as before.
+- Sets saved earlier with a bigger count still print one copy
+  (`copyVersions` ignores the count for "same").
+- Tests: unit (`print.test.ts`), DB (count stored as 1), spec 32 (no
+  count box, the hint, a "same" set printing one copy and one key).

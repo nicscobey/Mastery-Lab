@@ -19,6 +19,8 @@ export async function createPrintSet(
   if (!isUuid(courseId) || !isUuid(testId)) return { error: "Invalid request." };
   if (mode !== "same" && mode !== "versions") return { error: "Choose the same version or different versions." };
   if (!Number.isInteger(count) || count < 1 || count > MAX_PRINT) return { error: `Print from 1 to ${MAX_PRINT}.` };
+  // "Same version" is one copy; the printer's own dialog makes more.
+  if (mode === "same") count = 1;
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("create_print_set", {
     p_assessment_id: testId,

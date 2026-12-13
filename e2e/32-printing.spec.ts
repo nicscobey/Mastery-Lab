@@ -28,7 +28,12 @@ test("Print…: three versions, keys and the summary grid; the set is saved", as
   const dialog = page.getByTestId("print-dialog");
   await expect(dialog).toBeVisible();
   await expect(dialog.getByTestId("print-preview").getByTestId("preview-name-lines")).toBeVisible();
-  await expect(dialog.getByTestId("print-plan")).toHaveText("30 copies, all the same version · 1 key");
+  // Same version (the default): no count, one copy and one key; more copies come from the printer's dialog.
+  await expect(dialog.getByTestId("print-mode-same")).toBeChecked();
+  await expect(dialog.getByTestId("print-same-hint")).toHaveText("Choose how many copies in your printer’s dialog.");
+  await expect(dialog.locator('input[type="number"]')).toHaveCount(1);
+  await expect(dialog.getByLabel("Versions")).toBeVisible();
+  await expect(dialog.getByTestId("print-plan")).toHaveText("1 copy, the same version for everyone · 1 key");
 
   await dialog.getByTestId("print-versions").fill("3");
   await expect(dialog.getByTestId("print-mode-versions")).toBeChecked();
@@ -76,6 +81,25 @@ test("Print…: three versions, keys and the summary grid; the set is saved", as
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("print-dialog")).toHaveCount(0);
   await expect(page.getByTestId("print-button")).toBeFocused();
+});
+
+test("Same version for everyone: one copy and one key, saved as one copy", async ({ page }) => {
+  await page.goto(`/classes/${chem.id}/tests/${quiz.testId}`, { timeout: 90_000 });
+  await page.getByTestId("print-button").click();
+  const dialog = page.getByTestId("print-dialog");
+  await expect(dialog.getByTestId("print-mode-same")).toBeChecked();
+  await dialog.getByTestId("print-make").click();
+  await expect(dialog.getByTestId("print-made")).toBeVisible();
+  const copiesHref = (await dialog.getByTestId("print-open-copies").getAttribute("href"))!;
+  const keysHref = (await dialog.getByTestId("print-open-keys").getAttribute("href"))!;
+  await page.goto(copiesHref);
+  await expect(page.getByTestId("print-copy")).toHaveCount(1);
+  await expect(page.getByText("student copies · 1 copy")).toBeVisible();
+  await page.goto(keysHref);
+  await expect(page.getByTestId("print-key")).toHaveCount(1);
+  await page.goto(`/classes/${chem.id}/tests/${quiz.testId}`);
+  await page.getByTestId("print-button").click();
+  await expect(page.getByTestId("print-sets").getByRole("listitem").first()).toContainText("1 copy, the same version for everyone");
 });
 
 test("a paper score for one student: counted, noted with the version", async ({ page }) => {

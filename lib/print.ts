@@ -54,9 +54,13 @@ export function printOptionsOf(raw: unknown): PrintOptions {
   };
 }
 
-/** What will print, in words, for the dialog and the saved list. */
+/**
+ * What will print, in words, for the dialog and the saved list. "Same
+ * version" prints one copy: the teacher picks how many in the printer's own
+ * dialog (sets saved before that may still say a bigger count; it's ignored).
+ */
 export function printSummary(mode: PrintMode, count: number): string {
-  if (mode === "same") return `${count} ${count === 1 ? "copy" : "copies"}, all the same version`;
+  if (mode === "same") return "1 copy, the same version for everyone";
   return `${count} different ${count === 1 ? "version" : "versions"}, one per copy`;
 }
 
@@ -71,9 +75,15 @@ export function keyVersions(mode: PrintMode, versions: number, keys: PrintKeys):
   return Array.from({ length: versions }, (_, i) => i + 1);
 }
 
-/** Which version each printed copy is (copy n of a set of versions is version n). */
+/** Which version each printed copy is: "same" prints one copy (version 1); copy n of a set of versions is version n. */
 export function copyVersions(mode: PrintMode, count: number): number[] {
-  return Array.from({ length: count }, (_, i) => (mode === "same" ? 1 : i + 1));
+  if (mode === "same") return [1];
+  return Array.from({ length: count }, (_, i) => i + 1);
+}
+
+/** The count saved with a set: 1 for "same", otherwise the number of versions (null if not 1 to 200). */
+export function printCount(mode: PrintMode, versions: number | null): number | null {
+  return mode === "same" ? 1 : versions;
 }
 
 export const LETTERS = "ABCDEFGHIJ";

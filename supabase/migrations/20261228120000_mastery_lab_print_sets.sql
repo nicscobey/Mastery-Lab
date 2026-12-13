@@ -4,7 +4,7 @@
 --      seed and its paper: questions, choice order and points), so any
 --      version's copy or key can be printed again later.
 --   2. create_print_set: draws the versions. "Same version for everyone" is
---      one version in the teacher's order (random blocks drawn once); "a
+--      one copy (count 1) of one version in the teacher's order (random blocks drawn once); "a
 --      different version on every copy" shuffles questions and choices on
 --      every version (choices only where the question allows it) and draws
 --      random blocks again for each. Printed questions count as issued,
@@ -27,9 +27,10 @@ create table public.print_sets (
   assessment_id  uuid not null references public.assessments (id) on delete cascade,
   teacher_id     uuid not null references public.profiles (id) on delete restrict,
   created_at     timestamptz not null default now(),
-  -- same: every copy is version 1; versions: copy n is version n.
+  -- same: one copy, version 1 (more come from the printer's own dialog);
+  -- versions: copy n is version n.
   mode           text not null check (mode in ('same', 'versions')),
-  -- Copies to print (same) or versions (versions).
+  -- 1 (same) or the number of versions (versions).
   count          integer not null check (count between 1 and 200),
   -- What goes on each copy and which keys: see private.clean_print_options.
   options        jsonb not null default '{}'::jsonb
@@ -164,6 +165,11 @@ begin
   end if;
   if p_count is null or p_count not between 1 and 200 then
     raise exception 'mastery_lab: print from 1 to 200' using errcode = '22023';
+  end if;
+  -- "Same version" prints one copy (the teacher makes more in the printer's
+  -- own dialog), so it's saved as count 1 whatever was asked.
+  if p_mode = 'same' then
+    p_count := 1;
   end if;
   if not exists (select 1 from public.assessment_items i where i.assessment_id = v_test.id) then
     raise exception 'mastery_lab: add questions before printing' using errcode = '23514';

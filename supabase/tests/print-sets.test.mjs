@@ -47,7 +47,7 @@ test('same version: one paper in the teacher order, random block drawn once; opt
   const setId = await print(t, testId, 'same', 25, { points: false, keys: 'one' });
   const [set] = await s.as(t, 'select mode, count, options from public.print_sets where id = $1', [setId]);
   assert.equal(set.mode, 'same');
-  assert.equal(set.count, 25);
+  assert.equal(set.count, 1, '"same" is one copy, whatever was asked');
   assert.deepEqual(set.options, {
     name_lines: true, instructions: true, points: false, work_space: true, sheets: true, summary: false, keys: 'one',
   });

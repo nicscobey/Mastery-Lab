@@ -8,6 +8,7 @@ import {
   DEFAULT_PRINT_OPTIONS,
   keyVersions,
   parsePrintCount,
+  printCount,
   printSummary,
   versionsWarning,
   type PrintMode,
@@ -117,14 +118,13 @@ function PrintPanel({
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<PrintMode>("same");
-  const [copies, setCopies] = useState("30");
   const [versions, setVersions] = useState("4");
   const [options, setOptions] = useState<PrintOptions>(DEFAULT_PRINT_OPTIONS);
   const [made, setMade] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const countText = mode === "same" ? copies : versions;
-  const count = parsePrintCount(countText);
+  // "Same version" is one copy; the printer's own dialog makes more.
+  const count = printCount(mode, parsePrintCount(versions));
   const warning = versionsWarning(mode, hasRandomBlocks);
   const keyCount = count ? keyVersions(mode, count, options.keys).length : 0;
 
@@ -186,42 +186,36 @@ function PrintPanel({
             <fieldset>
               <legend className="text-sm font-semibold text-slate-900">Student copies</legend>
               <div className="mt-2 space-y-2 text-sm text-slate-800">
-                <label className="flex flex-wrap items-center gap-2">
-                  <input type="radio" name={`${id}-mode`} checked={mode === "same"} onChange={() => pick("same")} />
-                  Same version for everyone:
-                  <input
-                    type="number"
-                    min={1}
-                    max={200}
-                    value={copies}
-                    onChange={(e) => {
-                      setCopies(e.target.value);
-                      pick("same");
-                    }}
-                    className={`${inputClass} w-20`}
-                    aria-label="How many copies"
-                    data-testid="print-copies"
-                  />
-                  copies
-                </label>
-                <label className="flex flex-wrap items-center gap-2">
-                  <input type="radio" name={`${id}-mode`} checked={mode === "versions"} onChange={() => pick("versions")} data-testid="print-mode-versions" />
-                  A different version on every copy:
-                  <input
-                    type="number"
-                    min={1}
-                    max={200}
-                    value={versions}
-                    onChange={(e) => {
-                      setVersions(e.target.value);
-                      pick("versions");
-                    }}
-                    className={`${inputClass} w-20`}
-                    aria-label="How many versions"
-                    data-testid="print-versions"
-                  />
-                  versions
-                </label>
+                <div>
+                  <label className="flex items-center gap-2">
+                    <input type="radio" name={`${id}-mode`} checked={mode === "same"} onChange={() => pick("same")} data-testid="print-mode-same" />
+                    Same version for everyone
+                  </label>
+                  <p className="ml-6 text-xs text-slate-500" data-testid="print-same-hint">
+                    Choose how many copies in your printer&rsquo;s dialog.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <label className="flex items-center gap-2">
+                    <input type="radio" name={`${id}-mode`} checked={mode === "versions"} onChange={() => pick("versions")} data-testid="print-mode-versions" />
+                    A different version on every copy
+                  </label>
+                  <label className="flex items-center gap-2">
+                    Versions
+                    <input
+                      type="number"
+                      min={1}
+                      max={200}
+                      value={versions}
+                      onChange={(e) => {
+                        setVersions(e.target.value);
+                        pick("versions");
+                      }}
+                      className={`${inputClass} w-20`}
+                      data-testid="print-versions"
+                    />
+                  </label>
+                </div>
                 {mode === "versions" && (
                   <p className="text-xs text-slate-500">
                     Each version shuffles the questions and choices{hasRandomBlocks ? " and draws its own random questions" : ""}. &ldquo;Version 7&rdquo; is printed on every page.
@@ -239,7 +233,7 @@ function PrintPanel({
                       : `${draftCount} questions are drafts: they print as they are now and stay drafts, so if you edit one, printing this set again shows the edit.`}
                   </p>
                 )}
-                {count === null && <p className="text-xs font-medium text-red-700">Enter a number from 1 to 200.</p>}
+                {count === null && <p className="text-xs font-medium text-red-700">Enter a number of versions from 1 to 200.</p>}
               </div>
             </fieldset>
 
