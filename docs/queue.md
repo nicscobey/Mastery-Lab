@@ -5,7 +5,7 @@ Batches for Claude Code, top to bottom (rules: `docs/how-we-work.md`,
 
 ## To do
 
-A. **Date-proof tests.** Specs 16, 17, 21 and 26 fail on some dates
+A. **Date-proof tests** (waiting: see "Waiting for you" in `docs/review/README.md`). Specs 16, 17, 21 and 26 fail on some dates
    (the "Moles check-in" quiz link and the school calendar). Make them
    set up their own dates and calendar, so they pass on any day of the
    year.
