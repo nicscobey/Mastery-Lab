@@ -1,6 +1,8 @@
 "use client";
 
-import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { AnswerBox } from "../notebook/answer-box";
+import { ChoiceQuestion } from "../notebook/choice-question";
 import type { AnswerValue } from "@/lib/labs/titration/attempt";
 import type { FreePlayReport } from "@/lib/labs/titration/report";
 import { ANSWER_IDS, ACCURATE_TRIALS, MAX_CHECKS, trialName, type CalculationId, type CheckState, type Question, type Score } from "@/lib/labs/titration/scoring";
@@ -92,30 +94,20 @@ export function LabReport(props: LabReportProps) {
               <legend className="mb-1 text-sm font-semibold text-slate-900">Your calculations (include the units)</legend>
               {CALCULATIONS.map((c, i) => {
                 const id = ANSWER_IDS[c.id];
-                const check = checks[c.id];
-                const text = String(draft[id] ?? "");
                 return (
-                  <div key={id}>
-                    <label className="block text-sm font-medium text-slate-800">
-                      {c.label}
-                      <span className="block text-xs font-normal text-slate-500">{c.hint}</span>
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        autoComplete="off"
-                        spellCheck={false}
-                        autoFocus={i === 0}
-                        value={text}
-                        readOnly={check.locked}
-                        onChange={(e) => onDraft(id, e.target.value)}
-                        placeholder={c.placeholder}
-                        className={`${inputClass} ${check.right ? "border-[#007a37] bg-green-50" : check.locked ? "bg-slate-100 text-slate-600" : ""}`}
-                        aria-describedby={check.tries ? `${id}-check` : undefined}
-                        data-testid={`answer-${id}`}
-                      />
-                    </label>
-                    {check.tries > 0 && <CheckNote id={`${id}-check`} check={check} average={c.id === "average"} changed={text.trim() !== check.lastText} />}
-                  </div>
+                  <AnswerBox
+                    key={id}
+                    id={id}
+                    label={c.label}
+                    hint={c.hint}
+                    placeholder={c.placeholder}
+                    value={String(draft[id] ?? "")}
+                    onChange={(text) => onDraft(id, text)}
+                    check={checks[c.id]}
+                    maxChecks={MAX_CHECKS}
+                    places={c.id === "average"}
+                    autoFocus={i === 0}
+                  />
                 );
               })}
             </fieldset>
@@ -128,24 +120,15 @@ export function LabReport(props: LabReportProps) {
               </p>
             </div>
             {questions.map((q, n) => (
-              <fieldset key={q.id} className="space-y-1.5">
-                <legend className="text-sm font-semibold text-slate-900">
-                  Salty asks ({n + 1} of {questions.length}): <span className="font-normal">{q.text}</span>
-                </legend>
-                {q.choices.map((choice, i) => (
-                  <label key={choice} className="flex items-start gap-2 rounded-lg px-2 py-1 text-sm text-slate-800 hover:bg-slate-50">
-                    <input
-                      type="radio"
-                      name={q.id}
-                      checked={draft[q.id] === i}
-                      onChange={() => onDraft(q.id, i)}
-                      className="mt-0.5 accent-brand-600"
-                      data-testid={`answer-${q.id}-${i}`}
-                    />
-                    {choice}
-                  </label>
-                ))}
-              </fieldset>
+              <ChoiceQuestion
+                key={q.id}
+                id={q.id}
+                lead={`Salty asks (${n + 1} of ${questions.length}):`}
+                text={q.text}
+                choices={q.choices}
+                value={typeof draft[q.id] === "number" ? (draft[q.id] as number) : null}
+                onChange={(i) => onDraft(q.id, i)}
+              />
             ))}
             <div className="flex items-center justify-end gap-3 border-t border-slate-100 pt-4">
               {error ? (
@@ -163,32 +146,6 @@ export function LabReport(props: LabReportProps) {
         )}
       </div>
     </div>
-  );
-}
-
-const OFF: Record<NonNullable<CheckState["off"]>, string> = {
-  number: "the number is off.",
-  unit: "the number's right; check the units.",
-  sigfigs: "the number's right; check the significant figures.",
-};
-
-/** Under a checked calculation: right, or what's off and how many checks are left. */
-function CheckNote({ id, check, average, changed }: { id: string; check: CheckState; average: boolean; changed: boolean }) {
-  if (check.right) {
-    return (
-      <p id={id} className="mt-1 text-xs font-semibold text-[#007a37]" data-testid={`${id}-result`}>
-        ✓ Right
-      </p>
-    );
-  }
-  const left = MAX_CHECKS - check.tries;
-  const off = check.off === "sigfigs" && average ? "the number's right; check the decimal places." : check.off ? OFF[check.off] : "";
-  return (
-    <p id={id} className="mt-1 text-xs text-amber-800" data-testid={`${id}-result`}>
-      <span className="font-semibold">Not quite</span>
-      {changed && !check.locked ? " (before your change)" : ""}: {off}{" "}
-      {check.locked ? "No checks left: this answer is marked as it is." : `${left} ${left === 1 ? "check" : "checks"} left.`}
-    </p>
   );
 }
 

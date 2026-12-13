@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { formatReading } from "@/lib/labs/titration/burette";
 import { trialVolumeML, type TrialData } from "@/lib/labs/titration/attempt";
+import { DataTable, type DataCell, type DataRow } from "../notebook/data-table";
 import { usePick } from "./pick";
 
 // A lab computer on the bench showing the results table. The table is real
@@ -204,11 +205,17 @@ function ResultsScreen({ trials, calculated, selected, onSelect, onRecord, onCal
   const trial = (column: number) => trials.find((t) => t.trial === column + 1);
   const mean = concordantMean(trials, calculated);
   const cellLabel = (c: Cell) => `${COLUMNS[c.column]} ${c.field === "initialReadingML" ? "initial" : "final"} reading`;
-  const rows: { label: string; field: CellField | "titre" }[] = [
-    { label: "Initial burette reading (mL)", field: "initialReadingML" },
-    { label: "Final burette reading (mL)", field: "finalReadingML" },
-    { label: "Titre (mL)", field: "titre" },
+  const rows: DataRow<CellField | "titre">[] = [
+    { id: "initialReadingML", label: "Initial burette reading (mL)" },
+    { id: "finalReadingML", label: "Final burette reading (mL)" },
+    { id: "titre", label: "Titre (mL)", computed: true },
   ];
+  const value = ({ row, column }: DataCell<CellField | "titre">) => {
+    const t = trial(column);
+    const v = row === "titre" ? (t && calculated.includes(column + 1) ? trialVolumeML(t) : null) : (t?.[row] ?? null);
+    return v === null ? null : formatReading(v);
+  };
+  const asCell = ({ row, column }: DataCell<CellField | "titre">): Cell => ({ column, field: row as CellField });
   return (
     <div
       style={{ width: HTML_W, height: HTML_H }}
@@ -220,57 +227,16 @@ function ResultsScreen({ trials, calculated, selected, onSelect, onRecord, onCal
         <p className="text-sm text-brand-100">NaOH 0.100 M · HCl 25.00 mL</p>
       </div>
       <div className="flex-1 px-5 pt-4">
-        <table className="w-full table-fixed border-collapse text-[15px]">
-          <thead>
-            <tr>
-              <th className="w-[38%] border border-slate-300 bg-slate-100 px-2 py-1.5 text-left font-semibold">Trial</th>
-              {COLUMNS.map((c) => (
-                <th key={c} className="border border-slate-300 bg-amber-50 px-2 py-1.5 text-center font-semibold">
-                  {c}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.field}>
-                <th scope="row" className="border border-slate-300 bg-slate-50 px-2 py-2 text-left font-medium">
-                  {row.label}
-                </th>
-                {COLUMNS.map((_, column) => {
-                  const t = trial(column);
-                  if (row.field === "titre") {
-                    const v = t && calculated.includes(column + 1) ? trialVolumeML(t) : null;
-                    return (
-                      <td key={column} className="border border-slate-300 px-2 py-2 text-center font-mono font-semibold text-brand-700" data-testid={`titre-${column}`}>
-                        {v === null ? "" : formatReading(v)}
-                      </td>
-                    );
-                  }
-                  const field = row.field;
-                  const value = t?.[field] ?? null;
-                  const isSelected = selected?.column === column && selected.field === field;
-                  return (
-                    <td key={column} className="border border-slate-300 p-0">
-                      <button
-                        type="button"
-                        onClick={() => onSelect({ column, field })}
-                        aria-pressed={isSelected}
-                        aria-label={`${cellLabel({ column, field })}${value === null ? ", empty" : `, ${formatReading(value)}`}`}
-                        className={`block h-10 w-full font-mono ${
-                          isSelected ? "bg-brand-100 ring-2 ring-brand-500 ring-inset" : "hover:bg-slate-50"
-                        }`}
-                        data-testid={`cell-${column}-${field === "initialReadingML" ? "initial" : "final"}`}
-                      >
-                        {value === null ? (isSelected ? <span className="text-brand-500">●</span> : "") : formatReading(value)}
-                      </button>
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <DataTable
+          corner="Trial"
+          columns={COLUMNS}
+          rows={rows}
+          value={value}
+          selected={selected && { row: selected.field, column: selected.column }}
+          onSelect={(c) => onSelect(asCell(c))}
+          cellLabel={(c) => cellLabel(asCell(c))}
+          testId={({ row, column }) => (row === "titre" ? `titre-${column}` : `cell-${column}-${row === "initialReadingML" ? "initial" : "final"}`)}
+        />
         {showMean && (
           <p className="mt-3 text-sm text-slate-600" data-testid="concordant-mean">
             Mean of concordant titres (within 0.10 mL):{" "}
