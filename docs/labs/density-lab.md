@@ -32,9 +32,11 @@ water in the cylinder, random 40–50 mL, so the final level stays under
 80 mL.
 
 ## 4. Equipment
-Balance + weigh boat; 100 mL graduated cylinder; wash bottle (to fill);
-metal samples in a dish; paper towel; goggles. New in the library:
-**balance**, **graduated cylinder**, **wash bottle**.
+Balance + weigh boat; 100 mL graduated cylinder; a beaker of water (to
+refill the cylinder); wash bottle (only to bring the level to a line);
+the sink (to pour the cylinder out); metal samples in a dish; paper
+towel; goggles. New in the library: **balance**, **graduated
+cylinder**, **beaker**, **wash bottle**.
 
 ## 5. Guided steps (Salty)
 1. Goggles on.
@@ -44,9 +46,12 @@ metal samples in a dish; paper towel; goggles. New in the library:
    "Cylinder, eye level"); read and record the initial volume.
 5. **Tilt the cylinder and slide** sample 1 in (don't drop it).
 6. Read and record the final volume.
-7. Repeat 2–6 for samples 2 and 3: pour out, dry the sample, and refill
-   to 40–50 mL with the wash bottle between samples. (Keeping all three
-   in one cylinder would go past 100 mL with 15–25 cm³ samples.)
+7. Repeat 2–6 for samples 2 and 3. Before each one, pour the cylinder
+   out into the sink and dry the sample. Then refill the cylinder to
+   40–50 mL by pouring from the beaker of water, and use the wash bottle
+   only to bring the level to a line if you want. Both pours use the
+   shared `pour` verb, not a new one. (Keeping all three samples in one
+   cylinder would go past 100 mL with 15–25 cm³ samples.)
 8. Calculations: volume of each sample, density of each, average density,
    identify the metal, percent error.
 9. Questions, then Hand in.
@@ -105,13 +110,15 @@ both accepted).
 
 ## 12. Building it from the framework (see lab-framework.md §7–16)
 **Reuses:** shell, Salty, steps, views, save/resume, report; DataTable,
-AnswerBox, ChoiceQuestion; verbs pick-up, pour, read, put-on-goggles,
+AnswerBox, ChoiceQuestion; verbs pick-up, pour (the cylinder into the
+sink, the beaker into the cylinder), read, put-on-goggles,
 dispose; grip set; sims liquid, instrument, random; scoring blocks
 techniqueCheck, readingScore, band, percentError, spread,
 calculationScore, questionsScore; standard events `no_goggles`,
 `not_tared`, `parallax_reading`, `reading_rejected`.
 **New shared pieces (first needed here):** equipment `balance` (+ weigh
-boat), `graduated-cylinder` (10/50/100 mL), `wash-bottle`, `sample-dish`;
+boat), `graduated-cylinder` (10/50/100 mL), `beaker`, `wash-bottle`,
+`sample-dish`;
 verbs `tare`, `wait-until-steady`, `slide-in-solid`; the cylinder's
 `cylinder-eye-level` view.
 **Lab-only code:** `lib/labs/density/definition.ts` and `model.ts` (the
@@ -124,7 +131,8 @@ metal table, sample sizes, true volumes with ±0.5 % noise) and events
 | goggles | Put on your goggles | `goggles_on` | Safety first: goggles on. |
 | tare | Tare the balance with the weigh boat | balance reads 0.00 with boat | Put the boat on, then press Tare. |
 | mass-n | Mass sample n | `reading_taken` balance accepted | Let the number settle before you write it down. |
-| fill | Refill the cylinder to 40–50 mL (samples 2 and 3; sample 1's water is already in) | cylinder 40–50 mL | Fill it with the wash bottle. |
+| empty | Pour the cylinder out into the sink (samples 2 and 3) | cylinder empty, sample out | Pour it out into the sink. |
+| fill | Refill the cylinder to 40–50 mL (samples 2 and 3; sample 1's water is already in) | cylinder 40–50 mL | Pour from the beaker; the wash bottle can bring it to a line. |
 | read-initial-n | Read the water level at eye level | `reading_taken` level, eye level | Get down to eye level and read the bottom of the meniscus. |
 | slide-n | Tilt and slide sample n in | sample in, no splash | Tilt it and let it slide in gently. |
 | read-final-n | Read the new level | `reading_taken` level, eye level | Read it the same way. |
