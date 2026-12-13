@@ -70,6 +70,25 @@ so finish whole batches without asking for each step.
 4. `git checkout main && git merge --ff-only <branch> && git push origin main`.
 5. Tell the user what to check once Vercel shows Ready (2–3 things).
 
+## The work queue (`docs/queue.md`)
+
+When the prompt is "work through the queue":
+
+- Take the batches in `docs/queue.md` from the top, one after another,
+  each as a full batch (above). Don't wait for the user between them.
+- **Branches:** a batch starts from `main`, or from the previous batch's
+  branch if that one isn't live yet and it needs it. Say which in its
+  review doc. Several batches can then go live in one deploy.
+- **Blocked?** If a batch needs one of the "ask first" decisions, write the
+  question at the top of `docs/review/README.md` under "Waiting for you",
+  skip to the next batch that doesn't depend on it, and keep going.
+- After each batch, mark it done in `docs/queue.md` (with its branch).
+- **Stop** when the queue is empty, or when everything left is blocked.
+  Then report once: what's built, branches in order, decisions to look at,
+  questions waiting, and one combined hand test for everything not yet live
+  (only what automated tests can't judge).
+- Never deploy from the queue; deploys only happen when the user says so.
+
 ## Housekeeping
 
 - Commit new docs promptly; don't leave them untracked.
