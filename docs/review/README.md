@@ -1,20 +1,18 @@
-# Queue, Dec 13, 2026 (batch A)
-
-- **`date-proof-tests`** (from `labs-0c`, batch A, option (a)): the test
-  school calendar has school days until June 30; specs 23 and 26 fall back
-  or skip with a reason on the last days of June. Test files only. Review:
-  `docs/review/date-proof-tests.md`.
-
 # Queue, Dec 13, 2026
 
+Nothing pushed or deployed. Branches in order: `date-proof-tests` →
+`hand-fit`.
+
+- **`date-proof-tests`** (from `labs-0c`, batch A, option (a)): the
+  density lab decisions; and the test school calendar has school days
+  until June 30, with specs 23 and 26 falling back or skipping with a
+  reason on the last days of June. Test files and docs only. Review:
+  `docs/review/date-proof-tests.md`.
 - **`hand-fit`** (from `date-proof-tests`, batch B): every grip and every
   hand action within half a millimeter (the NaOH bottle was 21 mm into the
   glass). New poses for the bottle, pipette and goggles; the stopcock is
   measured against its real shape; the NaOH bottle goes over in front of
-  the burette. **The screenshot check is still to do** (the Mac was too
-  busy). Review: `docs/review/hand-fit.md`.
-- **`date-proof-tests`** (from `labs-0c`): docs only so far: the density
-  lab decisions, and the queue. Batch A itself is waiting (see above).
+  the burette. Review: `docs/review/hand-fit.md`.
 
 # Fix, Dec 13, 2026: lab-preview-note
 
