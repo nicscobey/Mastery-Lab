@@ -82,6 +82,7 @@ test("pasting from another app keeps the formatting and drops anything else", as
 test("a save that fails says so and retries; a toast offers Undo", async ({ page }) => {
   await page.goto("/dev/rich-text");
   await box(page).click();
+  await expect(box(page)).toBeFocused();
   await page.keyboard.type("This one [fail]s once");
   await expect(pill(page)).toContainText("Not saved, retrying…");
   await expect(page.getByTestId("field-error")).toContainText("Retrying…");

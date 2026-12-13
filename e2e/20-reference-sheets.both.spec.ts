@@ -98,6 +98,8 @@ async function checkCalculator(page: Page) {
   await calc.getByRole("button", { name: "equals", exact: true }).click();
   await expect(calc.getByTestId("calculator-result")).toHaveText("= 1");
   await expect(calc.getByTestId("calculator-history").getByRole("listitem").first()).toContainText("Ans×2");
+  // Keys hand focus back to the line on the next frame; a person never types faster.
+  await expect(line).toBeFocused();
   await page.keyboard.type("+3");
   await expect(line).toHaveValue("Ans+3");
   await line.press("Enter");
@@ -112,6 +114,7 @@ async function checkCalculator(page: Page) {
   await line.press("Enter");
   await calc.getByRole("button", { name: "square root", exact: true }).click();
   await expect(line).toHaveValue("√(");
+  await expect(line).toBeFocused();
   await page.keyboard.type("16)");
   await line.press("Enter");
   await expect(calc.getByTestId("calculator-result")).toHaveText("= 4");

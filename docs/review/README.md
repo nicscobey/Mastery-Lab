@@ -15,6 +15,17 @@ Nothing was pushed or deployed, and the hosted database was not touched.
 
 Every migration, decision and test: `docs/review/builder-3.md`.
 
+**Ready to deploy (Dec 12):** `main` merged in. Exactly two migrations
+are new (`20261227120000`, `20261228120000`), and the database can go
+first. The spot-check SQL and a hand test are at the end of
+`docs/review/builder-3.md`. Checks: typecheck, lint and build pass; unit
+338/338; DB 311/311; browser, full run plus reruns, all pass (spec 20's
+new calculator check and spec 25 needed a wait for focus; specs 13 and 31
+passed on a rerun).
+
+Later, also done: a TI-84 style calculator after =, and "Same version
+for everyone" printing one copy.
+
 **Update after your questions:** draft questions now print (and stay
 drafts); Results says which attempt counts, paper scores included; moving
 Due past Grade locks gives a plain message; "It closes" also stops new

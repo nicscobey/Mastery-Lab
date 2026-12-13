@@ -430,3 +430,116 @@ unit 337/337, DB 311/311, spec 32 passes (Chromium).
   (`copyVersions` ignores the count for "same").
 - Tests: unit (`print.test.ts`), DB (count stored as 1), spec 32 (no
   count box, the hint, a "same" set printing one copy and one key).
+
+# Deploy readiness (Dec 12)
+
+## Migrations on builder-3 that aren't on main
+
+Exactly two, both new files (no earlier migration changed), to push in
+this order after `20261226120000`:
+
+1. `supabase/migrations/20261227120000_mastery_lab_practice_page.sql`
+2. `supabase/migrations/20261228120000_mastery_lab_print_sets.sql`
+
+## The database can go first
+
+Checked against the code on `main`, which is what's live:
+
+- **No existing rows are rewritten.** Every `update` in both migrations
+  is inside a function that only the new code calls.
+- **New columns default to today's behavior:**
+  - Grade locks is empty and After the lock is "practice", so the grade
+    lock never applies;
+  - the practice calculator is "off", with no instructions or sheets;
+  - attempts aren't paper attempts.
+- **Replaced views keep their columns.** `gradebook_cells` and
+  `my_assignments` only gain columns at the end, and with no lock they
+  give the same numbers. The builder-2 gradebook and late-policy DB tests
+  pass unchanged.
+- **The practice course defaults gain two keys** (`calculator`,
+  `after_lock`). Main reads them loosely and saves only the keys it
+  changes, so the live Class settings work as before.
+- **New triggers do nothing in the live app:**
+  - the "It closes" triggers act only when After the lock is "closed",
+    which only the new code can set;
+  - the practice-defaults trigger sets columns the live app doesn't read.
+- **Printing only adds:** new tables (RLS on, read-only to teachers) and
+  two new RPCs.
+
+## Spot check after the database push (read-only)
+
+```sql
+select
+  (select count(*) from supabase_migrations.schema_migrations where version in ('20261227120000', '20261228120000')) as migrations_recorded,
+  (select count(*) from public.assignments where grade_locks_at is not null or after_lock <> 'practice') as periods_with_a_lock,
+  (select count(*) from public.reviews where calculator <> 'off' or instructions_html is not null or cardinality(reference_sheet_ids) > 0) as practice_with_new_settings,
+  (select count(*) from public.assessment_attempts where paper) as paper_attempts,
+  (select count(*) from public.print_sets) as print_sets,
+  (select bool_and(relrowsecurity) from pg_class where oid in ('public.print_sets'::regclass, 'public.print_versions'::regclass)) as print_rls_on,
+  (select count(*) from pg_trigger where tgname in ('practice_attempts_closed_after_lock', 'question_responses_closed_after_lock', 'attempt_items_closed_after_lock', 'activities_practice_defaults')) as new_triggers,
+  (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and p.proname in ('save_practice_settings', 'save_practice_lock', 'create_print_set', 'record_paper_score')) as new_rpcs,
+  has_function_privilege('anon', 'public.create_print_set(uuid,text,integer,jsonb)', 'execute') as anon_can_print,
+  has_function_privilege('anon', 'public.record_paper_score(uuid,uuid,numeric,integer)', 'execute') as anon_can_score,
+  private.builtin_course_defaults('practice') as practice_defaults;
+```
+
+Expected on hosted, right after the push and before the code deploys:
+
+- `migrations_recorded` 2;
+- `periods_with_a_lock`, `practice_with_new_settings`, `paper_attempts`
+  and `print_sets` all 0;
+- `print_rls_on` true;
+- `new_triggers` 4 and `new_rpcs` 4;
+- `anon_can_print` and `anon_can_score` both false;
+- `practice_defaults` `{"after_lock": "practice", "calculator": "off",
+  "category_id": null, "reference_sheet_ids": []}`.
+
+The query ran on the local database (the counts there reflect test data,
+and local migrations aren't recorded because they were applied as files).
+
+## Checks (at the merge of main, 3c7255a, plus the test fixes below)
+
+- **Typecheck, lint, build:** pass.
+- **Unit:** 338/338. **DB (full suite):** 311/311.
+- **Browser, full run:** Chromium 225 passed, 4 failed, 6 didn't run
+  (that run also covers the WebKit `.both` specs); WebKit 10 passed,
+  1 failed, 3 didn't run. The failures:
+  - spec 20, both WebKit runs: a race in the new calculator check. Keys
+    hand focus back to the line on the next frame, and the test typed
+    before that. The test now waits for focus (no person types that
+    fast);
+  - spec 25 (rich text): the first typed letter was lost, the same kind
+    of race. The test now waits for focus;
+  - spec 13 (lab results) and spec 31 test 5: the pages didn't load in
+    time. Rerun as they were.
+- **Reruns:** specs 13, 20, 23, 25 and 31 in Chromium: 39 passed. Spec 31
+  test 4 failed this time: the server logged "Could not load this review's
+  classes", the local database's statement timeout under load (see the
+  builder-2 report). Rerun once: specs 23 and 31, 20/20. Full WebKit
+  rerun: 14/14.
+
+## Hand test (after the code is live)
+
+1. **Practice page:** open a practice. The tabs read Skills · Settings ·
+   Periods & dates, the header shows "Saved" after each change, and
+   nothing on the page says "assignment".
+2. **Quick fill:** in Periods & dates, "Due next class" picks a day that
+   matches your calendar, with the time of that class.
+3. **Grade lock:** set Grade locks, then try to move Due past it. You
+   should see the plain message saying to move Grade locks first.
+4. **Calculator (as a student, or Preview as student):** open the
+   calculator. It opens below the tool buttons. Type `2+3`, press Enter,
+   then press ×: the line reads "Ans×". Press 7 after = and it starts
+   afresh.
+5. **Windows:** open two reference sheets and the calculator; drag and
+   resize them. Below 1280 px wide they sit side by side; "Reset layout"
+   puts them back.
+6. **Print:** on an assessment, choose Print…. "Same version for everyone"
+   has no count, only the hint. Make PDFs, and check that the student copy
+   and key look right on paper (or in Save as PDF).
+7. **Versions:** print 3 versions. Each page shows "Version N", and each
+   key matches its version.
+8. **Paper score:** type a paper score for one student. On Results, their
+   row says which attempt counts, and their attempt page says "Scored on
+   paper".
