@@ -6,6 +6,7 @@ import type { IndicatorId } from "./indicators";
 import { DRAIN_LIMIT_ML, stopcockReply } from "./salty-script";
 import { ANSWER_IDS, CALCULATION_IDS, checkAnswer, checkState } from "./scoring";
 import type { LabModel, ModelEvent, Refused } from "@/lib/labs/core/model";
+import { deliver, fillToMark, pour, putOnGoggles, squeezeDropper } from "@/lib/labs/core/verbs";
 
 // The titration lab as a pure model (docs/labs/lab-framework.md §7): what
 // each action does to the bench, the reason it's refused, and what goes in
@@ -177,24 +178,30 @@ export function check(b: Bench, a: Action): Refusal | null {
       return null;
     case "indicator":
       if (guided(b) && a.id !== "phenolphthalein") return refuse("wrong_indicator");
-      // A technique check: indicator goes in after the sample.
-      if (!b.sampleIn) return refuse("indicator_no_sample", [ev("action_refused", { reason: "indicator_no_sample" })]);
-      if (b.indicator !== null) return refuse("indicator_already_in");
+      switch (squeezeDropper({ hasSample: b.sampleIn, alreadyAdded: b.indicator !== null })) {
+        // A technique check: indicator goes in after the sample.
+        case "target_empty":
+          return refuse("indicator_no_sample", [ev("action_refused", { reason: "indicator_no_sample" })]);
+        case "already_added":
+          return refuse("indicator_already_in");
+      }
       return null;
     case "fill": {
-      if (b.fillDrops !== null) {
-        // Mid-trial, a refill means starting the trial over (or its initial reading would no longer hold).
-        const open = openTrial(b);
-        if (open !== null) return refuse("trial_open", [], { trial: open });
-        // Run dry between trials (free play): filled again, as from empty.
-        if (remainingOf(b) > 0) return refuse("already_filled");
+      // Mid-trial, a refill means starting the trial over (or its initial reading would no longer hold).
+      const open = b.fillDrops !== null ? openTrial(b) : null;
+      if (open !== null) return refuse("trial_open", [], { trial: open });
+      // Run dry between trials (free play), it's filled again, as from empty.
+      switch (pour({ full: b.fillDrops !== null && remainingOf(b) > 0, outletOpen: b.stopcock > 0 })) {
+        case "already_full":
+          return refuse("already_filled");
+        // A technique check: the stopcock is closed while filling.
+        case "outlet_open":
+          return refuse("fill_stopcock_open", [ev("action_refused", { reason: "fill_stopcock_open" })]);
       }
-      // A technique check: the stopcock is closed while filling.
-      if (b.stopcock > 0) return refuse("fill_stopcock_open", [ev("action_refused", { reason: "fill_stopcock_open" })]);
       return null;
     }
     case "pipette": {
-      if (b.sampleIn) return refuse("sample_already_in");
+      if (deliver({ hasSample: b.sampleIn })) return refuse("sample_already_in");
       // Guided rough trial: the acid goes in last (burette filled, on the scale, starting reading recorded), so nothing run out lands in it.
       const initialIn = b.trials.some((t) => t.trial === 1 && t.initialReadingML !== null);
       if (guided(b) && (b.fillDrops === null || readingOf(b) < 0 || !initialIn)) return refuse("acid_too_early");
@@ -263,13 +270,14 @@ const FRESH: Partial<Bench> = { stopcock: 0, fillDrops: 0, dispensedDrops: 0, sa
 export function perform(b: Bench, a: Action): Done {
   switch (a.type) {
     case "goggles":
-      return { patch: { goggles: true }, events: [ev("put_on_goggles")] };
+      return { patch: putOnGoggles(), events: [ev("put_on_goggles")] };
     case "indicator":
       return { patch: { indicator: a.id }, events: [ev("add_indicator", { indicator: a.id, drops: 2 })] };
     case "fill":
       return { patch: { fillDrops: a.aboveDrops, dispensedDrops: 0 }, events: [ev("fill_burette", { readingML: a.aboveDrops * DROP_ML })] };
     case "pipette":
-      return { patch: { sampleIn: true, landedDrops: 0 }, events: [ev("pipette_sample", { volumeML: ANALYTE_VOLUME_ML })] };
+      // The 25.00 mL pipette, filled to its mark, delivered into the flask.
+      return { patch: { sampleIn: true, landedDrops: 0 }, events: [ev("pipette_sample", { volumeML: fillToMark(ANALYTE_VOLUME_ML).holdsML })] };
     case "new_trial":
       return { patch: FRESH, events: [ev("new_trial")] };
     case "restart_trial": {

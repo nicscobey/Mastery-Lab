@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { stepControl, type ControlSpec } from "../controls";
 import { eventsNamed, isEvent, standardName } from "../events";
+import { VERB_IDS, deliver, fillToMark, pour, putOnGoggles, squeezeDropper } from "../verbs";
 import { goldenRun } from "../golden";
 import type { LabModel } from "../model";
 import { area, band, percentError, pts, questionsScore, spread, techniqueCheck } from "../scoring/blocks";
@@ -65,4 +67,27 @@ test("golden runner: actions, refusals with their events, ticks and the after ho
   run.adjust((s) => ({ ...s, n: 100 }));
   assert.equal(run.state.n, 100);
   assert.ok(seen.length >= 4);
+});
+
+test("verbs: what each means, and in what order it refuses", () => {
+  assert.equal(pour({ full: true, outletOpen: true }), "already_full", "full is said first");
+  assert.equal(pour({ full: false, outletOpen: true }), "outlet_open");
+  assert.equal(pour({ full: false, outletOpen: false }), null);
+  assert.equal(squeezeDropper({ hasSample: false, alreadyAdded: true }), "target_empty", "no sample is said first");
+  assert.equal(squeezeDropper({ hasSample: true, alreadyAdded: true }), "already_added");
+  assert.equal(squeezeDropper({ hasSample: true, alreadyAdded: false }), null);
+  assert.equal(deliver({ hasSample: true }), "target_has_sample");
+  assert.equal(deliver({ hasSample: false }), null);
+  assert.deepEqual(fillToMark(25), { holdsML: 25 });
+  assert.deepEqual(putOnGoggles(), { goggles: true });
+  assert.ok(VERB_IDS.includes("fill-to-mark") && VERB_IDS.includes("deliver") && VERB_IDS.includes("tare") && VERB_IDS.includes("wait-until-steady"));
+});
+
+test("controls: a range steps within its bounds, to a hundredth", () => {
+  const c: ControlSpec = { id: "stopcock", name: "Stopcock", hand: "left", kind: { range: [0, 1], step: 0.05 }, keys: [] };
+  assert.equal(stepControl(c, 0, 1), 0.05);
+  assert.equal(stepControl(c, 0.98, 1), 1);
+  assert.equal(stepControl(c, 0.03, -1), 0);
+  assert.equal(stepControl(c, 0.1 + 0.2, 1), 0.35);
+  assert.throws(() => stepControl({ ...c, kind: { toggle: true } }, 0, 1));
 });
