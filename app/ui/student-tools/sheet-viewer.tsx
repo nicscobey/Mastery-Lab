@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SHEETS, type SheetId } from "@/lib/reference-sheets/registry";
-import { SHEET_VIEWS } from "@/app/ui/reference-sheets/sheets";
+import { isGridKey, nextCell, valueCells, type ValueCell } from "@/lib/reference-sheets/values";
+import { SHEET_VIEWS, valueBox } from "@/app/ui/reference-sheets/sheets";
 
 // One reference sheet inside its tool window (docs/one-page-builder-design.md
 // §10.2; zoom as in docs/assessments-design.md §4.4).
@@ -14,6 +15,12 @@ import { SHEET_VIEWS } from "@/app/ui/reference-sheets/sheets";
 // with focus outside the windows: they zoom the sheet used last (`active`),
 // so the page itself never zooms. Pan: drag, scroll or the arrow keys
 // (without Alt: Alt+arrow moves the window). 0 fits the sheet.
+//
+// Values (with `onInsert`, when the calculator is allowed): the atomic masses
+// and electronegativity values are buttons over the drawing. A click that
+// doesn't drag inserts the value; by keyboard, Tab reaches the values once,
+// the arrow keys (and Home/End) move around the table, Enter inserts. A short
+// "Inserted 22.990" note confirms it. Decisions: docs/review/sheet-insert.md.
 
 type View = { scale: number; x: number; y: number };
 
@@ -24,7 +31,16 @@ const PAN_STEP = 80;
 // Safari's trackpad pinch events (not in the DOM typings).
 type GestureEvent = Event & { scale: number; clientX: number; clientY: number };
 
-export function SheetViewer({ sheet, active }: { sheet: SheetId; active: boolean }) {
+export function SheetViewer({
+  sheet,
+  active,
+  onInsert,
+}: {
+  sheet: SheetId;
+  active: boolean;
+  /** Puts a value into the calculator; without it the sheet is plain. */
+  onInsert?: (cell: ValueCell, how: "pointer" | "keyboard") => void;
+}) {
   const rootRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
@@ -41,6 +57,26 @@ export function SheetViewer({ sheet, active }: { sheet: SheetId; active: boolean
     [sheetW, sheetH],
   );
   const shown = view ?? (size ? fitted(size) : null);
+
+  // Clickable values, the one Tab reaches (the rest by arrow keys), and the note.
+  const cells = useMemo(() => (onInsert ? valueCells(sheet) : []), [sheet, onInsert]);
+  const [current, setCurrent] = useState<string | null>(null);
+  const tabStop = current ?? cells[0]?.key ?? null;
+  const [note, setNote] = useState<string | null>(null);
+  const noteTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(noteTimer.current), []);
+  // A press on a value: inserted on release unless it became a drag.
+  const press = useRef<{ x: number; y: number; key: string; moved: boolean } | null>(null);
+
+  const pick = (key: string, how: "pointer" | "keyboard") => {
+    const cell = cells.find((c) => c.key === key);
+    if (!cell || !onInsert) return;
+    onInsert(cell, how);
+    setCurrent(key);
+    setNote(`Inserted ${cell.insert}`);
+    window.clearTimeout(noteTimer.current);
+    noteTimer.current = window.setTimeout(() => setNote(null), 3000);
+  };
 
   // Pointers down on the sheet (drag with one, pinch with two).
   const touches = useRef(new Map<number, { x: number; y: number }>());
@@ -198,6 +234,8 @@ export function SheetViewer({ sheet, active }: { sheet: SheetId; active: boolean
     if (e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const value = (e.target as Element).closest?.("[data-value]")?.getAttribute("data-value");
+    press.current = touches.current.size === 1 && value ? { x: e.clientX, y: e.clientY, key: value, moved: false } : null;
     if (touches.current.size === 2) {
       const [a, b] = [...touches.current.values()];
       pinch.current = { distance: Math.hypot(a.x - b.x, a.y - b.y) };
@@ -208,6 +246,7 @@ export function SheetViewer({ sheet, active }: { sheet: SheetId; active: boolean
     if (!previous) return;
     const point = { x: e.clientX, y: e.clientY };
     touches.current.set(e.pointerId, point);
+    if (press.current && Math.hypot(point.x - press.current.x, point.y - press.current.y) > 6) press.current.moved = true;
     if (touches.current.size === 1) {
       update((v) => ({ ...v, x: v.x + point.x - previous.x, y: v.y + point.y - previous.y }));
     } else if (touches.current.size === 2 && pinch.current) {
@@ -221,8 +260,31 @@ export function SheetViewer({ sheet, active }: { sheet: SheetId; active: boolean
     }
   };
   const onPointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    // A click on a value (not a drag, not a pinch) inserts it.
+    if (e.type === "pointerup" && press.current && !press.current.moved && touches.current.size === 1) pick(press.current.key, "pointer");
+    press.current = null;
     touches.current.delete(e.pointerId);
     if (touches.current.size < 2) pinch.current = null;
+  };
+
+  /** Arrow keys on a value: move to the next one, focus it, and pan it into view. */
+  const onValueKey = (e: React.KeyboardEvent<HTMLButtonElement>, key: string) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || !isGridKey(e.key)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const next = nextCell(cells, key, e.key);
+    setCurrent(next);
+    rootRef.current?.querySelector<HTMLButtonElement>(`[data-value="${next}"]`)?.focus({ preventScroll: true });
+    const cell = cells.find((c) => c.key === next);
+    const box = cell ? valueBox(sheet, cell) : null;
+    const { size: s, view: v } = live.current;
+    if (!box || !s || !v) return;
+    const left = v.x + box.x * v.scale;
+    const top = v.y + box.y * v.scale;
+    const right = left + box.w * v.scale;
+    const bottom = top + box.h * v.scale;
+    if (left >= 0 && top >= 0 && right <= s.w && bottom <= s.h) return;
+    update((w) => ({ ...w, x: s.w / 2 - (box.x + box.w / 2) * w.scale, y: s.h / 2 - (box.y + box.h / 2) * w.scale }));
   };
 
   const title = SHEETS.find((s) => s.id === sheet)!.title;
@@ -251,11 +313,42 @@ export function SheetViewer({ sheet, active }: { sheet: SheetId; active: boolean
             style={{ width: sheetW, height: sheetH, transform: `translate(${shown.x}px, ${shown.y}px) scale(${shown.scale})` }}
           >
             <Sheet />
+            {cells.length > 0 && (
+              <div role="group" aria-label={`${title} values: Enter puts one in the calculator; arrow keys move.`} data-testid="sheet-values">
+                {cells.map((c) => {
+                  const box = valueBox(sheet, c);
+                  if (!box) return null;
+                  return (
+                    <button
+                      key={c.key}
+                      type="button"
+                      data-value={c.key}
+                      tabIndex={c.key === tabStop ? 0 : -1}
+                      aria-label={`${c.name}, ${c.what} ${c.printed}. Insert into the calculator`}
+                      // Keyboard (Enter/Space) only: a pointer click is handled on release, so a drag never inserts.
+                      onClick={(e) => e.detail === 0 && pick(c.key, "keyboard")}
+                      onKeyDown={(e) => onValueKey(e, c.key)}
+                      onFocus={() => setCurrent(c.key)}
+                      className="absolute cursor-pointer rounded-[3px] hover:bg-brand-500/15 focus-visible:bg-brand-500/15 focus-visible:outline-[5px] focus-visible:outline-brand-500"
+                      style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
+                    />
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
       </div>
       <div className="flex items-center gap-1.5 border-t border-slate-200 px-3 py-1.5">
-        <p className="mr-auto hidden text-xs text-slate-500 sm:block">Drag to move · pinch or + and − to zoom</p>
+        <p className="mr-auto min-w-0 truncate text-xs" role="status" aria-live="polite" data-testid="sheet-note">
+          {note ? (
+            <span className="font-medium text-accent-800">{note}</span>
+          ) : (
+            <span className="hidden text-slate-500 sm:inline">
+              {cells.length > 0 ? "Click a value to insert it · drag to move · + and − to zoom" : "Drag to move · pinch or + and − to zoom"}
+            </span>
+          )}
+        </p>
         <button type="button" onClick={() => zoomBy(1 / ZOOM_STEP)} className={iconButton} aria-label="Zoom out" title="Zoom out (−)">
           −
         </button>

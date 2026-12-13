@@ -216,6 +216,67 @@ test.describe("student sitting", () => {
   });
 });
 
+test.describe("values into the calculator", () => {
+  test.use({ storageState: authFile("student") });
+
+  test("click a mass or an electronegativity value to insert it; a drag doesn't; arrow keys and Enter work", async ({ page }) => {
+    await noFullscreen(page);
+    await page.goto(`/tests/${quiz.periodTestId}`);
+    await page.getByRole("main").getByTestId("enter-fullscreen").click();
+    await expect(page.getByRole("main").getByTestId("test-question").first()).toBeVisible();
+    await page.getByTestId("reference-button").click();
+    await page.getByTestId("reference-menu").getByRole("menuitemcheckbox", { name: "Periodic table", exact: true }).click();
+    const table = page.getByRole("dialog", { name: "Periodic table", exact: true });
+    const value = (symbol: string) => table.locator(`[data-value="${symbol}"]`);
+
+    // A click opens the calculator with the value in it, and says so.
+    await value("Na").click();
+    const calc = page.getByTestId("calculator-window");
+    const line = calc.getByTestId("calculator-input");
+    await expect(line).toHaveValue("22.990");
+    await expect(table.getByTestId("sheet-note")).toHaveText("Inserted 22.990");
+    await expect(line).toBeFocused();
+    await calc.getByRole("button", { name: "times", exact: true }).click();
+    await value("Cl").click();
+    await expect(line).toHaveValue("22.990×35.453");
+
+    // A drag that starts on a value moves the sheet and inserts nothing.
+    const k = (await value("K").boundingBox())!;
+    await page.mouse.move(k.x + k.width / 2, k.y + k.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(k.x + k.width / 2 + 60, k.y + k.height / 2 + 30, { steps: 5 });
+    await page.mouse.up();
+    await expect(line).toHaveValue("22.990×35.453");
+
+    // Keyboard: arrows move between values, Enter inserts, focus stays on the sheet.
+    await calc.getByRole("button", { name: "equals", exact: true }).click();
+    await expect(calc.getByTestId("calculator-result")).toHaveText(/^= 815\.06/);
+    // = hands focus back to the line on the next frame; then move it to the sheet.
+    await expect(line).toBeFocused();
+    await value("Na").focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(value("Mg")).toBeFocused();
+    await expect(value("Mg")).toHaveAttribute("aria-label", "Magnesium, atomic mass 24.305. Insert into the calculator");
+    await page.keyboard.press("Enter");
+    await expect(line).toHaveValue("24.305", { timeout: 5000 });
+    await expect(value("Mg")).toBeFocused();
+
+    // Electronegativity: values with a number only; the other sheets stay plain.
+    await calc.getByRole("button", { name: "Clear", exact: true }).click();
+    await page.getByTestId("reference-button").click();
+    await page.getByTestId("reference-menu").getByRole("menuitemcheckbox", { name: "Electronegativity", exact: true }).click();
+    const en = page.getByRole("dialog", { name: "Electronegativity", exact: true });
+    await expect(en.locator('[data-value="He"]')).toHaveCount(0);
+    await en.locator('[data-value="Cl"]').click();
+    await expect(line).toHaveValue("3.16");
+    await page.getByTestId("reference-button").click();
+    await page.getByTestId("reference-menu").getByRole("menuitemcheckbox", { name: "Polyatomic ions", exact: true }).click();
+    const ions = page.getByRole("dialog", { name: "Polyatomic ions", exact: true });
+    await expect(ions.getByTestId("reference-sheet")).toBeVisible();
+    await expect(ions.getByTestId("sheet-values")).toHaveCount(0);
+  });
+});
+
 test.describe("Preview as student", () => {
   test.use({ storageState: authFile("teacher") });
 
@@ -223,6 +284,12 @@ test.describe("Preview as student", () => {
     await page.goto(`/classes/${chem.id}/tests/${quiz.testId}/preview`);
     await start(page, true);
     await checkEverySheet(page);
+    // In full screen, a value clicked on a sheet still goes into the calculator.
+    await page.getByTestId("reference-button").click();
+    await page.getByTestId("reference-menu").getByRole("menuitemcheckbox", { name: "Periodic table", exact: true }).click();
+    await page.getByRole("dialog", { name: "Periodic table", exact: true }).locator('[data-value="O"]').click();
+    await expect(page.getByTestId("calculator-window").getByTestId("calculator-input")).toHaveValue("15.999");
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(true);
   });
 
   test("without full screen: every sheet is drawn and the zoom is a number", async ({ page }) => {

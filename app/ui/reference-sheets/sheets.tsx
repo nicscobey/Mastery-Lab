@@ -4,6 +4,7 @@ import { electronegativityOf } from "@/lib/reference-sheets/electronegativity";
 import { ELEMENTS, positionOf } from "@/lib/reference-sheets/periodic-table";
 import { IONS, formulaParts } from "@/lib/reference-sheets/polyatomic-ions";
 import type { SheetId } from "@/lib/reference-sheets/registry";
+import type { ValueCell } from "@/lib/reference-sheets/values";
 import { ANIONS, LEGEND, SOLUBILITY } from "@/lib/reference-sheets/solubility";
 
 // The reference sheets, drawn as SVG from lib/reference-sheets so they stay
@@ -366,3 +367,22 @@ export const SHEET_VIEWS: Record<SheetId, SheetView> = {
     Sheet: Solubility,
   },
 };
+
+/**
+ * Where a clickable value's box is on its drawn sheet, in the sheet's own
+ * units (lib/reference-sheets/values.ts): the whole element box, so it's an
+ * easy target. Null for a sheet without values.
+ */
+export function valueBox(sheet: SheetId, cell: ValueCell): { x: number; y: number; w: number; h: number } | null {
+  // The cell's column is as drawn; the layout functions take the f-block's own column.
+  const col = cell.row > 7 ? cell.col - 2 : cell.col;
+  if (sheet === "periodic-table") {
+    const { x, y } = ptBox(cell.row, col);
+    return { x: x + 2, y: y + 2, w: PT.cell - 4, h: PT.height - 4 };
+  }
+  if (sheet === "electronegativity") {
+    const { x, y } = enBox(cell.row, col);
+    return { x: x + 1.5, y: y + 1.5, w: EN.cell - 3, h: EN.cell - 3 };
+  }
+  return null;
+}

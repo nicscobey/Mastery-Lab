@@ -4,6 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { SHEETS, type SheetId } from "@/lib/reference-sheets/registry";
+import type { ValueCell } from "@/lib/reference-sheets/values";
 import {
   clampRect,
   CALC_SIZE,
@@ -18,7 +19,7 @@ import {
   type ToolsLayout,
   type ToolsMode,
 } from "@/lib/student-tools";
-import { Calculator } from "./calculator";
+import { Calculator, type CalculatorHandle } from "./calculator";
 import { SheetViewer } from "./sheet-viewer";
 
 // The student's tools in practice, assessments and their previews
@@ -98,6 +99,10 @@ export function StudentTools({
   const [toolbarBottom, setToolbarBottom] = useState(96);
   // The sheet menu's place (open) or null (closed).
   const [menu, setMenu] = useState<{ top: number; right: number } | null>(null);
+  // Values clicked on a sheet go into the calculator: through its handle when
+  // it's open, or as the line it opens with.
+  const calcHandle = useRef<CalculatorHandle>(null);
+  const [calcStart, setCalcStart] = useState("");
   const calcButton = useRef<HTMLButtonElement>(null);
   const refButton = useRef<HTMLButtonElement>(null);
   const menuId = useId();
@@ -158,7 +163,7 @@ export function StudentTools({
     return defaultRect("sheet", sheetIds.indexOf(id), v, "scientific", toolbarBottom);
   };
 
-  const openWindow = (id: WindowId) => {
+  const openWindow = (id: WindowId, focus = true) => {
     if (!layout) setLayout(readLayout(item));
     setViewport(viewportNow());
     setTarget(container?.current ?? null);
@@ -167,7 +172,7 @@ export function StudentTools({
     setStack((o) => [...o.filter((x) => x !== id), id]);
     if (open.length === 0) onOpenChange?.(true);
     // Focus the new window once it's drawn.
-    requestAnimationFrame(() => {
+    if (focus) requestAnimationFrame(() => {
       const el = document.querySelector<HTMLElement>(`[data-tool-window="${id}"]`);
       (el?.querySelector<HTMLElement>("[data-autofocus]") ?? el)?.focus();
     });
@@ -179,8 +184,22 @@ export function StudentTools({
     setStack((o) => o.filter((x) => x !== id));
     setMinimized((m) => m.filter((x) => x !== id));
     if (next.length === 0) onOpenChange?.(false);
+    if (id === "calculator") setCalcStart("");
     (id === "calculator" ? calcButton : refButton).current?.focus();
   };
+
+  /** A value clicked (or chosen by keyboard) on a sheet: into the calculator, opening it if needed. */
+  const insertValue = (cell: ValueCell, how: "pointer" | "keyboard") => {
+    if (open.includes("calculator") && calcHandle.current) {
+      setMinimized((m) => m.filter((x) => x !== "calculator"));
+      calcHandle.current.insert(cell.insert, how === "pointer");
+    } else {
+      setCalcStart(cell.insert);
+      // By keyboard, focus stays on the sheet's value.
+      openWindow("calculator", how === "pointer");
+    }
+  };
+  const onInsert = calculator === "off" ? undefined : insertValue;
 
   const toggle = (id: WindowId) => (open.includes(id) && !minimized.includes(id) ? closeWindow(id) : openWindow(id));
 
@@ -221,6 +240,9 @@ export function StudentTools({
               rect={null}
               viewport={viewport}
               calculator={calculator}
+              calcStart={calcStart}
+              calcHandle={calcHandle}
+              onInsert={onInsert}
               active={id === topSheet}
               onFront={() => toFront(id)}
               onMinimize={(min) => setMinimized((m) => (min ? [...m, id] : m.filter((x) => x !== id)))}
@@ -240,6 +262,9 @@ export function StudentTools({
             rect={rectOf(id, layout, viewport)}
             viewport={viewport}
             calculator={calculator}
+            calcStart={calcStart}
+            calcHandle={calcHandle}
+            onInsert={onInsert}
             active={id === topSheet}
             onFront={() => toFront(id)}
             onMinimize={(min) => setMinimized((m) => (min ? [...m, id] : m.filter((x) => x !== id)))}
@@ -417,6 +442,9 @@ function ToolWindow({
   rect,
   viewport,
   calculator,
+  calcStart,
+  calcHandle,
+  onInsert,
   active,
   onFront,
   onMinimize,
@@ -430,6 +458,9 @@ function ToolWindow({
   rect: Rect | null;
   viewport: Viewport;
   calculator: "off" | "basic" | "scientific";
+  calcStart: string;
+  calcHandle: React.RefObject<CalculatorHandle | null>;
+  onInsert?: (cell: ValueCell, how: "pointer" | "keyboard") => void;
   active: boolean;
   onFront: () => void;
   onMinimize: (minimized: boolean) => void;
@@ -554,7 +585,11 @@ function ToolWindow({
       </header>
       {/* Hidden, not removed, while minimized: the calculator keeps its line and history. */}
       <div className={minimized ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
-        {isCalc ? <Calculator kind={calculator === "basic" ? "basic" : "scientific"} /> : <SheetViewer sheet={id} active={active} />}
+        {isCalc ? (
+          <Calculator kind={calculator === "basic" ? "basic" : "scientific"} initialLine={calcStart} handle={calcHandle} />
+        ) : (
+          <SheetViewer sheet={id} active={active} onInsert={onInsert} />
+        )}
       </div>
       {!minimized && floating && !isCalc && (
         <div

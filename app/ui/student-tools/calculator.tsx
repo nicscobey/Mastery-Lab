@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useImperativeHandle, useRef, useState, type Ref } from "react";
 import {
   BASIC_KEYS,
   evaluate,
@@ -22,10 +22,22 @@ import {
 
 type Entry = { line: string; result: string };
 
-export function Calculator({ kind }: { kind: "basic" | "scientific" }) {
+/** For the reference sheets: put a value into the line (focus: move the typing there too). */
+export type CalculatorHandle = { insert: (text: string, focus: boolean) => void };
+
+export function Calculator({
+  kind,
+  initialLine = "",
+  handle,
+}: {
+  kind: "basic" | "scientific";
+  /** The line it opens with (a value clicked on a reference sheet). */
+  initialLine?: string;
+  handle?: Ref<CalculatorHandle>;
+}) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [line, setLine] = useState("");
+  const [line, setLine] = useState(initialLine);
   const [result, setResult] = useState<{ text: string; error: boolean } | null>(null);
   const [ans, setAns] = useState(0);
   const [mode, setMode] = useState<AngleMode>("deg");
@@ -54,29 +66,33 @@ export function Calculator({ kind }: { kind: "basic" | "scientific" }) {
   };
 
   /** Replaces the line with `next` (the result clears; it's in the history), cursor at the end. */
-  const startLine = (next: string) => {
+  const startLine = (next: string, focus = true) => {
     const el = inputRef.current;
     setLine(next);
     setResult(null);
     setFresh(false);
-    requestAnimationFrame(() => {
+    if (focus) requestAnimationFrame(() => {
       el?.focus();
       el?.setSelectionRange(next.length, next.length);
     });
   };
 
   /** Types `text` at the cursor (or replaces the selection) and keeps focus in the line. Right after =, starts a new line. */
-  const insert = (text: string) => {
-    if (fresh.current) return startLine(lineAfterResult(text));
+  // Without focus (a value inserted by keyboard from a sheet), the caret ends
+  // up after the new text anyway: a changed value puts it at the end.
+  const insert = (text: string, focus = true) => {
+    if (fresh.current) return startLine(lineAfterResult(text), focus);
     const el = inputRef.current;
     const start = el?.selectionStart ?? line.length;
     const end = el?.selectionEnd ?? line.length;
     setLine(line.slice(0, start) + text + line.slice(end));
-    requestAnimationFrame(() => {
+    if (focus) requestAnimationFrame(() => {
       el?.focus();
       el?.setSelectionRange(start + text.length, start + text.length);
     });
   };
+
+  useImperativeHandle(handle, () => ({ insert }));
 
   const press = (k: CalcKey) => {
     if (k.insert) {
