@@ -89,6 +89,42 @@ async function checkCalculator(page: Page) {
   for (const key of ["sine", "3", "0", "close parenthesis", "equals"]) await calc.getByRole("button", { name: key, exact: true }).click();
   await expect(calc.getByTestId("calculator-result")).toHaveText("= 0.5");
   await expect(calc.getByTestId("calculator-history").getByRole("listitem")).toHaveCount(2);
+
+  // TI-84 style after =: an operator (clicked or typed) goes on from Ans…
+  await calc.getByRole("button", { name: "times", exact: true }).click();
+  await expect(line).toHaveValue("Ans×");
+  await expect(calc.getByTestId("calculator-result")).toHaveText("");
+  await calc.getByRole("button", { name: "2", exact: true }).click();
+  await calc.getByRole("button", { name: "equals", exact: true }).click();
+  await expect(calc.getByTestId("calculator-result")).toHaveText("= 1");
+  await expect(calc.getByTestId("calculator-history").getByRole("listitem").first()).toContainText("Ans×2");
+  await page.keyboard.type("+3");
+  await expect(line).toHaveValue("Ans+3");
+  await line.press("Enter");
+  await expect(calc.getByTestId("calculator-result")).toHaveText("= 4");
+  await calc.getByRole("button", { name: "squared", exact: true }).click();
+  await expect(line).toHaveValue("Ans^2");
+  await line.press("Enter");
+  await expect(calc.getByTestId("calculator-result")).toHaveText("= 16");
+  // …a digit or a function starts a fresh line…
+  await page.keyboard.type("9");
+  await expect(line).toHaveValue("9");
+  await line.press("Enter");
+  await calc.getByRole("button", { name: "square root", exact: true }).click();
+  await expect(line).toHaveValue("√(");
+  await page.keyboard.type("16)");
+  await line.press("Enter");
+  await expect(calc.getByTestId("calculator-result")).toHaveText("= 4");
+  // …and an arrow key keeps the old line for editing.
+  await line.press("ArrowLeft");
+  await page.keyboard.type("+9");
+  await expect(line).toHaveValue("√(16+9)");
+  await line.press("Enter");
+  await expect(calc.getByTestId("calculator-result")).toHaveText("= 5");
+  // Clicking into the line keeps it too (the click lands after the short line).
+  await line.click();
+  await page.keyboard.type("0");
+  await expect(line).toHaveValue("√(16+9)0");
 }
 
 test.describe("student sitting", () => {

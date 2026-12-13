@@ -1,7 +1,7 @@
 // The student calculator's arithmetic (lib/calculator.ts).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BASIC_KEYS, evaluate, formatResult, pushHistory, scientificKeys } from "../calculator";
+import { BASIC_KEYS, evaluate, formatResult, pushHistory, scientificKeys, continuesFromAnswer, lineAfterResult } from "../calculator";
 
 const value = (text: string, options?: Parameters<typeof evaluate>[1]) => {
   const r = evaluate(text, options);
@@ -110,4 +110,16 @@ test("keys: basic and scientific, each with a spoken label; history keeps 10", (
   assert.deepEqual(h, [11, 10, 9, 8, 7, 6, 5, 4, 3, 2]);
   // Every key's text, typed in order, evaluates: the keys and the parser agree.
   close("7÷2×3−1+4", 13.5);
+});
+
+test("right after =: an operator goes on from Ans, anything else starts a fresh line (TI-84)", () => {
+  for (const op of ["+", "−", "×", "÷", "^", "^2", "%", "*", "/", "-"]) {
+    assert.equal(lineAfterResult(op), `Ans${op}`, op);
+    assert.equal(evaluate(lineAfterResult(op) + (op === "^2" || op === "%" ? "" : "2"), { ans: 3 }).ok, true, op);
+  }
+  for (const fresh of ["7", ".", "sin(", "asin(", "log(", "10^(", "e^(", "√(", "(", ")", "π", "Ans", "E"]) {
+    assert.equal(continuesFromAnswer(fresh), false, fresh);
+    assert.equal(lineAfterResult(fresh), fresh, fresh);
+  }
+  assert.deepEqual(evaluate(lineAfterResult("×") + "2", { ans: 0.5 }), { ok: true, value: 1 });
 });

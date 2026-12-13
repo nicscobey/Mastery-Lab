@@ -307,6 +307,23 @@ export function scientificKeys(second: boolean): CalcKey[] {
   ];
 }
 
+/**
+ * TI-84 style, right after = shows a result: an operator (+ − × ÷ ^ %, and
+ * the x² and xʸ keys, which insert "^2" and "^") goes on from the answer, so
+ * the new line starts "Ans"; anything else (a digit, a function, a
+ * parenthesis, π, Ans, EE) starts a fresh line. Typed "*", "/" and "-" count
+ * as operators too. (−), the negative sign, starts a fresh line: the caller
+ * passes it as a number's sign, not through here.
+ */
+export function continuesFromAnswer(text: string): boolean {
+  return /^[+\-−×÷*/^%]/.test(text);
+}
+
+/** The new line when `text` is the first thing entered after =. */
+export function lineAfterResult(text: string): string {
+  return continuesFromAnswer(text) ? `Ans${text}` : text;
+}
+
 /** The last 10 calculations, newest first. */
 export const HISTORY_SIZE = 10;
 export function pushHistory<T>(history: T[], entry: T): T[] {

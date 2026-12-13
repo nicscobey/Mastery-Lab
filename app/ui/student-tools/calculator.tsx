@@ -5,6 +5,7 @@ import {
   BASIC_KEYS,
   evaluate,
   formatResult,
+  lineAfterResult,
   pushHistory,
   scientificKeys,
   type AngleMode,
@@ -14,7 +15,9 @@ import {
 // The student calculator (docs/one-page-builder-design.md §10.1). Type or
 // click: the keys insert into the same line at the cursor; Enter evaluates,
 // Esc clears. Degrees by default. Results show 10 significant figures and are
-// announced politely. No "Copy to answer": every question is multiple choice
+// announced politely. Right after = (TI-84 style), an operator starts a new
+// line "Ans…" and anything else starts a fresh line; clicking into the line or
+// an arrow key keeps it for editing. No "Copy to answer": every question is multiple choice
 // for now (decision in docs/review/builder-3.md).
 
 type Entry = { line: string; result: string };
@@ -28,6 +31,12 @@ export function Calculator({ kind }: { kind: "basic" | "scientific" }) {
   const [mode, setMode] = useState<AngleMode>("deg");
   const [second, setSecond] = useState(false);
   const [history, setHistory] = useState<Entry[]>([]);
+  // A result is showing and nothing has touched the line since =.
+  // A ref, not state: typed keys arrive faster than renders.
+  const fresh = useRef(false);
+  const setFresh = (v: boolean) => {
+    fresh.current = v;
+  };
   const keys = kind === "scientific" ? scientificKeys(second) : BASIC_KEYS;
 
   const equals = () => {
@@ -38,13 +47,27 @@ export function Calculator({ kind }: { kind: "basic" | "scientific" }) {
       setResult({ text, error: false });
       setAns(r.value);
       setHistory((h) => pushHistory(h, { line, result: text }));
+      setFresh(true);
     } else {
       setResult({ text: r.error, error: true });
     }
   };
 
-  /** Types `text` at the cursor (or replaces the selection) and keeps focus in the line. */
+  /** Replaces the line with `next` (the result clears; it's in the history), cursor at the end. */
+  const startLine = (next: string) => {
+    const el = inputRef.current;
+    setLine(next);
+    setResult(null);
+    setFresh(false);
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(next.length, next.length);
+    });
+  };
+
+  /** Types `text` at the cursor (or replaces the selection) and keeps focus in the line. Right after =, starts a new line. */
   const insert = (text: string) => {
+    if (fresh.current) return startLine(lineAfterResult(text));
     const el = inputRef.current;
     const start = el?.selectionStart ?? line.length;
     const end = el?.selectionEnd ?? line.length;
@@ -61,11 +84,15 @@ export function Calculator({ kind }: { kind: "basic" | "scientific" }) {
       if (second) setSecond(false);
       return;
     }
+    // Like the other keys, =, AC and 2nd leave the typing in the line.
+    if (k.action === "equals" || k.action === "clear" || k.action === "second") requestAnimationFrame(() => inputRef.current?.focus());
     if (k.action === "equals") equals();
     else if (k.action === "clear") {
       setLine("");
       setResult(null);
+      setFresh(false);
     } else if (k.action === "back") {
+      setFresh(false);
       const el = inputRef.current;
       const start = el?.selectionStart ?? line.length;
       const end = el?.selectionEnd ?? line.length;
@@ -76,7 +103,11 @@ export function Calculator({ kind }: { kind: "basic" | "scientific" }) {
         el?.setSelectionRange(from, from);
       });
     } else if (k.action === "second") setSecond(!second);
-    else if (k.action === "negate") insert("−");
+    // (−) is a number's sign: after = it starts a fresh line, never "Ans−".
+    else if (k.action === "negate") {
+      if (fresh.current) startLine("−");
+      else insert("−");
+    }
   };
 
   const keyClass = (k: CalcKey) => {
@@ -98,8 +129,21 @@ export function Calculator({ kind }: { kind: "basic" | "scientific" }) {
           ref={inputRef}
           id={inputId}
           value={line}
-          onChange={(e) => setLine(e.target.value)}
+          onChange={(e) => {
+            setLine(e.target.value);
+            setFresh(false);
+          }}
+          // Typed text right after =: an operator goes on from Ans, anything else starts afresh.
+          onBeforeInput={(e) => {
+            const text = (e.nativeEvent as InputEvent).data;
+            if (!fresh.current || !text) return;
+            e.preventDefault();
+            startLine(lineAfterResult(text));
+          }}
+          // Clicking into the line keeps it for editing.
+          onPointerDown={() => setFresh(false)}
           onKeyDown={(e) => {
+            if (/^(Arrow|Home|End|Backspace|Delete)/.test(e.key)) setFresh(false);
             if (e.key === "Enter") {
               e.preventDefault();
               equals();
@@ -109,6 +153,7 @@ export function Calculator({ kind }: { kind: "basic" | "scientific" }) {
               e.stopPropagation();
               setLine("");
               setResult(null);
+              setFresh(false);
             }
           }}
           inputMode="decimal"
@@ -176,6 +221,7 @@ export function Calculator({ kind }: { kind: "basic" | "scientific" }) {
                   type="button"
                   onClick={() => {
                     setLine(h.line);
+                    setFresh(false);
                     inputRef.current?.focus();
                   }}
                   className="flex w-full justify-between gap-3 rounded px-1 py-0.5 text-left font-mono hover:bg-slate-100"

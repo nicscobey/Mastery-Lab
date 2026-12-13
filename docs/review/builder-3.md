@@ -397,3 +397,22 @@ unit 337/337, DB 311/311, spec 32 passes (Chromium).
    digit or hyphen; it now allows 20 (`reviews_reference_sheets_count`
    too), like assessments. DB test: both places accept and refuse the same
    lists.
+
+# Calculator: TI-84 style after = (Dec 12)
+
+- Right after = shows a result, an operator (+ − × ÷ ^ %, x², xʸ, or typed
+  `+ - * / ^`) starts a new line "Ans" plus that operator, e.g. "Ans×".
+- A digit, ".", a function (sin, log, √, 10ˣ…), a parenthesis, π, Ans or
+  EE starts a fresh line. EE starts fresh rather than "AnsE", because the
+  calculator reads "AnsE2" as Ans × e × 2.
+- (−) is a number's sign, so after = it starts a fresh line "−", never
+  "Ans−".
+- Clicking into the line, an arrow key, Home/End, Backspace or Delete keeps
+  the old line for editing. Clicking a history entry does too.
+- The old line and its result go into the history when = is pressed, as
+  before. When the new line starts, the result under it clears.
+- Also fixed: clicking =, AC or 2nd left focus on that button, so typing
+  afterwards went nowhere. Now, like every other key, they leave the
+  cursor in the line.
+- Code: `lineAfterResult`/`continuesFromAnswer` in `lib/calculator.ts`
+  (unit test); spec 20 checks it in both browsers.
