@@ -40,6 +40,8 @@ test("a guided run to the end through the notebook widgets gives the same score"
 
   // The data table: the step's cell is selected; typing the reading records it in that cell.
   await jump(stepIndex("initial-1"));
+  // The live table only shows with the camera at the computer (as a student clicks it).
+  await page.evaluate(() => (window as unknown as { __labPicks: { activate(id: string): void } }).__labPicks.activate("computer"));
   const cell = page.locator('[data-testid^="cell-"][aria-pressed="true"]');
   await expect(cell).toHaveCount(1);
   await expect(cell).toHaveAttribute("data-testid", /^cell-\d-initial$/);
