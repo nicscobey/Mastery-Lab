@@ -16,8 +16,10 @@ gets its own design doc (like the others in `docs/`) before any code.
     item 9 of 2026-12-09 below);
   - **class-wide attempts, with Average** (step 7; item 3 of 2026-12-09
     below).
-- Built on branch `builder-3`, not live yet: steps 8 (calculator and
-  movable windows), 9 (the practice page) and 10 (printing).
+- **One-page builder, steps 8–10** (live 2026-12-12; notes:
+  `docs/review/builder-3.md`): the student calculator and movable
+  reference-sheet windows (item 4 of 2026-12-09 below), the practice page,
+  and printing assessments.
 
 ## Titration lab: fix before it's ready (MVP, found 2026-12-09)
 
@@ -246,7 +248,7 @@ sees the work.
 - **Done, live 2026-12-12:** all of the above (builder step 7). As
   built, see `docs/review/builder-2.md` (Step 7).
 
-### 4. Built-in calculator for practice, quizzes and tests
+### 4. Built-in calculator for practice, quizzes and tests (done: live 2026-12-12)
 
 - A per-item setting: **Off / Basic / Scientific** (set on the practice, or
   in a quiz or test's settings, next to reference sheets).
@@ -260,9 +262,9 @@ sees the work.
 
 ### 5. Click a value on a reference sheet to insert it
 
-- **Next** (decided 2026-12-12): the next batch, now that the movable
-  reference-sheet windows and the calculator (item 4) are built (builder
-  step 8, branch `builder-3`, not live yet). Not started.
+- **Next** (decided 2026-12-12; first in `docs/queue.md`): the movable
+  reference-sheet windows and the calculator (item 4) are live. Not
+  started.
 - Clicking an atomic mass on the periodic table (or a value on the
   electronegativity sheet) **inserts** it into whichever box the student
   used last: the calculator or the answer box. A short "Inserted 22.99"
