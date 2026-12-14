@@ -91,9 +91,9 @@ each student, as their teacher and as another teacher.
 1. **Indexes as well as the rewrite.** The rewrite alone lets the filter
    reach the tables, but neither table had an index starting with the
    student, so Postgres 17 would still read every row to find one
-   student's. The two indexes are small (1.0 MB and 0.4 MB locally). On the hosted
-database, building them briefly holds up new answers being saved (a
-fraction of a second for its size).
+   student's. The two indexes are small (1.0 MB and 0.4 MB locally). On
+   the hosted database, building them briefly holds up new answers being
+   saved (a fraction of a second at that size).
 2. **A permanent test against the old definition.** The DB test rebuilds
    the old view from the migration that made it, word for word, and
    compares it with the new one on fixture data, as each user (old test
