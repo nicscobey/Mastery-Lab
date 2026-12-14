@@ -1,5 +1,9 @@
 // The density lab's numbers (docs/labs/density-lab.md §2–3).
 
+/** The registry's id, and the version saved with each attempt. */
+export const LAB_ID = "density";
+export const LAB_VERSION = "1.0.0";
+
 export const METALS = [
   { id: "aluminum", name: "Aluminum", density: 2.7 },
   { id: "zinc", name: "Zinc", density: 7.14 },

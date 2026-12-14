@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { trialVolumeML, type TrialData } from "@/lib/labs/titration/attempt";
 import { progressOf, type Progress } from "@/lib/labs/titration/progress";
 import { parseResumeState } from "@/lib/labs/titration/saved";
+import { densityProgressOf } from "@/lib/labs/density/progress";
 import type { LabMode } from "@/lib/labs/registry";
 
 // Saved lab attempts for the Labs pages (docs/labs-dashboard-design.md,
@@ -80,7 +81,8 @@ async function toRows(supabase: Awaited<ReturnType<typeof createClient>>, raw: R
     lastSavedAt: r.last_saved_at,
     endedAt: r.ended_at,
     number: numbers.get(r.id) ?? 1,
-    progress: progressOf(r.mode, parseResumeState(r.resume_state), finishedTrials(r.trials)),
+    progress:
+      r.lab_id === "density" ? densityProgressOf(r.mode, r.trials) : progressOf(r.mode, parseResumeState(r.resume_state), finishedTrials(r.trials)),
     score: scores.get(r.id) ?? null,
     assignmentId: r.assignment_id,
   }));

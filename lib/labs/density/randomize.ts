@@ -11,7 +11,10 @@ export type Sample = {
   volumeML: number;
 };
 
-export type Randomized = { metal: MetalId; samples: Sample[]; startWaterML: number };
+/** What the bench needs: the samples and the starting water. The metal isn't here: a saved attempt's page never gets it (the server keeps it until hand-in). */
+export type BenchSetup = { samples: Sample[]; startWaterML: number };
+/** A whole draw: the bench, and the metal. */
+export type Randomized = BenchSetup & { metal: MetalId };
 
 const round = (n: number, places: number) => Math.round(n * 10 ** places) / 10 ** places;
 

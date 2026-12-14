@@ -72,12 +72,11 @@ export const LABS: LabInfo[] = [
     story:
       "Salty found a box of shiny metal pieces in the stockroom with no label. Measure their density and find out what metal they are.",
     teacherSummary:
-      "Each attempt gets one of five metals (aluminum, zinc, iron, copper, lead) and three samples of different sizes. Guided mode is scored out of 100 for technique, readings, results and calculations, with a plain-language reason for every point lost. Free play isn't scored.",
+      "Each attempt gets one of five metals (aluminum, zinc, iron, copper, lead) and three samples of different sizes, chosen and kept by the server: students see the metal only once they hand in. Guided mode is scored out of 100 for technique, readings, results and calculations, with a plain-language reason for every point lost. Free play isn't scored.",
     minutes: 30,
     trials: "three samples",
     modes: ["guided", "free_play"],
-    status: "coming_soon",
-    preview: true,
+    status: "available",
     standards: ["HS-PS1-3"],
     keywords: ["density", "mass", "volume", "balance", "graduated cylinder", "displacement", "metal", "significant figures", "percent error"],
     steps: [

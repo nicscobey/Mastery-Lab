@@ -1,9 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { authFile } from "./seed-data";
 
-// The density lab (docs/labs/density-lab.md), as a teacher's preview: the
-// lab page offers it while it's Coming soon, and a guided run goes from the
-// goggles to the report. The bench steps go through the lab's own model
+// The density lab (docs/labs/density-lab.md). As a teacher's preview: a
+// guided run goes from the goggles to the report. As a student: the attempt
+// is saved, comes back after a reload, and the page never holds the metal
+// until it's handed in. The bench steps go through the lab's own model
 // (?dev=1 hooks); readings, answers and hand in go through the page.
 
 test.use({
@@ -32,12 +33,11 @@ async function openLab(page: Page, mode: "guided" | "free") {
   await expect(page.getByTestId("save-note")).toHaveText("Preview: nothing is saved.");
 }
 
-test("the lab page offers a teacher a preview while it's Coming soon", async ({ page }) => {
+test("the lab page: available, and a teacher's button is a preview", async ({ page }) => {
   await page.goto("/labs/density");
   await expect(page.getByRole("heading", { name: "Density of an unknown metal" })).toBeVisible();
-  await expect(page.getByText("Coming soon")).toBeVisible();
-  await expect(page.getByTestId("lab-preview-guided")).toHaveAttribute("href", "/labs/density/lab?mode=guided&preview=1");
-  await expect(page.getByTestId("lab-preview-free_play")).toHaveAttribute("href", "/labs/density/lab?mode=free&preview=1");
+  await expect(page.getByText("Coming soon")).toHaveCount(0);
+  await expect(page.getByTestId("lab-preview")).toHaveAttribute("href", "/labs/density/lab?mode=guided&preview=1");
 });
 
 test("a guided run: refusals in Salty's words, readings in the notebook, a score in the report", async ({ page }) => {
@@ -103,4 +103,51 @@ test("free play: no Salty, no score; the report shows the densities and the meta
   await expect(report).toContainText("Your results");
   await expect(report).toContainText("The metal was");
   await expect(report).not.toContainText("Your score");
+});
+
+test.describe("a student's saved attempt", () => {
+  test.use({ storageState: authFile("student") });
+
+  test("saved as it goes, back after a reload, and the metal only at the end", async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.goto("/labs/density/lab?mode=free&new=1&dev=1");
+    const start = page.getByTestId("lab-start");
+    await expect(start).toBeEnabled({ timeout: 90_000 });
+    await start.click();
+    await expect(page.getByTestId("save-status")).toHaveText("All changes saved");
+    await expect(page.getByTestId("save-note")).toHaveCount(0);
+
+    await act(page, { type: "goggles" });
+    await act(page, { type: "to_balance", sample: 0 });
+    await expect.poll(async () => (await state(page)).balance.steady).toBe(true);
+    const g = (await state(page)).balance.showing.toFixed(2);
+    await page.getByTestId("notebook-toggle").click();
+    await record(page, "cell-massG-1", g);
+    // Saved within 10 seconds: "Saving…", then saved.
+    await expect(page.getByTestId("save-status")).toHaveText("All changes saved", { timeout: 20_000 });
+    await page.waitForTimeout(11_000);
+    await expect(page.getByTestId("save-status")).toHaveText("All changes saved");
+
+    // The page holds the bench (masses, volumes) but no metal.
+    const held = JSON.stringify(await page.evaluate(() => (window as unknown as { __labState(): unknown }).__labState())).toLowerCase();
+    for (const metal of ["aluminum", "zinc", "iron", "copper", "lead", "metal"]) expect(held).not.toContain(`"${metal}"`);
+
+    // Back after a reload: the same attempt, the sample still on the balance, the mass in the notebook.
+    await page.goto("/labs/density/lab?mode=free&dev=1");
+    await expect(page.getByTestId("lab-start")).toBeEnabled({ timeout: 90_000 });
+    await expect(page.getByText("Welcome back")).toBeVisible();
+    await page.getByTestId("lab-start").click();
+    await expect.poll(async () => (await state(page)).balance.showing).toBe(Number(g));
+    await page.getByTestId("notebook-toggle").click();
+    await expect(page.getByTestId("cell-massG-1")).toHaveText(g);
+
+    // Finish: the server says what the metal was.
+    await page.getByTestId("hand-in").click();
+    const report = page.getByTestId("lab-report");
+    await expect(report).toContainText("The metal was");
+    await expect(report).not.toContainText("Your score");
+    await expect(page.getByTestId("save-status")).toHaveText("This attempt has ended");
+    await page.getByTestId("back-to-lab-page").click();
+    await expect(page).toHaveURL(/\/labs\/density$/);
+  });
 });

@@ -2,7 +2,7 @@ import type { LabModel, ModelEvent, Refused } from "@/lib/labs/core/model";
 import { settling } from "@/lib/labs/core/sim/instrument";
 import { pour, putOnGoggles, slideInSolid, tare, waitUntilSteady } from "@/lib/labs/core/verbs";
 import { BALANCE, BOAT_G, CYLINDER, SPLASH_ML } from "./constants";
-import type { Randomized } from "./randomize";
+import type { BenchSetup } from "./randomize";
 
 // The density lab as a pure model (docs/labs/lab-framework.md §7;
 // docs/labs/density-lab.md): what each action does to the bench, why it's
@@ -24,7 +24,8 @@ export type VolumeField = "initialML" | "finalML";
 
 export type Bench = {
   mode: Mode;
-  r: Randomized;
+  /** The samples and starting water (never the metal). */
+  r: BenchSetup;
   /** Seconds since the start (tick). */
   time: number;
   goggles: boolean;
@@ -93,7 +94,7 @@ const guided = (b: Bench) => b.mode === "guided";
 const EPS = 1e-9;
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-export function initialBench(r: Randomized, mode: Mode): Bench {
+export function initialBench(r: BenchSetup, mode: Mode): Bench {
   return {
     mode,
     r,

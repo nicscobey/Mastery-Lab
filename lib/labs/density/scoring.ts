@@ -1,8 +1,7 @@
 import type { ModelEvent } from "@/lib/labs/core/model";
 import { area, band, percentError, pts, questionsScore, relativeRange, sum, techniqueCheck, type Area, type Lost } from "@/lib/labs/core/scoring/blocks";
-import { METALS, metalById } from "./constants";
+import { METALS, metalById, type MetalId } from "./constants";
 import type { Row } from "./model";
-import type { Randomized } from "./randomize";
 
 // The density lab's rubric (docs/labs/density-lab.md §8, decided
 // 2026-12-13), built from the shared scoring blocks. Out of 100:
@@ -135,7 +134,8 @@ function dataLost(record: DensityRecord): Lost[] {
   return lost;
 }
 
-export function scoreAttempt(record: DensityRecord, r: Randomized): Score {
+/** The score, from the record and the true metal (on a saved attempt, the server's: lib/density-attempt-actions.ts). */
+export function scoreAttempt(record: DensityRecord, r: { metal: MetalId }): Score {
   const technique = area<AreaId>(
     "technique",
     "Technique",

@@ -3,40 +3,67 @@
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { getDensityAttempt, handInDensityAttempt, startDensityAttempt } from "@/lib/density-attempt-actions";
 import type { LabAccess } from "@/lib/labs/access";
 import { isRefused, type ModelEvent } from "@/lib/labs/core/model";
 import { currentStep } from "@/lib/labs/core/steps";
-import { BALANCE, CYLINDER, METALS, metalById } from "@/lib/labs/density/constants";
+import { BALANCE, CYLINDER, METALS, type MetalId } from "@/lib/labs/density/constants";
 import { balanceShows, densityModel, initialBench, levelML, type Action, type Bench, type VolumeField } from "@/lib/labs/density/model";
-import { randomize } from "@/lib/labs/density/randomize";
+import { randomize, type BenchSetup } from "@/lib/labs/density/randomize";
+import { benchFrom, resumeOf, type LabEvent, type SavedDensityAttempt } from "@/lib/labs/density/saved";
 import { BRIEFING, CALCULATIONS_LINE, DONE_LINE, DROPPED_LINE, QUESTIONS_LINE, REPLIES } from "@/lib/labs/density/script";
 import { ANSWER_IDS, CALCULATIONS, QUESTIONS, checkAnswer, ownResults, scoreAttempt, type AnswerValue, type Score } from "@/lib/labs/density/scoring";
 import { STEPS } from "@/lib/labs/density/steps";
+import { labPageHref } from "@/lib/labs/registry";
 import { picks, type PickItem } from "../3d/pick";
 import { initialQuality, stepDown, type Quality } from "../3d/quality";
 import { ObjectiveTracker, type TrialDot } from "../3d/objective-tracker";
 import { SaltyPanel } from "../3d/salty-panel";
+import { createAttemptSync, type AttemptSync, type SyncSnapshot, type SyncStatus } from "../3d/attempt-sync";
 import { DataTable, type DataCell } from "../notebook/data-table";
 import { AnswerBox, type AnswerCheck } from "../notebook/answer-box";
 import { ChoiceQuestion } from "../notebook/choice-question";
 import { BEAKER_START_ML, DensityCanvas, type DensityView } from "./density-scene";
+import { DensityReport } from "./density-report";
 
-// The density lab (docs/labs/density-lab.md), browser only. The bench is the
-// pure model in lib/labs/density/model.ts; this page asks it, shows what it
-// says, and keeps the attempt's log. For now it runs as a teacher's preview
-// (nothing is saved): saving density attempts needs the database to know the
-// lab (see docs/review/density-lab.md).
+// The density lab (docs/labs/density-lab.md). The bench is the pure model in
+// lib/labs/density/model.ts; this page asks it, shows what it says, and keeps
+// the attempt's log.
+//
+// A student's run is saved (lib/density-attempt-actions.ts): the server
+// draws the metal and sends only the bench (the samples' masses and volumes,
+// the starting water); it scores the attempt at hand-in and only then says
+// what the metal was. A teacher's Preview (and a run the server couldn't
+// start) is drawn here and never saved.
 
 type Mode = "guided" | "free_play";
-type LogEvent = ModelEvent & { at: number };
 type Tab = "data" | "calculations" | "questions";
 type RowId = "massG" | "initialML" | "finalML";
+
+/** What the bench starts from: a saved attempt (the server's samples), or a draw made here (Preview). */
+type Boot = {
+  setup: BenchSetup;
+  /** Only for a run drawn here; a saved attempt learns its metal at hand-in. */
+  metal: MetalId | null;
+  saved: SavedDensityAttempt | null;
+  seed: number | null;
+  /** A student's run the server couldn't start: it works, but isn't saved. */
+  unsaved: boolean;
+};
 
 const VIEW_NAMES: Record<DensityView, string> = { overview: "Overview", balance: "Balance", cylinder: "Cylinder, eye level" };
 const VIEW_KEYS: Record<string, DensityView> = { "1": "overview", "2": "balance", "3": "cylinder" };
 const MAX_CHECKS = 3;
 const NO_CHECK: AnswerCheck = { tries: 0, right: false, locked: false, off: null, lastText: null };
 const sampleName = (n: number) => `sample ${n + 1}`;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SAVE_TEXT: Record<SyncStatus, string> = {
+  saved: "All changes saved",
+  saving: "Saving…",
+  retrying: "Not saved yet: trying again…",
+  elsewhere: "This lab is open in another tab, so this one isn't saving",
+  ended: "This attempt has ended",
+};
 
 declare global {
   interface Window {
@@ -46,20 +73,55 @@ declare global {
   }
 }
 
+function localBoot(seedParam: number, unsaved: boolean): Boot {
+  const seed = Number.isInteger(seedParam) && seedParam > 0 ? seedParam : Math.floor(Math.random() * 2 ** 31);
+  const r = randomize(seed);
+  return { setup: { samples: r.samples, startWaterML: r.startWaterML }, metal: r.metal, saved: null, seed, unsaved };
+}
+
 export default function DensityLab({ access }: { access: LabAccess }) {
   const params = useSearchParams();
   const mode: Mode = params.get("mode") === "free" ? "free_play" : "guided";
-  const guided = mode === "guided";
-  const seedParam = access.devTools ? Number(params.get("seed")) : NaN;
-  const [seed] = useState(() => (Number.isInteger(seedParam) && seedParam > 0 ? seedParam : Math.floor(Math.random() * 2 ** 31)));
-  const r = useMemo(() => randomize(seed), [seed]);
+  // An assigned lab (?assignment=): its attempt belongs to that assignment, guided only.
+  const assignmentParam = params.get("assignment");
+  const assignmentId = mode === "guided" && assignmentParam && UUID.test(assignmentParam) ? assignmentParam : null;
+  const startNew = params.get("new") === "1";
+  // ?seed= is a test tool, for runs drawn here only (never a saved attempt).
+  const seedParam = access.devTools && !access.saves ? Number(params.get("seed")) : NaN;
+  const [boot, setBoot] = useState<Boot | null>(() => (access.saves ? null : localBoot(seedParam, false)));
+  // Asked once (a second ask with ?new=1 would abandon the attempt just started).
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!access.saves || asked.current) return;
+    asked.current = true;
+    void startDensityAttempt(mode, startNew, assignmentId)
+      .catch(() => ({ error: "unavailable" as const }))
+      .then((r) => setBoot("error" in r || !r.attempt.sim ? localBoot(NaN, true) : { setup: r.attempt.sim, metal: null, saved: r.attempt, seed: null, unsaved: false }));
+  }, [access.saves, mode, startNew, assignmentId]);
 
-  const [store] = useState(() => benchStore(initialBench(r, mode)));
+  if (!boot) {
+    return (
+      <div className="flex min-h-0 flex-1 items-center justify-center rounded-xl border border-slate-200 bg-slate-900 text-sm text-slate-300" data-testid="lab-connecting" aria-busy="true">
+        Getting your lab bench ready…
+      </div>
+    );
+  }
+  return <DensityBench access={access} mode={mode} boot={boot} assignmentId={assignmentId} />;
+}
+
+function DensityBench({ access, mode, boot, assignmentId }: { access: LabAccess; mode: Mode; boot: Boot; assignmentId: string | null }) {
+  const params = useSearchParams();
+  const guided = mode === "guided";
+  const saved = boot.saved;
+  const seed = boot.seed;
+
+  // A saved attempt comes back as it was left: the bench, the data table, the answers and the log.
+  const [store] = useState(() => benchStore(saved ? benchFrom(boot.setup, mode, saved.resume, saved.rows) : initialBench(boot.setup, mode)));
   const bench = useSyncExternalStore(store.subscribe, store.get, store.get);
-  const [events, setEvents] = useState<LogEvent[]>([]);
-  const [beakerML, setBeakerML] = useState(BEAKER_START_ML);
-  const [answers, setAnswers] = useState<Record<string, AnswerValue>>({});
-  const [checks, setChecks] = useState<Record<string, AnswerCheck>>({});
+  const [events, setEvents] = useState<LabEvent[]>(() => saved?.events ?? []);
+  const [beakerML, setBeakerML] = useState(() => saved?.resume?.beakerML ?? BEAKER_START_ML);
+  const [answers, setAnswers] = useState<Record<string, AnswerValue>>(() => saved?.answers ?? {});
+  const [checks, setChecks] = useState<Record<string, AnswerCheck>>(() => saved?.resume?.checks ?? {});
   const [view, setView] = useState<DensityView>("overview");
   const [quality, setQuality] = useState<Quality>(() => initialQuality());
   const [ready, setReady] = useState(false);
@@ -70,20 +132,24 @@ export default function DensityLab({ access }: { access: LabAccess }) {
   const [cell, setCell] = useState<DataCell<RowId> | null>(null);
   const [typed, setTyped] = useState("");
   const [note, setNote] = useState<string | null>(null);
-  const [ended, setEnded] = useState<{ score: Score | null } | null>(null);
-  const [startedAt, setStartedAt] = useState(0);
+  const [ended, setEnded] = useState<{ score: Score | null; metal: MetalId } | null>(null);
+  const resumed = (saved?.events.length ?? 0) > 0;
 
+  // The log: numbered from 1 with no gaps (the server checks), each with the time it happened.
   const log = useCallback((evs: ModelEvent[]) => {
     if (!evs.length) return;
-    const at = Math.round((performance.now() - startedAt) / 100) / 10;
-    setEvents((e) => [...e, ...evs.map((x) => ({ ...x, at }))]);
-  }, [startedAt]);
+    const at = new Date().toISOString();
+    setEvents((e) => {
+      const last = e.at(-1)?.seq ?? 0;
+      return [...e, ...evs.map((x, i) => ({ seq: last + i + 1, at, type: x.type, detail: x.detail }))];
+    });
+  }, []);
 
   // ---------------------------------------------------------------- Salty (guided)
 
   const step = currentStep(STEPS, bench);
   const allMeasured = step >= STEPS.length;
-  const [briefing, setBriefing] = useState(0);
+  const [briefing, setBriefing] = useState(() => saved?.resume?.briefing ?? 0);
   const [reply, setReply] = useState<{ text: string; seq: number } | null>(null);
   const [seq, setSeq] = useState(0);
   const calcsDone = CALCULATIONS.every((c) => typeof answers[c.id] === "string" && (answers[c.id] as string).trim() !== "") && typeof answers[ANSWER_IDS.metal] === "number";
@@ -278,9 +344,84 @@ export default function DensityLab({ access }: { access: LabAccess }) {
 
   // ---------------------------------------------------------------- the end
 
-  const handIn = () => {
-    const rec = { events, rows: bench.rows, answers };
-    setEnded({ score: guided ? scoreAttempt(rec, r) : null });
+  // ---------------------------------------------------------------- saving (a student's attempt)
+
+  const syncRef = useRef<AttemptSync | null>(null);
+  const [saveStatus, setSaveStatus] = useState<SyncStatus | null>(saved ? "saved" : null);
+  // What a save sends, as of the last render (read when a save starts).
+  const latest = useRef<SyncSnapshot | null>(null);
+  const resumeNow = resumeOf(bench, { beakerML, briefing, checks });
+  useEffect(() => {
+    latest.current = { events, trials: bench.rows, answers, resume: resumeNow };
+  });
+  useEffect(() => {
+    if (!saved || saved.status !== "in_progress") return;
+    const sync = createAttemptSync({ attemptId: saved.attemptId, revision: saved.revision, lastSeq: saved.lastEventSeq, read: () => latest.current!, onStatus: setSaveStatus });
+    syncRef.current = sync;
+    const leave = () => void sync.saveOnLeave();
+    const hidden = () => document.visibilityState === "hidden" && leave();
+    window.addEventListener("pagehide", leave);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      document.removeEventListener("visibilitychange", hidden);
+      leave();
+      sync.stop();
+      if (syncRef.current === sync) syncRef.current = null;
+    };
+  }, [saved]);
+  // Anything that changed is saved within 10 seconds; a step done (a reading recorded) at once.
+  const saveKey = JSON.stringify([resumeNow, bench.rows, answers, events.length]);
+  const lastSave = useRef<{ key: string; step: number } | null>(null);
+  useEffect(() => {
+    const was = lastSave.current;
+    lastSave.current = { key: saveKey, step };
+    if (!was || was.key === saveKey) return;
+    if (was.step !== step) void syncRef.current?.saveNow();
+    else syncRef.current?.changed();
+  }, [saveKey, step]);
+
+  // ---------------------------------------------------------------- the end
+
+  const [handingIn, setHandingIn] = useState(false);
+  const [handInError, setHandInError] = useState<string | null>(null);
+  const handIn = async () => {
+    if (handingIn) return;
+    const sync = syncRef.current;
+    if (!saved || !sync) {
+      // Drawn here (Preview): scored here, with the same module.
+      setEnded({ score: guided ? scoreAttempt({ events, rows: bench.rows, answers }, { metal: boot.metal! }) : null, metal: boot.metal! });
+      setMenu(null);
+      setNotebookOpen(false);
+      return;
+    }
+    setHandingIn(true);
+    setHandInError(null);
+    await sync.settle();
+    const failed = { error: "unavailable" as const };
+    let res = await handInDensityAttempt({
+      attemptId: saved.attemptId,
+      revision: sync.revision,
+      tabId: sync.tabId,
+      events: events.filter((e) => e.seq > sync.lastSeq),
+      rows: bench.rows,
+      answers,
+    }).catch(() => failed);
+    // Already handed in (the reply to an earlier try was lost): fetch it.
+    if ("error" in res && res.error === "ended") res = await getDensityAttempt(saved.attemptId).catch(() => failed);
+    setHandingIn(false);
+    if ("error" in res || res.attempt.status !== "handed_in" || !res.attempt.unknown) {
+      setHandInError(
+        "error" in res && res.error === "elsewhere"
+          ? "This lab is open in another tab or window, so it can't be handed in here. Close the other one and try again."
+          : "That didn't go through. Check your connection and try again.",
+      );
+      return;
+    }
+    sync.stop();
+    syncRef.current = null;
+    setSaveStatus("ended");
+    setEnded({ score: res.score, metal: res.attempt.unknown.metal });
     setMenu(null);
     setNotebookOpen(false);
   };
@@ -302,6 +443,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
     };
   }, [access.devTools, params, act, changeView, answers, events, seed, store]);
 
+
   // ---------------------------------------------------------------- tracker
 
   const stepId = STEPS[step]?.id ?? "";
@@ -321,9 +463,18 @@ export default function DensityLab({ access }: { access: LabAccess }) {
     <div className="relative min-h-0 flex-1 overflow-hidden rounded-xl border border-slate-200 bg-slate-900" data-testid="density-lab">
       <DensityCanvas bench={bench} beakerML={beakerML} view={view} quality={quality} onDecline={() => setQuality((q) => stepDown(q))} onReady={() => setReady(true)} />
 
-      {access.preview && (
+      {/* Saved state, always shown. */}
+      {saved && saveStatus ? (
+        <p
+          className={`absolute top-3 right-3 z-40 rounded-lg px-3 py-1.5 text-sm font-medium shadow ${saveStatus === "saved" || saveStatus === "saving" ? "bg-white/90 text-slate-700" : "bg-amber-100 text-amber-900"}`}
+          role="status"
+          data-testid="save-status"
+        >
+          {SAVE_TEXT[saveStatus]}
+        </p>
+      ) : (
         <p className="absolute top-3 right-3 z-40 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-medium text-amber-900 shadow" data-testid="save-note">
-          Preview: nothing is saved.
+          {access.preview ? "Preview: nothing is saved." : boot.unsaved ? "This run isn't being saved: the lab couldn't reach the server. Reload the page to try again." : "Nothing is saved."}
         </p>
       )}
 
@@ -331,19 +482,17 @@ export default function DensityLab({ access }: { access: LabAccess }) {
         <div className="absolute inset-0 z-50 flex items-center justify-center bg-slate-900/80 backdrop-blur-sm" data-testid="lab-loading">
           <div className="w-[26rem] max-w-[calc(100vw-2rem)] rounded-2xl bg-white p-6 text-center shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="density-start-title">
             <h2 id="density-start-title" className="text-lg font-semibold text-slate-900">
-              {ready ? "The bench is ready" : "Setting up the lab bench…"}
+              {!ready ? "Setting up the lab bench…" : resumed ? "Welcome back" : "The bench is ready"}
             </h2>
             <p className="mt-2 text-sm text-slate-600">
+              {resumed ? "Your bench, notebook and answers are as you left them. " : ""}
               {guided ? "Salty will guide you, one step at a time." : "Free play: try anything. Nothing is scored."} Keys: 1–3 change the view, N opens the notebook, Tab moves between things on the bench, Enter picks one.
             </p>
             <button
               type="button"
               className={`${primaryButtonClass} mt-4`}
               disabled={!ready}
-              onClick={() => {
-                setStartedAt(performance.now());
-                setStarted(true);
-              }}
+              onClick={() => setStarted(true)}
               data-testid="lab-start"
             >
               {ready ? "Start" : "Loading…"}
@@ -394,8 +543,13 @@ export default function DensityLab({ access }: { access: LabAccess }) {
             <button type="button" className="rounded-lg bg-white/90 px-3 py-1.5 text-sm font-medium text-slate-800 shadow hover:bg-white" onClick={() => setNotebookOpen((o) => !o)} aria-expanded={notebookOpen} data-testid="notebook-toggle">
               Lab notebook ({filled}/9) <span className="text-xs opacity-70">N</span>
             </button>
-            <button type="button" className={primaryButtonClass} onClick={handIn} data-testid="hand-in">
-              {guided ? "Hand in" : "Finish"}
+            {handInError && (
+              <p className="rounded-lg bg-red-50 px-3 py-1.5 text-sm text-red-800 shadow" role="alert" data-testid="hand-in-error">
+                {handInError}
+              </p>
+            )}
+            <button type="button" className={primaryButtonClass} onClick={() => void handIn()} disabled={handingIn} data-testid="hand-in">
+              {handingIn ? (guided ? "Handing in…" : "Finishing…") : guided ? "Hand in" : "Finish"}
             </button>
           </div>
 
@@ -567,46 +721,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
         </>
       )}
 
-      {ended && <DensityReport score={ended.score} rows={bench.rows} metal={r.metal} densities={own.densities} />}
-    </div>
-  );
-}
-
-/** The report: the score by area with every point lost (guided), or the densities (free play); the true metal either way. */
-function DensityReport({ score, metal, densities }: { score: Score | null; rows: Bench["rows"]; metal: string; densities: (number | null)[] }) {
-  const truth = metalById(metal as Parameters<typeof metalById>[0])!;
-  return (
-    <div className="absolute inset-0 z-50 overflow-y-auto bg-white p-6" data-testid="lab-report">
-      <h2 className="text-xl font-semibold text-slate-900">{score ? `Your score: ${score.total} / 100` : "Your results"}</h2>
-      <p className="mt-2 text-slate-700">
-        The metal was <strong>{truth.name}</strong> ({truth.density} g/cm³).
-      </p>
-      <h3 className="mt-4 font-semibold text-slate-900">Your densities</h3>
-      <ul className="mt-1 list-disc pl-5 text-slate-700">
-        {densities.map((d, i) => (
-          <li key={i}>
-            Sample {i + 1}: {d === null ? "not measured" : `${d.toPrecision(3)} g/cm³`}
-          </li>
-        ))}
-      </ul>
-      {score?.areas.map((a) => (
-        <section key={a.id} className="mt-4">
-          <h3 className="font-semibold text-slate-900">
-            {a.name}: {a.points} / {a.outOf}
-          </h3>
-          {a.lost.length ? (
-            <ul className="mt-1 list-disc pl-5 text-sm text-slate-700">
-              {a.lost.map((l) => (
-                <li key={l.why}>
-                  −{l.points}: {l.why}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-slate-600">Full marks.</p>
-          )}
-        </section>
-      ))}
+      {ended && <DensityReport score={ended.score} metal={ended.metal} densities={own.densities} back={saved ? labPageHref("density", assignmentId) : null} />}
     </div>
   );
 }

@@ -78,7 +78,7 @@ test("Check my answers: from the student's own data; percent error against the m
   const d1 = parseFloat(record.answers[ANSWER_IDS.density(0)] as string);
   assert.equal(checkAnswer(ANSWER_IDS.density(0), record.rows, { ...record.answers, [ANSWER_IDS.density(0)]: `${d1.toPrecision(2)} g/cm³` }).off, "sigfigs");
   // No metal named: percent error can't be checked right.
-  const { [ANSWER_IDS.metal]: _named, ...noMetal } = record.answers;
+  const noMetal = Object.fromEntries(Object.entries(record.answers).filter(([k]) => k !== ANSWER_IDS.metal));
   assert.equal(checkAnswer(ANSWER_IDS.percentError, record.rows, noMetal).right, false);
   // Unknown ids are never right.
   assert.equal(checkAnswer("nope", record.rows, record.answers).right, false);
