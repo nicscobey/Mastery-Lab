@@ -102,7 +102,18 @@ each student, as their teacher and as another teacher.
 
 ## Checks
 
-(filled in below)
+All run on this branch with `main` merged in.
+
+- Typecheck: clean. Lint (`eslint .`): clean. Build: passes.
+- Unit tests: 384/384.
+- DB suite: 312/313. The one failure was `grades.test.mjs` "late work
+  raised the share but not the grade", a deadline race while the machine
+  was loaded; a rerun of that file passed 14/14.
+- Browser, Chromium: 241/242. The one failure was spec 04 test 26: the
+  page landed on the new practice, but had already removed `?new=1`
+  from the address before the test checked it (a timing race; this branch
+  changes no page code). A rerun of spec 04 passed 10/10.
+- Browser, WebKit: 15/15.
 
 ## Hand test
 
