@@ -44,9 +44,9 @@ test("a guided run: refusals in Salty's words, readings in the notebook, a score
   test.setTimeout(240_000);
   await openLab(page, "guided");
   // Salty briefs first: the goal, why, the key ideas and the plan.
-  await expect(page.getByText("Let's find out what metal they are.")).toBeVisible();
+  await expect(page.getByTestId("salty-line")).toContainText("Let's find out what metal they are.");
   expect(await act(page, { type: "to_balance", sample: 0 })).toBe("no_goggles");
-  await expect(page.getByText("Goggles first, please.")).toBeVisible();
+  await expect(page.getByTestId("salty-line")).toContainText("Goggles first, please.");
   expect(await act(page, { type: "goggles" })).toBeNull();
 
   await page.getByTestId("notebook-toggle").click();
@@ -60,7 +60,7 @@ test("a guided run: refusals in Salty's words, readings in the notebook, a score
     if (n === 0) {
       // A misread is refused, in Salty's words, and the cell stays empty.
       await record(page, "cell-massG-1", (g + 1).toFixed(2));
-      await expect(page.getByText("Hmm, that's not what I read.")).toBeVisible();
+      await expect(page.getByTestId("salty-line")).toContainText("Hmm, that's not what I read.");
     }
     await record(page, `cell-massG-${n + 1}`, g.toFixed(2));
     await expect(page.getByTestId(`cell-massG-${n + 1}`)).toHaveText(g.toFixed(2));
@@ -123,8 +123,8 @@ test.describe("a student's saved attempt", () => {
     const g = (await state(page)).balance.showing.toFixed(2);
     await page.getByTestId("notebook-toggle").click();
     await record(page, "cell-massG-1", g);
-    // Saved within 10 seconds: "Saving…", then saved.
-    await expect(page.getByTestId("save-status")).toHaveText("All changes saved", { timeout: 20_000 });
+    // Saved within 10 seconds: "Saving…", then saved (the first save also builds its route in the dev server).
+    await expect(page.getByTestId("save-status")).toHaveText("All changes saved", { timeout: 60_000 });
     await page.waitForTimeout(11_000);
     await expect(page.getByTestId("save-status")).toHaveText("All changes saved");
 
