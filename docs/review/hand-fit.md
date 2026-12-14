@@ -51,15 +51,36 @@ bench or its glassware, at every moment. No grip is "not fitted" any more.
 
 ## Checks
 
-- Typecheck and lint: clean (lab files).
+- Typecheck, lint and build: clean.
 - Unit: 384/384. The hand-fit test passes at 0.5 mm for all six grips
   and all four actions.
-- **Not done yet: the screenshot spec (e2e/30).** Three tries failed at
-  the teacher's sign-in, which timed out while other programs kept this
-  Mac's load at 28–37. So no one has looked at the refitted hands in the
-  lab yet. Run spec 30 (or the hand test below) before this goes live.
-- Build, DB and the full browser suite: not run yet, for the same reason.
-  No database change; nothing outside the lab folders changed.
+- DB: 311/311 (no database change).
+- **Spec 30 (grip screenshots): 8/8 passed.** I looked at the pictures.
+  The stopcock pinch and the flask grip look right. Spec 30's two
+  close-up cameras point at the flask and burette, so they miss the
+  bottle, pipette and goggles; I took extra pictures from the lab's own
+  views:
+  - NaOH bottle: the hand wraps it, carrying and pouring. Looks right.
+  - Goggles: taken by the arm. Looks right.
+  - **Pipette: the fingers look straight and open**, with the pipette
+    behind the palm, not visibly gripped. It looked the same before this
+    branch (I checked), except that the stem used to pass through the
+    fingers and now it doesn't. The finger bends came over from the flask
+    grip; making them close round the stem is a later refit. Worth a look
+    in the hand test (step 3).
+- **Full browser suite: not clean yet, and not because of this branch.**
+  WebKit 15/15. Chromium 183 passed, 10 failed, 49 didn't run (they come
+  after a failure in the same file). Rerunning the ten files at a lower
+  load: 9 failed again, all on student or test pages, none on a lab page.
+  Every failure was a page that couldn't load data in time ("Could not
+  load your classes", timeouts). The database log shows "canceling
+  statement due to statement timeout" for one query: the student's skill
+  status (`student_skill_status`), with a permission check on every row.
+  As a student it takes **3.2 s** on this local database (8 s is the
+  limit). That's with months of test data piled up (83,000 answers) and
+  this Mac's load at 20–37, so it tips over. This branch changes no page
+  and no query, only lab files. Not run clean yet; to rerun when the Mac
+  is quieter.
 
 ## Hand test
 
@@ -70,7 +91,9 @@ Only what tests can't judge: do the hands look natural?
 2. Fill the burette from the NaOH bottle. The fingers wrap round the
    bottle rather than through it, and on the way to the funnel the bottle
    swings in front of the burette, not through it.
-3. Pipette the acid. The fingers hold the pipette's stem.
+3. Pipette the acid. The pipette should stay in the hand without passing
+   through it. The fingers still look fairly open (see Checks): say if
+   that bothers you.
 4. Open the stopcock with `]`. The left thumb and index finger are on the
    paddle.
 5. Swirl the flask. The fingers rest on the neck.

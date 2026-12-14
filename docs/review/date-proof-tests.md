@@ -36,4 +36,15 @@ None. **Can the database go first?** There's nothing to push.
 
 ## Checks
 
-(filled in below)
+Run on `hand-fit`, which holds this branch plus lab files only.
+
+- The fixture: with no options, `make-feed.mjs` writes a file identical
+  byte for byte to `ab-days.ics`.
+- Spec 23 (all four files): every test passed.
+- Spec 26: **this branch's part hasn't run yet.** The "In class next
+  meeting" test (and its new skip) comes after "assign to Period 2" and
+  "the student's side" in the same serial file, and in all three runs one
+  of those failed first, so it never started. Those failures are the
+  slow-query problem described in `docs/review/hand-fit.md` (Checks), not
+  this change.
+- Unit 384/384, DB 311/311 (no database change).

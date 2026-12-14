@@ -17,7 +17,7 @@ Batches for Claude Code, top to bottom (rules: `docs/how-we-work.md`,
   branch `density-lab` (from `hand-fit`), 2026-12-13. Review:
   `docs/review/density-lab.md`.
 - **Hand-fit pass** (batch B): branch `hand-fit` (from
-  `date-proof-tests`), 2026-12-13; the screenshot check is still to do.
+  `date-proof-tests`), 2026-12-13; screenshots checked (the pipette fingers still look open).
   Review: `docs/review/hand-fit.md`.
 - **Date-proof tests** (batch A, option (a)): branch `date-proof-tests` (from
   `labs-0c`), 2026-12-13. Review: `docs/review/date-proof-tests.md`.
