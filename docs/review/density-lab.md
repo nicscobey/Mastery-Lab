@@ -184,7 +184,20 @@ every metal; typical = 91; free play unscored.
 
 ## Checks
 
-(filled in below)
+All run on this branch with `main` and `hand-fit` merged in.
+
+- Typecheck: clean. Lint (`eslint .`): clean. Build: passes.
+- Unit tests: 410/410.
+- DB suite: 320/320 (the new `density-attempts` file is 9 tests: no
+  metal in the payload, the secret unreadable as student and as teacher,
+  the metal only after hand-in, a signed score, titration unchanged).
+- Browser, Chromium: 246/246. The first run of spec 36 (taken while
+  the machine was heavily loaded) failed 2 tests: a text matcher
+  that found Salty's line twice (fixed: it now reads his speech bubble),
+  and a student's first save that timed out while the dev server was
+  still compiling its route (the timeout was raised). Spec 36 then passed
+  9/9 on its own, and the full run was clean.
+- Browser, WebKit: 15/15.
 
 ## Hand test
 
