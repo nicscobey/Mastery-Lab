@@ -7,19 +7,95 @@ shared pieces). Not pushed, not deployed.
 **What's in it:** the lab's whole pure core (model, randomness, guided
 steps, Salty's script, scoring, golden runs), the five new shared
 equipment pieces, the `tare` / `wait-until-steady` / `slide-in-solid`
-verbs, and a playable 3D bench with the first **notebook side panel**.
-Teachers can try it now as a **Preview** (never saved). Students don't
-see it yet: it stays "Coming soon" until it can save attempts (below).
+verbs, a playable 3D bench with the first **notebook side panel**, and
+(added 2026-12-13, after your go-ahead) **saved attempts**: the server
+chooses the metal and keeps it, scores the attempt, and says what the
+metal was only at hand-in. The lab is now **available**: students see it,
+and teachers can add it to units and assign it.
 
 ## Migrations
 
-None. **Can the database go first?** There's nothing to push.
+One: `20261229120000_mastery_lab_density_attempts.sql`, applied to the
+local database only (in one transaction, by psql). **You said you'll
+review it before it goes anywhere else.**
 
-## What a teacher sees
+- `private.density_secrets` (new table, private schema): each density
+  attempt's metal, its three samples (mass and the water each pushes up)
+  and the starting water. Written once, by `start_lab_attempt`. RLS on,
+  no policies, every privilege revoked: no API role can read it, not even
+  after hand-in.
+- `private.density_draw()`: the draw, as `lib/labs/density/randomize.ts`
+  (a unit test checks the metals, densities and ranges match). Nobody but
+  the RPCs can call it.
+- `private.lab_is_available`: now `titration` and `density`.
+- `private.lab_attempt_payload`: for a density attempt, `sim` is the
+  bench only (masses, volumes, starting water) and `unknown` is the metal.
+  Titration's output is unchanged, key for key (DB test).
+- `public.start_lab_attempt`: draws the density secret for a density
+  attempt, titration's unknown otherwise. Everything else (who can start,
+  assignments, one attempt in progress) is the same text as before.
 
-- **Labs → Density of an unknown metal** (Coming soon): the teacher
-  summary, standards and steps, and two new buttons, **Preview Guided**
-  and **Preview Free play**. Students still don't see the lab at all.
+Nothing existing changes shape, and no stored attempt, score or log is
+read differently. **Can the database go first?** Yes: the live code never
+starts a density attempt, and titration's payload is the same.
+
+## How the metal stays hidden (security reasoning)
+
+The pattern is titration's: the database chooses the secret, the page
+gets only what the student could see on the bench, and the server scores.
+
+1. **Chosen by the database.** `start_lab_attempt` (security definer,
+   student role required, `search_path = ''`) draws the metal and samples
+   with Postgres's `random()` and stores them in `private.density_secrets`.
+   The browser never sends a seed or a metal; `?seed=` works only for a
+   Preview.
+2. **Stored where students can't read it.** The table is in the private
+   schema with RLS on, no policies, and no grants to `anon`,
+   `authenticated` or `service_role`. A DB test, run as the student and
+   as their teacher, gets "permission denied" before and after hand-in.
+   (Titration's `lab_attempt_secrets` lets a student read their own row
+   after hand-in; this one is stricter: the metal reaches anyone only
+   through the RPCs.)
+3. **The page gets the bench, not the answer.** While the attempt is in
+   progress, `start_lab_attempt` returns `sim` = the three samples' masses
+   (what the balance shows) and volumes (how far the water rises), and the
+   starting water. No metal name, no table density, `unknown` is null
+   (DB test checks the payload has no metal name or `metal` key; the
+   browser test checks the page's state has none either).
+   `get_lab_attempt` never returns `sim` at all.
+4. **The metal at hand-in only.** `hand_in_lab_attempt` returns `unknown`
+   = the metal; `get_lab_attempt` returns it to the student only once
+   handed in, and to a teacher of an active enrollment (or the
+   assignment's teacher) at any time, as titration's unknown.
+5. **Scored on the server.** At hand-in, `lib/density-attempt-actions.ts`
+   (a server action) reads the frozen record and the metal from the
+   database, scores it with `lib/labs/density/scoring.ts`, signs it with
+   `LAB_SCORE_SIGNING_KEY` and stores it through `record_lab_score`, which
+   accepts it only with a valid signature, once, for a handed-in guided
+   attempt (DB test). The browser never sends a score.
+6. **What this can't stop** (the same as titration): the masses and
+   volumes are on the page, because the bench draws from them, so a
+   student who opened the browser's developer tools could divide them.
+   That is the measurement the lab asks for, with exact numbers instead
+   of readings. The readings and answers are also the student's own
+   (the server can't re-measure them), as titration's are. The test hooks
+   (`?dev=1`) exist only in development builds and a teacher's Preview.
+
+## What a teacher and a student see
+
+- **Labs → Density of an unknown metal**: like titration's page. Choose
+  Guided or Free play; a teacher's button is **Preview the lab** (never
+  saved); a student's is **Enter the lab**, or **Resume attempt 1 ·
+  Sample 2 of 3** with "Start a new attempt instead". Teachers
+  can add it to a unit and assign it.
+- **Saved state, always shown** (top right): "All changes saved",
+  "Saving…", "Not saved yet: trying again…", "This lab is open in another
+  tab…", or in a Preview "Preview: nothing is saved.". Saves go every 10
+  seconds when something changed, at once when a step is done, and when
+  the page is hidden or closed.
+- **Coming back:** "Welcome back. Your bench, notebook and answers are as
+  you left them." (the samples where they were, the water level, the
+  readings, the answers, Salty's briefing and the checks used).
 - **The bench:** balance with weigh boat, a dish of three metal samples,
   a 100 mL graduated cylinder with its starting water, a beaker of
   water, a wash bottle, a paper towel and the goggles. Click anything
@@ -34,7 +110,8 @@ None. **Can the database go first?** There's nothing to push.
   (Check my answers, 3 checks each, never costs points) and **Questions**.
 - **Hand in** (guided) shows the score by area with every point lost and
   the true metal; **Finish** (free play) shows the densities and the
-  metal.
+  metal. A student's report has "Back to the lab page", and it's also at
+  the attempt's report page, for them and their teacher.
 
 ## The rubric, as built (`lib/labs/density/scoring.ts`)
 
@@ -46,13 +123,11 @@ every metal; typical = 91; free play unscored.
 
 ## Decisions
 
-1. **Preview only, for now.** Saving a density attempt needs the
-   database to accept the lab (`private.lab_is_available` lists only
-   `titration`) and to keep its unknown: today `lab_attempt_secrets`
-   holds a titration concentration. That's a migration and a change to
-   security-definer functions, so it's its own batch (see "Next" below).
-   Until then the lab is Coming soon with a teacher Preview, and the route
-   opens it only for a Preview or in development.
+1. **The lab is available** (it was Coming soon with a Preview). Your
+   go-ahead for saving was so students can use it; nothing goes live
+   until you deploy. If you'd rather hand-test it before students see it,
+   I can set it back to Coming soon with a one-line change; the database
+   part can stay.
 2. **The typical run lands 2.3 % off, not 3.5 %.** The spec's typical
    student is 3.5 % off, but readings within the cylinder's ±0.2 mL can
    only move the average about 2.3 % (samples are 15–25 cm³). The golden
@@ -87,14 +162,23 @@ every metal; typical = 91; free play unscored.
     what's typed and logs the same mistake events.
 12. **The shared seeded random moved to the core** (`lib/labs/core/sim/random.ts`);
     titration re-exports it, unchanged.
+13. **Its own secrets table, not titration's.** `lab_attempt_secrets`
+    has a required concentration column and lets students read it after
+    hand-in; a separate private table keeps titration untouched and is
+    stricter.
+14. **The bench is saved as itself** (where each sample is, the water,
+    the boat and tare, the beaker, Salty's briefing line, the checks
+    used); the data table goes in `trials`. On resume the balance is
+    already steady and the view is back at the overview.
+15. **A student whose attempt can't be started** (the server is down) can
+    still use the lab, with "This run isn't being saved… Reload the page
+    to try again." It's drawn in the browser and never saved or scored on
+    the server, as titration does.
+16. **Progress in "Your attempts"** reads the data table: "Sample 2 of 3",
+    "Calculations"; free play, "1 sample measured".
 
 ## Next (not in this batch)
 
-- **Saving and scoring on the server:** a migration so the database knows
-  the density lab and keeps its unknown (the metal and sample sizes,
-  chosen by the server, as titration's concentration is), the server
-  scoring and the attempt pages for a second lab. This needs your go-ahead
-  as a security change the design doesn't spell out.
 - Hands and fitted grips for the cylinder, beaker and wash bottle.
 - The teacher test panel's "jump to a step" for density.
 
@@ -104,13 +188,15 @@ every metal; typical = 91; free play unscored.
 
 ## Hand test
 
-Only what tests can't judge: does it look right, and is it clear? As a
-teacher, open **Labs → Density of an unknown metal → Preview Guided**.
+Only what tests can't judge: does it look right, and is it clear? First
+as a teacher: **Labs → Density of an unknown metal**, choose Guided,
+**Preview the lab**.
 
 1. Wait for "The bench is ready", then **Start**. You should see the
    balance (left), the dish of three grey rods in front of it, the
    cylinder with water (middle), the beaker and wash bottle (right), the
-   paper towel and the goggles. Nothing floats or sinks into the bench.
+   paper towel and the goggles, and "Preview: nothing is saved." at the
+   top right. Nothing floats or sinks into the bench.
 2. Read Salty's four briefing lines (Enter or ↵). Are they clear for your
    students?
 3. Click the dish's first rod before the goggles. Salty says goggles
@@ -132,5 +218,15 @@ teacher, open **Labs → Density of an unknown metal → Preview Guided**.
 8. Finish the readings, do a calculation or two in the notebook and
    press **Check my answers**, then **Hand in**. The report shows the
    score by area, every point lost in plain words, and the metal.
-9. Back on the lab page, **Preview Free play**: no Salty, nothing is
-   refused for technique, and Finish shows the densities and the metal.
+
+Then as a student (the seeded student account):
+
+9. **Labs → Density of an unknown metal → Enter the lab** (Guided). The
+   top right says "All changes saved". Do the goggles and mass sample 1,
+   wait a few seconds, then close the tab. Open the lab page again: the
+   button reads "Resume attempt 1 · Sample 1 of 3". Resume: "Welcome
+   back", and the sample, the boat and your reading are where you left
+   them. Is that clear?
+10. Hand in: the report names the metal, and "Back to the lab page" lists
+    the attempt with its score. As the teacher, open that attempt from
+    the class: the same report, headed with the student's name.
