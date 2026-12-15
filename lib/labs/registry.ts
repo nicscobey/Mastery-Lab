@@ -76,7 +76,8 @@ export const LABS: LabInfo[] = [
     minutes: 30,
     trials: "three samples",
     modes: ["guided", "free_play"],
-    status: "available",
+    status: "coming_soon",
+    preview: true,
     standards: ["HS-PS1-3"],
     keywords: ["density", "mass", "volume", "balance", "graduated cylinder", "displacement", "metal", "significant figures", "percent error"],
     steps: [

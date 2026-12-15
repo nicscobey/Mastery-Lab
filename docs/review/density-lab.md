@@ -10,8 +10,9 @@ equipment pieces, the `tare` / `wait-until-steady` / `slide-in-solid`
 verbs, a playable 3D bench with the first **notebook side panel**, and
 (added 2026-12-13, after your go-ahead) **saved attempts**: the server
 chooses the metal and keeps it, scores the attempt, and says what the
-metal was only at hand-in. The lab is now **available**: students see it,
-and teachers can add it to units and assign it.
+metal was only at hand-in. The lab goes live as **Coming soon**
+(2026-12-15): teachers see it and can preview it; students don't see it,
+and it can't be added to units yet (decision 1).
 
 ## Migrations
 
@@ -83,6 +84,9 @@ gets only what the student could see on the bench, and the server scores.
 
 ## What a teacher and a student see
 
+(Once the lab is available. While it's Coming soon, a teacher sees only
+the Preview buttons and a student sees nothing: decision 1.)
+
 - **Labs → Density of an unknown metal**: like titration's page. Choose
   Guided or Free play; a teacher's button is **Preview the lab** (never
   saved); a student's is **Enter the lab**, or **Resume attempt 1 ·
@@ -123,11 +127,21 @@ every metal; typical = 91; free play unscored.
 
 ## Decisions
 
-1. **The lab is available** (it was Coming soon with a Preview). Your
-   go-ahead for saving was so students can use it; nothing goes live
-   until you deploy. If you'd rather hand-test it before students see it,
-   I can set it back to Coming soon with a one-line change; the database
-   part can stay.
+1. **The lab goes live as Coming soon** (changed 2026-12-15; it was
+   available before that), so you can hand-test it before students see it.
+   - Teachers see it in Labs with a Coming soon badge, and **Preview** and
+     **Details** buttons (a Coming soon card had no buttons before, so the
+     preview could only be reached by typing its address). It can't be
+     added to a unit.
+   - Students don't see it in Labs, and its pages say "not found".
+   - The migration stays as it is, so the database already accepts density
+     attempts; only the app holds them back. A student would have to call
+     the server by hand to start one, and would get only an ordinary free
+     attempt of their own.
+   - To open it to students: in `lib/labs/registry.ts`, set the density
+     lab's `status` to `"available"` and remove `preview: true`, and put
+     back the matching checks in `e2e/36-density-lab.spec.ts` and
+     `registry.test.ts`.
 2. **The typical run lands 2.3 % off, not 3.5 %.** The spec's typical
    student is 3.5 % off, but readings within the cylinder's ±0.2 mL can
    only move the average about 2.3 % (samples are 15–25 cm³). The golden
@@ -202,8 +216,8 @@ All run on this branch with `main` and `hand-fit` merged in.
 ## Hand test
 
 Only what tests can't judge: does it look right, and is it clear? First
-as a teacher: **Labs → Density of an unknown metal**, choose Guided,
-**Preview the lab**.
+as a teacher: **Labs**, the **Density of an unknown metal** card (Coming
+soon), **Preview**.
 
 1. Wait for "The bench is ready", then **Start**. You should see the
    balance (left), the dish of three grey rods in front of it, the
@@ -232,7 +246,8 @@ as a teacher: **Labs → Density of an unknown metal**, choose Guided,
    press **Check my answers**, then **Hand in**. The report shows the
    score by area, every point lost in plain words, and the metal.
 
-Then as a student (the seeded student account):
+Then as a student (the seeded student account), **once the lab is
+available** (these can't be done while it's Coming soon):
 
 9. **Labs → Density of an unknown metal → Enter the lab** (Guided). The
    top right says "All changes saved". Do the goggles and mass sample 1,

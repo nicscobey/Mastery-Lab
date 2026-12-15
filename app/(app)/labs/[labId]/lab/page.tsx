@@ -10,7 +10,8 @@ export const metadata: Metadata = {
   title: "Lab",
 };
 
-// The lab itself (full screen): titration, or the density lab.
+// The lab itself (full screen): titration, or the density lab
+// (while that one is Coming soon: only a teacher's Preview, or in development).
 // The lab page (/labs/[labId]) links here with ?mode=guided|free, and
 // ?new=1 for "Start a new attempt instead". The test tools (?dev=1) are for
 // development builds and a teacher's Preview (?preview=1): lib/labs/access.ts.

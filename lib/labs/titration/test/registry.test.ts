@@ -13,6 +13,10 @@ test("registry: ids are unique and valid lab_attempts.lab_id values", () => {
 test("registry: students see available labs only; teachers see coming soon too", () => {
   assert.ok(visibleLabs(false).every((l) => l.status === "available"));
   assert.equal(visibleLabs(true).length, LABS.length);
+  // The density lab: Coming soon, with a teacher's Preview.
+  assert.equal(getLab("density")?.status, "coming_soon");
+  assert.equal(getLab("density")?.preview, true);
+  assert.ok(!visibleLabs(false).some((l) => l.id === "density"));
 });
 
 test("registry: an available lab has what its page needs", () => {

@@ -33,11 +33,19 @@ async function openLab(page: Page, mode: "guided" | "free") {
   await expect(page.getByTestId("save-note")).toHaveText("Preview: nothing is saved.");
 }
 
-test("the lab page: available, and a teacher's button is a preview", async ({ page }) => {
-  await page.goto("/labs/density");
+test("Coming soon: a teacher can preview it from Labs and from its page", async ({ page }) => {
+  await page.goto("/labs");
+  const card = page.getByTestId("lab-card-density");
+  await expect(card.getByText("Coming soon")).toBeVisible();
+  await expect(card.getByTestId("preview-density")).toHaveAttribute("href", "/labs/density/lab?mode=guided&preview=1");
+  // A lab with nothing to preview has no buttons.
+  await expect(page.getByTestId("lab-card-calorimetry").getByRole("link")).toHaveCount(0);
+  await card.getByRole("link", { name: "Details" }).click();
+  await expect(page).toHaveURL(/\/labs\/density$/);
   await expect(page.getByRole("heading", { name: "Density of an unknown metal" })).toBeVisible();
-  await expect(page.getByText("Coming soon")).toHaveCount(0);
-  await expect(page.getByTestId("lab-preview")).toHaveAttribute("href", "/labs/density/lab?mode=guided&preview=1");
+  await expect(page.getByText("Coming soon")).toBeVisible();
+  await expect(page.getByTestId("lab-preview-guided")).toHaveAttribute("href", "/labs/density/lab?mode=guided&preview=1");
+  await expect(page.getByTestId("lab-preview-free_play")).toHaveAttribute("href", "/labs/density/lab?mode=free&preview=1");
 });
 
 test("a guided run: refusals in Salty's words, readings in the notebook, a score in the report", async ({ page }) => {
@@ -108,6 +116,16 @@ test("free play: no Salty, no score; the report shows the densities and the meta
 test.describe("a student's saved attempt", () => {
   test.use({ storageState: authFile("student") });
 
+  test("Coming soon: students don't see the lab, and its page isn't there", async ({ page }) => {
+    await page.goto("/labs");
+    await expect(page.getByTestId("lab-card-titration")).toBeVisible();
+    await expect(page.getByTestId("lab-card-density")).toHaveCount(0);
+    await page.goto("/labs/density");
+    await expect(page.getByText("This page could not be found")).toBeVisible();
+    await expect(page.getByText("Density of an unknown metal")).toHaveCount(0);
+  });
+
+  // While the lab is Coming soon, only a development build lets a student in (lib/labs/access.ts).
   test("saved as it goes, back after a reload, and the metal only at the end", async ({ page }) => {
     test.setTimeout(240_000);
     await page.goto("/labs/density/lab?mode=free&new=1&dev=1");
