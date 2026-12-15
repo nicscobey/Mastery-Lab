@@ -5,11 +5,49 @@ Batches for Claude Code, top to bottom (rules: `docs/how-we-work.md`,
 
 ## To do
 
-5. **Density lab** (questions answered 2026-12-13; see the spec) (`docs/labs/density-lab.md`), after phase 0: its
-   equipment, definition, model, Salty script, golden runs, the notebook
-   side panel, and the `tare` / `wait-until-steady` verbs. Before
-   building, list any chemistry or rubric question in "Waiting for you"
-   rather than guessing.
+Lab unification (design: `docs/labs/unified-lab-ux.md`, agreed with Nic
+2026-12-15). Titration is the quality bar. Every batch follows that doc's
+"Every future lab must pass these" list. Titration's look and behavior must
+not change in L1 and L2 (golden runs and screenshots still pass). Anything
+the doc doesn't settle goes under "Waiting for you", not guessed.
+
+L1. **Faster lab start** (from `main`): Salty's geometry is computed in a
+    Web Worker started on the start card and never recomputed mid-lab
+    (the quality step-down keeps his detail); room images and the lighting
+    file are smaller and preloaded during the start card. Measure load time
+    and longest freeze before and after, and put both in the review doc.
+L2. **Shared lab shell** (from L1): `app/ui/labs/shell/` per the doc's
+    "Making the labs smoother" section (generic guide types, stage, camera
+    rig, room, Salty, radio, hands, HUD, attempt and action hooks; one
+    shared attempt-actions module with identical permission checks).
+    Titration moves onto it with no visible change.
+L3. **Unified controls** (from L2), in the shell, titration first: one
+    click does the obvious thing with action-specific hover labels;
+    pick-up-then-place; the reading box beside the instrument with the cell
+    preselected (titration records there too; the computer still shows the
+    table); shorter Salty (key ideas at the step that needs them; start card
+    stops repeating him; fix the outdated "buttons at the top" line);
+    automatic swirling while the burette is open and briefly after it
+    closes (no Swirl button); live-only bottom controls; Hand in appears
+    when complete and asks first; Leave lab in the Menu; "All changes
+    saved" shown; faster repeat hand actions that queue instead of refusing;
+    phone-width layout. Keep all titration trials. No change to stored
+    scores or how existing attempts are read.
+L4. **Density on the shell** (from `density-lab` with L3 merged in): delete
+    density's own Canvas and HUD; full room, look-around, 3D Salty, radio,
+    effects, Menu, fitted hands for its equipment, teacher test panel with
+    jump to step. Reading at eye level is one click; move its 5 technique
+    points to another technique check and note it in the review doc.
+    Chemistry, scoring blocks, saving and the migration stay as built.
+    Density stays Coming soon until Nic's hand test.
+L5. **Shared lab tests** (from L4): one browser spec run for every lab (the
+    doc's checklist), fixed-camera screenshot comparisons of start, bench
+    and notebook per lab, a per-lab speed check; and a store outside React
+    so pours and timers don't redraw the whole lab.
+
+`skill-status-speed` is ready and waiting only for Nic's "deploy"; it does
+not depend on these.
+
 
 ## Done
 
