@@ -20,7 +20,7 @@ test("equipment: every piece has its folder, a model and a README", () => {
     for (const f of ["model.tsx", "index.ts", "README.md"]) assert.ok(existsSync(new URL(f, dir)), `${e.id}/${f}`);
     for (const v of e.verbs) assert.ok(VERB_IDS.includes(v), `${e.id}: ${v} is a shared verb`);
   }
-  assert.deepEqual(EQUIPMENT.map((e) => e.id).sort(), ["burette", "dropper", "flask", "goggles", "pipette", "reagent-bottle"]);
+  assert.deepEqual(EQUIPMENT.map((e) => e.id).sort(), ["balance", "beaker", "burette", "dropper", "flask", "goggles", "graduated-cylinder", "pipette", "reagent-bottle", "sample-dish", "wash-bottle"]);
 });
 
 test("equipment: the dropper goes over the flask's declared mouth, where it always went", () => {

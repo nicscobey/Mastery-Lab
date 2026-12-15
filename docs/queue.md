@@ -5,14 +5,17 @@ Batches for Claude Code, top to bottom (rules: `docs/how-we-work.md`,
 
 ## To do
 
-5. **Density lab** (questions answered 2026-12-13; see the spec) (`docs/labs/density-lab.md`), after phase 0: its
-   equipment, definition, model, Salty script, golden runs, the notebook
-   side panel, and the `tare` / `wait-until-steady` verbs. Before
-   building, list any chemistry or rubric question in "Waiting for you"
-   rather than guessing.
+(empty)
 
 ## Done
 
+- **Skill-status speed** (your decision of 2026-12-13): branch
+  `skill-status-speed` (from `main`), 2026-12-13. The same rows, about
+  300 times faster for one student or one class. Review:
+  `docs/review/skill-status-speed.md`.
+- **Density lab** (batch 5, with saving, your decision of 2026-12-13):
+  branch `density-lab` (from `hand-fit`), 2026-12-13. Review:
+  `docs/review/density-lab.md`.
 - **Hand-fit pass** (batch B): branch `hand-fit` (from
   `date-proof-tests`), 2026-12-13; screenshots checked (the pipette fingers still look open).
   Review: `docs/review/hand-fit.md`.

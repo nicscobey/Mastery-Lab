@@ -1,7 +1,20 @@
 # Queue, Dec 13, 2026
 
 Nothing pushed or deployed. Branches in order: `date-proof-tests` →
-`hand-fit`.
+`hand-fit` → `density-lab`; and `skill-status-speed` on its own, from
+`main`.
+
+- **`density-lab`** (from `hand-fit`, batch 5): the density lab, built and
+  saving. The server chooses the metal and keeps it where no student can
+  read it; the page gets only the masses and volumes; the server scores
+  at hand-in, then says what the metal was. **Set to Coming soon
+  (2026-12-15):** teachers can preview it; students don't see it until
+  you've tried it. One migration; the database can go first. Review:
+  `docs/review/density-lab.md`.
+- **`skill-status-speed`** (from `main`): the skill-status view returns the
+  same rows (checked row for row), about 300 times faster for one student
+  or one class (2.5–8 s → under 25 ms). One migration; the database can go
+  first. Review: `docs/review/skill-status-speed.md`.
 
 - **`date-proof-tests`** (from `labs-0c`, batch A, option (a)): the
   density lab decisions; and the test school calendar has school days

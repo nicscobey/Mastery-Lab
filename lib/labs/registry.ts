@@ -26,6 +26,8 @@ export type LabInfo = {
   trials: string;
   modes: LabMode[];
   status: LabStatus;
+  /** Coming soon, but a teacher can already preview it (never saved). */
+  preview?: boolean;
   standards: string[];
   /** Extra words the search matches. */
   keywords: string[];
@@ -60,6 +62,32 @@ export const LABS: LabInfo[] = [
       "Average the titres that agree and calculate the acid's concentration.",
     ],
     picture: { from: "from-brand-600", to: "to-fuchsia-500", emoji: "🧪" },
+  },
+  {
+    id: "density",
+    subject: "chemistry",
+    name: "Density of an unknown metal",
+    unit: "Matter & measurement",
+    summary: "Mass three pieces of an unlabeled metal, measure their volumes by water displacement, and find out what it is.",
+    story:
+      "Salty found a box of shiny metal pieces in the stockroom with no label. Measure their density and find out what metal they are.",
+    teacherSummary:
+      "Each attempt gets one of five metals (aluminum, zinc, iron, copper, lead) and three samples of different sizes, chosen and kept by the server: students see the metal only once they hand in. Guided mode is scored out of 100 for technique, readings, results and calculations, with a plain-language reason for every point lost. Free play isn't scored.",
+    minutes: 30,
+    trials: "three samples",
+    modes: ["guided", "free_play"],
+    status: "coming_soon",
+    preview: true,
+    standards: ["HS-PS1-3"],
+    keywords: ["density", "mass", "volume", "balance", "graduated cylinder", "displacement", "metal", "significant figures", "percent error"],
+    steps: [
+      "Put on your goggles, then tare the balance with the weigh boat.",
+      "Mass each of the three samples, dry, to 0.01 g.",
+      "Read the water in the graduated cylinder at eye level, slide a sample in, and read it again.",
+      "Pour out, dry the sample and refill before the next one.",
+      "Work out each density, average them, and name the metal.",
+    ],
+    picture: { from: "from-amber-500", to: "to-slate-500", emoji: "⚖️" },
   },
   {
     id: "boyles-law",

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Card } from "@/app/ui/card";
+import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { LabPicture } from "@/app/ui/labs/lab-catalog";
@@ -13,7 +14,7 @@ import { isUuid } from "@/lib/classes";
 import { formatScore } from "@/lib/lab-grades";
 import { createClient } from "@/lib/supabase/server";
 import { getMyLabAttempts } from "@/lib/labs/attempts";
-import { getLab, MODE_NAMES, reportHref } from "@/lib/labs/registry";
+import { getLab, labRunHref, MODE_NAMES, reportHref } from "@/lib/labs/registry";
 
 export const metadata: Metadata = {
   title: "Lab",
@@ -192,6 +193,18 @@ async function LabDetail({ labId, assignmentParam }: { labId: string; assignment
           ) : (
             <Card className="p-5">
               <p className="text-sm text-slate-700">This lab isn&apos;t ready yet. Students don&apos;t see it until it is.</p>
+              {user.isTeacher && lab.preview && (
+                <>
+                  <p className="mt-3 text-sm text-slate-700">You can try it now. A preview is never saved.</p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {lab.modes.map((m) => (
+                      <a key={m} href={labRunHref(lab.id, m, { preview: true })} className={secondaryButtonClass} data-testid={`lab-preview-${m}`}>
+                        Preview {m === "guided" ? "Guided" : "Free play"}
+                      </a>
+                    ))}
+                  </div>
+                </>
+              )}
             </Card>
           )}
         </aside>

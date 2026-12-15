@@ -13,6 +13,10 @@ test("registry: ids are unique and valid lab_attempts.lab_id values", () => {
 test("registry: students see available labs only; teachers see coming soon too", () => {
   assert.ok(visibleLabs(false).every((l) => l.status === "available"));
   assert.equal(visibleLabs(true).length, LABS.length);
+  // The density lab: Coming soon, with a teacher's Preview.
+  assert.equal(getLab("density")?.status, "coming_soon");
+  assert.equal(getLab("density")?.preview, true);
+  assert.ok(!visibleLabs(false).some((l) => l.id === "density"));
 });
 
 test("registry: an available lab has what its page needs", () => {
@@ -27,7 +31,7 @@ test("registry: search matches every word in name, unit, keywords or standards",
   assert.ok(matchesSearch(lab, "HS-PS1-7"));
   assert.ok(matchesSearch(lab, ""));
   assert.ok(!matchesSearch(lab, "acid syringe"));
-  assert.deepEqual(unitsOf(LABS), ["Acids & bases", "Gases", "Energy"]);
+  assert.deepEqual(unitsOf(LABS), ["Acids & bases", "Matter & measurement", "Gases", "Energy"]);
 });
 
 test("registry: the lab's own route, in a mode", () => {
