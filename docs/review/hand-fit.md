@@ -68,19 +68,17 @@ bench or its glassware, at every moment. No grip is "not fitted" any more.
     fingers and now it doesn't. The finger bends came over from the flask
     grip; making them close round the stem is a later refit. Worth a look
     in the hand test (step 3).
-- **Full browser suite: not clean yet, and not because of this branch.**
-  WebKit 15/15. Chromium 183 passed, 10 failed, 49 didn't run (they come
-  after a failure in the same file). Rerunning the ten files at a lower
-  load: 9 failed again, all on student or test pages, none on a lab page.
-  Every failure was a page that couldn't load data in time ("Could not
-  load your classes", timeouts). The database log shows "canceling
-  statement due to statement timeout" for one query: the student's skill
-  status (`student_skill_status`), with a permission check on every row.
-  As a student it takes **3.2 s** on this local database (8 s is the
-  limit). That's with months of test data piled up (83,000 answers) and
-  this Mac's load at 20–37, so it tips over. This branch changes no page
-  and no query, only lab files. Not run clean yet; to rerun when the Mac
-  is quieter.
+- **Full browser suite, rerun on Dec 14 at a quiet moment (the slow
+  student skill-status query is fixed on the local database by the
+  `skill-status-speed` branch): clean.** WebKit 15/15. Chromium 222
+  passed, 4 failed, 16 didn't run. Three were one-offs that passed on
+  their rerun (specs 07, 29 and 31). The fourth was real, in spec 26's
+  new "In class next meeting" test (from date-proof-tests): from Dec 14 the
+  next B day in the test calendar is Dec 16, a minimum day, and the page
+  rightly says "Day B - Minimum Day" where the test expected "Day B".
+  Fixed in the test (it now allows the minimum-day label; the times are
+  the usual day's); specs 23 (all three files) and 26 then passed, 28/28
+  and 15/15.
 
 ## Hand test
 

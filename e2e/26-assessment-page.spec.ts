@@ -260,13 +260,14 @@ test.describe("quick fill from the school calendar", () => {
     await expect(planner.getByTestId("no-calendar")).toHaveCount(0);
     await choose(page, [p2.label, p3.label]);
     await planner.getByTestId("quick-fill").getByRole("button", { name: "In class next meeting" }).click();
-    // Different days: the dates go to one row per period.
+    // Different days: the dates go to one row per period. The next meeting may be a minimum day
+    // ("Day B - Minimum Day"): it keeps its usual day's bell times.
     await expect(planner.getByTestId("same-dates")).not.toBeChecked();
     await expect(planner.getByTestId("plan-row")).toHaveCount(2);
     const row2 = planner.getByTestId("plan-row").filter({ hasText: p2.label });
     const row3 = planner.getByTestId("plan-row").filter({ hasText: p3.label });
-    await expect(row2.getByTestId("school-time")).toContainText(/Day B · \w{3}, \w{3} \d{1,2} · 8:00\s?–\s?8:50\sAM/);
-    await expect(row3.getByTestId("school-time")).toContainText(/Day A · \w{3}, \w{3} \d{1,2} · 9:55\s?–\s?10:45\sAM/);
+    await expect(row2.getByTestId("school-time")).toContainText(/Day B(?: - Minimum Day)? · \w{3}, \w{3} \d{1,2} · 8:00\s?–\s?8:50\sAM/);
+    await expect(row3.getByTestId("school-time")).toContainText(/Day A(?: - Minimum Day)? · \w{3}, \w{3} \d{1,2} · 9:55\s?–\s?10:45\sAM/);
     await expect(row2.getByLabel(`Opens, ${p2.label}`, { exact: true })).toHaveValue(/T08:00$/);
     await expect(row2.getByLabel(`Due, ${p2.label}`, { exact: true })).toHaveValue(/T08:50$/);
     await expect(page.getByTestId("assign-summary")).toHaveText("In class on 2 different days (each period's own class).");
