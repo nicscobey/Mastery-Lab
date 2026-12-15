@@ -156,6 +156,8 @@ export function actionKeys(a: HandAction, indicatorAt: THREE.Vector3): Key[] {
         { t: 0.55, pose: world(up(from, 0.02).add(new THREE.Vector3(0.03, 0, 0.03))), curl: 0.1 },
         { t: 0.8, pose: world(from), curl: 0.7 },
         { t: 1.1, pose: world(up(from, 0.12)), curl: 0.7 },
+        // In front of the burette on the way over, so the wrist doesn't pass through its tube.
+        { t: 1.5, pose: world(new THREE.Vector3(0.03, mouth.y - 0.12, 0.12)), curl: 0.7 },
         { t: 1.9, pose: pouring(mouth.clone().add(new THREE.Vector3(0.05, 0.06, 0)), h, 0.3), curl: 0.7 },
         { t: 2.3, pose: pouring(mouth, h, 1.85), curl: 0.7 },
         { t: 3.1, pose: pouring(mouth, h, 1.95), curl: 0.7 },

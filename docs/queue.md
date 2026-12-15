@@ -5,7 +5,7 @@ Batches for Claude Code, top to bottom (rules: `docs/how-we-work.md`,
 
 ## To do
 
-5. **Density lab** (waiting: three questions in `docs/review/README.md`) (`docs/labs/density-lab.md`), after phase 0: its
+5. **Density lab** (questions answered 2026-12-13; see the spec) (`docs/labs/density-lab.md`), after phase 0: its
    equipment, definition, model, Salty script, golden runs, the notebook
    side panel, and the `tare` / `wait-until-steady` verbs. Before
    building, list any chemistry or rubric question in "Waiting for you"
@@ -13,6 +13,11 @@ Batches for Claude Code, top to bottom (rules: `docs/how-we-work.md`,
 
 ## Done
 
+- **Hand-fit pass** (batch B): branch `hand-fit` (from
+  `date-proof-tests`), 2026-12-13; screenshots checked (the pipette fingers still look open).
+  Review: `docs/review/hand-fit.md`.
+- **Date-proof tests** (batch A, option (a)): branch `date-proof-tests` (from
+  `labs-0c`), 2026-12-13. Review: `docs/review/date-proof-tests.md`.
 - **Labs phase 0c: sims and notebook widgets**: branch `labs-0c` (from
   `labs-0b`), 2026-12-13. Review: `docs/review/labs-0c.md`.
 - **Labs phase 0b: equipment, grips, verbs, controls**: branch `labs-0b`

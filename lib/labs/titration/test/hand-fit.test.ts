@@ -16,11 +16,9 @@ import { gripKey, handInTool, type FittedGrip } from "@/app/ui/labs/3d/hands/gri
 // the tool's own shape. How deep any part of the glove goes into the tool,
 // and that the hand touches it at all.
 //
-// Fitted grips must stay within about half a millimeter. Three aren't
-// fitted yet (the bottle and the pipette borrow the flask grip's pose; the
-// stopcock pinch was placed by eye): their limits are today's measurements,
-// so they can't get worse, and docs/review/labs-0b.md lists them for a
-// fitting pass. The dropper's pinch has its own detailed checks
+// Every grip is fitted: no part of the glove more than half a millimeter
+// into its tool, and the hand within half a millimeter of it (fitted
+// 2026-12-13; docs/review/hand-fit.md). The dropper's pinch has its own detailed checks
 // in dropper-grip.test.ts; e2e/30-lab-grips.spec.ts photographs them all.
 
 const hands: Partial<Record<"left" | "right", HandMesh>> = {};
@@ -92,18 +90,16 @@ function measure(g: FittedGrip, solid: ((p: THREE.Vector3) => number) | null) {
 }
 
 /**
- * The limits: how deep the glove may go into each tool (mm), and how close it must come (mm: it holds it).
- * Fitted: half a millimeter in. Not fitted yet: today's depth, rounded up, so it can't get worse.
+ * The limits: how deep the glove may go into each tool (mm), and how close
+ * it must come (mm: it holds it). Every grip is fitted: half a millimeter.
  */
-const LIMITS: Record<string, { inside: number | null; touch: number; fitted: boolean }> = {
-  "dropper.pinch": { inside: 0.5, touch: 0.5, fitted: true },
-  // Swirling: the fingers round the neck, 1.2 mm off the glass at the closest.
-  "flask.power": { inside: 0.6, touch: 1.5, fitted: true },
-  // The stopcock's paddle is measured as a box (equipment/burette, stopcockDistance), rougher than its shape.
-  "burette.pinch": { inside: 5.7, touch: 0, fitted: false },
-  "goggles.pinch": { inside: null, touch: 3, fitted: true },
-  "reagent-bottle.power": { inside: 21, touch: 0, fitted: false },
-  "pipette.power": { inside: 3.1, touch: 0, fitted: false },
+const LIMITS: Record<string, { inside: number | null; touch: number }> = {
+  "dropper.pinch": { inside: 0.5, touch: 0.5 },
+  "flask.power": { inside: 0.5, touch: 0.5 },
+  "burette.pinch": { inside: 0.5, touch: 0.5 },
+  "goggles.pinch": { inside: null, touch: 0.5 },
+  "reagent-bottle.power": { inside: 0.5, touch: 0.5 },
+  "pipette.power": { inside: 0.5, touch: 0.5 },
 };
 
 test("hand fit: every tool's grips are listed, and every grip has its limits", () => {
@@ -161,15 +157,12 @@ function deepestOverAction(kind: HandActionKind): { mm: number; at: number; wher
 }
 
 /**
- * How deep each action's glove may go into the bench or its glassware (mm).
- * Adding indicator was fitted (half a millimeter); pipetting clears
- * everything. Two aren't fitted yet, so their limits are today's
- * measurements, rounded up, so they can't get worse (docs/review/labs-0b.md):
- * picking up the goggles, the little finger dips 11.9 mm into the bench top
- * (0.75 s); filling the burette, the wrist passes 5.2 mm into the glassware
- * on the way to the funnel (1.55 s).
+ * How deep each action's glove may go into the bench or its glassware (mm):
+ * half a millimeter for every action. Fitted 2026-12-13 (hand-fit branch):
+ * the goggles' own pose keeps the fingers above the bench as the hand takes
+ * them, and the NaOH bottle goes over in front of the burette.
  */
-const MOMENT_LIMITS: Record<HandActionKind, number> = { goggles: 12, indicator: 0.5, naoh: 5.3, hcl: 0 };
+const MOMENT_LIMITS: Record<HandActionKind, number> = { goggles: 0.5, indicator: 0.5, naoh: 0.5, hcl: 0.5 };
 
 for (const kind of Object.keys(MOMENT_LIMITS) as HandActionKind[]) {
   test(`hand fit, every moment: ${kind} (${gripKey(ACTION_GRIPS[kind])})`, () => {

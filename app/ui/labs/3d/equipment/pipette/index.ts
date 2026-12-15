@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { GRIP } from "../../hand-pose";
+import { PIPETTE_HOLD } from "../../hand-pose";
 import { latheDistance } from "../../hands/fit";
 import type { FittedGrip } from "../../hands/grips";
 import type { Equipment } from "../types";
@@ -11,20 +11,19 @@ const GLASS: [number, number][] = [[0, 0], [0.0012, 0], [0.0032, 0.03], [0.0034,
 const FILLER = { at: new THREE.Vector3(0, 0.445, 0), r: 0.014 };
 
 /**
- * `pipette.power`: held upright, palm facing left, with the flask grip's
- * pose (hand-pose.ts, GRIP). Not fitted to the pipette yet:
- * hand-fit.test.ts measures how far the palm goes into it.
+ * `pipette.power`: held upright, palm facing left (hand-pose.ts,
+ * PIPETTE_HOLD). Fitted: hand-fit.test.ts measures it against the pipette.
  */
 export const PIPETTE_POWER: FittedGrip = {
   tool: "pipette",
   family: "power",
   side: "right",
-  pose: GRIP,
+  pose: PIPETTE_HOLD,
   holdCurl: 0.8,
   place: {
     kind: "held",
     hand: { fingers: new THREE.Vector3(-0.35, 0, -0.94), back: new THREE.Vector3(0.94, 0, -0.35) },
-    offset: new THREE.Vector3(-0.024, -0.07, 0.36),
+    offset: new THREE.Vector3(-0.018, -0.065, 0.35),
   },
 };
 

@@ -13,6 +13,8 @@ const FILE = path.join(DIR, "switch.ics");
 const WORKS = "fixture-switch@test";
 const PRIVATE = "fixture-private@test";
 const start = Number(schoolYearOf(new Date()).slice(0, 4));
+// School days until the school year ends (June 30), so the tests have days ahead in June too.
+const LAST_DAY = `${start + 1}-06-30`;
 const NOT_PUBLIC = "This calendar isn't public.";
 // A school website's calendar link: webcal:// is read as https://; in tests, https://fixture.test/<name>.ics reads e2e/.ical/<name>.ics.
 const LINK = "webcal://fixture.test/switch.ics";
@@ -47,7 +49,7 @@ test("a calendar that isn't public is not saved: the setup stays, with the error
 });
 
 test("a Google calendar that stops syncing: \"Mark days by hand instead\" keeps the kinds of day and shows the usual week", async ({ page }) => {
-  fs.writeFileSync(FILE, schoolYearFeed(start).text);
+  fs.writeFileSync(FILE, schoolYearFeed(start, { last: LAST_DAY }).text);
   await page.goto("/profile/school-calendar");
   await page.getByLabel("Calendar ID").fill(WORKS);
   await page.getByRole("button", { name: "Connect" }).click();
@@ -92,7 +94,7 @@ test("a by-hand calendar: \"Use a Google Calendar instead\" switches only once t
   await expect(page.getByTestId("switch-message")).toContainText(NOT_PUBLIC);
   await expect(page.getByTestId("sync-status")).toContainText("Marked by hand");
 
-  fs.writeFileSync(FILE, schoolYearFeed(start).text);
+  fs.writeFileSync(FILE, schoolYearFeed(start, { last: LAST_DAY }).text);
   form = page.getByTestId("switch-to-google");
   await form.getByLabel("Calendar ID").fill(LINK);
   await form.getByRole("button", { name: "Connect" }).click();

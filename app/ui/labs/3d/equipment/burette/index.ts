@@ -24,7 +24,7 @@ export const STOPCOCK_PINCH: FittedGrip = {
   place: {
     kind: "on",
     anchor: new THREE.Vector3(0, BURETTE.stopcockY, 0),
-    offset: new THREE.Vector3(-0.123, 0.002, 0.071),
+    offset: new THREE.Vector3(-0.11591, 0.00674, 0.07314),
     fingers: new THREE.Vector3(0.875, 0.345, -0.433),
     back: new THREE.Vector3(0.049, 0.315, 1.01),
   },
@@ -52,16 +52,32 @@ const OUTLINE: [number, number][] = [
   [BURETTE.rOuter, 1],
   [0, 1],
 ];
-/** Signed distance to an axis-aligned box. */
-function box(p: THREE.Vector3, min: [number, number, number], max: [number, number, number]) {
-  const q = [Math.max(min[0] - p.x, p.x - max[0]), Math.max(min[1] - p.y, p.y - max[1]), Math.max(min[2] - p.z, p.z - max[2])];
-  const outside = Math.hypot(...q.map((v) => Math.max(v, 0)));
-  return outside > 0 ? outside : Math.max(...q);
+/** Signed distance to a cylinder along x (radius r, from x0 to x1) through (·, y, 0). */
+function rodX(p: THREE.Vector3, y: number, r: number, x0: number, x1: number) {
+  const radial = Math.hypot(p.y - y, p.z) - r;
+  const along = Math.abs(p.x - (x0 + x1) / 2) - (x1 - x0) / 2;
+  const outside = Math.hypot(Math.max(radial, 0), Math.max(along, 0));
+  return outside > 0 ? outside : Math.max(radial, along);
 }
-/** The stopcock's barrel and its paddle (closed), as model.tsx draws them. */
+/** Signed distance to a box with rounded edges (center c, half sizes h, edge radius r). */
+function roundedBox(p: THREE.Vector3, c: [number, number, number], h: [number, number, number], r: number) {
+  const q = [Math.abs(p.x - c[0]) - h[0] + r, Math.abs(p.y - c[1]) - h[1] + r, Math.abs(p.z - c[2]) - h[2] + r];
+  return Math.hypot(...q.map((v) => Math.max(v, 0))) + Math.min(Math.max(...q), 0) - r;
+}
+/**
+ * The stopcock, closed, as model.tsx draws it (turned 180°, so the paddle
+ * is on the left, −x): the glass barrel, the PTFE plug through it, the hub
+ * and the flat paddle across the tube, and the nut on the right.
+ */
 export function stopcockDistance(p: THREE.Vector3) {
   const y = BURETTE.stopcockY;
-  return Math.min(box(p, [-0.027, y - 0.0085, -0.0085], [0.028, y + 0.0085, 0.0085]), box(p, [-0.027, y - 0.019, -0.019], [-0.016, y + 0.019, 0.019]));
+  return Math.min(
+    rodX(p, y, 0.0078, -0.0155, 0.0155),
+    rodX(p, y, 0.0054, -0.017, 0.019),
+    rodX(p, y, 0.0056, -0.021, -0.016),
+    roundedBox(p, [-0.022, y, 0], [0.0021, 0.00375, 0.017], 0.0018),
+    rodX(p, y, 0.0062, 0.0185, 0.026),
+  );
 }
 
 export const BURETTE_EQUIPMENT: Equipment = {

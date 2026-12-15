@@ -14,12 +14,16 @@ import { authFile, screenshotDir, seed } from "./seed-data";
 const DIR = path.join(__dirname, ".ical");
 const CALENDAR_ID = "fixture-school@test";
 const start = Number(schoolYearOf(new Date()).slice(0, 4));
+// School days until the school year ends (June 30), so the tests have days ahead in June too.
+const LAST_DAY = `${start + 1}-06-30`;
 const today = todayIn("America/Los_Angeles", new Date());
-const { days } = schoolYearFeed(start);
+const { days } = schoolYearFeed(start, { last: LAST_DAY });
 const count = (title: string) => days.filter(([, t]) => dayTitle(t) === title).length;
-// A plain B day a week or more ahead: Moles practice (Chemistry, Period 2) is due then.
+// A plain B day a week or more ahead (or, late in June, the next one after
+// today): Moles practice (Chemistry, Period 2) is due then.
 const inAWeek = todayIn("America/Los_Angeles", new Date(Date.now() + 7 * 86_400_000));
-const dueDay = days.find(([d, t]) => d >= inAWeek && t === "Day B")?.[0] ?? null;
+const plainB = (from: string) => days.find(([d, t]) => d >= from && t === "Day B")?.[0] ?? null;
+const dueDay = plainB(inAWeek) ?? days.find(([d, t]) => d > today && t === "Day B")?.[0] ?? null;
 const special = days.find(([, t]) => t.endsWith("Minimum Day"))!;
 
 test.describe.configure({ mode: "serial" });
@@ -27,7 +31,7 @@ test.use({ storageState: authFile("teacher") });
 
 test.beforeAll(() => {
   fs.mkdirSync(DIR, { recursive: true });
-  fs.writeFileSync(path.join(DIR, "school.ics"), schoolYearFeed(start).text);
+  fs.writeFileSync(path.join(DIR, "school.ics"), schoolYearFeed(start, { last: LAST_DAY }).text);
 });
 
 const typeRow = (page: Page, title: string) => page.getByTestId("day-type").filter({ has: page.getByText(title, { exact: true }) });
@@ -106,14 +110,14 @@ test("the year view: a day's periods, marked no school, then back to the school 
 });
 
 test("a sync that removes a day: Needs attention on Home, then This moves 1 due time and Move", async ({ page }) => {
-  test.skip(!dueDay, "No plain B day left this school year");
+  test.skip(!dueDay, "No B day left after today in this school year (the last days of June)");
   execFileSync("node", [path.join(__dirname, "calendar-fixture.mjs"), seed.chem.assignments.molesP2, dueDay!, "start_of_class"], { encoding: "utf8" });
   await page.goto("/");
   await closeTour(page);
   await expect(page.getByTestId("calendar-attention")).toContainText("New kind of day: Day A - Late Start. Set its times.");
 
   // The office cancels school that day.
-  fs.writeFileSync(path.join(DIR, "school.ics"), schoolYearFeed(start, { remove: [dueDay!] }).text);
+  fs.writeFileSync(path.join(DIR, "school.ics"), schoolYearFeed(start, { remove: [dueDay!], last: LAST_DAY }).text);
   await page.goto("/profile/school-calendar");
   await page.getByRole("button", { name: "Sync now" }).click();
   await expect(page.getByTestId("sync-message")).toContainText("Synced:");
