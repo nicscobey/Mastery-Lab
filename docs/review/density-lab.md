@@ -213,6 +213,47 @@ All run on this branch with `main` and `hand-fit` merged in.
   9/9 on its own, and the full run was clean.
 - Browser, WebKit: 15/15.
 
+Rerun 2026-12-15, after the change to Coming soon:
+
+- Typecheck, lint and build clean; unit 410/410; DB suite 320/320. (A first
+  DB run failed one school-year test only because the shell had no UTF-8
+  language set.)
+- Browser, full run (Chromium and WebKit): 226 passed, 5 failed, 16 not run
+  because they follow a failure. Every one of those then passed:
+  - spec 36: the new test looked for the Preview on `/labs`, which teachers
+    don't see. The Preview button moved to the lab picker.
+  - spec 31 test 4: the test's Grade locks date (10 days out) fell before
+    "Due in 2 classes", which is January 6 because of winter break. Test
+    fixed. A second failure was a database timeout under load.
+  - specs 12, 18 and 21: timing; passed on a rerun.
+
+## Spot check (after the database update)
+
+Read-only: `npx supabase db query --remote --read-only -f <file>`.
+Expect: RLS on, 0 policies, not readable, the draw not callable, both labs
+known, `start_is_safe` true.
+
+```sql
+with t as (
+  select c.oid, c.relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'private' and c.relname = 'density_secrets'
+), f as (
+  select n.nspname, p.oid, p.proname, p.prosecdef, p.proconfig, p.prosrc
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+)
+select
+  (select relrowsecurity from t) as secrets_rls_on,
+  (select count(*) from pg_policy where polrelid = (select oid from t)) as secrets_policies,
+  (select bool_or(has_table_privilege(r, t.oid, 'select'))
+     from t, unnest(array['anon', 'authenticated', 'service_role']) r) as secrets_readable,
+  (select has_function_privilege('authenticated', oid, 'execute') from f
+    where nspname = 'private' and proname = 'density_draw') as draw_callable,
+  (select prosrc like '%''titration'', ''density''%' from f
+    where nspname = 'private' and proname = 'lab_is_available') as both_labs_known,
+  (select prosecdef and proconfig @> array['search_path=""'] and prosrc like '%private.density_draw()%' from f
+    where nspname = 'public' and proname = 'start_lab_attempt') as start_is_safe;
+```
+
 ## Hand test
 
 Only what tests can't judge: does it look right, and is it clear? First
