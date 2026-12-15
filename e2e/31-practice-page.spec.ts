@@ -136,7 +136,8 @@ test("4. Periods & dates: quick fill (or typed), Grade locks, Assign; then Perio
   } else {
     await planner.getByTestId("due-input").fill(local(3, 9));
   }
-  await planner.getByLabel("Grade locks, Period 2").fill(local(10, 15));
+  // Well after Due: over a school break, "Due in 2 classes" can be weeks away, and a grade can't lock before it's due.
+  await planner.getByLabel("Grade locks, Period 2").fill(local(45, 15));
   await expect(planner.getByRole("radio", { name: "Students can keep practicing (grade stays the same)" })).toBeChecked();
   await settled(page);
   await planner.getByTestId("assign-button").click();
