@@ -115,6 +115,36 @@ All run on this branch with `main` merged in.
   changes no page code). A rerun of spec 04 passed 10/10.
 - Browser, WebKit: 15/15.
 
+Rerun 2026-12-15 with `density-lab` merged in (what goes live):
+
+- Typecheck, lint and build clean; unit 410/410; DB suite 322/322.
+- Browser, full run (Chromium and WebKit): 237 passed, 2 failed, 8 not run
+  because they follow a failure. Specs 15-21 rerun: 49/49.
+  - Spec 18 (the live view when a student comes back to full screen) failed
+    in both full runs of the day and passed in both smaller ones; spec 21
+    needs the quiz spec 18 hands in. These branches don't touch that code,
+    but the live view can lag behind a student's return: worth a look.
+- Dry run on the hosted database: exactly `20261229120000` and
+  `20261229130000`.
+
+## Spot check (after the database update)
+
+Read-only: `npx supabase db query --remote --read-only -f <file>`.
+Expect: `runs_as_caller`, `new_view` and `signed_in_can_read` true,
+`anon_can_read` false, 2 new indexes, the same 8 columns.
+
+```sql
+select
+  (select reloptions @> array['security_invoker=true'] from pg_class where oid = 'public.student_skill_status'::regclass) as runs_as_caller,
+  (select string_agg(attname, ', ' order by attnum) from pg_attribute
+    where attrelid = 'public.student_skill_status'::regclass and attnum > 0) as columns,
+  pg_get_viewdef('public.student_skill_status'::regclass) like '%UNION ALL%' as new_view,
+  has_table_privilege('authenticated', 'public.student_skill_status', 'select') as signed_in_can_read,
+  has_table_privilege('anon', 'public.student_skill_status', 'select') as anon_can_read,
+  (select count(*) from pg_indexes where schemaname = 'public'
+     and indexname in ('question_responses_student_idx', 'objective_mastery_student_idx')) as new_indexes;
+```
+
 ## Hand test
 
 Nothing on screen changes, so there's little to judge by eye:
