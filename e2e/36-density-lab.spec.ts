@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { authFile } from "./seed-data";
+import { closeTour, unit } from "./helpers";
+import { authFile, seed } from "./seed-data";
 
 // The density lab (docs/labs/density-lab.md). As a teacher's preview: a
 // guided run goes from the goggles to the report. As a student: the attempt
@@ -33,15 +34,22 @@ async function openLab(page: Page, mode: "guided" | "free") {
   await expect(page.getByTestId("save-note")).toHaveText("Preview: nothing is saved.");
 }
 
-test("Coming soon: a teacher can preview it from Labs and from its page", async ({ page }) => {
-  await page.goto("/labs");
-  const card = page.getByTestId("lab-card-density");
+test("Coming soon: a teacher can preview it from the lab picker and from its page, but not add it", async ({ page }) => {
+  await page.goto(`/classes/${seed.chem.id}/units`);
+  await closeTour(page);
+  await unit(page, "Unit 2: Moles").getByText("+ Add to unit").click();
+  await page.getByRole("button", { name: /^Lab here/ }).click();
+  const cards = page.getByTestId("lab-picker-card");
+  const card = cards.filter({ hasText: "Density of an unknown metal" });
   await expect(card.getByText("Coming soon")).toBeVisible();
-  await expect(card.getByTestId("preview-density")).toHaveAttribute("href", "/labs/density/lab?mode=guided&preview=1");
+  await expect(card.getByRole("link", { name: "Preview" })).toHaveAttribute("href", "/labs/density/lab?mode=guided&preview=1");
+  await expect(card.getByTestId("lab-picker-add")).toHaveCount(0);
   // A lab with nothing to preview has no buttons.
-  await expect(page.getByTestId("lab-card-calorimetry").getByRole("link")).toHaveCount(0);
-  await card.getByRole("link", { name: "Details" }).click();
-  await expect(page).toHaveURL(/\/labs\/density$/);
+  const planned = cards.filter({ hasText: "Boyle's law" });
+  await expect(planned).toHaveCount(1);
+  await expect(planned.getByRole("link")).toHaveCount(0);
+
+  await page.goto("/labs/density");
   await expect(page.getByRole("heading", { name: "Density of an unknown metal" })).toBeVisible();
   await expect(page.getByText("Coming soon")).toBeVisible();
   await expect(page.getByTestId("lab-preview-guided")).toHaveAttribute("href", "/labs/density/lab?mode=guided&preview=1");

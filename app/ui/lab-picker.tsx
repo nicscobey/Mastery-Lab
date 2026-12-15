@@ -12,8 +12,9 @@ import { subjectLabel } from "@/lib/school-year";
 // The lab picker (docs/redesign-phase-7-plan.md §1, decision 9): the STEMwise
 // catalog filtered to the class's subject, with Show all labs. Preview opens
 // the lab as a student sees it (nothing saved); Add puts it at the end of the
-// unit. Coming-soon labs are greyed out and can't be added. It replaces the
-// old teacher Labs page's library. "Assign now" (optional) assigns the lab to
+// unit. Coming-soon labs can't be added; they're greyed out, except one that's
+// ready to preview (it keeps its Preview button). It replaces the old teacher
+// Labs page's library. "Assign now" (optional) assigns the lab to
 // the ticked periods in the same step.
 
 export function LabPicker({
@@ -114,10 +115,11 @@ export function LabPicker({
         <ul className="mt-4 grid gap-4 md:grid-cols-2">
           {labs.map((lab) => {
             const ready = lab.status === "available";
+            const previewable = ready || lab.preview === true;
             return (
               <li
                 key={lab.id}
-                className={`flex overflow-hidden rounded-xl border ${ready ? "border-slate-200" : "border-slate-200 opacity-60"}`}
+                className={`flex overflow-hidden rounded-xl border border-slate-200 ${previewable ? "" : "opacity-60"}`}
                 data-testid="lab-picker-card"
                 data-available={ready}
               >
@@ -134,7 +136,7 @@ export function LabPicker({
                     </p>
                   </div>
                   <p className="text-sm text-slate-600">{lab.teacherSummary}</p>
-                  {ready && (
+                  {previewable && (
                     <div className="mt-auto flex flex-wrap gap-2">
                       <a
                         href={labRunHref(lab.id, "guided", { preview: true })}
@@ -144,16 +146,18 @@ export function LabPicker({
                       >
                         Preview
                       </a>
-                      <button
-                        type="submit"
-                        name="labId"
-                        value={lab.id}
-                        disabled={adding !== null || (assign && count === 0)}
-                        className={primaryButtonClass}
-                        data-testid="lab-picker-add"
-                      >
-                        {adding === lab.id ? "Adding…" : addLabel}
-                      </button>
+                      {ready && (
+                        <button
+                          type="submit"
+                          name="labId"
+                          value={lab.id}
+                          disabled={adding !== null || (assign && count === 0)}
+                          className={primaryButtonClass}
+                          data-testid="lab-picker-add"
+                        >
+                          {adding === lab.id ? "Adding…" : addLabel}
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
