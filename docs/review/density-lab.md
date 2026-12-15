@@ -129,10 +129,10 @@ every metal; typical = 91; free play unscored.
 
 1. **The lab goes live as Coming soon** (changed 2026-12-15; it was
    available before that), so you can hand-test it before students see it.
-   - Teachers see it in Labs with a Coming soon badge, and **Preview** and
-     **Details** buttons (a Coming soon card had no buttons before, so the
-     preview could only be reached by typing its address). It can't be
-     added to a unit.
+   - Teachers see it in a class's lab picker (Units → + Add to unit → Lab
+     here) with a Coming soon badge and a **Preview** button. A Coming soon
+     card had no buttons before, so the preview could only be reached by
+     typing its address. It can't be added to a unit.
    - Students don't see it in Labs, and its pages say "not found".
    - The migration stays as it is, so the database already accepts density
      attempts; only the app holds them back. A student would have to call
@@ -216,8 +216,9 @@ All run on this branch with `main` and `hand-fit` merged in.
 ## Hand test
 
 Only what tests can't judge: does it look right, and is it clear? First
-as a teacher: **Labs**, the **Density of an unknown metal** card (Coming
-soon), **Preview**.
+as a teacher: open a chemistry class → **Units** → **+ Add to unit** →
+**Lab here**, find **Density of an unknown metal** (Coming soon), and
+press **Preview**.
 
 1. Wait for "The bench is ready", then **Start**. You should see the
    balance (left), the dish of three grey rods in front of it, the

@@ -118,8 +118,7 @@ function LabCard({ lab, audience, status }: { lab: LabInfo; audience: "student" 
   return (
     <div className={frame} data-testid={`lab-card-${lab.id}`}>
       {body}
-      {/* Coming soon, but ready to try: a teacher can still preview it. */}
-      {(!soon || lab.preview) && (
+      {!soon && (
         <div className="flex gap-2 border-t border-slate-100 p-4 pt-3">
           {/* Preview: the lab as a student sees it, never saved. */}
           <a href={labRunHref(lab.id, "guided", { preview: true })} className={`${secondaryButtonClass} flex-1 text-center`} data-testid={`preview-${lab.id}`}>
