@@ -111,9 +111,37 @@ merged in.
   attempt and phone width.
 - Browser, WebKit: 15 of 15 pass.
 
+## Before the deploy (2026-12-16): density closed to students everywhere
+
+`main` merged in (docs only), then checked as a student, on a production
+build:
+
+- **Labs page:** density isn't listed. **Typed addresses** (its page, the
+  lab itself, and with `preview=1` or `dev=1` added): "This page could not
+  be found". Both were already right.
+- **Calling `start_lab_attempt` directly: this would have worked.** The
+  density migration opened the lab in the database. It no longer does, so
+  the database refuses to start a density attempt or add the lab to a
+  unit. A teacher's Preview never calls the database and works as before.
+- New tests: `supabase/tests/density-gate.test.mjs` (as a student), one in
+  `e2e/36-density-lab.spec.ts`, and one in `registry.test.ts` that fails
+  if the app and the database disagree about which labs are open.
+- How to open density later: `docs/review/density-lab.md`, decision 1.
+
+Checks rerun:
+
+- Typecheck, lint and the production build: clean.
+- Unit tests 425/425; database suite 323/323.
+- Browser, Chromium, the lab specs (12, 13, 30, 33-41): 48 of 50, and the
+  other two (the frame-rate checks, 41) passed on a rerun. They had failed
+  twice while another program was using the whole graphics chip; with it
+  idle, titration drew 52 and density 56 frames a second.
+- Browser, WebKit: 15/15.
+
 ## Can the database go first?
 
-There's no database change.
+Yes. The one migration is density's own, from `density-lab`
+(`20261229120000`). The spot check is in `docs/review/density-lab.md`.
 
 ## Hand test
 

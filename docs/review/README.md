@@ -69,7 +69,11 @@ what tests can't judge). As a teacher:
   - Fixed: pressing 4 for titration's computer typed "4" into the reading
     box (that bug is on `main` too).
 
-  No database change. Review: `docs/review/lab-tests.md`.
+  - **Before the deploy (2026-12-16):** the database now refuses density to
+    students too, while it's Coming soon (it would have let one start an
+    attempt by calling the server by hand).
+
+  The one migration is density's. Review: `docs/review/lab-tests.md`.
 
 # Queue, Dec 13, 2026
 

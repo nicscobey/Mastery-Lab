@@ -28,7 +28,9 @@ review it before it goes anywhere else.**
 - `private.density_draw()`: the draw, as `lib/labs/density/randomize.ts`
   (a unit test checks the metals, densities and ranges match). Nobody but
   the RPCs can call it.
-- `private.lab_is_available`: now `titration` and `density`.
+- `private.lab_is_available`: **not changed** (2026-12-16): still titration
+  only, so the database refuses to start a density attempt or add the lab
+  to a unit while it's Coming soon (decision 1).
 - `private.lab_attempt_payload`: for a density attempt, `sim` is the
   bench only (masses, volumes, starting water) and `unknown` is the metal.
   Titration's output is unchanged, key for key (DB test).
@@ -134,14 +136,20 @@ every metal; typical = 91; free play unscored.
      card had no buttons before, so the preview could only be reached by
      typing its address. It can't be added to a unit.
    - Students don't see it in Labs, and its pages say "not found".
-   - The migration stays as it is, so the database already accepts density
-     attempts; only the app holds them back. A student would have to call
-     the server by hand to start one, and would get only an ordinary free
-     attempt of their own.
-   - To open it to students: in `lib/labs/registry.ts`, set the density
-     lab's `status` to `"available"` and remove `preview: true`, and put
-     back the matching checks in `e2e/36-density-lab.spec.ts` and
-     `registry.test.ts`.
+   - **The database holds it back too** (changed 2026-12-16, before the
+     deploy). The migration first let anyone with a student account start a
+     density attempt by calling the server by hand. It no longer opens the
+     lab: `start_lab_attempt` and `add_lab_activity` refuse it. A teacher's
+     Preview never calls the database, so it's unaffected. Tested as a
+     student in `supabase/tests/density-gate.test.mjs`.
+   - To open it to students takes **two** changes, deployed database first:
+     a new migration that replaces `private.lab_is_available` with
+     `select p_lab_id in ('titration', 'density');`, and, in
+     `lib/labs/registry.ts`, the density lab's `status` set to
+     `"available"` with `preview: true` removed. A test in
+     `registry.test.ts` fails if only one is done. Then update the Coming
+     soon checks in `e2e/36-density-lab.spec.ts` and `registry.test.ts`,
+     and remove `density-gate.test.mjs` and `e2e/lab-gate.mjs`.
 2. **The typical run lands 2.3 % off, not 3.5 %.** The spec's typical
    student is 3.5 % off, but readings within the cylinder's ±0.2 mL can
    only move the average about 2.3 % (samples are 15–25 cm³). The golden
@@ -230,8 +238,8 @@ Rerun 2026-12-15, after the change to Coming soon:
 ## Spot check (after the database update)
 
 Read-only: `npx supabase db query --remote --read-only -f <file>`.
-Expect: RLS on, 0 policies, not readable, the draw not callable, both labs
-known, `start_is_safe` true.
+Expect: RLS on, 0 policies, not readable, the draw not callable,
+`density_still_closed` true, `start_is_safe` true.
 
 ```sql
 with t as (
@@ -248,8 +256,8 @@ select
      from t, unnest(array['anon', 'authenticated', 'service_role']) r) as secrets_readable,
   (select has_function_privilege('authenticated', oid, 'execute') from f
     where nspname = 'private' and proname = 'density_draw') as draw_callable,
-  (select prosrc like '%''titration'', ''density''%' from f
-    where nspname = 'private' and proname = 'lab_is_available') as both_labs_known,
+  (select prosrc like '%''titration''%' and prosrc not like '%density%' from f
+    where nspname = 'private' and proname = 'lab_is_available') as density_still_closed,
   (select prosecdef and proconfig @> array['search_path=""'] and prosrc like '%private.density_draw()%' from f
     where nspname = 'public' and proname = 'start_lab_attempt') as start_is_safe;
 ```
