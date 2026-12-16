@@ -1,0 +1,165 @@
+"use client";
+
+import { ContactShadows, Environment, PerformanceMonitor } from "@react-three/drei";
+import { Canvas, useFrame } from "@react-three/fiber";
+import { DepthOfField, EffectComposer, N8AO, Vignette } from "@react-three/postprocessing";
+import type { DepthOfFieldEffect } from "postprocessing";
+import { Suspense, useMemo, useRef } from "react";
+import * as THREE from "three";
+import { CameraRig, type CameraGoal, type Orbit, type OrbitLimits } from "../camera-rig";
+import { ReadyProbe } from "../lab-loading";
+import { PickLabel } from "../pick";
+import { Room, preloadRoom } from "../room/room";
+import { SaltyOnStage, type SaltyCue } from "../salty/salty-on-stage";
+import { HANDS_LAYER, SALTY_LAYER } from "./layers";
+import { isRich, type Quality } from "./quality";
+
+// The stage every lab is played on (docs/labs/unified-lab-ux.md): the
+// canvas, the room and its light, the camera, Salty, the picking label, the
+// frame-rate meter, the ready check and the finishing effects (soft
+// shadows in corners, depth of field, a vignette). The lab brings only its
+// own equipment, as children, and says where the camera should be.
+
+// The room's lighting (Poly Haven's "Empty Play Room", CC0) as a gain map:
+// an ordinary picture, a second picture of how much brighter each part really
+// is, and the numbers to combine them, decoded on the graphics card. About a
+// sixteenth of the old .hdr's size for the same light (scripts/labs/encode-lighting.mjs).
+const LIGHTING = ["/labs/room/lighting/room.webp", "/labs/room/lighting/room-gain.webp", "/labs/room/lighting/room.json"];
+
+/**
+ * Starts the room's downloads (its lighting and textures) while the student
+ * reads the start card. The textures go into the cache the room reads; the
+ * lighting can only be decoded with the lab's renderer, so its files are
+ * just fetched into the browser's cache.
+ */
+export function preloadStage(quality: Quality) {
+  for (const file of LIGHTING) void fetch(file).catch(() => undefined);
+  preloadRoom(quality);
+}
+
+export type StageCamera = {
+  /** The current view's name: a new view starts looking straight at its subject. */
+  view: string;
+  /** The current view's look-around limits. */
+  limits: OrbitLimits;
+  /** Where the camera should be now (called every frame). */
+  goal: () => CameraGoal;
+  /** Where the camera starts. */
+  start: { pos: THREE.Vector3; target: THREE.Vector3 };
+  /** Look-around state, shared with the lab's keyboard controls. */
+  orbit: React.RefObject<Orbit>;
+};
+
+export type LabStageProps = {
+  quality: Quality;
+  camera: StageCamera;
+  /** Salty, in guided mode; `targets` are where the lab's things are, by the names its script uses. */
+  salty: { cue: SaltyCue; targets: Readonly<Record<string, THREE.Vector3>> } | null;
+  /** Frames have been slow for a while: the lab steps its graphics down. */
+  onDecline: () => void;
+  fpsRef: React.RefObject<HTMLSpanElement | null>;
+  /** Called once, when everything has loaded and the lab has settled. */
+  onReady: () => void;
+  /** The lab's own things on the bench. */
+  children: React.ReactNode;
+  /**
+   * Things that must move after the camera each frame (the hands, which
+   * ride with it), and what's drawn with them.
+   */
+  afterCamera?: React.ReactNode;
+  /** The room's own wash bottle on the bench (decor); off for a lab that has a wash bottle of its own there. */
+  benchBottle?: boolean;
+};
+
+export function LabStage(props: LabStageProps) {
+  const { quality } = props;
+  return (
+    <Canvas
+      shadows="soft"
+      dpr={quality === "high" ? [1, 2] : quality === "medium" ? [1, 1.35] : 1}
+      // Opaque canvas: nothing on the page behind can show through.
+      gl={{ alpha: false, antialias: quality === "low", powerPreference: "high-performance", preserveDrawingBuffer: true }}
+      camera={{ fov: 32, near: 0.01, far: 30, position: props.camera.start.pos.toArray() }}
+      onCreated={({ gl, camera }) => {
+        camera.layers.enable(HANDS_LAYER);
+        // AgX: softer highlights and more natural color than ACES.
+        gl.toneMapping = THREE.AgXToneMapping;
+        gl.toneMappingExposure = 0.95;
+      }}
+    >
+      {/* Sustained frames under ~40 fps (over about 3 s) count as a decline. */}
+      <PerformanceMonitor onDecline={props.onDecline} bounds={() => [40, 58]} ms={300} iterations={10} flipflops={3} />
+      <Scene {...props} />
+    </Canvas>
+  );
+}
+
+function Scene(props: LabStageProps) {
+  const focus = useMemo(() => new THREE.Vector3(0, 0.38, 0), []);
+  const dof = useRef<DepthOfFieldEffect>(null);
+  const high = props.quality === "high";
+  const rich = isRich(props.quality);
+  const salty = props.salty;
+  const keep = salty?.cue.keepClear;
+  return (
+    <>
+      <Environment files={LIGHTING} environmentIntensity={0.62} />
+      <directionalLight
+        // Nearly overhead, like the ceiling panels: shadows fall mostly
+        // under things, short and soft, rather than raking across the bench.
+        position={[-0.25, 2.4, 0.55]}
+        intensity={1.15}
+        castShadow
+        // Salty's portrait camera sees only his layer; it needs the lights too.
+        ref={(l) => void l?.layers.enable(SALTY_LAYER)}
+        shadow-mapSize={rich ? [2048, 2048] : [1024, 1024]}
+        shadow-camera-left={-1.3}
+        shadow-camera-right={1.3}
+        shadow-camera-top={1}
+        shadow-camera-bottom={-1}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.015}
+      />
+      <color attach="background" args={["#dfe4ea"]} />
+      <hemisphereLight args={["#eef3f8", "#b9c2cb", 0.3]} ref={(l) => void l?.layers.enable(SALTY_LAYER)} />
+      <Suspense fallback={null}>
+        <Room quality={props.quality} benchBottle={props.benchBottle ?? true} />
+      </Suspense>
+      {props.children}
+      <ContactShadows position={[0.02, 0.0004, -0.05]} scale={[2.8, 0.8]} far={0.3} blur={3} opacity={0.32} resolution={rich ? 1024 : 512} />
+      <CameraRig {...props.camera} focus={focus} dof={dof} keepClear={keep ? (salty.targets[keep] ?? null) : null} />
+      {props.afterCamera}
+      <PickLabel />
+      {salty && <SaltyOnStage cue={salty.cue} quality={props.quality} rich={rich} targets={salty.targets} />}
+      <FpsMeter fpsRef={props.fpsRef} />
+      <ReadyProbe onReady={props.onReady} />
+      {rich && (
+        <EffectComposer multisampling={high ? 4 : 2}>
+          <N8AO aoRadius={0.05} distanceFalloff={0.6} intensity={1.6} quality={high ? "medium" : "performance"} halfRes={!high} />
+          {/* focusRange (meters in focus) is eased per view by CameraRig. */}
+          <DepthOfField ref={dof} target={focus} focusRange={1.4} bokehScale={1.6} />
+          <Vignette offset={0.3} darkness={0.45} />
+        </EffectComposer>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- frame rate
+
+function FpsMeter({ fpsRef }: { fpsRef: React.RefObject<HTMLSpanElement | null> }) {
+  const frames = useRef(0);
+  const elapsed = useRef(0);
+  useFrame((_, dt) => {
+    frames.current += 1;
+    elapsed.current += dt;
+    if (elapsed.current >= 0.5) {
+      const fps = frames.current / elapsed.current;
+      frames.current = 0;
+      elapsed.current = 0;
+      (window as unknown as { __labFps?: number }).__labFps = fps;
+      if (fpsRef.current) fpsRef.current.textContent = fps.toFixed(0);
+    }
+  });
+  return null;
+}

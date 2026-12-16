@@ -114,7 +114,7 @@ test("the hands on the tools that stay put: the stopcock and swirling the flask"
   await expect(start).toBeEnabled({ timeout: 90_000 });
   await start.click();
   const canvas = page.getByTestId("lab-3d").locator("canvas").first();
-  // Fill the burette and pipette the acid in, then open the stopcock and swirl.
+  // Fill the burette and pipette the acid in, then open the stopcock (the flask swirls by itself while it runs).
   const act = (name: string, arg?: number) =>
     page.evaluate(([n, a]) => (window as unknown as { __labAct: Record<string, (x?: number) => void> }).__labAct[n](a), [name, arg] as const);
   await act("naoh");
@@ -122,7 +122,6 @@ test("the hands on the tools that stay put: the stopcock and swirling the flask"
   await act("hcl");
   await page.waitForTimeout(5200);
   await act("open", 0.06);
-  await page.keyboard.press("s");
   await page.waitForTimeout(1500);
   for (const [view, cam] of GRIP_VIEWS) {
     await page.evaluate((cam) => {

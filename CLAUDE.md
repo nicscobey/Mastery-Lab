@@ -22,6 +22,13 @@
 - Internal names (`objective_mastery`, `mastery_window`, the repo name) may
   stay for now but must never reach the screen.
 
+## Labs: one experience
+
+- Every lab follows `docs/labs/unified-lab-ux.md`: titration is the quality
+  bar, every lab mounts the shared lab shell, and nothing is dropped
+  silently. Anything a lab does differently needs the user's OK first and
+  goes at the top of its review doc.
+
 ## UX principles
 
 - Follow `docs/ux-principles.md` for every new feature and every screen

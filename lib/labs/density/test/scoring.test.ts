@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { METALS } from "../constants";
-import { ANSWER_IDS, judge, parseAnswer, scoreAttempt, sigFigs, type DensityRecord } from "../scoring";
+import { ANSWER_IDS, judge, parseAnswer, scoreAttempt, sigFigs, type DensityRecord, scoringVersionFor } from "../scoring";
 import { perfectRun } from "./golden/runs";
 
 const lostOf = (s: ReturnType<typeof scoreAttempt>) => s.areas.flatMap((a) => a.lost.map((l) => `${a.id} −${l.points}: ${l.why}`));
@@ -34,10 +34,25 @@ test("a wrong metal costs only identification; percent error is marked against t
 
 test("technique: the first slip of each kind is free, a repeat costs 5", () => {
   const { b, record } = perfectRun(15);
-  const once = scoreAttempt({ ...record, events: [...record.events, ev("parallax_reading", { sample: 0 })] }, b.r);
+  const once = scoreAttempt({ ...record, events: [...record.events, ev("unreadable_level", { sample: 0 })] }, b.r);
   assert.equal(once.total, 100);
-  const twice = scoreAttempt({ ...record, events: [...record.events, ev("parallax_reading"), ev("parallax_reading"), ev("dropped_sample"), ev("dropped_sample"), ev("dropped_sample")] }, b.r);
-  assert.deepEqual(lostOf(twice), ["technique −5: Slide, don't drop: dropped a sample in more than once", "technique −5: Eye level: read the cylinder from above more than once"]);
+  const twice = scoreAttempt({ ...record, events: [...record.events, ev("unreadable_level"), ev("unreadable_level"), ev("dropped_sample"), ev("dropped_sample"), ev("dropped_sample")] }, b.r);
+  assert.deepEqual(lostOf(twice), ["technique −5: Slide, don't drop: dropped a sample in more than once", "technique −5: Fill level: started a sample with the water under 30 mL or over 70 mL more than once"]);
+  assert.equal(twice.version, "1.1.0");
+});
+
+test("rubric by lab version: attempts started on 1.0.0 keep Eye level; new ones have Fill level instead", () => {
+  const { b, record } = perfectRun(15);
+  const events = [...record.events, ev("parallax_reading"), ev("parallax_reading"), ev("unreadable_level"), ev("unreadable_level")];
+  const old = scoreAttempt({ ...record, events }, b.r, "1.0.0");
+  assert.equal(old.version, "1.0.0");
+  assert.deepEqual(lostOf(old), ["technique −5: Eye level: read the cylinder from above more than once"]);
+  const now = scoreAttempt({ ...record, events }, b.r, "1.1.0");
+  assert.equal(now.version, "1.1.0");
+  assert.deepEqual(lostOf(now), ["technique −5: Fill level: started a sample with the water under 30 mL or over 70 mL more than once"]);
+  // Six checks, 5 points each, either way.
+  assert.equal(scoringVersionFor("1.0.0"), "1.0.0");
+  assert.equal(scoringVersionFor("1.1.0"), "1.1.0");
 });
 
 test("data: first rejection free; later ones −2 from their reading, never more than it's worth", () => {

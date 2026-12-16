@@ -6,7 +6,7 @@
 // names and refusal names (titration's are stored in saved attempts).
 //
 // How each tool moves for a verb (its grip, lip or tip, tilt, commit mark,
-// camera shots) is the tool's: app/ui/labs/3d/equipment/<tool>/.
+// camera shots) is the tool's: app/ui/labs/equipment/<tool>/.
 
 export const VERB_IDS = [
   "pick-up",

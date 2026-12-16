@@ -1,3 +1,80 @@
+# Queue, Dec 15, 2026: one lab experience (L1–L5)
+
+Nothing pushed or deployed. Branches in order, each from the one before:
+`lab-fast-start` → `lab-shell` → `lab-controls` → `density-shell` → `lab-tests`.
+
+**One hand test for all five** (on `lab-tests`, which has them all; only
+what tests can't judge). As a teacher:
+
+1. Labs → Acid–base titration → Preview, Guided. Is it faster to Start
+   than you remember?
+2. Fill the burette, run it onto the scale, open the stopcock wide. Does
+   the liquid run smoothly, and does the flask swirl on its own? Near the
+   endpoint, open it a crack: is the pink drop by drop?
+3. Click the burette: the reading box sits beside the meniscus. Does
+   typing a reading there feel quick and clear?
+4. Labs → Density of an unknown metal → Preview, Guided. **Does this feel
+   like the same lab room as titration?**
+5. Goggles, weigh boat, Tare, then a sample to the balance, then into
+   the cylinder ("Slide it in"). Does every hand hold look natural, with
+   nothing through glass?
+6. Read the balance and the cylinder (one click each, eye level). Clear?
+7. Pour the cylinder out, squeeze in only a little water, and read it:
+   Salty says to start between 30 and 70 mL. Is that clear?
+8. Make the window phone-sized in both labs: does everything still fit?
+
+- **`lab-fast-start`** (L1, from `main`): the lab opens faster. Salty is
+  built in the background while the start card is up, and the room's
+  pictures are smaller and load early. Load time and the longest freeze,
+  before and after, are in the review. No database change. Review:
+  `docs/review/lab-fast-start.md`.
+- **`lab-shell`** (L2, from L1): titration now runs on a shared lab shell
+  (the stage, the camera, the room, Salty, the radio, the hands, the
+  on-screen controls, saving), which the next labs reuse. Nothing changes
+  on screen: titration's tests pass and its pictures match. No database
+  change. Review: `docs/review/lab-shell.md`.
+- **`lab-controls`** (L3, from L2): titration's controls are simpler.
+  - One click does the obvious thing.
+  - Readings are typed in a box beside the burette.
+  - Salty is shorter.
+  - The flask swirls on its own while the burette runs.
+  - Bottom controls show only when they work.
+  - Hand in appears when the report is complete, and asks first.
+  - It works at phone width.
+
+  **One scoring note:** the "needed another reminder to swirl" deduction
+  can't happen in new attempts (decision 1). No database change. Review:
+  `docs/review/lab-controls.md`.
+- **`density-shell`** (L4, from `density-lab` with L3 merged in): density
+  now runs on the same shell as titration.
+  - The room, the 3D Salty, the radio, the Menu, look-around.
+  - Fitted hands for its beaker, wash bottle, cylinder and samples.
+  - Eye level in one click.
+  - A teacher test panel with jump to step.
+  - **Your decision:** "Fill to a readable level" replaces the eye-level
+    check, for new attempts only (rubric 1.1.0).
+  - Density stays Coming soon until your hand test.
+  - Six things it does differently from titration are at the top of its
+    review, for your OK.
+
+  No new migration (density's own, from `density-lab`, can go first).
+  Review: `docs/review/density-shell.md`.
+- **`lab-tests`** (L5, from L4): new shared tests, so every future lab is
+  held to the same standard.
+  - One browser test runs on every lab (keyboard only).
+  - Pictures of each lab's start card, bench and notebook, plus a check
+    that they share titration's layout.
+  - A speed check: titration 44 and density 40 frames a second here.
+  - Pours no longer redraw the whole lab.
+  - Fixed: pressing 4 for titration's computer typed "4" into the reading
+    box (that bug is on `main` too).
+
+  - **Before the deploy (2026-12-16):** the database now refuses density to
+    students too, while it's Coming soon (it would have let one start an
+    attempt by calling the server by hand).
+
+  The one migration is density's. Review: `docs/review/lab-tests.md`.
+
 # Queue, Dec 13, 2026
 
 Nothing pushed or deployed. Branches in order: `date-proof-tests` →

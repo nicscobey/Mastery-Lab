@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { PrototypeLoader } from "@/app/ui/labs/3d/prototype-loader";
 import { DensityLoader } from "@/app/ui/labs/density/density-loader";
+import { TitrationLoader } from "@/app/ui/labs/titration/titration-loader";
 import { labAccess } from "@/lib/labs/access";
 import { getLab } from "@/lib/labs/registry";
 
@@ -34,7 +34,7 @@ export default function LabRunPage({ params, searchParams }: PageProps<"/labs/[l
           return (
             <>
               <h1 className="mb-3 text-xl font-semibold tracking-tight text-slate-900">{lab.name}</h1>
-              <PrototypeLoader access={access} />
+              <TitrationLoader access={access} />
             </>
           );
         })}

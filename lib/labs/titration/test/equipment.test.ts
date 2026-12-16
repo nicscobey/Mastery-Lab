@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
 import * as THREE from "three";
-import { UNDER } from "@/app/ui/labs/3d/bench-layout";
-import { EQUIPMENT } from "@/app/ui/labs/3d/equipment/index";
-import { DROPPER_LEAN, DROPPER_OVER, DROPPER_SEAT, GRIPS } from "@/app/ui/labs/3d/hand-actions";
-import { FLASK_RIM_Y, TILE_TOP } from "@/app/ui/labs/3d/geometry";
+import { UNDER } from "@/app/ui/labs/titration/bench-layout";
+import { EQUIPMENT } from "@/app/ui/labs/equipment/index";
+import { DROPPER_LEAN, DROPPER_OVER, DROPPER_SEAT, GRIPS } from "@/app/ui/labs/titration/hand-actions";
+import { FLASK_RIM_Y, TILE_TOP } from "@/app/ui/labs/titration/geometry";
 import { VERB_IDS } from "@/lib/labs/core/verbs";
 
 // The equipment library (docs/labs/lab-framework.md §8): each piece declares
@@ -16,11 +16,11 @@ const close = (a: THREE.Vector3, b: THREE.Vector3) => a.distanceTo(b) < 1e-12;
 
 test("equipment: every piece has its folder, a model and a README", () => {
   for (const e of EQUIPMENT) {
-    const dir = new URL(`../../../../app/ui/labs/3d/equipment/${e.id}/`, import.meta.url);
+    const dir = new URL(`../../../../app/ui/labs/equipment/${e.id}/`, import.meta.url);
     for (const f of ["model.tsx", "index.ts", "README.md"]) assert.ok(existsSync(new URL(f, dir)), `${e.id}/${f}`);
     for (const v of e.verbs) assert.ok(VERB_IDS.includes(v), `${e.id}: ${v} is a shared verb`);
   }
-  assert.deepEqual(EQUIPMENT.map((e) => e.id).sort(), ["balance", "beaker", "burette", "dropper", "flask", "goggles", "graduated-cylinder", "pipette", "reagent-bottle", "sample-dish", "wash-bottle"]);
+  assert.deepEqual(EQUIPMENT.map((e) => e.id).sort(), ["balance", "beaker", "burette", "dropper", "flask", "goggles", "graduated-cylinder", "metal-sample", "pipette", "reagent-bottle", "sample-dish", "wash-bottle"]);
 });
 
 test("equipment: the dropper goes over the flask's declared mouth, where it always went", () => {

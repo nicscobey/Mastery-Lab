@@ -3,15 +3,15 @@ import { readFileSync } from "node:fs";
 import { before, test } from "node:test";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { EQUIPMENT } from "@/app/ui/labs/3d/equipment/index";
-import { glassesGeometry } from "@/app/ui/labs/3d/equipment/goggles/geometry";
-import { indicatorBottleAt } from "@/app/ui/labs/3d/bench-layout";
-import { ACTION_GRIPS, actionKeys, smooth, type HandActionKind, type Key } from "@/app/ui/labs/3d/hand-actions";
-import { benchDistance, handMesh, posedVertices, type HandMesh } from "@/app/ui/labs/3d/hands/fit";
-import { gripKey, handInTool, type FittedGrip } from "@/app/ui/labs/3d/hands/grips";
+import { EQUIPMENT } from "@/app/ui/labs/equipment/index";
+import { glassesGeometry } from "@/app/ui/labs/equipment/goggles/geometry";
+import { indicatorBottleAt } from "@/app/ui/labs/titration/bench-layout";
+import { ACTION_GRIPS, actionKeys, smooth, type HandActionKind, type Key } from "@/app/ui/labs/titration/hand-actions";
+import { benchDistance, handMesh, posedVertices, type HandMesh } from "@/app/ui/labs/shell/hands/fit";
+import { gripKey, handInTool, type FittedGrip } from "@/app/ui/labs/shell/hands/grips";
 
 // The measured hand fit (docs/labs/lab-framework.md §9), for every tool and
-// every grip it declares: the real glove (public/labs/titration/hands/),
+// every grip it declares: the real glove (public/labs/hands/),
 // posed as the lab poses it, placed as the grip places it, measured against
 // the tool's own shape. How deep any part of the glove goes into the tool,
 // and that the hand touches it at all.
@@ -24,7 +24,7 @@ import { gripKey, handInTool, type FittedGrip } from "@/app/ui/labs/3d/hands/gri
 const hands: Partial<Record<"left" | "right", HandMesh>> = {};
 before(async () => {
   for (const side of ["left", "right"] as const) {
-    const buf = readFileSync(new URL(`../../../../public/labs/titration/hands/${side}.glb`, import.meta.url));
+    const buf = readFileSync(new URL(`../../../../public/labs/hands/${side}.glb`, import.meta.url));
     const gltf = await new Promise<{ scene: THREE.Object3D }>((resolve, reject) =>
       new GLTFLoader().parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), "", resolve, reject),
     );
@@ -100,6 +100,11 @@ const LIMITS: Record<string, { inside: number | null; touch: number }> = {
   "goggles.pinch": { inside: null, touch: 0.5 },
   "reagent-bottle.power": { inside: 0.5, touch: 0.5 },
   "pipette.power": { inside: 0.5, touch: 0.5 },
+  // Density's (fitted 2026-12-15, density-shell).
+  "beaker.power": { inside: 0.5, touch: 0.5 },
+  "wash-bottle.power": { inside: 0.5, touch: 0.5 },
+  "graduated-cylinder.power": { inside: 0.5, touch: 0.5 },
+  "metal-sample.power": { inside: 0.5, touch: 0.5 },
 };
 
 test("hand fit: every tool's grips are listed, and every grip has its limits", () => {

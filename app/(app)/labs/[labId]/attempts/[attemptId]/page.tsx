@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { Card } from "@/app/ui/card";
 import { LocalTime } from "@/app/ui/local-time";
-import { FreePlayResults, Report } from "@/app/ui/labs/3d/lab-report";
+import { FreePlayResults, Report } from "@/app/ui/labs/titration/lab-report";
 import { requireUser } from "@/lib/auth";
 import { DensityReport } from "@/app/ui/labs/density/density-report";
 import { getDensityAttempt } from "@/lib/density-attempt-actions";

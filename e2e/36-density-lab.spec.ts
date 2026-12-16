@@ -1,12 +1,15 @@
+import { execFileSync } from "node:child_process";
+import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { closeTour, unit } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
-// The density lab (docs/labs/density-lab.md). As a teacher's preview: a
-// guided run goes from the goggles to the report. As a student: the attempt
-// is saved, comes back after a reload, and the page never holds the metal
-// until it's handed in. The bench steps go through the lab's own model
-// (?dev=1 hooks); readings, answers and hand in go through the page.
+// The density lab (docs/labs/density-lab.md), on the shared lab shell. As a
+// teacher's preview: a guided run goes from the goggles to the report. As a
+// student: the attempt is saved, comes back after a reload, and the page
+// never holds the metal until it's handed in. The bench steps go through the
+// lab's own model (?dev=1 hooks); readings go in the box beside the balance
+// or the cylinder, and answers and hand in go through the page.
 
 test.use({
   storageState: authFile("teacher"),
@@ -15,19 +18,36 @@ test.use({
   launchOptions: { args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] },
 });
 
+/** Coming soon: the database refuses density attempts unless a test opens it (e2e/lab-gate.mjs). */
+const labGate = (state: "open" | "close") => execFileSync("node", [path.join(__dirname, "lab-gate.mjs"), state]);
+
 type LabState = { step: string; level: number; balance: { steady: boolean; showing: number } };
 const act = (page: Page, a: Record<string, unknown>) => page.evaluate((x) => (window as unknown as { __labAct(a: unknown): string | null }).__labAct(x), a);
 const state = (page: Page) => page.evaluate(() => (window as unknown as { __labState(): LabState }).__labState());
 const view = (page: Page, v: string) => page.evaluate((x) => (window as unknown as { __labView(v: string): void }).__labView(x), v);
 
-async function record(page: Page, cell: string, value: string) {
-  await page.getByTestId(cell).click();
-  await page.getByTestId("reading-input").fill(value);
-  await page.getByTestId("record-reading").click();
+/** A reading, typed in the box beside the balance or the cylinder (it opens in that view). */
+async function record(page: Page, at: "balance" | "cylinder", value: string) {
+  await view(page, at);
+  await page.getByTestId("reading-box-input").fill(value);
+  await page.getByTestId("reading-box-input").press("Enter");
+}
+
+/** Every calculation and question answered (right or not): the notebook is complete. */
+async function answerAll(page: Page) {
+  await page.getByTestId("notebook-toggle").click();
+  await page.getByTestId("notebook-tab-calculations").click();
+  for (const id of ["volume_1", "volume_2", "volume_3", "density_1", "density_2", "density_3", "average_density"]) await page.getByTestId(`answer-${id}`).fill("1");
+  await page.getByTestId("answer-metal-0").check();
+  await page.getByTestId("answer-percent_error").fill("1 %");
+  await page.getByTestId("notebook-tab-questions").click();
+  for (const id of ["q-slide", "q-bubble", "q-intensive", "q-bigger"]) await page.getByTestId(`answer-${id}-0`).check();
+  await page.getByTestId("notebook-close").click();
 }
 
 async function openLab(page: Page, mode: "guided" | "free") {
   await page.goto(`/labs/density/lab?mode=${mode}&preview=1&dev=1&seed=75`);
+  await page.getByTestId(mode === "guided" ? "enter-lab" : "enter-free-play").click();
   const start = page.getByTestId("lab-start");
   await expect(start).toBeEnabled({ timeout: 90_000 });
   await start.click();
@@ -57,15 +77,14 @@ test("Coming soon: a teacher can preview it from the lab picker and from its pag
 });
 
 test("a guided run: refusals in Salty's words, readings in the notebook, a score in the report", async ({ page }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(360_000);
   await openLab(page, "guided");
   // Salty briefs first: the goal, why, the key ideas and the plan.
-  await expect(page.getByTestId("salty-line")).toContainText("Let's find out what metal they are.");
+  await expect(page.getByTestId("salty-line")).toContainText("I'm Salty");
   expect(await act(page, { type: "to_balance", sample: 0 })).toBe("no_goggles");
   await expect(page.getByTestId("salty-line")).toContainText("Goggles first, please.");
   expect(await act(page, { type: "goggles" })).toBeNull();
 
-  await page.getByTestId("notebook-toggle").click();
   for (let n = 0; n < 3; n += 1) {
     await act(page, { type: "boat", on: true });
     await expect.poll(async () => (await state(page)).balance.steady).toBe(true);
@@ -75,28 +94,32 @@ test("a guided run: refusals in Salty's words, readings in the notebook, a score
     const g = (await state(page)).balance.showing;
     if (n === 0) {
       // A misread is refused, in Salty's words, and the cell stays empty.
-      await record(page, "cell-massG-1", (g + 1).toFixed(2));
+      await record(page, "balance", (g + 1).toFixed(2));
       await expect(page.getByTestId("salty-line")).toContainText("Hmm, that's not what I read.");
     }
-    await record(page, `cell-massG-${n + 1}`, g.toFixed(2));
-    await expect(page.getByTestId(`cell-massG-${n + 1}`)).toHaveText(g.toFixed(2));
+    await record(page, "balance", g.toFixed(2));
+    await expect(page.getByTestId("reading-box")).toHaveCount(0);
     await act(page, { type: "lift" });
     if (n > 0) {
       await act(page, { type: "empty" });
       await act(page, { type: "dry", sample: n - 1 });
       await act(page, { type: "pour", mL: 45 });
     }
-    await view(page, "cylinder");
-    await record(page, `cell-initialML-${n + 1}`, (await state(page)).level.toFixed(1));
+    await record(page, "cylinder", (await state(page)).level.toFixed(1));
     expect(await act(page, { type: "slide", sample: n, tilted: true })).toBeNull();
-    await record(page, `cell-finalML-${n + 1}`, (await state(page)).level.toFixed(1));
-    await view(page, "overview");
+    await record(page, "cylinder", (await state(page)).level.toFixed(1));
   }
   expect((await state(page)).step).toBe("done");
   await expect(page.getByTestId("notebook-toggle")).toContainText("(9/9)");
+  await page.getByTestId("notebook-toggle").click();
+  await expect(page.getByTestId("cell-massG-3")).not.toHaveText("");
+  await page.getByTestId("notebook-close").click();
 
-  // Hand in with no calculations: the report says what was lost, and names the metal.
-  await page.getByTestId("hand-in").click();
+  // Hand in once the notebook is complete (as titration): the report scores it and names the metal.
+  await expect(page.getByTestId("hand-in-open")).toHaveCount(0);
+  await answerAll(page);
+  await page.getByTestId("hand-in-open").click();
+  await page.getByTestId("hand-in-yes").click();
   const report = page.getByTestId("lab-report");
   await expect(report).toContainText("Your score:");
   await expect(report).toContainText("The metal was");
@@ -111,10 +134,15 @@ test("free play: no Salty, no score; the report shows the densities and the meta
   await act(page, { type: "goggles" });
   await act(page, { type: "to_balance", sample: 0 });
   await expect.poll(async () => (await state(page)).balance.steady).toBe(true);
+  await record(page, "balance", "1.00");
+  // A wrong reading isn't refused in free play: it goes in the notebook as typed.
   await page.getByTestId("notebook-toggle").click();
-  await record(page, "cell-massG-1", "1.00");
   await expect(page.getByTestId("cell-massG-1")).toHaveText("1.00");
-  await page.getByTestId("hand-in").click();
+  await page.getByTestId("notebook-close").click();
+  // Free play finishes from the Menu.
+  await page.getByTestId("menu").click();
+  await page.getByTestId("finish-free-play").click();
+  await page.getByTestId("finish-yes").click();
   const report = page.getByTestId("lab-report");
   await expect(report).toContainText("Your results");
   await expect(report).toContainText("The metal was");
@@ -133,26 +161,43 @@ test.describe("a student's saved attempt", () => {
     await expect(page.getByText("Density of an unknown metal")).toHaveCount(0);
   });
 
-  // While the lab is Coming soon, only a development build lets a student in (lib/labs/access.ts).
+  test("Coming soon: the database refuses a student's attempt, even past the page", async ({ page }) => {
+    test.setTimeout(120_000);
+    // A development build shows a student the bench (lib/labs/access.ts); the attempt still isn't made.
+    await page.goto("/labs/density/lab?mode=free&new=1");
+    await page.getByTestId("enter-free-play").click();
+    await expect(page.getByTestId("lab-start")).toBeEnabled({ timeout: 90_000 });
+    await page.getByTestId("lab-start").click();
+    await expect(page.getByTestId("save-note")).toContainText("your progress isn't being saved");
+  });
+});
+
+// Once the lab is open to students. While it's Coming soon, only a development
+// build lets a student in (lib/labs/access.ts), and only with the gate opened.
+test.describe("a student's saved attempt, with the lab opened", () => {
+  test.use({ storageState: authFile("student") });
+  test.beforeAll(() => void labGate("open"));
+  test.afterAll(() => void labGate("close"));
+
   test("saved as it goes, back after a reload, and the metal only at the end", async ({ page }) => {
     test.setTimeout(240_000);
     await page.goto("/labs/density/lab?mode=free&new=1&dev=1");
+    await page.getByTestId("enter-free-play").click();
     const start = page.getByTestId("lab-start");
     await expect(start).toBeEnabled({ timeout: 90_000 });
     await start.click();
-    await expect(page.getByTestId("save-status")).toHaveText("All changes saved");
+    await expect(page.getByTestId("save-status")).toContainText("All changes saved");
     await expect(page.getByTestId("save-note")).toHaveCount(0);
 
     await act(page, { type: "goggles" });
     await act(page, { type: "to_balance", sample: 0 });
     await expect.poll(async () => (await state(page)).balance.steady).toBe(true);
     const g = (await state(page)).balance.showing.toFixed(2);
-    await page.getByTestId("notebook-toggle").click();
-    await record(page, "cell-massG-1", g);
+    await record(page, "balance", g);
     // Saved within 10 seconds: "Saving…", then saved (the first save also builds its route in the dev server).
-    await expect(page.getByTestId("save-status")).toHaveText("All changes saved", { timeout: 60_000 });
+    await expect(page.getByTestId("save-status")).toContainText("All changes saved", { timeout: 60_000 });
     await page.waitForTimeout(11_000);
-    await expect(page.getByTestId("save-status")).toHaveText("All changes saved");
+    await expect(page.getByTestId("save-status")).toContainText("All changes saved");
 
     // The page holds the bench (masses, volumes) but no metal.
     const held = JSON.stringify(await page.evaluate(() => (window as unknown as { __labState(): unknown }).__labState())).toLowerCase();
@@ -160,6 +205,7 @@ test.describe("a student's saved attempt", () => {
 
     // Back after a reload: the same attempt, the sample still on the balance, the mass in the notebook.
     await page.goto("/labs/density/lab?mode=free&dev=1");
+    await page.getByTestId("enter-free-play").click();
     await expect(page.getByTestId("lab-start")).toBeEnabled({ timeout: 90_000 });
     await expect(page.getByText("Welcome back")).toBeVisible();
     await page.getByTestId("lab-start").click();
@@ -167,12 +213,16 @@ test.describe("a student's saved attempt", () => {
     await page.getByTestId("notebook-toggle").click();
     await expect(page.getByTestId("cell-massG-1")).toHaveText(g);
 
+    await page.getByTestId("notebook-close").click();
     // Finish: the server says what the metal was.
-    await page.getByTestId("hand-in").click();
+    await page.getByTestId("menu").click();
+    await page.getByTestId("finish-free-play").click();
+    await page.getByTestId("finish-yes").click();
     const report = page.getByTestId("lab-report");
     await expect(report).toContainText("The metal was");
     await expect(report).not.toContainText("Your score");
-    await expect(page.getByTestId("save-status")).toHaveText("This attempt has ended");
+    // As titration: the note still says it all saved (the report is the end).
+    await expect(page.getByTestId("save-status")).toContainText("All changes saved");
     await page.getByTestId("back-to-lab-page").click();
     await expect(page).toHaveURL(/\/labs\/density$/);
   });

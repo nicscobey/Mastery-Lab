@@ -2,7 +2,7 @@
 
 Goal: the next labs take a fraction of the titration lab's time. Today the
 titration lab is all custom (`lib/labs/titration/`, ~2,500 lines, plus its
-3D pieces in `app/ui/labs/3d/`). Before the second lab, pull out what
+3D pieces in `app/ui/labs/shell/` (shared) and `app/ui/labs/titration/`). Before the second lab, pull out what
 every lab shares, so a new lab is mostly **a filled-in lab spec + its new
 equipment + its chemistry model**.
 
@@ -27,7 +27,7 @@ Labs planned next (specs in this folder): `density-lab.md`,
 change**: every titration test still passes and a guided run scores the
 same. Then build the density lab on top as the first new user of the core.
 
-## 2. Shared equipment library (`app/ui/labs/3d/equipment/`)
+## 2. Shared equipment library (`app/ui/labs/equipment/`)
 
 Each piece is built once (model, interactions, how it's read, the mistakes
 it can produce) and reused.
@@ -94,7 +94,7 @@ Classification and Equations).
    change** (titration's tests and a guided run's score must be unchanged).
    About 2–3 batches, in this order:
    - **0a. The lab model.** Move what each action does out of
-     `prototype.tsx` into a pure model (§7): `apply(state, action)` and
+     `titration-lab.tsx` into a pure model (§7): `apply(state, action)` and
      `tick(state, controls, dt)`. Scoring blocks out of `scoring.ts` (§12),
      event aliases (§11), and the golden-run runner with titration's golden
      runs (§13). This is the biggest single job.
@@ -170,7 +170,7 @@ Rules:
 - **The screens never compute points** (as today): only the scoring engine
   reads the attempt record.
 
-## 8. The equipment contract (`app/ui/labs/3d/equipment/`, `lib/labs/core/equipment/`)
+## 8. The equipment contract (`app/ui/labs/equipment/`, `lib/labs/core/equipment/`)
 
 Each piece is one folder: `model.tsx` (3D), `logic.ts` (state, actions,
 readings, events), `README.md`. Every piece declares:
@@ -188,7 +188,7 @@ readings, events), `README.md`. Every piece declares:
 | **Views** | camera views it adds, and the camera shots its motions use | `cylinder-eye-level`; a "pour" shot |
 | **Keyboard** | its action menu for keyboard and screen readers | "Graduated cylinder: Read level · Pour out · Slide sample in" |
 
-## 9. Shared verbs and the grip system (`lib/labs/core/verbs/`, `app/ui/labs/3d/hands/`)
+## 9. Shared verbs and the grip system (`lib/labs/core/verbs/`, `app/ui/labs/shell/hands/`)
 
 A verb is split in two:
 
@@ -197,7 +197,7 @@ A verb is split in two:
   from A to B), the events it logs, Salty's reactions, scoring hooks and
   the keyboard action. Written once; every tool uses it. It does **not**
   own timing: it changes the state at the motion's commit mark.
-- **Per equipment (`app/ui/labs/3d/equipment/<tool>/`): how it moves.**
+- **Per equipment (`app/ui/labs/equipment/<tool>/`): how it moves.**
   Each tool supplies the shape-specific parameters the verb needs: grip
   anchors, its pour lip or tip, a tilt curve (angle over time), flow rate
   by angle, the liquid's shape (for level and meniscus), the animation
@@ -371,7 +371,7 @@ A lab's rubric is a list of these with its numbers.
 ## 15. A lab is done when
 
 1. Its definition passes the type checks and no lab-specific code lives
-   outside `lib/labs/<lab>/` and `app/ui/labs/3d/equipment/<new pieces>`.
+   outside `lib/labs/<lab>/` and `app/ui/labs/equipment/<new pieces>`.
 2. Golden runs pass; every rubric line has a test.
 3. Every action works by keyboard; the grip check passes in every view.
 4. It meets the performance budget on the slow-device profile.
