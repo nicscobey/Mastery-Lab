@@ -15,7 +15,7 @@ const FLASH_CSS = `@keyframes lab-task-flash { from { background-color: rgb(253 
 export function ObjectiveTracker({ stage, dots, task }: { stage: string; dots: TrialDot[]; task: string | null }) {
   return (
     <div
-      className="pointer-events-none absolute top-3 left-3 z-30 w-[22rem] max-w-[calc(50vw-8rem)] rounded-xl bg-white/70 px-3 py-2 shadow-md ring-1 ring-white/60 backdrop-blur-sm"
+      className="pointer-events-none absolute top-3 left-3 z-30 w-[22rem] max-w-[calc(50vw-8rem)] rounded-xl max-sm:top-14 max-sm:right-3 max-sm:w-auto max-sm:max-w-none bg-white/70 px-3 py-2 shadow-md ring-1 ring-white/60 backdrop-blur-sm"
       data-testid="objective-tracker"
       data-lab-overlay
     >

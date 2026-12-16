@@ -167,7 +167,7 @@ export function SaltyPanel(props: SaltyPanelProps) {
   const unseen = minimized && (text !== null || task) ? <span className="absolute -top-1 -right-1 h-3.5 w-3.5 rounded-full bg-amber-400 ring-2 ring-white" aria-hidden /> : null;
 
   return (
-    <section aria-label="Salty, your lab partner" className="pointer-events-none absolute bottom-4 left-3 z-30 flex items-end gap-3" data-testid="salty-panel" data-lab-overlay>
+    <section aria-label="Salty, your lab partner" className="pointer-events-none flex items-end gap-3" data-testid="salty-panel" data-lab-overlay>
       {portrait ? (
         // The portrait: a hole the 3D canvas draws Salty into.
         <button

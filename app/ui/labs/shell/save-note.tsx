@@ -7,9 +7,40 @@ import type { SyncStatus } from "./attempt-sync";
 /** Why the lab isn't saving: a teacher's Preview (or the test tools), or no server. */
 export type SaveNoteKind = "preview" | "unsaved" | null;
 
-/** Shown beside the Menu whenever the student's work isn't being saved, saying why. */
+/** What saving is doing, beside the Menu while it's working: "All changes saved" when all is well. */
+const SAVED: Partial<Record<SyncStatus, string>> = { saved: "All changes saved", saving: "Saving…", retrying: "Not saved yet: trying again…" };
+
+/**
+ * Beside the Menu: whether the student's work is saved. When saving works,
+ * a quiet "All changes saved" (or "Saving…"); when it doesn't, a note
+ * saying why.
+ */
 export function SaveNote({ note, status }: { note: SaveNoteKind; status: SyncStatus }) {
-  if (!note && status !== "elsewhere" && status !== "ended") return null;
+  if (!note && status !== "elsewhere" && status !== "ended") {
+    const text = SAVED[status];
+    return text ? (
+      <p
+        className={`self-center rounded-full px-3 py-1 text-xs font-medium shadow ring-1 ${status === "retrying" ? "bg-amber-50 text-amber-900 ring-amber-200" : "bg-white/90 text-slate-600 ring-slate-200"}`}
+        role="status"
+        data-testid="save-status"
+      >
+        {status === "saved" && (
+          <span aria-hidden className="mr-1 text-emerald-600">
+            ✓
+          </span>
+        )}
+        {status === "saved" ? (
+          <>
+            {/* Short on a phone, where the top bar is narrow. */}
+            <span className="sm:hidden">Saved</span>
+            <span className="max-sm:hidden">{text}</span>
+          </>
+        ) : (
+          text
+        )}
+      </p>
+    ) : null;
+  }
   return (
     <div className="flex max-w-md items-center self-center gap-3 rounded-full bg-amber-50 px-4 py-1.5 text-sm text-amber-900 shadow ring-1 ring-amber-200" role="status" data-testid="save-note">
       {status === "elsewhere" ? (

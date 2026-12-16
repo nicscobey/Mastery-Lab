@@ -70,10 +70,13 @@ test("a guided run to the end through the notebook widgets gives the same score"
   await page.getByTestId("check-answers").click();
   for (const id of Object.keys(typed)) await expect(page.getByTestId(`${id}-check-result`)).toBeVisible();
 
-  // Salty's questions: one choice each.
-  await expect(page.getByTestId("hand-in")).toBeDisabled();
+  // Salty's questions: one choice each. Hand in appears once everything is answered, and asks first.
+  await expect(page.getByTestId("hand-in")).toHaveCount(0);
   for (const q of SALTY_QUESTIONS) await page.getByTestId(`answer-${q.id}-0`).check();
   await page.getByTestId("hand-in").click();
+  const confirm = page.getByTestId("hand-in-confirm");
+  await expect(confirm).toContainText("Hand in your lab?");
+  await confirm.getByTestId("hand-in-yes").click();
 
   const report = page.getByTestId("lab-report");
   await expect(report).toBeVisible();

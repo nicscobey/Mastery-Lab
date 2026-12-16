@@ -50,5 +50,5 @@ export const FLASK_EQUIPMENT: Equipment = {
   controls: [SWIRL],
   verbs: ["read"],
   solid: (p) => latheDistance(p, SOLID),
-  keyboard: "Flask: take a closer look",
+  keyboard: "Look closely at the flask",
 };

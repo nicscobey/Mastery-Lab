@@ -37,5 +37,5 @@ export const GOGGLES_EQUIPMENT: Equipment = {
   verbs: ["pick-up", "put-on-goggles"],
   // A thin frame, not a solid: the fit test measures how close the fingers come to it (model.tsx's geometry).
   solid: null,
-  keyboard: "Safety goggles: put them on",
+  keyboard: "Put on the safety goggles",
 };

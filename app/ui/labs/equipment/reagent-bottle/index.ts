@@ -38,5 +38,5 @@ export const REAGENT_BOTTLE_EQUIPMENT: Equipment = {
   controls: [],
   verbs: ["pick-up", "put-down", "pour"],
   solid: (p) => latheDistance(p, OUTLINE),
-  keyboard: "0.100 M NaOH: fill the burette",
+  keyboard: "Fill the burette with 0.100 M NaOH",
 };

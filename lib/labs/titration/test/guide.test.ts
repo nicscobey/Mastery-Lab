@@ -227,7 +227,7 @@ test("salty script: opening the stopcock during the welcome is called out and co
   set({ landedML: 0, readingML: 0 });
   assert.match(text(SALTY_SCRIPT, g, s) ?? "", /Fresh start/);
   g = advance(SALTY_SCRIPT, g, s);
-  assert.match(text(SALTY_SCRIPT, g, s) ?? "", /welcome to the lab/, "then the welcome carries on");
+  assert.match(text(SALTY_SCRIPT, g, s) ?? "", /your lab partner/, "then the welcome carries on");
   assert.deepEqual(g.fired, ["no-goggles", "too-early"]);
 });
 
@@ -310,25 +310,24 @@ test("salty script: using the bottles without goggles is called out", () => {
 });
 
 // Two things Salty wants to say at once: the moment that won't wait wins, and stale advice is dropped.
-test("salty script: the endpoint cuts in, and a swirl reminder it overtakes is dropped", () => {
+test("salty script: the endpoint cuts in mid-line", () => {
   const step = SALTY_SCRIPT.steps.findIndex((st) => st.id === "titrate-1");
   const ready: LabSnapshot = { ...base, goggles: true, indicator: "phenolphthalein", trials: [{ trial: 1, rough: true, initialReadingML: 0, finalReadingML: null } as TrialData] };
-  // Still on his opening lines when the student starts, without swirling.
+  // Still on his opening lines when the student starts (the flask swirls itself while it runs).
   let g: GuideState = { ...startGuide(), step, phase: "say", line: 0 };
   const opening = text(SALTY_SCRIPT, g, ready);
-  let s: LabSnapshot = { ...ready, stopcockOpen: true, landedML: 1 };
+  let s: LabSnapshot = { ...ready, stopcockOpen: true, swirling: true, landedML: 1 };
   g = observe(SALTY_SCRIPT, g, s, ready);
   let prev = s;
   s = { ...s, landedML: 23 };
   g = observe(SALTY_SCRIPT, g, s, prev);
-  assert.equal(text(SALTY_SCRIPT, g, s), opening, "the reminder waits for his line");
-  assert.equal(g.queue.length, 1, "keep swirling, queued");
-  // Reaches the endpoint, still not swirling.
+  assert.equal(text(SALTY_SCRIPT, g, s), opening, "nothing cuts in yet");
+  assert.equal(g.queue.length, 0, "no swirl reminder: swirling is automatic");
+  // Reaches the endpoint.
   prev = s;
   s = { ...s, landedML: 24.05 };
   g = observe(SALTY_SCRIPT, g, s, prev);
-  assert.match(text(SALTY_SCRIPT, g, s) ?? "", /Close the stopcock now/, "said at once, mid-line");
-  assert.equal(g.queue.length, 0, "the swirl reminder is past its moment");
+  assert.match(text(SALTY_SCRIPT, g, s) ?? "", /Close the stopcock now\.$/, "said at once, mid-line");
   // Closing the stopcock: the endpoint line is done with, and the task completes.
   prev = s;
   s = { ...s, stopcockOpen: false };
@@ -341,53 +340,29 @@ test("salty script: the endpoint call is for the rough trial and trial 1 only", 
   assert.deepEqual(ids, ["endpoint-1", "endpoint-2"]);
 });
 
-// Every lab explains itself before the procedure: the goal, why, the ideas (the endpoint here) and the plan.
-test("salty script: the briefing comes right after the welcome, before any task", () => {
+// Every lab explains itself before the procedure: the start card has the
+// goal, why, the ideas (the endpoint here) and the plan. Salty says the gist
+// right after his welcome, and each key idea at the step that needs it.
+test("salty script: a short opening, then each key idea at the step that needs it", () => {
   const ids = SALTY_SCRIPT.steps.map((st) => st.id);
   assert.equal(ids.indexOf(BRIEFING_STEP), ids.indexOf("welcome") + 1);
   const firstTask = SALTY_SCRIPT.steps.findIndex((st) => st.task);
   assert.ok(ids.indexOf(BRIEFING_STEP) < firstTask, "before the first thing the student does");
-  const said = SALTY_SCRIPT.steps[ids.indexOf(BRIEFING_STEP)].say.map((l) => resolve(l.text, base)).join(" ");
-  for (const idea of SALTY_SCRIPT.briefing.ideas) assert.ok(said.includes(idea.text), `says ${idea.term}`);
+  const opening = SALTY_SCRIPT.steps.slice(0, firstTask).flatMap((st) => st.say);
+  assert.ok(opening.length <= 4, `a few lines before the goggles, not ${opening.length}`);
   assert.ok(SALTY_SCRIPT.briefing.ideas.some((i) => i.term === "Endpoint"));
-  assert.match(said, /Why\?/);
+  const saidAt = (id: string) => SALTY_SCRIPT.steps[ids.indexOf(id)].say.map((l) => resolve(l.text, base)).join(" ");
+  assert.match(saidAt("indicator-1"), /endpoint/, "the endpoint, as the indicator goes in");
+  assert.match(saidAt("titrate-1"), /One NaOH neutralizes one HCl/, "equivalence, before the first run");
+  assert.match(saidAt("calculate-1"), /titre/, "the titre, at the first calculation");
+  // Nothing asks for buttons that aren't there.
+  const all = SALTY_SCRIPT.steps.flatMap((st) => [...st.say, ...(st.then ?? [])]).map((l) => resolve(l.text, base)).join(" ");
+  assert.doesNotMatch(all, /buttons at the top|Click Swirl|press S/);
 });
 
-test("salty script: still swirling at the endpoint, he says to stop (and not if they already have)", () => {
-  const step = SALTY_SCRIPT.steps.findIndex((st) => st.id === "titrate-4");
-  const ready: LabSnapshot = { ...base, goggles: true, indicator: "phenolphthalein", swirling: true, stopcockOpen: true, landedML: 23.9 };
-  const run = (stopFirst: boolean) => {
-    let g: GuideState = { ...startGuide(), step, phase: "task", line: 0 };
-    let s: LabSnapshot = { ...ready, landedML: 24.05 };
-    g = observe(SALTY_SCRIPT, g, s, ready);
-    let prev = s;
-    s = { ...s, stopcockOpen: false };
-    g = observe(SALTY_SCRIPT, g, s, prev);
-    if (stopFirst) {
-      prev = s;
-      s = { ...s, swirling: false };
-      g = observe(SALTY_SCRIPT, g, s, prev);
-    }
-    const said: string[] = [];
-    for (let i = 0; i < 6; i++) {
-      said.push(text(SALTY_SCRIPT, g, s) ?? "");
-      g = advance(SALTY_SCRIPT, g, s);
-    }
-    return { said, fired: g.fired };
-  };
-  const still = run(false);
-  assert.ok(still.said.some((t) => /stop swirling/.test(t)), "told to stop swirling");
-  const stopped = run(true);
-  assert.ok(!stopped.said.some((t) => /stop swirling/.test(t)), "not once they've stopped");
-});
-
-test("salty script: the endpoint call says to stop swirling too, if they are", () => {
-  const step = SALTY_SCRIPT.steps.findIndex((st) => st.id === "titrate-1");
-  const ready: LabSnapshot = { ...base, goggles: true, indicator: "phenolphthalein", swirling: true, stopcockOpen: true, landedML: 23.9 };
-  let g: GuideState = { ...startGuide(), step, phase: "task", line: 0 };
-  const s: LabSnapshot = { ...ready, landedML: 24.05 };
-  g = observe(SALTY_SCRIPT, g, s, ready);
-  assert.match(text(SALTY_SCRIPT, g, s) ?? "", /Close the stopcock now, and stop swirling/);
+test("salty script: no swirl reminders: the flask swirls by itself while the burette runs", () => {
+  assert.ok(!SALTY_SCRIPT.interjections.some((i) => /swirl/.test(i.id)));
+  assert.ok(!SALTY_SCRIPT.interjections.some((i) => i.fix?.highlight === "swirl"));
 });
 
 // Salty's line and the task box never disagree: a reminder that asks for
@@ -417,28 +392,6 @@ test("salty script: no indicator: the task becomes the fix, then the titration a
   assert.equal(label(), titrate, "back to the titration");
 });
 
-test("salty script: stop swirling: the task says so until they stop", () => {
-  const step = SALTY_SCRIPT.steps.findIndex((st) => st.id === "titrate-4");
-  const ready: LabSnapshot = { ...base, goggles: true, indicator: "phenolphthalein", swirling: true, stopcockOpen: true, landedML: 23.9 };
-  let g: GuideState = { ...startGuide(), step, phase: "task", line: 0 };
-  let s: LabSnapshot = { ...ready, landedML: 24.05 };
-  g = observe(SALTY_SCRIPT, g, s, ready);
-  let prev = s;
-  s = { ...s, stopcockOpen: false };
-  g = observe(SALTY_SCRIPT, g, s, prev);
-  // He finishes the titration's lines, then says it; the task matches.
-  for (let i = 0; i < 6 && !/stop swirling/.test(text(SALTY_SCRIPT, g, s) ?? ""); i++) g = advance(SALTY_SCRIPT, g, s);
-  assert.match(text(SALTY_SCRIPT, g, s) ?? "", /stop swirling/);
-  g = advance(SALTY_SCRIPT, g, s);
-  assert.match(resolve(currentTask(SALTY_SCRIPT, g)!.label, s), /Stop swirling/);
-  prev = s;
-  s = { ...s, swirling: false };
-  g = observe(SALTY_SCRIPT, g, s, prev);
-  assert.equal(g.fixing, null);
-  // The step's own task comes back: look at the burette for the final reading (then the computer).
-  assert.match(resolve(currentTask(SALTY_SCRIPT, g)?.label ?? "", s), /burette to read the final volume/);
-});
-
 // Every burette reading (initial and final, rough trial and trials 1–3):
 // the arrow is on the burette first, and on the computer only once the
 // student has looked.
@@ -453,20 +406,22 @@ const withReading = (s: LabSnapshot, trial: number, field: "initialReadingML" | 
   trials: [{ trial, rough: trial === 1, indicator: null, initialReadingML: null, finalReadingML: null, [field]: value }],
 });
 
-test("salty script: every reading has a look at the burette, then the computer, in that order", () => {
+test("salty script: every reading has a look at the burette, then the box beside it, in that order", () => {
   for (const { trial, field } of READINGS) {
     const look = stepById(LOOK_STEP[field](trial));
     const record = stepById(RECORD_STEP[field](trial));
     assert.equal(record, look + 1, `${trial} ${field}: look comes just before recording`);
     assert.equal(SALTY_SCRIPT.steps[look].task?.highlight, "view-burette", `${trial} ${field}: look`);
-    assert.equal(SALTY_SCRIPT.steps[record].task?.highlight, "view-monitor", `${trial} ${field}: record`);
+    // Recorded where it's read: the box beside the burette (the arrow is back on it if they wander off).
+    assert.equal(SALTY_SCRIPT.steps[record].task?.highlight, "view-burette", `${trial} ${field}: record`);
+    assert.match(String(SALTY_SCRIPT.steps[record].task?.label), /box beside the burette/);
     // Salty says what to read while the arrow is on the burette; the record step goes straight to its task.
     assert.ok(SALTY_SCRIPT.steps[look].say.length > 0);
     assert.equal(SALTY_SCRIPT.steps[record].say.length, 0);
   }
-  // Nothing else asks for a reading on the computer.
+  // Nothing asks for a reading on the computer.
   const computerReadings = SALTY_SCRIPT.steps.filter((st) => st.task?.highlight === "view-monitor" && /reading/.test(String(st.task.label)));
-  assert.equal(computerReadings.length, READINGS.length);
+  assert.equal(computerReadings.length, 0);
 });
 
 test("salty script: a look at the burette is done by looking, or by having recorded that reading", () => {
@@ -485,7 +440,7 @@ test("salty script: a look at the burette is done by looking, or by having recor
   }
 });
 
-test("guide: at each reading the task moves from the burette to the computer once the student looks", () => {
+test("guide: at each reading the task moves from looking to typing it in once the student looks", () => {
   for (const { trial, field } of READINGS) {
     const look = stepById(LOOK_STEP[field](trial));
     // Waiting on the look, from the bench.
@@ -496,22 +451,22 @@ test("guide: at each reading the task moves from the burette to the computer onc
     const atComputer = { ...before, view: "monitor" as const };
     g = observe(SALTY_SCRIPT, g, atComputer, before);
     assert.equal(currentTask(SALTY_SCRIPT, g)?.highlight, "view-burette", `${trial} ${field}: not yet the computer`);
-    // Looks: now the computer.
+    // Looks: now typing it in, in the box beside the burette.
     const looked = { ...atComputer, view: "burette" as const };
     g = observe(SALTY_SCRIPT, g, looked, atComputer);
     assert.equal(g.step, look + 1, `${trial} ${field}: on to recording`);
-    assert.equal(currentTask(SALTY_SCRIPT, g)?.highlight, "view-monitor", `${trial} ${field}: then the computer`);
+    assert.match(resolve(currentTask(SALTY_SCRIPT, g)!.label, looked), /box beside the burette/, `${trial} ${field}: then the box`);
   }
 });
 
-test("guide: already in the burette close-up when a reading comes up, the arrow goes straight to the computer", () => {
+test("guide: already in the burette close-up when a reading comes up, it goes straight to typing it in", () => {
   const look = stepById(LOOK_STEP.finalReadingML(3));
   const s: LabSnapshot = { ...base, view: "burette" };
   // Salty finishes the look step's line with the student already looking.
   let g: GuideState = { ...startGuide(), step: look, phase: "say", line: SALTY_SCRIPT.steps[look].say.length - 1 };
   g = advance(SALTY_SCRIPT, g, s);
   assert.equal(g.step, look + 1);
-  assert.equal(currentTask(SALTY_SCRIPT, g)?.highlight, "view-monitor");
+  assert.match(resolve(currentTask(SALTY_SCRIPT, g)!.label, s), /box beside the burette/);
 });
 
 test("guide: a step that says to skip itself is passed over when reached", () => {
@@ -597,23 +552,6 @@ test("reminder put right: no indicator, added with the stopcock still open", () 
   assert.equal(g.fixing, null);
   assert.equal(resolve(currentTask(SALTY_SCRIPT, g)!.label, s), "Titrate to the endpoint, drop by drop at the end, then close the stopcock");
   assert.equal(currentTask(SALTY_SCRIPT, g)!.highlight, "stopcock", "the step's own highlight is back");
-});
-
-test("reminder put right: keep swirling, then stop swirling at the endpoint", () => {
-  const near = { stopcockOpen: true, landedML: 23 };
-  let r = play(at("titrate-3"), titrating, [near, { swirling: true }]);
-  assert.ok(r.said[0].startsWith("Keep the flask swirling"));
-  assert.equal(r.said[1], "That's it: keep it swirling as the base goes in.");
-  assert.equal(r.said.length, 2);
-  assert.equal(currentTask(SALTY_SCRIPT, r.g)?.highlight, "stopcock");
-  // Closing the stopcock also puts it right.
-  r = play(at("titrate-3"), titrating, [near, { stopcockOpen: false }]);
-  assert.equal(r.said[1], "Good. Swirl as the base goes in when you open it again.");
-
-  r = play(r.g, r.s, [{ stopcockOpen: true, swirling: true }, { landedML: 24 }, { stopcockOpen: false }, { swirling: false }]);
-  assert.ok(r.said.includes("Good. Now for the final reading."));
-  assert.equal(r.said.filter((t) => t.startsWith("The pink's staying")).length, 1, "the stop-swirling reminder is said once");
-  assert.equal(r.g.fixing, null);
 });
 
 test("reminder put right: goggles, without the warning said again after the thanks", () => {

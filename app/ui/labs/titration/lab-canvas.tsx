@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback } from "react";
+import { Suspense, useCallback, useMemo } from "react";
 import * as THREE from "three";
 import type { Target } from "@/lib/labs/titration/guide";
 import type { IndicatorId, RGBA } from "@/lib/labs/titration/indicators";
@@ -17,6 +17,7 @@ import { MONITOR, Monitor, type ResultsProps } from "./monitor";
 import type { Quality } from "../shell/stage/quality";
 import { RingStand } from "./ring-stand";
 import { LabStage } from "../shell/stage/stage";
+import { ScreenAnchor } from "../shell/stage/anchor";
 import type { CameraGoal, Orbit, OrbitLimits } from "../shell/camera-rig";
 import type { SaltyCue } from "../shell/salty/salty-on-stage";
 
@@ -63,6 +64,8 @@ export type LabCanvasProps = {
   viewMark: ViewMark | null;
   /** Salty, in guided mode. */
   salty: SaltyCue | null;
+  /** The reading box, kept beside the meniscus while it's open. */
+  readingAnchor?: React.RefObject<HTMLElement | null> | null;
   /** Called once, when everything has loaded and the lab has settled. */
   onReady: () => void;
 };
@@ -134,12 +137,20 @@ export function LabCanvas(props: LabCanvasProps) {
           </Suspense>
           <BenchProps {...props.bench} action={action} />
           {props.viewMark && <ViewMarker mark={props.viewMark} />}
+          {props.readingAnchor && <MeniscusAnchor readingML={readingML} el={props.readingAnchor} />}
         </>
       }
     >
       <Bench {...props} motion={motion} />
     </LabStage>
   );
+}
+
+/** Keeps the reading box just right of the meniscus, vertically centered on it. */
+function MeniscusAnchor({ readingML, el }: { readingML: number; el: React.RefObject<HTMLElement | null> }) {
+  const at = useMemo(() => new THREE.Vector3(), []);
+  at.set(0, meniscusY(readingML), 0);
+  return <ScreenAnchor at={at} el={el} dx={70} />;
 }
 
 /** Titration's equipment on the bench. */

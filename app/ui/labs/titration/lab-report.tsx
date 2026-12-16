@@ -47,10 +47,14 @@ export type LabReportProps = {
 
 const points = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
+const blank = (v: AnswerValue | undefined) => v === null || v === undefined || String(v).trim() === "";
+/** Every calculation and question on the results sheet answered: it can be handed in. */
+export const sheetComplete = (draft: Record<string, AnswerValue>, questions: readonly Question[]) =>
+  !CALCULATIONS.some((c) => blank(draft[ANSWER_IDS[c.id]])) && questions.every((q) => typeof draft[q.id] === "number");
+
 export function LabReport(props: LabReportProps) {
   const { titres, questions, draft, onDraft, checks, onCheck, onHandIn, score, scoring = false, error = null, unknownM, onClose, onLeave } = props;
-  const blank = (v: AnswerValue | undefined) => v === null || v === undefined || String(v).trim() === "";
-  const missing = CALCULATIONS.some((c) => blank(draft[ANSWER_IDS[c.id]])) || questions.some((q) => typeof draft[q.id] !== "number");
+  const missing = !sheetComplete(draft, questions);
   const checkable = CALCULATIONS.some((c) => {
     const text = String(draft[ANSWER_IDS[c.id]] ?? "").trim();
     return text !== "" && !checks[c.id].locked && text !== checks[c.id].lastText;
@@ -138,9 +142,12 @@ export function LabReport(props: LabReportProps) {
               ) : (
                 missing && <p className="text-sm text-slate-500">Answer everything to hand it in.</p>
               )}
-              <button type="submit" disabled={missing || scoring} className={primaryButtonClass} data-testid="hand-in">
-                {scoring ? "Scoring your lab…" : "Hand in"}
-              </button>
+              {/* Hand in appears once everything is answered, and asks first (the lab's HandInDialog). */}
+              {!missing && (
+                <button type="submit" disabled={scoring} className={primaryButtonClass} data-testid="hand-in">
+                  {scoring ? "Scoring your lab…" : "Hand in"}
+                </button>
+              )}
             </div>
           </form>
         )}

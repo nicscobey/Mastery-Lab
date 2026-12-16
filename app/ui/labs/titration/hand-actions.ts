@@ -20,7 +20,8 @@ import { heldGrip, type FittedGrip } from "./grips";
 // the hand has to turn to do it.
 
 export type HandActionKind = "goggles" | "indicator" | "naoh" | "hcl";
-export type HandAction = { kind: HandActionKind; indicator?: IndicatorId; startedAt: number };
+/** `speed`: how much faster than full length it plays (repeats are faster; shell/use-actions.ts). */
+export type HandAction = { kind: HandActionKind; indicator?: IndicatorId; startedAt: number; speed?: number };
 
 /** Seconds from the start: when the thing is in the hand, when the change happens, when the hand is back. */
 export const ACTION_TIMES: Record<HandActionKind, { carry: [number, number]; commit: number; end: number }> = {
@@ -69,8 +70,8 @@ export function shownAction(action: HandAction | null, now = performance.now()):
 /** Ease in and out (0…1), as the hands move between keyframes. */
 export const smooth = (k: number) => k * k * (3 - 2 * k);
 
-/** Elapsed seconds of an action (performance.now() based). */
-export const actionElapsed = (a: HandAction, now = performance.now()) => (now - a.startedAt) / 1000;
+/** Seconds into the action, at full length (a faster repeat gets through them sooner). */
+export const actionElapsed = (a: HandAction, now = performance.now()) => ((now - a.startedAt) / 1000) * (a.speed ?? 1);
 /** The thing is in the hand (so hide the one on the bench). */
 export const carrying = (a: HandAction | null, kind: HandActionKind, now = performance.now()) => {
   if (!a || a.kind !== kind) return false;

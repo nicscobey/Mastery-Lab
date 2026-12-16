@@ -88,5 +88,5 @@ export const BURETTE_EQUIPMENT: Equipment = {
   controls: [STOPCOCK],
   verbs: ["read", "pour"],
   solid: (p) => Math.min(latheDistance(p, OUTLINE), stopcockDistance(p)),
-  keyboard: "Burette: read the volume",
+  keyboard: "Read the burette",
 };

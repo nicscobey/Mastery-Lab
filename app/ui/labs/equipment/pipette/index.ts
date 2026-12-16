@@ -38,5 +38,5 @@ export const PIPETTE_EQUIPMENT: Equipment = {
   controls: [],
   verbs: ["pick-up", "put-down", "fill-to-mark", "deliver"],
   solid: (p) => Math.min(latheDistance(p, GLASS), p.distanceTo(FILLER.at) - FILLER.r),
-  keyboard: "Unknown HCl: pipette 25.00 mL into the flask",
+  keyboard: "Pipette 25.00 mL of unknown HCl into the flask",
 };

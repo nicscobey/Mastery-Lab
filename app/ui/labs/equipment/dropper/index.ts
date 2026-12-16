@@ -70,5 +70,5 @@ export const DROPPER_EQUIPMENT: Equipment = {
     const d = dropperDistance(p);
     return Math.min(d.tube, d.collar, d.bulb);
   },
-  keyboard: "Indicator: add 2 drops",
+  keyboard: "Add 2 drops of indicator",
 };
