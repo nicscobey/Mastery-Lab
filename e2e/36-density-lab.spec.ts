@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { closeTour, unit } from "./helpers";
 import { authFile, seed } from "./seed-data";
@@ -15,6 +17,9 @@ test.use({
   channel: "chromium",
   launchOptions: { args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] },
 });
+
+/** Coming soon: the database refuses density attempts unless a test opens it (e2e/lab-gate.mjs). */
+const labGate = (state: "open" | "close") => execFileSync("node", [path.join(__dirname, "lab-gate.mjs"), state]);
 
 type LabState = { step: string; level: number; balance: { steady: boolean; showing: number } };
 const act = (page: Page, a: Record<string, unknown>) => page.evaluate((x) => (window as unknown as { __labAct(a: unknown): string | null }).__labAct(x), a);
@@ -156,7 +161,24 @@ test.describe("a student's saved attempt", () => {
     await expect(page.getByText("Density of an unknown metal")).toHaveCount(0);
   });
 
-  // While the lab is Coming soon, only a development build lets a student in (lib/labs/access.ts).
+  test("Coming soon: the database refuses a student's attempt, even past the page", async ({ page }) => {
+    test.setTimeout(120_000);
+    // A development build shows a student the bench (lib/labs/access.ts); the attempt still isn't made.
+    await page.goto("/labs/density/lab?mode=free&new=1");
+    await page.getByTestId("enter-free-play").click();
+    await expect(page.getByTestId("lab-start")).toBeEnabled({ timeout: 90_000 });
+    await page.getByTestId("lab-start").click();
+    await expect(page.getByTestId("save-note")).toContainText("your progress isn't being saved");
+  });
+});
+
+// Once the lab is open to students. While it's Coming soon, only a development
+// build lets a student in (lib/labs/access.ts), and only with the gate opened.
+test.describe("a student's saved attempt, with the lab opened", () => {
+  test.use({ storageState: authFile("student") });
+  test.beforeAll(() => void labGate("open"));
+  test.afterAll(() => void labGate("close"));
+
   test("saved as it goes, back after a reload, and the metal only at the end", async ({ page }) => {
     test.setTimeout(240_000);
     await page.goto("/labs/density/lab?mode=free&new=1&dev=1");

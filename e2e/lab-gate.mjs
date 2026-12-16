@@ -1,0 +1,16 @@
+// The density lab is Coming soon, so the database refuses to start it
+// (private.lab_is_available). The browser tests of a student's saved density
+// attempt open it in the LOCAL database while they run, then close it again.
+//   node e2e/lab-gate.mjs open|close
+import { localSupabase } from './local-supabase.mjs';
+
+const labs = { open: "'titration', 'density'", close: "'titration'" }[process.argv[2]];
+if (!labs) throw new Error('Usage: node e2e/lab-gate.mjs open|close');
+process.env.DATABASE_URL = localSupabase().dbUrl;
+const { Session } = await import('../supabase/tests/lib/db.mjs');
+const s = await Session.open('e2e-lab-gate');
+try {
+  await s.owner(`create or replace function private.lab_is_available(p_lab_id text) returns boolean language sql immutable set search_path = '' as $$ select p_lab_id in (${labs}) $$`);
+} finally {
+  await s.close();
+}

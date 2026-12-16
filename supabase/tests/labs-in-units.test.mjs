@@ -178,7 +178,7 @@ test('start: only in a period the student is active in, once open and live, and 
 });
 
 test('start: an assignment for a different lab is refused', async () => {
-  // Make a lab that isn't available (titration and density are) available inside
+  // Make a lab that isn't available (only titration is) available inside
   // a rolled-back transaction.
   const { t, c, p1 } = await setup();
   const student = await enrollStudent(s, p1.code);

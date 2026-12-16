@@ -2,6 +2,8 @@
 // the metal is chosen by the database and kept where no API role can read it;
 // the page gets the bench (masses, volumes, starting water) and the metal only
 // once the attempt is handed in (or as the student's teacher).
+// The lab is Coming soon, so the database refuses it (density-gate.test.mjs);
+// this file opens the gate while it runs, and puts it back.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -10,15 +12,19 @@ import { createAdmin, createClass, createTeacher, createUser, enrollStudent, new
 
 let s;
 let admin;
+let gate;
 // Not 1: lab-attempts.test.mjs adds key 1 to the same database.
 const KEY_ID = 7;
 const KEY = crypto.randomBytes(32);
 before(async () => {
   s = await Session.open('density-attempts');
   admin = await createAdmin(s);
+  [{ gate }] = await s.owner("select pg_get_functiondef('private.lab_is_available(text)'::regprocedure) as gate");
+  await s.owner("create or replace function private.lab_is_available(p_lab_id text) returns boolean language sql immutable set search_path = '' as $$ select p_lab_id in ('titration', 'density') $$");
   await s.owner('insert into private.lab_signing_keys (id, secret) values ($1, $2)', [KEY_ID, KEY]);
 });
 after(async () => {
+  if (gate) await s.owner(gate);
   await s.close();
 });
 
@@ -176,7 +182,7 @@ test('titration is unchanged: the same payload keys, its unknown in lab_attempt_
   assert.deepEqual(Object.keys(done.unknown).sort(), ['concentration_m', 'seed']);
 });
 
-test('labs in units: a teacher can add the density lab', async () => {
+test('labs in units: once the lab is open, a teacher can add it', async () => {
   const teacher = await createTeacher(s, admin);
   const { classId } = await createClass(s, teacher);
   const [{ course_id: courseId }] = await s.owner('select course_id from public.classes where id = $1', [classId]);

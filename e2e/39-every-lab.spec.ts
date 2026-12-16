@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { authFile } from "./seed-data";
 
@@ -21,7 +23,11 @@ type LabUnderTest = {
   closeUp: RegExp;
   /** Students can open it in this build (a Coming soon lab: only in development builds). */
   student: boolean;
+  /** Coming soon: the database refuses attempts unless the test opens it (e2e/lab-gate.mjs). */
+  gated?: boolean;
 };
+
+const labGate = (state: "open" | "close") => execFileSync("node", [path.join(__dirname, "lab-gate.mjs"), state]);
 
 const LABS: LabUnderTest[] = [
   {
@@ -39,6 +45,7 @@ const LABS: LabUnderTest[] = [
     wrongMove: { labels: [/^Pick up sample 1/, /^Put sample 1 on the balance/], reason: /Goggles first/ },
     closeUp: /^Look at the balance/,
     student: true,
+    gated: true,
   },
 ];
 
@@ -189,6 +196,10 @@ for (const lab of LABS) {
     if (lab.student)
       test.describe("as a student", () => {
         test.use({ storageState: authFile("student") });
+        if (lab.gated) {
+          test.beforeAll(() => void labGate("open"));
+          test.afterAll(() => void labGate("close"));
+        }
 
         test("saved as it goes, and back where it was after a reload", async ({ page }) => {
           test.setTimeout(300_000);

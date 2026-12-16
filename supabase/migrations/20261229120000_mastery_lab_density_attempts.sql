@@ -14,7 +14,12 @@
 --     water) and never the metal; `unknown` (the metal) only once the attempt
 --     is handed in, or for a teacher (as titration's unknown).
 --   * start_lab_attempt: draws the density secret for a density attempt.
---   * lab_is_available: the density lab can be added to units and started.
+--
+-- Not opened here: private.lab_is_available still allows titration only, so
+-- while the density lab is Coming soon the database refuses to start a
+-- density attempt or add the lab to a unit, however it's asked. A teacher's
+-- Preview never calls the database. The migration that opens the lab
+-- replaces lab_is_available (docs/review/density-lab.md, decision 1).
 --
 -- Unchanged: titration's attempts and payload (the same JSON, key for key),
 -- every table's read rules, save_lab_progress, hand_in_lab_attempt,
@@ -79,19 +84,6 @@ end;
 $$;
 
 revoke all on function private.density_draw() from public, anon, authenticated, service_role;
-
--- -----------------------------------------------------------------------------
--- Which labs can be used: the density lab joins titration
--- -----------------------------------------------------------------------------
-
-create or replace function private.lab_is_available(p_lab_id text)
-returns boolean
-language sql
-immutable
-set search_path = ''
-as $$
-  select p_lab_id in ('titration', 'density');
-$$;
 
 -- -----------------------------------------------------------------------------
 -- An attempt as JSON: the density lab's sim and unknown
