@@ -3,6 +3,26 @@
 Nothing pushed or deployed. Branches in order, each from the one before:
 `lab-fast-start` → `lab-shell` → `lab-controls` → `density-shell` → `lab-tests`.
 
+**One hand test for all five** (on `lab-tests`, which has them all; only
+what tests can't judge). As a teacher:
+
+1. Labs → Acid–base titration → Preview, Guided. Is it faster to Start
+   than you remember?
+2. Fill the burette, run it onto the scale, open the stopcock wide. Does
+   the liquid run smoothly, and does the flask swirl on its own? Near the
+   endpoint, open it a crack: is the pink drop by drop?
+3. Click the burette: the reading box sits beside the meniscus. Does
+   typing a reading there feel quick and clear?
+4. Labs → Density of an unknown metal → Preview, Guided. **Does this feel
+   like the same lab room as titration?**
+5. Goggles, weigh boat, Tare, then a sample to the balance, then into
+   the cylinder ("Slide it in"). Does every hand hold look natural, with
+   nothing through glass?
+6. Read the balance and the cylinder (one click each, eye level). Clear?
+7. Pour the cylinder out, squeeze in only a little water, and read it:
+   Salty says to start between 30 and 70 mL. Is that clear?
+8. Make the window phone-sized in both labs: does everything still fit?
+
 - **`lab-fast-start`** (L1, from `main`): the lab opens faster. Salty is
   built in the background while the start card is up, and the room's
   pictures are smaller and load early. Load time and the longest freeze,
