@@ -3,8 +3,9 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import type { Gesture, Mood, Target } from "@/lib/labs/titration/guide";
+import type { Gesture, Mood } from "@/lib/labs/core/guide";
 import { usePick } from "../pick";
+import { SALTY_LAYER } from "../stage/layers";
 import type { Quality } from "../stage/quality";
 import type { SaltyGeometry } from "./build";
 import { FurMesh, useFurMaterials, type FurMaterials, type FurStyle } from "./fur";
@@ -40,7 +41,9 @@ import { JERSEY_BLUE, jerseyTextures } from "./jersey";
 // He's alive between lines too: he breathes, blinks, glances about, follows
 // what the student is doing, and his jaw moves with the text as it appears.
 
-export const SALTY_LAYER = 2;
+/** Render layer for Salty (his portrait camera sees only this). */
+export { SALTY_LAYER };
+
 /** Where he stands (bench top is y = 0); he faces +z, toward the student. */
 export const SALTY_POSITION = new THREE.Vector3(-0.6, 0, -0.71);
 /** A little under life size, so he doesn't crowd the bench. */
@@ -50,6 +53,9 @@ const NECK_PIVOT = new THREE.Vector3(0, 0.5, 0.02);
 const HEAD_OFFSET = new THREE.Vector3(0, 0.09, 0.03);
 /** His head is big, mascot style (like the suit's). */
 const HEAD_SCALE = 1.55;
+
+/** Something in the lab Salty can point or look at, named by the lab; "student" is the camera. */
+export type Target = string;
 
 export type SaltyProps = {
   quality: Quality;
@@ -68,7 +74,7 @@ export type SaltyProps = {
   /** Mouth opening for speech (0…1), written by the dialogue panel. */
   voice: React.RefObject<number>;
   /** World positions of the things he can point at (the student is the camera). */
-  targets: Record<Exclude<Target, "student">, THREE.Vector3>;
+  targets: Readonly<Record<string, THREE.Vector3>>;
   /** His head, for the portrait camera. */
   /** Filled in with his head and the portrait's own pose (see PortraitPose). */
   headRef: React.RefObject<PortraitPose | null>;
@@ -444,7 +450,7 @@ function animate(rig: Rig, props: SaltyProps, camera: THREE.Camera, rawDt: numbe
   const talking = props.speaking;
   const gesture = talking && sinceLine < GESTURE_TIME[props.gesture] ? props.gesture : "rest";
   const worldOf = (target: Target | null, out: THREE.Vector3) =>
-    target === null || target === "student" ? out.copy(camera.position) : out.copy(props.targets[target]);
+    out.copy((target !== null && props.targets[target]) || camera.position);
 
   // --- expression
   const goalFace = talking ? FACES[props.mood] : WAITING;

@@ -28,7 +28,7 @@ test("Salty is built in a worker on the start card, once; the room downloads bef
   page.on("worker", (w) => workers.push(w.url()));
   const early: string[] = [];
   page.on("request", (r) => {
-    if (/\/labs\/titration\/(lighting|textures)\//.test(r.url())) early.push(r.url());
+    if (/\/labs\/room\/(lighting|textures)\//.test(r.url())) early.push(r.url());
   });
 
   await page.goto("/labs/titration/lab?mode=guided&preview=1&dev=1");

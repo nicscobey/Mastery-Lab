@@ -372,7 +372,7 @@ applied locally too (`npx supabase migration up`).
     entry is logged (`reading_rejected` with the reason, `record_reading`
     with whether it was correct);
   - first-person hands (MIT-licensed WebXR hand models, posed in code; see
-    public/labs/titration/CREDITS.md), resting in the bench view and out of
+    public/labs/CREDITS.md), resting in the bench view and out of
     sight in close-ups unless an action needs one (from any view, the left
     hand works the stopcock while it's being turned or is open, and swirling
     brings the right hand to the flask neck); always gloved (correct lab

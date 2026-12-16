@@ -48,9 +48,9 @@ function useAreaLights() {
   }
 }
 
-// CC0 material scans from Poly Haven (public/labs/titration/CREDITS.md), made
+// CC0 material scans from Poly Haven (public/labs/CREDITS.md), made
 // smaller for the web by scripts/labs/encode-textures.mjs (normal maps as WebP).
-const TEX = "/labs/titration/textures";
+const TEX = "/labs/room/textures";
 // 2K maps for the large, close surfaces on richer graphics; 1K otherwise.
 const pbr = (res: "1k" | "2k") => ({
   wall: { normalMap: `${TEX}/plastered_wall_04_nor_${res}.webp`, roughnessMap: `${TEX}/plastered_wall_04_rough_1k.jpg` },

@@ -1,16 +1,16 @@
 # Asset credits
 
-The lighting and textures here are made smaller for the web from the
-originals in `scripts/labs/source/titration` (`scripts/labs/encode-*.mjs`).
+The room's lighting and textures are made smaller for the web from the
+originals in `scripts/labs/source/room` (`scripts/labs/encode-*.mjs`).
 
-- `lighting/room*` (a gain map made from `empty_play_room_1k.hdr`):
+- `room/lighting/room*` (a gain map made from `empty_play_room_1k.hdr`):
   "Empty Play Room" by Greg Zaal and Jarod Guest, Poly Haven
   (https://polyhaven.com/a/empty_play_room). License: CC0.
-- `textures/interior_tiles_*` (1K and 2K): "Interior Tiles" by Charlotte Baglioni,
+- `room/textures/interior_tiles_*` (1K and 2K): "Interior Tiles" by Charlotte Baglioni,
   Poly Haven (https://polyhaven.com/a/interior_tiles). License: CC0.
-- `textures/concrete_floor_01_*`: "Concrete Floor 01" by Rob Tuytel,
+- `room/textures/concrete_floor_01_*`: "Concrete Floor 01" by Rob Tuytel,
   Poly Haven (https://polyhaven.com/a/concrete_floor_01). License: CC0.
-- `textures/plastered_wall_04_*` (1K and 2K): "Plastered Wall 04" by Rob Tuytel,
+- `room/textures/plastered_wall_04_*` (1K and 2K): "Plastered Wall 04" by Rob Tuytel,
   Poly Haven (https://polyhaven.com/a/plastered_wall_04). License: CC0.
 - `hands/left.glb`, `hands/right.glb`: "generic-hand" models from WebXR Input
   Profiles (https://github.com/immersive-web/webxr-input-profiles),

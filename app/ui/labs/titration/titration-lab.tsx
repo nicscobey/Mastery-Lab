@@ -53,7 +53,9 @@ import { createCheckpoints } from "../shell/checkpoints";
 import { createGuideStore, type GuideView } from "../shell/guide/guide-store";
 import { ACTION_TIMES, type HandAction, type HandActionKind } from "./hand-actions";
 import { BOTTLE_ORDER } from "./bench-props";
-import { LabCanvas, clampOrbit, preloadLab, type Orbit, type View, type ViewMark } from "./lab-canvas";
+import { LabCanvas, ORBIT_LIMITS, type Orbit, type View, type ViewMark } from "./lab-canvas";
+import { clampOrbit } from "../shell/camera-rig";
+import { preloadStage } from "../shell/stage/stage";
 import { picks, type PickItem } from "../shell/pick";
 import { LabLoading } from "../shell/lab-loading";
 import { FreePlayReportView, LabReport } from "./lab-report";
@@ -224,7 +226,7 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
   // build in a worker (he froze the page for seconds when built on opening).
   // Once, at the quality the lab opens with.
   useEffect(() => {
-    preloadLab(quality);
+    preloadStage(quality);
     if (onlyMode !== "free_play") prepareSalty(quality, furStyle);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -618,7 +620,7 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
     trials: AttemptRecord["trials"];
     calculated: number[];
     selected: Cell | null;
-    guide: GuideView;
+    guide: GuideView<LabSnapshot, Target, Highlight>;
     snapshot: LabSnapshot;
   };
   const latest = useRef<Saved | null>(null);
@@ -1175,7 +1177,7 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
     };
     if (look[e.key]) {
       e.preventDefault();
-      Object.assign(orbit.current, clampOrbit(view, { ...o, ...look[e.key] }));
+      Object.assign(orbit.current, clampOrbit(ORBIT_LIMITS[view], { ...o, ...look[e.key] }));
     } else if (e.key === "]") {
       // A step of the burette's stopcock control (equipment/burette).
       tryOpen(stepControl(STOPCOCK, stopcock.current, 1));

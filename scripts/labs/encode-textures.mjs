@@ -1,5 +1,5 @@
 // Writes the lab room's textures for the web from the original Poly Haven
-// scans in scripts/labs/source/titration/textures (not served).
+// scans in scripts/labs/source/room/textures (not served).
 //   node scripts/labs/encode-textures.mjs
 // Each map gets the smaller of WebP and JPEG (mozjpeg) at quality 92, but
 // only if its pixels stay within 1/255 on average of the original (checked
@@ -10,8 +10,8 @@ import path from "node:path";
 import sharp from "sharp";
 
 const root = path.resolve(import.meta.dirname, "../..");
-const from = path.join(root, "scripts/labs/source/titration/textures");
-const to = path.join(root, "public/labs/titration/textures");
+const from = path.join(root, "scripts/labs/source/room/textures");
+const to = path.join(root, "public/labs/room/textures");
 const MAX_MEAN_ERROR = 1;
 
 async function meanError(original, encoded) {

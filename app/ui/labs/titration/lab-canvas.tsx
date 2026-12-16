@@ -1,33 +1,30 @@
 "use client";
 
-import { ContactShadows, Environment, PerformanceMonitor } from "@react-three/drei";
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { DepthOfField, EffectComposer, N8AO, Vignette } from "@react-three/postprocessing";
-import { Suspense, useEffect, useMemo, useRef } from "react";
-import type { DepthOfFieldEffect } from "postprocessing";
+import { Suspense, useCallback } from "react";
 import * as THREE from "three";
-import type { Gesture, Mood, Target } from "@/lib/labs/titration/guide";
+import type { Target } from "@/lib/labs/titration/guide";
 import type { IndicatorId, RGBA } from "@/lib/labs/titration/indicators";
 import { BenchProps, GOGGLES_AT, indicatorBottleAt, type BenchPropsProps } from "./bench-props";
 import { Burette, type View } from "../equipment/burette/model";
 import { Flask } from "../equipment/flask/model";
-import { FlowSystem, SwirlDriver, useSwirlMotion } from "./flow";
-import { FirstPersonHands, HANDS_LAYER } from "./hands";
+import { FlowSystem, SwirlDriver, useSwirlMotion, type SwirlMotion } from "./flow";
+import { FirstPersonHands } from "./hands";
 import { BURETTE, TILE_TOP, flaskLiquidTop, meniscusY } from "./geometry";
 import { HCL_AT, NAOH_AT, beakerLevel } from "./bench-layout";
 import { GOGGLES_PICK, actionShot, shownAction, type HandAction, type Shot } from "./hand-actions";
 import { FillFunnel, PointerArrow, ReagentBottles, SetupDriver, WasteBeaker, useSetupLayout, type ReagentClicks } from "./setup-props";
-import { PickLabel } from "../shell/pick";
 import { MONITOR, Monitor, type ResultsProps } from "./monitor";
-import { isRich, type Quality } from "../shell/stage/quality";
+import type { Quality } from "../shell/stage/quality";
 import { RingStand } from "./ring-stand";
-import { ReadyProbe } from "../shell/lab-loading";
-import { Room, preloadRoom } from "../shell/room/room";
-import type { FurStyle } from "../shell/salty/fur";
-import { MainRender, Portrait } from "../shell/salty/portrait";
-import { SALTY_LAYER, Salty, type PortraitPose } from "../shell/salty/salty";
+import { LabStage } from "../shell/stage/stage";
+import type { CameraGoal, Orbit, OrbitLimits } from "../shell/camera-rig";
+import type { SaltyCue } from "../shell/salty/salty-on-stage";
 
-export type { View };
+// Titration on the shared lab stage (app/ui/labs/shell/stage/stage.tsx): its
+// equipment, its hands, where the camera goes for each view and hand action,
+// and where Salty can point.
+
+export type { View, SaltyCue, Orbit };
 
 export type LabCanvasProps = {
   readingML: number;
@@ -70,23 +67,6 @@ export type LabCanvasProps = {
   onReady: () => void;
 };
 
-export type SaltyCue = {
-  furStyle: FurStyle;
-  mood: Mood;
-  gesture: Gesture;
-  at: Target | null;
-  speaking: boolean;
-  lineKey: number;
-  watch: Target | null;
-  voice: React.RefObject<number>;
-  /** The dialogue panel's portrait slot (drawn into only while it's on the page). */
-  slot: React.RefObject<HTMLElement | null>;
-  /** What the student's task is about: the camera keeps it out from behind the overlays (the tracker, his bubble). */
-  keepClear: Target | null;
-  /** Whether 3D Salty is in view (called when that changes): his portrait shows only when he isn't. */
-  onVisible: (visible: boolean) => void;
-};
-
 export type ViewMark = "burette" | "flask" | "computer";
 
 /**
@@ -123,81 +103,53 @@ const SALTY_TARGETS: Record<Exclude<Target, "student">, THREE.Vector3> = {
   hcl: HCL_AT.clone().setY(0.1),
 };
 
-// The room's lighting (Poly Haven's "Empty Play Room", CC0) as a gain map:
-// an ordinary picture, a second picture of how much brighter each part really
-// is, and the numbers to combine them, decoded on the graphics card. About a
-// sixteenth of the old .hdr's size for the same light (scripts/labs/encode-lighting.mjs).
-const LIGHTING = ["/labs/titration/lighting/room.webp", "/labs/titration/lighting/room-gain.webp", "/labs/titration/lighting/room.json"];
-
-/**
- * Starts the room's downloads (its lighting, textures and the gloves) while
- * the student reads the start card. The textures go into the cache the room
- * reads; the lighting can only be decoded with the lab's renderer, so its
- * files are just fetched into the browser's cache.
- */
-export function preloadLab(quality: Quality) {
-  for (const file of LIGHTING) void fetch(file).catch(() => undefined);
-  preloadRoom(quality);
-}
-
 export function LabCanvas(props: LabCanvasProps) {
-  const { quality } = props;
+  const { view, action, readingML } = props;
+  // The flask's swirl, shared by the flask, the drops and the hand that swirls it.
+  const motion = useSwirlMotion();
+  // Read every frame by the camera: a hand action's shot, else the view.
+  const goal = useCallback((): CameraGoal => {
+    const shot = actionShot(shownAction(action));
+    return { ...viewFor(shot ?? view, readingML), focusRange: shot ? SHOT_FOCUS_RANGE : FOCUS_RANGE[view] };
+  }, [view, action, readingML]);
   return (
-    <Canvas
-      shadows="soft"
-      dpr={quality === "high" ? [1, 2] : quality === "medium" ? [1, 1.35] : 1}
-      // Opaque canvas: nothing on the page behind can show through.
-      gl={{ alpha: false, antialias: quality === "low", powerPreference: "high-performance", preserveDrawingBuffer: true }}
-      camera={{ fov: 32, near: 0.01, far: 30, position: OVERVIEW.pos.toArray() }}
-      onCreated={({ gl, camera }) => {
-        camera.layers.enable(HANDS_LAYER);
-        // AgX: softer highlights and more natural color than ACES.
-        gl.toneMapping = THREE.AgXToneMapping;
-        gl.toneMappingExposure = 0.95;
-      }}
+    <LabStage
+      quality={props.quality}
+      camera={{ view, limits: ORBIT_LIMITS[view], goal, start: OVERVIEW, orbit: props.orbit }}
+      salty={props.salty && { cue: props.salty, targets: SALTY_TARGETS }}
+      onDecline={props.onDecline}
+      fpsRef={props.fpsRef}
+      onReady={props.onReady}
+      afterCamera={
+        <>
+          <Suspense fallback={null}>
+            <FirstPersonHands
+              gloved={props.gloved}
+              motion={motion}
+              stopcock={props.stopcock}
+              resting={view === "overview"}
+              action={action}
+              quality={props.quality}
+            />
+          </Suspense>
+          <BenchProps {...props.bench} action={action} />
+          {props.viewMark && <ViewMarker mark={props.viewMark} />}
+        </>
+      }
     >
-      {/* Sustained frames under ~40 fps (over about 3 s) count as a decline. */}
-      <PerformanceMonitor onDecline={props.onDecline} bounds={() => [40, 58]} ms={300} iterations={10} flipflops={3} />
-      <Scene {...props} />
-    </Canvas>
+      <Bench {...props} motion={motion} />
+    </LabStage>
   );
 }
 
-function Scene(props: LabCanvasProps) {
-  const focus = useMemo(() => new THREE.Vector3(0, 0.38, 0), []);
-  const dof = useRef<DepthOfFieldEffect>(null);
-  const high = props.quality === "high";
-  const rich = isRich(props.quality);
-  const motion = useSwirlMotion();
-  const saltyHead = useRef<PortraitPose | null>(null);
-  const salty = props.salty;
+/** Titration's equipment on the bench. */
+function Bench(props: LabCanvasProps & { motion: SwirlMotion }) {
+  const { motion } = props;
   const layout = useSetupLayout(props.sampleIn);
   // Where falling NaOH lands: the sample in the flask, or the waste beaker standing in for it.
   const surfaceY = props.sampleIn ? TILE_TOP + flaskLiquidTop(props.flaskVolumeML) : TILE_TOP + beakerLevel(props.wasteML);
   return (
     <>
-      <Environment files={LIGHTING} environmentIntensity={0.62} />
-      <directionalLight
-        // Nearly overhead, like the ceiling panels: shadows fall mostly
-        // under things, short and soft, rather than raking across the bench.
-        position={[-0.25, 2.4, 0.55]}
-        intensity={1.15}
-        castShadow
-        // Salty's portrait camera sees only his layer; it needs the lights too.
-        ref={(l) => void l?.layers.enable(SALTY_LAYER)}
-        shadow-mapSize={rich ? [2048, 2048] : [1024, 1024]}
-        shadow-camera-left={-1.3}
-        shadow-camera-right={1.3}
-        shadow-camera-top={1}
-        shadow-camera-bottom={-1}
-        shadow-bias={-0.0004}
-        shadow-normalBias={0.015}
-      />
-      <color attach="background" args={["#dfe4ea"]} />
-      <hemisphereLight args={["#eef3f8", "#b9c2cb", 0.3]} ref={(l) => void l?.layers.enable(SALTY_LAYER)} />
-      <Suspense fallback={null}>
-        <Room quality={props.quality} />
-      </Suspense>
       <RingStand />
       <Burette readingML={props.readingML} filled={props.buretteFilled} stopcock={props.stopcock} quality={props.quality} />
       <Flask volumeML={props.flaskVolumeML} color={props.liquidColor} quality={props.quality} motion={motion} layout={layout} />
@@ -217,59 +169,6 @@ function Scene(props: LabCanvasProps) {
         motion={motion}
         onFlow={props.onFlow}
       />
-      <ContactShadows position={[0.02, 0.0004, -0.05]} scale={[2.8, 0.8]} far={0.3} blur={3} opacity={0.32} resolution={rich ? 1024 : 512} />
-      <CameraRig
-        view={props.view}
-        action={props.action}
-        readingML={props.readingML}
-        focus={focus}
-        dof={dof}
-        orbit={props.orbit}
-        keepClear={salty?.keepClear && salty.keepClear !== "student" ? SALTY_TARGETS[salty.keepClear] : null}
-      />
-      <Suspense fallback={null}>
-        <FirstPersonHands
-          gloved={props.gloved}
-          motion={motion}
-          stopcock={props.stopcock}
-          resting={props.view === "overview"}
-          action={props.action}
-          quality={props.quality}
-        />
-      </Suspense>
-      <BenchProps {...props.bench} action={props.action} />
-      {props.viewMark && <ViewMarker mark={props.viewMark} />}
-      <PickLabel />
-      {salty && (
-        <Suspense fallback={null}>
-          <Salty
-            quality={props.quality}
-            furStyle={salty.furStyle}
-            mood={salty.mood}
-            gesture={salty.gesture}
-            at={salty.at}
-            speaking={salty.speaking}
-            lineKey={salty.lineKey}
-            watch={salty.watch}
-            voice={salty.voice}
-            targets={SALTY_TARGETS}
-            headRef={saltyHead}
-          />
-          <Portrait slot={salty.slot} head={saltyHead} />
-          <SaltyWatch head={saltyHead} onVisible={salty.onVisible} />
-          {!rich && <MainRender />}
-        </Suspense>
-      )}
-      <FpsMeter fpsRef={props.fpsRef} />
-      <ReadyProbe onReady={props.onReady} />
-      {rich && (
-        <EffectComposer multisampling={high ? 4 : 2}>
-          <N8AO aoRadius={0.05} distanceFalloff={0.6} intensity={1.6} quality={high ? "medium" : "performance"} halfRes={!high} />
-          {/* focusRange (meters in focus) is eased per view by CameraRig. */}
-          <DepthOfField ref={dof} target={focus} focusRange={1.4} bokehScale={1.6} />
-          <Vignette offset={0.3} darkness={0.45} />
-        </EffectComposer>
-      )}
     </>
   );
 }
@@ -320,10 +219,6 @@ function viewFor(view: View | Shot, readingML: number): { pos: THREE.Vector3; ta
   }
 }
 
-function easeFocusRange(effect: DepthOfFieldEffect, goal: number, k: number) {
-  effect.cocMaterial.focusRange += (goal - effect.cocMaterial.focusRange) * k;
-}
-
 /**
  * Depth of field: how many meters around the focus point stay sharp. None
  * at the burette: the blurred window behind bleeds over the thin printed
@@ -332,11 +227,8 @@ function easeFocusRange(effect: DepthOfFieldEffect, goal: number, k: number) {
 const FOCUS_RANGE: Record<View, number> = { overview: 3.5, burette: 6, flask: 0.36, monitor: 0.6, titrate: 0.5, indicators: 0.4 };
 const SHOT_FOCUS_RANGE = 1.2;
 
-/** Where the student is looking from: yaw/pitch (radians) and zoom around the current view. */
-export type Orbit = { yaw: number; pitch: number; zoom: number };
-
 /** How far each view lets the student turn, tilt and step in or out. */
-export const ORBIT_LIMITS: Record<View, { yaw: number; pitchMin: number; pitchMax: number; zoomMin: number; zoomMax: number }> = {
+export const ORBIT_LIMITS: Record<View, OrbitLimits> = {
   overview: { yaw: 1.3, pitchMin: -0.2, pitchMax: 0.55, zoomMin: 0.55, zoomMax: 1.25 },
   flask: { yaw: 0.7, pitchMin: -0.25, pitchMax: 0.45, zoomMin: 0.7, zoomMax: 1.4 },
   // Eye level is kept at the burette (no parallax error): turn only.
@@ -345,244 +237,3 @@ export const ORBIT_LIMITS: Record<View, { yaw: number; pitchMin: number; pitchMa
   titrate: { yaw: 0.7, pitchMin: -0.25, pitchMax: 0.45, zoomMin: 0.7, zoomMax: 1.4 },
   indicators: { yaw: 0.6, pitchMin: -0.2, pitchMax: 0.4, zoomMin: 0.7, zoomMax: 1.4 },
 };
-
-export function clampOrbit(view: View, o: Orbit): Orbit {
-  const l = ORBIT_LIMITS[view];
-  return {
-    yaw: Math.max(-l.yaw, Math.min(l.yaw, o.yaw)),
-    pitch: Math.max(l.pitchMin, Math.min(l.pitchMax, o.pitch)),
-    zoom: Math.max(l.zoomMin, Math.min(l.zoomMax, o.zoom)),
-  };
-}
-
-function CameraRig({
-  view,
-  action,
-  readingML,
-  focus,
-  dof,
-  orbit,
-  keepClear,
-}: {
-  view: View;
-  action: HandAction | null;
-  readingML: number;
-  focus: THREE.Vector3;
-  dof: React.RefObject<DepthOfFieldEffect | null>;
-  orbit: React.RefObject<Orbit>;
-  keepClear: THREE.Vector3 | null;
-}) {
-  const camera = useThree((s) => s.camera);
-  const dom = useThree((s) => s.gl.domElement);
-  const target = useRef(OVERVIEW.target.clone());
-  // The camera before any shift to clear the dialogue panel, and that shift.
-  const base = useRef(OVERVIEW.pos.clone());
-  const pan = useRef(new THREE.Vector3());
-  const clear = useMemo<Clear>(() => ({ goal: new THREE.Vector3(), probe: new THREE.PerspectiveCamera(), p: new THREE.Vector3(), v: new THREE.Vector3(), rects: [], frame: 0 }), []);
-  const eased = useRef<Orbit>({ yaw: 0, pitch: 0, zoom: 1 });
-  const tmp = useMemo(() => ({ offset: new THREE.Vector3(), pos: new THREE.Vector3(), right: new THREE.Vector3() }), []);
-  const viewRef = useRef(view);
-
-  // A new view starts looking straight at its subject.
-  useEffect(() => {
-    viewRef.current = view;
-    setOrbit(orbit, { yaw: 0, pitch: 0, zoom: 1 });
-  }, [view, orbit]);
-
-  // Drag to look around, scroll to step in or out.
-  useEffect(() => {
-    let dragging: { x: number; y: number } | null = null;
-    const down = (e: PointerEvent) => {
-      dragging = { x: e.clientX, y: e.clientY };
-    };
-    const move = (e: PointerEvent) => {
-      if (!dragging) return;
-      const dx = e.clientX - dragging.x;
-      const dy = e.clientY - dragging.y;
-      dragging = { x: e.clientX, y: e.clientY };
-      const o = orbit.current;
-      setOrbit(orbit, clampOrbit(viewRef.current, { yaw: o.yaw - dx * 0.005, pitch: o.pitch + dy * 0.004, zoom: o.zoom }));
-    };
-    const up = () => {
-      dragging = null;
-    };
-    const wheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const o = orbit.current;
-      setOrbit(orbit, clampOrbit(viewRef.current, { ...o, zoom: o.zoom * Math.exp(e.deltaY * 0.0012) }));
-    };
-    dom.addEventListener("pointerdown", down);
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    dom.addEventListener("wheel", wheel, { passive: false });
-    return () => {
-      dom.removeEventListener("pointerdown", down);
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      dom.removeEventListener("wheel", wheel);
-    };
-  }, [dom, orbit]);
-
-  useFrame((_, dt) => {
-    // Screenshot hook: a fixed camera set from the test scripts.
-    const fixed = (window as unknown as { __labCam?: { pos: number[]; target: number[] } }).__labCam;
-    const shot = actionShot(shownAction(action));
-    const goal = fixed ? { pos: new THREE.Vector3(...fixed.pos), target: new THREE.Vector3(...fixed.target) } : viewFor(shot ?? view, readingML);
-    const k = 1 - Math.exp(-Math.min(dt, 0.1) * 3.2);
-    const ko = 1 - Math.exp(-Math.min(dt, 0.1) * 9);
-    const o = orbit.current;
-    const e = eased.current;
-    e.yaw += (o.yaw - e.yaw) * ko;
-    e.pitch += (o.pitch - e.pitch) * ko;
-    e.zoom += (o.zoom - e.zoom) * ko;
-    // Turn the base camera position around the subject: yaw about the
-    // vertical, pitch about the camera's horizontal axis, then zoom.
-    const { offset, pos, right } = tmp;
-    offset.copy(goal.pos).sub(goal.target);
-    offset.applyAxisAngle(THREE.Object3D.DEFAULT_UP, e.yaw);
-    right.set(offset.z, 0, -offset.x).normalize();
-    if (right.lengthSq() > 0) offset.applyAxisAngle(right, -e.pitch);
-    offset.multiplyScalar(e.zoom);
-    pos.copy(goal.target).add(offset);
-    base.current.lerp(pos, k);
-    target.current.lerp(goal.target, k);
-    // Worked out from the unshifted camera, so the shift can't feed back on itself.
-    panClear(camera as THREE.PerspectiveCamera, base.current, target.current, keepClear, dom, clear);
-    pan.current.lerp(clear.goal, k);
-    camera.position.copy(base.current).add(pan.current);
-    camera.lookAt(pos.copy(target.current).add(pan.current));
-    focus.copy(target.current);
-    if (dof.current) easeFocusRange(dof.current, (shot ? SHOT_FOCUS_RANGE : FOCUS_RANGE[view]) * e.zoom, k);
-  });
-  return null;
-}
-
-/** Clear space round the target, beyond an overlay's edge (px). */
-const CLEAR_MARGIN = 90;
-
-/**
- * Where a point in the lab lands on the page (CSS px), seen from a camera;
- * null if it's behind the camera. The one on-screen check, for keeping the
- * task's object clear of the overlays and for whether Salty is in view.
- */
-export function pagePoint(camera: THREE.Camera, at: THREE.Vector3, canvas: DOMRect, out: THREE.Vector3) {
-  out.copy(at).project(camera);
-  if (out.z > 1) return null;
-  return { x: canvas.left + ((out.x + 1) / 2) * canvas.width, y: canvas.top + ((1 - out.y) / 2) * canvas.height };
-}
-
-/** Overlays the task's object must never be behind (Salty's bubble, the objective tracker): marked data-lab-overlay. */
-function overlayRects(dom: HTMLCanvasElement) {
-  const lab = dom.closest("[data-testid=lab-3d]");
-  return lab ? [...lab.querySelectorAll("[data-lab-overlay]")].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0) : [];
-}
-
-type Clear = { goal: THREE.Vector3; probe: THREE.PerspectiveCamera; p: THREE.Vector3; v: THREE.Vector3; rects: DOMRect[]; frame: number };
-
-const inside = (x: number, y: number, r: DOMRect) =>
-  x > r.left - CLEAR_MARGIN && x < r.right + CLEAR_MARGIN && y > r.top - CLEAR_MARGIN && y < r.bottom + CLEAR_MARGIN;
-
-/**
- * Sets `c.goal` to the camera shift (world space) that brings `at` out from
- * behind the overlays: the shortest move (right, left, up or down) past the
- * edge of the one it's behind that lands it clear of all of them and still
- * on screen. Zero when it's already clear. Measures the overlays every few
- * frames (they change size only when their text does).
- */
-function panClear(camera: THREE.PerspectiveCamera, pos: THREE.Vector3, target: THREE.Vector3, at: THREE.Vector3 | null, dom: HTMLCanvasElement, c: Clear) {
-  c.goal.set(0, 0, 0);
-  if (!at) return;
-  if (c.frame++ % 6 === 0) c.rects = overlayRects(dom);
-  if (!c.rects.length) return;
-  const canvas = dom.getBoundingClientRect();
-  const probe = c.probe;
-  probe.copy(camera);
-  probe.position.copy(pos);
-  probe.lookAt(target);
-  probe.updateMatrixWorld();
-  const depth = c.v.copy(at).sub(pos).dot(probe.getWorldDirection(c.p));
-  if (depth <= 0) return;
-  const p = pagePoint(probe, at, canvas, c.p);
-  if (!p) return;
-  const behind = c.rects.find((r) => inside(p.x, p.y, r));
-  if (!behind) return;
-  const moves = [
-    { dx: behind.right + CLEAR_MARGIN - p.x, dy: 0 },
-    { dx: behind.left - CLEAR_MARGIN - p.x, dy: 0 },
-    { dx: 0, dy: behind.top - CLEAR_MARGIN - p.y },
-    { dx: 0, dy: behind.bottom + CLEAR_MARGIN - p.y },
-  ].sort((a, b) => Math.abs(a.dx) + Math.abs(a.dy) - Math.abs(b.dx) - Math.abs(b.dy));
-  const onScreen = (x: number, y: number) => x > canvas.left + 40 && x < canvas.right - 40 && y > canvas.top + 40 && y < canvas.bottom - 40;
-  const move = moves.find((m) => onScreen(p.x + m.dx, p.y + m.dy) && !c.rects.some((r) => inside(p.x + m.dx + Math.sign(m.dx), p.y + m.dy + Math.sign(m.dy), r)));
-  if (!move) return;
-  // Pixels to meters at the target's depth; at most half the view's width.
-  const perPx = (2 * depth * Math.tan(THREE.MathUtils.degToRad(probe.fov / 2))) / canvas.height;
-  const limit = (canvas.width / 2) * perPx;
-  const clamp = (v: number) => Math.max(-limit, Math.min(limit, v * perPx));
-  // The camera moves the other way: left to move the target right on screen; up to move it down.
-  c.goal.setFromMatrixColumn(probe.matrixWorld, 0).multiplyScalar(-clamp(move.dx));
-  c.goal.add(c.v.setFromMatrixColumn(probe.matrixWorld, 1).multiplyScalar(clamp(move.dy)));
-}
-
-/**
- * Reports whether 3D Salty is in view: his head on screen, well inside the
- * edges and not behind an overlay (checked a few times a second; a change
- * must hold for a moment, so the portrait doesn't flicker at the edge).
- */
-function SaltyWatch({ head, onVisible }: { head: React.RefObject<PortraitPose | null>; onVisible: (v: boolean) => void }) {
-  const camera = useThree((s) => s.camera);
-  const dom = useThree((s) => s.gl.domElement);
-  const memory = useRef({ shown: null as boolean | null, since: 0, frame: 0, at: new THREE.Vector3(), out: new THREE.Vector3() });
-  useFrame(({ clock }) => {
-    const state = memory.current;
-    const h = head.current?.head;
-    if (!h || state.frame++ % 8 !== 0) return;
-    const canvas = dom.getBoundingClientRect();
-    h.getWorldPosition(state.at);
-    const p = pagePoint(camera, state.at, canvas, state.out);
-    const edge = 60;
-    const seen =
-      p !== null &&
-      p.x > canvas.left + edge &&
-      p.x < canvas.right - edge &&
-      p.y > canvas.top + edge &&
-      p.y < canvas.bottom - edge &&
-      !overlayRects(dom).some((r) => p.x > r.left && p.x < r.right && p.y > r.top && p.y < r.bottom);
-    const now = clock.elapsedTime;
-    if (state.shown === null || seen === state.shown) {
-      if (state.shown === null) onVisible(seen);
-      state.shown = seen;
-      state.since = now;
-      return;
-    }
-    if (now - state.since > 0.35) {
-      state.shown = seen;
-      state.since = now;
-      onVisible(seen);
-    }
-  });
-  return null;
-}
-
-function setOrbit(ref: React.RefObject<Orbit>, value: Orbit) {
-  Object.assign(ref.current, value);
-}
-
-// ---------------------------------------------------------------- frame rate
-
-function FpsMeter({ fpsRef }: { fpsRef: React.RefObject<HTMLSpanElement | null> }) {
-  const frames = useRef(0);
-  const elapsed = useRef(0);
-  useFrame((_, dt) => {
-    frames.current += 1;
-    elapsed.current += dt;
-    if (elapsed.current >= 0.5) {
-      const fps = frames.current / elapsed.current;
-      frames.current = 0;
-      elapsed.current = 0;
-      (window as unknown as { __labFps?: number }).__labFps = fps;
-      if (fpsRef.current) fpsRef.current.textContent = fps.toFixed(0);
-    }
-  });
-  return null;
-}

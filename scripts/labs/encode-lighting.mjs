@@ -1,5 +1,5 @@
 // Writes the lab room's lighting for the web as a gain map, from the original
-// Poly Haven .hdr in scripts/labs/source/titration (not served):
+// Poly Haven .hdr in scripts/labs/source/room (not served):
 //   node scripts/labs/encode-lighting.mjs
 // A gain map is an ordinary picture (room.webp), a picture of how much
 // brighter each part really is (room-gain.webp) and the numbers to combine
@@ -12,8 +12,8 @@ import fs from "node:fs";
 import path from "node:path";
 const root = path.resolve(import.meta.dirname, "../..");
 const nm = path.join(root, "node_modules");
-const hdrPath = path.join(root, "scripts/labs/source/titration/empty_play_room_1k.hdr");
-const outDir = path.join(root, "public/labs/titration/lighting");
+const hdrPath = path.join(root, "scripts/labs/source/room/empty_play_room_1k.hdr");
+const outDir = path.join(root, "public/labs/room/lighting");
 const Q = 92;
 const browser = await chromium.launch({ args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
 const page = await browser.newPage();

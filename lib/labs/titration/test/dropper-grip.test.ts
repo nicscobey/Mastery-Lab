@@ -9,7 +9,7 @@ import { ACTION_TIMES, DROPPER_SEAT, GRIPS, actionKeys, smooth, type Key } from 
 import { DROPPER, DROPPER_PINCH_YAW, aim } from "@/app/ui/labs/shell/hands/hand-pose";
 
 // The right hand holding the indicator dropper, measured on the real hand
-// model (public/labs/titration/hands/right.glb), posed as the lab poses it:
+// model (public/labs/hands/right.glb), posed as the lab poses it:
 // the thumb and index pads pinch the rubber bulb from opposite sides, the
 // squeeze presses them in, nothing goes into the glass, and over the whole
 // action (pick up, over the flask, squeeze, put down) no part of the glove
@@ -18,7 +18,7 @@ import { DROPPER, DROPPER_PINCH_YAW, aim } from "@/app/ui/labs/shell/hands/hand-
 
 let hand: HandMesh;
 before(async () => {
-  const buf = readFileSync(new URL("../../../../public/labs/titration/hands/right.glb", import.meta.url));
+  const buf = readFileSync(new URL("../../../../public/labs/hands/right.glb", import.meta.url));
   const gltf = await new Promise<{ scene: THREE.Object3D }>((resolve, reject) =>
     new GLTFLoader().parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), "", resolve, reject),
   );

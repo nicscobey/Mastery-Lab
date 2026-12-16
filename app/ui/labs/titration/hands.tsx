@@ -18,16 +18,17 @@ import { BURETTE, TILE_TOP } from "./geometry";
 import { RELAXED, aim, lerpPose, poseHand, type Pose } from "../shell/hands/hand-pose";
 import { ACTION_GRIPS, ACTION_TIMES, GRIPS, actionElapsed, smooth, actionShot, actionKeys, carrying, shownAction, type HandAction, type HandActionKind, type Key } from "./hand-actions";
 import type { Quality } from "../shell/stage/quality";
+import { HANDS_LAYER } from "../shell/stage/layers";
 import { CarriedBottle } from "./setup-props";
 
 // First-person hands: the MIT-licensed WebXR "generic-hand" models
-// (public/labs/titration/hands, see CREDITS.md), posed by bending the finger
+// (public/labs/hands, see CREDITS.md), posed by bending the finger
 // joints, in nitrile gloves or bare, with a lab-coat cuff. They ride with
 // the camera at the bottom corners, like a first-person game. The finger
 // poses and the posing itself are in hand-pose.ts.
 
 /** Render layer for the hands (the main camera enables it). */
-export const HANDS_LAYER = 1;
+export { HANDS_LAYER };
 
 /**
  * The hand model closes off 22 mm past the wrist joint in a rim that the
@@ -57,7 +58,7 @@ function tuckGloveEnd(root: THREE.Object3D) {
 
 /** `curl` (read each frame, 0…1) blends the fingers from relaxed to `target`. */
 function HandModel({ side, gloved, curl, target }: { side: "left" | "right"; gloved: boolean; curl?: () => number; target?: Pose | (() => Pose) }) {
-  const { scene } = useGLTF(`/labs/titration/hands/${side}.glb`);
+  const { scene } = useGLTF(`/labs/hands/${side}.glb`);
   const model = useMemo(() => {
     const m = cloneSkinned(scene);
     tuckGloveEnd(m);
@@ -548,5 +549,5 @@ export function FirstPersonHands({
   );
 }
 
-useGLTF.preload("/labs/titration/hands/right.glb");
-useGLTF.preload("/labs/titration/hands/left.glb");
+useGLTF.preload("/labs/hands/right.glb");
+useGLTF.preload("/labs/hands/left.glb");

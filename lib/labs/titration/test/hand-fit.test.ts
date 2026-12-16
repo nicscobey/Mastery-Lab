@@ -11,7 +11,7 @@ import { benchDistance, handMesh, posedVertices, type HandMesh } from "@/app/ui/
 import { gripKey, handInTool, type FittedGrip } from "@/app/ui/labs/titration/grips";
 
 // The measured hand fit (docs/labs/lab-framework.md §9), for every tool and
-// every grip it declares: the real glove (public/labs/titration/hands/),
+// every grip it declares: the real glove (public/labs/hands/),
 // posed as the lab poses it, placed as the grip places it, measured against
 // the tool's own shape. How deep any part of the glove goes into the tool,
 // and that the hand touches it at all.
@@ -24,7 +24,7 @@ import { gripKey, handInTool, type FittedGrip } from "@/app/ui/labs/titration/gr
 const hands: Partial<Record<"left" | "right", HandMesh>> = {};
 before(async () => {
   for (const side of ["left", "right"] as const) {
-    const buf = readFileSync(new URL(`../../../../public/labs/titration/hands/${side}.glb`, import.meta.url));
+    const buf = readFileSync(new URL(`../../../../public/labs/hands/${side}.glb`, import.meta.url));
     const gltf = await new Promise<{ scene: THREE.Object3D }>((resolve, reject) =>
       new GLTFLoader().parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), "", resolve, reject),
     );
