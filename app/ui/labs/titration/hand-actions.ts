@@ -6,7 +6,8 @@ import { FLASK_EQUIPMENT } from "../equipment/flask/index";
 import { GOGGLES_PINCH } from "../equipment/goggles/index";
 import { PIPETTE_POWER } from "../equipment/pipette/index";
 import { REAGENT_BOTTLE_POWER } from "../equipment/reagent-bottle/index";
-import { heldGrip, type FittedGrip } from "./grips";
+import { heldGrip, type FittedGrip } from "../shell/hands/grips";
+import { Q, actionElapsed, smooth, up, world, type Key, type PropPose } from "../shell/hands/keyframes";
 
 // The right hand's short actions at the bench: putting on the goggles,
 // adding indicator, filling the burette from the NaOH bottle and pipetting
@@ -67,11 +68,7 @@ export function shownAction(action: HandAction | null, now = performance.now()):
   return hooked.action;
 }
 
-/** Ease in and out (0…1), as the hands move between keyframes. */
-export const smooth = (k: number) => k * k * (3 - 2 * k);
-
-/** Seconds into the action, at full length (a faster repeat gets through them sooner). */
-export const actionElapsed = (a: HandAction, now = performance.now()) => ((now - a.startedAt) / 1000) * (a.speed ?? 1);
+export { smooth, actionElapsed };
 /** The thing is in the hand (so hide the one on the bench). */
 export const carrying = (a: HandAction | null, kind: HandActionKind, now = performance.now()) => {
   if (!a || a.kind !== kind) return false;
@@ -79,14 +76,7 @@ export const carrying = (a: HandAction | null, kind: HandActionKind, now = perfo
   return t >= ACTION_TIMES[kind].carry[0] && t < ACTION_TIMES[kind].carry[1];
 };
 
-/** Where the carried thing is: world space, or camera space (drawn close and scaled down, like the resting hands). */
-export type PropPose = { p: THREE.Vector3; q: THREE.Quaternion; space: "world" | "camera" };
-export type Key = { t: number; pose: PropPose | "idle"; curl: number };
-
-const Q = (x = 0, y = 0, z = 0) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
-const upright = Q();
-const world = (p: THREE.Vector3, q = upright): PropPose => ({ p, q, space: "world" });
-const up = (p: THREE.Vector3, dy: number) => p.clone().add(new THREE.Vector3(0, dy, 0));
+export type { PropPose, Key };
 
 /** A bottle tipped by `a` (toward −x) with its mouth, `h` above its base, at `mouth`. */
 function pouring(mouth: THREE.Vector3, h: number, a: number): PropPose {

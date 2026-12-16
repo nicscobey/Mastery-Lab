@@ -3,6 +3,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
+import { PointerArrow } from "../shell/stage/pointer-arrow";
 import { ASIDE, BEAKER, FUNNEL, FUNNEL_TOP, HCL_AT, NAOH_AT, UNDER, beakerLevel } from "./bench-layout";
 import { useGlass } from "../shell/stage/materials";
 import { usePick } from "../shell/pick";
@@ -197,25 +198,5 @@ export function FillFunnel({ action, quality }: { action: HandAction | null; qua
   );
 }
 
-// ---------------------------------------------------------------- arrow
-
-/** A bobbing arrow pointing down at a spot on the bench (the indicator to pick). */
-export function PointerArrow({ at, size = 1 }: { at: THREE.Vector3; size?: number }) {
-  const group = useRef<THREE.Group>(null);
-  useFrame(({ clock }) => {
-    // A bounce: quick down to the tip, slower back up.
-    if (group.current) group.current.position.y = at.y + 0.014 * size * Math.abs(Math.sin(clock.elapsedTime * 3.2));
-  });
-  return (
-    <group ref={group} position={[at.x, at.y, at.z]} scale={size}>
-      <mesh position={[0, 0.008, 0]} rotation={[Math.PI, 0, 0]} renderOrder={6}>
-        <coneGeometry args={[0.009, 0.016, 24]} />
-        <meshBasicMaterial color="#ffb020" toneMapped={false} />
-      </mesh>
-      <mesh position={[0, 0.03, 0]} renderOrder={6}>
-        <cylinderGeometry args={[0.0032, 0.0032, 0.028, 16]} />
-        <meshBasicMaterial color="#ffb020" toneMapped={false} />
-      </mesh>
-    </group>
-  );
-}
+// The bobbing arrow is the shell's (every lab marks the next thing to click with it).
+export { PointerArrow };

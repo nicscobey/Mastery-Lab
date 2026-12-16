@@ -7,10 +7,10 @@ import { WASH_BOTTLE } from "./index";
 
 const { r, h, capH } = WASH_BOTTLE;
 
-/** A soft plastic wash bottle with a bent nozzle. */
-export function WashBottle() {
+/** A soft plastic wash bottle with a bent nozzle (`id`: its pick id; a copy in the hand has its own). */
+export function WashBottle({ id = "wash-bottle" }: { id?: string } = {}) {
   const ref = useRef<THREE.Group>(null);
-  const pick = usePick("wash-bottle", ref);
+  const pick = usePick(id, ref);
   const body = useMemo(
     () =>
       [

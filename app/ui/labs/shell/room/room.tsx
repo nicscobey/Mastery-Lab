@@ -126,7 +126,7 @@ function useSurfaceMaterials(res: "1k" | "2k") {
 }
 type Surfaces = ReturnType<typeof useSurfaceMaterials>;
 
-export function Room({ quality }: { quality: Quality }) {
+export function Room({ quality, benchBottle = true }: { quality: Quality; benchBottle?: boolean }) {
   const res = isRich(quality) ? "2k" : "1k";
   const m = useSurfaceMaterials(res);
   const floorPaths = useMemo(() => pbr(res).floor, [res]);
@@ -208,7 +208,7 @@ export function Room({ quality }: { quality: Quality }) {
       </group>
       <GlassCabinet />
       <Poster />
-      <BenchBottles />
+      {benchBottle && <BenchBottles />}
     </group>
   );
 }

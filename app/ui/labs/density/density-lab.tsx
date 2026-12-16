@@ -1,730 +1,105 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
-import { getDensityAttempt, handInDensityAttempt, startDensityAttempt } from "@/lib/density-attempt-actions";
+import { getDensityAttempt, handInDensityAttempt, startDensityAttempt, type DensityHandIn } from "@/lib/density-attempt-actions";
 import type { LabAccess } from "@/lib/labs/access";
 import { isRefused, type ModelEvent } from "@/lib/labs/core/model";
 import { currentStep } from "@/lib/labs/core/steps";
-import { BALANCE, CYLINDER, METALS, type MetalId } from "@/lib/labs/density/constants";
-import { balanceShows, densityModel, initialBench, levelML, type Action, type Bench, type VolumeField } from "@/lib/labs/density/model";
+import { BALANCE, CYLINDER, type MetalId } from "@/lib/labs/density/constants";
+import { benchAtStep } from "@/lib/labs/density/jump";
+import { balanceShows, check, densityModel, initialBench, levelML, type Action, type Bench, type Refusal, type VolumeField } from "@/lib/labs/density/model";
 import { randomize, type BenchSetup } from "@/lib/labs/density/randomize";
 import { benchFrom, resumeOf, type LabEvent, type SavedDensityAttempt } from "@/lib/labs/density/saved";
-import { BRIEFING, CALCULATIONS_LINE, DONE_LINE, DROPPED_LINE, QUESTIONS_LINE, REPLIES } from "@/lib/labs/density/script";
+import { BRIEFING, CALCULATIONS_LINE, DENSITY_BRIEFING, DONE_LINE, DROPPED_LINE, QUESTIONS_LINE, REPLIES, type Line } from "@/lib/labs/density/script";
 import { ANSWER_IDS, CALCULATIONS, QUESTIONS, checkAnswer, ownResults, scoreAttempt, type AnswerValue, type Score } from "@/lib/labs/density/scoring";
 import { STEPS } from "@/lib/labs/density/steps";
 import { labPageHref } from "@/lib/labs/registry";
-import { picks, type PickItem } from "../shell/pick";
-import { initialQuality, stepDown, type Quality } from "../shell/stage/quality";
+import type { AnswerCheck } from "../notebook/answer-box";
+import type { SyncSnapshot } from "../shell/attempt-sync";
+import { clampOrbit, type Orbit } from "../shell/camera-rig";
+import { HandInButton, HandInDialog } from "../shell/hand-in";
+import { BackToBench } from "../shell/hud/back-to-bench";
+import { BottomDock } from "../shell/hud/bottom-dock";
 import { ObjectiveTracker, type TrialDot } from "../shell/hud/objective-tracker";
+import { ReadingBox } from "../shell/hud/reading-box";
+import { ControlsDialog, LabDialog } from "../shell/lab-dialog";
+import { LabLoading } from "../shell/lab-loading";
+import { LabMenu } from "../shell/lab-menu";
+import { picks, type PickItem } from "../shell/pick";
+import { measureChannel, channelWav } from "../shell/radio/radio";
+import { prepareSalty } from "../shell/salty/load";
 import { SaltyPanel } from "../shell/salty/salty-panel";
-import { createAttemptSync, type AttemptSync, type SyncSnapshot, type SyncStatus } from "../shell/attempt-sync";
-import { DataTable, type DataCell } from "../notebook/data-table";
-import { AnswerBox, type AnswerCheck } from "../notebook/answer-box";
-import { ChoiceQuestion } from "../notebook/choice-question";
-import { BEAKER_START_ML, DensityCanvas, type DensityView } from "./density-scene";
+import { LeaveDialog, SaveNote } from "../shell/save-note";
+import { StartCard, type LabMode } from "../shell/start-card";
+import { preloadStage } from "../shell/stage/stage";
+import { StepJump } from "../shell/step-jump";
+import { useHandActions } from "../shell/use-actions";
+import { useAttempt } from "../shell/use-attempt";
+import { useFullScreen } from "../shell/use-full-screen";
+import { useGraphics, useRadio } from "../shell/use-lab-settings";
+import { BEAKER_START_ML, markFor, sampleSpot } from "./bench-layout";
+import { ACTION_TIMES, type DensityActionKind, type DensityHandAction } from "./density-actions";
+import { DensityCanvas, ORBIT_LIMITS, type DensityView } from "./density-canvas";
+import { DensityNotebook, MAX_CHECKS, NO_CHECK, type NotebookTab } from "./density-notebook";
 import { DensityReport } from "./density-report";
 
-// The density lab (docs/labs/density-lab.md). The bench is the pure model in
-// lib/labs/density/model.ts; this page asks it, shows what it says, and keeps
-// the attempt's log.
+// The density lab (docs/labs/density-lab.md) on the shared lab shell
+// (docs/labs/unified-lab-ux.md): the same room, camera, Salty, radio, Menu,
+// start card, saving and hand-in as titration. The bench is the pure model
+// in lib/labs/density/model.ts; this page asks it, plays the hands, shows
+// what it says, and keeps the attempt's log.
 //
 // A student's run is saved (lib/density-attempt-actions.ts): the server
-// draws the metal and sends only the bench (the samples' masses and volumes,
-// the starting water); it scores the attempt at hand-in and only then says
-// what the metal was. A teacher's Preview (and a run the server couldn't
-// start) is drawn here and never saved.
+// draws the metal and sends only the bench (the samples' masses and
+// volumes, the starting water); it scores the attempt at hand-in and only
+// then says what the metal was. A teacher's Preview (and a run the server
+// couldn't start) is drawn here and never saved.
 
-type Mode = "guided" | "free_play";
-type Tab = "data" | "calculations" | "questions";
+type Mode = LabMode;
 type RowId = "massG" | "initialML" | "finalML";
+type Cell = { sample: number; field: RowId };
 
-/** What the bench starts from: a saved attempt (the server's samples), or a draw made here (Preview). */
-type Boot = {
-  setup: BenchSetup;
-  /** Only for a run drawn here; a saved attempt learns its metal at hand-in. */
-  metal: MetalId | null;
-  saved: SavedDensityAttempt | null;
-  seed: number | null;
-  /** A student's run the server couldn't start: it works, but isn't saved. */
-  unsaved: boolean;
-};
-
-const VIEW_NAMES: Record<DensityView, string> = { overview: "Overview", balance: "Balance", cylinder: "Cylinder, eye level" };
+const VIEW_NAMES: Record<DensityView, string> = { overview: "the bench", balance: "the balance, close up", cylinder: "the cylinder, at eye level" };
 const VIEW_KEYS: Record<string, DensityView> = { "1": "overview", "2": "balance", "3": "cylinder" };
-const MAX_CHECKS = 3;
-const NO_CHECK: AnswerCheck = { tries: 0, right: false, locked: false, off: null, lastText: null };
-const sampleName = (n: number) => `sample ${n + 1}`;
+const CONTROLS: [string, string][] = [
+  ["Click an object", "Do what it's for now (point at it first to see what a click will do)"],
+  ["Click a sample in the dish", "Pick it up; then click where it goes (the balance or the cylinder, glowing)"],
+  ["Click the balance or the cylinder", "Read it close up, then type the reading in the box beside it and press Enter"],
+  ["Tab, then Enter", "Move between the objects, and use the one outlined in blue"],
+  ["B", "Back to the bench"],
+  ["1 2 3", "The bench, the balance, the cylinder at eye level"],
+  ["N", "Open or close the notebook"],
+  ["Drag, or arrow keys", "Look around"],
+  ["Pinch or scroll, or + and −", "Step closer or back"],
+  ["0", "Look straight ahead again"],
+  ["Enter", "Salty's next line (guided)"],
+  ["Esc", "Put back what you picked up, or close the notebook"],
+  ["?", "This list"],
+];
+/** Events saved at once (a reading, an answer checked); others within 10 seconds. */
+const SAVE_AT_ONCE = new Set(["reading_taken", "reading_rejected", "answer_checked", "emptied"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const SAVE_TEXT: Record<SyncStatus, string> = {
-  saved: "All changes saved",
-  saving: "Saving…",
-  retrying: "Not saved yet: trying again…",
-  elsewhere: "This lab is open in another tab, so this one isn't saving",
-  ended: "This attempt has ended",
+const sampleName = (n: number) => `sample ${n + 1}`;
+const cellName = (c: Cell) => `Sample ${c.sample + 1}: ${c.field === "massG" ? "mass" : c.field === "initialML" ? "initial volume" : "final volume"}`;
+/** Each guided step's name, for the test panel's jump. */
+const STEP_NAMES = [...STEPS.map((s) => s.task), "Calculations and questions"];
+
+/** Where Salty points for each step (and where he keeps his eye). */
+function targetOf(stepId: string | undefined): string {
+  if (!stepId) return "student";
+  if (stepId === "goggles") return "goggles";
+  if (stepId.startsWith("tare") || stepId.startsWith("mass")) return "balance";
+  if (stepId.startsWith("fill")) return "beaker";
+  return "cylinder";
+}
+
+/** A typed reading as a number (a comma works as the decimal point), or null. */
+const parseTyped = (text: string) => {
+  const v = Number(text.trim().replace(",", "."));
+  return text.trim() !== "" && Number.isFinite(v) && v >= 0 ? v : null;
 };
-
-declare global {
-  interface Window {
-    __labAct?: (a: Action) => string | null;
-    __labState?: () => unknown;
-    __labView?: (v: DensityView) => void;
-  }
-}
-
-function localBoot(seedParam: number, unsaved: boolean): Boot {
-  const seed = Number.isInteger(seedParam) && seedParam > 0 ? seedParam : Math.floor(Math.random() * 2 ** 31);
-  const r = randomize(seed);
-  return { setup: { samples: r.samples, startWaterML: r.startWaterML }, metal: r.metal, saved: null, seed, unsaved };
-}
-
-export default function DensityLab({ access }: { access: LabAccess }) {
-  const params = useSearchParams();
-  const mode: Mode = params.get("mode") === "free" ? "free_play" : "guided";
-  // An assigned lab (?assignment=): its attempt belongs to that assignment, guided only.
-  const assignmentParam = params.get("assignment");
-  const assignmentId = mode === "guided" && assignmentParam && UUID.test(assignmentParam) ? assignmentParam : null;
-  const startNew = params.get("new") === "1";
-  // ?seed= is a test tool, for runs drawn here only (never a saved attempt).
-  const seedParam = access.devTools && !access.saves ? Number(params.get("seed")) : NaN;
-  const [boot, setBoot] = useState<Boot | null>(() => (access.saves ? null : localBoot(seedParam, false)));
-  // Asked once (a second ask with ?new=1 would abandon the attempt just started).
-  const asked = useRef(false);
-  useEffect(() => {
-    if (!access.saves || asked.current) return;
-    asked.current = true;
-    void startDensityAttempt(mode, startNew, assignmentId)
-      .catch(() => ({ error: "unavailable" as const }))
-      .then((r) => setBoot("error" in r || !r.attempt.sim ? localBoot(NaN, true) : { setup: r.attempt.sim, metal: null, saved: r.attempt, seed: null, unsaved: false }));
-  }, [access.saves, mode, startNew, assignmentId]);
-
-  if (!boot) {
-    return (
-      <div className="flex min-h-0 flex-1 items-center justify-center rounded-xl border border-slate-200 bg-slate-900 text-sm text-slate-300" data-testid="lab-connecting" aria-busy="true">
-        Getting your lab bench ready…
-      </div>
-    );
-  }
-  return <DensityBench access={access} mode={mode} boot={boot} assignmentId={assignmentId} />;
-}
-
-function DensityBench({ access, mode, boot, assignmentId }: { access: LabAccess; mode: Mode; boot: Boot; assignmentId: string | null }) {
-  const params = useSearchParams();
-  const guided = mode === "guided";
-  const saved = boot.saved;
-  const seed = boot.seed;
-
-  // A saved attempt comes back as it was left: the bench, the data table, the answers and the log.
-  const [store] = useState(() => benchStore(saved ? benchFrom(boot.setup, mode, saved.resume, saved.rows) : initialBench(boot.setup, mode)));
-  const bench = useSyncExternalStore(store.subscribe, store.get, store.get);
-  const [events, setEvents] = useState<LabEvent[]>(() => saved?.events ?? []);
-  const [beakerML, setBeakerML] = useState(() => saved?.resume?.beakerML ?? BEAKER_START_ML);
-  const [answers, setAnswers] = useState<Record<string, AnswerValue>>(() => saved?.answers ?? {});
-  const [checks, setChecks] = useState<Record<string, AnswerCheck>>(() => saved?.resume?.checks ?? {});
-  const [view, setView] = useState<DensityView>("overview");
-  const [quality, setQuality] = useState<Quality>(() => initialQuality());
-  const [ready, setReady] = useState(false);
-  const [started, setStarted] = useState(false);
-  const [menu, setMenu] = useState<string | null>(null);
-  const [notebookOpen, setNotebookOpen] = useState(false);
-  const [tab, setTab] = useState<Tab>("data");
-  const [cell, setCell] = useState<DataCell<RowId> | null>(null);
-  const [typed, setTyped] = useState("");
-  const [note, setNote] = useState<string | null>(null);
-  const [ended, setEnded] = useState<{ score: Score | null; metal: MetalId } | null>(null);
-  const resumed = (saved?.events.length ?? 0) > 0;
-
-  // The log: numbered from 1 with no gaps (the server checks), each with the time it happened.
-  const log = useCallback((evs: ModelEvent[]) => {
-    if (!evs.length) return;
-    const at = new Date().toISOString();
-    setEvents((e) => {
-      const last = e.at(-1)?.seq ?? 0;
-      return [...e, ...evs.map((x, i) => ({ seq: last + i + 1, at, type: x.type, detail: x.detail }))];
-    });
-  }, []);
-
-  // ---------------------------------------------------------------- Salty (guided)
-
-  const step = currentStep(STEPS, bench);
-  const allMeasured = step >= STEPS.length;
-  const [briefing, setBriefing] = useState(() => saved?.resume?.briefing ?? 0);
-  const [reply, setReply] = useState<{ text: string; seq: number } | null>(null);
-  const [seq, setSeq] = useState(0);
-  const calcsDone = CALCULATIONS.every((c) => typeof answers[c.id] === "string" && (answers[c.id] as string).trim() !== "") && typeof answers[ANSWER_IDS.metal] === "number";
-  const questionsDone = QUESTIONS.every((q) => typeof answers[q.id] === "number");
-  const stepLine = !allMeasured ? STEPS[step].line : !calcsDone ? CALCULATIONS_LINE.text : !questionsDone ? QUESTIONS_LINE.text : DONE_LINE.text;
-  const inBriefing = guided && briefing < BRIEFING.length;
-  // A reply (something refused) comes first, even during the briefing.
-  const saltyText = reply?.text ?? (inBriefing ? BRIEFING[briefing].text : stepLine);
-  // A new line (a step moved on, a reply) gets a new number, so the bubble types it out.
-  const lineKey = reply ? `r${reply.seq}` : inBriefing ? `b${briefing}` : `s${step}:${calcsDone}:${questionsDone}`;
-  const [shownKey, setShownKey] = useState(lineKey);
-  if (shownKey !== lineKey) {
-    setShownKey(lineKey);
-    setSeq((n) => n + 1);
-  }
-  const task = inBriefing ? null : !allMeasured ? STEPS[step].task : !calcsDone ? "Do the calculations in the notebook" : !questionsDone ? "Answer the questions in the notebook" : "Hand in";
-  const say = useCallback((text: string) => setReply((r0) => ({ text, seq: (r0?.seq ?? 0) + 1 })), []);
-  // A step done clears the reply, so Salty moves on to the next step's line.
-  const [stepShown, setStepShown] = useState(step);
-  if (stepShown !== step) {
-    setStepShown(step);
-    if (reply) setReply(null);
-  }
-
-  // ---------------------------------------------------------------- acting on the bench
-
-  const act = useCallback(
-    (a: Action): string | null => {
-      const res = densityModel.apply(store.get(), a);
-      if (isRefused(res)) {
-        log(res.events);
-        const text = REPLIES[res.refused as keyof typeof REPLIES];
-        if (guided) say(text);
-        else setNote(text);
-        return res.refused;
-      }
-      store.set(res.state);
-      log(res.events);
-      setNote(null);
-      if (res.events.some((e) => e.type === "dropped_sample")) (guided ? say : setNote)(DROPPED_LINE.text);
-      if (a.type === "pour" && !a.wash) setBeakerML((m) => Math.max(0, m - a.mL));
-      if (a.type === "empty") setBeakerML((m) => (m < 60 ? BEAKER_START_ML : m)); // a refilled beaker when it runs low
-      return null;
-    },
-    [guided, log, say, store],
-  );
-
-  // The balance settles over time: tick the model while it does.
-  const settling = !balanceShows(bench).steady;
-  useEffect(() => {
-    if (!settling) return;
-    const id = window.setInterval(() => store.set(densityModel.tick(store.get(), null, 0.1).state), 100);
-    return () => window.clearInterval(id);
-  }, [settling, store]);
-  // Keep the model's clock moving between changes too (slowly), so "since the pan changed" is right.
-  useEffect(() => {
-    const id = window.setInterval(() => store.set(densityModel.tick(store.get(), null, 1).state), 1000);
-    return () => window.clearInterval(id);
-  }, [store]);
-
-  const changeView = useCallback(
-    (v: DensityView) => {
-      setView(v);
-      act({ type: "view", eyeLevel: v === "cylinder" });
-    },
-    [act],
-  );
-
-  // ---------------------------------------------------------------- what each thing on the bench offers
-
-  const carried = bench.samples.findIndex((s) => s.at === "carried");
-  const onBalance = bench.samples.findIndex((s) => s.at === "balance");
-  const menus: Record<string, { title: string; actions: { label: string; run: () => void }[] }> = useMemo(() => {
-    const m: Record<string, { title: string; actions: { label: string; run: () => void }[] }> = {};
-    m.goggles = { title: "Safety goggles", actions: [{ label: "Put them on", run: () => act({ type: "goggles" }) }] };
-    const balanceActions = [];
-    if (!bench.boat && carried < 0) balanceActions.push({ label: "Put the weigh boat on", run: () => act({ type: "boat", on: true }) });
-    if (bench.boat && onBalance < 0) balanceActions.push({ label: "Take the weigh boat off", run: () => act({ type: "boat", on: false }) });
-    if (onBalance >= 0) balanceActions.push({ label: `Lift ${sampleName(onBalance)} off (in its boat)`, run: () => act({ type: "lift" }) });
-    balanceActions.push({ label: "Press Tare", run: () => act({ type: "tare" }) });
-    balanceActions.push({ label: "Look at the balance", run: () => changeView("balance") });
-    m.balance = { title: "Balance", actions: balanceActions };
-    m.tare = { title: "Tare key", actions: [{ label: "Press Tare", run: () => act({ type: "tare" }) }] };
-    m.boat = bench.boat ? m.balance : { title: "Weigh boat", actions: [{ label: "Put it back on the balance", run: () => act({ type: "boat", on: true }) }] };
-    bench.samples.forEach((s, i) => {
-      const actions = [];
-      if (s.at === "dish" || s.at === "towel") actions.push({ label: `Put ${sampleName(i)} on the balance`, run: () => act({ type: "to_balance", sample: i }) });
-      if (s.wet) actions.push({ label: `Dry ${sampleName(i)} on the paper towel`, run: () => act({ type: "dry", sample: i }) });
-      if (s.at === "carried" || s.at === "dish" || s.at === "towel") {
-        actions.push({ label: `Tilt the cylinder and slide ${sampleName(i)} in`, run: () => act({ type: "slide", sample: i, tilted: true }) });
-        actions.push({ label: `Drop ${sampleName(i)} straight in`, run: () => act({ type: "slide", sample: i, tilted: false }) });
-      }
-      if (s.at === "balance") actions.push({ label: `Lift ${sampleName(i)} off (in its boat)`, run: () => act({ type: "lift" }) });
-      m[`sample-${i + 1}`] = { title: `Sample ${i + 1}`, actions };
-    });
-    const cyl = [];
-    if (carried >= 0) {
-      cyl.push({ label: `Tilt the cylinder and slide ${sampleName(carried)} in`, run: () => act({ type: "slide", sample: carried, tilted: true }) });
-      cyl.push({ label: `Drop ${sampleName(carried)} straight in`, run: () => act({ type: "slide", sample: carried, tilted: false }) });
-    }
-    cyl.push({ label: "Read the level at eye level", run: () => changeView("cylinder") });
-    cyl.push({ label: "Pour it out into the sink", run: () => act({ type: "empty" }) });
-    m.cylinder = { title: "Graduated cylinder", actions: cyl };
-    // Pouring by hand isn't exact: about the amount, decided when poured.
-    const pour = (about: number) => () => act({ type: "pour", mL: Math.round((about * (0.95 + Math.random() * 0.1)) * 10) / 10 });
-    m.beaker = {
-      title: "Beaker of water",
-      actions: [
-        { label: "Pour about 10 mL into the cylinder", run: pour(10) },
-        { label: "Pour about 40 mL into the cylinder", run: pour(40) },
-      ],
-    };
-    m["wash-bottle"] = { title: "Wash bottle", actions: [{ label: "Squeeze in a little (about 0.5 mL)", run: () => act({ type: "pour", mL: Math.round((0.3 + Math.random() * 0.4) * 10) / 10, wash: true }) }] };
-    m.towel = { title: "Paper towel", actions: bench.samples.flatMap((s, i) => (s.wet ? [{ label: `Dry ${sampleName(i)}`, run: () => act({ type: "dry", sample: i }) }] : [])) };
-    return m;
-  }, [act, bench, carried, onBalance, changeView]);
-
-  // Every clickable thing opens its menu (Tab and Enter do the same).
-  useEffect(() => {
-    const items: Record<string, PickItem> = {};
-    for (const [id, m] of Object.entries(menus)) {
-      if (id === "goggles" && bench.goggles) continue;
-      if (!m.actions.length) continue;
-      items[id] = { label: m.title, activate: () => setMenu(id) };
-    }
-    picks.setItems(items);
-  }, [menus, bench.goggles]);
-
-  // ---------------------------------------------------------------- keys
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea, select");
-      if (typing || !started || ended) return;
-      if (VIEW_KEYS[e.key]) {
-        changeView(VIEW_KEYS[e.key]);
-        e.preventDefault();
-      } else if (e.key === "Escape" && menu) {
-        setMenu(null);
-      } else if (e.key === "n" || e.key === "N") {
-        setNotebookOpen((o) => !o);
-      } else if (e.key === "Tab" && !(e.target instanceof HTMLElement && e.target.closest("[data-density-panel]"))) {
-        const ids = picks.tabbable();
-        if (!ids.length) return;
-        const at = ids.indexOf(picks.getState().focused ?? "");
-        picks.focus(ids[(at + (e.shiftKey ? ids.length - 1 : 1)) % ids.length]);
-        e.preventDefault();
-      } else if (e.key === "Enter" && picks.getState().focused && !(e.target instanceof HTMLElement && e.target.closest("button, a"))) {
-        picks.activate(picks.getState().focused!);
-        e.preventDefault();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [started, ended, menu, changeView]);
-
-  // ---------------------------------------------------------------- the notebook
-
-  const own = ownResults(bench.rows);
-  const filled = bench.rows.reduce((n, r0) => n + (r0.massG !== null ? 1 : 0) + (r0.initialML !== null ? 1 : 0) + (r0.finalML !== null ? 1 : 0), 0);
-  const record = () => {
-    if (!cell) return;
-    const value = Number(typed.trim().replace(",", "."));
-    if (typed.trim() === "" || !Number.isFinite(value)) {
-      setNote(cell.row === "massG" ? "Type the mass the balance shows, like 52.31." : "Type the level you read, like 46.4.");
-      return;
-    }
-    const n = cell.column;
-    const refused =
-      cell.row === "massG" ? act({ type: "record_mass", sample: n, typedG: value }) : act({ type: "record_volume", sample: n, field: cell.row as VolumeField, typedML: value });
-    if (!refused) {
-      setTyped("");
-      setCell(null);
-    }
-  };
-  const checkAll = () => {
-    const next = { ...checks };
-    const evs: ModelEvent[] = [];
-    for (const c of CALCULATIONS) {
-      const text = typeof answers[c.id] === "string" ? (answers[c.id] as string) : "";
-      const was = next[c.id] ?? NO_CHECK;
-      if (was.locked || text.trim() === "" || text === was.lastText) continue;
-      const found = checkAnswer(c.id, bench.rows, answers);
-      const tries = was.tries + 1;
-      next[c.id] = { tries, right: found.right, locked: found.right || tries >= MAX_CHECKS, off: found.off, lastText: text };
-      evs.push({ type: "answer_checked", detail: { id: c.id, right: found.right } });
-    }
-    setChecks(next);
-    log(evs);
-  };
-  const setAnswer = (id: string, v: AnswerValue) => setAnswers((a) => ({ ...a, [id]: v }));
-
-  // ---------------------------------------------------------------- the end
-
-  // ---------------------------------------------------------------- saving (a student's attempt)
-
-  const syncRef = useRef<AttemptSync | null>(null);
-  const [saveStatus, setSaveStatus] = useState<SyncStatus | null>(saved ? "saved" : null);
-  // What a save sends, as of the last render (read when a save starts).
-  const latest = useRef<SyncSnapshot | null>(null);
-  const resumeNow = resumeOf(bench, { beakerML, briefing, checks });
-  useEffect(() => {
-    latest.current = { events, trials: bench.rows, answers, resume: resumeNow };
-  });
-  useEffect(() => {
-    if (!saved || saved.status !== "in_progress") return;
-    const sync = createAttemptSync({ attemptId: saved.attemptId, revision: saved.revision, lastSeq: saved.lastEventSeq, read: () => latest.current!, onStatus: setSaveStatus });
-    syncRef.current = sync;
-    const leave = () => void sync.saveOnLeave();
-    const hidden = () => document.visibilityState === "hidden" && leave();
-    window.addEventListener("pagehide", leave);
-    document.addEventListener("visibilitychange", hidden);
-    return () => {
-      window.removeEventListener("pagehide", leave);
-      document.removeEventListener("visibilitychange", hidden);
-      leave();
-      sync.stop();
-      if (syncRef.current === sync) syncRef.current = null;
-    };
-  }, [saved]);
-  // Anything that changed is saved within 10 seconds; a step done (a reading recorded) at once.
-  const saveKey = JSON.stringify([resumeNow, bench.rows, answers, events.length]);
-  const lastSave = useRef<{ key: string; step: number } | null>(null);
-  useEffect(() => {
-    const was = lastSave.current;
-    lastSave.current = { key: saveKey, step };
-    if (!was || was.key === saveKey) return;
-    if (was.step !== step) void syncRef.current?.saveNow();
-    else syncRef.current?.changed();
-  }, [saveKey, step]);
-
-  // ---------------------------------------------------------------- the end
-
-  const [handingIn, setHandingIn] = useState(false);
-  const [handInError, setHandInError] = useState<string | null>(null);
-  const handIn = async () => {
-    if (handingIn) return;
-    const sync = syncRef.current;
-    if (!saved || !sync) {
-      // Drawn here (Preview): scored here, with the same module.
-      setEnded({ score: guided ? scoreAttempt({ events, rows: bench.rows, answers }, { metal: boot.metal! }) : null, metal: boot.metal! });
-      setMenu(null);
-      setNotebookOpen(false);
-      return;
-    }
-    setHandingIn(true);
-    setHandInError(null);
-    await sync.settle();
-    const failed = { error: "unavailable" as const };
-    let res = await handInDensityAttempt({
-      attemptId: saved.attemptId,
-      revision: sync.revision,
-      tabId: sync.tabId,
-      events: events.filter((e) => e.seq > sync.lastSeq),
-      rows: bench.rows,
-      answers,
-    }).catch(() => failed);
-    // Already handed in (the reply to an earlier try was lost): fetch it.
-    if ("error" in res && res.error === "ended") res = await getDensityAttempt(saved.attemptId).catch(() => failed);
-    setHandingIn(false);
-    if ("error" in res || res.attempt.status !== "handed_in" || !res.attempt.unknown) {
-      setHandInError(
-        "error" in res && res.error === "elsewhere"
-          ? "This lab is open in another tab or window, so it can't be handed in here. Close the other one and try again."
-          : "That didn't go through. Check your connection and try again.",
-      );
-      return;
-    }
-    sync.stop();
-    syncRef.current = null;
-    setSaveStatus("ended");
-    setEnded({ score: res.score, metal: res.attempt.unknown.metal });
-    setMenu(null);
-    setNotebookOpen(false);
-  };
-
-  // ---------------------------------------------------------------- test hooks (?dev=1)
-
-  useEffect(() => {
-    if (!access.devTools || params.get("dev") !== "1") return;
-    window.__labAct = act;
-    window.__labView = changeView;
-    window.__labState = () => {
-      const b = store.get();
-      return { bench: b, answers, events, step: STEPS[currentStep(STEPS, b)]?.id ?? "done", seed, level: levelML(b), balance: balanceShows(b) };
-    };
-    return () => {
-      delete window.__labAct;
-      delete window.__labView;
-      delete window.__labState;
-    };
-  }, [access.devTools, params, act, changeView, answers, events, seed, store]);
-
-
-  // ---------------------------------------------------------------- tracker
-
-  const stepId = STEPS[step]?.id ?? "";
-  const stepSample = Number(stepId.split("-").at(-1)) - 1;
-  const dots: TrialDot[] = [0, 1, 2].map((n) => ({
-    label: `Sample ${n + 1}`,
-    state: bench.rows[n].finalML !== null && bench.rows[n].massG !== null ? "done" : stepSample === n ? "current" : "todo",
-  }));
-  const stage = !allMeasured ? (stepId === "goggles" ? "Safety" : `Sample ${stepSample + 1}`) : "Calculations";
-
-  const voice = useRef(0);
-  const slot = useRef<HTMLButtonElement>(null);
-  const menuNow = menu ? menus[menu] : null;
-  const panelLevel = levelML(bench);
-
-  return (
-    <div className="relative min-h-0 flex-1 overflow-hidden rounded-xl border border-slate-200 bg-slate-900" data-testid="density-lab">
-      <DensityCanvas bench={bench} beakerML={beakerML} view={view} quality={quality} onDecline={() => setQuality((q) => stepDown(q))} onReady={() => setReady(true)} />
-
-      {/* Saved state, always shown. */}
-      {saved && saveStatus ? (
-        <p
-          className={`absolute top-3 right-3 z-40 rounded-lg px-3 py-1.5 text-sm font-medium shadow ${saveStatus === "saved" || saveStatus === "saving" ? "bg-white/90 text-slate-700" : "bg-amber-100 text-amber-900"}`}
-          role="status"
-          data-testid="save-status"
-        >
-          {SAVE_TEXT[saveStatus]}
-        </p>
-      ) : (
-        <p className="absolute top-3 right-3 z-40 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-medium text-amber-900 shadow" data-testid="save-note">
-          {access.preview ? "Preview: nothing is saved." : boot.unsaved ? "This run isn't being saved: the lab couldn't reach the server. Reload the page to try again." : "Nothing is saved."}
-        </p>
-      )}
-
-      {!started && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-slate-900/80 backdrop-blur-sm" data-testid="lab-loading">
-          <div className="w-[26rem] max-w-[calc(100vw-2rem)] rounded-2xl bg-white p-6 text-center shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="density-start-title">
-            <h2 id="density-start-title" className="text-lg font-semibold text-slate-900">
-              {!ready ? "Setting up the lab bench…" : resumed ? "Welcome back" : "The bench is ready"}
-            </h2>
-            <p className="mt-2 text-sm text-slate-600">
-              {resumed ? "Your bench, notebook and answers are as you left them. " : ""}
-              {guided ? "Salty will guide you, one step at a time." : "Free play: try anything. Nothing is scored."} Keys: 1–3 change the view, N opens the notebook, Tab moves between things on the bench, Enter picks one.
-            </p>
-            <button
-              type="button"
-              className={`${primaryButtonClass} mt-4`}
-              disabled={!ready}
-              onClick={() => setStarted(true)}
-              data-testid="lab-start"
-            >
-              {ready ? "Start" : "Loading…"}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {started && !ended && (
-        <>
-          {guided && !inBriefing && <ObjectiveTracker stage={stage} dots={dots} task={task} />}
-          {guided && (
-            <SaltyPanel
-                text={saltyText}
-                lastText={null}
-                seq={seq}
-                task={task}
-                finished={false}
-                portrait={false}
-                onNext={() => (reply ? setReply(null) : inBriefing ? setBriefing((i) => i + 1) : undefined)}
-                onReplay={() => setSeq((s) => s + 1)}
-                enterTaken={picks.getState().focused !== null}
-                onKeysBack={() => picks.focus(null)}
-                voice={voice}
-                slot={slot}
-              />
-          )}
-
-          {/* Views, the notebook and hand in, along the bottom. */}
-          <div className={`absolute right-3 bottom-3 z-30 flex flex-wrap items-center justify-end gap-2 ${guided ? "left-[24rem]" : "left-3"}`} data-density-panel>
-            {(Object.keys(VIEW_NAMES) as DensityView[]).map((v, i) => (
-              <button
-                key={v}
-                type="button"
-                aria-pressed={view === v}
-                className={`rounded-lg px-3 py-1.5 text-sm font-medium shadow ${view === v ? "bg-brand-600 text-white" : "bg-white/90 text-slate-800 hover:bg-white"}`}
-                onClick={() => changeView(v)}
-                data-testid={`view-${v}`}
-              >
-                {VIEW_NAMES[v]} <span className="text-xs opacity-70">{i + 1}</span>
-              </button>
-            ))}
-            {note && (
-              <p className="rounded-lg bg-white/95 px-3 py-1.5 text-sm text-slate-800 shadow" role="status" data-testid="lab-note">
-                {note}
-              </p>
-            )}
-            <button type="button" className="rounded-lg bg-white/90 px-3 py-1.5 text-sm font-medium text-slate-800 shadow hover:bg-white" onClick={() => setNotebookOpen((o) => !o)} aria-expanded={notebookOpen} data-testid="notebook-toggle">
-              Lab notebook ({filled}/9) <span className="text-xs opacity-70">N</span>
-            </button>
-            {handInError && (
-              <p className="rounded-lg bg-red-50 px-3 py-1.5 text-sm text-red-800 shadow" role="alert" data-testid="hand-in-error">
-                {handInError}
-              </p>
-            )}
-            <button type="button" className={primaryButtonClass} onClick={() => void handIn()} disabled={handingIn} data-testid="hand-in">
-              {handingIn ? (guided ? "Handing in…" : "Finishing…") : guided ? "Hand in" : "Finish"}
-            </button>
-          </div>
-
-          {/* What a clicked thing can do. */}
-          {menuNow && (
-            <div className="absolute top-1/2 left-1/2 z-40 w-[22rem] max-w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 rounded-xl bg-white p-4 shadow-2xl" role="dialog" aria-labelledby="density-menu-title" data-density-panel data-testid="action-menu">
-              <h2 id="density-menu-title" className="text-base font-semibold text-slate-900">
-                {menuNow.title}
-              </h2>
-              <ul className="mt-3 space-y-2">
-                {menuNow.actions.map((a, i) => (
-                  <li key={a.label}>
-                    <button
-                      type="button"
-                      autoFocus={i === 0}
-                      className={`${secondaryButtonClass} w-full justify-start text-left`}
-                      onClick={() => {
-                        setMenu(null);
-                        a.run();
-                      }}
-                    >
-                      {a.label}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <button type="button" className="mt-3 text-sm text-slate-600 underline" onClick={() => setMenu(null)}>
-                Close (Esc)
-              </button>
-            </div>
-          )}
-
-          {/* The lab notebook: a side panel over the bench, never a new page. */}
-          {notebookOpen && (
-            <aside
-              className="absolute top-3 right-3 bottom-16 z-40 flex w-[28rem] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-xl bg-white shadow-2xl"
-              aria-label="Lab notebook"
-              data-density-panel
-              data-testid="notebook"
-            >
-              <div className="flex items-center gap-1 border-b border-slate-200 px-3 pt-3" role="tablist">
-                {(["data", "calculations", "questions"] as Tab[]).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === t}
-                    className={`rounded-t-lg px-3 py-1.5 text-sm font-medium ${tab === t ? "bg-brand-50 text-brand-800" : "text-slate-600 hover:text-slate-900"}`}
-                    onClick={() => setTab(t)}
-                    data-testid={`notebook-tab-${t}`}
-                  >
-                    {t === "data" ? "Data" : t === "calculations" ? "Calculations" : "Questions"}
-                  </button>
-                ))}
-                <span className="flex-1" />
-                <button type="button" className="text-sm text-slate-600 underline" onClick={() => setNotebookOpen(false)}>
-                  Close
-                </button>
-              </div>
-              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-                {tab === "data" && (
-                  <>
-                    <DataTable<RowId>
-                      corner="Sample"
-                      columns={["1", "2", "3"]}
-                      rows={[
-                        { id: "massG", label: "Mass (g)" },
-                        { id: "initialML", label: "Initial volume (mL)" },
-                        { id: "finalML", label: "Final volume (mL)" },
-                      ]}
-                      value={(c) => {
-                        const v = bench.rows[c.column][c.row];
-                        return v === null ? null : c.row === "massG" ? v.toFixed(2) : v.toFixed(1);
-                      }}
-                      selected={cell}
-                      onSelect={(c) => {
-                        setCell(c);
-                        setTyped("");
-                      }}
-                      cellLabel={(c) => `Sample ${c.column + 1} ${c.row === "massG" ? "mass" : c.row === "initialML" ? "initial volume" : "final volume"}`}
-                      testId={(c) => `cell-${c.row}-${c.column + 1}`}
-                    />
-                    {cell ? (
-                      <form
-                        className="flex items-end gap-2"
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          record();
-                        }}
-                      >
-                        <label className="flex-1 text-sm font-medium text-slate-800">
-                          Sample {cell.column + 1} {cell.row === "massG" ? `mass (g, to ${BALANCE.resolutionG} g)` : `${cell.row === "initialML" ? "initial" : "final"} volume (mL, to ${CYLINDER.resolutionML} mL)`}
-                          <input
-                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-base"
-                            inputMode="decimal"
-                            autoFocus
-                            value={typed}
-                            onChange={(e) => setTyped(e.target.value)}
-                            data-testid="reading-input"
-                          />
-                        </label>
-                        <button type="submit" className={primaryButtonClass} data-testid="record-reading">
-                          Record
-                        </button>
-                      </form>
-                    ) : (
-                      <p className="text-sm text-slate-600">Choose a cell, then type what you read. The balance shows the mass; read the cylinder at eye level (view 3).</p>
-                    )}
-                    {view === "cylinder" && <p className="text-xs text-slate-500">At eye level now. The level is near {Math.round(panelLevel / 10) * 10} mL: read the bottom of the meniscus.</p>}
-                  </>
-                )}
-                {tab === "calculations" && (
-                  <>
-                    {CALCULATIONS.filter((c) => c.id !== ANSWER_IDS.percentError).map((c) => (
-                      <AnswerBox
-                        key={c.id}
-                        id={c.id}
-                        label={c.label}
-                        hint={c.hint}
-                        placeholder={c.kind === "volume" ? "e.g. 18.4 mL" : "e.g. 4.52 g/cm³"}
-                        value={typeof answers[c.id] === "string" ? (answers[c.id] as string) : ""}
-                        onChange={(t) => setAnswer(c.id, t)}
-                        check={checks[c.id] ?? NO_CHECK}
-                        maxChecks={MAX_CHECKS}
-                      />
-                    ))}
-                    <ChoiceQuestion
-                      id={ANSWER_IDS.metal}
-                      lead="Which metal is it?"
-                      text={`Compare your average density with the table: ${METALS.map((m) => `${m.name} ${m.density}`).join(", ")} g/cm³.`}
-                      choices={METALS.map((m) => m.name)}
-                      value={typeof answers[ANSWER_IDS.metal] === "number" ? (answers[ANSWER_IDS.metal] as number) : null}
-                      onChange={(i) => setAnswer(ANSWER_IDS.metal, i)}
-                    />
-                    {CALCULATIONS.filter((c) => c.id === ANSWER_IDS.percentError).map((c) => (
-                      <AnswerBox
-                        key={c.id}
-                        id={c.id}
-                        label={c.label}
-                        hint={c.hint}
-                        placeholder="e.g. 1.4 %"
-                        value={typeof answers[c.id] === "string" ? (answers[c.id] as string) : ""}
-                        onChange={(t) => setAnswer(c.id, t)}
-                        check={checks[c.id] ?? NO_CHECK}
-                        maxChecks={MAX_CHECKS}
-                      />
-                    ))}
-                    <button type="button" className={secondaryButtonClass} onClick={checkAll} data-testid="check-answers">
-                      Check my answers
-                    </button>
-                    <p className="text-xs text-slate-500">Each answer can be checked {MAX_CHECKS} times. Checking never costs points.</p>
-                  </>
-                )}
-                {tab === "questions" &&
-                  QUESTIONS.map((q, i) => (
-                    <ChoiceQuestion
-                      key={q.id}
-                      id={q.id}
-                      lead={`Question ${i + 1} of ${QUESTIONS.length}`}
-                      text={q.text}
-                      choices={q.choices}
-                      value={typeof answers[q.id] === "number" ? (answers[q.id] as number) : null}
-                      onChange={(c) => setAnswer(q.id, c)}
-                    />
-                  ))}
-              </div>
-            </aside>
-          )}
-        </>
-      )}
-
-      {ended && <DensityReport score={ended.score} metal={ended.metal} densities={own.densities} back={saved ? labPageHref("density", assignmentId) : null} />}
-    </div>
-  );
-}
 
 /** The bench, outside React: actions read it at once (a refusal is known before the page redraws). */
 function benchStore(initial: Bench) {
@@ -742,3 +117,766 @@ function benchStore(initial: Bench) {
     },
   };
 }
+
+/** A bench drawn here (Preview, the test tools, or a server that can't be reached): its setup and its metal. */
+function localDraw(seedParam: number): { setup: BenchSetup; metal: MetalId; seed: number } {
+  const seed = Number.isInteger(seedParam) && seedParam > 0 ? seedParam : Math.floor(Math.random() * 2 ** 31);
+  const r = randomize(seed);
+  return { setup: { samples: r.samples, startWaterML: r.startWaterML }, metal: r.metal, seed };
+}
+
+export default function DensityLab({ access }: { access: LabAccess }) {
+  const params = useSearchParams();
+  const router = useRouter();
+  const dev = access.devTools && params.get("dev") === "1";
+  const forcedParam = dev ? params.get("quality") : null;
+  const forced = forcedParam === "high" || forcedParam === "medium" || forcedParam === "low" ? forcedParam : null;
+  const furStyle = params.get("fur") === "strands" ? "strands" : "plush";
+  const modeParam = params.get("mode");
+  const onlyMode: Mode | null = modeParam === "guided" ? "guided" : modeParam === "free" ? "free_play" : null;
+  const assignmentParam = params.get("assignment");
+  const assignmentId = onlyMode === "guided" && assignmentParam && UUID.test(assignmentParam) ? assignmentParam : null;
+  const startNew = useRef(params.get("new") === "1");
+  // ?seed= is a test tool, for runs drawn here only (never a saved attempt).
+  const seedParam = access.devTools && !access.saves ? Number(params.get("seed")) : NaN;
+
+  // Full screen, loading, Start and leaving (shell/use-full-screen.ts).
+  const onExit = useRef(() => {});
+  const screen = useFullScreen(onExit);
+  const { shell, labRef, immersive, fallback, ready, started, onReady } = screen;
+  const { graphics, quality, choose: chooseGraphics, onDecline } = useGraphics(forced, started, screen.enteredAt);
+  useEffect(() => {
+    preloadStage(quality);
+    if (onlyMode !== "free_play") prepareSalty(quality, furStyle);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const [mode, setMode] = useState<Mode>(onlyMode ?? "guided");
+  const guided = mode === "guided";
+  // The bench: a draw made here until a saved attempt replaces it (the server's samples).
+  const [draw, setDraw] = useState(() => localDraw(seedParam));
+  const [store] = useState(() => benchStore(initialBench(draw.setup, onlyMode ?? "guided")));
+  const bench = useSyncExternalStore(store.subscribe, store.get, store.get);
+  const [events, setEvents] = useState<LabEvent[]>([]);
+  const [beakerML, setBeakerML] = useState(BEAKER_START_ML);
+  const [answers, setAnswers] = useState<Record<string, AnswerValue>>({});
+  const [checks, setChecks] = useState<Record<string, AnswerCheck>>({});
+  const [view, setView] = useState<DensityView>("overview");
+  const [notebookOpen, setNotebookOpen] = useState(false);
+  const [tab, setTab] = useState<NotebookTab>("data");
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [confirmHandIn, setConfirmHandIn] = useState(false);
+  const [choiceFor, setChoiceFor] = useState<number | null>(null);
+  const [ended, setEnded] = useState<{ score: Score | null; metal: MetalId } | null>(null);
+  const [resumed, setResumed] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(true);
+  const fpsRef = useRef<HTMLSpanElement>(null);
+  const orbit = useRef<Orbit>({ yaw: 0, pitch: 0, zoom: 1 });
+  const [toast, setToast] = useState<{ text: string; id: number } | null>(null);
+  const toastTimer = useRef<number | undefined>(undefined);
+  const showToast = (text: string) => {
+    window.clearTimeout(toastTimer.current);
+    setToast({ text, id: Date.now() });
+    toastTimer.current = window.setTimeout(() => setToast(null), 3200);
+  };
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+
+  // The log: numbered from 1 with no gaps (the server checks), each with the time it happened.
+  const log = useCallback((evs: ModelEvent[]) => {
+    if (!evs.length) return;
+    const at = new Date().toISOString();
+    setEvents((e) => {
+      const last = e.at(-1)?.seq ?? 0;
+      return [...e, ...evs.map((x, i) => ({ seq: last + i + 1, at, type: x.type, detail: x.detail }))];
+    });
+  }, []);
+
+  // Saving (shell/use-attempt.ts): a student's attempt, as they go; Preview runs unsaved. As density was
+  // built, ?dev=1 keeps saving on (its test hooks drive a saved attempt in e2e/36).
+  const saver = useAttempt({ saves: access.saves && !access.preview, events, atOnce: SAVE_AT_ONCE });
+  const [savedRun, setSavedRun] = useState(false);
+  const { syncRef, note: saveNote, status: syncStatus, connecting, scoring, handInError, setHandInError } = saver;
+  const hands = useHandActions<DensityActionKind, Pick<DensityHandAction, "sample" | "from">>(ACTION_TIMES);
+  const { action, busy } = hands;
+  useEffect(() => {
+    onExit.current = () => void syncRef.current?.saveOnLeave();
+  });
+
+  // ---------------------------------------------------------------- the radio
+  const { channel, setChannel, channelName, nextChannel: tuneNext } = useRadio(immersive && started);
+  useEffect(() => {
+    if (dev) Object.assign(window, { __labRadioMeasure: measureChannel, __labRadioWav: channelWav });
+  }, [dev]);
+
+  // ---------------------------------------------------------------- Salty (guided)
+  const step = currentStep(STEPS, bench);
+  const stepId = STEPS[step]?.id;
+  const allMeasured = step >= STEPS.length;
+  const [briefing, setBriefing] = useState(0);
+  const [reply, setReply] = useState<{ line: Line; seq: number } | null>(null);
+  const calcsDone = CALCULATIONS.every((c) => typeof answers[c.id] === "string" && (answers[c.id] as string).trim() !== "") && typeof answers[ANSWER_IDS.metal] === "number";
+  const questionsDone = QUESTIONS.every((q) => typeof answers[q.id] === "number");
+  const inBriefing = guided && briefing < BRIEFING.length;
+  const stepLine: Line = !allMeasured ? { text: STEPS[step].line, mood: "focused" } : !calcsDone ? CALCULATIONS_LINE : !questionsDone ? QUESTIONS_LINE : DONE_LINE;
+  // A reply (something refused) comes first, even during the briefing.
+  const shownLine = reply?.line ?? (inBriefing ? BRIEFING[briefing] : stepLine);
+  // A new line (a step moved on, a reply) gets a new number, so the bubble types it out.
+  const lineKey = reply ? `r${reply.seq}` : inBriefing ? `b${briefing}` : `s${step}:${calcsDone}:${questionsDone}`;
+  const [shown, setShown] = useState({ key: lineKey, seq: 0 });
+  if (shown.key !== lineKey) setShown({ key: lineKey, seq: shown.seq + 1 });
+  const task = inBriefing ? null : !allMeasured ? STEPS[step].task : !calcsDone ? "Do the calculations in the notebook" : !questionsDone ? "Answer the questions in the notebook" : "Hand in";
+  const say = useCallback((line: Line) => setReply((r) => ({ line, seq: (r?.seq ?? 0) + 1 })), []);
+  // A step done clears the reply, so Salty moves on to the next step's line.
+  const [stepShown, setStepShown] = useState(step);
+  if (stepShown !== step) {
+    setStepShown(step);
+    if (reply) setReply(null);
+  }
+  const voice = useRef(0);
+  const portraitSlot = useRef<HTMLButtonElement>(null);
+  const [saltyVisible, setSaltyVisible] = useState(true);
+  const pickFocused = useSyncExternalStore(picks.subscribe, () => picks.getState().focused !== null, () => false);
+  const heldNow = useSyncExternalStore(picks.subscribe, () => picks.getState().held, () => null);
+  const target = reply || inBriefing ? "student" : targetOf(stepId);
+
+  // ---------------------------------------------------------------- acting on the bench
+  /** A refusal: Salty says why (guided), or a short note does (free play); refusals that count are logged. */
+  const refuse = useCallback(
+    (no: Refusal) => {
+      log(no.events);
+      const text = REPLIES[no.refused];
+      if (guided) say({ text, mood: "worried" });
+      else showToast(text);
+    },
+    // showToast only sets state.
+    [guided, log, say],
+  );
+  /** Does it now (no hand): the model's answer, logged; the reason it was refused, said. */
+  const act = useCallback(
+    (a: Action): string | null => {
+      const res = densityModel.apply(store.get(), a);
+      if (isRefused(res)) {
+        refuse(res);
+        return res.refused;
+      }
+      store.set(res.state);
+      log(res.events);
+      if (res.events.some((e) => e.type === "dropped_sample")) (guided ? say : (l: Line) => showToast(l.text))(DROPPED_LINE);
+      if (a.type === "pour" && !a.wash) setBeakerML((m) => Math.max(0, m - a.mL));
+      if (a.type === "empty") setBeakerML((m) => (m < 60 ? BEAKER_START_ML : m)); // a refilled beaker when it runs low
+      return null;
+    },
+    // showToast only sets state.
+    [guided, log, refuse, say, store],
+  );
+  /** A view: the cylinder's is at eye level (the model knows, for the reading). */
+  const goToView = useCallback(
+    (v: DensityView) => {
+      setView(v);
+      const eye = v === "cylinder";
+      if (store.get().eyeLevel !== eye) act({ type: "view", eyeLevel: eye });
+      labRef.current?.focus({ preventScroll: true });
+    },
+    [act, labRef, store],
+  );
+
+  /** A hand action: refused at once if the model says no; otherwise the hand does it, and the change happens when the hand does. */
+  const withHand = (kind: DensityActionKind, a: Action, sample?: number) => {
+    if (busy.current) return hands.later(() => handlers.current.withHand(kind, a, sample));
+    const no = check(store.get(), a);
+    if (no) return refuse(no);
+    if (view !== "overview") goToView("overview");
+    hands.run(kind, () => void act(a), { sample, from: sample === undefined ? undefined : sampleSpot(store.get(), sample) });
+  };
+  const handlers = useRef({ withHand });
+  useEffect(() => {
+    handlers.current = { withHand };
+  });
+
+  // The balance settles over time: tick the model while it does, and slowly otherwise ("since the pan changed").
+  const settling = !balanceShows(bench).steady;
+  useEffect(() => {
+    if (!settling) return;
+    const id = window.setInterval(() => store.set(densityModel.tick(store.get(), null, 0.1).state), 100);
+    return () => window.clearInterval(id);
+  }, [settling, store]);
+  useEffect(() => {
+    const id = window.setInterval(() => store.set(densityModel.tick(store.get(), null, 1).state), 1000);
+    return () => window.clearInterval(id);
+  }, [store]);
+
+  /** Into the cylinder: slid (tilted) or dropped, the graded choice. From the balance, it's lifted off in its boat first. */
+  const intoCylinder = (n: number, tilted: boolean) => {
+    setChoiceFor(null);
+    const b = store.get();
+    const slide: Action = { type: "slide", sample: n, tilted };
+    if (b.samples[n].at === "balance") {
+      const lifted = densityModel.apply(b, { type: "lift" });
+      if (isRefused(lifted)) return refuse(lifted);
+      const no = check(lifted.state, slide);
+      if (no) return refuse(no);
+      act({ type: "lift" });
+    }
+    withHand(tilted ? "slide" : "drop", slide, n);
+  };
+  /** Clicking toward the cylinder with sample `n`: refused at once if it can't go in; otherwise the choice. */
+  const offerCylinder = (n: number) => {
+    const b = store.get();
+    const probe = b.samples[n].at === "balance" ? densityModel.apply(b, { type: "lift" }) : { state: b, events: [] };
+    if (isRefused(probe)) return refuse(probe);
+    const no = check(probe.state, { type: "slide", sample: n, tilted: true });
+    if (no) return refuse(no);
+    setChoiceFor(n);
+  };
+  const pour = () => {
+    // Pouring by hand isn't exact: about the amount, decided when poured.
+    const about = levelML(store.get()) < 30 ? 45 : 5;
+    withHand("pour", { type: "pour", mL: Math.round(about * (0.95 + Math.random() * 0.1) * 10) / 10 });
+  };
+  const squeeze = () => withHand("squeeze", { type: "pour", mL: Math.round((0.3 + Math.random() * 0.4) * 10) / 10, wash: true });
+
+  // ---------------------------------------------------------------- what a click does (pick.tsx)
+  // One click does the obvious thing; a sample in the dish could go two
+  // places, so it's picked up and the places glow (pick-store.ts).
+  const level = levelML(bench);
+  const inCylinder = bench.samples.findIndex((s) => s.at === "cylinder");
+  const onBalance = bench.samples.findIndex((s) => s.at === "balance");
+  const cylinderDone = inCylinder >= 0 && (bench.rows[inCylinder].finalML !== null || bench.splashed !== null);
+  const cylinderItem: PickItem =
+    cylinderDone || (inCylinder >= 0 && !guided && bench.rows[inCylinder].finalML !== null)
+      ? { label: "Pour the cylinder out into the sink", activate: () => withHand("empty", { type: "empty" }) }
+      : { label: bench.waterML > 0 ? "Read the level at eye level" : "Look at the cylinder (it's empty)", activate: () => goToView("cylinder") };
+  useEffect(() => {
+    const items: Record<string, PickItem> = {};
+    if (!bench.goggles) items.goggles = { label: "Put on the safety goggles", activate: () => withHand("goggles", { type: "goggles" }) };
+    bench.samples.forEach((s, i) => {
+      const id = `sample-${i + 1}`;
+      if (s.wet) items[id] = { label: `Dry ${sampleName(i)} on the paper towel`, activate: () => withHand("dry", { type: "dry", sample: i }) };
+      else if (s.at === "dish" || s.at === "towel")
+        items[id] = {
+          label: `Pick up ${sampleName(i)}`,
+          activate: () =>
+            picks.pickUp(id, sampleName(i), {
+              balance: { label: `Put ${sampleName(i)} on the balance`, activate: () => withHand("to_balance", { type: "to_balance", sample: i }, i) },
+              cylinder: { label: `Put ${sampleName(i)} in the cylinder`, activate: () => offerCylinder(i) },
+            }),
+        };
+      else if (s.at === "balance" || s.at === "carried") items[id] = { label: `Put ${sampleName(i)} in the cylinder`, activate: () => offerCylinder(i) };
+      else if (s.at === "cylinder") items[id] = cylinderItem;
+    });
+    if (!bench.boat) items.boat = { label: "Put the weigh boat on the balance", activate: () => act({ type: "boat", on: true }) };
+    else if (onBalance < 0) items.boat = { label: "Take the weigh boat off", activate: () => act({ type: "boat", on: false }) };
+    else items.boat = items[`sample-${onBalance + 1}`];
+    items.tare = { label: "Press Tare", activate: () => act({ type: "tare" }) };
+    if (view !== "balance") items.balance = { label: onBalance >= 0 ? "Read the balance" : "Look at the balance", activate: () => goToView("balance") };
+    items.cylinder = cylinderItem;
+    items.beaker = { label: `Pour about ${level < 30 ? 45 : 5} mL of water into the cylinder`, activate: pour };
+    items["wash-bottle"] = { label: "Squeeze in a little water (about 0.5 mL)", activate: squeeze };
+    items.radio = { label: `Change the radio station (now ${channel === "off" ? "off" : channelName})`, activate: () => showToast(tuneNext()) };
+    if (guided) items.salty = { label: "Ask Salty to say that again", activate: () => setShown((s) => ({ ...s, seq: s.seq + 1 })) };
+    picks.setItems(items);
+  });
+  // Leaving, a jump or the end: put down whatever's carried.
+  useEffect(() => () => picks.putDown(), []);
+
+  // ---------------------------------------------------------------- the reading box
+  // Beside the balance's display (the sample on the pan) or the cylinder's
+  // meniscus (the sample in it, or the next one's starting level), with the
+  // cell already chosen.
+  const readingBox = useRef<HTMLFormElement>(null);
+  const readingCell: Cell | null = useMemo(() => {
+    if (ended || action) return null;
+    if (view === "balance" && onBalance >= 0) return { sample: onBalance, field: "massG" };
+    if (view === "cylinder" && bench.waterML > 0) {
+      if (inCylinder >= 0) return { sample: inCylinder, field: "finalML" };
+      const next = bench.rows.findIndex((r) => r.initialML === null || r.finalML === null);
+      return next >= 0 ? { sample: next, field: "initialML" } : null;
+    }
+    return null;
+  }, [ended, action, view, onBalance, inCylinder, bench.waterML, bench.rows]);
+  const onRecord = (value: number) => {
+    if (!readingCell) return false;
+    const n = readingCell.sample;
+    const refused =
+      readingCell.field === "massG" ? act({ type: "record_mass", sample: n, typedG: value }) : act({ type: "record_volume", sample: n, field: readingCell.field as VolumeField, typedML: value });
+    if (refused) return false;
+    if (guided) setReply(null);
+    goToView("overview");
+    return true;
+  };
+
+  // ---------------------------------------------------------------- the notebook
+  const own = ownResults(bench.rows);
+  const filled = bench.rows.reduce((n, r) => n + (r.massG !== null ? 1 : 0) + (r.initialML !== null ? 1 : 0) + (r.finalML !== null ? 1 : 0), 0);
+  const checkAll = () => {
+    const next = { ...checks };
+    const evs: ModelEvent[] = [];
+    for (const c of CALCULATIONS) {
+      const text = typeof answers[c.id] === "string" ? (answers[c.id] as string) : "";
+      const was = next[c.id] ?? NO_CHECK;
+      if (was.locked || text.trim() === "" || text === was.lastText) continue;
+      const found = checkAnswer(c.id, bench.rows, answers);
+      const tries = was.tries + 1;
+      next[c.id] = { tries, right: found.right, locked: found.right || tries >= MAX_CHECKS, off: found.off, lastText: text };
+      evs.push({ type: "answer_checked", detail: { id: c.id, right: found.right } });
+    }
+    setChecks(next);
+    log(evs);
+  };
+
+  // ---------------------------------------------------------------- saving and resuming
+  const syncNow = useRef<SyncSnapshot | null>(null);
+  const attemptId = useRef<string | null>(null);
+  useEffect(() => {
+    syncNow.current = { events, trials: bench.rows, answers, resume: resumeOf(bench, { beakerML, briefing, checks }) };
+  });
+  // A step done saves at once; anything else within 10 seconds (the events save themselves: use-attempt.ts).
+  useEffect(() => {
+    if (syncRef.current && started) void syncRef.current.saveNow();
+  }, [syncRef, step, started]);
+  useEffect(() => {
+    syncRef.current?.changed();
+  }, [syncRef, answers, checks, beakerML, briefing, bench.goggles, bench.boat, bench.tareG, bench.samples, bench.waterML]);
+
+  /** A run drawn here: a fresh bench, the log cleared. */
+  const startLocal = (chosen: Mode) => {
+    const d = localDraw(seedParam);
+    setDraw(d);
+    setMode(chosen);
+    store.set(initialBench(d.setup, chosen));
+    setEvents([]);
+    setAnswers({});
+    setChecks({});
+    setBeakerML(BEAKER_START_ML);
+    setBriefing(0);
+    setEnded(null);
+    setResumed(false);
+    setSavedRun(false);
+  };
+  /** A saved attempt from the server: the bench, the table, the answers and the log as they were left. */
+  const applySaved = (saved: SavedDensityAttempt) => {
+    if (!saved.sim) return startLocal(saved.mode);
+    setMode(saved.mode);
+    store.set(benchFrom(saved.sim, saved.mode, saved.resume, saved.rows));
+    setEvents(saved.events);
+    setAnswers(saved.answers);
+    setChecks(saved.resume?.checks ?? {});
+    setBeakerML(saved.resume?.beakerML ?? BEAKER_START_ML);
+    setBriefing(saved.resume?.briefing ?? 0);
+    setEnded(null);
+    setHandInError(null);
+    setResumed(saved.events.length > 0);
+    attemptId.current = saved.attemptId;
+    setSavedRun(true);
+    saver.connect(saved, () => syncNow.current!);
+  };
+  const begin = (chosen: Mode, fresh: boolean) =>
+    saver.begin(() => startDensityAttempt(chosen, fresh, chosen === "guided" ? assignmentId : null), applySaved, () => startLocal(chosen));
+  const enterLab = async (chosen: Mode) => {
+    const fresh = chosen !== mode || events.length === 0 || ended !== null;
+    // Full screen first: the browser allows it only straight after the click.
+    await screen.enter();
+    if (saver.saving && (fresh || !syncRef.current)) {
+      const abandon = startNew.current;
+      startNew.current = false;
+      await begin(chosen, abandon);
+    } else if (fresh) startLocal(chosen);
+  };
+  const leaveLab = () => {
+    void syncRef.current?.saveOnLeave();
+    picks.putDown();
+    if (onlyMode) router.push(labPageHref("density", assignmentId));
+    setConfirmLeave(false);
+    screen.exit();
+  };
+
+  // ---------------------------------------------------------------- the end
+  const complete = allMeasured && calcsDone && questionsDone;
+  const handIn = async () => {
+    if (ended || scoring) return;
+    if (!syncRef.current) {
+      // Drawn here (Preview): scored here, with the same module.
+      setEnded({ score: guided ? scoreAttempt({ events, rows: bench.rows, answers }, { metal: draw.metal }) : null, metal: draw.metal });
+      setConfirmHandIn(false);
+      setNotebookOpen(false);
+      return;
+    }
+    const r = await saver.handIn(
+      (sync): DensityHandIn => ({ attemptId: attemptId.current!, revision: sync.revision, tabId: sync.tabId, events: events.filter((e) => e.seq > sync.lastSeq), trials: bench.rows, answers }),
+      (input) => handInDensityAttempt(input as DensityHandIn),
+      getDensityAttempt,
+    );
+    if (!r) return;
+    if (!("attempt" in r) || r.attempt.status !== "handed_in" || !r.attempt.unknown) {
+      setHandInError("That didn't go through. Check your connection and try again.");
+      return;
+    }
+    setConfirmHandIn(false);
+    setNotebookOpen(false);
+    setEnded({ score: r.score, metal: r.attempt.unknown.metal });
+  };
+
+  // ---------------------------------------------------------------- jump to a step (test panel)
+  const jumpToStep = (index: number) => {
+    hands.stop();
+    picks.putDown();
+    setChoiceFor(null);
+    const b = benchAtStep(draw.setup, index);
+    store.set({ ...b, mode });
+    setBriefing(BRIEFING.length);
+    setReply(null);
+    setView("overview");
+    log([{ type: "test_jump", detail: { step: STEPS[index]?.id ?? "end" } }]);
+    showToast(`Jumped to step ${index + 1}: ${STEP_NAMES[index]}`);
+  };
+
+  // ---------------------------------------------------------------- test hooks (?dev=1)
+  useEffect(() => {
+    if (!dev) return;
+    Object.assign(window, {
+      __labAct: act,
+      __labView: goToView,
+      __labPicks: picks,
+      __labState: () => {
+        const b = store.get();
+        return { bench: b, answers, events, step: STEPS[currentStep(STEPS, b)]?.id ?? "done", seed: draw.seed, level: levelML(b), balance: balanceShows(b), view, action: action?.kind ?? null, choice: choiceFor };
+      },
+    });
+  }, [dev, act, goToView, answers, events, draw.seed, store, view, action, choiceFor]);
+
+  // ---------------------------------------------------------------- keys
+  const onKeyDown = (e: KeyboardEvent) => {
+    const t = e.target as HTMLElement;
+    if (t.closest("input, select, textarea")) return;
+    if (t.closest("button") && (e.key === " " || e.key === "Enter" || e.key === "Tab")) return;
+    if ((helpOpen || confirmLeave || confirmHandIn) && e.key !== "?") return;
+    if (e.key === "Escape") {
+      if (choiceFor !== null) setChoiceFor(null);
+      else if (picks.getState().held) picks.putDown();
+      else if (notebookOpen) setNotebookOpen(false);
+      return;
+    }
+    if (t.closest("[data-lab-panel]")) return;
+    if (e.key === "Tab") {
+      const list = picks.tabbable();
+      const at = picks.getState().focused;
+      const i = at ? list.indexOf(at) : -1;
+      const j = e.shiftKey ? (i === -1 ? list.length - 1 : i - 1) : i + 1;
+      if (e.target === labRef.current && j >= 0 && j < list.length) {
+        e.preventDefault();
+        picks.focus(list[j]);
+      } else picks.focus(null);
+      return;
+    }
+    if (e.key === "Enter") {
+      const at = picks.getState().focused;
+      if (at) {
+        e.preventDefault();
+        picks.activate(at);
+      }
+      return;
+    }
+    if (e.key === "?") {
+      e.preventDefault();
+      setHelpOpen((o) => !o);
+      return;
+    }
+    if (e.key === "b" || e.key === "B") return void (view !== "overview" && goToView("overview"));
+    if (e.key === "n" || e.key === "N") return setNotebookOpen((o) => !o);
+    if (VIEW_KEYS[e.key]) return goToView(VIEW_KEYS[e.key]);
+    const o = orbit.current;
+    const look: Record<string, Partial<Orbit>> = {
+      ArrowLeft: { yaw: o.yaw + 0.08 },
+      ArrowRight: { yaw: o.yaw - 0.08 },
+      ArrowUp: { pitch: o.pitch + 0.06 },
+      ArrowDown: { pitch: o.pitch - 0.06 },
+      "+": { zoom: o.zoom * 0.9 },
+      "=": { zoom: o.zoom * 0.9 },
+      "-": { zoom: o.zoom / 0.9 },
+      "0": { yaw: 0, pitch: 0, zoom: 1 },
+    };
+    if (look[e.key]) {
+      e.preventDefault();
+      Object.assign(orbit.current, clampOrbit(ORBIT_LIMITS[view], { ...o, ...look[e.key] }));
+    }
+  };
+  const keys = useRef(onKeyDown);
+  useEffect(() => {
+    keys.current = onKeyDown;
+  });
+  useEffect(() => {
+    if (!immersive || !started) return;
+    const onKey = (e: KeyboardEvent) => keys.current(e);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [immersive, started]);
+
+  // ---------------------------------------------------------------- the tracker and the bottom
+  const stepSample = Number((stepId ?? "").split("-").at(-1)) - 1;
+  const dots: TrialDot[] = [0, 1, 2].map((n) => ({
+    label: `Sample ${n + 1}`,
+    state: bench.rows[n].finalML !== null && bench.rows[n].massG !== null ? "done" : stepSample === n ? "current" : "todo",
+  }));
+  const stage = !allMeasured ? (stepId === "goggles" ? "Safety" : `Sample ${stepSample + 1}`) : "Calculations";
+  const markAt = useMemo(() => (guided && started && !inBriefing && !action && !heldNow ? markFor(stepId ?? null, bench) : null), [guided, started, inBriefing, action, heldNow, stepId, bench]);
+  // Pouring out is offered once the sample in the cylinder has its reading (or splashed).
+  const emptyLive = !action && view === "overview" && cylinderDone && check(bench, { type: "empty" }) === null;
+  const controls = (heldNow || emptyLive) && (
+    <div className="flex flex-wrap items-center gap-2 rounded-xl bg-white/92 px-4 py-3 shadow-lg ring-1 ring-slate-200" data-testid="live-controls">
+      {heldNow && (
+        <button type="button" onClick={() => picks.putDown()} className={secondaryButtonClass} data-testid="put-back">
+          Put it back <span className="text-xs opacity-70">Esc</span>
+        </button>
+      )}
+      {emptyLive && !heldNow && (
+        <button type="button" onClick={() => withHand("empty", { type: "empty" })} className={secondaryButtonClass} data-testid="pour-out">
+          Pour the cylinder out
+        </button>
+      )}
+    </div>
+  );
+  const description =
+    `3D density lab. The balance reads ${balanceShows(bench).showing.toFixed(2)} g. The cylinder holds ${level.toFixed(1)} mL. ` +
+    `${bench.samples.map((s, i) => `Sample ${i + 1} is ${s.at === "dish" ? "in the dish" : s.at === "balance" ? "on the balance" : s.at === "carried" ? "in the weigh boat beside the cylinder" : s.at === "cylinder" ? "in the cylinder" : "on the towel"}${s.wet ? ", wet" : ""}.`).join(" ")} ` +
+    `Looking at ${VIEW_NAMES[view]}.`;
+  const choiceBox = useRef<HTMLDivElement>(null);
+
+  return (
+    <div ref={shell} className={immersive ? `${fallback ? "fixed inset-0 z-[100]" : "h-full w-full"} isolate bg-slate-900` : "flex min-h-0 flex-1 flex-col"} data-testid="lab-shell">
+      {!immersive ? (
+        <StartCard title="Density of an unknown metal" briefing={DENSITY_BRIEFING} onlyMode={onlyMode} freeHint="Measure anything, in any order" backHref={labPageHref("density", assignmentId)} onEnter={(m) => void enterLab(m)} />
+      ) : (
+        <div
+          ref={labRef}
+          className="relative h-full w-full overflow-hidden"
+          role="application"
+          aria-label={`${description} Tab moves between the things you can use, Enter uses one; B goes back to the bench; N opens the notebook; press ? for all the controls.`}
+          tabIndex={0}
+          onPointerDown={(e) => {
+            picks.focus(null);
+            if (e.target instanceof HTMLCanvasElement) labRef.current?.focus({ preventScroll: true });
+          }}
+          data-testid="lab-3d"
+        >
+          <div className="absolute inset-0" data-testid="density-lab">
+            <DensityCanvas
+              bench={bench}
+              beakerML={beakerML}
+              view={view}
+              quality={quality}
+              onDecline={onDecline}
+              fpsRef={fpsRef}
+              onReady={onReady}
+              orbit={orbit}
+              action={action}
+              readingAnchor={readingCell ? { el: readingBox, at: readingCell.field === "massG" ? "balance" : "cylinder" } : null}
+              choiceAnchor={choiceFor !== null ? choiceBox : null}
+              radio={{ channel: channelName, on: channel !== "off" }}
+              markAt={markAt}
+              salty={
+                guided
+                  ? {
+                      furStyle,
+                      mood: shownLine.mood ?? "happy",
+                      gesture: inBriefing && briefing === 0 ? "wave" : target !== "student" && !reply ? "point" : "rest",
+                      at: target,
+                      speaking: inBriefing || reply !== null,
+                      lineKey: shown.seq,
+                      watch: action ? "cylinder" : target === "student" ? null : target,
+                      voice,
+                      slot: portraitSlot,
+                      onVisible: setSaltyVisible,
+                      keepClear: task ? target : null,
+                    }
+                  : null
+              }
+            />
+          </div>
+          {bench.goggles && <div aria-hidden className="pointer-events-none absolute inset-0 z-20 rounded-[3rem] shadow-[inset_0_0_90px_rgba(70,110,170,0.28)]" />}
+          {toast && (
+            <div className="pointer-events-none absolute top-16 left-1/2 z-30 -translate-x-1/2" role="status">
+              <p key={toast.id} className="rounded-full bg-slate-900/80 px-4 py-1.5 text-sm text-white shadow-lg" data-testid="lab-toast">
+                {toast.text}
+              </p>
+            </div>
+          )}
+          {view !== "overview" && <BackToBench onClick={() => goToView("overview")} next={false} />}
+          <div className="absolute top-3 right-3 z-40 flex gap-2">
+            {started && <SaveNote note={saveNote} status={syncStatus} />}
+            {dev && (
+              <button type="button" onClick={() => setPanelOpen((o) => !o)} className={secondaryButtonClass} data-testid="toggle-panel">
+                {panelOpen ? "Hide test panel" : "Test panel"}
+              </button>
+            )}
+            <LabMenu
+              graphics={graphics}
+              quality={quality}
+              onGraphics={chooseGraphics}
+              channel={channel}
+              onChannel={setChannel}
+              items={(close) =>
+                !guided &&
+                !ended && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      close();
+                      setConfirmHandIn(true);
+                    }}
+                    className={`${secondaryButtonClass} w-full`}
+                    data-testid="finish-free-play"
+                  >
+                    Finish free play
+                  </button>
+                )
+              }
+              onControls={() => setHelpOpen(true)}
+              onLeave={() => setConfirmLeave(true)}
+            />
+          </div>
+          {/* The notebook: a tab on the right edge; it slides open over the bench. */}
+          {started && !ended && !notebookOpen && (
+            <button
+              type="button"
+              onClick={() => setNotebookOpen(true)}
+              className="absolute top-1/2 right-0 z-30 -translate-y-1/2 rounded-l-xl bg-white/95 px-2 py-4 text-sm font-semibold text-slate-800 shadow-lg ring-1 ring-slate-200 [writing-mode:vertical-rl] hover:bg-white"
+              aria-expanded={false}
+              data-testid="notebook-toggle"
+            >
+              Notebook ({filled}/9) <span className="text-xs opacity-70">N</span>
+            </button>
+          )}
+          {notebookOpen && !ended && (
+            <DensityNotebook
+              tab={tab}
+              onTab={setTab}
+              rows={bench.rows}
+              answers={answers}
+              onAnswer={(id, v) => setAnswers((a) => ({ ...a, [id]: v }))}
+              checks={checks}
+              onCheck={checkAll}
+              onClose={() => {
+                setNotebookOpen(false);
+                labRef.current?.focus({ preventScroll: true });
+              }}
+            />
+          )}
+          {dev && panelOpen && (
+            <div className={`absolute right-3 left-3 z-30 ${guided && started ? "top-28" : "top-16"}`}>
+              <section aria-label="Test panel" data-testid="dev-panel" className="flex flex-wrap items-end gap-x-5 gap-y-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm">
+                <p className="w-full text-xs font-semibold tracking-wide text-amber-800 uppercase">Test panel (temporary)</p>
+                <StepJump steps={STEP_NAMES} currentStep={guided ? Math.min(step, STEP_NAMES.length - 1) : null} onJump={jumpToStep} />
+                <dl className="flex gap-5 pb-2 font-mono">
+                  <div>
+                    <dt className="font-sans text-xs text-slate-500">Metal · seed</dt>
+                    <dd className="text-base font-semibold text-slate-900" data-testid="dev-metal">
+                      {savedRun ? "(the server's, until hand-in)" : `${draw.metal} · ${draw.seed}`}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="font-sans text-xs text-slate-500">Balance · level</dt>
+                    <dd className="text-base font-semibold text-slate-900">
+                      {balanceShows(bench).showing.toFixed(2)} g · {level.toFixed(1)} mL
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="font-sans text-xs text-slate-500">FPS · quality</dt>
+                    <dd className="text-base font-semibold text-slate-900">
+                      <span ref={fpsRef} data-testid="dev-fps">
+                        –
+                      </span>{" "}
+                      · <span data-testid="dev-quality">{quality}</span>
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+            </div>
+          )}
+
+          {readingCell && (
+            <ReadingBox
+              ref={readingBox}
+              cell={cellName(readingCell)}
+              unit={readingCell.field === "massG" ? "g" : "mL"}
+              placeholder={readingCell.field === "massG" ? "0.00" : "0.0"}
+              parse={parseTyped}
+              format={readingCell.field === "massG" ? `Type the mass the balance shows, to ${BALANCE.resolutionG} g, like 52.31` : `Type the level you read, to ${CYLINDER.resolutionML} mL, like 46.4`}
+              hint={readingCell.field === "massG" ? "Wait for the number to settle, type it, then press Enter." : undefined}
+              onRecord={onRecord}
+            />
+          )}
+          {choiceFor !== null && (
+            <div ref={choiceBox} className="pointer-events-auto absolute z-30 w-64 rounded-xl bg-white/95 p-3 shadow-xl ring-1 ring-slate-200" style={{ left: -9999, top: 0 }} role="group" aria-label={`How does ${sampleName(choiceFor)} go in?`} data-testid="slide-choice">
+              <p className="text-sm font-semibold text-slate-900">How does {sampleName(choiceFor)} go in?</p>
+              <div className="mt-2 flex gap-2">
+                <button type="button" autoFocus className={`${secondaryButtonClass} flex-1`} onClick={() => intoCylinder(choiceFor, true)} data-testid="choice-slide">
+                  Slide it in
+                </button>
+                <button type="button" className={`${secondaryButtonClass} flex-1`} onClick={() => intoCylinder(choiceFor, false)} data-testid="choice-drop">
+                  Drop it in
+                </button>
+              </div>
+              <button type="button" className="mt-2 text-xs text-slate-600 underline" onClick={() => setChoiceFor(null)}>
+                Not yet (Esc)
+              </button>
+            </div>
+          )}
+          {helpOpen && <ControlsDialog controls={CONTROLS} onClose={() => setHelpOpen(false)} />}
+          {confirmLeave && <LeaveDialog note={saveNote} status={syncStatus} ended={ended !== null} onStay={() => setConfirmLeave(false)} onLeave={leaveLab} />}
+          {confirmHandIn &&
+            (guided ? (
+              <HandInDialog busy={scoring} error={handInError} onStay={() => setConfirmHandIn(false)} onHandIn={() => void handIn()} />
+            ) : (
+              <LabDialog title="Finish free play?" onClose={() => setConfirmHandIn(false)} testId="finish-confirm" closeLabel="Keep going">
+                <p className="text-sm text-slate-700">You&apos;ll see your densities, and find out the metal.</p>
+                {handInError && (
+                  <p className="mt-2 text-sm text-red-700" role="alert">
+                    {handInError}
+                  </p>
+                )}
+                <div className="mt-4 flex justify-end">
+                  <button type="button" onClick={() => void handIn()} disabled={scoring} className={primaryButtonClass} data-testid="finish-yes">
+                    {scoring ? "Finishing…" : "Finish"}
+                  </button>
+                </div>
+              </LabDialog>
+            ))}
+          {!started && <LabLoading ready={ready && !connecting} guided={guided} onStart={screen.start} resumed={resumed} onStartNew={() => void begin(mode, true)} />}
+          {started && guided && !inBriefing && !ended && <ObjectiveTracker stage={stage} dots={dots} task={task} />}
+          {started && !ended && (
+            <BottomDock
+              salty={
+                guided ? (
+                  <SaltyPanel
+                    text={shownLine.text}
+                    lastText={shownLine.text}
+                    seq={shown.seq}
+                    task={task}
+                    portrait={!saltyVisible}
+                    finished={false}
+                    onNext={() => (reply ? setReply(null) : inBriefing ? setBriefing((i) => i + 1) : undefined)}
+                    onReplay={() => setShown((s) => ({ ...s, seq: s.seq + 1 }))}
+                    enterTaken={pickFocused}
+                    onKeysBack={() => {
+                      picks.focus(null);
+                      labRef.current?.focus({ preventScroll: true });
+                    }}
+                    voice={voice}
+                    slot={portraitSlot}
+                  />
+                ) : (
+                  <p className="pointer-events-none inline-block max-w-56 rounded-md bg-white/80 px-2 py-1 text-xs text-slate-600">Click things to use them · drag to look around · press ? for all the controls</p>
+                )
+              }
+              controls={controls}
+              handIn={guided && complete && <HandInButton onClick={() => setConfirmHandIn(true)} />}
+            />
+          )}
+          {ended && <DensityReport score={ended.score} metal={ended.metal} densities={own.densities} back={saver.saving ? labPageHref("density", assignmentId) : null} />}
+        </div>
+      )}
+    </div>
+  );
+}
+

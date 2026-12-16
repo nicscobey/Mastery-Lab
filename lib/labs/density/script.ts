@@ -1,3 +1,4 @@
+import type { Briefing, Mood } from "@/lib/labs/core/guide";
 import type { RefusalReason } from "./model";
 
 // Salty's guided script for the density lab (DRAFT for the teacher and PM to
@@ -5,14 +6,29 @@ import type { RefusalReason } from "./model";
 // and the plan before the first step (docs: lab briefing standard). Each
 // step's first line lives with the step (steps.ts); these are the rest.
 
-export type Line = { text: string; mood?: "happy" | "focused" | "confident" | "concerned" };
+export type Line = { text: string; mood?: Mood };
 
-/** Before the first step: goal, why, key ideas, plan. */
+/**
+ * The whole briefing, on the start card (docs/labs/unified-lab-ux.md: the
+ * start card has it; Salty gives the gist, and each key idea at the step
+ * that needs it).
+ */
+export const DENSITY_BRIEFING: Briefing = {
+  goal: { text: "Find out which metal three unlabeled samples are made of, from their density." },
+  why: [{ text: "Every pure metal has its own density, its mass divided by its volume. A big piece and a small piece of the same metal have the same density, so it identifies the metal." }],
+  ideas: [
+    { term: "Density", text: "mass ÷ volume, in g/cm³ (1 mL is 1 cm³)." },
+    { term: "Tare", text: "zeroes the balance with the weigh boat on, so it shows only the sample's mass." },
+    { term: "Water displacement", text: "a sample slid into water raises the level by its own volume: final minus initial." },
+    { term: "Meniscus", text: "read the bottom of the curved surface, at eye level, to 0.1 mL." },
+  ],
+  plan: [{ text: "Mass each of the three samples, measure each one's volume in the cylinder, then work out the densities and compare them with the table." }],
+};
+
+/** Salty's opening, before the first step: who he is, and the gist (the start card has the rest). */
 export const BRIEFING: Line[] = [
-  { text: "I found a box of shiny metal pieces in the stockroom with no label. Let's find out what metal they are.", mood: "happy" },
-  { text: "Why it works: every pure metal has its own density, its mass divided by its volume. A big piece and a small piece of the same metal have the same density.", mood: "confident" },
-  { text: "The balance gives the mass. For the volume, we'll drop… no, slide! each piece into water and see how far the level rises. That's water displacement.", mood: "focused" },
-  { text: "The plan: mass each of the three pieces, measure each one's volume in the cylinder, then work out the densities and compare them with the table.", mood: "confident" },
+  { text: "Hey, I'm Salty, your lab partner today! Click things on the bench to use them. Point at something first to see what a click will do.", mood: "happy" },
+  { text: "Today: which metal are these three samples? Its density will tell us. We'll mass each one, then slide it into water to see how far the level rises.", mood: "confident" },
 ];
 
 /** What Salty says when the bench won't do something (guided). */
@@ -41,5 +57,5 @@ export const REPLIES: Record<RefusalReason, string> = {
 /** After the last reading, before the notebook's calculations. */
 export const CALCULATIONS_LINE: Line = { text: "All three measured! Open the notebook: volume first (final minus initial), then density (mass ÷ volume).", mood: "happy" };
 export const QUESTIONS_LINE: Line = { text: "A few quick questions, then hand it in.", mood: "confident" };
-export const DROPPED_LINE: Line = { text: "Whoa, a splash! Dropping it in throws water out of the cylinder, and can crack the glass. Tilt and slide next time.", mood: "concerned" };
+export const DROPPED_LINE: Line = { text: "Whoa, a splash! Dropping it in throws water out of the cylinder, and can crack the glass. Tilt and slide next time.", mood: "worried" };
 export const DONE_LINE: Line = { text: "Nice work. Hand it in when you're ready.", mood: "happy" };

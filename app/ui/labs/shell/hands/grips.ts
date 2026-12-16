@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { aim, type Pose } from "../shell/hands/hand-pose";
+import { aim, type Pose } from "./hand-pose";
 
 // Grips (docs/labs/lab-framework.md §9). A grip family (pinch, power, …) is
 // how a hand holds things; each tool declares its own fitted version, keyed
@@ -9,13 +9,13 @@ import { aim, type Pose } from "../shell/hands/hand-pose";
 //
 // Two placements:
 // - "held": the tool moves with the hand (a bottle, the dropper). `offset`
-//   is the wrist from the tool's origin in hand space, as hands.tsx places
+//   is the wrist from the tool's origin in hand space, as each lab's hands component places
 //   the hand round what it carries.
 // - "on": the hand goes to a tool that stays put (the flask while swirling,
 //   the stopcock). `offset` is the wrist from `anchor`, in the tool's space.
 //
 // Every fitted grip is measured against its tool in
-// lib/labs/titration/test/hand-fit.test.ts.
+// each lab's hand-fit test (lib/labs/<lab>/test/hand-fit.test.ts).
 
 export type GripFamily = "pinch" | "power" | "tongs" | "plunger" | "twist";
 export type Side = "left" | "right";
@@ -38,7 +38,7 @@ export const gripKey = (g: FittedGrip) => `${g.tool}.${g.family}`;
 
 /**
  * Where the hand is in the tool's space: its rotation, and the wrist. A
- * left hand is a mirror image (its back is −x), as hands.tsx draws it.
+ * left hand is a mirror image (its back is −x), as the hands draw it.
  */
 export function handInTool(g: FittedGrip): { q: THREE.Quaternion; wrist: THREE.Vector3 } {
   if (g.place.kind === "held") {

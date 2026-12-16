@@ -8,7 +8,7 @@ import { glassesGeometry } from "@/app/ui/labs/equipment/goggles/geometry";
 import { indicatorBottleAt } from "@/app/ui/labs/titration/bench-layout";
 import { ACTION_GRIPS, actionKeys, smooth, type HandActionKind, type Key } from "@/app/ui/labs/titration/hand-actions";
 import { benchDistance, handMesh, posedVertices, type HandMesh } from "@/app/ui/labs/shell/hands/fit";
-import { gripKey, handInTool, type FittedGrip } from "@/app/ui/labs/titration/grips";
+import { gripKey, handInTool, type FittedGrip } from "@/app/ui/labs/shell/hands/grips";
 
 // The measured hand fit (docs/labs/lab-framework.md §9), for every tool and
 // every grip it declares: the real glove (public/labs/hands/),
@@ -100,6 +100,11 @@ const LIMITS: Record<string, { inside: number | null; touch: number }> = {
   "goggles.pinch": { inside: null, touch: 0.5 },
   "reagent-bottle.power": { inside: 0.5, touch: 0.5 },
   "pipette.power": { inside: 0.5, touch: 0.5 },
+  // Density's (fitted 2026-12-15, density-shell).
+  "beaker.power": { inside: 0.5, touch: 0.5 },
+  "wash-bottle.power": { inside: 0.5, touch: 0.5 },
+  "graduated-cylinder.power": { inside: 0.5, touch: 0.5 },
+  "metal-sample.power": { inside: 0.5, touch: 0.5 },
 };
 
 test("hand fit: every tool's grips are listed, and every grip has its limits", () => {

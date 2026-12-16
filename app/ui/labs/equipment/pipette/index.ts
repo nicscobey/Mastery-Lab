@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { PIPETTE_HOLD } from "../../shell/hands/hand-pose";
 import { latheDistance } from "../../shell/hands/fit";
-import type { FittedGrip } from "../../titration/grips";
+import type { FittedGrip } from "../../shell/hands/grips";
 import type { Equipment } from "../types";
 
 // The 25 mL volumetric pipette with its filler (model.tsx). Origin at its tip.

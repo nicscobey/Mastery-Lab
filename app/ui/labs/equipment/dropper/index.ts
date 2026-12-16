@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { DROPPER, squeezeOf } from "../../shell/hands/hand-pose";
 import { dropperDistance } from "../../shell/hands/fit";
-import type { FittedGrip } from "../../titration/grips";
+import type { FittedGrip } from "../../shell/hands/grips";
 import type { Equipment } from "../types";
 
 // The indicator dropper (model.tsx): drawn seated in its bottle on the rack

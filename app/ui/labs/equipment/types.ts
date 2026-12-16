@@ -1,7 +1,7 @@
 import type * as THREE from "three";
 import type { ControlSpec } from "@/lib/labs/core/controls";
 import type { VerbId } from "@/lib/labs/core/verbs";
-import type { FittedGrip } from "../titration/grips";
+import type { FittedGrip } from "../shell/hands/grips";
 
 // The equipment contract (docs/labs/lab-framework.md §8). Each piece is one
 // folder: `model.tsx` (its one 3D model, drawn at rest and in the hand),

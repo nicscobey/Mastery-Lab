@@ -46,13 +46,13 @@ function scaleTexture() {
   return t;
 }
 
-/** The cylinder with `levelML` (water + samples) showing; `children` sit on its inside floor (the samples). */
-export function GraduatedCylinder({ levelML, quality, children }: { levelML: number; quality: Quality; children?: React.ReactNode }) {
+/** The cylinder with `levelML` (water + samples) showing; `children` sit on its inside floor (the samples). `id`: its pick id (a copy in the hand has its own). */
+export function GraduatedCylinder({ levelML, quality, children, id = "cylinder" }: { levelML: number; quality: Quality; children?: React.ReactNode; id?: string }) {
   const glass = useGlass(quality, 0.0015);
   const tex = useMemo(() => scaleTexture(), []);
   useEffect(() => () => tex.dispose(), [tex]);
   const ref = useRef<THREE.Group>(null);
-  const pick = usePick("cylinder", ref);
+  const pick = usePick(id, ref);
   const waterTop = cylinderLevelY(levelML);
   const hasWater = levelML > 0.05;
   const shell = useMemo(

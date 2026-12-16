@@ -1,5 +1,7 @@
 import * as THREE from "three";
+import { BOTTLE } from "../../shell/hands/hand-pose";
 import { latheDistance } from "../../shell/hands/fit";
+import type { FittedGrip } from "../../shell/hands/grips";
 import type { Equipment } from "../types";
 
 // A 100 mL graduated cylinder (model.tsx): 1 mL markings, numbered every
@@ -25,11 +27,28 @@ export const CYLINDER_MARK_Y = (mL: number) => cylinderLevelY(mL);
 
 const OUTLINE: [number, number][] = [[0, 0], [foot.r, 0], [foot.r, foot.h], [rOuter, foot.h], [rOuter, topY], [0, topY]];
 
+
+/**
+ * `graduated-cylinder.power`: held round its middle, palm facing left, the fingers closed further round the narrow glass (hand-pose.ts, BOTTLE at 0.9). Fitted: hand-fit.test.ts measures it against the
+ * graduated cylinder.
+ */
+export const CYLINDER_POWER: FittedGrip = {
+  tool: "graduated-cylinder",
+  family: "power",
+  side: "right",
+  pose: BOTTLE,
+  holdCurl: 0.9,
+  place: {
+    kind: "held",
+    hand: { fingers: new THREE.Vector3(-0.35, 0, -0.94), back: new THREE.Vector3(0.94, 0, -0.35) },
+    offset: new THREE.Vector3(-0.04204, -0.077, 0.1179),
+  },
+};
+
 export const GRADUATED_CYLINDER_EQUIPMENT: Equipment = {
   id: "graduated-cylinder",
   name: "Graduated cylinder (100 mL)",
-  // Tilted and emptied with a tool motion for now; held grips come with the hands.
-  grips: [],
+  grips: [CYLINDER_POWER],
   ports: { mouth: new THREE.Vector3(0, topY, 0) },
   controls: [],
   verbs: ["read", "pour", "slide-in-solid"],

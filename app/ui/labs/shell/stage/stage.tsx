@@ -67,6 +67,8 @@ export type LabStageProps = {
    * ride with it), and what's drawn with them.
    */
   afterCamera?: React.ReactNode;
+  /** The room's own wash bottle on the bench (decor); off for a lab that has a wash bottle of its own there. */
+  benchBottle?: boolean;
 };
 
 export function LabStage(props: LabStageProps) {
@@ -121,7 +123,7 @@ function Scene(props: LabStageProps) {
       <color attach="background" args={["#dfe4ea"]} />
       <hemisphereLight args={["#eef3f8", "#b9c2cb", 0.3]} ref={(l) => void l?.layers.enable(SALTY_LAYER)} />
       <Suspense fallback={null}>
-        <Room quality={props.quality} />
+        <Room quality={props.quality} benchBottle={props.benchBottle ?? true} />
       </Suspense>
       {props.children}
       <ContactShadows position={[0.02, 0.0004, -0.05]} scale={[2.8, 0.8]} far={0.3} blur={3} opacity={0.32} resolution={rich ? 1024 : 512} />

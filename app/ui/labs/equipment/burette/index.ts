@@ -3,7 +3,7 @@ import type { ControlSpec } from "@/lib/labs/core/controls";
 import { BURETTE, BURETTE_TOP } from "../../titration/geometry";
 import { PINCH } from "../../shell/hands/hand-pose";
 import { latheDistance } from "../../shell/hands/fit";
-import type { FittedGrip } from "../../titration/grips";
+import type { FittedGrip } from "../../shell/hands/grips";
 import type { Equipment } from "../types";
 
 // The 50 mL burette on its stand (model.tsx). Its space is the bench's: it

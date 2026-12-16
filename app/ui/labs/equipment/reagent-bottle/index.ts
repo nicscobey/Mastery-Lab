@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { BOTTLE } from "../../shell/hands/hand-pose";
 import { latheDistance } from "../../shell/hands/fit";
-import type { FittedGrip } from "../../titration/grips";
+import type { FittedGrip } from "../../shell/hands/grips";
 import type { Equipment } from "../types";
 
 // A glass reagent bottle (model.tsx): the 0.100 M NaOH and the unknown HCl.

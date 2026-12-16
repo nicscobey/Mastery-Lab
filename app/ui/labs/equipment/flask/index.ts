@@ -3,7 +3,7 @@ import type { ControlSpec } from "@/lib/labs/core/controls";
 import { FLASK_OUTER, FLASK_RIM_Y } from "../../titration/geometry";
 import { GRIP } from "../../shell/hands/hand-pose";
 import { latheDistance } from "../../shell/hands/fit";
-import type { FittedGrip } from "../../titration/grips";
+import type { FittedGrip } from "../../shell/hands/grips";
 import type { Equipment } from "../types";
 
 // The 250 mL Erlenmeyer flask (model.tsx). Origin at the center of its base

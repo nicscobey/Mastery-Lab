@@ -20,9 +20,11 @@ export const ReadingBox = forwardRef<
     parse: (text: string) => number | null;
     /** Shown when `parse` refuses it: what to type instead. */
     format: string;
+    /** What the note under the box says until there's a problem. */
+    hint?: string;
     onRecord: (value: number) => boolean;
   }
->(function ReadingBox({ cell, unit, placeholder, parse, format, onRecord }, ref) {
+>(function ReadingBox({ cell, unit, placeholder, parse, format, hint = "Read it at eye level, type it, then press Enter.", onRecord }, ref) {
   const [entry, setEntry] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -83,7 +85,7 @@ export const ReadingBox = forwardRef<
         </button>
       </div>
       <p id="reading-box-note" className={`mt-1.5 text-xs ${problem ? "font-medium text-red-700" : "text-slate-500"}`} role={problem ? "alert" : undefined}>
-        {problem ?? "Read it at eye level, type it, then press Enter."}
+        {problem ?? hint}
       </p>
     </form>
   );

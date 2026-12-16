@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { GOGGLES_HOLD } from "../../shell/hands/hand-pose";
-import type { FittedGrip } from "../../titration/grips";
+import type { FittedGrip } from "../../shell/hands/grips";
 import type { Equipment } from "../types";
 
 // Safety goggles (model.tsx). Their own space: lens front +z, bench y = 0;
