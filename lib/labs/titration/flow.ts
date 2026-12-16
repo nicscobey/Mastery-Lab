@@ -1,6 +1,6 @@
 import { DROP_ML } from "./constants";
 
-// How fast the burette runs (moved here from app/ui/labs/3d/flow.tsx, so the
+// How fast the burette runs (moved here from app/ui/labs/titration/flow.tsx, so the
 // pure model and golden runs use the same rate as the 3D page).
 
 /** How far open the stopcock is (0 closed … 1 fully open) → mL per second. */

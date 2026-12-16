@@ -553,7 +553,7 @@ at a time. Ideas for a better flow:
 - Salty is the one who gives the hint above when a student asks for it.
 - Reuse the lab's Salty interface from outside the bench view: a small
   window with Salty's portrait and a dialogue box
-  (`app/ui/labs/3d/salty-panel.tsx`, `salty/portrait.tsx`).
+  (`app/ui/labs/shell/salty/salty-panel.tsx`, `salty/portrait.tsx`).
 
 ## New ideas (added 2026-12-03)
 

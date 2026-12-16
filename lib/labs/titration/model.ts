@@ -13,7 +13,7 @@ import { BURETTE_SCALE } from "./burette";
 // The titration lab as a pure model (docs/labs/lab-framework.md §7): what
 // each action does to the bench, the reason it's refused, and what goes in
 // the attempt's event log. No React, no timers, no 3D. The 3D page
-// (app/ui/labs/3d/prototype.tsx) asks `check` when the student acts, plays
+// (app/ui/labs/titration/titration-lab.tsx) asks `check` when the student acts, plays
 // the motion, and commits `perform`'s patch at the motion's commit mark;
 // golden runs (test/golden/) call `apply` and `tick` with no page at all.
 //

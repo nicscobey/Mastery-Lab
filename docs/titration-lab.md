@@ -183,7 +183,7 @@ first.**
 - **3D prototype (2026-12-01):** to judge Labster-level quality, a 3D bench
   uses `three`, `@react-three/fiber`,
   `@react-three/drei`, `@react-three/postprocessing` (+ `postprocessing`) and
-  `@types/three` (all approved). Code in `app/ui/labs/3d/`; HDRI in
+  `@types/three` (all approved). Code in `app/ui/labs/shell/` (shared) and `app/ui/labs/titration/`; HDRI in
   `public/labs/titration/` (CC0, see `CREDITS.md`). The 2D bench and engine
   are unchanged. **Decided 2026-12-05: the real lab is 3D** (the
   prototype). The 2D bench is no longer developed.
@@ -243,7 +243,7 @@ applied locally too (`npx supabase migration up`).
     bottles, each indicator bottle, the radio, Salty) shows a pointer
     cursor, a soft glow round its outline and a small label above it on
     hover ("Burette: read the volume"); clicking it goes there or uses it
-    (`app/ui/labs/3d/pick.tsx`; the glow is a screen-space shell, so it
+    (`app/ui/labs/shell/pick.tsx`; the glow is a screen-space shell, so it
     works at every graphics level). Not in its own close-up (nowhere closer
     to go). In any close-up a "Back to bench (B)" chip sits at the top
     center; B goes back too (not Esc, which leaves full screen). Keys 1–4:
@@ -345,7 +345,7 @@ applied locally too (`npx supabase migration up`).
       fingers clear the stopcock and the burette.
 
     The pose and grip were fitted by measuring the real hand model against
-    the dropper and the bench (`app/ui/labs/3d/hands/fit.ts`).
+    the dropper and the bench (`app/ui/labs/shell/hands/fit.ts`).
     `lib/labs/titration/test/dropper-grip.test.ts` checks:
     - the pinch, at holding and at a squeeze;
     - that nothing goes into the glass;
@@ -409,7 +409,7 @@ applied locally too (`npx supabase migration up`).
     music starts at the first click or key press and stops on Leave lab.
 - **Salty, guided mode** (prototype). The start card offers **Guided, with
   Salty** or **Free play**; each visit gets a random unknown.
-  - **Salty in 3D** (`app/ui/labs/3d/salty/`, built in code, no model
+  - **Salty in 3D** (`app/ui/labs/shell/salty/`, built in code, no model
     files): a stylized but realistic husky in his Pacifica jersey ("PACIFICA",
     blue "00" with a green outline, blue/green trim), standing across the
     island with his paws on the service spine. Shell fur, husky markings,
@@ -452,7 +452,7 @@ applied locally too (`npx supabase migration up`).
     close up, on the test machine). The strand (shell) fur is kept: add
     `?fur=strands` to the lab's address to compare.
   - **Objective tracker** (top left, 2026-12-03,
-    `app/ui/labs/3d/objective-tracker.tsx`): small and see-through. Line 1:
+    `app/ui/labs/shell/hud/objective-tracker.tsx`): small and see-through. Line 1:
     where the student is ("Rough trial", "Trial 2" …) and a dot for each of
     Rough, 1, 2, 3 (done green, current amber, to do gray). Line 2: the task
     in hand, the guide's own words, including a fix-it task while a mistake
@@ -590,7 +590,7 @@ applied locally too (`npx supabase migration up`).
     reading is recorded. If they're already in the burette close-up, the
     arrow goes straight to the computer. Tests in `test/guide.test.ts`.
 - **End of a guided run (2026-12-05):** when Salty finishes his wrap-up, a
-  **results sheet** opens (`app/ui/labs/3d/lab-report.tsx`). It shows the
+  **results sheet** opens (`app/ui/labs/titration/lab-report.tsx`). It shows the
   student's accurate titres for reference, four boxes for their
   calculations (typed with units) and Salty's two questions. **Hand in**
   (once everything is answered) ends the attempt and shows the **report**:

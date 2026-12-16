@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Card } from "@/app/ui/card";
 import { LocalTime } from "@/app/ui/local-time";
-import { FreePlayResults, Report } from "@/app/ui/labs/3d/lab-report";
+import { FreePlayResults, Report } from "@/app/ui/labs/titration/lab-report";
 import { requireUser } from "@/lib/auth";
 import { getLabAttempt } from "@/lib/lab-attempt-actions";
 import { getLab, labPageHref, MODE_NAMES } from "@/lib/labs/registry";

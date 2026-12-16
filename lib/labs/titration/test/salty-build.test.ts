@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as THREE from "three";
-import { buildSaltyGeometry, type SaltyGeometry } from "@/app/ui/labs/3d/salty/build";
-import { pack, unpack } from "@/app/ui/labs/3d/salty/pack";
+import { buildSaltyGeometry, type SaltyGeometry } from "@/app/ui/labs/shell/salty/build";
+import { pack, unpack } from "@/app/ui/labs/shell/salty/pack";
 
 // Salty is built in a Web Worker and posted back as plain arrays
-// (app/ui/labs/3d/salty/load.ts). What comes back must be the same Salty:
+// (app/ui/labs/shell/salty/load.ts). What comes back must be the same Salty:
 // every geometry, attribute, morph target and bound, and shared attributes
 // still shared. ("low" keeps the test quick; the packing is the same at every quality.)
 

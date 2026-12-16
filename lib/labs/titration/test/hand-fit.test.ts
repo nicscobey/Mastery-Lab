@@ -3,12 +3,12 @@ import { readFileSync } from "node:fs";
 import { before, test } from "node:test";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { EQUIPMENT } from "@/app/ui/labs/3d/equipment/index";
-import { glassesGeometry } from "@/app/ui/labs/3d/equipment/goggles/geometry";
-import { indicatorBottleAt } from "@/app/ui/labs/3d/bench-layout";
-import { ACTION_GRIPS, actionKeys, smooth, type HandActionKind, type Key } from "@/app/ui/labs/3d/hand-actions";
-import { benchDistance, handMesh, posedVertices, type HandMesh } from "@/app/ui/labs/3d/hands/fit";
-import { gripKey, handInTool, type FittedGrip } from "@/app/ui/labs/3d/hands/grips";
+import { EQUIPMENT } from "@/app/ui/labs/equipment/index";
+import { glassesGeometry } from "@/app/ui/labs/equipment/goggles/geometry";
+import { indicatorBottleAt } from "@/app/ui/labs/titration/bench-layout";
+import { ACTION_GRIPS, actionKeys, smooth, type HandActionKind, type Key } from "@/app/ui/labs/titration/hand-actions";
+import { benchDistance, handMesh, posedVertices, type HandMesh } from "@/app/ui/labs/shell/hands/fit";
+import { gripKey, handInTool, type FittedGrip } from "@/app/ui/labs/titration/grips";
 
 // The measured hand fit (docs/labs/lab-framework.md §9), for every tool and
 // every grip it declares: the real glove (public/labs/titration/hands/),
