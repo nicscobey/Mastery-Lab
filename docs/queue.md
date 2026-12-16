@@ -11,7 +11,7 @@ Lab unification (design: `docs/labs/unified-lab-ux.md`, agreed with Nic
 not change in L1 and L2 (golden runs and screenshots still pass). Anything
 the doc doesn't settle goes under "Waiting for you", not guessed.
 
-L1. **Faster lab start** (from `main`): Salty's geometry is computed in a
+L1. **Faster lab start** (from `main`) — *done: `lab-fast-start`, 2026-12-15*: Salty's geometry is computed in a
     Web Worker started on the start card and never recomputed mid-lab
     (the quality step-down keeps his detail); room images and the lighting
     file are smaller and preloaded during the start card. Measure load time
@@ -51,6 +51,8 @@ not depend on these.
 
 ## Done
 
+- **L1. Faster lab start**: branch `lab-fast-start` (from `main`),
+  2026-12-15. Review: `docs/review/lab-fast-start.md`.
 - **Hand-fit pass** (batch B): branch `hand-fit` (from
   `date-proof-tests`), 2026-12-13; screenshots checked (the pipette fingers still look open).
   Review: `docs/review/hand-fit.md`.
