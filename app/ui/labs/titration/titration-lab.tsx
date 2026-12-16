@@ -11,6 +11,7 @@ import { StartCard, type LabMode } from "../shell/start-card";
 import { useFullScreen } from "../shell/use-full-screen";
 import { useGraphics, useRadio } from "../shell/use-lab-settings";
 import { useAttempt } from "../shell/use-attempt";
+import { liveStore, mapLive, useLive } from "../shell/live-store";
 import { useHandActions } from "../shell/use-actions";
 import { endAttempt, logEvent, setAnswer, startAttempt, type AnswerValue, type AttemptRecord } from "@/lib/labs/titration/attempt";
 import { formatReading } from "@/lib/labs/titration/burette";
@@ -67,6 +68,7 @@ import { LabLoading } from "../shell/lab-loading";
 import { FreePlayReportView, LabReport, sheetComplete } from "./lab-report";
 import { COLUMNS, parseReading, type Cell } from "./monitor";
 import { ReadingBox } from "../shell/hud/reading-box";
+import { GogglesTint } from "../shell/hud/goggles-tint";
 import { BottomDock } from "../shell/hud/bottom-dock";
 import { BackToBench } from "../shell/hud/back-to-bench";
 import { HandInButton, HandInDialog } from "../shell/hand-in";
@@ -116,6 +118,27 @@ const CONTROLS: [string, string][] = [
   ["Esc", "Leave full screen"],
 ];
 const CAPACITY_DROPS = Math.round(BURETTE_CAPACITY_ML / DROP_ML);
+
+/** The liquid, in whole drops (see `flow` in the page). */
+type FlowCounts = { dispensed: number; landed: number; waste: number };
+const liveDrops = (c: FlowCounts) => ({ dispensedDrops: c.dispensed, landedDrops: c.landed, wasteDrops: c.waste });
+
+/** What the liquid comes to: the scale reading (to the drop), what's left, the flask's pH, volume and color, the waste. */
+function flowNumbers(c: FlowCounts, at: { fillDrops: number | null; sampleIn: boolean; indicator: IndicatorChoice; concentration: number }) {
+  const landedML = c.landed * DROP_ML;
+  const pH = flaskPH({ acidConcentrationM: at.concentration, baseVolumeML: landedML });
+  return {
+    dispensedML: c.dispensed * DROP_ML,
+    landedML,
+    // Where it was filled to, plus what's run out since.
+    reading: at.fillDrops === null ? 0 : Math.round((at.fillDrops + c.dispensed) * DROP_ML * 100) / 100,
+    remainingDrops: at.fillDrops === null ? 0 : CAPACITY_DROPS - at.fillDrops - c.dispensed,
+    pH,
+    color: at.indicator === "none" ? null : indicatorColor(at.indicator, pH),
+    flaskVolume: at.sampleIn ? ANALYTE_VOLUME_ML + landedML : 0,
+    wasteML: c.waste * DROP_ML,
+  };
+}
 /** How long the flask keeps swirling after the stopcock closes, ms. */
 const SWIRL_AFTER_MS = 1500;
 const briefing = SALTY_SCRIPT.briefing;
@@ -215,9 +238,14 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
 
   // Liquid, in whole drops: left the burette (since it was filled), and
   // landed in the flask (since the sample went in) or the waste beaker.
-  const [dispensedDrops, setDispensedDrops] = useState(0);
-  const [landedDrops, setLandedDrops] = useState(0);
-  const [wasteDrops, setWasteDrops] = useState(0);
+  // Kept outside React (shell/live-store.ts): while the stopcock is open it
+  // changes up to 20 times a second, and only what shows it redraws (the
+  // burette, the flask, the drops); the page redraws when what it shows
+  // changes (below).
+  const [flow] = useState(() => liveStore<FlowCounts>({ dispensed: 0, landed: 0, waste: 0 }));
+  const setDispensedDrops = (dispensed: number) => flow.set((c) => ({ ...c, dispensed }));
+  const setLandedDrops = (landed: number) => flow.set((c) => ({ ...c, landed }));
+  const setWasteDrops = (waste: number) => flow.set((c) => ({ ...c, waste }));
   // The setup. The lab starts with an empty burette and an empty flask
   // beside the stand (a waste beaker under the burette): the student fills
   // the burette, runs a little out so the meniscus is on the scale, and
@@ -240,12 +268,18 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
 
   // Checks on what's run out (set below, each render, so they see the lab as it is now).
   const flowChecks = useRef<(dispensed: number) => void>(() => {});
-  const onFlow = useCallback((dispensed: number, landed: number) => {
-    if (dispensed) setDispensedDrops((d) => Math.min(CAPACITY_DROPS - (fillRef.current ?? 0), d + dispensed));
-    if (landed && sampleInRef.current) setLandedDrops((l) => l + landed);
-    else if (landed) setWasteDrops((w) => w + landed);
-    if (dispensed) flowChecks.current(dispensed);
-  }, []);
+  const onFlow = useCallback(
+    (dispensed: number, landed: number) => {
+      // The checks see the bench as it was before these drops (they add them).
+      if (dispensed) flowChecks.current(dispensed);
+      flow.set((c) => ({
+        dispensed: dispensed ? Math.min(CAPACITY_DROPS - (fillRef.current ?? 0), c.dispensed + dispensed) : c.dispensed,
+        landed: landed && sampleInRef.current ? c.landed + landed : c.landed,
+        waste: landed && !sampleInRef.current ? c.waste + landed : c.waste,
+      }));
+    },
+    [flow],
+  );
   const jumpTo = (mL: number) => {
     const drops = Math.round(mL / DROP_ML);
     if (fillRef.current === null) fill(0);
@@ -357,15 +391,33 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
   const parsed = Number(concentrationText);
   const concentrationValid = concentrationText.trim() !== "" && Number.isFinite(parsed) && parsed > 0 && parsed <= 1;
   const concentration = concentrationValid ? parsed : 0.1;
-  const dispensedML = dispensedDrops * DROP_ML;
-  const landedML = landedDrops * DROP_ML;
-  // The scale reading (to the drop): where it was filled to, plus what's run out since.
-  const reading = fillDrops === null ? 0 : Math.round((fillDrops + dispensedDrops) * DROP_ML * 100) / 100;
-  const remainingDrops = fillDrops === null ? 0 : CAPACITY_DROPS - fillDrops - dispensedDrops;
-  const pH = flaskPH({ acidConcentrationM: concentration, baseVolumeML: landedML });
-  const color = indicator === "none" ? null : indicatorColor(indicator, pH);
-  const flaskVolume = sampleIn ? ANALYTE_VOLUME_ML + landedML : 0;
-  const wasteML = wasteDrops * DROP_ML;
+  // The page redraws when what it shows of the liquid changes: every drop
+  // with the stopcock closed (drops still falling) or the test panel open;
+  // while it runs, each whole mL, and when it crosses the 0.00 line or runs
+  // dry. (The burette, the flask and Salty follow every drop: see `flowView`
+  // and the guide below.)
+  const shownOf = (c: FlowCounts) => {
+    if (dev || opening === 0) return c;
+    const n = flowNumbers(c, { fillDrops, sampleIn, indicator, concentration });
+    return `${Math.floor(n.reading)}|${n.reading < 0}|${n.remainingDrops <= 0}|${c.landed > 0}|${c.waste > 0}`;
+  };
+  const counts = useLive(
+    flow,
+    (c) => c,
+    (a, b) => shownOf(a) === shownOf(b),
+  );
+  const { dispensed: dispensedDrops, landed: landedDrops, waste: wasteDrops } = counts;
+  const numbers = useMemo(() => flowNumbers(counts, { fillDrops, sampleIn, indicator, concentration }), [counts, fillDrops, sampleIn, indicator, concentration]);
+  const { dispensedML, landedML, reading, remainingDrops, pH, color, flaskVolume, wasteML } = numbers;
+  // What the 3D bench shows of the liquid, read live by the things that show it.
+  const flowView = useMemo(
+    () =>
+      mapLive(flow, (c) => {
+        const n = flowNumbers(c, { fillDrops, sampleIn, indicator, concentration });
+        return { readingML: n.reading, remainingDrops: n.remainingDrops, flaskVolumeML: n.flaskVolume, wasteML: n.wasteML, liquidColor: n.color };
+      }),
+    [flow, fillDrops, sampleIn, indicator, concentration],
+  );
 
   // ---------------------------------------------------------------- Salty (guided mode)
   const snapshot = useMemo<LabSnapshot>(
@@ -388,9 +440,36 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
   );
   const [store] = useState(() => createGuideStore(SALTY_SCRIPT, snapshot));
   const { guide, said } = useSyncExternalStore(store.subscribe, store.getState, store.getState);
+  // Salty sees the liquid as it is now (every drop, as the page used to
+  // redraw for), and everything else as the page last drew it.
+  const drawn = useRef(snapshot);
+  const watching = useRef(false);
+  const withFlow = useCallback(
+    (s: LabSnapshot): LabSnapshot => {
+      const c = flow.get();
+      const fill = fillRef.current;
+      return {
+        ...s,
+        landedML: c.landed * DROP_ML,
+        readingML: fill === null ? 0 : Math.round((fill + c.dispensed) * DROP_ML * 100) / 100,
+        buretteEmpty: fill !== null && CAPACITY_DROPS - fill - c.dispensed <= 0,
+      };
+    },
+    [flow],
+  );
   useEffect(() => {
-    if (guided && immersive && started) store.observe(snapshot);
-  }, [store, snapshot, guided, immersive, started]);
+    drawn.current = snapshot;
+    watching.current = guided && immersive && started;
+    if (watching.current) store.observe(withFlow(snapshot));
+  }, [store, snapshot, guided, immersive, started, withFlow]);
+  useEffect(
+    () =>
+      flow.subscribe(() => {
+        if (watching.current) store.observe(withFlow(drawn.current));
+        syncRef.current?.changed();
+      }),
+    [flow, store, withFlow, syncRef],
+  );
   // Each reaction (mistakes included) goes in the attempt record, for scoring.
   const logged = useRef(0);
   useEffect(() => {
@@ -511,12 +590,15 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
   }, [syncRef, guide.step, reportOpen, started]);
   useEffect(() => {
     syncRef.current?.changed();
-  }, [syncRef, draft, goggles, indicator, fillDrops, dispensedDrops, landedDrops, wasteDrops, sampleIn, calculated, selected, guide.fired]);
+  }, [syncRef, draft, goggles, indicator, fillDrops, sampleIn, calculated, selected, guide.fired]);
 
   const markKey = dev && immersive && started && guided ? `step-${guide.step}` : null;
   useEffect(() => {
-    if (markKey && latest.current) checkpoints.mark(markKey, () => markKey, latest.current);
-  }, [markKey, checkpoints]);
+    if (markKey && latest.current) {
+      const c = flow.get();
+      checkpoints.mark(markKey, () => markKey, { ...latest.current, dispensedDrops: c.dispensed, landedDrops: c.landed, wasteDrops: c.waste });
+    }
+  }, [markKey, checkpoints, flow]);
   const stepOf = (key: string) => Number(key.split("-")[1]);
   const jumpToStep = (index: number) => {
     const eq = snapshot.equivalenceML;
@@ -623,7 +705,12 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
       store.restore({ guide: g, said: first ? { seq: 0, line: first, text: resolve(first.text, s) } : null }, s);
       if (back && !finished) store.say(WELCOME_BACK);
     }
-    saver.connect(saved, () => syncNow.current!);
+    // The liquid as it is at the moment of saving (it isn't redrawn every drop).
+    saver.connect(saved, () => {
+      const s = syncNow.current!;
+      const c = flow.get();
+      return { ...s, resume: { ...(s.resume as ResumeState), dispensedDrops: c.dispensed, landedDrops: c.landed, wasteDrops: c.waste } };
+    });
   };
 
   const line = guided ? currentLine(SALTY_SCRIPT, guide) : null;
@@ -663,14 +750,12 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
   const benchNow = (): Bench => benchAt(stopcock.current, swirling.current);
   /** The bench with the stopcock and swirling as given (as drawn: the state, not the refs). */
   const benchAt = (stopcockOpening: number, swirlingNow: boolean): Bench => ({
+    ...liveDrops(flow.get()),
     mode,
     stepId,
     equivalenceML: snapshot.equivalenceML,
     goggles,
     fillDrops,
-    dispensedDrops,
-    landedDrops,
-    wasteDrops,
     sampleIn,
     indicator: indicator === "none" ? null : indicator,
     stopcock: stopcockOpening,
@@ -944,7 +1029,7 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
     commit(perform(b, a));
     // Free play: too little NaOH left for this trial (the expected endpoint, with 3.00 mL to spare)?
     // Guided runs can't get there: the drain step stops at 2.00 mL, and each accurate trial starts full.
-    if (!guided && selected?.field === "initialReadingML" && remainingDrops * DROP_ML < snapshot.equivalenceML + 3) {
+    if (!guided && selected?.field === "initialReadingML" && flowNumbers(flow.get(), { fillDrops, sampleIn, indicator, concentration }).remainingDrops * DROP_ML < snapshot.equivalenceML + 3) {
       showToast("Heads up: there may not be enough NaOH left for this trial. New trial starts it over with a full burette.");
     }
     return true;
@@ -1123,17 +1208,13 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
         >
           <div className="absolute inset-0">
             <LabCanvas
-              readingML={reading}
+              flow={flowView}
               buretteFilled={fillDrops !== null}
               sampleIn={sampleIn}
-              wasteML={wasteML}
               action={action}
               reagents={{ mark: task?.at === "naoh" ? "naoh" : task?.at === "hcl" ? "hcl" : null }}
               stopcock={stopcock}
-              remainingDrops={remainingDrops}
-              flaskVolumeML={flaskVolume}
               swirling={swirling}
-              liquidColor={color}
               swirls={indicator === "phenolphthalein"}
               view={view}
               quality={quality}
@@ -1173,7 +1254,7 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
 
           <style>{NUDGE_CSS}</style>
           {/* Looking through safety goggles: a faint frame at the edges. */}
-          {goggles && <div aria-hidden className="pointer-events-none absolute inset-0 z-20 rounded-[3rem] shadow-[inset_0_0_90px_rgba(70,110,170,0.28)]" />}
+          {goggles && <GogglesTint />}
           {toast && (
             <div className="pointer-events-none absolute top-16 left-1/2 z-30 -translate-x-1/2" role="status">
               <p key={toast.id} className="rounded-full bg-slate-900/80 px-4 py-1.5 text-sm text-white shadow-lg" data-testid="lab-toast">

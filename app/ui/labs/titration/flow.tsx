@@ -7,6 +7,7 @@ import { BURETTE, TILE_TOP, flaskInnerRadius } from "./geometry";
 import { DROP_ML } from "@/lib/labs/titration/constants";
 // How fast it runs: shared with the pure model (lib/labs/titration/model.ts) and golden runs.
 import { flowRate } from "@/lib/labs/titration/flow";
+import type { Live } from "../shell/live-store";
 
 // The stopcock, the liquid leaving the burette, and swirling the flask.
 //
@@ -100,18 +101,19 @@ function swirlTexture(): THREE.CanvasTexture {
  */
 export function FlowSystem({
   stopcock,
-  remainingDrops,
-  surfaceY,
+  live,
   swirls,
   swirling,
   motion,
   onFlow,
 }: {
   stopcock: React.RefObject<number>;
-  /** Whole drops left in the burette (to the 50.00 mL line). */
-  remainingDrops: number;
-  /** Height of the liquid surface the drops fall into (the flask's sample, or the waste beaker). */
-  surfaceY: number;
+  /**
+   * Read every frame: whole drops left in the burette (to the 50.00 mL
+   * line), and the height of the liquid surface the drops fall into (the
+   * flask's sample, or the waste beaker).
+   */
+  live: Live<{ remainingDrops: number; surfaceY: number }>;
   swirls: boolean;
   swirling: React.RefObject<boolean>;
   motion: SwirlMotion;
@@ -120,7 +122,7 @@ export function FlowSystem({
   const acc = useRef(0);
   const pending = useRef({ dispensed: 0, landed: 0, since: 0 });
   const parcels = useRef<Parcel[]>([]);
-  const remaining = useRef(remainingDrops);
+  const remaining = useRef(0);
   const surface = useRef(0);
   const swirlsRef = useRef(swirls);
   const lastFx = useRef(0);
@@ -134,13 +136,14 @@ export function FlowSystem({
   useEffect(() => () => tex.dispose(), [tex]);
 
   useEffect(() => {
-    // The parent's count already includes what we've reported.
-    remaining.current = remainingDrops - pending.current.dispensed;
-    surface.current = surfaceY;
     swirlsRef.current = swirls;
   });
 
   useFrame((_, dt) => {
+    // The lab's count already includes what we've reported.
+    const now = live.get();
+    remaining.current = now.remainingDrops - pending.current.dispensed;
+    surface.current = now.surfaceY;
     const step = Math.min(dt, 0.05);
     const rate = flowRate(stopcock.current);
     const streaming = rate >= 0.3;

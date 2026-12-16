@@ -18,6 +18,7 @@ import type { Quality } from "../shell/stage/quality";
 import { RingStand } from "./ring-stand";
 import { LabStage } from "../shell/stage/stage";
 import { ScreenAnchor } from "../shell/stage/anchor";
+import { mapLive, shallowEqual, useLive, type Live } from "../shell/live-store";
 import type { CameraGoal, Orbit, OrbitLimits } from "../shell/camera-rig";
 import type { SaltyCue } from "../shell/salty/salty-on-stage";
 
@@ -27,26 +28,36 @@ import type { SaltyCue } from "../shell/salty/salty-on-stage";
 
 export type { View, SaltyCue, Orbit };
 
-export type LabCanvasProps = {
+/**
+ * The liquid as it runs: changes up to 20 times a second while the stopcock
+ * is open, so it's read live (shell/live-store.ts) by the things that show
+ * it (the burette, the flask, the waste beaker, the drops), not passed down
+ * through the whole lab on every drop.
+ */
+export type FlowView = {
   readingML: number;
+  /** Whole drops (0.05 mL) left in the burette. */
+  remainingDrops: number;
+  flaskVolumeML: number;
+  /** Liquid run into the waste beaker, mL. */
+  wasteML: number;
+  liquidColor: RGBA | null;
+};
+
+export type LabCanvasProps = {
+  flow: Live<FlowView>;
   /** The burette has NaOH in it (it starts empty). */
   buretteFilled: boolean;
   /** The sample is in the flask, and the flask under the burette (until then the waste beaker is). */
   sampleIn: boolean;
-  /** Liquid run into the waste beaker, mL. */
-  wasteML: number;
   /** The right hand's bench action, if any (the camera frames each part of it). */
   action: HandAction | null;
   /** The NaOH and HCl bottles. */
   reagents: ReagentClicks;
   /** How far open the stopcock is (0…1), read every frame. */
   stopcock: React.RefObject<number>;
-  /** Whole drops (0.05 mL) left in the burette. */
-  remainingDrops: number;
-  flaskVolumeML: number;
   /** Held while the student swirls the flask. */
   swirling: React.RefObject<boolean>;
-  liquidColor: RGBA | null;
   /** Phenolphthalein: each drop makes a pink swirl where it lands. */
   swirls: boolean;
   view: View;
@@ -107,14 +118,14 @@ const SALTY_TARGETS: Record<Exclude<Target, "student">, THREE.Vector3> = {
 };
 
 export function LabCanvas(props: LabCanvasProps) {
-  const { view, action, readingML } = props;
+  const { view, action, flow } = props;
   // The flask's swirl, shared by the flask, the drops and the hand that swirls it.
   const motion = useSwirlMotion();
   // Read every frame by the camera: a hand action's shot, else the view.
   const goal = useCallback((): CameraGoal => {
     const shot = actionShot(shownAction(action));
-    return { ...viewFor(shot ?? view, readingML), focusRange: shot ? SHOT_FOCUS_RANGE : FOCUS_RANGE[view] };
-  }, [view, action, readingML]);
+    return { ...viewFor(shot ?? view, flow.get().readingML), focusRange: shot ? SHOT_FOCUS_RANGE : FOCUS_RANGE[view] };
+  }, [view, action, flow]);
   return (
     <LabStage
       quality={props.quality}
@@ -137,7 +148,7 @@ export function LabCanvas(props: LabCanvasProps) {
           </Suspense>
           <BenchProps {...props.bench} action={action} />
           {props.viewMark && <ViewMarker mark={props.viewMark} />}
-          {props.readingAnchor && <MeniscusAnchor readingML={readingML} el={props.readingAnchor} />}
+          {props.readingAnchor && <MeniscusAnchor flow={flow} el={props.readingAnchor} />}
         </>
       }
     >
@@ -147,7 +158,8 @@ export function LabCanvas(props: LabCanvasProps) {
 }
 
 /** Keeps the reading box just right of the meniscus, vertically centered on it. */
-function MeniscusAnchor({ readingML, el }: { readingML: number; el: React.RefObject<HTMLElement | null> }) {
+function MeniscusAnchor({ flow, el }: { flow: Live<FlowView>; el: React.RefObject<HTMLElement | null> }) {
+  const readingML = useLive(flow, readingOf);
   const at = useMemo(() => new THREE.Vector3(), []);
   at.set(0, meniscusY(readingML), 0);
   return <ScreenAnchor at={at} el={el} dx={70} />;
@@ -156,25 +168,28 @@ function MeniscusAnchor({ readingML, el }: { readingML: number; el: React.RefObj
 /** Titration's equipment on the bench. */
 function Bench(props: LabCanvasProps & { motion: SwirlMotion }) {
   const { motion } = props;
-  const layout = useSetupLayout(props.sampleIn);
+  const { flow, sampleIn } = props;
+  const layout = useSetupLayout(sampleIn);
   // Where falling NaOH lands: the sample in the flask, or the waste beaker standing in for it.
-  const surfaceY = props.sampleIn ? TILE_TOP + flaskLiquidTop(props.flaskVolumeML) : TILE_TOP + beakerLevel(props.wasteML);
+  const drops = useMemo(
+    () => mapLive(flow, (f) => ({ remainingDrops: f.remainingDrops, surfaceY: sampleIn ? TILE_TOP + flaskLiquidTop(f.flaskVolumeML) : TILE_TOP + beakerLevel(f.wasteML) })),
+    [flow, sampleIn],
+  );
   return (
     <>
       <RingStand />
-      <Burette readingML={props.readingML} filled={props.buretteFilled} stopcock={props.stopcock} quality={props.quality} />
-      <Flask volumeML={props.flaskVolumeML} color={props.liquidColor} quality={props.quality} motion={motion} layout={layout} />
+      <LiveBurette flow={flow} filled={props.buretteFilled} stopcock={props.stopcock} quality={props.quality} />
+      <LiveFlask flow={flow} quality={props.quality} motion={motion} layout={layout} />
       {/* After pipetting, the flask moves once the pipette is out of the way. */}
       <SetupDriver sampleIn={props.sampleIn} layout={layout} delay={props.action?.kind === "hcl" ? 1.7 : 0} />
-      <WasteBeaker layout={layout} wasteML={props.wasteML} quality={props.quality} />
+      <LiveWasteBeaker flow={flow} layout={layout} quality={props.quality} />
       <ReagentBottles quality={props.quality} action={props.action} clicks={props.reagents} />
       <FillFunnel action={props.action} quality={props.quality} />
       <SwirlDriver swirling={props.swirling} motion={motion} />
       <Monitor show={props.view === "monitor"} results={props.results} />
       <FlowSystem
         stopcock={props.stopcock}
-        remainingDrops={props.remainingDrops}
-        surfaceY={surfaceY}
+        live={drops}
         swirls={props.swirls}
         swirling={props.swirling}
         motion={motion}
@@ -182,6 +197,25 @@ function Bench(props: LabCanvasProps & { motion: SwirlMotion }) {
       />
     </>
   );
+}
+
+// Each redraws on its own as the liquid runs (the rest of the bench doesn't).
+const readingOf = (f: FlowView) => f.readingML;
+const flaskOf = (f: FlowView) => ({ volumeML: f.flaskVolumeML, color: f.liquidColor });
+const sameFlask = (a: ReturnType<typeof flaskOf>, b: ReturnType<typeof flaskOf>) => a.volumeML === b.volumeML && (a.color === b.color || (a.color !== null && b.color !== null && shallowEqual(a.color, b.color)));
+const wasteOf = (f: FlowView) => f.wasteML;
+
+function LiveBurette({ flow, ...rest }: { flow: Live<FlowView> } & Omit<React.ComponentProps<typeof Burette>, "readingML">) {
+  return <Burette readingML={useLive(flow, readingOf)} {...rest} />;
+}
+
+function LiveFlask({ flow, ...rest }: { flow: Live<FlowView> } & Omit<React.ComponentProps<typeof Flask>, "volumeML" | "color">) {
+  const { volumeML, color } = useLive(flow, flaskOf, sameFlask);
+  return <Flask volumeML={volumeML} color={color} {...rest} />;
+}
+
+function LiveWasteBeaker({ flow, ...rest }: { flow: Live<FlowView> } & Omit<React.ComponentProps<typeof WasteBeaker>, "wasteML">) {
+  return <WasteBeaker wasteML={useLive(flow, wasteOf)} {...rest} />;
 }
 
 // Centered on the burette stand.

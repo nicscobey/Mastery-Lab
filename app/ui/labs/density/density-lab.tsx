@@ -24,6 +24,7 @@ import { BackToBench } from "../shell/hud/back-to-bench";
 import { BottomDock } from "../shell/hud/bottom-dock";
 import { ObjectiveTracker, type TrialDot } from "../shell/hud/objective-tracker";
 import { ReadingBox } from "../shell/hud/reading-box";
+import { GogglesTint } from "../shell/hud/goggles-tint";
 import { ControlsDialog, LabDialog } from "../shell/lab-dialog";
 import { LabLoading } from "../shell/lab-loading";
 import { LabMenu } from "../shell/lab-menu";
@@ -101,15 +102,19 @@ const parseTyped = (text: string) => {
   return text.trim() !== "" && Number.isFinite(v) && v >= 0 ? v : null;
 };
 
-/** The bench, outside React: actions read it at once (a refusal is known before the page redraws). */
+/**
+ * The bench, outside React: actions read it at once (a refusal is known
+ * before the page redraws). A quiet change (the clock moving on, with
+ * nothing to see) doesn't redraw the page.
+ */
 function benchStore(initial: Bench) {
   let bench = initial;
   const listeners = new Set<() => void>();
   return {
     get: () => bench,
-    set(next: Bench) {
+    set(next: Bench, quiet = false) {
       bench = next;
-      listeners.forEach((l) => l());
+      if (!quiet) listeners.forEach((l) => l());
     },
     subscribe(l: () => void) {
       listeners.add(l);
@@ -295,16 +300,26 @@ export default function DensityLab({ access }: { access: LabAccess }) {
   });
 
   // The balance settles over time: tick the model while it does, and slowly otherwise ("since the pan changed").
+  // The clock only shows on the balance, so a tick redraws the page only when its display changes.
   const settling = !balanceShows(bench).steady;
+  const tick = useCallback(
+    (dt: number) => {
+      const now = store.get();
+      const next = densityModel.tick(now, null, dt).state;
+      const [was, is] = [balanceShows(now), balanceShows(next)];
+      store.set(next, was.showing === is.showing && was.steady === is.steady);
+    },
+    [store],
+  );
   useEffect(() => {
     if (!settling) return;
-    const id = window.setInterval(() => store.set(densityModel.tick(store.get(), null, 0.1).state), 100);
+    const id = window.setInterval(() => tick(0.1), 100);
     return () => window.clearInterval(id);
-  }, [settling, store]);
+  }, [settling, tick]);
   useEffect(() => {
-    const id = window.setInterval(() => store.set(densityModel.tick(store.get(), null, 1).state), 1000);
+    const id = window.setInterval(() => tick(1), 1000);
     return () => window.clearInterval(id);
-  }, [store]);
+  }, [tick]);
 
   /** Into the cylinder: slid (tilted) or dropped, the graded choice. From the balance, it's lifted off in its boat first. */
   const intoCylinder = (n: number, tilted: boolean) => {
@@ -693,7 +708,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
               }
             />
           </div>
-          {bench.goggles && <div aria-hidden className="pointer-events-none absolute inset-0 z-20 rounded-[3rem] shadow-[inset_0_0_90px_rgba(70,110,170,0.28)]" />}
+          {bench.goggles && <GogglesTint />}
           {toast && (
             <div className="pointer-events-none absolute top-16 left-1/2 z-30 -translate-x-1/2" role="status">
               <p key={toast.id} className="rounded-full bg-slate-900/80 px-4 py-1.5 text-sm text-white shadow-lg" data-testid="lab-toast">
