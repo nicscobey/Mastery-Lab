@@ -118,3 +118,21 @@ body {
     background-color: var(--color-brand-300);
   }
 }
+
+/* No page jumps (docs/review/lost-clicks.md). A section marked data-drawing
+   is a placeholder: it needs the viewer's browser (its time zone, its
+   permissions), so it changes size once the page wakes up. Whatever comes
+   after it would move, perhaps out from under a click, so it stays hidden
+   until then and appears once, in its final place. Placeholders nobody can
+   see (a closed "Edit dates", a hidden tab) don't count. If the page never
+   wakes up, everything shows after 6 seconds anyway. */
+@keyframes show-anyway {
+  to {
+    visibility: visible;
+  }
+}
+main [data-drawing]:not(details:not([open]) *, [hidden] *) ~ *,
+main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ * {
+  visibility: hidden;
+  animation: show-anyway 0s linear 6s forwards;
+}

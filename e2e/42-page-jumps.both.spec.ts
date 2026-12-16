@@ -1,0 +1,73 @@
+import { expect, test, type Page } from "@playwright/test";
+import { authFile, seed } from "./seed-data";
+
+// Pages hold still while they wake up (docs/review/lost-clicks.md). A section
+// that needs the viewer's browser (its time zone, its permissions) is drawn
+// late and changes size; what's below it stays hidden until then
+// (app/globals.css, data-drawing), so a click can't miss because the page
+// moved under it. A new page with a late section belongs in these lists.
+
+const chem = seed.chem as unknown as { id: string; labs: { gasLab: string }; practice: { molesPractice: string } };
+const earth = seed.earth as unknown as { id: string; practice: { rocksQuiz: string } };
+const PAGES = {
+  teacher: [
+    ["Home", "/"],
+    ["Profile", "/profile"],
+    ["Overview", `/classes/${chem.id}`],
+    ["a lab's page", `/classes/${chem.id}/labs/${chem.labs.gasLab}`],
+    ["a practice's periods", `/classes/${chem.id}/practice/${chem.practice.molesPractice}?tab=periods`],
+    ["a draft practice's periods", `/classes/${earth.id}/practice/${earth.practice.rocksQuiz}?tab=periods`],
+  ],
+  student: [
+    ["Home", "/"],
+    ["a class", `/classes/${chem.id}`],
+    ["Labs", "/labs"],
+  ],
+} as const;
+
+/** Notes everything on screen that moves up or down by 4 px or more, from the start of the page. */
+const watchJumps = (page: Page) =>
+  page.addInitScript(() => {
+    const jumps: string[] = ((window as unknown as { __jumps: string[] }).__jumps = []);
+    type Shift = PerformanceEntry & { sources: { node: Node | null; currentRect: DOMRect; previousRect: DOMRect }[] };
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries() as Shift[])
+        for (const s of e.sources) {
+          const dy = Math.round(s.currentRect.top - s.previousRect.top);
+          if (Math.abs(dy) >= 4) jumps.push(`${dy}px: ${(s.node?.textContent ?? "").trim().slice(0, 40)}`);
+        }
+    }).observe({ type: "layout-shift", buffered: true });
+  });
+
+for (const who of ["teacher", "student"] as const)
+  test.describe(who, () => {
+    test.use({ storageState: authFile(who), viewport: { width: 1280, height: 2400 } });
+    for (const [name, url] of PAGES[who])
+      test(`${name}: nothing moves while the page wakes up on a slow computer`, async ({ page, context, browserName }) => {
+        test.skip(browserName !== "chromium", "only Chromium reports page jumps and can be slowed down");
+        test.setTimeout(120_000);
+        // Once first, so the test server has built the page.
+        await page.goto(url);
+        const cdp = await context.newCDPSession(page);
+        await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+        await watchJumps(page);
+        await page.goto(url);
+        await expect(page.locator("main [data-drawing]:visible")).toHaveCount(0, { timeout: 60_000 });
+        await page.waitForTimeout(1500);
+        expect(await page.evaluate(() => (window as unknown as { __jumps: string[] }).__jumps)).toEqual([]);
+      });
+  });
+
+test.describe("a page that never wakes up", () => {
+  test.use({ storageState: authFile("student") });
+  test("what was held back shows after a few seconds anyway", async ({ page }) => {
+    // The page's own scripts never arrive (a dropped connection).
+    await page.route(/\/_next\/static\/.*\.js/, (route) => route.abort());
+    await page.goto("/", { waitUntil: "commit" });
+    // Not by role: that only finds what's already showing.
+    const classes = page.locator('[data-tour="my-classes"] h2');
+    await expect(classes).toBeAttached({ timeout: 30_000 });
+    await expect(classes).toBeHidden();
+    await expect(classes).toBeVisible({ timeout: 12_000 });
+  });
+});

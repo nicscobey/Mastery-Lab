@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import { useInBrowser } from "@/app/ui/local-time";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { alertsBrowser, alertsOutcome, alertsState, type AlertsBrowser, type AlertsOutcome, type AlertsState } from "@/lib/test-live";
 
@@ -99,6 +100,8 @@ export function TestAlertsSetup({ variant }: { variant: "settings" | "live" | "a
     () => "other" as AlertsBrowser,
   );
   const [hidden, setHidden] = useState(false);
+  // The server can't know the browser's permission, so this card can change size (or go) once it does.
+  const inBrowser = useInBrowser();
 
   if (variant === "live" && state === "on" && !checking && !acted) return null;
   if (variant === "assigned" && !acted && (state !== "ask" || dismissed || hidden)) return null;
@@ -157,7 +160,7 @@ export function TestAlertsSetup({ variant }: { variant: "settings" | "live" | "a
   );
 
   return (
-    <section className={tone} data-testid={`test-alerts-${variant}`} data-alerts={shown} aria-label="Test alerts">
+    <section className={tone} data-testid={`test-alerts-${variant}`} data-alerts={shown} data-drawing={inBrowser ? undefined : ""} aria-label="Test alerts">
       <div aria-live="polite" className="space-y-3">
         {shown === "unsupported" && (
           <p className="text-slate-700">

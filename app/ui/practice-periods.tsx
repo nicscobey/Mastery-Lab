@@ -81,7 +81,7 @@ export function PracticePeriodsTab({
   const inBrowser = useInBrowser();
   const { categoryId } = usePracticeCategory();
   const graded = practiceGraded(categoryId, hasCategories);
-  if (!inBrowser) return <div className="h-64 rounded-xl border border-slate-200 bg-white" aria-busy="true" />;
+  if (!inBrowser) return <div className="h-64 rounded-xl border border-slate-200 bg-white" aria-busy="true" data-drawing="" />;
   return (
     <div className="space-y-6" data-testid="periods-tab">
       {blockers.length > 0 && !archived && (

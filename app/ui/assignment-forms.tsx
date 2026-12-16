@@ -107,7 +107,7 @@ export function ReferenceSheetChoices({
 
 export function BrowserOnly({ children }: { children: React.ReactNode }) {
   // Time inputs use the viewer's time zone, which the server doesn't know.
-  return useInBrowser() ? <>{children}</> : <div className="h-40" aria-busy="true" />;
+  return useInBrowser() ? <>{children}</> : <div className="h-40" aria-busy="true" data-drawing="" />;
 }
 
 // ---------------------------------------------------------------------------

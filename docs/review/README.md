@@ -1,3 +1,10 @@
+# Fix, Dec 16, 2026: lost-clicks
+
+- **`lost-clicks`** (from `main`, not deployed): on a slow computer, a quick
+  click could miss because the page moved under it (student Home, a lab's
+  page, a practice's Periods tab, Profile). Nothing moves now. No database
+  change. Review: `docs/review/lost-clicks.md`.
+
 # Queue, Dec 15, 2026: one lab experience (L1–L5)
 
 Nothing pushed or deployed. Branches in order, each from the one before:

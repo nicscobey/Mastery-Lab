@@ -125,7 +125,7 @@ export function AssessmentPeriodsTab({
   const timeLimit = live?.timeLimit ?? pageTimeLimit;
   const item = live?.item ?? pageItem;
   const sheetTitle = (id: string) => sheets.find((s) => s.id === id)?.title ?? id;
-  if (!inBrowser) return <div className="h-64 rounded-xl border border-slate-200 bg-white" aria-busy="true" />;
+  if (!inBrowser) return <div className="h-64 rounded-xl border border-slate-200 bg-white" aria-busy="true" data-drawing="" />;
   return (
     <div className="space-y-6" data-testid="periods-tab">
       {blockers.length > 0 && !archived && (

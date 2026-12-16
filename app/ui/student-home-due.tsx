@@ -29,7 +29,7 @@ export function StudentHomeDue({ data, children }: { data: StudentHomeData; chil
   const inBrowser = useInBrowser();
   if (!inBrowser) {
     return (
-      <div aria-busy="true" className="space-y-8">
+      <div aria-busy="true" data-drawing="" className="space-y-8">
         <p className="mt-2 h-5 w-64 rounded bg-slate-100" />
         <div className="h-48 rounded-xl border border-slate-200 bg-white" />
       </div>
