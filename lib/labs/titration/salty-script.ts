@@ -1,6 +1,6 @@
 import type { Briefing, Interjection, LabSnapshot, Line, Script, Step } from "./guide";
 import type { Question } from "./scoring";
-import { BRIEFING_STEP, atEndpoint, briefingStep, fmt, freshFlask, pastEquivalence, titreOf, trialRow } from "./guide";
+import { BRIEFING_STEP, atEndpoint, fmt, freshFlask, pastEquivalence, titreOf, trialRow } from "./guide";
 
 // Salty's guided-mode script (DRAFT for the teacher and PM to edit).
 //
@@ -32,10 +32,7 @@ function setUp(trial: number): Step[] {
     steps.push(
       {
         id: `fill-${trial}`,
-        say: [
-          { text: "First, the burette. It's empty, so let's fill it with the 0.100 M NaOH.", mood: "focused", gesture: "point", at: "burette" },
-          { text: "Click the NaOH bottle. You'll pour it in through a small funnel, to just above the 0.00 line.", mood: "focused", gesture: "point", at: "naoh" },
-        ],
+        say: [{ text: "First, fill the burette: click the NaOH bottle. You'll pour it through a small funnel, to just above the 0.00 line.", mood: "focused", gesture: "point", at: "naoh" }],
         task: { label: "Click the 0.100 M NaOH bottle to fill the burette", at: "naoh", done: (s) => s.buretteFilled },
         then: [{ text: "Filled. The meniscus is above the scale, so we can't read it yet.", mood: "happy", at: "burette" }],
       },
@@ -43,12 +40,11 @@ function setUp(trial: number): Step[] {
         id: `drain-${trial}`,
         say: [
           {
-            text: "Open the stopcock and let a little run into the waste beaker, until the meniscus is on the scale. That also fills the tip below the stopcock, so no air bubble spoils a reading.",
+            text: "Open the stopcock and let a little run into the waste beaker, until the meniscus is on the scale. That fills the tip too, so no air bubble spoils a reading. It needn't stop at exactly 0.00.",
             mood: "focused",
             gesture: "point",
             at: "stopcock",
           },
-          { text: "It doesn't have to stop at exactly 0.00. We'll record wherever it is.", mood: "confident", at: "burette" },
         ],
         task: {
           label: (s) => (s.stopcockOpen && s.readingML >= 0 ? "Close the stopcock" : "Open the stopcock a little to bring the meniscus down onto the scale, then close it"),
@@ -76,26 +72,22 @@ function setUp(trial: number): Step[] {
       "initialReadingML",
       first
         ? [
-            { text: "Before any NaOH goes in, record where the burette starts.", mood: "focused", at: "burette" },
             {
-              text: "Read the bottom of the curved surface, the meniscus, with your eye level with it. Burettes read from the top down, to two decimal places.",
+              text: "Before any NaOH goes in, read where the burette starts: the bottom of the curved surface, the meniscus, at eye level. Burettes read from the top down, to two decimal places.",
               mood: "focused",
               gesture: "point",
               at: "burette",
             },
-            { text: "The last digit is always 0 or 5, because the scale has a line every 0.10 mL and you can judge halfway.", mood: "confident", at: "burette" },
+            { text: "The last digit is always 0 or 5: the lines are 0.10 mL apart, and you can judge halfway.", mood: "confident", at: "burette" },
           ]
         : [{ text: `Before any NaOH goes in, read where the burette starts for ${label(trial)}.`, mood: "focused", at: "burette" }],
-      first ? [{ text: "That's right. Every reading goes in the same way: read it at eye level, then type it in.", mood: "happy", gesture: "thumbs", at: "computer" }] : undefined,
+      first ? [{ text: "That's right. Every reading goes in the same way: read it at eye level, then type it in beside the burette.", mood: "happy", gesture: "thumbs", at: "burette" }] : undefined,
     ),
   );
   if (first) {
     steps.push({
       id: `sample-${trial}`,
-      say: [
-        { text: "Now the acid. Click the unknown HCl bottle: you'll use a pipette to measure exactly 25.00 mL into the flask.", mood: "focused", gesture: "point", at: "hcl" },
-        { text: "Then the flask goes under the burette, and the waste beaker comes out.", mood: "confident", at: "flask" },
-      ],
+      say: [{ text: "Now the acid: click the unknown HCl bottle. A pipette measures exactly 25.00 mL into the flask, which then goes under the burette.", mood: "focused", gesture: "point", at: "hcl" }],
       task: { label: "Click the unknown HCl bottle to pipette 25.00 mL into the flask", at: "hcl", done: (s) => s.sampleIn },
       then: [{ text: "25.00 mL of unknown acid, right under the burette.", mood: "happy", at: "flask" }],
       // A restarted rough trial already has its fresh sample.
@@ -107,14 +99,16 @@ function setUp(trial: number): Step[] {
       id: `indicator-${trial}`,
       say: first
         ? [
-            { text: "Next, the indicator. We'll use phenolphthalein.", mood: "happy", gesture: "point", at: "indicator" },
-            { text: "It's colorless in acid and turns pink as soon as the solution is just past neutral, so that pink is our signal to stop.", mood: "confident", at: "flask" },
+            { text: "Next, the indicator: click the phenolphthalein bottle.", mood: "happy", gesture: "point", at: "indicator" },
+            {
+              text: "It's colorless in acid and turns faint pink once there's a drop of base to spare. That lasting pink is the endpoint, where we stop.",
+              mood: "confident",
+              at: "flask",
+            },
           ]
         : [{ text: "Two drops of phenolphthalein, please.", mood: "happy", at: "indicator" }],
       task: {
-        label: (s) =>
-          s.view === "indicators" ? "Click the phenolphthalein bottle (the arrow shows which)" : "At the bench, click the indicator bottles for a closer look, then click phenolphthalein",
-        highlight: "view-overview",
+        label: "Click the phenolphthalein bottle (the arrow shows which)",
         at: "indicator",
         done: (s) => s.indicator === "phenolphthalein",
       },
@@ -123,15 +117,15 @@ function setUp(trial: number): Step[] {
   return steps;
 }
 
-/** The step ids for a burette reading: looking at it closely, then typing it on the computer. */
+/** The step ids for a burette reading: looking at it closely, then typing it in the box beside it. */
 export const LOOK_STEP = { initialReadingML: (trial: number) => `look-${trial}`, finalReadingML: (trial: number) => `lookfinal-${trial}` } as const;
 export const RECORD_STEP = { initialReadingML: (trial: number) => `initial-${trial}`, finalReadingML: (trial: number) => `final-${trial}` } as const;
 
 /**
- * Every burette reading is two steps, so the arrow never jumps ahead: first
- * the burette (its close-up), where Salty explains what to read; then, once
- * the student has looked, the computer. Already in the burette close-up, or
- * the reading already recorded: the look is done.
+ * Every burette reading is two steps: first the burette (its close-up),
+ * where Salty explains what to read; then, once the student has looked,
+ * typing it in the box beside the burette (or on the computer). Already in
+ * the burette close-up, or the reading already recorded: the look is done.
  */
 function reading(trial: number, field: "initialReadingML" | "finalReadingML", say: Line[], then?: Line[]): Step[] {
   const which = field === "initialReadingML" ? "initial" : "final";
@@ -140,7 +134,7 @@ function reading(trial: number, field: "initialReadingML" | "finalReadingML", sa
       id: LOOK_STEP[field](trial),
       say,
       task: {
-        label: `Click the burette to read the ${which} volume at the meniscus`,
+        label: `Click the burette to read the ${which} volume`,
         highlight: "view-burette",
         done: (s) => s.view === "burette" || recorded(s, trial, field),
       },
@@ -149,8 +143,10 @@ function reading(trial: number, field: "initialReadingML" | "finalReadingML", sa
       id: RECORD_STEP[field](trial),
       say: [],
       task: {
-        label: `Type the ${which} reading on the computer`,
-        highlight: "view-monitor",
+        label: `Type the ${which} reading in the box beside the burette, then press Enter`,
+        // Left the close-up: the arrow is back on the burette.
+        highlight: "view-burette",
+        at: "burette",
         done: (s) => recorded(s, trial, field),
       },
       then,
@@ -167,9 +163,18 @@ function run(trial: number): Step[] {
       id: `titrate-${trial}`,
       say: rough
         ? [
-            { text: "This first run is a rough trial: a quick estimate of where the endpoint is.", mood: "confident", at: "student" },
-            { text: "Click Swirl to keep the flask swirling, then open the stopcock to a steady stream so the base mixes in as it runs.", mood: "focused", gesture: "point", at: "stopcock" },
-            { text: "The moment the whole flask stays pink, close the stopcock.", mood: "focused", at: "flask" },
+            {
+              text: "This first run is a rough trial, a quick estimate. One NaOH neutralizes one HCl, so the base it takes tells us how much acid there is.",
+              mood: "confident",
+              gesture: "think",
+              at: "student",
+            },
+            {
+              text: "Open the stopcock to a steady stream; the flask swirls itself while it runs. The moment the whole flask stays pink, close the stopcock.",
+              mood: "focused",
+              gesture: "point",
+              at: "stopcock",
+            },
           ]
         : first
           ? [
@@ -183,9 +188,9 @@ function run(trial: number): Step[] {
                 mood: "focused",
                 at: "burette",
               },
-              { text: "Swirl after every drop. Stop at the first drop that turns the whole flask pink.", mood: "focused", gesture: "point", at: "flask" },
+              { text: "Stop at the first drop that turns the whole flask pink.", mood: "focused", gesture: "point", at: "flask" },
             ]
-          : [{ text: "Same technique: fast at first, then drop by drop near the endpoint, swirling as you go.", mood: "confident", at: "burette" }],
+          : [{ text: "Same technique: fast at first, then drop by drop near the endpoint.", mood: "confident", at: "burette" }],
       task: {
         label: rough ? "Run to the first lasting pink, then close the stopcock" : "Titrate to the endpoint, drop by drop at the end, then close the stopcock",
         highlight: "stopcock",
@@ -210,9 +215,9 @@ function run(trial: number): Step[] {
     ...reading(trial, "finalReadingML", [{ text: "Now read the final volume, the same way as before: eye level with the bottom of the meniscus.", mood: "focused", at: "burette" }]),
     {
       id: `calculate-${trial}`,
-      say: [{ text: "Then press Calculate to get the titre: the final reading minus the initial reading.", mood: "confident", at: "computer" }],
+      say: [{ text: "Now the titre: how much NaOH it took, the final reading minus the initial one. Click the computer and press Calculate.", mood: "confident", at: "computer" }],
       task: {
-        label: "Press Calculate",
+        label: "At the computer, press Calculate titre",
         highlight: "view-monitor",
         done: (s) => s.calculated.includes(trial),
       },
@@ -280,11 +285,26 @@ const steps: Step[] = [
   {
     id: "welcome",
     say: [
-      { text: "Hey, welcome to the lab! I'm Salty, and I'll be your lab partner today.", mood: "happy", gesture: "wave", at: "student" },
-      { text: "Drag to look around, and use the buttons at the top to look closely at the burette, the flask and the computer.", mood: "happy", at: "student" },
+      {
+        text: "Hey, I'm Salty, your lab partner today! Drag to look around, and click things on the bench to use them. Point at something first to see what a click will do.",
+        mood: "happy",
+        gesture: "wave",
+        at: "student",
+      },
     ],
   },
-  briefingStep(BRIEFING),
+  // The start card has the whole briefing; Salty says the gist, and each key idea at the step that needs it.
+  {
+    id: BRIEFING_STEP,
+    say: [
+      {
+        text: "Today we find the exact concentration of an unknown acid: a quick rough trial, then three careful ones. I'll explain each idea as we need it.",
+        mood: "confident",
+        gesture: "point",
+        at: "hcl",
+      },
+    ],
+  },
   {
     id: "goggles",
     say: [{ text: "Safety first. Your gloves are already on; now grab the goggles on the bench.", mood: "focused", gesture: "point", at: "goggles" }],
@@ -294,11 +314,9 @@ const steps: Step[] = [
   {
     id: "tour",
     say: [
-      { text: "Here's the setup. The burette will hold the 0.100 M NaOH, and you'll set it all up yourself.", mood: "confident", gesture: "point", at: "burette" },
-      { text: "The flask will hold exactly 25.00 mL of the unknown HCl. Until it's ready, the beaker under the burette catches anything that runs out.", mood: "confident", gesture: "point", at: "flask" },
-      { text: "The stopcock at the bottom of the burette controls the flow: turn it a little for drops, more for a stream.", mood: "focused", at: "stopcock" },
+      { text: "The burette will hold the 0.100 M NaOH. The stopcock at its bottom sets the flow: a little for drops, more for a stream.", mood: "confident", gesture: "point", at: "burette" },
+      { text: "The flask gets exactly 25.00 mL of the unknown acid. Until then, the beaker under the burette catches anything that runs out.", mood: "confident", gesture: "point", at: "flask" },
     ],
-    task: { label: "Click Burette to take a close look", highlight: "view-burette", done: (s) => s.view === "burette" },
   },
   ...setUp(ROUGH),
   ...run(ROUGH),
@@ -459,27 +477,6 @@ const interjections: Interjection[] = [
   },
 ];
 
-// Not swirling as the endpoint gets close: the base won't mix in, so the pink shows late (once a trial).
-for (const trial of [ROUGH, ...ACCURATE]) {
-  interjections.push({
-    id: `keep-swirling-${trial}`,
-    during: [`titrate-${trial}`],
-    when: (s) => s.stopcockOpen && !s.swirling && pastEquivalence(s) > -1.5 && pastEquivalence(s) < 0,
-    // Past the endpoint, the endpoint reaction matters more.
-    relevant: (s) => s.stopcockOpen && !s.swirling && pastEquivalence(s) < 0,
-    say: [{ text: "Keep the flask swirling as the base runs in, so it mixes and you see the true endpoint. Click Swirl, or press S.", mood: "focused", gesture: "point", at: "flask" }],
-    // Done by swirling, or by closing the stopcock (then the titration task carries on).
-    fix: { label: "Click Swirl (or press S) to keep the flask swirling", highlight: "swirl", at: "flask", done: (s) => s.swirling || !s.stopcockOpen },
-    fixed: [
-      {
-        text: (s) => (s.swirling ? "That's it: keep it swirling as the base goes in." : "Good. Swirl as the base goes in when you open it again."),
-        mood: "happy",
-        at: "flask",
-      },
-    ],
-  });
-}
-
 // Reaching the endpoint with the stopcock still open: said at once, cutting
 // in on anything else (a reminder, or his opening lines if the student
 // started early), because the endpoint won't wait. Once per trial, in the
@@ -494,27 +491,12 @@ for (const trial of [ROUGH, ACCURATE[0]]) {
     relevant: (s) => s.stopcockOpen,
     say: [
       {
-        text: (s) => (s.swirling ? "There's the pink, and it's staying! Close the stopcock now, and stop swirling." : "There's the pink, and it's staying! Close the stopcock now."),
+        text: "There's the pink, and it's staying! Close the stopcock now.",
         mood: "excited",
         gesture: "point",
         at: "stopcock",
       },
     ],
-  });
-}
-
-// Still swirling once the stopcock is closed at the endpoint: time to stop
-// (every trial: the student has already stopped the burette, so it gives
-// nothing away). Dropped if they stop first.
-for (const trial of [ROUGH, ...ACCURATE]) {
-  interjections.push({
-    id: `stop-swirling-${trial}`,
-    during: [`titrate-${trial}`, `lookfinal-${trial}`, `final-${trial}`, `calculate-${trial}`],
-    when: (s) => atEndpoint(s) && !s.stopcockOpen && s.swirling,
-    relevant: (s) => s.swirling,
-    say: [{ text: "The pink's staying, so you can stop swirling now. Click Stop swirling, or press S.", mood: "happy", gesture: "point", at: "flask" }],
-    fix: { label: "Click Stop swirling (or press S)", highlight: "swirl", at: "flask", done: (s) => !s.swirling },
-    fixed: [{ text: "Good. Now for the final reading.", mood: "happy", at: "burette" }],
   });
 }
 

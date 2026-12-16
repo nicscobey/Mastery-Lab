@@ -5,18 +5,18 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { balanceShows, levelML, type Bench } from "@/lib/labs/density/model";
-import { BALANCE } from "../3d/equipment/balance/index";
-import { Balance, WeighBoat } from "../3d/equipment/balance/model";
-import { Beaker } from "../3d/equipment/beaker/model";
-import { SafetyGoggles } from "../3d/equipment/goggles/model";
-import { cylinderLevelY } from "../3d/equipment/graduated-cylinder/index";
-import { GraduatedCylinder } from "../3d/equipment/graduated-cylinder/model";
-import { MetalSample, SampleDish } from "../3d/equipment/sample-dish/model";
-import { WashBottle } from "../3d/equipment/wash-bottle/model";
-import { ReadyProbe } from "../3d/lab-loading";
-import { PickLabel, usePick } from "../3d/pick";
-import type { Quality } from "../3d/quality";
-import { Room } from "../3d/room";
+import { BALANCE } from "../equipment/balance/index";
+import { Balance, WeighBoat } from "../equipment/balance/model";
+import { Beaker } from "../equipment/beaker/model";
+import { SafetyGoggles } from "../equipment/goggles/model";
+import { cylinderLevelY } from "../equipment/graduated-cylinder/index";
+import { GraduatedCylinder } from "../equipment/graduated-cylinder/model";
+import { MetalSample, SampleDish } from "../equipment/sample-dish/model";
+import { WashBottle } from "../equipment/wash-bottle/model";
+import { ReadyProbe } from "../shell/lab-loading";
+import { PickLabel, usePick } from "../shell/pick";
+import type { Quality } from "../shell/stage/quality";
+import { Room } from "../shell/room/room";
 
 // The density bench in 3D (docs/labs/density-lab.md §4): balance, sample
 // dish, graduated cylinder, beaker of water, wash bottle, paper towel and

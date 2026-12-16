@@ -149,6 +149,50 @@ free; repeats cost points. Update the "Scoring rubric" section of
 `docs/titration-lab.md` and the scoring module together. Decided
 2026-12-09.
 
+## New ideas (added 2026-12-15)
+
+### 1. Game mode for practice
+
+Practice from question banks is the most common homework, so make it more
+fun without changing how proficiency or grades work. Agreed with Nic
+2026-12-15. Builds on "Visible progress" in Game-like review formats below.
+
+**Ground rule:** reward accuracy and coming back, never raw speed or
+volume. Fast answers already put students on watch
+(`docs/practice-integrity-design.md` §4.4), so speed is never rewarded
+beyond the existing Fluent status. Nothing here changes grades.
+
+- **Next-goal meter (build first).** On each card, show how close the
+  student is to Proficient under the current rule ("3 more right puts you
+  at Proficient"), and celebrate when they get there.
+- **Points, kept out of the gradebook.** Points for right answers, a bonus
+  for getting right a question missed before, bigger rewards for reaching
+  Proficient or Fluent and for coming back on a later day. Daily cap so
+  grinding doesn't pay; voided cards earn nothing.
+- **Class goal, not a leaderboard.** A boss-battle bar per period ("Period 3
+  has defeated 412 of 500 this unit"), announced by Salty, with optional
+  period-vs-period comparison. No ranking of individual students.
+- **Game look** (how the practice screen looks):
+  - a class setting, on by default, for practice only; each student can
+    switch back to the plain look; quizzes and tests always stay plain;
+  - practice as a "run": a short mission screen at the start, a results
+    screen at the end (points, cards, the class bar);
+  - right answer: quick pop, "+10", combo counter; wrong answer: gentle
+    shake and Salty pointing to the explanation (no buzzer);
+  - Salty on screen reacting to streaks, comebacks and Proficient (reuse
+    the lab's Salty panel);
+  - bolder colors, a beaker-shaped progress bar, short celebrations for
+    Proficient, Fluent and new cards;
+  - sound optional, off by default; respects reduce-motion; every status
+    still has a word; CSS effects only, fast on a school Chromebook.
+- **Later, depending on how students react:** practice streaks counted in
+  school days (from the school calendar, with an occasional free skip day),
+  and a card to collect for each skill (shiny at Fluent; "needs a refresh"
+  instead of being taken away if the student slips below Proficient).
+- **Still to decide:** point values and the daily cap; whether the class
+  bar counts skills reaching Proficient or points; what copies to next
+  year (settings yes, points and cards no).
+
 ## New ideas (added 2026-12-10)
 
 ### 1. Balancing equations + Easy/Hard question banks (tabled 2026-12-10)
@@ -509,7 +553,7 @@ at a time. Ideas for a better flow:
 - Salty is the one who gives the hint above when a student asks for it.
 - Reuse the lab's Salty interface from outside the bench view: a small
   window with Salty's portrait and a dialogue box
-  (`app/ui/labs/3d/salty-panel.tsx`, `salty/portrait.tsx`).
+  (`app/ui/labs/shell/salty/salty-panel.tsx`, `salty/portrait.tsx`).
 
 ## New ideas (added 2026-12-03)
 

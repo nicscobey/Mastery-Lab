@@ -41,9 +41,7 @@ test("bench actions: refusals say why, and each action happens", async ({ page }
   await expect(toast).toHaveText("Goggles on.", { timeout: 5000 });
   await handBack();
 
-  // The first click on a bottle takes a closer look; the next tries to add it (no sample yet).
-  await act("indicator", "phenolphthalein");
-  await page.waitForTimeout(300);
+  // One click on a bottle tries to add it (no sample yet).
   await act("indicator", "phenolphthalein");
   await expect(toast).toHaveText("The flask is empty. Pipette the acid in first.");
 
@@ -55,9 +53,6 @@ test("bench actions: refusals say why, and each action happens", async ({ page }
   await act("indicator", "phenolphthalein");
   await expect(toast).toHaveText("Added 2 drops of phenolphthalein.", { timeout: 5000 });
   await handBack();
-  // The view followed the dropper to the flask: one click for the closer look, then the try.
-  await act("indicator", "phenolphthalein");
-  await page.waitForTimeout(300);
   await act("indicator", "phenolphthalein");
   await expect(toast).toHaveText("This flask already has phenolphthalein. Start a new trial for a fresh flask.");
 
@@ -69,8 +64,12 @@ test("bench actions: refusals say why, and each action happens", async ({ page }
   await act("newTrial");
   await expect(toast).toHaveText("Fresh 25.00 mL sample in a clean flask; burette refilled to 0.00 mL.");
 
-  // One thing at a time.
-  await act("goggles");
+  // A click while the hand is busy isn't refused: it's done once the hand is free.
+  // The second indicator plays faster than the first (about 1.4 s to the drops, not 2.25 s).
+  const added = Date.now();
+  await act("indicator", "phenolphthalein");
   await act("hcl");
-  await expect(toast).toHaveText("One thing at a time: let your hand finish.");
+  await expect(toast).toHaveText("Added 2 drops of phenolphthalein.", { timeout: 5000 });
+  expect(Date.now() - added).toBeLessThan(2200);
+  await expect(toast).toHaveText("The flask already has its sample. Click New trial for a fresh one.", { timeout: 5000 });
 });

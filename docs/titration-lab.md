@@ -183,7 +183,7 @@ first.**
 - **3D prototype (2026-12-01):** to judge Labster-level quality, a 3D bench
   uses `three`, `@react-three/fiber`,
   `@react-three/drei`, `@react-three/postprocessing` (+ `postprocessing`) and
-  `@types/three` (all approved). Code in `app/ui/labs/3d/`; HDRI in
+  `@types/three` (all approved). Code in `app/ui/labs/shell/` (shared) and `app/ui/labs/titration/`; HDRI in
   `public/labs/titration/` (CC0, see `CREDITS.md`). The 2D bench and engine
   are unchanged. **Decided 2026-12-05: the real lab is 3D** (the
   prototype). The 2D bench is no longer developed.
@@ -243,7 +243,7 @@ applied locally too (`npx supabase migration up`).
     bottles, each indicator bottle, the radio, Salty) shows a pointer
     cursor, a soft glow round its outline and a small label above it on
     hover ("Burette: read the volume"); clicking it goes there or uses it
-    (`app/ui/labs/3d/pick.tsx`; the glow is a screen-space shell, so it
+    (`app/ui/labs/shell/pick.tsx`; the glow is a screen-space shell, so it
     works at every graphics level). Not in its own close-up (nowhere closer
     to go). In any close-up a "Back to bench (B)" chip sits at the top
     center; B goes back too (not Esc, which leaves full screen). Keys 1–4:
@@ -264,10 +264,12 @@ applied locally too (`npx supabase migration up`).
     flask lags only by the drops in mid-air). Keys: [ and ] open/close, \
     closes. Opening the stopcock from the bench view moves in to a close-up
     of the flask under the burette ("titrate" view); Back to bench (or B) goes back;
-  - swirl is a **toggle** (2026-12-02; the Swirl button, S or Space): click
-    once to start, again to stop. In guided mode Salty reminds the student to
-    keep swirling as the endpoint nears. Swirl is off until the flask has its
-    sample. While swirling, the right hand takes the flask neck and
+  - swirling is **automatic** (2026-12-15, `docs/labs/unified-lab-ux.md`;
+    was a toggle with a Swirl button, S or Space): the flask swirls while the
+    stopcock is open and for 1.5 s after it closes, then stops by itself.
+    There's no Swirl button and no swirl reminder from Salty. Not before the
+    flask has its sample, not at the computer, and not while the hand is
+    busy with something else. While swirling, the right hand takes the flask neck and
     the flask circles (and tips) with it; swirling mixes the pink away
     faster. The grip is fitted to the glass: index and middle fingers round
     the neck, ring and little fingers on the cone, hand in from the right, so
@@ -345,7 +347,7 @@ applied locally too (`npx supabase migration up`).
       fingers clear the stopcock and the burette.
 
     The pose and grip were fitted by measuring the real hand model against
-    the dropper and the bench (`app/ui/labs/3d/hands/fit.ts`).
+    the dropper and the bench (`app/ui/labs/shell/hands/fit.ts`).
     `lib/labs/titration/test/dropper-grip.test.ts` checks:
     - the pinch, at holding and at a squeeze;
     - that nothing goes into the glass;
@@ -372,7 +374,7 @@ applied locally too (`npx supabase migration up`).
     entry is logged (`reading_rejected` with the reason, `record_reading`
     with whether it was correct);
   - first-person hands (MIT-licensed WebXR hand models, posed in code; see
-    public/labs/titration/CREDITS.md), resting in the bench view and out of
+    public/labs/CREDITS.md), resting in the bench view and out of
     sight in close-ups unless an action needs one (from any view, the left
     hand works the stopcock while it's being turned or is open, and swirling
     brings the right hand to the flask neck); always gloved (correct lab
@@ -409,7 +411,7 @@ applied locally too (`npx supabase migration up`).
     music starts at the first click or key press and stops on Leave lab.
 - **Salty, guided mode** (prototype). The start card offers **Guided, with
   Salty** or **Free play**; each visit gets a random unknown.
-  - **Salty in 3D** (`app/ui/labs/3d/salty/`, built in code, no model
+  - **Salty in 3D** (`app/ui/labs/shell/salty/`, built in code, no model
     files): a stylized but realistic husky in his Pacifica jersey ("PACIFICA",
     blue "00" with a green outline, blue/green trim), standing across the
     island with his paws on the service spine. Shell fur, husky markings,
@@ -452,7 +454,7 @@ applied locally too (`npx supabase migration up`).
     close up, on the test machine). The strand (shell) fur is kept: add
     `?fur=strands` to the lab's address to compare.
   - **Objective tracker** (top left, 2026-12-03,
-    `app/ui/labs/3d/objective-tracker.tsx`): small and see-through. Line 1:
+    `app/ui/labs/shell/hud/objective-tracker.tsx`): small and see-through. Line 1:
     where the student is ("Rough trial", "Trial 2" …) and a dot for each of
     Rough, 1, 2, 3 (done green, current amber, to do gray). Line 2: the task
     in hand, the guide's own words, including a fix-it task while a mistake
@@ -497,13 +499,14 @@ applied locally too (`npx supabase migration up`).
     Doing it again (before or after fixing it) gets a new, differently
     worded warning each time, replacing the one on screen. **Clicking
     something before it's time** (2026-12-02) gets an immediate reply saying
-    why it can't be done yet: the indicator before the sample is in, Swirl
-    with nothing in the flask, New trial before the rough trial's sample,
+    why it can't be done yet: the indicator before the sample is in, New trial before the rough trial's sample,
     the stopcock with an empty burette, the HCl before the burette is filled
-    and its initial reading recorded, Calculate before a titre, Record with an empty box, or anything while the
-    hand is still busy. Swirl is off at the computer (both hands are on the
-    keyboard there; going to the computer stops a swirl). These controls
-    stay clickable (not grayed out) so the click can be answered. The reply
+    and its initial reading recorded, Calculate before a titre, or Record with an empty box. A
+    click while the hand is busy is kept and done once the hand is free
+    (2026-12-15), and repeat hand actions play faster. The bottom controls
+    show only what works right now (2026-12-15): the stopcock once it can
+    be used, Close while it's open, New trial when it starts a trial (or
+    starts this one over). The reply
     cuts in at once; the line it interrupted comes back after it. **When two things
     compete** (2026-12-02): moments that won't wait also interrupt him:
     reaching the endpoint with the stopcock open ("There's the pink… close
@@ -582,15 +585,18 @@ applied locally too (`npx supabase migration up`).
     2026-12-05 from the rough trial's initial reading). Each reading is two
     steps. First a look step (`look-N` for the initial reading,
     `lookfinal-N` for the final): Salty says what to read, and the arrow is
-    on the burette ("Click the burette to read the initial volume at the
-    meniscus"). Then the record step (`initial-N`, `final-N`): the arrow
-    moves to the computer ("Type the initial reading on the computer").
+    on the burette ("Click the burette to read the initial volume"). Then the
+    record step (`initial-N`, `final-N`): a box opens beside the burette
+    with the cell already chosen ("Type the initial reading in the box beside
+    the burette, then press Enter"; 2026-12-15, was the computer). Recording
+    goes back to the bench. The computer still shows the table and still
+    takes readings.
     The look is done when the student is in the burette close-up (the
     computer and the titration close-up don't count), or once that
     reading is recorded. If they're already in the burette close-up, the
     arrow goes straight to the computer. Tests in `test/guide.test.ts`.
 - **End of a guided run (2026-12-05):** when Salty finishes his wrap-up, a
-  **results sheet** opens (`app/ui/labs/3d/lab-report.tsx`). It shows the
+  **results sheet** opens (`app/ui/labs/titration/lab-report.tsx`). It shows the
   student's accurate titres for reference, four boxes for their
   calculations (typed with units) and Salty's two questions. **Hand in**
   (once everything is answered) ends the attempt and shows the **report**:

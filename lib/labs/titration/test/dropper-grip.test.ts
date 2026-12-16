@@ -3,13 +3,13 @@ import { readFileSync } from "node:fs";
 import { before, test } from "node:test";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { indicatorBottleAt } from "@/app/ui/labs/3d/bench-layout";
-import { benchDistance, dropperDistance, handMesh, isPad, posedVertices, toHeld, type HandMesh } from "@/app/ui/labs/3d/hands/fit";
-import { ACTION_TIMES, DROPPER_SEAT, GRIPS, actionKeys, smooth, type Key } from "@/app/ui/labs/3d/hand-actions";
-import { DROPPER, DROPPER_PINCH_YAW, aim } from "@/app/ui/labs/3d/hand-pose";
+import { indicatorBottleAt } from "@/app/ui/labs/titration/bench-layout";
+import { benchDistance, dropperDistance, handMesh, isPad, posedVertices, toHeld, type HandMesh } from "@/app/ui/labs/shell/hands/fit";
+import { ACTION_TIMES, DROPPER_SEAT, GRIPS, actionKeys, smooth, type Key } from "@/app/ui/labs/titration/hand-actions";
+import { DROPPER, DROPPER_PINCH_YAW, aim } from "@/app/ui/labs/shell/hands/hand-pose";
 
 // The right hand holding the indicator dropper, measured on the real hand
-// model (public/labs/titration/hands/right.glb), posed as the lab poses it:
+// model (public/labs/hands/right.glb), posed as the lab poses it:
 // the thumb and index pads pinch the rubber bulb from opposite sides, the
 // squeeze presses them in, nothing goes into the glass, and over the whole
 // action (pick up, over the flask, squeeze, put down) no part of the glove
@@ -18,7 +18,7 @@ import { DROPPER, DROPPER_PINCH_YAW, aim } from "@/app/ui/labs/3d/hand-pose";
 
 let hand: HandMesh;
 before(async () => {
-  const buf = readFileSync(new URL("../../../../public/labs/titration/hands/right.glb", import.meta.url));
+  const buf = readFileSync(new URL("../../../../public/labs/hands/right.glb", import.meta.url));
   const gltf = await new Promise<{ scene: THREE.Object3D }>((resolve, reject) =>
     new GLTFLoader().parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), "", resolve, reject),
   );
@@ -82,7 +82,7 @@ test("dropper: taken from exactly where it sits in the bottle (no jump when the 
   // The bottle draws the same dropper model (equipment/dropper/model.tsx),
   // seated: its tip at DROPPER_SEAT, so its collar is centered 66 mm up and
   // its bulb starts at 71 mm, where the hand takes it from.
-  const src = readFileSync(new URL("../../../../app/ui/labs/3d/bench-props.tsx", import.meta.url), "utf8");
+  const src = readFileSync(new URL("../../../../app/ui/labs/titration/bench-props.tsx", import.meta.url), "utf8");
   assert.match(src, /<group ref=\{top\} position=\{\[0, DROPPER_SEAT\.y - 0\.004, 0\]\}>\s*<Dropper castShadow \/>/);
   assert.equal(+(DROPPER_SEAT.y + 0.064).toFixed(4), 0.066);
   assert.equal(+(DROPPER_SEAT.y + 0.069).toFixed(4), 0.071);

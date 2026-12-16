@@ -51,7 +51,7 @@ Searched the app, the lab and the migrations (2026-12-09): **nothing uses
 Supabase Realtime.** No `channel()`, broadcast, presence or
 `postgres_changes` anywhere in `app/` or `lib/`, and no table is in the
 `supabase_realtime` publication. The lab's "one tab wins" is plain HTTP:
-each save carries a tab id and a revision (`app/ui/labs/3d/attempt-sync.ts`,
+each save carries a tab id and a revision (`app/ui/labs/shell/attempt-sync.ts`,
 `/api/labs/attempts/[id]/save`). The browser client only opens a Realtime
 connection when a page subscribes to a channel, so today it never does.
 So turning off **"Allow public access"** can't break anything live. It's

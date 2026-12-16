@@ -171,7 +171,7 @@ without it).
   - the number of misreads (it picks Salty's next "Are you sure?");
   - and the guide's **step id** and `fired` list.
 
-  It's the test panel's checkpoint (`Saved` in `prototype.tsx`) without the
+  It's the test panel's checkpoint (`Saved` in `titration-lab.tsx`) without the
   parts that can't be stored: Salty's queued lines and fix-it tasks hold
   functions, so they aren't saved.
 
@@ -333,16 +333,16 @@ phase 3. The project avoids changing RPC signatures; see the note on
 
 | # | Change | Where |
 |---|---|---|
-| 1 | **Test panel and debug hooks off in production.** `?dev=1` only in development builds, and in a teacher's Preview (not saved). `window.__labState` only with the test panel. | `app/ui/labs/3d/prototype.tsx` |
+| 1 | **Test panel and debug hooks off in production.** `?dev=1` only in development builds, and in a teacher's Preview (not saved). `window.__labState` only with the test panel. | `app/ui/labs/titration/titration-lab.tsx` |
 | 2 | **No test jumps in saved attempts.** The panel isn't available there (item 1); the server also rejects `test_jump` events. | same; `save_lab_progress` |
-| 3 | **Start from the server.** On entering, call `start_lab_attempt`. Use its `attempt_id` (`startAttempt` already takes one) and its `sim` in place of `generateUnknown()`. If `saved` isn't empty, restore it (item 5). | `prototype.tsx` |
-| 4 | **A save loop** (§4.2): keeps the last saved `seq` and `revision`, batches new events, retries, flushes on leave and `pagehide`, and handles "open somewhere else". | new `app/ui/labs/3d/attempt-sync.ts` |
-| 5 | **Resume**: rebuild the bench and the guide from `resume_state`, reusing the test panel's checkpoint restore (`jumpToStep`'s reached-step branch and `store.restore`); add Salty's "Welcome back" line and the `resumed` event. | `prototype.tsx`, `salty-script.ts` |
-| 6 | **Hand-in through the server action**; the report shows the stored score. The browser no longer calls `scoreAttempt` itself; it waits for the result ("Scoring your lab…"). `endAttempt` is the server's job. | `lab-report.tsx`, `prototype.tsx`; new `lib/lab-attempt-actions.ts` |
+| 3 | **Start from the server.** On entering, call `start_lab_attempt`. Use its `attempt_id` (`startAttempt` already takes one) and its `sim` in place of `generateUnknown()`. If `saved` isn't empty, restore it (item 5). | `titration-lab.tsx` |
+| 4 | **A save loop** (§4.2): keeps the last saved `seq` and `revision`, batches new events, retries, flushes on leave and `pagehide`, and handles "open somewhere else". | new `app/ui/labs/shell/attempt-sync.ts` |
+| 5 | **Resume**: rebuild the bench and the guide from `resume_state`, reusing the test panel's checkpoint restore (`jumpToStep`'s reached-step branch and `store.restore`); add Salty's "Welcome back" line and the `resumed` event. | `titration-lab.tsx`, `salty-script.ts` |
+| 6 | **Hand-in through the server action**; the report shows the stored score. The browser no longer calls `scoreAttempt` itself; it waits for the result ("Scoring your lab…"). `endAttempt` is the server's job. | `lab-report.tsx`, `titration-lab.tsx`; new `lib/lab-attempt-actions.ts` |
 | 7 | **`SCORING_VERSION`** constant; the module otherwise unchanged (it's already pure and deterministic, so it runs in Node as is). | `lib/labs/titration/scoring.ts` |
 | 8 | **The attempt header** takes its times from the server; the browser's clock stays on each event as `client_at` only. The record's `unknown` field is filled only after hand-in. | `lib/labs/titration/attempt.ts` |
-| 9 | **Free play Finish** in the Menu (§6). | `prototype.tsx` |
-| 10 | **"Your progress is saved"** in Leave lab's confirmation becomes true; leaving waits for the flush (briefly) before going. | `prototype.tsx` |
+| 9 | **Free play Finish** in the Menu (§6). | `titration-lab.tsx` |
+| 10 | **"Your progress is saved"** in Leave lab's confirmation becomes true; leaving waits for the flush (briefly) before going. | `titration-lab.tsx` |
 | 11 | **The route:** the lab opens a given attempt (`/labs/titration?attempt=…`), tied to phase 1's lab page and **Enter the lab**. | `app/(app)/labs/titration/` |
 
 Items 4 and 6 add files outside the lab folders (`lib/lab-attempt-actions.ts`,

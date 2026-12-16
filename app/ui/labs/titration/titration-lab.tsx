@@ -1,0 +1,1373 @@
+"use client";
+
+import { useRouter, useSearchParams } from "next/navigation";
+import { labPageHref } from "@/lib/labs/registry";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { ControlsDialog, HIGHLIGHT, LabDialog, NUDGE_CSS, Nudge } from "../shell/lab-dialog";
+import { LabMenu } from "../shell/lab-menu";
+import { LeaveDialog, SaveNote } from "../shell/save-note";
+import { StartCard, type LabMode } from "../shell/start-card";
+import { useFullScreen } from "../shell/use-full-screen";
+import { useGraphics, useRadio } from "../shell/use-lab-settings";
+import { useAttempt } from "../shell/use-attempt";
+import { useHandActions } from "../shell/use-actions";
+import { endAttempt, logEvent, setAnswer, startAttempt, type AnswerValue, type AttemptRecord } from "@/lib/labs/titration/attempt";
+import { formatReading } from "@/lib/labs/titration/burette";
+import { ANALYTE_VOLUME_ML, BURETTE_CAPACITY_ML, LAB_VERSION, TITRANT_CONCENTRATION_M } from "@/lib/labs/titration/constants";
+import { BRIEFING_STEP, currentLine, currentTask, resolve, startGuide, type Highlight, type LabSnapshot, type Target } from "@/lib/labs/titration/guide";
+import { benchAtStep, snapshotOf } from "@/lib/labs/titration/jump";
+import { INDICATORS, indicatorColor, type IndicatorId } from "@/lib/labs/titration/indicators";
+import {
+  ALREADY_FILLED,
+  FILL_STOPCOCK_OPEN,
+  INDICATOR_ALREADY_IN,
+  NO_SAMPLE_YET,
+  READING_OFF_SCALE,
+  READING_OUT_OF_ORDER,
+  READING_REPLIES,
+  REPLIES,
+  ACID_TOO_EARLY,
+  BURETTE_EMPTY,
+  CALCULATE_NOT_YET,
+  DRAINED_TOO_FAR,
+  NEW_TRIAL_NOT_YET,
+  SALTY_QUESTIONS,
+  SALTY_SCRIPT,
+  SAMPLE_ALREADY_IN,
+  TITRE_NOT_POSITIVE,
+  WRONG_INDICATOR,
+  WELCOME_BACK,
+  WRONG_READING,
+  restartStep,
+  restarted,
+  stageOf,
+  stopcockReply,
+} from "@/lib/labs/titration/salty-script";
+import { CALCULATION_IDS, accurateTitres, checkState, scoreAttempt, type Score } from "@/lib/labs/titration/scoring";
+import { freePlayReport } from "@/lib/labs/titration/report";
+import { recordOf, type ResumeState, type SavedAttempt } from "@/lib/labs/titration/saved";
+import { getLabAttempt, handInLabAttempt, startLabAttempt, type HandInInput } from "@/lib/lab-attempt-actions";
+import type { SyncSnapshot } from "../shell/attempt-sync";
+import { generateUnknown } from "@/lib/labs/titration/unknown";
+import { flaskPH } from "@/lib/labs/titration/ph";
+import { answerChecks, check, flowCheck, perform, type Action, type Bench, type Done, type Refusal } from "@/lib/labs/titration/model";
+import { DROP_ML, flowLabel } from "./flow";
+import { STOPCOCK } from "../equipment/burette/index";
+import { stepControl } from "@/lib/labs/core/controls";
+import { createCheckpoints } from "../shell/checkpoints";
+import { createGuideStore, type GuideView } from "../shell/guide/guide-store";
+import { ACTION_TIMES, type HandAction, type HandActionKind } from "./hand-actions";
+import { BOTTLE_ORDER } from "./bench-props";
+import { LabCanvas, ORBIT_LIMITS, type Orbit, type View, type ViewMark } from "./lab-canvas";
+import { clampOrbit } from "../shell/camera-rig";
+import { preloadStage } from "../shell/stage/stage";
+import { picks, type PickItem } from "../shell/pick";
+import { LabLoading } from "../shell/lab-loading";
+import { FreePlayReportView, LabReport, sheetComplete } from "./lab-report";
+import { COLUMNS, parseReading, type Cell } from "./monitor";
+import { ReadingBox } from "../shell/hud/reading-box";
+import { BottomDock } from "../shell/hud/bottom-dock";
+import { BackToBench } from "../shell/hud/back-to-bench";
+import { HandInButton, HandInDialog } from "../shell/hand-in";
+import type { LabAccess } from "@/lib/labs/access";
+import { measureChannel, channelWav } from "../shell/radio/radio";
+import { ObjectiveTracker, type TrialDot } from "../shell/hud/objective-tracker";
+import { SaltyPanel } from "../shell/salty/salty-panel";
+import { prepareSalty, saltyBuilds } from "../shell/salty/load";
+import { TestPanel, type IndicatorChoice } from "./test-panel";
+
+// 3D prototype of the titration lab (docs/titration-lab.md), browser only.
+// The lab runs in full screen. The stopcock sets the flow: liquid leaves the
+// burette drop by drop (or as a stream) and lands in the flask a moment
+// later, counted in whole 0.05 mL drops so the two always agree.
+
+/** What each view is called (for screen readers). */
+const VIEW_NAMES: Record<View, string> = {
+  overview: "the bench",
+  burette: "the burette, close up",
+  flask: "the flask, close up",
+  monitor: "the computer",
+  titrate: "the flask and burette tip, close up",
+  indicators: "the indicator bottles, close up",
+};
+/** Number keys straight to a view. */
+const VIEW_KEYS: Record<string, View> = { "1": "overview", "2": "burette", "3": "flask", "4": "monitor" };
+/** A task about a view: its object is marked in the lab (it used to be a view button). */
+const VIEW_TASKS: Partial<Record<Highlight, { view: View; mark: ViewMark }>> = {
+  "view-burette": { view: "burette", mark: "burette" },
+  "view-flask": { view: "flask", mark: "flask" },
+  "view-monitor": { view: "monitor", mark: "computer" },
+};
+/** Every key, for the Controls screen (? opens it). */
+const CONTROLS: [string, string][] = [
+  ["Click an object", "Do what it's for now (point at it first to see what a click will do)"],
+  ["Click the burette", "Read it close up, then type the reading in the box beside it and press Enter"],
+  ["Tab, then Enter", "Move between the objects, and use the one outlined in blue"],
+  ["B", "Back to the bench"],
+  ["1 2 3 4", "The bench, the burette, the flask, the computer"],
+  ["Drag, or arrow keys", "Look around"],
+  ["Pinch or scroll, or + and −", "Step closer or back"],
+  ["0", "Look straight ahead again"],
+  ["[ and ]", "Close or open the stopcock a little"],
+  ["\\", "Close the stopcock"],
+  ["Enter", "Salty's next line (guided)"],
+  ["?", "This list"],
+  ["Esc", "Leave full screen"],
+];
+const CAPACITY_DROPS = Math.round(BURETTE_CAPACITY_ML / DROP_ML);
+/** How long the flask keeps swirling after the stopcock closes, ms. */
+const SWIRL_AFTER_MS = 1500;
+const briefing = SALTY_SCRIPT.briefing;
+/** Each guided step's name, for the test panel's jump (worded for the bench as that step finds it). */
+const STEP_NAMES = SALTY_SCRIPT.steps.map((st, i) => {
+  const name = st.task
+    ? resolve(st.task.label, snapshotOf(benchAtStep(SALTY_SCRIPT, i, 24), 24))
+    : st.id === BRIEFING_STEP
+      ? "Briefing"
+      : st.id === "welcome"
+        ? "Welcome"
+        : "Wrap-up";
+  return `${stageOf(st.id)}: ${name}`;
+});
+
+type Mode = LabMode;
+/** Events saved at once (a reading, New trial, a restart, coming back); others within 10 seconds. */
+const SAVE_AT_ONCE = new Set(["record_reading", "reading_rejected", "new_trial", "trial_restarted", "calculate_titre", "answer_checked", "resumed"]);
+/** How the student knows a trial (record trial 1 is the Rough column). */
+const trialTitle = (trial: number) => (trial === 1 ? "the rough trial" : `Trial ${trial - 1}`);
+/** A results-table cell as the student knows it, for the reading box. */
+const cellName = (c: Cell) => `${COLUMNS[c.column] === "Rough" ? "Rough trial" : `Trial ${COLUMNS[c.column]}`}: ${c.field === "initialReadingML" ? "initial" : "final"} reading`;
+
+/** Where Salty keeps his eye while the student works on a task. */
+const WATCH: Record<Highlight, Target> = {
+  "view-overview": "student",
+  "view-burette": "burette",
+  "view-flask": "flask",
+  "view-monitor": "computer",
+  stopcock: "stopcock",
+  swirl: "flask",
+  "new-trial": "flask",
+};
+
+export default function TitrationLab({ access }: { access: LabAccess }) {
+  const params = useSearchParams();
+  // The test panel and debug hooks: development builds and a teacher's Preview only (lib/labs/access.ts).
+  const dev = access.devTools && params.get("dev") === "1";
+  const forcedParam = dev ? params.get("quality") : null;
+  // Salty's fur: plush (default, light) or strands (?fur=strands: detailed, heavy).
+  const furStyle = params.get("fur") === "strands" ? "strands" : "plush";
+  const forced = forcedParam === "high" || forcedParam === "medium" || forcedParam === "low" ? forcedParam : null;
+  // Full screen, loading and starting (shell/use-full-screen.ts). Leaving
+  // full screen saves and stops the flask swirling (set below).
+  const onExit = useRef(() => {});
+  const screen = useFullScreen(onExit);
+  const { shell, labRef, immersive, fallback, ready, started, onReady } = screen;
+  // Graphics: Auto (starts from the device, steps down if frames are slow) or a fixed level (remembered).
+  const { graphics, quality, choose: chooseGraphics, onDecline } = useGraphics(forced, started, screen.enteredAt);
+  const [view, setView] = useState<View>("overview");
+  const [indicator, setIndicator] = useState<IndicatorChoice>("none");
+  // The unknown: the server's for a saved attempt (docs/lab-attempts-design.md §5.1);
+  // a random one in Preview or when the lab can't save (the dev test panel can override it).
+  const [unknown, setUnknown] = useState(() => generateUnknown());
+  const [concentrationText, setConcentrationText] = useState(() => unknown.concentrationM.toFixed(3));
+  // The lab page sends the student here in one mode (?mode=guided|free);
+  // ?new=1 starts a new attempt in that mode instead of resuming. Without a
+  // mode (the test tools), both are offered.
+  const modeParam = params.get("mode");
+  const onlyMode: Mode | null = modeParam === "guided" ? "guided" : modeParam === "free" ? "free_play" : null;
+  // An assigned lab (?assignment=, phase 7): its attempt belongs to that assignment, guided only.
+  const assignmentParam = params.get("assignment");
+  const assignmentId =
+    onlyMode === "guided" && assignmentParam && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(assignmentParam)
+      ? assignmentParam
+      : null;
+  const startNew = useRef(params.get("new") === "1");
+  const router = useRouter();
+  const [mode, setMode] = useState<Mode>(onlyMode ?? "guided");
+  // While the student reads the start card: the room's downloads, and Salty's
+  // build in a worker (he froze the page for seconds when built on opening).
+  // Once, at the quality the lab opens with.
+  useEffect(() => {
+    preloadStage(quality);
+    if (onlyMode !== "free_play") prepareSalty(quality, furStyle);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const guided = mode === "guided";
+  const [goggles, setGoggles] = useState(false);
+  const [toast, setToast] = useState<{ text: string; id: number } | null>(null);
+  const toastTimer = useRef<number | undefined>(undefined);
+  const showToast = (text: string) => {
+    window.clearTimeout(toastTimer.current);
+    // eslint-disable-next-line react-hooks/purity -- runs from clicks and timers only, never while drawing
+    setToast({ text, id: Date.now() });
+    toastTimer.current = window.setTimeout(() => setToast(null), 2800);
+  };
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+  const [panelOpen, setPanelOpen] = useState(true);
+  // The Menu (top right), the Controls screen, and Leave lab's confirmation.
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  // New trial (or the NaOH bottle) mid-trial: the trial to start over, while its confirmation is open.
+  const [confirmRestart, setConfirmRestart] = useState<number | null>(null);
+  const fpsRef = useRef<HTMLSpanElement>(null);
+  const orbit = useRef<Orbit>({ yaw: 0, pitch: 0, zoom: 1 });
+
+  // Liquid, in whole drops: left the burette (since it was filled), and
+  // landed in the flask (since the sample went in) or the waste beaker.
+  const [dispensedDrops, setDispensedDrops] = useState(0);
+  const [landedDrops, setLandedDrops] = useState(0);
+  const [wasteDrops, setWasteDrops] = useState(0);
+  // The setup. The lab starts with an empty burette and an empty flask
+  // beside the stand (a waste beaker under the burette): the student fills
+  // the burette, runs a little out so the meniscus is on the scale, and
+  // pipettes the acid into the flask, which then goes under the burette.
+  // `fillDrops` is the reading just after filling, in drops (negative: above
+  // the 0.00 line); null while the burette is empty.
+  const [fillDrops, setFillDrops] = useState<number | null>(null);
+  const [sampleIn, setSampleIn] = useState(false);
+  const sampleInRef = useRef(false);
+  const fillRef = useRef<number | null>(null);
+  const putSample = (on: boolean) => {
+    sampleInRef.current = on;
+    setSampleIn(on);
+  };
+  const fill = (drops: number) => {
+    fillRef.current = drops;
+    setFillDrops(drops);
+    setDispensedDrops(0);
+  };
+
+  // Checks on what's run out (set below, each render, so they see the lab as it is now).
+  const flowChecks = useRef<(dispensed: number) => void>(() => {});
+  const onFlow = useCallback((dispensed: number, landed: number) => {
+    if (dispensed) setDispensedDrops((d) => Math.min(CAPACITY_DROPS - (fillRef.current ?? 0), d + dispensed));
+    if (landed && sampleInRef.current) setLandedDrops((l) => l + landed);
+    else if (landed) setWasteDrops((w) => w + landed);
+    if (dispensed) flowChecks.current(dispensed);
+  }, []);
+  const jumpTo = (mL: number) => {
+    const drops = Math.round(mL / DROP_ML);
+    if (fillRef.current === null) fill(0);
+    putSample(true);
+    setDispensedDrops(drops - (fillRef.current ?? 0));
+    setLandedDrops(drops);
+  };
+
+  // The right hand's bench actions (goggles, indicator, filling, pipetting):
+  // one at a time; the change in the lab happens when the hand does it.
+  const hands = useHandActions<HandActionKind, Pick<HandAction, "indicator">>(ACTION_TIMES);
+  const { action, busy, run: runAction } = hands;
+
+  // Stopcock (0 closed … 1 fully open) and swirling, read every frame by the scene.
+  const [opening, setOpening] = useState(0);
+  const stopcock = useRef(0);
+  const swirling = useRef(false);
+  const [swirlingOn, setSwirlingOn] = useState(false);
+  const setOpen = (v: number) => {
+    const x = Math.max(0, Math.min(1, Math.round(v * 100) / 100));
+    // Opening it from the bench eases in close, to see the drops and the color.
+    if (x > 0 && stopcock.current === 0 && view === "overview") setView("titrate");
+    stopcock.current = x;
+    setOpening(x);
+  };
+  const setSwirl = (on: boolean) => {
+    // Only a flask under the burette, and not while the hand is busy.
+    if (on && (!sampleInRef.current || busy.current)) return;
+    swirling.current = on;
+    setSwirlingOn(on);
+  };
+
+  // The attempt record (lib/labs/titration/attempt): the results table fills it.
+  const [attempt, setRecord] = useState<AttemptRecord>(() => startAttempt({ unknown, mode: "guided" }));
+  /** Adds to the attempt record. Once handed in (ended), it no longer changes. */
+  const setAttempt = useCallback((add: (a: AttemptRecord) => AttemptRecord) => setRecord((a) => (a.header.endedAt === null ? add(a) : a)), []);
+  // The end of a guided run (lab-report.tsx): the results sheet's answers so far, and whether it's open.
+  const [draft, setDraft] = useState<Record<string, AnswerValue>>({});
+  const [reportOpen, setReportOpen] = useState(false);
+  const [calculated, setCalculated] = useState<number[]>([]);
+  const [selected, setSelected] = useState<Cell | null>({ column: 0, field: "initialReadingML" });
+  // Readings Salty has questioned (picks his next "Are you sure?"; saved with the bench).
+  const misreads = useRef(0);
+
+  // Saving (docs/lab-attempts-design.md): a student's attempt is saved as they
+  // go and comes back where they left it. A teacher's Preview, the test panel,
+  // or a server that can't be reached run the lab unsaved, with a note saying so.
+  // The save loop, hiding and closing the page, and handing in are the shell's (shell/use-attempt.ts).
+  const saver = useAttempt({ saves: access.saves && !dev && !access.preview, events: attempt.events, atOnce: SAVE_AT_ONCE });
+  const { saving, syncRef, note: saveNote, status: syncStatus, connecting, scoring, handInError, setHandInError } = saver;
+  useEffect(() => {
+    onExit.current = () => {
+      void syncRef.current?.saveOnLeave();
+      setSwirl(false);
+    };
+  });
+  const [resumed, setResumed] = useState(false);
+  // The score the server worked out and stored (a saved guided attempt).
+  const [serverScore, setServerScore] = useState<Score | null>(null);
+  // Free play: Finish (in the Menu), then its report.
+  const [confirmFinish, setConfirmFinish] = useState(false);
+  const [freeReportOpen, setFreeReportOpen] = useState(false);
+
+  const startLab = screen.start;
+  // Test panel checkpoints (see below), cleared for a new attempt.
+  const [checkpoints] = useState(() => createCheckpoints<Saved>());
+  /** An unsaved attempt, kept in the page only (Preview, the test panel, or no server). */
+  const startLocal = (chosen: Mode) => {
+    setMode(chosen);
+    setRecord(startAttempt({ unknown, mode: chosen }));
+    setDraft({});
+    setResumed(false);
+    setServerScore(null);
+    setFreeReportOpen(false);
+    checkpoints.clear();
+  };
+  /** The student's attempt in this mode from the server: resumed, or a new one (`startNew` abandons the old one). */
+  const begin = (chosen: Mode, startNew: boolean) =>
+    saver.begin(() => startLabAttempt(chosen, startNew, chosen === "guided" ? assignmentId : null), applySaved, () => startLocal(chosen));
+  const enterLab = async (chosen: Mode) => {
+    const fresh = chosen !== mode || attempt.events.length === 0 || attempt.header.endedAt !== null;
+    // Full screen first: the browser allows it only straight after the click.
+    await screen.enter();
+    if (saving && (fresh || !syncRef.current)) {
+      // "Start a new attempt instead" (on the lab page) applies to the first entry only.
+      const abandon = startNew.current;
+      startNew.current = false;
+      await begin(chosen, abandon);
+    }
+    else if (fresh) startLocal(chosen);
+  };
+  const leaveLab = () => {
+    void syncRef.current?.saveOnLeave();
+    // Back to the lab page (your attempts, the report); the test tools' page stays.
+    if (onlyMode) router.push(labPageHref("titration", assignmentId));
+    setConfirmLeave(false);
+    setSwirl(false);
+    screen.exit();
+  };
+
+  // The radio (shell/use-lab-settings.ts): plays only while the student is in the lab, from Start.
+  const { channel, setChannel, channelName, nextChannel: tuneNext } = useRadio(immersive && started);
+  // For checks (test panel only): render a channel offline and measure its loudness.
+  useEffect(() => {
+    if (dev) Object.assign(window, { __labRadioMeasure: measureChannel, __labRadioWav: channelWav });
+  }, [dev]);
+  const nextChannel = () => showToast(tuneNext());
+
+  const parsed = Number(concentrationText);
+  const concentrationValid = concentrationText.trim() !== "" && Number.isFinite(parsed) && parsed > 0 && parsed <= 1;
+  const concentration = concentrationValid ? parsed : 0.1;
+  const dispensedML = dispensedDrops * DROP_ML;
+  const landedML = landedDrops * DROP_ML;
+  // The scale reading (to the drop): where it was filled to, plus what's run out since.
+  const reading = fillDrops === null ? 0 : Math.round((fillDrops + dispensedDrops) * DROP_ML * 100) / 100;
+  const remainingDrops = fillDrops === null ? 0 : CAPACITY_DROPS - fillDrops - dispensedDrops;
+  const pH = flaskPH({ acidConcentrationM: concentration, baseVolumeML: landedML });
+  const color = indicator === "none" ? null : indicatorColor(indicator, pH);
+  const flaskVolume = sampleIn ? ANALYTE_VOLUME_ML + landedML : 0;
+  const wasteML = wasteDrops * DROP_ML;
+
+  // ---------------------------------------------------------------- Salty (guided mode)
+  const snapshot = useMemo<LabSnapshot>(
+    () => ({
+      view,
+      goggles,
+      indicator: indicator === "none" ? null : indicator,
+      stopcockOpen: opening > 0,
+      buretteFilled: fillDrops !== null,
+      sampleIn,
+      swirling: swirlingOn,
+      landedML,
+      equivalenceML: (concentration * ANALYTE_VOLUME_ML) / TITRANT_CONCENTRATION_M,
+      readingML: reading,
+      buretteEmpty: fillDrops !== null && remainingDrops <= 0,
+      trials: attempt.trials,
+      calculated,
+    }),
+    [view, goggles, indicator, opening, fillDrops, sampleIn, swirlingOn, landedML, concentration, reading, remainingDrops, attempt.trials, calculated],
+  );
+  const [store] = useState(() => createGuideStore(SALTY_SCRIPT, snapshot));
+  const { guide, said } = useSyncExternalStore(store.subscribe, store.getState, store.getState);
+  useEffect(() => {
+    if (guided && immersive && started) store.observe(snapshot);
+  }, [store, snapshot, guided, immersive, started]);
+  // Each reaction (mistakes included) goes in the attempt record, for scoring.
+  const logged = useRef(0);
+  useEffect(() => {
+    const fresh = guide.fired.slice(logged.current);
+    logged.current = guide.fired.length;
+    if (fresh.length) setAttempt((a) => fresh.reduce((r, id) => logEvent(r, "salty_reaction", { id }), a));
+  }, [guide.fired, setAttempt]);
+
+  // ---------------------------------------------------------------- The end: results sheet, then the report
+  // When Salty has finished (guided), the results sheet opens: the student's
+  // calculations and his questions. Handing it in ends the attempt; the score
+  // comes from the scoring module, by area, with what lost points.
+  const runOver = guided && started && guide.phase === "end";
+  const [sheetShown, setSheetShown] = useState(false);
+  if (runOver !== sheetShown) {
+    setSheetShown(runOver);
+    if (runOver) setReportOpen(true);
+  }
+  /**
+   * Ends the attempt. A saved one ends on the server, which reveals the
+   * unknown and (guided) scores it there (docs/lab-attempts-design.md §5.2);
+   * an unsaved one ends here. False if it didn't go through.
+   */
+  const finish = async (final: AttemptRecord): Promise<boolean> => {
+    if (!syncRef.current) {
+      setRecord(endAttempt(final));
+      return true;
+    }
+    const r = await saver.handIn(
+      (sync) => ({
+        attemptId: final.header.attemptId,
+        revision: sync.revision,
+        tabId: sync.tabId,
+        events: final.events.filter((e) => e.seq > sync.lastSeq),
+        trials: final.trials,
+        answers: final.answers,
+      }),
+      (input) => handInLabAttempt(input as HandInInput),
+      getLabAttempt,
+    );
+    if (!r) return false;
+    setRecord(recordOf(r.attempt, LAB_VERSION));
+    setServerScore(r.score);
+    return true;
+  };
+  // "Check my answers" (results sheet): each calculation filled in, changed
+  // since its last check and not locked gets a check, logged for scoring.
+  const checks = Object.fromEntries(CALCULATION_IDS.map((id) => [id, checkState(attempt, id)])) as Record<(typeof CALCULATION_IDS)[number], ReturnType<typeof checkState>>;
+  const checkAnswers = () => setAttempt((a) => answerChecks(a, draft).reduce((r, e) => logEvent(r, e.type, e.detail), a));
+  // Hand in asks first (shell/hand-in.tsx); the question closes once it's gone through.
+  const [confirmHandIn, setConfirmHandIn] = useState(false);
+  const handIn = async () => {
+    if (attempt.header.endedAt !== null || scoring) return;
+    if (await finish(Object.entries(draft).reduce((r, [id, v]) => setAnswer(r, id, v), logEvent(attempt, "hand_in")))) setConfirmHandIn(false);
+  };
+  // The server's score for a saved attempt; worked out here for an unsaved one
+  // (the same module, the same record, so the same result).
+  const score = attempt.header.endedAt !== null ? (serverScore ?? scoreAttempt(attempt, SALTY_QUESTIONS)) : null;
+  /** Free play's end (the Menu's Finish): no score, a report of the readings and results. */
+  const finishFreePlay = async () => {
+    if (scoring) return;
+    if (attempt.header.endedAt === null && !(await finish(logEvent(attempt, "finish")))) return;
+    setConfirmFinish(false);
+    setFreeReportOpen(true);
+  };
+  const closeReport = () => {
+    setReportOpen(false);
+    labRef.current?.focus({ preventScroll: true });
+  };
+
+  // ---------------------------------------------------------------- Jump to a step (test panel)
+  // Any step of the guided lab, past or future. A step already reached comes
+  // back as the student left it (saved at the start of each step); any other
+  // is set up as if every step before it had been done right (jump.ts).
+  type Saved = {
+    view: View;
+    goggles: boolean;
+    indicator: IndicatorChoice;
+    fillDrops: number | null;
+    dispensedDrops: number;
+    landedDrops: number;
+    wasteDrops: number;
+    sampleIn: boolean;
+    trials: AttemptRecord["trials"];
+    calculated: number[];
+    selected: Cell | null;
+    guide: GuideView<LabSnapshot, Target, Highlight>;
+    snapshot: LabSnapshot;
+  };
+  const latest = useRef<Saved | null>(null);
+  useEffect(() => {
+    latest.current = { view, goggles, indicator, fillDrops, dispensedDrops, landedDrops, wasteDrops, sampleIn, trials: attempt.trials, calculated, selected, guide: store.getState(), snapshot };
+  });
+  // What a save sends (attempt-sync.ts): the record, the answers so far, and the bench to resume from.
+  const syncNow = useRef<SyncSnapshot | null>(null);
+  useEffect(() => {
+    const ended = guide.phase === "end";
+    const resume: ResumeState = {
+      v: 1,
+      stepId: guided && !ended ? (SALTY_SCRIPT.steps[guide.step]?.id ?? null) : null,
+      fired: guide.fired,
+      goggles,
+      indicator: indicator === "none" ? null : indicator,
+      fillDrops,
+      dispensedDrops,
+      landedDrops,
+      wasteDrops,
+      sampleIn,
+      calculated,
+      selected,
+      misreads: misreads.current,
+    };
+    syncNow.current = { events: attempt.events, trials: attempt.trials, answers: guided ? draft : {}, resume };
+  });
+  // When to save (§4.2): events save at once or within 10 seconds (use-attempt.ts); a new step, the results sheet and Start at once.
+  useEffect(() => {
+    if (syncRef.current && started) void syncRef.current.saveNow();
+  }, [syncRef, guide.step, reportOpen, started]);
+  useEffect(() => {
+    syncRef.current?.changed();
+  }, [syncRef, draft, goggles, indicator, fillDrops, dispensedDrops, landedDrops, wasteDrops, sampleIn, calculated, selected, guide.fired]);
+
+  const markKey = dev && immersive && started && guided ? `step-${guide.step}` : null;
+  useEffect(() => {
+    if (markKey && latest.current) checkpoints.mark(markKey, () => markKey, latest.current);
+  }, [markKey, checkpoints]);
+  const stepOf = (key: string) => Number(key.split("-")[1]);
+  const jumpToStep = (index: number) => {
+    const eq = snapshot.equivalenceML;
+    const reached = guided ? checkpoints.getState().find((c) => stepOf(c.key) === index) : undefined;
+    let x: Saved;
+    if (reached) {
+      checkpoints.rewind(reached.id);
+      x = reached.state;
+    } else {
+      // Not reached yet (or free play): set up as if every earlier step was done right.
+      checkpoints.keep((c) => stepOf(c.key) < index);
+      const b = benchAtStep(SALTY_SCRIPT, index, eq);
+      const s = snapshotOf(b, eq);
+      const g = { ...startGuide(), step: index };
+      const first = currentLine(SALTY_SCRIPT, g);
+      x = {
+        view: "overview",
+        goggles: b.goggles,
+        indicator: b.indicator ?? "none",
+        fillDrops: b.fillDrops,
+        dispensedDrops: b.dispensedDrops,
+        landedDrops: b.landedDrops,
+        wasteDrops: b.wasteDrops,
+        sampleIn: b.sampleIn,
+        trials: b.trials,
+        calculated: b.calculated,
+        selected: b.selected,
+        guide: { guide: g, said: first ? { seq: 0, line: first, text: resolve(first.text, s) } : null },
+        snapshot: s,
+      };
+    }
+    applyBench(x);
+    setAttempt((a) => logEvent({ ...a, trials: x.trials }, "test_jump", { step: SALTY_SCRIPT.steps[index]?.id ?? "end" }));
+    if (guided) {
+      logged.current = x.guide.guide.fired.length;
+      store.restore(x.guide, x.snapshot);
+    }
+    showToast(`Jumped to step ${index + 1}: ${STEP_NAMES[index] ?? "the end"}`);
+  };
+  /** Puts the bench as `x` has it, stopping whatever's going on (a hand action, the flow, swirling). */
+  const applyBench = (x: Omit<Saved, "trials" | "guide" | "snapshot">) => {
+    hands.stop();
+    setOpen(0);
+    setSwirl(false);
+    setView(x.view);
+    setGoggles(x.goggles);
+    setIndicator(x.indicator);
+    fillRef.current = x.fillDrops;
+    setFillDrops(x.fillDrops);
+    setDispensedDrops(x.dispensedDrops);
+    setLandedDrops(x.landedDrops);
+    setWasteDrops(x.wasteDrops);
+    putSample(x.sampleIn);
+    setCalculated(x.calculated);
+    setSelected(x.selected);
+  };
+
+  // ---------------------------------------------------------------- A saved attempt (docs/lab-attempts-design.md §4)
+  /**
+   * Opens an attempt from the server: its record, the bench as last saved
+   * (anything in motion stops), and Salty at the saved step, from its first
+   * line, after "Welcome back". A new attempt starts at the beginning.
+   */
+  const applySaved = (saved: SavedAttempt) => {
+    const sim = saved.sim ?? unknown.concentrationM;
+    setUnknown({ concentrationM: sim, seed: 0 });
+    setConcentrationText(sim.toFixed(3));
+    setMode(saved.mode);
+    checkpoints.clear();
+    setServerScore(null);
+    setHandInError(null);
+    setFreeReportOpen(false);
+    const back = saved.events.length > 0;
+    setResumed(back);
+    const record = recordOf(saved, LAB_VERSION, sim);
+    setRecord(back ? logEvent(record, "resumed", { revision: saved.revision }) : record);
+    setDraft(saved.answers);
+
+    const eq = (sim * ANALYTE_VOLUME_ML) / TITRANT_CONCENTRATION_M;
+    const r = saved.resume;
+    const start = benchAtStep(SALTY_SCRIPT, 0, eq);
+    const b = r
+      ? { goggles: r.goggles, fillDrops: r.fillDrops, dispensedDrops: r.dispensedDrops, sampleIn: r.sampleIn, landedDrops: r.landedDrops, wasteDrops: r.wasteDrops, indicator: r.indicator, trials: saved.trials, calculated: r.calculated, selected: r.selected }
+      : { ...start, trials: saved.trials };
+    applyBench({ ...b, view: "overview", indicator: b.indicator ?? "none" });
+    misreads.current = r?.misreads ?? 0;
+    if (saved.mode === "guided") {
+      const steps = SALTY_SCRIPT.steps;
+      // By step id, so a script change between visits can't land on the wrong step.
+      // A step that no longer exists: that trial's first step (or the start).
+      let index = 0;
+      if (r?.stepId) {
+        index = steps.findIndex((st) => st.id === r.stepId);
+        const trial = /-(\d+)$/.exec(r.stepId)?.[1];
+        if (index < 0) index = Math.max(0, trial ? steps.findIndex((st) => st.id.endsWith(`-${trial}`)) : 0);
+      }
+      const finished = r !== null && r.stepId === null;
+      const g = finished
+        ? { ...startGuide(), step: steps.length - 1, phase: "end" as const, fired: r.fired }
+        : { ...startGuide(), step: index, fired: r?.fired ?? [] };
+      const s = snapshotOf(b, eq);
+      const first = currentLine(SALTY_SCRIPT, g);
+      logged.current = g.fired.length;
+      store.restore({ guide: g, said: first ? { seq: 0, line: first, text: resolve(first.text, s) } : null }, s);
+      if (back && !finished) store.say(WELCOME_BACK);
+    }
+    saver.connect(saved, () => syncNow.current!);
+  };
+
+  const line = guided ? currentLine(SALTY_SCRIPT, guide) : null;
+  // An object tabbed to takes Enter (so Salty's bubble doesn't offer it).
+  const pickFocused = useSyncExternalStore(picks.subscribe, () => picks.getState().focused !== null, () => false);
+  const task = guided ? currentTask(SALTY_SCRIPT, guide) : null;
+  const voice = useRef(0);
+  const portraitSlot = useRef<HTMLButtonElement>(null);
+  // 3D Salty in view (his portrait shows only when he isn't).
+  const [saltyVisible, setSaltyVisible] = useState(true);
+  // The tracker: where the student is, a dot per trial (Rough = trial 1, then 2–4), and the task.
+  const stepId = SALTY_SCRIPT.steps[guide.step]?.id;
+  const trialNow = stepId === undefined || stepId === "wrap-up" ? 5 : Number(stepId.split("-")[1]) || 0;
+  const dots: TrialDot[] = ["Rough", "1", "2", "3"].map((label, i) => ({ label, state: i + 1 < trialNow ? "done" : i + 1 === trialNow ? "current" : "todo" }));
+  // A task on something on the bench (a bottle, the goggles) while looking
+  // closely at something else: the way back to the bench is the next step.
+  const onBench = task?.at === "goggles" || task?.at === "naoh" || task?.at === "hcl" || task?.at === "indicator";
+  const benchInView = view === "overview" || (view === "indicators" && task?.at === "indicator");
+  const next: Highlight | undefined = task?.highlight ?? (onBench && !benchInView ? "view-overview" : undefined);
+  const highlight = (id: Highlight) => (next === id ? HIGHLIGHT : "");
+  const nudge = (id: Highlight, from: "above" | "below") => (next === id ? <Nudge from={from} /> : null);
+  // A view to go to: an arrow on its object when it's in view (from the
+  // bench, or the flask from the titration close-up); otherwise the way
+  // there is back to the bench first.
+  const viewTask = next ? VIEW_TASKS[next] : undefined;
+  const viewMark = viewTask && view !== viewTask.view && (view === "overview" || (viewTask.mark === "flask" && view === "titrate")) ? viewTask.mark : null;
+  const backNext = next === "view-overview" || (viewTask !== undefined && view !== viewTask.view && viewMark === null);
+  const watch: Target | null = opening > 0 ? "flask" : (task?.at ?? (task?.highlight ? WATCH[task.highlight] : null));
+
+  /** Salty replies at once (guided; a newer reply replaces an older one), or a short note does (free play). */
+  const tell = (lines: Parameters<typeof store.say>[0], note: string) => (guided ? store.say(lines, REPLIES) : showToast(note));
+
+  // ---------------------------------------------------------------- The lab model (lib/labs/titration/model.ts)
+  // What each action does, and why one is refused, lives in the pure model;
+  // this page asks it, plays the motion, and shows Salty's reply or a note.
+  /** The bench as this render has it, for the model. */
+  const benchNow = (): Bench => benchAt(stopcock.current, swirling.current);
+  /** The bench with the stopcock and swirling as given (as drawn: the state, not the refs). */
+  const benchAt = (stopcockOpening: number, swirlingNow: boolean): Bench => ({
+    mode,
+    stepId,
+    equivalenceML: snapshot.equivalenceML,
+    goggles,
+    fillDrops,
+    dispensedDrops,
+    landedDrops,
+    wasteDrops,
+    sampleIn,
+    indicator: indicator === "none" ? null : indicator,
+    stopcock: stopcockOpening,
+    swirling: swirlingNow,
+    trials: attempt.trials,
+    calculated,
+    selected,
+    flowCarry: 0,
+  });
+  /** Puts what the model changed on the bench, and logs its events. */
+  const commit = ({ patch: p, events }: Done) => {
+    if (p.stopcock !== undefined) setOpen(p.stopcock);
+    if (p.swirling !== undefined) setSwirl(p.swirling);
+    if (p.goggles !== undefined) setGoggles(p.goggles);
+    if (p.indicator !== undefined) setIndicator(p.indicator ?? "none");
+    if (p.fillDrops !== undefined) {
+      fillRef.current = p.fillDrops;
+      setFillDrops(p.fillDrops);
+    }
+    if (p.dispensedDrops !== undefined) setDispensedDrops(p.dispensedDrops);
+    if (p.landedDrops !== undefined) setLandedDrops(p.landedDrops);
+    if (p.wasteDrops !== undefined) setWasteDrops(p.wasteDrops);
+    if (p.sampleIn !== undefined) putSample(p.sampleIn);
+    if (p.calculated !== undefined) setCalculated(p.calculated);
+    if (p.selected !== undefined) setSelected(p.selected);
+    const trials = p.trials;
+    if (trials || events.length) setAttempt((a) => events.reduce((r, e) => logEvent(r, e.type, e.detail), trials ? { ...a, trials } : a));
+  };
+  /** The model's refusal, as Salty's reply (guided) or a note (free play); refusals that count are logged. */
+  const refused = (r: Refusal) => {
+    if (r.events.length) setAttempt((a) => r.events.reduce((x, e) => logEvent(x, e.type, e.detail), a));
+    switch (r.refused) {
+      case "wrong_indicator":
+        return store.say(WRONG_INDICATOR, REPLIES);
+      case "indicator_no_sample":
+        return tell(NO_SAMPLE_YET, "The flask is empty. Pipette the acid in first.");
+      case "indicator_already_in":
+        if (guided) return store.say(INDICATOR_ALREADY_IN, REPLIES);
+        return indicator !== "none" && showToast(`This flask already has ${INDICATORS[indicator].name.toLowerCase()}. Start a new trial for a fresh flask.`);
+      case "trial_open":
+        return setConfirmRestart(r.trial ?? null);
+      case "already_filled":
+        return tell(ALREADY_FILLED, "The burette is already filled. Click New trial for a refill.");
+      case "fill_stopcock_open":
+        return tell(FILL_STOPCOCK_OPEN, "Close the stopcock first, or the NaOH will run straight through.");
+      case "sample_already_in":
+        return tell(SAMPLE_ALREADY_IN, "The flask already has its sample. Click New trial for a fresh one.");
+      case "acid_too_early":
+        return tell(ACID_TOO_EARLY, "");
+      case "new_trial_not_yet":
+        return tell(NEW_TRIAL_NOT_YET, "");
+      case "burette_empty":
+        return tell(BURETTE_EMPTY, "The burette is empty. Click the NaOH bottle to fill it first.");
+      case "nothing_to_swirl":
+        // Swirling is automatic (it needs the sample under the burette), so nothing asks for it.
+        return;
+      case "off_scale":
+        return store.say(READING_OFF_SCALE, REPLIES);
+      case "misread":
+        return store.say(WRONG_READING[misreads.current++ % WRONG_READING.length], REPLIES);
+      case "out_of_order":
+        return tell(READING_OUT_OF_ORDER, "The final reading must be bigger than the initial one. Check the burette again.");
+      case "titre_not_positive":
+        return tell(TITRE_NOT_POSITIVE, "Those readings would give a titre of zero or less: the final reading must be bigger than the initial one.");
+      case "calculate_not_yet":
+        return tell(CALCULATE_NOT_YET, "Record both readings first: the titre is final minus initial.");
+      case "stopcock_not_now":
+      case "no_cell":
+        // Handled where they happen (tryOpen; the results table's cell).
+        return;
+    }
+  };
+  /** Asks the model: refused (and said why), or what doing it would change. */
+  const attemptAction = (a: Action): Done | null => {
+    const b = benchNow();
+    const no = check(b, a);
+    if (no) {
+      refused(no);
+      return null;
+    }
+    return perform(b, a);
+  };
+
+  // The controls, with a reason when a step isn't ready yet (never a click that does nothing).
+  const stopcockTries = useRef(0);
+  const lastRefusal = useRef(0);
+  const tryOpen = (v: number) => {
+    const a: Action = { type: "stopcock", open: v };
+    const no = check(benchNow(), a);
+    // Guided: the stopcock opens only to bring the meniscus onto the scale, and to titrate.
+    if (no?.refused === "stopcock_not_now") {
+      // A drag on the slider is many tries in one: one reply (and one mistake, scoring.ts) per go.
+      const reply = stopcockReply(stepId, stopcockTries.current);
+      // eslint-disable-next-line react-hooks/purity -- runs from clicks and timers only, never while drawing
+      const now = performance.now();
+      if (now - lastRefusal.current > 1500) {
+        stopcockTries.current += 1;
+        setAttempt((x) => no.events.reduce((r, e) => logEvent(r, e.type, e.detail), x));
+        if (reply) store.say(reply, REPLIES);
+      }
+      lastRefusal.current = now;
+      return;
+    }
+    if (no) return refused(no);
+    commit(perform(benchNow(), a));
+  };
+  // At the computer both hands are on the keyboard: no swirling there.
+  const atComputer = view === "monitor";
+  const goToView = (v: View) => {
+    if (v === "monitor") setSwirl(false);
+    setView(v);
+    // The keys stay with the lab (the Back chip goes, and the results table's reading box is left behind).
+    // At the computer, the reading box takes them.
+    if (v !== "monitor") labRef.current?.focus({ preventScroll: true });
+  };
+  // Swirling is automatic (docs/labs/unified-lab-ux.md, decisions): the flask
+  // swirls while the stopcock is open, and for a moment after it closes, then
+  // stops by itself. Not while the hand is busy with something else, and not
+  // at the computer (both hands on the keyboard).
+  useEffect(() => {
+    if (opening > 0 && sampleIn && !atComputer && !action) {
+      setSwirl(true);
+      return;
+    }
+    if (!swirlingOn) return;
+    const t = window.setTimeout(() => setSwirl(false), opening === 0 && !atComputer && !action ? SWIRL_AFTER_MS : 0);
+    return () => window.clearTimeout(t);
+    // setSwirl is the same each time in effect (it reads refs).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opening, sampleIn, atComputer, action, swirlingOn]);
+  useEffect(() => {
+    // The burette running dry (it closes; that trial can't give a titre: guided,
+    // Salty asks for it to start over), or, guided, draining well past 0.00 (model.ts).
+    flowChecks.current = (dispensed: number) => {
+      const found = flowCheck(benchNow(), dispensed);
+      if (!found.close) return;
+      setOpen(0);
+      setAttempt((a) => found.events.reduce((r, e) => logEvent(r, e.type, e.detail), a));
+      if (found.why === "drained_too_far") store.say(DRAINED_TOO_FAR, REPLIES);
+      else if (!guided) showToast(found.trial != null ? "The burette's run dry. Click New trial to start this trial over." : "The burette's run dry. Click New trial for a refill.");
+    };
+  });
+  const tryNewTrial = () => {
+    // Guided: the rough trial is set up by hand first; mid-trial, New trial asks to start it over.
+    const done = attemptAction({ type: "new_trial" });
+    if (!done) return;
+    commit(done);
+    showToast("Fresh 25.00 mL sample in a clean flask; burette refilled to 0.00 mL.");
+  };
+
+  const onGoggles = () => {
+    // The hand's busy: done once it's free (the latest handler then, for the bench as it is by then).
+    if (busy.current) return hands.later(() => handlers.current.onGoggles());
+    const done = attemptAction({ type: "goggles" });
+    if (!done) return;
+    runAction("goggles", () => {
+      commit(done);
+      if (!guided) showToast("Goggles on.");
+    });
+  };
+  const onIndicator = (id: IndicatorId) => {
+    if (busy.current) return hands.later(() => handlers.current.onIndicator(id));
+    // Guided: phenolphthalein only. Never before the sample (a technique check), or into a flask that has some.
+    const done = attemptAction({ type: "indicator", id });
+    if (!done) return;
+    runAction(
+      "indicator",
+      () => {
+        commit(done);
+        showToast(`Added 2 drops of ${INDICATORS[id].name.toLowerCase()}.`);
+      },
+      { indicator: id },
+      // Once the dropper is out of the bottle, follow it to the flask.
+      [[1.0, () => setView((v) => (v === "indicators" ? "titrate" : v))]],
+    );
+  };
+  // Filling the burette: poured through a funnel to just above the 0.00 line.
+  const onNaOH = () => {
+    // The hand's busy: done once it's free (the latest handler then, for the bench as it is by then).
+    if (busy.current) return hands.later(() => handlers.current.onNaOH());
+    // Filled to a little above the 0.00 line, as a student pours it. Refused mid-trial (New trial
+    // starts it over), when it's already filled, or with the stopcock open (a technique check).
+    // eslint-disable-next-line react-hooks/purity -- runs from clicks and timers only, never while drawing
+    const done = attemptAction({ type: "fill", aboveDrops: -(6 + Math.floor(Math.random() * 12)) });
+    if (!done) return;
+    runAction("naoh", () => commit(done));
+  };
+  // Pipetting exactly 25.00 mL of the unknown into the flask, which then goes under the burette.
+  const onHCl = () => {
+    // The hand's busy: done once it's free (the latest handler then, for the bench as it is by then).
+    if (busy.current) return hands.later(() => handlers.current.onHCl());
+    // Guided rough trial: the acid goes in last (burette filled, on the scale, starting reading recorded), so nothing run out lands in it.
+    const done = attemptAction({ type: "pipette" });
+    if (!done) return;
+    runAction("hcl", () => commit(done));
+  };
+  /**
+   * Starts an unfinished trial over: its readings are cleared, the flask
+   * gets a fresh 25.00 mL sample and the burette is refilled to 0.00 mL. The
+   * trial keeps its number, and costs nothing by itself (mistakes made
+   * before it still count). Guided: Salty goes back to that trial's initial
+   * reading.
+   */
+  const restartTrial = (trial: number) => {
+    setConfirmRestart(null);
+    // Whatever the hand was doing stops (its change would land on the fresh flask).
+    hands.stop();
+    // The stopcock closes, swirling stops, the flask is fresh and the burette refilled; the trial's readings clear.
+    const done = perform(benchNow(), { type: "restart_trial", trial });
+    commit(done);
+    const left = done.patch.calculated ?? calculated;
+    if (guided) {
+      store.restart(
+        restartStep(trial),
+        { ...snapshot, indicator: null, stopcockOpen: false, buretteFilled: true, sampleIn: true, swirling: false, landedML: 0, readingML: 0, trials: done.patch.trials ?? attempt.trials, calculated: left },
+        restarted(trial),
+      );
+    } else {
+      const name = trialTitle(trial);
+      showToast(`${name[0].toUpperCase()}${name.slice(1)} started over: fresh 25.00 mL sample, burette refilled to 0.00 mL.`);
+    }
+    labRef.current?.focus({ preventScroll: true });
+  };
+
+  // The hand's actions as this render has them, for a click kept until the hand is free.
+  const handlers = useRef({ onGoggles, onNaOH, onHCl, onIndicator });
+  useEffect(() => {
+    handlers.current = { onGoggles, onNaOH, onHCl, onIndicator };
+  });
+
+  // The things to click in the lab (pick.tsx), in Tab order: each says what a click will do now.
+  useEffect(() => {
+    const items: Record<string, PickItem> = {
+      ...(goggles ? {} : { goggles: { label: "Put on the safety goggles", activate: onGoggles } }),
+      naoh: { label: fillDrops === null ? "Fill the burette with 0.100 M NaOH" : "0.100 M NaOH (the burette is already filled)", activate: onNaOH },
+      hcl: { label: sampleIn ? "Unknown HCl (the flask already has its sample)" : "Pipette 25.00 mL of unknown HCl into the flask", activate: onHCl },
+      // Not from their own close-ups (there's nowhere closer to go).
+      ...(view === "burette" ? {} : { burette: { label: fillDrops === null ? "Look closely at the burette" : "Read the burette", activate: () => goToView("burette") } }),
+      ...(view === "flask" ? {} : { flask: { label: "Look closely at the flask", activate: () => goToView("flask") } }),
+      ...Object.fromEntries(
+        BOTTLE_ORDER.map((id) => [
+          `indicator-${id}`,
+          { label: indicator === "none" ? `Add 2 drops of ${INDICATORS[id].name.toLowerCase()}` : `${INDICATORS[id].name} (the flask already has indicator)`, activate: () => onIndicator(id) },
+        ]),
+      ),
+      ...(view === "monitor" ? {} : { computer: { label: "Go to the computer: your results table", activate: () => goToView("monitor") } }),
+      radio: { label: `Change the radio station (now ${channel === "off" ? "off" : channelName})`, activate: nextChannel },
+      ...(guided ? { salty: { label: "Ask Salty to say that again", activate: store.replay } } : {}),
+    };
+    picks.setItems(items);
+  });
+
+  // For checks (test panel only): the bench actions, without clicking the 3D objects.
+  useEffect(() => {
+    if (dev) Object.assign(window, { __labAct: { goggles: onGoggles, naoh: onNaOH, hcl: onHCl, indicator: onIndicator, open: setOpen, newTrial: tryNewTrial }, __labPicks: picks });
+  });
+
+  // Typed readings. Guided: one more than a drop off (or off the scale) isn't
+  // recorded; Salty asks the student to look again. Free play: what's typed
+  // is recorded. Every entry is logged, for scoring.
+  const onRecord = (typed: number) => {
+    const a: Action = { type: "record", typedML: typed };
+    const b = benchNow();
+    const no = check(b, a);
+    if (no) {
+      refused(no);
+      return false;
+    }
+    // Right now: no more "are you sure?" about the earlier tries.
+    if (guided) store.say([], READING_REPLIES);
+    commit(perform(b, a));
+    // Free play: too little NaOH left for this trial (the expected endpoint, with 3.00 mL to spare)?
+    // Guided runs can't get there: the drain step stops at 2.00 mL, and each accurate trial starts full.
+    if (!guided && selected?.field === "initialReadingML" && remainingDrops * DROP_ML < snapshot.equivalenceML + 3) {
+      showToast("Heads up: there may not be enough NaOH left for this trial. New trial starts it over with a full burette.");
+    }
+    return true;
+  };
+  const onCalculate = () => {
+    const done = attemptAction({ type: "calculate" });
+    if (done) commit(done);
+  };
+
+  // Keyboard: the objects (Tab, Enter), views, look around, stopcock, swirl.
+  const onKeyDown = (e: KeyboardEvent) => {
+    const target = e.target as HTMLElement;
+    // Typing goes to the field; on a button, Space, Enter and Tab do what they do there.
+    if (target.closest("input, select, textarea")) return;
+    if (target.closest("button") && (e.key === " " || e.key === "Enter" || e.key === "Tab")) return;
+    // A dialog is open: only ? (to close the controls) gets through.
+    if ((helpOpen || confirmLeave || reportOpen || confirmRestart !== null) && e.key !== "?") return;
+    if (e.key === "Tab") {
+      // Through the objects in view; past the last (or before the first), on to the page's controls.
+      const list = picks.tabbable();
+      const at = picks.getState().focused;
+      const i = at ? list.indexOf(at) : -1;
+      const j = e.shiftKey ? (i === -1 ? list.length - 1 : i - 1) : i + 1;
+      if (e.target === labRef.current && j >= 0 && j < list.length) {
+        e.preventDefault();
+        picks.focus(list[j]);
+      } else picks.focus(null);
+      return;
+    }
+    if (e.key === "Enter") {
+      const at = picks.getState().focused;
+      if (at) {
+        // Taken here, so Salty's panel doesn't also move on.
+        e.preventDefault();
+        picks.activate(at);
+      }
+      return;
+    }
+    if (e.key === "?") {
+      e.preventDefault();
+      setHelpOpen((o) => !o);
+      return;
+    }
+    if (e.key === "b" || e.key === "B") {
+      if (view !== "overview") goToView("overview");
+      return;
+    }
+    if (VIEW_KEYS[e.key]) {
+      goToView(VIEW_KEYS[e.key]);
+      return;
+    }
+    const o = orbit.current;
+    const look: Record<string, Partial<Orbit>> = {
+      ArrowLeft: { yaw: o.yaw + 0.08 },
+      ArrowRight: { yaw: o.yaw - 0.08 },
+      ArrowUp: { pitch: o.pitch + 0.06 },
+      ArrowDown: { pitch: o.pitch - 0.06 },
+      "+": { zoom: o.zoom * 0.9 },
+      "=": { zoom: o.zoom * 0.9 },
+      "-": { zoom: o.zoom / 0.9 },
+      "0": { yaw: 0, pitch: 0, zoom: 1 },
+    };
+    if (look[e.key]) {
+      e.preventDefault();
+      Object.assign(orbit.current, clampOrbit(ORBIT_LIMITS[view], { ...o, ...look[e.key] }));
+    } else if (e.key === "]") {
+      // A step of the burette's stopcock control (equipment/burette).
+      tryOpen(stepControl(STOPCOCK, stopcock.current, 1));
+    } else if (e.key === "[") {
+      setOpen(stepControl(STOPCOCK, stopcock.current, -1));
+    } else if (e.key === "\\") {
+      setOpen(0);
+    }
+  };
+
+  // The keys work wherever the focus is in the lab (after clicking Next, it's on the page itself).
+  const keys = useRef(onKeyDown);
+  useEffect(() => {
+    keys.current = onKeyDown;
+  });
+  useEffect(() => {
+    if (!immersive || !started) return;
+    const onKey = (e: KeyboardEvent) => keys.current(e);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [immersive, started]);
+
+  // For screenshots and checks (test tools only: it holds the attempt record, unknown included).
+  useEffect(() => {
+    if (!dev) return;
+    (window as unknown as { __labState?: object }).__labState = { reading, dispensedML, landedML, wasteML, sampleIn, filled: fillDrops !== null, pH, color, view, quality, attempt, opening, swirling: swirlingOn, immersive, get saltyBuilds() { return { ...saltyBuilds }; } };
+  }, [dev, reading, dispensedML, landedML, wasteML, sampleIn, fillDrops, pH, color, view, quality, attempt, opening, swirlingOn, immersive]);
+
+  // ---------------------------------------------------------------- Live controls (bottom center)
+  // Only what works right now (docs/labs/unified-lab-ux.md): the stopcock once
+  // it can be used (or while it's open), and New trial when it starts one
+  // (or starts this one over). Asked of the model, as a click would be.
+  const shown = benchAt(opening, swirlingOn);
+  const stopcockLive = opening > 0 || (!atComputer && check(shown, { type: "stopcock", open: 0.05 }) === null);
+  const newTrialNo = check(shown, { type: "new_trial" });
+  const newTrialLive = !atComputer && (newTrialNo === null || newTrialNo.refused === "trial_open");
+  const controls = (stopcockLive || newTrialLive) && (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-white/92 px-4 py-3 shadow-lg ring-1 ring-slate-200 sm:flex-nowrap sm:px-5" data-testid="live-controls">
+      {stopcockLive && (
+        <label className={`flex min-w-0 flex-1 items-center gap-3 rounded-lg text-sm font-medium text-slate-700 sm:flex-none ${highlight("stopcock")}`}>
+          Stopcock
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={1}
+            value={Math.round(opening * 100)}
+            onChange={(e) => tryOpen(Number(e.target.value) / 100)}
+            aria-valuetext={flowLabel(opening)}
+            className="w-full min-w-20 accent-brand-600 sm:w-48"
+            data-testid="stopcock"
+          />
+          <span className="w-24 shrink-0 font-semibold text-brand-700" data-testid="stopcock-label">
+            {flowLabel(opening)}
+          </span>
+          {nudge("stopcock", "above")}
+        </label>
+      )}
+      {opening > 0 && (
+        <button type="button" onClick={() => setOpen(0)} className={secondaryButtonClass} data-testid="close-stopcock">
+          Close
+        </button>
+      )}
+      {newTrialLive && (
+        <button type="button" onClick={tryNewTrial} className={`${secondaryButtonClass} ${highlight("new-trial")}`} data-testid="new-trial">
+          New trial
+          {nudge("new-trial", "above")}
+        </button>
+      )}
+    </div>
+  );
+  // The reading box: beside the burette in its close-up, for the cell the reading goes in next.
+  const readingBox = useRef<HTMLFormElement>(null);
+  const readingCell: Cell | null = view === "burette" && fillDrops !== null && selected !== null && !runOver ? selected : null;
+  // Hand in (bottom right): once the results sheet is complete, and it's closed.
+  const handInReady = runOver && !reportOpen && attempt.header.endedAt === null && sheetComplete(draft, SALTY_QUESTIONS);
+
+  const description =
+    `3D titration lab. ${fillDrops === null ? "The burette is empty" : reading < 0 ? "The burette's meniscus is above the 0.00 line" : `The burette reads ${formatReading(reading)} mL`}. ` +
+    `The stopcock is ${flowLabel(opening).toLowerCase()}. ` +
+    (sampleIn
+      ? `The flask holds ${flaskVolume.toFixed(2)} mL${indicator === "none" ? " with no indicator" : ` with ${INDICATORS[indicator].name.toLowerCase()}`}. `
+      : "The flask is empty, beside the stand; a waste beaker is under the burette. ") +
+    `Looking at ${VIEW_NAMES[view]}.`;
+
+  return (
+    <div
+      ref={shell}
+      className={
+        immersive
+          ? `${fallback ? "fixed inset-0 z-[100]" : "h-full w-full"} isolate bg-slate-900`
+          : "flex min-h-0 flex-1 flex-col"
+      }
+      data-testid="lab-shell"
+    >
+      {!immersive ? (
+        <StartCard title="Acid–base titration" briefing={briefing} onlyMode={onlyMode} freeHint="Choose your own indicator" backHref={labPageHref("titration", assignmentId)} onEnter={(m) => void enterLab(m)} />
+      ) : (
+        <div
+          ref={labRef}
+          className="relative h-full w-full overflow-hidden"
+          role="application"
+          aria-label={`${description} Tab moves between the things you can use, Enter uses one; B goes back to the bench; press ? for all the controls.`}
+          tabIndex={0}
+          onPointerDown={(e) => {
+            // The pointer takes over from Tab; clicking the lab gives it the keys.
+            picks.focus(null);
+            if (e.target instanceof HTMLCanvasElement) labRef.current?.focus({ preventScroll: true });
+          }}
+          data-testid="lab-3d"
+        >
+          <div className="absolute inset-0">
+            <LabCanvas
+              readingML={reading}
+              buretteFilled={fillDrops !== null}
+              sampleIn={sampleIn}
+              wasteML={wasteML}
+              action={action}
+              reagents={{ mark: task?.at === "naoh" ? "naoh" : task?.at === "hcl" ? "hcl" : null }}
+              stopcock={stopcock}
+              remainingDrops={remainingDrops}
+              flaskVolumeML={flaskVolume}
+              swirling={swirling}
+              liquidColor={color}
+              swirls={indicator === "phenolphthalein"}
+              view={view}
+              quality={quality}
+              onDecline={onDecline}
+              onFlow={onFlow}
+              fpsRef={fpsRef}
+              results={{ trials: attempt.trials, calculated, selected, onSelect: setSelected, onRecord, onCalculate, showMean: !guided }}
+              orbit={orbit}
+              onReady={onReady}
+              gloved
+              bench={{
+                gogglesOnBench: !goggles,
+                mark: task?.at === "goggles" ? "goggles" : task?.at === "indicator" ? "indicator" : null,
+                radio: { channel: channelName, on: channel !== "off" },
+              }}
+              viewMark={viewMark}
+              readingAnchor={readingCell ? readingBox : null}
+              salty={
+                guided
+                  ? {
+                      furStyle,
+                      mood: said?.line.mood ?? "happy",
+                      gesture: said?.line.gesture ?? "rest",
+                      at: said?.line.at ?? null,
+                      speaking: line !== null,
+                      lineKey: said?.seq ?? 0,
+                      watch,
+                      voice,
+                      slot: portraitSlot,
+                      onVisible: setSaltyVisible,
+                      keepClear: task ? (task.at ?? (task.highlight ? WATCH[task.highlight] : null)) : null,
+                    }
+                  : null
+              }
+            />
+          </div>
+
+          <style>{NUDGE_CSS}</style>
+          {/* Looking through safety goggles: a faint frame at the edges. */}
+          {goggles && <div aria-hidden className="pointer-events-none absolute inset-0 z-20 rounded-[3rem] shadow-[inset_0_0_90px_rgba(70,110,170,0.28)]" />}
+          {toast && (
+            <div className="pointer-events-none absolute top-16 left-1/2 z-30 -translate-x-1/2" role="status">
+              <p key={toast.id} className="rounded-full bg-slate-900/80 px-4 py-1.5 text-sm text-white shadow-lg" data-testid="lab-toast">
+                {toast.text}
+              </p>
+            </div>
+          )}
+
+          {/* In any close-up: back to the bench (or press B). */}
+          {view !== "overview" && <BackToBench onClick={() => goToView("overview")} next={backNext} />}
+          <div className="absolute top-3 right-3 z-40 flex gap-2">
+            {/* Next to the menu, not top center: there it covered "Back to bench" in a close-up. */}
+            {started && <SaveNote note={saveNote} status={syncStatus} />}
+            {dev && (
+              <button type="button" onClick={() => setPanelOpen((o) => !o)} className={secondaryButtonClass} data-testid="toggle-panel">
+                {panelOpen ? "Hide test panel" : "Test panel"}
+              </button>
+            )}
+            {runOver && !reportOpen && (
+              <button type="button" onClick={() => setReportOpen(true)} className={primaryButtonClass} data-testid="open-report">
+                {score ? "Your report" : "Results sheet"}
+              </button>
+            )}
+            <LabMenu
+              graphics={graphics}
+              quality={quality}
+              onGraphics={chooseGraphics}
+              channel={channel}
+              onChannel={setChannel}
+              items={(close) =>
+                !guided && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      close();
+                      if (attempt.header.endedAt !== null) setFreeReportOpen(true);
+                      else setConfirmFinish(true);
+                    }}
+                    className={`${secondaryButtonClass} w-full`}
+                    data-testid="finish-free-play"
+                  >
+                    {attempt.header.endedAt !== null ? "Your results" : "Finish free play"}
+                  </button>
+                )
+              }
+              onControls={() => setHelpOpen(true)}
+              onLeave={() => setConfirmLeave(true)}
+            />
+          </div>
+          {dev && panelOpen && (
+            <div className={`absolute right-3 left-3 z-30 ${guided && started ? "top-28" : "top-16"}`}>
+              <TestPanel
+                baseML={dispensedML}
+                onBaseML={jumpTo}
+                indicator={indicator}
+                onIndicator={setIndicator}
+                concentrationText={concentrationText}
+                onConcentrationText={setConcentrationText}
+                concentrationValid={concentrationValid}
+                readingML={reading}
+                pH={pH}
+                landedML={landedML}
+                quality={quality}
+                fpsRef={fpsRef}
+                steps={STEP_NAMES}
+                currentStep={guided ? guide.step : null}
+                onJump={jumpToStep}
+              />
+            </div>
+          )}
+
+          {readingCell && (
+            <ReadingBox
+              ref={readingBox}
+              cell={cellName(readingCell)}
+              unit="mL"
+              placeholder="0.00"
+              parse={parseReading}
+              format="Type a reading from 0.00 to 50.00 mL, like 12.35"
+              onRecord={(v) => {
+                const ok = onRecord(v);
+                // Recorded: back to the bench.
+                if (ok) goToView("overview");
+                return ok;
+              }}
+            />
+          )}
+          {helpOpen && <ControlsDialog controls={CONTROLS} onClose={() => setHelpOpen(false)} />}
+          {confirmLeave && <LeaveDialog note={saveNote} status={syncStatus} ended={attempt.header.endedAt !== null} onStay={() => setConfirmLeave(false)} onLeave={leaveLab} />}
+          {confirmRestart !== null && (
+            <LabDialog title={`Start ${trialTitle(confirmRestart)} over?`} onClose={() => setConfirmRestart(null)} testId="restart-confirm" closeLabel="Keep going">
+              <p className="text-sm text-slate-700">
+                Its readings will be cleared, and you&apos;ll get a fresh 25.00 mL sample and a refilled burette. Your other trials stay as they are.
+              </p>
+              <div className="mt-4 flex justify-end">
+                <button type="button" onClick={() => restartTrial(confirmRestart)} className={primaryButtonClass} data-testid="restart-yes">
+                  Start over
+                </button>
+              </div>
+            </LabDialog>
+          )}
+          {confirmFinish && (
+            <LabDialog title="Finish free play?" onClose={() => setConfirmFinish(false)} testId="finish-confirm" closeLabel="Keep going">
+              <p className="text-sm text-slate-700">You can still view your readings, and you&apos;ll find out the unknown.</p>
+              {handInError && (
+                <p className="mt-2 text-sm text-red-700" role="alert">
+                  {handInError}
+                </p>
+              )}
+              <div className="mt-4 flex justify-end">
+                <button type="button" onClick={() => void finishFreePlay()} disabled={scoring} className={primaryButtonClass} data-testid="finish-yes">
+                  {scoring ? "Finishing…" : "Finish"}
+                </button>
+              </div>
+            </LabDialog>
+          )}
+          {freeReportOpen && attempt.header.endedAt !== null && (
+            <FreePlayReportView
+              report={freePlayReport(attempt)}
+              onClose={() => {
+                setFreeReportOpen(false);
+                labRef.current?.focus({ preventScroll: true });
+              }}
+              onLeave={() => {
+                setFreeReportOpen(false);
+                leaveLab();
+              }}
+            />
+          )}
+          {!started && (
+            <LabLoading
+              ready={ready && !connecting}
+              guided={guided}
+              onStart={startLab}
+              resumed={resumed}
+              onStartNew={() => void begin(mode, true)}
+            />
+          )}
+          {runOver && reportOpen && (
+            <LabReport
+              titres={accurateTitres(attempt)}
+              questions={SALTY_QUESTIONS}
+              draft={draft}
+              onDraft={(id, v) => setDraft((d) => ({ ...d, [id]: v }))}
+              checks={checks}
+              onCheck={checkAnswers}
+              onHandIn={() => setConfirmHandIn(true)}
+              score={score}
+              scoring={scoring}
+              error={confirmHandIn ? null : handInError}
+              unknownM={attempt.header.unknown.concentrationM}
+              onClose={closeReport}
+              onLeave={() => {
+                setReportOpen(false);
+                leaveLab();
+              }}
+            />
+          )}
+          {started && guided && <ObjectiveTracker stage={stageOf(stepId)} dots={dots} task={task ? resolve(task.label, snapshot) : null} />}
+          {started && (
+            <BottomDock
+              salty={
+                guided ? (
+                      <SaltyPanel
+                        text={line && said ? said.text : null}
+                        lastText={said?.text ?? null}
+                        seq={said?.seq ?? 0}
+                        task={task ? resolve(task.label, snapshot) : null}
+                        portrait={!saltyVisible}
+                        finished={guide.step >= SALTY_SCRIPT.steps.length - 1 && guide.phase !== "task"}
+                        onNext={store.next}
+                        onReplay={store.replay}
+                        enterTaken={pickFocused}
+                        onKeysBack={() => {
+                          picks.focus(null);
+                          // At the computer the reading box keeps the keys (digits type a reading).
+                          if (view !== "monitor") labRef.current?.focus({ preventScroll: true });
+                        }}
+                        voice={voice}
+                        slot={portraitSlot}
+                      />
+                ) : (
+                      <p className="pointer-events-none inline-block max-w-56 rounded-md bg-white/80 px-2 py-1 text-xs text-slate-600">
+                        Click things to use them · drag to look around · press ? for all the controls
+                      </p>
+                )
+              }
+              controls={controls}
+              handIn={handInReady && <HandInButton onClick={() => setConfirmHandIn(true)} />}
+            />
+          )}
+          {confirmHandIn && <HandInDialog busy={scoring} error={handInError} onStay={() => setConfirmHandIn(false)} onHandIn={() => void handIn()} />}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { flaskInnerRadius, flaskLiquidTop, meniscusY } from "../../../../app/ui/labs/3d/geometry";
+import { flaskInnerRadius, flaskLiquidTop, meniscusY } from "../../../../app/ui/labs/titration/geometry";
 import { indicatorColor } from "../indicators";
 import { flaskPH } from "../ph";
 

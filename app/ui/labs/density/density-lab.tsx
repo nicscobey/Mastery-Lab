@@ -15,11 +15,11 @@ import { BRIEFING, CALCULATIONS_LINE, DONE_LINE, DROPPED_LINE, QUESTIONS_LINE, R
 import { ANSWER_IDS, CALCULATIONS, QUESTIONS, checkAnswer, ownResults, scoreAttempt, type AnswerValue, type Score } from "@/lib/labs/density/scoring";
 import { STEPS } from "@/lib/labs/density/steps";
 import { labPageHref } from "@/lib/labs/registry";
-import { picks, type PickItem } from "../3d/pick";
-import { initialQuality, stepDown, type Quality } from "../3d/quality";
-import { ObjectiveTracker, type TrialDot } from "../3d/objective-tracker";
-import { SaltyPanel } from "../3d/salty-panel";
-import { createAttemptSync, type AttemptSync, type SyncSnapshot, type SyncStatus } from "../3d/attempt-sync";
+import { picks, type PickItem } from "../shell/pick";
+import { initialQuality, stepDown, type Quality } from "../shell/stage/quality";
+import { ObjectiveTracker, type TrialDot } from "../shell/hud/objective-tracker";
+import { SaltyPanel } from "../shell/salty/salty-panel";
+import { createAttemptSync, type AttemptSync, type SyncSnapshot, type SyncStatus } from "../shell/attempt-sync";
 import { DataTable, type DataCell } from "../notebook/data-table";
 import { AnswerBox, type AnswerCheck } from "../notebook/answer-box";
 import { ChoiceQuestion } from "../notebook/choice-question";

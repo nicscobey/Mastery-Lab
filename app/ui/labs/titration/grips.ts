@@ -1,0 +1,56 @@
+import * as THREE from "three";
+import { aim, type Pose } from "../shell/hands/hand-pose";
+
+// Grips (docs/labs/lab-framework.md §9). A grip family (pinch, power, …) is
+// how a hand holds things; each tool declares its own fitted version, keyed
+// `tool.family`: the hand's pose, where the hand sits on the tool and which
+// way it faces, and (for a pinch that squeezes) a squeeze curve. One generic
+// pose per family doesn't fit every tool: the dropper needed its own.
+//
+// Two placements:
+// - "held": the tool moves with the hand (a bottle, the dropper). `offset`
+//   is the wrist from the tool's origin in hand space, as hands.tsx places
+//   the hand round what it carries.
+// - "on": the hand goes to a tool that stays put (the flask while swirling,
+//   the stopcock). `offset` is the wrist from `anchor`, in the tool's space.
+//
+// Every fitted grip is measured against its tool in
+// lib/labs/titration/test/hand-fit.test.ts.
+
+export type GripFamily = "pinch" | "power" | "tongs" | "plunger" | "twist";
+export type Side = "left" | "right";
+
+export type FittedGrip = {
+  tool: string;
+  family: GripFamily;
+  side: Side;
+  /** The hand's pose when it holds the tool (hand-pose.ts), reached at `holdCurl`. */
+  pose: Pose;
+  holdCurl: number;
+  /** For a pinch that squeezes: how far the tool gives (0…1) at a curl. */
+  squeeze?: (curl: number) => number;
+  place:
+    | { kind: "held"; hand: { fingers: THREE.Vector3; back: THREE.Vector3 }; offset: THREE.Vector3 }
+    | { kind: "on"; anchor: THREE.Vector3; offset: THREE.Vector3; fingers: THREE.Vector3; back: THREE.Vector3 };
+};
+
+export const gripKey = (g: FittedGrip) => `${g.tool}.${g.family}`;
+
+/**
+ * Where the hand is in the tool's space: its rotation, and the wrist. A
+ * left hand is a mirror image (its back is −x), as hands.tsx draws it.
+ */
+export function handInTool(g: FittedGrip): { q: THREE.Quaternion; wrist: THREE.Vector3 } {
+  if (g.place.kind === "held") {
+    const q = aim(g.place.hand.fingers, g.place.hand.back);
+    return { q, wrist: g.place.offset.clone().negate().applyQuaternion(q) };
+  }
+  const back = g.side === "left" ? g.place.back.clone().negate() : g.place.back;
+  return { q: aim(g.place.fingers, back), wrist: g.place.anchor.clone().add(g.place.offset) };
+}
+
+/** A held grip as hand-actions.ts and hands.tsx use it (hand directions and wrist offset). */
+export function heldGrip(g: FittedGrip): { hand: { fingers: THREE.Vector3; back: THREE.Vector3 }; offset: THREE.Vector3 } {
+  if (g.place.kind !== "held") throw new Error(`${gripKey(g)} isn't a held grip.`);
+  return { hand: g.place.hand, offset: g.place.offset };
+}
