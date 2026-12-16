@@ -100,10 +100,30 @@ new technique check, **Fill to a readable level**.
    titration (before, density said "This attempt has ended").
 9. **The beaker refills itself** when it runs under 60 mL as the cylinder
    is poured out, so a student never runs out of water.
+10. **After a hand-in the top says "All changes saved"** even if a save
+   was still going when Hand in was clicked (the hand-in carries the last
+   of it). Before, it could stay on "Saving…". This is in the shared
+   saving code, so titration gets it too.
 
 ## Checks
 
-(filled in below)
+All on this branch, with `lab-controls` (and so L1, L2 and `main`) merged
+in.
+
+- Typecheck, lint and the production build: clean.
+- Unit tests: 424 pass, 0 fail.
+- Database suite: 320 pass, 0 fail.
+- Browser, Chromium, full suite: 252 passed, 1 failed (26 min). The
+  failure was density's own saved-attempt test: after hand-in the top
+  still said "Saving…" (decision 10). Fixed, then run again with the
+  other saving specs (e2e/34, 35, 36): 12 of 12 pass.
+- Browser, WebKit: 15 of 15 pass.
+- Titration looks the same: its grip and dropper pictures (e2e/30) match
+  `lab-controls`' within the run-to-run noise (2–3.5 out of 255 on
+  average, from the trees outside the window).
+- Density's hands were photographed in every action and checked by eye
+  (and fixed: the pour height, a side-on squeeze, Pour the cylinder out
+  only when it's needed, one wash bottle).
 
 ## Can the database go first?
 

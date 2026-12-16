@@ -78,7 +78,25 @@ All of these are in the shared shell (`app/ui/labs/shell/`), so density
 
 ## Checks
 
-(filled in below)
+All on this branch, with `lab-shell` (and so `lab-fast-start` and `main`)
+merged in.
+
+- Typecheck, lint and the production build: clean.
+- Unit tests: 388 pass, 0 fail.
+- Database suite: 311 pass, 0 fail.
+- Browser, Chromium, full suite. The first try stopped at sign-in (the
+  test server was slow to start right after the database suite) and was
+  run again: 229 passed, 8 failed, 11 didn't run (38 min), with the
+  machine busy (load up to 13). The failures were all timeouts in pages
+  this branch doesn't touch (07, 08, 24, 26, 27, 31). Every lab spec
+  passed, including e2e/38's phone-width check.
+- Rerun once (Chromium), those 6 files: 52 passed, 1 failed, 11 didn't
+  run. The one failure, in `26-assessment-page`, needs a school calendar
+  that an earlier spec (not in the rerun) sets up; it passed in the full
+  run. So every test passed in at least one of the two runs.
+  `31-practice-page` test 4 also fails in full runs on `lab-shell`; see
+  its review.
+- Browser, WebKit: 15 of 15 pass.
 
 ## Can the database go first?
 

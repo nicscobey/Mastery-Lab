@@ -1,3 +1,45 @@
+# Queue, Dec 15, 2026: one lab experience (L1–L5)
+
+Nothing pushed or deployed. Branches in order, each from the one before:
+`lab-fast-start` → `lab-shell` → `lab-controls` → `density-shell` → `lab-tests`.
+
+- **`lab-fast-start`** (L1, from `main`): the lab opens faster. Salty is
+  built in the background while the start card is up, and the room's
+  pictures are smaller and load early. Load time and the longest freeze,
+  before and after, are in the review. No database change. Review:
+  `docs/review/lab-fast-start.md`.
+- **`lab-shell`** (L2, from L1): titration now runs on a shared lab shell
+  (the stage, the camera, the room, Salty, the radio, the hands, the
+  on-screen controls, saving), which the next labs reuse. Nothing changes
+  on screen: titration's tests pass and its pictures match. No database
+  change. Review: `docs/review/lab-shell.md`.
+- **`lab-controls`** (L3, from L2): titration's controls are simpler.
+  - One click does the obvious thing.
+  - Readings are typed in a box beside the burette.
+  - Salty is shorter.
+  - The flask swirls on its own while the burette runs.
+  - Bottom controls show only when they work.
+  - Hand in appears when the report is complete, and asks first.
+  - It works at phone width.
+
+  **One scoring note:** the "needed another reminder to swirl" deduction
+  can't happen in new attempts (decision 1). No database change. Review:
+  `docs/review/lab-controls.md`.
+- **`density-shell`** (L4, from `density-lab` with L3 merged in): density
+  now runs on the same shell as titration.
+  - The room, the 3D Salty, the radio, the Menu, look-around.
+  - Fitted hands for its beaker, wash bottle, cylinder and samples.
+  - Eye level in one click.
+  - A teacher test panel with jump to step.
+  - **Your decision:** "Fill to a readable level" replaces the eye-level
+    check, for new attempts only (rubric 1.1.0).
+  - Density stays Coming soon until your hand test.
+  - Six things it does differently from titration are at the top of its
+    review, for your OK.
+
+  No new migration (density's own, from `density-lab`, can go first).
+  Review: `docs/review/density-shell.md`.
+
 # Queue, Dec 13, 2026
 
 Nothing pushed or deployed. Branches in order: `date-proof-tests` →
