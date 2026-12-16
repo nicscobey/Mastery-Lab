@@ -48,15 +48,22 @@ function useAreaLights() {
   }
 }
 
-// CC0 material scans from Poly Haven (public/labs/titration/CREDITS.md).
+// CC0 material scans from Poly Haven (public/labs/titration/CREDITS.md), made
+// smaller for the web by scripts/labs/encode-textures.mjs (normal maps as WebP).
 const TEX = "/labs/titration/textures";
 // 2K maps for the large, close surfaces on richer graphics; 1K otherwise.
 const pbr = (res: "1k" | "2k") => ({
-  wall: { normalMap: `${TEX}/plastered_wall_04_nor_${res}.jpg`, roughnessMap: `${TEX}/plastered_wall_04_rough_1k.jpg` },
-  floor: { map: `${TEX}/interior_tiles_diff_${res}.jpg`, normalMap: `${TEX}/interior_tiles_nor_${res}.jpg`, roughnessMap: `${TEX}/interior_tiles_rough_${res}.jpg` },
+  wall: { normalMap: `${TEX}/plastered_wall_04_nor_${res}.webp`, roughnessMap: `${TEX}/plastered_wall_04_rough_1k.jpg` },
+  floor: { map: `${TEX}/interior_tiles_diff_${res}.jpg`, normalMap: `${TEX}/interior_tiles_nor_${res}.webp`, roughnessMap: `${TEX}/interior_tiles_rough_${res}.jpg` },
   // Only the surface detail of the counter scan (its color is too dark): a light quartz-composite top.
   top: { normalMap: `${TEX}/concrete_floor_01_nor_1k.jpg`, roughnessMap: `${TEX}/concrete_floor_01_rough_1k.jpg` },
 });
+
+/** Starts the room's texture downloads (lab-canvas.tsx: preloadLab), keyed as Room reads them. */
+export function preloadRoom(quality: Quality) {
+  const p = pbr(isRich(quality) ? "2k" : "1k");
+  for (const maps of [p.wall, p.top, p.floor]) useTexture.preload(Object.values(maps));
+}
 
 function tile<T extends Record<string, THREE.Texture>>(maps: T, repeat: [number, number]): T {
   for (const [key, tex] of Object.entries(maps)) {

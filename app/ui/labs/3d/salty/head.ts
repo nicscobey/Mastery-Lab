@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { furAttributes } from "./fur";
+import { furAttributes } from "./fur-geometry";
 import { ellipsoid, meshSdf, mirrored, mix, roundCone, scaled, smax, smin, smoothstep, sphere, type Sdf, type V3 } from "./sdf";
 
 // Salty's head, sculpted as a distance field (sdf.ts) in head space: meters,

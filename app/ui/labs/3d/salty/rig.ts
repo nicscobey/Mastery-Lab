@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { FORE, SHOULDER, UPPER, deltoidSdf, forearmSdf, paintBody, trunkSdf, upperShaftSdf } from "./body";
-import { furAttributes } from "./fur";
+import { furAttributes } from "./fur-geometry";
 import { COLORS } from "./head";
 import { ellipsoid, mix, roundCone, smin, smoothstep, type Sdf } from "./sdf";
 import { skinnedSdfGeometry, toBone, type BonedSdf } from "./skin";

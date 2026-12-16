@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { furAttributes, furryPart } from "./fur";
+import { furAttributes, furryPart } from "./fur-geometry";
 import { COLORS } from "./head";
 import { ellipsoid, meshSdf, mirrored, mix, roundCone, smax, smin, smoothstep, sphere, type Sdf } from "./sdf";
 

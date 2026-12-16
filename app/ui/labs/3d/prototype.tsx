@@ -53,7 +53,7 @@ import { createCheckpoints } from "./checkpoints";
 import { createGuideStore, type GuideView } from "./guide-store";
 import { ACTION_TIMES, type HandAction, type HandActionKind } from "./hand-actions";
 import { BOTTLE_ORDER } from "./bench-props";
-import { LabCanvas, clampOrbit, type Orbit, type View, type ViewMark } from "./lab-canvas";
+import { LabCanvas, clampOrbit, preloadLab, type Orbit, type View, type ViewMark } from "./lab-canvas";
 import { picks, type PickItem } from "./pick";
 import { LabLoading } from "./lab-loading";
 import { FreePlayReportView, LabReport } from "./lab-report";
@@ -63,6 +63,7 @@ import type { Cell } from "./monitor";
 import { initialQuality, stepDown, type GraphicsSetting, type Quality } from "./quality";
 import { ObjectiveTracker, type TrialDot } from "./objective-tracker";
 import { SaltyPanel } from "./salty-panel";
+import { prepareSalty, saltyBuilds } from "./salty/load";
 import { TestPanel, type IndicatorChoice } from "./test-panel";
 
 // 3D prototype of the titration lab (docs/titration-lab.md), browser only.
@@ -219,6 +220,14 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
   const startNew = useRef(params.get("new") === "1");
   const router = useRouter();
   const [mode, setMode] = useState<Mode>(onlyMode ?? "guided");
+  // While the student reads the start card: the room's downloads, and Salty's
+  // build in a worker (he froze the page for seconds when built on opening).
+  // Once, at the quality the lab opens with.
+  useEffect(() => {
+    preloadLab(quality);
+    if (onlyMode !== "free_play") prepareSalty(quality, furStyle);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const guided = mode === "guided";
   const [goggles, setGoggles] = useState(false);
   const [toast, setToast] = useState<{ text: string; id: number } | null>(null);
@@ -1196,7 +1205,7 @@ export default function TitrationPrototype({ access }: { access: LabAccess }) {
   // For screenshots and checks (test tools only: it holds the attempt record, unknown included).
   useEffect(() => {
     if (!dev) return;
-    (window as unknown as { __labState?: object }).__labState = { reading, dispensedML, landedML, wasteML, sampleIn, filled: fillDrops !== null, pH, color, view, quality, attempt, opening, immersive };
+    (window as unknown as { __labState?: object }).__labState = { reading, dispensedML, landedML, wasteML, sampleIn, filled: fillDrops !== null, pH, color, view, quality, attempt, opening, immersive, get saltyBuilds() { return { ...saltyBuilds }; } };
   }, [dev, reading, dispensedML, landedML, wasteML, sampleIn, fillDrops, pH, color, view, quality, attempt, opening, immersive]);
 
   const description =

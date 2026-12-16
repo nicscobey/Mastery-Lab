@@ -22,7 +22,7 @@ import { MONITOR, Monitor, type ResultsProps } from "./monitor";
 import { isRich, type Quality } from "./quality";
 import { RingStand } from "./ring-stand";
 import { ReadyProbe } from "./lab-loading";
-import { Room } from "./room";
+import { Room, preloadRoom } from "./room";
 import type { FurStyle } from "./salty/fur";
 import { MainRender, Portrait } from "./salty/portrait";
 import { SALTY_LAYER, Salty, type PortraitPose } from "./salty/salty";
@@ -123,7 +123,22 @@ const SALTY_TARGETS: Record<Exclude<Target, "student">, THREE.Vector3> = {
   hcl: HCL_AT.clone().setY(0.1),
 };
 
-const HDRI = "/labs/titration/empty_play_room_1k.hdr";
+// The room's lighting (Poly Haven's "Empty Play Room", CC0) as a gain map:
+// an ordinary picture, a second picture of how much brighter each part really
+// is, and the numbers to combine them, decoded on the graphics card. About a
+// sixteenth of the old .hdr's size for the same light (scripts/labs/encode-lighting.mjs).
+const LIGHTING = ["/labs/titration/lighting/room.webp", "/labs/titration/lighting/room-gain.webp", "/labs/titration/lighting/room.json"];
+
+/**
+ * Starts the room's downloads (its lighting, textures and the gloves) while
+ * the student reads the start card. The textures go into the cache the room
+ * reads; the lighting can only be decoded with the lab's renderer, so its
+ * files are just fetched into the browser's cache.
+ */
+export function preloadLab(quality: Quality) {
+  for (const file of LIGHTING) void fetch(file).catch(() => undefined);
+  preloadRoom(quality);
+}
 
 export function LabCanvas(props: LabCanvasProps) {
   const { quality } = props;
@@ -161,7 +176,7 @@ function Scene(props: LabCanvasProps) {
   const surfaceY = props.sampleIn ? TILE_TOP + flaskLiquidTop(props.flaskVolumeML) : TILE_TOP + beakerLevel(props.wasteML);
   return (
     <>
-      <Environment files={HDRI} environmentIntensity={0.62} />
+      <Environment files={LIGHTING} environmentIntensity={0.62} />
       <directionalLight
         // Nearly overhead, like the ceiling panels: shadows fall mostly
         // under things, short and soft, rather than raking across the bench.

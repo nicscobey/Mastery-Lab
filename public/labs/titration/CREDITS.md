@@ -1,7 +1,11 @@
 # Asset credits
 
-- `empty_play_room_1k.hdr`: "Empty Play Room" by Greg Zaal and Jarod Guest,
-  Poly Haven (https://polyhaven.com/a/empty_play_room). License: CC0.
+The lighting and textures here are made smaller for the web from the
+originals in `scripts/labs/source/titration` (`scripts/labs/encode-*.mjs`).
+
+- `lighting/room*` (a gain map made from `empty_play_room_1k.hdr`):
+  "Empty Play Room" by Greg Zaal and Jarod Guest, Poly Haven
+  (https://polyhaven.com/a/empty_play_room). License: CC0.
 - `textures/interior_tiles_*` (1K and 2K): "Interior Tiles" by Charlotte Baglioni,
   Poly Haven (https://polyhaven.com/a/interior_tiles). License: CC0.
 - `textures/concrete_floor_01_*`: "Concrete Floor 01" by Rob Tuytel,

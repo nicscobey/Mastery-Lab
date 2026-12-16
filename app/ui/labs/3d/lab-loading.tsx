@@ -3,6 +3,7 @@
 import { useProgress } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
+import { SALTY_ITEM } from "./salty/load";
 
 // The lab takes a few seconds to open: the room's lighting, textures and the
 // gloves download, then Salty is built and the shaders compile. Until it's all
@@ -39,7 +40,8 @@ export function ReadyProbe({ onReady }: { onReady: () => void }) {
 
 function stepFor(item: string, pct: number, guided: boolean) {
   if (pct >= 100) return guided ? "Almost ready: Salty is putting his goggles on…" : "Almost ready: setting out the glassware…";
-  if (/\.hdr$/i.test(item)) return "Turning on the lights…";
+  if (item === SALTY_ITEM) return "Salty is getting ready…";
+  if (/\/lighting\//.test(item)) return "Turning on the lights…";
   if (/\.(glb|gltf)$/i.test(item)) return "Finding your gloves…";
   return "Setting up the lab bench…";
 }
