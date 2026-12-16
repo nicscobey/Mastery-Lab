@@ -105,7 +105,21 @@ row); ranges in brackets.
 
 ## Checks
 
-(filled in below)
+All on this branch, with `main` merged in.
+
+- Typecheck, lint and the production build: clean.
+- Unit tests: 387 pass, 0 fail.
+- Database suite: 311 pass, 0 fail.
+- Browser, Chromium, full suite: 182 passed, 16 failed, 46 didn't run
+  (55 min), while other programs had the machine at load 20–76. Every
+  failure was a timeout or a slow server reply in pages this branch
+  doesn't touch.
+- Rerun once (Chromium), the 16 failed files: 94 passed, 1 failed, 1
+  didn't run. The failure was `31-practice-page` test 4 ("Could not load
+  this review's classes", a slow database under load); test 5 waits on it.
+- `31-practice-page` alone with the machine quiet: 10 of 10 pass.
+- Browser, WebKit (the lab specs): 15 of 15 pass.
+- Lab specs (30, 33–35, 37, 38), Chromium: 23 of 23 pass.
 
 ## Can the database go first?
 
