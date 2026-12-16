@@ -40,7 +40,7 @@ L4. **Density on the shell** (from `density-lab` with L3 merged in) — *done: `
     points to another technique check and note it in the review doc.
     Chemistry, scoring blocks, saving and the migration stay as built.
     Density stays Coming soon until Nic's hand test.
-L5. **Shared lab tests** (from L4): one browser spec run for every lab (the
+L5. **Shared lab tests** (from L4) — *done: `lab-tests`, 2026-12-15*: one browser spec run for every lab (the
     doc's checklist), fixed-camera screenshot comparisons of start, bench
     and notebook per lab, a per-lab speed check; and a store outside React
     so pours and timers don't redraw the whole lab.
@@ -51,6 +51,8 @@ not depend on these.
 
 ## Done
 
+- **L5. Shared lab tests**: branch `lab-tests` (from `density-shell`),
+  2026-12-15. Review: `docs/review/lab-tests.md`.
 - **L4. Density on the shell**: branch `density-shell` (from
   `density-lab`, with `lab-controls` merged in), 2026-12-15. Still Coming
   soon until Nic's hand test. Review: `docs/review/density-shell.md`.

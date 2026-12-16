@@ -1078,6 +1078,8 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
       return;
     }
     if (VIEW_KEYS[e.key]) {
+      // Not typed too: the view's reading box can take the focus while the key is still down.
+      e.preventDefault();
       goToView(VIEW_KEYS[e.key]);
       return;
     }

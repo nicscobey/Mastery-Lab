@@ -45,6 +45,11 @@ No database change.
   nothing on screen changes. It now redraws only when the balance display
   changes.
 - **The goggles' blue edge** is one shared piece (it looks the same).
+- **A bug the new pictures caught (already on `main`):** pressing **4** to
+  go to titration's computer also typed "4" into the reading box, because
+  the box takes the cursor while the key is still down. Fixed in both
+  labs (titration's 1–4, density's 1–3), and the picture test now checks
+  the box is empty.
 
 ## Decisions
 
@@ -72,11 +77,39 @@ No database change.
 
 ## Speed (this Mac, test server)
 
-(filled in below)
+From the full run (`e2e/41-lab-speed.spec.ts`):
+
+| Lab | Enter → Start ready | Longest freeze after Start | Frames a second |
+| --- | --- | --- | --- |
+| Titration | 8.1 s | 0.9 s | 44 |
+| Density | 5.4 s | 0.2 s | 40 |
+
+Both meet the 30 frames a second target here. The test server builds
+pages as they're opened, so the real site loads faster. With the
+computer busy (load 13–19, from other programs), two earlier tries
+swung from 9 to 44 fps for the same lab, so read these as rough. One
+real Chromebook test would still help set the targets.
 
 ## Checks
 
-(filled in below)
+All on this branch, with `density-shell` (and so L1–L3 and `main`)
+merged in.
+
+- Typecheck, lint and the production build: clean.
+- Unit tests: 424 pass, 0 fail.
+- Database suite: 320 pass, 0 fail.
+- Browser, Chromium, full suite (with the three new specs): 263 passed,
+  2 failed, 1 didn't run (38 min), with the machine busy.
+  - `40-lab-screens`, titration's notebook: its saved picture had been
+    taken before the computer screen appeared, and the run showed the
+    "4" bug above. Both are fixed and the pictures saved again; then 8 of
+    8 pass, twice.
+  - `23-school-calendar`: a timeout. Rerun once on its own: 10 of 10.
+- After the key fix: the lab specs that use keys (e2e/34, 36, 38, 39),
+  23 of 23 pass.
+- `39-every-lab` passes for both labs, including a student's saved
+  attempt and phone width.
+- Browser, WebKit: 15 of 15 pass.
 
 ## Can the database go first?
 

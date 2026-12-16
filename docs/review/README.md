@@ -39,6 +39,17 @@ Nothing pushed or deployed. Branches in order, each from the one before:
 
   No new migration (density's own, from `density-lab`, can go first).
   Review: `docs/review/density-shell.md`.
+- **`lab-tests`** (L5, from L4): new shared tests, so every future lab is
+  held to the same standard.
+  - One browser test runs on every lab (keyboard only).
+  - Pictures of each lab's start card, bench and notebook, plus a check
+    that they share titration's layout.
+  - A speed check: titration 44 and density 40 frames a second here.
+  - Pours no longer redraw the whole lab.
+  - Fixed: pressing 4 for titration's computer typed "4" into the reading
+    box (that bug is on `main` too).
+
+  No database change. Review: `docs/review/lab-tests.md`.
 
 # Queue, Dec 13, 2026
 

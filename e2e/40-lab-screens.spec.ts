@@ -54,6 +54,8 @@ for (const lab of LABS) {
     await page.getByTestId("lab-3d").focus();
     await page.keyboard.press(lab.notebookKey);
     await expect(page.getByTestId(lab.notebook).first()).toBeVisible();
+    // The key that opened it isn't typed into a reading box.
+    for (const box of await page.locator("input[inputmode=decimal]").all()) await expect(box).toHaveValue("");
     await page.waitForTimeout(2500);
     await expect(page).toHaveScreenshot(`${lab.slug}-notebook.png`, ROOM);
   });

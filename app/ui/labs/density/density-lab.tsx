@@ -602,7 +602,11 @@ export default function DensityLab({ access }: { access: LabAccess }) {
     }
     if (e.key === "b" || e.key === "B") return void (view !== "overview" && goToView("overview"));
     if (e.key === "n" || e.key === "N") return setNotebookOpen((o) => !o);
-    if (VIEW_KEYS[e.key]) return goToView(VIEW_KEYS[e.key]);
+    if (VIEW_KEYS[e.key]) {
+      // Not typed too: the view's reading box can take the focus while the key is still down.
+      e.preventDefault();
+      return goToView(VIEW_KEYS[e.key]);
+    }
     const o = orbit.current;
     const look: Record<string, Partial<Orbit>> = {
       ArrowLeft: { yaw: o.yaw + 0.08 },
