@@ -45,7 +45,8 @@ for (const lab of LABS) {
     test.setTimeout(240_000);
     await page.goto(`/labs/${lab.slug}/lab?mode=free&preview=1`);
     await expect(page.getByTestId("lab-briefing")).toBeVisible();
-    await expect(page).toHaveScreenshot(`${lab.slug}-start.png`, { maxDiffPixelRatio: 0.01 });
+    // The card alone (the page around it lists the test school's classes, whose names change with each seed).
+    await expect(page.getByTestId("lab-shell")).toHaveScreenshot(`${lab.slug}-start.png`, { maxDiffPixelRatio: 0.01 });
 
     await openBench(page, lab.slug, "free");
     await expect(page).toHaveScreenshot(`${lab.slug}-bench.png`, ROOM);
