@@ -3,23 +3,29 @@
 Branch `density-shell`, from `density-lab` with `lab-controls` (L3) merged
 in. Not pushed. **Density stays Coming soon** until your hand test.
 
-## Waiting for you
+## Your decision: density's eye-level points (2026-12-15)
 
-**Which technique check gets density's 5 eye-level points?** Reading at
-eye level is now one click: clicking the cylinder always takes you to eye
-level, so "read the cylinder from above" can't happen any more, and those
-5 of the 30 technique points are always earned. The queue says to move
-them to another technique check, but not which one. Some choices:
+Reading at eye level is now one click, so "read the cylinder from above"
+can't happen any more. **You chose option (c):** the 5 points move to a
+new technique check, **Fill to a readable level**.
 
-- (a) **Slide, don't drop** gets 10 instead of 5;
-- (b) **One sample at a time** (putting a second sample in before
-  pouring the first out) gets 10 instead of 5;
-- (c) a new check, **"Fill to a readable level"**: starting a sample with
-  the water under 30 mL or over 70 mL.
-
-Until you choose, scoring is unchanged: the code still has the eye-level
-check, it just can't be lost. Moving the points changes scores for new
-attempts only (stored ones keep theirs), so it waits for your answer.
+- A sample started (its initial volume recorded) with the water under
+  30 mL or over 70 mL is a slip. The reading is still accepted, and Salty
+  (or a note, in free play) says to start between 30 and 70 mL.
+- The usual rule: the first slip is only Salty's note; a second one loses
+  the check's 5 points. All six technique checks stay at 5 points each
+  (30 in all).
+- **Only new attempts are scored this way.** Density's lab version goes
+  to 1.1.0 and its rubric to 1.1.0. Attempts started on 1.0.0 keep the
+  eye-level check, even when they're scored later (a score never stored
+  is worked out again on load), and their stored version says 1.0.0.
+  Stored scores aren't touched. (Density isn't live, so no student has a
+  1.0.0 attempt yet outside test databases.)
+- To store each attempt's own rubric version, the shared attempt actions
+  (`lib/labs/core/attempt-server.ts`) take an optional per-attempt
+  version. Titration doesn't use it, and nothing changes for it.
+- The starting water (40–50 mL) and Salty's refill step (40–50 mL) are
+  both inside the range, so a student who follows him never slips.
 
 ## Where density differs from titration (needs your OK)
 
@@ -128,5 +134,9 @@ As a teacher: **Labs → Density of an unknown metal → Preview**, Guided.
 8. Open **Menu**: graphics, radio, controls, Leave lab. Open the test
    panel and jump to "Slide sample 3 into the cylinder": the bench is set
    up for it.
-9. Make the window phone-sized: Salty, the notebook tab and the reading
+9. After sample 1, pour the cylinder out. Squeeze in a little water with
+   the wash bottle (not the beaker), then read the starting level. The
+   reading goes in, and Salty says to start between 30 and 70 mL. Is that
+   clear?
+10. Make the window phone-sized: Salty, the notebook tab and the reading
    box still fit.

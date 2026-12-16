@@ -15,7 +15,7 @@ export function densityScoreFor(attempt: SavedDensityAttempt): DensityScore {
     const stored = storedDensityScore(attempt.score);
     if (stored) return { score: stored, toStore: null };
   }
-  const score = scoreAttempt(recordOf(attempt), attempt.unknown);
+  const score = scoreAttempt(recordOf(attempt), attempt.unknown, attempt.labVersion);
   return { score, toStore: attempt.score ? null : JSON.stringify({ total: score.total, outOf: score.outOf, areas: score.areas }) };
 }
 

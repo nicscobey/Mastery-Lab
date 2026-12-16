@@ -1,6 +1,6 @@
 import type { ModelEvent } from "@/lib/labs/core/model";
 import { area, band, percentError, pts, questionsScore, relativeRange, sum, techniqueCheck, type Area, type Lost } from "@/lib/labs/core/scoring/blocks";
-import { METALS, metalById, type MetalId } from "./constants";
+import { LAB_VERSION, METALS, metalById, type MetalId } from "./constants";
 import type { Row } from "./model";
 
 // The density lab's rubric (docs/labs/density-lab.md §8, decided
@@ -8,7 +8,13 @@ import type { Row } from "./model";
 // technique 30, data 30, results 15, calculations and questions 25. The
 // screens never compute points: only this module reads the record.
 
-export const SCORING_VERSION = "1.0.0";
+// 1.1.0 (2026-12-15): "Eye level" (5 points) became "Fill level": reading
+// at eye level is now one click, so it can't be missed. Attempts started on
+// lab version 1.0.0 are still scored by 1.0.0 (only new attempts change).
+export const SCORING_VERSION = "1.1.0";
+
+/** The rubric version for an attempt, from the lab version it was started on. */
+export const scoringVersionFor = (labVersion: string) => (labVersion === "1.0.0" ? "1.0.0" : SCORING_VERSION);
 
 export type AnswerValue = string | number | null;
 /** What scoring reads: the log, the data table, and the answers by id. */
@@ -106,9 +112,11 @@ const TECHNIQUE: { type: string; why: string }[] = [
   { type: "not_tared", why: "Tare: massed with the boat's mass included more than once" },
   { type: "wet_sample", why: "Dry samples: massed a wet sample more than once" },
   { type: "dropped_sample", why: "Slide, don't drop: dropped a sample in more than once" },
-  { type: "parallax_reading", why: "Eye level: read the cylinder from above more than once" },
+  { type: "unreadable_level", why: "Fill level: started a sample with the water under 30 mL or over 70 mL more than once" },
   { type: "samples_together", why: "One sample at a time: put a second sample in more than once" },
 ];
+/** Rubric 1.0.0's technique checks: eye level where fill level is now. */
+const TECHNIQUE_1_0: typeof TECHNIQUE = TECHNIQUE.map((t) => (t.type === "unreadable_level" ? { type: "parallax_reading", why: "Eye level: read the cylinder from above more than once" } : t));
 
 const MASS_POINTS = 3;
 const VOLUME_POINTS = 3.5;
@@ -135,12 +143,13 @@ function dataLost(record: DensityRecord): Lost[] {
 }
 
 /** The score, from the record and the true metal (on a saved attempt, the server's: lib/density-attempt-actions.ts). */
-export function scoreAttempt(record: DensityRecord, r: { metal: MetalId }): Score {
+export function scoreAttempt(record: DensityRecord, r: { metal: MetalId }, labVersion: string = LAB_VERSION): Score {
+  const version = scoringVersionFor(labVersion);
   const technique = area<AreaId>(
     "technique",
     "Technique",
     30,
-    TECHNIQUE.map((t) => techniqueCheck(record.events, { why: t.why, is: (e) => e.type === t.type }, 5)).filter((l): l is Lost => l !== null),
+    (version === "1.0.0" ? TECHNIQUE_1_0 : TECHNIQUE).map((t) => techniqueCheck(record.events, { why: t.why, is: (e) => e.type === t.type }, 5)).filter((l): l is Lost => l !== null),
   );
   const data = area<AreaId>("data", "Data", 30, dataLost(record));
 
@@ -181,7 +190,7 @@ export function scoreAttempt(record: DensityRecord, r: { metal: MetalId }): Scor
   const calculations = area<AreaId>("calculations", "Calculations and questions", 25, calc);
 
   const areas = [technique, data, resultsArea, calculations];
-  return { total: pts(sum(areas.map((a) => a.points))), outOf: 100, version: SCORING_VERSION, areas };
+  return { total: pts(sum(areas.map((a) => a.points))), outOf: 100, version, areas };
 }
 
 // ---------------------------------------------------------------- Check my answers
