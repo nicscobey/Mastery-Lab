@@ -75,7 +75,24 @@ mount. Students and teachers should see exactly the same titration lab.
 
 ## Checks
 
-(filled in below)
+All on this branch, with `lab-fast-start` (and so `main`) merged in.
+
+- Typecheck, lint and the production build: clean.
+- Unit tests: 387 pass, 0 fail.
+- Database suite: 311 pass, 0 fail.
+- Browser, Chromium, full suite: 242 passed, 1 failed, 1 didn't run
+  (19 min). The failure was `31-practice-page` test 4 (test 5 waits on
+  it): in a full run, earlier specs change the test class's schedule,
+  and "Due in 2 classes" lands after winter break. Rerun once on its own:
+  10 of 10 pass, here and on `skill-status-speed` (which has `main`'s
+  practice page). It doesn't touch the labs.
+- Browser, WebKit: 15 of 15 pass.
+- **Titration looks the same.** The free-play bench was photographed on
+  `lab-fast-start` and on this branch, twice each, from production builds.
+  Two pictures from the same build differ by 2.7–3.2 (out of 255) on
+  average, from the trees outside the window. Pictures from the two
+  branches differ by 2.0–3.0, which is within that noise. By eye they're
+  the same.
 
 ## Can the database go first?
 
