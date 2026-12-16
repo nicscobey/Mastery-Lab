@@ -154,7 +154,8 @@ free; repeats cost points. Update the "Scoring rubric" section of
 ### 1. Game mode for practice
 
 Practice from question banks is the most common homework, so make it more
-fun without changing how proficiency or grades work. Agreed with Nic
+fun. Points, looks and the class goal never change grades; the easy/hard
+path below does change how Proficient is reached. Agreed with Nic
 2026-12-15. Builds on "Visible progress" in Game-like review formats below.
 
 **Ground rule:** reward accuracy and coming back, never raw speed or
@@ -192,6 +193,28 @@ beyond the existing Fluent status. Nothing here changes grades.
 - **Still to decide:** point values and the daily cap; whether the class
   bar counts skills reaching Proficient or points; what copies to next
   year (settings yes, points and cards no).
+- **Decided 2026-12-16 (Nic):** Wireframes:
+  https://claude.ai/artifact/K2PnQxiNw1k4pyRLsyP2Ur (Nic prefers the "Quest
+  with Salty" look; keep everything subject-neutral, not chemistry-only, and
+  not cheesy). Weekly bingo is dropped.
+  - **Power-ups** (50/50, Ask Salty = a hint, Come back later), earned through
+    good habits (comebacks, coming back on a new day), never bought.
+  - **Choose your path:** before a card, Easy path (+5) or Hard path (+15).
+  - **Who controls them:** on by default for practice, always off for quizzes
+    and tests; the teacher turns each on or off per class and can lock a path
+    for a unit (for example Hard only before a test); the student picks the
+    path each card and whether to use a power-up, but can't turn on what the
+    teacher turned off.
+  - **Easy/hard labels:** STEMwise suggests each question's difficulty from
+    how often students get it right; the teacher can override it. Untagged
+    questions count as Easy until there's enough data. (Replaces the
+    teacher-only Easy/Hard banks idea in 2026-12-10 item 1 for this purpose.)
+  - **Path counts toward Proficient (approved by Nic 2026-12-16):**
+    Easy cards build toward Proficient, but reaching it needs some Hard cards
+    right (for example at least 2 of the last 5); Fluent needs Hard cards
+    only; a card answered with 50/50 or a hint counts as an Easy card. This
+    changes the proficiency rule and grades, so it needs a design doc and a
+    migration plan for existing progress before it's built.
 
 ## New ideas (added 2026-12-10)
 
