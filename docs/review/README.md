@@ -1,3 +1,14 @@
+# Queue, Dec 15, 2026: one lab experience (L1–L5)
+
+Nothing pushed or deployed. Branches in order, each from the one before:
+`lab-fast-start` → `lab-shell` → `lab-controls` → `density-shell` → `lab-tests`.
+
+- **`lab-fast-start`** (L1, from `main`): the lab opens faster. Salty is
+  built in the background while the start card is up, and the room's
+  pictures are smaller and load early. Load time and the longest freeze,
+  before and after, are in the review. No database change. Review:
+  `docs/review/lab-fast-start.md`.
+
 # Queue, Dec 13, 2026
 
 Nothing pushed or deployed. Branches in order: `date-proof-tests` →
