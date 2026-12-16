@@ -16,7 +16,7 @@ L1. **Faster lab start** (from `main`) — *done: `lab-fast-start`, 2026-12-15*:
     (the quality step-down keeps his detail); room images and the lighting
     file are smaller and preloaded during the start card. Measure load time
     and longest freeze before and after, and put both in the review doc.
-L2. **Shared lab shell** (from L1): `app/ui/labs/shell/` per the doc's
+L2. **Shared lab shell** (from L1) — *done: `lab-shell`, 2026-12-15*: `app/ui/labs/shell/` per the doc's
     "Making the labs smoother" section (generic guide types, stage, camera
     rig, room, Salty, radio, hands, HUD, attempt and action hooks; one
     shared attempt-actions module with identical permission checks).
@@ -51,6 +51,8 @@ not depend on these.
 
 ## Done
 
+- **L2. Shared lab shell**: branch `lab-shell` (from `lab-fast-start`),
+  2026-12-15. Review: `docs/review/lab-shell.md`.
 - **L1. Faster lab start**: branch `lab-fast-start` (from `main`),
   2026-12-15. Review: `docs/review/lab-fast-start.md`.
 - **Hand-fit pass** (batch B): branch `hand-fit` (from

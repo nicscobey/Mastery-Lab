@@ -8,6 +8,11 @@ Nothing pushed or deployed. Branches in order, each from the one before:
   pictures are smaller and load early. Load time and the longest freeze,
   before and after, are in the review. No database change. Review:
   `docs/review/lab-fast-start.md`.
+- **`lab-shell`** (L2, from L1): titration now runs on a shared lab shell
+  (the stage, the camera, the room, Salty, the radio, the hands, the
+  on-screen controls, saving), which the next labs reuse. Nothing changes
+  on screen: titration's tests pass and its pictures match. No database
+  change. Review: `docs/review/lab-shell.md`.
 
 # Queue, Dec 13, 2026
 
