@@ -36,6 +36,8 @@ export type ResumeState = {
 
 export type SavedDensityAttempt = {
   attemptId: string;
+  /** The lab version it was started on (it chooses the rubric: scoring.ts). */
+  labVersion: string;
   studentId: string;
   mode: Mode;
   status: "in_progress" | "handed_in" | "abandoned";
@@ -148,6 +150,7 @@ export function parseSavedDensityAttempt(x: unknown): SavedDensityAttempt {
   const total = isObject(x.score) ? num(x.score.total) : null;
   return {
     attemptId: x.attempt_id,
+    labVersion: typeof x.lab_version === "string" ? x.lab_version : "1.0.0",
     studentId: typeof x.student_id === "string" ? x.student_id : "",
     mode,
     status,

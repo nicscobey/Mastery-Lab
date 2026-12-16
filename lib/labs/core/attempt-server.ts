@@ -20,6 +20,8 @@ export type AttemptLab<Saved extends { attemptId: string; status: string }, Scor
   labId: string;
   labVersion: string;
   scoringVersion: string;
+  /** The rubric version for one attempt, when it isn't always `scoringVersion` (density: by the lab version it was started on). */
+  scoringVersionOf?: (attempt: Saved) => string;
   /** Reads what the database returns (throws if it doesn't fit). */
   parse: (data: unknown) => Saved;
   /** A started attempt the page can't use (density: one without its samples) counts as unavailable. */
@@ -142,14 +144,15 @@ async function scoreAndStore<Saved extends { attemptId: string; status: string }
   if (!toStore) return score;
   const key = signingKey();
   if (!key) return score; // Shown, but stored only once the key is set.
+  const version = lab.scoringVersionOf?.(attempt) ?? lab.scoringVersion;
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("record_lab_score", {
     p_attempt_id: attempt.attemptId,
-    p_scoring_version: lab.scoringVersion,
+    p_scoring_version: version,
     p_score_text: toStore,
     p_key_id: key.id,
-    p_signature: signScore(key, attempt.attemptId, lab.scoringVersion, toStore),
+    p_signature: signScore(key, attempt.attemptId, version, toStore),
   });
   if (error || !data) return score;
-  return lab.stored({ total: Number(data.total), areas: data.areas, scoringVersion: lab.scoringVersion }) ?? score;
+  return lab.stored({ total: Number(data.total), areas: data.areas, scoringVersion: version }) ?? score;
 }

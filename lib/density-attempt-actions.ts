@@ -4,7 +4,7 @@ import { LAB_ID, LAB_VERSION } from "@/lib/labs/density/constants";
 import type { Row } from "@/lib/labs/density/model";
 import { densityScoreFor, storedDensityScore } from "@/lib/labs/density/pending-score";
 import { parseSavedDensityAttempt, type LabEvent, type SavedDensityAttempt } from "@/lib/labs/density/saved";
-import { SCORING_VERSION, type AnswerValue, type Score } from "@/lib/labs/density/scoring";
+import { SCORING_VERSION, scoringVersionFor, type AnswerValue, type Score } from "@/lib/labs/density/scoring";
 import { getAttempt, handInAttempt, startAttempt, type AttemptLab, type AttemptResult, type HandIn } from "@/lib/labs/core/attempt-server";
 
 // Saved density attempts, through the actions every lab shares
@@ -18,6 +18,7 @@ const DENSITY: AttemptLab<SavedDensityAttempt, Score> = {
   labId: LAB_ID,
   labVersion: LAB_VERSION,
   scoringVersion: SCORING_VERSION,
+  scoringVersionOf: (attempt) => scoringVersionFor(attempt.labVersion),
   parse: parseSavedDensityAttempt,
   // The bench can't be drawn without its samples.
   usable: (attempt) => attempt.sim !== null,

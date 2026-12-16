@@ -68,13 +68,17 @@ Mass to 0.01 g; volumes to 0.1 mL.
 | `not_tared` | massing with the boat's mass included | "Check the balance: it should read 0.00 with just the boat." |
 | `wet_sample` | massing a sample after it's been in water without drying | explains why wet mass is wrong |
 | `dropped_sample` | dropping instead of sliding (splash: some water lost, reading can't be trusted) | explains; the trial must be redone |
-| `parallax_reading` | recording a cylinder reading from the overview angle, not eye level | "Get down to eye level first." |
+| `parallax_reading` | recording a cylinder reading from the overview angle, not eye level (lab 1.0.0 only: from 1.1.0, clicking the cylinder always reads at eye level) | "Get down to eye level first." |
+| `unreadable_level` | starting a sample (its initial reading) with the water under 30 mL or over 70 mL (from 1.1.0) | "Start each sample with the water between 30 and 70 mL." Accepted, not refused |
 | `reading_rejected` | a typed reading outside tolerance | first one free, as in titration |
 
 ## 8. Scoring (out of 100, guided)
 - **Technique 30:** goggles 5; tare 5; dry before massing 5; slide, don't
-  drop 5; eye-level readings 5; one sample at a time 5. First correction of
-  each kind free; a repeat loses that check's 5.
+  drop 5; fill to a readable level (30–70 mL) 5; one sample at a time 5.
+  First correction of each kind free; a repeat loses that check's 5.
+  (Rubric 1.1.0, 2026-12-15. Before, the fifth check was eye-level
+  readings; attempts started on lab version 1.0.0 are still scored that
+  way.)
 - **Data 30:** 3 masses + 6 volume readings = 9 readings; 30 split
   (masses 3 each, volumes 3.5 each). First rejected reading free; each
   later rejection −2 from that reading.

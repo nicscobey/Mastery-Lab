@@ -159,3 +159,22 @@ test("free play records what's typed, mistakes and all, and logs them", () => {
   assert.equal(run.state.rows[0].initialML, 99);
   assert.ok(run.events.some((e) => e.type === "parallax_reading"));
 });
+
+test("fill level: a sample started with the water under 30 mL or over 70 mL is logged (accepted, not refused)", () => {
+  const b = densityBench(3, "free_play");
+  const { run } = b;
+  run.must({ type: "goggles" });
+  run.must({ type: "empty" });
+  run.must({ type: "pour", mL: 25 });
+  run.must({ type: "record_volume", sample: 0, field: "initialML", typedML: 25 });
+  assert.deepEqual(run.events.filter((e) => e.type === "unreadable_level").map((e) => e.detail.sample), [0]);
+  run.must({ type: "pour", mL: 50 });
+  run.must({ type: "record_volume", sample: 1, field: "initialML", typedML: 75 });
+  assert.equal(run.events.filter((e) => e.type === "unreadable_level").length, 2);
+
+  // Inside 30–70 mL: nothing logged.
+  const ok = densityBench(3, "free_play");
+  ok.run.must({ type: "goggles" });
+  ok.run.must({ type: "record_volume", sample: 0, field: "initialML", typedML: ok.level() });
+  assert.ok(!ok.run.events.some((e) => e.type === "unreadable_level"));
+});

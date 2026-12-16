@@ -1,7 +1,7 @@
 import type { LabModel, ModelEvent, Refused } from "@/lib/labs/core/model";
 import { settling } from "@/lib/labs/core/sim/instrument";
 import { pour, putOnGoggles, slideInSolid, tare, waitUntilSteady } from "@/lib/labs/core/verbs";
-import { BALANCE, BOAT_G, CYLINDER, SPLASH_ML } from "./constants";
+import { BALANCE, BOAT_G, CYLINDER, READABLE_FILL, SPLASH_ML } from "./constants";
 import type { BenchSetup } from "./randomize";
 
 // The density lab as a pure model (docs/labs/lab-framework.md §7;
@@ -260,6 +260,10 @@ export function perform(b: Bench, a: Action): Done {
     case "record_volume": {
       const events: ModelEvent[] = [];
       if (!guided(b) && !b.eyeLevel) events.push(ev("parallax_reading", { sample: a.sample, field: a.field }));
+      // A sample started with the water too low to read well, or high enough to overflow (a slip, not refused).
+      if (a.field === "initialML" && (b.waterML < READABLE_FILL.minML - EPS || b.waterML > READABLE_FILL.maxML + EPS)) {
+        events.push(ev("unreadable_level", { sample: a.sample, levelML: b.waterML }));
+      }
       events.push(ev("reading_taken", { instrument: "cylinder", sample: a.sample, field: a.field, value: a.typedML, accepted: true }));
       return { patch: { rows: b.rows.map((r, i) => (i === a.sample ? { ...r, [a.field]: a.typedML } : r)) }, events };
     }

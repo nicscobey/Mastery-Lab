@@ -2,7 +2,10 @@
 
 /** The registry's id, and the version saved with each attempt. */
 export const LAB_ID = "density";
-export const LAB_VERSION = "1.0.0";
+// 1.1.0 (2026-12-15): reading at eye level is one click, so its technique
+// check became "Fill to a readable level" (scoring.ts). Attempts started
+// before keep the 1.0.0 rubric.
+export const LAB_VERSION = "1.1.0";
 
 export const METALS = [
   { id: "aluminum", name: "Aluminum", density: 2.7 },
@@ -29,5 +32,7 @@ export const BOAT_G = 1.84;
 export const CYLINDER = { capacityML: 100, resolutionML: 0.1, toleranceML: 0.2 };
 /** Starting water for sample 1, random (decided 2026-12-13), and the range a refill must reach. */
 export const START_WATER = { min: 40, max: 50 };
+/** A sample is started with the water between these (outside: hard to read, or it may overflow). */
+export const READABLE_FILL = { minML: 30, maxML: 70 };
 /** Water lost in a splash when a sample is dropped in. */
 export const SPLASH_ML = 1.5;

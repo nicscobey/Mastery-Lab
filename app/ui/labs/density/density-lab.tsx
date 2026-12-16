@@ -12,7 +12,7 @@ import { benchAtStep } from "@/lib/labs/density/jump";
 import { balanceShows, check, densityModel, initialBench, levelML, type Action, type Bench, type Refusal, type VolumeField } from "@/lib/labs/density/model";
 import { randomize, type BenchSetup } from "@/lib/labs/density/randomize";
 import { benchFrom, resumeOf, type LabEvent, type SavedDensityAttempt } from "@/lib/labs/density/saved";
-import { BRIEFING, CALCULATIONS_LINE, DENSITY_BRIEFING, DONE_LINE, DROPPED_LINE, QUESTIONS_LINE, REPLIES, type Line } from "@/lib/labs/density/script";
+import { BRIEFING, CALCULATIONS_LINE, DENSITY_BRIEFING, DONE_LINE, DROPPED_LINE, FILL_LEVEL_LINE, QUESTIONS_LINE, REPLIES, type Line } from "@/lib/labs/density/script";
 import { ANSWER_IDS, CALCULATIONS, QUESTIONS, checkAnswer, ownResults, scoreAttempt, type AnswerValue, type Score } from "@/lib/labs/density/scoring";
 import { STEPS } from "@/lib/labs/density/steps";
 import { labPageHref } from "@/lib/labs/registry";
@@ -262,7 +262,9 @@ export default function DensityLab({ access }: { access: LabAccess }) {
       }
       store.set(res.state);
       log(res.events);
-      if (res.events.some((e) => e.type === "dropped_sample")) (guided ? say : (l: Line) => showToast(l.text))(DROPPED_LINE);
+      const note = guided ? say : (l: Line) => showToast(l.text);
+      if (res.events.some((e) => e.type === "dropped_sample")) note(DROPPED_LINE);
+      if (res.events.some((e) => e.type === "unreadable_level")) note(FILL_LEVEL_LINE);
       if (a.type === "pour" && !a.wash) setBeakerML((m) => Math.max(0, m - a.mL));
       if (a.type === "empty") setBeakerML((m) => (m < 60 ? BEAKER_START_ML : m)); // a refilled beaker when it runs low
       return null;
@@ -398,10 +400,11 @@ export default function DensityLab({ access }: { access: LabAccess }) {
   const onRecord = (value: number) => {
     if (!readingCell) return false;
     const n = readingCell.sample;
+    // Salty's last reply goes first, so a note about this reading (or why it's refused) shows.
+    if (guided) setReply(null);
     const refused =
       readingCell.field === "massG" ? act({ type: "record_mass", sample: n, typedG: value }) : act({ type: "record_volume", sample: n, field: readingCell.field as VolumeField, typedML: value });
     if (refused) return false;
-    if (guided) setReply(null);
     goToView("overview");
     return true;
   };

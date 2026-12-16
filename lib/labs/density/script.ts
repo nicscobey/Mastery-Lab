@@ -57,5 +57,10 @@ export const REPLIES: Record<RefusalReason, string> = {
 /** After the last reading, before the notebook's calculations. */
 export const CALCULATIONS_LINE: Line = { text: "All three measured! Open the notebook: volume first (final minus initial), then density (mass ÷ volume).", mood: "happy" };
 export const QUESTIONS_LINE: Line = { text: "A few quick questions, then hand it in.", mood: "confident" };
+/** A sample started with the water outside 30–70 mL (a note; the second time costs technique points). */
+export const FILL_LEVEL_LINE: Line = {
+  text: "Heads up: start each sample with the water between 30 and 70 mL. Too little is hard to read, and too much can overflow.",
+  mood: "worried",
+};
 export const DROPPED_LINE: Line = { text: "Whoa, a splash! Dropping it in throws water out of the cylinder, and can crack the glass. Tilt and slide next time.", mood: "worried" };
 export const DONE_LINE: Line = { text: "Nice work. Hand it in when you're ready.", mood: "happy" };
