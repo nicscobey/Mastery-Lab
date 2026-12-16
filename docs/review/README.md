@@ -25,6 +25,20 @@ Nothing pushed or deployed. Branches in order, each from the one before:
   **One scoring note:** the "needed another reminder to swirl" deduction
   can't happen in new attempts (decision 1). No database change. Review:
   `docs/review/lab-controls.md`.
+- **`density-shell`** (L4, from `density-lab` with L3 merged in): density
+  now runs on the same shell as titration.
+  - The room, the 3D Salty, the radio, the Menu, look-around.
+  - Fitted hands for its beaker, wash bottle, cylinder and samples.
+  - Eye level in one click.
+  - A teacher test panel with jump to step.
+  - **Your decision:** "Fill to a readable level" replaces the eye-level
+    check, for new attempts only (rubric 1.1.0).
+  - Density stays Coming soon until your hand test.
+  - Six things it does differently from titration are at the top of its
+    review, for your OK.
+
+  No new migration (density's own, from `density-lab`, can go first).
+  Review: `docs/review/density-shell.md`.
 
 # Queue, Dec 13, 2026
 

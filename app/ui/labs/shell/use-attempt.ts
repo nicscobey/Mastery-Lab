@@ -102,6 +102,8 @@ export function useAttempt({ saves, events, atOnce }: { saves: boolean; events: 
     }
     sync.stop();
     syncRef.current = null;
+    // The hand-in carried the last of it: everything is saved (a save cut short by it can't leave "Saving…").
+    setStatus("saved");
     return r;
   };
 

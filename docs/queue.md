@@ -33,7 +33,7 @@ L3. **Unified controls** (from L2), in the shell, titration first — *done: `la
     saved" shown; faster repeat hand actions that queue instead of refusing;
     phone-width layout. Keep all titration trials. No change to stored
     scores or how existing attempts are read.
-L4. **Density on the shell** (from `density-lab` with L3 merged in): delete
+L4. **Density on the shell** (from `density-lab` with L3 merged in) — *done: `density-shell`, 2026-12-15*: delete
     density's own Canvas and HUD; full room, look-around, 3D Salty, radio,
     effects, Menu, fitted hands for its equipment, teacher test panel with
     jump to step. Reading at eye level is one click; move its 5 technique
@@ -51,6 +51,9 @@ not depend on these.
 
 ## Done
 
+- **L4. Density on the shell**: branch `density-shell` (from
+  `density-lab`, with `lab-controls` merged in), 2026-12-15. Still Coming
+  soon until Nic's hand test. Review: `docs/review/density-shell.md`.
 - **L3. Unified controls**: branch `lab-controls` (from `lab-shell`),
   2026-12-15. Review: `docs/review/lab-controls.md`.
 - **L2. Shared lab shell**: branch `lab-shell` (from `lab-fast-start`),
