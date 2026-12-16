@@ -1,6 +1,3 @@
-import type { AnswerValue, LabEvent, TrialData } from "@/lib/labs/titration/attempt";
-import type { ResumeState } from "@/lib/labs/titration/saved";
-
 // The save loop (docs/lab-attempts-design.md §4.2). Saves go to the route
 // app/api/labs/attempts/[attemptId]/save one at a time:
 //   - every 10 seconds if anything changed (bounds what a crash can lose);
@@ -12,11 +9,12 @@ import type { ResumeState } from "@/lib/labs/titration/saved";
 
 export type SyncStatus = "saved" | "saving" | "retrying" | "elsewhere" | "ended";
 
+/** What a save sends, in any lab: its events (numbered), its results table, the answers so far, and the bench to resume from. */
 export type SyncSnapshot = {
-  events: LabEvent[];
-  trials: TrialData[];
-  answers: Record<string, AnswerValue>;
-  resume: ResumeState;
+  events: readonly { seq: number }[];
+  trials: readonly unknown[];
+  answers: Readonly<Record<string, unknown>>;
+  resume: unknown;
 };
 
 export type AttemptSync = ReturnType<typeof createAttemptSync>;

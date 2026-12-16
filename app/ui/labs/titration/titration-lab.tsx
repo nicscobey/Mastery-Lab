@@ -4,6 +4,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { labPageHref } from "@/lib/labs/registry";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { ControlsDialog, HIGHLIGHT, LabDialog, NUDGE_CSS, Nudge } from "../shell/lab-dialog";
+import { LabMenu } from "../shell/lab-menu";
+import { LeaveDialog, SaveNote } from "../shell/save-note";
+import { StartCard, type LabMode } from "../shell/start-card";
+import { useFullScreen } from "../shell/use-full-screen";
+import { useGraphics, useRadio } from "../shell/use-lab-settings";
+import { useAttempt } from "../shell/use-attempt";
+import { useHandActions } from "../shell/use-actions";
 import { endAttempt, logEvent, setAnswer, startAttempt, type AnswerValue, type AttemptRecord } from "@/lib/labs/titration/attempt";
 import { formatReading } from "@/lib/labs/titration/burette";
 import { ANALYTE_VOLUME_ML, BURETTE_CAPACITY_ML, LAB_VERSION, TITRANT_CONCENTRATION_M } from "@/lib/labs/titration/constants";
@@ -41,8 +49,8 @@ import {
 import { CALCULATION_IDS, accurateTitres, checkState, scoreAttempt, type Score } from "@/lib/labs/titration/scoring";
 import { freePlayReport } from "@/lib/labs/titration/report";
 import { recordOf, type ResumeState, type SavedAttempt } from "@/lib/labs/titration/saved";
-import { getLabAttempt, handInLabAttempt, startLabAttempt } from "@/lib/lab-attempt-actions";
-import { createAttemptSync, type AttemptSync, type SyncSnapshot, type SyncStatus } from "../shell/attempt-sync";
+import { getLabAttempt, handInLabAttempt, startLabAttempt, type HandInInput } from "@/lib/lab-attempt-actions";
+import type { SyncSnapshot } from "../shell/attempt-sync";
 import { generateUnknown } from "@/lib/labs/titration/unknown";
 import { flaskPH } from "@/lib/labs/titration/ph";
 import { answerChecks, check, flowCheck, perform, type Action, type Bench, type Done, type Refusal } from "@/lib/labs/titration/model";
@@ -60,9 +68,8 @@ import { picks, type PickItem } from "../shell/pick";
 import { LabLoading } from "../shell/lab-loading";
 import { FreePlayReportView, LabReport } from "./lab-report";
 import type { LabAccess } from "@/lib/labs/access";
-import { CHANNELS, LabRadio, isChannel, measureChannel, channelWav, type ChannelId } from "../shell/radio/radio";
+import { measureChannel, channelWav } from "../shell/radio/radio";
 import type { Cell } from "./monitor";
-import { initialQuality, stepDown, type GraphicsSetting, type Quality } from "../shell/stage/quality";
 import { ObjectiveTracker, type TrialDot } from "../shell/hud/objective-tracker";
 import { SaltyPanel } from "../shell/salty/salty-panel";
 import { prepareSalty, saltyBuilds } from "../shell/salty/load";
@@ -120,7 +127,7 @@ const STEP_NAMES = SALTY_SCRIPT.steps.map((st, i) => {
   return `${stageOf(st.id)}: ${name}`;
 });
 
-type Mode = "guided" | "free_play";
+type Mode = LabMode;
 /** Events saved at once (a reading, New trial, a restart, coming back); others within 10 seconds. */
 const SAVE_AT_ONCE = new Set(["record_reading", "reading_rejected", "new_trial", "trial_restarted", "calculate_titre", "answer_checked", "resumed"]);
 /** How the student knows a trial (record trial 1 is the Rough column). */
@@ -137,52 +144,6 @@ const WATCH: Record<Highlight, Target> = {
   "new-trial": "flask",
 };
 
-/** A pulsing amber ring round the control a task is about. */
-/**
- * The control for the student's next step: a solid amber ring with a glow,
- * a ring that keeps spreading out from it (outline-offset, so it suits any
- * size of control) and a bouncing "Your turn" tag pointing at it (`Nudge`).
- */
-const HIGHLIGHT =
-  "relative z-10 ring-4 ring-amber-400 shadow-[0_0_24px_6px_rgba(251,191,36,0.6)] outline-4 outline-amber-400 [animation:lab-nudge-ring_1.3s_ease-out_infinite] motion-reduce:[animation:none]";
-const NUDGE_CSS = `@keyframes lab-nudge-ring { from { outline-offset: 2px; outline-color: rgb(251 191 36 / 0.95); } to { outline-offset: 18px; outline-color: rgb(251 191 36 / 0); } }`;
-
-/** A bouncing "Your turn" tag pointing at the highlighted control, from above or below it. */
-function Nudge({ from }: { from: "above" | "below" }) {
-  const arrow = (
-    <svg viewBox="0 0 16 10" className={`h-2.5 w-4 fill-amber-400 ${from === "below" ? "rotate-180" : ""}`} aria-hidden>
-      <path d="M0 0h16L8 10z" />
-    </svg>
-  );
-  return (
-    <span
-      aria-hidden
-      className={`pointer-events-none absolute left-1/2 z-20 flex -translate-x-1/2 flex-col items-center animate-bounce motion-reduce:animate-none ${from === "above" ? "bottom-full mb-2" : "top-full mt-2"}`}
-    >
-      {from === "below" && arrow}
-      <span className="rounded-full bg-amber-400 px-3 py-1 text-xs font-bold whitespace-nowrap text-brand-900 shadow-lg">Your turn</span>
-      {from === "above" && arrow}
-    </span>
-  );
-}
-
-/** A small dialog over the lab (the Controls list, Leave lab's confirmation). */
-function LabDialog({ title, onClose, closeLabel = "Close", testId, children }: { title: string; onClose: () => void; closeLabel?: string; testId: string; children: React.ReactNode }) {
-  return (
-    <div className="absolute inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={title} className="max-h-full w-full max-w-lg overflow-auto rounded-2xl bg-white p-5 shadow-2xl" data-testid={testId}>
-        <div className="flex items-start justify-between gap-4">
-          <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
-          <button type="button" onClick={onClose} autoFocus className={secondaryButtonClass} data-testid={`${testId}-close`}>
-            {closeLabel}
-          </button>
-        </div>
-        <div className="mt-2">{children}</div>
-      </div>
-    </div>
-  );
-}
-
 export default function TitrationLab({ access }: { access: LabAccess }) {
   const params = useSearchParams();
   // The test panel and debug hooks: development builds and a teacher's Preview only (lib/labs/access.ts).
@@ -191,17 +152,13 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
   // Salty's fur: plush (default, light) or strands (?fur=strands: detailed, heavy).
   const furStyle = params.get("fur") === "strands" ? "strands" : "plush";
   const forced = forcedParam === "high" || forcedParam === "medium" || forcedParam === "low" ? forcedParam : null;
+  // Full screen, loading and starting (shell/use-full-screen.ts). Leaving
+  // full screen saves and stops the flask swirling (set below).
+  const onExit = useRef(() => {});
+  const screen = useFullScreen(onExit);
+  const { shell, labRef, immersive, fallback, ready, started, onReady } = screen;
   // Graphics: Auto (starts from the device, steps down if frames are slow) or a fixed level (remembered).
-  const [graphics, setGraphics] = useState<GraphicsSetting>(() => {
-    const saved = typeof window === "undefined" ? null : window.localStorage.getItem("lab.graphics");
-    return saved === "high" || saved === "medium" || saved === "low" ? saved : "auto";
-  });
-  const [autoQuality, setAutoQuality] = useState<Quality>(() => initialQuality());
-  const quality: Quality = forced ?? (graphics === "auto" ? autoQuality : graphics);
-  useEffect(() => {
-    window.localStorage.setItem("lab.graphics", graphics);
-  }, [graphics]);
-  const enteredAt = useRef(0);
+  const { graphics, quality, choose: chooseGraphics, onDecline } = useGraphics(forced, started, screen.enteredAt);
   const [view, setView] = useState<View>("overview");
   const [indicator, setIndicator] = useState<IndicatorChoice>("none");
   // The unknown: the server's for a saved attempt (docs/lab-attempts-design.md §5.1);
@@ -236,13 +193,13 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
   const toastTimer = useRef<number | undefined>(undefined);
   const showToast = (text: string) => {
     window.clearTimeout(toastTimer.current);
+    // eslint-disable-next-line react-hooks/purity -- runs from clicks and timers only, never while drawing
     setToast({ text, id: Date.now() });
     toastTimer.current = window.setTimeout(() => setToast(null), 2800);
   };
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
   const [panelOpen, setPanelOpen] = useState(true);
   // The Menu (top right), the Controls screen, and Leave lab's confirmation.
-  const [menuOpen, setMenuOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   // New trial (or the NaOH bottle) mid-trial: the trial to start over, while its confirmation is open.
@@ -293,23 +250,8 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
 
   // The right hand's bench actions (goggles, indicator, filling, pipetting):
   // one at a time; the change in the lab happens when the hand does it.
-  const [action, setAction] = useState<HandAction | null>(null);
-  const busy = useRef(false);
-  const timers = useRef<number[]>([]);
-  useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
-  const runAction = (kind: HandActionKind, commit: () => void, extra: Partial<HandAction> = {}, steps: [number, () => void][] = []) => {
-    if (busy.current) return;
-    busy.current = true;
-    setAction({ kind, startedAt: performance.now(), ...extra });
-    const t = ACTION_TIMES[kind];
-    const at = (s: number, f: () => void) => timers.current.push(window.setTimeout(f, s * 1000));
-    at(t.commit, commit);
-    for (const [s, f] of steps) at(s, f);
-    at(t.end, () => {
-      busy.current = false;
-      setAction(null);
-    });
-  };
+  const hands = useHandActions<HandActionKind, Pick<HandAction, "indicator">>(ACTION_TIMES);
+  const { action, busy, run: runAction } = hands;
 
   // Stopcock (0 closed … 1 fully open) and swirling, read every frame by the scene.
   const [opening, setOpening] = useState(0);
@@ -345,50 +287,23 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
   // Saving (docs/lab-attempts-design.md): a student's attempt is saved as they
   // go and comes back where they left it. A teacher's Preview, the test panel,
   // or a server that can't be reached run the lab unsaved, with a note saying so.
-  const saving = access.saves && !dev && !access.preview;
-  const syncRef = useRef<AttemptSync | null>(null);
-  const [saveNote, setSaveNote] = useState<"preview" | "unsaved" | null>(saving ? null : "preview");
-  const [syncStatus, setSyncStatus] = useState<SyncStatus>("saved");
-  const [connecting, setConnecting] = useState(false);
+  // The save loop, hiding and closing the page, and handing in are the shell's (shell/use-attempt.ts).
+  const saver = useAttempt({ saves: access.saves && !dev && !access.preview, events: attempt.events, atOnce: SAVE_AT_ONCE });
+  const { saving, syncRef, note: saveNote, status: syncStatus, connecting, scoring, handInError, setHandInError } = saver;
+  useEffect(() => {
+    onExit.current = () => {
+      void syncRef.current?.saveOnLeave();
+      setSwirl(false);
+    };
+  });
   const [resumed, setResumed] = useState(false);
-  // The score the server worked out and stored (a saved guided attempt), and handing in.
+  // The score the server worked out and stored (a saved guided attempt).
   const [serverScore, setServerScore] = useState<Score | null>(null);
-  const [scoring, setScoring] = useState(false);
-  const [handInError, setHandInError] = useState<string | null>(null);
   // Free play: Finish (in the Menu), then its report.
   const [confirmFinish, setConfirmFinish] = useState(false);
   const [freeReportOpen, setFreeReportOpen] = useState(false);
-  useEffect(() => () => syncRef.current?.stop(), []);
 
-  // Full screen: the lab only runs in full screen (or a full-window fallback).
-  const shell = useRef<HTMLDivElement>(null);
-  const [immersive, setImmersive] = useState(false);
-  const [fallback, setFallback] = useState(false);
-  // Loading: the lab is drawn (hidden under a card) until it's ready; then the student starts.
-  const [ready, setReady] = useState(false);
-  const [started, setStarted] = useState(false);
-  const labRef = useRef<HTMLDivElement>(null);
-  const onReady = useCallback(() => setReady(true), []);
-  const startLab = () => {
-    setStarted(true);
-    enteredAt.current = performance.now();
-    labRef.current?.focus();
-  };
-  useEffect(() => {
-    const onChange = () => {
-      const inside = document.fullscreenElement === shell.current;
-      if (inside) enteredAt.current = performance.now();
-      setImmersive(inside);
-      if (!inside) {
-        void syncRef.current?.saveOnLeave();
-        setSwirl(false);
-        setReady(false);
-        setStarted(false);
-      }
-    };
-    document.addEventListener("fullscreenchange", onChange);
-    return () => document.removeEventListener("fullscreenchange", onChange);
-  }, []);
+  const startLab = screen.start;
   // Test panel checkpoints (see below), cleared for a new attempt.
   const [checkpoints] = useState(() => createCheckpoints<Saved>());
   /** An unsaved attempt, kept in the page only (Preview, the test panel, or no server). */
@@ -402,38 +317,12 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
     checkpoints.clear();
   };
   /** The student's attempt in this mode from the server: resumed, or a new one (`startNew` abandons the old one). */
-  const begin = async (chosen: Mode, startNew: boolean) => {
-    setConnecting(true);
-    syncRef.current?.stop();
-    syncRef.current = null;
-    const r = await startLabAttempt(chosen, startNew, chosen === "guided" ? assignmentId : null).catch(() => ({ error: "unavailable" as const }));
-    if ("error" in r) {
-      setSaveNote(r.error === "not_student" ? "preview" : "unsaved");
-      startLocal(chosen);
-    } else {
-      setSaveNote(null);
-      applySaved(r.attempt);
-    }
-    setConnecting(false);
-  };
-  const goFullScreen = async () => {
-    const el = shell.current;
-    if (el && document.fullscreenEnabled) {
-      try {
-        await el.requestFullscreen();
-        return;
-      } catch {
-        // fall through to the full-window fallback
-      }
-    }
-    enteredAt.current = performance.now();
-    setFallback(true);
-    setImmersive(true);
-  };
+  const begin = (chosen: Mode, startNew: boolean) =>
+    saver.begin(() => startLabAttempt(chosen, startNew, chosen === "guided" ? assignmentId : null), applySaved, () => startLocal(chosen));
   const enterLab = async (chosen: Mode) => {
     const fresh = chosen !== mode || attempt.events.length === 0 || attempt.header.endedAt !== null;
     // Full screen first: the browser allows it only straight after the click.
-    await goFullScreen();
+    await screen.enter();
     if (saving && (fresh || !syncRef.current)) {
       // "Start a new attempt instead" (on the lab page) applies to the first entry only.
       const abandon = startNew.current;
@@ -447,43 +336,17 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
     // Back to the lab page (your attempts, the report); the test tools' page stays.
     if (onlyMode) router.push(labPageHref("titration", assignmentId));
     setConfirmLeave(false);
-    if (document.fullscreenElement) void document.exitFullscreen();
-    setFallback(false);
-    setImmersive(false);
     setSwirl(false);
-    setReady(false);
-    setStarted(false);
+    screen.exit();
   };
 
-  // The radio: the student's channel is remembered for future labs. It plays
-  // only while they're in the lab (from Start), and stops when they leave.
-  const [channel, setChannel] = useState<ChannelId>(() => {
-    if (typeof window === "undefined") return "lab-mix";
-    const saved = window.localStorage.getItem("lab.radio");
-    if (isChannel(saved)) return saved;
-    // Before the radio there was an on/off switch.
-    return window.localStorage.getItem("lab.sound") === "off" ? "off" : "lab-mix";
-  });
-  const [radio] = useState(() => new LabRadio());
-  useEffect(() => {
-    window.localStorage.setItem("lab.radio", channel);
-  }, [channel]);
-  useEffect(() => {
-    if (immersive && started) radio.tune(channel);
-    else radio.stop();
-  }, [radio, channel, immersive, started]);
-  useEffect(() => () => radio.close(), [radio]);
+  // The radio (shell/use-lab-settings.ts): plays only while the student is in the lab, from Start.
+  const { channel, setChannel, channelName, nextChannel: tuneNext } = useRadio(immersive && started);
   // For checks (test panel only): render a channel offline and measure its loudness.
   useEffect(() => {
     if (dev) Object.assign(window, { __labRadioMeasure: measureChannel, __labRadioWav: channelWav });
   }, [dev]);
-  const channelName = CHANNELS.find((c) => c.id === channel)?.name ?? "Off";
-  const nextChannel = () => {
-    const i = CHANNELS.findIndex((c) => c.id === channel);
-    const next = CHANNELS[(i + 1) % CHANNELS.length];
-    setChannel(next.id);
-    showToast(next.id === "off" ? "Radio off" : `📻 ${next.name}: ${next.style.toLowerCase()}`);
-  };
+  const nextChannel = () => showToast(tuneNext());
 
   const parsed = Number(concentrationText);
   const concentrationValid = concentrationText.trim() !== "" && Number.isFinite(parsed) && parsed > 0 && parsed <= 1;
@@ -546,37 +409,23 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
    * an unsaved one ends here. False if it didn't go through.
    */
   const finish = async (final: AttemptRecord): Promise<boolean> => {
-    const sync = syncRef.current;
-    if (!sync) {
+    if (!syncRef.current) {
       setRecord(endAttempt(final));
       return true;
     }
-    setScoring(true);
-    setHandInError(null);
-    await sync.settle();
-    const input = {
-      attemptId: final.header.attemptId,
-      revision: sync.revision,
-      tabId: sync.tabId,
-      events: final.events.filter((e) => e.seq > sync.lastSeq),
-      trials: final.trials,
-      answers: final.answers,
-    };
-    const failed = { error: "unavailable" as const };
-    let r = await handInLabAttempt(input).catch(() => failed);
-    // Already handed in (the reply to an earlier try was lost): fetch it.
-    if ("error" in r && r.error === "ended") r = await getLabAttempt(input.attemptId).catch(() => failed);
-    setScoring(false);
-    if ("error" in r) {
-      setHandInError(
-        r.error === "elsewhere"
-          ? "This lab is open in another tab or window, so it can't be handed in here."
-          : "That didn't go through. Check your connection and try again.",
-      );
-      return false;
-    }
-    sync.stop();
-    syncRef.current = null;
+    const r = await saver.handIn(
+      (sync) => ({
+        attemptId: final.header.attemptId,
+        revision: sync.revision,
+        tabId: sync.tabId,
+        events: final.events.filter((e) => e.seq > sync.lastSeq),
+        trials: final.trials,
+        answers: final.answers,
+      }),
+      (input) => handInLabAttempt(input as HandInInput),
+      getLabAttempt,
+    );
+    if (!r) return false;
     setRecord(recordOf(r.attempt, LAB_VERSION));
     setServerScore(r.score);
     return true;
@@ -648,35 +497,13 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
     };
     syncNow.current = { events: attempt.events, trials: attempt.trials, answers: guided ? draft : {}, resume };
   });
-  // When to save (§4.2): at once for the moments a student would hate to
-  // repeat; anything else within 10 seconds.
-  const seenEvents = useRef(0);
-  useEffect(() => {
-    const fresh = attempt.events.slice(seenEvents.current);
-    seenEvents.current = attempt.events.length;
-    const sync = syncRef.current;
-    if (!sync || !fresh.length) return;
-    if (fresh.some((e) => SAVE_AT_ONCE.has(e.type))) void sync.saveNow();
-    else sync.changed();
-  }, [attempt.events]);
+  // When to save (§4.2): events save at once or within 10 seconds (use-attempt.ts); a new step, the results sheet and Start at once.
   useEffect(() => {
     if (syncRef.current && started) void syncRef.current.saveNow();
-  }, [guide.step, reportOpen, started]);
+  }, [syncRef, guide.step, reportOpen, started]);
   useEffect(() => {
     syncRef.current?.changed();
-  }, [draft, goggles, indicator, fillDrops, dispensedDrops, landedDrops, wasteDrops, sampleIn, calculated, selected, guide.fired]);
-  useEffect(() => {
-    const away = () => {
-      if (document.visibilityState === "hidden") void syncRef.current?.saveOnLeave();
-    };
-    const gone = () => void syncRef.current?.saveOnLeave();
-    document.addEventListener("visibilitychange", away);
-    window.addEventListener("pagehide", gone);
-    return () => {
-      document.removeEventListener("visibilitychange", away);
-      window.removeEventListener("pagehide", gone);
-    };
-  }, []);
+  }, [syncRef, draft, goggles, indicator, fillDrops, dispensedDrops, landedDrops, wasteDrops, sampleIn, calculated, selected, guide.fired]);
 
   const markKey = dev && immersive && started && guided ? `step-${guide.step}` : null;
   useEffect(() => {
@@ -723,10 +550,7 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
   };
   /** Puts the bench as `x` has it, stopping whatever's going on (a hand action, the flow, swirling). */
   const applyBench = (x: Omit<Saved, "trials" | "guide" | "snapshot">) => {
-    timers.current.forEach((t) => window.clearTimeout(t));
-    timers.current = [];
-    busy.current = false;
-    setAction(null);
+    hands.stop();
     setOpen(0);
     setSwirl(false);
     setView(x.view);
@@ -759,7 +583,6 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
     setFreeReportOpen(false);
     const back = saved.events.length > 0;
     setResumed(back);
-    seenEvents.current = 0;
     const record = recordOf(saved, LAB_VERSION, sim);
     setRecord(back ? logEvent(record, "resumed", { revision: saved.revision }) : record);
     setDraft(saved.answers);
@@ -792,14 +615,7 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
       store.restore({ guide: g, said: first ? { seq: 0, line: first, text: resolve(first.text, s) } : null }, s);
       if (back && !finished) store.say(WELCOME_BACK);
     }
-    syncRef.current = createAttemptSync({
-      attemptId: saved.attemptId,
-      revision: saved.revision,
-      lastSeq: saved.lastEventSeq,
-      read: () => syncNow.current!,
-      onStatus: setSyncStatus,
-    });
-    setSyncStatus("saved");
+    saver.connect(saved, () => syncNow.current!);
   };
 
   const line = guided ? currentLine(SALTY_SCRIPT, guide) : null;
@@ -938,6 +754,7 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
     if (no?.refused === "stopcock_not_now") {
       // A drag on the slider is many tries in one: one reply (and one mistake, scoring.ts) per go.
       const reply = stopcockReply(stepId, stopcockTries.current);
+      // eslint-disable-next-line react-hooks/purity -- runs from clicks and timers only, never while drawing
       const now = performance.now();
       if (now - lastRefusal.current > 1500) {
         stopcockTries.current += 1;
@@ -1022,6 +839,7 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
     if (busy.current) return handBusy();
     // Filled to a little above the 0.00 line, as a student pours it. Refused mid-trial (New trial
     // starts it over), when it's already filled, or with the stopcock open (a technique check).
+    // eslint-disable-next-line react-hooks/purity -- runs from clicks and timers only, never while drawing
     const done = attemptAction({ type: "fill", aboveDrops: -(6 + Math.floor(Math.random() * 12)) });
     if (!done) return;
     runAction("naoh", () => commit(done));
@@ -1044,10 +862,7 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
   const restartTrial = (trial: number) => {
     setConfirmRestart(null);
     // Whatever the hand was doing stops (its change would land on the fresh flask).
-    timers.current.forEach((t) => window.clearTimeout(t));
-    timers.current = [];
-    busy.current = false;
-    setAction(null);
+    hands.stop();
     // The stopcock closes, swirling stops, the flask is fresh and the burette refilled; the trial's readings clear.
     const done = perform(benchNow(), { type: "restart_trial", trial });
     commit(done);
@@ -1088,13 +903,6 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
   useEffect(() => {
     if (dev) Object.assign(window, { __labAct: { goggles: onGoggles, naoh: onNaOH, hcl: onHCl, indicator: onIndicator, open: setOpen, newTrial: tryNewTrial }, __labPicks: picks });
   });
-
-  // Ignore the loading stutter: no step-down while loading, or in the first 6 seconds after.
-  const onDecline = useCallback(() => {
-    if (forced || graphics !== "auto" || !started) return;
-    if (performance.now() - enteredAt.current < 6000) return;
-    setAutoQuality((q) => stepDown(q));
-  }, [forced, graphics, started]);
 
   // Typed readings. Guided: one more than a drop off (or off the scale) isn't
   // recorded; Salty asks the student to look again. Free play: what's typed
@@ -1229,56 +1037,7 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
       data-testid="lab-shell"
     >
       {!immersive ? (
-        <div className="flex min-h-0 flex-1 items-center justify-center rounded-xl border border-slate-200 bg-gradient-to-b from-slate-800 to-brand-900 p-8 text-center">
-          <div className="max-w-xl">
-            <h2 className="text-2xl font-semibold text-white">Acid–base titration</h2>
-            {/* The briefing every lab gives before its procedure (Salty says it too, in guided mode). */}
-            <p className="mt-3 text-slate-100">{briefing.goal.text}</p>
-            <div className="mt-4 rounded-lg bg-white/10 p-4 text-left text-sm text-slate-200" data-testid="lab-briefing">
-              <p>{briefing.why.map((p) => p.text).join(" ")}</p>
-              <dl className="mt-3 space-y-1.5">
-                {briefing.ideas.map((idea) => (
-                  <div key={idea.term}>
-                    <dt className="inline font-semibold text-white">{idea.term}: </dt>
-                    <dd className="inline">{idea.text}</dd>
-                  </div>
-                ))}
-              </dl>
-              <p className="mt-3">{briefing.plan.map((p) => p.text).join(" ")}</p>
-            </div>
-            <p className="mt-3 text-sm text-slate-300">The lab opens in full screen.</p>
-            <div className="mt-6 flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
-              {onlyMode !== "free_play" && (
-                <button
-                  type="button"
-                  onClick={() => enterLab("guided")}
-                  className="inline-flex flex-col items-center justify-center rounded-lg bg-white px-6 py-3 text-base font-semibold text-brand-700 shadow-md transition-colors hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                  data-testid="enter-lab"
-                >
-                  Guided, with Salty
-                  <span className="text-xs font-normal text-slate-500">Step by step with your lab partner</span>
-                </button>
-              )}
-              {onlyMode !== "guided" && (
-                <button
-                  type="button"
-                  onClick={() => enterLab("free_play")}
-                  className="inline-flex flex-col items-center justify-center rounded-lg px-6 py-3 text-base font-semibold text-white ring-1 ring-white/60 transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                  data-testid="enter-free-play"
-                >
-                  Free play
-                  <span className="text-xs font-normal text-slate-300">Choose your own indicator</span>
-                </button>
-              )}
-            </div>
-            <p className="mt-3 text-xs text-slate-300">Press Esc to leave full screen at any time.</p>
-            {onlyMode && (
-              <a href={labPageHref("titration", assignmentId)} className="mt-4 inline-block text-sm font-medium text-white underline-offset-2 hover:underline" data-testid="back-to-lab-page">
-                ← Back to the lab page
-              </a>
-            )}
-          </div>
-        </div>
+        <StartCard title="Acid–base titration" briefing={briefing} onlyMode={onlyMode} freeHint="Choose your own indicator" backHref={labPageHref("titration", assignmentId)} onEnter={(m) => void enterLab(m)} />
       ) : (
         <div
           ref={labRef}
@@ -1370,24 +1129,7 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
           )}
           <div className="absolute top-3 right-3 z-40 flex gap-2">
             {/* Next to the menu, not top center: there it covered "Back to bench" in a close-up. */}
-            {started && (saveNote || syncStatus === "elsewhere" || syncStatus === "ended") && (
-              <div className="flex max-w-md items-center self-center gap-3 rounded-full bg-amber-50 px-4 py-1.5 text-sm text-amber-900 shadow ring-1 ring-amber-200" role="status" data-testid="save-note">
-                {syncStatus === "elsewhere" ? (
-                  <>
-                    This lab is open in another tab or window, so this one has stopped saving.
-                    <button type="button" onClick={() => window.location.reload()} className="font-semibold underline">
-                      Continue here
-                    </button>
-                  </>
-                ) : syncStatus === "ended" ? (
-                  "This attempt has already been handed in, so changes here aren't saved."
-                ) : saveNote === "preview" ? (
-                  "Preview: nothing is saved."
-                ) : (
-                  "Can't reach the server: your progress isn't being saved."
-                )}
-              </div>
-            )}
+            {started && <SaveNote note={saveNote} status={syncStatus} />}
             {dev && (
               <button type="button" onClick={() => setPanelOpen((o) => !o)} className={secondaryButtonClass} data-testid="toggle-panel">
                 {panelOpen ? "Hide test panel" : "Test panel"}
@@ -1398,93 +1140,31 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
                 {score ? "Your report" : "Results sheet"}
               </button>
             )}
-            <div className="relative">
-              <button type="button" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen} aria-controls="lab-menu" className={`${secondaryButtonClass} gap-2`} data-testid="menu">
-                <svg viewBox="0 0 16 12" className="h-3 w-4 fill-current" aria-hidden>
-                  <path d="M0 0h16v2H0zM0 5h16v2H0zM0 10h16v2H0z" />
-                </svg>
-                Menu
-              </button>
-              {menuOpen && (
-                <>
-                  {/* A click anywhere else closes it. */}
-                  <div className="fixed inset-0" onPointerDown={() => setMenuOpen(false)} aria-hidden />
-                  <div id="lab-menu" role="group" aria-label="Menu" className="absolute top-full right-0 mt-2 w-80 space-y-3 rounded-xl bg-white p-4 shadow-xl ring-1 ring-slate-200" data-testid="menu-panel">
-                    <label className="flex items-center justify-between gap-3 text-sm font-medium text-slate-700">
-                      Graphics
-                      <select
-                        value={graphics}
-                        onChange={(e) => {
-                          const v = e.target.value as GraphicsSetting;
-                          setGraphics(v);
-                          if (v === "auto") setAutoQuality(initialQuality());
-                        }}
-                        className="rounded-md border border-slate-300 px-2 py-1 font-semibold text-brand-700"
-                        data-testid="graphics"
-                      >
-                        <option value="auto">Auto{graphics === "auto" ? ` (${quality})` : ""}</option>
-                        <option value="high">High</option>
-                        <option value="medium">Medium</option>
-                        <option value="low">Low</option>
-                      </select>
-                    </label>
-                    <label className="flex items-center justify-between gap-3 text-sm font-medium text-slate-700">
-                      Radio
-                      <select
-                        value={channel}
-                        onChange={(e) => setChannel(e.target.value as ChannelId)}
-                        className="max-w-52 rounded-md border border-slate-300 px-2 py-1 font-semibold text-brand-700"
-                        data-testid="radio"
-                      >
-                        {CHANNELS.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.id === "off" ? "Off" : `${c.name} (${c.style})`}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    {!guided && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          if (attempt.header.endedAt !== null) setFreeReportOpen(true);
-                          else setConfirmFinish(true);
-                        }}
-                        className={`${secondaryButtonClass} w-full`}
-                        data-testid="finish-free-play"
-                      >
-                        {attempt.header.endedAt !== null ? "Your results" : "Finish free play"}
-                      </button>
-                    )}
-                    <div className="flex gap-2 border-t border-slate-100 pt-3">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          setHelpOpen(true);
-                        }}
-                        className={`${secondaryButtonClass} flex-1`}
-                        data-testid="menu-controls"
-                      >
-                        Controls
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          setConfirmLeave(true);
-                        }}
-                        className={`${secondaryButtonClass} flex-1`}
-                        data-testid="leave-lab"
-                      >
-                        Leave lab
-                      </button>
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
+            <LabMenu
+              graphics={graphics}
+              quality={quality}
+              onGraphics={chooseGraphics}
+              channel={channel}
+              onChannel={setChannel}
+              items={(close) =>
+                !guided && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      close();
+                      if (attempt.header.endedAt !== null) setFreeReportOpen(true);
+                      else setConfirmFinish(true);
+                    }}
+                    className={`${secondaryButtonClass} w-full`}
+                    data-testid="finish-free-play"
+                  >
+                    {attempt.header.endedAt !== null ? "Your results" : "Finish free play"}
+                  </button>
+                )
+              }
+              onControls={() => setHelpOpen(true)}
+              onLeave={() => setConfirmLeave(true)}
+            />
           </div>
           {dev && panelOpen && (
             <div className={`absolute right-3 left-3 z-30 ${guided && started ? "top-28" : "top-16"}`}>
@@ -1559,37 +1239,8 @@ export default function TitrationLab({ access }: { access: LabAccess }) {
               {nudge("new-trial", "above")}
             </button>
           </div>
-          {helpOpen && (
-            <LabDialog title="Controls" onClose={() => setHelpOpen(false)} testId="controls-help">
-              <p className="text-sm text-slate-600">Everything works with a trackpad alone: no right-click or mouse wheel needed.</p>
-              <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-                {CONTROLS.map(([keys, does]) => (
-                  <div key={keys} className="contents">
-                    <dt className="font-semibold whitespace-nowrap text-slate-900">{keys}</dt>
-                    <dd className="text-slate-700">{does}</dd>
-                  </div>
-                ))}
-              </dl>
-            </LabDialog>
-          )}
-          {confirmLeave && (
-            <LabDialog title="Leave the lab?" onClose={() => setConfirmLeave(false)} testId="leave-confirm" closeLabel="Stay">
-              <p className="text-sm text-slate-700">
-                {saveNote === "preview"
-                  ? "This is a preview, so nothing is saved."
-                  : saveNote === "unsaved" || syncStatus === "elsewhere"
-                    ? "Your progress isn't being saved right now."
-                    : attempt.header.endedAt !== null
-                      ? "You've finished this lab."
-                      : "Your progress is saved. You'll come back to where you left off."}
-              </p>
-              <div className="mt-4 flex justify-end">
-                <button type="button" onClick={leaveLab} className={primaryButtonClass} data-testid="leave-yes">
-                  Leave lab
-                </button>
-              </div>
-            </LabDialog>
-          )}
+          {helpOpen && <ControlsDialog controls={CONTROLS} onClose={() => setHelpOpen(false)} />}
+          {confirmLeave && <LeaveDialog note={saveNote} status={syncStatus} ended={attempt.header.endedAt !== null} onStay={() => setConfirmLeave(false)} onLeave={leaveLab} />}
           {confirmRestart !== null && (
             <LabDialog title={`Start ${trialTitle(confirmRestart)} over?`} onClose={() => setConfirmRestart(null)} testId="restart-confirm" closeLabel="Keep going">
               <p className="text-sm text-slate-700">
