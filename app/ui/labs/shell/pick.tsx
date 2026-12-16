@@ -4,6 +4,7 @@ import { Html } from "@react-three/drei";
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import * as THREE from "three";
+import { picks } from "./pick-store";
 
 // The things in the lab the student can click (the burette, the flask, the
 // computer, the bottles, the goggles, the radio, Salty). Each gets the same
@@ -16,73 +17,15 @@ import * as THREE from "three";
 // objects only say which one they are (usePick). One lab per page, so one
 // store.
 
-export type PickItem = { label: string; activate: () => void };
-type PickState = { hovered: string | null; focused: string | null };
-type Lit = "hover" | "focus" | null;
-
-function createPickStore() {
-  let state: PickState = { hovered: null, focused: null };
-  let items: Record<string, PickItem> = {};
-  let labels = "";
-  const objects = new Map<string, THREE.Object3D>();
-  const onScreen = new Set<string>();
-  const listeners = new Set<() => void>();
-  const set = (patch: Partial<PickState>) => {
-    const next = { ...state, ...patch };
-    if (next.hovered === state.hovered && next.focused === state.focused) return;
-    state = next;
-    listeners.forEach((l) => l());
-  };
-  return {
-    getState: () => state,
-    subscribe(listener: () => void) {
-      listeners.add(listener);
-      return () => void listeners.delete(listener);
-    },
-    /** What each object is called and does, in Tab order (only those available now). */
-    setItems(next: Record<string, PickItem>) {
-      items = next;
-      const now = Object.entries(next)
-        .map(([id, i]) => `${id}=${i.label}`)
-        .join("|");
-      if (now === labels) return;
-      labels = now;
-      // A label changed (the radio's channel), or an object came or went.
-      if (state.focused && !next[state.focused]) state = { ...state, focused: null };
-      listeners.forEach((l) => l());
-    },
-    item: (id: string): PickItem | undefined => items[id],
-    hover: (id: string) => set({ hovered: id }),
-    unhover: (id: string) => {
-      if (state.hovered === id) set({ hovered: null });
-    },
-    focus: (id: string | null) => set({ focused: id }),
-    activate: (id: string) => items[id]?.activate(),
-    register(id: string, object: THREE.Object3D) {
-      objects.set(id, object);
-      return () => {
-        if (objects.get(id) === object) objects.delete(id);
-      };
-    },
-    /** The object's gone (put on, or out of the lab): no longer hovered or focused. */
-    release(id: string) {
-      if (state.hovered === id) document.body.style.cursor = "";
-      set({ hovered: state.hovered === id ? null : state.hovered, focused: state.focused === id ? null : state.focused });
-    },
-    objects,
-    onScreen,
-    /** What Tab moves through: available, in the lab, and in view. */
-    tabbable: () => Object.keys(items).filter((id) => objects.has(id) && onScreen.has(id)),
-  };
-}
-
-export const picks = createPickStore();
+export { picks, type PickItem } from "./pick-store";
+type Lit = "hover" | "focus" | "place" | null;
 
 const litOf = (id: string): Lit => {
   // Not clickable just now (the burette, from its own close-up): no glow.
   if (!picks.item(id)) return null;
   const s = picks.getState();
-  return s.hovered === id ? "hover" : s.focused === id ? "focus" : null;
+  // While carrying something, the places it can go glow (amber) until hovered.
+  return s.hovered === id ? "hover" : s.focused === id ? "focus" : picks.isPlace(id) ? "place" : null;
 };
 
 /**
@@ -152,9 +95,10 @@ function shellMaterial(color: string, width: number, opacity: number) {
   m.customProgramCacheKey = () => "lab-glow";
   return m;
 }
-const SHELLS: Record<"hover" | "focus", THREE.MeshBasicMaterial[]> = {
+const SHELLS: Record<"hover" | "focus" | "place", THREE.MeshBasicMaterial[]> = {
   hover: [shellMaterial("#ffffff", 2.5, 0.85), shellMaterial("#cfe8ff", 7, 0.3)],
   focus: [shellMaterial("#2f8cff", 3.5, 0.95), shellMaterial("#7cc0ff", 8, 0.4)],
+  place: [shellMaterial("#fbbf24", 3, 0.9), shellMaterial("#fde68a", 8, 0.35)],
 };
 /**
  * The object's own shape in the depth buffer, drawn just before the shells:
@@ -173,7 +117,7 @@ function maskFor(side: THREE.Side) {
 
 const noRaycast = () => {};
 
-function addGlow(root: THREE.Object3D, lit: "hover" | "focus") {
+function addGlow(root: THREE.Object3D, lit: "hover" | "focus" | "place") {
   const meshes: THREE.Mesh[] = [];
   root.traverse((o) => {
     const m = o as THREE.Mesh;
