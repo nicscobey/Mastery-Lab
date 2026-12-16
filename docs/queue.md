@@ -11,17 +11,17 @@ Lab unification (design: `docs/labs/unified-lab-ux.md`, agreed with Nic
 not change in L1 and L2 (golden runs and screenshots still pass). Anything
 the doc doesn't settle goes under "Waiting for you", not guessed.
 
-L1. **Faster lab start** (from `main`): Salty's geometry is computed in a
+L1. **Faster lab start** (from `main`) — *done: `lab-fast-start`, 2026-12-15*: Salty's geometry is computed in a
     Web Worker started on the start card and never recomputed mid-lab
     (the quality step-down keeps his detail); room images and the lighting
     file are smaller and preloaded during the start card. Measure load time
     and longest freeze before and after, and put both in the review doc.
-L2. **Shared lab shell** (from L1): `app/ui/labs/shell/` per the doc's
+L2. **Shared lab shell** (from L1) — *done: `lab-shell`, 2026-12-15*: `app/ui/labs/shell/` per the doc's
     "Making the labs smoother" section (generic guide types, stage, camera
     rig, room, Salty, radio, hands, HUD, attempt and action hooks; one
     shared attempt-actions module with identical permission checks).
     Titration moves onto it with no visible change.
-L3. **Unified controls** (from L2), in the shell, titration first: one
+L3. **Unified controls** (from L2), in the shell, titration first — *done: `lab-controls`, 2026-12-15*: one
     click does the obvious thing with action-specific hover labels;
     pick-up-then-place; the reading box beside the instrument with the cell
     preselected (titration records there too; the computer still shows the
@@ -51,6 +51,12 @@ not depend on these.
 
 ## Done
 
+- **L3. Unified controls**: branch `lab-controls` (from `lab-shell`),
+  2026-12-15. Review: `docs/review/lab-controls.md`.
+- **L2. Shared lab shell**: branch `lab-shell` (from `lab-fast-start`),
+  2026-12-15. Review: `docs/review/lab-shell.md`.
+- **L1. Faster lab start**: branch `lab-fast-start` (from `main`),
+  2026-12-15. Review: `docs/review/lab-fast-start.md`.
 - **Hand-fit pass** (batch B): branch `hand-fit` (from
   `date-proof-tests`), 2026-12-13; screenshots checked (the pipette fingers still look open).
   Review: `docs/review/hand-fit.md`.
