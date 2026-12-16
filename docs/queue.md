@@ -21,7 +21,7 @@ L2. **Shared lab shell** (from L1) — *done: `lab-shell`, 2026-12-15*: `app/ui/
     rig, room, Salty, radio, hands, HUD, attempt and action hooks; one
     shared attempt-actions module with identical permission checks).
     Titration moves onto it with no visible change.
-L3. **Unified controls** (from L2), in the shell, titration first: one
+L3. **Unified controls** (from L2), in the shell, titration first — *done: `lab-controls`, 2026-12-15*: one
     click does the obvious thing with action-specific hover labels;
     pick-up-then-place; the reading box beside the instrument with the cell
     preselected (titration records there too; the computer still shows the
@@ -51,6 +51,8 @@ not depend on these.
 
 ## Done
 
+- **L3. Unified controls**: branch `lab-controls` (from `lab-shell`),
+  2026-12-15. Review: `docs/review/lab-controls.md`.
 - **L2. Shared lab shell**: branch `lab-shell` (from `lab-fast-start`),
   2026-12-15. Review: `docs/review/lab-shell.md`.
 - **L1. Faster lab start**: branch `lab-fast-start` (from `main`),
