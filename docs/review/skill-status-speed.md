@@ -127,6 +127,26 @@ Rerun 2026-12-15 with `density-lab` merged in (what goes live):
 - Dry run on the hosted database: exactly `20261229120000` and
   `20261229130000`.
 
+Rerun 2026-12-16 with the live `main` merged in (density's migration is
+`main`'s, word for word; this branch adds only its own migration, test and
+this doc):
+
+- Typecheck, lint and build clean; unit 425/425; DB suite 325/325.
+- Browser, every spec outside the labs, Chromium and WebKit: 228 passed, 1
+  failed, 7 not run because they follow it. Specs 12 and 13 then took
+  three reruns: the first two had one failure each, the third passed
+  19/19, unchanged. The lab specs weren't repeated: the app code is the
+  same as `main`'s, which passed them earlier the same day.
+  - Spec 12 "Lena's report" failed twice, and not because of this branch
+    (the page doesn't read this view): **a click made in the first moment
+    after a page appears can be lost.** The browser never asks for the next
+    page; a second click works. On a local production build: 0 of 40
+    clicks at normal speed, 11 of 20 with the processor slowed 6 times. It
+    was there before this branch, so slow Chromebooks may meet it. Not
+    fixed here.
+  - Spec 12 "Assign a draft practice" failed once, with the machine busy
+    (the page still said Draft after 15 seconds). Cause not traced.
+
 ## Spot check (after the database update)
 
 Read-only: `npx supabase db query --remote --read-only -f <file>`.
