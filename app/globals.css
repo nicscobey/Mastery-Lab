@@ -146,3 +146,21 @@ main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ * {
   visibility: hidden;
   animation: show-anyway 0s linear 6s forwards;
 }
+
+/* A page whose controls wait for it to wake up (app/ui/class-settings.tsx)
+   says so if it takes long: its scripts may never have arrived. Until then
+   the message takes no room (an animation can't start from display: none). */
+.waiting-too-long {
+  max-height: 0;
+  margin: 0;
+  overflow: hidden;
+  visibility: hidden;
+  animation: waiting-too-long 0s linear 8s forwards;
+}
+@keyframes waiting-too-long {
+  to {
+    max-height: 20rem;
+    margin-bottom: 1.5rem;
+    visibility: visible;
+  }
+}

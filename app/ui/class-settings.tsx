@@ -7,6 +7,7 @@ import { CodeLockControl } from "@/app/ui/code-lock-control";
 import { LatePolicyCard } from "@/app/ui/late-policy-card";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { OneTimeTip } from "@/app/ui/one-time-tip";
+import { useInBrowser } from "@/app/ui/local-time";
 import { SavedCheck, SaveStatusPill, SaveStatusProvider, useAutosave } from "@/app/ui/save-status";
 import { ToastProvider, useToast } from "@/app/ui/toast";
 import {
@@ -55,20 +56,37 @@ export function ClassSettings({
 }) {
   // The saved categories, for the defaults' category menus.
   const [saved, setSaved] = useState<SavedCategory[]>(() => settings.categories.map(({ id, name, weight }) => ({ id, name, weight })));
+  // Until the page can save, its controls wait, and look it: a click then
+  // would do nothing (docs/review/settings-early-clicks.md).
+  const ready = useInBrowser();
   return (
     <ToastProvider>
       <SaveStatusProvider>
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold text-slate-900">Gradebook &amp; defaults</h2>
-            <SaveStatusPill />
+            <SaveStatusPill ready={ready} />
           </div>
-          <OneTimeTip tipKey="autosave_tip" show={showTip}>
-            There&rsquo;s no Save button: STEMwise saves every change as you make it.
-          </OneTimeTip>
-          <Categories courseId={courseId} settings={settings} onSaved={setSaved} />
-          <LatePolicyCard courseId={courseId} initial={latePolicy} />
-          <Defaults courseId={courseId} defaults={settings.defaults} drafts={settings.drafts} categories={saved} sheets={sheets} />
+          {!ready && (
+            <div className="waiting-too-long">
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                This page is taking a while to get ready. If nothing changes, reload it.
+              </p>
+            </div>
+          )}
+          <fieldset
+            disabled={!ready}
+            aria-busy={!ready}
+            data-testid="settings-controls"
+            className={`min-w-0 space-y-6 ${ready ? "" : "cursor-progress opacity-60"}`}
+          >
+            <OneTimeTip tipKey="autosave_tip" show={showTip}>
+              There&rsquo;s no Save button: STEMwise saves every change as you make it.
+            </OneTimeTip>
+            <Categories courseId={courseId} settings={settings} onSaved={setSaved} />
+            <LatePolicyCard courseId={courseId} initial={latePolicy} />
+            <Defaults courseId={courseId} defaults={settings.defaults} drafts={settings.drafts} categories={saved} sheets={sheets} />
+          </fieldset>
           <Card title="More settings for this class">
             <ul className="divide-y divide-slate-100 text-sm">
               <li className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">

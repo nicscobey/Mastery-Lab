@@ -181,12 +181,13 @@ export function useAutosave<T>(save: (value: T) => Promise<SaveResult>, { delay 
   return { state, error, schedule, saveNow };
 }
 
-/** The header pill. `audience` says who sees the change. */
-export function SaveStatusPill({ audience }: { audience?: string }) {
+/** The header pill. `audience` says who sees the change; `ready` is false while the page can't save yet. */
+export function SaveStatusPill({ audience, ready = true }: { audience?: string; ready?: boolean }) {
   const ctx = useContext(SaveContext);
   const overall = ctx?.overall ?? "idle";
-  const text =
-    overall === "saving"
+  const text = !ready
+    ? "Getting ready…"
+    : overall === "saving"
       ? "Saving…"
       : overall === "error"
         ? "Not saved, retrying…"
@@ -196,7 +197,7 @@ export function SaveStatusPill({ audience }: { audience?: string }) {
   const tone =
     overall === "error" || overall === "failed"
       ? "border-red-200 bg-red-50 text-red-800"
-      : overall === "saving"
+      : overall === "saving" || !ready
         ? "border-slate-200 bg-slate-50 text-slate-700"
         : "border-emerald-200 bg-emerald-50 text-emerald-800";
   return (

@@ -18,6 +18,7 @@ const PAGES = {
     ["Overview with missing work", `/classes/${earth.id}`],
     ["a lab's page", `/classes/${chem.id}/labs/${chem.labs.gasLab}`],
     ["a practice's periods", `/classes/${chem.id}/practice/${chem.practice.molesPractice}?tab=periods`],
+    ["Class settings", `/classes/${chem.id}/settings`],
     ["a draft practice's periods", `/classes/${earth.id}/practice/${earth.practice.rocksQuiz}?tab=periods`],
   ],
   student: [
