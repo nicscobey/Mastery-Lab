@@ -37,6 +37,12 @@ has to count as an Easy card.
 - **No setting:** it only shows what the rule already is.
 - **Copied to next year:** nothing to copy.
 
+## Step 5, in detail
+
+The rule, the migration plan and its own questions are in
+`docs/game-mode-path-rule-design.md` (2026-12-17). Its questions replace 5 and
+6 below.
+
 ## Questions for you
 
 Steps 2 to 4 need 1 to 4. Step 5 needs 5 and 6.

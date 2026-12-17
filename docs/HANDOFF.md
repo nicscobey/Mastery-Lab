@@ -1,12 +1,21 @@
 # Handoff: continuing on another computer
 
-Written 2026-12-16 for the teacher and for Claude Code on the other Mac.
+Updated 2026-12-17 on the new Mac, for the teacher and for Claude Code.
 Claude Code: read this, then `CLAUDE.md` and `docs/how-we-work.md`.
 
 ## Start here
 
-**Check out `game-meter`.** It has everything: all that's live, plus the
-two things that aren't.
+**Check out `settings-early-clicks`.** It has everything: all that's live,
+plus the four branches that aren't.
+
+**If that branch isn't on GitHub, the work is only on the new Mac.** On
+2026-12-17 GitHub refused the sign-in from there, so `density-speed`,
+`settings-early-clicks` and the newest `game-meter` commits couldn't be
+pushed. Once signed in to GitHub there, run:
+
+```bash
+git push origin game-meter density-speed settings-early-clicks
+```
 
 ## What's live
 
@@ -27,42 +36,45 @@ In order; each starts from the one before:
 
 | Branch | What it holds | Status | Database change |
 |---|---|---|---|
-| `fix-new-link-test` | A fix to one browser test. Nothing on screen changes | Built and tested | No |
-| `game-meter` | Game mode step 1: on each practice card, the last 10 answers and "3 more right puts you at Proficient" | Built. **Full browser run and hand test still to do** | Yes, one: `20261230120000_mastery_lab_answers_by_attempt` (an index; can go first) |
+| `fix-new-link-test` | A fix to one browser test. Nothing on screen changes | Done | No |
+| `game-meter` | On each practice card, the last 10 answers and "3 more right puts you at Proficient" | Done. Hand test taken as passed (the teacher's word, 2026-12-16) | Yes, one: `20261230120000_mastery_lab_answers_by_attempt` (an index; can go first) |
+| `density-speed` | The density lab runs about as smoothly as titration | Done. Hand test to do, with a school Chromebook | No |
+| `settings-early-clicks` | Class settings waits until it can save, so no click is lost. Also two design documents | Done. Hand test to do | No |
 
-Every other branch on the old Mac is already inside `main`, so none needed
-pushing. On GitHub, `hover-corners`, `stemwise-rename` and `titration-lab`
-are old and finished.
+Every check passed on the last branch, which holds them all: unit 427,
+database 326, browser 290 (2026-12-17).
 
 ## Where the work stopped
 
-`game-meter` is finished as code and saved as a "WIP" commit. Typecheck,
-lint, build, unit tests and database tests passed. The full browser run was
-stopped partway because other programs had the old Mac at its limit: 16
-tests had failed across unrelated pages, including the branch's own
-countdown test, which had passed earlier. They haven't been looked into.
+The queue (`docs/queue.md`) is empty. **Next steps:**
 
-**Next step:** on a quiet computer, run the full browser suite on
-`game-meter` and look into anything that still fails. Then the teacher does
-the hand test in `docs/review/game-meter.md`. Deploy only when the teacher
-says "deploy game-meter"; it brings `fix-new-link-test` with it.
+1. The teacher does the hand tests and says "deploy game-meter", or
+   "deploy settings-early-clicks" to send all four.
+2. The teacher answers the questions under "Waiting for you" in
+   `docs/review/README.md`. The first one lets game mode steps 2 to 4 start.
 
-## Decisions waiting for the teacher
+Density can't open to students until it reaches 30 frames a second on a
+school Chromebook (`docs/roadmap.md`, 2026-12-16, item 1). How to open it:
+decision 1 in `docs/review/density-lab.md`.
 
-1. **Game mode, steps 2 to 5:** six questions with recommended answers, in
-   `docs/game-mode-design.md` on `game-meter` (points, daily cap, the class
-   bar, copying to next year, how many Hard cards Proficient needs, and
-   students' existing progress).
-2. **When to open the density lab to students.** How: decision 1 in
-   `docs/review/density-lab.md`.
-3. **Should the GitHub repository stay public?** Today anyone can read the
-   code and these docs. No keys or passwords for the live site were found
-   in it.
+**Also open:** should the GitHub repository stay public? Anyone can read the
+code and these docs. No keys or passwords for the live site were found in it.
 
 **Not explained:** the browser test "Assign a draft practice" (spec 12)
-failed once on 2026-12-16 on a busy Mac, and has passed since.
+failed once on 2026-12-16 on the old Mac, and has passed in every run since.
 
-## Setting up the new Mac
+## Setting up a new Mac
+
+**The new Mac is already set up** (2026-12-16). On it:
+
+- The code is in `~/mastery-lab`.
+- Node 26 is installed but isn't the default. Run `nvm use 26.13.1` first, or
+  `nvm alias default 26.13.1` once.
+- The `docker` command isn't in Terminal. It's in
+  `/Applications/Docker.app/Contents/Resources/bin`.
+- Both settings files and the local signing key are in place.
+
+Steps 1 to 6 below were followed there and work. Step 7 is still to do.
 
 ### 1. Install
 
@@ -171,12 +183,14 @@ npx supabase link --project-ref <project ref, from the Supabase dashboard>
 
 - **The local database starts fresh.** Classes and test data from the old
   Mac don't come over. The live site's data isn't affected.
-- **These steps haven't been tried on a new Mac.** They were written from
-  the old one. If one fails, tell Claude Code the message.
+- **A fresh copy needs `npx next typegen` before the typecheck,** or it shows
+  about 100 errors that aren't real.
+- **The unit test command** is
+  `node --import ./lib/labs/titration/test/register.mjs --test $(git ls-files 'lib/*.test.ts')`.
 - **Claude's memory doesn't come over by itself.** It isn't on GitHub
   because the repository is public. To bring it, copy this folder to the
-  same place; it only lines up if the user name and project folder match:
-  `~/.claude/projects/-Users-nicscobey-Projects-mastery-lab/memory/`
+  new Mac's place for it, `~/.claude/projects/-Users-nicscobey-mastery-lab/memory/`.
+  On the old Mac it's `~/.claude/projects/-Users-nicscobey-Projects-mastery-lab/memory/`.
 - **Also only on the old Mac:** `samples/SampleItemBank.zip` (a Canvas
   export). Copy it if you still want it.
 - **Every pushed branch gets a Vercel preview.** Opening one asks for your

@@ -55,7 +55,7 @@ D1. **Density speed pass** (from `game-meter`, which isn't live yet) — *done: 
     today). Keep how it looks, its scoring and its saved attempts as they
     are. The Chromebook check is Nic's hand test; density stays Coming soon
     until it passes.
-D2. **Class settings: early clicks** (from D1): a click on the class settings
+D2. **Class settings: early clicks** (from D1) — *done: `settings-early-clicks`, 2026-12-17*: a click on the class settings
     page that comes before the page is ready is never silently ignored
     (`docs/roadmap.md`, 2026-12-16, item 2). Either the controls wait, and
     look like it, or the click still saves. Needs a test that slows the page
@@ -64,6 +64,8 @@ D2. **Class settings: early clicks** (from D1): a click on the class settings
 
 ## Done
 
+- **D2. Class settings: early clicks**: branch `settings-early-clicks` (from
+  `density-speed`), 2026-12-17. Review: `docs/review/settings-early-clicks.md`.
 - **D1. Density speed pass**: branch `density-speed` (from `game-meter`),
   2026-12-16. Review: `docs/review/density-speed.md`.
 - **Game mode, step 1: the next-goal meter**: branch `game-meter` (from

@@ -161,6 +161,9 @@ On the new Mac (Intel Iris Plus graphics) it draws 26 to 27, where titration
 draws 41 to 44. On the old Mac it drew 40. It hasn't been tried on a
 Chromebook.
 
+**Speed pass built, not live yet** (2026-12-16, branch `density-speed`): about
+40 on the new Mac. The Chromebook check is still to do.
+
 ### 2. Class settings: an early click is never silently ignored (small batch)
 
 On the class settings page, a click that comes before the page is ready can
@@ -171,6 +174,9 @@ the click still saves.
 Found by browser test 24 on 2026-12-16 ("Weight the categories", clicked
 about half a second after a reload). It happened once, then passed three
 times, so the batch needs a test that slows the page down on purpose.
+
+**Built, not live yet** (2026-12-17, branch `settings-early-clicks`): the
+controls wait, and look it.
 
 ## New ideas (added 2026-12-15)
 
@@ -238,7 +244,8 @@ beyond the existing Fluent status. Nothing here changes grades.
     right (for example at least 2 of the last 5); Fluent needs Hard cards
     only; a card answered with 50/50 or a hint counts as an Easy card. This
     changes the proficiency rule and grades, so it needs a design doc and a
-    migration plan for existing progress before it's built.
+    migration plan for existing progress before it's built. *Written
+    2026-12-17, with questions for Nic: `docs/game-mode-path-rule-design.md`.*
 
 ## New ideas (added 2026-12-10)
 
@@ -569,6 +576,8 @@ at a time. Ideas for a better flow:
   them, so they don't have to prove it again. How to do it without
   rewriting practice history is still to be designed.
   (`docs/navigation-redesign-tech.md`, decision 9.)
+- **Design written 2026-12-17, with questions for Nic:**
+  `docs/carry-progress-design.md`.
 
 ### 3. Guess the subject from the class name
 

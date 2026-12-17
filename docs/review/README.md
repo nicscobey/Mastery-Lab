@@ -1,12 +1,36 @@
 # Waiting for you
 
-- **Game mode, steps 2 to 5:** six questions, each with a recommended
-  answer, in `docs/game-mode-design.md` ("Questions for you").
+Each has a recommended answer in the place named.
+
+1. **Game mode, steps 2 to 4** (points, daily cap, class bar, next year's
+   copy): questions 1 to 4 in `docs/game-mode-design.md`. Answering these
+   lets the next batches start.
+2. **Game mode, step 5, Hard cards count toward Proficient:** five questions in
+   `docs/game-mode-path-rule-design.md`. The main one: I recommend 2 Hard
+   right among the last **10**, not the last 5. With 5, a student could lose
+   Proficient by answering four Easy cards right.
+3. **Carrying progress when a student changes period:** three questions in
+   `docs/carry-progress-design.md`. The main one: does the carried work count
+   in the new period's grade? Recommended: yes, with the dates it was done.
+4. **Delete two unused calendar columns?** (`docs/roadmap.md`, 2026-12-10, item
+   4.) Recommended: yes, but it deletes old data and can't be undone, so it
+   needs your OK.
+5. **Should assessment and practice settings also wait until they're ready,**
+   as class settings now do? Recommended: yes, a small batch.
 
 # Queue, night of Dec 16, 2026
 
 Nothing deployed. Branches in order, each from the one before:
-`fix-new-link-test` → `game-meter` → `density-speed`.
+`fix-new-link-test` → `game-meter` → `density-speed` →
+`settings-early-clicks`. Only `game-meter` has a database change.
+
+The queue is empty. Nothing else on the roadmap was both decided and free of
+questions, so two design documents were written instead (2 and 3 above).
+
+- **`settings-early-clicks`** (D2, from `density-speed`): class settings no
+  longer ignores a click that comes before the page is ready. Its controls
+  wait, and say so. No database change. Review:
+  `docs/review/settings-early-clicks.md`.
 
 - **`density-speed`** (D1, from `game-meter`): the density lab draws about 40
   frames a second on the new Mac, up from 28. No database change. Still needs
