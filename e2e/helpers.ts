@@ -46,9 +46,9 @@ export async function closeTour(page: Page) {
   }
 }
 
-/** Dates show after hydration; wait until no "…" placeholders remain. */
+/** Dates show after hydration; wait until no placeholders remain. */
 export async function settled(page: Page) {
-  await expect(page.locator("time", { hasText: "…" })).toHaveCount(0);
+  await expect(page.locator("time[data-waiting]")).toHaveCount(0);
 }
 
 /** A period's row in an assessment's "Periods & results" table (shown once it's assigned). */

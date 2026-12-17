@@ -21,6 +21,12 @@ in all 6 that were lost (the link moved 312 px between press and release).
 | A practice, Periods tab | "Next: Skills" | 721-1,100 px |
 | Teacher Profile | Tutorials | 160 px |
 
+**Also the teacher's Overview** (found by the first full test run): dates
+showed as "…" until the page woke up, then "(due Dec 3)" wrapped some lines
+of a long needs-attention list, 20 px a row, 80-140 px in all. Dates now
+hold a blank space of the date's width from the start
+(`app/ui/local-time.tsx`), everywhere they're used.
+
 An assessment's Periods tab is built the same way and has the same fix, but
 wasn't measured.
 
@@ -62,9 +68,18 @@ machine. It isn't shown to be this problem.
 
 - Typecheck, lint, production build clean; unit 425/425. No database change,
   so the database suite wasn't rerun.
-- New `e2e/42-page-jumps.both.spec.ts`: nine pages hold still on a slow
+- New `e2e/42-page-jumps.both.spec.ts`: ten pages hold still on a slow
   computer (Chromium), and the safety timer (Chromium and WebKit).
-- Full browser run: see below.
+- First full browser run (Chromium and WebKit): 270 passed, 4 failed, 4 not
+  run because they follow a failure, 9 skipped (page jumps can't be measured
+  in WebKit).
+  - Overview moved: a real gap, fixed (above). The new test fails without
+    the fix and passes with it, also at phone width.
+  - Spec 29 "Average": the test's own mistake. It took the see-through
+    "✓ Saved" note for a finished save and reloaded too soon. Test fixed.
+  - Spec 41, the two frame-rate checks: another program was using the
+    graphics chip (97%).
+- Second full run, with the fixes: SECOND_RUN
 
 ## Hand test
 

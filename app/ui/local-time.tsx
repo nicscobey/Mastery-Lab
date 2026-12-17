@@ -9,10 +9,22 @@ export function useInBrowser() {
   return useSyncExternalStore(subscribe, () => true, () => false);
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** About the width of the real date (never seen). By hand, not Intl: the server's and the browser's must be the same. */
+function utcText(d: Date, monthDay: boolean, dateOnly: boolean): string {
+  const day = `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+  if (monthDay) return day;
+  const date = `${day}, ${d.getUTCFullYear()}`;
+  if (dateOnly) return date;
+  return `${date}, ${d.getUTCHours() % 12 || 12}:${String(d.getUTCMinutes()).padStart(2, "0")} ${d.getUTCHours() < 12 ? "AM" : "PM"}`;
+}
+
 /**
  * A date and time in the viewer's own time zone. The server doesn't know the
- * viewer's zone, so the server render shows a neutral placeholder and the
- * browser fills in the local time after hydration (no mismatch).
+ * viewer's zone, so the server render leaves a blank space the width of the
+ * date, and the browser fills in the local time after hydration (no mismatch,
+ * and no line that wraps only once the date is in: docs/review/lost-clicks.md).
  */
 export function LocalTime({
   value,
@@ -26,16 +38,23 @@ export function LocalTime({
 }) {
   const inBrowser = useInBrowser();
   const date = new Date(value);
-  const text = inBrowser
-    ? new Intl.DateTimeFormat(
-        undefined,
-        monthDay
-          ? { month: "short", day: "numeric" }
-          : dateOnly
-            ? { dateStyle: "medium" }
-            : { dateStyle: "medium", timeStyle: "short" },
-      ).format(date)
-    : "…";
+  if (!inBrowser) {
+    return (
+      <time dateTime={value} data-waiting="">
+        <span aria-hidden="true" className="invisible">
+          {utcText(date, monthDay, dateOnly)}
+        </span>
+      </time>
+    );
+  }
+  const text = new Intl.DateTimeFormat(
+    undefined,
+    monthDay
+      ? { month: "short", day: "numeric" }
+      : dateOnly
+        ? { dateStyle: "medium" }
+        : { dateStyle: "medium", timeStyle: "short" },
+  ).format(date);
   return <time dateTime={value}>{text}</time>;
 }
 

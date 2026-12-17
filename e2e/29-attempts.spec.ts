@@ -30,7 +30,8 @@ test.describe("teacher", () => {
     const wait = page.getByTestId("attempt-wait");
     await wait.getByLabel("1 hour").check();
     await page.getByTestId("attempt-counts").getByLabel("Average").check();
-    await expect(page.getByTestId("attempt-counts").getByText("✓ Saved")).toBeVisible();
+    // (The note is always there, see-through until a save has finished.)
+    await expect(page.getByTestId("attempt-counts").getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
     await page.reload();
     await expect(page.getByTestId("attempts-allowed").getByLabel("3")).toBeChecked();
     await expect(page.getByTestId("attempt-wait").getByLabel("1 hour")).toBeChecked();

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { settled } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // Pages hold still while they wake up (docs/review/lost-clicks.md). A section
@@ -14,6 +15,7 @@ const PAGES = {
     ["Home", "/"],
     ["Profile", "/profile"],
     ["Overview", `/classes/${chem.id}`],
+    ["Overview with missing work", `/classes/${earth.id}`],
     ["a lab's page", `/classes/${chem.id}/labs/${chem.labs.gasLab}`],
     ["a practice's periods", `/classes/${chem.id}/practice/${chem.practice.molesPractice}?tab=periods`],
     ["a draft practice's periods", `/classes/${earth.id}/practice/${earth.practice.rocksQuiz}?tab=periods`],
@@ -39,6 +41,19 @@ const watchJumps = (page: Page) =>
     }).observe({ type: "layout-shift", buffered: true });
   });
 
+async function holdsStill(page: Page, context: BrowserContext, url: string) {
+  // Once first, so the test server has built the page.
+  await page.goto(url);
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  await watchJumps(page);
+  await page.goto(url);
+  await expect(page.locator("main [data-drawing]:visible")).toHaveCount(0, { timeout: 60_000 });
+  await settled(page);
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => (window as unknown as { __jumps: string[] }).__jumps)).toEqual([]);
+}
+
 for (const who of ["teacher", "student"] as const)
   test.describe(who, () => {
     test.use({ storageState: authFile(who), viewport: { width: 1280, height: 2400 } });
@@ -46,17 +61,26 @@ for (const who of ["teacher", "student"] as const)
       test(`${name}: nothing moves while the page wakes up on a slow computer`, async ({ page, context, browserName }) => {
         test.skip(browserName !== "chromium", "only Chromium reports page jumps and can be slowed down");
         test.setTimeout(120_000);
-        // Once first, so the test server has built the page.
-        await page.goto(url);
-        const cdp = await context.newCDPSession(page);
-        await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
-        await watchJumps(page);
-        await page.goto(url);
-        await expect(page.locator("main [data-drawing]:visible")).toHaveCount(0, { timeout: 60_000 });
-        await page.waitForTimeout(1500);
-        expect(await page.evaluate(() => (window as unknown as { __jumps: string[] }).__jumps)).toEqual([]);
+        await holdsStill(page, context, url);
       });
   });
+
+// Dates come in late too, and lines wrap most on a phone: a blank of the date's width holds their place (app/ui/local-time.tsx).
+test.describe("phone width", () => {
+  for (const [who, name, url] of [
+    ["teacher", "Overview", `/classes/${chem.id}`],
+    ["teacher", "Overview with missing work", `/classes/${earth.id}`],
+    ["student", "Home", "/"],
+  ] as const)
+    test.describe(who, () => {
+      test.use({ storageState: authFile(who), viewport: { width: 390, height: 3000 } });
+      test(`${name}: nothing moves while the page wakes up`, async ({ page, context, browserName }) => {
+        test.skip(browserName !== "chromium", "only Chromium reports page jumps and can be slowed down");
+        test.setTimeout(120_000);
+        await holdsStill(page, context, url);
+      });
+    });
+});
 
 test.describe("a page that never wakes up", () => {
   test.use({ storageState: authFile("student") });
