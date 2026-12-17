@@ -99,3 +99,34 @@ as $$
 $$;
 alter function realtime.send(jsonb, text, text, boolean) owner to postgres;
 grant execute on function realtime.topic() to anon, authenticated, service_role;
+
+-- Storage (Canvas course import): the two tables and one helper the migrations
+-- use, with Supabase's grants and row security on. On Supabase the tables
+-- belong to supabase_storage_admin, and postgres may still add policies.
+create schema storage authorization postgres;
+create table storage.buckets (
+  id                  text primary key,
+  name                text not null,
+  public              boolean default false,
+  file_size_limit     bigint,
+  allowed_mime_types  text[]
+);
+create table storage.objects (
+  id         uuid primary key default gen_random_uuid(),
+  bucket_id  text references storage.buckets (id),
+  name       text,
+  unique (bucket_id, name)
+);
+alter table storage.buckets owner to postgres;
+alter table storage.objects owner to postgres;
+alter table storage.buckets enable row level security;
+alter table storage.objects enable row level security;
+create function storage.foldername(name text) returns text[]
+language sql immutable
+as $$
+  select (string_to_array(name, '/'))[1 : array_length(string_to_array(name, '/'), 1) - 1];
+$$;
+alter function storage.foldername(text) owner to postgres;
+grant usage on schema storage to anon, authenticated, service_role;
+grant select, insert, update, delete on storage.objects to anon, authenticated, service_role;
+grant execute on function storage.foldername(text) to anon, authenticated, service_role;
