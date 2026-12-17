@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { isCalculator, type AfterLock, type DueRule, type QuickFill } from "@/lib/assessment-page";
+import { RELOAD, TRY_AGAIN, saveError } from "@/lib/db-errors";
 import { toAttemptCounts, toAttemptsAllowed, toAttemptWait, type AttemptCounts, type AttemptWait } from "@/lib/gradebook";
 import { testPath } from "@/lib/paths";
 import { isSheetId } from "@/lib/reference-sheets/registry";
@@ -22,17 +23,7 @@ import { createClient } from "@/lib/supabase/server";
 /** `retry: false`: the value didn't pass a check, so saving it again won't help. */
 export type AssessmentResult = { error?: string; retry?: boolean; ok?: boolean; message?: string };
 
-const invalid: AssessmentResult = { error: "Invalid request.", retry: false };
-
-/** "mastery_lab: a name is 1 to 200 characters" → "A name is 1 to 200 characters."; anything unexpected gets a generic sentence. */
-function plain(error: { code?: string; message: string }): { error: string; retry: boolean } {
-  if (error.code === "42501") return { error: "You don't have permission to do that.", retry: false };
-  const m = /^mastery_lab: (.+)$/.exec(error.message);
-  if (m && ["22023", "23514", "23505", "P0001"].includes(error.code ?? "")) {
-    return { error: m[1].charAt(0).toUpperCase() + m[1].slice(1) + ".", retry: false };
-  }
-  return { error: "Couldn't save. Check your connection.", retry: true };
-}
+const invalid: AssessmentResult = { error: RELOAD, retry: false };
 
 /** Everything under the class, Home, and the students' pages. */
 function refresh(courseId: string) {
@@ -47,7 +38,7 @@ export async function addAssessment(courseId: string, unitId: string | null): Pr
   if (!isUuid(courseId) || (unitId !== null && !isUuid(unitId))) return invalid;
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("new_assessment", { p_course_id: courseId, p_unit_id: unitId });
-  if (error || typeof data !== "string") return error ? plain(error) : { error: "Something went wrong." };
+  if (error || typeof data !== "string") return error ? saveError(error) : { error: TRY_AGAIN };
   refresh(courseId);
   redirect(`${testPath(courseId, data)}?new=1`);
 }
@@ -96,7 +87,7 @@ export async function saveAssessmentSettings(courseId: string, testId: string, s
   }
   const supabase = await createClient();
   const { error } = await supabase.rpc("save_assessment_settings", { p_assessment_id: testId, p_settings: clean });
-  if (error) return plain(error);
+  if (error) return saveError(error);
   // The name shows on the unit board and in the breadcrumb.
   if ("title" in clean) revalidatePath(`/classes/${courseId}/units`);
   return { ok: true };
@@ -110,7 +101,7 @@ export async function saveAssessmentCategory(courseId: string, testId: string, c
   const { data: act } = await supabase.from("activities").select("id").eq("assessment_id", testId).maybeSingle();
   if (!act) return invalid;
   const { error } = await supabase.rpc("set_item_category", { p_activity_id: act.id, p_category_id: categoryId });
-  if (error) return plain(error);
+  if (error) return saveError(error);
   return { ok: true };
 }
 
@@ -120,7 +111,7 @@ export async function saveAttemptCounts(courseId: string, testId: string, value:
   if (!isUuid(courseId) || !isUuid(testId) || toAttemptCounts(value) !== value) return invalid;
   const supabase = await createClient();
   const { error } = await supabase.rpc("set_test_attempt_counts", { p_assessment_id: testId, p_attempt_counts: value });
-  if (error) return plain(error);
+  if (error) return saveError(error);
   return { ok: true };
 }
 
@@ -130,7 +121,7 @@ export async function saveAttempts(courseId: string, testId: string, allowed: nu
   if (!isUuid(courseId) || !isUuid(testId) || toAttemptsAllowed(allowed) !== allowed || toAttemptWait(wait) !== wait) return invalid;
   const supabase = await createClient();
   const { error } = await supabase.rpc("set_test_attempts", { p_assessment_id: testId, p_attempts_allowed: allowed, p_attempt_wait: wait });
-  if (error) return plain(error);
+  if (error) return saveError(error);
   return { ok: true };
 }
 
@@ -140,7 +131,7 @@ export async function saveAccessCode(courseId: string, testId: string, code: str
   if (!isUuid(courseId) || !isUuid(testId) || (code !== null && (typeof code !== "string" || code.length > 40))) return invalid;
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("set_assessment_access_code", { p_assessment_id: testId, p_code: code });
-  if (error) return plain(error);
+  if (error) return saveError(error);
   return { ok: true, code: (data as string | null) ?? null };
 }
 
@@ -150,7 +141,7 @@ export async function resetToDefaults(courseId: string, testId: string, started:
   if (!isUuid(courseId) || !isUuid(testId) || typeof started !== "boolean") return invalid;
   const supabase = await createClient();
   const { data: defaults, error } = await supabase.rpc("course_defaults_of", { p_course_id: courseId });
-  if (error || !defaults) return error ? plain(error) : invalid;
+  if (error || !defaults) return error ? saveError(error) : invalid;
   const a = (defaults as { assessment: Record<string, unknown> }).assessment;
   const keys = ["calculator", "reference_sheet_ids", "results_release", "show_answers", "code_lock_after"];
   if (!started) keys.push("time_limit_minutes", "shuffle_questions", "shuffle_choices", "one_at_a_time", "allow_back");
@@ -158,15 +149,15 @@ export async function resetToDefaults(courseId: string, testId: string, started:
     p_assessment_id: testId,
     p_settings: Object.fromEntries(keys.map((k) => [k, a[k]])),
   });
-  if (saved.error) return plain(saved.error);
+  if (saved.error) return saveError(saved.error);
   const counts = await supabase.rpc("set_test_attempt_counts", { p_assessment_id: testId, p_attempt_counts: a.attempt_counts });
-  if (counts.error) return plain(counts.error);
+  if (counts.error) return saveError(counts.error);
   const attempts = await supabase.rpc("set_test_attempts", {
     p_assessment_id: testId,
     p_attempts_allowed: a.attempts_allowed === undefined ? 1 : a.attempts_allowed,
     p_attempt_wait: a.attempt_wait ?? "none",
   });
-  if (attempts.error) return plain(attempts.error);
+  if (attempts.error) return saveError(attempts.error);
   const category = await saveAssessmentCategory(courseId, testId, (a.category_id as string | null) ?? null);
   if (category.error) return category;
   refresh(courseId);
@@ -179,7 +170,7 @@ export async function copySettingsToPeriods(courseId: string, testId: string, as
   if (!isUuid(courseId) || !isUuid(testId) || !Array.isArray(assignmentIds) || assignmentIds.length > 100 || !assignmentIds.every(isUuid)) return invalid;
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("copy_settings_to_periods", { p_assessment_id: testId, p_assignment_ids: assignmentIds });
-  if (error) return plain(error);
+  if (error) return saveError(error);
   refresh(courseId);
   const n = Number(data ?? 0);
   return { ok: true, message: n === 1 ? "1 period updated." : `${n} periods updated.` };
@@ -214,9 +205,9 @@ export async function quickFill(
 ): Promise<{ rows?: FillRow[]; error?: string }> {
   await requireTeacher();
   if (!isUuid(courseId) || !Array.isArray(periodIds) || periodIds.length === 0 || periodIds.length > 50 || !periodIds.every(isUuid)) {
-    return { error: "Invalid request." };
+    return { error: RELOAD };
   }
-  if (fill !== "next_class" && fill !== "on_day" && fill !== "take_home") return { error: "Invalid request." };
+  if (fill !== "next_class" && fill !== "on_day" && fill !== "take_home") return { error: RELOAD };
   if (fill === "on_day" && !isDate(day)) return { error: "Pick a day." };
   const supabase = await createClient();
   try {
@@ -261,7 +252,7 @@ export async function quickFill(
 /** "+1 day": the period's next class after `day` (null when it doesn't meet again, or isn't linked). */
 export async function nextMeetingAfter(courseId: string, periodId: string, day: string): Promise<{ meeting?: Meeting | null; error?: string }> {
   await requireTeacher();
-  if (!isUuid(courseId) || !isUuid(periodId) || !isDate(day)) return { error: "Invalid request." };
+  if (!isUuid(courseId) || !isUuid(periodId) || !isDate(day)) return { error: RELOAD };
   const supabase = await createClient();
   try {
     return { meeting: await meetingOn(supabase, periodId, nextDate(day)) };
@@ -273,7 +264,7 @@ export async function nextMeetingAfter(courseId: string, periodId: string, day: 
 /** A period's class on a day typed by hand (for its school time under the row). */
 export async function meetingFor(courseId: string, periodId: string, day: string): Promise<{ meeting?: Meeting | null; error?: string }> {
   await requireTeacher();
-  if (!isUuid(courseId) || !isUuid(periodId) || !isDate(day)) return { error: "Invalid request." };
+  if (!isUuid(courseId) || !isUuid(periodId) || !isDate(day)) return { error: RELOAD };
   const supabase = await createClient();
   try {
     return { meeting: await meetingOn(supabase, periodId, day) };
@@ -353,7 +344,7 @@ export async function assignAssessment(courseId: string, testId: string, rows: P
       p_due_rule: r.rule,
       p_settings: r.settings,
     });
-    if (error) failed.push(`${labelFor.get(r.periodId) ?? "A period"}: ${plain(error).error}`);
+    if (error) failed.push(`${labelFor.get(r.periodId) ?? "A period"}: ${saveError(error).error}`);
   }
   refresh(courseId);
   const done = rows.length - failed.length;
@@ -378,7 +369,7 @@ export async function saveAssessmentPeriod(courseId: string, assignmentId: strin
     p_due_rule: row.rule,
     p_settings: row.settings,
   });
-  if (error) return plain(error);
+  if (error) return saveError(error);
   refresh(courseId);
   return { ok: true };
 }
@@ -391,7 +382,7 @@ export async function duplicateAssessment(courseId: string, testId: string): Pro
   if (!isUuid(courseId) || !isUuid(testId)) return invalid;
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("duplicate_assessment", { p_assessment_id: testId });
-  if (error || typeof data !== "string") return error ? plain(error) : { error: "Something went wrong." };
+  if (error || typeof data !== "string") return error ? saveError(error) : { error: TRY_AGAIN };
   refresh(courseId);
   redirect(`${testPath(courseId, data)}?new=1`);
 }
@@ -412,7 +403,7 @@ export async function shiftAssessmentDates(courseId: string, testId: string, cou
     .select("id, class_id, opens_at, closes_at, due_at, grade_locks_at, after_lock, due_day, due_rule, reference_sheet_ids, calculator, results_release, show_answers, archived_at, classes(section, school_period_id)")
     .eq("assessment_id", testId)
     .is("archived_at", null);
-  if (error) return plain(error);
+  if (error) return saveError(error);
   const now = Date.now();
   const failed: string[] = [];
   let moved = 0;

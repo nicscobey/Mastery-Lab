@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { TRY_AGAIN } from "@/lib/db-errors";
 import { createClient } from "@/lib/supabase/server";
 
 export type AuthFormState =
@@ -10,6 +11,22 @@ export type AuthFormState =
   | undefined;
 
 export type InviteFormState = { error?: string } | undefined;
+
+/** Sign-up refusals, by Supabase's error code (its own message for a weak password says how long it has to be). */
+const SIGN_UP: Record<string, string> = {
+  email_address_invalid: "That email address doesn't look right. Check it, then try again.",
+  validation_failed: "That email address doesn't look right. Check it, then try again.",
+  user_already_exists: "That email address already has an account. Sign in instead.",
+  email_exists: "That email address already has an account. Sign in instead.",
+  signup_disabled: "New accounts can't be made right now. Ask your teacher.",
+};
+
+/** Not about what was typed: too many tries, or the sign-in service can't be reached. */
+function signInTrouble(error: { code?: string; status?: number }): string | null {
+  if (error.status === 429 || error.code?.startsWith("over_")) return "Too many tries. Wait a few minutes, then try again.";
+  if (!error.status || error.status >= 500) return TRY_AGAIN;
+  return null;
+}
 
 function readCredentials(formData: FormData) {
   return {
@@ -35,7 +52,7 @@ export async function login(
       error:
         error.code === "email_not_confirmed"
           ? "Confirm your email address first. Check your inbox for the link."
-          : "Incorrect email or password.",
+          : (signInTrouble(error) ?? "Incorrect email or password."),
       email,
     };
   }
@@ -61,8 +78,8 @@ export async function signup(
     options: origin ? { emailRedirectTo: `${origin}/auth/confirm?next=/` } : undefined,
   });
   if (error) {
-    // Supabase's messages here (e.g. password too short) are safe to show.
-    return { error: error.message, email };
+    if (error.code === "weak_password") return { error: error.message, email };
+    return { error: SIGN_UP[error.code ?? ""] ?? signInTrouble(error) ?? "That didn't work. Check the email address, then try again.", email };
   }
 
   // Email confirmation off (local development): signed in immediately.
@@ -106,7 +123,7 @@ export async function redeemInvite(
     return {
       error: error.message.includes("already a teacher")
         ? "Your account already has teacher access."
-        : "Something went wrong. Please try again.",
+        : TRY_AGAIN,
     };
   }
 

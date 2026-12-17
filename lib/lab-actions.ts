@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
-import { explain } from "@/lib/db-errors";
+import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { getLab } from "@/lib/labs/registry";
 import { classUnitsPath, labActivityPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
@@ -18,7 +18,7 @@ import { createClient } from "@/lib/supabase/server";
 
 export type LabFormState = { error?: string; saved?: boolean } | undefined;
 
-const invalid = { error: "Invalid request." };
+const invalid = { error: RELOAD };
 const isIso = (v: string) => v !== "" && !Number.isNaN(Date.parse(v)) && /T.*(Z|[+-]\d\d:\d\d)$/.test(v);
 
 /** Everything under the class, Home, and the students' pages. */
@@ -137,7 +137,7 @@ export async function addLabToUnit(courseId: string, unitId: string | null, form
   const { data, error } = await rpc("add_lab_activity", { p_course_id: courseId, p_unit_id: unitId, p_lab_id: lab.id });
   if (error || typeof data !== "string") {
     refresh(courseId);
-    return { error: error ?? "Something went wrong." };
+    return { error: error ?? TRY_AGAIN };
   }
   const problem = schedule ? await assignToPeriods(data, schedule) : null;
   refresh(courseId);

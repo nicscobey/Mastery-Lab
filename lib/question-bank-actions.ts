@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
-import { explain } from "@/lib/db-errors";
+import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { questionEditPath, skillPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
 
@@ -56,7 +56,7 @@ export async function saveObjective(
   _previous: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  if (objectiveId !== null && !isUuid(objectiveId)) return { error: "Invalid request." };
+  if (objectiveId !== null && !isUuid(objectiveId)) return { error: RELOAD };
   const { values, error: invalid } = readObjective(formData);
   if (invalid) return { error: invalid };
 
@@ -74,12 +74,12 @@ export async function saveObjective(
       p_title: values.title,
       p_description: values.description,
     });
-    if (error || typeof data !== "string") return { error: error ? explain(error) : "Something went wrong." };
+    if (error || typeof data !== "string") return { error: error ? explain(error) : TRY_AGAIN };
     refresh();
     redirect(skillPath(courseId, data));
   }
   const courseId = readCourse(formData);
-  if (!courseId) return { error: "Invalid request." };
+  if (!courseId) return { error: RELOAD };
   const { error } = await supabase.rpc("update_objective", {
     p_objective_id: id,
     p_code: values.code,
@@ -95,7 +95,7 @@ export async function setObjectiveArchived(
   objectiveId: string,
   archived: boolean,
 ): Promise<FormState> {
-  if (!isUuid(objectiveId)) return { error: "Invalid request." };
+  if (!isUuid(objectiveId)) return { error: RELOAD };
   const supabase = await createClient();
   const { error } = await supabase.rpc(archived ? "archive_objective" : "unarchive_objective", {
     p_objective_id: objectiveId,
@@ -130,7 +130,7 @@ export async function saveQuestion(
   const shuffle = formData.get("shuffle") === "on";
 
   if (!isUuid(objectiveId) || !courseId || (questionId !== null && !isUuid(questionId))) {
-    return { error: "Invalid request." };
+    return { error: RELOAD };
   }
   if (!prompt) return { error: "Enter the question." };
   if (prompt.length > 5000) return { error: "Keep the question to 5,000 characters or fewer." };
@@ -153,7 +153,7 @@ export async function saveQuestion(
       p_explanation: explanation,
       p_shuffle_choices: shuffle,
     });
-    if (error || typeof data !== "string") return { error: error ? explain(error) : "Something went wrong." };
+    if (error || typeof data !== "string") return { error: error ? explain(error) : TRY_AGAIN };
     id = data;
   } else {
     const { data: before } = await supabase
@@ -210,7 +210,7 @@ export async function questionAction(
   courseId: string,
 ): Promise<FormState> {
   if (!(op in rpcFor) || !isUuid(questionId) || !isUuid(objectiveId) || !isUuid(courseId)) {
-    return { error: "Invalid request." };
+    return { error: RELOAD };
   }
   const supabase = await createClient();
   const { data, error } = await supabase.rpc(rpcFor[op], { p_question_id: questionId });

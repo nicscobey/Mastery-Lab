@@ -5,7 +5,7 @@ import { redirect, RedirectType } from "next/navigation";
 import { requireTeacher } from "@/lib/auth";
 import { isCalculator, type AfterLock, type DueRule } from "@/lib/assessment-page";
 import { isUuid } from "@/lib/classes";
-import { LOCK_AFTER_DUE, LOCK_AFTER_OPEN } from "@/lib/db-errors";
+import { RELOAD, TRY_AGAIN, saveError } from "@/lib/db-errors";
 import { classLabel, practicePath } from "@/lib/paths";
 import type { PracticeFill } from "@/lib/practice-page";
 import { isSheetId } from "@/lib/reference-sheets/registry";
@@ -23,19 +23,7 @@ import { createClient } from "@/lib/supabase/server";
 /** `retry: false`: the value didn't pass a check, so saving it again won't help. */
 export type PracticeResult = { error?: string; retry?: boolean; ok?: boolean; message?: string };
 
-const invalid: PracticeResult = { error: "Invalid request.", retry: false };
-
-/** "mastery_lab: the calculator is off, basic or scientific" → a sentence; anything unexpected gets a generic one. */
-function plain(error: { code?: string; message: string }): { error: string; retry: boolean } {
-  if (error.code === "42501") return { error: "You don't have permission to do that.", retry: false };
-  if (error.message.includes("assignments_lock_after_due")) return { error: LOCK_AFTER_DUE, retry: false };
-  if (error.message.includes("assignments_lock_after_open")) return { error: LOCK_AFTER_OPEN, retry: false };
-  const m = /^mastery_lab: (.+)$/.exec(error.message);
-  if (m && ["22023", "23514", "23505", "P0001", "55000"].includes(error.code ?? "")) {
-    return { error: m[1].charAt(0).toUpperCase() + m[1].slice(1) + ".", retry: false };
-  }
-  return { error: "Couldn't save. Check your connection.", retry: true };
-}
+const invalid: PracticeResult = { error: RELOAD, retry: false };
 
 /** Everything under the class, Home, and the students' pages. */
 function refresh(courseId: string) {
@@ -54,7 +42,7 @@ export async function addPractice(courseId: string, unitId: string | null): Prom
   if (!isUuid(courseId) || (unitId !== null && !isUuid(unitId))) return invalid;
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("create_review", { p_course_id: courseId, p_unit_id: unitId, p_title: "Untitled practice", p_description: null });
-  if (error || typeof data !== "string") return error ? plain(error) : { error: "Something went wrong." };
+  if (error || typeof data !== "string") return error ? saveError(error) : { error: TRY_AGAIN };
   refresh(courseId);
   // Replace: Back from the new draft shouldn't come here and make another.
   redirect(`${practicePath(courseId, data)}?new=1`, RedirectType.replace);
@@ -90,7 +78,7 @@ export async function savePracticeSettings(courseId: string, reviewId: string, s
   }
   const supabase = await createClient();
   const { error } = await supabase.rpc("save_practice_settings", { p_review_id: reviewId, p_set: clean });
-  if (error) return plain(error);
+  if (error) return saveError(error);
   // The name shows on the unit board and in the breadcrumb; sheets in the students' practice.
   if ("title" in clean || "reference_sheet_ids" in clean || "calculator" in clean) refresh(courseId);
   return { ok: true };
@@ -104,7 +92,7 @@ export async function savePracticeCategory(courseId: string, reviewId: string, c
   const { data: act } = await supabase.from("activities").select("id").eq("review_id", reviewId).maybeSingle();
   if (!act) return invalid;
   const { error } = await supabase.rpc("set_item_category", { p_activity_id: act.id, p_category_id: categoryId });
-  if (error) return plain(error);
+  if (error) return saveError(error);
   return { ok: true };
 }
 
@@ -123,7 +111,7 @@ export async function savePracticeSkills(courseId: string, reviewId: string, obj
   if (new Set(objectiveIds).size !== objectiveIds.length) return { error: "Each skill can be added once.", retry: false };
   const supabase = await createClient();
   const { error } = await supabase.rpc("set_review_objectives", { p_review_id: reviewId, p_objective_ids: objectiveIds });
-  if (error) return plain(error);
+  if (error) return saveError(error);
 
   const { data: periods, error: readError } = await supabase
     .from("assignments")
@@ -141,7 +129,7 @@ export async function savePracticeSkills(courseId: string, reviewId: string, obj
     const remove = [...has].filter((id) => !objectiveIds.includes(id));
     if (add.length > 0) {
       const r = await supabase.rpc("add_assignment_objectives", { p_assignment_id: p.id, p_objective_ids: add });
-      if (r.error) failed.push(`${label}: ${plain(r.error).error}`);
+      if (r.error) failed.push(`${label}: ${saveError(r.error).error}`);
     }
     for (const objectiveId of remove) {
       const r = await supabase.rpc("remove_assignment_objective", { p_assignment_id: p.id, p_objective_id: objectiveId });
@@ -185,9 +173,9 @@ export async function practiceQuickFill(
 ): Promise<{ rows?: PracticeFillRow[]; error?: string }> {
   await requireTeacher();
   if (!isUuid(courseId) || !Array.isArray(periodIds) || periodIds.length === 0 || periodIds.length > 50 || !periodIds.every(isUuid)) {
-    return { error: "Invalid request." };
+    return { error: RELOAD };
   }
-  if (fill !== "next_class" && fill !== "in_2_classes" && fill !== "on_day") return { error: "Invalid request." };
+  if (fill !== "next_class" && fill !== "in_2_classes" && fill !== "on_day") return { error: RELOAD };
   if (fill === "on_day" && !isDate(day)) return { error: "Pick a day." };
   const supabase = await createClient();
   try {
@@ -273,7 +261,7 @@ export async function assignPractice(
   if (reviewError || !review) return invalid;
   if (review.status === "draft") {
     const { error } = await supabase.rpc("publish_review", { p_review_id: reviewId });
-    if (error) return plain(error);
+    if (error) return saveError(error);
   }
   const sheets = (review.reference_sheet_ids as string[] | null) ?? [];
   const { data: periods } = await supabase.from("classes").select("id, name, section").in("id", rows.map((r) => r.periodId));
@@ -291,7 +279,7 @@ export async function assignPractice(
       p_questions_per_attempt: 10,
     });
     if (error || typeof id !== "string") {
-      failed.push(`${label}: ${error ? plain(error).error : "Something went wrong."}`);
+      failed.push(`${label}: ${error ? saveError(error).error : TRY_AGAIN}`);
       continue;
     }
     // Follow-up calls (create_assignment is unchanged). If one fails the
@@ -306,7 +294,7 @@ export async function assignPractice(
     }
     if (r.locksAt || r.afterLock !== "practice") {
       const x = await supabase.rpc("save_practice_lock", { p_assignment_id: id, p_locks_at: r.locksAt, p_after_lock: r.afterLock });
-      if (x.error) notes.push(`${label}: the grade lock wasn't saved (${plain(x.error).error})`);
+      if (x.error) notes.push(`${label}: the grade lock wasn't saved (${saveError(x.error).error})`);
     }
   }
   refresh(courseId);
@@ -324,7 +312,7 @@ export async function savePracticeLock(courseId: string, assignmentId: string, l
   if (!isUuid(courseId) || !isUuid(assignmentId) || (locksAt !== null && !isIso(locksAt)) || (afterLock !== "closed" && afterLock !== "practice")) return invalid;
   const supabase = await createClient();
   const { error } = await supabase.rpc("save_practice_lock", { p_assignment_id: assignmentId, p_locks_at: locksAt, p_after_lock: afterLock });
-  if (error) return plain(error);
+  if (error) return saveError(error);
   refresh(courseId);
   return { ok: true };
 }

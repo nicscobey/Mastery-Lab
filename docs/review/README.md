@@ -14,10 +14,25 @@ Each has a recommended answer in the place named.
   `carry-progress`, after Nic's hand tests. `drop-ab-columns` and
   `grader-design` are held for now.
 
+4. **Proficient needs 2 Hard right in the last 10: turn it on?** Built,
+   switched off, on its own branch `hard-cards-rule` (don't merge it until
+   you say). Questions 2 to 6 in `docs/game-mode-path-rule-design.md` on that
+   branch. The one to read first is question 6: as the rule is written, one
+   more Easy card answered **right** can cost a student Proficient.
+   Recommended: a right answer never does.
+
+5. **Density: Salty's splash warning never shows** (found in
+   `docs/review/lab-steps.md`). Recommended: fix it, so a student who drops a
+   sample hears why that's a problem.
+
 # Dec 17, 2026
 
 `game-meter`, `density-speed` and `settings-early-clicks` are **live** (Dec 17,
 2026), with the database change `20261230120000`.
+
+- **`plain-errors`** (from `lab-steps`, not deployed): **every error says what
+  to do**; "Something went wrong" is gone. No database change. Review:
+  `docs/review/plain-errors.md`.
 
 - **`lab-steps`** (from `carry-progress`, not deployed): the density lab now
   uses the same guide as titration. Nothing changes on screen. No database
