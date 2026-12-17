@@ -147,9 +147,10 @@ test("a new item copies the defaults; removing a category with items asks where 
   await page.reload();
   const row = rows(page).filter({ has: page.locator('input[value="Practice"]') });
   await expect(row.getByRole("cell").nth(3)).toHaveText("1");
-  // It's a draft, so the defaults can be applied to it.
+  // It's a draft, so the defaults can be applied to it. (There can be a second: spec 07 opens "New practice" and
+  // leaves, which sometimes makes one first.)
   await page.getByTestId("course-defaults").getByRole("tab", { name: "Practice" }).click();
-  await expect(practice.getByTestId("apply-to-drafts")).toContainText("1 draft practice isn't assigned yet");
+  await expect(practice.getByTestId("apply-to-drafts")).toContainText(/\d+ draft practices? (isn't|aren't) assigned yet/);
 
   await row.getByRole("button", { name: "Remove" }).click();
   const dialog = page.getByTestId("remove-category");
