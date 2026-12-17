@@ -34,7 +34,16 @@ attention, Home, and student pages.
 
 ## Checks
 
-CHECKS
+- Typecheck, lint and build: clean.
+- Unit tests: 434 passed. Database tests: 326 passed.
+- Browser tests (Chromium and WebKit): 284 passed, 2 failed, then both passed
+  when run again (12, lab results; 31, the practice page). 12 failed because
+  the separate copy the tests ran in had the wrong signing key. 31 was a real
+  slowdown that was there before this branch: a student's pages time out once
+  a database holds several hundred practices. `canvas-course-import` fixes it
+  (migration `20270101120000`), and 31 passed with that fix in the database.
+- New tests: `lib/supabase/rows.test.ts` and `e2e/44-long-lists.spec.ts`. On
+  the old code, 200 of 1,200 grades were blank and the class wouldn't open.
 
 ## Hand test
 
