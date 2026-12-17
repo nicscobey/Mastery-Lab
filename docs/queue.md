@@ -47,7 +47,7 @@ L5. **Shared lab tests** (from L4) — *done: `lab-tests`, 2026-12-15*: one brow
 
 Everything above is live (2026-12-16), and so is `skill-status-speed`.
 
-D1. **Density speed pass** (from `game-meter`, which isn't live yet): density draws at least 30 frames a
+D1. **Density speed pass** (from `game-meter`, which isn't live yet) — *done: `density-speed`, 2026-12-16; the Chromebook check is still to do*: density draws at least 30 frames a
     second on a school Chromebook. This must be done before the lab opens to
     students (`docs/roadmap.md`, 2026-12-16, item 1). Find what makes it
     slower than titration, and put frames a second before and after, for
@@ -64,6 +64,8 @@ D2. **Class settings: early clicks** (from D1): a click on the class settings
 
 ## Done
 
+- **D1. Density speed pass**: branch `density-speed` (from `game-meter`),
+  2026-12-16. Review: `docs/review/density-speed.md`.
 - **Game mode, step 1: the next-goal meter**: branch `game-meter` (from
   `fix-new-link-test`), 2026-12-16. Review: `docs/review/game-meter.md`.
 - **L5. Shared lab tests**: branch `lab-tests` (from `density-shell`),

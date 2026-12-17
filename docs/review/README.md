@@ -3,6 +3,16 @@
 - **Game mode, steps 2 to 5:** six questions, each with a recommended
   answer, in `docs/game-mode-design.md` ("Questions for you").
 
+# Queue, night of Dec 16, 2026
+
+Nothing deployed. Branches in order, each from the one before:
+`fix-new-link-test` → `game-meter` → `density-speed`.
+
+- **`density-speed`** (D1, from `game-meter`): the density lab draws about 40
+  frames a second on the new Mac, up from 28. No database change. Still needs
+  a try on a school Chromebook before students can open the lab. Review:
+  `docs/review/density-speed.md`.
+
 # Dec 16, 2026: game-meter
 
 - **`game-meter`** (from `fix-new-link-test`, not deployed): each practice
