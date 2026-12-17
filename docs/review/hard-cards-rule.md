@@ -37,7 +37,14 @@ deal cards.
 
 ## Checks
 
-CHECKS
+- **No level changes.** On the local database, inside a transaction that was
+  then undone: 336 students' practices replayed (5,558 answers), plus every
+  stored progress and skill level, before and after the migration. No
+  differences.
+- Typecheck and lint: clean. Unit tests: 460 passed. Database tests: 373
+  passed (2026-12-17).
+- Build and browser tests weren't run on this branch. It changes only the
+  database, its tests and documents; no app code.
 
 ## Hand test
 
