@@ -47,6 +47,15 @@ L5. **Shared lab tests** (from L4) — *done: `lab-tests`, 2026-12-15*: one brow
 
 Everything above is live (2026-12-16), and so is `skill-status-speed`.
 
+D1. **Density speed pass** (from `main`): density draws at least 30 frames a
+    second on a school Chromebook. This must be done before the lab opens to
+    students (`docs/roadmap.md`, 2026-12-16, item 1). Find what makes it
+    slower than titration, and put frames a second before and after, for
+    both labs, in the review doc. Spec 41 passes on the new Mac (26 to 27
+    today). Keep how it looks, its scoring and its saved attempts as they
+    are. The Chromebook check is Nic's hand test; density stays Coming soon
+    until it passes.
+
 
 ## Done
 

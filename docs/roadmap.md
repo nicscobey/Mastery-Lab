@@ -149,6 +149,29 @@ free; repeats cost points. Update the "Scoring rubric" section of
 `docs/titration-lab.md` and the scoring module together. Decided
 2026-12-09.
 
+## New ideas (added 2026-12-16)
+
+### 1. Density lab: fast enough for school Chromebooks before it opens
+
+**Must be done before students can open the density lab:** it draws at
+least 30 frames a second on a school Chromebook. The speed pass is in
+`docs/queue.md`.
+
+On the new Mac (Intel Iris Plus graphics) it draws 26 to 27, where titration
+draws 41 to 44. On the old Mac it drew 40. It hasn't been tried on a
+Chromebook.
+
+### 2. Class settings: an early click is never silently ignored (small batch)
+
+On the class settings page, a click that comes before the page is ready can
+do nothing: the switch doesn't move and nothing is saved. Either the
+switches wait until the page is ready (and look like they're waiting), or
+the click still saves.
+
+Found by browser test 24 on 2026-12-16 ("Weight the categories", clicked
+about half a second after a reload). It happened once, then passed three
+times, so the batch needs a test that slows the page down on purpose.
+
 ## New ideas (added 2026-12-15)
 
 ### 1. Game mode for practice

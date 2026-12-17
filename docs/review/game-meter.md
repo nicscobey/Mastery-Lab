@@ -72,6 +72,8 @@ select indexname from pg_indexes where indexname = 'question_responses_attempt_i
   - **Spec 41, density lab speed: still fails here,** at 26 to 27 frames a
     second in 4 of 4 runs (the limit is 30). Titration passes at 41 to 44.
     This branch changes no lab code, and density is still Coming soon.
+    **Nic's decision (2026-12-16):** this branch may go live with this one
+    check failing on this Mac, once the hand test passes.
 
 ## Hand test
 
