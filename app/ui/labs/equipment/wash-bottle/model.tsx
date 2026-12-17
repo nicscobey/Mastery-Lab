@@ -3,12 +3,13 @@
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { usePick } from "../../shell/pick";
+import { isRich, type Quality } from "../../shell/stage/quality";
 import { WASH_BOTTLE } from "./index";
 
 const { r, h, capH } = WASH_BOTTLE;
 
 /** A soft plastic wash bottle with a bent nozzle (`id`: its pick id; a copy in the hand has its own). */
-export function WashBottle({ id = "wash-bottle" }: { id?: string } = {}) {
+export function WashBottle({ quality, id = "wash-bottle" }: { quality: Quality; id?: string }) {
   const ref = useRef<THREE.Group>(null);
   const pick = usePick(id, ref);
   const body = useMemo(
@@ -37,7 +38,12 @@ export function WashBottle({ id = "wash-bottle" }: { id?: string } = {}) {
     <group ref={ref} {...pick}>
       <mesh castShadow>
         <latheGeometry args={[body, 40]} />
-        <meshPhysicalMaterial color="#f2f5f4" roughness={0.55} transmission={0.25} thickness={0.004} />
+        {/* Any `transmission` makes the graphics card draw the whole room a second time, so "low" has none (docs/review/density-speed.md). */}
+        {isRich(quality) ? (
+          <meshPhysicalMaterial key="rich" color="#f2f5f4" roughness={0.55} transmission={0.25} thickness={0.004} />
+        ) : (
+          <meshPhysicalMaterial key="low" color="#f2f5f4" roughness={0.55} />
+        )}
       </mesh>
       <mesh position={[0, h + capH / 2, 0]} castShadow>
         <cylinderGeometry args={[r * 0.42, r * 0.45, capH, 24]} />

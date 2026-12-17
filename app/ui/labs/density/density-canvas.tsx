@@ -179,7 +179,7 @@ function DensityBench(props: DensityCanvasProps) {
         <Beaker mL={props.beakerML} quality={props.quality} />
       </group>
       <group ref={washBottle} position={SPOTS.washBottle} rotation={[0, WASH_BOTTLE_YAW, 0]}>
-        <WashBottle />
+        <WashBottle quality={props.quality} />
       </group>
       {!bench.goggles && (
         <group ref={goggles}>

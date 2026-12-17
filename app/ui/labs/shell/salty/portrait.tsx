@@ -5,11 +5,12 @@ import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { SALTY_LAYER, SALTY_POSITION, type PortraitPose } from "./salty";
 
-// Salty's live portrait in the dialogue panel. Each frame, after the lab is
-// drawn, a second camera in front of his face renders just Salty (his own
+// Salty's live portrait in the dialogue panel. Every other frame, after the
+// lab is drawn, a second camera in front of his face renders just Salty (his own
 // layer) over a soft studio backdrop into an antialiased target, which is
 // then drawn into the panel's portrait slot (a transparent hole in the
-// panel). So he's seen talking and reacting even from the close-up views.
+// panel) every frame, since the lab's own drawing covers it. Drawing him
+// again is costly, and half as often looks the same at this size. So he's seen talking and reacting even from the close-up views.
 // In the portrait he faces the viewer with his own gentle head movement,
 // whatever he's doing in the room (see PortraitPose).
 
@@ -82,7 +83,7 @@ export function Portrait({ slot, head }: { slot: React.RefObject<HTMLElement | n
     };
   }, [scene, parts]);
 
-  const tmp = useMemo(() => ({ head: new THREE.Vector3(), size: new THREE.Vector2() }), []);
+  const tmp = useMemo(() => ({ head: new THREE.Vector3(), size: new THREE.Vector2(), frame: 0 }), []);
 
   useFrame(() => drawPortrait(gl, scene, parts, slot.current, head.current, tmp), PORTRAIT_PRIORITY);
   return null;
@@ -105,46 +106,32 @@ function drawPortrait(
   parts: Parts,
   el: HTMLElement | null,
   pose: PortraitPose | null,
-  tmp: { head: THREE.Vector3; size: THREE.Vector2 },
+  tmp: { head: THREE.Vector3; size: THREE.Vector2; frame: number },
 ) {
-  if (!el || !pose) return;
-  const h = pose.head;
+  if (!el || !pose) {
+    tmp.frame = 0;
+    return;
+  }
   const canvas = gl.domElement.getBoundingClientRect();
   const r = el.getBoundingClientRect();
-  if (r.width < 4 || r.height < 4 || r.bottom < canvas.top || r.top > canvas.bottom) return;
-  const { camera, key, rim, target } = parts;
-
-  // In front of his face, square to his body.
-  h.getWorldPosition(tmp.head);
-  // Far enough back for his whole head, ears to collar, with a little room round it.
-  camera.position.set(SALTY_POSITION.x + 0.03, tmp.head.y + 0.015, SALTY_POSITION.z + 1.3);
-  camera.lookAt(tmp.head.x, tmp.head.y - 0.03, tmp.head.z);
-  camera.aspect = r.width / r.height;
-  camera.updateProjectionMatrix();
-  key.position.set(tmp.head.x + 0.5, tmp.head.y + 0.6, tmp.head.z + 0.9);
-  key.target.position.copy(tmp.head);
-  rim.position.set(tmp.head.x - 0.6, tmp.head.y + 0.3, tmp.head.z - 0.7);
-  rim.target.position.copy(tmp.head);
-
-  // Render: supersampled a little for crisp fur.
+  if (r.width < 4 || r.height < 4 || r.bottom < canvas.top || r.top > canvas.bottom) {
+    tmp.frame = 0;
+    return;
+  }
+  const { target } = parts;
   const dpr = gl.getPixelRatio();
+  // Supersampled a little for crisp fur.
   const w = Math.round(r.width * dpr * 1.5);
   const hh = Math.round(r.height * dpr * 1.5);
-  if (target.width !== w || target.height !== hh) target.setSize(w, hh);
+  const resized = target.width !== w || target.height !== hh;
+  if (resized) target.setSize(w, hh);
   const autoClear = gl.autoClear;
   const shadows = gl.shadowMap.autoUpdate;
   gl.autoClear = false;
   gl.shadowMap.autoUpdate = false;
-  gl.setRenderTarget(target);
-  gl.clear(true, true, true);
-  gl.render(parts.backdropScene, parts.flat);
-  gl.clearDepth();
-  const background = scene.background;
-  scene.background = null;
-  pose.face();
-  gl.render(scene, camera);
-  pose.restore();
-  scene.background = background;
+  // Every other frame; a slot that just appeared (or changed size) at once, so it's never empty.
+  tmp.frame += 1;
+  if (resized || tmp.frame % 2 === 1) renderFace(gl, scene, parts, pose, r, tmp.head);
 
   // Into the slot (WebGL's y runs up from the bottom).
   gl.setRenderTarget(null);
@@ -162,6 +149,33 @@ function drawPortrait(
   gl.setViewport(0, 0, tmp.size.x, tmp.size.y);
   gl.autoClear = autoClear;
   gl.shadowMap.autoUpdate = shadows;
+}
+
+/** Draws Salty's face, from in front of it, into the portrait's target. */
+function renderFace(gl: THREE.WebGLRenderer, scene: THREE.Scene, parts: Parts, pose: PortraitPose, r: DOMRect, at: THREE.Vector3) {
+  const { camera, key, rim, target } = parts;
+  // In front of his face, square to his body.
+  pose.head.getWorldPosition(at);
+  // Far enough back for his whole head, ears to collar, with a little room round it.
+  camera.position.set(SALTY_POSITION.x + 0.03, at.y + 0.015, SALTY_POSITION.z + 1.3);
+  camera.lookAt(at.x, at.y - 0.03, at.z);
+  camera.aspect = r.width / r.height;
+  camera.updateProjectionMatrix();
+  key.position.set(at.x + 0.5, at.y + 0.6, at.z + 0.9);
+  key.target.position.copy(at);
+  rim.position.set(at.x - 0.6, at.y + 0.3, at.z - 0.7);
+  rim.target.position.copy(at);
+
+  gl.setRenderTarget(target);
+  gl.clear(true, true, true);
+  gl.render(parts.backdropScene, parts.flat);
+  gl.clearDepth();
+  const background = scene.background;
+  scene.background = null;
+  pose.face();
+  gl.render(scene, camera);
+  pose.restore();
+  scene.background = background;
 }
 
 /**

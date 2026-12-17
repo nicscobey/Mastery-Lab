@@ -140,7 +140,7 @@ export function DensityHands({ gloved, resting, action: liveAction, quality, hel
           <Beaker id="held-beaker" mL={held.beakerML} quality={quality} />
         </group>
         <group ref={washBottleRef} visible={false}>
-          <WashBottle id="held-wash-bottle" />
+          <WashBottle id="held-wash-bottle" quality={quality} />
         </group>
         <group ref={cylinderRef} visible={false}>
           <GraduatedCylinder id="held-cylinder" levelML={held.cylinderML} quality={quality} />
