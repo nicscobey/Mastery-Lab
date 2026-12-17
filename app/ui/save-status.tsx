@@ -181,6 +181,18 @@ export function useAutosave<T>(save: (value: T) => Promise<SaveResult>, { delay 
   return { state, error, schedule, saveNow };
 }
 
+/** If a page's controls wait for it to wake up, this shows after 8 seconds: its scripts may never have arrived. */
+export function WaitingTooLong({ ready, className = "" }: { ready: boolean; className?: string }) {
+  if (ready) return null;
+  return (
+    <div className="waiting-too-long">
+      <p className={`rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 ${className}`}>
+        This page is taking a while to get ready. If nothing changes, reload it.
+      </p>
+    </div>
+  );
+}
+
 /** The header pill. `audience` says who sees the change; `ready` is false while the page can't save yet. */
 export function SaveStatusPill({ audience, ready = true }: { audience?: string; ready?: boolean }) {
   const ctx = useContext(SaveContext);
@@ -208,7 +220,8 @@ export function SaveStatusPill({ audience, ready = true }: { audience?: string; 
       data-state={overall}
       className={`inline-flex flex-wrap items-center gap-x-1.5 rounded-full border px-3 py-1 text-xs font-medium ${tone}`}
     >
-      <span>{text}</span>
+      {/* As wide as its usual text in every state, so the header doesn't move when it changes. */}
+      <span className="after:invisible after:block after:h-0 after:overflow-hidden after:content-['✓_Saved_automatically']">{text}</span>
       {audience && overall !== "error" && overall !== "failed" && <span className="font-normal opacity-80">· {audience}</span>}
     </p>
   );

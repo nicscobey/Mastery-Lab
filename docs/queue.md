@@ -64,6 +64,9 @@ D2. **Class settings: early clicks** (from D1) — *done: `settings-early-clicks
 
 ## Done
 
+- **Assessment and practice pages wait until ready**: branch `settings-wait`
+  (from `canvas-course-import`), 2026-12-17. Review:
+  `docs/review/settings-wait.md`.
 - **Canvas course import, phase 1**: branch `canvas-course-import` (from
   `long-lists`), 2026-12-17. Review: `docs/review/canvas-course-import.md`.
 - **Long lists are read in full**: branch `long-lists` (from `main`),

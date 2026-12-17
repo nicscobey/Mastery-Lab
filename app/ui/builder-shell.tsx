@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { useInBrowser } from "@/app/ui/local-time";
 import { OneTimeTip } from "@/app/ui/one-time-tip";
-import { SavedCheck, SaveStatusPill, SaveStatusProvider, useAutosave, type SaveResult } from "@/app/ui/save-status";
+import { SavedCheck, SaveStatusPill, SaveStatusProvider, useAutosave, WaitingTooLong, type SaveResult } from "@/app/ui/save-status";
 import { ToastProvider } from "@/app/ui/toast";
 import type { PeriodSettings, TabStatus } from "@/lib/assessment-page";
 
@@ -99,6 +100,7 @@ export function BuilderShell({
   /** Once assigned: the header's primary slot (null: nothing urgent). A draft always shows Assign…. */
   primary?: React.ReactNode;
 }) {
+  const ready = useInBrowser();
   const id = useId();
   const [tab, setTab] = useState<string>(initialTab);
   // Server statuses, with what a tab reported since (cleared when the server's change).
@@ -146,125 +148,130 @@ export function BuilderShell({
         <StatusContext.Provider value={report}>
         <LiveContext.Provider value={liveValue}>
           <div ref={top} className="scroll-mt-4" />
-          <header className="sticky top-0 z-30 -mx-4 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10" data-testid={`${kind}-header`}>
-            {breadcrumb}
-            <div className="mt-2 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
-                <NameField kind={kind} save={saveTitle} initial={title} autoSelect={isNew} disabled={archived} />
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                    archived ? "bg-slate-100 text-slate-700" : assigned > 0 ? "bg-brand-50 text-brand-800" : "bg-slate-100 text-slate-700"
-                  }`}
-                  data-testid={`${kind}-status`}
-                >
-                  {archived ? "Archived" : statusText}
-                </span>
-                <SaveStatusPill audience={audience} />
-              </div>
-              <div className="flex shrink-0 flex-wrap items-center gap-2">
-                {preview.href ? (
-                  <Link href={preview.href} className={secondaryButtonClass}>
-                    {preview.label}
-                  </Link>
-                ) : (
-                  <span className="text-xs text-slate-500">{preview.missing}</span>
-                )}
-                {!archived && assigned === 0 && (
-                  <button type="button" className={primaryButtonClass} onClick={() => go("periods")} data-testid="header-assign">
-                    Assign…
-                  </button>
-                )}
-                {!archived && assigned > 0 && primary}
-                {more}
-              </div>
-            </div>
-          </header>
-
-          <div className="mt-4">
-            <OneTimeTip tipKey="autosave_tip" show={showTip}>
-              There&rsquo;s no Save button: STEMwise saves every change as you make it. Students see nothing until you Assign.
-            </OneTimeTip>
-          </div>
-          {note && !(assigned > 0 && tab === "periods") && note}
-
-          <div
-            role="tablist"
-            aria-label={kind === "assessment" ? "Assessment" : "Practice"}
-            className="mt-6 grid grid-cols-3 gap-2 border-b border-slate-200"
-            onKeyDown={(e) => {
-              if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
-              e.preventDefault();
-              const n = tabs.length;
-              const next = e.key === "Home" ? 0 : e.key === "End" ? n - 1 : (index + (e.key === "ArrowRight" ? 1 : -1) + n) % n;
-              go(tabs[next], true);
-            }}
-          >
-            {tabs.map((t, i) => {
-              const s = live[t] ?? { tone: "todo" as const, text: "" };
-              return (
-                <button
-                  key={t}
-                  ref={(el) => {
-                    tabRefs.current[i] = el;
-                  }}
-                  type="button"
-                  role="tab"
-                  id={`${id}-${t}-tab`}
-                  aria-controls={`${id}-${t}-panel`}
-                  aria-selected={tab === t}
-                  tabIndex={tab === t ? 0 : -1}
-                  onClick={() => go(t, true)}
-                  data-testid={`tab-${t}`}
-                  className={`-mb-px min-w-0 border-b-2 px-1 pb-2 text-left ${
-                    tab === t ? "border-brand-600" : "border-transparent hover:border-slate-300"
-                  }`}
-                >
-                  <span className={`block text-sm font-semibold ${tab === t ? "text-brand-800" : "text-slate-700"}`}>
-                    {assigned === 0 && <span className="mr-1 text-slate-400">{i + 1}.</span>}
-                    {labels[t]}
-                  </span>
+          {/* Until the page can save, everything on it waits, and the pill says so: a click then would do nothing. Links still work. */}
+          <fieldset disabled={!ready} aria-busy={!ready} data-testid="builder-controls" className={`min-w-0 ${ready ? "" : "cursor-progress"}`}>
+            <legend className="sr-only">{kind === "assessment" ? "This assessment" : "This practice"}</legend>
+            <header className="sticky top-0 z-30 -mx-4 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10" data-testid={`${kind}-header`}>
+              {breadcrumb}
+              <div className="mt-2 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
+                  <NameField kind={kind} save={saveTitle} initial={title} autoSelect={isNew && ready} disabled={archived} />
                   <span
-                    className={`mt-0.5 block truncate text-xs ${
-                      s.tone === "done" ? "text-emerald-700" : s.tone === "warn" ? "text-amber-700" : "text-orange-700"
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                      archived ? "bg-slate-100 text-slate-700" : assigned > 0 ? "bg-brand-50 text-brand-800" : "bg-slate-100 text-slate-700"
                     }`}
-                    data-testid={`tab-${t}-status`}
+                    data-testid={`${kind}-status`}
                   >
-                    <span aria-hidden>{s.tone === "done" ? "✓ " : s.tone === "warn" ? "! " : ""}</span>
-                    {s.text}
+                    {archived ? "Archived" : statusText}
                   </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {tabs.map((t, i) => (
-            <section
-              key={t}
-              role="tabpanel"
-              id={`${id}-${t}-panel`}
-              aria-labelledby={`${id}-${t}-tab`}
-              hidden={tab !== t}
-              tabIndex={0}
-              className="mt-6 focus:outline-none"
-              data-testid={`panel-${t}`}
-            >
-              {panels[t]}
-              <div className="mt-8 flex items-center justify-between border-t border-slate-200 pt-4">
-                {i > 0 ? (
-                  <button type="button" className={secondaryButtonClass} onClick={() => go(tabs[i - 1])}>
-                    ← {labels[tabs[i - 1]]}
-                  </button>
-                ) : (
-                  <span />
-                )}
-                {i < tabs.length - 1 && (
-                  <button type="button" className={secondaryButtonClass} onClick={() => go(tabs[i + 1])} data-testid={`next-${t}`}>
-                    Next: {labels[tabs[i + 1]]} →
-                  </button>
-                )}
+                  <SaveStatusPill audience={audience} ready={ready} />
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  {preview.href ? (
+                    <Link href={preview.href} className={secondaryButtonClass}>
+                      {preview.label}
+                    </Link>
+                  ) : (
+                    <span className="text-xs text-slate-500">{preview.missing}</span>
+                  )}
+                  {!archived && assigned === 0 && (
+                    <button type="button" className={primaryButtonClass} onClick={() => go("periods")} data-testid="header-assign">
+                      Assign…
+                    </button>
+                  )}
+                  {!archived && assigned > 0 && primary}
+                  {more}
+                </div>
               </div>
-            </section>
-          ))}
+            </header>
+
+            <WaitingTooLong ready={ready} className="mt-4" />
+            <div className="mt-4">
+              <OneTimeTip tipKey="autosave_tip" show={showTip}>
+                There&rsquo;s no Save button: STEMwise saves every change as you make it. Students see nothing until you Assign.
+              </OneTimeTip>
+            </div>
+            {note && !(assigned > 0 && tab === "periods") && note}
+
+            <div
+              role="tablist"
+              aria-label={kind === "assessment" ? "Assessment" : "Practice"}
+              className={`mt-6 grid grid-cols-3 gap-2 border-b border-slate-200 ${ready ? "" : "opacity-60"}`}
+              onKeyDown={(e) => {
+                if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
+                e.preventDefault();
+                const n = tabs.length;
+                const next = e.key === "Home" ? 0 : e.key === "End" ? n - 1 : (index + (e.key === "ArrowRight" ? 1 : -1) + n) % n;
+                go(tabs[next], true);
+              }}
+            >
+              {tabs.map((t, i) => {
+                const s = live[t] ?? { tone: "todo" as const, text: "" };
+                return (
+                  <button
+                    key={t}
+                    ref={(el) => {
+                      tabRefs.current[i] = el;
+                    }}
+                    type="button"
+                    role="tab"
+                    id={`${id}-${t}-tab`}
+                    aria-controls={`${id}-${t}-panel`}
+                    aria-selected={tab === t}
+                    tabIndex={tab === t ? 0 : -1}
+                    onClick={() => go(t, true)}
+                    data-testid={`tab-${t}`}
+                    className={`-mb-px min-w-0 border-b-2 px-1 pb-2 text-left ${
+                      tab === t ? "border-brand-600" : "border-transparent hover:border-slate-300"
+                    }`}
+                  >
+                    <span className={`block text-sm font-semibold ${tab === t ? "text-brand-800" : "text-slate-700"}`}>
+                      {assigned === 0 && <span className="mr-1 text-slate-400">{i + 1}.</span>}
+                      {labels[t]}
+                    </span>
+                    <span
+                      className={`mt-0.5 block truncate text-xs ${
+                        s.tone === "done" ? "text-emerald-700" : s.tone === "warn" ? "text-amber-700" : "text-orange-700"
+                      }`}
+                      data-testid={`tab-${t}-status`}
+                    >
+                      <span aria-hidden>{s.tone === "done" ? "✓ " : s.tone === "warn" ? "! " : ""}</span>
+                      {s.text}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {tabs.map((t, i) => (
+              <section
+                key={t}
+                role="tabpanel"
+                id={`${id}-${t}-panel`}
+                aria-labelledby={`${id}-${t}-tab`}
+                hidden={tab !== t}
+                tabIndex={0}
+                className={`mt-6 focus:outline-none ${ready ? "" : "opacity-60"}`}
+                data-testid={`panel-${t}`}
+              >
+                {panels[t]}
+                <div className="mt-8 flex items-center justify-between border-t border-slate-200 pt-4">
+                  {i > 0 ? (
+                    <button type="button" className={secondaryButtonClass} onClick={() => go(tabs[i - 1])}>
+                      ← {labels[tabs[i - 1]]}
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+                  {i < tabs.length - 1 && (
+                    <button type="button" className={secondaryButtonClass} onClick={() => go(tabs[i + 1])} data-testid={`next-${t}`}>
+                      Next: {labels[tabs[i + 1]]} →
+                    </button>
+                  )}
+                </div>
+              </section>
+            ))}
+          </fieldset>
         </LiveContext.Provider>
         </StatusContext.Provider>
         </TabContext.Provider>
