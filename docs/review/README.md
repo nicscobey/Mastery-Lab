@@ -10,6 +10,11 @@ Each has a recommended answer in the place named.
    it one click away, as built. In your course, 12 of 57 practices can be
    assigned right after the import, or 45 with that click.
 
+3. **A grading view** (one student's work, the score, the next student):
+   questions 1 to 7 in `docs/grader-design.md`. The first one decides what's
+   built first: what do you grade by hand most? Recommended: start with
+   assessments.
+
 # Dec 17, 2026
 
 `game-meter`, `density-speed` and `settings-early-clicks` are **live** (Dec 17,

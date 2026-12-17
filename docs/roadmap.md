@@ -158,6 +158,12 @@ and which question types would bring the most over, are in
 `docs/canvas-course-import-plan.md` §7. Number answers (284 questions in the
 real course) and pictures (181) come first.
 
+### 2. A grading view
+
+One student's work, its score and the next student, the same for assessments,
+paper scores, labs, practice and (later) written answers. **Design written
+2026-12-17, with questions for Nic:** `docs/grader-design.md`.
+
 ## New ideas (added 2026-12-16)
 
 ### 1. Density lab: fast enough for school Chromebooks before it opens
