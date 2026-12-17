@@ -20,8 +20,12 @@ test.describe("a teacher with classes", () => {
   test("26. an old + New link with ?class= makes a draft practice in that class and unit", async ({ page }) => {
     await page.goto(`/reviews/new?class=${chem.id}&unit=${chem.units.atoms}`);
     // The first visit compiles the page in dev: allow for it.
-    await expect(page).toHaveURL(new RegExp(`/classes/${chem.id}/practice/[0-9a-f-]{36}\\?new=1$`), { timeout: 90_000 });
-    await expect(page.getByTestId("practice-name")).toHaveValue("Untitled practice");
+    await expect(page).toHaveURL(new RegExp(`/classes/${chem.id}/practice/[0-9a-f-]{36}(\\?new=1)?$`), { timeout: 90_000 });
+    // A new draft's name is selected, ready to type over; then the page takes ?new=1 off its address (so it may be gone already).
+    const name = page.getByTestId("practice-name");
+    await expect(name).toHaveValue("Untitled practice");
+    await expect(name).toBeFocused();
+    expect(await name.evaluate((el: HTMLInputElement) => el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0))).toBe("Untitled practice");
     await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Unit 1: Atoms");
   });
 
