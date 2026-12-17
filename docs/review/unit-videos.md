@@ -128,7 +128,18 @@ Additive only. Nothing existing changes how it reads.
   - they watch, can't skip ahead, reload, come back to the same second, and
     finish;
   - the teacher sees them as Watched.
-- Full browser run: see the end of this file.
+- Full browser run, Chromium and WebKit: 294 passed, 1 failed, 15 skipped
+  (the usual skips), 1 didn't run (the test after the failure, in the same
+  file). The failure was a real bug, now fixed:
+  - **What happened:** after a reload, the student's video started at 0:00,
+    not their saved place. This happens when the clip was already loaded
+    (cached) before the player was ready to be told where to go. The same
+    could happen with YouTube.
+  - **The fix:** the player now waits a moment before jumping to the saved
+    place and setting captions.
+  - **After the fix:** `44-unit-videos` passed in both browsers. Typecheck,
+    lint, build, unit (441) and the database suite (342) were all clean
+    again.
 
 ## Hand test
 
