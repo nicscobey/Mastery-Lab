@@ -5,53 +5,44 @@ Claude Code: read this, then `CLAUDE.md` and `docs/how-we-work.md`.
 
 ## Start here
 
-**Check out `settings-early-clicks`.** It has everything: all that's live,
-plus the four branches that aren't.
-
-**If that branch isn't on GitHub, the work is only on the new Mac.** On
-2026-12-17 GitHub refused the sign-in from there, so `density-speed`,
-`settings-early-clicks` and the newest `game-meter` commits couldn't be
-pushed. Once signed in to GitHub there, run:
-
-```bash
-git push origin game-meter density-speed settings-early-clicks
-```
+**Check out `plain-errors`.** It has everything that's live and every finished
+branch below. (`hard-cards-rule` is separate on purpose.)
 
 ## What's live
 
-The live site is `main`. Its newest app code is commit `50e31d0`
-("lost-clicks", 2026-12-16). Any later commit on `main` is docs only, like
-this file. All database changes up to
-`20261229130000_mastery_lab_skill_status_speed` are on the live database.
-
-That includes the shared lab work (L1 to L5), the faster skill status, and
-the fix for lost clicks. The density lab is live as **Coming soon**:
-teachers can preview it, and students can't open or start it.
-`docs/review/README.md` still says "not deployed" on some older entries;
-this file is right.
+The live site is `main` (commit `54eff01`, 2026-12-17): everything up to
+`settings-early-clicks`, with database changes up to
+`20261230120000_mastery_lab_answers_by_attempt`. The density lab is live as
+**Coming soon**: teachers can preview it, and students can't open or start it.
 
 ## What isn't live
 
-In order; each starts from the one before:
+In order; each starts from the one before. All are on GitHub.
 
-| Branch | What it holds | Status | Database change |
-|---|---|---|---|
-| `fix-new-link-test` | A fix to one browser test. Nothing on screen changes | Done | No |
-| `game-meter` | On each practice card, the last 10 answers and "3 more right puts you at Proficient" | Done. Hand test taken as passed (the teacher's word, 2026-12-16) | Yes, one: `20261230120000_mastery_lab_answers_by_attempt` (an index; can go first) |
-| `density-speed` | The density lab runs about as smoothly as titration | Done. Hand test to do, with a school Chromebook | No |
-| `settings-early-clicks` | Class settings waits until it can save, so no click is lost. Also two design documents | Done. Hand test to do | No |
+| Branch | What it holds | Database change |
+|---|---|---|
+| `long-lists` | **Fixes blank grades in big classes** (past 1,000 grades). Worth deploying first | No |
+| `canvas-course-import` | Bring a whole Canvas course over from its export file | Two: `20261231120000`, `20270101120000`; can go first |
+| `settings-wait` | Assessment and practice pages wait until they can save | No |
+| `carry-progress` | Practice progress comes along when a student changes period | One: `20270102120000` |
+| `drop-ab-columns` | Removes two unused calendar columns | One: `20270103120000`. **Can't be undone** |
+| `grader-design` | Design for a grading view (a document only) | No |
+| `lab-steps` | The density lab uses the same guide as titration | No |
+| `plain-errors` | Every error says what to do | No |
 
-Every check passed on the last branch, which holds them all: unit 427,
-database 326, browser 290 (2026-12-17).
+**On its own, not to merge or deploy yet:** `hard-cards-rule` (2 Hard right in
+the last 10 for Proficient), built and switched off, waiting for answers. Its
+migration `20270104120000` isn't in any local database.
+
+Checks, decisions and hand tests for each are in `docs/review/`.
 
 ## Where the work stopped
 
 The queue (`docs/queue.md`) is empty. **Next steps:**
 
-1. The teacher does the hand tests and says "deploy game-meter", or
-   "deploy settings-early-clicks" to send all four.
+1. The teacher does the hand tests and says "deploy", with a branch name.
 2. The teacher answers the questions under "Waiting for you" in
-   `docs/review/README.md`. The first one lets game mode steps 2 to 4 start.
+   `docs/review/README.md`.
 
 Density can't open to students until it reaches 30 frames a second on a
 school Chromebook (`docs/roadmap.md`, 2026-12-16, item 1). How to open it:
@@ -59,9 +50,8 @@ decision 1 in `docs/review/density-lab.md`.
 
 **Also open:** should the GitHub repository stay public? Anyone can read the
 code and these docs. No keys or passwords for the live site were found in it.
-
-**Not explained:** the browser test "Assign a draft practice" (spec 12)
-failed once on 2026-12-16 on the old Mac, and has passed in every run since.
+A real Canvas export is in `canvas-exports/` on the new Mac; git ignores that
+folder, and nothing in it may ever be committed.
 
 ## Setting up a new Mac
 
@@ -93,7 +83,7 @@ Steps 1 to 6 below were followed there and work. Step 7 is still to do.
 mkdir -p ~/Projects && cd ~/Projects
 git clone https://github.com/nicscobey/Mastery-Lab.git mastery-lab
 cd mastery-lab
-git checkout game-meter
+git checkout plain-errors
 npm install
 (cd supabase/tests && npm install)
 npx playwright install chromium webkit
@@ -125,6 +115,7 @@ project folder.
 `.env.local` points at the **live** database. `.env.development.local`
 points at the local one, and wins when you run `npm run dev`. **Make it
 before running the site,** or the site on your Mac will use live data.
+Scripts you write must load `.env.development.local` too, never `.env.local`.
 
 Make `.env.development.local` with two lines, using the local address
 (`http://127.0.0.1:54321`) and the publishable key that `supabase status`
