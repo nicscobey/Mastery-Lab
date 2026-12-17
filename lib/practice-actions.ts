@@ -20,6 +20,8 @@ export type AnswerFeedback = {
     recent5Correct: number;
     mastered: boolean;
   } | null;
+  /** The skill's newest answers with this one, newest first; null if they couldn't be read. */
+  marks: boolean[] | null;
   currentPct: number;
   /** Server-measured time for this answer (null for pre-loop sessions). */
   responseMs: number | null;
@@ -85,8 +87,12 @@ export async function nextCard(
   return { ok: true, value: { itemId: c.item_id, objectiveId: c.objective_id, prompt: c.prompt, choices: c.choices } };
 }
 
-export async function submitAnswer(itemId: string, choiceId: string): Promise<ActionResult<AnswerFeedback>> {
-  if (!isUuid(itemId) || !isUuid(choiceId)) return { ok: false, error: "Invalid request." };
+export async function submitAnswer(
+  assignmentId: string,
+  itemId: string,
+  choiceId: string,
+): Promise<ActionResult<AnswerFeedback>> {
+  if (!isUuid(assignmentId) || !isUuid(itemId) || !isUuid(choiceId)) return { ok: false, error: "Invalid request." };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("submit_response", {
     p_attempt_item_id: itemId,
@@ -108,6 +114,16 @@ export async function submitAnswer(itemId: string, choiceId: string): Promise<Ac
     response_ms: number | null;
     previous_response_ms: number | null;
   };
+  // For the next-goal meter. The answer is already saved: if this read fails,
+  // practice goes on without the meter. (The view only holds the caller's own.)
+  const recent = r.objective
+    ? await supabase
+        .from("my_recent_answers")
+        .select("is_correct")
+        .eq("assignment_id", assignmentId)
+        .eq("objective_id", r.objective.objective_id)
+        .order("recency", { ascending: true })
+    : null;
   return {
     ok: true,
     value: {
@@ -121,6 +137,7 @@ export async function submitAnswer(itemId: string, choiceId: string): Promise<Ac
         recent5Correct: r.objective.recent5_correct,
         mastered: r.objective.is_mastered,
       },
+      marks: recent?.data?.length ? recent.data.map((m) => Boolean(m.is_correct)) : null,
       currentPct: Number(r.current_pct ?? 0),
       responseMs: r.response_ms,
       previousResponseMs: r.previous_response_ms,

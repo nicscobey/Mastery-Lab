@@ -163,7 +163,8 @@ volume. Fast answers already put students on watch
 (`docs/practice-integrity-design.md` §4.4), so speed is never rewarded
 beyond the existing Fluent status. Nothing here changes grades.
 
-- **Next-goal meter (build first).** On each card, show how close the
+- **Next-goal meter (build first).** *Built 2026-12-16, branch `game-meter`,
+  not live yet; design for all the steps: `docs/game-mode-design.md`.* On each card, show how close the
   student is to Proficient under the current rule ("3 more right puts you
   at Proficient"), and celebrate when they get there.
 - **Points, kept out of the gradebook.** Points for right answers, a bonus

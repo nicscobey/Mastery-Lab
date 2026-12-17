@@ -5,6 +5,7 @@ import {
   bySoonestDue,
   byMostNeeded,
   closest,
+  goalText,
   howCloseText,
   improving,
   meetsRule,
@@ -58,6 +59,21 @@ test("how close in words", () => {
   assert.equal(howCloseText(1), "almost there");
   assert.equal(howCloseText(2), "almost there");
   assert.equal(howCloseText(5), "5 more right to go");
+});
+
+test("the goal beside a practice question", () => {
+  assert.equal(goalText(moreRightNeeded([], 0)), "10 more right puts you at Proficient");
+  assert.equal(goalText(1), "1 more right puts you at Proficient");
+  assert.equal(goalText(0), "You’re at Proficient");
+});
+
+test("the newest 10 answers alone give the same goal as the full count of questions", () => {
+  // The meter only has the newest 10, so it passes their count as "different questions".
+  for (const s of ["", "1", "0110", "111111111", "1111111100", "0011111111", "1111111110"]) {
+    const marks = m(s);
+    const distinct = s.length === 10 ? 14 : s.length;
+    assert.equal(moreRightNeeded(marks, marks.length), moreRightNeeded(marks, distinct), s);
+  }
 });
 
 test("improving only when the newest 5 beat the 5 before", () => {

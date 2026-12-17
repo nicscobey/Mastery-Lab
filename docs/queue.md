@@ -45,12 +45,13 @@ L5. **Shared lab tests** (from L4) — *done: `lab-tests`, 2026-12-15*: one brow
     and notebook per lab, a per-lab speed check; and a store outside React
     so pours and timers don't redraw the whole lab.
 
-`skill-status-speed` is ready and waiting only for Nic's "deploy"; it does
-not depend on these.
+Everything above is live (2026-12-16), and so is `skill-status-speed`.
 
 
 ## Done
 
+- **Game mode, step 1: the next-goal meter**: branch `game-meter` (from
+  `fix-new-link-test`), 2026-12-16. Review: `docs/review/game-meter.md`.
 - **L5. Shared lab tests**: branch `lab-tests` (from `density-shell`),
   2026-12-15. Review: `docs/review/lab-tests.md`.
 - **L4. Density on the shell**: branch `density-shell` (from

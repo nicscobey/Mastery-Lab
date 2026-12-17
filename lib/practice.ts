@@ -89,6 +89,8 @@ export type AttemptView = {
   currentItemId: string | null;
   items: AttemptItem[];
   objectives: { id: string; title: string }[];
+  /** Each skill's newest answers here, newest first (my_recent_answers); null if they couldn't be read. */
+  marks: Record<string, boolean[]> | null;
   reviewTitle: string;
   /** Reference sheets the teacher allows on this assignment (registry order). */
   referenceSheets: SheetId[];
@@ -302,12 +304,19 @@ export async function getAttempt(attemptId: string): Promise<AttemptView | null>
   }
   const p = data as AttemptPayload;
 
-  const [links, history, sheets] = await Promise.all([
+  const [links, history, sheets, recent] = await Promise.all([
     supabase.from("assignment_objectives").select("objective_id, position").eq("assignment_id", p.assignment_id).order("position"),
     supabase.from("my_attempt_history").select("review_title").eq("attempt_id", attemptId).maybeSingle(),
     supabase.from("assignments").select("reference_sheet_ids, reviews(calculator)").eq("id", p.assignment_id).maybeSingle(),
+    supabase
+      .from("my_recent_answers")
+      .select("objective_id, is_correct")
+      .eq("assignment_id", p.assignment_id)
+      .order("recency", { ascending: true }),
   ]);
   const ids = (links.data ?? []).map((l) => l.objective_id);
+  const marks: Record<string, boolean[]> = Object.fromEntries(ids.map((id) => [id, []]));
+  for (const r of recent.data ?? []) marks[r.objective_id as string]?.push(Boolean(r.is_correct));
   const { data: titles } = ids.length
     ? await supabase.from("learning_objectives").select("id, title").in("id", ids)
     : { data: [] };
@@ -326,6 +335,7 @@ export async function getAttempt(attemptId: string): Promise<AttemptView | null>
     objectives: ids.map((id) => ({ id, title: titleFor.get(id) ?? "Objective" })),
     items: p.items.map(toAttemptItem),
     // Optional extras: if they can't be read, practice goes on without them.
+    marks: recent.error ? null : marks,
     referenceSheets: allowedSheets(sheets.data?.reference_sheet_ids),
     calculator: calculatorOf((sheets.data?.reviews as { calculator?: unknown } | null)?.calculator),
   };

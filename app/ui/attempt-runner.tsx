@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { Card as Panel } from "@/app/ui/card";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { GoalReached, NextGoal } from "@/app/ui/next-goal";
 import { useInBrowser } from "@/app/ui/local-time";
 import { ProgressBar } from "@/app/ui/progress-bar";
 import { GuidedTour } from "@/app/ui/guided-tour";
@@ -12,6 +13,7 @@ import { STUDENT_PRACTICE_TOUR } from "@/app/ui/tutorial-steps";
 import { createFullscreenGrace } from "@/lib/fullscreen-grace";
 import { MASTERY_RULE } from "@/lib/mastery-rule";
 import type { AttemptItem, AttemptView } from "@/lib/practice";
+import { goalText, meetsRule, moreRightNeeded } from "@/lib/student-pages";
 import {
   finishAttempt,
   nextCard,
@@ -40,7 +42,7 @@ type Phase =
   | "summary" // ended
   | "closed"; // assignment not open for practice
 
-type Shown = Card & { feedback?: AnswerFeedback; selected?: string };
+type Shown = Card & { feedback?: AnswerFeedback; selected?: string; /** This answer made the skill proficient. */ reached?: boolean };
 
 function formatSeconds(ms: number) {
   const s = Math.round(ms / 1000);
@@ -96,6 +98,8 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
     voided: attempt.voidedCount,
   });
   const [overallPct, setOverallPct] = useState<number | null>(null);
+  // Each skill's newest answers, for the next-goal meter (docs/game-mode-design.md).
+  const [marks, setMarks] = useState<Record<string, boolean[] | null>>(attempt.marks ?? {});
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -313,13 +317,16 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
     if (!card || !choice) return;
     setError(null);
     startTransition(async () => {
-      const result = await submitAnswer(card.itemId, choice);
+      const result = await submitAnswer(attempt.assignmentId, card.itemId, choice);
       if (!result.ok) {
         setError(result.error);
         return;
       }
       const f = result.value;
-      setShown({ ...card, feedback: f, selected: choice });
+      const before = marks[card.objectiveId];
+      const reached = Boolean(f.objective?.mastered && before && !meetsRule(before, before.length));
+      setShown({ ...card, feedback: f, selected: choice, reached });
+      setMarks((m) => ({ ...m, [card.objectiveId]: f.marks }));
       setHistory((h) => [
         ...h,
         {
@@ -573,7 +580,8 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
       {(phase === "card" || phase === "feedback") && shown && (
         <Panel className="p-6">
           <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">{titleFor.get(shown.objectiveId)}</p>
-          <p className="mt-2 text-lg whitespace-pre-wrap text-slate-900" data-testid="prompt">
+          <NextGoal marks={marks[shown.objectiveId] ?? null} />
+          <p className="mt-4 text-lg whitespace-pre-wrap text-slate-900" data-testid="prompt">
             {shown.prompt}
           </p>
           <fieldset className="mt-5" disabled={phase === "feedback" || pending}>
@@ -632,6 +640,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
                 choices={shown.choices}
                 objectiveTitle={titleFor.get(shown.objectiveId) ?? "this objective"}
                 overallPct={overallPct}
+                reached={shown.reached ?? false}
               >
                 <button ref={nextRef} type="button" onClick={next} disabled={pending} className={primaryButtonClass}>
                   {pending ? "Loading…" : "Next card"}
@@ -652,12 +661,14 @@ function Feedback({
   choices,
   objectiveTitle,
   overallPct,
+  reached,
   children,
 }: {
   feedback: AnswerFeedback;
   choices: { id: string }[];
   objectiveTitle: string;
   overallPct: number | null;
+  reached: boolean;
   children: React.ReactNode;
 }) {
   const letter = LETTERS[choices.findIndex((c) => c.id === f.correctChoiceId)];
@@ -668,6 +679,7 @@ function Feedback({
       <p className={`text-base font-semibold ${f.isCorrect ? "text-accent-700" : "text-red-700"}`}>
         {f.isCorrect ? "Correct!" : `Not quite. The answer is ${letter}.`}
       </p>
+      {reached && <GoalReached skill={objectiveTitle} />}
       {speed && (
         <p className="text-sm text-slate-600" data-testid="speed-feedback">
           {speed}
@@ -678,8 +690,13 @@ function Feedback({
       )}
       {o && (
         <p className="text-sm text-slate-600" data-testid="objective-feedback">
-          {o.mastered ? (
-            <strong className="text-accent-700">You&rsquo;re proficient in {objectiveTitle}!</strong>
+          {reached ? null : o.mastered ? (
+            <strong className="text-accent-700">You&rsquo;re proficient in {objectiveTitle}.</strong>
+          ) : f.marks ? (
+            <>
+              <span className="font-medium text-slate-800">{objectiveTitle}:</span>{" "}
+              {goalText(Math.max(1, moreRightNeeded(f.marks, f.marks.length)))}
+            </>
           ) : (
             <>
               <span className="font-medium text-slate-800">{objectiveTitle}:</span>{" "}
@@ -687,7 +704,7 @@ function Feedback({
               answered · {o.windowCorrect} of your last 10 correct (need {MASTERY_RULE.windowRequired})
             </>
           )}
-          {overallPct !== null && <> · Overall proficiency {Math.round(overallPct)}%</>}
+          {overallPct !== null && <>{reached ? "" : " · "}Overall proficiency {Math.round(overallPct)}%</>}
         </p>
       )}
       {children}

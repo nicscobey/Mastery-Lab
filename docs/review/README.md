@@ -1,6 +1,19 @@
+# Waiting for you
+
+- **Game mode, steps 2 to 5:** six questions, each with a recommended
+  answer, in `docs/game-mode-design.md` ("Questions for you").
+
+# Dec 16, 2026: game-meter
+
+- **`game-meter`** (from `fix-new-link-test`, not deployed): each practice
+  card shows the skill's last 10 answers and "3 more right puts you at
+  Proficient", with a short celebration when the student gets there. One
+  database change, an index that makes starting practice faster; it can go
+  first. Review: `docs/review/game-meter.md`.
+
 # Fix, Dec 16, 2026: lost-clicks
 
-- **`lost-clicks`** (from `main`, not deployed): on a slow computer, a quick
+- **`lost-clicks`** (from `main`, live 2026-12-16): on a slow computer, a quick
   click could miss because the page moved under it (student Home, a lab's
   page, a practice's Periods tab, Profile). Nothing moves now. No database
   change. Review: `docs/review/lost-clicks.md`.

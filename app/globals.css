@@ -119,6 +119,16 @@ body {
   }
 }
 
+/* A skill just became proficient (app/ui/next-goal.tsx). */
+@keyframes goal-pop {
+  from {
+    transform: scale(0.92);
+  }
+  60% {
+    transform: scale(1.03);
+  }
+}
+
 /* No page jumps (docs/review/lost-clicks.md). A section marked data-drawing
    is a placeholder: it needs the viewer's browser (its time zone, its
    permissions), so it changes size once the page wakes up. Whatever comes

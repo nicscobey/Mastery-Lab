@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Card } from "@/app/ui/card";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
-import { Marks, SkillChip, assignmentPath } from "@/app/ui/student-work";
+import { Marks } from "@/app/ui/marks";
+import { SkillChip, assignmentPath } from "@/app/ui/student-work";
 import { MASTERY_RULE } from "@/lib/mastery-rule";
 import { byMostNeeded, howCloseText, rightOfText, skillsWord } from "@/lib/student-pages";
 import type { StudentCourse, StudentSkill } from "@/lib/student-pages-data";

@@ -1,0 +1,44 @@
+import { MASTERY_RULE } from "@/lib/mastery-rule";
+
+/**
+ * The newest 10 as boxes: ✓ or ✕ in answered boxes, oldest to newest from the
+ * left, then an empty box for each answer still to come. Labeled for screen
+ * readers ("1 of your last 2 right"). Small: beside a practice question.
+ */
+export function Marks({ marks, small = false }: { marks: boolean[]; small?: boolean }) {
+  const counted = marks.slice(0, MASTERY_RULE.window);
+  const right = counted.filter(Boolean).length;
+  const oldestFirst = [...counted].reverse();
+  // Small boxes share the line and shrink, so 10 always fit on a phone.
+  const size = small ? "aspect-square max-w-6 min-w-0 flex-1 text-xs" : "size-7 text-sm";
+  const empty = MASTERY_RULE.window - counted.length;
+  return (
+    <span
+      role="img"
+      aria-label={counted.length ? `${right} of your last ${counted.length} right` : "No answers yet"}
+      className={small ? "flex w-full max-w-69 gap-1" : "inline-flex gap-1"}
+      data-testid="last-10"
+    >
+      {oldestFirst.map((r, i) => (
+        <span
+          key={i}
+          aria-hidden="true"
+          data-testid="mark"
+          className={`flex ${size} items-center justify-center rounded-md font-bold ${
+            r ? "bg-accent-100 text-accent-800" : "bg-rose-100 text-rose-700"
+          }`}
+        >
+          {r ? "✓" : "✕"}
+        </span>
+      ))}
+      {Array.from({ length: empty }, (_, i) => (
+        <span
+          key={`empty-${i}`}
+          aria-hidden="true"
+          data-testid="mark-empty"
+          className={`${size} rounded-md border border-slate-200 bg-slate-100`}
+        />
+      ))}
+    </span>
+  );
+}

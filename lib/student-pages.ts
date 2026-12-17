@@ -44,6 +44,11 @@ export function howCloseText(needed: number) {
   return `${needed} more right to go`;
 }
 
+/** The goal beside a practice question: "3 more right puts you at Proficient". */
+export function goalText(needed: number) {
+  return needed <= 0 ? "You’re at Proficient" : `${needed} more right puts you at Proficient`;
+}
+
 /**
  * "1 of 2 right": right answers out of the ones the rule counts (the newest
  * 10 at most), so it reads "N of 10 right" once there are 10.
