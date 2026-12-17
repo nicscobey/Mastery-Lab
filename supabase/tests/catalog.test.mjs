@@ -214,6 +214,18 @@ test('function security configuration', async () => {
 
 // Deferred constraint triggers fire at COMMIT, outside the definer RPC, as the
 // caller's role. Their functions must be SECURITY DEFINER (migration 13).
+// Priced as free, a check can be run on every row in the database before the
+// id is looked up (migration 20270101120000). "create or replace" resets it.
+test('the functions row security asks are priced as slow, so ids are looked up first', async () => {
+  const rows = await s.query(`
+    select distinct p.oid::regprocedure::text as name, p.procost as cost
+      from pg_catalog.pg_proc p
+      join pg_catalog.pg_policies pol on coalesce(pol.qual, '') || coalesce(pol.with_check, '') ~ ('private\\.' || p.proname || '\\(')
+     where p.pronamespace = 'private'::regnamespace`);
+  assert.ok(rows.length >= 16, `${rows.length} found`);
+  assert.deepEqual(rows.filter((r) => Number(r.cost) < 1000), []);
+});
+
 test('every deferrable constraint trigger runs a SECURITY DEFINER function', async () => {
   const rows = await s.query(`select distinct p.proname, p.prosecdef from pg_trigger t
     join pg_proc p on p.oid = t.tgfoid
