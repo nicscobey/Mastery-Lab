@@ -22,7 +22,8 @@ Each has a recommended answer in the place named.
 - **`canvas-course-import`** (from `long-lists`, not deployed): **bring a
   whole Canvas course over** from its export file: units, skills, multiple
   choice and true/false questions, practice and assessment drafts, and a
-  report. One database change, which can go first. Review:
+  report. Two database changes, which can go first; one of them keeps student
+  pages fast as practices pile up. Review:
   `docs/review/canvas-course-import.md`.
 
 - **`long-lists`** (from `main`, not deployed): **fixes blank grades in big

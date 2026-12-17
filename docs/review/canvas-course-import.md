@@ -15,7 +15,7 @@ questions. Every one of the file's 2,439 question entries is accounted for:
 1,664 came over, 757 are listed with the reason, and 18 are passages or text
 blocks. Importing the same file again copied nothing twice.
 
-## Migration
+## Migrations (two)
 
 `20261231120000_mastery_lab_course_import`:
 
@@ -29,7 +29,15 @@ blocks. Importing the same file again copied nothing twice.
 - **It changes nothing that exists.** No stored score, grade or attempt is
   touched. **The database can go live before the code.**
 
-Spot check after it's pushed (expect `3, 11, false`):
+`20270101120000_mastery_lab_check_costs`: **speed only; who can see what
+stays the same.** The database sometimes asked "may this student read it?"
+about every practice in STEMwise to find the student's own few, so student
+pages got slower with each practice anyone made. With about 400 practices in
+the local database, Home took over 8 seconds and failed; now it takes 0.04.
+One imported course adds about 80 practices, so this goes live with the
+import. It can also go before the code.
+
+Spot check after both are pushed (expect `3, 11, false, 16`):
 
 ```sql
 select
@@ -39,7 +47,8 @@ select
      and p.proname in ('start_course_import', 'course_import_uploaded', 'claim_course_import', 'stage_course_import',
        'fail_course_import', 'save_course_import_choices', 'begin_course_import', 'cancel_course_import',
        'import_course_item', 'fail_course_item', 'finish_course_import')) as functions,
-  (select public from storage.buckets where id = 'course-imports') as folder_is_public;
+  (select public from storage.buckets where id = 'course-imports') as folder_is_public,
+  (select count(*) from pg_proc p where p.pronamespace = 'private'::regnamespace and p.procost = 5000) as checks_priced;
 ```
 
 ## Decisions
