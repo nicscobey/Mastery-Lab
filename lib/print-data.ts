@@ -1,5 +1,6 @@
 import { io } from "next/cache";
 import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
+import { rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 import { printOptionsOf, type PrintedQuestion, type PrintMode, type PrintOptions } from "@/lib/print";
 
@@ -67,13 +68,13 @@ export async function getPrintSet(testId: string, setId: string): Promise<PrintS
 
   const papers = (versions.data ?? []).map((v) => ({ number: v.number, paper: (v.paper ?? []) as PaperEntry[] }));
   const ids = [...new Set(papers.flatMap((p) => p.paper.map((e) => e.question_id)))];
-  const [questions, choices, keys] = ids.length
-    ? await Promise.all([
-        supabase.from("questions").select("id, prompt").in("id", ids),
-        supabase.from("question_choices").select("id, question_id, body").in("question_id", ids),
-        supabase.from("question_answer_keys").select("question_id, correct_choice_id, explanation").in("question_id", ids),
-      ])
-    : [{ data: [], error: null }, { data: [], error: null }, { data: [], error: null }];
+  const [questions, choices, keys] = await Promise.all([
+    rowsFor(ids, (some) => supabase.from("questions").select("id, prompt").in("id", some).order("id")),
+    rowsFor(ids, (some) => supabase.from("question_choices").select("id, question_id, body").in("question_id", some).order("id")),
+    rowsFor(ids, (some) =>
+      supabase.from("question_answer_keys").select("question_id, correct_choice_id, explanation").in("question_id", some).order("question_id"),
+    ),
+  ]);
   if (questions.error || choices.error || keys.error) throw new Error("Could not load this print set's questions.");
   const question = new Map((questions.data ?? []).map((q) => [q.id, q]));
   const choice = new Map((choices.data ?? []).map((c) => [c.id, c]));

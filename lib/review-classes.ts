@@ -4,6 +4,7 @@ import type { SyncClass } from "@/lib/objective-sync";
 import { classLabel } from "@/lib/paths";
 import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
 import type { AssignmentSummary, ReviewObjective } from "@/lib/reviews";
+import { allRows } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 
 // One row per class a review is in, for the review page
@@ -49,7 +50,15 @@ export async function getReviewClasses(
   const [settings, objectives, progress, enrollments, summary, deadlines, changes, results, watch, struggling, titles, ...attempts] =
     await Promise.all([
       supabase.from("assignments").select("id, reference_sheet_ids, first_finalized_at, questions_per_attempt").in("id", ids),
-      supabase.from("assignment_objectives").select("assignment_id, objective_id, position, added_at").in("assignment_id", ids).order("position"),
+      allRows(() =>
+        supabase
+          .from("assignment_objectives")
+          .select("assignment_id, objective_id, position, added_at")
+          .in("assignment_id", ids)
+          .order("position")
+          .order("assignment_id")
+          .order("objective_id"),
+      ),
       supabase.from("assignment_progress").select("assignment_id, student_id, current_pct").in("assignment_id", ids),
       supabase.from("class_enrollments").select("class_id, student_id").eq("status", "active").in("class_id", classIds),
       supabase.from("assignment_summary").select("assignment_id, eligible_count, finalized_count").in("assignment_id", ids),
@@ -59,7 +68,7 @@ export async function getReviewClasses(
       supabase.from("student_watch_list").select("assignment_id, student_id").in("assignment_id", ids),
       supabase.from("student_struggling").select("assignment_id, student_id").in("assignment_id", ids),
       // Titles for class objectives that have since left the review (or been archived).
-      supabase.from("learning_objectives").select("id, code, title"),
+      allRows(() => supabase.from("learning_objectives").select("id, code, title").order("id")),
       ...ids.map((id) =>
         supabase.from("practice_attempts").select("id", { count: "exact", head: true }).eq("assignment_id", id),
       ),

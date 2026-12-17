@@ -4,6 +4,7 @@ import { myLabAction } from "@/lib/lab-grades";
 import { studentTestPath } from "@/lib/paths";
 import type { HomeHomework, HomeTest } from "@/lib/student-home";
 import type { StudentAssignment, StudentCourse } from "@/lib/student-pages-data";
+import { rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 
 // Reads for the student's Home (docs/due-days-design.md §5), on top of
@@ -127,13 +128,15 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
     skillsOf.set(s.assessment_assignment_id, list);
   }
   const allSkills = [...new Set([...skillsOf.values()].flat())];
-  const statuses = allSkills.length
-    ? await supabase
-        .from("student_skill_status")
-        .select("course_id, objective_id, status")
-        .eq("student_id", studentId)
-        .in("objective_id", allSkills)
-    : { data: [], error: null };
+  const statuses = await rowsFor(allSkills, (ids) =>
+    supabase
+      .from("student_skill_status")
+      .select("course_id, objective_id, status")
+      .eq("student_id", studentId)
+      .in("objective_id", ids)
+      .order("course_id")
+      .order("objective_id"),
+  );
   if (statuses.error) throw new Error("Could not load your Home.");
   const proficient = new Set(
     (statuses.data ?? []).filter((s) => s.status === "proficient").map((s) => `${s.course_id}:${s.objective_id}`),

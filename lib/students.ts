@@ -6,6 +6,7 @@ import { getWatchList, type WatchItem } from "@/lib/dashboard";
 import type { LabCellStatus } from "@/lib/lab-grades";
 import { getLab } from "@/lib/labs/registry";
 import { attentionReason, rosterOrder, type SkillStatus } from "@/lib/student-labels";
+import { allRows, rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 
 // Read-only queries for the Students tab and one student's page
@@ -75,10 +76,14 @@ export async function getClassStudents(teacherId: string, courseId: string): Pro
       ? supabase.from("class_enrollments").select("class_id, student_id, status, joined_at, removed_at").in("class_id", periodIds)
       : empty(),
     supabase.from("student_accommodations").select("student_id, time_multiplier").eq("course_id", courseId),
-    supabase
-      .from("student_skill_status")
-      .select("student_id, objective_id, status, answers, last10_answers, last10_correct, last_answered_at")
-      .eq("course_id", courseId),
+    allRows(() =>
+      supabase
+        .from("student_skill_status")
+        .select("student_id, objective_id, status, answers, last10_answers, last10_correct, last_answered_at")
+        .eq("course_id", courseId)
+        .order("student_id")
+        .order("objective_id"),
+    ),
     periodIds.length
       ? supabase.from("practice_attempts").select("student_id, started_at").in("class_id", periodIds).order("started_at", { ascending: false })
       : empty(),
@@ -246,11 +251,26 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
   const theirAssignments = (assignments.data ?? []).filter((a) => theirPeriods.has(a.class_id) && !a.archived_at);
   const ids = theirAssignments.map((a) => a.id);
   const [skillLinks, progress, started, missingCells] = await Promise.all([
-    ids.length ? supabase.from("assignment_objectives").select("assignment_id, objective_id").in("assignment_id", ids) : empty(),
-    ids.length
-      ? supabase.from("objective_mastery").select("assignment_id, objective_id, is_mastered").in("assignment_id", ids).eq("student_id", studentId)
-      : empty(),
-    ids.length ? supabase.from("assignment_progress").select("assignment_id").in("assignment_id", ids).eq("student_id", studentId) : empty(),
+    rowsFor(ids, (some) =>
+      supabase
+        .from("assignment_objectives")
+        .select("assignment_id, objective_id")
+        .in("assignment_id", some)
+        .order("assignment_id")
+        .order("objective_id"),
+    ),
+    rowsFor(ids, (some) =>
+      supabase
+        .from("objective_mastery")
+        .select("assignment_id, objective_id, is_mastered")
+        .in("assignment_id", some)
+        .eq("student_id", studentId)
+        .order("assignment_id")
+        .order("objective_id"),
+    ),
+    rowsFor(ids, (some) =>
+      supabase.from("assignment_progress").select("assignment_id").in("assignment_id", some).eq("student_id", studentId).order("assignment_id"),
+    ),
     supabase
       .from("gradebook_cells")
       .select("assignment_id, status")
@@ -412,9 +432,10 @@ function attentionByStudent(watch: WatchItem[], flags: AttentionFlag[], periods:
 /** Lab saves on assignments in these periods, as activity (phase 7: lab work counts). */
 async function labActivity(supabase: Supabase, periodIds: string[], studentId?: string) {
   if (periodIds.length === 0) return [];
-  let query = supabase.from("lab_attempts").select("student_id, last_saved_at").in("class_id", periodIds);
-  if (studentId) query = query.eq("student_id", studentId);
-  const { data, error } = await query.order("last_saved_at", { ascending: false }).limit(2000);
+  const { data, error } = await allRows(() => {
+    const rows = supabase.from("lab_attempts").select("student_id, last_saved_at").in("class_id", periodIds);
+    return (studentId ? rows.eq("student_id", studentId) : rows).order("last_saved_at", { ascending: false }).order("id");
+  });
   if (error) throw new Error("Could not load lab work.");
   return (data ?? []).map((r) => ({ student_id: r.student_id as string, started_at: r.last_saved_at as string }));
 }
@@ -432,7 +453,7 @@ function latestActivity(statuses: StatusRow[], attempts: { student_id: string; s
 
 async function displayNames(supabase: Supabase, ids: string[]) {
   if (ids.length === 0) return new Map<string, string>();
-  const { data, error } = await supabase.from("profiles").select("id, display_name").in("id", ids);
+  const { data, error } = await rowsFor(ids, (some) => supabase.from("profiles").select("id, display_name").in("id", some).order("id"));
   if (error) throw new Error("Could not load student names.");
   return new Map((data ?? []).map((p) => [p.id, p.display_name as string]));
 }

@@ -1,5 +1,6 @@
 import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
+import { allRows } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 import { MIN_ACTIVE_QUESTIONS, getObjective } from "@/lib/question-bank";
 import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
@@ -76,9 +77,9 @@ export async function getReviews(teacherId: string): Promise<ReviewSummary[]> {
   await io();
   const supabase = await createClient();
   const [reviews, links, assignments] = await Promise.all([
-    supabase.from("reviews").select("id, title, status, archived_at").eq("teacher_id", teacherId).order("title"),
-    supabase.from("review_objectives").select("review_id").eq("teacher_id", teacherId),
-    supabase.from("assignments").select("review_id").eq("teacher_id", teacherId),
+    allRows(() => supabase.from("reviews").select("id, title, status, archived_at").eq("teacher_id", teacherId).order("title").order("id")),
+    allRows(() => supabase.from("review_objectives").select("review_id").eq("teacher_id", teacherId).order("review_id").order("objective_id")),
+    allRows(() => supabase.from("assignments").select("review_id").eq("teacher_id", teacherId).order("id")),
   ]);
   if (reviews.error || links.error || assignments.error) throw new Error("Could not load your reviews.");
   const count = (rows: { review_id: string }[] | null, id: string) =>
@@ -108,19 +109,22 @@ export async function getReview(teacherId: string, reviewId: string): Promise<Re
       .eq("teacher_id", teacherId)
       .maybeSingle(),
     supabase.from("review_objectives").select("objective_id, position").eq("review_id", reviewId).order("position"),
-    supabase
-      .from("learning_objectives")
-      .select("id, code, title, archived_at, course_id")
-      .eq("teacher_id", teacherId)
-      .order("title"),
-    supabase.from("questions").select("id, objective_id").eq("teacher_id", teacherId).eq("status", "active"),
+    allRows(() =>
+      supabase
+        .from("learning_objectives")
+        .select("id, code, title, archived_at, course_id")
+        .eq("teacher_id", teacherId)
+        .order("title")
+        .order("id"),
+    ),
+    allRows(() => supabase.from("questions").select("id, objective_id").eq("teacher_id", teacherId).eq("status", "active").order("id")),
     loadAssignments(supabase, teacherId, { reviewId }),
     supabase.from("classes").select("id, name, section, archived_at, course_id").eq("teacher_id", teacherId).order("name"),
     // The practice's class: only its skills (own or shared in) and its periods can be used.
     supabase.from("activities").select("id, course_id, unit_id").eq("review_id", reviewId).maybeSingle(),
-    supabase.from("course_shared_skills").select("course_id, objective_id"),
+    allRows(() => supabase.from("course_shared_skills").select("course_id, objective_id").order("course_id").order("objective_id")),
     // Held out of practice for a test (phase 8): not counted.
-    supabase.from("held_questions").select("question_id"),
+    allRows(() => supabase.from("held_questions").select("question_id").order("question_id").order("assessment_id")),
   ]);
   if (review.error || links.error || objectives.error || questions.error || classes.error || place.error || shares.error || held.error) {
     throw new Error("Could not load this review.");
@@ -328,10 +332,12 @@ export async function getAssignment(teacherId: string, assignmentId: string): Pr
   // All the teacher's skills (for titles), and the period's class: only its
   // skills (own or shared in) can be added (the database refuses others).
   const [{ data: titles, error: titlesError }, { data: active, error: activeError }, period, shares] = await Promise.all([
-    supabase.from("learning_objectives").select("id, code, title, archived_at, course_id").eq("teacher_id", teacherId),
-    supabase.from("questions").select("objective_id").eq("teacher_id", teacherId).eq("status", "active"),
+    allRows(() =>
+      supabase.from("learning_objectives").select("id, code, title, archived_at, course_id").eq("teacher_id", teacherId).order("id"),
+    ),
+    allRows(() => supabase.from("questions").select("objective_id").eq("teacher_id", teacherId).eq("status", "active").order("id")),
     supabase.from("classes").select("course_id").eq("id", summary.data.class_id).maybeSingle(),
-    supabase.from("course_shared_skills").select("course_id, objective_id"),
+    allRows(() => supabase.from("course_shared_skills").select("course_id, objective_id").order("course_id").order("objective_id")),
   ]);
   if (titlesError || activeError || period.error || shares.error) throw new Error("Could not load this assignment.");
   const courseId = period.data?.course_id ?? null;
