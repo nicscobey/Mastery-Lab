@@ -44,7 +44,16 @@ changes what students see.
 
 ## Checks
 
-CHECKS
+All run on `plain-errors`, which includes this branch, on 2026-12-17:
+
+- Typecheck, lint and build: clean.
+- Unit tests: 471 passed, with the golden runs. Database tests: 356 passed.
+- Browser tests: 314 passed and 3 failed in the full run, in Chromium and
+  WebKit. None of the 3 was a bug in the app. Two looked for the sentence this
+  work removed ("Tests are coming in a later update"). The third counted on a
+  draft practice not being made by an earlier test. After fixing the tests, all
+  three files passed (40 tests), with the one test that had been skipped after
+  a failure.
 
 ## Hand test
 
