@@ -79,7 +79,14 @@ machine. It isn't shown to be this problem.
     "✓ Saved" note for a finished save and reloaded too soon. Test fixed.
   - Spec 41, the two frame-rate checks: another program was using the
     graphics chip (97%).
-- Second full run, with the fixes: SECOND_RUN
+- Second full run, with the fixes: 281 passed, 1 failed, 13 skipped (page jumps can't be measured
+  in WebKit).
+  - Spec 04 "old + New link": the draft practice was made and opened, but
+    the page had already taken `?new=1` off its address when the test
+    looked. The same race as on 2026-12-13; nothing to do with this branch.
+    The file then passed 3 times out of 3, unchanged.
+  - The speed check, with the graphics chip idle: titration 53 and density
+    60 frames a second.
 
 ## Hand test
 
