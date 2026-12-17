@@ -16,11 +16,11 @@ before(async () => {
   admin = await createAdmin(s);
 });
 after(async () => {
-  await useRule(1);
+  await ruleOn(1);
   await s.close();
 });
 
-const useRule = (n) =>
+const ruleOn = (n) =>
   s.owner(`create or replace function private.practice_rule_for(p_class_id uuid) returns smallint
              language sql stable set search_path = '' as $$ select ${n}::smallint $$`);
 const label = (t, q, d) => s.as(t, 'select public.set_question_difficulty($1, $2)', [q, d]);
@@ -47,9 +47,9 @@ async function setup({ questions = 24, hard = 12, rule = 2, periods = ['P1'] } =
   const { objectiveId, questionIds } = await createObjective(s, t, questions, 'Moles', c.courseId);
   for (const q of questionIds.slice(0, hard)) await label(t, q, 'hard');
   const reviewId = await createPublishedReview(s, t, [objectiveId], 'Moles practice', c.courseId);
-  await useRule(rule);
+  await ruleOn(rule);
   const a = await createAssignment(s, t, { reviewId, classId: c.periods[0].id });
-  await useRule(1);
+  await ruleOn(1);
   const student = await enrollStudent(s, c.periods[0].code);
   return { t, c, objectiveId, questionIds, reviewId, a, student, code: c.periods[0].code };
 }
@@ -105,14 +105,14 @@ for (const rule of [1, 2]) {
 
 test('a practice\'s rule can\'t be changed once it exists, and changing the switch doesn\'t touch it', async () => {
   const { a, student } = await setup({ rule: 1 });
-  await useRule(2);
+  await ruleOn(2);
   try {
     await assert.rejects(s.owner('update public.assignments set mastery_method_version = 2 where id = $1', [a]));
     const { attempt_id: attempt } = await startAttempt(s, student, a);
     for (let i = 0; i < 10; i += 1) await answer(s, student, (await deal(student, attempt, 'easy')).item_id, true);
     assert.equal((await level(a, student)).proficient, true, 'still today\'s rule');
   } finally {
-    await useRule(1);
+    await ruleOn(1);
   }
 });
 
