@@ -1,9 +1,13 @@
 # Game mode, step 5: Hard cards count toward Proficient
 
-Status: **design only, nothing built** (2026-12-16). It changes how
-Proficient is reached, so it changes practice grades. Nic approved the idea
-on 2026-12-16 (`docs/roadmap.md`); the questions at the end need answers
-before any code. The other steps are in `docs/game-mode-design.md`.
+Status: **the rule is built in the database, switched off, and waiting for
+Nic's approval** (2026-12-17, branch `hard-cards-rule`, which no other branch
+includes). It changes how Proficient is reached, so it changes practice
+grades. **No stored progress changes,** and nothing can until the switch is
+turned on. Nic chose 2 Hard among the last 10 on 2026-12-17; questions 2 to 6
+at the end are still open. The screens (choosing Easy or Hard, labeling
+questions, the meter's new words) aren't built yet. The other steps are in
+`docs/game-mode-design.md`.
 
 ## What changes for students
 
@@ -23,14 +27,15 @@ Before each card, the student picks **Easy** or **Hard**.
 
 ## "Last 10", not "last 5"
 
-The roadmap's example was 2 Hard among the last **5**. I recommend the last
-**10**. With 5, a student who earns Proficient and then answers four Easy
-cards right loses it without getting anything wrong. With 10, that takes
-nine Easy cards in a row.
+**Nic chose the last 10** (2026-12-17). With the last 5, a student who earns
+Proficient and then answers four Easy cards right always loses it.
 
-Even with 10 it can happen, so cards that come back for review after
-Proficient (every fourth card) should start on Hard, with Easy one click
-away.
+**Found while building:** with the last 10 it can still happen, and sooner than
+the first draft said. If the two Hard cards were the *first* of the ten, **one
+more Easy card answered right** pushes one out and Proficient is lost. If they
+were the newest, it takes nine. Under today's rule a right answer never loses
+Proficient. The best score before Due is kept either way, so a grade already
+earned doesn't drop. Question 6 asks what to do.
 
 ## Skills without enough Hard questions
 
@@ -42,8 +47,9 @@ A skill with no Hard questions could never reach Proficient. So:
   skill uses the standard rule".
 - That's fixed for the practice from then on. Adding Hard questions later
   doesn't make it harder partway through.
-- If archiving questions leaves a skill with fewer than 2 Hard questions, the
-  requirement is dropped for that skill. It never goes up.
+- If archiving or relabeling questions leaves a skill with fewer than 2 Hard
+  questions, the requirement is dropped for that skill, for good. It takes
+  effect at each student's next answer, so nobody's level changes by itself.
 
 ## A card's difficulty is fixed when it's dealt
 
@@ -66,14 +72,21 @@ then. Relabeling never changes a past answer, a level or a grade.
 version (`mastery_method_version`, always 1 today), and the database refuses
 to change it. New practice gets version 2; old practice stays on 1 to the end.
 
-One migration, only adding things:
+One migration, `20270104120000_mastery_lab_hard_cards.sql`, only adding things.
+
+**The switch:** `private.practice_rule_for()` says which rule a newly assigned
+practice gets. It answers 1 for every class. Turning the rule on is one later
+migration, best tied to the class's "Paths off" setting.
 
 1. `questions`: `difficulty` (easy, hard or empty) and `difficulty_source`
    (teacher or suggested). Empty for every existing question; counts as Easy.
+   A copy or a new version of a question keeps its label.
 2. `attempt_items`: `counts_as_hard`, false for every existing card. Set when
-   the card is dealt; set to false if help is used. No other change allowed.
+   the card is dealt and never changed. (When help exists, using it will need
+   its own record, because a dealt card can't be edited.)
 3. `assignments`: allow version 2 in the check. Default stays 1.
-4. `assignment_objectives`: `hard_required` (0 or 2), 0 for all existing.
+4. `assignment_objectives`: `hard_required` (0 or 2), 0 for all existing, and
+   `hard_waived_at`, when the requirement was dropped.
 5. `objective_mastery`: `hard_correct` (default 0) and `hard_required`
    (default 0). The check that defines Proficient adds
    `hard_correct >= hard_required`, which is always true for existing rows.
@@ -85,7 +98,10 @@ One migration, only adding things:
    the other kind and says so.
 
 **Order:** the database can go first, because nothing uses version 2 until the
-app assigns with it.
+switch is turned on.
+
+**Changing period** between an old practice and a new one: each practice uses
+its own rule on the same answers. Cards from an old practice count as Easy.
 
 **Proof that nobody's progress moved:** before and after, on a copy of the
 data, compare every row of `objective_mastery`, `assignment_progress`,
@@ -110,8 +126,7 @@ practice there says so (as today), even when one is on the old rule.
 
 ## Questions for you
 
-1. **How many Hard cards?** Recommended: **2 right among the last 10** (not
-   the last 5, for the reason above).
+1. **How many Hard cards?** **Answered 2026-12-17:** 2 right among the last 10.
 2. **How many Hard questions must a skill have before it's required?**
    Recommended: **4**, so a student isn't shown the same two over and over.
 3. **Existing practice keeps today's rule to the end?** Recommended: **yes**.
@@ -119,3 +134,8 @@ practice there says so (as today), even when one is on the old rule.
    recommended: accept it, and say on each practice's page which rule it uses.
 5. **When to switch?** Recommended: at the start of a term, so one term's
    grades all use one rule.
+6. **Should an Easy card answered right ever cost a student Proficient?** It
+   can, as chosen (see "Last 10"). Recommended: **no**. Once a skill is
+   Proficient, only wrong answers can take it away; if that happens, the 2 Hard
+   are needed again. The other way out is to say so on the meter ("1 of your
+   Hard answers is about to drop out of your last 10").
