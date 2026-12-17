@@ -1,10 +1,9 @@
 import { goldenRun } from "@/lib/labs/core/golden";
-import { currentStep } from "@/lib/labs/core/steps";
 import { METALS } from "../../constants";
 import { balanceShows, densityModel, initialBench, levelML, type Mode } from "../../model";
 import { randomize } from "../../randomize";
 import { ANSWER_IDS, QUESTIONS, ownResults, type AnswerValue, type DensityRecord } from "../../scoring";
-import { STEPS } from "../../steps";
+import { STEPS, stepOf } from "../../steps";
 
 // A student at the density bench, for golden runs: each step done the way a
 // careful student does it, with hooks for the mistakes a run makes.
@@ -22,7 +21,7 @@ export function densityBench(seed: number, mode: Mode = "guided") {
   };
   /** The cylinder, read to 0.1 mL at eye level. */
   const level = () => round1(levelML(run.state));
-  const step = () => STEPS[currentStep(STEPS, run.state)]?.id ?? "done";
+  const step = () => STEPS[stepOf(run.state)]?.id ?? "done";
 
   /** Mass sample n: boat on, tare, sample in, settle, record. */
   function massSample(n: number, o: { tare?: boolean } = {}) {

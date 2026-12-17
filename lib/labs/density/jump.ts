@@ -1,8 +1,7 @@
-import { currentStep } from "@/lib/labs/core/steps";
 import { START_WATER } from "./constants";
 import { balanceShows, densityModel, initialBench, levelML, type Action, type Bench } from "./model";
 import type { BenchSetup } from "./randomize";
-import { STEPS } from "./steps";
+import { STEPS, stepOf } from "./steps";
 
 // The test panel's jump (docs/labs/unified-lab-ux.md: "Preview and the test
 // panel (jump to any step) work the same way in every lab"): the bench as it
@@ -14,7 +13,7 @@ const round = (n: number, places: number) => Math.round(n * 10 ** places) / 10 *
 
 /** The right way to do the step the bench is on (one action at a time). */
 function nextAction(b: Bench): Action | null {
-  const id = STEPS[currentStep(STEPS, b)]?.id;
+  const id = STEPS[stepOf(b)]?.id;
   if (!id) return null;
   const n = Number(id.split("-").at(-1)) - 1;
   const kind = id.replace(/-\d+$/, "");
@@ -50,13 +49,13 @@ function nextAction(b: Bench): Action | null {
 export function benchAtStep(setup: BenchSetup, index: number): Bench {
   let b = initialBench(setup, "guided");
   // Every step takes a few actions; this is far more than enough, and stops a mistake looping.
-  for (let guard = 0; guard < 200 && currentStep(STEPS, b) < Math.min(index, STEPS.length); guard += 1) {
+  for (let guard = 0; guard < 200 && stepOf(b) < Math.min(index, STEPS.length); guard += 1) {
     // Let the balance settle before anything that reads it.
     b = densityModel.tick(b, null, 2).state;
     const a = nextAction(b);
     if (!a) break;
     const res = densityModel.apply(b, a);
-    if ("refused" in res) throw new Error(`benchAtStep: ${a.type} refused (${res.refused}) at ${STEPS[currentStep(STEPS, b)].id}`);
+    if ("refused" in res) throw new Error(`benchAtStep: ${a.type} refused (${res.refused}) at ${STEPS[stepOf(b)].id}`);
     b = res.state;
     // Back from eye level once a reading's in (as the page does).
     if (a.type === "record_volume") b = { ...b, eyeLevel: false };
