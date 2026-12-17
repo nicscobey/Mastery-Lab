@@ -18,6 +18,17 @@ Each has a recommended answer in the place named.
 5. **Should assessment and practice settings also wait until they're ready,**
    as class settings now do? Recommended: yes, a small batch.
 
+# Queue, Dec 17, 2026: unit videos (V1–V3)
+
+Nothing deployed. Branches in order, each from the one before:
+`unit-videos` → `unit-video-questions` → `unit-video-results`. Each adds one
+database migration. None changes stored scores, grades or attempts.
+
+- **`unit-videos`** (V1, from `main`): a unit can hold a Video, from a
+  YouTube, Vimeo, Drive or file link. It has its own page with four tabs.
+  Students get a player that saves their place. Not graded.
+  Review: `docs/review/unit-videos.md`.
+
 # Queue, night of Dec 16, 2026
 
 Nothing deployed. Branches in order, each from the one before:

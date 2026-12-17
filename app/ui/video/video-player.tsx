@@ -99,8 +99,14 @@ export const VideoPlayer = forwardRef<
           cb.current.onDuration?.(d);
         }
         setReady(true);
-        if (start > 0) adapter.current?.seek(start);
-        if (!adapter.current?.setCaptions(video.captionsOn)) setCaptionsKnown(false);
+        // Ready can come before the adapter is stored (a cached file, or
+        // YouTube calling back before its promise resolves): seek to their
+        // place and set captions on the next turn, once it is.
+        window.setTimeout(() => {
+          if (gone) return;
+          if (start > 0) adapter.current?.seek(start);
+          if (!adapter.current?.setCaptions(video.captionsOn)) setCaptionsKnown(false);
+        }, 0);
       },
       onPlayingChange: (p: boolean) => {
         if (gone) return;

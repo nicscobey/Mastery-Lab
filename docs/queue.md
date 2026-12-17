@@ -65,7 +65,7 @@ D2. **Class settings: early clicks** (from D1) — *done: `settings-early-clicks
 Unit videos (design: `docs/unit-videos-design.md`, agreed with Nic
 2026-12-17). Grades only: video answers never change skill status.
 
-V1. **Video items with links (no questions yet)** — branch `unit-videos`
+V1. **Video items with links (no questions yet)** — *done: `unit-videos`, 2026-12-17* — branch `unit-videos`
     (from `main`): new item kind "Video" in units (tables, RLS, order,
     draft/assigned, copy to next school year); add-video dialog from the
     unit's "+ Add" menu (YouTube, Vimeo, .mp4/.webm, Google Drive; title,
@@ -93,6 +93,8 @@ V3. **Results, edits after answers, and edge cases** — branch
 
 ## Done
 
+- **V1. Unit videos: video items with links**: branch `unit-videos` (from
+  `main`), 2026-12-17. Review: `docs/review/unit-videos.md`.
 - **D2. Class settings: early clicks**: branch `settings-early-clicks` (from
   `density-speed`), 2026-12-17. Review: `docs/review/settings-early-clicks.md`.
 - **D1. Density speed pass**: branch `density-speed` (from `game-meter`),
