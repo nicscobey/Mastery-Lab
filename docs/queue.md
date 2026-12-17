@@ -64,6 +64,8 @@ D2. **Class settings: early clicks** (from D1) — *done: `settings-early-clicks
 
 ## Done
 
+- **Plain error messages everywhere**: branch `plain-errors` (from
+  `lab-steps`), 2026-12-17. Review: `docs/review/plain-errors.md`.
 - **One step engine for every lab**: branch `lab-steps` (from
   `grader-design`), 2026-12-17. Review: `docs/review/lab-steps.md`.
 - **Drop the old A/B calendar columns**: branch `drop-ab-columns` (from

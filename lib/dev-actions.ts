@@ -1,6 +1,7 @@
 "use server";
 
 import { requireTeacher } from "@/lib/auth";
+import { RELOAD } from "@/lib/db-errors";
 import { RICH_TEXT_MAX_LENGTH, sanitizeRichText } from "@/lib/rich-text";
 
 // For the test-only page app/(app)/dev/rich-text: what saving rich text does
@@ -12,7 +13,7 @@ let failNext = true;
 export async function saveRichTextForTest(html: string): Promise<{ error?: string; retry?: boolean; html?: string }> {
   if (process.env.NODE_ENV === "production" || process.env.STEMWISE_DEV_PAGES !== "1") return { error: "Not available.", retry: false };
   await requireTeacher();
-  if (typeof html !== "string") return { error: "Invalid request.", retry: false };
+  if (typeof html !== "string") return { error: RELOAD, retry: false };
   const clean = sanitizeRichText(html);
   if (clean.length > RICH_TEXT_MAX_LENGTH) return { error: "This is too long to save.", retry: false };
   if (clean.includes("[fail]")) {

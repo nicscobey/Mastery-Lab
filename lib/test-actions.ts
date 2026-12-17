@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
-import { explain } from "@/lib/db-errors";
+import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { classUnitsPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
 import { itemsPayload, pointsProblem, readItems } from "@/lib/test-rules";
@@ -18,7 +18,7 @@ import { itemsPayload, pointsProblem, readItems } from "@/lib/test-rules";
 
 export type TestFormState = { error?: string; saved?: boolean } | undefined;
 
-const invalid = { error: "Invalid request." };
+const invalid = { error: RELOAD };
 
 /** Everything under the class, Home, and the students' pages. */
 function refresh(courseId: string) {
@@ -86,7 +86,7 @@ export async function writeTestQuestion(courseId: string, testId: string, _previ
       p_title: name,
       p_description: null,
     });
-    if (made.error || typeof made.data !== "string") return { error: made.error ?? "Something went wrong." };
+    if (made.error || typeof made.data !== "string") return { error: made.error ?? TRY_AGAIN };
     objectiveId = made.data;
   } else if (saveTo !== "test") {
     return invalid;

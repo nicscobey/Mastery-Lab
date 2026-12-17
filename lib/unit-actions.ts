@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
-import { explain } from "@/lib/db-errors";
+import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { skillPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
 
@@ -21,7 +21,7 @@ function refresh(...courseIds: string[]) {
 }
 
 const ok = (...ids: (string | null)[]) => ids.every((id) => id === null || isUuid(id));
-const invalid = { error: "Invalid request." };
+const invalid = { error: RELOAD };
 
 async function rpc(fn: string, args: Record<string, unknown>) {
   const supabase = await createClient();
@@ -140,7 +140,7 @@ export async function copySkill(courseId: string, skillId: string, _previous: Un
   const target = String(formData.get("course") ?? "");
   if (!ok(courseId, skillId) || !isUuid(target)) return { error: "Choose a class." };
   const { data, error } = await rpc("copy_skill", { p_objective_id: skillId, p_course_id: target, p_unit_id: null });
-  if (error || typeof data !== "string") return { error: error ?? "Something went wrong." };
+  if (error || typeof data !== "string") return { error: error ?? TRY_AGAIN };
   refresh(courseId, target);
   redirect(skillPath(target, data));
 }

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
+import { NOT_ALLOWED, RELOAD, explain } from "@/lib/db-errors";
 import { calendarSourceFrom, type BellRow, type ParsedFeed } from "@/lib/school-calendar";
 import { readSchoolCalendar } from "@/lib/school-calendar-feed";
 import { createClient } from "@/lib/supabase/server";
@@ -17,14 +18,6 @@ const PAGE = "/profile/school-calendar";
 const YEAR = /^\d{4}-\d{2}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** "mastery_lab: pick a day …" → "Pick a day …"; anything unexpected gets a generic sentence. */
-function plain(error: { code?: string; message: string }): string {
-  if (error.code === "42501") return "You don't have permission to do that.";
-  const m = /^mastery_lab: (.+)$/.exec(error.message);
-  if (m && ["22023", "23514", "23505"].includes(error.code ?? "")) return m[1].charAt(0).toUpperCase() + m[1].slice(1) + ".";
-  return "Something went wrong. Try again.";
-}
-
 function refresh() {
   revalidatePath(PAGE);
   revalidatePath("/");
@@ -38,7 +31,7 @@ async function storeFeed(calendarId: string, feed: ParsedFeed): Promise<Calendar
     p_events: feed.events,
     p_time_zone: feed.timeZone,
   });
-  if (error) return { error: plain(error) };
+  if (error) return { error: explain(error) };
   const days = (data as { days: number }).days;
   return { ok: true, message: days === 1 ? "Synced: 1 school day." : `Synced: ${days} school days.` };
 }
@@ -88,7 +81,7 @@ export async function connectGoogleCalendar(_: CalendarActionResult, formData: F
     p_google_calendar_id: id,
     p_time_zone: zone,
   });
-  if (error) return { error: plain(error) };
+  if (error) return { error: explain(error) };
   const r = await storeFeed(data as string, feed.feed);
   refresh();
   return r;
@@ -116,7 +109,7 @@ async function readCalendar(calendarId: string): Promise<CalendarRow | null> {
 export async function switchToManual(_: CalendarActionResult, formData: FormData): Promise<CalendarActionResult> {
   await requireTeacher();
   const cal = await readCalendar(String(formData.get("calendarId") ?? ""));
-  if (!cal) return { error: "You don't have permission to do that." };
+  if (!cal) return { error: NOT_ALLOWED };
   if (cal.source === "manual") return { ok: true, message: "This calendar is already marked by hand." };
   const first = String(formData.get("firstDay") ?? "") || cal.first_day || "";
   const last = String(formData.get("lastDay") ?? "") || cal.last_day || "";
@@ -130,7 +123,7 @@ export async function switchToManual(_: CalendarActionResult, formData: FormData
     p_first_day: first,
     p_last_day: last,
   });
-  if (error) return { error: plain(error) };
+  if (error) return { error: explain(error) };
   refresh();
   return { ok: true, message: "Now marked by hand. Fill the year from your usual week below." };
 }
@@ -144,7 +137,7 @@ export async function switchToGoogle(_: CalendarActionResult, formData: FormData
   await requireTeacher();
   const calendarId = String(formData.get("calendarId") ?? "");
   const cal = await readCalendar(calendarId);
-  if (!cal) return { error: "You don't have permission to do that." };
+  if (!cal) return { error: NOT_ALLOWED };
   const parsed = calendarSourceFrom(String(formData.get("calendar") ?? ""));
   if ("error" in parsed) return { error: parsed.error };
   const id = parsed.source;
@@ -157,7 +150,7 @@ export async function switchToGoogle(_: CalendarActionResult, formData: FormData
     p_google_calendar_id: id,
     p_time_zone: cal.time_zone,
   });
-  if (error) return { error: plain(error) };
+  if (error) return { error: explain(error) };
   const r = await storeFeed(calendarId, feed.feed);
   refresh();
   if (r.error) return r;
@@ -194,7 +187,7 @@ export async function startManualCalendar(_: CalendarActionResult, formData: For
     p_first_day: first,
     p_last_day: last,
   });
-  if (error) return { error: plain(error) };
+  if (error) return { error: explain(error) };
   refresh();
   return { ok: true, message: "Saved. Now add your kinds of day." };
 }
@@ -203,14 +196,14 @@ export async function startManualCalendar(_: CalendarActionResult, formData: For
 export async function saveCalendarSettings(_: CalendarActionResult, formData: FormData): Promise<CalendarActionResult> {
   await requireTeacher();
   const calendarId = String(formData.get("calendarId") ?? "");
-  if (!isUuid(calendarId)) return { error: "Invalid request." };
+  if (!isUuid(calendarId)) return { error: RELOAD };
   const supabase = await createClient();
   const { data: cal, error: readError } = await supabase
     .from("school_calendars")
     .select("school_year, source, google_calendar_id")
     .eq("id", calendarId)
     .maybeSingle();
-  if (readError || !cal) return { error: "You don't have permission to do that." };
+  if (readError || !cal) return { error: NOT_ALLOWED };
   const first = String(formData.get("firstDay") ?? "");
   const last = String(formData.get("lastDay") ?? "");
   const { error } = await supabase.rpc("save_school_calendar", {
@@ -221,7 +214,7 @@ export async function saveCalendarSettings(_: CalendarActionResult, formData: Fo
     p_first_day: DATE.test(first) ? first : null,
     p_last_day: DATE.test(last) ? last : null,
   });
-  if (error) return { error: plain(error) };
+  if (error) return { error: explain(error) };
   refresh();
   return { ok: true, message: "Saved." };
 }
@@ -229,7 +222,7 @@ export async function saveCalendarSettings(_: CalendarActionResult, formData: Fo
 /** "Sync now". */
 export async function syncNow(calendarId: string): Promise<CalendarActionResult> {
   await requireTeacher();
-  if (!isUuid(calendarId)) return { error: "Invalid request." };
+  if (!isUuid(calendarId)) return { error: RELOAD };
   const supabase = await createClient();
   const { data: cal } = await supabase.from("school_calendars").select("google_calendar_id, school_year, source").eq("id", calendarId).maybeSingle();
   if (!cal || cal.source !== "google" || !cal.google_calendar_id) return { error: "This school calendar is marked by hand." };
@@ -241,10 +234,10 @@ export async function syncNow(calendarId: string): Promise<CalendarActionResult>
 /** "Copy last year's times" into this school year. */
 export async function copyLastYear(year: string): Promise<CalendarActionResult> {
   await requireTeacher();
-  if (!YEAR.test(year)) return { error: "Invalid request." };
+  if (!YEAR.test(year)) return { error: RELOAD };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("copy_last_year_calendar", { p_school_year: year });
-  if (error) return { error: plain(error) };
+  if (error) return { error: explain(error) };
   const { data: cal } = await supabase.from("school_calendars").select("google_calendar_id, source").eq("id", data as string).maybeSingle();
   const r = cal?.source === "google" && cal.google_calendar_id ? await syncCalendar(data as string, cal.google_calendar_id, year) : { ok: true };
   refresh();
@@ -267,8 +260,8 @@ export async function saveDayTypeTimes(
   replaces: number[] | null = null,
 ): Promise<CalendarActionResult> {
   await requireTeacher();
-  if (!isUuid(dayTypeId) || (copiedFromId !== null && !isUuid(copiedFromId))) return { error: "Invalid request." };
-  if (!weekdaysOk(weekdays) || (replaces !== null && !weekdaysOk(replaces))) return { error: "Invalid request." };
+  if (!isUuid(dayTypeId) || (copiedFromId !== null && !isUuid(copiedFromId))) return { error: RELOAD };
+  if (!weekdaysOk(weekdays) || (replaces !== null && !weekdaysOk(replaces))) return { error: RELOAD };
   if (!Array.isArray(rows) || rows.length > 30) return { error: "At most 30 periods." };
   const supabase = await createClient();
   const { error } = await supabase.rpc("save_day_type_times", {
@@ -278,7 +271,7 @@ export async function saveDayTypeTimes(
     p_weekdays: weekdays,
     p_replaces: replaces,
   });
-  if (error) return { error: plain(error) };
+  if (error) return { error: explain(error) };
   refresh();
   return { ok: true, message: "Times saved." };
 }
@@ -286,10 +279,10 @@ export async function saveDayTypeTimes(
 /** Remove one set of a kind of day's times ("Every weekday" too). */
 export async function deleteTimeSet(dayTypeId: string, weekdays: number[]): Promise<CalendarActionResult> {
   await requireTeacher();
-  if (!isUuid(dayTypeId) || !weekdaysOk(weekdays)) return { error: "Invalid request." };
+  if (!isUuid(dayTypeId) || !weekdaysOk(weekdays)) return { error: RELOAD };
   const supabase = await createClient();
   const { error } = await supabase.rpc("delete_day_type_time_set", { p_day_type_id: dayTypeId, p_weekdays: weekdays });
-  if (error) return { error: plain(error) };
+  if (error) return { error: explain(error) };
   refresh();
   return { ok: true, message: "Times removed." };
 }
@@ -300,7 +293,7 @@ export async function addDayType(calendarId: string, title: string): Promise<Cal
   if (!isUuid(calendarId) || typeof title !== "string" || !title.trim()) return { error: "Name the kind of day." };
   const supabase = await createClient();
   const { error } = await supabase.rpc("add_day_type", { p_calendar_id: calendarId, p_title: title.slice(0, 200) });
-  if (error) return { error: plain(error) };
+  if (error) return { error: explain(error) };
   const { data: cal } = await supabase.from("school_calendars").select("google_calendar_id, school_year, source").eq("id", calendarId).maybeSingle();
   if (cal?.source === "google" && cal.google_calendar_id) await syncCalendar(calendarId, cal.google_calendar_id, cal.school_year);
   refresh();
@@ -309,10 +302,10 @@ export async function addDayType(calendarId: string, title: string): Promise<Cal
 
 export async function deleteDayType(dayTypeId: string): Promise<CalendarActionResult> {
   await requireTeacher();
-  if (!isUuid(dayTypeId)) return { error: "Invalid request." };
+  if (!isUuid(dayTypeId)) return { error: RELOAD };
   const supabase = await createClient();
   const { error } = await supabase.rpc("delete_day_type", { p_day_type_id: dayTypeId });
-  if (error) return { error: plain(error) };
+  if (error) return { error: explain(error) };
   refresh();
   return { ok: true, message: "Deleted." };
 }
@@ -320,10 +313,10 @@ export async function deleteDayType(dayTypeId: string): Promise<CalendarActionRe
 /** Setup step 5: a STEMwise period's school period (null: not linked). */
 export async function linkSchoolPeriod(periodId: string, schoolPeriodId: string | null): Promise<CalendarActionResult> {
   await requireTeacher();
-  if (!isUuid(periodId) || (schoolPeriodId !== null && !isUuid(schoolPeriodId))) return { error: "Invalid request." };
+  if (!isUuid(periodId) || (schoolPeriodId !== null && !isUuid(schoolPeriodId))) return { error: RELOAD };
   const supabase = await createClient();
   const { error } = await supabase.rpc("link_school_period", { p_class_id: periodId, p_school_period_id: schoolPeriodId });
-  if (error) return { error: plain(error) };
+  if (error) return { error: explain(error) };
   refresh();
   return { ok: true, message: "Saved." };
 }
@@ -332,14 +325,14 @@ export async function linkSchoolPeriod(periodId: string, schoolPeriodId: string 
 export async function linkSchoolPeriods(links: { periodId: string; schoolPeriodId: string }[]): Promise<CalendarActionResult> {
   await requireTeacher();
   if (!Array.isArray(links) || links.length > 50 || links.some((l) => !isUuid(l.periodId) || !isUuid(l.schoolPeriodId))) {
-    return { error: "Invalid request." };
+    return { error: RELOAD };
   }
   const supabase = await createClient();
   for (const l of links) {
     const { error } = await supabase.rpc("link_school_period", { p_class_id: l.periodId, p_school_period_id: l.schoolPeriodId });
     if (error) {
       refresh();
-      return { error: plain(error) };
+      return { error: explain(error) };
     }
   }
   refresh();
@@ -350,7 +343,7 @@ export async function linkSchoolPeriods(links: { periodId: string; schoolPeriodI
 export async function markDays(calendarId: string, from: string, to: string, dayTypeId: string | "none"): Promise<CalendarActionResult> {
   await requireTeacher();
   if (!isUuid(calendarId) || !DATE.test(from) || !DATE.test(to) || (dayTypeId !== "none" && !isUuid(dayTypeId))) {
-    return { error: "Invalid request." };
+    return { error: RELOAD };
   }
   const supabase = await createClient();
   const { error } = await supabase.rpc("mark_school_days", {
@@ -359,7 +352,7 @@ export async function markDays(calendarId: string, from: string, to: string, day
     p_to: to,
     p_day_type_id: dayTypeId === "none" ? null : dayTypeId,
   });
-  if (error) return { error: plain(error) };
+  if (error) return { error: explain(error) };
   refresh();
   return { ok: true, message: from === to ? "Day marked." : "Days marked." };
 }
@@ -367,10 +360,10 @@ export async function markDays(calendarId: string, from: string, to: string, day
 /** "Go back to the school calendar" for a date or range; both null clears every mark. */
 export async function clearMarks(calendarId: string, from: string | null, to: string | null): Promise<CalendarActionResult> {
   await requireTeacher();
-  if (!isUuid(calendarId) || (from !== null && !DATE.test(from)) || (to !== null && !DATE.test(to))) return { error: "Invalid request." };
+  if (!isUuid(calendarId) || (from !== null && !DATE.test(from)) || (to !== null && !DATE.test(to))) return { error: RELOAD };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("clear_school_day_marks", { p_calendar_id: calendarId, p_from: from, p_to: to });
-  if (error) return { error: plain(error) };
+  if (error) return { error: explain(error) };
   refresh();
   return { ok: true, message: from ? "Back to the school calendar." : `Cleared ${data as number} marks.` };
 }
@@ -379,11 +372,11 @@ export async function clearMarks(calendarId: string, from: string | null, to: st
 export async function fillYear(calendarId: string, weekdays: (string | null)[], alternate: [string, string] | null): Promise<CalendarActionResult> {
   await requireTeacher();
   const ok = (v: string | null) => v === null || isUuid(v);
-  if (!isUuid(calendarId) || !Array.isArray(weekdays) || weekdays.length !== 5 || !weekdays.every(ok)) return { error: "Invalid request." };
+  if (!isUuid(calendarId) || !Array.isArray(weekdays) || weekdays.length !== 5 || !weekdays.every(ok)) return { error: RELOAD };
   if (alternate && !(alternate.length === 2 && alternate.every((v) => isUuid(v)))) return { error: "Pick two kinds of day to alternate." };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("fill_school_year", { p_calendar_id: calendarId, p_weekdays: weekdays, p_alternate: alternate });
-  if (error) return { error: plain(error) };
+  if (error) return { error: explain(error) };
   refresh();
   return { ok: true, message: `Filled ${data as number} days.` };
 }
@@ -391,11 +384,11 @@ export async function fillYear(calendarId: string, weekdays: (string | null)[], 
 /** "Move N": the ticked rows move; the others keep their times for good. */
 export async function applyMoves(calendarId: string, items: { kind: string; id: string }[]): Promise<CalendarActionResult> {
   await requireTeacher();
-  if (!isUuid(calendarId) || !Array.isArray(items) || items.length > 500) return { error: "Invalid request." };
-  if (!items.every((i) => ["practice", "lab", "quiz", "test"].includes(i?.kind) && isUuid(i?.id))) return { error: "Invalid request." };
+  if (!isUuid(calendarId) || !Array.isArray(items) || items.length > 500) return { error: RELOAD };
+  if (!items.every((i) => ["practice", "lab", "quiz", "test"].includes(i?.kind) && isUuid(i?.id))) return { error: RELOAD };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("apply_calendar_moves", { p_calendar_id: calendarId, p_items: items });
-  if (error) return { error: plain(error) };
+  if (error) return { error: explain(error) };
   refresh();
   const n = data as number;
   return { ok: true, message: n === 1 ? "Moved 1 due time." : `Moved ${n} due times.` };
@@ -404,10 +397,10 @@ export async function applyMoves(calendarId: string, items: { kind: string; id: 
 /** "Keep the old times". */
 export async function keepTimes(calendarId: string): Promise<CalendarActionResult> {
   await requireTeacher();
-  if (!isUuid(calendarId)) return { error: "Invalid request." };
+  if (!isUuid(calendarId)) return { error: RELOAD };
   const supabase = await createClient();
   const { error } = await supabase.rpc("keep_calendar_times", { p_calendar_id: calendarId });
-  if (error) return { error: plain(error) };
+  if (error) return { error: explain(error) };
   refresh();
   return { ok: true, message: "Kept the old times." };
 }

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
-import { explain } from "@/lib/db-errors";
+import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { isSubject, normalizeSchoolYear } from "@/lib/school-year";
 import { createClient } from "@/lib/supabase/server";
 
@@ -84,7 +84,7 @@ export async function updateCourse(
   _previous: UpdateCourseState,
   formData: FormData,
 ): Promise<UpdateCourseState> {
-  if (!isUuid(courseId)) return { error: "Invalid request." };
+  if (!isUuid(courseId)) return { error: RELOAD };
   const values = readCourseFields(formData);
   const typed = { name: values.name, subject: values.subject, schoolYear: values.schoolYear };
   const problem = checkCourseFields(values);
@@ -115,7 +115,7 @@ export async function updateCourse(
 
 /** Adds one period to a class (create_class joins the class with the same name and school year). */
 export async function addPeriod(courseId: string, _previous: SimpleState, formData: FormData): Promise<SimpleState> {
-  if (!isUuid(courseId)) return { error: "Invalid request." };
+  if (!isUuid(courseId)) return { error: RELOAD };
   const label = String(formData.get("period") ?? "").trim();
   if (!label) return { error: "Enter a period name." };
   if (label.length > 60) return { error: "Keep the period name to 60 characters or fewer." };
@@ -124,7 +124,7 @@ export async function addPeriod(courseId: string, _previous: SimpleState, formDa
     supabase.from("courses").select("name, school_year").eq("id", courseId).maybeSingle(),
     supabase.from("classes").select("name, section").eq("course_id", courseId),
   ]);
-  if (!course) return { error: "That class wasn't found." };
+  if (!course) return { error: RELOAD };
   const taken = (existing ?? []).some((p) => (p.section?.trim() || p.name).toLowerCase() === label.toLowerCase());
   if (taken) return { error: `${course.name} already has a period called "${label}".` };
   const { error } = await supabase.rpc("create_class", {
@@ -138,7 +138,7 @@ export async function addPeriod(courseId: string, _previous: SimpleState, formDa
 }
 
 export async function renamePeriod(periodId: string, _previous: SimpleState, formData: FormData): Promise<SimpleState> {
-  if (!isUuid(periodId)) return { error: "Invalid request." };
+  if (!isUuid(periodId)) return { error: RELOAD };
   const label = String(formData.get("period") ?? "").trim();
   if (!label) return { error: "Enter a period name." };
   if (label.length > 60) return { error: "Keep the period name to 60 characters or fewer." };
@@ -151,7 +151,7 @@ export async function renamePeriod(periodId: string, _previous: SimpleState, for
 
 /** Archives one period: students can't join or practice there (archive_class decides what's allowed). */
 export async function archivePeriod(periodId: string): Promise<SimpleState> {
-  if (!isUuid(periodId)) return { error: "Invalid request." };
+  if (!isUuid(periodId)) return { error: RELOAD };
   const supabase = await createClient();
   const { error } = await supabase.rpc("archive_class", { p_class_id: periodId });
   if (error) return { error: explain(error) };
@@ -161,7 +161,7 @@ export async function archivePeriod(periodId: string): Promise<SimpleState> {
 
 /** Reopens an archived period. If a review's question pool is now too small, names the reviews. */
 export async function reopenPeriod(periodId: string): Promise<SimpleState> {
-  if (!isUuid(periodId)) return { error: "Invalid request." };
+  if (!isUuid(periodId)) return { error: RELOAD };
   const supabase = await createClient();
   const { error } = await supabase.rpc("unarchive_class", { p_class_id: periodId });
   if (error) {
@@ -203,7 +203,7 @@ export async function joinClass(
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("join_class", { p_code: code });
   if (error) {
-    return { error: "Something went wrong. Please try again." };
+    return { error: TRY_AGAIN };
   }
 
   const result = data as { status?: string; class_id?: string } | null;
@@ -234,7 +234,7 @@ export async function joinClass(
 }
 
 function checkIds(...ids: string[]) {
-  if (!ids.every(isUuid)) throw new Error("Invalid request.");
+  if (!ids.every(isUuid)) throw new Error(RELOAD);
 }
 
 async function runClassRpc(classId: string, fn: string, args: Record<string, unknown>) {

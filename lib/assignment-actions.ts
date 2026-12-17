@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
 import { planChange, type ClassChange, type PlanClass } from "@/lib/apply-to-classes";
-import { explain } from "@/lib/db-errors";
+import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { classLabel } from "@/lib/paths";
 import { practiceHome } from "@/lib/practice-home";
 import { allowedSheets } from "@/lib/reference-sheets/registry";
@@ -96,7 +96,7 @@ async function assignPractice(reviewId: string, input: NewAssignment): Promise<s
     });
     const label = labelFor.get(classId) ?? "A period";
     if (error || typeof data !== "string") {
-      notAdded.push(`${label}: ${error ? explain(error) : "Something went wrong."}`);
+      notAdded.push(`${label}: ${error ? explain(error) : TRY_AGAIN}`);
       continue;
     }
     if (input.sheets.length > 0) {
@@ -118,7 +118,7 @@ export async function createAssignment(
   _previous: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  if (!isUuid(reviewId)) return { error: "Invalid request." };
+  if (!isUuid(reviewId)) return { error: RELOAD };
   const input = readAssignment(formData);
   if ("error" in input) return input;
   const problem = await assignPractice(reviewId, input);
@@ -133,7 +133,7 @@ export async function createAssignment(
  * published in its unit.
  */
 export async function publishPractice(reviewId: string, _previous: FormState, formData: FormData): Promise<FormState> {
-  if (!isUuid(reviewId)) return { error: "Invalid request." };
+  if (!isUuid(reviewId)) return { error: RELOAD };
   const assignNow = formData.get("assign") === "1";
   const input = assignNow ? readAssignment(formData) : null;
   if (input && "error" in input) return input;
@@ -155,7 +155,7 @@ export async function updateAssignment(
 ): Promise<FormState> {
   const opensAt = String(formData.get("opensAt") ?? "");
   const perAttempt = readQuestionsPerAttempt(formData);
-  if (!isUuid(assignmentId)) return { error: "Invalid request." };
+  if (!isUuid(assignmentId)) return { error: RELOAD };
   if (!isIso(opensAt)) return { error: "Enter a valid opening time." };
   if (perAttempt === null) return { error: "Questions per attempt must be a whole number from 1 to 50." };
 
@@ -176,7 +176,7 @@ export async function setReferenceSheets(
   _previous: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  if (!isUuid(assignmentId)) return { error: "Invalid request." };
+  if (!isUuid(assignmentId)) return { error: RELOAD };
   const supabase = await createClient();
   const { error } = await supabase.rpc("set_assignment_reference_sheets", {
     p_assignment_id: assignmentId,
@@ -194,7 +194,7 @@ export async function setPracticeDueDate(
   formData: FormData,
 ): Promise<FormState> {
   const dueAt = String(formData.get("dueAt") ?? "");
-  if (!isUuid(assignmentId)) return { error: "Invalid request." };
+  if (!isUuid(assignmentId)) return { error: RELOAD };
   if (dueAt !== "" && !isIso(dueAt)) return { error: "Enter a valid due date." };
   const supabase = await createClient();
   const { error } = await supabase.rpc("set_formative_due_date", {
@@ -214,7 +214,7 @@ export async function extendDeadline(
 ): Promise<FormState> {
   const dueAt = String(formData.get("dueAt") ?? "");
   const reason = String(formData.get("reason") ?? "").trim();
-  if (!isUuid(assignmentId)) return { error: "Invalid request." };
+  if (!isUuid(assignmentId)) return { error: RELOAD };
   if (!isIso(dueAt)) return { error: "Enter the new deadline." };
   if (!reason) return { error: "Enter a reason. Only you can see it." };
   if (reason.length > 1000) return { error: "Keep the reason to 1,000 characters or fewer." };
@@ -245,7 +245,7 @@ export async function addAssignmentObjectives(assignmentId: string, objectiveIds
 }
 
 export async function removeAssignmentObjective(assignmentId: string, objectiveId: string): Promise<FormState> {
-  if (!isUuid(assignmentId) || !isUuid(objectiveId)) return { error: "Invalid request." };
+  if (!isUuid(assignmentId) || !isUuid(objectiveId)) return { error: RELOAD };
   const supabase = await createClient();
   const { error } = await supabase.rpc("remove_assignment_objective", {
     p_assignment_id: assignmentId,
@@ -271,7 +271,7 @@ export async function assignmentAction(
   reviewId: string,
 ): Promise<FormState> {
   if (!(op in rpcFor) || !isUuid(assignmentId) || !isUuid(classId) || !isUuid(reviewId)) {
-    return { error: "Invalid request." };
+    return { error: RELOAD };
   }
   const supabase = await createClient();
   const { error } = await supabase.rpc(rpcFor[op], { p_assignment_id: assignmentId });
@@ -336,14 +336,14 @@ function readChange(input: unknown): ClassChange | null {
 /** Applies one setting to every open class of a review that it fits ("Apply to all classes"). */
 export async function applyToClasses(reviewId: string, input: unknown): Promise<ClassResults> {
   const change = readChange(input);
-  if (!isUuid(reviewId)) return { error: "Invalid request." };
+  if (!isUuid(reviewId)) return { error: RELOAD };
   if (!change) {
     const kind = (input as { kind?: unknown } | null)?.kind;
     return { error: kind === "extend" ? "Enter a later deadline and a reason (up to 1,000 characters)." : "Enter a valid date." };
   }
   const supabase = await createClient();
   const classes = await planClasses(supabase, reviewId);
-  if (!classes) return { error: "Could not load this practice's periods." };
+  if (!classes) return { error: "Couldn't load this practice's periods. Reload the page, then try again." };
   const perAttempt = new Map(classes.map((c) => [c.assignmentId, c.questionsPerAttempt]));
 
   const results: ClassResult[] = [];
@@ -392,13 +392,13 @@ export async function syncObjectivesToClasses(
         typeof c === "object" && c !== null && isUuid(c.assignmentId) && Array.isArray(c.add) && Array.isArray(c.remove) &&
         [...c.add, ...c.remove].every((id) => typeof id === "string" && isUuid(id)),
     );
-  if (!valid) return { error: "Invalid request." };
+  if (!valid) return { error: RELOAD };
   const supabase = await createClient();
   const { data: rows, error } = await supabase
     .from("assignment_summary")
     .select("assignment_id, class_id, class_name, class_section")
     .eq("review_id", reviewId);
-  if (error) return { error: "Could not load this practice's periods." };
+  if (error) return { error: "Couldn't load this practice's periods. Reload the page, then try again." };
   const byId = new Map((rows ?? []).map((r) => [r.assignment_id, r]));
 
   const results: ClassResult[] = [];

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
-import { explain } from "@/lib/db-errors";
+import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { practicePath } from "@/lib/paths";
 import { practiceHome } from "@/lib/practice-home";
 import { createClient } from "@/lib/supabase/server";
@@ -24,7 +24,7 @@ export async function saveReview(
   _previous: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  if (reviewId !== null && !isUuid(reviewId)) return { error: "Invalid request." };
+  if (reviewId !== null && !isUuid(reviewId)) return { error: RELOAD };
   const title = String(formData.get("title") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
   if (!title) return { error: "Enter a title." };
@@ -43,7 +43,7 @@ export async function saveReview(
       p_title: title,
       p_description: description,
     });
-    if (error || typeof data !== "string") return { error: error ? explain(error) : "Something went wrong." };
+    if (error || typeof data !== "string") return { error: error ? explain(error) : TRY_AGAIN };
     refresh();
     redirect(practicePath(courseId, data));
   }
@@ -60,7 +60,7 @@ export async function saveReview(
 /** Replaces the review's objectives; array order is display order. */
 export async function setReviewObjectives(reviewId: string, objectiveIds: string[]): Promise<FormState> {
   if (!isUuid(reviewId) || !Array.isArray(objectiveIds) || !objectiveIds.every(isUuid)) {
-    return { error: "Invalid request." };
+    return { error: RELOAD };
   }
   if (new Set(objectiveIds).size !== objectiveIds.length) return { error: "Each skill can be added once." };
   const supabase = await createClient();
@@ -84,7 +84,7 @@ const rpcFor: Record<ReviewOp, string> = {
 };
 
 export async function reviewAction(op: ReviewOp, reviewId: string): Promise<FormState> {
-  if (!(op in rpcFor) || !isUuid(reviewId)) return { error: "Invalid request." };
+  if (!(op in rpcFor) || !isUuid(reviewId)) return { error: RELOAD };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc(rpcFor[op], { p_review_id: reviewId });
   if (error) return { error: explain(error) };

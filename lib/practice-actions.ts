@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
+import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { createClient } from "@/lib/supabase/server";
 
 // Practice writes. Grading, mastery and question selection all happen in the
@@ -38,20 +39,6 @@ export type Card = {
 
 export type ActionResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
-function practiceError(message: string): string {
-  if (message.includes("this practice has closed")) return "This practice has closed: its grade lock has passed.";
-  if (message.includes("practice is not available")) {
-    return "This assignment isn't open for practice right now.";
-  }
-  if (message.includes("already been answered")) return "You've already answered this question.";
-  if (message.includes("was voided")) return "You left the review while this question was on screen, so it won't count.";
-  if (message.includes("no questions to practice")) return "There aren't any questions to practice right now. Ask your teacher.";
-  if (message.includes("attempt has ended") || message.includes("already ended")) {
-    return "This practice session has ended. Start a new one from the assignment page.";
-  }
-  return "Something went wrong. Please try again.";
-}
-
 function refresh(assignmentId?: string) {
   revalidatePath("/");
   if (assignmentId) revalidatePath(`/assignments/${assignmentId}`);
@@ -59,10 +46,10 @@ function refresh(assignmentId?: string) {
 
 /** Resumes the in-progress attempt or starts a new one, then opens it. */
 export async function startPractice(assignmentId: string): Promise<{ error?: string } | undefined> {
-  if (!isUuid(assignmentId)) return { error: "Invalid request." };
+  if (!isUuid(assignmentId)) return { error: RELOAD };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("start_attempt", { p_assignment_id: assignmentId });
-  if (error || !data) return { error: practiceError(error?.message ?? "") };
+  if (error || !data) return { error: error ? explain(error) : TRY_AGAIN };
   const attempt = data as { attempt_id: string };
   refresh(assignmentId);
   redirect(`/attempts/${attempt.attempt_id}`);
@@ -72,10 +59,10 @@ export async function startPractice(assignmentId: string): Promise<{ error?: str
 export async function nextCard(
   attemptId: string,
 ): Promise<ActionResult<Card | { sessionEnded: true }>> {
-  if (!isUuid(attemptId)) return { ok: false, error: "Invalid request." };
+  if (!isUuid(attemptId)) return { ok: false, error: RELOAD };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("next_card", { p_attempt_id: attemptId });
-  if (error || !data) return { ok: false, error: practiceError(error?.message ?? "") };
+  if (error || !data) return { ok: false, error: error ? explain(error) : TRY_AGAIN };
   const c = data as {
     session_ended?: boolean;
     item_id: string;
@@ -92,13 +79,13 @@ export async function submitAnswer(
   itemId: string,
   choiceId: string,
 ): Promise<ActionResult<AnswerFeedback>> {
-  if (!isUuid(assignmentId) || !isUuid(itemId) || !isUuid(choiceId)) return { ok: false, error: "Invalid request." };
+  if (!isUuid(assignmentId) || !isUuid(itemId) || !isUuid(choiceId)) return { ok: false, error: RELOAD };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("submit_response", {
     p_attempt_item_id: itemId,
     p_choice_id: choiceId,
   });
-  if (error || !data) return { ok: false, error: practiceError(error?.message ?? "") };
+  if (error || !data) return { ok: false, error: error ? explain(error) : TRY_AGAIN };
   const r = data as {
     is_correct: boolean;
     correct_choice_id: string;
@@ -153,11 +140,11 @@ export async function finishAttempt(
   attemptId: string,
   assignmentId: string,
 ): Promise<{ error?: string; counts?: { answered: number; correct: number; voided: number } }> {
-  if (!isUuid(attemptId) || !isUuid(assignmentId)) return { error: "Invalid request." };
+  if (!isUuid(attemptId) || !isUuid(assignmentId)) return { error: RELOAD };
   const supabase = await createClient();
   const { error } = await supabase.rpc("complete_attempt", { p_attempt_id: attemptId });
   // Already ended is fine: the goal state is reached.
-  if (error && !/already ended/.test(error.message)) return { error: practiceError(error.message) };
+  if (error && !/already ended/.test(error.message)) return { error: explain(error) };
   refresh(assignmentId);
   const { data } = await supabase.rpc("get_attempt", { p_attempt_id: attemptId });
   const p = data as { answered_count?: number; correct_count?: number; voided_count?: number } | null;

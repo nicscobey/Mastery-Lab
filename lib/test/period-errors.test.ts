@@ -1,7 +1,7 @@
 // Archiving and reopening a period: database refusals in teacher wording.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { explain } from "../db-errors";
+import { NOT_ALLOWED, explain } from "../db-errors";
 
 const db = (message: string, code = "23514") => ({ code, message });
 
@@ -30,7 +30,7 @@ test("reopening with a short question pool says what to do", () => {
 });
 
 test("someone else's period is refused plainly", () => {
-  assert.equal(explain(db("permission denied", "42501")), "You don't have permission to do that.");
+  assert.equal(explain(db("permission denied", "42501")), NOT_ALLOWED);
 });
 
 test("students tab refusals (phase 4) in teacher wording", () => {
