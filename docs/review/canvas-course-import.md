@@ -117,7 +117,13 @@ over by itself.
 
 ## Checks
 
-CHECKS
+All run on `drop-ab-columns`, which includes this branch, on 2026-12-17:
+
+- Typecheck, lint and build: clean.
+- Unit tests: 460 passed. Database tests: 356 passed.
+- Browser tests: 318 passed, none failed, in Chromium and WebKit. 18 are
+  skipped in WebKit on purpose: they need Chromium to slow the page down or
+  measure jumps.
 
 ## Not tested
 
