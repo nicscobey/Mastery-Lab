@@ -19,6 +19,8 @@ const BUCKET = "course-imports";
 /** Stop before the server's own limit (300 s), so a step is never cut in half. */
 const TIME_BUDGET_MS = 240_000;
 const INSTRUCTIONS_MAX = 20_000;
+/** Instructions as Canvas wrote them, before cleaning. */
+const SOURCE_MAX = 100_000;
 
 export const uploadPath = (teacherId: string, importId: string) => `${teacherId}/${importId}.zip`;
 
@@ -68,9 +70,10 @@ export function cleanInstructions(item: PlannedItem): PlannedItem {
   if (!settings) return item;
   const source = settings.instructions;
   const notes = [...item.notes];
-  let html = sanitizeRichText(source.replace(/<img\b[^>]*>/gi, ""));
+  const tooLong = source.length > SOURCE_MAX;
+  let html = tooLong ? "" : sanitizeRichText(source.replace(/<img\b[^>]*>/gi, ""));
   if (/<(img|iframe|video|audio|object|embed)\b|\$(IMS|CANVAS)/i.test(source)) notes.push({ code: "instructions-changed" });
-  if (html.length > INSTRUCTIONS_MAX) {
+  if (tooLong || html.length > INSTRUCTIONS_MAX) {
     html = "";
     notes.push({ code: "instructions-too-long" });
   }

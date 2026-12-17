@@ -21,6 +21,8 @@ export type ImportItem = {
   skipped: { type: string; reason: SkipReason; preview: string }[];
   /** Skills: the banks this quiz draws from (quizzes only). */
   banks: string[];
+  /** Before the import: a quiz's own questions that can come over. In a practice they become a skill. */
+  own: number;
   status: "waiting" | "imported" | "skipped" | "failed";
   resultId: string | null;
   resultKind: "unit" | "skill" | "practice" | "assessment" | null;
@@ -153,6 +155,44 @@ export function noteText(note: Note): { text: string; attention: boolean } | nul
   }
 }
 
+/** What's left to do after the import, grouped by what it is: most to do first, and one line for each thing to open. */
+export function attentionGroups(items: ImportItem[]) {
+  const groups = new Map<string, { title: (n: number) => string; help: string; rows: { item: ImportItem; detail: string | null }[] }>();
+  const add = (key: string, title: (n: number) => string, help: string, item: ImportItem, detail: string | null) => {
+    const group = groups.get(key) ?? { title, help, rows: [] };
+    const row = group.rows.find((r) => r.item === item);
+    if (row) row.detail = [row.detail, detail].filter(Boolean).join(" ");
+    else group.rows.push({ item, detail });
+    groups.set(key, group);
+  };
+  for (const item of items) {
+    if (!item.include) continue;
+    for (const note of item.notes) {
+      const said = noteText(note);
+      if (!said?.attention) continue;
+      const n = note.count ?? 0;
+      if (note.code === "skills-short") {
+        add("short", (c) => `${countOf(c, "practice", "practices")} can't be assigned yet`,
+          `Each skill a practice uses needs ${PRACTICE_MINIMUM} questions. Add some, or move some from another skill.`,
+          item, `${countOf(n, "skill")} to fill`);
+      } else if (note.code === "no-time-limit") {
+        add("time", (c) => `${countOf(c, "assessment")} got your class's usual time limit`,
+          "Canvas has no time limit for them, and STEMwise needs one. Check it before you assign.", item, null);
+      } else if (note.code === "added-as-drafts") {
+        add("drafts", (c) => `${countOf(c, "skill")} you already had got new questions`,
+          "They came in as drafts, so nothing students practice changed. Turn them on from the skill's page.", item, countOf(n, "draft"));
+      } else if (["fewer-questions", "bank-left-out", "bank-missing"].includes(note.code)) {
+        add("fewer", (c) => `${countOf(c, "quiz", "quizzes")} came over with some questions missing`,
+          "Some kinds of questions can't come over yet. Add your own to fill the gap, or leave it shorter.", item, said.text);
+      } else {
+        add("other", (c) => `${countOf(c, "other thing")} to check`, "", item, said.text);
+      }
+    }
+  }
+  const order = ["short", "fewer", "time", "drafts", "other"];
+  return [...groups].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([key, g]) => ({ key, title: g.title(g.rows.length), help: g.help, rows: g.rows }));
+}
+
 /** A Canvas submission type in plain words. */
 export function assignmentKind(kind: string): string {
   if (/online_upload/.test(kind)) return "Students upload a file";
@@ -163,6 +203,9 @@ export function assignmentKind(kind: string): string {
   if (/not_graded/.test(kind)) return "Not graded";
   return "Nothing to hand in online";
 }
+
+/** False when nothing in a bank or quiz can come over yet. */
+export const canCome = (item: ImportItem) => item.questions > 0 && !item.notes.some((n) => n.code === "quiz-empty" || n.code === "nothing-to-bring");
 
 /** The skill item a bank's questions end up in, following a combine. */
 export const homeOf = (item: ImportItem, byId: Map<string, ImportItem>) => (item.mergeInto ? (byId.get(item.mergeInto) ?? item) : item);
@@ -187,7 +230,9 @@ export function quizSkills(quiz: ImportItem, items: ImportItem[], sizes = skillS
   const ids = [...homes];
   // A skill the class already has may have enough with the questions it has.
   const short = ids.filter((id) => (sizes.get(id) ?? 0) < PRACTICE_MINIMUM && !byId.get(id)!.existingId);
-  return { ids, short, total: ids.reduce((n, id) => n + (sizes.get(id) ?? 0), 0) };
+  const count = ids.length + (quiz.own > 0 ? 1 : 0);
+  const lacking = short.length + (quiz.own > 0 && quiz.own < PRACTICE_MINIMUM ? 1 : 0);
+  return { ids, short, count, lacking, ready: count > 0 && lacking === 0, total: ids.reduce((n, id) => n + (sizes.get(id) ?? 0), quiz.own) };
 }
 
 /** What Import will make, for the button and the summary. */
@@ -195,8 +240,7 @@ export function importCounts(items: ImportItem[]) {
   const on = items.filter((i) => i.include);
   return {
     units: on.filter((i) => i.kind === "unit").length,
-    skills: on.filter((i) => i.kind === "skill" && !i.mergeInto && !i.existingId).length,
-    questions: on.filter((i) => i.kind === "skill").reduce((n, i) => n + i.questions, 0),
+    skills: on.filter((i) => (i.kind === "skill" && !i.mergeInto && !i.existingId) || (i.target === "practice" && i.own > 0)).length,
     practice: on.filter((i) => i.target === "practice").length,
     assessments: on.filter((i) => i.target === "assessment").length,
   };

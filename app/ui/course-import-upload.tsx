@@ -89,7 +89,7 @@ export function CourseImportUpload({
   if (!open) {
     return (
       <button type="button" className={secondaryButtonClass} onClick={() => setOpen(true)}>
-        Import another course
+        Import from Canvas again
       </button>
     );
   }

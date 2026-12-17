@@ -31,7 +31,8 @@ function decode(text: string): string {
   });
 }
 
-const ATTR = /([^\s=/>"']+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+// A name without a value also matches, so a long run of junk is passed over once, not once per letter.
+const ATTR = /([^\s=/>"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?/g;
 
 export function parseXml(bytes: Uint8Array): XmlNode {
   const source = new TextDecoder().decode(bytes);
@@ -85,7 +86,9 @@ export function parseXml(bytes: Uint8Array): XmlNode {
       nodes += 1;
       if (nodes > COURSE_LIMITS.xmlNodes || stack.length > COURSE_LIMITS.xmlDepth) throw bad();
       const attrs: Record<string, string> = Object.create(null);
-      if (space >= 0) for (const m of inside.slice(space).matchAll(ATTR)) attrs[local(m[1])] = decode(m[2] ?? m[3] ?? "");
+      if (space >= 0) for (const m of inside.slice(space).matchAll(ATTR)) {
+          if (m[2] !== undefined || m[3] !== undefined) attrs[local(m[1])] = decode(m[2] ?? m[3]);
+        }
       const node: XmlNode = { name: local(name), attrs, children: [], text: "" };
       top.children.push(node);
       if (!closed) stack.push(node);

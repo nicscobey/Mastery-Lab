@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Card } from "@/app/ui/card";
 import { StaysInCanvas } from "@/app/ui/course-import-left";
 import { primaryButtonClass } from "@/app/ui/form-styles";
-import { countOf, noteText, type CourseContents, type ImportItem } from "@/lib/canvas-course/report";
+import { attentionGroups, countOf, noteText, type CourseContents, type ImportItem } from "@/lib/canvas-course/report";
 import { classUnitsPath, practicePath, skillPath, testPath } from "@/lib/paths";
 
 // The report: what came over, what needs the teacher, what stays in Canvas.
@@ -32,10 +32,11 @@ export function CourseImportReport({ courseId, courseTitle, items, contents }: {
     // Banks combined into one skill are one skill.
     items: made.filter((i) => i.resultKind === kind && !i.mergeInto),
   }));
+  // A practice's own questions became a skill too; the practice's line says so.
+  const ownSkills = made.filter((i) => i.notes.some((n) => n.code === "own-skill")).length;
   const questions = made.reduce((n, i) => n + i.imported, 0);
-  const attention = items
-    .map((item) => ({ item, notes: item.notes.map(noteText).filter((n) => n?.attention).map((n) => n!.text) }))
-    .filter((x) => x.notes.length > 0 && x.item.include);
+  const attention = attentionGroups(items);
+  const nothingNew = questions === 0 && made.length > 0 && made.every((i) => i.kind !== "quiz" || i.notes.some((n) => n.code === "quiz-already-here"));
   const left = items.filter((i) => !i.include && (i.kind === "unit" || i.questions > 0 || i.kind === "quiz"));
   return (
     <div className="space-y-6" data-testid="import-report">
@@ -43,14 +44,18 @@ export function CourseImportReport({ courseId, courseTitle, items, contents }: {
         <div className="flex flex-wrap items-start justify-between gap-4 px-5 py-5">
           <div>
             <h2 className="text-lg font-semibold text-slate-900">{courseTitle} is in STEMwise</h2>
-            <p className="mt-1 text-sm text-slate-600">Every practice and assessment is a draft. Students see nothing until you assign it.</p>
+            <p className="mt-1 text-sm text-slate-600">
+              {nothingNew
+                ? "Everything in this file was already here, so nothing was copied twice."
+                : "Every practice and assessment is a draft. Students see nothing until you assign it."}
+            </p>
           </div>
           <Link href={classUnitsPath(courseId)} className={primaryButtonClass}>
             Go to Units
           </Link>
         </div>
         <dl className="grid grid-cols-2 gap-px border-t border-slate-100 bg-slate-100 sm:grid-cols-5">
-          {[...kinds.map((k) => [KIND[k.kind] + (k.kind === "practice" ? "" : "s"), k.items.length] as const), ["Questions", questions] as const].map(([name, n]) => (
+          {[...kinds.map((k) => [KIND[k.kind] + (k.kind === "practice" ? "" : "s"), k.items.length + (k.kind === "skill" ? ownSkills : 0)] as const), ["New questions", questions] as const].map(([name, n]) => (
             <div key={name} className="bg-white px-5 py-3">
               <dt className="text-xs text-slate-500">{name}</dt>
               <dd className="text-xl font-semibold text-slate-900">{n.toLocaleString("en-US")}</dd>
@@ -60,29 +65,32 @@ export function CourseImportReport({ courseId, courseTitle, items, contents }: {
       </Card>
 
       {attention.length > 0 && (
-        <Card title={`Needs a look (${attention.length})`} description="Open each one to finish it before you assign it.">
-          <ul className="divide-y divide-slate-100 text-sm">
-            {attention.map(({ item, notes }) => {
-              const href = hrefOf(courseId, item);
-              return (
-                <li key={item.id} className="px-5 py-3">
-                  {href ? (
-                    <Link href={href} className="font-medium text-brand-700 hover:text-brand-800">
-                      {item.title}
-                    </Link>
-                  ) : (
-                    <span className="font-medium text-slate-900">{item.title}</span>
-                  )}
-                  <span className="text-slate-500"> · {item.resultKind ? KIND[item.resultKind] : item.kind === "quiz" ? "Quiz" : KIND[item.kind]}</span>
-                  {notes.map((n) => (
-                    <p key={n} className="mt-0.5 text-slate-600">
-                      {n}
-                    </p>
-                  ))}
-                </li>
-              );
-            })}
-          </ul>
+        <Card title="Before you assign" description="What's left to do, by kind. Open a line to see each one.">
+          <div className="divide-y divide-slate-100 text-sm" data-testid="import-attention">
+            {attention.map((g) => (
+              <details key={g.key} className="px-5 py-3">
+                <summary className="cursor-pointer font-medium text-slate-900">{g.title}</summary>
+                {g.help && <p className="mt-1.5 text-slate-600">{g.help}</p>}
+                <ul className="mt-2 space-y-1.5 text-slate-600">
+                  {g.rows.map(({ item, detail }) => {
+                    const href = hrefOf(courseId, item);
+                    return (
+                      <li key={item.id}>
+                        {href ? (
+                          <Link href={href} className="font-medium text-brand-700 hover:text-brand-800">
+                            {item.title}
+                          </Link>
+                        ) : (
+                          <span className="font-medium text-slate-900">{item.title}</span>
+                        )}
+                        {detail && <span className="text-slate-500"> · {detail}</span>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </details>
+            ))}
+          </div>
         </Card>
       )}
 

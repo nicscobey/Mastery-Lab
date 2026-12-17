@@ -69,7 +69,12 @@ function equationOf(attrs: string): string | null {
   return written?.trim() || "";
 }
 
+/** Far more than any question needs; more would only keep the server busy. */
+export const HTML_MAX = 100_000;
+
 export function htmlToText(html: string): PlainText {
+  // Longer than every limit, so the question is listed as too long.
+  if (html.length > HTML_MAX) return { text: "…".repeat(HTML_MAX), media: false, formula: false, warnings: [] };
   const warnings = new Set<string>();
   let media = false;
   let formula = false;

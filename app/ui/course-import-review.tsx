@@ -9,6 +9,7 @@ import { useInBrowser } from "@/app/ui/local-time";
 import { SaveStatusPill, SaveStatusProvider, SavedCheck, useAutosave } from "@/app/ui/save-status";
 import { ToastProvider, useToast } from "@/app/ui/toast";
 import {
+  canCome,
   countOf,
   countsSentence,
   importCounts,
@@ -119,10 +120,7 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
   const counts = useMemo(() => importCounts(items), [items]);
   const small = useMemo(() => smallSkillGroups(items), [items]);
   const practices = items.filter((i) => i.target === "practice" && i.include);
-  const notReady = practices.filter((q) => {
-    const s = quizSkills(q, items, sizes);
-    return s.ids.length === 0 ? q.banks.length > 0 : s.short.length > 0;
-  }).length;
+  const notReady = practices.filter((q) => !quizSkills(q, items, sizes).ready).length;
   const unitItems = items.filter((i) => i.kind === "unit");
   const sections = [
     ...unitItems.map((u) => ({ key: u.sourceId, unit: u as ImportItem | null })),
@@ -249,7 +247,7 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
                       change([
                         { ids: [s.unit!.id], set: { include: e.target.checked } },
                         // Everything in it goes along; what can't come over stays out.
-                        { ids: inside.filter((i) => !e.target.checked || i.questions > 0).map((i) => i.id), set: { include: e.target.checked } },
+                        { ids: inside.filter((i) => !e.target.checked || canCome(i)).map((i) => i.id), set: { include: e.target.checked } },
                       ])
                     }
                     className="size-4 shrink-0 accent-brand-600"
@@ -425,7 +423,7 @@ function Notes({ item, children }: { item: ImportItem; children?: React.ReactNod
 type Change = (choices: ImportChoice[], typing?: boolean) => void;
 
 function QuizRow({ quiz, items, sizes, change }: { quiz: ImportItem; items: ImportItem[]; sizes: Map<string, number>; change: Change }) {
-  const empty = quiz.notes.some((n) => n.code === "quiz-empty" || n.code === "nothing-to-bring");
+  const empty = !canCome(quiz);
   const skills = quizSkills(quiz, items, sizes);
   return (
     <li className="px-3 py-3" data-testid="import-quiz">
@@ -456,9 +454,9 @@ function QuizRow({ quiz, items, sizes, change }: { quiz: ImportItem; items: Impo
           </div>
           <Notes item={quiz}>
             {!empty && <p>{countOf(quiz.questions, "question")} in Canvas.</p>}
-            {!empty && quiz.include && quiz.target === "practice" && skills.short.length > 0 && (
+            {!empty && quiz.include && quiz.target === "practice" && skills.lacking > 0 && (
               <p className="font-medium text-amber-800">
-                {skills.short.length} of its {countOf(skills.ids.length, "skill")} {skills.short.length === 1 ? "has" : "have"} fewer than {PRACTICE_MINIMUM}{" "}
+                {skills.lacking} of its {countOf(skills.count, "skill")} {skills.lacking === 1 ? "has" : "have"} fewer than {PRACTICE_MINIMUM}{" "}
                 questions, so you can&rsquo;t assign it yet.
               </p>
             )}

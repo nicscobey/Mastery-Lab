@@ -53,6 +53,7 @@ export async function getCourseImportItems(importId: string): Promise<ImportItem
         id: r.id, kind: r.kind, sourceId: r.source_id, title: r.title, canvasTitle: r.source_title, unitSourceId: r.unit_source_id,
         include: r.include, target: r.target, mergeInto: r.merge_into, existingId: r.existing_id, questions: r.questions,
         notes: r.notes, skipped: r.skipped, status: r.status, resultId: r.result_id, resultKind: r.result_kind, imported: r.imported,
+        own: blocks.filter((b) => b.kind === "question").length,
         banks: [...new Set(blocks.flatMap((b) => (b.kind === "random" && b.bankId ? [b.bankId] : [])))],
       });
     }

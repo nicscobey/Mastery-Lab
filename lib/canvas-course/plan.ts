@@ -44,11 +44,12 @@ export type PlannedItem = {
 export const looksLikePractice = (q: CourseQuiz) => q.attempts === null && q.minutes === null && !q.hasAccessCode;
 
 export function planCourse(course: CourseExport): PlannedItem[] {
+  const units: PlannedItem[] = [];
   const items: PlannedItem[] = [];
   const unitOf = new Map<string, string>();
   for (const m of course.modules) {
-    items.push({
-      kind: "unit", source_id: m.id, title: m.title, unit_source_id: null, include: m.items.length > 0, target: null,
+    units.push({
+      kind: "unit", source_id: m.id, title: m.title, unit_source_id: null, include: false, target: null,
       questions: 0, content: {}, notes: m.items.length ? [] : [{ code: "empty-module" }], skipped: [],
     });
     for (const i of m.items) if (i.ref && !unitOf.has(i.ref)) unitOf.set(i.ref, m.id);
@@ -89,6 +90,7 @@ export function planCourse(course: CourseExport): PlannedItem[] {
     const blocks: QuizBlock[] = [];
     const skipped: SkippedQuestion[] = [];
     const missing = new Set<string>();
+    let usable = 0;
     let questions = 0;
     let free = 0;
     for (const p of q.parts) {
@@ -100,6 +102,7 @@ export function planCourse(course: CourseExport): PlannedItem[] {
         } else {
           blocks.push({ kind: "question", question: p.question });
           questions += 1;
+          usable += 1;
         }
         continue;
       }
@@ -110,17 +113,18 @@ export function planCourse(course: CourseExport): PlannedItem[] {
         continue;
       }
       blocks.push({ kind: "random", bankId, count: p.count, points: p.points });
+      usable += bank.questions.length;
       questions += p.count ?? bank.questions.length + bank.skipped.length;
     }
     const notes: Note[] = [];
     if (q.parts.length === 0) notes.push({ code: "quiz-empty" });
-    else if (blocks.length === 0) notes.push({ code: "nothing-to-bring" });
+    else if (usable === 0) notes.push({ code: "nothing-to-bring" });
     if (missing.size) notes.push({ code: "bank-missing", count: missing.size });
     if (free) notes.push({ code: "passages", count: free });
     if (q.hasAccessCode) notes.push({ code: "access-code" });
     items.push({
       kind: "quiz", source_id: q.id, title: q.title, unit_source_id: unitOf.get(q.id) ?? null,
-      include: blocks.length > 0, target: looksLikePractice(q) ? "practice" : "assessment", questions,
+      include: usable > 0, target: looksLikePractice(q) ? "practice" : "assessment", questions,
       content: {
         blocks,
         settings: {
@@ -138,5 +142,9 @@ export function planCourse(course: CourseExport): PlannedItem[] {
       notes, skipped,
     });
   }
-  return items;
+  // A module with nothing that can come over yet (only pages, files or links)
+  // would be an empty unit, so it starts unticked.
+  const filled = new Set(items.filter((i) => i.include).map((i) => i.unit_source_id));
+  for (const u of units) u.include = filled.has(u.source_id);
+  return [...units, ...items];
 }
