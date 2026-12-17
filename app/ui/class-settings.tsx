@@ -32,7 +32,7 @@ import { CALCULATOR_CHOICES } from "@/lib/assessment-page";
 import { applyDefaultsToDrafts, saveCategories, saveCourseDefaults, type SavedCategory } from "@/lib/gradebook-actions";
 import type { GradebookSettings } from "@/lib/gradebook-data";
 import type { LatePolicyState } from "@/lib/late-policy";
-import { managePeriodsPath } from "@/lib/paths";
+import { courseImportPath, managePeriodsPath } from "@/lib/paths";
 
 // Class settings › Gradebook & defaults (docs/one-page-builder-design.md §9).
 // Everything saves as the teacher edits: the pill at the top says whether it
@@ -99,6 +99,12 @@ export function ClassSettings({
                 <span className="text-slate-700">School calendar and bell times (for all your classes)</span>
                 <Link href="/profile/school-calendar" className="font-medium text-brand-700 hover:text-brand-800">
                   School calendar
+                </Link>
+              </li>
+              <li className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
+                <span className="text-slate-700">Bring in units, questions and quizzes from a Canvas course</span>
+                <Link href={courseImportPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
+                  Import a Canvas course
                 </Link>
               </li>
             </ul>

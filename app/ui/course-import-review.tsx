@@ -1,0 +1,560 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useMemo, useRef, useState } from "react";
+import { Card } from "@/app/ui/card";
+import { StaysInCanvas } from "@/app/ui/course-import-left";
+import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { useInBrowser } from "@/app/ui/local-time";
+import { SaveStatusPill, SaveStatusProvider, SavedCheck, useAutosave } from "@/app/ui/save-status";
+import { ToastProvider, useToast } from "@/app/ui/toast";
+import {
+  countOf,
+  countsSentence,
+  importCounts,
+  noteText,
+  PRACTICE_MINIMUM,
+  quizSkills,
+  skillSizes,
+  smallSkillGroups,
+  type CourseContents,
+  type ImportItem,
+} from "@/lib/canvas-course/report";
+import { beginCourseImport, cancelCourseImport, saveImportChoices, type ImportChoice } from "@/lib/course-import-actions";
+
+// Step 2: what the import will make, unit by unit. The defaults are meant to
+// be right for most classes, so a teacher can read the top and click Import.
+// Every change saves as it's made.
+
+type Props = {
+  courseId: string;
+  importId: string;
+  courseTitle: string;
+  initial: ImportItem[];
+  contents: CourseContents | null;
+  /** What the class already has. */
+  units: { id: string; title: string }[];
+  skills: { id: string; title: string }[];
+};
+
+const NO_UNIT = "";
+
+export function CourseImportReview(props: Props) {
+  return (
+    <ToastProvider>
+      <SaveStatusProvider>
+        <Review {...props} />
+      </SaveStatusProvider>
+    </ToastProvider>
+  );
+}
+
+/** A change to some items, as the database will make it. */
+function applied(items: ImportItem[], { ids, set }: ImportChoice): ImportItem[] {
+  const chosen = new Set(ids);
+  return items.map((i) => {
+    if (chosen.has(i.id)) {
+      const next = { ...i };
+      if (set.include !== undefined) next.include = set.include;
+      if (set.title !== undefined) next.title = set.title;
+      if (set.target !== undefined) next.target = set.target;
+      if (set.merge_into !== undefined) {
+        next.mergeInto = set.merge_into;
+        next.existingId = null;
+        if (set.merge_into) next.include = true;
+      }
+      if (set.existing_id !== undefined) {
+        next.existingId = set.existing_id;
+        next.mergeInto = null;
+      }
+      return next;
+    }
+    if (i.mergeInto && chosen.has(i.mergeInto)) {
+      if (set.include === false) return { ...i, mergeInto: null };
+      if (set.merge_into) return { ...i, mergeInto: set.merge_into };
+    }
+    if (set.merge_into === i.id) return { ...i, include: true };
+    return i;
+  });
+}
+
+function Review({ courseId, importId, courseTitle, initial, contents, units, skills }: Props) {
+  const router = useRouter();
+  const toast = useToast();
+  const ready = useInBrowser();
+  const [items, setItems] = useState(initial);
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [busy, setBusy] = useState<"import" | "cancel" | null>(null);
+  const [canceling, setCanceling] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Changes go out together, in order; each stays here until it's saved.
+  const waiting = useRef<ImportChoice[]>([]);
+  const sending = useRef(0);
+  const save = useAutosave<object>(async () => {
+    while (waiting.current.length > 0) {
+      const batch = waiting.current.slice(0, 200);
+      sending.current = batch.length;
+      const result = await saveImportChoices(importId, batch);
+      sending.current = 0;
+      if ("error" in result) return result;
+      waiting.current.splice(0, batch.length);
+    }
+  });
+  const change = (choices: ImportChoice[], typing = false) => {
+    const real = choices.filter((c) => c.ids.length > 0);
+    if (real.length === 0) return;
+    setItems((now) => real.reduce(applied, now));
+    for (const c of real) {
+      const last = waiting.current[waiting.current.length - 1];
+      const sameBox = typing && last && waiting.current.length > sending.current && last.set.title !== undefined && last.ids[0] === c.ids[0];
+      if (sameBox) waiting.current[waiting.current.length - 1] = c;
+      else waiting.current.push(c);
+    }
+    if (typing) save.schedule({});
+    else save.saveNow({});
+  };
+
+  const sizes = useMemo(() => skillSizes(items), [items]);
+  const counts = useMemo(() => importCounts(items), [items]);
+  const small = useMemo(() => smallSkillGroups(items), [items]);
+  const practices = items.filter((i) => i.target === "practice" && i.include);
+  const notReady = practices.filter((q) => {
+    const s = quizSkills(q, items, sizes);
+    return s.ids.length === 0 ? q.banks.length > 0 : s.short.length > 0;
+  }).length;
+  const unitItems = items.filter((i) => i.kind === "unit");
+  const sections = [
+    ...unitItems.map((u) => ({ key: u.sourceId, unit: u as ImportItem | null })),
+    { key: NO_UNIT, unit: null },
+  ].map((s) => ({
+    ...s,
+    quizzes: items.filter((i) => i.kind === "quiz" && (i.unitSourceId ?? NO_UNIT) === s.key),
+    skills: items.filter((i) => i.kind === "skill" && (i.unitSourceId ?? NO_UNIT) === s.key),
+  }));
+  const unitTitle = new Map(unitItems.map((u) => [u.sourceId, u.title]));
+
+  const combine = (groups: ReturnType<typeof smallSkillGroups>) => {
+    const before = new Map(items.map((i) => [i.id, i]));
+    change(
+      groups.flatMap((g) => [
+        { ids: g.ids.slice(1), set: { merge_into: g.ids[0] } },
+        { ids: [g.ids[0]], set: { title: (unitTitle.get(g.unitSourceId) ?? "Mixed questions").slice(0, 200) } },
+      ]),
+    );
+    const n = groups.reduce((sum, g) => sum + g.ids.length, 0);
+    toast({
+      message: `${countOf(n, "small skill")} combined into ${groups.length}.`,
+      undo: () =>
+        change(
+          groups.flatMap((g) => [
+            { ids: g.ids.slice(1), set: { merge_into: null } },
+            { ids: [g.ids[0]], set: { title: before.get(g.ids[0])!.title } },
+          ]),
+        ),
+    });
+  };
+
+  const unsaved = save.state === "saving" || save.state === "error" || save.state === "failed";
+  const nothing = !items.some((i) => i.include);
+  const blank = items.some((i) => i.title.trim() === "");
+
+  return (
+    <fieldset disabled={!ready || busy !== null} className="min-w-0 space-y-6" aria-busy={!ready || busy !== null}>
+      <legend className="sr-only">What to import</legend>
+      <div className="sticky top-0 z-10 -mx-4 border-b border-slate-200 bg-slate-50/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-xl sm:border">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 text-sm">
+            <p className="font-semibold text-slate-900">{courseTitle}</p>
+            <p className="text-slate-600" data-testid="import-counts">
+              {countsSentence(counts)}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <SaveStatusPill audience="Only you can see this" ready={ready} />
+            <button
+              type="button"
+              className={primaryButtonClass}
+              disabled={unsaved || nothing || blank}
+              onClick={async () => {
+                setBusy("import");
+                setError(null);
+                const result = await beginCourseImport(courseId, importId);
+                if ("error" in result) {
+                  setError(result.error);
+                  setBusy(null);
+                  return;
+                }
+                void fetch(`/api/course-imports/${importId}`, { method: "POST", keepalive: true }).catch(() => {});
+                router.refresh();
+              }}
+            >
+              {busy === "import" ? "Starting…" : "Import"}
+            </button>
+          </div>
+        </div>
+        {error && (
+          <p role="alert" className="mt-2 text-sm font-medium text-red-700">
+            {error}
+          </p>
+        )}
+        {save.state === "failed" && <SavedCheck state={save.state} error={save.error} className="mt-2 block" />}
+      </div>
+
+      <p className="text-sm text-slate-600">
+        This is what STEMwise suggests. Change anything, or just click Import. Everything arrives as a draft, so students see nothing until you
+        assign it.
+      </p>
+
+      {notReady > 0 && (
+        <Card title={`${countOf(notReady, "practice", "practices")} can't be assigned yet`}>
+          <div className="space-y-3 px-5 py-4 text-sm text-slate-700">
+            <p>
+              STEMwise needs {PRACTICE_MINIMUM} questions in each skill a practice uses, and many Canvas banks are smaller. You can combine small
+              banks now, or import as it is and add questions later.
+            </p>
+            {small.length > 0 && (
+              <div>
+                <button type="button" className={secondaryButtonClass} onClick={() => combine(small)}>
+                  Combine the small skills in each unit
+                </button>
+                <p className="mt-1.5 text-slate-500">
+                  {countOf(small.reduce((n, g) => n + g.ids.length, 0), "small skill")} would become {small.length}, named after their units.
+                  Practice then mixes their questions, and results show one skill instead of many.
+                </p>
+              </div>
+            )}
+          </div>
+        </Card>
+      )}
+
+      <div className="space-y-3">
+        {sections.map((s) => {
+          if (!s.unit && s.quizzes.length === 0 && s.skills.length === 0) return null;
+          const name = s.unit ? s.unit.title : unitItems.length ? "Not in a module" : "No unit";
+          const isOpen = open[s.key] ?? false;
+          const inside = [...s.quizzes, ...s.skills];
+          const group = small.find((g) => g.unitSourceId === s.key);
+          const on = inside.filter((i) => i.include);
+          const summary = countsSentence({ units: 0, ...pick(importCounts(on)) });
+          return (
+            <section key={s.key || "none"} className="rounded-xl border border-slate-200 bg-white shadow-xs" aria-label={name} data-testid="import-unit">
+              <div className="flex items-center gap-3 px-4 py-3">
+                {s.unit && (
+                  <input
+                    type="checkbox"
+                    aria-label={`Import ${name}`}
+                    checked={s.unit.include}
+                    onChange={(e) =>
+                      change([
+                        { ids: [s.unit!.id], set: { include: e.target.checked } },
+                        // Everything in it goes along; what can't come over stays out.
+                        { ids: inside.filter((i) => !e.target.checked || i.questions > 0).map((i) => i.id), set: { include: e.target.checked } },
+                      ])
+                    }
+                    className="size-4 shrink-0 accent-brand-600"
+                  />
+                )}
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpen((o) => ({ ...o, [s.key]: !isOpen }))}
+                  className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 text-left"
+                >
+                  <span className={`font-semibold ${s.unit && !s.unit.include ? "text-slate-500 line-through" : "text-slate-900"}`}>
+                    <span aria-hidden className="mr-1.5 inline-block text-slate-400">
+                      {isOpen ? "▾" : "▸"}
+                    </span>
+                    {name}
+                  </span>
+                  <span className="text-sm text-slate-500">{summary}</span>
+                </button>
+              </div>
+              {isOpen && (
+                <div className="space-y-4 border-t border-slate-100 px-4 py-4">
+                  {s.unit && (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <NameBox item={s.unit} label="Unit name" max={120} onChange={(title) => change([{ ids: [s.unit!.id], set: { title } }], true)} />
+                      {units.length > 0 && (
+                        <label className="text-sm text-slate-700">
+                          Goes in
+                          <select
+                            className={inputClass}
+                            value={s.unit.existingId ?? ""}
+                            onChange={(e) => change([{ ids: [s.unit!.id], set: { existing_id: e.target.value || null } }])}
+                          >
+                            <option value="">A new unit</option>
+                            {units.map((u) => (
+                              <option key={u.id} value={u.id}>
+                                {u.title} (already in this class)
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                    </div>
+                  )}
+                  {s.quizzes.length > 0 && (
+                    <Rows title="Quizzes">
+                      {s.quizzes.map((q) => (
+                        <QuizRow key={q.id} quiz={q} items={items} sizes={sizes} change={change} />
+                      ))}
+                    </Rows>
+                  )}
+                  {s.skills.length > 0 && (
+                    <Rows
+                      title="Question banks"
+                      action={
+                        group && (
+                          <button type="button" className={secondaryButtonClass} onClick={() => combine([group])}>
+                            Combine {group.ids.length} small skills
+                          </button>
+                        )
+                      }
+                    >
+                      {s.skills.map((k) => (
+                        <SkillRow key={k.id} skill={k} near={s.skills} items={items} size={sizes.get(k.id) ?? 0} existing={skills} change={change} />
+                      ))}
+                    </Rows>
+                  )}
+                  {inside.length === 0 && <p className="text-sm text-slate-500">No quizzes or question banks in this module.</p>}
+                </div>
+              )}
+            </section>
+          );
+        })}
+      </div>
+
+      <Card title="What stays in Canvas" description="STEMwise can't bring these over yet. You'll have this list in the report too.">
+        <StaysInCanvas items={items} contents={contents} />
+      </Card>
+
+      <div className="text-sm text-slate-600">
+        {canceling ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <span>Cancel this import? Nothing has been added to your class.</span>
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={async () => {
+                setBusy("cancel");
+                const result = await cancelCourseImport(courseId, importId);
+                if ("error" in result) {
+                  setError(result.error);
+                  setBusy(null);
+                } else router.refresh();
+              }}
+            >
+              {busy === "cancel" ? "Canceling…" : "Yes, cancel it"}
+            </button>
+            <button type="button" className={secondaryButtonClass} onClick={() => setCanceling(false)}>
+              Keep reviewing
+            </button>
+          </div>
+        ) : (
+          <button type="button" className="font-medium text-slate-600 underline underline-offset-2 hover:text-slate-900" onClick={() => setCanceling(true)}>
+            Cancel this import
+          </button>
+        )}
+      </div>
+    </fieldset>
+  );
+}
+
+const pick = ({ skills, practice, assessments }: { skills: number; practice: number; assessments: number }) => ({ skills, practice, assessments });
+
+function Rows({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div>
+      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-slate-700">{title}</h3>
+        {action}
+      </div>
+      <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">{children}</ul>
+    </div>
+  );
+}
+
+function NameBox({ item, label, max, onChange }: { item: ImportItem; label: string; max: number; onChange: (title: string) => void }) {
+  const [text, setText] = useState(item.title);
+  const [known, setKnown] = useState(item.title);
+  // Changed elsewhere (combining, Undo).
+  if (known !== item.title) {
+    setKnown(item.title);
+    setText(item.title);
+  }
+  return (
+    <label className="block min-w-0 text-sm text-slate-700">
+      {label}
+      <input
+        className={inputClass}
+        value={text}
+        maxLength={max}
+        onChange={(e) => {
+          setText(e.target.value);
+          // An empty box waits for a name: the old one stays until then.
+          if (e.target.value.trim()) {
+            setKnown(e.target.value);
+            onChange(e.target.value);
+          }
+        }}
+        onBlur={() => {
+          if (!text.trim()) setText(item.title);
+        }}
+      />
+      {!text.trim() && <span className="text-xs font-medium text-red-700">Type a name, or leave the box to keep the old one.</span>}
+    </label>
+  );
+}
+
+function Notes({ item, children }: { item: ImportItem; children?: React.ReactNode }) {
+  const notes = item.notes.map(noteText).filter((n) => n !== null);
+  const left = item.skipped.length;
+  if (notes.length === 0 && left === 0 && !children) return null;
+  return (
+    <div className="mt-1.5 space-y-0.5 text-xs text-slate-600">
+      {children}
+      {notes.map((n) => (
+        <p key={n.text}>{n.text}</p>
+      ))}
+      {left > 0 && <p>{countOf(left, "question")} can&rsquo;t come over yet.</p>}
+    </div>
+  );
+}
+
+type Change = (choices: ImportChoice[], typing?: boolean) => void;
+
+function QuizRow({ quiz, items, sizes, change }: { quiz: ImportItem; items: ImportItem[]; sizes: Map<string, number>; change: Change }) {
+  const empty = quiz.notes.some((n) => n.code === "quiz-empty" || n.code === "nothing-to-bring");
+  const skills = quizSkills(quiz, items, sizes);
+  return (
+    <li className="px-3 py-3" data-testid="import-quiz">
+      <div className="flex items-start gap-3">
+        <input
+          type="checkbox"
+          aria-label={`Import ${quiz.canvasTitle}`}
+          checked={quiz.include}
+          disabled={empty}
+          onChange={(e) => change([{ ids: [quiz.id], set: { include: e.target.checked } }])}
+          className="mt-8 size-4 shrink-0 accent-brand-600"
+        />
+        <div className="min-w-0 flex-1">
+          <div className="grid gap-3 sm:grid-cols-[1fr_11rem]">
+            <NameBox item={quiz} label="Name" max={200} onChange={(title) => change([{ ids: [quiz.id], set: { title } }], true)} />
+            <label className="text-sm text-slate-700">
+              Becomes
+              <select
+                className={inputClass}
+                value={quiz.target ?? "assessment"}
+                disabled={empty}
+                onChange={(e) => change([{ ids: [quiz.id], set: { target: e.target.value as "practice" | "assessment" } }])}
+              >
+                <option value="practice">Practice</option>
+                <option value="assessment">Assessment</option>
+              </select>
+            </label>
+          </div>
+          <Notes item={quiz}>
+            {!empty && <p>{countOf(quiz.questions, "question")} in Canvas.</p>}
+            {!empty && quiz.include && quiz.target === "practice" && skills.short.length > 0 && (
+              <p className="font-medium text-amber-800">
+                {skills.short.length} of its {countOf(skills.ids.length, "skill")} {skills.short.length === 1 ? "has" : "have"} fewer than {PRACTICE_MINIMUM}{" "}
+                questions, so you can&rsquo;t assign it yet.
+              </p>
+            )}
+          </Notes>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function SkillRow({
+  skill,
+  near,
+  items,
+  size,
+  existing,
+  change,
+}: {
+  skill: ImportItem;
+  /** The skills in the same unit: the ones it can be combined with. */
+  near: ImportItem[];
+  items: ImportItem[];
+  size: number;
+  existing: { id: string; title: string }[];
+  change: Change;
+}) {
+  const into = skill.mergeInto ? items.find((i) => i.id === skill.mergeInto) : undefined;
+  const heads = near.filter((k) => k.id !== skill.id && !k.mergeInto && k.include && k.questions > 0);
+  const place = into ? `m:${into.id}` : skill.existingId ? `e:${skill.existingId}` : "new";
+  return (
+    <li className="px-3 py-3" data-testid="import-skill">
+      <div className="flex items-start gap-3">
+        <input
+          type="checkbox"
+          aria-label={`Import ${skill.canvasTitle}`}
+          checked={skill.include}
+          disabled={skill.questions === 0}
+          onChange={(e) => change([{ ids: [skill.id], set: { include: e.target.checked } }])}
+          className="mt-8 size-4 shrink-0 accent-brand-600"
+        />
+        <div className="min-w-0 flex-1">
+          <div className="grid gap-3 sm:grid-cols-[1fr_15rem]">
+            {into || skill.existingId ? (
+              <p className="self-center text-sm text-slate-900">{skill.canvasTitle}</p>
+            ) : (
+              <NameBox item={skill} label="Skill name" max={200} onChange={(title) => change([{ ids: [skill.id], set: { title } }], true)} />
+            )}
+            {skill.questions > 0 && (
+              <label className="min-w-0 text-sm text-slate-700">
+                Goes in
+                <select
+                  className={inputClass}
+                  value={place}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (v === "new") change([{ ids: [skill.id], set: skill.existingId ? { existing_id: null } : { merge_into: null } }]);
+                    else if (v.startsWith("m:")) change([{ ids: [skill.id], set: { merge_into: v.slice(2) } }]);
+                    else change([{ ids: [skill.id], set: { existing_id: v.slice(2) } }]);
+                  }}
+                >
+                  <option value="new">A skill of its own</option>
+                  {(heads.length > 0 || into) && (
+                    <optgroup label="Combine with">
+                      {into && !heads.includes(into) && <option value={`m:${into.id}`}>{into.title}</option>}
+                      {heads.map((k) => (
+                        <option key={k.id} value={`m:${k.id}`}>
+                          {k.title}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {existing.length > 0 && (
+                    <optgroup label="Already in this class">
+                      {existing.map((k) => (
+                        <option key={k.id} value={`e:${k.id}`}>
+                          {k.title}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </select>
+              </label>
+            )}
+          </div>
+          <Notes item={skill}>
+            {skill.questions > 0 && (
+              <p>
+                {countOf(skill.questions, "question")}
+                {!into && size > skill.questions && `, ${size} with the ones combined into it`}.
+                {!into && !skill.existingId && size < PRACTICE_MINIMUM && ` Practice needs ${PRACTICE_MINIMUM}.`}
+              </p>
+            )}
+            {skill.existingId && <p>They arrive as drafts, so nothing students practice changes.</p>}
+          </Notes>
+        </div>
+      </div>
+    </li>
+  );
+}

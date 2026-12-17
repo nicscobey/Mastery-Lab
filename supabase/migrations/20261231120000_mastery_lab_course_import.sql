@@ -50,7 +50,9 @@ create table public.course_import_items (
   kind            text not null check (kind in ('unit', 'skill', 'quiz')),
   -- Canvas's id for the module, bank or quiz.
   source_id       text not null check (char_length(source_id) between 1 and 100),
+  -- The name it will have, and the name it had in Canvas.
   title           text not null check (char_length(btrim(title)) between 1 and 200),
+  source_title    text not null check (char_length(source_title) <= 200),
   -- The unit item (by source_id) this goes in; null = No unit.
   unit_source_id  text check (char_length(unit_source_id) <= 100),
   include         boolean not null default true,
@@ -323,8 +325,9 @@ begin
   end if;
 
   insert into public.course_import_items
-    (import_id, teacher_id, position, kind, source_id, title, unit_source_id, include, target, existing_id, questions, content, notes, skipped)
-  select p_import_id, v_uid, v_at + e.n::integer, e.v ->> 'kind', e.v ->> 'source_id', left(btrim(e.v ->> 'title'), 200),
+    (import_id, teacher_id, position, kind, source_id, title, source_title, unit_source_id, include, target, existing_id, questions, content, notes, skipped)
+  select p_import_id, v_uid, v_at + e.n::integer, e.v ->> 'kind', e.v ->> 'source_id',
+         left(btrim(e.v ->> 'title'), 200), left(btrim(e.v ->> 'title'), 200),
          e.v ->> 'unit_source_id', coalesce((e.v ->> 'include')::boolean, true), e.v ->> 'target',
          -- A module goes into a unit the class already has by the same name (or from an earlier import).
          case when e.v ->> 'kind' = 'unit' then coalesce(

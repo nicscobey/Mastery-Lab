@@ -8,6 +8,7 @@ import { addAssessment } from "@/lib/assessment-actions";
 import { LocalTime } from "@/app/ui/local-time";
 import { matchesSearch, startsExpanded, stepAmong, type UnitState as Standing } from "@/lib/class-units";
 import type { LabInfo } from "@/lib/labs/registry";
+import { courseImportPath } from "@/lib/paths";
 import {
   createUnit,
   deleteUnit,
@@ -244,7 +245,13 @@ export function UnitsBoard({
       {empty ? (
         <div className="rounded-xl border border-dashed border-slate-300 bg-white px-5 py-8 text-center text-sm text-slate-600">
           <p>This class has no units, practice, labs, assessments or skills yet.</p>
-          <p className="mt-1">Use + New to add a practice, a lab, an assessment, a skill or a unit.</p>
+          <p className="mt-1">
+            Use + New to add a practice, a lab, an assessment, a skill or a unit, or{" "}
+            <Link href={courseImportPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
+              import a Canvas course
+            </Link>
+            .
+          </p>
         </div>
       ) : (
         <>
@@ -350,6 +357,7 @@ function NewMenu({
         >
           Unit
         </button>
+        <MenuLink href={courseImportPath(courseId)} label="Import a Canvas course" />
       </div>
     </details>
   );

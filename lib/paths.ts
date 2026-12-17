@@ -78,6 +78,10 @@ export const questionEditPath = (courseId: string, skillId: string, questionId: 
 export const skillImportPath = (courseId: string, skillId?: string) =>
   withQuery(`/classes/${courseId}/skills/import`, { skill: skillId });
 
+/** Import a whole Canvas course into this class; `report` shows an earlier import's report. */
+export const courseImportPath = (courseId: string, report?: string | null) =>
+  withQuery(`/classes/${courseId}/import`, { report });
+
 // The student's own view of a test in their period: start page, sitting and result.
 export const studentTestPath = (periodTestId: string) => `/tests/${periodTestId}`;
 export const testPreviewPath = (courseId: string, testId: string) => `/classes/${courseId}/tests/${testId}/preview`;
