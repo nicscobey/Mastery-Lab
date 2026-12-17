@@ -126,7 +126,7 @@ test.describe("teacher", () => {
 
   test("extra time saves and shows on the roster", async ({ page }) => {
     await page.goto(studentUrl(students.riley.id));
-    await expect(page.getByText("Applies to every test in this class. (Tests are coming in a later update.)")).toBeVisible();
+    await expect(page.getByText("Applies to every assessment in this class.")).toBeVisible();
     await page.getByLabel("Extra time on tests").selectOption("2");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("Extra time saved.")).toBeVisible();
