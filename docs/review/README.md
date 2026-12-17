@@ -30,7 +30,7 @@ Each has a recommended answer in the place named.
 
 # Dec 16, 2026: game-meter
 
-- **`game-meter`** (from `fix-new-link-test`, not deployed): each practice
+- **`game-meter`** (from `fix-new-link-test`): each practice
   card shows the skill's last 10 answers and "3 more right puts you at
   Proficient", with a short celebration when the student gets there. One
   database change, an index that makes starting practice faster; it can go
