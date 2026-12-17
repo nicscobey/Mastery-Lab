@@ -53,6 +53,8 @@ const RPCS = [
   'save_practice_lock', 'save_practice_settings',
   // Printing (step 10).
   'create_print_set', 'record_paper_score',
+  // The Hard-card rule, switched off (docs/game-mode-path-rule-design.md).
+  'set_question_difficulty',
   // Canvas course import, phase 1 (docs/canvas-course-import-plan.md).
   'begin_course_import', 'cancel_course_import', 'claim_course_import', 'course_import_uploaded', 'fail_course_import',
   'fail_course_item', 'finish_course_import', 'import_course_item', 'save_course_import_choices', 'stage_course_import',
@@ -168,7 +170,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 180 RPCs, 33 RLS helpers and 15 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 181 RPCs, 33 RLS helpers and 15 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);
