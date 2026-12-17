@@ -5,27 +5,18 @@ Each has a recommended answer in the place named.
 1. **Game mode, steps 2 to 4** (points, daily cap, class bar, next year's
    copy): questions 1 to 4 in `docs/game-mode-design.md`. Answering these
    lets the next batches start.
-2. **Game mode, step 5, Hard cards count toward Proficient:** five questions in
-   `docs/game-mode-path-rule-design.md`. The main one: I recommend 2 Hard
-   right among the last **10**, not the last 5. With 5, a student could lose
-   Proficient by answering four Easy cards right.
-3. **Carrying progress when a student changes period:** three questions in
-   `docs/carry-progress-design.md`. The main one: does the carried work count
-   in the new period's grade? Recommended: yes, with the dates it was done.
-4. **Delete two unused calendar columns?** (`docs/roadmap.md`, 2026-12-10, item
-   4.) Recommended: yes, but it deletes old data and can't be undone, so it
-   needs your OK.
-5. **Should assessment and practice settings also wait until they're ready,**
-   as class settings now do? Recommended: yes, a small batch.
 
-# Queue, night of Dec 16, 2026
+# Dec 17, 2026
 
-Nothing deployed. Branches in order, each from the one before:
-`fix-new-link-test` → `game-meter` → `density-speed` →
-`settings-early-clicks`. Only `game-meter` has a database change.
+`game-meter`, `density-speed` and `settings-early-clicks` are **live** (Dec 17,
+2026), with the database change `20261230120000`.
 
-The queue is empty. Nothing else on the roadmap was both decided and free of
-questions, so two design documents were written instead (2 and 3 above).
+- **`long-lists`** (from `main`, not deployed): **fixes blank grades in big
+  classes.** Past 1,000 grades in a class, the rest show "—" today. Also,
+  classes with more than about 215 skills open again. No database change.
+  Review: `docs/review/long-lists.md`.
+
+# Night of Dec 16, 2026 (all live)
 
 - **`settings-early-clicks`** (D2, from `density-speed`): class settings no
   longer ignores a click that comes before the page is ready. Its controls

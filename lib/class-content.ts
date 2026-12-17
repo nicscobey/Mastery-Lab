@@ -1,5 +1,6 @@
 import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
+import { allRows, rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 
 // Read-only queries for a class (a `courses` row), its units, practice and
@@ -127,17 +128,25 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
       .eq("course_id", courseId)
       .eq("teacher_id", teacherId),
     supabase.from("units").select("id, title, position").eq("course_id", courseId).order("position"),
-    supabase
-      .from("activities")
-      .select("id, kind, review_id, lab_id, assessment_id, unit_id, position, archived_at")
-      .eq("course_id", courseId)
-      .order("position"),
-    supabase
-      .from("learning_objectives")
-      .select("id, title, code, description, archived_at, unit_id, position, course_id")
-      .eq("course_id", courseId)
-      .eq("teacher_id", teacherId),
-    supabase.from("course_shared_skills").select("objective_id, unit_id, position").eq("course_id", courseId),
+    allRows(() =>
+      supabase
+        .from("activities")
+        .select("id, kind, review_id, lab_id, assessment_id, unit_id, position, archived_at")
+        .eq("course_id", courseId)
+        .order("position")
+        .order("id"),
+    ),
+    allRows(() =>
+      supabase
+        .from("learning_objectives")
+        .select("id, title, code, description, archived_at, unit_id, position, course_id")
+        .eq("course_id", courseId)
+        .eq("teacher_id", teacherId)
+        .order("id"),
+    ),
+    allRows(() =>
+      supabase.from("course_shared_skills").select("objective_id, unit_id, position").eq("course_id", courseId).order("objective_id"),
+    ),
   ]);
   if (courses.error || periods.error || units.error || activities.error || homeSkills.error || sharedIn.error) {
     throw new Error("Could not load this class.");
@@ -154,39 +163,47 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
   const skillIds = [...homeIds, ...sharedIds];
 
   const [reviews, reviewSkills, assignments, sharedSkills, shares, questions, labAssignments, tests, testAssignments, held] = await Promise.all([
-    reviewIds.length
-      ? supabase.from("reviews").select("id, title, status, archived_at").in("id", reviewIds)
-      : empty(),
-    reviewIds.length ? supabase.from("review_objectives").select("review_id").in("review_id", reviewIds) : empty(),
-    reviewIds.length
-      ? supabase.from("assignments").select("id, review_id, class_id, due_at, archived_at").in("review_id", reviewIds)
-      : empty(),
-    sharedIds.length
-      ? supabase
-          .from("learning_objectives")
-          .select("id, title, code, description, archived_at, course_id")
-          .in("id", sharedIds)
-      : empty(),
-    skillIds.length ? supabase.from("course_shared_skills").select("course_id, objective_id").in("objective_id", skillIds) : empty(),
-    skillIds.length
-      ? supabase.from("questions").select("id, objective_id").in("objective_id", skillIds).eq("status", "active")
-      : empty(),
-    labActivityIds.length
-      ? supabase
-          .from("lab_assignments")
-          .select("id, activity_id, class_id, opens_at, due_at, graded, completion, archived_at")
-          .in("activity_id", labActivityIds)
-      : empty(),
-    testIds.length
-      ? supabase.from("assessments").select("id, title, kind, status, time_limit_minutes, archived_at").in("id", testIds)
-      : empty(),
-    testIds.length
-      ? supabase
-          .from("assessment_assignments")
-          .select("id, assessment_id, class_id, opens_at, closes_at, archived_at, graded")
-          .in("assessment_id", testIds)
-      : empty(),
-    skillIds.length ? supabase.from("held_questions").select("question_id").in("objective_id", skillIds) : empty(),
+    rowsFor(reviewIds, (ids) => supabase.from("reviews").select("id, title, status, archived_at").in("id", ids).order("id")),
+    rowsFor(reviewIds, (ids) =>
+      supabase.from("review_objectives").select("review_id").in("review_id", ids).order("review_id").order("objective_id"),
+    ),
+    rowsFor(reviewIds, (ids) =>
+      supabase.from("assignments").select("id, review_id, class_id, due_at, archived_at").in("review_id", ids).order("id"),
+    ),
+    rowsFor(sharedIds, (ids) =>
+      supabase.from("learning_objectives").select("id, title, code, description, archived_at, course_id").in("id", ids).order("id"),
+    ),
+    rowsFor(skillIds, (ids) =>
+      supabase
+        .from("course_shared_skills")
+        .select("course_id, objective_id")
+        .in("objective_id", ids)
+        .order("objective_id")
+        .order("course_id"),
+    ),
+    rowsFor(skillIds, (ids) =>
+      supabase.from("questions").select("id, objective_id").in("objective_id", ids).eq("status", "active").order("id"),
+    ),
+    rowsFor(labActivityIds, (ids) =>
+      supabase
+        .from("lab_assignments")
+        .select("id, activity_id, class_id, opens_at, due_at, graded, completion, archived_at")
+        .in("activity_id", ids)
+        .order("id"),
+    ),
+    rowsFor(testIds, (ids) =>
+      supabase.from("assessments").select("id, title, kind, status, time_limit_minutes, archived_at").in("id", ids).order("id"),
+    ),
+    rowsFor(testIds, (ids) =>
+      supabase
+        .from("assessment_assignments")
+        .select("id, assessment_id, class_id, opens_at, closes_at, archived_at, graded")
+        .in("assessment_id", ids)
+        .order("id"),
+    ),
+    rowsFor(skillIds, (ids) =>
+      supabase.from("held_questions").select("question_id").in("objective_id", ids).order("question_id").order("assessment_id"),
+    ),
   ]);
   if (
     reviews.error ||
@@ -203,9 +220,9 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
     throw new Error("Could not load this class.");
   }
   const labAssignmentIds = (labAssignments.data ?? []).map((a) => a.id as string);
-  const labAttempts = labAssignmentIds.length
-    ? await supabase.from("lab_attempts").select("assignment_id").in("assignment_id", labAssignmentIds).limit(5000)
-    : { data: [] as { assignment_id: string }[], error: null };
+  const labAttempts = await rowsFor(labAssignmentIds, (ids) =>
+    supabase.from("lab_attempts").select("assignment_id").in("assignment_id", ids).order("id"),
+  );
   if (labAttempts.error) throw new Error("Could not load this class.");
   const startedAssignments = new Set((labAttempts.data ?? []).map((a) => a.assignment_id as string));
 
@@ -365,15 +382,24 @@ export async function getClassProficiency(
 ): Promise<{ skillId: string; periodId: string | null; active: number; proficient: number }[]> {
   await io();
   const supabase = await createClient();
-  let query = supabase
-    .from("skill_proficiency_by_period")
-    .select("objective_id, class_id, active_students, proficient_students")
-    .eq("course_id", courseId);
-  if (skillIds) {
-    if (skillIds.length === 0) return [];
-    query = query.in("objective_id", skillIds);
-  }
-  const { data, error } = await query;
+  const rows = () =>
+    supabase
+      .from("skill_proficiency_by_period")
+      .select("objective_id, class_id, active_students, proficient_students")
+      .eq("course_id", courseId)
+      .order("objective_id")
+      .order("class_id");
+  const { data, error } = await (skillIds
+    ? rowsFor(skillIds, (ids) =>
+        supabase
+          .from("skill_proficiency_by_period")
+          .select("objective_id, class_id, active_students, proficient_students")
+          .eq("course_id", courseId)
+          .in("objective_id", ids)
+          .order("objective_id")
+          .order("class_id"),
+      )
+    : allRows(rows));
   if (error) throw new Error("Could not load proficiency.");
   return (data ?? []).map((r) => ({
     skillId: r.objective_id,
@@ -418,14 +444,18 @@ export async function getClassSkill(
   const supabase = await createClient();
   const reviewIds = content.activities.map((a) => a.reviewId);
   const [uses, stats, proficiency, held] = await Promise.all([
-    reviewIds.length
-      ? supabase.from("review_objectives").select("review_id").eq("objective_id", skillId).in("review_id", reviewIds)
-      : empty(),
-    supabase
-      .from("skill_question_stats")
-      .select("question_id, class_id, answers, correct, top_wrong_choice_id, top_wrong_picks")
-      .eq("course_id", content.course.id)
-      .eq("objective_id", skillId),
+    rowsFor(reviewIds, (ids) =>
+      supabase.from("review_objectives").select("review_id").eq("objective_id", skillId).in("review_id", ids).order("review_id"),
+    ),
+    allRows(() =>
+      supabase
+        .from("skill_question_stats")
+        .select("question_id, class_id, answers, correct, top_wrong_choice_id, top_wrong_picks")
+        .eq("course_id", content.course.id)
+        .eq("objective_id", skillId)
+        .order("question_id")
+        .order("class_id"),
+    ),
     getClassProficiency(content.course.id, [skillId]),
     supabase.from("held_questions").select("question_id, assessment_title, assigned").eq("objective_id", skillId),
   ]);
@@ -537,4 +567,3 @@ function countBy(keys: string[]): Map<string, number> {
   return m;
 }
 
-const empty = () => Promise.resolve({ data: [] as never[], error: null });
