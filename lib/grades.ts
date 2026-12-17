@@ -25,9 +25,9 @@ export type CellStatus =
   | "missing"
   | "submitted";
 
-/** One student's work on one practice, lab or test in one period (a gradebook_cells, lab_gradebook_cells or test_gradebook_cells row). */
+/** One student's work on one practice, lab, test or video in one period (a gradebook_cells, lab_gradebook_cells, test_gradebook_cells or video_gradebook_cells row). */
 export type GradeCell = {
-  kind: "practice" | "lab" | "test";
+  kind: "practice" | "lab" | "test" | "video";
   /** The practice's or the lab's assignment in that period. */
   assignmentId: string;
   periodId: string;
@@ -56,6 +56,8 @@ export type GradeCell = {
   overridden?: boolean;
   /** Points the class's late policy took off (step 6); 0 or missing without one. */
   lateDeduction?: number;
+  /** Videos: every question answered. */
+  finished?: boolean;
   /** The class has a late and missing policy applied: late work counts (reduced) and Missing has its grade. */
   policyOn?: boolean;
 };
@@ -164,6 +166,10 @@ export const labHandedIn = (cell: GradeCell | null) =>
     cell.status === "graded" ||
     cell.status === "complete" ||
     cell.status === "late");
+
+/** A video with every question answered (for "12 of 29 finished"). Status "late" is finished only after the due time. */
+export const videoFinished = (cell: GradeCell | null) =>
+  !!cell && cell.kind === "video" && !!cell.finished;
 
 /** A test handed in (for "12 of 29 submitted"). */
 export const testSubmitted = (cell: GradeCell | null) => !!cell && cell.kind === "test" && cell.status === "submitted";

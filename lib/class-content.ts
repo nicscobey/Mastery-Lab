@@ -64,6 +64,9 @@ export type ClassVideo = {
   position: number;
   /** One per period it's assigned to. */
   assignments: { id: string; periodId: string; opensAt: string; dueAt: string | null; archived: boolean }[];
+  /** Questions on its timeline, and how many are graded (it counts toward the grade once one is). */
+  questions: number;
+  gradedQuestions: number;
 };
 
 /** A skill in this class: its home class, or shared with it. */
@@ -170,7 +173,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
   const homeIds = (homeSkills.data ?? []).map((s) => s.id);
   const skillIds = [...homeIds, ...sharedIds];
 
-  const [reviews, reviewSkills, assignments, sharedSkills, shares, questions, labAssignments, tests, testAssignments, held, videos, videoAssignments] = await Promise.all([
+  const [reviews, reviewSkills, assignments, sharedSkills, shares, questions, labAssignments, tests, testAssignments, held, videos, videoAssignments, videoQuestions] = await Promise.all([
     reviewIds.length
       ? supabase.from("reviews").select("id, title, status, archived_at").in("id", reviewIds)
       : empty(),
@@ -210,6 +213,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
     videoIds.length
       ? supabase.from("video_assignments").select("id, video_id, class_id, opens_at, due_at, archived_at").in("video_id", videoIds)
       : empty(),
+    videoIds.length ? supabase.from("video_questions").select("video_id, kind, graded").in("video_id", videoIds).limit(20000) : empty(),
   ]);
   if (
     reviews.error ||
@@ -223,7 +227,8 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
     testAssignments.error ||
     held.error ||
     videos.error ||
-    videoAssignments.error
+    videoAssignments.error ||
+    videoQuestions.error
   ) {
     throw new Error("Could not load this class.");
   }
@@ -382,6 +387,8 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
               dueAt: (x.due_at as string | null) ?? null,
               archived: x.archived_at !== null,
             })),
+          questions: (videoQuestions.data ?? []).filter((q) => q.video_id === v.id).length,
+          gradedQuestions: (videoQuestions.data ?? []).filter((q) => q.video_id === v.id && q.kind === "choice" && q.graded).length,
         };
       }),
     activities: (activities.data ?? [])

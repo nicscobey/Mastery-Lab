@@ -28,6 +28,7 @@ export function useProgressSaver(assignmentId: string | null) {
   const [server, setServer] = useState<{ furthest: number; completed: boolean } | null>(null);
   // The retry timer calls the latest send through this.
   const again = useRef<() => void>(() => {});
+  const current = useRef<Promise<void> | null>(null);
 
   const send = useCallback(
     async (keepalive = false) => {
@@ -49,6 +50,8 @@ export function useProgressSaver(assignmentId: string | null) {
       inFlight.current = true;
       setState("saving");
       lastSave.current = Date.now();
+      let done = () => {};
+      current.current = new Promise<void>((resolve) => (done = resolve));
       try {
         const res = await fetch("/api/video-progress", { method: "POST", headers: { "content-type": "application/json" }, body });
         if (res.status === 403) {
@@ -77,6 +80,7 @@ export function useProgressSaver(assignmentId: string | null) {
         retryTimer.current = window.setTimeout(() => again.current(), wait);
       } finally {
         inFlight.current = false;
+        done();
       }
     },
     [assignmentId],
@@ -124,5 +128,13 @@ export function useProgressSaver(assignmentId: string | null) {
     };
   }, [assignmentId, send]);
 
-  return { state, server, onTick, onPlayingChange, saveNow: () => send() };
+  /** Saves where they are now, after any save already on its way (before answering a question). */
+  const flush = useCallback(async () => {
+    if (inFlight.current && current.current) await current.current;
+    dirty.current = true;
+    await send();
+    return failures.current === 0;
+  }, [send]);
+
+  return { state, server, onTick, onPlayingChange, saveNow: () => send(), flush };
 }

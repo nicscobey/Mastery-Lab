@@ -10,10 +10,22 @@ import { LocalTime } from "@/app/ui/local-time";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
 import { useToast } from "@/app/ui/toast";
 import { VideoLinkField, type CheckedVideo } from "@/app/ui/video-link-field";
-import { VideoPlayer } from "@/app/ui/video/video-player";
+import { PickFromBank, QuestionEditor, QuestionList, QuestionTimeline } from "@/app/ui/video/video-questions";
+import { VideoPlayer, type PlayerHandle } from "@/app/ui/video/video-player";
 import type { TabStatus } from "@/lib/assessment-page";
 import { assignVideo, replaceVideo, saveVideoLength, saveVideoPeriod, saveVideoSettings } from "@/lib/video-actions";
-import type { TeacherVideo, VideoPeriodRow, VideoStudentRow } from "@/lib/video-data";
+import type { TeacherVideo, VideoPeriodRow, VideoSkill, VideoStudentRow } from "@/lib/video-data";
+import { setVideoCategory } from "@/lib/video-question-actions";
+import {
+  CREDIT_LABELS,
+  gradedText,
+  scoreText,
+  TRIES_CHOICES,
+  triesFromValue,
+  triesValue,
+  type LaterTryCredit,
+  type TeacherQuestion,
+} from "@/lib/video-questions";
 import {
   formatTime,
   parseTime,
@@ -49,10 +61,20 @@ export function VideoBuilder({
   showTip,
   more,
   rowActions,
+  activityId,
+  questions,
+  skills,
+  categories,
+  defaultCategoryId,
 }: {
   courseId: string;
   breadcrumb: React.ReactNode;
   video: TeacherVideo;
+  activityId: string;
+  questions: TeacherQuestion[];
+  skills: VideoSkill[];
+  categories: { id: string; name: string }[];
+  defaultCategoryId: string | null;
   periods: VideoPeriodRow[];
   /** The class's live periods it isn't assigned to yet. */
   unassigned: { id: string; label: string }[];
@@ -67,17 +89,27 @@ export function VideoBuilder({
   const assigned = periods.length;
   const live = periods.filter((p) => !p.archived);
   const watched = students.filter((s) => s.status === "watched").length;
+  const finished = students.filter((s) => s.finishedAt !== null).length;
+  const graded = questions.filter((q) => q.kind === "choice" && q.graded).length;
   const statuses: Record<VideoTab, TabStatus> = {
     video: {
       tone: "done",
-      text: [SOURCE_LABELS[video.source], video.durationSeconds ? formatTime(video.durationSeconds) : null].filter(Boolean).join(" · "),
+      text: [
+        SOURCE_LABELS[video.source],
+        video.durationSeconds ? formatTime(video.durationSeconds) : null,
+        questions.length ? `${questions.length} ${questions.length === 1 ? "question" : "questions"}` : "No questions",
+      ]
+        .filter(Boolean)
+        .join(" · "),
     },
-    settings: { tone: "done", text: videoSettingsSummary(video) },
+    settings: { tone: "done", text: videoSettingsSummary({ ...video, graded: graded > 0 }) },
     periods: assigned === 0 ? { tone: "todo", text: "Not assigned yet" } : { tone: "done", text: videoStatusTag(live.length) },
     results:
       assigned === 0
         ? { tone: "todo", text: "Opens once assigned" }
-        : { tone: "done", text: `${watched} of ${students.length} watched` },
+        : questions.length
+          ? { tone: "done", text: `${finished} of ${students.length} finished` }
+          : { tone: "done", text: `${watched} of ${students.length} watched` },
   };
   const tabs = [...VIDEO_TABS];
   return (
@@ -99,10 +131,19 @@ export function VideoBuilder({
       more={more}
       primary={null}
       panels={{
-        video: <VideoTabPanel courseId={courseId} video={video} />,
-        settings: <SettingsPanel courseId={courseId} video={video} />,
+        video: <VideoTabPanel courseId={courseId} video={video} questions={questions} skills={skills} />,
+        settings: (
+          <SettingsPanel
+            courseId={courseId}
+            video={video}
+            activityId={activityId}
+            questions={questions}
+            categories={categories}
+            defaultCategoryId={defaultCategoryId}
+          />
+        ),
         periods: <PeriodsPanel courseId={courseId} video={video} periods={periods} unassigned={unassigned} rowActions={rowActions} />,
-        results: <ResultsPanel video={video} periods={periods} students={students} />,
+        results: <ResultsPanel video={video} periods={periods} students={students} questionCount={video.source === "drive" ? 0 : questions.length} />,
       }}
     />
   );
@@ -111,8 +152,19 @@ export function VideoBuilder({
 // ---------------------------------------------------------------------------
 // Video & questions
 
-function VideoTabPanel({ courseId, video }: { courseId: string; video: TeacherVideo }) {
+function VideoTabPanel({ courseId, video, questions, skills }: { courseId: string; video: TeacherVideo; questions: TeacherQuestion[]; skills: VideoSkill[] }) {
   const router = useRouter();
+  const player = useRef<PlayerHandle>(null);
+  const [now, setNow] = useState(video.startSeconds ?? 0);
+  // What the side panel shows: a question being edited, a new one, the bank, or nothing.
+  const [panel, setPanel] = useState<{ kind: "edit"; id: string } | { kind: "new"; at: number } | { kind: "bank"; at: number } | null>(null);
+  const range = playRange(video);
+  const selected = panel?.kind === "edit" ? (questions.find((q) => q.id === panel.id) ?? null) : null;
+  const select = (id: string) => {
+    setPanel({ kind: "edit", id });
+    const q = questions.find((x) => x.id === id);
+    if (q) player.current?.seek(q.at);
+  };
   const toast = useToast();
   const reported = useRef(false);
   const [replacing, setReplacing] = useState(false);
@@ -125,9 +177,12 @@ function VideoTabPanel({ courseId, video }: { courseId: string; video: TeacherVi
     <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <div className="space-y-3">
         <VideoPlayer
+          ref={player}
           key={video.url}
           video={video}
           limitSkips={false}
+          questions={questions.map((q) => ({ id: q.id, at: q.at, done: true }))}
+          onTick={(t) => setNow(t.time)}
           onDuration={(d) => {
             const whole = Math.round(d);
             if (reported.current || whole === video.durationSeconds || disabled) return;
@@ -144,6 +199,58 @@ function VideoTabPanel({ courseId, video }: { courseId: string; video: TeacherVi
             Open the original
           </a>
         </p>
+        <section aria-labelledby="video-questions" className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="video-questions" className="text-sm font-semibold text-slate-900">
+              Questions{questions.length ? ` (${questions.length})` : ""}
+            </h2>
+            {video.source !== "drive" && !disabled && (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className={primaryButtonClass}
+                  onClick={() => {
+                    player.current?.pause();
+                    setPanel({ kind: "new", at: Math.round(Math.max(now, range.start)) });
+                  }}
+                  data-testid="add-question"
+                >
+                  + Add question at {formatTime(Math.round(Math.max(now, range.start)))}
+                </button>
+                <button
+                  type="button"
+                  className={secondaryButtonClass}
+                  onClick={() => {
+                    player.current?.pause();
+                    setPanel({ kind: "bank", at: Math.round(Math.max(now, range.start)) });
+                  }}
+                  data-testid="pick-question"
+                >
+                  Pick from question bank
+                </button>
+              </div>
+            )}
+          </div>
+          {video.source !== "drive" && questions.length > 0 && (
+            <QuestionTimeline
+              courseId={courseId}
+              questions={questions}
+              range={range}
+              current={now}
+              selectedId={selected?.id ?? null}
+              onSelect={select}
+              disabled={disabled}
+            />
+          )}
+          <QuestionList questions={questions} selectedId={selected?.id ?? null} onSelect={select} />
+          {questions.length === 0 && (
+            <p className="rounded-lg border border-dashed border-slate-300 bg-white p-4 text-sm text-slate-600" data-testid="video-no-questions">
+              {video.source === "drive"
+                ? "Google Drive videos can't have questions: Drive's player can't be paused for them. Students can watch it, and it isn't graded."
+                : "Students can watch this video, but it won't count toward the grade until you add a question. Pause where you want one, then + Add question."}
+            </p>
+          )}
+        </section>
         {!disabled && (
           <div className="rounded-lg border border-slate-200 bg-white p-4">
             {!replacing ? (
@@ -195,18 +302,43 @@ function VideoTabPanel({ courseId, video }: { courseId: string; video: TeacherVi
       </div>
 
       <div className="space-y-5">
-        {video.source !== "drive" && <TrimFields courseId={courseId} video={video} disabled={disabled} />}
-        <NoteField courseId={courseId} video={video} disabled={disabled} />
-        <section aria-labelledby="video-questions" className="rounded-lg border border-dashed border-slate-300 bg-white p-4">
-          <h2 id="video-questions" className="text-sm font-semibold text-slate-900">
-            Questions
-          </h2>
-          <p className="mt-1 text-sm text-slate-600" data-testid="video-no-questions">
-            {video.source === "drive"
-              ? "Google Drive videos can't have questions: Drive's player can't be paused for them. Students can watch it, and it isn't graded."
-              : "Students can watch this video, but it won't count toward the grade until you add a question."}
-          </p>
-        </section>
+        {panel?.kind === "edit" && selected && (
+          <QuestionEditor
+            key={selected.id}
+            courseId={courseId}
+            videoId={video.id}
+            question={selected}
+            newAt={selected.at}
+            all={questions}
+            skills={skills}
+            range={range}
+            onDone={() => setPanel(null)}
+            onSaved={(id) => setPanel({ kind: "edit", id })}
+          />
+        )}
+        {panel?.kind === "new" && (
+          <QuestionEditor
+            key={`new-${panel.at}`}
+            courseId={courseId}
+            videoId={video.id}
+            question={null}
+            newAt={panel.at}
+            all={questions}
+            skills={skills}
+            range={range}
+            onDone={() => setPanel(null)}
+            onSaved={(id) => setPanel({ kind: "edit", id })}
+          />
+        )}
+        {panel?.kind === "bank" && (
+          <PickFromBank courseId={courseId} videoId={video.id} skills={skills} at={panel.at} onDone={() => setPanel(null)} />
+        )}
+        {!panel && (
+          <>
+            {video.source !== "drive" && <TrimFields courseId={courseId} video={video} disabled={disabled} />}
+            <NoteField courseId={courseId} video={video} disabled={disabled} />
+          </>
+        )}
       </div>
     </div>
   );
@@ -320,20 +452,135 @@ function NoteField({ courseId, video, disabled }: { courseId: string; video: Tea
 // ---------------------------------------------------------------------------
 // Settings
 
-function SettingsPanel({ courseId, video }: { courseId: string; video: TeacherVideo }) {
-  const [values, setValues] = useState({ skipMode: video.skipMode, maxSpeed: video.maxSpeed, captionsOn: video.captionsOn });
+function SettingsPanel({
+  courseId,
+  video,
+  activityId,
+  questions,
+  categories,
+  defaultCategoryId,
+}: {
+  courseId: string;
+  video: TeacherVideo;
+  activityId: string;
+  questions: TeacherQuestion[];
+  categories: { id: string; name: string }[];
+  defaultCategoryId: string | null;
+}) {
+  const [values, setValues] = useState({
+    skipMode: video.skipMode,
+    maxSpeed: video.maxSpeed,
+    captionsOn: video.captionsOn,
+    triesPerQuestion: video.triesPerQuestion,
+    laterTryCredit: video.laterTryCredit,
+    showAnswerAfter: video.showAnswerAfter,
+    rewatchWithAnswers: video.rewatchWithAnswers,
+  });
+  const [category, setCategory] = useState(video.categoryId ?? "");
   const changed = videoSettingsNotDefault(values);
-  const tag = (k: "skipMode" | "maxSpeed" | "captionsOn") => (changed.has(k) ? <NotDefault /> : null);
+  const tag = (k: Parameters<typeof changed.has>[0]) => (changed.has(k) ? <NotDefault /> : null);
   const speedId = useId();
+  const triesId = useId();
+  const categoryId = useId();
   const speed = useAutosave((v: number) => saveVideoSettings(courseId, video.id, { max_speed: v }));
+  const tries = useAutosave((v: number | null) => saveVideoSettings(courseId, video.id, { tries_per_question: v }));
+  const cat = useAutosave((v: string | null) => setVideoCategory(courseId, activityId, v));
   const disabled = video.archived;
+  const graded = questions.filter((q) => q.kind === "choice" && q.graded).length;
+  const hasQuestions = questions.length > 0 && video.source !== "drive";
   return (
     <div className="divide-y divide-slate-100">
-      <Row label="Counts toward the grade" hint="A video counts once it has a graded question.">
+      <Row label="Counts toward the grade" hint="Score = points from graded questions ÷ points possible. Done = every question answered.">
         <p className="text-sm text-slate-700" data-testid="video-graded">
-          Not graded: it has no questions yet. Watching alone earns nothing.
+          {gradedText(graded, questions.length, video.source)}
         </p>
       </Row>
+      {categories.length > 0 && (
+        <Row
+          label="Grade category"
+          htmlFor={categoryId}
+          tag={(category || null) !== defaultCategoryId ? <NotDefault /> : null}
+          saved={<SavedCheck state={cat.state} error={cat.error} />}
+        >
+          <select
+            id={categoryId}
+            value={category}
+            disabled={disabled}
+            onChange={(e) => {
+              setCategory(e.target.value);
+              cat.saveNow(e.target.value || null);
+            }}
+            className={`${inputClass} mt-0 w-56`}
+            data-testid="video-category"
+          >
+            <option value="">No category</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </Row>
+      )}
+      {hasQuestions && (
+        <>
+          <Row
+            label="Tries per question"
+            htmlFor={triesId}
+            hint="Extra tries for one student: on the Results tab."
+            tag={tag("triesPerQuestion")}
+            saved={<SavedCheck state={tries.state} error={tries.error} />}
+          >
+            <select
+              id={triesId}
+              value={triesValue(values.triesPerQuestion)}
+              disabled={disabled}
+              onChange={(e) => {
+                const v = triesFromValue(e.target.value);
+                setValues((x) => ({ ...x, triesPerQuestion: v }));
+                tries.saveNow(v);
+              }}
+              className={`${inputClass} mt-0 w-40`}
+              data-testid="video-tries"
+            >
+              {TRIES_CHOICES.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </Row>
+          <ChoiceField<LaterTryCredit>
+            legend="A right answer on a later try earns"
+            value={values.laterTryCredit}
+            choices={(["full", "half", "none"] as const).map((c) => [c, CREDIT_LABELS[c]] as [LaterTryCredit, string])}
+            save={(v) => saveVideoSettings(courseId, video.id, { later_try_credit: v })}
+            onChange={(v) => setValues((x) => ({ ...x, laterTryCredit: v }))}
+            disabled={disabled}
+            tag={tag("laterTryCredit")}
+            testId="video-credit"
+          />
+          <SwitchField
+            label="Show the right answer after the last try"
+            value={values.showAnswerAfter}
+            save={(v) => saveVideoSettings(courseId, video.id, { show_answer_after: v })}
+            onChange={(v) => setValues((x) => ({ ...x, showAnswerAfter: v }))}
+            disabled={disabled}
+            tag={tag("showAnswerAfter")}
+            testId="video-show-answer"
+          />
+          <SwitchField
+            label="Rewatch with answers after finishing"
+            hint="Students see every right answer once they've finished. Their score doesn't change."
+            value={values.rewatchWithAnswers}
+            save={(v) => saveVideoSettings(courseId, video.id, { rewatch_with_answers: v })}
+            onChange={(v) => setValues((x) => ({ ...x, rewatchWithAnswers: v }))}
+            disabled={disabled}
+            tag={tag("rewatchWithAnswers")}
+            testId="video-rewatch-answers"
+          />
+        </>
+      )}
       <ChoiceField<SkipMode>
         legend="Skipping ahead"
         value={values.skipMode}
@@ -579,7 +826,17 @@ function AssignPlanner({ courseId, videoId, unassigned, first }: { courseId: str
 // ---------------------------------------------------------------------------
 // Results
 
-function ResultsPanel({ video, periods, students }: { video: TeacherVideo; periods: VideoPeriodRow[]; students: VideoStudentRow[] }) {
+function ResultsPanel({
+  video,
+  periods,
+  students,
+  questionCount,
+}: {
+  video: TeacherVideo;
+  periods: VideoPeriodRow[];
+  students: VideoStudentRow[];
+  questionCount: number;
+}) {
   const [period, setPeriod] = useState("all");
   const shown = useMemo(() => (period === "all" ? students : students.filter((s) => s.periodId === period)), [period, students]);
   if (periods.length === 0) {
@@ -640,6 +897,16 @@ function ResultsPanel({ video, periods, students }: { video: TeacherVideo; perio
                 <th scope="col" className="px-3 py-2 font-medium">
                   How far
                 </th>
+                {questionCount > 0 && (
+                  <>
+                    <th scope="col" className="px-3 py-2 font-medium">
+                      Answered
+                    </th>
+                    <th scope="col" className="px-3 py-2 font-medium">
+                      Score
+                    </th>
+                  </>
+                )}
                 <th scope="col" className="px-3 py-2 font-medium">
                   Last watched
                 </th>
@@ -654,6 +921,16 @@ function ResultsPanel({ video, periods, students }: { video: TeacherVideo; perio
                   {periods.length > 1 && <td className="px-3 py-2 text-slate-700">{labelFor.get(s.periodId)}</td>}
                   <td className="px-3 py-2 text-slate-700">{VIDEO_STATUS_LABELS[s.status]}</td>
                   <td className="px-3 py-2 text-slate-700 tabular-nums">{video.source === "drive" ? "—" : watchedSoFar(s.furthest, range)}</td>
+                  {questionCount > 0 && (
+                    <>
+                      <td className="px-3 py-2 text-slate-700 tabular-nums" data-testid="video-student-answered">
+                        {s.questionsDone} of {questionCount}
+                      </td>
+                      <td className="px-3 py-2 text-slate-700 tabular-nums" data-testid="video-student-score">
+                        {s.pointsPossible > 0 && s.questionsDone > 0 ? scoreText(s.pointsEarned, s.pointsPossible) : "—"}
+                      </td>
+                    </>
+                  )}
                   <td className="px-3 py-2 text-slate-700">{s.lastWatchedAt ? <LocalTime value={s.lastWatchedAt} /> : "—"}</td>
                 </tr>
               ))}

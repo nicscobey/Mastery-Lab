@@ -33,6 +33,8 @@ import { applyDefaultsToDrafts, saveCategories, saveCourseDefaults, type SavedCa
 import type { GradebookSettings } from "@/lib/gradebook-data";
 import type { LatePolicyState } from "@/lib/late-policy";
 import { managePeriodsPath } from "@/lib/paths";
+import { CREDIT_LABELS, TRIES_CHOICES, triesFromValue, triesValue } from "@/lib/video-questions";
+import { SPEEDS } from "@/lib/videos";
 
 // Class settings › Gradebook & defaults (docs/one-page-builder-design.md §9).
 // Everything saves as the teacher edits: the pill at the top says whether it
@@ -519,8 +521,11 @@ function Defaults({
                 ]}
               />
             )}
-            {k !== "lab" && <SheetsField courseId={courseId} kind={k} initial={defaults[k].reference_sheet_ids} sheets={sheets} />}
-            {k !== "lab" && (
+            {k === "video" && <VideoFields courseId={courseId} defaults={defaults.video} />}
+            {(k === "assessment" || k === "practice") && (
+              <SheetsField courseId={courseId} kind={k} initial={defaults[k].reference_sheet_ids} sheets={sheets} />
+            )}
+            {(k === "assessment" || k === "practice") && (
               <ChoiceField
                 courseId={courseId}
                 kind={k}
@@ -543,7 +548,8 @@ function Defaults({
                 ]}
               />
             )}
-            <ApplyToDrafts courseId={courseId} kind={k} count={drafts[k]} />
+            {/* Videos have no drafts: each keeps the settings it was made with. */}
+            {k !== "video" && <ApplyToDrafts courseId={courseId} kind={k} count={drafts[k] ?? 0} />}
           </div>
         ))}
       </div>
@@ -657,6 +663,76 @@ function AssessmentFields({ courseId, defaults }: { courseId: string; defaults: 
 }
 
 /** Attempts allowed for new assessments: 1 (the default), 2, 3 or Unlimited (§7). */
+/** Videos: the question rules and playback new videos start with. */
+function VideoFields({ courseId, defaults }: { courseId: string; defaults: CourseDefaults["video"] }) {
+  const id = useId();
+  const [tries, setTries] = useState(triesValue(defaults.tries_per_question));
+  const saveTries = useDefaultSave<number | null>(courseId, "video", "tries_per_question");
+  const [speed, setSpeed] = useState(defaults.max_speed);
+  const saveSpeed = useDefaultSave<number>(courseId, "video", "max_speed");
+  return (
+    <>
+      <FieldRow label="Tries per question" htmlFor={`${id}-tries`} saved={<SavedCheck state={saveTries.state} error={saveTries.error} />}>
+        <select
+          id={`${id}-tries`}
+          className={`${inputClass} mt-0 w-auto`}
+          value={tries}
+          onChange={(e) => {
+            setTries(e.target.value);
+            saveTries.saveNow(triesFromValue(e.target.value));
+          }}
+          data-testid="default-video-tries"
+        >
+          {TRIES_CHOICES.map(([v, label]) => (
+            <option key={v} value={v}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </FieldRow>
+      <ChoiceField
+        courseId={courseId}
+        kind="video"
+        setting="later_try_credit"
+        legend="A right answer on a later try earns"
+        initial={defaults.later_try_credit}
+        choices={(["full", "half", "none"] as const).map((c) => [c, CREDIT_LABELS[c]] as ["full" | "half" | "none", string])}
+      />
+      <SwitchField courseId={courseId} kind="video" setting="show_answer_after" label="Show the right answer after the last try" initial={defaults.show_answer_after} />
+      <SwitchField courseId={courseId} kind="video" setting="rewatch_with_answers" label="Rewatch with answers after finishing" initial={defaults.rewatch_with_answers} />
+      <ChoiceField
+        courseId={courseId}
+        kind="video"
+        setting="skip_mode"
+        legend="Skipping ahead"
+        initial={defaults.skip_mode}
+        choices={[
+          ["watched", "Only to parts they've already watched"],
+          ["free", "Skip freely"],
+        ]}
+      />
+      <FieldRow label="Fastest playback speed" htmlFor={`${id}-speed`} saved={<SavedCheck state={saveSpeed.state} error={saveSpeed.error} />}>
+        <select
+          id={`${id}-speed`}
+          className={`${inputClass} mt-0 w-auto`}
+          value={speed}
+          onChange={(e) => {
+            setSpeed(Number(e.target.value));
+            saveSpeed.saveNow(Number(e.target.value));
+          }}
+        >
+          {SPEEDS.map((s) => (
+            <option key={s} value={s}>
+              {s === 1 ? "1× (normal only)" : `${s}×`}
+            </option>
+          ))}
+        </select>
+      </FieldRow>
+      <SwitchField courseId={courseId} kind="video" setting="captions_on" label="Captions on to start" initial={defaults.captions_on} />
+    </>
+  );
+}
+
 function AttemptsDefault({ courseId, initial }: { courseId: string; initial: number | null }) {
   const id = useId();
   const [value, setValue] = useState(initial);

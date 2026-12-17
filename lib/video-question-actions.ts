@@ -1,0 +1,190 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { requireTeacher } from "@/lib/auth";
+import { isUuid } from "@/lib/classes";
+import { createClient } from "@/lib/supabase/server";
+import type { VideoResult } from "@/lib/video-actions";
+import type { QuestionKind } from "@/lib/video-questions";
+
+// Questions on a video's timeline (docs/unit-videos-design.md, V2). Every
+// write is an RPC that checks the video is the teacher's and, once students
+// have answered, refuses changes that would change their scores
+// (migration 20270106120000).
+
+const invalid: VideoResult = { error: "Something on this page is out of date. Reload the page and try again.", retry: false };
+
+function plain(error: { code?: string; message: string }): { error: string; retry: boolean } {
+  if (error.code === "42501") return { error: "You don't have permission to do that. Reload the page and try again.", retry: false };
+  const m = /^mastery_lab: (.+)$/.exec(error.message);
+  if (m && ["22023", "23514", "23505", "P0001"].includes(error.code ?? "")) {
+    return { error: m[1].charAt(0).toUpperCase() + m[1].slice(1) + ".", retry: false };
+  }
+  return { error: "Couldn't save. Check your connection.", retry: true };
+}
+
+const refresh = (courseId: string) => {
+  revalidatePath(`/classes/${courseId}`, "layout");
+  revalidatePath("/");
+};
+
+export type QuestionFields = {
+  prompt?: string;
+  choices?: string[];
+  /** 0-based here; the database counts from 1. */
+  correctIndex?: number;
+  points?: number;
+  graded?: boolean;
+  objectiveId?: string | null;
+  rewatchFrom?: number | null;
+  feedback?: string;
+};
+
+const isSecond = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 86400;
+
+/** Checks and renames the fields for the RPC; null when something isn't right. */
+function toRpc(f: QuestionFields): Record<string, unknown> | null {
+  if (!f || typeof f !== "object") return null;
+  const out: Record<string, unknown> = {};
+  if (f.prompt !== undefined) {
+    if (typeof f.prompt !== "string" || f.prompt.length > 5000) return null;
+    out.prompt = f.prompt;
+  }
+  if (f.choices !== undefined) {
+    if (!Array.isArray(f.choices) || f.choices.length > 6 || f.choices.some((c) => typeof c !== "string" || c.length > 1000)) return null;
+    out.choices = f.choices;
+  }
+  if (f.correctIndex !== undefined) {
+    if (!Number.isInteger(f.correctIndex) || f.correctIndex < 0 || f.correctIndex > 5) return null;
+    out.correct_index = f.correctIndex + 1;
+  }
+  if (f.points !== undefined) {
+    if (typeof f.points !== "number" || !Number.isFinite(f.points)) return null;
+    out.points = Math.round(f.points * 100) / 100;
+  }
+  if (f.graded !== undefined) {
+    if (typeof f.graded !== "boolean") return null;
+    out.graded = f.graded;
+  }
+  if (f.objectiveId !== undefined) {
+    if (f.objectiveId !== null && !isUuid(f.objectiveId)) return null;
+    out.objective_id = f.objectiveId;
+  }
+  if (f.rewatchFrom !== undefined) {
+    if (f.rewatchFrom !== null && !isSecond(f.rewatchFrom)) return null;
+    out.rewatch_from = f.rewatchFrom;
+  }
+  if (f.feedback !== undefined) {
+    if (typeof f.feedback !== "string" || f.feedback.length > 2000) return null;
+    out.feedback = f.feedback;
+  }
+  return out;
+}
+
+/** "+ Add question at 4:05". Returns the new question's id. */
+export async function addVideoQuestion(
+  courseId: string,
+  videoId: string,
+  kind: QuestionKind,
+  at: number,
+  fields: QuestionFields,
+): Promise<VideoResult & { id?: string }> {
+  await requireTeacher();
+  const rpc = toRpc(fields);
+  if (!isUuid(courseId) || !isUuid(videoId) || (kind !== "choice" && kind !== "reflection") || !isSecond(at) || !rpc) return invalid;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("add_video_question", { p_video_id: videoId, p_kind: kind, p_at: at, p_fields: rpc });
+  if (error) return plain(error);
+  refresh(courseId);
+  return { ok: true, id: data as string, message: "Question added" };
+}
+
+export async function updateVideoQuestion(courseId: string, questionId: string, fields: QuestionFields): Promise<VideoResult> {
+  await requireTeacher();
+  const rpc = toRpc(fields);
+  if (!isUuid(courseId) || !isUuid(questionId) || !rpc || Object.keys(rpc).length === 0) return invalid;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("update_video_question", { p_question_id: questionId, p_fields: rpc });
+  if (error) return plain(error);
+  refresh(courseId);
+  return { ok: true };
+}
+
+/** Drag or arrow keys on the timeline. Never changes a score. */
+export async function moveVideoQuestion(courseId: string, questionId: string, at: number): Promise<VideoResult> {
+  await requireTeacher();
+  if (!isUuid(courseId) || !isUuid(questionId) || !isSecond(at)) return invalid;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("move_video_question", { p_question_id: questionId, p_at: at });
+  if (error) return plain(error);
+  refresh(courseId);
+  return { ok: true };
+}
+
+export async function removeVideoQuestion(courseId: string, questionId: string): Promise<VideoResult> {
+  await requireTeacher();
+  if (!isUuid(courseId) || !isUuid(questionId)) return invalid;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("remove_video_question", { p_question_id: questionId });
+  if (error) return plain(error);
+  refresh(courseId);
+  return { ok: true, message: "Question removed" };
+}
+
+/** "Pick from question bank": copies of the ticked questions at one time. */
+export async function addVideoQuestionsFromBank(
+  courseId: string,
+  videoId: string,
+  questionIds: string[],
+  at: number,
+): Promise<VideoResult & { ids?: string[] }> {
+  await requireTeacher();
+  if (!isUuid(courseId) || !isUuid(videoId) || !isSecond(at) || !Array.isArray(questionIds) || questionIds.length === 0 || questionIds.length > 20 || !questionIds.every(isUuid)) {
+    return invalid;
+  }
+  const supabase = await createClient();
+  const ids: string[] = [];
+  for (const id of questionIds) {
+    const { data, error } = await supabase.rpc("add_video_question_from_bank", { p_video_id: videoId, p_question_id: id, p_at: at });
+    if (error) {
+      refresh(courseId);
+      return { ...plain(error), ids };
+    }
+    ids.push(data as string);
+  }
+  refresh(courseId);
+  return { ok: true, ids, message: ids.length === 1 ? "Question added" : `${ids.length} questions added` };
+}
+
+/** "Save to question bank" (under its own skill, or the one chosen). */
+export async function saveVideoQuestionToBank(courseId: string, questionId: string, objectiveId: string | null): Promise<VideoResult> {
+  await requireTeacher();
+  if (!isUuid(courseId) || !isUuid(questionId) || (objectiveId !== null && !isUuid(objectiveId))) return invalid;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("save_video_question_to_bank", { p_question_id: questionId, p_objective_id: objectiveId });
+  if (error) return plain(error);
+  refresh(courseId);
+  return { ok: true, message: "Saved to the question bank" };
+}
+
+/** The video's gradebook category (null = Not graded). */
+export async function setVideoCategory(courseId: string, activityId: string, categoryId: string | null): Promise<VideoResult> {
+  await requireTeacher();
+  if (!isUuid(courseId) || !isUuid(activityId) || (categoryId !== null && !isUuid(categoryId))) return invalid;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_item_category", { p_activity_id: activityId, p_category_id: categoryId });
+  if (error) return plain(error);
+  refresh(courseId);
+  return { ok: true };
+}
+
+/** A student's extra tries on every question of this video (in their period). */
+export async function setVideoStudentExtraTries(courseId: string, assignmentId: string, studentId: string, extra: number): Promise<VideoResult> {
+  await requireTeacher();
+  if (!isUuid(courseId) || !isUuid(assignmentId) || !isUuid(studentId) || !Number.isInteger(extra)) return invalid;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_video_student_extra_tries", { p_assignment_id: assignmentId, p_student_id: studentId, p_extra: extra });
+  if (error) return plain(error);
+  refresh(courseId);
+  return { ok: true, message: extra === 0 ? "Extra tries removed" : `${extra} extra ${extra === 1 ? "try" : "tries"} on each question` };
+}

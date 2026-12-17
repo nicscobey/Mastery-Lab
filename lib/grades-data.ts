@@ -9,6 +9,7 @@ import {
   pickCell,
   studentAverage,
   testSubmitted,
+  videoFinished,
   type CellStatus,
   type GradeCell,
 } from "@/lib/grades";
@@ -39,7 +40,9 @@ export function readGradesQuery(query: Record<string, string | string[] | undefi
 
 export type GradesColumn = {
   activityId: string;
-  kind: "practice" | "lab" | "test";
+  kind: "practice" | "lab" | "test" | "video";
+  /** Videos only. */
+  videoId?: string | null;
   /** Tests only. */
   testId?: string | null;
   testKind?: "quiz" | "test";
@@ -66,7 +69,7 @@ export type GradesAverageRow = {
   /** A period's label, or "All periods". */
   label: string;
   /** Per column: the average of past-due work (null: nothing past due), and "12 of 29 proficient" (labs: handed in). */
-  columns: { average: number | null; proficient: number; handedIn: number; submitted: number; of: number }[];
+  columns: { average: number | null; proficient: number; handedIn: number; submitted: number; finished: number; of: number }[];
   /** The mean of the students' averages. */
   average: number | null;
 };
@@ -126,6 +129,24 @@ type TestViewRow = {
   overridden: boolean | null;
 };
 
+type VideoViewRow = {
+  late_deduction?: number | string | null;
+  policy_on?: boolean | null;
+  video_assignment_id: string;
+  class_id: string;
+  activity_id: string;
+  student_id: string;
+  graded: boolean;
+  opens_at: string;
+  status: "not_started" | "in_progress" | "handed_in" | "graded" | "late" | "missing";
+  grade_pct: number | string | null;
+  score_pct: number | string | null;
+  late_pct: number | string | null;
+  points_earned: number | string | null;
+  points_possible: number | string | null;
+  finished_at: string | null;
+};
+
 type ViewRow = {
   late_deduction?: number | string | null;
   policy_on?: boolean | null;
@@ -169,7 +190,8 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     a.assignments.filter((x) => !x.archived && shownIds.has(x.periodId));
   type Item = {
     activityId: string;
-    kind: "practice" | "lab" | "test";
+    kind: "practice" | "lab" | "test" | "video";
+    videoId?: string;
     testId?: string;
     testKind?: "quiz" | "test";
     reviewId: string | null;
@@ -219,6 +241,24 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
         position: t.position,
         assigned: liveIn(t).map((x) => ({ id: x.id, mode: x.graded ? ("graded" as const) : ("formative" as const), dueAt: x.closesAt })),
       })),
+    // Videos (docs/unit-videos-design.md): graded once a question is.
+    ...content.videos
+      .filter((v) => !v.archived)
+      .map((v) => ({
+        activityId: v.activityId,
+        kind: "video" as const,
+        videoId: v.videoId,
+        reviewId: null,
+        labId: null,
+        title: v.title,
+        unitId: v.unitId,
+        position: v.position,
+        assigned: liveIn(v).map((x) => ({
+          id: x.id,
+          mode: v.gradedQuestions > 0 && v.source !== "drive" ? ("graded" as const) : ("formative" as const),
+          dueAt: x.dueAt,
+        })),
+      })),
   ];
   const inUnit = items
     .filter((a) => a.assigned.length > 0)
@@ -243,7 +283,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
   if (pastYear || shown.length === 0) return { ...base, columns: [], groups: [], averages: [] };
 
   const supabase = await createClient();
-  const [cellsRes, labCellsRes, testCellsRes, enrollmentsRes, modesRes] = await Promise.all([
+  const [cellsRes, labCellsRes, testCellsRes, videoCellsRes, enrollmentsRes, modesRes] = await Promise.all([
     supabase
       .from("gradebook_cells")
       .select(
@@ -264,13 +304,20 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       .eq("course_id", courseId)
       .eq("live", true),
     supabase
+      .from("video_gradebook_cells")
+      .select(
+        "video_assignment_id, class_id, activity_id, student_id, graded, opens_at, status, grade_pct, score_pct, late_pct, points_earned, points_possible, finished_at, late_deduction, policy_on",
+      )
+      .eq("course_id", courseId)
+      .eq("live", true),
+    supabase
       .from("class_enrollments")
       .select("class_id, student_id")
       .in("class_id", [...shownIds])
       .eq("status", "active"),
     supabase.from("assignments").select("id, mode").in("class_id", [...shownIds]),
   ]);
-  if (cellsRes.error || labCellsRes.error || testCellsRes.error || enrollmentsRes.error || modesRes.error) {
+  if (cellsRes.error || labCellsRes.error || testCellsRes.error || videoCellsRes.error || enrollmentsRes.error || modesRes.error) {
     throw new Error("Could not load this class's grades.");
   }
 
@@ -283,6 +330,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
         kind: a.kind,
         testId: a.testId ?? null,
         testKind: a.testKind,
+        videoId: a.videoId ?? null,
         reviewId: a.reviewId,
         labId: a.labId,
         title: a.title,
@@ -369,6 +417,33 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     byKey.set(key, list);
   }
 
+  for (const r of (videoCellsRes.data ?? []) as VideoViewRow[]) {
+    const key = `${r.student_id}:${r.activity_id}`;
+    const list = byKey.get(key) ?? [];
+    const earned = num(r.points_earned);
+    const possible = num(r.points_possible);
+    list.push({
+      kind: "video",
+      assignmentId: r.video_assignment_id,
+      periodId: r.class_id,
+      reviewId: null,
+      reportAttemptId: null,
+      mode: r.graded ? "graded" : "formative",
+      status: r.status,
+      gradePct: num(r.grade_pct),
+      currentPct: num(r.score_pct) ?? 0,
+      latePct: num(r.late_pct),
+      skillsProficient: 0,
+      skillsTotal: 0,
+      opensAt: r.opens_at,
+      points: earned !== null && possible !== null && possible > 0 ? { earned, possible } : null,
+      finished: r.finished_at !== null,
+      lateDeduction: Number(r.late_deduction ?? 0),
+      policyOn: r.policy_on === true,
+    });
+    byKey.set(key, list);
+  }
+
   const enrolled = (enrollmentsRes.data ?? []) as { class_id: string; student_id: string }[];
   const names = await displayNames(supabase, [...new Set(enrolled.map((e) => e.student_id))]);
   const groups = shown
@@ -400,6 +475,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
         proficient: cells.filter(allSkillsProficient).length,
         handedIn: cells.filter(labHandedIn).length,
         submitted: cells.filter(testSubmitted).length,
+        finished: cells.filter(videoFinished).length,
         of: cells.length,
       };
     }),

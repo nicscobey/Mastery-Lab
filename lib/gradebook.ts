@@ -2,15 +2,16 @@
 // §9): the shapes the Class settings page works with, and the small rules it
 // shows. The database checks everything again (migration 20261221120000).
 
-export type DefaultsKind = "assessment" | "practice" | "lab";
-export const DEFAULTS_KINDS: DefaultsKind[] = ["assessment", "practice", "lab"];
+export type DefaultsKind = "assessment" | "practice" | "lab" | "video";
+export const DEFAULTS_KINDS: DefaultsKind[] = ["assessment", "practice", "lab", "video"];
 
 /** Tab labels: what teachers call each kind (docs/navigation-redesign.md). */
-export const KIND_LABELS: Record<DefaultsKind, string> = { assessment: "Assessments", practice: "Practice", lab: "Labs" };
+export const KIND_LABELS: Record<DefaultsKind, string> = { assessment: "Assessments", practice: "Practice", lab: "Labs", video: "Videos" };
 export const KIND_SINGULAR: Record<DefaultsKind, [string, string]> = {
   assessment: ["draft assessment", "draft assessments"],
   practice: ["draft practice", "draft practices"],
   lab: ["draft lab", "draft labs"],
+  video: ["video", "videos"],
 };
 
 export type GradebookCategory = { id: string; name: string; weight: number; items: number };
@@ -76,7 +77,18 @@ export type PracticeDefaults = {
   after_lock?: "practice" | "closed";
 };
 export type LabDefaults = { category_id: string | null; lab_grading: "score" | "completion" };
-export type CourseDefaults = { assessment: AssessmentDefaults; practice: PracticeDefaults; lab: LabDefaults };
+/** Videos (docs/unit-videos-design.md): new videos start with these; tries 1–3 or null (unlimited). */
+export type VideoDefaults = {
+  category_id: string | null;
+  tries_per_question: number | null;
+  later_try_credit: "full" | "half" | "none";
+  show_answer_after: boolean;
+  rewatch_with_answers: boolean;
+  skip_mode: "watched" | "free";
+  max_speed: number;
+  captions_on: boolean;
+};
+export type CourseDefaults = { assessment: AssessmentDefaults; practice: PracticeDefaults; lab: LabDefaults; video: VideoDefaults };
 
 /** The same words as the test's own form (lib/test-rules.ts RELEASE_CHOICES), the default first. */
 export const RESULTS_RELEASE_LABELS: [ResultsRelease, string][] = [

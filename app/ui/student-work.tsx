@@ -5,6 +5,7 @@ import { myLabAction, myLabProgressText } from "@/lib/lab-grades";
 import { labPageHref, labRunHref } from "@/lib/labs/registry";
 import type { StudentAssignment, StudentSkill, StudentTest } from "@/lib/student-pages-data";
 import { studentTestPath, studentVideoPath } from "@/lib/paths";
+import { questionsLabel, scoreText } from "@/lib/video-questions";
 import { formatTime, lengthLabel, VIDEO_STATUS_LABELS } from "@/lib/videos";
 import { SKILL_STATE_WORDS, skillsWord } from "@/lib/student-pages";
 
@@ -45,7 +46,7 @@ export function assignmentAction(a: StudentAssignment) {
   if (a.kind === "video") {
     const page = studentVideoPath(a.id);
     const v = a.video;
-    if (v?.status === "watched") return { label: "Watch again", href: page, page };
+    if (v?.finished) return { label: "Watch again", href: page, page };
     if (v?.status === "in_progress" && v.positionSeconds !== null && v.positionSeconds > v.startSeconds + 1) {
       return { label: `Keep watching from ${formatTime(v.positionSeconds - v.startSeconds)}`, href: page, page };
     }
@@ -77,11 +78,14 @@ export function skillsLine(a: { skillsProficient: number; skillsTotal: number })
   return `${a.skillsProficient} of ${a.skillsTotal} ${skillsWord(a.skillsTotal)} proficient`;
 }
 
-/** "12 min · Watching", "Watched". */
+/** "12 min · Watching", "Watched"; with questions "12 min · 4 questions", "1 of 4 answered", "Finished · 3 of 4 pts". */
 export function videoLine(a: StudentAssignment) {
   const v = a.video;
   if (!v) return "Video";
-  return [lengthLabel(v.lengthSeconds), VIDEO_STATUS_LABELS[v.status]].filter(Boolean).join(" · ");
+  if (v.questionsTotal === 0) return [lengthLabel(v.lengthSeconds), VIDEO_STATUS_LABELS[v.status]].filter(Boolean).join(" · ");
+  if (v.finished) return v.pointsPossible > 0 ? `Finished · ${scoreText(v.pointsEarned, v.pointsPossible)}` : "Finished";
+  if (v.questionsDone > 0) return `${v.questionsDone} of ${v.questionsTotal} answered`;
+  return [lengthLabel(v.lengthSeconds), questionsLabel(v.questionsTotal, v.pointsPossible), v.status === "in_progress" ? "Watching" : null].filter(Boolean).join(" · ");
 }
 
 /** One assignment: label, title, class, progress, due date and its button. */
@@ -204,7 +208,7 @@ function VideoRow({ a, action, showClass }: { a: StudentAssignment; action: Retu
       <span className="w-[21rem] max-w-full text-sm text-slate-600 tabular-nums">{videoLine(a)}</span>
       {a.state === "done" ? (
         <Link href={action.page} className="min-w-24 text-right text-sm font-medium text-accent-700 hover:text-accent-800">
-          Watched
+          {a.video && a.video.questionsTotal > 0 ? "Finished" : "Watched"}
         </Link>
       ) : (
         <Link href={action.href} className="min-w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800">

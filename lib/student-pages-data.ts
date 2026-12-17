@@ -62,6 +62,13 @@ export type StudentVideoInfo = {
   /** Where they stopped (for "Keep watching from 4:05"). */
   positionSeconds: number | null;
   startSeconds: number;
+  /** Questions on its timeline (V2), how many they've answered, and whether all are. */
+  questionsTotal: number;
+  questionsDone: number;
+  finished: boolean;
+  /** Points so far out of the graded questions' points (0 of 0 when nothing is graded). */
+  pointsEarned: number;
+  pointsPossible: number;
 };
 
 export type StudentAssignment = {
@@ -208,7 +215,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       .in("class_id", periodIds),
     supabase
       .from("my_video_assignments")
-      .select("video_assignment_id, class_id, course_id, unit_id, activity_position, title, duration_seconds, start_seconds, end_seconds, effective_due_at, position_seconds, status")
+      .select("video_assignment_id, class_id, course_id, unit_id, activity_position, title, duration_seconds, start_seconds, end_seconds, effective_due_at, position_seconds, status, questions_total, questions_done, points_earned, points_possible, finished_at, graded")
       .in("class_id", periodIds),
   ]);
   for (const r of [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, myTests, myVideos]) {
@@ -337,9 +344,12 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
     });
   }
 
-  // Unit videos: ungraded for now; watched to the end = done.
+  // Unit videos: done once every question is answered; with no questions,
+  // once watched to the end. Graded once a question is (docs/unit-videos-design.md).
   for (const row of myVideos.data ?? []) {
     const status = row.status as StudentVideoInfo["status"];
+    const questionsTotal = Number(row.questions_total ?? 0);
+    const finished = questionsTotal > 0 ? row.finished_at !== null : status === "watched";
     const start = row.start_seconds === null ? 0 : num(row.start_seconds);
     const end = row.end_seconds !== null ? num(row.end_seconds) : row.duration_seconds !== null ? num(row.duration_seconds) : null;
     const dueAt = (row.effective_due_at as string | null) ?? null;
@@ -352,6 +362,11 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
         lengthSeconds: end === null ? null : Math.max(0, end - start),
         positionSeconds: row.position_seconds === null ? null : num(row.position_seconds),
         startSeconds: start,
+        questionsTotal,
+        questionsDone: Number(row.questions_done ?? 0),
+        finished,
+        pointsEarned: Number(row.points_earned ?? 0),
+        pointsPossible: Number(row.points_possible ?? 0),
       },
       lab: null,
       reviewId: "",
@@ -359,16 +374,16 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       courseId: row.course_id as string,
       title: row.title as string,
       className: periodName.get(row.class_id as string) ?? period?.name ?? "",
-      mode: "formative",
+      mode: row.graded ? "graded" : "formative",
       dueAt,
       skillsTotal: 0,
       skillsProficient: 0,
       currentPct: 0,
-      finalized: status === "watched",
+      finalized: finished,
       gradePct: null,
       inProgressAttemptId: null,
-      answered: status !== "not_started",
-      state: status === "watched" ? "done" : dueAt !== null && Date.parse(dueAt) < now.getTime() ? "past_due" : "open",
+      answered: status !== "not_started" || Number(row.questions_done ?? 0) > 0,
+      state: finished ? "done" : dueAt !== null && Date.parse(dueAt) < now.getTime() ? "past_due" : "open",
       unitId: (row.unit_id as string | null) ?? null,
       position: (row.activity_position as number | null) ?? Number.MAX_SAFE_INTEGER,
     });

@@ -1,20 +1,33 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { primaryButtonClass } from "@/app/ui/form-styles";
+import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
+import { StudentQuestionPanel, type AnswerState } from "@/app/ui/video/student-question";
 import { useProgressSaver } from "@/app/ui/video/use-progress-saver";
 import { VideoPlayer, type PlayerHandle } from "@/app/ui/video/video-player";
-import { markVideoWatched } from "@/lib/student-video-actions";
+import { answerVideoQuestion, markVideoWatched } from "@/lib/student-video-actions";
 import type { MyVideo } from "@/lib/student-videos";
-import { lengthLabel, playRange, VIDEO_STATUS_LABELS, watchButtonLabel, watchLength } from "@/lib/videos";
+import {
+  byTime,
+  pointsText,
+  questionEarned,
+  questionResultText,
+  questionsLabel,
+  scoreText,
+  type StudentQuestions,
+} from "@/lib/video-questions";
+import { formatTime, lengthLabel, playRange, VIDEO_STATUS_LABELS, watchButtonLabel, watchLength } from "@/lib/videos";
 
-// The student's video page body (docs/unit-videos-design.md, Student 2–3):
-// title, due, status, length, the teacher's note, the rules, "Start
-// watching" (or "Keep watching from 4:05"), and the player. Their place
-// saves as they go; the header line says whether it's saved.
+// The student's video page body (docs/unit-videos-design.md, Student 2–6):
+// title, due, status, length and questions, the teacher's note, the rules,
+// "Start watching" (or "Keep watching from 4:05 · 1 of 4 answered"), and
+// the player. It stops at each question, which opens beside the video
+// (below it on a phone). Their place and answers save as they go; the
+// header line says whether they're saved. Finished: a receipt with the
+// score and each question, and "Rewatch with answers".
 
-export function StudentVideo({ video, now }: { video: MyVideo; now: number }) {
+export function StudentVideo({ video, questions, now }: { video: MyVideo; questions: StudentQuestions | null; now: number }) {
   const player = useRef<PlayerHandle>(null);
   const range = playRange(video);
   const saver = useProgressSaver(video.source === "drive" ? null : video.id);
@@ -22,9 +35,60 @@ export function StudentVideo({ video, now }: { video: MyVideo; now: number }) {
   const [length, setLength] = useState(watchLength(video));
   const [driveError, setDriveError] = useState<string | null>(null);
   const [marking, startMarking] = useTransition();
-  const shownStatus = saver.server?.completed ? "watched" : status;
+  const [qs, setQs] = useState<StudentQuestions | null>(questions);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [answerState, setAnswerState] = useState<AnswerState>("idle");
+  const [answerError, setAnswerError] = useState<string | null>(null);
+  const [showAnswers, setShowAnswers] = useState(false);
+
+  const list = qs ? byTime(qs.questions) : [];
+  const hasQuestions = list.length > 0;
+  const finished = qs?.finished ?? false;
+  const watched = saver.server?.completed || status === "watched";
   const resumeAt = video.positionSeconds ?? range.start;
-  const late = video.dueAt !== null && Date.parse(video.dueAt) < now && shownStatus !== "watched";
+  const late = video.dueAt !== null && Date.parse(video.dueAt) < now && !(hasQuestions ? finished : watched);
+  const open = list.find((q) => q.id === openId) ?? null;
+  const answeredCount = list.filter((q) => q.done).length;
+
+  const statusWord = hasQuestions
+    ? finished
+      ? "Finished"
+      : answeredCount > 0 || status !== "not_started"
+        ? `In progress · ${answeredCount} of ${list.length} answered`
+        : "Not started"
+    : VIDEO_STATUS_LABELS[watched ? "watched" : status];
+
+  const startLabel = (() => {
+    const base = watchButtonLabel(hasQuestions ? (finished ? "watched" : status === "watched" ? "in_progress" : status) : watched ? "watched" : status, resumeAt, range.start);
+    return hasQuestions && !finished && base.startsWith("Keep") ? `${base} · ${answeredCount} of ${list.length} answered` : base;
+  })();
+
+  const answer = async (questionId: string, value: { choiceId: string } | { text: string }) => {
+    setAnswerError(null);
+    setAnswerState("sending");
+    // Their place first, so the server knows they reached the question.
+    await saver.flush();
+    const r = await answerVideoQuestion(video.id, questionId, value);
+    setAnswerState("idle");
+    if (!r.ok) {
+      setAnswerError(r.retry ? "Not saved. Check your connection, then try again." : r.error);
+      return;
+    }
+    setQs((prev) =>
+      prev
+        ? {
+            ...prev,
+            finished: r.finished,
+            finishedAt: r.finished ? (prev.finishedAt ?? new Date().toISOString()) : null,
+            earned: r.earned,
+            possible: r.possible,
+            done: r.done,
+            total: r.total,
+            questions: prev.questions.map((q) => (q.id === questionId ? r.question : q)),
+          }
+        : prev,
+    );
+  };
 
   return (
     <article className="space-y-5" data-testid="student-video">
@@ -41,15 +105,24 @@ export function StudentVideo({ video, now }: { video: MyVideo; now: number }) {
             <span>No due date</span>
           )}
           <span aria-hidden>·</span>
-          <span data-testid="video-status">{VIDEO_STATUS_LABELS[shownStatus]}</span>
+          <span data-testid="video-status">{statusWord}</span>
           {lengthLabel(length) && (
             <>
               <span aria-hidden>·</span>
               <span>{lengthLabel(length)}</span>
             </>
           )}
-          <span aria-hidden>·</span>
-          <span>Not graded</span>
+          {hasQuestions && qs ? (
+            <>
+              <span aria-hidden>·</span>
+              <span data-testid="video-question-count">{questionsLabel(list.length, qs.possible)}</span>
+            </>
+          ) : (
+            <>
+              <span aria-hidden>·</span>
+              <span>Not graded</span>
+            </>
+          )}
           {video.source !== "drive" && <SaveLine state={saver.state} />}
         </p>
       </header>
@@ -63,58 +136,103 @@ export function StudentVideo({ video, now }: { video: MyVideo; now: number }) {
 
       {video.source !== "drive" && (
         <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">
-          <li>Your place saves as you go. Leave any time and come back to pick up where you stopped.</li>
+          {hasQuestions && <li>The video pauses for each question.</li>}
+          {hasQuestions && <li>Miss one? Rewatch that part and try again.</li>}
+          <li>
+            {hasQuestions ? "Your place and answers save as you go." : "Your place saves as you go."} Leave any time and come back to pick up
+            where you stopped.
+          </li>
           {video.skipMode === "watched" && <li>You can skip back, and ahead to parts you&rsquo;ve already watched.</li>}
         </ul>
       )}
 
-      {shownStatus === "watched" && (
-        <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900" data-testid="video-watched">
-          ✓ You watched this video
-          {video.completedAt && (
-            <>
-              {" "}
-              (<LocalTime value={video.completedAt} />)
-            </>
-          )}
-          . You can watch it again any time.
-        </p>
+      {hasQuestions && finished && qs ? (
+        <Receipt
+          video={video}
+          qs={qs}
+          showAnswers={showAnswers}
+          onShowAnswers={() => {
+            setShowAnswers(true);
+            player.current?.seek(range.start);
+            player.current?.play();
+          }}
+        />
+      ) : (
+        !hasQuestions &&
+        watched && (
+          <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900" data-testid="video-watched">
+            ✓ You watched this video
+            {video.completedAt && (
+              <>
+                {" "}
+                (<LocalTime value={video.completedAt} />)
+              </>
+            )}
+            . You can watch it again any time.
+          </p>
+        )
       )}
 
-      {video.source !== "drive" && (
+      {video.source !== "drive" && !open && (
         <button
           type="button"
           className={primaryButtonClass}
           onClick={() => {
             const p = player.current;
             if (!p) return;
-            if (shownStatus === "watched" && p.time() >= (range.end ?? Infinity) - 1) p.seek(range.start);
+            if ((watched || finished) && p.time() >= (range.end ?? Infinity) - 1) p.seek(range.start);
             p.play();
           }}
           data-testid="start-watching"
         >
-          {watchButtonLabel(shownStatus, resumeAt, range.start)}
+          {startLabel}
         </button>
       )}
 
-      <VideoPlayer
-        ref={player}
-        video={video}
-        initialPosition={resumeAt}
-        initialFurthest={video.furthestSeconds ?? range.start}
-        limitSkips
-        onDuration={(d) => {
-          if (video.durationSeconds === null) setLength(watchLength({ ...video, durationSeconds: Math.round(d) }));
-        }}
-        onTick={saver.onTick}
-        onPlayingChange={(playing) => {
-          saver.onPlayingChange(playing);
-          if (playing && status === "not_started") setStatus("in_progress");
-        }}
-        onEnded={() => void saver.saveNow()}
-      />
+      <div className={open ? "grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]" : undefined}>
+        <VideoPlayer
+          ref={player}
+          video={video}
+          initialPosition={resumeAt}
+          initialFurthest={video.furthestSeconds ?? range.start}
+          limitSkips
+          questions={list.map((q) => ({ id: q.id, at: q.at, done: q.done }))}
+          onQuestion={hasQuestions ? (id) => setOpenId(id) : undefined}
+          onDuration={(d) => {
+            if (video.durationSeconds === null) setLength(watchLength({ ...video, durationSeconds: Math.round(d) }));
+          }}
+          onTick={saver.onTick}
+          onPlayingChange={(playing) => {
+            saver.onPlayingChange(playing);
+            if (playing && status === "not_started") setStatus("in_progress");
+            if (playing) setOpenId((id) => (id && list.find((q) => q.id === id)?.done ? null : id));
+          }}
+          onEnded={() => void saver.saveNow()}
+        />
+        {open && (
+          <StudentQuestionPanel
+            key={open.id}
+            question={open}
+            number={list.indexOf(open) + 1}
+            of={list.length}
+            state={answerState}
+            error={answerError}
+            onAnswer={(value) => void answer(open.id, value)}
+            onRewatch={() => {
+              setOpenId(null);
+              setAnswerError(null);
+              player.current?.seek(open.rewatchFrom);
+              player.current?.play();
+            }}
+            onContinue={() => {
+              setOpenId(null);
+              player.current?.play();
+            }}
+          />
+        )}
+      </div>
 
-      {video.source === "drive" && shownStatus !== "watched" && (
+      {video.source === "drive" && !watched && (
         <div className="space-y-2">
           <button
             type="button"
@@ -140,6 +258,67 @@ export function StudentVideo({ video, now }: { video: MyVideo; now: number }) {
         </div>
       )}
     </article>
+  );
+}
+
+/** Finished: when, on time or late, the score, each question, and "Rewatch with answers". */
+function Receipt({ video, qs, showAnswers, onShowAnswers }: { video: MyVideo; qs: StudentQuestions; showAnswers: boolean; onShowAnswers: () => void }) {
+  const list = byTime(qs.questions);
+  const onTime = video.dueAt === null || qs.finishedAt === null || Date.parse(qs.finishedAt) <= Date.parse(video.dueAt);
+  const counts = qs.possible > 0;
+  return (
+    <section aria-labelledby="video-receipt" className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-950" data-testid="video-receipt">
+      <h2 id="video-receipt" className="font-semibold">
+        ✓ Finished
+        {qs.finishedAt && (
+          <>
+            {" "}
+            <LocalTime value={qs.finishedAt} />
+          </>
+        )}{" "}
+        · {qs.done} of {qs.total} answered{video.dueAt ? (onTime ? " · on time" : " · late") : ""}
+      </h2>
+      <p data-testid="video-score">
+        <span className="font-semibold">{scoreText(qs.earned, qs.possible)}</span>
+        {counts && <> · Counts toward {video.categoryName ?? "the grade"}</>}
+      </p>
+      <ol className="space-y-1">
+        {list.map((q, i) => {
+          const right = q.choices.find((c) => c.id === q.rightChoiceId);
+          return (
+            <li key={q.id} className="rounded bg-white/60 px-2 py-1">
+              <span className="font-medium">
+                {i + 1}. {formatTime(q.at)}
+              </span>{" "}
+              · {questionResultText(q)}
+              {q.kind === "choice" && q.graded && <> · {pointsText(questionEarned(q, qs.laterTryCredit))} of {pointsText(q.points)}</>}
+              {showAnswers && (
+                <div className="mt-1 text-slate-800">
+                  <p className="whitespace-pre-wrap">{q.prompt}</p>
+                  {q.kind === "choice" ? (
+                    right ? (
+                      <p>
+                        Right answer: <span className="font-medium">{right.body}</span>
+                      </p>
+                    ) : (
+                      <p className="text-slate-600">Your teacher hasn&rsquo;t shared the right answer.</p>
+                    )
+                  ) : (
+                    <p className="whitespace-pre-wrap">Your answer: {q.tries[0]?.text}</p>
+                  )}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      {!showAnswers && (qs.rewatchWithAnswers || list.some((q) => q.rightChoiceId)) && (
+        <button type="button" className={secondaryButtonClass} onClick={onShowAnswers} data-testid="video-show-answers">
+          Rewatch with answers
+        </button>
+      )}
+      <p className="text-xs text-emerald-900">Watching again never changes your score.</p>
+    </section>
   );
 }
 

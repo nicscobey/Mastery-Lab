@@ -111,6 +111,11 @@ async function Video({ courseId, videoId, tab, isNew }: { courseId: string; vide
       showTip={!tutorials.has("autosave_tip")}
       more={more}
       rowActions={rowActions}
+      activityId={page.activityId}
+      questions={page.questions}
+      skills={page.skills}
+      categories={page.categories}
+      defaultCategoryId={page.defaultCategoryId}
     />
   );
 }

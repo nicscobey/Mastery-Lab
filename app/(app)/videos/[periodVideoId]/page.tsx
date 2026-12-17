@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { StudentVideo } from "@/app/ui/video/student-video";
 import { requireUser } from "@/lib/auth";
 import { videoPath } from "@/lib/paths";
-import { getMyVideo, teacherVideoFor } from "@/lib/student-videos";
+import { getMyVideo, getMyVideoQuestions, teacherVideoFor } from "@/lib/student-videos";
 
 export const metadata: Metadata = {
   title: "Video",
@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 
 export default function StudentVideoPage({ params }: PageProps<"/videos/[periodVideoId]">) {
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
       <Suspense fallback={<VideoSkeleton />}>{params.then(({ periodVideoId }) => <Video periodVideoId={periodVideoId} />)}</Suspense>
     </main>
   );
@@ -41,7 +41,7 @@ async function Video({ periodVideoId }: { periodVideoId: string }) {
           Home
         </Link>
       </nav>
-      <StudentVideo video={video} now={new Date().getTime()} />
+      <StudentVideo video={video} questions={video.source === "drive" ? null : await getMyVideoQuestions(periodVideoId)} now={new Date().getTime()} />
     </div>
   );
 }

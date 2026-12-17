@@ -271,19 +271,40 @@ export const VIDEO_TAB_LABELS: Record<VideoTab, string> = {
   results: "Results",
 };
 
-/** Settings that differ from the design's defaults. */
-export function videoSettingsNotDefault(v: { skipMode: SkipMode; maxSpeed: number; captionsOn: boolean }): Set<"skipMode" | "maxSpeed" | "captionsOn"> {
-  const out = new Set<"skipMode" | "maxSpeed" | "captionsOn">();
+export type VideoSettingKey =
+  | "skipMode"
+  | "maxSpeed"
+  | "captionsOn"
+  | "triesPerQuestion"
+  | "laterTryCredit"
+  | "showAnswerAfter"
+  | "rewatchWithAnswers";
+
+/** Settings that differ from the design's defaults (the try settings only when given). */
+export function videoSettingsNotDefault(v: {
+  skipMode: SkipMode;
+  maxSpeed: number;
+  captionsOn: boolean;
+  triesPerQuestion?: number | null;
+  laterTryCredit?: string;
+  showAnswerAfter?: boolean;
+  rewatchWithAnswers?: boolean;
+}): Set<VideoSettingKey> {
+  const out = new Set<VideoSettingKey>();
   if (v.skipMode !== VIDEO_DEFAULTS.skipMode) out.add("skipMode");
   if (v.maxSpeed !== VIDEO_DEFAULTS.maxSpeed) out.add("maxSpeed");
   if (v.captionsOn !== VIDEO_DEFAULTS.captionsOn) out.add("captionsOn");
+  if (v.triesPerQuestion !== undefined && v.triesPerQuestion !== 2) out.add("triesPerQuestion");
+  if (v.laterTryCredit !== undefined && v.laterTryCredit !== "full") out.add("laterTryCredit");
+  if (v.showAnswerAfter !== undefined && v.showAnswerAfter !== true) out.add("showAnswerAfter");
+  if (v.rewatchWithAnswers !== undefined && v.rewatchWithAnswers !== true) out.add("rewatchWithAnswers");
   return out;
 }
 
-/** The Settings tab's status line: "Not graded · skip only to watched parts · up to 2×". */
-export function videoSettingsSummary(v: { skipMode: SkipMode; maxSpeed: number }): string {
+/** The Settings tab's status line: "Not graded · skip only to watched parts · up to 2×" ("Counts toward the grade · …" once it has a graded question). */
+export function videoSettingsSummary(v: { skipMode: SkipMode; maxSpeed: number; graded?: boolean }): string {
   return [
-    "Not graded",
+    v.graded ? "Counts toward the grade" : "Not graded",
     v.skipMode === "watched" ? "skip only to watched parts" : "skip freely",
     `up to ${v.maxSpeed}×`,
   ].join(" · ");

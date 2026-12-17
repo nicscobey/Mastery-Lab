@@ -1,8 +1,7 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { authFile, seed } from "./seed-data";
 import { closeTour, settled, unit } from "./helpers";
+import { seconds, serveClip } from "./video-clip";
 
 // Unit videos, V1 (docs/unit-videos-design.md; docs/review/unit-videos.md):
 // the teacher adds a video from a link, sets it up and assigns it; the
@@ -15,37 +14,6 @@ test.describe.configure({ mode: "serial" });
 
 const chem = seed.chem;
 const p2 = chem.periods[0];
-const CLIP = readFileSync(path.join(__dirname, "fixtures", "clip.webm"));
-
-/** Serves the clip at https://media.example.org/…, with byte ranges so the player can seek. */
-async function serveClip(ctx: BrowserContext | Page) {
-  await ctx.route("https://media.example.org/**", async (route) => {
-    const range = /bytes=(\d+)-(\d*)/.exec(route.request().headers()["range"] ?? "");
-    const total = CLIP.length;
-    if (!range) {
-      await route.fulfill({ status: 200, body: CLIP, headers: { "content-type": "video/webm", "accept-ranges": "bytes" } });
-      return;
-    }
-    const from = Number(range[1]);
-    const to = range[2] ? Math.min(Number(range[2]), total - 1) : total - 1;
-    await route.fulfill({
-      status: 206,
-      body: CLIP.subarray(from, to + 1),
-      headers: {
-        "content-type": "video/webm",
-        "accept-ranges": "bytes",
-        "content-range": `bytes ${from}-${to}/${total}`,
-      },
-    });
-  });
-}
-
-const seconds = async (page: Page) => {
-  const text = (await page.getByTestId("video-time").textContent()) ?? "";
-  const m = /(\d+):(\d\d)/.exec(text);
-  return m ? Number(m[1]) * 60 + Number(m[2]) : -1;
-};
-
 let title = "";
 let teacherVideoUrl = "";
 

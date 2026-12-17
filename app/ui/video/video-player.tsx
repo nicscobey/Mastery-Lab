@@ -2,6 +2,7 @@
 
 import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { html5Adapter, UNAVAILABLE, vimeoAdapter, youtubeAdapter, type PlayerAdapter } from "@/app/ui/video/adapters";
+import { questionCrossed, questionInTheWay } from "@/lib/video-questions";
 import { clampSeek, formatTime, playRange, SPEEDS, type SkipMode, type VideoSource } from "@/lib/videos";
 
 // The unit video player (docs/unit-videos-design.md, Student 3): the
@@ -26,6 +27,9 @@ export type PlayerVideo = {
 };
 
 export type PlayerTick = { time: number; playing: boolean; rate: number; furthest: number };
+
+/** A question on the timeline: the player stops there until it's done. */
+export type PlayerQuestion = { id: string; at: number; done: boolean };
 
 export type PlayerHandle = {
   play(): void;
@@ -52,8 +56,12 @@ export const VideoPlayer = forwardRef<
     /** Playing started or stopped (pause, end of the video, a blocked seek). */
     onPlayingChange?: (playing: boolean) => void;
     onEnded?: () => void;
+    /** Dots on the timeline; with onQuestion, playing stops at each one not done. */
+    questions?: PlayerQuestion[];
+    /** The player stopped at a question (by playing up to it, or a skip that would pass it). */
+    onQuestion?: (id: string) => void;
   }
->(function VideoPlayer({ video, initialPosition, initialFurthest, limitSkips, onDuration, onTick, onPlayingChange, onEnded }, ref) {
+>(function VideoPlayer({ video, initialPosition, initialFurthest, limitSkips, onDuration, onTick, onPlayingChange, onEnded, questions, onQuestion }, ref) {
   const id = useId();
   const boxRef = useRef<HTMLDivElement>(null);
   const mountRef = useRef<HTMLDivElement>(null);
@@ -76,9 +84,11 @@ export const VideoPlayer = forwardRef<
   const endedAt = useRef<number | null>(null);
 
   // Latest callbacks without restarting the player.
-  const cb = useRef({ onDuration, onTick, onPlayingChange, onEnded });
+  const cb = useRef({ onDuration, onTick, onPlayingChange, onEnded, onQuestion });
+  const qs = useRef(questions ?? []);
   useEffect(() => {
-    cb.current = { onDuration, onTick, onPlayingChange, onEnded };
+    cb.current = { onDuration, onTick, onPlayingChange, onEnded, onQuestion };
+    qs.current = questions ?? [];
   });
 
   const say = useCallback((text: string) => {
@@ -99,8 +109,14 @@ export const VideoPlayer = forwardRef<
           cb.current.onDuration?.(d);
         }
         setReady(true);
-        if (start > 0) adapter.current?.seek(start);
-        if (!adapter.current?.setCaptions(video.captionsOn)) setCaptionsKnown(false);
+        // Ready can come before the adapter is stored (a cached file, or
+        // YouTube calling back before its promise resolves): seek to their
+        // place and set captions on the next turn, once it is.
+        window.setTimeout(() => {
+          if (gone) return;
+          if (start > 0) adapter.current?.seek(start);
+          if (!adapter.current?.setCaptions(video.captionsOn)) setCaptionsKnown(false);
+        }, 0);
       },
       onPlayingChange: (p: boolean) => {
         if (gone) return;
@@ -169,6 +185,17 @@ export const VideoPlayer = forwardRef<
       } else if (isPlaying && prev !== null && t >= prev && t - prev <= maxStep && prev <= furthest.current + 2 && t > furthest.current) {
         furthest.current = t;
       }
+      // A question not done yet: stop there and open it.
+      if (isPlaying && cb.current.onQuestion) {
+        const q = questionCrossed(qs.current, prev, t);
+        if (q) {
+          a.pause();
+          a.seek(q.at);
+          t = q.at;
+          if (t > furthest.current) furthest.current = t;
+          cb.current.onQuestion(q.id);
+        }
+      }
       lastTime.current = t;
       setTime(t);
       setFurthestShown(furthest.current);
@@ -183,6 +210,17 @@ export const VideoPlayer = forwardRef<
       if (!a) return;
       const r = clampSeek(target, furthest.current, mode, range);
       if (r.blocked) say("You can skip ahead to parts you've watched.");
+      // Never past a question that isn't done.
+      const inWay = cb.current.onQuestion ? questionInTheWay(qs.current, a.time(), r.to) : null;
+      if (inWay) {
+        a.pause();
+        a.seek(inWay.at);
+        lastTime.current = inWay.at;
+        setTime(inWay.at);
+        say("Answer this question to go on.");
+        cb.current.onQuestion?.(inWay.id);
+        return;
+      }
       a.seek(r.to);
       lastTime.current = null;
       setTime(r.to);
@@ -306,6 +344,18 @@ export const VideoPlayer = forwardRef<
           <div className="absolute inset-y-0 left-0 rounded-full bg-brand-200" style={{ width: `${pct(Math.max(furthestShown, time))}%` }} />
         )}
         <div className="absolute inset-y-0 left-0 rounded-full bg-brand-600" style={{ width: `${pct(time)}%` }} />
+        {span !== null &&
+          (questions ?? []).map((q) => (
+            <span
+              key={q.id}
+              className={`absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white ${
+                q.done ? "bg-emerald-600" : "bg-amber-500"
+              }`}
+              style={{ left: `${pct(q.at)}%` }}
+              data-testid="video-question-dot"
+              data-done={q.done ? "true" : "false"}
+            />
+          ))}
       </div>
       <label className="sr-only" htmlFor={`${id}-seek`}>
         Position in the video

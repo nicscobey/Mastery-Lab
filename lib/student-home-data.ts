@@ -1,5 +1,5 @@
 import { io } from "next/cache";
-import { assignmentAction, workLine } from "@/app/ui/student-work";
+import { assignmentAction, videoLine, workLine } from "@/app/ui/student-work";
 import { myLabAction } from "@/lib/lab-grades";
 import { studentTestPath } from "@/lib/paths";
 import type { HomeHomework, HomeTest } from "@/lib/student-home";
@@ -43,7 +43,7 @@ export function homeworkFinished(a: StudentAssignment): boolean {
 
 function resultText(a: StudentAssignment): string {
   if (a.kind === "lab" && a.lab) return myLabAction(a.lab).text;
-  if (a.kind === "video") return "Watched";
+  if (a.kind === "video") return a.video && a.video.questionsTotal > 0 ? videoLine(a) : "Watched";
   return a.mode === "graded" && a.gradePct !== null ? `Done · ${Math.round(a.gradePct)}%` : "Done";
 }
 

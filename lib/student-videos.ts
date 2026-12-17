@@ -1,6 +1,7 @@
 import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import { createClient } from "@/lib/supabase/server";
+import { toStudentQuestions, type StudentQuestions } from "@/lib/video-questions";
 import type { SkipMode, VideoSource } from "@/lib/videos";
 
 // A student's own videos (docs/unit-videos-design.md, Student), from the
@@ -35,10 +36,21 @@ export type MyVideo = {
   lastWatchedAt: string | null;
   completedAt: string | null;
   status: "not_started" | "in_progress" | "watched";
+  /** V2: questions on the timeline. */
+  questionsTotal: number;
+  questionsDone: number;
+  pointsPossible: number;
+  pointsEarned: number;
+  /** Every question answered (right, out of tries, or written). */
+  finishedAt: string | null;
+  /** Has a graded question: counts toward the grade. */
+  graded: boolean;
+  /** "Homework", for "Counts toward Homework". */
+  categoryName: string | null;
 };
 
 export const MY_VIDEO_COLUMNS =
-  "video_assignment_id, class_id, course_id, activity_id, unit_id, activity_position, video_id, title, source, url, provider_id, thumbnail_url, duration_seconds, start_seconds, end_seconds, note, skip_mode, max_speed, captions_on, opens_at, class_due_at, effective_due_at, position_seconds, furthest_seconds, last_watched_at, completed_at, status";
+  "video_assignment_id, class_id, course_id, activity_id, unit_id, activity_position, video_id, title, source, url, provider_id, thumbnail_url, duration_seconds, start_seconds, end_seconds, note, skip_mode, max_speed, captions_on, opens_at, class_due_at, effective_due_at, position_seconds, furthest_seconds, last_watched_at, completed_at, status, questions_total, questions_done, points_possible, points_earned, finished_at, graded, category_name";
 
 export function toMyVideo(r: Record<string, unknown>): MyVideo {
   const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
@@ -70,6 +82,13 @@ export function toMyVideo(r: Record<string, unknown>): MyVideo {
     lastWatchedAt: (r.last_watched_at as string | null) ?? null,
     completedAt: (r.completed_at as string | null) ?? null,
     status: r.status as MyVideo["status"],
+    questionsTotal: Number(r.questions_total ?? 0),
+    questionsDone: Number(r.questions_done ?? 0),
+    pointsPossible: Number(r.points_possible ?? 0),
+    pointsEarned: Number(r.points_earned ?? 0),
+    finishedAt: (r.finished_at as string | null) ?? null,
+    graded: r.graded === true,
+    categoryName: (r.category_name as string | null) ?? null,
   };
 }
 
@@ -81,6 +100,18 @@ export async function getMyVideo(periodVideoId: string): Promise<MyVideo | null>
   const { data, error } = await supabase.from("my_video_assignments").select(MY_VIDEO_COLUMNS).eq("video_assignment_id", periodVideoId).maybeSingle();
   if (error) throw new Error("Could not load this video.");
   return data ? toMyVideo(data as Record<string, unknown>) : null;
+}
+
+/** The student's questions on one of their videos, their tries, and their score. */
+export async function getMyVideoQuestions(periodVideoId: string): Promise<StudentQuestions | null> {
+  if (!isUuid(periodVideoId)) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("my_video_questions", { p_assignment_id: periodVideoId });
+  if (error) {
+    if (error.code === "42501") return null;
+    throw new Error("Could not load this video's questions.");
+  }
+  return toStudentQuestions(data as Record<string, unknown>);
 }
 
 /** For a teacher who opens a student's link: their own page for that video, if it's theirs. */

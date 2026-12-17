@@ -128,8 +128,14 @@ export async function saveVideoSettings(courseId: string, videoId: string, setti
     } else if (key === "max_speed") {
       if (!(SPEEDS as readonly number[]).includes(value as number)) return invalid;
       clean[key] = value;
-    } else if (key === "captions_on") {
+    } else if (key === "captions_on" || key === "show_answer_after" || key === "rewatch_with_answers") {
       if (typeof value !== "boolean") return invalid;
+      clean[key] = value;
+    } else if (key === "tries_per_question") {
+      if (value !== null && value !== 1 && value !== 2 && value !== 3) return invalid;
+      clean[key] = value;
+    } else if (key === "later_try_credit") {
+      if (value !== "full" && value !== "half" && value !== "none") return invalid;
       clean[key] = value;
     } else {
       return invalid;
