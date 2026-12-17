@@ -456,8 +456,8 @@ function QuizRow({ quiz, items, sizes, change }: { quiz: ImportItem; items: Impo
             {!empty && <p>{countOf(quiz.questions, "question")} in Canvas.</p>}
             {!empty && quiz.include && quiz.target === "practice" && skills.lacking > 0 && (
               <p className="font-medium text-amber-800">
-                {skills.lacking} of its {countOf(skills.count, "skill")} {skills.lacking === 1 ? "has" : "have"} fewer than {PRACTICE_MINIMUM}{" "}
-                questions, so you can&rsquo;t assign it yet.
+                {skills.count === 1 ? "Its skill has" : `${skills.lacking} of its ${skills.count} skills ${skills.lacking === 1 ? "has" : "have"}`} fewer
+                than {PRACTICE_MINIMUM} questions, so you can&rsquo;t assign it yet.
               </p>
             )}
           </Notes>

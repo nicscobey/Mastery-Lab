@@ -64,6 +64,11 @@ D2. **Class settings: early clicks** (from D1) — *done: `settings-early-clicks
 
 ## Done
 
+- **Canvas course import, phase 1**: branch `canvas-course-import` (from
+  `long-lists`), 2026-12-17. Review: `docs/review/canvas-course-import.md`.
+- **Long lists are read in full**: branch `long-lists` (from `main`),
+  2026-12-17. Review: `docs/review/long-lists.md`.
+
 - **D2. Class settings: early clicks**: branch `settings-early-clicks` (from
   `density-speed`), 2026-12-17. Review: `docs/review/settings-early-clicks.md`.
 - **D1. Density speed pass**: branch `density-speed` (from `game-meter`),

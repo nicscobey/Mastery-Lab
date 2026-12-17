@@ -92,7 +92,7 @@ const quiz = (id: string, title: string, parts: string[], { attempts = 1, minute
     data: `${head}<questestinterop><assessment ident="${id}" title="${xml(title)}"><section ident="root_section">${parts.join("")}</section></assessment></questestinterop>`,
   },
 ];
-const module = (id: string, position: number, title: string, items: [type: string, ref: string, title: string][]) =>
+const moduleXml = (id: string, position: number, title: string, items: [type: string, ref: string, title: string][]) =>
   `<module identifier="${id}"><title>${xml(title)}</title><position>${position}</position><items>${items
     .map(([type, ref, name], i) => `<item identifier="${id}i${i}"><content_type>${type}</content_type><title>${xml(name)}</title>${ref ? `<identifierref>${ref}</identifierref>` : ""}<position>${i + 1}</position></item>`)
     .join("")}</items></module>`;
@@ -126,17 +126,17 @@ export function madeUpCourse({ title = "Kitchen Science", tag = "", extra = [] }
     { name: "course_settings/context.xml", data: `${head}<context_info><course_id>42</course_id><canvas_domain>school.example.com</canvas_domain></context_info>` },
     {
       name: "course_settings/module_meta.xml",
-      data: `${head}<modules>${module(t("mod3"), 3, "Week 2: Eggs", [
+      data: `${head}<modules>${moduleXml(t("mod3"), 3, "Week 2: Eggs", [
         ["Quizzes::Quiz", t("quiz4"), "Egg practice"],
         ["Quizzes::Quiz", t("quiz5"), "Essay day"],
         ["Quizzes::Quiz", t("quiz6"), "Lost quiz"],
-      ])}${module(t("mod1"), 1, "Week 1: Bread & butter", [
+      ])}${moduleXml(t("mod1"), 1, "Week 1: Bread & butter", [
         ["ContextModuleSubHeader", "", "Read first"],
         ["WikiPage", t("pg1"), "Bread notes"],
         ["Quizzes::Quiz", t("quiz1"), "Yeast practice"],
         ["Quizzes::Quiz", t("quiz2"), "Flour practice"],
         ["Quizzes::Quiz", t("quiz3"), "Week 1 test"],
-      ])}${module(t("mod2"), 2, "Handouts", [["WikiPage", t("pg1"), "Bread notes"]])}</modules>`,
+      ])}${moduleXml(t("mod2"), 2, "Handouts", [["WikiPage", t("pg1"), "Bread notes"]])}</modules>`,
     },
     bank(t("bank1"), "Yeast", [...numbered(10, "Yeast"), trueFalse("<p>Yeast is alive.</p>"), item("<p>Which are gases?</p>", { choices: ["CO<sub>2</sub>", "Flour", "All of the above"] })]),
     bank(t("bank2"), "Flour", [

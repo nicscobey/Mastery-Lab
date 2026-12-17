@@ -5,11 +5,21 @@ Each has a recommended answer in the place named.
 1. **Game mode, steps 2 to 4** (points, daily cap, class bar, next year's
    copy): questions 1 to 4 in `docs/game-mode-design.md`. Answering these
    lets the next batches start.
+2. **Importing from Canvas: combine small question banks from the start?**
+   (question 6 in `docs/canvas-course-import-plan.md`.) Recommended: no, keep
+   it one click away, as built. In your course, 12 of 57 practices can be
+   assigned right after the import, or 45 with that click.
 
 # Dec 17, 2026
 
 `game-meter`, `density-speed` and `settings-early-clicks` are **live** (Dec 17,
 2026), with the database change `20261230120000`.
+
+- **`canvas-course-import`** (from `long-lists`, not deployed): **bring a
+  whole Canvas course over** from its export file: units, skills, multiple
+  choice and true/false questions, practice and assessment drafts, and a
+  report. One database change, which can go first. Review:
+  `docs/review/canvas-course-import.md`.
 
 - **`long-lists`** (from `main`, not deployed): **fixes blank grades in big
   classes.** Past 1,000 grades in a class, the rest show "—" today. Also,

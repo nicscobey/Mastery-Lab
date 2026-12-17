@@ -33,7 +33,7 @@ export function CourseImportReport({ courseId, courseTitle, items, contents }: {
     items: made.filter((i) => i.resultKind === kind && !i.mergeInto),
   }));
   // A practice's own questions became a skill too; the practice's line says so.
-  const ownSkills = made.filter((i) => i.notes.some((n) => n.code === "own-skill")).length;
+  const ownSkills = made.filter((i) => i.notes.some((n) => n.code === "own-skill"));
   const questions = made.reduce((n, i) => n + i.imported, 0);
   const attention = attentionGroups(items);
   const nothingNew = questions === 0 && made.length > 0 && made.every((i) => i.kind !== "quiz" || i.notes.some((n) => n.code === "quiz-already-here"));
@@ -55,7 +55,7 @@ export function CourseImportReport({ courseId, courseTitle, items, contents }: {
           </Link>
         </div>
         <dl className="grid grid-cols-2 gap-px border-t border-slate-100 bg-slate-100 sm:grid-cols-5">
-          {[...kinds.map((k) => [KIND[k.kind] + (k.kind === "practice" ? "" : "s"), k.items.length + (k.kind === "skill" ? ownSkills : 0)] as const), ["New questions", questions] as const].map(([name, n]) => (
+          {[...kinds.map((k) => [KIND[k.kind] + (k.kind === "practice" ? "" : "s"), k.items.length + (k.kind === "skill" ? ownSkills.length : 0)] as const), ["New questions", questions] as const].map(([name, n]) => (
             <div key={name} className="bg-white px-5 py-3">
               <dt className="text-xs text-slate-500">{name}</dt>
               <dd className="text-xl font-semibold text-slate-900">{n.toLocaleString("en-US")}</dd>
@@ -101,7 +101,7 @@ export function CourseImportReport({ courseId, courseTitle, items, contents }: {
             .map((k) => (
               <details key={k.kind} className="px-5 py-3">
                 <summary className="cursor-pointer font-medium text-slate-900">
-                  {countOf(k.items.length, KIND[k.kind].toLowerCase(), k.kind === "practice" ? "practices" : undefined)}
+                  {countOf(k.items.length + (k.kind === "skill" ? ownSkills.length : 0), KIND[k.kind].toLowerCase(), k.kind === "practice" ? "practices" : undefined)}
                 </summary>
                 <ul className="mt-2 space-y-1.5 text-slate-600">
                   {k.items.map((item) => (
@@ -120,6 +120,13 @@ export function CourseImportReport({ courseId, courseTitle, items, contents }: {
                         ))}
                     </li>
                   ))}
+                  {k.kind === "skill" &&
+                    ownSkills.map((item) => (
+                      <li key={item.id}>
+                        <span className="font-medium text-slate-900">{item.title.slice(0, 180)} questions</span>
+                        <span className="text-slate-500"> · the questions written in that quiz itself</span>
+                      </li>
+                    ))}
                 </ul>
               </details>
             ))}
