@@ -53,6 +53,10 @@ const RPCS = [
   'save_practice_lock', 'save_practice_settings',
   // Printing (step 10).
   'create_print_set', 'record_paper_score',
+  // Unit videos (docs/unit-videos-design.md, V1).
+  'assign_video', 'duplicate_video', 'mark_video_watched', 'new_video', 'remove_video', 'replace_video_link', 'save_video_progress',
+  'save_video_settings', 'set_video_archived', 'set_video_assignment_archived', 'set_video_duration',
+  'set_video_student_due', 'update_video_assignment',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 const ANON_RPCS = ['calendar_feed', 'calendars_to_sync', 'keep_alive', 'record_school_calendar_sync_error_by_key', 'sync_school_calendar_by_key'];
@@ -71,6 +75,8 @@ const RLS_HELPERS = [
   // Step 7: the wait before a student's next attempt (their own or their
   // teacher's), and whether practice retakes are open.
   'test_next_attempt_at', 'test_practice_open',
+  // Unit videos: a student with the video open in an active period.
+  'can_watch_video',
 ];
 // Called by the statistics views, which run as the signed-in teacher.
 const VIEW_HELPERS = [
@@ -91,7 +97,7 @@ const DEFERRED_TRIGGER_FUNCTIONS = [
 ];
 const VIEWS = [
   'assessment_item_stats', 'assessment_skill_stats', 'assignment_summary', 'class_progress_summary', 'grade_sync_states', 'gradebook_cells', 'held_questions', 'lab_gradebook_cells', 'my_assignments', 'my_attempt_history',
-  'my_grade_history', 'my_lab_assignments', 'my_recent_answers', 'my_tests', 'skill_proficiency_by_period', 'skill_question_stats', 'student_assignment_grades', 'student_inactive', 'student_missing_work', 'student_objective_fluency', 'student_objective_progress', 'student_skill_status',
+  'my_grade_history', 'my_lab_assignments', 'my_recent_answers', 'my_tests', 'my_video_assignments', 'skill_proficiency_by_period', 'skill_question_stats', 'student_assignment_grades', 'student_inactive', 'student_missing_work', 'student_objective_fluency', 'student_objective_progress', 'student_skill_status',
   'student_speed_flags', 'student_struggling', 'student_watch_list', 'test_gradebook_cells',
 ];
 
@@ -103,10 +109,10 @@ after(async () => {
   await s.close();
 });
 
-test('75 tables, all with RLS enabled', async () => {
+test('79 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 75);
+  assert.equal(rows.length, 79);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -120,10 +126,10 @@ test('RLS policies are SELECT-only and cover every table except enrollment_code_
   assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts']);
 });
 
-test('authenticated: SELECT on 72 tables (not calendar_feeds) + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 76 tables (not calendar_feeds) + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 72);
+  assert.equal(full.length, 76);
   assert.ok(!full.some((r) => ['calendar_feeds', 'enrollment_code_attempts', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
@@ -160,7 +166,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 169 RPCs, 32 RLS helpers and 14 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 182 RPCs, 33 RLS helpers and 14 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);
@@ -217,7 +223,7 @@ test('every deferrable constraint trigger runs a SECURITY DEFINER function', asy
   assert.ok(rows.every((r) => r.prosecdef));
 });
 
-test('26 views, all security_invoker and readable by authenticated only', async () => {
+test('27 views, all security_invoker and readable by authenticated only', async () => {
   const rows = await s.query(`select c.relname, c.reloptions, has_table_privilege('authenticated', c.oid, 'SELECT') as sel
     from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'v' order by 1`);
   assert.deepEqual(rows.map((r) => r.relname), VIEWS);

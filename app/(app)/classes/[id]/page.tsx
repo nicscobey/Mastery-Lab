@@ -29,6 +29,7 @@ import {
   testLivePath,
   testPath,
   testResultsPath,
+  videoPath,
 } from "@/lib/paths";
 import { getStudentCourses, resolveStudentClass } from "@/lib/student-pages-data";
 import { dismissFlag, dismissWatch } from "@/lib/watch-actions";
@@ -149,6 +150,13 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
       title: getLab(l.labId)?.name ?? l.labId,
       href: labActivityPath(courseId, l.activityId),
       due: dueSoon(l.assignments),
+    })),
+    ...content.videos.filter((v) => !v.archived).map((v) => ({
+      key: v.activityId,
+      kind: "video" as const,
+      title: v.title,
+      href: videoPath(courseId, v.videoId),
+      due: dueSoon(v.assignments),
     })),
     ...content.tests
       .filter((t) => !t.archived && t.status === "published")

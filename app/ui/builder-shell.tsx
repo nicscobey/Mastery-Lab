@@ -72,7 +72,7 @@ export function BuilderShell({
   primary,
 }: {
   /** For the tab list's name and the test ids ("assessment-name", "practice-name"). */
-  kind: "assessment" | "practice";
+  kind: "assessment" | "practice" | "video";
   breadcrumb: React.ReactNode;
   title: string;
   /** Saves the name (after a pause in typing). */
@@ -189,8 +189,8 @@ export function BuilderShell({
 
           <div
             role="tablist"
-            aria-label={kind === "assessment" ? "Assessment" : "Practice"}
-            className="mt-6 grid grid-cols-3 gap-2 border-b border-slate-200"
+            aria-label={{ assessment: "Assessment", practice: "Practice", video: "Video" }[kind]}
+            className={`mt-6 grid gap-2 border-b border-slate-200 ${tabs.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}
             onKeyDown={(e) => {
               if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
               e.preventDefault();
@@ -281,7 +281,7 @@ function NameField({
   autoSelect,
   disabled,
 }: {
-  kind: "assessment" | "practice";
+  kind: "assessment" | "practice" | "video";
   save: (title: string) => Promise<SaveResult>;
   initial: string;
   autoSelect: boolean;

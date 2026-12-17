@@ -54,10 +54,22 @@ export type StudentTest = {
   lateDeduction: number;
 };
 
+/** A unit video in the student's period (docs/unit-videos-design.md). */
+export type StudentVideoInfo = {
+  status: "not_started" | "in_progress" | "watched";
+  /** How long they'll watch (the trim, or the whole video), when known. */
+  lengthSeconds: number | null;
+  /** Where they stopped (for "Keep watching from 4:05"). */
+  positionSeconds: number | null;
+  startSeconds: number;
+};
+
 export type StudentAssignment = {
-  /** Practice: the assignment id. Lab: the lab assignment id. Test: the test in the period. */
+  /** Practice: the assignment id. Lab: the lab assignment id. Test: the test in the period. Video: the video in the period. */
   id: string;
-  kind: "practice" | "lab" | "test";
+  kind: "practice" | "lab" | "test" | "video";
+  /** Videos only. */
+  video?: StudentVideoInfo | null;
   /** Labs only. */
   lab: StudentLab | null;
   /** Tests only. */
@@ -172,7 +184,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
   if (courseIds.length === 0) return [];
   const periodIds = periods.map((p) => p.periodId);
 
-  const [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, labAttempts, myTests] = await Promise.all([
+  const [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, labAttempts, myTests, myVideos] = await Promise.all([
     supabase.from("courses").select("id, name, color, current_unit_id").in("id", courseIds),
     supabase.from("units").select("id, course_id, title, position").in("course_id", courseIds).order("position"),
     supabase.from("activities").select("course_id, review_id, unit_id, position").in("course_id", courseIds),
@@ -194,8 +206,12 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
         "assessment_assignment_id, class_id, course_id, unit_id, activity_position, title, kind, my_time_limit_minutes, graded, opens_at, my_close_at, status, released, score_percent, points_earned, points_possible, attempts_used, another_attempt, late_deduction",
       )
       .in("class_id", periodIds),
+    supabase
+      .from("my_video_assignments")
+      .select("video_assignment_id, class_id, course_id, unit_id, activity_position, title, duration_seconds, start_seconds, end_seconds, effective_due_at, position_seconds, status")
+      .in("class_id", periodIds),
   ]);
-  for (const r of [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, myTests]) {
+  for (const r of [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, myTests, myVideos]) {
     if (r.error) throw new Error("Could not load your classes.");
   }
 
@@ -316,6 +332,43 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       inProgressAttemptId: null,
       answered: status !== "not_started",
       state: status === "done" || scorePending(status) || status === "late" ? "done" : status === "missing" ? "past_due" : "open",
+      unitId: (row.unit_id as string | null) ?? null,
+      position: (row.activity_position as number | null) ?? Number.MAX_SAFE_INTEGER,
+    });
+  }
+
+  // Unit videos: ungraded for now; watched to the end = done.
+  for (const row of myVideos.data ?? []) {
+    const status = row.status as StudentVideoInfo["status"];
+    const start = row.start_seconds === null ? 0 : num(row.start_seconds);
+    const end = row.end_seconds !== null ? num(row.end_seconds) : row.duration_seconds !== null ? num(row.duration_seconds) : null;
+    const dueAt = (row.effective_due_at as string | null) ?? null;
+    const period = coursePeriod.get(row.class_id as string);
+    assignments.push({
+      id: row.video_assignment_id as string,
+      kind: "video",
+      video: {
+        status,
+        lengthSeconds: end === null ? null : Math.max(0, end - start),
+        positionSeconds: row.position_seconds === null ? null : num(row.position_seconds),
+        startSeconds: start,
+      },
+      lab: null,
+      reviewId: "",
+      periodId: row.class_id as string,
+      courseId: row.course_id as string,
+      title: row.title as string,
+      className: periodName.get(row.class_id as string) ?? period?.name ?? "",
+      mode: "formative",
+      dueAt,
+      skillsTotal: 0,
+      skillsProficient: 0,
+      currentPct: 0,
+      finalized: status === "watched",
+      gradePct: null,
+      inProgressAttemptId: null,
+      answered: status !== "not_started",
+      state: status === "watched" ? "done" : dueAt !== null && Date.parse(dueAt) < now.getTime() ? "past_due" : "open",
       unitId: (row.unit_id as string | null) ?? null,
       position: (row.activity_position as number | null) ?? Number.MAX_SAFE_INTEGER,
     });
