@@ -43,6 +43,10 @@ next-env.d.ts
 
 # Canvas exports and other local sample files
 /samples/
+# Real course exports may hold publisher material: never commit them, or
+# anything taken out of them.
+/canvas-exports/
+*.imscc
 
 # Local review bundle (keep the file, never commit it)
 /mastery-lab-review.zip
