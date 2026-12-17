@@ -64,6 +64,8 @@ D2. **Class settings: early clicks** (from D1) — *done: `settings-early-clicks
 
 ## Done
 
+- **Earlier practice counts in a new period**: branch `carry-progress` (from
+  `settings-wait`), 2026-12-17. Review: `docs/review/carry-progress.md`.
 - **Assessment and practice pages wait until ready**: branch `settings-wait`
   (from `canvas-course-import`), 2026-12-17. Review:
   `docs/review/settings-wait.md`.

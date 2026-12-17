@@ -15,6 +15,12 @@ Each has a recommended answer in the place named.
 `game-meter`, `density-speed` and `settings-early-clicks` are **live** (Dec 17,
 2026), with the database change `20261230120000`.
 
+- **`carry-progress`** (from `settings-wait`, not deployed): **a student who
+  changes period keeps their practice progress** in every practice both
+  periods have, with the dates it was really done. One database change; it
+  adds to the old one and changes no existing score. Review:
+  `docs/review/carry-progress.md`.
+
 - **`settings-wait`** (from `canvas-course-import`, not deployed): assessment
   and practice pages wait until they can save, as class settings does. No
   database change. Review: `docs/review/settings-wait.md`.

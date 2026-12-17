@@ -575,7 +575,7 @@ at a time. Ideas for a better flow:
 - Everywhere else, question and skill statistics count **only the current
   school year's active classes** (see `docs/navigation-redesign.md`).
 
-### 2. Carry practice progress over when a student moves period
+### 2. Carry practice progress over when a student moves period (done 2026-12-17)
 
 - **Next follow-up after the navigation redesign** (decided 2026-12-06).
 - Today (and in the redesign's first version), a student who moves from
@@ -585,7 +585,7 @@ at a time. Ideas for a better flow:
   them, so they don't have to prove it again. How to do it without
   rewriting practice history is still to be designed.
   (`docs/navigation-redesign-tech.md`, decision 9.)
-- **Design written 2026-12-17, with questions for Nic:**
+- **Done 2026-12-17** (branch `carry-progress`, waiting to go live):
   `docs/carry-progress-design.md`.
 
 ### 3. Guess the subject from the class name
