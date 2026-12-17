@@ -108,6 +108,11 @@ export function PracticeOverview({ overview: a }: { overview: Overview }) {
                   {Math.round(a.currentPct)}%
                 </p>
               </div>
+              {a.carriedFrom && (
+                <p className="mt-1 text-sm text-slate-600" data-testid="carried-from">
+                  Your progress came with you from {a.carriedFrom}.
+                </p>
+              )}
               <div className="mt-2">
                 <ProgressBar value={a.currentPct} label={`Overall proficiency ${Math.round(a.currentPct)}%`} />
               </div>

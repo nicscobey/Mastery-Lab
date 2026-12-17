@@ -134,15 +134,15 @@ test.describe("teacher", () => {
     await expect(row(page, students.riley.name).getByRole("cell").nth(3)).toHaveText("2×");
   });
 
-  test("Change period moves the student and says progress doesn't carry over yet", async ({ page }) => {
+  test("Change period moves the student and says what comes along", async ({ page }) => {
     await page.goto(studentUrl(students.riley.id));
     const select = page.getByLabel("Period", { exact: true });
     await expect(select).toHaveValue(p3.id);
     await expect(page.getByRole("button", { name: "Change period" })).toBeDisabled();
     await select.selectOption(p5.id);
     await expect(
-      page.getByText("Their work in Period 3 is kept. Progress doesn't carry over yet: in Period 5 they start each practice fresh."),
-    ).toBeVisible();
+      page.getByTestId("carry-summary"),
+    ).toContainText("Labs and assessments stay with Period 3.");
     await page.getByRole("button", { name: "Change period" }).click();
     await expect(page.getByText(/^Period 5 · last active/)).toBeVisible();
     await page.goto(`${studentsUrl}?period=${p5.id}`);

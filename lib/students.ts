@@ -1,5 +1,6 @@
 import { io } from "next/cache";
 import { flagText, getAttentionFlags, targetOf, type AttentionFlag, type AttentionTarget } from "@/lib/attention";
+import { carryCounts, type CarryCount } from "@/lib/carry-progress";
 import { getClassContent, type ClassContent, type ClassSkill } from "@/lib/class-content";
 import { isUuid } from "@/lib/classes";
 import { getWatchList, type WatchItem } from "@/lib/dashboard";
@@ -198,6 +199,8 @@ export type ClassStudent = {
   attention: AttentionNote[];
   work: StudentWorkItem[];
   skills: StudentSkillRow[];
+  /** What their practice would do in each other period, if they moved there. */
+  carry: Record<string, CarryCount>;
 };
 
 /** One student's page in a class, or null if they've never been in one of its periods. */
@@ -259,10 +262,11 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
         .order("assignment_id")
         .order("objective_id"),
     ),
-    rowsFor(ids, (some) =>
+    // Archived ones too: answers there still count if the student moves.
+    rowsFor((assignments.data ?? []).filter((a) => theirPeriods.has(a.class_id)).map((a) => a.id as string), (some) =>
       supabase
         .from("objective_mastery")
-        .select("assignment_id, objective_id, is_mastered")
+        .select("assignment_id, objective_id, is_mastered, distinct_answered")
         .in("assignment_id", some)
         .eq("student_id", studentId)
         .order("assignment_id")
@@ -281,6 +285,7 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
   if (skillLinks.error || progress.error || started.error || missingCells.error) throw new Error("Could not load this student.");
   const totalFor = countBy((skillLinks.data ?? []).map((l) => l.assignment_id));
   const proficientFor = countBy((progress.data ?? []).filter((p) => p.is_mastered).map((p) => p.assignment_id));
+  const answeredSet = new Set((progress.data ?? []).filter((p) => p.distinct_answered > 0).map((p) => p.assignment_id as string));
   const startedSet = new Set((started.data ?? []).map((p) => p.assignment_id));
   const pastDue = (missingCells.data ?? []) as { assignment_id: string; status: "missing" | "late" }[];
   const missingSet = new Set(pastDue.filter((c) => c.status === "missing").map((c) => c.assignment_id));
@@ -384,6 +389,12 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
     attention,
     work,
     skills,
+    carry: carryCounts(
+      mine.find((e) => e.status === "active")?.class_id ?? "",
+      periodIds,
+      (assignments.data ?? []).map((a) => ({ id: a.id, reviewId: a.review_id, periodId: a.class_id, archived: a.archived_at !== null })),
+      answeredSet,
+    ),
   };
 }
 

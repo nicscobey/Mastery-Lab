@@ -202,6 +202,7 @@ async function Student({
           extraTime={student.extraTime}
           period={primary}
           periods={openPeriods}
+          carry={student.carry}
         />
       </div>
     </div>

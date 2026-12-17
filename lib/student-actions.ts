@@ -42,7 +42,7 @@ export async function setExtraTime(
   return { saved: true };
 }
 
-/** Moves the student from one period of the class to another (their work stays with the old one). */
+/** Moves the student from one period of the class to another (practices both have continue there; the old record stays). */
 export async function changePeriod(
   courseId: string,
   studentId: string,

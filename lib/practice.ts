@@ -55,6 +55,8 @@ export type AttemptSummary = {
 export type PracticeOverview = MyAssignment & {
   objectives: ObjectiveProgress[];
   attempts: AttemptSummary[];
+  /** The period their progress here came with them from; null when they didn't move. */
+  carriedFrom: string | null;
   /** Finalized grade details (graded assignments), from my_grade_history. */
   grade: { finalPct: number; adjustedPct: number | null; note: string | null } | null;
   /** The teacher's instructions (rich text, sanitized when shown); "" for none. */
@@ -170,7 +172,7 @@ export async function getPracticeOverview(studentId: string, assignmentId: strin
   if (!isUuid(assignmentId)) return null;
   await io();
   const supabase = await createClient();
-  const [row, inProgress, links, progress, attempts, grade, fluency] = await Promise.all([
+  const [row, inProgress, links, progress, attempts, grade, fluency, carried] = await Promise.all([
     supabase.from("my_assignments").select("*").eq("assignment_id", assignmentId).maybeSingle(),
     inProgressAttempts(supabase),
     supabase.from("assignment_objectives").select("objective_id, position").eq("assignment_id", assignmentId).order("position"),
@@ -194,6 +196,15 @@ export async function getPracticeOverview(studentId: string, assignmentId: strin
       .select("objective_id, is_fluent, qualifying_repeats")
       .eq("assignment_id", assignmentId)
       .eq("student_id", studentId),
+    // The newest work that came with them, if any (docs/carry-progress-design.md).
+    supabase
+      .from("carried_progress")
+      .select("from_assignment_id")
+      .eq("assignment_id", assignmentId)
+      .eq("student_id", studentId)
+      .order("through_response_id", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
   ]);
   if (row.error || links.error || progress.error || attempts.error || grade.error || fluency.error) throw new Error("Could not load this assignment.");
   if (!row.data) return null;
@@ -209,6 +220,11 @@ export async function getPracticeOverview(studentId: string, assignmentId: strin
   const { data: review } = place
     ? await supabase.from("reviews").select("instructions_html, description").eq("id", place.review_id).maybeSingle()
     : { data: null };
+  // Only a note: if it can't be read, the page goes on without it.
+  const { data: from } = carried.data
+    ? await supabase.from("assignments").select("classes!assignments_class_fk(name, section)").eq("id", carried.data.from_assignment_id).maybeSingle()
+    : { data: null };
+  const oldPeriod = from?.classes as unknown as { name: string; section: string | null } | null | undefined;
   const progressFor = new Map((progress.data ?? []).map((p) => [p.objective_id, p]));
   const fluencyFor = new Map((fluency.data ?? []).map((f) => [f.objective_id, f]));
 
@@ -244,6 +260,7 @@ export async function getPracticeOverview(studentId: string, assignmentId: strin
       answered: Number(a.answered_count),
       items: Number(a.item_count),
     })),
+    carriedFrom: oldPeriod ? (oldPeriod.section ?? oldPeriod.name) : null,
     instructionsHtml: (review?.instructions_html as string | null) ?? plainToRichText(review?.description as string | null),
   };
 }
