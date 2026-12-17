@@ -132,7 +132,7 @@ type LabDefinition = {
   equipment: EquipmentPlacement[];              // which library pieces, where on the bench
   views: CameraView[];                          // named camera views (bottom bar)
   model: LabModel;                              // pure: see below. The only lab-specific logic
-  steps: GuidedStep[];                          // ordered; each has a task and a done-check on the snapshot
+  steps: Step[];                                // the shared guide's (core/guide.ts): each has a task and a done-check
   script: SaltyScript;                          // briefing, lines per step, interjections (data)
   notebook: { tables: DataTableSpec[]; graphs?: GraphSpec[];
               calculations: CalculationSpec[]; questions: QuestionSpec[];

@@ -20,6 +20,10 @@ Each has a recommended answer in the place named.
 `game-meter`, `density-speed` and `settings-early-clicks` are **live** (Dec 17,
 2026), with the database change `20261230120000`.
 
+- **`lab-steps`** (from `grader-design`, not deployed): the density lab now
+  uses the same guide as titration. Nothing changes on screen. No database
+  change. Review: `docs/review/lab-steps.md`.
+
 - **`drop-ab-columns`** (from `carry-progress`, not deployed): removes two
   unused columns from the school calendar. Nothing on screen changes. One
   database change, which **can't be undone**. Review:

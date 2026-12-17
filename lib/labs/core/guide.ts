@@ -32,6 +32,8 @@ export type Task<S, T extends string = string, H extends string = string> = {
   done: (s: S) => boolean;
   highlight?: H;
   at?: T;
+  /** Salty's line for the task: it stays in his bubble until the task is done. */
+  line?: Line<S, T>;
 };
 
 export type Step<S, T extends string = string, H extends string = string> = {
@@ -46,6 +48,11 @@ export type Step<S, T extends string = string, H extends string = string> = {
    * something already done.
    */
   skip?: (s: S) => boolean;
+  /**
+   * Only when the script follows the bench: a reply on screen stays when the
+   * guide moves between steps of the same part (say, the notebook's).
+   */
+  part?: string;
 };
 
 export type Interjection<S, T extends string = string, H extends string = string> = {
@@ -106,7 +113,18 @@ export function briefingStep<S, T extends string, H extends string = string>(b: 
   return { id: BRIEFING_STEP, say: [b.goal, ...b.why, ...b.ideas, ...b.plan].map(line) };
 }
 
-export type Script<S, T extends string = string, H extends string = string> = { briefing: Briefing<T>; steps: Step<S, T, H>[]; interjections: Interjection<S, T, H>[] };
+export type Script<S, T extends string = string, H extends string = string> = {
+  briefing: Briefing<T>;
+  steps: Step<S, T, H>[];
+  interjections: Interjection<S, T, H>[];
+  /**
+   * The step comes from the bench: always the first one whose task isn't
+   * done, so undoing something goes back a step and doing things early goes
+   * on. Only the opening step (the briefing) has lines to click through;
+   * every other step has a task with its `line`.
+   */
+  followsBench?: boolean;
+};
 
 export type GuideState<S, T extends string = string, H extends string = string> = {
   step: number;
@@ -133,7 +151,7 @@ export function currentLine<S, T extends string, H extends string>(script: Scrip
   if (!step) return null;
   if (g.phase === "say") return step.say[g.line] ?? null;
   if (g.phase === "then") return step.then?.[g.line] ?? null;
-  return null;
+  return (g.phase === "task" && step.task?.line) || null;
 }
 
 /** The task the student is working on, if any (putting a mistake right comes first). */
@@ -146,8 +164,41 @@ export function currentTask<S, T extends string, H extends string>(script: Scrip
 export const resolve = <V, S>(v: V | ((s: S) => V), s: S): V =>
   typeof v === "function" ? (v as (s: S) => V)(s) : v;
 
+/** The first step whose task isn't done (steps.length when all are). */
+export function firstNotDone<S, T extends string, H extends string>(steps: readonly Step<S, T, H>[], s: NoInfer<S>): number {
+  const i = steps.findIndex((step) => step.task && !step.task.done(s));
+  return i < 0 ? steps.length : i;
+}
+
+/** A script that follows the bench: on to (or back to) the first step not done, with replies to the last step dropped. */
+function follow<S, T extends string, H extends string>(script: Script<S, T, H>, g: GuideState<S, T, H>, s: NoInfer<S>, before: NoInfer<S>): GuideState<S, T, H> {
+  const was = firstNotDone(script.steps, before);
+  const now = firstNotDone(script.steps, s);
+  if (was === now) return g;
+  const part = script.steps[was]?.part;
+  const next = part !== undefined && part === script.steps[now]?.part ? g : { ...g, queue: [], interjecting: null, fixing: null };
+  // Still being briefed: the first task waits until he's finished.
+  const here = script.steps[g.step];
+  return here && !here.task ? next : enterStep(script, next, now, s);
+}
+
+/**
+ * Where a saved run carries on: the opening step with `said` of its lines
+ * heard, or, once they all were, the step after it.
+ */
+export function resumeGuide<S, T extends string, H extends string>(script: Script<S, T, H>, s: NoInfer<S>, said: number): GuideState<S, T, H> {
+  const g = startGuide<S, T, H>();
+  return said < script.steps[0].say.length ? { ...g, line: Math.max(0, said) } : enterStep(script, g, 1, s);
+}
+
+/** How many of the opening step's lines the student has moved past (what `resumeGuide` takes). */
+export function openingSaid<S, T extends string, H extends string>(script: Script<S, T, H>, g: GuideState<S, T, H>): number {
+  return g.step === 0 ? g.line : script.steps[0].say.length;
+}
+
 /** Moves to the start of a step, skipping straight to its task if it has no opening lines. */
-function enterStep<S, T extends string, H extends string>(script: Script<S, T, H>, g: GuideState<S, T, H>, step: number, s: NoInfer<S>): GuideState<S, T, H> {
+function enterStep<S, T extends string, H extends string>(script: Script<S, T, H>, g: GuideState<S, T, H>, to: number, s: NoInfer<S>): GuideState<S, T, H> {
+  const step = script.followsBench ? firstNotDone(script.steps, s) : to;
   if (step >= script.steps.length) return { ...g, step, phase: "end", line: 0 };
   if (script.steps[step].skip?.(s)) return enterStep(script, g, step + 1, s);
   const next: GuideState<S, T, H> = { ...g, step, phase: "say", line: 0 };
@@ -231,7 +282,7 @@ function takeQueued<S, T extends string, H extends string>(g: GuideState<S, T, H
  * student's task until it's done.
  */
 export function observe<S, T extends string, H extends string>(script: Script<S, T, H>, g: GuideState<S, T, H>, s: NoInfer<S>, before: NoInfer<S>): GuideState<S, T, H> {
-  let next = dropStale(script, g, s);
+  let next = dropStale(script, script.followsBench ? follow(script, g, s, before) : g, s);
   // Lines no longer worth saying: a mistake's warnings once it's put right
   // (or made again: the new warning replaces them, not repeated after it).
   const stale = new Set<Line<S, T>>();

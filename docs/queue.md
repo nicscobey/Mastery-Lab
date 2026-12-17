@@ -64,6 +64,8 @@ D2. **Class settings: early clicks** (from D1) — *done: `settings-early-clicks
 
 ## Done
 
+- **One step engine for every lab**: branch `lab-steps` (from
+  `grader-design`), 2026-12-17. Review: `docs/review/lab-steps.md`.
 - **Drop the old A/B calendar columns**: branch `drop-ab-columns` (from
   `carry-progress`), 2026-12-17. Review: `docs/review/drop-ab-columns.md`.
 - **Earlier practice counts in a new period**: branch `carry-progress` (from

@@ -1,4 +1,4 @@
-import { advance, currentLine, enqueue, observe, resolve, restartAt, startGuide, type GuideState, type Line, type Script } from "@/lib/labs/core/guide";
+import { advance, currentLine, enqueue, observe, resolve, restartAt, resumeGuide, startGuide, type GuideState, type Line, type Script } from "@/lib/labs/core/guide";
 
 // Holds the guide (lib/labs/core/guide.ts, with a lab's script) for the page: the lab reports
 // each change with observe(), the panel moves on with next(). Each line's
@@ -52,6 +52,11 @@ export function createGuideStore<S, T extends string, H extends string>(script: 
     restart(stepId: string, s: S, lines: Line<S, T>[]) {
       snap = s;
       set(restartAt(script, state.guide, stepId, s, lines), true);
+    },
+    /** A run starts, comes back or jumps: `said` of the opening lines heard, with the lab as it is (see resumeGuide). */
+    resume(s: S, said: number) {
+      snap = s;
+      set(resumeGuide(script, s, said), true);
     },
     /** Back to a saved state (the test panel's rewind), with the lab as it was then. */
     restore(saved: GuideView<S, T, H>, s: S) {
