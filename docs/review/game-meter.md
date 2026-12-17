@@ -60,12 +60,18 @@ select indexname from pg_indexes where indexname = 'question_responses_attempt_i
 - The student pages and practice browser tests (specs 10 and 11) passed
   14/14, including two new ones: counting down to Proficient, and phone
   width. A wording and spacing touch-up came after that run.
-- **Still to do: the full browser run, in Chromium and WebKit.** The first
-  try was stopped partway on 2026-12-16: 16 tests had failed by then, across
-  unrelated pages, while other programs had the computer at its limit. One
-  was this branch's own countdown test, which had passed earlier. Nobody has
-  looked into those failures one by one, so run it again on a quiet computer
-  before any deploy.
+- **Full browser run, Chromium and WebKit, on the new Mac (2026-12-16):**
+  297 tests: 278 passed, 2 failed, 4 didn't run because of the first
+  failure, and 13 were skipped on purpose (page-jump checks only Chromium
+  can do). The 16 failures from the old Mac's stopped run didn't come back.
+  - **Spec 24, Class settings: passed on 3 of 3 reruns,** with the 4 that
+    hadn't run. In the failed run, the test clicked "Weight the categories"
+    about half a second after a reload. The switch didn't move and no save
+    was sent: most likely the click came before the page had woken up.
+    This branch doesn't change that page.
+  - **Spec 41, density lab speed: still fails here,** at 26 to 27 frames a
+    second in 4 of 4 runs (the limit is 30). Titration passes at 41 to 44.
+    This branch changes no lab code, and density is still Coming soon.
 
 ## Hand test
 
