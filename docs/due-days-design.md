@@ -190,8 +190,8 @@ classes  (existing table, the period)
   for example a lockdown drill day the office never added. The mark shows as
   "Marked by you", with "Go back to the school calendar".
 - **No A/B in the data.** `day_types.base` and `school_periods.meets` (A/B
-  only) were replaced by `parent_id` and the times on 2026-12-10; the two
-  columns are unused and dropped by a later migration.
+  only) were replaced by `parent_id` and the times on 2026-12-10; migration
+  `20270103120000` drops the two unused columns.
 
 **Meeting days** fall out of these tables. A period meets on a date when:
 

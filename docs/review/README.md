@@ -15,6 +15,11 @@ Each has a recommended answer in the place named.
 `game-meter`, `density-speed` and `settings-early-clicks` are **live** (Dec 17,
 2026), with the database change `20261230120000`.
 
+- **`drop-ab-columns`** (from `carry-progress`, not deployed): removes two
+  unused columns from the school calendar. Nothing on screen changes. One
+  database change, which **can't be undone**. Review:
+  `docs/review/drop-ab-columns.md`.
+
 - **`carry-progress`** (from `settings-wait`, not deployed): **a student who
   changes period keeps their practice progress** in every practice both
   periods have, with the dates it was really done. One database change; it

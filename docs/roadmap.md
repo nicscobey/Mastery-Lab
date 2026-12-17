@@ -282,13 +282,10 @@ of day that don't start with "Day" (for example "Red" and "White"), has
 nothing to click: the teacher must add "Red" by hand. Show timed events in
 that list too, so "Use as a kind of day" works for them with one click.
 
-### 4. Drop the old A/B columns
+### 4. Drop the old A/B columns (done 2026-12-17)
 
-`day_types.base` and `school_periods.meets` (A/B only) are unused since the
-weekday-times change (migration `20261220140000`). They were kept so the
-code live during that deploy kept working. Drop them in a later migration,
-once that change is live. **The weekday-times change is live
-(2026-12-10), so this can be done now.**
+Done on branch `drop-ab-columns` (migration `20270103120000`), waiting to go
+live: `docs/review/drop-ab-columns.md`.
 
 ## New ideas (added 2026-12-09)
 

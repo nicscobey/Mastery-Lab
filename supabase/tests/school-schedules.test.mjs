@@ -241,3 +241,9 @@ test('time sets: a weekday has one set per kind of day; changing a set\'s weekda
   const other = await createTeacher(s, admin);
   await assert.rejects(s.as(other, 'select public.delete_day_type_time_set($1, $2::integer[])', [dayA, [3]]), (e) => e.code === '42501');
 });
+
+test('the old A/B columns are gone (migration 20270103120000)', async () => {
+  const rows = await s.owner(`select table_name, column_name from information_schema.columns
+    where table_schema = 'public' and (table_name, column_name) in (('day_types', 'base'), ('school_periods', 'meets'))`);
+  assert.deepEqual(rows, []);
+});
