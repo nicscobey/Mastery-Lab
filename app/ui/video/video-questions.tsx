@@ -217,6 +217,7 @@ export function QuestionEditor({
   range,
   onDone,
   onSaved,
+  justAdded = false,
 }: {
   courseId: string;
   videoId: string;
@@ -228,6 +229,8 @@ export function QuestionEditor({
   range: { start: number; end: number | null };
   onDone: () => void;
   onSaved: (id: string) => void;
+  /** Opened right after "Add question": it says "✓ Saved" from the start. */
+  justAdded?: boolean;
 }) {
   const id = useId();
   const router = useRouter();
@@ -249,7 +252,7 @@ export function QuestionEditor({
         },
   );
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState(justAdded);
   const [pending, start] = useTransition();
   const locked = (question?.answered ?? 0) > 0;
   const set = (patch: Partial<Draft>) => {

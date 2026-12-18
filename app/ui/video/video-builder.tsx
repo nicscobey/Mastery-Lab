@@ -157,7 +157,7 @@ function VideoTabPanel({ courseId, video, questions, skills }: { courseId: strin
   const player = useRef<PlayerHandle>(null);
   const [now, setNow] = useState(video.startSeconds ?? 0);
   // What the side panel shows: a question being edited, a new one, the bank, or nothing.
-  const [panel, setPanel] = useState<{ kind: "edit"; id: string } | { kind: "new"; at: number } | { kind: "bank"; at: number } | null>(null);
+  const [panel, setPanel] = useState<{ kind: "edit"; id: string; added?: boolean } | { kind: "new"; at: number } | { kind: "bank"; at: number } | null>(null);
   const range = playRange(video);
   const selected = panel?.kind === "edit" ? (questions.find((q) => q.id === panel.id) ?? null) : null;
   const select = (id: string) => {
@@ -312,6 +312,7 @@ function VideoTabPanel({ courseId, video, questions, skills }: { courseId: strin
             all={questions}
             skills={skills}
             range={range}
+            justAdded={panel.added === true}
             onDone={() => setPanel(null)}
             onSaved={(id) => setPanel({ kind: "edit", id })}
           />
@@ -327,7 +328,7 @@ function VideoTabPanel({ courseId, video, questions, skills }: { courseId: strin
             skills={skills}
             range={range}
             onDone={() => setPanel(null)}
-            onSaved={(id) => setPanel({ kind: "edit", id })}
+            onSaved={(id) => setPanel({ kind: "edit", id, added: true })}
           />
         )}
         {panel?.kind === "bank" && (
