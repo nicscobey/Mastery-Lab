@@ -74,7 +74,7 @@ V1. **Video items with links (no questions yet)** — *done: `unit-videos`, 2026
     unit list, Home "due next", video page and player that saves position
     and furthest point and resumes; keyboard and phone width; ungraded.
     Player scripts load only on video pages; CSP updated if there is one.
-V2. **Questions on the timeline, tries and grading** — branch
+V2. **Questions on the timeline, tries and grading** — *done: `unit-video-questions`, 2026-12-17* — branch
     `unit-video-questions` (from V1): questions pinned to a time (new or
     from the bank), points, skill tag, reflections, rewatch range; builder
     timeline with markers; Settings tab with the design's defaults
@@ -93,6 +93,9 @@ V3. **Results, edits after answers, and edge cases** — branch
 
 ## Done
 
+- **V2. Unit videos: questions, tries and grading**: branch
+  `unit-video-questions` (from `unit-videos`), 2026-12-17. Review:
+  `docs/review/unit-video-questions.md`.
 - **V1. Unit videos: video items with links**: branch `unit-videos` (from
   `main`), 2026-12-17. Review: `docs/review/unit-videos.md`.
 - **D2. Class settings: early clicks**: branch `settings-early-clicks` (from
