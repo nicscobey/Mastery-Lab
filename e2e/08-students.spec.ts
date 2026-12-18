@@ -158,7 +158,10 @@ test.describe("teacher", () => {
   test("Previous / Next follow the roster in the period you picked", async ({ page }) => {
     await page.goto(`${studentsUrl}?period=${p2.id}`);
     await expect(page.getByRole("rowheader").first()).toBeVisible();
-    const names = await page.getByRole("rowheader").allTextContents();
+    // The row header's label is the name; its text also has the email under it.
+    const names = await page
+      .getByRole("rowheader")
+      .evaluateAll((cells) => cells.map((c) => c.getAttribute("aria-label") ?? ""));
     expect(names.length).toBeGreaterThan(2);
     await page.getByRole("link", { name: names[0], exact: true }).click();
     await expect(page.getByText("← Previous")).toHaveAttribute("aria-disabled", "true");
