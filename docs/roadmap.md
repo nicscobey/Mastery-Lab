@@ -149,6 +149,29 @@ free; repeats cost points. Update the "Scoring rubric" section of
 `docs/titration-lab.md` and the scoring module together. Decided
 2026-12-09.
 
+## Density lab: fix before it opens (found 2026-12-18)
+
+Found in Nic's hand test of `density-balance`. Parked: Nic wants to get back
+to the course side first. Density stays Coming soon until these are done.
+
+### 1. The cylinder glows too early
+
+Picking up sample 1 in guided mode makes both the balance and the cylinder
+glow as places it can go. At that step only the balance is right (the
+sample has to be weighed first), so in guided mode only the balance should
+glow. Free play can keep both.
+
+### 2. The meniscus looks flat
+
+The water in the graduated cylinder has a flat top. It should curve like the
+meniscus in titration's burette, so students practice reading the bottom of
+the curve at eye level.
+
+### 3. Other errors Nic saw
+
+Nic noticed more problems in this hand test but didn't list them yet. Ask
+for the list before the next density batch.
+
 ## New ideas (2026-12-17)
 
 ### 1. Unit videos with questions (designed)
