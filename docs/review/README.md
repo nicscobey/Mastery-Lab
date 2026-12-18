@@ -11,6 +11,13 @@ Each has a recommended answer in the place named.
 3. **A grading view:** questions 1 to 7 in `docs/grader-design.md`, on the
    held branch `grader-design`.
 
+# New, Dec 18, 2026
+
+- **`density-balance`** (from `main`, code only, no database change): the
+  density balance's display faces you and shows in the Record box, Tare is
+  a big labeled key, clicks anywhere on the balance count, and the pulsing
+  ring is back. See `docs/review/density-balance.md`, with a hand test.
+
 # Going live (Nic, Dec 17, 2026)
 
 After Nic's hand tests, in this order. Each step needs "deploy".

@@ -22,9 +22,15 @@ export const ReadingBox = forwardRef<
     format: string;
     /** What the note under the box says until there's a problem. */
     hint?: string;
+    /**
+     * A digital instrument's display, copied large into the box (the
+     * balance): what it shows now and whether it has settled. The student
+     * still types it in. Analog readings (a meniscus) are read off the glass.
+     */
+    shows?: { label: string; text: string; steady: boolean };
     onRecord: (value: number) => boolean;
   }
->(function ReadingBox({ cell, unit, placeholder, parse, format, hint = "Read it at eye level, type it, then press Enter.", onRecord }, ref) {
+>(function ReadingBox({ cell, unit, placeholder, parse, format, hint = "Read it at eye level, type it, then press Enter.", shows, onRecord }, ref) {
   const [entry, setEntry] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -62,6 +68,24 @@ export const ReadingBox = forwardRef<
       <label className="block text-sm font-semibold text-slate-900" htmlFor="reading-box-input">
         {cell}
       </label>
+      {shows && (
+        <div className="mt-2 rounded-lg bg-[#1d2a22] px-3 py-2" data-testid="reading-box-display">
+          <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wide text-[#b8f5c4]/75">
+            <span>{shows.label}</span>
+            <span className="flex items-center gap-1.5" data-testid="reading-box-steady">
+              <span aria-hidden="true" className={`inline-block h-2 w-2 rounded-full ${shows.steady ? "bg-[#b8f5c4]" : "border border-[#b8f5c4]/60"}`} />
+              {shows.steady ? "Steady" : "Settling…"}
+            </span>
+          </div>
+          <p className="mt-0.5 text-right font-mono text-3xl font-bold tabular-nums text-[#b8f5c4]" aria-hidden="true" data-testid="reading-box-shows">
+            {shows.text} <span className="text-lg">{unit}</span>
+          </p>
+          {/* Said once it settles, not at every flicker on the way. */}
+          <p className="sr-only" aria-live="polite">
+            {shows.steady ? `${shows.label}: ${shows.text} ${unit}, steady.` : ""}
+          </p>
+        </div>
+      )}
       <div className="mt-2 flex items-center gap-2">
         <input
           id="reading-box-input"

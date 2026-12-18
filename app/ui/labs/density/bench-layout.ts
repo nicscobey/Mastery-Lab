@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Bench } from "@/lib/labs/density/model";
-import { BALANCE } from "../equipment/balance/index";
+import { BALANCE, onPanel } from "../equipment/balance/index";
 import { BEAKER_250 } from "../equipment/beaker/index";
 import { CYLINDER_100 } from "../equipment/graduated-cylinder/index";
 import { SAMPLE_DISH } from "../equipment/sample-dish/index";
@@ -62,8 +62,12 @@ export function sampleSpot(bench: Bench, i: number): THREE.Vector3 {
 /** The tops of the things the hands take hold of (for the camera and Salty's targets). */
 export const HEIGHTS = { beaker: BEAKER_250.h, washBottle: WASH_BOTTLE.h + WASH_BOTTLE.capH, dish: SAMPLE_DISH.h, cylinder: CYLINDER_100.topY };
 
-/** The Tare key, in the room (on the balance's sloped front, right of the display). */
-export const TARE_KEY = SPOTS.balance.clone().add(new THREE.Vector3(0.065, BALANCE.h - 0.004, BALANCE.d / 2 - 0.017));
+/** The Tare key, in the room (on the balance's sloped console, right of the display). */
+export const TARE_KEY = SPOTS.balance.clone().add(onPanel(BALANCE.tare.x));
+/** The balance's display, in the room (on the console, left of the Tare key). */
+export const DISPLAY = SPOTS.balance.clone().add(onPanel(BALANCE.display.x));
+/** The balance's right-hand edge, level with the console: the reading box goes just past it, clear of the display and the key. */
+export const BALANCE_RIGHT = SPOTS.balance.clone().add(onPanel(BALANCE.w / 2));
 
 /**
  * Where the arrow marking the next thing to click points, for guided step
@@ -78,7 +82,7 @@ export function markFor(stepId: string | null, bench: Bench): THREE.Vector3 | nu
     case "goggles":
       return bench.goggles ? null : SPOTS.goggles.clone().setY(0.07);
     case "tare":
-      return bench.boat ? TARE_KEY.clone().setY(TARE_KEY.y + 0.02) : SPOTS.carried.clone().setY(0.03);
+      return bench.boat ? TARE_KEY.clone().setY(TARE_KEY.y + 0.03) : SPOTS.carried.clone().setY(0.03);
     case "mass":
       return bench.samples[n].at === "balance" ? PAN_TOP.clone().setY(PAN_TOP.y + 0.12) : sampleTop(n);
     case "empty":
@@ -94,3 +98,55 @@ export function markFor(stepId: string | null, bench: Bench): THREE.Vector3 | nu
       return null;
   }
 }
+
+/** The pulsing ring round the next thing to click (as titration's round the bottle): its center, at the height it lies, and its radius. */
+export type Ring = { at: THREE.Vector3; r: number };
+
+/** Where a sample is, as a ring: the pan, the dish, the boat beside the cylinder, the cylinder or the towel. */
+function ringAtSample(bench: Bench, i: number): Ring {
+  switch (bench.samples[i].at) {
+    case "balance":
+      return { at: PAN_TOP.clone().setY(PAN_TOP.y + 0.0015), r: BALANCE.pan.r + 0.008 };
+    case "dish":
+      return { at: SPOTS.dish.clone().setY(0.0015), r: SAMPLE_DISH.r + 0.012 };
+    case "carried":
+      return { at: SPOTS.carried.clone().setY(0.0015), r: 0.062 };
+    case "cylinder":
+      return { at: SPOTS.cylinder.clone().setY(0.0015), r: CYLINDER_100.foot.r + 0.014 };
+    case "towel":
+      return { at: SPOTS.towel.clone().setY(0.0015), r: 0.085 };
+  }
+}
+
+/**
+ * The ring for guided step `stepId` (null: nothing to ring). The Tare key
+ * pulses itself instead (`tareNext`): it's on the balance's slope, not the bench.
+ */
+export function ringFor(stepId: string | null, bench: Bench): Ring | null {
+  if (!stepId) return null;
+  const n = Number(stepId.split("-").at(-1)) - 1;
+  const kind = stepId.replace(/-\d+$/, "");
+  const cylinder = { at: SPOTS.cylinder.clone().setY(0.0015), r: CYLINDER_100.foot.r + 0.014 };
+  switch (kind) {
+    case "goggles":
+      return bench.goggles ? null : { at: SPOTS.goggles.clone().setY(0.0015), r: 0.095 };
+    case "tare":
+      return bench.boat ? null : { at: SPOTS.carried.clone().setY(0.0015), r: 0.062 };
+    case "mass":
+      return ringAtSample(bench, n);
+    case "empty":
+      return bench.samples.some((s) => s.at === "cylinder") ? cylinder : bench.samples[n - 1]?.wet ? ringAtSample(bench, n - 1) : null;
+    case "fill":
+      return { at: SPOTS.beaker.clone().setY(0.0015), r: BEAKER_250.rOuter + 0.016 };
+    case "read-initial":
+    case "read-final":
+      return cylinder;
+    case "slide":
+      return ringAtSample(bench, n);
+    default:
+      return null;
+  }
+}
+
+/** Whether the Tare key is the next thing to press (it pulses). */
+export const tareNext = (stepId: string | null, bench: Bench) => !!stepId && stepId.replace(/-\d+$/, "") === "tare" && bench.boat;
