@@ -89,6 +89,22 @@ All run on this branch on 2026-12-17:
   depend on a quiz made in specs 15 to 17, so I reran 15 to 18 and 21
   together: 33 passed. None of the three touches this work.
 
+### After moving onto Line 1 and `hard-cards-rule` (Dec 17–18, 2026)
+
+This branch now has Line 1 and `hard-cards-rule` merged in, so it goes live
+after them. Ten files clashed; each now does both: the video queries read
+long lists in full, the video page waits until it can save like the other
+pages, and an empty Units tab offers both a video and a Canvas import. One
+fix: the video watch check (`private.can_watch_video`) is now priced as
+slow, like every check row security asks (Line 1's rule), in
+`20270105120000`, which isn't live, and on the local database.
+
+- Typecheck, lint and build: clean. Unit tests: 507 passed. Database
+  tests: 414 passed.
+- Browser tests, Chromium and WebKit: 340 passed and 1 failed in the full
+  run: the titration speed test, at 28 frames a second while the computer
+  was busy. Rerun once: passed (33).
+
 ## Hand test
 
 1. Students tab: does the email under each name look tidy, and still fit
