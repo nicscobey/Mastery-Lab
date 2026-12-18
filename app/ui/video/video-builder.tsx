@@ -1,25 +1,25 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useMemo, useRef, useState, useTransition } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 import { DateTimeInput } from "@/app/ui/assessment-periods";
 import { ChoiceField, NotDefault, Row, SwitchField } from "@/app/ui/assessment-settings";
 import { BuilderShell } from "@/app/ui/builder-shell";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
-import { LocalTime } from "@/app/ui/local-time";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
 import { useToast } from "@/app/ui/toast";
-import { VideoLinkField, type CheckedVideo } from "@/app/ui/video-link-field";
 import { PickFromBank, QuestionEditor, QuestionList, QuestionTimeline } from "@/app/ui/video/video-questions";
+import { LinkProblem, PendingChanges, ReplaceVideo } from "@/app/ui/video/video-attention";
+import { ResultsPanel } from "@/app/ui/video/video-results";
 import { VideoPlayer, type PlayerHandle } from "@/app/ui/video/video-player";
 import type { TabStatus } from "@/lib/assessment-page";
-import { assignVideo, replaceVideo, saveVideoLength, saveVideoPeriod, saveVideoSettings } from "@/lib/video-actions";
+import { assignVideo, saveVideoLength, saveVideoPeriod, saveVideoSettings } from "@/lib/video-actions";
 import type { TeacherVideo, VideoPeriodRow, VideoSkill, VideoStudentRow } from "@/lib/video-data";
+import type { VideoAnswer } from "@/lib/video-results";
 import { setVideoCategory } from "@/lib/video-question-actions";
 import {
   CREDIT_LABELS,
   gradedText,
-  scoreText,
   TRIES_CHOICES,
   triesFromValue,
   triesValue,
@@ -33,13 +33,11 @@ import {
   SOURCE_LABELS,
   SPEEDS,
   trimProblem,
-  VIDEO_STATUS_LABELS,
   VIDEO_TAB_LABELS,
   VIDEO_TABS,
   videoSettingsNotDefault,
   videoSettingsSummary,
   videoStatusTag,
-  watchedSoFar,
   type SkipMode,
   type VideoTab,
 } from "@/lib/videos";
@@ -66,6 +64,10 @@ export function VideoBuilder({
   skills,
   categories,
   defaultCategoryId,
+  answers,
+  watchCounts,
+  pending,
+  now,
 }: {
   courseId: string;
   breadcrumb: React.ReactNode;
@@ -75,6 +77,12 @@ export function VideoBuilder({
   skills: VideoSkill[];
   categories: { id: string; name: string }[];
   defaultCategoryId: string | null;
+  answers: VideoAnswer[];
+  watchCounts: number[][];
+  /** Changes waiting to be applied, and whose scores they'd change. */
+  pending: { waiting: number; students: number };
+  /** The server's time, for "due within 2 days". */
+  now: number;
   periods: VideoPeriodRow[];
   /** The class's live periods it isn't assigned to yet. */
   unassigned: { id: string; label: string }[];
@@ -130,6 +138,16 @@ export function VideoBuilder({
       statuses={statuses}
       more={more}
       primary={null}
+      note={
+        pending.waiting > 0 || video.problemAt ? (
+          <>
+            {pending.waiting > 0 && <PendingChanges courseId={courseId} videoId={video.id} students={pending.students} />}
+            {video.problemAt && (
+              <LinkProblem courseId={courseId} videoId={video.id} since={video.problemAt} excused={periods.some((p) => p.excused)} />
+            )}
+          </>
+        ) : undefined
+      }
       panels={{
         video: <VideoTabPanel courseId={courseId} video={video} questions={questions} skills={skills} />,
         settings: (
@@ -143,7 +161,18 @@ export function VideoBuilder({
           />
         ),
         periods: <PeriodsPanel courseId={courseId} video={video} periods={periods} unassigned={unassigned} rowActions={rowActions} />,
-        results: <ResultsPanel video={video} periods={periods} students={students} questionCount={video.source === "drive" ? 0 : questions.length} />,
+        results: (
+          <ResultsPanel
+            courseId={courseId}
+            video={video}
+            periods={periods}
+            students={students}
+            questions={questions}
+            answers={answers}
+            watchCounts={watchCounts}
+            now={now}
+          />
+        ),
       }}
     />
   );
@@ -165,12 +194,7 @@ function VideoTabPanel({ courseId, video, questions, skills }: { courseId: strin
     const q = questions.find((x) => x.id === id);
     if (q) player.current?.seek(q.at);
   };
-  const toast = useToast();
   const reported = useRef(false);
-  const [replacing, setReplacing] = useState(false);
-  const [replacement, setReplacement] = useState<CheckedVideo | null>(null);
-  const [replaceError, setReplaceError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
   const disabled = video.archived;
 
   return (
@@ -253,50 +277,7 @@ function VideoTabPanel({ courseId, video, questions, skills }: { courseId: strin
         </section>
         {!disabled && (
           <div className="rounded-lg border border-slate-200 bg-white p-4">
-            {!replacing ? (
-              <button type="button" className={secondaryButtonClass} onClick={() => setReplacing(true)} data-testid="replace-video">
-                Replace the video
-              </button>
-            ) : (
-              <div className="space-y-3">
-                <VideoLinkField label="New video link" autoFocus onChecked={setReplacement} />
-                <p className="text-xs text-slate-600">The title, settings, periods and students&rsquo; progress stay. A trim is cleared.</p>
-                {replaceError && (
-                  <p role="alert" className="text-sm text-red-700">
-                    {replaceError}
-                  </p>
-                )}
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    className={primaryButtonClass}
-                    disabled={!replacement || pending}
-                    onClick={() =>
-                      startTransition(async () => {
-                        if (!replacement) return;
-                        setReplaceError(null);
-                        const r = await replaceVideo(courseId, video.id, {
-                          link: replacement.link,
-                          thumbnailUrl: replacement.thumbnailUrl,
-                          durationSeconds: replacement.durationSeconds,
-                        });
-                        if (r.error) setReplaceError(r.error);
-                        else {
-                          setReplacing(false);
-                          toast({ message: r.message ?? "Video replaced" });
-                          router.refresh();
-                        }
-                      })
-                    }
-                  >
-                    {pending ? "Replacing…" : "Use this video"}
-                  </button>
-                  <button type="button" className={secondaryButtonClass} onClick={() => setReplacing(false)}>
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            )}
+            <ReplaceVideo courseId={courseId} videoId={video.id} />
           </div>
         )}
       </div>
@@ -473,7 +454,7 @@ function SettingsPanel({
     maxSpeed: video.maxSpeed,
     captionsOn: video.captionsOn,
     triesPerQuestion: video.triesPerQuestion,
-    laterTryCredit: video.laterTryCredit,
+    laterTryCredit: video.pendingCredit ?? video.laterTryCredit,
     showAnswerAfter: video.showAnswerAfter,
     rewatchWithAnswers: video.rewatchWithAnswers,
   });
@@ -553,6 +534,7 @@ function SettingsPanel({
           </Row>
           <ChoiceField<LaterTryCredit>
             legend="A right answer on a later try earns"
+            hint={video.pendingCredit ? "Not applied yet: apply it at the top of the page." : questions.some((q) => q.answered > 0) ? "Students have answered: a change waits until you apply it." : undefined}
             value={values.laterTryCredit}
             choices={(["full", "half", "none"] as const).map((c) => [c, CREDIT_LABELS[c]] as [LaterTryCredit, string])}
             save={(v) => saveVideoSettings(courseId, video.id, { later_try_credit: v })}
@@ -821,124 +803,5 @@ function AssignPlanner({ courseId, videoId, unassigned, first }: { courseId: str
         {pending ? "Assigning…" : label}
       </button>
     </section>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Results
-
-function ResultsPanel({
-  video,
-  periods,
-  students,
-  questionCount,
-}: {
-  video: TeacherVideo;
-  periods: VideoPeriodRow[];
-  students: VideoStudentRow[];
-  questionCount: number;
-}) {
-  const [period, setPeriod] = useState("all");
-  const shown = useMemo(() => (period === "all" ? students : students.filter((s) => s.periodId === period)), [period, students]);
-  if (periods.length === 0) {
-    return (
-      <p className="rounded-lg border border-dashed border-slate-300 bg-white px-4 py-6 text-center text-sm text-slate-600" data-testid="video-results-empty">
-        Opens once assigned. Assign the video on Periods &amp; dates, and each student&rsquo;s progress shows here.
-      </p>
-    );
-  }
-  const range = playRange(video);
-  const count = (s: VideoStudentRow["status"]) => shown.filter((x) => x.status === s).length;
-  const labelFor = new Map(periods.map((p) => [p.periodId, p.label]));
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <dl className="grid grid-cols-3 gap-3 text-center">
-          {(["watched", "in_progress", "not_started"] as const).map((s) => (
-            <div key={s} className="rounded-lg border border-slate-200 bg-white px-4 py-2">
-              <dt className="text-xs text-slate-600">{VIDEO_STATUS_LABELS[s]}</dt>
-              <dd className="text-xl font-semibold text-slate-900" data-testid={`video-count-${s}`}>
-                {count(s)}
-              </dd>
-            </div>
-          ))}
-        </dl>
-        {periods.length > 1 && (
-          <label className="text-sm text-slate-700">
-            Period{" "}
-            <select value={period} onChange={(e) => setPeriod(e.target.value)} className={`${inputClass} mt-0 inline-block w-auto`}>
-              <option value="all">All periods</option>
-              {periods.map((p) => (
-                <option key={p.periodId} value={p.periodId}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-      </div>
-      {shown.length === 0 ? (
-        <p className="text-sm text-slate-600">No students in {period === "all" ? "these periods" : "this period"} yet.</p>
-      ) : (
-        <div className="overflow-x-auto rounded-lg border border-slate-200">
-          <table className="min-w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs text-slate-600">
-              <tr>
-                <th scope="col" className="px-3 py-2 font-medium">
-                  Student
-                </th>
-                {periods.length > 1 && (
-                  <th scope="col" className="px-3 py-2 font-medium">
-                    Period
-                  </th>
-                )}
-                <th scope="col" className="px-3 py-2 font-medium">
-                  Status
-                </th>
-                <th scope="col" className="px-3 py-2 font-medium">
-                  How far
-                </th>
-                {questionCount > 0 && (
-                  <>
-                    <th scope="col" className="px-3 py-2 font-medium">
-                      Answered
-                    </th>
-                    <th scope="col" className="px-3 py-2 font-medium">
-                      Score
-                    </th>
-                  </>
-                )}
-                <th scope="col" className="px-3 py-2 font-medium">
-                  Last watched
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {shown.map((s) => (
-                <tr key={`${s.assignmentId}:${s.studentId}`} data-testid="video-student-row">
-                  <th scope="row" className="px-3 py-2 text-left font-medium text-slate-900">
-                    {s.name}
-                  </th>
-                  {periods.length > 1 && <td className="px-3 py-2 text-slate-700">{labelFor.get(s.periodId)}</td>}
-                  <td className="px-3 py-2 text-slate-700">{VIDEO_STATUS_LABELS[s.status]}</td>
-                  <td className="px-3 py-2 text-slate-700 tabular-nums">{video.source === "drive" ? "—" : watchedSoFar(s.furthest, range)}</td>
-                  {questionCount > 0 && (
-                    <>
-                      <td className="px-3 py-2 text-slate-700 tabular-nums" data-testid="video-student-answered">
-                        {s.questionsDone} of {questionCount}
-                      </td>
-                      <td className="px-3 py-2 text-slate-700 tabular-nums" data-testid="video-student-score">
-                        {s.pointsPossible > 0 && s.questionsDone > 0 ? scoreText(s.pointsEarned, s.pointsPossible) : "—"}
-                      </td>
-                    </>
-                  )}
-                  <td className="px-3 py-2 text-slate-700">{s.lastWatchedAt ? <LocalTime value={s.lastWatchedAt} /> : "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
   );
 }

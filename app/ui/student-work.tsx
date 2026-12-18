@@ -82,6 +82,7 @@ export function skillsLine(a: { skillsProficient: number; skillsTotal: number })
 export function videoLine(a: StudentAssignment) {
   const v = a.video;
   if (!v) return "Video";
+  if (v.excused && !v.finished) return "Excused";
   if (v.questionsTotal === 0) return [lengthLabel(v.lengthSeconds), VIDEO_STATUS_LABELS[v.status]].filter(Boolean).join(" · ");
   if (v.finished) return v.pointsPossible > 0 ? `Finished · ${scoreText(v.pointsEarned, v.pointsPossible)}` : "Finished";
   if (v.questionsDone > 0) return `${v.questionsDone} of ${v.questionsTotal} answered`;
@@ -208,7 +209,7 @@ function VideoRow({ a, action, showClass }: { a: StudentAssignment; action: Retu
       <span className="w-[21rem] max-w-full text-sm text-slate-600 tabular-nums">{videoLine(a)}</span>
       {a.state === "done" ? (
         <Link href={action.page} className="min-w-24 text-right text-sm font-medium text-accent-700 hover:text-accent-800">
-          {a.video && a.video.questionsTotal > 0 ? "Finished" : "Watched"}
+          {a.video?.excused && !a.video.finished ? "Excused" : a.video && a.video.questionsTotal > 0 ? "Finished" : "Watched"}
         </Link>
       ) : (
         <Link href={action.href} className="min-w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800">

@@ -69,6 +69,8 @@ export type StudentVideoInfo = {
   /** Points so far out of the graded questions' points (0 of 0 when nothing is graded). */
   pointsEarned: number;
   pointsPossible: number;
+  /** V3: the teacher excused it (it's no longer due). */
+  excused: boolean;
 };
 
 export type StudentAssignment = {
@@ -215,7 +217,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       .in("class_id", periodIds),
     supabase
       .from("my_video_assignments")
-      .select("video_assignment_id, class_id, course_id, unit_id, activity_position, title, duration_seconds, start_seconds, end_seconds, effective_due_at, position_seconds, status, questions_total, questions_done, points_earned, points_possible, finished_at, graded")
+      .select("video_assignment_id, class_id, course_id, unit_id, activity_position, title, duration_seconds, start_seconds, end_seconds, effective_due_at, position_seconds, status, questions_total, questions_done, points_earned, points_possible, finished_at, graded, excused")
       .in("class_id", periodIds),
   ]);
   for (const r of [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, myTests, myVideos]) {
@@ -367,6 +369,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
         finished,
         pointsEarned: Number(row.points_earned ?? 0),
         pointsPossible: Number(row.points_possible ?? 0),
+        excused: row.excused === true,
       },
       lab: null,
       reviewId: "",
@@ -383,7 +386,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       gradePct: null,
       inProgressAttemptId: null,
       answered: status !== "not_started" || Number(row.questions_done ?? 0) > 0,
-      state: finished ? "done" : dueAt !== null && Date.parse(dueAt) < now.getTime() ? "past_due" : "open",
+      state: finished || row.excused === true ? "done" : dueAt !== null && Date.parse(dueAt) < now.getTime() ? "past_due" : "open",
       unitId: (row.unit_id as string | null) ?? null,
       position: (row.activity_position as number | null) ?? Number.MAX_SAFE_INTEGER,
     });

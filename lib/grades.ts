@@ -11,6 +11,7 @@
  * submitted: a test handed in (its score counts once the window closes).
  * late: work handed in (practice: answered) only after the deadline; its
  * grade is 0 until the teacher adjusts it (practice) or accepts it (labs).
+ * excused: the teacher excused it (videos): no grade, not Missing, not in averages.
  */
 export type CellStatus =
   | "not_started"
@@ -23,7 +24,8 @@ export type CellStatus =
   | "graded"
   | "late"
   | "missing"
-  | "submitted";
+  | "submitted"
+  | "excused";
 
 /** One student's work on one practice, lab, test or video in one period (a gradebook_cells, lab_gradebook_cells, test_gradebook_cells or video_gradebook_cells row). */
 export type GradeCell = {
@@ -75,6 +77,7 @@ export const percent = (n: number) => `${Math.round(n)}%`;
  */
 export function cellText(cell: GradeCell | null): { main: string; late: string | null } {
   if (!cell) return { main: "—", late: null };
+  if (cell.status === "excused") return { main: "Excused", late: null };
   if (cell.policyOn) return policyCellText(cell);
   const late = cell.latePct === null ? null : `Late: ${percent(cell.latePct)}`;
   switch (cell.status) {
@@ -220,8 +223,9 @@ export function gradesCsv({ columns, rows, averageLabel }: CsvInput): string {
     // A lab whose score is pending has no number yet.
     // A completion lab handed in by the deadline is 100, before the deadline too.
     // A test counts as its percent once submitted (Missing: 0); empty before.
+    // An excused video is empty.
     const values = r.cells.map((c) =>
-      !c || c.status === "score_pending" || c.status === "late_score_pending" || (c.kind === "test" && c.status !== "submitted" && c.status !== "missing")
+      !c || c.status === "excused" || c.status === "score_pending" || c.status === "late_score_pending" || (c.kind === "test" && c.status !== "submitted" && c.status !== "missing")
         ? ""
         : number(c.status === "complete" ? 100 : (countedGrade(c) ?? c.currentPct)),
     );

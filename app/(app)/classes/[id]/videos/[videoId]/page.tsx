@@ -4,8 +4,8 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActionButton } from "@/app/ui/action-button";
 import { MoreMenu } from "@/app/ui/assessment-after";
-import { ClassSkeleton } from "@/app/ui/class-header";
 import { VideoBuilder } from "@/app/ui/video/video-builder";
+import { VideoBuilderSkeleton } from "@/app/ui/video/video-builder-skeleton";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
 import { classPath, classUnitsPath } from "@/lib/paths";
@@ -24,7 +24,7 @@ export const metadata: Metadata = {
 export default function VideoPage({ params, searchParams }: PageProps<"/classes/[id]/videos/[videoId]">) {
   return (
     <main className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
-      <Suspense fallback={<ClassSkeleton />}>
+      <Suspense fallback={<VideoBuilderSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id, videoId }, query]) => (
           <Video courseId={id} videoId={videoId} tab={query.tab} isNew={query.new === "1"} />
         ))}
@@ -116,6 +116,10 @@ async function Video({ courseId, videoId, tab, isNew }: { courseId: string; vide
       skills={page.skills}
       categories={page.categories}
       defaultCategoryId={page.defaultCategoryId}
+      answers={page.answers}
+      watchCounts={page.watchCounts}
+      pending={page.pending}
+      now={page.now}
     />
   );
 }

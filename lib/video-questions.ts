@@ -23,8 +23,10 @@ export type TeacherQuestion = {
   /** 0-based; null for a reflection. */
   correctIndex: number | null;
   bankQuestionId: string | null;
-  /** How many students have answered it (score-changing edits wait until V3's "Apply"). */
+  /** How many students have answered it (score-changing edits then wait as "not applied yet"). */
   answered: number;
+  /** Changes waiting to be applied (correctIndex 0-based); null: none. */
+  pending: { points?: number; graded?: boolean; correctIndex?: number } | null;
 };
 
 /** One try, as the student sees it. */

@@ -138,7 +138,7 @@ type VideoViewRow = {
   student_id: string;
   graded: boolean;
   opens_at: string;
-  status: "not_started" | "in_progress" | "handed_in" | "graded" | "late" | "missing";
+  status: "not_started" | "in_progress" | "handed_in" | "graded" | "late" | "missing" | "excused";
   grade_pct: number | string | null;
   score_pct: number | string | null;
   late_pct: number | string | null;

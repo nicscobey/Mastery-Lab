@@ -2,6 +2,7 @@ import { io } from "next/cache";
 import type { ClassContent } from "@/lib/class-content";
 import { isUuid } from "@/lib/classes";
 import { createClient } from "@/lib/supabase/server";
+import type { VideoAnswer } from "@/lib/video-results";
 import type { LaterTryCredit, TeacherQuestion } from "@/lib/video-questions";
 import type { SkipMode, VideoSource } from "@/lib/videos";
 
@@ -31,6 +32,10 @@ export type TeacherVideo = {
   rewatchWithAnswers: boolean;
   /** Its gradebook category (null: none). */
   categoryId: string | null;
+  /** V3: when a student's player first couldn't play it (null: no problem reported). */
+  problemAt: string | null;
+  /** V3: "what a later try earns", changed but not applied yet. */
+  pendingCredit: LaterTryCredit | null;
 };
 
 /** A class skill with its active bank questions, for "Pick from question bank" and the skill tag. */
@@ -43,6 +48,8 @@ export type VideoPeriodRow = {
   opensAt: string;
   dueAt: string | null;
   archived: boolean;
+  /** V3: "Excuse it": everyone who hadn't finished there is excused. */
+  excused: boolean;
 };
 
 export type VideoStudentRow = {
@@ -66,6 +73,13 @@ export type VideoStudentRow = {
   /** The gradebook's status and grade once past due (see lib/grades.ts). */
   gradeStatus: string;
   gradePct: number | null;
+  /** V3: excused by the teacher (themselves; `gradeStatus` is 'excused' for "Excuse it" too). */
+  ownExcused: boolean;
+  excused: boolean;
+  effectiveDueAt: string | null;
+  lateDeduction: number;
+  lateWaived: boolean;
+  policyOn: boolean;
 };
 
 export type VideoPage = {
@@ -81,6 +95,14 @@ export type VideoPage = {
   categories: { id: string; name: string }[];
   /** The class's video default category, for "not the default". */
   defaultCategoryId: string | null;
+  /** V3: every try, for Results (teachers may read their own classes' answers). */
+  answers: VideoAnswer[];
+  /** V3: each student's watch counts per 5-second part, for the rewatch strip. */
+  watchCounts: number[][];
+  /** V3: changes waiting to be applied, and whose scores they'd change. */
+  pending: { waiting: number; students: number };
+  /** When this was loaded (for "due within 2 days"). */
+  now: number;
 };
 
 export async function getVideoPage(content: ClassContent, videoId: string): Promise<VideoPage | null> {
@@ -93,24 +115,29 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
     supabase
       .from("videos")
       .select(
-        "id, title, source, url, provider_id, thumbnail_url, duration_seconds, start_seconds, end_seconds, note, skip_mode, max_speed, captions_on, archived_at, tries_per_question, later_try_credit, show_answer_after, rewatch_with_answers",
+        "id, title, source, url, provider_id, thumbnail_url, duration_seconds, start_seconds, end_seconds, note, skip_mode, max_speed, captions_on, archived_at, tries_per_question, later_try_credit, show_answer_after, rewatch_with_answers, problem_at, pending_settings",
       )
       .eq("id", videoId)
       .maybeSingle(),
-    supabase.from("video_assignments").select("id, class_id, opens_at, due_at, archived_at").eq("video_id", videoId),
+    supabase.from("video_assignments").select("id, class_id, opens_at, due_at, archived_at, excused_at").eq("video_id", videoId),
   ]);
   if (video.error || assignments.error) throw new Error("Could not load this video.");
   const skillIds = content.skills.filter((sk) => !sk.archived).map((sk) => sk.id);
   const [qRows, choiceRows, keyRows, answerRows, activity, categories, bank, defaults] = await Promise.all([
     supabase
       .from("video_questions")
-      .select("id, at_seconds, kind, graded, prompt, points, objective_id, rewatch_from, feedback, bank_question_id, created_at")
+      .select("id, at_seconds, kind, graded, prompt, points, objective_id, rewatch_from, feedback, bank_question_id, created_at, pending")
       .eq("video_id", videoId)
       .order("at_seconds")
       .order("created_at"),
     supabase.from("video_question_choices").select("id, question_id, body, position, video_questions!inner(video_id)").eq("video_questions.video_id", videoId),
     supabase.from("video_question_keys").select("question_id, correct_choice_id, video_questions!inner(video_id)").eq("video_questions.video_id", videoId),
-    supabase.from("video_answers").select("question_id, student_id, video_questions!inner(video_id)").eq("video_questions.video_id", videoId).limit(50000),
+    supabase
+      .from("video_answers")
+      .select("assignment_id, question_id, student_id, try_number, choice_id, text_answer, correct, answered_at, video_questions!inner(video_id)")
+      .eq("video_questions.video_id", videoId)
+      .order("answered_at")
+      .limit(50000),
     supabase.from("activities").select("category_id").eq("id", placed.activityId).maybeSingle(),
     supabase.from("gradebook_categories").select("id, name, position").eq("course_id", content.course.id).order("position"),
     skillIds.length
@@ -133,6 +160,7 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
       opensAt: a.opens_at as string,
       dueAt: (a.due_at as string | null) ?? null,
       archived: a.archived_at !== null,
+      excused: a.excused_at !== null,
     }))
     .sort((x, y) => x.label.localeCompare(y.label, undefined, { numeric: true }));
 
@@ -145,22 +173,27 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
     assignmentIds.length
       ? supabase
           .from("video_progress")
-          .select("assignment_id, student_id, position_seconds, furthest_seconds, updated_at, completed_at")
+          .select("assignment_id, student_id, position_seconds, furthest_seconds, updated_at, completed_at, watch_counts")
           .in("assignment_id", assignmentIds)
           .limit(20000)
       : empty(),
     assignmentIds.length
-      ? supabase.from("video_student_settings").select("assignment_id, student_id, due_at").in("assignment_id", assignmentIds).limit(20000)
+      ? supabase.from("video_student_settings").select("assignment_id, student_id, due_at, excused").in("assignment_id", assignmentIds).limit(20000)
       : empty(),
     assignmentIds.length
       ? supabase
           .from("video_gradebook_cells")
-          .select("video_assignment_id, student_id, questions_done, points_earned, points_possible, finished_at, extra_tries, status, grade_pct")
+          .select(
+            "video_assignment_id, student_id, questions_done, points_earned, points_possible, finished_at, extra_tries, status, grade_pct, excused, effective_due_at, late_deduction, late_waived, policy_on",
+          )
           .in("video_assignment_id", assignmentIds)
           .limit(20000)
       : empty(),
   ]);
   if (enrollments.error || progress.error || own.error || cells.error) throw new Error("Could not load this video's students.");
+  const hasPending = (qRows.data ?? []).some((q) => q.pending !== null) || v?.pending_settings != null;
+  const pendingRes = hasPending && v ? await supabase.rpc("video_pending_of", { p_video_id: videoId }) : null;
+  if (pendingRes?.error) throw new Error("Could not load this video's changes.");
   const cellFor = new Map((cells.data ?? []).map((c) => [`${c.video_assignment_id}:${c.student_id}`, c]));
 
   const choicesFor = new Map<string, { id: string; body: string; position: number }[]>();
@@ -194,6 +227,7 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
       correctIndex: at >= 0 ? at : null,
       bankQuestionId: (q.bank_question_id as string | null) ?? null,
       answered: answeredBy.get(q.id as string)?.size ?? 0,
+      pending: pendingOf(q.pending as Record<string, unknown> | null),
     };
   });
 
@@ -207,6 +241,7 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
   const assignmentFor = new Map(periods.map((p) => [p.periodId, p.id]));
   const progressFor = new Map((progress.data ?? []).map((p) => [`${p.assignment_id}:${p.student_id}`, p]));
   const ownFor = new Map((own.data ?? []).map((o) => [`${o.assignment_id}:${o.student_id}`, (o.due_at as string | null) ?? null]));
+  const ownExcused = new Set((own.data ?? []).filter((o) => o.excused === true).map((o) => `${o.assignment_id}:${o.student_id}`));
 
   const students: VideoStudentRow[] = (enrollments.data ?? [])
     .map((e) => {
@@ -233,6 +268,12 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
             extraTries: Number(c?.extra_tries ?? 0),
             gradeStatus: (c?.status as string | undefined) ?? "not_started",
             gradePct: c?.grade_pct === null || c?.grade_pct === undefined ? null : Number(c.grade_pct),
+            ownExcused: ownExcused.has(`${assignmentId}:${e.student_id}`),
+            excused: c?.excused === true,
+            effectiveDueAt: (c?.effective_due_at as string | null | undefined) ?? null,
+            lateDeduction: Number(c?.late_deduction ?? 0),
+            lateWaived: c?.late_waived === true,
+            policyOn: c?.policy_on === true,
           };
         })(),
       } satisfies VideoStudentRow;
@@ -260,6 +301,8 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
       showAnswerAfter: Boolean(v.show_answer_after),
       rewatchWithAnswers: Boolean(v.rewatch_with_answers),
       categoryId: (activity.data?.category_id as string | null) ?? null,
+      problemAt: (v.problem_at as string | null) ?? null,
+      pendingCredit: ((v.pending_settings as Record<string, unknown> | null)?.later_try_credit as LaterTryCredit | undefined) ?? null,
     },
     unitId: placed.unitId,
     activityId: placed.activityId,
@@ -276,7 +319,30 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
       })),
     categories: (categories.data ?? []).map((c) => ({ id: c.id as string, name: c.name as string })),
     defaultCategoryId: ((defaults.data as Record<string, Record<string, unknown>> | null)?.video?.category_id as string | null | undefined) ?? null,
+    answers: (answerRows.data ?? []).map((a) => ({
+      assignmentId: a.assignment_id as string,
+      questionId: a.question_id as string,
+      studentId: a.student_id as string,
+      try: a.try_number as number,
+      choiceId: (a.choice_id as string | null) ?? null,
+      text: (a.text_answer as string | null) ?? null,
+      correctThen: a.correct === true,
+      at: a.answered_at as string,
+    })),
+    watchCounts: (progress.data ?? []).map((p) => ((p.watch_counts as number[] | null) ?? []).map(Number)),
+    pending: pendingRes ? (pendingRes.data as { waiting: number; students: number }) : { waiting: 0, students: 0 },
+    now: Date.now(),
   };
+}
+
+/** The question's waiting changes as the editor shows them (correct_index is 1-based in the database). */
+function pendingOf(raw: Record<string, unknown> | null): TeacherQuestion["pending"] {
+  if (!raw) return null;
+  const out: NonNullable<TeacherQuestion["pending"]> = {};
+  if (raw.points !== undefined) out.points = Number(raw.points);
+  if (raw.graded !== undefined) out.graded = raw.graded === true;
+  if (raw.correct_index !== undefined) out.correctIndex = Number(raw.correct_index) - 1;
+  return out;
 }
 
 const empty = () => Promise.resolve({ data: [] as never[], error: null });

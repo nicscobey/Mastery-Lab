@@ -43,7 +43,7 @@ export function homeworkFinished(a: StudentAssignment): boolean {
 
 function resultText(a: StudentAssignment): string {
   if (a.kind === "lab" && a.lab) return myLabAction(a.lab).text;
-  if (a.kind === "video") return a.video && a.video.questionsTotal > 0 ? videoLine(a) : "Watched";
+  if (a.kind === "video") return a.video && (a.video.questionsTotal > 0 || a.video.excused) ? videoLine(a) : "Watched";
   return a.mode === "graded" && a.gradePct !== null ? `Done · ${Math.round(a.gradePct)}%` : "Done";
 }
 

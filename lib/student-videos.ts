@@ -47,10 +47,14 @@ export type MyVideo = {
   graded: boolean;
   /** "Homework", for "Counts toward Homework". */
   categoryName: string | null;
+  /** V3: the teacher excused it (for them, or for everyone who hadn't finished). */
+  excused: boolean;
+  /** V3: a player couldn't play it; the teacher has been told. */
+  problem: boolean;
 };
 
 export const MY_VIDEO_COLUMNS =
-  "video_assignment_id, class_id, course_id, activity_id, unit_id, activity_position, video_id, title, source, url, provider_id, thumbnail_url, duration_seconds, start_seconds, end_seconds, note, skip_mode, max_speed, captions_on, opens_at, class_due_at, effective_due_at, position_seconds, furthest_seconds, last_watched_at, completed_at, status, questions_total, questions_done, points_possible, points_earned, finished_at, graded, category_name";
+  "video_assignment_id, class_id, course_id, activity_id, unit_id, activity_position, video_id, title, source, url, provider_id, thumbnail_url, duration_seconds, start_seconds, end_seconds, note, skip_mode, max_speed, captions_on, opens_at, class_due_at, effective_due_at, position_seconds, furthest_seconds, last_watched_at, completed_at, status, questions_total, questions_done, points_possible, points_earned, finished_at, graded, category_name, excused, problem";
 
 export function toMyVideo(r: Record<string, unknown>): MyVideo {
   const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
@@ -89,6 +93,8 @@ export function toMyVideo(r: Record<string, unknown>): MyVideo {
     finishedAt: (r.finished_at as string | null) ?? null,
     graded: r.graded === true,
     categoryName: (r.category_name as string | null) ?? null,
+    excused: r.excused === true,
+    problem: r.problem === true,
   };
 }
 

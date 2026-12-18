@@ -167,6 +167,7 @@ export function QuestionList({
               {i + 1}. {q.prompt}
             </span>
             <span className="shrink-0 text-xs text-slate-500">
+              {q.pending && <span className="mr-2 font-medium text-amber-800">Not applied yet</span>}
               {q.kind === "reflection" ? "Written · not graded" : q.graded ? pointsLabel(q.points) : "Not graded"}
             </span>
           </button>
@@ -174,6 +175,17 @@ export function QuestionList({
       ))}
     </ol>
   );
+}
+
+/** "a new right answer and 2 points". */
+function pendingWords(q: TeacherQuestion): string {
+  const p = q.pending ?? {};
+  const parts = [
+    p.correctIndex !== undefined ? `a new right answer (${q.choices[p.correctIndex]?.body ?? `choice ${p.correctIndex + 1}`})` : null,
+    p.points !== undefined ? pointsLabel(p.points) : null,
+    p.graded !== undefined ? (p.graded ? "counts toward the grade" : "doesn't count toward the grade") : null,
+  ].filter(Boolean);
+  return parts.join(", ");
 }
 
 type Draft = {
@@ -194,9 +206,10 @@ const draftOf = (q: TeacherQuestion): Draft => ({
   at: formatTime(q.at),
   prompt: q.prompt,
   choices: q.choices.map((c) => c.body),
-  correctIndex: q.correctIndex,
-  points: String(q.points),
-  graded: q.graded,
+  // Changes waiting to be applied show as the question will be.
+  correctIndex: q.pending?.correctIndex ?? q.correctIndex,
+  points: String(q.pending?.points ?? q.points),
+  graded: q.pending?.graded ?? q.graded,
   objectiveId: q.objectiveId ?? "",
   rewatchFrom: q.rewatchFrom === null ? "" : formatTime(q.rewatchFrom),
   feedback: q.feedback,
@@ -307,12 +320,8 @@ export function QuestionEditor({
         const m = await moveVideoQuestion(courseId, question.id, atSec);
         if (m.error) return setError(m.error);
       }
-      // Once answered, send only what can change (the database refuses the rest).
-      if (locked) {
-        delete fields.graded;
-        if (Number(fields.points) === question.points) delete fields.points;
-        if (fields.correctIndex === question.correctIndex) delete fields.correctIndex;
-      }
+      // Once answered, the right answer, points and "counts toward the
+      // grade" wait as "not applied yet" (the bar at the top of the page).
       const r = await updateVideoQuestion(courseId, question.id, fields);
       if (r.error) return setError(r.error);
       setSaved(true);
@@ -331,9 +340,14 @@ export function QuestionEditor({
         </button>
       </div>
       {locked && (
-        <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          {question!.answered} {question!.answered === 1 ? "student has" : "students have"} answered this. You can change its wording and time; its right answer,
-          points and choices stay as they are for now.
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="question-answered-note">
+          {question!.answered} {question!.answered === 1 ? "student has" : "students have"} answered this. Wording and time change at once and never change
+          a score. A new right answer, points or &ldquo;counts toward the grade&rdquo; waits until you apply it at the top of the page.
+        </p>
+      )}
+      {question?.pending && (
+        <p className="rounded-lg border border-amber-200 bg-white px-3 py-2 text-xs font-medium text-amber-900" data-testid="question-pending">
+          Not applied yet: {pendingWords(question)}.
         </p>
       )}
       {!question && (
@@ -372,7 +386,6 @@ export function QuestionEditor({
                   type="radio"
                   name={`${id}-right`}
                   checked={d.correctIndex === i}
-                  disabled={locked}
                   onChange={() => set({ correctIndex: i })}
                   aria-label={`Choice ${i + 1} is the right answer`}
                   className="size-4"
@@ -421,14 +434,13 @@ export function QuestionEditor({
               max={100}
               step={0.5}
               value={d.points}
-              disabled={locked}
               onChange={(e) => set({ points: e.target.value })}
               className={`${inputClass} w-24`}
               data-testid="question-points"
             />
           </label>
           <label className="flex items-center gap-2 pb-2 text-sm text-slate-800">
-            <input type="checkbox" checked={d.graded} disabled={locked} onChange={(e) => set({ graded: e.target.checked })} className="size-4" data-testid="question-graded" />
+            <input type="checkbox" checked={d.graded} onChange={(e) => set({ graded: e.target.checked })} className="size-4" data-testid="question-graded" />
             Counts toward the grade
           </label>
         </div>

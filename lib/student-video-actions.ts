@@ -26,6 +26,14 @@ export async function markVideoWatched(periodVideoId: string): Promise<{ error?:
   return undefined;
 }
 
+/** The player couldn't play the video: tell the teacher (once; it's fine to call again). */
+export async function reportVideoProblem(periodVideoId: string): Promise<void> {
+  if (!isUuid(periodVideoId)) return;
+  const supabase = await createClient();
+  // Nothing to show the student if this fails: the player already says what to do.
+  await supabase.rpc("report_video_problem", { p_assignment_id: periodVideoId });
+}
+
 export type AnswerResult =
   | {
       ok: true;
@@ -37,7 +45,7 @@ export type AnswerResult =
       done: number;
       total: number;
     }
-  | { ok: false; error: string; retry: boolean; closed?: boolean };
+  | { ok: false; error: string; retry: boolean; closed?: boolean; already?: boolean };
 
 /**
  * A try at one question (a choice, or a written answer). The server checks
@@ -70,7 +78,10 @@ export async function answerVideoQuestion(
     }
     const m = /^mastery_lab: (.+)$/.exec(error.message);
     if (m && ["22023", "23514"].includes(error.code ?? "")) {
-      return { ok: false, error: m[1].charAt(0).toUpperCase() + m[1].slice(1) + ".", retry: false };
+      // A resend after a dropped connection that had already been saved:
+      // the page reloads the questions to show it.
+      const already = /already answered/.test(m[1]);
+      return { ok: false, error: m[1].charAt(0).toUpperCase() + m[1].slice(1) + ".", retry: false, already };
     }
     return { ok: false, error: "Not saved, retrying…", retry: true };
   }

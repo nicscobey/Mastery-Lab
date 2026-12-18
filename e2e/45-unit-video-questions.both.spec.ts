@@ -11,8 +11,8 @@ import { serveClip } from "./video-clip";
 // again (choices in a new order); a right answer on try 2 earns half (the
 // teacher's setting). The receipt shows the score and each question;
 // "Rewatch with answers" shows the right answers. The teacher sees the
-// score on Results and in the gradebook, and the answered question's
-// points are locked.
+// score on Results and in the gradebook, and a change that
+// would move a score waits until the teacher applies it (V3).
 
 test.describe.configure({ mode: "serial" });
 
@@ -207,7 +207,7 @@ test("2. the student is stopped at each question, rewatches after a wrong answer
   await ctx.close();
 });
 
-test("3. the teacher sees the score; the answered question's points are locked", async ({ browser }) => {
+test("3. the teacher sees the score; a credit change waits as Not applied yet", async ({ browser }) => {
   const ctx = await browser.newContext({ storageState: authFile("teacher") });
   await serveClip(ctx);
   const page = await ctx.newPage();
@@ -220,13 +220,13 @@ test("3. the teacher sees the score; the answered question's points are locked",
   await page.getByTestId("question-marker").first().click();
   const editor = page.getByTestId("question-editor");
   await expect(editor).toContainText("1 student has answered this.");
-  await expect(editor.getByTestId("question-points")).toBeDisabled();
-  await expect(editor.getByTestId("question-correct").first()).toBeDisabled();
-
-  // Settings that would change a score are refused once answered, plainly.
+  // Since V3, a change that would move a score waits until the teacher applies it.
   await page.getByRole("tab", { name: "Settings" }).click();
   await page.getByTestId("video-credit").getByLabel("Full points").check();
-  await expect(page.getByText("Students have answered, so what a later try earns can't change yet.")).toBeVisible();
+  const pending = page.getByTestId("video-pending");
+  await expect(pending.getByTestId("video-pending-text")).toHaveText("This changes 1 student's score.");
+  await pending.getByTestId("video-pending-undo").click();
+  await expect(pending).toHaveCount(0);
 
   // The gradebook: a Video column with the score so far (not due yet).
   await page.goto(`/classes/${chem.id}/grades?period=${p2.id}&unit=all`);

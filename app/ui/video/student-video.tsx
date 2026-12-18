@@ -1,12 +1,13 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
 import { StudentQuestionPanel, type AnswerState } from "@/app/ui/video/student-question";
 import { useProgressSaver } from "@/app/ui/video/use-progress-saver";
 import { VideoPlayer, type PlayerHandle } from "@/app/ui/video/video-player";
-import { answerVideoQuestion, markVideoWatched } from "@/lib/student-video-actions";
+import { answerVideoQuestion, markVideoWatched, reportVideoProblem, type AnswerResult } from "@/lib/student-video-actions";
 import type { MyVideo } from "@/lib/student-videos";
 import {
   byTime,
@@ -40,13 +41,31 @@ export function StudentVideo({ video, questions, now }: { video: MyVideo; questi
   const [answerState, setAnswerState] = useState<AnswerState>("idle");
   const [answerError, setAnswerError] = useState<string | null>(null);
   const [showAnswers, setShowAnswers] = useState(false);
+  const router = useRouter();
+  // Fresh questions from the server (after a reload of the data) replace ours.
+  const [seenQuestions, setSeenQuestions] = useState(questions);
+  if (questions !== seenQuestions) {
+    setSeenQuestions(questions);
+    setQs(questions);
+  }
+  // An answer that couldn't be sent waits here and is sent again (offline queue).
+  const retry = useRef<{ timer: number | null; online: (() => void) | null }>({ timer: null, online: null });
+  const reported = useRef(false);
+  useEffect(
+    () => () => {
+      const r = retry.current;
+      if (r.timer) window.clearTimeout(r.timer);
+      if (r.online) window.removeEventListener("online", r.online);
+    },
+    [],
+  );
 
   const list = qs ? byTime(qs.questions) : [];
   const hasQuestions = list.length > 0;
   const finished = qs?.finished ?? false;
   const watched = saver.server?.completed || status === "watched";
   const resumeAt = video.positionSeconds ?? range.start;
-  const late = video.dueAt !== null && Date.parse(video.dueAt) < now && !(hasQuestions ? finished : watched);
+  const late = video.dueAt !== null && Date.parse(video.dueAt) < now && !video.excused && !(hasQuestions ? finished : watched);
   const open = list.find((q) => q.id === openId) ?? null;
   const answeredCount = list.filter((q) => q.done).length;
 
@@ -63,28 +82,57 @@ export function StudentVideo({ video, questions, now }: { video: MyVideo; questi
     return hasQuestions && !finished && base.startsWith("Keep") ? `${base} · ${answeredCount} of ${list.length} answered` : base;
   })();
 
-  const answer = async (questionId: string, value: { choiceId: string } | { text: string }) => {
+  const answer = async (questionId: string, value: { choiceId: string } | { text: string }, attempt = 0) => {
     setAnswerError(null);
-    setAnswerState("sending");
+    setAnswerState(attempt === 0 ? "sending" : "retrying");
     // Their place first, so the server knows they reached the question.
     await saver.flush();
-    const r = await answerVideoQuestion(video.id, questionId, value);
-    setAnswerState("idle");
-    if (!r.ok) {
-      setAnswerError(r.retry ? "Not saved. Check your connection, then try again." : r.error);
+    let r: AnswerResult;
+    try {
+      r = await answerVideoQuestion(video.id, questionId, value);
+    } catch {
+      r = { ok: false, error: "", retry: true };
+    }
+    if (!r.ok && r.retry) {
+      // Offline or a dropped connection: keep the answer and send it again
+      // (sooner when the connection comes back). The button says "Not saved, retrying…".
+      setAnswerState("retrying");
+      const wait = [2000, 5000, 10000, 20000][Math.min(attempt, 3)];
+      let fired = false;
+      const again = () => {
+        if (fired) return;
+        fired = true;
+        if (retry.current.timer) window.clearTimeout(retry.current.timer);
+        if (retry.current.online) window.removeEventListener("online", retry.current.online);
+        retry.current = { timer: null, online: null };
+        void answer(questionId, value, attempt + 1);
+      };
+      retry.current = { timer: window.setTimeout(again, wait), online: again };
+      window.addEventListener("online", again);
       return;
     }
+    setAnswerState("idle");
+    if (!r.ok) {
+      if (r.already && attempt > 0) {
+        // It was saved before the connection dropped: show it as it is.
+        router.refresh();
+        return;
+      }
+      setAnswerError(r.error);
+      return;
+    }
+    const result = r;
     setQs((prev) =>
       prev
         ? {
             ...prev,
-            finished: r.finished,
-            finishedAt: r.finished ? (prev.finishedAt ?? new Date().toISOString()) : null,
-            earned: r.earned,
-            possible: r.possible,
-            done: r.done,
-            total: r.total,
-            questions: prev.questions.map((q) => (q.id === questionId ? r.question : q)),
+            finished: result.finished,
+            finishedAt: result.finished ? (prev.finishedAt ?? new Date().toISOString()) : null,
+            earned: result.earned,
+            possible: result.possible,
+            done: result.done,
+            total: result.total,
+            questions: prev.questions.map((q) => (q.id === questionId ? result.question : q)),
           }
         : prev,
     );
@@ -126,6 +174,18 @@ export function StudentVideo({ video, questions, now }: { video: MyVideo; questi
           {video.source !== "drive" && <SaveLine state={saver.state} />}
         </p>
       </header>
+
+      {video.problem && !finished && (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status" data-testid="video-problem-note">
+          This video isn&rsquo;t working right now. Your teacher has been told{video.excused ? "" : " and will fix it or excuse it"}. Answers you&rsquo;ve
+          already given are saved.
+        </p>
+      )}
+      {video.excused && !finished && (
+        <p className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900" role="status" data-testid="video-excused-note">
+          Your teacher excused this video: it won&rsquo;t count toward your grade. You can still watch it.
+        </p>
+      )}
 
       {video.note && (
         <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm whitespace-pre-wrap text-slate-800">
@@ -208,6 +268,11 @@ export function StudentVideo({ video, questions, now }: { video: MyVideo; questi
             if (playing) setOpenId((id) => (id && list.find((q) => q.id === id)?.done ? null : id));
           }}
           onEnded={() => void saver.saveNow()}
+          onUnavailable={() => {
+            if (reported.current) return;
+            reported.current = true;
+            void reportVideoProblem(video.id);
+          }}
         />
         {open && (
           <StudentQuestionPanel

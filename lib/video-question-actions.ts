@@ -8,9 +8,9 @@ import type { VideoResult } from "@/lib/video-actions";
 import type { QuestionKind } from "@/lib/video-questions";
 
 // Questions on a video's timeline (docs/unit-videos-design.md, V2). Every
-// write is an RPC that checks the video is the teacher's and, once students
-// have answered, refuses changes that would change their scores
-// (migration 20270106120000).
+// write is an RPC that checks the video is the teacher's. Once students have
+// answered, changes that would change their scores wait as "not applied
+// yet" until applyVideoChanges (migrations 20270106120000, 20270107120000).
 
 const invalid: VideoResult = { error: "Something on this page is out of date. Reload the page and try again.", retry: false };
 
@@ -187,4 +187,66 @@ export async function setVideoStudentExtraTries(courseId: string, assignmentId: 
   if (error) return plain(error);
   refresh(courseId);
   return { ok: true, message: extra === 0 ? "Extra tries removed" : `${extra} extra ${extra === 1 ? "try" : "tries"} on each question` };
+}
+
+// ---------------------------------------------------------------------------
+// V3: changes waiting to be applied, excuse, links that stopped working
+// (migration 20270107120000).
+
+/** Apply every change waiting on the video; students' scores follow. */
+export async function applyVideoChanges(courseId: string, videoId: string): Promise<VideoResult> {
+  await requireTeacher();
+  if (!isUuid(courseId) || !isUuid(videoId)) return invalid;
+  const supabase = await createClient();
+  const { data: before, error: readError } = await supabase.rpc("video_pending_of", { p_video_id: videoId });
+  if (readError) return plain(readError);
+  const { error } = await supabase.rpc("apply_video_changes", { p_video_id: videoId });
+  if (error) return plain(error);
+  refresh(courseId);
+  const n = Number((before as { students?: number } | null)?.students ?? 0);
+  return { ok: true, message: n ? `Applied. ${n} ${n === 1 ? "score" : "scores"} changed.` : "Applied." };
+}
+
+/** Drop every change waiting on the video. */
+export async function undoVideoChanges(courseId: string, videoId: string): Promise<VideoResult> {
+  await requireTeacher();
+  if (!isUuid(courseId) || !isUuid(videoId)) return invalid;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("undo_video_changes", { p_video_id: videoId });
+  if (error) return plain(error);
+  refresh(courseId);
+  return { ok: true, message: "Changes undone" };
+}
+
+/** Excuse one student from this video (no grade, not Missing), or not. */
+export async function setVideoStudentExcused(courseId: string, assignmentId: string, studentId: string, excused: boolean): Promise<VideoResult> {
+  await requireTeacher();
+  if (!isUuid(courseId) || !isUuid(assignmentId) || !isUuid(studentId) || typeof excused !== "boolean") return invalid;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_video_student_excused", { p_assignment_id: assignmentId, p_student_id: studentId, p_excused: excused });
+  if (error) return plain(error);
+  refresh(courseId);
+  return { ok: true, message: excused ? "Excused" : "No longer excused" };
+}
+
+/** "Excuse it": everyone who hasn't finished is excused (earned scores stay), or undo that. */
+export async function setVideoExcused(courseId: string, videoId: string, excused: boolean): Promise<VideoResult> {
+  await requireTeacher();
+  if (!isUuid(courseId) || !isUuid(videoId) || typeof excused !== "boolean") return invalid;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_video_excused", { p_video_id: videoId, p_excused: excused });
+  if (error) return plain(error);
+  refresh(courseId);
+  return { ok: true, message: excused ? "Excused for everyone who hadn't finished" : "No longer excused" };
+}
+
+/** The teacher checked the link: it plays now. */
+export async function clearVideoProblem(courseId: string, videoId: string): Promise<VideoResult> {
+  await requireTeacher();
+  if (!isUuid(courseId) || !isUuid(videoId)) return invalid;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("clear_video_problem", { p_video_id: videoId });
+  if (error) return plain(error);
+  refresh(courseId);
+  return { ok: true, message: "Marked as working" };
 }

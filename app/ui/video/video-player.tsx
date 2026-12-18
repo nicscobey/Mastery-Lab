@@ -60,8 +60,13 @@ export const VideoPlayer = forwardRef<
     questions?: PlayerQuestion[];
     /** The player stopped at a question (by playing up to it, or a skip that would pass it). */
     onQuestion?: (id: string) => void;
+    /** The video itself couldn't play (not a lost connection): the link may have stopped working. */
+    onUnavailable?: () => void;
   }
->(function VideoPlayer({ video, initialPosition, initialFurthest, limitSkips, onDuration, onTick, onPlayingChange, onEnded, questions, onQuestion }, ref) {
+>(function VideoPlayer(
+  { video, initialPosition, initialFurthest, limitSkips, onDuration, onTick, onPlayingChange, onEnded, questions, onQuestion, onUnavailable },
+  ref,
+) {
   const id = useId();
   const boxRef = useRef<HTMLDivElement>(null);
   const mountRef = useRef<HTMLDivElement>(null);
@@ -84,10 +89,10 @@ export const VideoPlayer = forwardRef<
   const endedAt = useRef<number | null>(null);
 
   // Latest callbacks without restarting the player.
-  const cb = useRef({ onDuration, onTick, onPlayingChange, onEnded, onQuestion });
+  const cb = useRef({ onDuration, onTick, onPlayingChange, onEnded, onQuestion, onUnavailable });
   const qs = useRef(questions ?? []);
   useEffect(() => {
-    cb.current = { onDuration, onTick, onPlayingChange, onEnded, onQuestion };
+    cb.current = { onDuration, onTick, onPlayingChange, onEnded, onQuestion, onUnavailable };
     qs.current = questions ?? [];
   });
 
@@ -127,7 +132,9 @@ export const VideoPlayer = forwardRef<
         if (!gone) cb.current.onEnded?.();
       },
       onError: (message: string) => {
-        if (!gone) setFailed(message);
+        if (gone) return;
+        setFailed(message);
+        if (message === UNAVAILABLE) cb.current.onUnavailable?.();
       },
     };
     (async () => {
@@ -331,7 +338,7 @@ export const VideoPlayer = forwardRef<
         {!ready && !failed && <div aria-hidden className="absolute inset-0 animate-pulse bg-slate-200" data-testid="video-skeleton" />}
         {failed && (
           <div role="alert" className="absolute inset-0 flex items-center justify-center bg-slate-100 p-6 text-center text-sm text-slate-800">
-            {failed === UNAVAILABLE ? UNAVAILABLE : failed}
+            {failed === UNAVAILABLE && !limitSkips ? "This video can't be played. Check the link, or use Replace the video." : failed}
           </div>
         )}
       </div>
