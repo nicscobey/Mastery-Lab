@@ -5,21 +5,40 @@ Each has a recommended answer in the place named.
 1. **Game mode, steps 2 to 4** (points, daily cap, class bar, next year's
    copy): questions 1 to 4 in `docs/game-mode-design.md`. Answering these
    lets the next batches start.
+2. **Hard cards count toward Proficient, before it's switched on:**
+   questions 2 to 5 in `docs/game-mode-path-rule-design.md` (on
+   `hard-cards-rule`). Question 6 is answered. The rule stays off.
+3. **A grading view:** questions 1 to 7 in `docs/grader-design.md`, on the
+   held branch `grader-design`.
+
+# Going live (Nic, Dec 17, 2026)
+
+After Nic's hand tests, in this order. Each step needs "deploy".
+
+1. **Line 1:** `long-lists` → `canvas-course-import` → `settings-wait` →
+   `carry-progress` → `lab-steps` → `plain-errors` → `salty-splash`.
+   Database changes `20261231120000`, `20270101120000`, `20270102120000`.
+   (`lab-steps`, `plain-errors` and `salty-splash` were moved onto
+   `carry-progress` on Dec 17, so they don't need the held branches.)
+2. **`hard-cards-rule`**, switched off. Database change `20270104120000`.
+3. **Videos and Message N:** `message-students`, which has
+   `unit-videos` → `unit-video-questions` → `unit-video-results` in it.
+   Database changes `20270105120000` to `20270108120000`.
+
+**Held:** `drop-ab-columns` (deletes two unused calendar columns; can't be
+undone) and `grader-design` (a design, no code). When `drop-ab-columns` goes
+live, its database change `20270103120000` gets a new date after the last
+one live, because the ones above will already be live.
 
 # Answered, Dec 17, 2026
 
 - **Canvas import, small question banks:** not combined from the start;
   combining stays one click away on the review page, as built.
-- **Going live:** `long-lists` → `canvas-course-import` → `settings-wait` →
-  `carry-progress`, after Nic's hand tests. `drop-ab-columns` and
-  `grader-design` are held for now.
-
-4. **Proficient needs 2 Hard right in the last 10: turn it on?** Built,
-   switched off, on its own branch `hard-cards-rule` (don't merge it until
-   you say). Questions 2 to 6 in `docs/game-mode-path-rule-design.md` on that
-   branch. The one to read first is question 6: as the rule is written, one
-   more Easy card answered **right** can cost a student Proficient.
-   Recommended: a right answer never does.
+- **Salty's splash warning:** fixed (`salty-splash`).
+- **Hard cards, question 6:** a right answer never costs Proficient. Built on
+  `hard-cards-rule`; the rule stays off.
+- **Teachers can see their students' emails:** yes. Built as Message N
+  (`message-students`).
 
 # Dec 17, 2026
 
