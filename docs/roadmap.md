@@ -397,6 +397,12 @@ sees the work.
 
 ### 6. Message a student or teacher (opens Gmail)
 
+*Started 2026-12-17 (branch `message-students`, not live yet):* teachers see
+their active students' sign-in emails on the Students tab, and a video's
+"Needs attention" has **Message N students** (Gmail, Bcc) and "Use my email
+app instead". Still to build: the sidebar's Message picker, and "Message my
+teacher" for students. Design notes: `docs/review/message-students.md`.
+
 - **Later.** A **Message** item in the left sidebar (not inside an
   assignment or assessment).
 - Teachers: it opens a small picker. Search for a student, or pick a class
