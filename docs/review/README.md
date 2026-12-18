@@ -24,6 +24,13 @@ Nothing deployed. Branches in order, each from the one before:
 `unit-videos` → `unit-video-questions` → `unit-video-results`. Each adds one
 database migration. None changes stored scores, grades or attempts.
 
+- **`unit-video-questions`** (V2, from `unit-videos`): questions pinned to
+  times on a video, with multiple choice or a written answer. Students get
+  tries and "Rewatch that part", and a receipt at the end. Graded on the
+  server; answer keys never reach a student early. The score goes into the
+  gradebook with the late policy. It never changes skill status. Review:
+  `docs/review/unit-video-questions.md`.
+
 - **`unit-videos`** (V1, from `main`): a unit can hold a Video, from a
   YouTube, Vimeo, Drive or file link. It has its own page with four tabs.
   Students get a player that saves their place. Not graded.

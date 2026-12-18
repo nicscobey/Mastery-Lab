@@ -163,7 +163,17 @@ attempts change.
 
 ## Checks
 
-(filled in below)
+All run on this branch with `unit-videos` merged in:
+
+- typecheck, lint, build: clean.
+- Unit tests: 452 of 452.
+- Database suite: 357 of 357. This includes `video-questions.test.mjs`,
+  which runs as the student: the answer key stays hidden before answering;
+  an answer before reaching the question is refused; tries run out; skill
+  status is never written.
+- Browser suite, Chromium and WebKit: 302 passed, 15 skipped (the usual
+  ones), none failed (46.5 min). It was run once after the "✓ Saved after
+  Add question" fix, with no reruns.
 
 ## Hand test
 
