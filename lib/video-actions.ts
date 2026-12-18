@@ -145,6 +145,9 @@ export async function saveVideoSettings(courseId: string, videoId: string, setti
   const { error } = await supabase.rpc("save_video_settings", { p_video_id: videoId, p_settings: clean });
   if (error) return plain(error);
   if ("title" in clean) revalidatePath(`/classes/${courseId}/units`);
+  // Once students have answered, a credit change waits as "Not applied yet":
+  // reload the page so the bar at the top shows it.
+  if ("later_try_credit" in clean) revalidatePath(`/classes/${courseId}/videos/${videoId}`);
   return { ok: true };
 }
 

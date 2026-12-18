@@ -5,7 +5,7 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { Session } from './lib/db.mjs';
-import { createAdmin, createCourse, createObjective, createTeacher, enrollStudent } from './lib/fixtures.mjs';
+import { createAdmin, createCourse, createTeacher, enrollStudent } from './lib/fixtures.mjs';
 
 let s;
 let admin;
@@ -22,7 +22,6 @@ const rejects = (promise, code, message) =>
 const one = async (uid, sql, params = []) => (await s.as(uid, sql, params))[0];
 
 const FILE = { source: 'file', url: 'https://videos.example.org/clip.mp4', provider: null };
-const DRIVE = { source: 'drive', url: 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOp/preview', provider: '1AbCdEfGhIjKlMnOp' };
 
 const addVideo = async (t, courseId, { link = FILE, duration = 300 } = {}) =>
   (await one(t, 'select public.new_video($1, null, null, $2, $3, $4, $5, null, $6, null, null) as id', [

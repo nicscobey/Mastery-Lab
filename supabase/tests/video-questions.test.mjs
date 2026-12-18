@@ -113,7 +113,7 @@ test('questions: added at a time, with choices, the right answer, points, skill 
   await rejects(addQ(t, drive, 10, choiceQ('Q')), '22023', /Drive/);
 });
 
-test('questions: edit, move and remove; once answered, answer and points are locked but wording and time are not', async () => {
+test('questions: edit, move and remove; once answered, answer and points wait to be applied but wording and time do not', async () => {
   const { t, student, va, p1, q1, q2, videoId } = await setup();
   await s.as(t, `select public.update_video_question($1, '{"prompt":"Which graph is flat?","points":3,"correct_index":2}'::jsonb)`, [q2]);
   const [r] = await s.as(t, 'select prompt, points::float as points from public.video_questions where id = $1', [q2]);
@@ -126,9 +126,14 @@ test('questions: edit, move and remove; once answered, answer and points are loc
   const [right] = await choicesOf(t, q1);
   await answer(student, va, q1, { choice: right.id });
 
-  await rejects(s.as(t, `select public.update_video_question($1, '{"correct_index":2}'::jsonb)`, [q1]), '23514', /answered/);
-  await rejects(s.as(t, `select public.update_video_question($1, '{"points":5}'::jsonb)`, [q1]), '23514');
-  await rejects(s.as(t, `select public.update_video_question($1, '{"graded":false}'::jsonb)`, [q1]), '23514');
+  // Since V3 a new right answer, points or graded wait as "not applied yet"
+  // (Apply and Undo: video-results.test.mjs); the question itself is unchanged.
+  await s.as(t, `select public.update_video_question($1, '{"correct_index":2}'::jsonb)`, [q1]);
+  await s.as(t, `select public.update_video_question($1, '{"points":5}'::jsonb)`, [q1]);
+  await s.as(t, `select public.update_video_question($1, '{"graded":false}'::jsonb)`, [q1]);
+  const [waiting] = await s.as(t, 'select pending is not null as waiting, points::float as points, graded from public.video_questions where id = $1', [q1]);
+  assert.deepEqual(waiting, { waiting: true, points: 1, graded: true });
+  await s.as(t, 'select public.undo_video_changes($1)', [videoId]);
   await rejects(s.as(t, `select public.update_video_question($1, '{"choices":["A","B"]}'::jsonb)`, [q1]), '23514');
   await rejects(s.as(t, 'select public.remove_video_question($1)', [q1]), '23514', /removed/);
   // Fine: wording (choices reworded in place), feedback, time, the same points.
@@ -201,7 +206,7 @@ test('settings and course defaults: tries, later-try credit, show answer; new vi
   await rejects(s.as(t, `select public.save_video_settings($1, '{"show_answer_after":"yes"}'::jsonb)`, [videoId]), '22023');
 });
 
-test('settings: a trim that leaves a question outside is refused; so are score-changing settings once answered', async () => {
+test('settings: a trim that leaves a question outside is refused; once answered, a credit change waits and fewer tries are refused', async () => {
   const { t, student, va, p1, q1, videoId } = await setup();
   await rejects(s.as(t, `select public.save_video_settings($1, '{"start_seconds":90}'::jsonb)`, [videoId]), '23514', /outside/);
   await s.as(t, `select public.save_video_settings($1, '{"later_try_credit":"half"}'::jsonb)`, [videoId]);
@@ -209,10 +214,14 @@ test('settings: a trim that leaves a question outside is refused; so are score-c
   const [, wrong] = await choicesOf(t, q1);
   await answer(student, va, q1, { choice: wrong.id });
   await answer(student, va, q1, { choice: wrong.id });
-  await rejects(s.as(t, `select public.save_video_settings($1, '{"later_try_credit":"full"}'::jsonb)`, [videoId]), '23514');
+  await s.as(t, `select public.save_video_settings($1, '{"later_try_credit":"full"}'::jsonb)`, [videoId]);
+  const [v] = await s.as(t, 'select later_try_credit, pending_settings from public.videos where id = $1', [videoId]);
+  assert.deepEqual(v, { later_try_credit: 'half', pending_settings: { later_try_credit: 'full' } });
   await rejects(s.as(t, `select public.save_video_settings($1, '{"tries_per_question":1}'::jsonb)`, [videoId]), '23514');
-  // More tries is fine; so is the same credit.
+  // More tries is fine; setting the credit back clears what was waiting.
   await s.as(t, `select public.save_video_settings($1, '{"tries_per_question":3,"later_try_credit":"half"}'::jsonb)`, [videoId]);
+  const [back] = await s.as(t, 'select pending_settings from public.videos where id = $1', [videoId]);
+  assert.equal(back.pending_settings, null);
 });
 
 // ---------------------------------------------------------------------------

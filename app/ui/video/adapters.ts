@@ -70,6 +70,10 @@ export function html5Adapter(video: HTMLVideoElement, events: AdapterEvents): Pl
   video.addEventListener("ended", onEnded);
   video.addEventListener("error", onError);
   if (video.readyState >= 1) onMeta();
+  // A broken link (a 404, say) can fail before these listeners are added:
+  // say so instead of loading forever. After a tick, once the caller has
+  // this adapter.
+  const failedEarly = video.error ? window.setTimeout(onError, 0) : null;
   return {
     play: () => void video.play().catch(() => events.onPlayingChange(false)),
     pause: () => video.pause(),
@@ -94,6 +98,7 @@ export function html5Adapter(video: HTMLVideoElement, events: AdapterEvents): Pl
       video.removeEventListener("pause", onPause);
       video.removeEventListener("ended", onEnded);
       video.removeEventListener("error", onError);
+      if (failedEarly !== null) window.clearTimeout(failedEarly);
       video.pause();
     },
   };

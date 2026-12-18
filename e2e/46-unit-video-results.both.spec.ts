@@ -130,7 +130,8 @@ test("3. Results: tiles, needs attention, each question, written answers; an ext
   await expect(results.first()).toContainText("most common wrong answer: Two (1)");
   await results.nth(1).getByTestId("video-reflections-open").click();
   await expect(page.getByTestId("video-reflections")).toContainText("That friction is a force.");
-  await expect(page.getByTestId("video-rewatch-none")).toBeVisible();
+  // Avery rewatched 0:00–0:03 after the wrong answer.
+  await expect(page.getByTestId("video-rewatch-strip")).toBeVisible();
 
   // Avery's answers; an extra try.
   const avery = page.getByTestId("video-student-row").filter({ hasText: seed.students.avery.name });
@@ -156,6 +157,8 @@ test("4. a new right answer after students answered waits: Undo, then Apply to 1
   await serveClip(ctx);
   const page = await ctx.newPage();
   await page.goto(teacherVideoUrl);
+  // An assigned video opens on Periods & dates.
+  await page.getByRole("tab", { name: /Video/ }).first().click();
   await expect(page.getByTestId("video-time")).toContainText("0:14", { timeout: 30_000 });
   await page.getByTestId("question-marker").first().click();
   const editor = page.getByTestId("question-editor");
