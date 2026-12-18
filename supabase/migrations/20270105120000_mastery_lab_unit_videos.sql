@@ -860,12 +860,15 @@ $$;
 -- 4. Read rules and the student view
 -- -----------------------------------------------------------------------------
 
--- A student in an active, live period where this video is open.
+-- A student in an active, live period where this video is open. Priced as
+-- slow, like every check row security asks (migration 20270101120000), so a
+-- video is looked up by id before this runs.
 create function private.can_watch_video(p_video_id uuid)
 returns boolean
 language sql
 stable
 security definer
+cost 5000
 set search_path = ''
 as $$
   select exists (
