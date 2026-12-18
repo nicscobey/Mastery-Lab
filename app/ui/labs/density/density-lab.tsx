@@ -275,7 +275,8 @@ export default function DensityLab({ access }: { access: LabAccess }) {
       store.set(res.state);
       log(res.events);
       const note = guided ? say : (l: Line) => showToast(l.text);
-      if (res.events.some((e) => e.type === "dropped_sample")) note(DROPPED_LINE);
+      // Guided, Salty's script says this one (lib/labs/density/guide.ts).
+      if (!guided && res.events.some((e) => e.type === "dropped_sample")) note(DROPPED_LINE);
       if (res.events.some((e) => e.type === "unreadable_level")) note(FILL_LEVEL_LINE);
       if (a.type === "pour" && !a.wash) setBeakerML((m) => Math.max(0, m - a.mL));
       if (a.type === "empty") setBeakerML((m) => (m < 60 ? BEAKER_START_ML : m)); // a refilled beaker when it runs low

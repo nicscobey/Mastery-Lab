@@ -1,6 +1,6 @@
 import type { Line as GuideLine, Script } from "@/lib/labs/core/guide";
 import type { Bench } from "./model";
-import { BRIEFING, CALCULATIONS_LINE, DENSITY_BRIEFING, DONE_LINE, QUESTIONS_LINE, type Line } from "./script";
+import { BRIEFING, CALCULATIONS_LINE, DENSITY_BRIEFING, DONE_LINE, DROPPED_LINE, QUESTIONS_LINE, type Line } from "./script";
 import { STEPS } from "./steps";
 
 // Density's script for the shared guide (lib/labs/core/guide.ts): Salty's
@@ -26,5 +26,17 @@ export const DENSITY_GUIDE: Script<DensitySnapshot> = {
     // Never done here: handing in ends the run.
     { id: "hand-in", part: NOTEBOOK, say: [], task: { label: "Hand in", done: () => false, line: asLine(DONE_LINE) } },
   ],
-  interjections: [],
+  interjections: [
+    // A sample dropped in, not slid: said at once. It's one of the script's
+    // own reactions (not a reply from the page) because the drop also
+    // finishes the step, and moving to the next step clears replies; this
+    // way he says it first and the next step's line comes after.
+    {
+      id: "dropped",
+      when: (s, before) => s.splashed !== null && before.splashed === null,
+      once: false,
+      urgent: true,
+      say: [asLine(DROPPED_LINE)],
+    },
+  ],
 };

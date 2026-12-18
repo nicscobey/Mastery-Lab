@@ -6,7 +6,9 @@ import { DENSITY_GUIDE, asLine, type DensitySnapshot } from "../guide";
 import { benchAtStep } from "../jump";
 import type { Bench } from "../model";
 import { randomize } from "../randomize";
-import { BRIEFING, CALCULATIONS_LINE, DONE_LINE, QUESTIONS_LINE } from "../script";
+import { densityModel } from "../model";
+import { isRefused } from "@/lib/labs/core/model";
+import { BRIEFING, CALCULATIONS_LINE, DONE_LINE, DROPPED_LINE, QUESTIONS_LINE } from "../script";
 import { STEPS, STEP_TASKS } from "../steps";
 
 // Density on the shared guide: Salty follows the bench.
@@ -112,4 +114,26 @@ test("a saved run comes back where the opening was left, or at the bench's step"
   s.store.resume(at(6), BRIEFING.length);
   assert.equal(s.task(), STEP_TASKS[6]);
   assert.equal(s.opening(), BRIEFING.length);
+});
+
+test("a sample dropped in: Salty says so first, then the next step's line (not the other way round)", () => {
+  const i = STEPS.findIndex((st) => st.id === "slide-1");
+  const s = salty(at(0));
+  s.store.resume(at(i), BRIEFING.length);
+  const bench = benchAtStep(setup, i);
+  for (const tilted of [false, true]) {
+    const res = densityModel.apply(bench, { type: "slide", sample: 0, tilted });
+    assert.ok(!isRefused(res));
+    const t = salty(at(0));
+    t.store.resume(at(i), BRIEFING.length);
+    t.store.observe(snap(res.state));
+    if (tilted) {
+      assert.equal(t.said(), resolve(STEPS[i + 1].task!.line!.text, snap(res.state)), "slid in: straight to the next step");
+    } else {
+      assert.equal(t.said(), DROPPED_LINE.text, "dropped: the warning, not the next step's line");
+      t.store.next();
+      assert.equal(t.said(), resolve(STEPS[i + 1].task!.line!.text, snap(res.state)), "then the next step");
+    }
+  }
+  assert.equal(s.task(), STEP_TASKS[i]);
 });
