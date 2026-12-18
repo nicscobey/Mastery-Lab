@@ -83,7 +83,7 @@ V2. **Questions on the timeline, tries and grading** — *done: `unit-video-ques
     grading on the server, no answers before reaching the time; score in
     the gradebook with late policy, per-student due and extra tries. Never
     writes skill status.
-V3. **Results, edits after answers, and edge cases** — branch
+V3. **Results, edits after answers, and edge cases** — *done: `unit-video-results`, 2026-12-17* — branch
     `unit-video-results` (from V2): Results tab (tiles, per-question,
     reflections, rewatch heat strip, student table, per-student detail with
     extra try / excuse); Needs attention (not started near due; broken
@@ -93,6 +93,9 @@ V3. **Results, edits after answers, and edge cases** — branch
 
 ## Done
 
+- **V3. Unit videos: results, changes after answers, broken links**: branch
+  `unit-video-results` (from `unit-video-questions`), 2026-12-17. Review:
+  `docs/review/unit-video-results.md`.
 - **V2. Unit videos: questions, tries and grading**: branch
   `unit-video-questions` (from `unit-videos`), 2026-12-17. Review:
   `docs/review/unit-video-questions.md`.

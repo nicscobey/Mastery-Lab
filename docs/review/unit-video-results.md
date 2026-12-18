@@ -159,8 +159,15 @@ select proname from pg_proc where pronamespace = 'public'::regnamespace
     Missing in the table and the gradebook instead.
 12. **The skeleton** has the same layout as the page, so nothing jumps when
     it loads.
-13. **Spec 45 changed:** V2 said "points are locked once answered". Now
-    they can change, and the change waits as "Not applied yet".
+13. **A broken file link no longer loads forever.** A 404 could fail
+    before the player was listening for errors, so the student saw a
+    spinner. Found by this batch's tests; the player now checks for an
+    earlier error. This fixes V1's player too.
+14. **A credit change reloads the page,** so "Not applied yet" shows at the
+    top right away.
+15. **Tests changed:** V2 said "points are locked once answered". Now they can
+    change, and the change waits as "Not applied yet". Spec 45 and two
+    tests in `video-questions.test.mjs` now check for that.
 
 ## Checks
 
@@ -168,4 +175,4 @@ select proname from pg_proc where pronamespace = 'public'::regnamespace
 
 ## Hand test
 
-(filled in below)
+See the combined hand test for V1 to V3 in `docs/review/README.md`.

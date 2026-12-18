@@ -17,12 +17,32 @@ Each has a recommended answer in the place named.
    needs your OK.
 5. **Should assessment and practice settings also wait until they're ready,**
    as class settings now do? Recommended: yes, a small batch.
+6. **Unit videos, "Message N":** the design's "Message N" (for students who
+   haven't started) needs students' sign-in emails, which teachers can't see
+   today. For now it's **"Copy N names"**. OK to show teachers their
+   students' emails (roadmap item 6), so the button can open an email to
+   them? Recommended: yes, as its own small batch. Details:
+   `docs/review/unit-video-results.md`, decision 1.
 
 # Queue, Dec 17, 2026: unit videos (V1–V3)
 
 Nothing deployed. Branches in order, each from the one before:
 `unit-videos` → `unit-video-questions` → `unit-video-results`. Each adds one
 database migration. None changes stored scores, grades or attempts.
+
+- **`unit-video-results`** (V3, from `unit-video-questions`):
+  - A Results tab: tiles, students who haven't started near the due time,
+    % right on the first try and the most common wrong answer, written
+    answers, a rewatch strip, and each student's tries. You can give an
+    extra try or Excuse a student.
+  - Changing a right answer, points or credit after students answered
+    waits as "Not applied yet: This changes N students' scores", with Undo
+    or Apply.
+  - A link that stops working is reported by students' players. The
+    teacher can Replace or "Excuse it", and earned scores stay.
+  - Offline answers retry.
+
+  Review: `docs/review/unit-video-results.md`.
 
 - **`unit-video-questions`** (V2, from `unit-videos`): questions pinned to
   times on a video, with multiple choice or a written answer. Students get
@@ -35,6 +55,35 @@ database migration. None changes stored scores, grades or attempts.
   YouTube, Vimeo, Drive or file link. It has its own page with four tabs.
   Students get a player that saves their place. Not graded.
   Review: `docs/review/unit-videos.md`.
+
+**Hand test for all three** (only what automated tests can't judge). Use a
+real YouTube video you'd show a class, a test student, and a phone or a
+narrow window.
+
+1. Units tab → "+ Add to unit" → **Video here**. Paste the YouTube link.
+   Do the title and picture fill in, and does the panel read clearly? Then
+   try a video whose owner turned off embedding: is the message clear?
+2. On the video's page, press play and try the keys (Space, ← →, C). Then
+   set a start and stop time. Do the player and its controls look right?
+3. **+ Add question at …** at a moment in the video: multiple choice, with
+   feedback for a wrong answer. Add a written question too. Drag a marker
+   on the timeline. Does the editor beside the player make sense?
+4. Settings: read the "Counts toward the grade" sentence and the tries and
+   credit choices. Are they clear to you? Assign it to one period, due
+   tomorrow.
+5. As the student: watch until the first question. Answer wrong, use
+   "Rewatch that part", then answer right. Does it feel natural? Close the
+   tab partway and come back: does it pick up at the same second? Finish,
+   and read the receipt.
+6. As the teacher, open **Results**. Are the tiles, the "% right on the
+   first try" line, the rewatch strip and the student's tries easy to read?
+   Is the "hasn't started" note useful, with "Copy N names"?
+7. Change the first question's right answer. Is "Not applied yet: This
+   changes 1 student's score" clear? Try **Undo changes**, then **Apply**.
+8. Gradebook: is the video's column and "N of M finished" where you'd look
+   for it?
+9. On a phone (or a narrow window): the student's player with a question
+   open, and the teacher's Results tab. Do they fit?
 
 # Queue, night of Dec 16, 2026
 
