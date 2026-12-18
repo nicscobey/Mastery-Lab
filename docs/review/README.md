@@ -17,12 +17,14 @@ Each has a recommended answer in the place named.
    needs your OK.
 5. **Should assessment and practice settings also wait until they're ready,**
    as class settings now do? Recommended: yes, a small batch.
-6. **Unit videos, "Message N":** the design's "Message N" (for students who
-   haven't started) needs students' sign-in emails, which teachers can't see
-   today. For now it's **"Copy N names"**. OK to show teachers their
-   students' emails (roadmap item 6), so the button can open an email to
-   them? Recommended: yes, as its own small batch. Details:
-   `docs/review/unit-video-results.md`, decision 1.
+# Message N, Dec 17, 2026
+
+- **`message-students`** (from `unit-video-results`, not deployed):
+  teachers see their students' emails on the roster (and can search by
+  email). On a video's Results, **Message N students** opens a Gmail
+  message with those who haven't started in Bcc, or copies their emails.
+  One database change, which only reads emails. Review:
+  `docs/review/message-students.md`.
 
 # Queue, Dec 17, 2026: unit videos (V1–V3)
 

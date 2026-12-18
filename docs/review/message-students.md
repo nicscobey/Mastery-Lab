@@ -75,7 +75,19 @@ select has_function_privilege('authenticated', 'public.student_emails(uuid[])', 
 
 ## Checks
 
-(filled in below)
+All run on this branch on 2026-12-17:
+
+- Typecheck, lint and build: clean.
+- Unit tests: 462 passed. Database tests: 366 passed, with
+  `student-emails.test.mjs` (a teacher gets only their active students; a
+  student, signed-out visitors and too many ids are refused).
+- Browser tests (Chromium and WebKit): the students page and the three
+  video specs passed, once one roster test was fixed to read the name from
+  the row's label (the email now shows under the name). Full run: 301
+  passed, 3 failed. Rerun once: spec 07 (a shared skill edited from its
+  second class) passed. Specs 18 and 21 (live view, allow another attempt)
+  depend on a quiz made in specs 15 to 17, so I reran 15 to 18 and 21
+  together: 33 passed. None of the three touches this work.
 
 ## Hand test
 
