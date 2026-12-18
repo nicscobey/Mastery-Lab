@@ -12,7 +12,12 @@ or a Hard card. **It's switched off.** Every practice, old or new, keeps
 today's rule, and nothing on screen changes.
 
 Not built: choosing Easy or Hard, labeling questions, the meter's new words and
-the class setting. They depend on questions 2 to 6 in the design.
+the class setting. They depend on questions 2 to 5 in the design.
+
+**Question 6 is answered and built (Nic, 2026-12-17): a right answer never
+costs Proficient.** Once a skill is Proficient, only a wrong answer can take
+it away, and then the 2 Hard right are needed again. The rule is still
+switched off.
 
 ## Migration
 
@@ -29,9 +34,12 @@ deal cards.
 
 ## Decisions to look at
 
-1. **Question 6 in the design is new and matters most:** as chosen, one more
-   Easy card answered right can cost a student Proficient. Recommended: don't
-   let it.
+1. **How "kept" works:** a skill is kept Proficient only by a right answer
+   given while it was already Proficient. The skill also needs the rest of
+   today's rule: 9 of the last 10 right and 4 of the last 5. A new column,
+   `objective_mastery.hard_kept`, records it, and the database's check on
+   stored levels allows Proficient with fewer than 2 Hard only when it's
+   set. On today's rule it's always false.
 2. **When a skill runs short of Hard questions,** the requirement is dropped at
    each student's next answer, not all at once, so no level changes by itself.
 
@@ -45,6 +53,23 @@ deal cards.
   passed (2026-12-17).
 - Build and browser tests weren't run on this branch. It changes only the
   database, its tests and documents; no app code.
+
+- **After question 6 (2026-12-17):**
+  - Hard cards tests: 19 passed. They include:
+    - one Easy right after the 2 Hard were the first of the ten (stays
+      Proficient);
+    - 12 more Easy rights (stays);
+    - a wrong answer (lost, and one Hard right isn't enough, two are);
+    - the 90-answer comparison with a separately worked-out rule, on both
+      versions.
+  - Full database suite: 375 passed, 0 failed. That's 373 before, plus
+    the 2 new tests.
+  - No app code changed, so typecheck, unit tests, build and browser tests
+    weren't needed.
+  - The "no level changes" replay on the local database wasn't rerun. This
+    change only acts when a skill needs Hard cards, which no practice does
+    while the rule is off. The 90-answer test checks that today's rule never
+    keeps anything.
 
 ## Hand test
 

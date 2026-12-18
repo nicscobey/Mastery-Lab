@@ -30,12 +30,19 @@ Before each card, the student picks **Easy** or **Hard**.
 **Nic chose the last 10** (2026-12-17). With the last 5, a student who earns
 Proficient and then answers four Easy cards right always loses it.
 
-**Found while building:** with the last 10 it can still happen, and sooner than
-the first draft said. If the two Hard cards were the *first* of the ten, **one
-more Easy card answered right** pushes one out and Proficient is lost. If they
-were the newest, it takes nine. Under today's rule a right answer never loses
-Proficient. The best score before Due is kept either way, so a grade already
-earned doesn't drop. Question 6 asks what to do.
+**Found while building:** with the last 10 it could still happen. If the two
+Hard cards were the *first* of the ten, **one more Easy card answered right**
+pushed one out and Proficient was lost.
+
+**Nic decided (2026-12-17, question 6): a right answer never costs
+Proficient.**
+- Once a skill is Proficient, answering right keeps it, even when a Hard
+  answer leaves the last 10.
+- Only a wrong answer can take it away, and then the 2 Hard right are needed
+  again. That's the same as today's rule, where a right answer never loses
+  Proficient either.
+- In the database, `objective_mastery.hard_kept` marks a skill held this
+  way. `private.replay_mastery` works it out answer by answer.
 
 ## Skills without enough Hard questions
 
@@ -134,8 +141,7 @@ practice there says so (as today), even when one is on the old rule.
    recommended: accept it, and say on each practice's page which rule it uses.
 5. **When to switch?** Recommended: at the start of a term, so one term's
    grades all use one rule.
-6. **Should an Easy card answered right ever cost a student Proficient?** It
-   can, as chosen (see "Last 10"). Recommended: **no**. Once a skill is
-   Proficient, only wrong answers can take it away; if that happens, the 2 Hard
-   are needed again. The other way out is to say so on the meter ("1 of your
-   Hard answers is about to drop out of your last 10").
+6. **Should an Easy card answered right ever cost a student Proficient?**
+   **Answered 2026-12-17: no.** Once a skill is Proficient, only a wrong
+   answer can take it away, and then the 2 Hard are needed again. Built on
+   `hard-cards-rule`. The rule stays switched off.

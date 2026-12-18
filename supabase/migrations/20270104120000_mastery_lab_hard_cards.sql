@@ -191,11 +191,15 @@ alter table public.attempt_items add column counts_as_hard boolean not null defa
 alter table public.objective_mastery
   add column hard_correct integer not null default 0,
   add column hard_required integer not null default 0 check (hard_required in (0, 2)),
+  -- Proficient kept by a right answer although a Hard one left the last 10
+  -- (a right answer never costs Proficient; only a wrong one can).
+  add column hard_kept boolean not null default false,
   add constraint objective_mastery_hard_bounds check (hard_correct >= 0 and hard_correct <= window_correct),
+  add constraint objective_mastery_hard_kept check (not hard_kept or (hard_required > 0 and hard_correct < hard_required)),
   drop constraint objective_mastery_rule,
   add constraint objective_mastery_rule check (
     is_mastered = (distinct_answered >= 10 and window_correct >= 9 and recent5_correct >= 4
-                   and hard_correct >= hard_required));
+                   and (hard_correct >= hard_required or hard_kept)));
 
 -- The answers a practice counts, now with the card each one came from.
 create or replace view public.practice_answers with (security_invoker = true) as
@@ -244,7 +248,7 @@ create or replace view public.student_objective_fluency with (security_invoker =
 -- The return type gains two columns, so it is dropped and made again.
 drop function private.replay_mastery(uuid, uuid, timestamptz, boolean);
 CREATE OR REPLACE FUNCTION private.replay_mastery(p_assignment_id uuid, p_student_id uuid, p_until timestamp with time zone, p_regrade boolean)
- RETURNS TABLE(response_id bigint, response_seq integer, answered_at timestamp with time zone, objective_id uuid, question_id uuid, is_correct boolean, stored_is_correct boolean, objective_distinct integer, objective_window_correct integer, objective_recent5_correct integer, objective_mastered boolean, objectives_mastered integer, objectives_total integer, overall_pct numeric, mastered_objective_ids uuid[], carried boolean, objective_hard_correct integer, objective_hard_required integer)
+ RETURNS TABLE(response_id bigint, response_seq integer, answered_at timestamp with time zone, objective_id uuid, question_id uuid, is_correct boolean, stored_is_correct boolean, objective_distinct integer, objective_window_correct integer, objective_recent5_correct integer, objective_mastered boolean, objectives_mastered integer, objectives_total integer, overall_pct numeric, mastered_objective_ids uuid[], carried boolean, objective_hard_correct integer, objective_hard_required integer, objective_hard_kept boolean)
  LANGUAGE plpgsql
  SET search_path TO ''
 AS $function$
@@ -264,6 +268,7 @@ declare
   v_pos        int;
   v_n          int := 0;
   v_linked     boolean;
+  v_base       boolean;
   r            record;
 begin
   select a.mastery_window, a.mastery_window_required, a.consistency_window,
@@ -340,14 +345,22 @@ begin
       ) l
     ) z;
 
-    -- The rule, evaluated explicitly. Version 2 adds the last check; on version
-    -- 1 hard_required is 0, so it is always true.
-    objective_mastered := objective_distinct >= v_min
-                      and objective_window_correct >= v_required
-                      and objective_recent5_correct >= v_crequired
-                      and objective_hard_correct >= objective_hard_required;
-
+    -- The rule, evaluated explicitly. Version 2 adds the Hard check; on
+    -- version 1 hard_required is 0, so it is always true and nothing is kept.
+    v_base := objective_distinct >= v_min
+          and objective_window_correct >= v_required
+          and objective_recent5_correct >= v_crequired;
     v_pos := array_position(v_objectives, r.robj);
+    -- A right answer never costs Proficient: if the skill was Proficient just
+    -- before it, a Hard answer leaving the last 10 doesn't take it away. Only
+    -- a wrong answer does, and then the 2 Hard right are needed again.
+    objective_hard_kept := v_base
+                       and objective_hard_correct < objective_hard_required
+                       and is_correct
+                       and v_pos is not null and v_mastered[v_pos];
+    objective_mastered := v_base
+                      and (objective_hard_correct >= objective_hard_required or objective_hard_kept);
+
     if v_pos is not null then
       v_mastered[v_pos] := objective_mastered;
     end if;
@@ -378,6 +391,7 @@ declare
   v_r5          int[];
   v_m           boolean[];
   v_h           int[];
+  v_k           boolean[];
   v_need        int[];
   v_pos         int;
   v_current     numeric(5,2) := 0;
@@ -412,6 +426,7 @@ begin
   v_r5 := array_fill(0, array[v_n]);
   v_m := array_fill(false, array[v_n]);
   v_h := array_fill(0, array[v_n]);
+  v_k := array_fill(false, array[v_n]);
 
   for r in select * from private.replay_mastery(p_assignment_id, p_student_id, null, false) loop
     v_pos := array_position(v_objectives, r.objective_id);
@@ -421,6 +436,7 @@ begin
     v_m[v_pos] := r.objective_mastered;
     v_h[v_pos] := r.objective_hard_correct;
     v_need[v_pos] := r.objective_hard_required;
+    v_k[v_pos] := r.objective_hard_kept;
     v_current := r.overall_pct;
     v_last := r.answered_at;
 
@@ -447,9 +463,9 @@ begin
   for i in 1..v_n loop
     insert into public.objective_mastery as om (
       assignment_id, student_id, objective_id, distinct_answered,
-      window_correct, recent5_correct, is_mastered, hard_correct, hard_required, updated_at)
+      window_correct, recent5_correct, is_mastered, hard_correct, hard_required, hard_kept, updated_at)
     values (
-      p_assignment_id, p_student_id, v_objectives[i], v_d[i], v_w[i], v_r5[i], v_m[i], v_h[i], v_need[i], clock_timestamp())
+      p_assignment_id, p_student_id, v_objectives[i], v_d[i], v_w[i], v_r5[i], v_m[i], v_h[i], v_need[i], v_k[i], clock_timestamp())
     on conflict (assignment_id, student_id, objective_id) do update
       set distinct_answered = excluded.distinct_answered,
           window_correct = excluded.window_correct,
@@ -457,6 +473,7 @@ begin
           is_mastered = excluded.is_mastered,
           hard_correct = excluded.hard_correct,
           hard_required = excluded.hard_required,
+          hard_kept = excluded.hard_kept,
           updated_at = excluded.updated_at;
   end loop;
 
@@ -534,7 +551,7 @@ begin
                as z(response_id, response_seq, answered_at, objective_id, question_id, is_correct, stored_is_correct,
                     objective_distinct, objective_window_correct, objective_recent5_correct, objective_mastered,
                     objectives_mastered, objectives_total, overall_pct, mastered_objective_ids, carried, objective_hard_correct,
-                    objective_hard_required, n)
+                    objective_hard_required, objective_hard_kept, n)
       ) s
      where s.before_pct is null or s.overall_pct <> s.before_pct;
 

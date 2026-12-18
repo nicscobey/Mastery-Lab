@@ -40,6 +40,9 @@ async function play(student, assignmentId, cards) {
   }
 }
 const times = (n, c) => Array(n).fill(c);
+const kept = async (assignmentId, student) =>
+  (await s.owner(`select hard_correct as hard, is_mastered as proficient, hard_kept as kept
+                    from public.objective_mastery where assignment_id = $1 and student_id = $2`, [assignmentId, student]))[0];
 
 async function setup({ questions = 24, hard = 12, rule = 2, periods = ['P1'] } = {}) {
   const t = await createTeacher(s, admin);
@@ -72,12 +75,16 @@ test('off: every new practice is on today\'s rule, needs no Hard card, and deals
 });
 
 // The rule worked out again from scratch, to compare with the database.
-function model(answers, { needHard }) {
+// `was`: Proficient just before the newest answer. A right answer never costs
+// Proficient, so then the Hard count doesn't matter (only a wrong one can).
+function model(answers, { needHard, was = false }) {
   const newest = new Map();
   answers.forEach((x, i) => newest.set(x.q, { ...x, i }));
   const list = [...newest.values()].sort((x, y) => y.i - x.i);
   const ten = list.slice(0, 10).filter((x) => x.ok);
-  return list.length >= 10 && ten.length >= 9 && list.slice(0, 5).filter((x) => x.ok).length >= 4 && ten.filter((x) => x.hard).length >= needHard;
+  const base = list.length >= 10 && ten.length >= 9 && list.slice(0, 5).filter((x) => x.ok).length >= 4;
+  const kept = was && answers.at(-1).ok;
+  return base && (ten.filter((x) => x.hard).length >= needHard || kept);
 }
 
 for (const rule of [1, 2]) {
@@ -93,13 +100,14 @@ for (const rule of [1, 2]) {
       const r = await answer(s, student, card.item_id, ok);
       const [{ q, hard }] = await s.owner('select question_id as q, counts_as_hard as hard from public.attempt_items where id = $1', [card.item_id]);
       given.push({ q, hard, ok });
-      const expected = model(given, { needHard: rule === 2 ? 2 : 0 });
+      const expected = model(given, { needHard: rule === 2 ? 2 : 0, was });
       assert.equal(r.objective.is_mastered, expected, `answer ${i + 1}`);
       if (expected !== was) flips += 1;
       was = expected;
     }
     assert.ok(flips >= 2, `Proficient was reached and lost (${flips} changes)`);
     assert.deepEqual(await masteryMismatches(s, a, student), []);
+    if (rule === 1) assert.equal((await kept(a, student)).kept, false, 'today\'s rule never keeps anything');
   });
 }
 
@@ -134,16 +142,40 @@ test('a wrong Hard answer doesn\'t count toward the 2', async () => {
   assert.deepEqual(await level(a, student), { answered: 10, correct: 9, hard: 1, need: 2, proficient: false });
 });
 
-test('Hard cards pushed out of the last 10 by Easy ones: Proficient is lost, and one more Hard right brings it back', async () => {
+// Nic, 2026-12-17 (question 6): a right answer never costs Proficient.
+test('Hard cards pushed out of the last 10 by Easy ones answered right: Proficient stays', async () => {
   const { a, student } = await setup();
   await play(student, a, ['hR', 'hR', ...times(8, 'eR')]);
-  assert.equal((await level(a, student)).proficient, true);
+  assert.deepEqual(await kept(a, student), { hard: 2, proficient: true, kept: false });
+  // The two Hard ones were the first of the ten: one more Easy right pushes one out.
   await play(student, a, ['eR']);
-  assert.deepEqual(await level(a, student), { answered: 11, correct: 10, hard: 1, need: 2, proficient: false });
+  assert.deepEqual(await kept(a, student), { hard: 1, proficient: true, kept: true });
+  assert.deepEqual(await masteryMismatches(s, a, student), []);
+  // Many more Easy rights: no Hard left in the last 10, still Proficient.
+  await play(student, a, times(12, 'eR'));
+  assert.deepEqual(await kept(a, student), { hard: 0, proficient: true, kept: true });
+  assert.deepEqual(await masteryMismatches(s, a, student), []);
+});
+
+test('kept by right answers, then a wrong one: Proficient goes, and 2 Hard right are needed again', async () => {
+  const { a, student } = await setup();
+  await play(student, a, ['hR', 'hR', ...times(8, 'eR'), ...times(10, 'eR')]);
+  assert.deepEqual(await kept(a, student), { hard: 0, proficient: true, kept: true });
+  // Still 9 of the last 10 right, but the answer was wrong: the full rule again.
+  await play(student, a, ['eW']);
+  assert.deepEqual(await kept(a, student), { hard: 0, proficient: false, kept: false });
   await play(student, a, ['hR']);
-  assert.deepEqual(await level(a, student), { answered: 12, correct: 10, hard: 1, need: 2, proficient: false }, 'that pushed the other one out');
+  assert.deepEqual(await kept(a, student), { hard: 1, proficient: false, kept: false }, 'one Hard right is not enough');
   await play(student, a, ['hR']);
-  assert.equal((await level(a, student)).proficient, true);
+  assert.deepEqual(await kept(a, student), { hard: 2, proficient: true, kept: false });
+  assert.deepEqual(await masteryMismatches(s, a, student), []);
+});
+
+test('a wrong answer while the 2 Hard are still in the last 10 changes nothing about Hard', async () => {
+  const { a, student } = await setup();
+  await play(student, a, [...times(8, 'eR'), 'hR', 'hR']);
+  await play(student, a, ['eW']);
+  assert.deepEqual(await kept(a, student), { hard: 2, proficient: true, kept: false });
 });
 
 test('relabeling a question never changes an answer already given', async () => {
