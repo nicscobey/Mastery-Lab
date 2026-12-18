@@ -55,7 +55,15 @@ it yet either way.
   real "Drop it in" button). Shared lab specs 33, 38, 39, 40: 21 of 21.
 - Checked by real mouse clicks in a scratch run: the balance's front, its
   display, the boat and the sample on it all open the balance close up.
-- Not run, as asked: the full suite, WebKit, and the build.
+- Full checks before deploy, Dec 18, 2026: unit tests 472 passed. Browser,
+  Chromium and WebKit: 318 passed, 2 failed (the lab speed test, spec 41,
+  while the computer was busy); rerun once, 7 of 7 passed. Build compiled;
+  its type check only tripped on stale generated files left by a dev server
+  on another branch (typecheck of the code itself is clean). Lint clean
+  outside generated folders. Database suite: one failure that isn't from
+  this branch (no database changes here): `courses.test.mjs`, a school year
+  typed with an en dash ("2026–27") isn't accepted.
+- **Live Dec 18, 2026** (code only; the hosted database was already up to date).
 
 ## Hand test
 

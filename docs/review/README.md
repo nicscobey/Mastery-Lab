@@ -13,7 +13,7 @@ Each has a recommended answer in the place named.
 
 # New, Dec 18, 2026
 
-- **`density-balance`** (from `main`, code only, no database change): the
+- **`density-balance`** (live Dec 18, code only): the
   density balance's display faces you and shows in the Record box, Tare is
   a big labeled key, clicks anywhere on the balance count, and the pulsing
   ring is back. See `docs/review/density-balance.md`, with a hand test.
