@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { isUuid } from "@/lib/classes";
-import { explain } from "@/lib/db-errors";
+import { RELOAD, explain } from "@/lib/db-errors";
 import { MAX_PRINT, type PrintMode, type PrintOptions } from "@/lib/print";
 import { createClient } from "@/lib/supabase/server";
 
@@ -16,7 +16,7 @@ export async function createPrintSet(
   count: number,
   options: PrintOptions,
 ): Promise<{ error?: string; setId?: string }> {
-  if (!isUuid(courseId) || !isUuid(testId)) return { error: "Invalid request." };
+  if (!isUuid(courseId) || !isUuid(testId)) return { error: RELOAD };
   if (mode !== "same" && mode !== "versions") return { error: "Choose the same version or different versions." };
   if (!Number.isInteger(count) || count < 1 || count > MAX_PRINT) return { error: `Print from 1 to ${MAX_PRINT}.` };
   // "Same version" is one copy; the printer's own dialog makes more.
@@ -42,7 +42,7 @@ export async function recordPaperScore(
   _previous: PaperScoreState,
   formData: FormData,
 ): Promise<PaperScoreState> {
-  if (!isUuid(courseId) || !isUuid(periodTestId) || !isUuid(studentId)) return { error: "Invalid request." };
+  if (!isUuid(courseId) || !isUuid(periodTestId) || !isUuid(studentId)) return { error: RELOAD };
   const raw = String(formData.get("percent") ?? "").trim();
   const percent = Number(raw);
   if (raw === "" || !Number.isFinite(percent) || percent < 0 || percent > 100) return { error: "Enter a score from 0 to 100 percent." };

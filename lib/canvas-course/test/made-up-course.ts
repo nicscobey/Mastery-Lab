@@ -1,0 +1,181 @@
+// A small, made-up Canvas course export ("Kitchen Science") for tests: laid out
+// as Canvas lays out a real one, with none of anyone's content in it.
+
+import { crc32, deflateRawSync } from "node:zlib";
+
+export type ZipFile = { name: string; data: string | Uint8Array; /** Claims this size instead of the real one. */ claim?: number };
+
+const bytes = (data: string | Uint8Array) => (typeof data === "string" ? new TextEncoder().encode(data) : data);
+
+/** A .zip as Canvas writes it: compressed, or stored for pictures. */
+export function zip(files: ZipFile[]): Uint8Array<ArrayBuffer> {
+  const parts: Uint8Array[] = [];
+  const directory: Uint8Array[] = [];
+  let at = 0;
+  for (const f of files) {
+    const raw = bytes(f.data);
+    const packed = deflateRawSync(raw);
+    const name = bytes(f.name);
+    const fields = (v: DataView, o: number) => {
+      v.setUint16(o, 0x0800, true);
+      v.setUint16(o + 2, 8, true);
+      v.setUint32(o + 8, crc32(raw), true);
+      v.setUint32(o + 12, packed.byteLength, true);
+      v.setUint32(o + 16, f.claim ?? raw.byteLength, true);
+      v.setUint16(o + 20, name.byteLength, true);
+    };
+    const local = new Uint8Array(30 + name.byteLength);
+    const l = new DataView(local.buffer);
+    l.setUint32(0, 0x04034b50, true);
+    fields(l, 6);
+    local.set(name, 30);
+    const central = new Uint8Array(46 + name.byteLength);
+    const c = new DataView(central.buffer);
+    c.setUint32(0, 0x02014b50, true);
+    fields(c, 8);
+    c.setUint32(42, at, true);
+    central.set(name, 46);
+    parts.push(local, packed);
+    directory.push(central);
+    at += local.byteLength + packed.byteLength;
+  }
+  const end = new Uint8Array(22);
+  const e = new DataView(end.buffer);
+  e.setUint32(0, 0x06054b50, true);
+  e.setUint16(8, files.length, true);
+  e.setUint16(10, files.length, true);
+  e.setUint32(12, directory.reduce((n, d) => n + d.byteLength, 0), true);
+  e.setUint32(16, at, true);
+  return new Uint8Array(Buffer.concat([...parts, ...directory, end]));
+}
+
+export const xml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const head = '<?xml version="1.0" encoding="UTF-8"?>\n';
+const html = (text: string) => `<material><mattext texttype="text/html">${xml(text)}</mattext></material>`;
+const field = (label: string, entry: string) => `<qtimetadatafield><fieldlabel>${label}</fieldlabel><fieldentry>${xml(entry)}</fieldentry></qtimetadatafield>`;
+
+type Made = { type?: string; choices?: string[]; right?: number | number[]; why?: string; points?: number; passage?: boolean };
+let made = 0;
+
+/** One Canvas question, as HTML. Multiple choice unless `type` says otherwise; the first choice is right. */
+export function item(prompt: string, { type = "multiple_choice_question", choices = ["Right", "Wrong A", "Wrong B", "Wrong C"], right = 0, why = "", points = 1, passage = false }: Made = {}) {
+  made += 1;
+  const id = `q${made}`;
+  return `<item ident="${id}" title="Question"><itemmetadata><qtimetadata>${field("question_type", type)}${field("points_possible", String(points))}${field("assessment_question_identifierref", `a${id}`)}${
+    passage ? field("parent_stimulus_item_ident", "passage1") : ""
+  }</qtimetadata></itemmetadata><presentation>${html(prompt)}<response_lid ident="response1"><render_choice>${choices
+    .map((c, i) => `<response_label ident="${id}c${i}">${html(c)}</response_label>`)
+    .join("")}</render_choice></response_lid></presentation><resprocessing>${[right]
+    .flat()
+    .map((r) => `<respcondition continue="No"><conditionvar><varequal respident="response1">${id}c${r}</varequal></conditionvar><setvar action="Set" varname="SCORE">100</setvar></respcondition>`)
+    .join("")}</resprocessing>${why ? `<itemfeedback ident="general_fb"><flow_mat>${html(why)}</flow_mat></itemfeedback>` : ""}</item>`;
+}
+export const trueFalse = (prompt: string, right = true) => item(prompt, { type: "true_false_question", choices: ["True", "False"], right: right ? 0 : 1 });
+
+const bank = (id: string, title: string, items: string[]): ZipFile => ({
+  name: `non_cc_assessments/${id}.xml.qti`,
+  data: `${head}<questestinterop><objectbank ident="${id}"><qtimetadata>${field("bank_title", title)}</qtimetadata>${items.join("")}</objectbank></questestinterop>`,
+});
+export const pickFrom = (bankId: string, count: number, points = 1) =>
+  `<section ident="g${(made += 1)}" title="Group"><selection_ordering><selection><sourcebank_ref>${bankId}</sourcebank_ref><selection_number>${count}</selection_number><selection_extension><points_per_item>${points}</points_per_item></selection_extension></selection></selection_ordering></section>`;
+
+type Quiz = { attempts?: number; minutes?: number; code?: string; description?: string; extra?: string };
+const quiz = (id: string, title: string, parts: string[], { attempts = 1, minutes, code, description = "", extra = "" }: Quiz = {}): ZipFile[] => [
+  {
+    name: `${id}/assessment_meta.xml`,
+    data: `${head}<quiz identifier="${id}"><title>${xml(title)}</title><description>${xml(description)}</description><allowed_attempts>${attempts}</allowed_attempts>${
+      minutes ? `<time_limit>${minutes}</time_limit>` : ""
+    }${code ? `<access_code>${code}</access_code>` : ""}<shuffle_answers>true</shuffle_answers><scoring_policy>keep_highest</scoring_policy>${extra}</quiz>`,
+  },
+  {
+    name: `non_cc_assessments/${id}.xml.qti`,
+    data: `${head}<questestinterop><assessment ident="${id}" title="${xml(title)}"><section ident="root_section">${parts.join("")}</section></assessment></questestinterop>`,
+  },
+];
+const moduleXml = (id: string, position: number, title: string, items: [type: string, ref: string, title: string][]) =>
+  `<module identifier="${id}"><title>${xml(title)}</title><position>${position}</position><items>${items
+    .map(([type, ref, name], i) => `<item identifier="${id}i${i}"><content_type>${type}</content_type><title>${xml(name)}</title>${ref ? `<identifierref>${ref}</identifierref>` : ""}<position>${i + 1}</position></item>`)
+    .join("")}</items></module>`;
+
+const numbered = (n: number, what: string) => Array.from({ length: n }, (_, i) => item(`<p>${what}, question ${i + 1}</p>`, { why: i === 0 ? "<p>Because bread.</p>" : "" }));
+
+/**
+ * The course. Banks: Yeast (12 that can come over), Flour (4 that can, 5 that
+ * can't), Sugar (3, used by no quiz), Pictures only (none can). Quizzes:
+ *   Yeast practice   unlimited tries: 5 from Yeast, 2 from Flour
+ *   Flour practice   unlimited tries: 4 from Flour
+ *   Week 1 test      1 try, 30 minutes, access code: 2 of its own, an essay, 3 from Yeast
+ *   Egg practice     unlimited tries, only questions of its own (2)
+ *   Essay day        1 try, an essay only: nothing can come over
+ *   Lost quiz        no questions in the file
+ */
+export function madeUpCourse({ title = "Kitchen Science", tag = "", extra = [] }: { title?: string; tag?: string; extra?: ZipFile[] } = {}): ZipFile[] {
+  made = 0;
+  const t = (id: string) => `${id}${tag}`;
+  return [
+    {
+      name: "imsmanifest.xml",
+      data: `${head}<manifest identifier="m1" xmlns="http://www.imsglobal.org/xsd/imsccv1p1/imscp_v1p1" xmlns:lom="http://ltsc.ieee.org/xsd/imsccv1p1/LOM/resource"><resources>${[
+        `<resource identifier="${t("pg1")}" type="webcontent" href="wiki_content/bread-notes.html"><file href="wiki_content/bread-notes.html"/></resource>`,
+        `<resource identifier="${t("pg2")}" type="webcontent" href="wiki_content/a-page-on-its-own.html"><file href="wiki_content/a-page-on-its-own.html"/></resource>`,
+        `<resource identifier="f1" type="webcontent" href="web_resources/oven.png"><file href="web_resources/oven.png"/></resource>`,
+        `<resource identifier="l1" type="imswl_xmlv1p1"><file href="l1.xml"/></resource>`,
+      ].join("")}</resources></manifest>`,
+    },
+    { name: "course_settings/course_settings.xml", data: `${head}<course identifier="${t("course1")}"><title>${xml(title)}</title></course>` },
+    { name: "course_settings/context.xml", data: `${head}<context_info><course_id>42</course_id><canvas_domain>school.example.com</canvas_domain></context_info>` },
+    {
+      name: "course_settings/module_meta.xml",
+      data: `${head}<modules>${moduleXml(t("mod3"), 3, "Week 2: Eggs", [
+        ["Quizzes::Quiz", t("quiz4"), "Egg practice"],
+        ["Quizzes::Quiz", t("quiz5"), "Essay day"],
+        ["Quizzes::Quiz", t("quiz6"), "Lost quiz"],
+      ])}${moduleXml(t("mod1"), 1, "Week 1: Bread & butter", [
+        ["ContextModuleSubHeader", "", "Read first"],
+        ["WikiPage", t("pg1"), "Bread notes"],
+        ["Quizzes::Quiz", t("quiz1"), "Yeast practice"],
+        ["Quizzes::Quiz", t("quiz2"), "Flour practice"],
+        ["Quizzes::Quiz", t("quiz3"), "Week 1 test"],
+      ])}${moduleXml(t("mod2"), 2, "Handouts", [["WikiPage", t("pg1"), "Bread notes"]])}</modules>`,
+    },
+    bank(t("bank1"), "Yeast", [...numbered(10, "Yeast"), trueFalse("<p>Yeast is alive.</p>"), item("<p>Which are gases?</p>", { choices: ["CO<sub>2</sub>", "Flour", "All of the above"] })]),
+    bank(t("bank2"), "Flour", [
+      ...numbered(4, "Flour"),
+      item('<p>What is this?</p><img src="$IMS-CC-FILEBASE$/oven.png">'),
+      item("<p>About the passage</p>", { passage: true }),
+      item("<p>How many grams?</p>", { type: "numerical_question", choices: [] }),
+      item("<p>Pick one of seven</p>", { choices: ["1", "2", "3", "4", "5", "6", "7"] }),
+      item("<p>Two right answers</p>", { right: [0, 1] }),
+    ]),
+    bank(t("bank3"), "Sugar", numbered(3, "Sugar")),
+    bank(t("bank4"), "Pictures only", [item('<img src="a.png">')]),
+    ...quiz(t("quiz1"), "Yeast practice", [pickFrom(t("bank1"), 5), pickFrom(t("bank2"), 2)], { attempts: -1 }),
+    ...quiz(t("quiz2"), "Flour practice", [pickFrom(t("bank2"), 4), pickFrom(t("bank4"), 1)], { attempts: -1 }),
+    ...quiz(
+      t("quiz3"),
+      "Week 1 test",
+      [
+        item("<p>Own question 1</p>", { points: 2 }),
+        item("<p>Own question 2</p>"),
+        item("<p>Explain bread.</p>", { type: "essay_question", choices: [] }),
+        item("<p>Read this.</p>", { type: "text_only_question", choices: [] }),
+        pickFrom(t("bank1"), 3, 2),
+      ],
+      {
+        minutes: 30,
+        code: "sesame",
+        description: '<p>Work <strong>alone</strong>.</p><script>alert("no")</script><img src="x" onerror="alert(1)"><p onclick="alert(2)">Good luck.</p>',
+        extra: "<one_question_at_a_time>true</one_question_at_a_time><cant_go_back>true</cant_go_back>",
+      },
+    ),
+    ...quiz(t("quiz4"), "Egg practice", [item("<p>Egg question 1</p>"), trueFalse("<p>Eggs are round.</p>", false)], { attempts: -1 }),
+    ...quiz(t("quiz5"), "Essay day", [item("<p>Explain eggs.</p>", { type: "essay_question", choices: [] })], { minutes: 20 }),
+    ...quiz(t("quiz6"), "Lost quiz", [], { minutes: 20 }),
+    { name: "as1/assignment_settings.xml", data: `${head}<assignment identifier="as1"><title>Bake a loaf</title><submission_types>online_upload</submission_types></assignment>` },
+    { name: "wiki_content/bread-notes.html", data: "<html><body>Notes about bread</body></html>" },
+    { name: "wiki_content/a-page-on-its-own.html", data: "<html><body>Alone</body></html>" },
+    { name: "web_resources/oven.png", data: new Uint8Array(50_000).fill(7) },
+    { name: "l1.xml", data: `${head}<webLink><title>A site</title></webLink>` },
+    ...extra,
+  ];
+}

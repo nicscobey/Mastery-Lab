@@ -53,6 +53,12 @@ const RPCS = [
   'save_practice_lock', 'save_practice_settings',
   // Printing (step 10).
   'create_print_set', 'record_paper_score',
+  // The Hard-card rule, switched off (docs/game-mode-path-rule-design.md).
+  'set_question_difficulty',
+  // Canvas course import, phase 1 (docs/canvas-course-import-plan.md).
+  'begin_course_import', 'cancel_course_import', 'claim_course_import', 'course_import_uploaded', 'fail_course_import',
+  'fail_course_item', 'finish_course_import', 'import_course_item', 'save_course_import_choices', 'stage_course_import',
+  'start_course_import',
   // Unit videos (docs/unit-videos-design.md, V1).
   'assign_video', 'duplicate_video', 'mark_video_watched', 'new_video', 'remove_video', 'replace_video_link', 'save_video_progress',
   'save_video_settings', 'set_video_archived', 'set_video_assignment_archived', 'set_video_duration',
@@ -83,6 +89,8 @@ const RLS_HELPERS = [
   // Step 7: the wait before a student's next attempt (their own or their
   // teacher's), and whether practice retakes are open.
   'test_next_attempt_at', 'test_practice_open',
+  // The upload policy on the course-imports bucket.
+  'can_upload_course_import',
   // Unit videos: a student with the video open in an active period.
   'can_watch_video',
   // V2: a video's score (the student's own, or their teacher's view) and
@@ -98,6 +106,8 @@ const VIEW_HELPERS = [
   'test_attempts_allowed', 'test_attempts_used', 'test_counted_score',
   // Step 9: when a practice grade locks, and the score it locked at.
   'practice_lock_at', 'practice_pct_at_lock',
+  // A practice's % over time, with work carried from another period.
+  'practice_steps',
 ];
 const DEFERRED_TRIGGER_FUNCTIONS = [
   'tg_check_assignment_has_objectives', 'tg_check_deadline_consistency', 'tg_check_enrollment_events',
@@ -108,7 +118,7 @@ const DEFERRED_TRIGGER_FUNCTIONS = [
 ];
 const VIEWS = [
   'assessment_item_stats', 'assessment_skill_stats', 'assignment_summary', 'class_progress_summary', 'grade_sync_states', 'gradebook_cells', 'held_questions', 'lab_gradebook_cells', 'my_assignments', 'my_attempt_history',
-  'my_grade_history', 'my_lab_assignments', 'my_recent_answers', 'my_tests', 'my_video_assignments', 'skill_proficiency_by_period', 'skill_question_stats', 'student_assignment_grades', 'student_inactive', 'student_missing_work', 'student_objective_fluency', 'student_objective_progress', 'student_skill_status',
+  'my_grade_history', 'my_lab_assignments', 'my_recent_answers', 'my_tests', 'my_video_assignments', 'practice_answers', 'skill_proficiency_by_period', 'skill_question_stats', 'student_assignment_grades', 'student_inactive', 'student_missing_work', 'student_objective_fluency', 'student_objective_progress', 'student_skill_status',
   'student_speed_flags', 'student_struggling', 'student_watch_list', 'test_gradebook_cells', 'video_gradebook_cells',
 ];
 
@@ -120,10 +130,10 @@ after(async () => {
   await s.close();
 });
 
-test('83 tables, all with RLS enabled', async () => {
+test('88 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 83);
+  assert.equal(rows.length, 88);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -137,10 +147,10 @@ test('RLS policies are SELECT-only and cover every table except enrollment_code_
   assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts']);
 });
 
-test('authenticated: SELECT on 80 tables (not calendar_feeds) + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 85 tables (not calendar_feeds) + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 80);
+  assert.equal(full.length, 85);
   assert.ok(!full.some((r) => ['calendar_feeds', 'enrollment_code_attempts', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
@@ -177,7 +187,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 199 RPCs, 35 RLS helpers and 14 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 211 RPCs, 36 RLS helpers and 15 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);
@@ -225,6 +235,18 @@ test('function security configuration', async () => {
 
 // Deferred constraint triggers fire at COMMIT, outside the definer RPC, as the
 // caller's role. Their functions must be SECURITY DEFINER (migration 13).
+// Priced as free, a check can be run on every row in the database before the
+// id is looked up (migration 20270101120000). "create or replace" resets it.
+test('the functions row security asks are priced as slow, so ids are looked up first', async () => {
+  const rows = await s.query(`
+    select distinct p.oid::regprocedure::text as name, p.procost as cost
+      from pg_catalog.pg_proc p
+      join pg_catalog.pg_policies pol on coalesce(pol.qual, '') || coalesce(pol.with_check, '') ~ ('private\\.' || p.proname || '\\(')
+     where p.pronamespace = 'private'::regnamespace`);
+  assert.ok(rows.length >= 16, `${rows.length} found`);
+  assert.deepEqual(rows.filter((r) => Number(r.cost) < 1000), []);
+});
+
 test('every deferrable constraint trigger runs a SECURITY DEFINER function', async () => {
   const rows = await s.query(`select distinct p.proname, p.prosecdef from pg_trigger t
     join pg_proc p on p.oid = t.tgfoid
@@ -234,7 +256,7 @@ test('every deferrable constraint trigger runs a SECURITY DEFINER function', asy
   assert.ok(rows.every((r) => r.prosecdef));
 });
 
-test('28 views, all security_invoker and readable by authenticated only', async () => {
+test('29 views, all security_invoker and readable by authenticated only', async () => {
   const rows = await s.query(`select c.relname, c.reloptions, has_table_privilege('authenticated', c.oid, 'SELECT') as sel
     from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'v' order by 1`);
   assert.deepEqual(rows.map((r) => r.relname), VIEWS);

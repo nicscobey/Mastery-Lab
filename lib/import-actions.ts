@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
+import { RELOAD } from "@/lib/db-errors";
 import { IMPORT_BATCH_SIZE, LIMITS } from "@/lib/import-limits";
+import { allRows, rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 
 // Saves questions parsed in the browser from a Canvas export. The browser's
@@ -64,7 +66,7 @@ export async function importQuestionBatch(
 ): Promise<ImportBatchResult> {
   await requireTeacher();
   if (!Array.isArray(items) || items.length === 0 || items.length > IMPORT_BATCH_SIZE) {
-    return { ok: false, error: "Invalid request." };
+    return { ok: false, error: RELOAD };
   }
   if (!items.every(validItem)) {
     return { ok: false, error: "Some questions in this file couldn't be read. Try exporting it again." };
@@ -83,7 +85,7 @@ export async function importQuestionBatch(
     }
     const unitId = target.unitId ?? null;
     if (!isUuid(String(target.courseId ?? "")) || (unitId !== null && !isUuid(String(unitId)))) {
-      return { ok: false, error: "Invalid request." };
+      return { ok: false, error: RELOAD };
     }
     const { data, error } = await supabase.rpc("create_objective", {
       p_course_id: target.courseId,
@@ -103,12 +105,18 @@ export async function importQuestionBatch(
   // Existing questions in the objective (RLS: the teacher's own only), so
   // importing the same file twice doesn't create copies.
   const known = new Set<string>();
-  const existing = await supabase.from("questions").select("id, prompt").eq("objective_id", objectiveId);
+  const existing = await allRows(() =>
+    supabase.from("questions").select("id, prompt").eq("objective_id", objectiveId).order("id"),
+  );
   const ids = (existing.data ?? []).map((q) => q.id);
   const [choiceRows, keyRows] = ids.length
     ? await Promise.all([
-        supabase.from("question_choices").select("id, question_id, body, position").in("question_id", ids),
-        supabase.from("question_answer_keys").select("question_id, correct_choice_id").in("question_id", ids),
+        rowsFor(ids, (some) =>
+          supabase.from("question_choices").select("id, question_id, body, position").in("question_id", some).order("id"),
+        ),
+        rowsFor(ids, (some) =>
+          supabase.from("question_answer_keys").select("question_id, correct_choice_id").in("question_id", some).order("question_id"),
+        ),
       ])
     : [{ data: [], error: null }, { data: [], error: null }];
   if (existing.error || choiceRows.error || keyRows.error) {

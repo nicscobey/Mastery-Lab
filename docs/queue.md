@@ -101,6 +101,20 @@ V3. **Results, edits after answers, and edge cases** — *done: `unit-video-resu
   `docs/review/unit-video-questions.md`.
 - **V1. Unit videos: video items with links**: branch `unit-videos` (from
   `main`), 2026-12-17. Review: `docs/review/unit-videos.md`.
+- **Plain error messages everywhere**: branch `plain-errors` (from
+  `lab-steps`), 2026-12-17. Review: `docs/review/plain-errors.md`.
+- **One step engine for every lab**: branch `lab-steps` (from
+  `carry-progress`), 2026-12-17. Review: `docs/review/lab-steps.md`.
+- **Earlier practice counts in a new period**: branch `carry-progress` (from
+  `settings-wait`), 2026-12-17. Review: `docs/review/carry-progress.md`.
+- **Assessment and practice pages wait until ready**: branch `settings-wait`
+  (from `canvas-course-import`), 2026-12-17. Review:
+  `docs/review/settings-wait.md`.
+- **Canvas course import, phase 1**: branch `canvas-course-import` (from
+  `long-lists`), 2026-12-17. Review: `docs/review/canvas-course-import.md`.
+- **Long lists are read in full**: branch `long-lists` (from `main`),
+  2026-12-17. Review: `docs/review/long-lists.md`.
+
 - **D2. Class settings: early clicks**: branch `settings-early-clicks` (from
   `density-speed`), 2026-12-17. Review: `docs/review/settings-early-clicks.md`.
 - **D1. Density speed pass**: branch `density-speed` (from `game-meter`),

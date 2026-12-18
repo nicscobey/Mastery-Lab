@@ -1,5 +1,6 @@
 import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
+import { allRows, rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 
 // Read-only question bank queries for the signed-in teacher. RLS limits every
@@ -45,12 +46,15 @@ export async function getObjectives(teacherId: string): Promise<ObjectiveSummary
   await io();
   const supabase = await createClient();
   const [objectives, questions] = await Promise.all([
-    supabase
-      .from("learning_objectives")
-      .select("id, code, title, description, archived_at")
-      .eq("teacher_id", teacherId)
-      .order("title"),
-    supabase.from("questions").select("objective_id, status").eq("teacher_id", teacherId),
+    allRows(() =>
+      supabase
+        .from("learning_objectives")
+        .select("id, code, title, description, archived_at")
+        .eq("teacher_id", teacherId)
+        .order("title")
+        .order("id"),
+    ),
+    allRows(() => supabase.from("questions").select("objective_id, status").eq("teacher_id", teacherId).order("id")),
   ]);
   if (objectives.error || questions.error) throw new Error("Could not load your question bank.");
 
@@ -89,12 +93,15 @@ export async function getObjective(
       .eq("id", objectiveId)
       .eq("teacher_id", teacherId)
       .maybeSingle(),
-    supabase
-      .from("questions")
-      .select("id, prompt, status, first_issued_at, revised_from_id, shuffle_choices, created_at")
-      .eq("objective_id", objectiveId)
-      .eq("teacher_id", teacherId)
-      .order("created_at"),
+    allRows(() =>
+      supabase
+        .from("questions")
+        .select("id, prompt, status, first_issued_at, revised_from_id, shuffle_choices, created_at")
+        .eq("objective_id", objectiveId)
+        .eq("teacher_id", teacherId)
+        .order("created_at")
+        .order("id"),
+    ),
   ]);
   if (objective.error || questions.error) throw new Error("Could not load this objective.");
   if (!objective.data) return null;
@@ -152,20 +159,15 @@ async function loadQuestions(
   if (rows.length === 0) return [];
   const ids = rows.map((q) => q.id);
   const [choices, keys, revisions] = await Promise.all([
-    supabase
-      .from("question_choices")
-      .select("id, question_id, body, position")
-      .in("question_id", ids)
-      .order("position"),
-    supabase
-      .from("question_answer_keys")
-      .select("question_id, correct_choice_id, explanation")
-      .in("question_id", ids),
-    supabase
-      .from("questions")
-      .select("revised_from_id")
-      .eq("teacher_id", teacherId)
-      .in("revised_from_id", ids),
+    rowsFor(ids, (some) =>
+      supabase.from("question_choices").select("id, question_id, body, position").in("question_id", some).order("position").order("id"),
+    ),
+    rowsFor(ids, (some) =>
+      supabase.from("question_answer_keys").select("question_id, correct_choice_id, explanation").in("question_id", some).order("question_id"),
+    ),
+    rowsFor(ids, (some) =>
+      supabase.from("questions").select("revised_from_id").eq("teacher_id", teacherId).in("revised_from_id", some).order("id"),
+    ),
   ]);
   if (choices.error || keys.error || revisions.error) throw new Error("Could not load questions.");
 

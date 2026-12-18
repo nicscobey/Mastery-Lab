@@ -3,6 +3,7 @@ import { isUuid } from "@/lib/classes";
 import { labPeriodCounts, type LabCellStatus, type LabPeriodCounts } from "@/lib/lab-grades";
 import { MIN_ACTIVE_QUESTIONS } from "@/lib/pool-rules";
 import { classLabel, practiceStudentPath } from "@/lib/paths";
+import { allRows, rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 
 // Teacher progress reads. RLS limits everything to the teacher's own classes
@@ -67,12 +68,15 @@ export async function getTeacherDashboard(teacherId: string): Promise<TeacherDas
       .eq("teacher_id", teacherId)
       .eq("archived", false)
       .order("name"),
-    supabase
-      .from("assignment_summary")
-      .select("assignment_id, review_id, review_title, class_id, class_name, class_section, mode, class_due_at, opens_at")
-      .eq("teacher_id", teacherId)
-      .eq("live", true),
-    supabase.from("questions").select("objective_id").eq("teacher_id", teacherId).eq("status", "active"),
+    allRows(() =>
+      supabase
+        .from("assignment_summary")
+        .select("assignment_id, review_id, review_title, class_id, class_name, class_section, mode, class_due_at, opens_at")
+        .eq("teacher_id", teacherId)
+        .eq("live", true)
+        .order("assignment_id"),
+    ),
+    allRows(() => supabase.from("questions").select("objective_id").eq("teacher_id", teacherId).eq("status", "active").order("id")),
     supabase.from("reviews").select("id", { count: "exact", head: true }).eq("teacher_id", teacherId).eq("status", "published"),
     supabase.from("assignments").select("id", { count: "exact", head: true }).eq("teacher_id", teacherId),
   ]);
@@ -83,12 +87,17 @@ export async function getTeacherDashboard(teacherId: string): Promise<TeacherDas
   const assignmentIds = (assignmentRows.data ?? []).map((a) => a.assignment_id);
   const classIds = [...new Set((assignmentRows.data ?? []).map((a) => a.class_id))];
   const [progress, enrollments, courseOf] = await Promise.all([
-    assignmentIds.length
-      ? supabase.from("assignment_progress").select("assignment_id, student_id, current_pct").in("assignment_id", assignmentIds)
-      : Promise.resolve({ data: [], error: null }),
-    classIds.length
-      ? supabase.from("class_enrollments").select("class_id, student_id").eq("status", "active").in("class_id", classIds)
-      : Promise.resolve({ data: [], error: null }),
+    rowsFor(assignmentIds, (ids) =>
+      supabase
+        .from("assignment_progress")
+        .select("assignment_id, student_id, current_pct")
+        .in("assignment_id", ids)
+        .order("assignment_id")
+        .order("student_id"),
+    ),
+    rowsFor(classIds, (ids) =>
+      supabase.from("class_enrollments").select("class_id, student_id").eq("status", "active").in("class_id", ids).order("class_id").order("student_id"),
+    ),
     classOfPeriods(supabase, classIds),
   ]);
   if (progress.error || enrollments.error) throw new Error("Could not load your dashboard.");
@@ -256,9 +265,25 @@ export async function getAssignmentStudents(
       .from("assignment_progress")
       .select("student_id, current_pct, best_pct_before_due, last_activity_at")
       .eq("assignment_id", assignmentId),
-    supabase.from("objective_mastery").select("student_id").eq("assignment_id", assignmentId).eq("is_mastered", true),
-    supabase.from("practice_attempts").select("student_id").eq("assignment_id", assignmentId),
-    supabase.from("student_objective_fluency").select("student_id").eq("assignment_id", assignmentId).eq("is_fluent", true),
+    allRows(() =>
+      supabase
+        .from("objective_mastery")
+        .select("student_id")
+        .eq("assignment_id", assignmentId)
+        .eq("is_mastered", true)
+        .order("student_id")
+        .order("objective_id"),
+    ),
+    allRows(() => supabase.from("practice_attempts").select("student_id").eq("assignment_id", assignmentId).order("id")),
+    allRows(() =>
+      supabase
+        .from("student_objective_fluency")
+        .select("student_id")
+        .eq("assignment_id", assignmentId)
+        .eq("is_fluent", true)
+        .order("student_id")
+        .order("objective_id"),
+    ),
   ]);
   if (enrollments.error || progress.error || mastered.error || attempts.error || fluent.error) {
     throw new Error("Could not load student progress.");
@@ -343,15 +368,14 @@ export async function getWatchList(teacherId: string): Promise<WatchItem[]> {
   ];
   const assignmentIds = [...new Set([...(events.data ?? []), ...(struggling.data ?? [])].map((r) => r.assignment_id))];
   const [profiles, assignments, latest] = await Promise.all([
-    studentIds.length
-      ? supabase.from("profiles").select("id, display_name").in("id", studentIds)
-      : Promise.resolve({ data: [], error: null }),
-    assignmentIds.length
-      ? supabase
-          .from("assignment_summary")
-          .select("assignment_id, review_id, class_id, review_title, class_name, class_section")
-          .in("assignment_id", assignmentIds)
-      : Promise.resolve({ data: [], error: null }),
+    rowsFor(studentIds, (ids) => supabase.from("profiles").select("id, display_name").in("id", ids).order("id")),
+    rowsFor(assignmentIds, (ids) =>
+      supabase
+        .from("assignment_summary")
+        .select("assignment_id, review_id, class_id, review_title, class_name, class_section")
+        .in("assignment_id", ids)
+        .order("assignment_id"),
+    ),
     (speed.data ?? []).length
       ? supabase
           .from("practice_attempts")

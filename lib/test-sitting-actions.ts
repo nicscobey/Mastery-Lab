@@ -1,7 +1,7 @@
 "use server";
 
 import { isUuid } from "@/lib/classes";
-import { explain } from "@/lib/db-errors";
+import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { toResult, type MyResult } from "@/lib/student-tests";
 import { createClient } from "@/lib/supabase/server";
 import type { AttemptState } from "@/lib/test-sitting";
@@ -26,12 +26,12 @@ export async function startTestAttempt(
   accessCode: string | null = null,
 ): Promise<Result<AttemptState> | { ok: false; error: string; codeError: true; codeWait: boolean }> {
   if (!isUuid(periodTestId) || (accessCode !== null && (typeof accessCode !== "string" || accessCode.length > 40))) {
-    return { ok: false, error: "Invalid request." };
+    return { ok: false, error: RELOAD };
   }
   const supabase = await createClient();
   const code = accessCode?.trim() ? accessCode.trim() : null; // the case matters: kept as typed
   const { data, error } = await supabase.rpc("start_assessment_attempt", { p_assignment_id: periodTestId, p_access_code: code });
-  if (error || !data) return { ok: false, error: error ? explain(error) : "Something went wrong." };
+  if (error || !data) return { ok: false, error: error ? explain(error) : TRY_AGAIN };
   // A wrong or refused access code comes back as data (so its log row stays).
   const { code_error: codeError, code_wait: codeWait } = data as { code_error?: unknown; code_wait?: unknown };
   if (typeof codeError === "string") return { ok: false, error: codeError, codeError: true, codeWait: codeWait === true };
@@ -44,7 +44,7 @@ export async function startTestAttempt(
 
 /** One question at a time: the student moved on to `position` (1-based). Returns the furthest reached. */
 export async function reachQuestion(attemptId: string, position: number): Promise<Result<number>> {
-  if (!isUuid(attemptId) || !Number.isInteger(position) || position < 1 || position > 500) return { ok: false, error: "Invalid request." };
+  if (!isUuid(attemptId) || !Number.isInteger(position) || position < 1 || position > 500) return { ok: false, error: RELOAD };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("assessment_reached", { p_attempt_id: attemptId, p_position: position });
   if (error) return { ok: false, error: explain(error) };
@@ -62,7 +62,7 @@ export async function saveTestAnswer(
   clientAt: string,
 ): Promise<Result<SaveReply>> {
   if (!isUuid(attemptId) || !isUuid(questionId) || (choiceId !== null && !isUuid(choiceId)) || typeof flagged !== "boolean") {
-    return { ok: false, error: "Invalid request." };
+    return { ok: false, error: RELOAD };
   }
   const at = Number.isNaN(Date.parse(clientAt)) ? null : clientAt;
   const supabase = await createClient();
@@ -73,18 +73,18 @@ export async function saveTestAnswer(
     p_flagged: flagged,
     p_client_at: at,
   });
-  if (error || !data) return { ok: false, error: error ? explain(error) : "Something went wrong." };
+  if (error || !data) return { ok: false, error: error ? explain(error) : TRY_AGAIN };
   return { ok: true, value: data as SaveReply };
 }
 
 /** Submits (grades at once), and returns the result the student may see. */
 export async function submitTestAttempt(attemptId: string): Promise<Result<MyResult>> {
-  if (!isUuid(attemptId)) return { ok: false, error: "Invalid request." };
+  if (!isUuid(attemptId)) return { ok: false, error: RELOAD };
   const supabase = await createClient();
   const { error } = await supabase.rpc("submit_assessment_attempt", { p_attempt_id: attemptId });
   if (error) return { ok: false, error: explain(error) };
   const { data, error: readError } = await supabase.rpc("get_assessment_result", { p_attempt_id: attemptId });
-  if (readError || !data) return { ok: false, error: readError ? explain(readError) : "Something went wrong." };
+  if (readError || !data) return { ok: false, error: readError ? explain(readError) : TRY_AGAIN };
   return { ok: true, value: toResult(data as Record<string, unknown>) };
 }
 
@@ -92,9 +92,9 @@ export type HeartbeatReply = { status: AttemptState["status"]; server_now: strin
 
 /** A sign of life for the teacher's live view (every 20 seconds); returns the server's clock and deadline. */
 export async function testHeartbeat(attemptId: string): Promise<Result<HeartbeatReply>> {
-  if (!isUuid(attemptId)) return { ok: false, error: "Invalid request." };
+  if (!isUuid(attemptId)) return { ok: false, error: RELOAD };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("assessment_heartbeat", { p_attempt_id: attemptId });
-  if (error || !data) return { ok: false, error: error ? explain(error) : "Something went wrong." };
+  if (error || !data) return { ok: false, error: error ? explain(error) : TRY_AGAIN };
   return { ok: true, value: data as HeartbeatReply };
 }

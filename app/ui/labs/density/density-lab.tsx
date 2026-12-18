@@ -1,24 +1,26 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { getDensityAttempt, handInDensityAttempt, startDensityAttempt, type DensityHandIn } from "@/lib/density-attempt-actions";
 import type { LabAccess } from "@/lib/labs/access";
+import { currentTask, openingSaid, resolve } from "@/lib/labs/core/guide";
 import { isRefused, type ModelEvent } from "@/lib/labs/core/model";
-import { currentStep } from "@/lib/labs/core/steps";
 import { BALANCE, CYLINDER, type MetalId } from "@/lib/labs/density/constants";
+import { DENSITY_GUIDE, asLine, type DensitySnapshot } from "@/lib/labs/density/guide";
 import { benchAtStep } from "@/lib/labs/density/jump";
 import { balanceShows, check, densityModel, initialBench, levelML, type Action, type Bench, type Refusal, type VolumeField } from "@/lib/labs/density/model";
 import { randomize, type BenchSetup } from "@/lib/labs/density/randomize";
 import { benchFrom, resumeOf, type LabEvent, type SavedDensityAttempt } from "@/lib/labs/density/saved";
-import { BRIEFING, CALCULATIONS_LINE, DENSITY_BRIEFING, DONE_LINE, DROPPED_LINE, FILL_LEVEL_LINE, QUESTIONS_LINE, REPLIES, type Line } from "@/lib/labs/density/script";
+import { BRIEFING, DENSITY_BRIEFING, DROPPED_LINE, FILL_LEVEL_LINE, REPLIES, type Line } from "@/lib/labs/density/script";
 import { ANSWER_IDS, CALCULATIONS, QUESTIONS, checkAnswer, ownResults, scoreAttempt, type AnswerValue, type Score } from "@/lib/labs/density/scoring";
-import { STEPS } from "@/lib/labs/density/steps";
+import { STEPS, STEP_TASKS, stepOf } from "@/lib/labs/density/steps";
 import { labPageHref } from "@/lib/labs/registry";
 import type { AnswerCheck } from "../notebook/answer-box";
 import type { SyncSnapshot } from "../shell/attempt-sync";
 import { clampOrbit, type Orbit } from "../shell/camera-rig";
+import { createGuideStore, type GuideStore } from "../shell/guide/guide-store";
 import { HandInButton, HandInDialog } from "../shell/hand-in";
 import { BackToBench } from "../shell/hud/back-to-bench";
 import { BottomDock } from "../shell/hud/bottom-dock";
@@ -85,7 +87,18 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const sampleName = (n: number) => `sample ${n + 1}`;
 const cellName = (c: Cell) => `Sample ${c.sample + 1}: ${c.field === "massG" ? "mass" : c.field === "initialML" ? "initial volume" : "final volume"}`;
 /** Each guided step's name, for the test panel's jump. */
-const STEP_NAMES = [...STEPS.map((s) => s.task), "Calculations and questions"];
+const STEP_NAMES = [...STEP_TASKS, "Calculations and questions"];
+
+/** Which of the notebook's parts are filled in (right or not). */
+const notebookDone = (answers: Record<string, AnswerValue>) => ({
+  calcsDone: CALCULATIONS.every((c) => typeof answers[c.id] === "string" && (answers[c.id] as string).trim() !== "") && typeof answers[ANSWER_IDS.metal] === "number",
+  questionsDone: QUESTIONS.every((q) => typeof answers[q.id] === "number"),
+});
+/** The reply Salty is giving now, if any. */
+const replyUp = (salty: GuideStore<DensitySnapshot>) => {
+  const line = salty.getState().guide.interjecting;
+  return line ? [line] : [];
+};
 
 /** Where Salty points for each step (and where he keeps his eye). */
 function targetOf(stepId: string | undefined): string {
@@ -215,35 +228,29 @@ export default function DensityLab({ access }: { access: LabAccess }) {
   }, [dev]);
 
   // ---------------------------------------------------------------- Salty (guided)
-  const step = currentStep(STEPS, bench);
+  const step = stepOf(bench);
   const stepId = STEPS[step]?.id;
   const allMeasured = step >= STEPS.length;
-  const [briefing, setBriefing] = useState(0);
-  const [reply, setReply] = useState<{ line: Line; seq: number } | null>(null);
-  const calcsDone = CALCULATIONS.every((c) => typeof answers[c.id] === "string" && (answers[c.id] as string).trim() !== "") && typeof answers[ANSWER_IDS.metal] === "number";
-  const questionsDone = QUESTIONS.every((q) => typeof answers[q.id] === "number");
+  const { calcsDone, questionsDone } = notebookDone(answers);
+  // The shared guide (shell/guide), following the bench (lib/labs/density/guide.ts).
+  const [salty] = useState(() => createGuideStore(DENSITY_GUIDE, { ...store.get(), ...notebookDone({}) }));
+  const { guide, said } = useSyncExternalStore(salty.subscribe, salty.getState, salty.getState);
+  // Before the page is drawn, so the bench and Salty never show different steps.
+  useLayoutEffect(() => salty.observe({ ...bench, calcsDone, questionsDone }), [salty, bench, calcsDone, questionsDone]);
+  const briefing = openingSaid(DENSITY_GUIDE, guide);
   const inBriefing = guided && briefing < BRIEFING.length;
-  const stepLine: Line = !allMeasured ? { text: STEPS[step].line, mood: "focused" } : !calcsDone ? CALCULATIONS_LINE : !questionsDone ? QUESTIONS_LINE : DONE_LINE;
   // A reply (something refused) comes first, even during the briefing.
-  const shownLine = reply?.line ?? (inBriefing ? BRIEFING[briefing] : stepLine);
-  // A new line (a step moved on, a reply) gets a new number, so the bubble types it out.
-  const lineKey = reply ? `r${reply.seq}` : inBriefing ? `b${briefing}` : `s${step}:${calcsDone}:${questionsDone}`;
-  const [shown, setShown] = useState({ key: lineKey, seq: 0 });
-  if (shown.key !== lineKey) setShown({ key: lineKey, seq: shown.seq + 1 });
-  const task = inBriefing ? null : !allMeasured ? STEPS[step].task : !calcsDone ? "Do the calculations in the notebook" : !questionsDone ? "Answer the questions in the notebook" : "Hand in";
-  const say = useCallback((line: Line) => setReply((r) => ({ line, seq: (r?.seq ?? 0) + 1 })), []);
-  // A step done clears the reply, so Salty moves on to the next step's line.
-  const [stepShown, setStepShown] = useState(step);
-  if (stepShown !== step) {
-    setStepShown(step);
-    if (reply) setReply(null);
-  }
+  const replying = guide.interjecting !== null;
+  const now = currentTask(DENSITY_GUIDE, guide);
+  const task = now ? resolve(now.label, { ...bench, calcsDone, questionsDone }) : null;
+  /** Said at once, in place of any reply still up. */
+  const say = useCallback((line: Line) => salty.say([asLine(line)], replyUp(salty)), [salty]);
   const voice = useRef(0);
   const portraitSlot = useRef<HTMLButtonElement>(null);
   const [saltyVisible, setSaltyVisible] = useState(true);
   const pickFocused = useSyncExternalStore(picks.subscribe, () => picks.getState().focused !== null, () => false);
   const heldNow = useSyncExternalStore(picks.subscribe, () => picks.getState().held, () => null);
-  const target = reply || inBriefing ? "student" : targetOf(stepId);
+  const target = replying || inBriefing ? "student" : targetOf(stepId);
 
   // ---------------------------------------------------------------- acting on the bench
   /** A refusal: Salty says why (guided), or a short note does (free play); refusals that count are logged. */
@@ -268,7 +275,8 @@ export default function DensityLab({ access }: { access: LabAccess }) {
       store.set(res.state);
       log(res.events);
       const note = guided ? say : (l: Line) => showToast(l.text);
-      if (res.events.some((e) => e.type === "dropped_sample")) note(DROPPED_LINE);
+      // Guided, Salty's script says this one (lib/labs/density/guide.ts).
+      if (!guided && res.events.some((e) => e.type === "dropped_sample")) note(DROPPED_LINE);
       if (res.events.some((e) => e.type === "unreadable_level")) note(FILL_LEVEL_LINE);
       if (a.type === "pour" && !a.wash) setBeakerML((m) => Math.max(0, m - a.mL));
       if (a.type === "empty") setBeakerML((m) => (m < 60 ? BEAKER_START_ML : m)); // a refilled beaker when it runs low
@@ -391,7 +399,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
     items.beaker = { label: `Pour about ${level < 30 ? 45 : 5} mL of water into the cylinder`, activate: pour };
     items["wash-bottle"] = { label: "Squeeze in a little water (about 0.5 mL)", activate: squeeze };
     items.radio = { label: `Change the radio station (now ${channel === "off" ? "off" : channelName})`, activate: () => showToast(tuneNext()) };
-    if (guided) items.salty = { label: "Ask Salty to say that again", activate: () => setShown((s) => ({ ...s, seq: s.seq + 1 })) };
+    if (guided) items.salty = { label: "Ask Salty to say that again", activate: () => salty.replay() };
     picks.setItems(items);
   });
   // Leaving, a jump or the end: put down whatever's carried.
@@ -416,7 +424,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
     if (!readingCell) return false;
     const n = readingCell.sample;
     // Salty's last reply goes first, so a note about this reading (or why it's refused) shows.
-    if (guided) setReply(null);
+    if (guided) salty.say([], replyUp(salty));
     const refused =
       readingCell.field === "massG" ? act({ type: "record_mass", sample: n, typedG: value }) : act({ type: "record_volume", sample: n, field: readingCell.field as VolumeField, typedML: value });
     if (refused) return false;
@@ -467,7 +475,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
     setAnswers({});
     setChecks({});
     setBeakerML(BEAKER_START_ML);
-    setBriefing(0);
+    salty.resume({ ...store.get(), ...notebookDone({}) }, 0);
     setEnded(null);
     setResumed(false);
     setSavedRun(false);
@@ -481,7 +489,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
     setAnswers(saved.answers);
     setChecks(saved.resume?.checks ?? {});
     setBeakerML(saved.resume?.beakerML ?? BEAKER_START_ML);
-    setBriefing(saved.resume?.briefing ?? 0);
+    salty.resume({ ...store.get(), ...notebookDone(saved.answers) }, saved.resume?.briefing ?? 0);
     setEnded(null);
     setHandInError(null);
     setResumed(saved.events.length > 0);
@@ -542,8 +550,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
     setChoiceFor(null);
     const b = benchAtStep(draw.setup, index);
     store.set({ ...b, mode });
-    setBriefing(BRIEFING.length);
-    setReply(null);
+    salty.resume({ ...store.get(), ...notebookDone(answers) }, BRIEFING.length);
     setView("overview");
     log([{ type: "test_jump", detail: { step: STEPS[index]?.id ?? "end" } }]);
     showToast(`Jumped to step ${index + 1}: ${STEP_NAMES[index]}`);
@@ -558,7 +565,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
       __labPicks: picks,
       __labState: () => {
         const b = store.get();
-        return { bench: b, answers, events, step: STEPS[currentStep(STEPS, b)]?.id ?? "done", seed: draw.seed, level: levelML(b), balance: balanceShows(b), view, action: action?.kind ?? null, choice: choiceFor };
+        return { bench: b, answers, events, step: STEPS[stepOf(b)]?.id ?? "done", seed: draw.seed, level: levelML(b), balance: balanceShows(b), view, action: action?.kind ?? null, choice: choiceFor };
       },
     });
   }, [dev, act, goToView, answers, events, draw.seed, store, view, action, choiceFor]);
@@ -700,11 +707,11 @@ export default function DensityLab({ access }: { access: LabAccess }) {
                 guided
                   ? {
                       furStyle,
-                      mood: shownLine.mood ?? "happy",
-                      gesture: inBriefing && briefing === 0 ? "wave" : target !== "student" && !reply ? "point" : "rest",
+                      mood: said?.line.mood ?? "happy",
+                      gesture: inBriefing && briefing === 0 ? "wave" : target !== "student" && !replying ? "point" : "rest",
                       at: target,
-                      speaking: inBriefing || reply !== null,
-                      lineKey: shown.seq,
+                      speaking: inBriefing || replying,
+                      lineKey: said?.seq ?? 0,
                       watch: action ? "cylinder" : target === "student" ? null : target,
                       voice,
                       slot: portraitSlot,
@@ -871,14 +878,14 @@ export default function DensityLab({ access }: { access: LabAccess }) {
               salty={
                 guided ? (
                   <SaltyPanel
-                    text={shownLine.text}
-                    lastText={shownLine.text}
-                    seq={shown.seq}
+                    text={said?.text ?? null}
+                    lastText={said?.text ?? null}
+                    seq={said?.seq ?? 0}
                     task={task}
                     portrait={!saltyVisible}
                     finished={false}
-                    onNext={() => (reply ? setReply(null) : inBriefing ? setBriefing((i) => i + 1) : undefined)}
-                    onReplay={() => setShown((s) => ({ ...s, seq: s.seq + 1 }))}
+                    onNext={salty.next}
+                    onReplay={salty.replay}
                     enterTaken={pickFocused}
                     onKeysBack={() => {
                       picks.focus(null);

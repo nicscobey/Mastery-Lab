@@ -1,5 +1,6 @@
 import { io } from "next/cache";
 import { getLab } from "@/lib/labs/registry";
+import { allRows, rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 
 // Needs attention: missing and inactive (docs/redesign-phase-5-plan.md §3;
@@ -78,19 +79,21 @@ export function flagText(flag: AttentionFlag): string {
 export async function getAttentionFlags(teacherId: string, courseId?: string): Promise<AttentionFlag[]> {
   await io();
   const supabase = await createClient();
-  let missingQuery = supabase
-    .from("student_missing_work")
-    .select("kind, assignment_id, lab_assignment_id, assessment_assignment_id, activity_id, class_id, course_id, student_id, review_id, effective_due_at, late, paused")
-    .eq("teacher_id", teacherId);
-  let inactiveQuery = supabase
-    .from("student_inactive")
-    .select("class_id, course_id, student_id, quiet_since")
-    .eq("teacher_id", teacherId);
-  if (courseId) {
-    missingQuery = missingQuery.eq("course_id", courseId);
-    inactiveQuery = inactiveQuery.eq("course_id", courseId);
-  }
-  const [missing, inactive] = await Promise.all([missingQuery, inactiveQuery]);
+  const missingQuery = () => {
+    const rows = supabase
+      .from("student_missing_work")
+      .select("kind, assignment_id, lab_assignment_id, assessment_assignment_id, activity_id, class_id, course_id, student_id, review_id, effective_due_at, late, paused")
+      .eq("teacher_id", teacherId);
+    return (courseId ? rows.eq("course_id", courseId) : rows).order("activity_id").order("class_id").order("student_id");
+  };
+  const inactiveQuery = () => {
+    const rows = supabase
+      .from("student_inactive")
+      .select("class_id, course_id, student_id, quiet_since")
+      .eq("teacher_id", teacherId);
+    return (courseId ? rows.eq("course_id", courseId) : rows).order("class_id").order("student_id");
+  };
+  const [missing, inactive] = await Promise.all([allRows(missingQuery), allRows(inactiveQuery)]);
   if (missing.error || inactive.error) throw new Error("Could not load who needs attention.");
 
   const studentIds = [...new Set([...(missing.data ?? []), ...(inactive.data ?? [])].map((r) => r.student_id as string))];
@@ -98,8 +101,8 @@ export async function getAttentionFlags(teacherId: string, courseId?: string): P
   const labActivityIds = [...new Set((missing.data ?? []).filter((r) => r.kind === "lab").map((r) => r.activity_id as string))];
   const testActivityIds = [...new Set((missing.data ?? []).filter((r) => r.kind === "test").map((r) => r.activity_id as string))];
   const [profiles, reviews, labActivities, testActivities] = await Promise.all([
-    studentIds.length ? supabase.from("profiles").select("id, display_name").in("id", studentIds) : none(),
-    reviewIds.length ? supabase.from("reviews").select("id, title").in("id", reviewIds) : none(),
+    rowsFor(studentIds, (ids) => supabase.from("profiles").select("id, display_name").in("id", ids).order("id")),
+    rowsFor(reviewIds, (ids) => supabase.from("reviews").select("id, title").in("id", ids).order("id")),
     labActivityIds.length ? supabase.from("activities").select("id, lab_id").in("id", labActivityIds) : none(),
     testActivityIds.length
       ? supabase.from("activities").select("id, assessment_id, assessments(title)").in("id", testActivityIds)

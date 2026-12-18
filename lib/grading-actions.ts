@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { isUuid } from "@/lib/classes";
-import { explain } from "@/lib/db-errors";
+import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { createClient } from "@/lib/supabase/server";
 
 // Grading writes. Every rule (graded only, deadlines passed, eligibility,
@@ -28,10 +28,10 @@ function refresh(assignmentId: string) {
 export async function finalizeGrades(
   assignmentId: string,
 ): Promise<{ ok: true; summary: FinalizeSummary } | { ok: false; error: string }> {
-  if (!isUuid(assignmentId)) return { ok: false, error: "Invalid request." };
+  if (!isUuid(assignmentId)) return { ok: false, error: RELOAD };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("finalize_assignment", { p_assignment_id: assignmentId });
-  if (error || !data) return { ok: false, error: error ? explain(error) : "Something went wrong." };
+  if (error || !data) return { ok: false, error: error ? explain(error) : TRY_AGAIN };
   const r = data as Record<string, number>;
   refresh(assignmentId);
   return {
@@ -54,7 +54,7 @@ export async function extendStudentDeadline(
 ): Promise<FormState> {
   const dueAt = String(formData.get("dueAt") ?? "");
   const reason = String(formData.get("reason") ?? "").trim();
-  if (!isUuid(assignmentId) || !isUuid(studentId)) return { error: "Invalid request." };
+  if (!isUuid(assignmentId) || !isUuid(studentId)) return { error: RELOAD };
   if (!isIso(dueAt)) return { error: "Enter the new deadline." };
   if (!reason) return { error: "Enter a reason. Only you can see it." };
   if (reason.length > 1000) return { error: "Keep the reason to 1,000 characters or fewer." };
@@ -81,7 +81,7 @@ export async function adjustGrade(
   const raw = String(formData.get("pct") ?? "").trim();
   const reason = String(formData.get("reason") ?? "").trim();
   const explanation = String(formData.get("explanation") ?? "").trim();
-  if (!isUuid(assignmentId) || !isUuid(studentId)) return { error: "Invalid request." };
+  if (!isUuid(assignmentId) || !isUuid(studentId)) return { error: RELOAD };
   let pct: number | null = null;
   if (!clear) {
     pct = Number(raw);
@@ -114,7 +114,7 @@ export async function acknowledgeFlag(
   formData: FormData,
 ): Promise<FormState> {
   const note = String(formData.get("note") ?? "").trim();
-  if (!isUuid(assignmentId) || !isUuid(studentId)) return { error: "Invalid request." };
+  if (!isUuid(assignmentId) || !isUuid(studentId)) return { error: RELOAD };
   if (!note) return { error: "Enter a note about what you checked." };
   if (note.length > 2000) return { error: "Keep the note to 2,000 characters or fewer." };
   const supabase = await createClient();

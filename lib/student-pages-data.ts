@@ -14,6 +14,7 @@ import {
   type Marks,
   type SkillState,
 } from "@/lib/student-pages";
+import { allRows, rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 import { distinctClassColors } from "@/lib/student-home";
 
@@ -205,7 +206,14 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       .from("student_objective_progress")
       .select("assignment_id, objective_id, distinct_answered")
       .eq("student_id", studentId),
-    supabase.from("my_recent_answers").select("assignment_id, objective_id, recency, is_correct"),
+    allRows(() =>
+      supabase
+        .from("my_recent_answers")
+        .select("assignment_id, objective_id, recency, is_correct")
+        .order("assignment_id")
+        .order("objective_id")
+        .order("recency"),
+    ),
     supabase.from("course_shared_skills").select("course_id, objective_id, unit_id").in("course_id", courseIds),
     supabase.from("my_lab_assignments").select("*").in("class_id", periodIds),
     getMyLabAttempts(studentId),
@@ -225,14 +233,19 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
   }
 
   const assignmentIds = (mine.data ?? []).map((a) => a.assignment_id as string);
-  const skillLinks = assignmentIds.length
-    ? await supabase.from("assignment_objectives").select("assignment_id, objective_id").in("assignment_id", assignmentIds)
-    : { data: [], error: null };
+  const skillLinks = await rowsFor(assignmentIds, (ids) =>
+    supabase
+      .from("assignment_objectives")
+      .select("assignment_id, objective_id")
+      .in("assignment_id", ids)
+      .order("assignment_id")
+      .order("objective_id"),
+  );
   if (skillLinks.error) throw new Error("Could not load your classes.");
   const skillIds = [...new Set((skillLinks.data ?? []).map((l) => l.objective_id as string))];
-  const skillRows = skillIds.length
-    ? await supabase.from("learning_objectives").select("id, title, course_id, unit_id, archived_at").in("id", skillIds)
-    : { data: [], error: null };
+  const skillRows = await rowsFor(skillIds, (ids) =>
+    supabase.from("learning_objectives").select("id, title, course_id, unit_id, archived_at").in("id", ids).order("id"),
+  );
   if (skillRows.error) throw new Error("Could not load your classes.");
 
   const now = new Date();

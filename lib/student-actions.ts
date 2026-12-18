@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import type { AttentionTarget } from "@/lib/attention";
 import { dismissTarget, validTarget } from "@/lib/attention-dismiss";
 import { isUuid } from "@/lib/classes";
-import { explain } from "@/lib/db-errors";
+import { RELOAD, explain } from "@/lib/db-errors";
 import { classStudentsPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
 
@@ -28,7 +28,7 @@ export async function setExtraTime(
   _previous: StudentState,
   formData: FormData,
 ): Promise<StudentState> {
-  if (!isUuid(courseId) || !isUuid(studentId)) return { error: "Invalid request." };
+  if (!isUuid(courseId) || !isUuid(studentId)) return { error: RELOAD };
   const value = String(formData.get("extraTime") ?? "");
   if (!["", "1.5", "2"].includes(value)) return { error: "Choose None, 1.5× or 2×." };
   const supabase = await createClient();
@@ -42,7 +42,7 @@ export async function setExtraTime(
   return { saved: true };
 }
 
-/** Moves the student from one period of the class to another (their work stays with the old one). */
+/** Moves the student from one period of the class to another (practices both have continue there; the old record stays). */
 export async function changePeriod(
   courseId: string,
   studentId: string,
@@ -66,7 +66,7 @@ export async function changePeriod(
 
 /** Removes the student from every period of the class they're active in. Their work is kept. */
 export async function removeFromClass(courseId: string, studentId: string): Promise<StudentState> {
-  if (!isUuid(courseId) || !isUuid(studentId)) return { error: "Invalid request." };
+  if (!isUuid(courseId) || !isUuid(studentId)) return { error: RELOAD };
   const supabase = await createClient();
   const { data: periods, error: readError } = await supabase.from("classes").select("id").eq("course_id", courseId);
   if (readError) return { error: "That couldn't be saved. Please try again." };
@@ -86,7 +86,7 @@ export async function removeFromClass(courseId: string, studentId: string): Prom
 
 /** Adds a removed student back to the period they left. */
 export async function restoreToPeriod(courseId: string, periodId: string, studentId: string): Promise<StudentState> {
-  if (![courseId, periodId, studentId].every(isUuid)) return { error: "Invalid request." };
+  if (![courseId, periodId, studentId].every(isUuid)) return { error: RELOAD };
   const supabase = await createClient();
   const { error } = await supabase.rpc("restore_student", { p_class_id: periodId, p_student_id: studentId });
   if (error) return { error: explain(error) };
@@ -101,7 +101,7 @@ export async function restoreToPeriod(courseId: string, periodId: string, studen
  */
 export async function markHelped(courseId: string, studentId: string, targets: AttentionTarget[]): Promise<StudentState> {
   if (!isUuid(courseId) || !isUuid(studentId) || !Array.isArray(targets) || !targets.every(validTarget)) {
-    return { error: "Invalid request." };
+    return { error: RELOAD };
   }
   const supabase = await createClient();
   const seen = new Set<string>();

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { authFile, seed } from "./seed-data";
 
@@ -70,3 +71,63 @@ test("a page that never gets ready says what to do, at phone width too", async (
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: "test-results/early-clicks-phone.png" });
 });
+
+// The same for an assessment's and a practice's page (docs/review/settings-wait.md).
+for (const kind of ["assessment", "practice"] as const)
+  test.describe(`the ${kind} page`, () => {
+    let path: string;
+    const title = `Early ${kind}`;
+    test.beforeAll(() => {
+      const run = (file: string, ...args: string[]) => JSON.parse(execFileSync("node", [`e2e/${file}`, seed.bio.id, ...args], { encoding: "utf8" }));
+      path =
+        kind === "assessment"
+          ? `/classes/${seed.bio.id}/tests/${run("assessment-fixture.mjs", title, "2").test}`
+          : `/classes/${seed.bio.id}/practice/${run("gradebook-fixture.mjs", title).review}`;
+    });
+    const name = (page: Page) => page.getByTestId(`${kind}-name`);
+
+    test("everything on it waits, and says so; once ready, typing saves", async ({ page, browserName }) => {
+      test.skip(browserName !== "chromium", "with its scripts held back, WebKit doesn't show the controls at all yet");
+      let wakeUp = () => {};
+      const held = new Promise<void>((resolve) => (wakeUp = resolve));
+      await page.route(/\/_next\/static\/.*\.js/, async (route) => {
+        await held;
+        await route.continue();
+      });
+      await page.goto(path, { waitUntil: "commit" });
+      await expect(name(page)).toBeVisible({ timeout: 30_000 });
+      await expect(pill(page)).toContainText("Getting ready…");
+      const controls = page.getByTestId("builder-controls").locator("button, input, select, textarea");
+      expect(await controls.count()).toBeGreaterThan(5);
+      for (const control of await controls.all()) await expect(control).toBeDisabled();
+      // A way out still works.
+      await expect(page.getByTestId("builder-controls").getByRole("link").first()).toBeEnabled();
+
+      wakeUp();
+      await expect(pill(page)).toContainText("Saved automatically", { timeout: 30_000 });
+      await name(page).fill(`${title}, renamed`);
+      await expect(pill(page)).toHaveAttribute("data-state", "saved");
+      await page.reload();
+      await expect(name(page)).toHaveValue(`${title}, renamed`);
+    });
+
+    test("a click straight after a reload works", async ({ page }) => {
+      await page.goto(path);
+      for (let i = 0; i < 3; i++) {
+        await page.reload({ waitUntil: "commit" });
+        await page.getByTestId("tab-settings").click();
+        await expect(page.getByTestId("panel-settings")).toBeVisible();
+        await page.goto(path);
+      }
+    });
+
+    test("a page that never gets ready says what to do, at phone width too", async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 800 });
+      await page.route(/\/_next\/static\/.*\.js/, (route) => route.abort());
+      await page.goto(path, { waitUntil: "commit" });
+      const message = page.getByText("This page is taking a while to get ready. If nothing changes, reload it.");
+      await expect(message).toBeVisible({ timeout: 40_000 });
+      await expect(name(page)).toBeDisabled();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    });
+  });

@@ -162,6 +162,15 @@ Queued as batches V1–V3 in `docs/queue.md`.
 Upload video files to a unit video (needs storage + a streaming copy +
 captions; links only for now).
 
+## New ideas (added 2026-12-17): Canvas import
+
+### 1. Importing from Canvas: what's next
+
+Phase 1 is built (branch `canvas-course-import`, not live yet). Later phases,
+and which question types would bring the most over, are in
+`docs/canvas-course-import-plan.md` §7. Number answers (284 questions in the
+real course) and pictures (181) come first.
+
 ## New ideas (added 2026-12-16)
 
 ### 1. Density lab: fast enough for school Chromebooks before it opens
@@ -174,7 +183,7 @@ On the new Mac (Intel Iris Plus graphics) it draws 26 to 27, where titration
 draws 41 to 44. On the old Mac it drew 40. It hasn't been tried on a
 Chromebook.
 
-**Speed pass built, not live yet** (2026-12-16, branch `density-speed`): about
+**Speed pass live** (2026-12-17, branch `density-speed`): about
 40 on the new Mac. The Chromebook check is still to do.
 
 ### 2. Class settings: an early click is never silently ignored (small batch)
@@ -188,7 +197,7 @@ Found by browser test 24 on 2026-12-16 ("Weight the categories", clicked
 about half a second after a reload). It happened once, then passed three
 times, so the batch needs a test that slows the page down on purpose.
 
-**Built, not live yet** (2026-12-17, branch `settings-early-clicks`): the
+**Done, live 2026-12-17** (branch `settings-early-clicks`): the
 controls wait, and look it.
 
 ## New ideas (added 2026-12-15)
@@ -206,7 +215,7 @@ volume. Fast answers already put students on watch
 beyond the existing Fluent status. Nothing here changes grades.
 
 - **Next-goal meter (build first).** *Built 2026-12-16, branch `game-meter`,
-  not live yet; design for all the steps: `docs/game-mode-design.md`.* On each card, show how close the
+  live 2026-12-17; design for all the steps: `docs/game-mode-design.md`.* On each card, show how close the
   student is to Proficient under the current rule ("3 more right puts you
   at Proficient"), and celebrate when they get there.
 - **Points, kept out of the gradebook.** Points for right answers, a bonus
@@ -585,7 +594,7 @@ at a time. Ideas for a better flow:
 - Everywhere else, question and skill statistics count **only the current
   school year's active classes** (see `docs/navigation-redesign.md`).
 
-### 2. Carry practice progress over when a student moves period
+### 2. Carry practice progress over when a student moves period (done 2026-12-17)
 
 - **Next follow-up after the navigation redesign** (decided 2026-12-06).
 - Today (and in the redesign's first version), a student who moves from
@@ -595,7 +604,7 @@ at a time. Ideas for a better flow:
   them, so they don't have to prove it again. How to do it without
   rewriting practice history is still to be designed.
   (`docs/navigation-redesign-tech.md`, decision 9.)
-- **Design written 2026-12-17, with questions for Nic:**
+- **Done 2026-12-17** (branch `carry-progress`, waiting to go live):
   `docs/carry-progress-design.md`.
 
 ### 3. Guess the subject from the class name

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { isUuid } from "@/lib/classes";
-import { explain } from "@/lib/db-errors";
+import { RELOAD, explain } from "@/lib/db-errors";
 import { createClient } from "@/lib/supabase/server";
 
 // The student's Home (docs/due-days-design.md §5): hiding past-due items and
@@ -16,8 +16,8 @@ const isKind = (k: unknown): k is Kind => k === "practice" || k === "lab" || k =
 
 /** Hide, or Hide all: items that aren't past due any more are skipped. */
 export async function hidePastDue(items: { kind: Kind; id: string }[]): Promise<HomeActionResult> {
-  if (!Array.isArray(items) || items.length === 0 || items.length > 200) return { error: "Invalid request." };
-  if (!items.every((i) => isKind(i?.kind) && isUuid(i?.id))) return { error: "Invalid request." };
+  if (!Array.isArray(items) || items.length === 0 || items.length > 200) return { error: RELOAD };
+  if (!items.every((i) => isKind(i?.kind) && isUuid(i?.id))) return { error: RELOAD };
   const supabase = await createClient();
   for (const kind of ["practice", "lab", "video"] as const) {
     const ids = items.filter((i) => i.kind === kind).map((i) => i.id);
@@ -31,7 +31,7 @@ export async function hidePastDue(items: { kind: Kind; id: string }[]): Promise<
 
 /** "Show on Home". */
 export async function showOnHome(kind: Kind, id: string): Promise<HomeActionResult> {
-  if (!isKind(kind) || !isUuid(id)) return { error: "Invalid request." };
+  if (!isKind(kind) || !isUuid(id)) return { error: RELOAD };
   const supabase = await createClient();
   const { error } = await supabase.rpc("show_hidden_item", { p_kind: kind, p_item_id: id });
   if (error) return { error: explain(error) };

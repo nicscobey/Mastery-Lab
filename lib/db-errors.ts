@@ -1,9 +1,20 @@
 // Database errors (messages start with "mastery_lab:", design §7) turned into
-// sentences a teacher can act on.
+// sentences a teacher or student can act on. The one place this happens:
+// every action uses explain() or saveError(), so nobody sees the database's
+// own words, or a message that doesn't say what to do.
+// lib/test/plain-errors.test.ts checks every message in the migrations.
 
 export type DbError = { code?: string; message: string };
 
-/** Turns a database error into something a teacher can act on. */
+/** Nothing came back, or an error nobody planned for. */
+export const TRY_AGAIN = "That didn't go through. Check your connection, then try again.";
+/** What was sent doesn't fit what's there now (an old tab, something since removed). */
+export const RELOAD = "This page is out of date. Reload it, then try again.";
+/** Not theirs, or gone: the database never says which. */
+export const NOT_ALLOWED = "You can't do that here. It may have been removed, or you may be signed in to another account. Reload the page to check.";
+export const SIGNED_OUT = "You've been signed out. Sign in again, then try again.";
+const BUSY = "STEMwise is busy right now. Wait a moment, then try again.";
+
 /** Due moved past the period's Grade locks (assignments_lock_after_due). */
 export const LOCK_AFTER_DUE =
   "Due can't be after Grade locks. On the practice's Periods & progress, move Grade locks later (or clear it), then change Due.";
@@ -11,8 +22,80 @@ export const LOCK_AFTER_DUE =
 export const LOCK_AFTER_OPEN =
   "Grade locks has to be after the practice opens. On the practice's Periods & progress, move Grade locks later (or clear it) first.";
 
-export function explain(error: DbError): string {
-  if (error.code === "42501") return "You don't have permission to do that.";
+/** Database messages that need other words on screen, by a part of the message. */
+const SAY: [part: string, text: string][] = [
+  // Periods and students.
+  ["cannot enable the join code of an archived class", "This period is archived, so its class code can't be turned on. Reopen the period first."],
+  ["class is archived", "That period is archived. Reopen it first."],
+  ["unarchive the class first", "That period is archived. Reopen it first."],
+  ["student is not removed", "This student is already in the period."],
+  ["a teacher cannot enroll in their own class", "You teach this class, so you can't join it as a student."],
+  // Skills and questions.
+  ["objective is already archived", "This skill is already archived."],
+  ["archived objectives cannot be added", "An archived skill can't be added. Unarchive it first."],
+  ["that objective is not in this assignment", "That skill isn't in this practice anymore. Reload the page."],
+  ["has no answer key", "A question has no correct answer marked. Open it and mark one."],
+  ["correct_index must be", "Mark the correct answer."],
+  ["must have 2-6 choices", "A question needs 2 to 6 answer choices."],
+  ["a question needs 2-6 choices", "A question needs 2 to 6 answer choices."],
+  ["choices cannot be blank", "Fill in every answer choice, or remove the blank ones."],
+  ["choices and answer key of an issued question", "Students have already seen this question, so it can't be changed. Duplicate it and edit the copy instead."],
+  ["has been issued and is frozen", "Students have already seen this question, so it can't be changed. Duplicate it and edit the copy instead."],
+  ["has been issued and cannot be deleted", "Students have already seen this question, so it can't be deleted. Archive it instead."],
+  // Practice.
+  ["only draft, non-archived reviews can be published", "This practice is already published, or it's archived. Reload the page to see."],
+  ["review cannot be unarchived", "This practice can't be unarchived yet: each of its skills needs at least 10 active questions."],
+  ["review is already archived", "This practice is already archived."],
+  ["review is not archived", "This practice isn't archived."],
+  ["review is not published", "This practice isn't published."],
+  ["review is archived", "This practice is archived. Unarchive it first."],
+  ["assignment is already archived", "This practice is already closed in that period."],
+  ["assignment is not archived", "This practice isn't closed in that period."],
+  ["assignment is not live", "This practice is closed in that period. Reopen it there first."],
+  ["deadlines can only be extended on live assignments", "This practice is closed in that period. Reopen it there first."],
+  ["formative assignments have no deadline extensions", "Ungraded practice has no deadline to extend."],
+  ["only live formative assignments have an editable due date", "Only ungraded practice that's still open can change its due date here."],
+  ["graded assignments require a due date", "Graded practice needs a due date."],
+  ["deadlines can only be extended", "The new deadline must be later than the current one."],
+  ["graded deadline changes only through", "Graded practice can't change its due date here. Extend the deadline instead."],
+  // Grades.
+  ["an internal reason is required", "Say why you're changing the grade."],
+  ["only the class teacher can", "Only this class's teacher can do that."],
+  ["results are finalized by the class teacher", "Only this class's teacher can finalize grades."],
+  // Labs and assessments.
+  ["an open date and graded or not are required", "Choose when it opens, and whether it's graded."],
+  ["this lab assignment is archived", "This lab is archived in that period."],
+  ["that assignment is a different lab", "That link is for a different lab. Open the lab from your class page."],
+  ["type, time limit and shuffles are required", RELOAD],
+  ["the time limit is 1 to 300 minutes", "The time limit is 1 to 300 minutes."],
+  ["you've moved past that question", "You've moved past that question, so its answer can't change."],
+  // The school calendar.
+  ["a school year like 2026-27", "Enter a school year like 2026-27."],
+  ["weekdays are 1", RELOAD],
+  // Students practicing.
+  ["this practice has closed", "This practice has closed: its grade lock has passed."],
+  ["practice is not available", "This practice isn't open right now."],
+  ["already been answered", "You've already answered this question. Go on to the next one."],
+  ["was voided", "You left the practice while this question was on screen, so it won't count. Go on to the next one."],
+  ["no questions to practice", "There aren't any questions to practice right now. Ask your teacher."],
+  ["attempt has ended", "This practice session has ended. Start a new one from the practice's page."],
+  ["attempt has already ended", "This practice session has ended. Start a new one from the practice's page."],
+  ["a finished attempt cannot change", "This practice session has ended. Start a new one from the practice's page."],
+  // Invitations.
+  ["already a teacher", "Your account already has teacher access."],
+  ["invitation not found or no longer open", "That invitation isn't open anymore. Reload the page."],
+];
+
+/** Words only a developer would know: the message is about what the page sent, so a reload is what helps. */
+const FOR_DEVELOPERS =
+  /objective|assignment|\breviews?\b|\bissued\b|frozen|immutable|invariant|snapshot|append-only|master|formative|enroll|\b(objective|sheet|tab) ids?\b|\bnull\b|\barray\b|\bobject\b|must be (true|a list)|are required|\binvalid\b|\bunknown\b|_|\(\)|\brole\b|permitted|\bjob\b|\bevents? (must|detail|kind|%|\d)|\blab events?\b|test-panel|identity|not found|authentication|\bcolumn\b|\brows\b|never deleted|live message|message not sent|(deadline|attempt) only moves|expires|no such|clashes|violates/i;
+
+/** What the database said, in plain words; null if it's nothing it meant to say (a lost connection, a bug). */
+export function describe(error: DbError): string | null {
+  if (/authentication required|JWT expired/.test(error.message) || error.code === "PGRST301" || error.code === "PGRST303") return SIGNED_OUT;
+  if (error.code === "42501") return NOT_ALLOWED;
+  // Ran out of time, or two saves at once.
+  if (["57014", "40001", "40P01", "55P03"].includes(error.code ?? "") || error.message.includes("pool changed concurrently")) return BUSY;
   // Archiving and reopening a period (archive_class / unarchive_class).
   if (
     error.message.includes("graded assignment in this class still has a deadline in the future") ||
@@ -135,9 +218,24 @@ export function explain(error: DbError): string {
   // Practice page (step 9): the grade lock is checked against Due and the opening time.
   if (error.message.includes("assignments_lock_after_due")) return LOCK_AFTER_DUE;
   if (error.message.includes("assignments_lock_after_open")) return LOCK_AFTER_OPEN;
-  if (error.message.startsWith("mastery_lab: ")) {
-    const text = error.message.slice("mastery_lab: ".length);
-    return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
-  }
-  return "Something went wrong. Please try again.";
+  for (const [part, text] of SAY) if (error.message.includes(part)) return text;
+  const own = /^mastery_lab: (.+)$/.exec(error.message)?.[1];
+  if (own === undefined) return null;
+  if (FOR_DEVELOPERS.test(own)) return RELOAD;
+  // "Test" is a kind of assessment; on screen it's an assessment.
+  const text = own.replace(/\b(this|the) test\b/g, "$1 assessment");
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+}
+
+/** Turns a database error into something a teacher or student can act on. */
+export const explain = (error: DbError): string => describe(error) ?? TRY_AGAIN;
+
+/**
+ * For pages that save as you type. `retry: false`: the value didn't pass a
+ * check, so saving it again won't help.
+ */
+export function saveError(error: DbError): { error: string; retry: boolean } {
+  const text = describe(error);
+  if (text === null || text === BUSY) return { error: text ?? "Couldn't save. Check your connection.", retry: true };
+  return { error: text, retry: false };
 }

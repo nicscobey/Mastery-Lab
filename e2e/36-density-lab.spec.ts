@@ -127,6 +127,27 @@ test("a guided run: refusals in Salty's words, readings in the notebook, a score
   await expect(report).toContainText("Data: 30 / 30");
 });
 
+test("a sample dropped in, guided: Salty's splash warning shows and stays until Next", async ({ page }) => {
+  test.setTimeout(240_000);
+  await openLab(page, "guided");
+  await expect(page.getByTestId("salty-line")).toContainText("I'm Salty");
+  expect(await act(page, { type: "goggles" })).toBeNull();
+  await act(page, { type: "boat", on: true });
+  await expect.poll(async () => (await state(page)).balance.steady).toBe(true);
+  expect(await act(page, { type: "tare" })).toBeNull();
+  await act(page, { type: "to_balance", sample: 0 });
+  await expect.poll(async () => (await state(page)).balance.steady).toBe(true);
+  await record(page, "balance", (await state(page)).balance.showing.toFixed(2));
+  await act(page, { type: "lift" });
+  await record(page, "cylinder", (await state(page)).level.toFixed(1));
+  expect(await act(page, { type: "slide", sample: 0, tilted: false })).toBeNull();
+  const line = page.getByTestId("salty-line");
+  await expect(line).toContainText("Whoa, a splash!");
+  // It isn't replaced by the next step's line a moment later.
+  await page.waitForTimeout(1500);
+  await expect(line).toContainText("Whoa, a splash!");
+});
+
 test("free play: no Salty, no score; the report shows the densities and the metal", async ({ page }) => {
   test.setTimeout(180_000);
   await openLab(page, "free");

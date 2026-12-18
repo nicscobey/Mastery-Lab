@@ -2,6 +2,7 @@ import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import type { ClassContent, ClassTest } from "@/lib/class-content";
 import { toAttemptCounts, type AttemptCounts } from "@/lib/gradebook";
+import { allRows, rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
 import { stillTakingCount, type BuilderItem, type ReleaseRule, type TestKind, type TestStudentStatus } from "@/lib/test-rules";
@@ -108,23 +109,26 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
   const skillIds = skills.map((s) => s.id);
   const assignmentIds = placed.assignments.map((a) => a.id);
   const [bank, own, picked, stats, held, attempts, periods, cells] = await Promise.all([
-    skillIds.length
-      ? supabase
-          .from("questions")
-          .select("id, objective_id, prompt, status, created_at")
-          .in("objective_id", skillIds)
-          .eq("status", "active")
-          .order("created_at")
-          .limit(5000)
-      : empty(),
-    supabase.from("questions").select("id, objective_id, prompt, status").eq("objective_id", ownSkillId),
-    pickedIds.length ? supabase.from("questions").select("id, objective_id, prompt, status").in("id", pickedIds) : empty(),
-    supabase
-      .from("skill_question_stats")
-      .select("question_id, answers, correct, top_wrong_choice_id")
-      .eq("course_id", content.course.id)
-      .is("class_id", null),
-    supabase.from("held_questions").select("question_id, assessment_id"),
+    rowsFor(skillIds, (ids) =>
+      supabase
+        .from("questions")
+        .select("id, objective_id, prompt, status, created_at")
+        .in("objective_id", ids)
+        .eq("status", "active")
+        .order("created_at")
+        .order("id"),
+    ),
+    allRows(() => supabase.from("questions").select("id, objective_id, prompt, status").eq("objective_id", ownSkillId).order("id")),
+    rowsFor(pickedIds, (ids) => supabase.from("questions").select("id, objective_id, prompt, status").in("id", ids).order("id")),
+    allRows(() =>
+      supabase
+        .from("skill_question_stats")
+        .select("question_id, answers, correct, top_wrong_choice_id")
+        .eq("course_id", content.course.id)
+        .is("class_id", null)
+        .order("question_id"),
+    ),
+    allRows(() => supabase.from("held_questions").select("question_id, assessment_id").order("question_id").order("assessment_id")),
     assignmentIds.length
       ? supabase.from("assessment_attempts").select("id").in("assignment_id", assignmentIds).limit(1)
       : empty(),
@@ -132,13 +136,15 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
       .from("assessment_assignments")
       .select("id, class_id, opens_at, closes_at, graded, reference_sheet_ids, results_release, show_answers, results_released_at, archived_at")
       .eq("assessment_id", testId),
-    assignmentIds.length
-      ? supabase
-          .from("test_gradebook_cells")
-          .select("assessment_assignment_id, student_id, status, past_close, attempts_used, attempts_allowed")
-          .in("assessment_assignment_id", assignmentIds)
-          .eq("enrollment_status", "active")
-      : empty(),
+    rowsFor(assignmentIds, (ids) =>
+      supabase
+        .from("test_gradebook_cells")
+        .select("assessment_assignment_id, student_id, status, past_close, attempts_used, attempts_allowed")
+        .in("assessment_assignment_id", ids)
+        .eq("enrollment_status", "active")
+        .order("assessment_assignment_id")
+        .order("student_id"),
+    ),
   ]);
   if (
     bank.error ||
@@ -154,9 +160,7 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
   }
 
   const wrongIds = [...new Set((stats.data ?? []).map((r) => r.top_wrong_choice_id as string | null).filter(Boolean))] as string[];
-  const choices = wrongIds.length
-    ? await supabase.from("question_choices").select("id, body").in("id", wrongIds)
-    : { data: [] as { id: string; body: string }[], error: null };
+  const choices = await rowsFor(wrongIds, (ids) => supabase.from("question_choices").select("id, body").in("id", ids).order("id"));
   if (choices.error) throw new Error("Could not load this test.");
   const choiceBody = new Map((choices.data ?? []).map((c) => [c.id as string, c.body as string]));
   const statFor = new Map((stats.data ?? []).map((r) => [r.question_id as string, r]));

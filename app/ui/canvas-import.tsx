@@ -158,12 +158,12 @@ function CanvasImportSteps({
         try {
           result = await importQuestionBatch(target, activate, batch);
         } catch {
-          result = { ok: false as const, error: "The connection was interrupted." };
+          result = { ok: false as const, error: "The connection was interrupted. Check it, then import the file again." };
         }
         if (!result.ok) {
           setImportError(
             total.imported > 0
-              ? `${result.error} ${total.imported} questions were imported before this happened; importing the file again skips them.`
+              ? `${result.error} ${total.imported} questions were already imported; importing the file again skips those.`
               : result.error,
           );
           if (total.objectiveId) setSummary(total);

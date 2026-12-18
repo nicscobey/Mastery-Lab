@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useActionState, useId, useState } from "react";
 import { ActionButton } from "@/app/ui/action-button";
 import { inputClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { carryLines, type CarryCount } from "@/lib/carry-progress";
 import { changePeriod, removeFromClass, setExtraTime, type StudentState } from "@/lib/student-actions";
 import { EXTRA_TIME_CHOICES } from "@/lib/student-labels";
 
@@ -61,6 +62,7 @@ export function StudentSettings({
   extraTime,
   period,
   periods,
+  carry,
 }: {
   courseId: string;
   studentId: string;
@@ -71,6 +73,8 @@ export function StudentSettings({
   period: { id: string; label: string } | null;
   /** The class's open periods. */
   periods: { id: string; label: string }[];
+  /** What their practice does in each other period. */
+  carry: Record<string, CarryCount>;
 }) {
   const id = useId();
   const [timeState, saveTime, savingTime] = useActionState(setExtraTime.bind(null, courseId, studentId), undefined);
@@ -100,11 +104,11 @@ export function StudentSettings({
             {savingTime ? "Saving…" : "Save"}
           </button>
         </div>
-        <p className="text-xs text-slate-500">Applies to every test in this class. (Tests are coming in a later update.)</p>
+        <p className="text-xs text-slate-500">Applies to every assessment in this class.</p>
         <Saved state={timeState} text="Extra time saved." />
       </form>
 
-      {period && <ChangePeriod key={period.id} courseId={courseId} studentId={studentId} period={period} periods={periods} />}
+      {period && <ChangePeriod key={period.id} courseId={courseId} studentId={studentId} period={period} periods={periods} carry={carry} />}
 
       <div className="space-y-2 border-t border-slate-100 pt-4">
         {period ? (
@@ -133,11 +137,13 @@ function ChangePeriod({
   studentId,
   period,
   periods,
+  carry,
 }: {
   courseId: string;
   studentId: string;
   period: { id: string; label: string };
   periods: { id: string; label: string }[];
+  carry: Record<string, CarryCount>;
 }) {
   const id = useId();
   const [to, setTo] = useState(period.id);
@@ -167,11 +173,13 @@ function ChangePeriod({
           {pending ? "Moving…" : "Change period"}
         </button>
       </div>
-      <p className="text-xs text-slate-500">
-        {to !== period.id && target
-          ? `Their work in ${period.label} is kept. Progress doesn't carry over yet: in ${target.label} they start each practice fresh.`
-          : `Moving keeps their work in ${period.label}. Progress doesn't carry over yet: in the new period they start each practice fresh.`}
-      </p>
+      <div role="status" className="space-y-1 text-xs text-slate-600" data-testid="carry-summary">
+        {to !== period.id && target && carry[target.id] ? (
+          carryLines(period.label, target.label, carry[target.id]).map((line) => <p key={line}>{line}</p>)
+        ) : (
+          <p>Practices the new period also has continue there. Their work in {period.label} is kept.</p>
+        )}
+      </div>
       <Saved state={state} text="Period changed." />
     </form>
   );

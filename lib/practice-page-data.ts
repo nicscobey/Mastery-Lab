@@ -7,6 +7,7 @@ import type { ProgressCounts } from "@/lib/practice-page";
 import { allowedSheets } from "@/lib/reference-sheets/registry";
 import { getReview, type ReviewDetail } from "@/lib/reviews";
 import { plainToRichText } from "@/lib/rich-text";
+import { allRows } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 
 // Reads for the practice page (docs/one-page-builder-design.md §12): the
@@ -68,10 +69,25 @@ export async function getPracticePage(teacherId: string, content: ClassContent, 
       ? supabase.from("assignments").select("id, class_id, mode, opens_at, due_at, grade_locks_at, after_lock, due_day, due_rule, archived_at").in("id", assignmentIds)
       : Promise.resolve({ data: [] as never[], error: null }),
     assignmentIds.length
-      ? supabase.from("assignment_progress").select("assignment_id, student_id, current_pct").in("assignment_id", assignmentIds).limit(20000)
+      ? allRows(() =>
+          supabase
+            .from("assignment_progress")
+            .select("assignment_id, student_id, current_pct")
+            .in("assignment_id", assignmentIds)
+            .order("assignment_id")
+            .order("student_id"),
+        )
       : Promise.resolve({ data: [] as never[], error: null }),
     periodIds.length
-      ? supabase.from("class_enrollments").select("class_id, student_id").eq("status", "active").in("class_id", periodIds).limit(20000)
+      ? allRows(() =>
+          supabase
+            .from("class_enrollments")
+            .select("class_id, student_id")
+            .eq("status", "active")
+            .in("class_id", periodIds)
+            .order("class_id")
+            .order("student_id"),
+        )
       : Promise.resolve({ data: [] as never[], error: null }),
     periodIds.length
       ? supabase.from("classes").select("id, school_period_id, school_periods(school_calendar_id, school_calendars(time_zone))").in("id", periodIds)

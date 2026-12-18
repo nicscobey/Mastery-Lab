@@ -1,0 +1,53 @@
+import { execFileSync } from "node:child_process";
+import { expect, test, type Page } from "@playwright/test";
+import { closeTour } from "./helpers";
+import { seed } from "./seed-data";
+
+// A full-size class (docs/review/long-lists.md): 150 students, 1,200 grade
+// cells, 240 skills and 1,205 questions. The database hands out 1,000 rows
+// at a time, and refuses a request that names more than about 200 ids.
+
+type Big = { email: string; courseId: string; unit: string; firstSkill: string; lastSkill: string };
+let big: Big;
+
+test.beforeAll(() => {
+  test.setTimeout(120_000);
+  big = JSON.parse(execFileSync("node", ["e2e/big-class-fixture.mjs", seed.password], { encoding: "utf8" }));
+});
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(big.email);
+  await page.getByLabel("Password").fill(seed.password);
+  await page.locator('form button[type="submit"]').click();
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+  await closeTour(page);
+});
+
+/** Every grade cell on the page, in words. */
+const cells = (page: Page) => page.getByTestId("grades-cell").allTextContents();
+
+test("Grades: every student's cell is there, none left blank", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto(`/classes/${big.courseId}/grades?period=all`);
+  await expect(page.getByTestId("grades-row")).toHaveCount(150);
+  const all = await cells(page);
+  expect(all).toHaveLength(1200);
+  expect(all.filter((c) => !c.includes("Not started")).length).toBe(0);
+});
+
+test("the class opens with 240 skills, each with its real number of questions", async ({ page }) => {
+  await page.goto(`/classes/${big.courseId}/units`);
+  const counts = page.locator("li").filter({ hasText: /Skill \d{3}/ });
+  await expect(counts).toHaveCount(240);
+  await expect(counts.filter({ hasText: "5 of 10 questions needed" })).toHaveCount(239);
+  await expect(counts.filter({ hasText: "10 questions" }).filter({ hasNotText: "needed" })).toHaveCount(1);
+});
+
+test("the class's other pages open too", async ({ page }) => {
+  for (const path of ["", "/students", `/skills/${big.lastSkill}`]) {
+    await page.goto(`/classes/${big.courseId}${path}`);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByText(/went wrong|couldn.t be loaded|could not load/i)).toHaveCount(0);
+  }
+});

@@ -1,5 +1,9 @@
 # Importing whole courses from Canvas: plan (draft 2026-12-11, for review)
 
+**Phase 1 is built** (branch `canvas-course-import`, 2026-12-17). What it does
+differently from this plan is in §7.1; the answers from a real course are in
+§8. Review: `docs/review/canvas-course-import.md`.
+
 Goal: a teacher moves an entire Canvas course into STEMwise in about
 **10 minutes of their own time**: pick the course, review what STEMwise
 proposes, click Import. Everything that can come over does; everything that
@@ -159,15 +163,70 @@ Every proposed skill shows its question count and whether it reaches the
 | 3 | Connect Canvas (API export, no file); sections → periods; offer due-day planning after import | Canvas admin key or tokens; LTI work |
 | 4 | Studio video quizzes | Video checkpoints feature |
 
+### 7.1 Phase 1 as built (2026-12-17)
+
+- **Less is uploaded.** The browser picks the questions and settings out of
+  the export and uploads only those. The teacher's 155 MB file became 1.3 MB.
+  Pictures, videos, documents and page text never leave their computer.
+- **The upload is deleted as soon as it's read,** not after 7 days. The copy of
+  the questions waiting for review is cleared when the import ends.
+- **Practice or assessment?** Unlimited tries, no time limit and no access
+  code suggests practice. The plan said "ungraded", but every quiz in the
+  real course had points.
+- **Small banks can be combined** in one click, with Undo (see §8, question 6).
+- **The job** runs on the server after the page's request ends, signed in as
+  the teacher, and picks up where it stopped if it's cut off. No new service.
+- **Pages** are listed in the report with links to Canvas.
+
+### 7.2 What phase 2 should bring first
+
+From the real course, by how many questions each would add:
+
+| What | Questions left behind today |
+|---|---|
+| Number answers | 284 |
+| Pictures in multiple choice and true/false | 181 |
+| Fill in the blank | 85 |
+| Hot spot (click the picture) | 74 |
+| Shared passage with multiple choice or true/false | 40 |
+| Essay | 37 |
+| Matching | 27 |
+| Multiple answers | 17 |
+| More than 6 choices | 10 |
+
 ## 8. Open questions
 
 1. **A real export to design against.** The most useful next step: export
    one real course (Settings → Export Course Content → Course) and share
    the .imscc, so the parser is built and tested on real data.
-2. Which question types do you actually use in Canvas, and how many
-   questions are in banks vs. only inside quizzes?
+2. ~~Which question types do you actually use in Canvas, and how many
+   questions are in banks vs. only inside quizzes?~~ **Answered from the real
+   export (2026-12-17).** It's almost all banks: 2,278 questions in 298 banks,
+   and 161 typed into quizzes. All 86 quizzes are New Quizzes.
+
+   | Type | In banks | Only in quizzes |
+   |---|---|---|
+   | Multiple choice | 1,805 | 79 |
+   | Number answer | 279 | 5 |
+   | Fill in the blank | 80 | 5 |
+   | Hot spot | 71 | 3 |
+   | Matching | 19 | 8 |
+   | Multiple answers | 14 | 3 |
+   | True/false | 10 | 1 |
+   | Essay | 0 | 37 |
+   | Text only (not a question) | 0 | 18 |
+   | Ordering, categorization | 0 | 2 |
+
 3. Does your school's Canvas allow teacher access tokens, or would the
    Canvas admin need to add a developer key (for phase 3)?
-4. Should pages wait for Resources (roadmap 7), or should phase 1 import
-   them as simple read-only pages first?
+4. ~~Should pages wait for Resources (roadmap 7)?~~ **Answered (2026-12-17):**
+   the report lists them, with links. The real course has 86 pages, 63 of them
+   in a module.
 5. Is "Suggest skills" (AI on question text) acceptable for your school?
+6. **Answered by Nic, 2026-12-17: no, keep combining as a choice, as built.**
+   **Should small banks be combined from the start?** (New, 2026-12-17.) Only
+   59 of the real course's 298 banks have 10 questions that can come over, so
+   only 12 of its 57 practices can be assigned right after the import. With
+   "Combine the small skills in each unit" it's 45. Recommended: keep it as a
+   choice, as now. Combining is quick to do on the review page, but hard to
+   undo once students have practiced, and results then show one broad skill.

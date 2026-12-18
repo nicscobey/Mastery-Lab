@@ -1,16 +1,16 @@
 # Carrying practice progress when a student changes period
 
-Status: **design only, nothing built** (2026-12-16). Marked "next follow-up"
-on the roadmap (2026-12-06, item 2). It changes levels and grades in the new
-period, so the questions at the end need answers first.
+Status: **built** 2026-12-17 on branch `carry-progress`
+(`docs/review/carry-progress.md`), migration `20270102120000`. Nic's answers
+are at the end.
 
-## Today
+## Before
 
-Ana moves from Period 3 to Period 5. Her Period 3 work stays hers and shows
-in My skills and Grades. But if Period 5 has the same practice, she starts it
+Ana moved from Period 3 to Period 5. Her Period 3 work stayed hers and showed
+in My skills and Grades. But if Period 5 had the same practice, she started it
 from zero.
 
-## Proposed
+## Now
 
 When a student moves, any practice that **both periods have** continues in the
 new period from where it was: the same last 10 answers, the same levels, and
@@ -25,31 +25,35 @@ the same cards left to see.
 - **What she sees:** "Your progress came with you from Period 3."
 - **What the teacher sees** when moving her: "3 practices continue in Period
   5. 1 isn't assigned there, so it stays with Period 3."
-- **Already started in both?** Her Period 5 answers count as the newest, after
-  the Period 3 ones. Her level can go down if they were weaker, so the teacher
-  is told before confirming.
+- **Already started in both?** Answers count in the order they were really
+  given, whichever period they were in. Her level in Period 5 can go up or
+  down, so the teacher is told before confirming. (The first draft put the
+  Period 5 answers last; real dates and "moving back continues from the newest
+  work" both need date order.)
+- **Labs and assessments** don't carry: they stay with the old period, and the
+  teacher is told.
 
-## How it would work
+## How it works
 
-- **New table** `carried_progress`: new assignment, student, old assignment,
-  the last answer that counts, who moved them and when. Teachers read their
-  own; students read their own; only `move_student_period` writes.
-- **`private.replay_mastery`** (the one place levels are worked out) reads the
-  carried answers first, then the new period's.
-- **Dealing cards** treats carried answers as already seen.
-- **`my_recent_answers`** includes them, so the meter and My skills agree.
-- **Migration:** one new table, empty. Students who moved before it keep what
-  they have. Undo: stop writing links and delete them.
+- **`carried_progress`**: new practice, student, old practice, the range of
+  answers that count, who moved them and when. Only `move_student_period`
+  writes it; rows are never changed or removed.
+- **`practice_answers`** (a view): a practice's own answers plus the carried
+  ones. Levels (`private.replay_mastery`), the next card, the meter
+  (`my_recent_answers`) and Fluent all read it.
+- **`carried_progress_steps`**: the practice's % over time as it stood at the
+  move, for late points and Grade locks.
+- **The old period's record is untouched**, and the new period's own answers
+  still number from 1, so the checks on every answer didn't have to change.
+  When the best score comes from a carried answer, the new period keeps its
+  date but not its number (`best_carried`), because that answer belongs to the
+  old period's record.
+- **Saving a grade** replays everything, carried answers included. It skips
+  comparing notes taken before the move, which couldn't know about them.
 
-**The hard part** is the record kept for every answer, which the database
-checks by replaying each practice from its own first answer. Those checks must
-learn about carried answers, with tests, before anything else is built.
+## Nic's answers (2026-12-17)
 
-## Questions for you
-
-1. **Does carried work count toward the grade in the new period?**
-   Recommended: **yes, with the dates it was really done,** so work done on
-   time stays on time under the new period's Due date.
-2. **If the new period's grade is already locked?** Recommended: it still counts
-   if it was done before the lock.
-3. **Students who already moved:** recommended: leave them as they are.
+1. **Carried work counts toward the grade in the new period,** with the dates
+   it was really done.
+2. **Grade already locked?** It counts if it was done before the lock.
+3. **Students who already moved** stay as they are.

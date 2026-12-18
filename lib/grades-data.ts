@@ -15,6 +15,7 @@ import {
 } from "@/lib/grades";
 import { getLab } from "@/lib/labs/registry";
 import { schoolYearFor } from "@/lib/school-year";
+import { allRows, rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 
 // The Grades tab and its CSV (docs/redesign-phase-5-plan.md §1–2; labs:
@@ -284,38 +285,58 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
 
   const supabase = await createClient();
   const [cellsRes, labCellsRes, testCellsRes, videoCellsRes, enrollmentsRes, modesRes] = await Promise.all([
-    supabase
-      .from("gradebook_cells")
-      .select(
-        "assignment_id, class_id, review_id, activity_id, student_id, mode, opens_at, status, grade_pct, current_pct, late_pct, skills_proficient, skills_total, late_deduction, policy_on",
-      )
-      .eq("course_id", courseId),
-    supabase
-      .from("lab_gradebook_cells")
-      .select(
-        "lab_assignment_id, class_id, activity_id, student_id, graded, completion, opens_at, status, grade_pct, best_pct, late_pct, report_attempt_id, late_deduction, policy_on",
-      )
-      .eq("course_id", courseId),
-    supabase
-      .from("test_gradebook_cells")
-      .select(
-        "assessment_assignment_id, class_id, activity_id, student_id, graded, opens_at, status, grade_pct, score_percent, points_earned, points_possible, attempt_id, counted_attempt_id, overridden, late_deduction, policy_on",
-      )
-      .eq("course_id", courseId)
-      .eq("live", true),
-    supabase
-      .from("video_gradebook_cells")
-      .select(
-        "video_assignment_id, class_id, activity_id, student_id, graded, opens_at, status, grade_pct, score_pct, late_pct, points_earned, points_possible, finished_at, late_deduction, policy_on",
-      )
-      .eq("course_id", courseId)
-      .eq("live", true),
-    supabase
-      .from("class_enrollments")
-      .select("class_id, student_id")
-      .in("class_id", [...shownIds])
-      .eq("status", "active"),
-    supabase.from("assignments").select("id, mode").in("class_id", [...shownIds]),
+    allRows(() =>
+      supabase
+        .from("gradebook_cells")
+        .select(
+          "assignment_id, class_id, review_id, activity_id, student_id, mode, opens_at, status, grade_pct, current_pct, late_pct, skills_proficient, skills_total, late_deduction, policy_on",
+        )
+        .eq("course_id", courseId)
+        .order("assignment_id")
+        .order("student_id"),
+    ),
+    allRows(() =>
+      supabase
+        .from("lab_gradebook_cells")
+        .select(
+          "lab_assignment_id, class_id, activity_id, student_id, graded, completion, opens_at, status, grade_pct, best_pct, late_pct, report_attempt_id, late_deduction, policy_on",
+        )
+        .eq("course_id", courseId)
+        .order("lab_assignment_id")
+        .order("student_id"),
+    ),
+    allRows(() =>
+      supabase
+        .from("test_gradebook_cells")
+        .select(
+          "assessment_assignment_id, class_id, activity_id, student_id, graded, opens_at, status, grade_pct, score_percent, points_earned, points_possible, attempt_id, counted_attempt_id, overridden, late_deduction, policy_on",
+        )
+        .eq("course_id", courseId)
+        .eq("live", true)
+        .order("assessment_assignment_id")
+        .order("student_id"),
+    ),
+    allRows(() =>
+      supabase
+        .from("video_gradebook_cells")
+        .select(
+          "video_assignment_id, class_id, activity_id, student_id, graded, opens_at, status, grade_pct, score_pct, late_pct, points_earned, points_possible, finished_at, late_deduction, policy_on",
+        )
+        .eq("course_id", courseId)
+        .eq("live", true)
+        .order("video_assignment_id")
+        .order("student_id"),
+    ),
+    allRows(() =>
+      supabase
+        .from("class_enrollments")
+        .select("class_id, student_id")
+        .in("class_id", [...shownIds])
+        .eq("status", "active")
+        .order("class_id")
+        .order("student_id"),
+    ),
+    allRows(() => supabase.from("assignments").select("id, mode").in("class_id", [...shownIds]).order("id")),
   ]);
   if (cellsRes.error || labCellsRes.error || testCellsRes.error || videoCellsRes.error || enrollmentsRes.error || modesRes.error) {
     throw new Error("Could not load this class's grades.");
@@ -489,7 +510,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
 
 async function displayNames(supabase: Awaited<ReturnType<typeof createClient>>, ids: string[]) {
   if (ids.length === 0) return new Map<string, string>();
-  const { data, error } = await supabase.from("profiles").select("id, display_name").in("id", ids);
+  const { data, error } = await rowsFor(ids, (some) => supabase.from("profiles").select("id, display_name").in("id", some).order("id"));
   if (error) throw new Error("Could not load student names.");
   return new Map((data ?? []).map((p) => [p.id, p.display_name as string]));
 }

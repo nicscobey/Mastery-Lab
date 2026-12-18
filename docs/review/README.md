@@ -87,14 +87,61 @@ narrow window.
 9. On a phone (or a narrow window): the student's player with a question
    open, and the teacher's Results tab. Do they fit?
 
-# Queue, night of Dec 16, 2026
+# Answered, Dec 17, 2026
 
-Nothing deployed. Branches in order, each from the one before:
-`fix-new-link-test` → `game-meter` → `density-speed` →
-`settings-early-clicks`. Only `game-meter` has a database change.
+- **Canvas import, small question banks:** not combined from the start;
+  combining stays one click away on the review page, as built.
+- **Going live:** `long-lists` → `canvas-course-import` → `settings-wait` →
+  `carry-progress`, after Nic's hand tests. `drop-ab-columns` and
+  `grader-design` are held for now.
 
-The queue is empty. Nothing else on the roadmap was both decided and free of
-questions, so two design documents were written instead (2 and 3 above).
+4. **Proficient needs 2 Hard right in the last 10: turn it on?** Built,
+   switched off, on its own branch `hard-cards-rule` (don't merge it until
+   you say). Questions 2 to 6 in `docs/game-mode-path-rule-design.md` on that
+   branch. The one to read first is question 6: as the rule is written, one
+   more Easy card answered **right** can cost a student Proficient.
+   Recommended: a right answer never does.
+
+# Dec 17, 2026
+
+- **`salty-splash`** (from `plain-errors`, not deployed): **Salty's splash
+  warning now shows** when a student drops a sample in, and stays until Next.
+  No database change. Review: `docs/review/salty-splash.md`.
+
+`game-meter`, `density-speed` and `settings-early-clicks` are **live** (Dec 17,
+2026), with the database change `20261230120000`.
+
+- **`plain-errors`** (from `lab-steps`, not deployed): **every error says what
+  to do**; "Something went wrong" is gone. No database change. Review:
+  `docs/review/plain-errors.md`.
+
+- **`lab-steps`** (from `carry-progress`, not deployed): the density lab now
+  uses the same guide as titration. Nothing changes on screen. No database
+  change. Review: `docs/review/lab-steps.md`.
+
+- **`carry-progress`** (from `settings-wait`, not deployed): **a student who
+  changes period keeps their practice progress** in every practice both
+  periods have, with the dates it was really done. One database change; it
+  adds to the old one and changes no existing score. Review:
+  `docs/review/carry-progress.md`.
+
+- **`settings-wait`** (from `canvas-course-import`, not deployed): assessment
+  and practice pages wait until they can save, as class settings does. No
+  database change. Review: `docs/review/settings-wait.md`.
+
+- **`canvas-course-import`** (from `long-lists`, not deployed): **bring a
+  whole Canvas course over** from its export file: units, skills, multiple
+  choice and true/false questions, practice and assessment drafts, and a
+  report. Two database changes, which can go first; one of them keeps student
+  pages fast as practices pile up. Review:
+  `docs/review/canvas-course-import.md`.
+
+- **`long-lists`** (from `main`, not deployed): **fixes blank grades in big
+  classes.** Past 1,000 grades in a class, the rest show "—" today. Also,
+  classes with more than about 215 skills open again. No database change.
+  Review: `docs/review/long-lists.md`.
+
+# Night of Dec 16, 2026 (all live)
 
 - **`settings-early-clicks`** (D2, from `density-speed`): class settings no
   longer ignores a click that comes before the page is ready. Its controls
@@ -108,7 +155,7 @@ questions, so two design documents were written instead (2 and 3 above).
 
 # Dec 16, 2026: game-meter
 
-- **`game-meter`** (from `fix-new-link-test`, not deployed): each practice
+- **`game-meter`** (from `fix-new-link-test`): each practice
   card shows the skill's last 10 answers and "3 more right puts you at
   Proficient", with a short celebration when the student gets there. One
   database change, an index that makes starting practice faster; it can go

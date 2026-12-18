@@ -1,0 +1,302 @@
+// Canvas course import, phase 1 (docs/canvas-course-import-plan.md): only the
+// class's own teacher can import, everything arrives as a draft, a job that
+// stops carries on, and importing again doesn't copy.
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { Session } from './lib/db.mjs';
+import { createAdmin, createAssignment, createObjective, createPublishedReview, createTeacher, createUser, newId } from './lib/fixtures.mjs';
+
+let s;
+let admin;
+let teacher;
+let other;
+let student;
+before(async () => {
+  s = await Session.open('course-import');
+  admin = await createAdmin(s);
+  teacher = await createTeacher(s, admin);
+  other = await createTeacher(s, admin);
+  student = await createUser(s, 'student');
+});
+after(async () => {
+  await s.close();
+});
+
+const rejects = (promise, code) => assert.rejects(promise, (e) => (assert.equal(e.code, code, e.message), true));
+const newCourse = async (uid = teacher, name = 'Chemistry') =>
+  (await s.as(uid, `select public.create_course($1, 'chemistry', '2026-27', array['Period 1']) as id`, [name]))[0].id;
+const question = (id, extra = {}) => ({
+  sourceId: id, points: null, prompt: `Question ${id}`, choices: ['Right', 'Wrong', 'Also wrong'], correct: 1, explanation: 'Because', shuffle: true, warnings: [], ...extra,
+});
+const bank = (id, n, extra = {}) => ({
+  kind: 'skill', source_id: id, title: `Bank ${id}`, unit_source_id: 'm1', include: true, target: null, questions: n,
+  content: { questions: Array.from({ length: n }, (_, i) => question(`${id}-${i + 1}`)) }, notes: [], skipped: [], ...extra,
+});
+const settings = (extra = {}) => ({
+  instructions: '<p>Read carefully.</p>', minutes: 45, attempts: 1, shuffle_questions: false, shuffle_choices: true, one_at_a_time: true,
+  allow_back: false, calculator: 'scientific', attempt_counts: 'latest', ...extra,
+});
+const quiz = (id, target, blocks, set = {}) => ({
+  kind: 'quiz', source_id: id, title: `Quiz ${id}`, unit_source_id: 'm1', include: true, target, questions: 5, content: { blocks, settings: settings(set) }, notes: [], skipped: [],
+});
+const from = (bankId, count, points = 1) => ({ kind: 'random', bankId, count, points });
+const unit = (id, title) => ({
+  kind: 'unit', source_id: id, title, unit_source_id: null, include: true, target: null, questions: 0, content: {}, notes: [], skipped: [],
+});
+
+const start = async (courseId, uid = teacher) => (await s.as(uid, 'select public.start_course_import($1, $2) as id', [courseId, 'x.imscc']))[0].id;
+const claim = async (id, uid = teacher) => (await s.as(uid, 'select public.claim_course_import($1) as c', [id]))[0].c;
+async function staged(courseId, items, uid = teacher) {
+  const id = await start(courseId, uid);
+  await s.as(uid, 'select public.course_import_uploaded($1)', [id]);
+  const { token } = await claim(id, uid);
+  await s.as(uid, 'select public.stage_course_import($1, $2, $3, true, true, $4)', [
+    id, token, JSON.stringify(items), JSON.stringify({ id: '77', title: 'Canvas chem', contents: { pages: [] } }),
+  ]);
+  return id;
+}
+const rows = (id) => s.as(teacher, 'select * from public.course_import_items where import_id = $1 order by position', [id]);
+async function run(id) {
+  await s.as(teacher, 'select public.begin_course_import($1)', [id]);
+  const { token } = await claim(id);
+  for (const item of await rows(id)) {
+    if (item.status === 'waiting') await s.as(teacher, 'select public.import_course_item($1, $2, $3)', [id, token, item.id]);
+  }
+  await s.as(teacher, 'select public.finish_course_import($1, $2)', [id, token]);
+  return Object.fromEntries((await rows(id)).map((r) => [r.source_id, r]));
+}
+const choose = (id, ids, set, uid = teacher) =>
+  s.as(uid, 'select public.save_course_import_choices($1, $2::uuid[], $3)', [id, ids, JSON.stringify(set)]);
+const codes = (item) => item.notes.map((n) => n.code);
+
+test('units, skills, practice and assessments arrive in place, and only as drafts', async () => {
+  const course = await newCourse();
+  const id = await staged(course, [
+    unit('m1', 'Unit 1'), bank('a', 12), bank('b', 4),
+    quiz('p', 'practice', [from('a', 3), { kind: 'question', question: question('in-p') }]),
+    quiz('t', 'assessment', [from('a', 5, 2), { kind: 'question', question: question('in-t', { points: 4 }) }, from('b', 9)]),
+  ]);
+  const made = await run(id);
+  assert.ok(Object.values(made).every((r) => r.status === 'imported'), JSON.stringify(Object.values(made).map((r) => r.status)));
+
+  const [u] = await s.owner('select title from public.units where id = $1', [made.m1.result_id]);
+  assert.equal(u.title, 'Unit 1');
+  const skills = await s.owner(
+    `select lo.title, lo.unit_id, count(q.*) filter (where q.status = 'active')::int as n
+       from public.learning_objectives lo join public.questions q on q.objective_id = lo.id
+      where lo.course_id = $1 and lo.kind = 'skill' group by lo.id order by lo.title`, [course]);
+  assert.deepEqual(skills.map((k) => [k.title, k.n, k.unit_id]), [
+    ['Bank a', 12, made.m1.result_id], ['Bank b', 4, made.m1.result_id], ['Quiz p questions', 1, made.m1.result_id]]);
+  const [key] = await s.owner(
+    `select c.body, k.explanation from public.questions q join public.question_answer_keys k on k.question_id = q.id
+       join public.question_choices c on c.id = k.correct_choice_id where q.prompt = 'Question a-1' and q.teacher_id = $1`, [teacher]);
+  assert.deepEqual(key, { body: 'Right', explanation: 'Because' });
+
+  const [p] = await s.owner('select status, instructions_html, calculator from public.reviews where id = $1', [made.p.result_id]);
+  assert.deepEqual(p, { status: 'draft', instructions_html: '<p>Read carefully.</p>', calculator: 'scientific' });
+  assert.deepEqual(codes(made.p), ['own-skill', 'skills-short']);
+
+  const [t] = await s.owner(
+    `select status, time_limit_minutes, shuffle_questions, shuffle_choices, one_at_a_time, allow_back, calculator, attempts_allowed, attempt_counts
+       from public.assessments where id = $1`, [made.t.result_id]);
+  assert.deepEqual(t, {
+    status: 'draft', time_limit_minutes: 45, shuffle_questions: false, shuffle_choices: true, one_at_a_time: true, allow_back: false,
+    calculator: 'scientific', attempts_allowed: 1, attempt_counts: 'latest' });
+  const items = await s.owner('select kind, draw_count, points::float8 as points from public.assessment_items where assessment_id = $1 order by position', [made.t.result_id]);
+  assert.deepEqual(items, [
+    { kind: 'random', draw_count: 5, points: 2 }, { kind: 'question', draw_count: null, points: 4 }, { kind: 'random', draw_count: 4, points: 1 }]);
+  // It asked for 9 from a bank of 4: 5 fewer, and it says so.
+  assert.deepEqual(made.t.notes, [{ code: 'fewer-questions', count: 5 }]);
+
+  const [{ n }] = await s.owner(`select (select count(*) from public.assignments a join public.reviews r on r.id = a.review_id where r.id = $1)
+      + (select count(*) from public.assessment_assignments where assessment_id = $2) as n`, [made.p.result_id, made.t.result_id]);
+  assert.equal(Number(n), 0, 'nothing is assigned');
+  assert.ok(Object.values(made).every((r) => JSON.stringify(r.content) === '{}'), 'the copied questions are cleared when it ends');
+});
+
+test('two blocks from one skill become one block, so a question never comes up twice', async () => {
+  const course = await newCourse();
+  const id = await staged(course, [unit('m1', 'U'), bank('a', 5), bank('b', 5), quiz('t', 'assessment', [from('a', 2), from('b', null), from('a', 1)])]);
+  const [, a, b] = await rows(id);
+  await choose(id, [b.id], { merge_into: a.id });
+  const made = await run(id);
+  assert.equal(made.b.result_id, made.a.result_id);
+  const items = await s.owner('select draw_count from public.assessment_items where assessment_id = $1', [made.t.result_id]);
+  assert.deepEqual(items, [{ draw_count: 8 }]);
+  const [{ n }] = await s.owner(`select count(*)::int as n from public.questions where objective_id = $1 and status = 'active'`, [made.a.result_id]);
+  assert.equal(n, 10);
+});
+
+test('importing the same course again makes no copies, and new questions arrive as drafts', async () => {
+  const course = await newCourse();
+  const items = [unit('m1', 'Unit 1'), bank('a', 3), bank('b', 3), quiz('p', 'practice', [from('a', 1)]), quiz('t', 'assessment', [from('b', 1)])];
+  const firstId = await staged(course, items);
+  const [, fa, fb] = await rows(firstId);
+  await choose(firstId, [fb.id], { merge_into: fa.id });
+  const first = await run(firstId);
+  const again = await run(await staged(course, [unit('m1', 'Unit 1'), bank('a', 4), ...items.slice(2)]));
+  for (const key of ['m1', 'a', 'b', 'p', 't']) assert.equal(again[key].result_id, first[key].result_id, key);
+  const counts = await s.owner(
+    `select (select count(*) from public.units where course_id = $1)::int as units,
+            (select count(*) from public.learning_objectives where course_id = $1 and kind = 'skill')::int as skills,
+            (select count(*) from public.activities where course_id = $1)::int as items`, [course]);
+  assert.deepEqual(counts, [{ units: 1, skills: 1, items: 2 }]);
+  const states = await s.owner('select status::text, count(*)::int as n from public.questions where objective_id = $1 group by 1 order by 1', [first.a.result_id]);
+  assert.deepEqual(states, [{ status: 'active', n: 6 }, { status: 'draft', n: 1 }].sort((x, y) => x.status.localeCompare(y.status)));
+  assert.deepEqual(codes(again.a), ['added-as-drafts', 'already-here']);
+  assert.deepEqual(codes(again.p), ['quiz-already-here']);
+});
+
+test('adding a bank to a skill students practice: nothing they see changes', async () => {
+  const course = await newCourse();
+  const [{ id: classId }] = await s.owner('select id from public.classes where course_id = $1', [course]);
+  const { objectiveId } = await createObjective(s, teacher, 10, 'In use', course);
+  const reviewId = await createPublishedReview(s, teacher, [objectiveId], 'R', course);
+  await createAssignment(s, teacher, { reviewId, classId });
+  const id = await staged(course, [bank('a', 3)]);
+  await choose(id, [(await rows(id))[0].id], { existing_id: objectiveId });
+  const made = await run(id);
+  assert.equal(made.a.result_id, objectiveId);
+  const [{ n }] = await s.owner(`select count(*)::int as n from public.questions where objective_id = $1 and status = 'active'`, [objectiveId]);
+  assert.equal(n, 10);
+});
+
+test('a module uses the unit with the same name; a left-out item and an empty quiz make nothing', async () => {
+  const course = await newCourse();
+  const [{ id: unitId }] = await s.as(teacher, `select public.create_unit($1, 'unit 1 ') as id`, [course]);
+  const id = await staged(course, [unit('m1', 'Unit 1'), bank('a', 2), bank('b', 2), quiz('t', 'assessment', [from('b', 2), from('gone', 1)])]);
+  await choose(id, [(await rows(id)).find((r) => r.source_id === 'b').id], { include: false });
+  const made = await run(id);
+  assert.equal(made.m1.result_id, unitId);
+  assert.equal(made.b.status, 'skipped');
+  assert.equal(made.t.status, 'skipped');
+  assert.deepEqual(made.t.notes, [{ code: 'bank-left-out', count: 2 }, { code: 'nothing-came' }]);
+  const [{ n }] = await s.owner(`select count(*)::int as n from public.activities where course_id = $1`, [course]);
+  assert.equal(n, 0);
+});
+
+test('leaving out a skill lets go of the ones combined into it', async () => {
+  const course = await newCourse();
+  const id = await staged(course, [bank('a', 2), bank('b', 2), bank('c', 2)]);
+  const [a, b, c] = await rows(id);
+  await choose(id, [b.id], { merge_into: a.id });
+  // Combining the head moves what was combined into it.
+  await choose(id, [a.id], { merge_into: c.id });
+  assert.deepEqual((await rows(id)).map((r) => r.merge_into), [c.id, c.id, null]);
+  await rejects(choose(id, [c.id], { merge_into: a.id }), '22023');
+  await rejects(choose(id, [c.id], { merge_into: c.id }), '22023');
+  await choose(id, [c.id], { include: false });
+  assert.deepEqual((await rows(id)).map((r) => r.merge_into), [null, null, null]);
+});
+
+test('a job that stops half way carries on, and two jobs never work at once', async () => {
+  const course = await newCourse();
+  const id = await staged(course, [unit('m1', 'U'), bank('a', 2), bank('b', 2)]);
+  await s.as(teacher, 'select public.begin_course_import($1)', [id]);
+  const one = await claim(id);
+  assert.equal(await claim(id), null, 'the first job has it');
+  const items = await rows(id);
+  await s.as(teacher, 'select public.import_course_item($1, $2, $3)', [id, one.token, items[0].id]);
+  await s.as(teacher, 'select public.import_course_item($1, $2, $3)', [id, one.token, items[1].id]);
+  await rejects(s.as(teacher, 'select public.finish_course_import($1, $2)', [id, one.token]), '55000');
+  await s.owner(`update public.course_imports set lease_until = now() - interval '1 second' where id = $1`, [id]);
+  const two = await claim(id);
+  assert.ok(two.token);
+  await rejects(s.as(teacher, 'select public.import_course_item($1, $2, $3)', [id, one.token, items[2].id]), '55000');
+  for (const item of items) await s.as(teacher, 'select public.import_course_item($1, $2, $3)', [id, two.token, item.id]);
+  await s.as(teacher, 'select public.finish_course_import($1, $2)', [id, two.token]);
+  const [{ n }] = await s.owner(`select count(*)::int as n from public.questions q join public.learning_objectives lo on lo.id = q.objective_id where lo.course_id = $1`, [course]);
+  assert.equal(n, 4, 'nothing was made twice');
+});
+
+test('a bad question fails its own bank and nothing is half made', async () => {
+  const course = await newCourse();
+  const id = await staged(course, [bank('a', 2, { content: { questions: [question('x'), question('y', { correct: 9 })] } }), bank('b', 1)]);
+  await s.as(teacher, 'select public.begin_course_import($1)', [id]);
+  const { token } = await claim(id);
+  const [a, b] = await rows(id);
+  await rejects(s.as(teacher, 'select public.import_course_item($1, $2, $3)', [id, token, a.id]), '22023');
+  await s.as(teacher, `select public.fail_course_item($1, $2, $3, 'failed')`, [id, token, a.id]);
+  await s.as(teacher, 'select public.import_course_item($1, $2, $3)', [id, token, b.id]);
+  await s.as(teacher, 'select public.finish_course_import($1, $2)', [id, token]);
+  const skills = await s.owner(`select title from public.learning_objectives where course_id = $1 and kind = 'skill'`, [course]);
+  assert.deepEqual(skills, [{ title: 'Bank b' }]);
+});
+
+test("another teacher and a student can't start, see, steer or run an import", async () => {
+  const course = await newCourse();
+  const id = await staged(course, [unit('m1', 'U'), bank('a', 1)]);
+  const [item] = await rows(id);
+  const otherCourse = await newCourse(other, 'Biology');
+  for (const uid of [other, student]) {
+    await rejects(start(course, uid), '42501');
+    await rejects(claim(id, uid), '42501');
+    await rejects(choose(id, [item.id], { include: false }, uid), '42501');
+    for (const fn of ['course_import_uploaded', 'begin_course_import', 'cancel_course_import']) {
+      await rejects(s.as(uid, `select public.${fn}($1)`, [id]), '42501');
+    }
+    for (const table of ['course_imports', 'course_import_items', 'canvas_links']) {
+      const seen = await s.as(uid, `select * from public.${table} where teacher_id = $1`, [teacher]);
+      assert.deepEqual(seen, [], `${table} is hidden`);
+    }
+    await rejects(s.as(uid, `insert into public.course_imports (teacher_id, course_id, file_name) values ($1, $2, 'x')`, [uid, course]), '42501');
+  }
+  // Nor can a teacher reach across from their own import.
+  const theirs = await staged(otherCourse, [bank('z', 1)], other);
+  await rejects(choose(theirs, [item.id], { include: false }, other), '42501');
+  const { objectiveId } = await createObjective(s, teacher, 1, 'Mine', course);
+  const [z] = await s.as(other, 'select id from public.course_import_items where import_id = $1', [theirs]);
+  await rejects(choose(theirs, [z.id], { existing_id: objectiveId }, other), '42501');
+});
+
+test('the upload bucket: one file, at the import’s own address, only while it waits', async () => {
+  const course = await newCourse();
+  const id = await start(course);
+  const put = (uid, name) => s.as(uid, `insert into storage.objects (bucket_id, name) values ('course-imports', $1)`, [name]);
+  await rejects(put(teacher, `${teacher}/${newId()}.zip`), '42501');
+  await rejects(put(other, `${teacher}/${id}.zip`), '42501');
+  await rejects(put(student, `${student}/${id}.zip`), '42501');
+  await rejects(put(teacher, `${teacher}/x/${id}.zip`), '42501');
+  await put(teacher, `${teacher}/${id}.zip`);
+  assert.equal((await s.as(other, 'select name from storage.objects')).length, 0);
+  assert.equal((await s.as(student, 'select name from storage.objects')).length, 0);
+  assert.equal((await s.as(teacher, 'select name from storage.objects')).length, 1);
+  assert.equal((await s.as(teacher, `update storage.objects set name = 'x' returning id`)).length, 0, "a file can't be swapped");
+  await s.as(teacher, 'select public.course_import_uploaded($1)', [id]);
+  await s.as(teacher, 'delete from storage.objects');
+  await rejects(put(teacher, `${teacher}/${id}.zip`), '42501');
+  const [bucket] = await s.owner(`select public, file_size_limit::int as size, allowed_mime_types as types from storage.buckets where id = 'course-imports'`);
+  assert.deepEqual(bucket, { public: false, size: 26214400, types: ['application/zip'] });
+});
+
+test('steps out of order are refused: no second import while one runs, none in an archived class', async () => {
+  const course = await newCourse();
+  const id = await staged(course, [bank('a', 1), bank('b', 1)]);
+  await rejects(s.as(teacher, 'select public.course_import_uploaded($1)', [id]), '55000');
+  assert.equal(await claim(id), null, 'nothing to do while the teacher reviews');
+  for (const item of await rows(id)) await choose(id, [item.id], { include: false });
+  await rejects(s.as(teacher, 'select public.begin_course_import($1)', [id]), '22023');
+  await choose(id, [(await rows(id))[0].id], { include: true });
+  await s.as(teacher, 'select public.begin_course_import($1)', [id]);
+  await rejects(start(course), '55000');
+  await rejects(choose(id, [(await rows(id))[0].id], { include: false }), '55000');
+  await rejects(s.as(teacher, 'select public.cancel_course_import($1)', [id]), '55000');
+
+  const closed = await newCourse(teacher, 'Old class');
+  const waiting = await staged(closed, [bank('a', 1)]);
+  for (const c of await s.owner('select id from public.classes where course_id = $1', [closed])) await s.as(teacher, 'select public.archive_class($1)', [c.id]);
+  await rejects(start(closed), '22023');
+  await rejects(s.as(teacher, 'select public.begin_course_import($1)', [waiting]), '22023');
+});
+
+test('a new import sets an unfinished one aside; canceling clears what was read', async () => {
+  const course = await newCourse();
+  const one = await staged(course, [bank('a', 1)]);
+  const two = await staged(course, [bank('a', 1)]);
+  assert.equal((await rows(one)).length, 0);
+  assert.equal((await rows(two)).length, 1);
+  await s.as(teacher, 'select public.cancel_course_import($1)', [two]);
+  assert.equal((await rows(two)).length, 0);
+  const states = await s.as(teacher, 'select status from public.course_imports where id = any ($1)', [[one, two]]);
+  assert.deepEqual(states.map((r) => r.status), ['canceled', 'canceled']);
+});

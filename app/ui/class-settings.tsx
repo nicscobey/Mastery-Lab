@@ -8,7 +8,7 @@ import { LatePolicyCard } from "@/app/ui/late-policy-card";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { OneTimeTip } from "@/app/ui/one-time-tip";
 import { useInBrowser } from "@/app/ui/local-time";
-import { SavedCheck, SaveStatusPill, SaveStatusProvider, useAutosave } from "@/app/ui/save-status";
+import { SavedCheck, SaveStatusPill, SaveStatusProvider, useAutosave, WaitingTooLong } from "@/app/ui/save-status";
 import { ToastProvider, useToast } from "@/app/ui/toast";
 import {
   categoryProblem,
@@ -32,7 +32,7 @@ import { CALCULATOR_CHOICES } from "@/lib/assessment-page";
 import { applyDefaultsToDrafts, saveCategories, saveCourseDefaults, type SavedCategory } from "@/lib/gradebook-actions";
 import type { GradebookSettings } from "@/lib/gradebook-data";
 import type { LatePolicyState } from "@/lib/late-policy";
-import { managePeriodsPath } from "@/lib/paths";
+import { courseImportPath, managePeriodsPath } from "@/lib/paths";
 import { CREDIT_LABELS, TRIES_CHOICES, triesFromValue, triesValue } from "@/lib/video-questions";
 import { SPEEDS } from "@/lib/videos";
 
@@ -69,13 +69,7 @@ export function ClassSettings({
             <h2 className="text-lg font-semibold text-slate-900">Gradebook &amp; defaults</h2>
             <SaveStatusPill ready={ready} />
           </div>
-          {!ready && (
-            <div className="waiting-too-long">
-              <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                This page is taking a while to get ready. If nothing changes, reload it.
-              </p>
-            </div>
-          )}
+          <WaitingTooLong ready={ready} />
           <fieldset
             disabled={!ready}
             aria-busy={!ready}
@@ -101,6 +95,12 @@ export function ClassSettings({
                 <span className="text-slate-700">School calendar and bell times (for all your classes)</span>
                 <Link href="/profile/school-calendar" className="font-medium text-brand-700 hover:text-brand-800">
                   School calendar
+                </Link>
+              </li>
+              <li className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
+                <span className="text-slate-700">Bring in units, questions and quizzes from a Canvas course</span>
+                <Link href={courseImportPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
+                  Import a Canvas course
                 </Link>
               </li>
             </ul>

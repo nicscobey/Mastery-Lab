@@ -145,7 +145,7 @@ Suggested building order: 1, 5, 3, 2, 4. The click and layout changes in this do
 
   Each lab supplies a `LabDefinition` (extending `lab-framework.md:127–143`): model, initial state, snapshot for the script, views, Salty targets, `Equipment` component, interactions, controls, hand motions, script, notebook, report and saved-state parse/serialize. A separate server-only definition holds scoring and the unknown.
 
-  Main blocker: the guide's types (`lib/labs/titration/guide.ts:22–53`) are titration's and must become generic; then density's second engine, `core/steps.ts`, can go. `room.tsx` and `salty.tsx` are barely tied to titration.
+  Main blocker: the guide's types (`lib/labs/titration/guide.ts:22–53`) are titration's and must become generic; then density's second engine, `core/steps.ts`, can go (both done: `docs/review/lab-steps.md`). `room.tsx` and `salty.tsx` are barely tied to titration.
 
   Salty: `useSaltyGeometry` (`salty/salty.tsx:196`) runs in a `useMemo` and depends on `quality`; the auto step-down at `prototype.tsx:1085` reruns it. Move it to a Web Worker started on the start card. Measured in Node on an M4: high 2.9–5.6 s, medium 1.9–3.4 s, low 1.3–2.1 s.
 

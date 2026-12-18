@@ -1,4 +1,4 @@
-import type { GuidedStep } from "@/lib/labs/core/steps";
+import { firstNotDone, type Step } from "@/lib/labs/core/guide";
 import { BOAT_G, START_WATER } from "./constants";
 import { levelML, type Bench } from "./model";
 
@@ -7,14 +7,17 @@ import { levelML, type Bench } from "./model";
 // good once a later reading is in, so going back over the bench (say,
 // lifting the boat) doesn't undo earlier steps.
 
+/** A step here: the tracker's task, Salty's line for it, and when it's done. */
+type BenchStep = { id: string; task: string; line: string; done: (b: Bench) => boolean };
+
 const EPS = 1e-9;
 const name = (n: number) => `sample ${n + 1}`;
 
-function sampleSteps(n: number): GuidedStep<Bench>[] {
+function sampleSteps(n: number): BenchStep[] {
   const massIn = (b: Bench) => b.rows[n].massG !== null;
   const initialIn = (b: Bench) => b.rows[n].initialML !== null;
   const cylinderClear = (b: Bench) => b.samples.every((s) => s.at !== "cylinder");
-  const refill: GuidedStep<Bench>[] =
+  const refill: BenchStep[] =
     n === 0
       ? []
       : [
@@ -61,7 +64,16 @@ function sampleSteps(n: number): GuidedStep<Bench>[] {
   ];
 }
 
-export const STEPS: GuidedStep<Bench>[] = [
+const ALL: BenchStep[] = [
   { id: "goggles", task: "Put on your goggles", line: "Safety first: goggles on.", done: (b) => b.goggles },
   ...[0, 1, 2].flatMap(sampleSteps),
 ];
+
+/** The same steps for the shared guide (lib/labs/core/guide.ts). */
+export const STEPS: Step<Bench>[] = ALL.map((s) => ({ id: s.id, say: [], task: { label: s.task, done: s.done, line: { text: s.line, mood: "focused" } } }));
+
+/** Each step's task, in order. */
+export const STEP_TASKS = ALL.map((s) => s.task);
+
+/** The step the bench is on: the first one not done (STEPS.length when everything's measured). */
+export const stepOf = (b: Bench): number => firstNotDone(STEPS, b);

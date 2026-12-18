@@ -48,7 +48,7 @@ export function CalendarFeed({ feed }: { feed: { on: boolean; createdAt: string 
       await navigator.clipboard.writeText(link);
       setCopied(true);
     } catch {
-      setError("Could not copy. Select the link and copy it.");
+      setError("Couldn't copy. Select the link and copy it.");
     }
   };
   const webcal = link?.replace(/^https?:/, "webcal:") ?? "";
