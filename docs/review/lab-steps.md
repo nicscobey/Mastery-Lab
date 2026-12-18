@@ -1,6 +1,7 @@
 # lab-steps: one step engine for every lab
 
-Branch `lab-steps`, from `grader-design` (not live yet). Not deployed. **No
+Branch `lab-steps`, from `carry-progress` (moved there from `grader-design`
+on Dec 17, 2026, so it doesn't need the held branches). Not deployed. **No
 database change**, and nothing about scores or saved attempts changes.
 
 Titration and density each had their own code for "which step is the student
