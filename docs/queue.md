@@ -62,6 +62,35 @@ D2. **Class settings: early clicks** (from D1) — *done: `settings-early-clicks
     down on purpose.
 
 
+Unit videos (design: `docs/unit-videos-design.md`, agreed with Nic
+2026-12-17). Grades only: video answers never change skill status.
+
+V1. **Video items with links (no questions yet)** — branch `unit-videos`
+    (from `main`): new item kind "Video" in units (tables, RLS, order,
+    draft/assigned, copy to next school year); add-video dialog from the
+    unit's "+ Add" menu (YouTube, Vimeo, .mp4/.webm, Google Drive; title,
+    length and thumbnail where free; plain errors; optional trim); teacher
+    one-page builder with the 4 tabs, saved state, Periods & dates; student
+    unit list, Home "due next", video page and player that saves position
+    and furthest point and resumes; keyboard and phone width; ungraded.
+    Player scripts load only on video pages; CSP updated if there is one.
+V2. **Questions on the timeline, tries and grading** — branch
+    `unit-video-questions` (from V1): questions pinned to a time (new or
+    from the bank), points, skill tag, reflections, rewatch range; builder
+    timeline with markers; Settings tab with the design's defaults
+    (tries 2, later right answer earns Full points); student pauses, checks,
+    rewatches, retries, finish receipt; keys never reach students early,
+    grading on the server, no answers before reaching the time; score in
+    the gradebook with late policy, per-student due and extra tries. Never
+    writes skill status.
+V3. **Results, edits after answers, and edge cases** — branch
+    `unit-video-results` (from V2): Results tab (tiles, per-question,
+    reflections, rewatch heat strip, student table, per-student detail with
+    extra try / excuse); Needs attention (not started near due; broken
+    links with Replace / Excuse); "Not applied yet" for changes that would
+    change scores; offline answer queue; skeletons; empty state.
+
+
 ## Done
 
 - **Plain error messages everywhere**: branch `plain-errors` (from

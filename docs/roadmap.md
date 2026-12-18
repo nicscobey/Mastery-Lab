@@ -149,7 +149,20 @@ free; repeats cost points. Update the "Scoring rubric" section of
 `docs/titration-lab.md` and the scoring module together. Decided
 2026-12-09.
 
-## New ideas (added 2026-12-17)
+## New ideas (2026-12-17)
+
+### 1. Unit videos with questions (designed)
+
+A video in a unit, with questions that pause it, graded like other items.
+**Designed:** `docs/unit-videos-design.md` (agreed with Nic 2026-12-17).
+Queued as batches V1–V3 in `docs/queue.md`.
+
+### 2. Upload video files to a unit video
+
+Upload video files to a unit video (needs storage + a streaming copy +
+captions; links only for now).
+
+## New ideas (added 2026-12-17): Canvas import
 
 ### 1. Importing from Canvas: what's next
 
