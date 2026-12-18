@@ -5,21 +5,45 @@ Each has a recommended answer in the place named.
 1. **Game mode, steps 2 to 4** (points, daily cap, class bar, next year's
    copy): questions 1 to 4 in `docs/game-mode-design.md`. Answering these
    lets the next batches start.
-2. **Game mode, step 5, Hard cards count toward Proficient:** five questions in
-   `docs/game-mode-path-rule-design.md`. The main one: I recommend 2 Hard
-   right among the last **10**, not the last 5. With 5, a student could lose
-   Proficient by answering four Easy cards right.
-3. **Carrying progress when a student changes period:** three questions in
-   `docs/carry-progress-design.md`. The main one: does the carried work count
-   in the new period's grade? Recommended: yes, with the dates it was done.
-4. **Delete two unused calendar columns?** (`docs/roadmap.md`, 2026-12-10, item
-   4.) Recommended: yes, but it deletes old data and can't be undone, so it
-   needs your OK.
-5. **Should assessment and practice settings also wait until they're ready,**
-   as class settings now do? Recommended: yes, a small batch.
+2. **Hard cards count toward Proficient, before it's switched on:**
+   questions 2 to 5 in `docs/game-mode-path-rule-design.md` (on
+   `hard-cards-rule`). Question 6 is answered. The rule stays off.
+3. **A grading view:** questions 1 to 7 in `docs/grader-design.md`, on the
+   held branch `grader-design`.
+
+# Going live (Nic, Dec 17, 2026)
+
+After Nic's hand tests, in this order. Each step needs "deploy".
+
+1. **Line 1:** `long-lists` → `canvas-course-import` → `settings-wait` →
+   `carry-progress` → `lab-steps` → `plain-errors` → `salty-splash`.
+   Database changes `20261231120000`, `20270101120000`, `20270102120000`.
+   (`lab-steps`, `plain-errors` and `salty-splash` were moved onto
+   `carry-progress` on Dec 17, so they don't need the held branches.)
+2. **`hard-cards-rule`**, switched off. Database change `20270104120000`.
+3. **Videos and Message N:** `message-students`, which has
+   `unit-videos` → `unit-video-questions` → `unit-video-results` in it.
+   Database changes `20270105120000` to `20270108120000`.
+
+**Held:** `drop-ab-columns` (deletes two unused calendar columns; can't be
+undone) and `grader-design` (a design, no code). When `drop-ab-columns` goes
+live, its database change `20270103120000` gets a new date after the last
+one live, because the ones above will already be live.
+
+# Answered, Dec 17, 2026
+
+- **Canvas import, small question banks:** not combined from the start;
+  combining stays one click away on the review page, as built.
+- **Salty's splash warning:** fixed (`salty-splash`).
+- **Hard cards, question 6:** a right answer never costs Proficient. Built on
+  `hard-cards-rule`; the rule stays off.
+- **Teachers can see their students' emails:** yes. Built as Message N
+  (`message-students`).
+
 # Message N, Dec 17, 2026
 
-- **`message-students`** (from `unit-video-results`, not deployed):
+- **`message-students`** (from `unit-video-results`, then `hard-cards-rule`
+  merged in, not deployed):
   teachers see their students' emails on the roster (and can search by
   email). On a video's Results, **Message N students** opens a Gmail
   message with those who haven't started in Bcc, or copies their emails.
@@ -29,7 +53,8 @@ Each has a recommended answer in the place named.
 # Queue, Dec 17, 2026: unit videos (V1–V3)
 
 Nothing deployed. Branches in order, each from the one before:
-`unit-videos` → `unit-video-questions` → `unit-video-results`. Each adds one
+`unit-videos` → `unit-video-questions` → `unit-video-results`. They go live
+inside `message-students`, which has Line 1 and `hard-cards-rule` merged in. Each adds one
 database migration. None changes stored scores, grades or attempts.
 
 - **`unit-video-results`** (V3, from `unit-video-questions`):
@@ -79,28 +104,13 @@ narrow window.
    and read the receipt.
 6. As the teacher, open **Results**. Are the tiles, the "% right on the
    first try" line, the rewatch strip and the student's tries easy to read?
-   Is the "hasn't started" note useful, with "Copy N names"?
+   Is the "hasn't started" note useful, with **Message N students**?
 7. Change the first question's right answer. Is "Not applied yet: This
    changes 1 student's score" clear? Try **Undo changes**, then **Apply**.
 8. Gradebook: is the video's column and "N of M finished" where you'd look
    for it?
 9. On a phone (or a narrow window): the student's player with a question
    open, and the teacher's Results tab. Do they fit?
-
-# Answered, Dec 17, 2026
-
-- **Canvas import, small question banks:** not combined from the start;
-  combining stays one click away on the review page, as built.
-- **Going live:** `long-lists` → `canvas-course-import` → `settings-wait` →
-  `carry-progress`, after Nic's hand tests. `drop-ab-columns` and
-  `grader-design` are held for now.
-
-4. **Proficient needs 2 Hard right in the last 10: turn it on?** Built,
-   switched off, on its own branch `hard-cards-rule` (don't merge it until
-   you say). Questions 2 to 6 in `docs/game-mode-path-rule-design.md` on that
-   branch. The one to read first is question 6: as the rule is written, one
-   more Easy card answered **right** can cost a student Proficient.
-   Recommended: a right answer never does.
 
 # Dec 17, 2026
 
