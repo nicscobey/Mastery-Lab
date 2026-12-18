@@ -171,7 +171,27 @@ select proname from pg_proc where pronamespace = 'public'::regnamespace
 
 ## Checks
 
-(filled in below)
+All run on this branch, with `unit-video-questions` (and so `unit-videos`
+and `main`) merged in:
+
+- typecheck, lint (no warnings), build: clean.
+- Unit tests: 459 of 459, including `lib/test/video-results.test.ts`.
+- Database suite: 364 of 364. `video-results.test.mjs` runs as the student
+  and the teacher:
+  - a student can't see the pending preview or excuse themselves;
+  - another teacher is refused;
+  - Apply and Undo work;
+  - wording and time never change a score.
+- Browser suite, Chromium and WebKit: 305 passed, 15 skipped (the usual
+  ones), 3 failed:
+  - **Spec 46, test 3, both browsers:** the test's fault. Earlier specs
+    move Riley out of Period 3, so the test now excuses whichever Period 3
+    student is first. Rerun: passes in both.
+  - **Spec 28, "turning the policy off…" (Chromium only):** a one-off. It
+    passed on rerun, and on V2's full run.
+
+  The 4 tests that didn't run were the ones after the failing test 3 in
+  spec 46. They passed in the rerun (spec 46 and spec 28: 18 passed).
 
 ## Hand test
 

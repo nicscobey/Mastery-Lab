@@ -120,10 +120,10 @@ test("3. Results: tiles, needs attention, each question, written answers; an ext
   await page.goto(`${teacherVideoUrl}?tab=results`);
   await expect(page.getByTestId("video-tile-finished")).toHaveText("1");
   await expect(page.getByTestId("video-tile-average")).toHaveText("50%");
-  // Lena and Riley (Period 3) haven't started, and it's due tomorrow.
+  // Lena (Period 3) hasn't started, and it's due tomorrow. (Who else is in
+  // Period 3 depends on the specs that ran before this one.)
   const attention = page.getByTestId("video-not-started");
   await expect(attention).toContainText(seed.students.lena.name);
-  await expect(attention).toContainText(seed.students.riley.name);
 
   const results = page.getByTestId("video-question-result");
   await expect(results.first()).toContainText("0% right on the first try (1 student)");
@@ -142,13 +142,17 @@ test("3. Results: tiles, needs attention, each question, written answers; an ext
   await detail.getByTestId("video-student-extra-try").click();
   await expect(detail.getByTestId("video-student-tries")).toHaveText("3 tries per question (1 extra)");
 
-  // Excuse Riley: Excused, and no longer needing attention.
+  // Excuse another Period 3 student (not Lena, who's needed below):
+  // Excused, and no longer needing attention.
   await page.getByTestId("video-results-period").selectOption({ label: p3.label });
-  const riley = page.getByTestId("video-student-row").filter({ hasText: seed.students.riley.name });
-  await riley.getByTestId("video-student-open").click();
+  const other = page.getByTestId("video-student-row").filter({ hasNotText: seed.students.lena.name }).first();
+  const name = ((await other.getByTestId("video-student-open").textContent()) ?? "").replace(/[▴▾]/g, "").trim();
+  await expect(attention).toContainText(name);
+  await other.getByTestId("video-student-open").click();
   await page.getByTestId("video-student-detail").getByTestId("video-student-excuse").click();
-  await expect(riley.getByTestId("video-student-status")).toHaveText("Excused");
-  await expect(attention).not.toContainText(seed.students.riley.name);
+  const excused = page.getByTestId("video-student-row").filter({ hasText: name });
+  await expect(excused.getByTestId("video-student-status")).toHaveText("Excused");
+  await expect(attention).not.toContainText(name);
   await ctx.close();
 });
 
