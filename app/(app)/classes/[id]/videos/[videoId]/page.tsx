@@ -120,6 +120,7 @@ async function Video({ courseId, videoId, tab, isNew }: { courseId: string; vide
       watchCounts={page.watchCounts}
       pending={page.pending}
       now={page.now}
+      teacherEmail={user.email}
     />
   );
 }

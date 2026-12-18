@@ -6,6 +6,7 @@ import { getWatchList, type WatchItem } from "@/lib/dashboard";
 import type { LabCellStatus } from "@/lib/lab-grades";
 import { getLab } from "@/lib/labs/registry";
 import { attentionReason, rosterOrder, type SkillStatus } from "@/lib/student-labels";
+import { getStudentEmails } from "@/lib/student-emails";
 import { createClient } from "@/lib/supabase/server";
 
 // Read-only queries for the Students tab and one student's page
@@ -30,6 +31,8 @@ export type AttentionNote = { text: string; dueAt: string | null; target: Attent
 export type RosterRow = {
   studentId: string;
   name: string;
+  /** Sign-in email (active students only; null if it can't be read). */
+  email: string | null;
   periodId: string;
   periodLabel: string;
   status: "active" | "removed";
@@ -97,7 +100,10 @@ export async function getClassStudents(teacherId: string, courseId: string): Pro
   });
 
   const rows = (enrollments.data ?? []) as Enrollment[];
-  const names = await displayNames(supabase, [...new Set(rows.map((r) => r.student_id))]);
+  const [names, emails] = await Promise.all([
+    displayNames(supabase, [...new Set(rows.map((r) => r.student_id))]),
+    getStudentEmails(supabase, rows.filter((r) => r.status === "active").map((r) => r.student_id)),
+  ]);
   const extraFor = new Map((extra.data ?? []).map((r) => [r.student_id, Number(r.time_multiplier)]));
   const lastActive = latestActivity((statuses.data ?? []) as StatusRow[], [...(attempts.data ?? []), ...labSaves]);
   const current = content.units.find((u) => u.id === content.course.currentUnitId) ?? null;
@@ -114,6 +120,7 @@ export async function getClassStudents(teacherId: string, courseId: string): Pro
   const toRow = (e: Enrollment): RosterRow => ({
     studentId: e.student_id,
     name: names.get(e.student_id) ?? "Unknown student",
+    email: e.status === "active" ? (emails.get(e.student_id) ?? null) : null,
     periodId: e.class_id,
     periodLabel: labelFor.get(e.class_id) ?? "Period",
     status: e.status,

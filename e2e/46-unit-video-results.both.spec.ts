@@ -124,6 +124,17 @@ test("3. Results: tiles, needs attention, each question, written answers; an ext
   // Period 3 depends on the specs that ran before this one.)
   const attention = page.getByTestId("video-not-started");
   await expect(attention).toContainText(seed.students.lena.name);
+  // Message N: a new Gmail message to them in Bcc, in the teacher's own account, with the video's title.
+  const gmail = attention.getByTestId("video-not-started-message-gmail");
+  await expect(gmail).toContainText(/^Message \d+ students?/);
+  await expect(gmail).toHaveAttribute("target", "_blank");
+  const url = new URL((await gmail.getAttribute("href"))!);
+  expect(url.pathname).toBe(`/mail/u/${encodeURIComponent(seed.teacher.email)}/`);
+  expect(url.searchParams.get("bcc")?.split(",")).toContain(seed.lena.email.toLowerCase());
+  expect(url.searchParams.get("bcc")?.split(",")).not.toContain(seed.student.email.toLowerCase());
+  expect(url.searchParams.get("to")).toBeNull();
+  expect(url.searchParams.get("su")).toBe(title);
+  await expect(attention.getByTestId("video-not-started-message-mailto")).toHaveAttribute("href", /^mailto:\?bcc=/);
 
   const results = page.getByTestId("video-question-result");
   await expect(results.first()).toContainText("0% right on the first try (1 student)");

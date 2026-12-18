@@ -74,7 +74,12 @@ test.describe("teacher", () => {
     await expect(row(page, students.avery.name)).not.toHaveClass(/bg-amber-50/);
 
     await page.getByRole("searchbox", { name: "Search students" }).fill("riley");
-    await expect(page.getByRole("rowheader")).toHaveText([students.riley.name]);
+    await expect(page.getByRole("rowheader")).toHaveCount(1);
+    await expect(page.getByRole("rowheader")).toContainText(students.riley.name);
+    // Each student's sign-in email shows under their name, and search finds it.
+    await page.getByRole("searchbox", { name: "Search students" }).fill(seed.lena.email.toUpperCase().split("@")[0]);
+    await expect(page.getByRole("rowheader")).toHaveCount(1);
+    await expect(lena.getByTestId("roster-email")).toHaveText(seed.lena.email.toLowerCase());
     await page.getByRole("searchbox", { name: "Search students" }).fill("nobody here");
     await expect(page.getByText("No students match “nobody here”.")).toBeVisible();
   });

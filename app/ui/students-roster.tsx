@@ -39,7 +39,7 @@ export function StudentsRoster({
   const inBrowser = useInBrowser();
   const now = new Date();
   const q = query.trim().toLowerCase();
-  const shown = q ? rows.filter((r) => r.name.toLowerCase().includes(q)) : rows;
+  const shown = q ? rows.filter((r) => r.name.toLowerCase().includes(q) || (r.email ?? "").includes(q)) : rows;
   const shownRemoved = q ? removed.filter((r) => r.name.toLowerCase().includes(q)) : removed;
 
   return (
@@ -80,10 +80,16 @@ export function StudentsRoster({
                 const flagged = r.attention.length > 0;
                 return (
                   <tr key={`${r.studentId}:${r.periodId}`} className={`border-t border-slate-100 ${flagged ? "bg-amber-50/60" : ""}`}>
-                    <th scope="row" className="px-5 py-3 font-semibold">
+                    {/* Named by the student alone (their email is below it, for reading and search). */}
+                    <th scope="row" aria-label={r.name} className="px-5 py-3 font-semibold">
                       <Link href={studentHref[r.studentId]} className="text-slate-900 hover:text-brand-700">
                         {r.name}
                       </Link>
+                      {r.email && (
+                        <span className="block text-xs font-normal break-all text-slate-500" data-testid="roster-email">
+                          {r.email}
+                        </span>
+                      )}
                     </th>
                     <td className="px-3 py-3 text-slate-700">{shortPeriod(r.periodLabel)}</td>
                     <td className="px-3 py-3 text-slate-700">{inBrowser ? relativeDay(r.lastActiveAt, now) : "…"}</td>

@@ -5,6 +5,7 @@ import { Fragment, useMemo, useState, useTransition } from "react";
 import { DateTimeInput } from "@/app/ui/assessment-periods";
 import { inputClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
+import { MessageStudents } from "@/app/ui/message-students";
 import { useToast } from "@/app/ui/toast";
 import { WaiveLate } from "@/app/ui/waive-late";
 import { setVideoStudentDue } from "@/lib/video-actions";
@@ -39,6 +40,7 @@ export function ResultsPanel({
   answers,
   watchCounts,
   now,
+  teacherEmail,
 }: {
   courseId: string;
   video: TeacherVideo;
@@ -48,6 +50,7 @@ export function ResultsPanel({
   answers: VideoAnswer[];
   watchCounts: number[][];
   now: number;
+  teacherEmail: string | null;
 }) {
   const [period, setPeriod] = useState("all");
   const [openRow, setOpenRow] = useState<string | null>(null);
@@ -100,7 +103,7 @@ export function ResultsPanel({
         )}
       </div>
 
-      {nearDue.length > 0 && <NotStartedNote students={nearDue} />}
+      {nearDue.length > 0 && <NotStartedNote students={nearDue} title={video.title} teacherEmail={teacherEmail} />}
 
       {shown.length === 0 ? (
         <p className="text-sm text-slate-600">No students in {period === "all" ? "these periods" : "this period"} yet.</p>
@@ -237,9 +240,8 @@ function statusText(s: VideoStudentRow, questionCount: number): string {
   return VIDEO_STATUS_LABELS[s.status];
 }
 
-/** Needs attention: haven't started, due within two days. "Copy names" for a message. */
-function NotStartedNote({ students }: { students: VideoStudentRow[] }) {
-  const toast = useToast();
+/** Needs attention: haven't started, due within two days. "Message N" opens an email to them. */
+function NotStartedNote({ students, title, teacherEmail }: { students: VideoStudentRow[]; title: string; teacherEmail: string | null }) {
   const names = students.map((s) => s.name).join(", ");
   return (
     <section className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-testid="video-not-started">
@@ -247,21 +249,7 @@ function NotStartedNote({ students }: { students: VideoStudentRow[] }) {
       <p>
         {students.length} {students.length === 1 ? "student hasn't" : "students haven't"} started, and it&rsquo;s due within 2 days: {names}.
       </p>
-      <button
-        type="button"
-        className={secondaryButtonClass}
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(names);
-            toast({ message: `Copied ${students.length} ${students.length === 1 ? "name" : "names"}` });
-          } catch {
-            toast({ message: "Couldn't copy. Select the names above and copy them instead." });
-          }
-        }}
-        data-testid="video-not-started-copy"
-      >
-        Copy {students.length} {students.length === 1 ? "name" : "names"}
-      </button>
+      <MessageStudents students={students} subject={title} teacherEmail={teacherEmail} testId="video-not-started-message" />
     </section>
   );
 }

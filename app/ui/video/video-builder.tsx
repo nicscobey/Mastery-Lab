@@ -68,6 +68,7 @@ export function VideoBuilder({
   watchCounts,
   pending,
   now,
+  teacherEmail,
 }: {
   courseId: string;
   breadcrumb: React.ReactNode;
@@ -83,6 +84,8 @@ export function VideoBuilder({
   pending: { waiting: number; students: number };
   /** The server's time, for "due within 2 days". */
   now: number;
+  /** The teacher's own sign-in email, so "Message N" opens Gmail in that account. */
+  teacherEmail: string | null;
   periods: VideoPeriodRow[];
   /** The class's live periods it isn't assigned to yet. */
   unassigned: { id: string; label: string }[];
@@ -171,6 +174,7 @@ export function VideoBuilder({
             answers={answers}
             watchCounts={watchCounts}
             now={now}
+            teacherEmail={teacherEmail}
           />
         ),
       }}

@@ -1,6 +1,7 @@
 import { io } from "next/cache";
 import type { ClassContent } from "@/lib/class-content";
 import { isUuid } from "@/lib/classes";
+import { getStudentEmails } from "@/lib/student-emails";
 import { createClient } from "@/lib/supabase/server";
 import type { VideoAnswer } from "@/lib/video-results";
 import type { LaterTryCredit, TeacherQuestion } from "@/lib/video-questions";
@@ -55,6 +56,8 @@ export type VideoPeriodRow = {
 export type VideoStudentRow = {
   studentId: string;
   name: string;
+  /** Their sign-in email, for "Message N" (null if it can't be read). */
+  email: string | null;
   periodId: string;
   assignmentId: string;
   /** Their own later due time, if the teacher gave one. */
@@ -238,6 +241,7 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
     if (error) throw new Error("Could not load student names.");
     for (const p of data ?? []) names.set(p.id as string, (p.display_name as string) || "A student");
   }
+  const emails = await getStudentEmails(supabase, ids);
   const assignmentFor = new Map(periods.map((p) => [p.periodId, p.id]));
   const progressFor = new Map((progress.data ?? []).map((p) => [`${p.assignment_id}:${p.student_id}`, p]));
   const ownFor = new Map((own.data ?? []).map((o) => [`${o.assignment_id}:${o.student_id}`, (o.due_at as string | null) ?? null]));
@@ -250,6 +254,7 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
       return {
         studentId: e.student_id as string,
         name: names.get(e.student_id as string) ?? "A student",
+        email: emails.get(e.student_id as string) ?? null,
         periodId: e.class_id as string,
         assignmentId,
         ownDueAt: ownFor.get(`${assignmentId}:${e.student_id}`) ?? null,
