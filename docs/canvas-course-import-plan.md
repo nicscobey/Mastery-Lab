@@ -223,7 +223,8 @@ From the real course, by how many questions each would add:
    the report lists them, with links. The real course has 86 pages, 63 of them
    in a module.
 5. Is "Suggest skills" (AI on question text) acceptable for your school?
-6. **Should small banks be combined from the start?** (New, 2026-12-17.) Only
+6. **Answered by Nic, 2026-12-17: no, keep combining as a choice, as built.**
+   **Should small banks be combined from the start?** (New, 2026-12-17.) Only
    59 of the real course's 298 banks have 10 questions that can come over, so
    only 12 of its 57 practices can be assigned right after the import. With
    "Combine the small skills in each unit" it's 45. Recommended: keep it as a

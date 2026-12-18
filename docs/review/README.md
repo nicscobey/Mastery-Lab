@@ -5,10 +5,14 @@ Each has a recommended answer in the place named.
 1. **Game mode, steps 2 to 4** (points, daily cap, class bar, next year's
    copy): questions 1 to 4 in `docs/game-mode-design.md`. Answering these
    lets the next batches start.
-2. **Importing from Canvas: combine small question banks from the start?**
-   (question 6 in `docs/canvas-course-import-plan.md`.) Recommended: no, keep
-   it one click away, as built. In your course, 12 of 57 practices can be
-   assigned right after the import, or 45 with that click.
+
+# Answered, Dec 17, 2026
+
+- **Canvas import, small question banks:** not combined from the start;
+  combining stays one click away on the review page, as built.
+- **Going live:** `long-lists` → `canvas-course-import` → `settings-wait` →
+  `carry-progress`, after Nic's hand tests. `drop-ab-columns` and
+  `grader-design` are held for now.
 
 # Dec 17, 2026
 
