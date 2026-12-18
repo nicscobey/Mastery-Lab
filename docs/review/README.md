@@ -21,11 +21,11 @@ Each has a recommended answer in the place named.
    more Easy card answered **right** can cost a student Proficient.
    Recommended: a right answer never does.
 
-5. **Density: Salty's splash warning never shows** (found in
-   `docs/review/lab-steps.md`). Recommended: fix it, so a student who drops a
-   sample hears why that's a problem.
-
 # Dec 17, 2026
+
+- **`salty-splash`** (from `plain-errors`, not deployed): **Salty's splash
+  warning now shows** when a student drops a sample in, and stays until Next.
+  No database change. Review: `docs/review/salty-splash.md`.
 
 `game-meter`, `density-speed` and `settings-early-clicks` are **live** (Dec 17,
 2026), with the database change `20261230120000`.
