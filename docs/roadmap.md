@@ -193,6 +193,22 @@ Students review each other's hand-ins.
 Teachers share their saved grader comments with others in their
 department.
 
+### 5. Partial credit for sig figs and units in number answers
+
+A number answer with the right number but the wrong significant figures or
+units earns part of the credit (today it's simply wrong, with a hint). See
+`docs/number-and-picture-questions-design.md`.
+
+### 6. Formula questions with changing numbers
+
+Number questions whose numbers change for each student (Canvas "formula"
+questions), with the answer worked out from a formula.
+
+### 7. Hot spot questions (needs pictures first)
+
+Students click the right spot on a picture (74 such questions in the Canvas
+export). Builds on pictures in questions.
+
 ## New ideas (2026-12-17)
 
 ### 1. Unit videos with questions (designed)

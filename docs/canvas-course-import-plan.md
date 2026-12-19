@@ -184,8 +184,8 @@ From the real course, by how many questions each would add:
 
 | What | Questions left behind today |
 |---|---|
-| Number answers | 284 |
-| Pictures in multiple choice and true/false | 181 |
+| Number answers (design: `docs/number-and-picture-questions-design.md`, Part 1) | 284 |
+| Pictures in multiple choice and true/false (design: `docs/number-and-picture-questions-design.md`, Part 2) | 181 |
 | Fill in the blank | 85 |
 | Hot spot (click the picture) | 74 |
 | Shared passage with multiple choice or true/false | 40 |

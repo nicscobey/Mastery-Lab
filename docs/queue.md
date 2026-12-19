@@ -138,6 +138,35 @@ G2. **What the student sees, and download with comments** — branch
     the PDF with marks (read only); "Download with comments" (marks baked
     into a copy); "Download all (zip)" for a period; phone layout.
 
+Number answers and pictures in questions (design:
+`docs/number-and-picture-questions-design.md`, draft 2026-12-18).
+
+N1. **Number answers: question bank and practice** — branch
+    `number-answers` (from `main`, which has `salty-splash`). Answer type
+    Multiple choice | Number; the number key (teacher-only), the one SQL
+    check, the shared TypeScript reader tested on the same cases; the editor
+    (window line, other answers, sig figs, units, Try it); the bank's
+    "Number" tag; practice boxes, "You entered", hints, the answer shown.
+N2. **Number answers everywhere else** — branch `number-answers-2` (from
+    N1). Assessments (answer, save, grading, review, attempt detail, most
+    common wrong answer by value); print and answer key; reviews, the QTI
+    and CSV importers; copy to next year and duplicate.
+N3. **Canvas import: number answers** — branch `canvas-number-answers`
+    (from N2). Tally the real export's number questions by form; map each
+    form per the design; fixtures for classic and New Quizzes; re-run the
+    real file and update the plan's §7.2 counts.
+P1. **Pictures in questions** — branch `question-pictures` (from N3).
+    Private bucket, `question_pictures`, `[[picture:<id>]]` markers; editor
+    (add, paste, drag, alt text, replace, move); every student, teacher and
+    print view; freeze; storage tests as the student.
+P2. **Canvas import: pictures** — branch `canvas-question-pictures` (from
+    P1). Pictures taken from the export in the browser during review,
+    shrunk and uploaded; "Pictures: N of M ready"; re-run the real file.
+N4. **Number answers in unit videos** — branch `video-number-answers`
+    (from `unit-video-results` with P2 merged in). The video editor offers
+    Number; boxes, hints, tries, rewatch and scoring as for multiple choice;
+    "most common wrong answer" by value.
+
 ## Done
 
 - **GS2. Stars, the teacher side and the period race**: branch
