@@ -1,14 +1,14 @@
 // The cloud checks' last step (.github/workflows/checks.yml): after every
 // lane's report is merged into one (e2e/.run/results.json), prints the same
-// "Full suite: …" line as `npm run test:e2e`, and fails unless every lane in
-// e2e/lanes.mjs sent its report.
+// "Full suite: …" line as `npm run test:e2e`, and fails unless every lane (or
+// part of a lane) in e2e/lanes.mjs sent its report.
 //   node e2e/ci-summary.mjs <folder of blob reports> <results.json>
 import { readdirSync } from 'node:fs';
-import { LANES } from './lanes.mjs';
+import { cloudShards } from './lanes.mjs';
 import { summarize } from './summary.mjs';
 
 const [blobs, results] = process.argv.slice(2);
-const lanes = [...LANES.map((l) => l.name), 'quiet'];
+const lanes = cloudShards().map((s) => s.name);
 const sent = new Set(readdirSync(blobs).map((f) => /^lane-([^-]+)-/.exec(f)?.[1]).filter(Boolean));
 const missing = lanes.filter((l) => !sent.has(l));
 const s = summarize(results);

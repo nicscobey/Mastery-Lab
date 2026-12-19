@@ -4,13 +4,21 @@ Playwright tests for the class pages (navigation redesign phase 2).
 
 ```sh
 npx supabase start                      # once: the local stack (the tests start their own next to it)
-npm run test:e2e                        # the full suite (required before every deploy)
+npm run test:e2e                        # the full suite, 2 lanes at a time (the cloud checks run it on every push)
 npm run test:e2e -- --changed           # only the specs for this branch's changes (while building)
 npm run test:e2e -- e2e/02 e2e/31       # these files (plus any earlier files they build on)
 npm run test:e2e -- --one-lane          # the full suite one file at a time, the old way
+npm run test:e2e -- --lane=labs         # one lane only (how the cloud checks split the suite)
+npm run test:e2e -- --lanes-at-once=4   # more lanes side by side (default 2; or E2E_LANES_AT_ONCE)
 npx playwright show-report              # the last run's report
 ```
 
+- **In the cloud.** Every push to a branch other than `main` runs
+  `.github/workflows/checks.yml` on GitHub Actions: typecheck, lint, unit
+  tests, build, the database suite, and each lane on its own computer
+  (`--lane=<name>`), then one merged report and the "Full suite: …" line
+  (`e2e/ci-summary.mjs`). It uses only databases made for the run, no
+  secrets. Reports, traces and logs are kept as the run's artifacts.
 - **How a run works** (`e2e/run.mjs`): it waits its turn (one browser test
   run at a time on this computer, across sessions and worktrees), empties
   the browser tests' own database and applies every migration

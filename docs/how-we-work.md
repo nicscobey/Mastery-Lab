@@ -18,21 +18,32 @@ so finish whole batches without asking for each step.
    `npm run test:e2e -- --changed` (or name the files). That is for speed
    only; it never replaces step 6.
 5. **Self-review** (next section), and fix what it finds.
-6. **Full checks:** typecheck, lint, build, unit tests, the full DB suite,
-   the full browser suite in Chromium and WebKit (`npm run test:e2e`, with
-   nothing after it: it prints "Full suite: …"). Rerun a one-off timeout
-   once and say which. A test that fails twice is a bug to fix, not to
-   skip: never delete, skip or loosen a test to make a run pass.
-   Browser tests run one at a time on this computer: if another session is
-   running them, `npm run test:e2e` waits its turn on its own.
+6. **Full checks, in the cloud.** Locally, run only the quick checks
+   (typecheck, lint, unit tests, and the `--changed` browser specs). Then
+   commit and push the branch (`git push -u origin <branch>`): GitHub
+   Actions (`.github/workflows/checks.yml`) runs typecheck, lint, unit
+   tests, build, the full DB suite and the full browser suite in Chromium
+   and WebKit, one lane per computer. Wait for it
+   (`gh run watch` / `gh run list --branch <branch>`): every job green, and
+   the "Browser suite (all lanes)" job prints "Full suite: … 0 failed".
+   On a failure, download its traces (`gh run download <run id>`), fix,
+   push again. Rerun a one-off timeout once (`gh run rerun <run id>
+   --failed`) and say which. A test that fails twice is a bug to fix, not
+   to skip: never delete, skip or loosen a test to make a run pass.
+   Pushing a branch is fine (the repository is private, and nothing deploys
+   from a branch); merging and deploying still wait for "deploy".
+   The full browser suite can still run locally (`npm run test:e2e`, with
+   nothing after it), e.g. if GitHub is down: it runs 2 lanes at a time on
+   this Mac, and one run at a time across sessions.
 7. **Write `docs/review/<branch>.md`:** migrations and what they do,
    decisions made, checks, and whether the database can go live before the
    code. Put a short entry at the top of `docs/review/README.md`.
 8. **Write a hand test** at the end of the review doc: 5–10 numbered steps
    the teacher clicks through, each with what they should see. Only what
    automated tests can't judge (does it look right, is it clear).
-9. **Report** (short): what's built, decisions to look at, checks, and
-   anything that truly needs the user. Then stop. Don't push.
+9. **Report** (short): what's built, decisions to look at, checks (with
+   the cloud run's link), and anything that truly needs the user. Then
+   stop. Don't merge.
 
 ## Self-review before reporting
 
@@ -61,15 +72,18 @@ so finish whole batches without asking for each step.
 - Anything that changes stored scores, grades or attempt logs.
 - Deleting data, or a migration that can't be undone.
 - Security or permission changes the design doesn't cover.
-- Pushing, merging to `main` (except docs-only commits), or touching the
-  hosted database: only after the user says "deploy".
+- Merging to `main` (except docs-only commits), pushing `main`, or
+  touching the hosted database: only after the user says "deploy".
+  Pushing a batch's own branch for the cloud checks is part of every batch
+  and needs no ask.
 
 ## When the user says "deploy <branch>"
 
-1. Confirm the branch has `main` merged in and every check passed since its
-   last change, including the **full** browser suite (`npm run test:e2e`
-   with nothing after it, "Full suite: … 0 failed"). A `--changed` or
-   single-file run doesn't count. If not, run them first.
+1. Confirm the branch has `main` merged in and pushed, and the cloud
+   checks passed on its latest commit (`gh run list --branch <branch>`:
+   every job green, "Full suite: … 0 failed"). A `--changed` or
+   single-file run doesn't count. If not, push and wait for them first.
+   (A full local `npm run test:e2e`, nothing after it, also counts.)
 2. Dry run: `npx supabase db push --remote --dry-run`. It needs the user's
    Supabase login: if it hangs or asks for a password, stop and give the
    user the exact command to paste. It must list exactly the branch's new
@@ -96,6 +110,8 @@ When the prompt is "work through the queue":
   Then report once: what's built, branches in order, decisions to look at,
   questions waiting, and one combined hand test for everything not yet live
   (only what automated tests can't judge).
+- Push each batch's branch for the cloud checks, and start the next batch
+  while they run; come back to fix any failure before the final report.
 - Never deploy from the queue; deploys only happen when the user says so.
 
 ## Housekeeping

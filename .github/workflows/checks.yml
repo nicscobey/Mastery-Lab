@@ -70,7 +70,12 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-          cache-dependency-path: supabase/tests/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            supabase/tests/package-lock.json
+      # Some database tests use the app's own code (lib/), and its packages.
+      - run: npm ci
+        working-directory: .
       - run: npm ci
       # Its own throwaway PostgreSQL 17 (supabase/tests/README.md, option A).
       - run: npm test
@@ -80,24 +85,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      lanes: ${{ steps.lanes.outputs.lanes }}
+      shards: ${{ steps.lanes.outputs.shards }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
       - id: lanes
-        run: echo "lanes=$(node e2e/ci-lanes.mjs)" >> "$GITHUB_OUTPUT"
+        run: echo "shards=$(node e2e/ci-lanes.mjs)" >> "$GITHUB_OUTPUT"
 
   browser:
-    name: Browser lane ${{ matrix.lane }}
+    name: Browser lane ${{ matrix.shard.name }}
     needs: lanes
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        lane: ${{ fromJSON(needs.lanes.outputs.lanes) }}
+        shard: ${{ fromJSON(needs.lanes.outputs.shards) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -131,24 +136,26 @@ jobs:
           restore-keys: next-e2e-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
       # Starts the browser tests' own local Supabase (e2e/stack.mjs), builds
       # the app, and runs this one lane in both browsers.
-      - name: Browser tests, lane ${{ matrix.lane }}
-        run: npm run test:e2e -- --lane=${{ matrix.lane }}
+      - name: Browser tests, lane ${{ matrix.shard.name }}
+        run: npm run test:e2e -- --lane=${{ matrix.shard.lane }} ${{ matrix.shard.part && format('--part={0}', matrix.shard.part) || '' }}
       - name: Keep this lane's report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: blob-${{ matrix.lane }}
+          name: blob-${{ matrix.shard.name }}
           path: e2e/.run/blobs/
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
       - name: Keep traces, screenshots and logs
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@v4
         with:
-          name: failures-${{ matrix.lane }}
+          name: failures-${{ matrix.shard.name }}
           path: |
             test-results/
             e2e/.run/*.log
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
 

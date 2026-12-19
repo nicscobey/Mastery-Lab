@@ -7,6 +7,7 @@
 //   npm run test:e2e -- e2e/12 e2e/31    only these files (a file that builds on an earlier one needs it too: e2e/lanes.mjs)
 //   npm run test:e2e -- --one-lane       the full suite in one lane, one file at a time (the old way)
 //   npm run test:e2e -- --lane=labs      one lane only (the cloud checks run each lane on its own computer)
+//   npm run test:e2e -- --lane=labs --part=2/4  the 2nd of 4 parts of that lane (e2e/lanes.mjs, partOf)
 //   npm run test:e2e -- --lanes-at-once=3  run up to 3 lanes side by side (default 2; E2E_LANES_AT_ONCE too)
 //   npm run test:e2e -- --dev            against `next dev` instead of a production build
 //   npm run test:e2e -- ... -- -g "Lena" anything after a second -- goes to Playwright
@@ -29,7 +30,7 @@ import { copyFileSync, createWriteStream, existsSync, mkdirSync, readdirSync, re
 import { cpus, loadavg } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CHAINS, LANES, laneOf, withPrerequisites } from './lanes.mjs';
+import { CHAINS, LANES, laneOf, partOf, withPrerequisites } from './lanes.mjs';
 import { specsForChanges } from './areas.mjs';
 import { acquireLock } from './lock.mjs';
 import { summarize } from './summary.mjs';
@@ -53,6 +54,7 @@ const filters = ours.filter((a) => !a.startsWith('--'));
 // One lane only: the cloud checks (.github/workflows/checks.yml) give each
 // lane its own computer and merge the reports afterwards.
 const onlyLane = option('lane');
+const part = option('part');
 // How many lanes run side by side on this computer. Two by default: more
 // overloads this Mac. The cloud runs one lane per computer.
 const lanesAtOnce = Math.max(1, Number(option('lanes-at-once') ?? process.env.E2E_LANES_AT_ONCE ?? 2) || 2);
@@ -117,6 +119,14 @@ if (onlyLane) {
     process.exit(2);
   }
   specs = specs.filter((f) => laneOf(f) === onlyLane);
+  if (part) {
+    const [index, total] = part.split('/').map(Number);
+    if (!(index >= 1 && index <= total)) {
+      console.error(`--part=${part}: give it as 2/4 (the 2nd of 4 parts).`);
+      process.exit(2);
+    }
+    specs = partOf(specs, index, total);
+  }
   if (specs.length === 0) {
     log(`no spec file to run in lane ${onlyLane}.`);
     process.exit(0);
@@ -124,10 +134,12 @@ if (onlyLane) {
 }
 const isFull = !onlyLane && specs.length === allSpecs.length && passThrough.length === 0;
 
+// A part of a lane is named lane.part (its own seed, folder and report).
+const laneName = (name) => (part && name === onlyLane ? `${name}.${part.split('/')[0]}` : name);
 const lanes = oneLane
   ? [{ name: 'all', files: specs }]
   : [...LANES.map((l) => l.name), 'quiet']
-      .map((name) => ({ name, files: specs.filter((f) => laneOf(f) === name) }))
+      .map((name) => ({ name: laneName(name), files: specs.filter((f) => laneOf(f) === name) }))
       .filter((l) => l.files.length);
 
 // ---- local Supabase only ----
@@ -287,7 +299,8 @@ try {
           PLAYWRIGHT_BLOB_OUTPUT_DIR: path.join(RUN, 'blobs-by-lane', lane.name),
           FORCE_COLOR: '0',
         },
-        quiet: true,
+        // One lane alone (the cloud checks): show its progress as it goes.
+        quiet: lanes.length > 1,
         logFile: path.join(RUN, `lane-${lane.name}.log`),
       });
       const tail = r.out.trim().split('\n').slice(-3).join(' | ');
@@ -330,7 +343,7 @@ try {
   exitCode = results.every((r) => r.code === 0) && summary.failed === 0 ? 0 : 1;
   console.log('');
   console.log(
-    `${isFull ? 'Full suite' : onlyLane ? `Lane ${onlyLane}` : 'Browser tests'}: ${summary.passed} passed, ${summary.failed} failed, ${summary.flaky} flaky, ${summary.skipped} skipped, ${summary.didNotRun} didn't run, in ${secs()}.`,
+    `${isFull ? 'Full suite' : onlyLane ? `Lane ${laneName(onlyLane)}` : 'Browser tests'}: ${summary.passed} passed, ${summary.failed} failed, ${summary.flaky} flaky, ${summary.skipped} skipped, ${summary.didNotRun} didn't run, in ${secs()}.`,
   );
   for (const f of summary.failures) console.log(`  FAILED  ${f}`);
   if (summary.failed || summary.flaky) console.log('Details: npx playwright show-report; each lane\'s log is in e2e/.run/.');
