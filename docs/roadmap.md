@@ -172,6 +172,27 @@ the curve at eye level.
 Nic noticed more problems in this hand test but didn't list them yet. Ask
 for the list before the next density batch.
 
+## New ideas (2026-12-18)
+
+### 1. Grader for other item kinds (labs, typed answers)
+
+The hand-in grader (`docs/hand-in-grader-calendar-design.md`, Part 2) used
+for other kinds of items too: labs and typed answers.
+
+### 2. Typed or file hand-ins (Docs, slides)
+
+Hand-ins that are typed or a file (a Google Doc, slides) instead of photos
+of paper.
+
+### 3. Peer review of hand-ins
+
+Students review each other's hand-ins.
+
+### 4. Teacher's saved comments shared across a department
+
+Teachers share their saved grader comments with others in their
+department.
+
 ## New ideas (2026-12-17)
 
 ### 1. Unit videos with questions (designed)
@@ -340,7 +361,8 @@ deadline to just after their latest hand-in, so it counts as on time
 
 ### 2. Student Home: what's due next
 
-Design: artboard R-StudentDueNext.
+Design: artboard R-StudentDueNext. **Calendar view:** see Part 3 of
+`docs/hand-in-grader-calendar-design.md` (queue batch C1).
 
 **(a) Quizzes & tests · next 3 days**, on its own at the top. For each:
 

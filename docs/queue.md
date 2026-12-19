@@ -105,6 +105,39 @@ GP1. **Power-ups** — *blocked on step 5* (a card answered with help counts
     school day), never bought with stars; a card answered with 50/50 or a
     hint counts as Easy and earns Easy stars.
 
+Photo hand-in, the grader and the calendar view (design:
+`docs/hand-in-grader-calendar-design.md`, approved by Nic 2026-12-18).
+
+C1. **Calendar view on student Home** — branch `home-calendar` (from
+    `main`). No migration. "My work" gets List | Calendar (List the
+    default, remembered on the device); Month and Week, ‹ › and Today; every
+    dated item in its class color with a word status; quizzes and tests in
+    bold on the day they open; no-school days shaded; class switches
+    (aria-pressed, "N of M shown"); "Add to my phone's calendar" opens the
+    feed; Week with days listed below on a phone; arrow keys between days;
+    same data as the List.
+H1. **Photo hand-in: the item, the student flow, the PDF** — branch
+    `photo-hand-in` (from `main`). Item kind Hand-in (instructions, 10
+    points, optional rubric, dates, late policy, copy to next year); private
+    bucket `hand-ins`; pages shrunk and checked for sharpness in the browser
+    (thresholds tuned on fixtures, class setting Normal/Relaxed/Off);
+    drafts; "Hand in N pages" stitches one PDF with pdf-lib (under 2 s for
+    10 pages) and a page-1 preview; receipt and "Hand in again"; teacher
+    Results table; Needs attention; DB and storage tests as the student.
+H2. **Hand-in from a computer: webcam and phone handoff** — branch
+    `hand-in-camera` (from H1). Webcam with a live sharpness meter and
+    auto-capture; QR or short code for a phone (hashed, one student and
+    item, 15 minutes, rate-limited), pages appear on the computer; each page
+    says where it came from.
+G1. **The grader** — branch `grader` (from H2). One screen per student:
+    thumbnails, the PDF (PDF.js), score panel; markup layer saved as you
+    go; saved comments; J/K and number keys; preloading the next student;
+    score into the gradebook with the late policy and score release.
+G2. **What the student sees, and download with comments** — branch
+    `grader-student-view` (from G1). Score, note, comments linked to pins,
+    the PDF with marks (read only); "Download with comments" (marks baked
+    into a copy); "Download all (zip)" for a period; phone layout.
+
 ## Done
 
 - **GS2. Stars, the teacher side and the period race**: branch
