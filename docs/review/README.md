@@ -7,6 +7,26 @@ Each has a recommended answer in the place named.
    `hard-cards-rule`). Question 6 is answered. The rule stays off.
 2. **A grading view:** questions 1 to 7 in `docs/grader-design.md`, on the
    held branch `grader-design`.
+3. **Extra credit for stars (GS3): say "go GS3" to build it.** It adds a
+   gradebook item, so it waits for you. The plan, from your answers of
+   Dec 18 (branch `game-stars-extra-credit`, from `game-stars-teacher`):
+   - **Off by default.** The teacher turns it on for a unit or for one
+     practice, and sets the **points** and the **gradebook category** it
+     goes in.
+   - **A star target** (for example 100). Partial stars give partial
+     credit: 50 of 100 stars gives half the points. Never more than the
+     points set. The daily goal already limits stars from answers.
+   - **Only stars earned by the due date count**, unless the teacher ticks
+     "count stars after the due date too".
+   - In Grades it's **its own extra-credit item**, and its own column in the
+     export. It **never changes the practice's own score.**
+   - **Students aren't told it exists:** nothing on the practice card. The
+     item is hidden from students until the due date (the teacher can
+     change that), and the teacher chooses whether students see the star
+     target.
+   - Recommended where you didn't say: for a unit, all stars earned in that
+     unit's practices count toward one target; points are rounded to one
+     decimal; a student removed before the due date keeps what they earned.
 
 # Game mode, steps 2 to 4 (Dec 18, 2026)
 
@@ -18,6 +38,21 @@ each from the one before. Not deployed.
   switch to the plain look. A start screen, a mission with its steps, Salty's
   reactions, a results screen. Answers, levels and grades don't change. One
   database change (two settings). Review: `docs/review/game-quest.md`.
+- **`game-stars`** (GS1, from `game-quest`): **stars, earned with each
+  answer.** Right 1, comeback +1, reaching Proficient +5, Fluent +10; a daily
+  goal of 20 stars from answers. The database decides them inside the
+  answer. Students see today's stars, what each answer earned and why, "How
+  stars work" the first time, and this run and this week at the end. Stars
+  never change a score, a level or Proficient. One new table (append-only).
+  Review: `docs/review/game-stars.md`.
+- **`game-stars-teacher`** (GS2, from `game-stars`): **the teacher's side
+  and the period race.** Daily goal and Period race in Class settings
+  (Power-ups and Choose your path shown as "Coming later"); Practice days
+  (7) and Stars (7) on Students; a 4-week chart on a student's page; the
+  period race (each period's share of the unit at Proficient, no names) on
+  practice and the class page. Review: `docs/review/game-stars-teacher.md`.
+- **GS3, extra credit for stars:** waiting for you (above).
+- **GP1, power-ups:** waits for step 5 (Choose your path).
 
 # New, Dec 18, 2026
 
@@ -50,6 +85,10 @@ After Nic's hand tests, in this order. Each step needs "deploy".
 3. **Videos and Message N:** `message-students`, which has
    `unit-videos` → `unit-video-questions` → `unit-video-results` in it.
    Database changes `20270105120000` to `20270108120000`.
+4. **Game mode, steps 2 and 3:** `game-quest` → `game-stars` →
+   `game-stars-teacher` (one deploy of the last one carries all three).
+   Database changes `20270109120000` to `20270111120000`. They're dated
+   after the video line's, so they go after it.
 
 **Held:** `drop-ab-columns` (deletes two unused calendar columns; can't be
 undone) and `grader-design` (a design, no code). When `drop-ab-columns` goes
