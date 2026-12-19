@@ -56,3 +56,18 @@ export async function turnOffCalendarLink(): Promise<HomeActionResult> {
   revalidatePath("/");
   return { ok: true };
 }
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The calendar's no-school weekdays between two local days ("2026-12-14"),
+ * from the school calendars of the student's teachers. A read, not a change:
+ * if it fails the calendar just shows no shading.
+ */
+export async function noSchoolDays(from: string, to: string): Promise<{ days?: string[]; error?: string }> {
+  if (!DAY.test(from) || !DAY.test(to)) return { error: RELOAD };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("my_no_school_days", { p_from: from, p_to: to });
+  if (error) return { error: explain(error) };
+  return { days: ((data ?? []) as { day: string }[]).map((r) => String(r.day)) };
+}
