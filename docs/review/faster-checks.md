@@ -104,20 +104,12 @@ The other checks were already quick: typecheck 27 s, lint 31 s, build
   the hosted service versions, 339 passed except one: spec 28's Apply got
   "STEMwise is busy right now" (a database timeout while all lanes were
   busy; the app showed the right message). Rerun once: 8 of 8 passed.
-- Database suite, on the dev database: 336 passed, 19 failed, none from
-  this branch (it has no database changes). The dev database has the held
-  branches' migrations (`20270103120000` to `20270108120000`) and a
-  signing key row other tests expect to add, so the catalog counts and
-  the lab-attempt tests don't match `main`. This affects every branch
-  until the dev database matches `main` again (see "For later").
-
-## For later
-
-- The database suite could also run on the browser tests' empty database,
-  which always matches the branch. On it today, 3 tests differ for
-  reasons outside this branch: the newer storage service refuses the
-  test's direct file cleanup, and the newer realtime service adds an `id`
-  to live messages that two tests list exactly.
+- Database suite, run the usual way (its own fresh database, Dec 18):
+  354 passed, 1 failed. The one failure is the old long-dash school-year
+  test, which fails on `main` too; the fix is the `school-year-dash`
+  branch (the test database wasn't UTF-8). An earlier run pointed at the
+  dev database showed 19 failures; those came from the dev database
+  holding the held branches' migrations, not from this branch.
 
 ## Can the database go first?
 
