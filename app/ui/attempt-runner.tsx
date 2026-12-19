@@ -8,11 +8,13 @@ import { GoalReached, NextGoal } from "@/app/ui/next-goal";
 import { useInBrowser } from "@/app/ui/local-time";
 import { ProgressBar } from "@/app/ui/progress-bar";
 import { GuidedTour } from "@/app/ui/guided-tour";
+import { MissionHeader, PlainLookSwitch, QuestResults, QuestStart, SaltySays } from "@/app/ui/quest";
 import { StudentTools } from "@/app/ui/student-tools/student-tools";
 import { STUDENT_PRACTICE_TOUR } from "@/app/ui/tutorial-steps";
 import { createFullscreenGrace } from "@/lib/fullscreen-grace";
 import { MASTERY_RULE } from "@/lib/mastery-rule";
 import type { AttemptItem, AttemptView } from "@/lib/practice";
+import { reactionLine, resultsLine } from "@/lib/quest";
 import { goalText, meetsRule, moreRightNeeded } from "@/lib/student-pages";
 import {
   finishAttempt,
@@ -42,7 +44,14 @@ type Phase =
   | "summary" // ended
   | "closed"; // assignment not open for practice
 
-type Shown = Card & { feedback?: AnswerFeedback; selected?: string; /** This answer made the skill proficient. */ reached?: boolean };
+type Shown = Card & {
+  feedback?: AnswerFeedback;
+  selected?: string;
+  /** This answer made the skill proficient. */
+  reached?: boolean;
+  /** Right on a question answered wrong earlier in this sitting (the Quest look's comeback line). */
+  comeback?: boolean;
+};
 
 function formatSeconds(ms: number) {
   const s = Math.round(ms / 1000);
@@ -102,6 +111,15 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   const [marks, setMarks] = useState<Record<string, boolean[] | null>>(attempt.marks ?? {});
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The Quest look (docs/game-mode-design.md, GQ1): the class's switch, unless
+  // the student chose the plain look. If it couldn't be read, the page is plain.
+  const [plain, setPlain] = useState(attempt.quest?.plain ?? false);
+  const quest = Boolean(attempt.quest?.classOn) && !plain;
+  // Each sitting opens on the start screen; after Start run, the plain gate
+  // asks to go back to full screen as before.
+  const [started, setStarted] = useState(false);
+  // Skills that reached Proficient in this sitting, for the results screen.
+  const [reachedRun, setReachedRun] = useState<string[]>([]);
   const [pending, startTransition] = useTransition();
   const nextRef = useRef<HTMLButtonElement>(null);
   // Only the practice area goes full screen, not the whole page. With the
@@ -304,6 +322,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
       }
     }
     awayRef.current = false;
+    setStarted(true);
     // Always ask the server: the card this page loaded with may have been
     // voided as the previous page closed (pagehide), and next_card returns
     // the current card or deals a new one.
@@ -325,7 +344,14 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
       const f = result.value;
       const before = marks[card.objectiveId];
       const reached = Boolean(f.objective?.mastered && before && !meetsRule(before, before.length));
-      setShown({ ...card, feedback: f, selected: choice, reached });
+      const comeback =
+        f.isCorrect &&
+        history.some((h) => h.answered && !h.voided && h.isCorrect === false && h.objectiveId === card.objectiveId && h.prompt === card.prompt);
+      setShown({ ...card, feedback: f, selected: choice, reached, comeback });
+      if (reached) {
+        const skill = titleFor.get(card.objectiveId) ?? "This skill";
+        setReachedRun((r) => (r.includes(skill) ? r : [...r, skill]));
+      }
       setMarks((m) => ({ ...m, [card.objectiveId]: f.marks }));
       setHistory((h) => [
         ...h,
@@ -436,6 +462,39 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
     );
   }
 
+  const againButtons = (
+    <>
+      <div className="flex flex-wrap gap-3">
+        <button type="button" onClick={practiceAgain} disabled={pending} className={primaryButtonClass}>
+          {pending ? "Starting…" : phase === "idle" ? "Start a new session" : "Practice again"}
+        </button>
+        <Link href={`/assignments/${attempt.assignmentId}`} className={secondaryButtonClass}>
+          See my progress
+        </Link>
+      </div>
+      {errorBox}
+    </>
+  );
+
+  if ((phase === "summary" || phase === "idle") && quest) {
+    return (
+      <div className="space-y-6">
+        {back}
+        <QuestResults
+          ended={phase === "idle" ? "idle" : "done"}
+          answered={counts.answered}
+          correct={counts.correct}
+          voided={counts.voided}
+          reached={reachedRun}
+          line={resultsLine({ answered: counts.answered, correct: counts.correct, reached: reachedRun })}
+        >
+          {againButtons}
+        </QuestResults>
+        <AnswerReview items={history} titleFor={titleFor} />
+      </div>
+    );
+  }
+
   if (phase === "summary" || phase === "idle") {
     return (
       <div className="space-y-6">
@@ -501,6 +560,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
               panelOpenRef.current = open;
             }}
           />
+          {attempt.quest?.classOn && <PlainLookSwitch plain={plain} onChange={setPlain} />}
           <button
             type="button"
             onClick={endSession}
@@ -541,7 +601,16 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
       {phase === "gate" && (
         <GuidedTour tourKey="student_practice" steps={STUDENT_PRACTICE_TOUR} show={showTour} />
       )}
-      {phase === "gate" && (
+      {phase === "gate" && quest && !started && (
+        <QuestStart
+          title={attempt.reviewTitle}
+          skills={attempt.quest?.skills ?? []}
+          onStart={enterFullscreen}
+          pending={pending}
+          error={errorBox}
+        />
+      )}
+      {phase === "gate" && !(quest && !started) && (
         <Panel className="p-6 text-center">
           <h2 className="text-lg font-semibold text-slate-900">Practice in full screen</h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">
@@ -579,7 +648,11 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
 
       {(phase === "card" || phase === "feedback") && shown && (
         <Panel className="p-6">
-          <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">{titleFor.get(shown.objectiveId)}</p>
+          {quest ? (
+            <MissionHeader skill={titleFor.get(shown.objectiveId) ?? "this skill"} marks={marks[shown.objectiveId] ?? null} />
+          ) : (
+            <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">{titleFor.get(shown.objectiveId)}</p>
+          )}
           <NextGoal marks={marks[shown.objectiveId] ?? null} />
           <p className="mt-4 text-lg whitespace-pre-wrap text-slate-900" data-testid="prompt">
             {shown.prompt}
@@ -591,6 +664,10 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
                 const f = shown.feedback;
                 const isSelected = (shown.selected ?? selected) === c.id;
                 const isCorrect = f?.correctChoiceId === c.id;
+                // The Quest look's motion: a quick pop on a right answer, a gentle
+                // shake on a wrong one; none with reduced motion (the words stay).
+                const motion =
+                  quest && f && isSelected ? (isCorrect ? " motion-safe:animate-[quest-pop_400ms_ease-out]" : " motion-safe:animate-[quest-shake_400ms_ease-in-out]") : "";
                 const tone = f
                   ? isCorrect
                     ? "border-accent-500 bg-accent-50"
@@ -601,7 +678,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
                     ? "border-brand-500 bg-brand-50"
                     : "border-slate-200 hover:border-slate-300 hover:bg-slate-50";
                 return (
-                  <label key={c.id} className={`flex cursor-pointer items-start gap-3 rounded-lg border-2 px-4 py-3 transition-colors ${tone}`}>
+                  <label key={c.id} className={`flex cursor-pointer items-start gap-3 rounded-lg border-2 px-4 py-3 transition-colors ${tone}${motion}`}>
                     <input
                       type="radio"
                       name={`choice-${shown.itemId}`}
@@ -641,6 +718,20 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
                 objectiveTitle={titleFor.get(shown.objectiveId) ?? "this objective"}
                 overallPct={overallPct}
                 reached={shown.reached ?? false}
+                salty={
+                  quest ? (
+                    <SaltySays
+                      size={48}
+                      line={reactionLine({
+                        isCorrect: shown.feedback.isCorrect,
+                        comeback: shown.comeback ?? false,
+                        reached: shown.reached ?? false,
+                        skill: titleFor.get(shown.objectiveId) ?? "this skill",
+                        explanation: Boolean(shown.feedback.explanation),
+                      })}
+                    />
+                  ) : null
+                }
               >
                 <button ref={nextRef} type="button" onClick={next} disabled={pending} className={primaryButtonClass}>
                   {pending ? "Loading…" : "Next card"}
@@ -662,6 +753,7 @@ function Feedback({
   objectiveTitle,
   overallPct,
   reached,
+  salty,
   children,
 }: {
   feedback: AnswerFeedback;
@@ -669,6 +761,8 @@ function Feedback({
   objectiveTitle: string;
   overallPct: number | null;
   reached: boolean;
+  /** Salty's reaction (the Quest look only). */
+  salty?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const letter = LETTERS[choices.findIndex((c) => c.id === f.correctChoiceId)];
@@ -680,6 +774,7 @@ function Feedback({
         {f.isCorrect ? "Correct!" : `Not quite. The answer is ${letter}.`}
       </p>
       {reached && <GoalReached skill={objectiveTitle} />}
+      {salty}
       {speed && (
         <p className="text-sm text-slate-600" data-testid="speed-feedback">
           {speed}

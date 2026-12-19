@@ -129,6 +129,28 @@ body {
   }
 }
 
+/* The Quest look's answers (app/ui/attempt-runner.tsx): a quick pop on a
+   right answer, a gentle shake on a wrong one. Used only with motion-safe:,
+   so reduced motion shows neither (the words say it all). */
+@keyframes quest-pop {
+  from {
+    transform: scale(0.97);
+  }
+  50% {
+    transform: scale(1.02);
+  }
+}
+@keyframes quest-shake {
+  20%,
+  60% {
+    transform: translateX(-4px);
+  }
+  40%,
+  80% {
+    transform: translateX(4px);
+  }
+}
+
 /* No page jumps (docs/review/lost-clicks.md). A section marked data-drawing
    is a placeholder: it needs the viewer's browser (its time zone, its
    permissions), so it changes size once the page wakes up. Whatever comes

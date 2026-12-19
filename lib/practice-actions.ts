@@ -157,3 +157,12 @@ export async function finishAttempt(
 export async function refreshPractice(assignmentId: string): Promise<void> {
   if (isUuid(assignmentId)) refresh(assignmentId);
 }
+
+/** The student's own Plain look switch (docs/game-mode-design.md, GQ1). Kept on their profile. */
+export async function setPracticeLook(plain: boolean): Promise<ActionResult<boolean>> {
+  if (typeof plain !== "boolean") return { ok: false, error: RELOAD };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_practice_look", { p_plain: plain });
+  if (error) return { ok: false, error: explain(error) };
+  return { ok: true, value: plain };
+}

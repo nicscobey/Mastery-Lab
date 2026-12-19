@@ -5,6 +5,7 @@ import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
 import { ClassSettings } from "@/app/ui/class-settings";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
+import { getGameSettings } from "@/lib/game-data";
 import { getGradebookSettings, getLatePolicy } from "@/lib/gradebook-data";
 import { SHEETS } from "@/lib/reference-sheets/registry";
 import { getCompletedTutorials } from "@/lib/tutorials";
@@ -28,9 +29,10 @@ async function Settings({ courseId }: { courseId: string }) {
   const user = await requireTeacher();
   const content = await getClassContent(user.id, courseId);
   if (!content) notFound();
-  const [settings, latePolicy, tutorials] = await Promise.all([
+  const [settings, latePolicy, game, tutorials] = await Promise.all([
     getGradebookSettings(courseId),
     getLatePolicy(courseId),
+    getGameSettings(courseId),
     getCompletedTutorials(),
   ]);
   return (
@@ -42,6 +44,7 @@ async function Settings({ courseId }: { courseId: string }) {
         sheets={SHEETS.map((s) => ({ id: s.id, title: s.title }))}
         showTip={!tutorials.has("autosave_tip")}
         latePolicy={latePolicy}
+        game={game}
       />
     </div>
   );

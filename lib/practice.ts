@@ -1,7 +1,9 @@
 import { io } from "next/cache";
+import { getCurrentUser } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
 import { plainToRichText } from "@/lib/rich-text";
+import type { QuestInfo } from "@/lib/quest";
 import { createClient } from "@/lib/supabase/server";
 
 // Student-side reads. RLS limits everything to the signed-in student's own
@@ -98,6 +100,8 @@ export type AttemptView = {
   referenceSheets: SheetId[];
   /** The practice's calculator (docs/one-page-builder-design.md §10.1). */
   calculator: "off" | "basic" | "scientific";
+  /** The Quest look (docs/game-mode-design.md, GQ1); null if it couldn't be read, and the page is plain. */
+  quest: QuestInfo | null;
 };
 
 const calculatorOf = (v: unknown): "off" | "basic" | "scientific" => (v === "basic" || v === "scientific" ? v : "off");
@@ -355,5 +359,48 @@ export async function getAttempt(attemptId: string): Promise<AttemptView | null>
     marks: recent.error ? null : marks,
     referenceSheets: allowedSheets(sheets.data?.reference_sheet_ids),
     calculator: calculatorOf((sheets.data?.reviews as { calculator?: unknown } | null)?.calculator),
+    quest: await questFor(supabase, p.assignment_id, ids.map((id) => ({ id, title: titleFor.get(id) ?? "Objective" })), recent.error ? null : marks),
+  };
+}
+
+/**
+ * The class's Quest look switch, the student's own Plain look and each
+ * skill's status in the class. Only how the page looks: if any of it can't be
+ * read, the page is plain and practice goes on.
+ */
+async function questFor(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  assignmentId: string,
+  skills: { id: string; title: string }[],
+  marks: Record<string, boolean[]> | null,
+): Promise<QuestInfo | null> {
+  const [user, cls] = await Promise.all([
+    getCurrentUser(),
+    supabase.from("assignments").select("classes(course_id, courses(game_quest))").eq("id", assignmentId).maybeSingle(),
+  ]);
+  const uid = user?.id;
+  const klass = cls.data?.classes as { course_id?: string; courses?: { game_quest?: boolean } | null } | null | undefined;
+  if (!uid || cls.error || !klass?.course_id || typeof klass.courses?.game_quest !== "boolean") return null;
+  const [profile, status] = await Promise.all([
+    supabase.from("profiles").select("practice_plain_look").eq("id", uid).maybeSingle(),
+    skills.length
+      ? supabase
+          .from("student_skill_status")
+          .select("objective_id, status")
+          .eq("course_id", klass.course_id)
+          .eq("student_id", uid)
+          .in("objective_id", skills.map((s) => s.id))
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (profile.error || status.error) return null;
+  const statusOf = new Map((status.data ?? []).map((r) => [r.objective_id as string, r.status as string]));
+  return {
+    classOn: klass.courses.game_quest,
+    plain: Boolean(profile.data?.practice_plain_look),
+    skills: skills.map((s) => ({
+      ...s,
+      status: statusOf.get(s.id) === "proficient" ? "proficient" : statusOf.has(s.id) ? "developing" : "not_started",
+      marks: marks ? (marks[s.id] ?? []) : null,
+    })),
   };
 }

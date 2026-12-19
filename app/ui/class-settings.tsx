@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useId, useRef, useState } from "react";
 import { Card } from "@/app/ui/card";
 import { CodeLockControl } from "@/app/ui/code-lock-control";
+import { GameModeSettings } from "@/app/ui/game-mode-settings";
 import { LatePolicyCard } from "@/app/ui/late-policy-card";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { OneTimeTip } from "@/app/ui/one-time-tip";
@@ -30,6 +31,7 @@ import {
 } from "@/lib/gradebook";
 import { CALCULATOR_CHOICES } from "@/lib/assessment-page";
 import { applyDefaultsToDrafts, saveCategories, saveCourseDefaults, type SavedCategory } from "@/lib/gradebook-actions";
+import type { GameSettings } from "@/lib/game-settings";
 import type { GradebookSettings } from "@/lib/gradebook-data";
 import type { LatePolicyState } from "@/lib/late-policy";
 import { courseImportPath, managePeriodsPath } from "@/lib/paths";
@@ -47,12 +49,14 @@ export function ClassSettings({
   sheets,
   showTip,
   latePolicy,
+  game,
 }: {
   courseId: string;
   settings: GradebookSettings;
   sheets: Sheet[];
   showTip: boolean;
   latePolicy: LatePolicyState;
+  game: GameSettings;
 }) {
   // The saved categories, for the defaults' category menus.
   const [saved, setSaved] = useState<SavedCategory[]>(() => settings.categories.map(({ id, name, weight }) => ({ id, name, weight })));
@@ -80,6 +84,7 @@ export function ClassSettings({
             <Categories courseId={courseId} settings={settings} onSaved={setSaved} />
             <LatePolicyCard courseId={courseId} initial={latePolicy} />
             <Defaults courseId={courseId} defaults={settings.defaults} drafts={settings.drafts} categories={saved} sheets={sheets} />
+            <GameModeSettings courseId={courseId} initial={game} />
           </fieldset>
           <Card title="More settings for this class">
             <ul className="divide-y divide-slate-100 text-sm">

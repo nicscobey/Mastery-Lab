@@ -6,6 +6,8 @@ import { authFile, seed } from "./seed-data";
 // with its sidebar), it scrolls on its own, and each new card starts at the
 // top with the tally on screen; "Next card" gets focus once enabled. Answers
 // Inverse functions practice, so it runs after the student pages tests.
+// Classes have the Quest look by default (docs/game-mode-design.md, GQ1), so
+// each sitting opens on its start screen: Start run goes full screen.
 const { alg } = seed;
 
 test.use({ storageState: authFile("student"), viewport: { width: 1280, height: 560 } });
@@ -16,7 +18,7 @@ test("practice: the practice area is full screen; the next card starts at the to
   await expect(page).toHaveURL(/\/attempts\//);
   await closeTour(page);
 
-  await page.getByRole("button", { name: "Enter full screen" }).click();
+  await page.getByRole("button", { name: "Start run" }).click();
   const area = page.getByTestId("practice-area");
   const answered = async () =>
     Number((await page.getByTestId("session-tally").textContent())?.match(/(\d+) answered/)?.[1]);
@@ -31,7 +33,7 @@ test("practice: the practice area is full screen; the next card starts at the to
     await expect(page.getByTestId("session-tally")).toBeInViewport();
     expect(await area.evaluate((el) => el.scrollTop)).toBe(0);
 
-    await area.locator("label").first().click();
+    await area.locator("fieldset label").first().click();
     await page.getByRole("button", { name: "Check answer" }).click();
     const next = page.getByRole("button", { name: "Next card" });
     await expect(next).toBeFocused();
@@ -54,7 +56,7 @@ test("practice: the next-goal meter counts down to Proficient, and says so once"
   await page.getByRole("button", { name: /practice/i }).click();
   await expect(page).toHaveURL(/\/attempts\//);
   await closeTour(page);
-  await page.getByRole("button", { name: "Enter full screen" }).click();
+  await page.getByRole("button", { name: "Start run" }).click();
 
   const goal = page.getByTestId("next-goal-text");
   const last10 = page.getByTestId("next-goal").getByRole("img");
@@ -77,7 +79,7 @@ test("practice: the next-goal meter counts down to Proficient, and says so once"
   // Leaving and coming back: the meter is read again, not remembered.
   await page.reload();
   await closeTour(page);
-  await page.getByRole("button", { name: "Enter full screen" }).click();
+  await page.getByRole("button", { name: "Start run" }).click();
   await expect(goal).toHaveText("1 more right puts you at Proficient");
 
   await answer("Right answer");
@@ -108,7 +110,7 @@ test("practice: the next-goal meter fits a phone", async ({ page }) => {
   await page.getByRole("button", { name: /practice/i }).click();
   await expect(page).toHaveURL(/\/attempts\//);
   await closeTour(page);
-  await page.getByRole("button", { name: "Enter full screen" }).click();
+  await page.getByRole("button", { name: "Start run" }).click();
   const boxes = page.getByTestId("next-goal").getByRole("img").locator("> span");
   await expect(boxes).toHaveCount(10);
   // All 10 on one line, and nothing to scroll to sideways.

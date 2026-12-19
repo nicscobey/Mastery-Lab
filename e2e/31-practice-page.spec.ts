@@ -177,7 +177,7 @@ test("5. the student sees the instructions and the tools; old links open the pag
   await student.getByRole("button", { name: /^(Start|Continue) practice$/ }).click();
   await expect(student).toHaveURL(/\/attempts\//);
   await closeTour(student);
-  await student.getByRole("button", { name: "Enter full screen" }).click();
+  await student.getByRole("button", { name: "Start run" }).click();
   await student.getByTestId("calculator-button").click();
   await expect(student.getByTestId("calculator")).toHaveAttribute("data-kind", "scientific");
   await student.getByTestId("calculator-input").fill("2^10");
