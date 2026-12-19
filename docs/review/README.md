@@ -76,6 +76,11 @@ each from the one before. Not deployed.
 
 After Nic's hand tests, in this order. Each step needs "deploy".
 
+**Status, Dec 19, 2026: steps 1 to 4 are all live.** Line 1 went live
+first; `message-students` (with `hard-cards-rule`, switched off, and the
+video line) and then `game-stars-teacher` (with `game-quest` and
+`game-stars`) went live on Dec 19, each after a full run with 0 failed.
+
 1. **Line 1:** `long-lists` → `canvas-course-import` → `settings-wait` →
    `carry-progress` → `lab-steps` → `plain-errors` → `salty-splash`.
    Database changes `20261231120000`, `20270101120000`, `20270102120000`.
