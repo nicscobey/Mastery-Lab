@@ -8,6 +8,7 @@ import { GoalReached, NextGoal } from "@/app/ui/next-goal";
 import { useInBrowser } from "@/app/ui/local-time";
 import { ProgressBar } from "@/app/ui/progress-bar";
 import { GuidedTour } from "@/app/ui/guided-tour";
+import { PeriodRace } from "@/app/ui/period-race";
 import { HowStars, MissionHeader, PlainLookSwitch, QuestResults, QuestStart, SaltySays, StarAwardLine, StarChip, StarsSummary } from "@/app/ui/quest";
 import { StudentTools } from "@/app/ui/student-tools/student-tools";
 import { STUDENT_PRACTICE_TOUR } from "@/app/ui/tutorial-steps";
@@ -507,8 +508,11 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
             showStars && starInfo ? (
               <>
                 <StarsSummary info={starInfo} />
+                {attempt.quest?.race && <PeriodRace race={attempt.quest.race} who="student" />}
                 <HowStars goal={starInfo.goal} intro={false} />
               </>
+            ) : attempt.quest?.race ? (
+              <PeriodRace race={attempt.quest.race} who="student" />
             ) : null
           }
         >
@@ -641,7 +645,10 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
               <div className="space-y-3">
                 <StarChip info={starInfo} />
                 <HowStars goal={starInfo.goal} intro={attempt.quest?.starsIntro ?? false} />
+                {attempt.quest?.race && <PeriodRace race={attempt.quest.race} who="student" />}
               </div>
+            ) : attempt.quest?.race ? (
+              <PeriodRace race={attempt.quest.race} who="student" />
             ) : null
           }
         />

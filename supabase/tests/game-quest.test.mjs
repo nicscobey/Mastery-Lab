@@ -37,7 +37,7 @@ test('the Quest look is on by default; only the class teacher can switch it, and
 
   assert.equal((await one(a, 'select game_quest from public.courses where id = $1', [c.courseId])).game_quest, true);
   const saved = await one(t, "select public.save_game_settings($1, '{\"quest\": false}') as r", [c.courseId]);
-  assert.deepEqual(saved.r, { quest: false });
+  assert.deepEqual(saved.r, { quest: false, race: true, daily_goal: 20 });
   // The student reads it from their own class.
   assert.equal((await one(a, 'select game_quest from public.courses where id = $1', [c.courseId])).game_quest, false);
 

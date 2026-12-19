@@ -21,6 +21,8 @@ export type QuestInfo = {
   stars: StarsInfo | null;
   /** Show "How stars work" open, the first time. */
   starsIntro: boolean;
+  /** The period race (GS2); null when it's off or doesn't qualify. */
+  race: RaceInfo | null;
 };
 
 const rightIn = (marks: boolean[], n: number) => marks.slice(0, n).filter(Boolean).length;
@@ -200,5 +202,30 @@ export function parseStarsInfo(v: unknown): StarsInfo | null {
     lastWeek: Number(v.last_week) || 0,
     schoolDay: v.school_day,
     days: v.days.filter(isObj).map((d) => ({ day: String(d.day), stars: Number(d.stars) || 0 })),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The period race (GS2): each period's average share of the unit's skills at
+// Proficient. Never stars, never names, never a ranking of students.
+// ---------------------------------------------------------------------------
+
+export type RaceInfo = {
+  /** The unit it's for; null for a practice in no unit (its own skills). */
+  unitTitle: string | null;
+  /** Periods in label order; `mine` only on a student's page. */
+  periods: { label: string; pct: number; mine: boolean }[];
+};
+
+/** period_race / course_period_race, or null (off, too few periods, or anything unexpected). */
+export function parseRace(v: unknown): RaceInfo | null {
+  if (!isObj(v) || !Array.isArray(v.periods) || v.periods.length < 2) return null;
+  return {
+    unitTitle: typeof v.unit_title === "string" ? v.unit_title : null,
+    periods: v.periods.filter(isObj).map((p) => ({
+      label: String(p.label ?? "Period"),
+      pct: Math.max(0, Math.min(100, Number(p.pct) || 0)),
+      mine: p.mine === true,
+    })),
   };
 }

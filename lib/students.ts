@@ -39,6 +39,8 @@ export type RosterRow = {
   /** Skills in the current unit: proficient of total; null without a current unit. */
   unitSkills: { proficient: number; total: number } | null;
   extraTime: number | null;
+  /** Game mode: practice days and stars in the last 7 days; null if they couldn't be read. */
+  week: { days: number; stars: number } | null;
   /** Needs attention (empty when nothing). */
   attention: AttentionNote[];
 };
@@ -71,7 +73,7 @@ export async function getClassStudents(teacherId: string, courseId: string): Pro
   await io();
   const supabase = await createClient();
   const periodIds = content.periods.map((p) => p.id);
-  const [codes, enrollments, extra, statuses, attempts, watch, flags] = await Promise.all([
+  const [codes, enrollments, extra, statuses, attempts, watch, flags, starWeek] = await Promise.all([
     periodIds.length ? supabase.from("class_join_codes").select("class_id, code, enabled, expires_at").in("class_id", periodIds) : empty(),
     periodIds.length
       ? supabase.from("class_enrollments").select("class_id, student_id, status, joined_at, removed_at").in("class_id", periodIds)
@@ -90,7 +92,17 @@ export async function getClassStudents(teacherId: string, courseId: string): Pro
       : empty(),
     getWatchList(teacherId),
     getAttentionFlags(teacherId, courseId),
+    // Optional: if it can't be read, the two columns show a dash.
+    supabase.rpc("class_star_activity", { p_course_id: courseId }),
   ]);
+  const weekFor = starWeek.error
+    ? null
+    : new Map(
+        ((starWeek.data ?? []) as { student_id: string; practice_days: number; stars: number }[]).map((r) => [
+          r.student_id,
+          { days: Number(r.practice_days), stars: Number(r.stars) },
+        ]),
+      );
   const labSaves = await labActivity(supabase, periodIds);
   if (codes.error || enrollments.error || extra.error || statuses.error || attempts.error) {
     throw new Error("Could not load this class's students.");
@@ -128,6 +140,7 @@ export async function getClassStudents(teacherId: string, courseId: string): Pro
       ? { proficient: unitSkillIds.filter((id) => proficientIn.get(e.student_id)?.has(id)).length, total: unitSkillIds.length }
       : null,
     extraTime: extraFor.get(e.student_id) ?? null,
+    week: weekFor ? (weekFor.get(e.student_id) ?? { days: 0, stars: 0 }) : null,
     attention: e.status === "active" ? (attentionFor.get(e.student_id) ?? []).filter((a) => a.periodId === null || a.periodId === e.class_id) : [],
   });
 
@@ -201,6 +214,8 @@ export type ClassStudent = {
   skills: StudentSkillRow[];
   /** What their practice would do in each other period, if they moved there. */
   carry: Record<string, CarryCount>;
+  /** Game mode: their last 4 weeks (oldest first), or null if they couldn't be read. */
+  weeks: { weekStart: string; practiceDays: number; stars: number }[] | null;
 };
 
 /** One student's page in a class, or null if they've never been in one of its periods. */
@@ -213,7 +228,7 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
   const periodIds = content.periods.map((p) => p.id);
   if (periodIds.length === 0) return null;
 
-  const [enrollments, extra, statuses, attempts, assignments, watch, profile, flags] = await Promise.all([
+  const [enrollments, extra, statuses, attempts, assignments, watch, profile, flags, starWeeks] = await Promise.all([
     supabase
       .from("class_enrollments")
       .select("class_id, student_id, status, joined_at, removed_at")
@@ -230,6 +245,8 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
     getWatchList(teacherId),
     supabase.from("profiles").select("display_name").eq("id", studentId).maybeSingle(),
     getAttentionFlags(teacherId, courseId),
+    // Optional: if it can't be read, the page says so in that one section.
+    supabase.rpc("student_star_weeks", { p_course_id: courseId, p_student_id: studentId }),
   ]);
   if (enrollments.error || extra.error || statuses.error || attempts.error || assignments.error) {
     throw new Error("Could not load this student.");
@@ -389,6 +406,13 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
     attention,
     work,
     skills,
+    weeks: starWeeks.error
+      ? null
+      : ((starWeeks.data ?? []) as { week_start: string; practice_days: number; stars: number }[]).map((w) => ({
+          weekStart: w.week_start,
+          practiceDays: Number(w.practice_days),
+          stars: Number(w.stars),
+        })),
     carry: carryCounts(
       mine.find((e) => e.status === "active")?.class_id ?? "",
       periodIds,

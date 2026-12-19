@@ -8,6 +8,7 @@ import { ClassSkeleton } from "@/app/ui/class-header";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
 import { RelativeDay } from "@/app/ui/relative-day";
+import { StarWeeks } from "@/app/ui/star-weeks";
 import { StudentSettings, UnitPicker } from "@/app/ui/student-settings";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { requireTeacher } from "@/lib/auth";
@@ -192,6 +193,8 @@ async function Student({
             skills={skills}
             groups={chosen === "all" ? [...content.units, { id: null, title: "No unit" }] : null}
           />
+
+          <StarWeeks name={student.name} weeks={student.weeks} />
         </div>
 
         <StudentSettings

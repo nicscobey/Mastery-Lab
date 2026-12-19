@@ -59,6 +59,7 @@ const RPCS = [
   'start_course_import',
   // Game mode, step 2: the Quest look (docs/game-mode-design.md, GQ1).
   'save_game_settings', 'set_practice_look', 'my_stars',
+  'class_star_activity', 'student_star_weeks', 'period_race', 'course_period_race',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 const ANON_RPCS = ['calendar_feed', 'calendars_to_sync', 'keep_alive', 'record_school_calendar_sync_error_by_key', 'sync_school_calendar_by_key'];
@@ -170,7 +171,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 183 RPCs, 33 RLS helpers and 15 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 187 RPCs, 33 RLS helpers and 15 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

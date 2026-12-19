@@ -8,6 +8,7 @@ import { Card } from "@/app/ui/card";
 import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
 import { LocalTime } from "@/app/ui/local-time";
 import { PeriodChips } from "@/app/ui/period-chips";
+import { PeriodRace } from "@/app/ui/period-race";
 import { ProgressBar } from "@/app/ui/progress-bar";
 import { StudentClassGone, StudentClassHeader, UnitWork } from "@/app/ui/student-class";
 import { flagText, getAttentionFlags, targetOf } from "@/lib/attention";
@@ -17,6 +18,7 @@ import { periodsLabel, proficientLabel, shortPeriod } from "@/lib/class-units";
 import { getLab } from "@/lib/labs/registry";
 import { KindTag } from "@/app/ui/units-board";
 import { getWatchList } from "@/lib/dashboard";
+import { getCoursePeriodRace } from "@/lib/game-data";
 import {
   classPath,
   classStudentsPath,
@@ -74,10 +76,11 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
   const current = content.units.find((u) => u.id === content.course.currentUnitId) ?? null;
   const currentSkills = current ? content.skills.filter((s) => s.unitId === current.id && !s.archived) : [];
 
-  const [watch, flags, proficiency] = await Promise.all([
+  const [watch, flags, proficiency, race] = await Promise.all([
     getWatchList(teacherId),
     getAttentionFlags(teacherId, courseId),
     getClassProficiency(courseId, currentSkills.map((s) => s.id)),
+    getCoursePeriodRace(courseId),
   ]);
   // Watch flags first (the most recent first), then missing work and inactive students.
   const attention = [
@@ -294,6 +297,8 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
           </ul>
         )}
       </Card>
+
+      {race && <PeriodRace race={race} who="teacher" />}
 
       <p className="text-sm text-slate-600">
         Class codes, rosters and each student&rsquo;s work are on the{" "}

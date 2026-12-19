@@ -3,7 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
 import { plainToRichText } from "@/lib/rich-text";
-import { parseStarsInfo, type QuestInfo } from "@/lib/quest";
+import { parseRace, parseStarsInfo, type QuestInfo } from "@/lib/quest";
 import { createClient } from "@/lib/supabase/server";
 import { getCompletedTutorials } from "@/lib/tutorials";
 
@@ -383,7 +383,7 @@ async function questFor(
   const uid = user?.id;
   const klass = cls.data?.classes as { course_id?: string; courses?: { game_quest?: boolean } | null } | null | undefined;
   if (!uid || cls.error || !klass?.course_id || typeof klass.courses?.game_quest !== "boolean") return null;
-  const [profile, status, stars, tours] = await Promise.all([
+  const [profile, status, stars, tours, race] = await Promise.all([
     supabase.from("profiles").select("practice_plain_look").eq("id", uid).maybeSingle(),
     skills.length
       ? supabase
@@ -398,6 +398,9 @@ async function questFor(
       ? supabase.rpc("my_stars", { p_assignment_id: assignmentId, p_attempt_id: attemptId })
       : Promise.resolve({ data: null, error: null }),
     getCompletedTutorials(),
+    klass.courses.game_quest
+      ? supabase.rpc("period_race", { p_assignment_id: assignmentId })
+      : Promise.resolve({ data: null, error: null }),
   ]);
   if (profile.error || status.error) return null;
   const statusOf = new Map((status.data ?? []).map((r) => [r.objective_id as string, r.status as string]));
@@ -411,5 +414,6 @@ async function questFor(
     })),
     stars: stars.error ? null : parseStarsInfo(stars.data),
     starsIntro: !tours.has("stars_intro"),
+    race: race.error ? null : parseRace(race.data),
   };
 }

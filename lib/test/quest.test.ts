@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  afterAward, awardText, goalLine, howStarsWork, missionSteps, missionTitle, reactionLine, resultsLine, startLine, statusWords, stepsText, weekText,
+  afterAward, awardText, goalLine, howStarsWork, parseRace, missionSteps, missionTitle, reactionLine, resultsLine, startLine, statusWords, stepsText, weekText,
   type QuestSkill, type StarAward, type StarsInfo,
 } from "../quest";
 
@@ -105,4 +105,13 @@ test("after an award, today, this run, this week and today's bar move on", () =>
   const next = afterAward(info, award({ earned: 2, today: 5 }));
   assert.deepEqual([next.today, next.run, next.thisWeek, next.lastWeek], [5, 3, 12, 4]);
   assert.deepEqual(next.days.map((d) => d.stars), [7, 5]);
+});
+
+test("the period race: read as given, never with names; fewer than 2 periods is no race", () => {
+  assert.equal(parseRace(null), null);
+  assert.equal(parseRace({ unit_title: "Moles", periods: [{ label: "P1", pct: 40, mine: true }] }), null);
+  assert.deepEqual(
+    parseRace({ unit_title: "Moles", periods: [{ label: "P1", pct: 40, mine: true }, { label: "P2", pct: 120 }] }),
+    { unitTitle: "Moles", periods: [{ label: "P1", pct: 40, mine: true }, { label: "P2", pct: 100, mine: false }] },
+  );
 });

@@ -64,13 +64,19 @@ export function StudentsRoster({
         <p className="border-t border-slate-100 px-5 py-6 text-sm text-slate-500">{emptyText}</p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[46rem] text-left text-sm">
+          <table className="w-full min-w-[54rem] text-left text-sm">
             <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
               <tr>
                 <th scope="col" className="px-5 py-2.5">Student</th>
                 <th scope="col" className="px-3 py-2.5">Period</th>
                 <th scope="col" className="px-3 py-2.5">Last active</th>
                 <th scope="col" className="px-3 py-2.5">{unitTitle ? `${unitTitle} skills` : "Current unit skills"}</th>
+                <th scope="col" className="px-3 py-2.5">
+                  Practice days <span className="font-normal normal-case">(7)</span>
+                </th>
+                <th scope="col" className="px-3 py-2.5">
+                  Stars <span className="font-normal normal-case">(7)</span>
+                </th>
                 <th scope="col" className="px-3 py-2.5">Extra time</th>
                 <th scope="col" className="px-5 py-2.5">Needs attention</th>
               </tr>
@@ -102,6 +108,12 @@ export function StudentsRoster({
                         </div>
                       )}
                     </td>
+                    <td className="px-3 py-3 text-slate-700 tabular-nums" data-testid="practice-days-7">
+                      {r.week ? r.week.days : <span className="text-slate-400">—</span>}
+                    </td>
+                    <td className="px-3 py-3 text-slate-700 tabular-nums" data-testid="stars-7">
+                      {r.week ? r.week.stars : <span className="text-slate-400">—</span>}
+                    </td>
                     <td className="px-3 py-3 text-slate-700">{extraTimeLabel(r.extraTime) ?? <span className="text-slate-400">—</span>}</td>
                     <td className="px-5 py-3">
                       {flagged ? (
@@ -117,7 +129,7 @@ export function StudentsRoster({
               })}
               {shown.length === 0 && (
                 <tr className="border-t border-slate-100">
-                  <td colSpan={6} className="px-5 py-4 text-slate-500">
+                  <td colSpan={8} className="px-5 py-4 text-slate-500">
                     No students match &ldquo;{query.trim()}&rdquo;.
                   </td>
                 </tr>
