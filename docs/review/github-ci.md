@@ -63,10 +63,18 @@ passes on the Mac either way, so it may never have shown in Safari.
 
 ## Checks
 
-- Cloud run [50547696096](https://github.com/nicscobey/Mastery-Lab/actions/runs/50547696096),
-  Dec 19: every job green. Full suite (cloud, without the Mac-only 3D lab
+- Latest cloud run [50550107657](https://github.com/nicscobey/Mastery-Lab/actions/runs/50550107657),
+  Dec 19: every job green after one rerun of lane c (spec 45 in WebKit,
+  "a wrong file says what to do", timed out once; it passed on the rerun).
+  The run before it ([50547696096](https://github.com/nicscobey/Mastery-Lab/actions/runs/50547696096))
+  was green on the first try. Full suite (cloud, without the Mac-only 3D lab
   specs): 338 passed, 0 failed, 18 skipped (WebKit skips in 42 and 43, on
   purpose, as before).
+- **One-off timeouts to watch.** Lane c is the longest and the cloud
+  computer is slow: spec 44 (Chromium, video place after reload) and spec
+  45 (WebKit, wrong file message) each timed out once in 6 cloud runs, and
+  passed on the next. Spec 45's message did the same once on the Mac
+  (`faster-checks.md`). If either fails twice in a row, it's a bug to fix.
 - Earlier runs on this branch failed while it was being set up (DB suite
   missing the app's packages, the 3D labs, spec 46); each is fixed above.
 - Not run locally: another batch had the Mac's browser tests. The
