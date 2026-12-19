@@ -25,7 +25,9 @@ create table public.star_events (
   student_id       uuid not null references public.profiles (id) on delete restrict,
   attempt_id       uuid,
   attempt_item_id  uuid,
-  response_id      bigint references public.question_responses (id) on delete restrict,
+  -- The answer it came with. No foreign key: the answer log is append-only
+  -- already, and the owner's repair tools may need to rewrite it.
+  response_id      bigint,
   objective_id     uuid,
   kind             public.star_kind not null,
   stars            smallint not null check (stars between 1 and 10),

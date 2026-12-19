@@ -106,10 +106,13 @@ test("Plain look: no stars on the page", async ({ page }) => {
 test("phone width: the stars fit, nothing to scroll sideways", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 740 });
   await openPractice(page);
-  await expect(page.getByTestId("star-chip")).toBeVisible();
+  // One chip at a time: on the start screen, then next to the tally.
+  await expect(page.getByTestId("star-chip")).toHaveCount(1);
+  await expect(page.getByTestId("quest-start").getByTestId("star-chip")).toBeVisible();
   const wide = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(await wide()).toBe(0);
   await page.getByRole("button", { name: "Start run" }).click();
+  await expect(page.getByTestId("star-chip")).toHaveCount(1);
   await answerRight(page);
   await expect(page.getByTestId("star-award")).toBeVisible();
   await page.getByRole("button", { name: "End session" }).click();

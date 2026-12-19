@@ -601,7 +601,8 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           This session: {counts.answered} answered, {counts.correct} right
           {counts.voided > 0 && <>, {counts.voided} didn&rsquo;t count</>}
         </p>
-        {showStars && starInfo && <StarChip info={starInfo} />}
+        {/* The start screen shows its own. */}
+        {showStars && starInfo && !(phase === "gate" && !started) && <StarChip info={starInfo} />}
       </div>
 
       {grace && phase === "card" && (
