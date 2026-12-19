@@ -21,6 +21,22 @@ export const CAMERA_DENIED =
   "The camera isn't allowed for this site. To use it, allow the camera in your browser's settings and try again. Or choose files, or use your phone.";
 export const NO_CAMERA = "No camera was found on this computer. Choose files, or use your phone.";
 
+/** The camera's stream, or the plain message for why it didn't start. */
+async function openCamera(): Promise<MediaStream | string> {
+  if (!navigator.mediaDevices?.getUserMedia) return NO_CAMERA;
+  try {
+    return await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1440 } },
+      audio: false,
+    });
+  } catch (e) {
+    const name = e instanceof DOMException ? e.name : "";
+    if (name === "NotAllowedError" || name === "SecurityError") return CAMERA_DENIED;
+    if (name === "NotFoundError" || name === "OverconstrainedError") return NO_CAMERA;
+    return "The camera didn't start. Close other apps that use it, then try again. Or choose files, or use your phone.";
+  }
+}
+
 type State = { kind: "starting" } | { kind: "live" } | { kind: "error"; message: string };
 
 export function Webcam({
@@ -38,7 +54,8 @@ export function Webcam({
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
-  const [state, setState] = useState<State>({ kind: "starting" });
+  // No camera at all is known at once; otherwise it's starting.
+  const [state, setState] = useState<State>(() => (typeof navigator.mediaDevices?.getUserMedia === "function" ? { kind: "starting" } : { kind: "error", message: NO_CAMERA }));
   const [problem, setProblem] = useState<PageProblem>("blurry");
   const [meter, setMeter] = useState(0);
   const [auto, setAuto] = useState(true);
@@ -52,35 +69,29 @@ export function Webcam({
     stream.current = null;
   }, []);
 
-  const start = useCallback(async () => {
-    setState({ kind: "starting" });
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setState({ kind: "error", message: NO_CAMERA });
+  /** Shows the camera's stream, or says why there is none. */
+  const show = useCallback(async (opened: MediaStream | string) => {
+    if (typeof opened === "string") {
+      setState({ kind: "error", message: opened });
       return;
     }
-    try {
-      const s = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1440 } },
-        audio: false,
-      });
-      stream.current = s;
-      if (video.current) {
-        video.current.srcObject = s;
-        await video.current.play().catch(() => {});
-      }
-      setState({ kind: "live" });
-    } catch (e) {
-      const name = e instanceof DOMException ? e.name : "";
-      setState({
-        kind: "error",
-        message: name === "NotAllowedError" || name === "SecurityError" ? CAMERA_DENIED : name === "NotFoundError" || name === "OverconstrainedError" ? NO_CAMERA : "The camera didn't start. Close other apps that use it, then try again. Or choose files, or use your phone.",
-      });
+    stream.current = opened;
+    if (video.current) {
+      video.current.srcObject = opened;
+      await video.current.play().catch(() => {});
     }
+    setState({ kind: "live" });
   }, []);
+
+  const start = useCallback(() => openCamera().then(show), [show]);
 
   // Start on open; stop on close, and whenever the page is hidden.
   useEffect(() => {
-    void start();
+    let open = true;
+    void openCamera().then((opened) => {
+      if (open) return show(opened);
+      if (typeof opened !== "string") opened.getTracks().forEach((t) => t.stop());
+    });
     const hidden = () => {
       if (document.visibilityState === "hidden") {
         stop();
@@ -92,9 +103,10 @@ export function Webcam({
     return () => {
       document.removeEventListener("visibilitychange", hidden);
       window.removeEventListener("pagehide", stop);
+      open = false;
       stop();
     };
-  }, [start, stop]);
+  }, [show, stop]);
 
   const capture = useCallback(() => {
     const v = video.current;
@@ -156,7 +168,11 @@ export function Webcam({
           <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="webcam-error">
             {state.message}
           </p>
-          <button type="button" className={secondaryButtonClass} onClick={() => void start()}>
+          <button type="button" className={secondaryButtonClass} onClick={() => {
+              setState(typeof navigator.mediaDevices?.getUserMedia === "function" ? { kind: "starting" } : { kind: "error", message: NO_CAMERA });
+              void start();
+            }}
+          >
             Try the camera again
           </button>
         </div>

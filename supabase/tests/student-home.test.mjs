@@ -288,7 +288,17 @@ test('privileges: anon may call the feed and nothing new besides', async () => {
       where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute') order by 1`,
   );
   // The school calendar's daily sync (school-calendar.test.mjs) adds three, each needing its key.
-  assert.deepEqual(anonFns.map((r) => r.proname), ['calendar_feed', 'calendars_to_sync', 'keep_alive', 'record_school_calendar_sync_error_by_key', 'sync_school_calendar_by_key']);
+  // The hand-in phone page (hand-in-phone.test.mjs) adds three, each needing a live phone code.
+  assert.deepEqual(anonFns.map((r) => r.proname), [
+    'add_hand_in_phone_page',
+    'calendar_feed',
+    'calendars_to_sync',
+    'hand_in_phone_info',
+    'keep_alive',
+    'record_school_calendar_sync_error_by_key',
+    'redeem_hand_in_phone_code',
+    'sync_school_calendar_by_key',
+  ]);
   await rejects(asAnon('select public.make_calendar_feed()'), '42501');
   void practice;
 });

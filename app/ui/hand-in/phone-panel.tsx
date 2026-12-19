@@ -62,10 +62,8 @@ export function PhonePanel({ assignmentId, onPage, onClose }: { assignmentId: st
     onPageRef.current = onPage;
   }, [onPage]);
 
-  const make = async () => {
-    setError(null);
-    setLive(true);
-    const r = await startHandInPhone(assignmentId);
+  /** Shows a new code and its QR, or why there isn't one. */
+  const show = async (r: Awaited<ReturnType<typeof startHandInPhone>>) => {
     if (!r.phone) {
       setError(r.error ?? "Couldn't make a code. Try again.");
       return;
@@ -75,14 +73,14 @@ export function PhonePanel({ assignmentId, onPage, onClose }: { assignmentId: st
     setSvg(await QRCode.toString(link, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#0f172a", light: "#ffffff" } }));
     setPhone(r.phone);
   };
+  const make = () => startHandInPhone(assignmentId).then(show);
 
   // A code when the panel opens; it stops when the panel closes.
   useEffect(() => {
-    void make();
+    void startHandInPhone(assignmentId).then(show);
     return () => {
       void stopHandInPhone(assignmentId);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opening
   }, [assignmentId]);
 
   // Pick up the phone's photos while the page is in view.
@@ -126,7 +124,11 @@ export function PhonePanel({ assignmentId, onPage, onClose }: { assignmentId: st
           <p className="text-sm text-slate-800" role="status" data-testid="phone-code-stopped">
             The code stopped (they work for 15 minutes).
           </p>
-          <button type="button" className={secondaryButtonClass} onClick={() => void make()}>
+          <button type="button" className={secondaryButtonClass} onClick={() => {
+            setError(null);
+            setLive(true);
+            void make();
+          }}>
             Make a new code
           </button>
         </div>

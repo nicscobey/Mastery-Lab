@@ -124,7 +124,7 @@ H1. **Photo hand-in: the item, the student flow, the PDF** — *done: `photo-han
     drafts; "Hand in N pages" stitches one PDF with pdf-lib (under 2 s for
     10 pages) and a page-1 preview; receipt and "Hand in again"; teacher
     Results table; Needs attention; DB and storage tests as the student.
-H2. **Hand-in from a computer: webcam and phone handoff** — branch
+H2. **Hand-in from a computer: webcam and phone handoff** — *done: `hand-in-camera`, 2026-12-20* — branch
     `hand-in-camera` (from H1). Webcam with a live sharpness meter and
     auto-capture; QR or short code for a phone (hashed, one student and
     item, 15 minutes, rate-limited), pages appear on the computer; each page

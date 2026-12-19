@@ -143,9 +143,10 @@ test("4. the phone: a short code, only the first name and title, a photo that sh
   await expect(phone).toHaveURL(/\/h\/[^/]+$/);
   await expect(phone.getByTestId("phone-title")).toHaveText(title);
   await expect(phone.getByText("Taking photos for Avery")).toBeVisible();
-  const shown = (await phone.locator("body").textContent()) ?? "";
-  expect(shown).not.toContain(`Student ${seed.tag}`);
-  expect(shown).not.toContain("@");
+  // Nothing else about the student reaches the phone, not even in the page's data.
+  const html = await phone.content();
+  expect(html).not.toContain(`Student ${seed.tag}`);
+  expect(html).not.toContain(seed.student.email);
   await expect(phone.getByTestId("phone-pages")).toContainText("2 of 20 pages");
 
   await phone.getByTestId("phone-file-input").setInputFiles(photo);

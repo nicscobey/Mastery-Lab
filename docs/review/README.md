@@ -33,6 +33,13 @@ Each has a recommended answer in the place named.
 From `docs/hand-in-grader-calendar-design.md` (queue C1, H1, H2, G1, G2).
 Not deployed. C1 is on its own branch, `home-calendar`.
 
+- **`hand-in-camera`** (H2, from `photo-hand-in`): **hand in from a
+  computer.** "Use this computer's camera" (a live sharpness meter; takes
+  the picture by itself when the page is steady) and "Use your phone" (a QR
+  code or a short code; the phone needs no sign-in and sees only the first
+  name and title; its photos appear on the computer). Each page says where
+  it came from. One migration; the database can go first, after H1's.
+  Review: `docs/review/hand-in-camera.md`.
 - **`photo-hand-in`** (H1, from `main`): **photo hand-in.** A new item kind,
   Hand-in, on the Units tab: instructions, points, an optional rubric, dates
   and the late policy. Students add photos or PDFs (from the phone's camera
