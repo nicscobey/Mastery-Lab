@@ -118,6 +118,18 @@ All run on this branch, with `main` in it, on 2026-12-18/19:
   failed. The new spec 49 (settings, Students, a student's 4 weeks, the
   class page's race, the student's race, phone width) passed.
 
+### After merging `main` with the video line and Message N (Dec 19, 2026)
+
+Two files clashed, both bookkeeping: the catalog test's counts (now 89
+tables, 86 readable, 218 functions) and the queue's Done list. Hard cards
+and stars don't replace the same database functions: stars read the
+skill's level after hard cards' rules have worked it out.
+
+- Typecheck, lint and build: clean. Unit tests: 523 passed. Database
+  tests: 426 passed.
+- Browser tests, Chromium and WebKit: "Full suite: 376 passed, 0 failed,
+  0 flaky, 18 skipped, 0 didn't run".
+
 ## Hand test
 
 Sign in as the teacher.
