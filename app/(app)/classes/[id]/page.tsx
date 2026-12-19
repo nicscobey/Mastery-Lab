@@ -19,6 +19,7 @@ import { getLab } from "@/lib/labs/registry";
 import { KindTag } from "@/app/ui/units-board";
 import { getWatchList } from "@/lib/dashboard";
 import { getCoursePeriodRace } from "@/lib/game-data";
+import { getMyStarExtraCredit } from "@/lib/star-extra-credit-data";
 import {
   classPath,
   classStudentsPath,
@@ -318,12 +319,13 @@ async function StudentClassDetail({ userId, id }: { userId: string; id: string }
   if (!found) notFound();
   if (found.kind === "period") redirect(`/classes/${found.courseId}`);
   if (found.status !== "active") return <StudentClassGone name={found.name} archived={found.status === "archived"} />;
-  const course = (await getStudentCourses(userId)).find((c) => c.id === id);
+  const [courses, extraCredit] = await Promise.all([getStudentCourses(userId), getMyStarExtraCredit(id)]);
+  const course = courses.find((c) => c.id === id);
   if (!course) notFound();
   return (
     <>
       <StudentClassHeader course={course} tab="work" />
-      <UnitWork course={course} />
+      <UnitWork course={course} extraCredit={extraCredit} />
     </>
   );
 }

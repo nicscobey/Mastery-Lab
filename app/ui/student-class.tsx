@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { extraCreditText } from "@/lib/star-extra-credit";
+import type { MyExtraCredit } from "@/lib/star-extra-credit-data";
 import { Card } from "@/app/ui/card";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { StatusBadge } from "@/app/ui/student-class-list";
@@ -100,7 +102,7 @@ function unitGroups(course: StudentCourse): UnitGroup[] {
   return groups.filter((g) => g.assignments.length > 0);
 }
 
-export function UnitWork({ course }: { course: StudentCourse }) {
+export function UnitWork({ course, extraCredit = [] }: { course: StudentCourse; extraCredit?: MyExtraCredit[] }) {
   const groups = unitGroups(course);
   const openId = openUnitId(
     groups.map((g) => ({ id: g.id, open: g.assignments.filter((a) => a.state === "open") })),
@@ -162,6 +164,21 @@ export function UnitWork({ course }: { course: StudentCourse }) {
                   <AssignmentRow key={a.id} a={a} showClass={false} />
                 ))}
               </ul>
+              {/* Extra credit for stars (GS3), only what the teacher lets students see. */}
+              {extraCredit
+                .filter((x) => (x.unitId ? x.unitId === g.id : g.assignments.some((a) => a.kind === "practice" && a.reviewId === x.reviewId)))
+                .map((x) => (
+                  <p key={x.id} className="border-t border-slate-100 px-5 py-3 text-sm text-slate-700" data-testid="student-extra-credit">
+                    <span className="font-semibold text-amber-900">Extra credit:</span> {x.title} stars ·{" "}
+                    <strong className="tabular-nums">{extraCreditText(x.points, x.possible)}</strong> points
+                    {x.starTarget !== null && (
+                      <span className="text-slate-500">
+                        {" "}
+                        · {x.stars} of {x.starTarget} stars
+                      </span>
+                    )}
+                  </p>
+                ))}
             </div>
           </details>
         );

@@ -3,6 +3,7 @@ import { Fragment } from "react";
 import { LocalTime } from "@/app/ui/local-time";
 import { shortPeriod } from "@/lib/class-units";
 import { cellText, percent, type GradeCell } from "@/lib/grades";
+import { extraCreditText } from "@/lib/star-extra-credit";
 import type { ClassGrades } from "@/lib/grades-data";
 import { reportHref } from "@/lib/labs/registry";
 import { labActivityPath, practiceStudentPath, studentPath, testPaperPath, testResultsPath } from "@/lib/paths";
@@ -15,9 +16,9 @@ import { AcceptLateWork } from "@/app/ui/lab-assignment-forms";
  * row. Every cell is words or a number, so nothing is told by color alone.
  */
 export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseId: string }) {
-  const { columns, groups, averages, selected } = grades;
+  const { columns, extraCredit, groups, averages, selected } = grades;
   const averageLabel = grades.unit === "all" ? "Average" : "Unit average";
-  const span = columns.length + 2;
+  const span = columns.length + extraCredit.length + 2;
 
   return (
     <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">
@@ -41,6 +42,15 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                       {c.kind === "test" ? "closes" : "due"} <LocalTime value={c.due.dueAt} monthDay />
                     </>
                   ) : null}
+                </span>
+              </th>
+            ))}
+            {extraCredit.map((x) => (
+              <th key={x.id} scope="col" className="min-w-36 px-3 py-3 font-normal" data-testid="grades-extra-column">
+                <span className="inline-block rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-900">Extra credit</span>
+                <span className="mt-1 block font-semibold text-slate-900">{x.title}</span>
+                <span className="block text-xs text-slate-500">
+                  {x.categoryName} · up to {Number(x.possible.toFixed(2))} points
                 </span>
               </th>
             ))}
@@ -85,18 +95,23 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                       accept={cell?.kind === "lab" && cell.status === "late" ? { courseId, studentId: r.studentId, name: r.name } : null}
                     />
                   ))}
+                  {extraCredit.map((x, i) => (
+                    <td key={x.id} className="px-3 py-2.5 tabular-nums text-slate-800" data-testid="grades-extra">
+                      {extraCreditText(r.extra[i] ?? 0, x.possible)}
+                    </td>
+                  ))}
                   <td className="border-l border-slate-200 px-3 py-2.5 font-semibold tabular-nums text-slate-900" data-testid="grades-average">
                     {r.average === null ? <span className="font-normal text-slate-500">Not due yet</span> : percent(r.average)}
                   </td>
                 </tr>
               ))}
-              {averages[gi] && <AverageRow average={averages[gi]} columns={columns} />}
+              {averages[gi] && <AverageRow average={averages[gi]} columns={columns} extra={extraCredit.length} />}
             </Fragment>
           ))}
         </tbody>
         {averages.length > groups.length && (
           <tfoot>
-            <AverageRow average={averages[averages.length - 1]} columns={columns} />
+            <AverageRow average={averages[averages.length - 1]} columns={columns} extra={extraCredit.length} />
           </tfoot>
         )}
       </table>
@@ -118,7 +133,7 @@ function cellHref(courseId: string, column: ClassGrades["columns"][number], cell
 }
 
 /** A period's average row (at the end of its group), or All periods (at the bottom). */
-function AverageRow({ average: a, columns }: { average: ClassGrades["averages"][number]; columns: ClassGrades["columns"] }) {
+function AverageRow({ average: a, columns, extra }: { average: ClassGrades["averages"][number]; columns: ClassGrades["columns"]; extra: number }) {
   return (
     <tr className="border-t border-slate-200 bg-slate-50 align-top" data-testid="grades-period-average">
       <th scope="row" className="sticky left-0 z-10 bg-slate-50 px-4 py-2.5 text-left font-semibold text-slate-700">
@@ -139,6 +154,10 @@ function AverageRow({ average: a, columns }: { average: ClassGrades["averages"][
             </span>
           )}
         </td>
+      ))}
+      {/* Extra credit isn't averaged. */}
+      {Array.from({ length: extra }, (_, i) => (
+        <td key={`extra-${i}`} className="px-3 py-2.5" />
       ))}
       <td className="border-l border-slate-200 px-3 py-2.5 font-semibold tabular-nums text-slate-900">
         {a.average === null ? <span className="font-normal text-slate-500">Not due yet</span> : percent(a.average)}
