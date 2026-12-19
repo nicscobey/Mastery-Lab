@@ -2,14 +2,22 @@
 
 Each has a recommended answer in the place named.
 
-1. **Game mode, steps 2 to 4** (points, daily cap, class bar, next year's
-   copy): questions 1 to 4 in `docs/game-mode-design.md`. Answering these
-   lets the next batches start.
-2. **Hard cards count toward Proficient, before it's switched on:**
+1. **Hard cards count toward Proficient, before it's switched on:**
    questions 2 to 5 in `docs/game-mode-path-rule-design.md` (on
    `hard-cards-rule`). Question 6 is answered. The rule stays off.
-3. **A grading view:** questions 1 to 7 in `docs/grader-design.md`, on the
+2. **A grading view:** questions 1 to 7 in `docs/grader-design.md`, on the
    held branch `grader-design`.
+
+# Game mode, steps 2 to 4 (Dec 18, 2026)
+
+Built from Nic's answers in `docs/game-mode-design.md`. Branches in order,
+each from the one before. Not deployed.
+
+- **`game-quest`** (GQ1, from `main`): **the Quest look for practice.** On
+  by default for every class (Class settings › Game mode); each student can
+  switch to the plain look. A start screen, a mission with its steps, Salty's
+  reactions, a results screen. Answers, levels and grades don't change. One
+  database change (two settings). Review: `docs/review/game-quest.md`.
 
 # New, Dec 18, 2026
 
