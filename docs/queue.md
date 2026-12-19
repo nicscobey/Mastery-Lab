@@ -96,11 +96,7 @@ Game mode, steps 2 to 4 (design: `docs/game-mode-design.md`, "Steps 2 to
 never change a score, a skill level or Proficient. Practice only. No
 ranking of students.
 
-GS2. **Teacher side and the period race** — branch `game-stars-teacher`
-    (from GS1): Game mode section in class settings; Practice days (7) and
-    Stars (7) on Students; a 4-week chart on a student's page; the period
-    race on the start and results screens and the class page.
-GS3. **Extra credit for stars** — branch `game-stars-extra-credit` (from
+GS3. **Extra credit for stars** — *waiting for Nic* — branch `game-stars-extra-credit` (from
     GS2). **Ask first:** writes a new gradebook item. The plan waits under
     "Waiting for you" in `docs/review/README.md` until Nic says "go GS3".
 GP1. **Power-ups** — *blocked on step 5* (a card answered with help counts
@@ -111,6 +107,9 @@ GP1. **Power-ups** — *blocked on step 5* (a card answered with help counts
 
 ## Done
 
+- **GS2. Stars, the teacher side and the period race**: branch
+  `game-stars-teacher` (from `game-stars`), 2026-12-19. Review:
+  `docs/review/game-stars-teacher.md`.
 - **GS1. Stars, the student side**: branch `game-stars` (from `game-quest`),
   2026-12-18. Review: `docs/review/game-stars.md`.
 - **GQ1. Quest look**: branch `game-quest` (from `main`), 2026-12-18.

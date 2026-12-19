@@ -90,7 +90,33 @@ page sends. **Order:** after GS1's migration (20270110).
 
 ## Checks
 
-(below)
+All run on this branch, with `main` in it, on 2026-12-18/19:
+
+- Typecheck, lint and build: clean.
+- Unit tests: 488 passed (the race read as given, fewer than 2 periods is
+  no race; the settings' defaults and database names).
+- Database tests: 367 passed, with `game-stars-teacher.test.mjs`: the
+  settings for the class teacher only, bad goals refused (4, 101, 7.5, "20",
+  empty), and the goal is what stars use; Practice days and Stars and the 4
+  weeks for the class teacher only (another teacher, a student and a
+  student never in the class are refused); the race at 20% and 0% with a
+  3-student period left out, the student's own period marked, no names or
+  stars in it, the class page's race for the current unit, off when the race
+  or the Quest look is off, and gone when a removed student leaves only one
+  period of 5. GQ1's settings test now expects all three settings back.
+  The catalog: 187 functions.
+- Spec 08 now expects the two new Students columns (they come after Extra
+  time, so its other checks are unchanged).
+- **Full browser run** (`npm run test:e2e`): "Full suite: 339 passed, 4
+  failed, 0 flaky, 18 skipped, 11 didn't run". Spec 15 (assessment
+  builder) failed at its Archive step, and 18 and 21 build on its Period
+  3, so they failed after it. Spec 31 test 5: the student's page didn't
+  load because the sidebar's class list read failed once ("Could not load
+  your classes." in the server log). These branches don't change that code.
+  The same test failed the same way in `game-quest`'s full run. **Rerun
+  once** (15, 18, 21, 31 with the specs they depend on): 68 passed, 0
+  failed. The new spec 49 (settings, Students, a student's 4 weeks, the
+  class page's race, the student's race, phone width) passed.
 
 ## Hand test
 
