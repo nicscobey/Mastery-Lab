@@ -2,7 +2,11 @@
 
 import { useState } from "react";
 import { primaryButtonClass } from "@/app/ui/form-styles";
-import { missionSteps, missionTitle, startLine, statusWords, stepsText, type QuestSkill } from "@/lib/quest";
+import {
+  awardText, howStarsWork, missionSteps, missionTitle, stars as starWord, startLine, statusWords, stepsText, weekText,
+  type QuestSkill, type StarAward, type StarsInfo,
+} from "@/lib/quest";
+import { completeTutorial } from "@/lib/tutorial-actions";
 import { setPracticeLook } from "@/lib/practice-actions";
 
 // The Quest look for practice (docs/game-mode-design.md, step 2, GQ1): a
@@ -97,17 +101,21 @@ export function QuestStart({
   onStart,
   pending,
   error,
+  stars,
 }: {
   title: string;
   skills: QuestSkill[];
   onStart: () => void;
   pending: boolean;
   error: React.ReactNode;
+  /** Today's stars and "How stars work" (GS1). */
+  stars?: React.ReactNode;
 }) {
   return (
     <section className="space-y-5 rounded-xl border border-sky-200 bg-sky-50 p-6 shadow-xs" data-testid="quest-start">
       <h2 className="text-2xl font-extrabold text-slate-900">Today&rsquo;s run: {title}</h2>
       <SaltySays line={startLine(skills)} />
+      {stars}
       {skills.length > 0 && (
         <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
           <h3 className="text-sm font-bold text-slate-900">Your skills in this practice</h3>
@@ -143,6 +151,7 @@ export function QuestResults({
   voided,
   reached,
   line,
+  stars,
   children,
 }: {
   ended: "done" | "idle";
@@ -151,6 +160,8 @@ export function QuestResults({
   voided: number;
   reached: string[];
   line: string;
+  /** Stars this run and this week (GS1). */
+  stars?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
@@ -175,6 +186,7 @@ export function QuestResults({
           <dd className="text-2xl font-extrabold text-slate-900">{correct}</dd>
         </div>
       </dl>
+      {stars}
       {voided > 0 && (
         <p className="text-sm text-amber-800">
           {voided} {voided === 1 ? "question" : "questions"} didn&rsquo;t count because you left the run.
@@ -218,5 +230,122 @@ export function PlainLookSwitch({ plain, onChange }: { plain: boolean; onChange:
         {state === "error" && <span className="text-red-700">Not saved: it&rsquo;s set for now. Check your connection and switch it again.</span>}
       </span>
     </span>
+  );
+}
+
+function Star({ className = "size-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={`${className} shrink-0`} fill="currentColor" aria-hidden="true">
+      <path d="M12 1.8l3.1 6.4 7 1-5.1 4.9 1.2 7-6.2-3.3-6.2 3.3 1.2-7L1.9 9.2l7-1z" />
+    </svg>
+  );
+}
+
+/** "★ 7 / 20 today": today's stars from answers against the class's daily goal. */
+export function StarChip({ info }: { info: StarsInfo }) {
+  const done = info.today >= info.goal;
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold ${
+        done ? "border-accent-300 bg-accent-50 text-accent-800" : "border-amber-200 bg-amber-50 text-amber-900"
+      }`}
+      data-testid="star-chip"
+    >
+      <Star className="size-4 text-amber-500" />
+      <span className="sr-only">Stars today: </span>
+      {info.today} / {info.goal} today
+      {done && <span className="font-medium">· Goal reached</span>}
+    </span>
+  );
+}
+
+/**
+ * "How stars work": open the first time a student sees stars, until they press
+ * Got it; a closed disclosure after that.
+ */
+export function HowStars({ goal, intro }: { goal: number; intro: boolean }) {
+  const [open, setOpen] = useState(intro);
+  const how = howStarsWork(goal);
+  return (
+    <details
+      className="rounded-xl border border-amber-200 bg-white px-4 py-3 text-sm"
+      open={open}
+      onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}
+      data-testid="how-stars"
+    >
+      <summary className="cursor-pointer font-bold text-slate-900">How stars work</summary>
+      <p className="mt-2 font-semibold text-slate-900" data-testid="how-stars-lead">{how.lead}</p>
+      <ul className="mt-2 list-disc space-y-1 pl-5 text-slate-700">
+        {how.rules.map((r) => (
+          <li key={r}>{r}</li>
+        ))}
+      </ul>
+      {intro && (
+        <button
+          type="button"
+          className="mt-3 min-h-10 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+          onClick={() => {
+            setOpen(false);
+            void completeTutorial("stars_intro");
+          }}
+        >
+          Got it
+        </button>
+      )}
+    </details>
+  );
+}
+
+/** "+2 stars: right answer, comeback", after an answer. */
+export function StarAwardLine({ award }: { award: StarAward }) {
+  const text = awardText(award);
+  if (!text) return null;
+  return (
+    <p
+      className={`inline-flex items-center gap-1.5 text-sm font-semibold ${award.earned > 0 ? "text-amber-800" : "text-slate-600"}`}
+      aria-live="polite"
+      data-testid="star-award"
+    >
+      {award.earned > 0 && <Star className="size-4 text-amber-500" />}
+      {text}
+    </p>
+  );
+}
+
+const DAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
+const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+/** The results screen's stars: this run, and this week (Monday to Sunday) next to last week. Never anyone else's. */
+export function StarsSummary({ info }: { info: StarsInfo }) {
+  const week = info.days.slice(-7);
+  const top = Math.max(1, ...week.map((d) => d.stars));
+  return (
+    <div className="rounded-xl border border-amber-200 bg-white px-4 py-3" data-testid="stars-summary">
+      <p className="inline-flex items-center gap-1.5 font-bold text-slate-900" data-testid="stars-run">
+        <Star className="size-5 text-amber-500" />
+        {starWord(info.run)} this run
+      </p>
+      <p className="mt-1 text-sm text-slate-700" data-testid="stars-week">
+        {weekText(info.thisWeek, info.lastWeek)}
+      </p>
+      <ol className="mt-3 grid grid-cols-7 items-end gap-1.5" aria-label="Your stars each day this week">
+        {week.map((d, i) => (
+          <li key={d.day} className="flex flex-col items-center gap-1">
+            <span className="sr-only">
+              {DAY_NAMES[i]}: {starWord(d.stars)}
+            </span>
+            <span className="flex h-12 w-full items-end" aria-hidden="true">
+              <span
+                className={`w-full rounded-t ${d.day === info.schoolDay ? "bg-amber-500" : "bg-amber-300"}`}
+                style={{ height: d.stars > 0 ? `${Math.max(8, Math.round((d.stars / top) * 100))}%` : "2px" }}
+              />
+            </span>
+            <span className={`text-[11px] ${d.day === info.schoolDay ? "font-bold text-slate-900" : "text-slate-600"}`} aria-hidden="true">
+              {DAY_LETTERS[i]}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }

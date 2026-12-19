@@ -3,8 +3,9 @@ import { getCurrentUser } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
 import { plainToRichText } from "@/lib/rich-text";
-import type { QuestInfo } from "@/lib/quest";
+import { parseStarsInfo, type QuestInfo } from "@/lib/quest";
 import { createClient } from "@/lib/supabase/server";
+import { getCompletedTutorials } from "@/lib/tutorials";
 
 // Student-side reads. RLS limits everything to the signed-in student's own
 // rows (design §9); question content and answers only ever come from the
@@ -359,7 +360,7 @@ export async function getAttempt(attemptId: string): Promise<AttemptView | null>
     marks: recent.error ? null : marks,
     referenceSheets: allowedSheets(sheets.data?.reference_sheet_ids),
     calculator: calculatorOf((sheets.data?.reviews as { calculator?: unknown } | null)?.calculator),
-    quest: await questFor(supabase, p.assignment_id, ids.map((id) => ({ id, title: titleFor.get(id) ?? "Objective" })), recent.error ? null : marks),
+    quest: await questFor(supabase, p.assignment_id, p.attempt_id, ids.map((id) => ({ id, title: titleFor.get(id) ?? "Objective" })), recent.error ? null : marks),
   };
 }
 
@@ -371,6 +372,7 @@ export async function getAttempt(attemptId: string): Promise<AttemptView | null>
 async function questFor(
   supabase: Awaited<ReturnType<typeof createClient>>,
   assignmentId: string,
+  attemptId: string,
   skills: { id: string; title: string }[],
   marks: Record<string, boolean[]> | null,
 ): Promise<QuestInfo | null> {
@@ -381,7 +383,7 @@ async function questFor(
   const uid = user?.id;
   const klass = cls.data?.classes as { course_id?: string; courses?: { game_quest?: boolean } | null } | null | undefined;
   if (!uid || cls.error || !klass?.course_id || typeof klass.courses?.game_quest !== "boolean") return null;
-  const [profile, status] = await Promise.all([
+  const [profile, status, stars, tours] = await Promise.all([
     supabase.from("profiles").select("practice_plain_look").eq("id", uid).maybeSingle(),
     skills.length
       ? supabase
@@ -391,6 +393,11 @@ async function questFor(
           .eq("student_id", uid)
           .in("objective_id", skills.map((s) => s.id))
       : Promise.resolve({ data: [], error: null }),
+    // Stars are optional: if they can't be read, the page shows none.
+    klass.courses.game_quest
+      ? supabase.rpc("my_stars", { p_assignment_id: assignmentId, p_attempt_id: attemptId })
+      : Promise.resolve({ data: null, error: null }),
+    getCompletedTutorials(),
   ]);
   if (profile.error || status.error) return null;
   const statusOf = new Map((status.data ?? []).map((r) => [r.objective_id as string, r.status as string]));
@@ -402,5 +409,7 @@ async function questFor(
       status: statusOf.get(s.id) === "proficient" ? "proficient" : statusOf.has(s.id) ? "developing" : "not_started",
       marks: marks ? (marks[s.id] ?? []) : null,
     })),
+    stars: stars.error ? null : parseStarsInfo(stars.data),
+    starsIntro: !tours.has("stars_intro"),
   };
 }

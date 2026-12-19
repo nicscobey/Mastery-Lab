@@ -8,16 +8,17 @@ import { GoalReached, NextGoal } from "@/app/ui/next-goal";
 import { useInBrowser } from "@/app/ui/local-time";
 import { ProgressBar } from "@/app/ui/progress-bar";
 import { GuidedTour } from "@/app/ui/guided-tour";
-import { MissionHeader, PlainLookSwitch, QuestResults, QuestStart, SaltySays } from "@/app/ui/quest";
+import { HowStars, MissionHeader, PlainLookSwitch, QuestResults, QuestStart, SaltySays, StarAwardLine, StarChip, StarsSummary } from "@/app/ui/quest";
 import { StudentTools } from "@/app/ui/student-tools/student-tools";
 import { STUDENT_PRACTICE_TOUR } from "@/app/ui/tutorial-steps";
 import { createFullscreenGrace } from "@/lib/fullscreen-grace";
 import { MASTERY_RULE } from "@/lib/mastery-rule";
 import type { AttemptItem, AttemptView } from "@/lib/practice";
-import { reactionLine, resultsLine } from "@/lib/quest";
+import { afterAward, goalLine, reactionLine, resultsLine, type StarsInfo } from "@/lib/quest";
 import { goalText, meetsRule, moreRightNeeded } from "@/lib/student-pages";
 import {
   finishAttempt,
+  getMyStars,
   nextCard,
   startPractice,
   submitAnswer,
@@ -120,6 +121,10 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   const [started, setStarted] = useState(false);
   // Skills that reached Proficient in this sitting, for the results screen.
   const [reachedRun, setReachedRun] = useState<string[]>([]);
+  // Stars (GS1): the server decides them with each answer; this only keeps
+  // the page's count in step. Null when stars are off or couldn't be read.
+  const [starInfo, setStarInfo] = useState<StarsInfo | null>(attempt.quest?.stars ?? null);
+  const showStars = quest && starInfo !== null;
   const [pending, startTransition] = useTransition();
   const nextRef = useRef<HTMLButtonElement>(null);
   // Only the practice area goes full screen, not the whole page. With the
@@ -346,7 +351,12 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
       const reached = Boolean(f.objective?.mastered && before && !meetsRule(before, before.length));
       const comeback =
         f.isCorrect &&
-        history.some((h) => h.answered && !h.voided && h.isCorrect === false && h.objectiveId === card.objectiveId && h.prompt === card.prompt);
+        (f.stars?.reasons.some((r) => r.kind === "comeback") ||
+          history.some((h) => h.answered && !h.voided && h.isCorrect === false && h.objectiveId === card.objectiveId && h.prompt === card.prompt));
+      if (f.stars) {
+        const award = f.stars;
+        setStarInfo((s) => (s ? afterAward(s, award) : s));
+      }
       setShown({ ...card, feedback: f, selected: choice, reached, comeback });
       if (reached) {
         const skill = titleFor.get(card.objectiveId) ?? "This skill";
@@ -395,6 +405,12 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
       }
       phaseRef.current = "summary";
       if (r.counts) setCounts(r.counts);
+      // The run's and week's stars, fresh from the server; the page's own
+      // count stands if this can't be read.
+      if (starInfo) {
+        const fresh = await getMyStars(attempt.assignmentId, attempt.attemptId);
+        if (fresh) setStarInfo(fresh);
+      }
       if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
       setShown(null);
       setPhase("summary");
@@ -487,6 +503,14 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           voided={counts.voided}
           reached={reachedRun}
           line={resultsLine({ answered: counts.answered, correct: counts.correct, reached: reachedRun })}
+          stars={
+            showStars && starInfo ? (
+              <>
+                <StarsSummary info={starInfo} />
+                <HowStars goal={starInfo.goal} intro={false} />
+              </>
+            ) : null
+          }
         >
           {againButtons}
         </QuestResults>
@@ -572,10 +596,13 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           </button>
         </div>
       </div>
-      <p className="text-sm text-slate-600" data-testid="session-tally" data-tour="session-tally">
-        This session: {counts.answered} answered, {counts.correct} right
-        {counts.voided > 0 && <>, {counts.voided} didn&rsquo;t count</>}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-slate-600" data-testid="session-tally" data-tour="session-tally">
+          This session: {counts.answered} answered, {counts.correct} right
+          {counts.voided > 0 && <>, {counts.voided} didn&rsquo;t count</>}
+        </p>
+        {showStars && starInfo && <StarChip info={starInfo} />}
+      </div>
 
       {grace && phase === "card" && (
         // Covers the page (and the question) until the student is back in full screen.
@@ -608,6 +635,14 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           onStart={enterFullscreen}
           pending={pending}
           error={errorBox}
+          stars={
+            showStars && starInfo ? (
+              <div className="space-y-3">
+                <StarChip info={starInfo} />
+                <HowStars goal={starInfo.goal} intro={attempt.quest?.starsIntro ?? false} />
+              </div>
+            ) : null
+          }
         />
       )}
       {phase === "gate" && !(quest && !started) && (
@@ -720,16 +755,24 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
                 reached={shown.reached ?? false}
                 salty={
                   quest ? (
-                    <SaltySays
-                      size={48}
-                      line={reactionLine({
-                        isCorrect: shown.feedback.isCorrect,
-                        comeback: shown.comeback ?? false,
-                        reached: shown.reached ?? false,
-                        skill: titleFor.get(shown.objectiveId) ?? "this skill",
-                        explanation: Boolean(shown.feedback.explanation),
-                      })}
-                    />
+                    <>
+                      <SaltySays
+                        size={48}
+                        line={
+                          // Reaching Proficient comes first; then the day's goal.
+                          showStars && shown.feedback.stars?.goalReachedNow && !shown.reached
+                            ? goalLine(shown.feedback.stars.goal)
+                            : reactionLine({
+                                isCorrect: shown.feedback.isCorrect,
+                                comeback: shown.comeback ?? false,
+                                reached: shown.reached ?? false,
+                                skill: titleFor.get(shown.objectiveId) ?? "this skill",
+                                explanation: Boolean(shown.feedback.explanation),
+                              })
+                        }
+                      />
+                      {showStars && shown.feedback.stars && <StarAwardLine award={shown.feedback.stars} />}
+                    </>
                   ) : null
                 }
               >

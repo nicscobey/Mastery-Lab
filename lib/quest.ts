@@ -17,6 +17,10 @@ export type QuestInfo = {
   plain: boolean;
   /** The skills in this practice, in order, for the start screen. */
   skills: QuestSkill[];
+  /** The student's stars (GS1); null if they couldn't be read, and the page shows none. */
+  stars: StarsInfo | null;
+  /** Show "How stars work" open, the first time. */
+  starsIntro: boolean;
 };
 
 const rightIn = (marks: boolean[], n: number) => marks.slice(0, n).filter(Boolean).length;
@@ -86,4 +90,115 @@ export function resultsLine(r: { answered: number; correct: number; reached: str
   if (r.answered === 0) return "No questions this time. Come back when you're ready.";
   if (r.correct === r.answered) return "Every answer right. Great run!";
   return "Good practice. Coming back on another day is how it sticks.";
+}
+
+// ---------------------------------------------------------------------------
+// Stars (docs/game-mode-design.md, step 3, GS1). The server decides every
+// star inside the answer; these only say what it decided.
+// ---------------------------------------------------------------------------
+
+export type StarKind = "right" | "comeback" | "proficient" | "fluent";
+
+/** What one answer earned (submit_response's "stars"). */
+export type StarAward = {
+  earned: number;
+  reasons: { kind: StarKind; stars: number }[];
+  today: number;
+  goal: number;
+  /** This answer filled the day's goal. */
+  goalReachedNow: boolean;
+  /** A right answer that earned fewer stars because the goal was already met. */
+  overGoal: boolean;
+};
+
+/** The student's own stars for the practice page (my_stars). */
+export type StarsInfo = {
+  today: number;
+  goal: number;
+  /** Stars this sitting. */
+  run: number;
+  thisWeek: number;
+  lastWeek: number;
+  /** The school day, YYYY-MM-DD. */
+  schoolDay: string;
+  /** Last week's and this week's days, Monday first (14). */
+  days: { day: string; stars: number }[];
+};
+
+export const STAR_REASON: Record<StarKind, string> = {
+  right: "right answer",
+  comeback: "comeback",
+  proficient: "reached Proficient",
+  fluent: "reached Fluent",
+};
+
+export const stars = (n: number) => `${n} ${n === 1 ? "star" : "stars"}`;
+
+/** "+2 stars: right answer, comeback"; null when there's nothing to say. */
+export function awardText(a: StarAward): string | null {
+  if (a.earned > 0) return `+${stars(a.earned)}: ${a.reasons.map((r) => STAR_REASON[r.kind]).join(", ")}`;
+  if (a.overGoal) return "Daily goal reached: no stars for this one, but it still counts toward Proficient.";
+  return null;
+}
+
+/** Salty, on the answer that fills the daily goal. */
+export function goalLine(goal: number) {
+  return `That's ${stars(goal)} today: goal reached! Keep going if you like. Every answer still counts toward Proficient.`;
+}
+
+/** "This week: 34 stars (last week: 20)". */
+export function weekText(thisWeek: number, lastWeek: number) {
+  return `This week: ${stars(thisWeek)} (last week: ${lastWeek})`;
+}
+
+/** The "How stars work" panel, in order. The first line is Nic's, word for word. */
+export function howStarsWork(goal: number) {
+  return {
+    lead: "Stars show how much good practice you've done. Your grade comes from reaching Proficient.",
+    rules: [
+      "1 star for each right answer.",
+      "+1 more when you get a question right that you missed last time (a comeback).",
+      "+5 when a skill reaches Proficient, and +10 when it reaches Fluent (the first time in this practice).",
+      "A wrong answer is 0. Stars never go down.",
+      `Daily goal: ${stars(goal)} from answers. After that, keep going if you like: your answers still count toward Proficient, and Proficient and Fluent stars still count.`,
+    ],
+  };
+}
+
+/** The star part of the practice page, after an answer: today's count moves on. */
+export function afterAward(info: StarsInfo, a: StarAward): StarsInfo {
+  const days = info.days.map((d) => (d.day === info.schoolDay ? { ...d, stars: d.stars + a.earned } : d));
+  return { ...info, today: a.today, goal: a.goal, run: info.run + a.earned, thisWeek: info.thisWeek + a.earned, days };
+}
+
+const KINDS: StarKind[] = ["right", "comeback", "proficient", "fluent"];
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** submit_response's "stars", or null (stars off, or anything unexpected). */
+export function parseStarAward(v: unknown): StarAward | null {
+  if (!isObj(v) || !Array.isArray(v.reasons)) return null;
+  return {
+    earned: Number(v.earned) || 0,
+    reasons: v.reasons
+      .filter((r): r is { kind: StarKind; stars: number } => isObj(r) && KINDS.includes(r.kind as StarKind))
+      .map((r) => ({ kind: r.kind, stars: Number(r.stars) || 0 })),
+    today: Number(v.today) || 0,
+    goal: Number(v.goal) || 0,
+    goalReachedNow: v.goal_reached_now === true,
+    overGoal: v.over_goal === true,
+  };
+}
+
+/** my_stars's result, or null (stars off, or anything unexpected). */
+export function parseStarsInfo(v: unknown): StarsInfo | null {
+  if (!isObj(v) || !Array.isArray(v.days) || typeof v.school_day !== "string") return null;
+  return {
+    today: Number(v.today) || 0,
+    goal: Number(v.goal) || 0,
+    run: Number(v.run) || 0,
+    thisWeek: Number(v.this_week) || 0,
+    lastWeek: Number(v.last_week) || 0,
+    schoolDay: v.school_day,
+    days: v.days.filter(isObj).map((d) => ({ day: String(d.day), stars: Number(d.stars) || 0 })),
+  };
 }

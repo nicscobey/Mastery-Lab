@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
+import { parseStarAward, parseStarsInfo, type StarAward, type StarsInfo } from "@/lib/quest";
 import { createClient } from "@/lib/supabase/server";
 
 // Practice writes. Grading, mastery and question selection all happen in the
@@ -28,6 +29,8 @@ export type AnswerFeedback = {
   responseMs: number | null;
   /** The student's previous time on this question in this assignment. */
   previousResponseMs: number | null;
+  /** Stars this answer earned, as the server decided (null when stars are off). */
+  stars: StarAward | null;
 };
 
 export type Card = {
@@ -100,6 +103,7 @@ export async function submitAnswer(
     current_pct: number | string | null;
     response_ms: number | null;
     previous_response_ms: number | null;
+    stars?: unknown;
   };
   // For the next-goal meter. The answer is already saved: if this read fails,
   // practice goes on without the meter. (The view only holds the caller's own.)
@@ -128,6 +132,7 @@ export async function submitAnswer(
       currentPct: Number(r.current_pct ?? 0),
       responseMs: r.response_ms,
       previousResponseMs: r.previous_response_ms,
+      stars: parseStarAward(r.stars),
     },
   };
 }
@@ -165,4 +170,12 @@ export async function setPracticeLook(plain: boolean): Promise<ActionResult<bool
   const { error } = await supabase.rpc("set_practice_look", { p_plain: plain });
   if (error) return { ok: false, error: explain(error) };
   return { ok: true, value: plain };
+}
+
+/** The student's own stars, fresh, for the results screen; null if they can't be read. */
+export async function getMyStars(assignmentId: string, attemptId: string): Promise<StarsInfo | null> {
+  if (!isUuid(assignmentId) || !isUuid(attemptId)) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("my_stars", { p_assignment_id: assignmentId, p_attempt_id: attemptId });
+  return error ? null : parseStarsInfo(data);
 }

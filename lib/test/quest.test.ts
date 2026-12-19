@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { missionSteps, missionTitle, reactionLine, resultsLine, startLine, statusWords, stepsText, type QuestSkill } from "../quest";
+import {
+  afterAward, awardText, goalLine, howStarsWork, missionSteps, missionTitle, reactionLine, resultsLine, startLine, statusWords, stepsText, weekText,
+  type QuestSkill, type StarAward, type StarsInfo,
+} from "../quest";
 
 const R = true;
 const W = false;
@@ -73,4 +76,33 @@ test("Salty's results line never talks about speed or volume", () => {
   for (const line of [resultsLine({ answered: 30, correct: 30, reached: [] }), reactionLine({ ...{ isCorrect: true, comeback: false, reached: false, skill: "x", explanation: false } })]) {
     assert.doesNotMatch(line, /fast|quick|speed|seconds|points|master/i);
   }
+});
+
+const award = (over: Partial<StarAward>): StarAward => ({ earned: 0, reasons: [], today: 0, goal: 20, goalReachedNow: false, overGoal: false, ...over });
+
+test("stars after an answer say what the server gave, and why; never 'points'", () => {
+  assert.equal(awardText(award({ earned: 1, reasons: [{ kind: "right", stars: 1 }] })), "+1 star: right answer");
+  assert.equal(
+    awardText(award({ earned: 7, reasons: [{ kind: "right", stars: 1 }, { kind: "comeback", stars: 1 }, { kind: "proficient", stars: 5 }] })),
+    "+7 stars: right answer, comeback, reached Proficient",
+  );
+  assert.equal(awardText(award({ earned: 0 })), null, "a wrong answer: nothing to say");
+  assert.match(awardText(award({ earned: 0, overGoal: true })) ?? "", /still counts toward Proficient/);
+  assert.match(goalLine(20), /20 stars today: goal reached/);
+  assert.equal(weekText(1, 0), "This week: 1 star (last week: 0)");
+  const how = howStarsWork(20);
+  assert.equal(how.lead, "Stars show how much good practice you've done. Your grade comes from reaching Proficient.");
+  for (const line of [how.lead, ...how.rules, goalLine(20), weekText(3, 4)]) {
+    assert.doesNotMatch(line, /point|master|extra credit|fast|speed/i, line);
+  }
+});
+
+test("after an award, today, this run, this week and today's bar move on", () => {
+  const info: StarsInfo = {
+    today: 3, goal: 20, run: 1, thisWeek: 10, lastWeek: 4, schoolDay: "2026-12-18",
+    days: [{ day: "2026-12-17", stars: 7 }, { day: "2026-12-18", stars: 3 }],
+  };
+  const next = afterAward(info, award({ earned: 2, today: 5 }));
+  assert.deepEqual([next.today, next.run, next.thisWeek, next.lastWeek], [5, 3, 12, 4]);
+  assert.deepEqual(next.days.map((d) => d.stars), [7, 5]);
 });
