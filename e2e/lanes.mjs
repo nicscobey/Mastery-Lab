@@ -21,14 +21,14 @@ const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => Stri
 export const LANES = [
   { name: 'a', prefixes: [...range(0, 14), '32'] },
   { name: 'b', prefixes: range(15, 22) },
-  { name: 'c', prefixes: [...range(23, 29), '31', '44', '45', '46', '47', '48', '49', '52', '53'] },
+  { name: 'c', prefixes: [...range(23, 29), '31', '44', '45', '46', '47', '48', '49', '52', '53', '54'] },
   { name: 'labs', prefixes: ['30', '33', '34', '35', '36', '37', '38', '39', '40'] },
 ];
 
 // These measure speed or timing (frames a second, a slowed processor, the
 // first moments of a page), so they run last, alone, on a calm machine, as
 // they were written to: the "quiet" lane, after every other lane is done.
-export const QUIET = ['41', '42', '43'];
+export const QUIET = ['41', '42', '43', '55'];
 
 export const laneOf = (file) => {
   const prefix = file.replace(/^.*\//, '').slice(0, 2);

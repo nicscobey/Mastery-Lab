@@ -82,6 +82,9 @@ const RPCS = [
   // H2: the phone handoff (the computer's side; the phone's three are also anon's).
   'start_hand_in_phone', 'stop_hand_in_phone', 'claim_hand_in_phone_pages', 'drop_hand_in_phone_page', 'hand_in_phone_state',
   'redeem_hand_in_phone_code', 'hand_in_phone_info', 'add_hand_in_phone_page',
+  // G1: the grader (scores, marks, saved comments, when students see scores).
+  'save_hand_in_grade', 'save_hand_in_mark', 'remove_hand_in_mark', 'save_teacher_comment', 'remove_teacher_comment',
+  'save_hand_in_results_release', 'release_hand_in_results', 'my_hand_in_feedback',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 // The hand-in phone (H2) has no session either: each refuses without a live code.
@@ -136,7 +139,7 @@ const DEFERRED_TRIGGER_FUNCTIONS = [
   'tg_check_shared_skill',
 ];
 const VIEWS = [
-  'assessment_item_stats', 'assessment_skill_stats', 'assignment_summary', 'class_progress_summary', 'grade_sync_states', 'gradebook_cells', 'hand_in_cells', 'held_questions', 'lab_gradebook_cells', 'my_assignments', 'my_attempt_history',
+  'assessment_item_stats', 'assessment_skill_stats', 'assignment_summary', 'class_progress_summary', 'grade_sync_states', 'gradebook_cells', 'hand_in_cells', 'hand_in_gradebook_cells', 'held_questions', 'lab_gradebook_cells', 'my_assignments', 'my_attempt_history',
   'my_grade_history', 'my_hand_ins', 'my_lab_assignments', 'my_recent_answers', 'my_tests', 'my_video_assignments', 'practice_answers', 'skill_proficiency_by_period', 'skill_question_stats', 'student_assignment_grades', 'student_inactive', 'student_missing_work', 'student_objective_fluency', 'student_objective_progress', 'student_skill_status',
   'student_speed_flags', 'student_struggling', 'student_watch_list', 'test_gradebook_cells', 'video_gradebook_cells',
 ];
@@ -149,10 +152,10 @@ after(async () => {
   await s.close();
 });
 
-test('97 tables, all with RLS enabled', async () => {
+test('100 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 97);
+  assert.equal(rows.length, 100);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -167,10 +170,10 @@ test('RLS policies are SELECT-only and cover every table except the two wrong-co
   assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts', 'hand_in_code_guesses']);
 });
 
-test('authenticated: SELECT on 91 tables (not calendar_feeds) + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 94 tables (not calendar_feeds) + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 91);
+  assert.equal(full.length, 94);
   assert.ok(!full.some((r) => ['calendar_feeds', 'enrollment_code_attempts', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
@@ -207,7 +210,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 243 RPCs, 40 RLS helpers and 17 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 251 RPCs, 40 RLS helpers and 17 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);
@@ -276,7 +279,7 @@ test('every deferrable constraint trigger runs a SECURITY DEFINER function', asy
   assert.ok(rows.every((r) => r.prosecdef));
 });
 
-test('31 views, all security_invoker and readable by authenticated only', async () => {
+test('32 views, all security_invoker and readable by authenticated only', async () => {
   const rows = await s.query(`select c.relname, c.reloptions, has_table_privilege('authenticated', c.oid, 'SELECT') as sel
     from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'v' order by 1`);
   assert.deepEqual(rows.map((r) => r.relname), VIEWS);

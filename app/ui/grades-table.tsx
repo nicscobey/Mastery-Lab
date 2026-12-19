@@ -5,7 +5,7 @@ import { shortPeriod } from "@/lib/class-units";
 import { cellText, percent, type GradeCell } from "@/lib/grades";
 import type { ClassGrades } from "@/lib/grades-data";
 import { reportHref } from "@/lib/labs/registry";
-import { labActivityPath, practiceStudentPath, studentPath, testPaperPath, testResultsPath, videoPath } from "@/lib/paths";
+import { graderPath, labActivityPath, practiceStudentPath, studentPath, testPaperPath, testResultsPath, videoPath } from "@/lib/paths";
 import { KindTag } from "@/app/ui/units-board";
 import { AcceptLateWork } from "@/app/ui/lab-assignment-forms";
 
@@ -112,6 +112,7 @@ function cellHref(courseId: string, column: ClassGrades["columns"][number], cell
     return cell.reportAttemptId ? reportHref(column.labId, cell.reportAttemptId) : labActivityPath(courseId, column.activityId, cell.periodId);
   }
   if (cell.kind === "video" && column.videoId) return videoPath(courseId, column.videoId, "results");
+  if (cell.kind === "handin" && column.handInId) return graderPath(courseId, column.handInId, cell.periodId, studentId);
   if (cell.kind === "test" && column.testId) {
     return cell.testAttemptId ? testPaperPath(courseId, column.testId, cell.testAttemptId) : testResultsPath(courseId, column.testId, cell.periodId);
   }
@@ -132,7 +133,7 @@ function AverageRow({ average: a, columns }: { average: ClassGrades["averages"][
           </span>
           {c.of > 0 && (
             <span className="block text-xs text-slate-500">
-              {columns[i].kind === "lab"
+              {columns[i].kind === "lab" || columns[i].kind === "handin"
                 ? `${c.handedIn} of ${c.of} handed in`
                 : columns[i].kind === "test"
                   ? `${c.submitted} of ${c.of} submitted`
@@ -183,6 +184,9 @@ function Cell({
       <Link href={href} className={`block rounded-md px-1.5 py-1.5 tabular-nums hover:ring-1 hover:ring-brand-300 ${tone}`}>
         {main}
         {late && <span className="block text-xs font-medium text-amber-800">{late}</span>}
+        {cell.toGrade && (cell.status === "graded" || cell.status === "late") && (
+          <span className="block text-xs font-medium text-brand-700">New version to grade</span>
+        )}
       </Link>
       {accept && cell.kind === "lab" && (
         <div className="px-1.5">

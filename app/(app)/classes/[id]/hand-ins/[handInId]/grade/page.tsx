@@ -1,0 +1,90 @@
+import type { Metadata } from "next";
+import { cookies } from "next/headers";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { Grader } from "@/app/ui/grader/grader";
+import { requireTeacher } from "@/lib/auth";
+import { getClassContent } from "@/lib/class-content";
+import { isUuid } from "@/lib/classes";
+import { firstToGrade } from "@/lib/grader";
+import { loadGraderSetup, loadGraderStudent, loadSavedComments } from "@/lib/grader-data";
+import { handInPath } from "@/lib/paths";
+import { createClient } from "@/lib/supabase/server";
+
+export const metadata: Metadata = {
+  title: "Grade",
+};
+
+// The grader (docs/hand-in-grader-calendar-design.md, Part 2;
+// docs/review/grader.md): one period's hand-ins, one student at a time.
+// ?period= the period (else the first), ?student= (else the first not graded
+// yet), ?version= an earlier version.
+export default function GradePage({ params, searchParams }: PageProps<"/classes/[id]/hand-ins/[handInId]/grade">) {
+  return (
+    <main className="w-full">
+      <Suspense fallback={<GraderSkeleton />}>
+        {Promise.all([params, searchParams]).then(([{ id, handInId }, query]) => (
+          <Grade
+            courseId={id}
+            handInId={handInId}
+            period={typeof query.period === "string" ? query.period : null}
+            student={typeof query.student === "string" ? query.student : null}
+            version={typeof query.version === "string" ? query.version : null}
+          />
+        ))}
+      </Suspense>
+    </main>
+  );
+}
+
+async function Grade({ courseId, handInId, period, student, version }: { courseId: string; handInId: string; period: string | null; student: string | null; version: string | null }) {
+  const user = await requireTeacher();
+  const content = await getClassContent(user.id, courseId);
+  if (!content || !isUuid(handInId)) notFound();
+  const placed = content.handIns.find((h) => h.handInId === handInId);
+  if (!placed) notFound();
+  const labelFor = new Map(content.periods.map((p) => [p.id, p.label]));
+  const periods = placed.assignments
+    .map((a) => ({ periodId: a.periodId, label: labelFor.get(a.periodId) ?? "" }))
+    .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+  const chosen = periods.find((p) => p.periodId === period) ?? periods[0];
+  if (!chosen) notFound();
+
+  const supabase = await createClient();
+  const [setup, saved, jar] = await Promise.all([
+    loadGraderSetup(supabase, handInId, chosen.periodId, chosen.label),
+    loadSavedComments(supabase),
+    cookies(),
+  ]);
+  if (!setup) notFound();
+  const who =
+    (student && setup.roster.find((s) => s.studentId === student && s.versionId)) || firstToGrade(setup.roster);
+  const first = who ? await loadGraderStudent(supabase, setup.assignmentId, who.studentId, version && isUuid(version) ? version : null) : null;
+
+  return (
+    <Grader
+      key={`${setup.assignmentId}`}
+      courseId={courseId}
+      resultsHref={handInPath(courseId, handInId, "results")}
+      setup={setup}
+      first={first}
+      savedComments={saved}
+      hideNamesDefault={jar.get("grader_hide_names")?.value === "1"}
+    />
+  );
+}
+
+function GraderSkeleton() {
+  return (
+    <div className="flex h-[calc(100dvh-4rem)] flex-col" aria-busy="true" aria-label="Loading the grader">
+      <div className="h-12 border-b border-slate-200 bg-white" />
+      <div className="flex flex-1">
+        <div className="hidden w-28 border-r border-slate-200 bg-slate-50 lg:block" />
+        <div className="flex-1 bg-slate-100 p-4">
+          <div className="mx-auto aspect-[8.5/11] max-w-3xl animate-pulse rounded bg-white" />
+        </div>
+        <div className="hidden w-96 border-l border-slate-200 bg-white lg:block" />
+      </div>
+    </div>
+  );
+}

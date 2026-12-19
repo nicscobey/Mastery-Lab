@@ -78,6 +78,9 @@ export const handInPath = (courseId: string, handInId: string, tab?: "instructio
   withQuery(`/classes/${courseId}/hand-ins/${handInId}`, { tab });
 /** The student's page for a hand-in in their period (a `hand_in_assignments` row). */
 export const studentHandInPath = (periodHandInId: string) => `/hand-ins/${periodHandInId}`;
+/** The grader: one student's hand-in in one period (docs/review/grader.md). Without a student: the first to grade. */
+export const graderPath = (courseId: string, handInId: string, periodId: string, studentId?: string) =>
+  `/classes/${courseId}/hand-ins/${handInId}/grade?period=${periodId}${studentId ? `&student=${studentId}` : ""}`;
 
 // Skills (a `learning_objectives` row: its home class, or shared with this one).
 export const skillPath = (courseId: string, skillId: string) => `/classes/${courseId}/skills/${skillId}`;

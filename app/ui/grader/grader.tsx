@@ -1,0 +1,1072 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import type { PDFDocumentProxy } from "pdfjs-dist";
+import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { GraderPage } from "@/app/ui/grader/grader-page";
+import { useSaver, type SaveState } from "@/app/ui/grader/use-saver";
+import { LocalTime } from "@/app/ui/local-time";
+import {
+  COLOR_HEX,
+  COLOR_LABELS,
+  commentsInOrder,
+  fileSize,
+  MARK_COLORS,
+  markLabel,
+  nextPinNumber,
+  num,
+  parseScore,
+  pointChoices,
+  rosterLine,
+  rubricTotal,
+  shownName,
+  stepStudent,
+  switchable,
+  TOOL_KEYS,
+  TOOL_LABELS,
+  type Mark,
+  type MarkColor,
+  type RosterStudent,
+  type RubricRow,
+  type Tool,
+} from "@/lib/grader";
+import { loadGraderStudent, type GraderSetup, type GraderStudent, type SavedComment } from "@/lib/grader-data";
+import { drawPage, firstPage, openPdf } from "@/lib/grader-pdf";
+import { setLateWaiver } from "@/lib/late-policy-actions";
+import { createClient } from "@/lib/supabase/client";
+
+// The grader (docs/hand-in-grader-calendar-design.md, Part 2;
+// docs/review/grader.md): one student at a time, the pages in the middle,
+// thumbnails on the left, the score on the right. Everything saves as the
+// teacher works. J/K switch students (the next one is loaded ahead of time),
+// C places a comment, 1–9 give a rubric row its full points.
+
+const TOOLS: Tool[] = ["select", "comment", "highlight", "draw", "text", "box", "check", "cross"];
+const ZOOMS = [1, 1.25, 1.5, 2];
+type Rotation = 0 | 90 | 180 | 270;
+type Undo = { before: Mark | null; after: Mark | null };
+
+const plain = (e: unknown) => {
+  const m = e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : "";
+  const own = /^mastery_lab: (.+)$/.exec(m);
+  if (own) return own[1].charAt(0).toUpperCase() + own[1].slice(1) + ".";
+  return "Couldn't save. Check your connection; trying again.";
+};
+
+export function Grader({
+  courseId,
+  resultsHref,
+  setup,
+  first,
+  savedComments: initialComments,
+  hideNamesDefault,
+}: {
+  courseId: string;
+  resultsHref: string;
+  setup: GraderSetup;
+  first: GraderStudent | null;
+  savedComments: SavedComment[];
+  hideNamesDefault: boolean;
+}) {
+  const supabase = useMemo(() => createClient(), []);
+  const { handIn, assignmentId } = setup;
+  const [roster, setRoster] = useState<RosterStudent[]>(setup.roster);
+  const [work, setWork] = useState<GraderStudent | null>(first);
+  const [marks, setMarks] = useState<Mark[]>(first?.marks ?? []);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [hide, setHide] = useState(hideNamesDefault);
+  const [tool, setTool] = useState<Tool>("select");
+  const [color, setColor] = useState<MarkColor>("red");
+  const [zoom, setZoom] = useState(1);
+  const [turns, setTurns] = useState<Record<number, Rotation>>({});
+  const [selected, setSelected] = useState<string | null>(null);
+  const [undo, setUndo] = useState<Undo[]>([]);
+  const [comments, setComments] = useState<SavedComment[]>(initialComments);
+  const { state: saveState, saver } = useSaver();
+  // Loaded students; a copy older than 45 minutes loads again (its file links last an hour).
+  const cache = useRef(new Map<string, { at: number; p: Promise<GraderStudent | null> }>());
+  const switchedAt = useRef<number | null>(null);
+  const [timing, setTiming] = useState<{ first: number | null; switch: number | null }>({ first: null, switch: null });
+
+  // The middle column's width, for drawing pages.
+  const middle = useRef<HTMLDivElement>(null);
+  const [colWidth, setColWidth] = useState(0);
+  useEffect(() => {
+    const el = middle.current;
+    if (!el) return;
+    const measure = () => setColWidth(Math.max(240, Math.floor(el.clientWidth - 32)));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const pageWidth = Math.round(colWidth * zoom);
+
+  const docKey = work ? work.version.id : "";
+  const [doc, setDoc] = useState<{ key: string; doc: PDFDocumentProxy } | null>(null);
+  const [pdfFailed, setPdfFailed] = useState(false);
+  useEffect(() => {
+    if (!work?.pdfUrl) return;
+    let live = true;
+    openPdf(work.version.id, work.pdfUrl).then(
+      (d) => {
+        if (live) {
+          setDoc({ key: work.version.id, doc: d });
+          setPdfFailed(false);
+        }
+      },
+      () => {
+        if (live) setPdfFailed(true);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [work?.version.id, work?.pdfUrl]);
+
+  const current = work?.studentId ?? null;
+  // The address names the student shown, so a reload stays on them.
+  useEffect(() => {
+    if (!first) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("student") === first.studentId) return;
+    url.searchParams.set("student", first.studentId);
+    window.history.replaceState(window.history.state, "", url);
+  }, [first]);
+  const name = (id: string) => shownName(roster, id, hide);
+
+  // Load a student's work once; later asks get the same promise (preloading).
+  const fetchStudent = useCallback(
+    (studentId: string, versionId?: string) => {
+      const key = versionId ? `${studentId}:${versionId}` : studentId;
+      const had = cache.current.get(key);
+      if (had && Date.now() - had.at < 45 * 60_000) return had.p;
+      const p = loadGraderStudent(supabase, assignmentId, studentId, versionId);
+      p.catch(() => cache.current.delete(key));
+      cache.current.set(key, { at: Date.now(), p });
+      return p;
+    },
+    [supabase, assignmentId],
+  );
+
+  // Preload the next student: their work, their PDF and page 1 at this width.
+  useEffect(() => {
+    if (!current || pageWidth <= 0) return;
+    const next = stepStudent(roster, current, 1);
+    if (!next) return;
+    const t = setTimeout(() => {
+      void fetchStudent(next.studentId).then((w) => {
+        if (w?.pdfUrl) void firstPage(w.version.id, w.pdfUrl, pageWidth).catch(() => {});
+      });
+    }, 150);
+    return () => clearTimeout(t);
+  }, [current, roster, pageWidth, fetchStudent]);
+
+  const show = useCallback(
+    async (studentId: string, versionId?: string) => {
+      saver.flush();
+      switchedAt.current = performance.now();
+      setTiming((t) => ({ ...t, switch: null }));
+      setLoading(true);
+      setLoadError(null);
+      try {
+        const w = await fetchStudent(studentId, versionId);
+        if (!w) {
+          setLoadError("This student hasn't handed anything in.");
+          return;
+        }
+        // The cache keeps the first load; marks and the score may have changed since.
+        setWork(w);
+        setMarks(w.marks);
+        setSelected(null);
+        setUndo([]);
+        setTurns({});
+        const url = new URL(window.location.href);
+        url.searchParams.set("student", studentId);
+        if (versionId && versionId !== w.versions[0].id) url.searchParams.set("version", versionId);
+        else url.searchParams.delete("version");
+        window.history.replaceState(window.history.state, "", url);
+      } catch {
+        setLoadError("This student's work didn't load. Check your connection and try again.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [fetchStudent, saver],
+  );
+
+  // A student's cached copy follows what's saved, so coming back shows it.
+  const remember = useCallback(
+    (change: Partial<GraderStudent>) => {
+      if (!work) return;
+      const next = { ...work, ...change };
+      setWork(next);
+      const isNewest = work.version.id === work.versions[0].id;
+      const key = isNewest ? work.studentId : `${work.studentId}:${work.version.id}`;
+      cache.current.set(key, { at: cache.current.get(key)?.at ?? Date.now(), p: Promise.resolve(next) });
+    },
+    [work],
+  );
+  useEffect(() => {
+    if (!work) return;
+    const isNewest = work.version.id === work.versions[0].id;
+    const key = isNewest ? work.studentId : `${work.studentId}:${work.version.id}`;
+    cache.current.set(key, { at: cache.current.get(key)?.at ?? Date.now(), p: Promise.resolve({ ...work, marks }) });
+  }, [marks, work]);
+
+  const step = useCallback(
+    (by: 1 | -1) => {
+      if (!current) return;
+      const s = stepStudent(roster, current, by);
+      if (s) void show(s.studentId);
+    },
+    [current, roster, show],
+  );
+
+  // ---- Marks ----
+  const versionId = work?.version.id ?? null;
+  const sendMark = useCallback(
+    (m: Mark) => {
+      if (!versionId) return;
+      const vid = versionId;
+      saver.save(
+        `mark:${m.id}`,
+        async () => {
+          const { error } = await supabase.rpc("save_hand_in_mark", {
+            p_version_id: vid,
+            p_id: m.id,
+            p_page: m.page,
+            p_kind: m.kind,
+            p_color: m.color,
+            p_shape: m.shape,
+            p_body: m.body,
+            p_number: m.number,
+          });
+          if (error) throw new Error(plain(error));
+        },
+        m.kind === "comment" || m.kind === "text" ? 400 : 0,
+      );
+    },
+    [saver, supabase, versionId],
+  );
+  const dropMark = useCallback(
+    (id: string) => {
+      saver.save(`mark:${id}`, async () => {
+        const { error } = await supabase.rpc("remove_hand_in_mark", { p_id: id });
+        if (error) throw new Error(plain(error));
+      });
+    },
+    [saver, supabase],
+  );
+
+  const apply = useCallback(
+    (change: Undo, record = true) => {
+      setMarks((ms) => {
+        const without = change.before ? ms.filter((m) => m.id !== change.before!.id) : ms;
+        const rest = change.after ? without.filter((m) => m.id !== change.after!.id) : without;
+        return change.after ? [...rest, change.after] : rest;
+      });
+      if (change.after) sendMark(change.after);
+      else if (change.before) dropMark(change.before.id);
+      if (record) setUndo((u) => [...u.slice(-49), change]);
+    },
+    [dropMark, sendMark],
+  );
+
+  const create = (m: Omit<Mark, "id" | "number">) => {
+    const mark: Mark = { ...m, id: crypto.randomUUID(), number: m.kind === "comment" ? nextPinNumber(marks) : null };
+    apply({ before: null, after: mark });
+    if (m.kind === "comment" || m.kind === "text") {
+      setSelected(mark.id);
+      // Type the words next: the comment's box on the right.
+      requestAnimationFrame(() => document.getElementById(`mark-body-${mark.id}`)?.focus());
+    }
+  };
+  const remove = (id: string) => {
+    const m = marks.find((x) => x.id === id);
+    if (!m) return;
+    apply({ before: m, after: null });
+    if (selected === id) setSelected(null);
+  };
+  const moveMark = (id: string, shape: Mark["shape"]) => {
+    const m = marks.find((x) => x.id === id);
+    if (m) apply({ before: m, after: { ...m, shape } });
+  };
+  // Typing: saves as it goes; one undo step per edit (when the box is left).
+  const editStart = useRef<Map<string, Mark>>(new Map());
+  const editBody = (id: string, body: string) => {
+    const m = marks.find((x) => x.id === id);
+    if (!m) return;
+    if (!editStart.current.has(id)) editStart.current.set(id, m);
+    const after = { ...m, body };
+    setMarks((ms) => ms.map((x) => (x.id === id ? after : x)));
+    sendMark(after);
+  };
+  const editEnd = (id: string) => {
+    const before = editStart.current.get(id);
+    editStart.current.delete(id);
+    const after = marks.find((x) => x.id === id);
+    if (before && after && before.body !== after.body) setUndo((u) => [...u.slice(-49), { before, after }]);
+  };
+  const undoLast = useCallback(() => {
+    setUndo((u) => {
+      const last = u[u.length - 1];
+      if (!last) return u;
+      apply({ before: last.after, after: last.before }, false);
+      return u.slice(0, -1);
+    });
+  }, [apply]);
+
+  // ---- Score ----
+  const sendScore = (next: { points: (number | null)[]; total: number | null; note: string }, delay: number) => {
+    if (!work) return;
+    const vid = work.version.id;
+    const student = work.studentId;
+    const newest = work.version.id === work.versions[0].id;
+    saver.save(
+      `grade:${vid}`,
+      async () => {
+        const { data, error } = await supabase.rpc("save_hand_in_grade", {
+          p_version_id: vid,
+          p_rubric_points: handIn.rubric.length ? next.points : [],
+          p_total: next.total,
+          p_note: next.note,
+        });
+        if (error) throw new Error(plain(error));
+        const gradedAt = (data as { graded_at: string | null }).graded_at;
+        if (newest) setRoster((r) => r.map((s) => (s.studentId === student ? { ...s, graded: gradedAt !== null } : s)));
+      },
+      delay,
+    );
+    remember({ grade: { rubricPoints: next.points, total: next.total, note: next.note, gradedAt: work.grade?.gradedAt ?? null } });
+  };
+
+  // ---- Saved comments ----
+  const selectedMark = marks.find((m) => m.id === selected) ?? null;
+  const [commentError, setCommentError] = useState<string | null>(null);
+  const [, startComment] = useTransition();
+  const keepComment = (body: string) =>
+    startComment(async () => {
+      const text = body.trim();
+      if (!text) return;
+      const { data, error } = await supabase.rpc("save_teacher_comment", { p_body: text });
+      if (error) {
+        setCommentError(plain(error));
+        return;
+      }
+      setCommentError(null);
+      setComments((cs) => (cs.some((c) => c.id === data) ? cs : [...cs, { id: data as string, body: text }]));
+    });
+  const forgetComment = (id: string) =>
+    startComment(async () => {
+      const { error } = await supabase.rpc("remove_teacher_comment", { p_id: id });
+      if (error) setCommentError(plain(error));
+      else setComments((cs) => cs.filter((c) => c.id !== id));
+    });
+  const addSavedComment = (body: string) => {
+    if (selectedMark && (selectedMark.kind === "comment" || selectedMark.kind === "text")) {
+      const text = selectedMark.body ? `${selectedMark.body} ${body}` : body;
+      const before = selectedMark;
+      editBody(selectedMark.id, text);
+      editStart.current.delete(selectedMark.id);
+      setUndo((u) => [...u.slice(-49), { before, after: { ...before, body: text } }]);
+    } else {
+      setCommentError("Place a comment on the page first (C, then click), then choose a saved comment.");
+    }
+  };
+
+  // ---- Keys ----
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = isTyping(e.target);
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && !typing) {
+        e.preventDefault();
+        undoLast();
+        return;
+      }
+      if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === "j") step(1);
+      else if (k === "k") step(-1);
+      else if (k === "escape") {
+        setTool("select");
+        setSelected(null);
+      } else if ((k === "delete" || k === "backspace") && selected) remove(selected);
+      else if (/^[1-9]$/.test(k)) return; // the score panel's
+      else {
+        const hit = (Object.entries(TOOL_KEYS) as [Tool, string][]).find(([, key]) => key.toLowerCase() === k);
+        if (hit) setTool(hit[0]);
+        else return;
+      }
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  // Remember Hide names on this computer.
+  const toggleHide = () => {
+    const next = !hide;
+    setHide(next);
+    document.cookie = `grader_hide_names=${next ? "1" : "0"}; path=/; max-age=31536000; samesite=lax`;
+  };
+
+  const onDrawn = (n: number) => {
+    if (n !== 1) return;
+    const now = performance.now();
+    const since = switchedAt.current;
+    switchedAt.current = null;
+    setTiming((t) => ({
+      first: t.first ?? Math.round(now),
+      switch: since !== null ? Math.round(now - since) : t.switch,
+    }));
+  };
+
+  const list = switchable(roster);
+  const next = current ? stepStudent(roster, current, 1) : null;
+  const pagesOf = work ? (work.pdfUrl ? work.pageCount : work.pageUrls.length) : 0;
+
+  if (list.length === 0 || !work) {
+    return (
+      <div className="space-y-4 py-10 text-center" data-testid="grader-empty">
+        <TopLinks resultsHref={resultsHref} title={handIn.title} />
+        <p className="text-slate-700">No one in {setup.periodLabel} has handed this in yet.</p>
+        <Link href={resultsHref} className={secondaryButtonClass}>
+          Back to Results
+        </Link>
+      </div>
+    );
+  }
+
+  const graded = roster.find((s) => s.studentId === current)?.graded ?? false;
+  const pins = commentsInOrder(marks);
+  const others = marks.filter((m) => m.kind !== "comment");
+
+  return (
+    <div className="flex h-[calc(100dvh-4rem)] min-h-[600px] flex-col" data-testid="grader" data-first-page-ms={timing.first ?? ""} data-switch-ms={timing.switch ?? ""}>
+      {/* Top bar */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-200 bg-white px-4 py-2">
+        <TopLinks resultsHref={resultsHref} title={handIn.title} />
+        <div className="flex items-center gap-1" role="group" aria-label="Student">
+          <button type="button" className={iconButton} onClick={() => step(-1)} disabled={list.length < 2} aria-label="Previous student (K)" title="Previous student (K)" data-testid="grader-prev">
+            ‹
+          </button>
+          <label className="sr-only" htmlFor="grader-student">
+            Student
+          </label>
+          <select
+            id="grader-student"
+            value={current ?? ""}
+            onChange={(e) => void show(e.target.value)}
+            className={`${inputClass} mt-0 w-56`}
+            data-testid="grader-student"
+          >
+            {roster.map((s) => (
+              <option key={s.studentId} value={s.studentId} disabled={!s.versionId}>
+                {name(s.studentId)}
+                {!s.versionId ? " (not handed in)" : s.graded ? " ✓" : ""}
+              </option>
+            ))}
+          </select>
+          <button type="button" className={iconButton} onClick={() => step(1)} disabled={list.length < 2} aria-label="Next student (J)" title="Next student (J)" data-testid="grader-next">
+            ›
+          </button>
+        </div>
+        <p className="text-sm text-slate-700" data-testid="grader-count">
+          {rosterLine(roster, current!)}
+        </p>
+        <label className="flex items-center gap-2 text-sm text-slate-700">
+          <input type="checkbox" checked={hide} onChange={toggleHide} className="size-4" data-testid="grader-hide-names" />
+          Hide names
+        </label>
+        <SaveStatus state={saveState} />
+      </div>
+
+      {/* Tools */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-4 py-1.5" role="toolbar" aria-label="Markup tools">
+        {TOOLS.map((t) => (
+          <button
+            key={t}
+            type="button"
+            className={`rounded-md px-2.5 py-1 text-sm font-medium ${tool === t ? "bg-brand-600 text-white" : "text-slate-800 hover:bg-white"}`}
+            aria-pressed={tool === t}
+            title={TOOL_KEYS[t] ? `${TOOL_LABELS[t]} (${TOOL_KEYS[t]})` : TOOL_LABELS[t]}
+            onClick={() => setTool(t)}
+            data-testid={`tool-${t}`}
+          >
+            {TOOL_LABELS[t]}
+          </button>
+        ))}
+        <span className="mx-1 h-5 w-px bg-slate-300" aria-hidden />
+        <div className="flex items-center gap-1" role="group" aria-label="Color">
+          {MARK_COLORS.map((c) => (
+            <button
+              key={c}
+              type="button"
+              className={`size-6 rounded-full ring-offset-2 ${color === c ? "ring-2 ring-slate-800" : ""}`}
+              style={{ backgroundColor: COLOR_HEX[c] }}
+              aria-pressed={color === c}
+              aria-label={COLOR_LABELS[c]}
+              title={COLOR_LABELS[c]}
+              onClick={() => setColor(c)}
+              data-testid={`color-${c}`}
+            />
+          ))}
+        </div>
+        <span className="mx-1 h-5 w-px bg-slate-300" aria-hidden />
+        <button type="button" className="rounded-md px-2.5 py-1 text-sm font-medium text-slate-800 hover:bg-white disabled:opacity-50" onClick={undoLast} disabled={undo.length === 0} data-testid="grader-undo">
+          Undo
+        </button>
+        <span className="mx-1 h-5 w-px bg-slate-300" aria-hidden />
+        <div className="flex items-center gap-1" role="group" aria-label="Zoom">
+          <button type="button" className={iconButton} aria-label="Zoom out" onClick={() => setZoom((z) => ZOOMS[Math.max(0, ZOOMS.indexOf(z) - 1)])} disabled={zoom === ZOOMS[0]}>
+            −
+          </button>
+          <span className="w-12 text-center text-sm tabular-nums text-slate-700" data-testid="grader-zoom">
+            {Math.round(zoom * 100)}%
+          </span>
+          <button type="button" className={iconButton} aria-label="Zoom in" onClick={() => setZoom((z) => ZOOMS[Math.min(ZOOMS.length - 1, ZOOMS.indexOf(z) + 1)])} disabled={zoom === ZOOMS[ZOOMS.length - 1]}>
+            +
+          </button>
+        </div>
+        <p className="ml-auto hidden text-xs text-slate-500 xl:block">J/K student · C comment · 1–9 rubric row · Del remove · Ctrl+Z undo</p>
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        {/* Thumbnails */}
+        <nav aria-label="Pages" className="hidden w-28 shrink-0 overflow-y-auto border-r border-slate-200 bg-slate-50 p-2 lg:block" data-testid="grader-thumbs">
+          <ol className="space-y-2">
+            {Array.from({ length: pagesOf }, (_, i) => (
+              <li key={i}>
+                <button
+                  type="button"
+                  className="w-full rounded border border-slate-300 bg-white p-1 text-xs font-medium text-slate-700 hover:border-brand-400"
+                  onClick={() => document.querySelector(`[data-testid="grader-page"][data-page="${i + 1}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                  aria-label={`Go to page ${i + 1}`}
+                >
+                  <Thumb
+                    key={`${docKey}:${i}`}
+                    doc={doc && doc.key === docKey ? doc.doc : null}
+                    number={i + 1}
+                    imageUrl={work.pdfUrl ? null : (work.pageUrls[i] ?? null)}
+                    ready={timing.first !== null && !loading}
+                  />
+                  <span className="mt-1 block">
+                    {i + 1}
+                    {marks.some((m) => m.page === i + 1) && <span className="text-slate-500"> · {marks.filter((m) => m.page === i + 1).length}</span>}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </nav>
+
+        {/* The pages */}
+        <div ref={middle} className="min-h-0 flex-1 overflow-auto bg-slate-100 p-4" aria-busy={loading} data-testid="grader-pages">
+          {loadError && (
+            <p role="alert" className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              {loadError}
+            </p>
+          )}
+          {pdfFailed && (
+            <p role="alert" className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              The PDF didn&rsquo;t load. Check your connection, then reload the page.
+            </p>
+          )}
+          {!work.pdfUrl && work.pageUrls.length > 0 && (
+            <p className="mb-3 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900">The PDF is still being made; these are the photos, in order.</p>
+          )}
+          <div className="space-y-4" role="document" aria-label={`${name(work.studentId)}'s work`}>
+            {colWidth > 0 &&
+              Array.from({ length: pagesOf }, (_, i) => {
+                const n = i + 1;
+                const turn = turns[n] ?? 0;
+                return (
+                  <section key={`${docKey}:${n}`} aria-label={`Page ${n}`} className="space-y-1">
+                    <div className="mx-auto flex items-center justify-between text-xs text-slate-600" style={{ width: pageWidth }}>
+                      <span>Page {n}</span>
+                      <button
+                        type="button"
+                        className="rounded px-2 py-0.5 font-medium text-brand-700 hover:bg-white"
+                        onClick={() => setTurns((t) => ({ ...t, [n]: (((turn + 90) % 360) as Rotation) }))}
+                        aria-label={`Turn page ${n} (view only)`}
+                        data-testid="grader-rotate"
+                      >
+                        ↻ Turn
+                      </button>
+                    </div>
+                    <GraderPage
+                      number={n}
+                      docKey={docKey}
+                      doc={doc && doc.key === docKey ? doc.doc : null}
+                      imageUrl={work.pdfUrl ? null : (work.pageUrls[i] ?? null)}
+                      width={pageWidth}
+                      rotation={turn}
+                      marks={marks.filter((m) => m.page === n)}
+                      tool={tool}
+                      color={color}
+                      selectedId={selected}
+                      eager={n === 1}
+                      onDrawn={onDrawn}
+                      onCreate={create}
+                      onSelect={setSelected}
+                      onMove={moveMark}
+                    />
+                  </section>
+                );
+              })}
+          </div>
+        </div>
+
+        {/* Score panel */}
+        <aside className="w-full shrink-0 space-y-5 overflow-y-auto border-l border-slate-200 bg-white p-4 lg:w-96" aria-label="Score and comments" data-testid="grader-panel">
+          <ScorePanel
+            key={work.version.id}
+            work={work}
+            rubric={handIn.rubric}
+            outOf={handIn.points}
+            graded={graded}
+            courseId={courseId}
+            assignmentId={assignmentId}
+            save={sendScore}
+            reload={() => {
+              cache.current.delete(work.studentId);
+              void show(work.studentId, work.version.id === work.versions[0].id ? undefined : work.version.id);
+            }}
+          />
+          <section className="space-y-2" aria-labelledby="comments-heading">
+            <h2 id="comments-heading" className="text-base font-semibold text-slate-900">
+              Comments <span className="font-normal text-slate-500">({pins.length})</span>
+            </h2>
+            {pins.length === 0 && <p className="text-sm text-slate-600">Press C, then click on the page to place a numbered comment.</p>}
+            <ol className="space-y-3" data-testid="grader-comments">
+              {pins.map((m) => (
+                <li key={m.id} className={`space-y-1 rounded-lg border p-2 ${selected === m.id ? "border-amber-400 bg-amber-50" : "border-slate-200"}`} data-testid="grader-comment">
+                  <div className="flex items-center justify-between gap-2">
+                    <button type="button" className="flex items-center gap-2 text-sm font-medium text-slate-800" onClick={() => setSelected(m.id)}>
+                      <span className="flex size-6 items-center justify-center rounded-full text-xs font-bold text-white" style={{ backgroundColor: COLOR_HEX[m.color] }}>
+                        {m.number}
+                      </span>
+                      Page {m.page}
+                    </button>
+                    <button type="button" className="text-xs font-medium text-red-700 hover:underline" onClick={() => remove(m.id)} aria-label={`Remove comment ${m.number}`}>
+                      Remove
+                    </button>
+                  </div>
+                  <label htmlFor={`mark-body-${m.id}`} className="sr-only">
+                    Comment {m.number}
+                  </label>
+                  <textarea
+                    id={`mark-body-${m.id}`}
+                    value={m.body}
+                    onFocus={() => setSelected(m.id)}
+                    onChange={(e) => editBody(m.id, e.target.value)}
+                    onBlur={() => editEnd(m.id)}
+                    rows={2}
+                    maxLength={2000}
+                    className={`${inputClass} mt-0`}
+                    data-testid="grader-comment-body"
+                  />
+                  {m.body.trim() && !comments.some((c) => c.body === m.body.trim()) && (
+                    <button type="button" className="text-xs font-medium text-brand-700 hover:underline" onClick={() => keepComment(m.body)} data-testid="save-comment">
+                      + Save this comment
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ol>
+            {comments.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-slate-600">Saved comments{selectedMark?.kind === "comment" ? ` (adds to comment ${selectedMark.number})` : ""}</p>
+                <ul className="flex flex-wrap gap-1.5" data-testid="saved-comments">
+                  {comments.map((c) => (
+                    <li key={c.id} className="flex items-center rounded-full border border-slate-300 bg-slate-50 text-xs">
+                      <button type="button" className="max-w-56 truncate py-1 pr-1 pl-2.5 text-slate-800 hover:text-brand-700" onClick={() => addSavedComment(c.body)} title={c.body} data-testid="saved-comment">
+                        {c.body}
+                      </button>
+                      <button type="button" className="px-1.5 py-1 text-slate-400 hover:text-red-700" aria-label={`Forget the saved comment: ${c.body}`} onClick={() => forgetComment(c.id)}>
+                        ×
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {commentError && (
+              <p role="alert" className="text-sm text-red-700">
+                {commentError}
+              </p>
+            )}
+          </section>
+
+          {others.length > 0 && (
+            <section className="space-y-1" aria-labelledby="marks-heading">
+              <h2 id="marks-heading" className="text-sm font-semibold text-slate-900">
+                Other marks ({others.length})
+              </h2>
+              <ul className="space-y-1" data-testid="grader-marks">
+                {others.map((m) => (
+                  <li key={m.id} className={`flex items-center justify-between gap-2 rounded px-1 text-sm ${selected === m.id ? "bg-amber-50" : ""}`}>
+                    <button type="button" className="truncate text-left text-slate-800" onClick={() => setSelected(m.id)}>
+                      <span className="mr-1.5 inline-block size-2.5 rounded-full" style={{ backgroundColor: COLOR_HEX[m.color] }} aria-hidden />
+                      {markLabel(m)}
+                    </button>
+                    {m.kind === "text" && selected === m.id ? null : (
+                      <button type="button" className="text-xs font-medium text-red-700 hover:underline" onClick={() => remove(m.id)} aria-label={`Remove ${markLabel(m)}`}>
+                        Remove
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {selectedMark?.kind === "text" && (
+                <div className="space-y-1">
+                  <label htmlFor={`mark-body-${selectedMark.id}`} className="text-xs font-medium text-slate-700">
+                    Text on page {selectedMark.page}
+                  </label>
+                  <textarea
+                    id={`mark-body-${selectedMark.id}`}
+                    value={selectedMark.body}
+                    onChange={(e) => editBody(selectedMark.id, e.target.value)}
+                    onBlur={() => editEnd(selectedMark.id)}
+                    rows={2}
+                    maxLength={2000}
+                    className={`${inputClass} mt-0`}
+                    data-testid="grader-text-body"
+                  />
+                  <button type="button" className="text-xs font-medium text-red-700 hover:underline" onClick={() => remove(selectedMark.id)}>
+                    Remove this text
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
+
+          <section className="space-y-1 text-sm text-slate-700" aria-labelledby="work-heading" data-testid="grader-work">
+            <h2 id="work-heading" className="text-sm font-semibold text-slate-900">
+              On this work
+            </h2>
+            <p>
+              {pins.length} {pins.length === 1 ? "comment" : "comments"} · {pagesOf} {pagesOf === 1 ? "page" : "pages"} · {fileSize(work.fileBytes)}
+            </p>
+            <p>
+              Handed in <LocalTime value={work.version.handedInAt} />
+              {work.version.late && <span className="font-medium text-amber-800"> · late</span>}
+            </p>
+            {work.versions.length > 1 && (
+              <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Versions">
+                <span>Version:</span>
+                {work.versions.map((v) => (
+                  <button
+                    key={v.id}
+                    type="button"
+                    className={`rounded px-2 py-0.5 text-xs font-medium ${v.id === work.version.id ? "bg-slate-800 text-white" : "text-brand-700 hover:bg-brand-50"}`}
+                    aria-pressed={v.id === work.version.id}
+                    onClick={() => void show(work.studentId, v.id === work.versions[0].id ? undefined : v.id)}
+                    data-testid="grader-version"
+                  >
+                    {v.version}
+                    {v.id === work.versions[0].id ? " (newest)" : ""}
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {next && (
+            <button type="button" className={`${primaryButtonClass} w-full justify-center`} onClick={() => step(1)} data-testid="grader-next-student">
+              Next student: {name(next.studentId)}
+            </button>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+/** Keys are for typing in a text box or a list, not for shortcuts (a checkbox or a button doesn't count). */
+function isTyping(target: EventTarget | null): boolean {
+  const t = target as HTMLElement | null;
+  if (!t) return false;
+  if (t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable) return true;
+  if (t.tagName !== "INPUT") return false;
+  return !["checkbox", "radio", "button", "submit", "reset", "range", "color"].includes((t as HTMLInputElement).type);
+}
+
+const iconButton = "rounded-md px-2 py-1 text-lg leading-none text-slate-700 hover:bg-slate-100 disabled:opacity-40";
+
+function TopLinks({ resultsHref, title }: { resultsHref: string; title: string }) {
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      <Link href={resultsHref} className="text-sm font-medium text-brand-700 hover:underline" data-testid="grader-back">
+        ‹ Results
+      </Link>
+      <h1 className="truncate text-base font-semibold text-slate-900">{title}</h1>
+    </div>
+  );
+}
+
+function SaveStatus({ state }: { state: SaveState }) {
+  return (
+    <p role="status" aria-live="polite" className="ml-auto text-sm" data-testid="grader-save" data-state={state.kind}>
+      {state.kind === "saved" ? (
+        <span className="text-emerald-700">✓ Saved</span>
+      ) : state.kind === "saving" ? (
+        <span className="text-slate-600">Saving…</span>
+      ) : (
+        <span className="text-red-700">{state.message}</span>
+      )}
+    </p>
+  );
+}
+
+/** Late: when, the points off with the class's policy, and waiving them. */
+function LateLine({
+  work,
+  courseId,
+  assignmentId,
+  onChange,
+}: {
+  work: GraderStudent;
+  courseId: string;
+  assignmentId: string;
+  onChange: () => void;
+}) {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  if (!work.version.late) return null;
+  return (
+    <div className="space-y-1 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="grader-late">
+      <p>
+        Handed in late{work.dueAt ? <> (due <LocalTime value={work.dueAt} />)</> : null}.
+        {work.policyOn && work.version.id === work.versions[0].id && work.gradePct !== null && (
+          <> {work.lateWaived ? "Late deduction waived." : work.lateDeduction > 0 ? ` Late −${num(work.lateDeduction)}% → ${num(work.gradePct)}% in Grades.` : ""}</>
+        )}
+      </p>
+      {work.policyOn && (
+        <button
+          type="button"
+          disabled={pending}
+          className="text-xs font-medium text-brand-700 hover:underline disabled:opacity-60"
+          onClick={() =>
+            start(async () => {
+              const r = await setLateWaiver(courseId, "handin", assignmentId, work.studentId, !work.lateWaived);
+              if (r.error) {
+                setError(r.error);
+                return;
+              }
+              setError(null);
+              onChange();
+            })
+          }
+        >
+          {pending ? "Saving…" : work.lateWaived ? "Take the late points off again" : "Waive late deduction"}
+        </button>
+      )}
+      {error && (
+        <p role="alert" className="text-xs text-red-700">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+type ScoreSave = (next: { points: (number | null)[]; total: number | null; note: string }, delay: number) => void;
+
+function savedRows(work: GraderStudent, rubric: RubricRow[]): (number | null)[] {
+  const saved = work.grade?.rubricPoints ?? [];
+  return rubric.map((_, i) => saved[i] ?? null);
+}
+
+/** The score for the version shown: rubric point buttons (keys 1–9) or one box, the total, the note. Starts from what's saved. */
+function ScorePanel({
+  work,
+  rubric,
+  outOf,
+  graded,
+  courseId,
+  assignmentId,
+  save,
+  reload,
+}: {
+  work: GraderStudent;
+  rubric: RubricRow[];
+  outOf: number;
+  graded: boolean;
+  courseId: string;
+  assignmentId: string;
+  save: ScoreSave;
+  reload: () => void;
+}) {
+  const [points, setPoints] = useState<(number | null)[]>(() => savedRows(work, rubric));
+  const [totalText, setTotalText] = useState(() => (work.grade?.total == null ? "" : num(work.grade.total)));
+  const [totalTyped, setTotalTyped] = useState(
+    () => rubric.length > 0 && work.grade?.total != null && rubricTotal(savedRows(work, rubric)) !== work.grade.total,
+  );
+  const [note, setNote] = useState(work.grade?.note ?? "");
+  const [error, setError] = useState<string | null>(null);
+
+  const typedTotal = (): number | null => {
+    const r = parseScore(totalText, outOf);
+    return r.ok ? r.value : null;
+  };
+  const totalNow = () => (totalTyped || !rubric.length ? typedTotal() : rubricTotal(points));
+
+  const setRow = (i: number, value: number | null) => {
+    const next = points.map((p, j) => (j === i ? value : p));
+    setPoints(next);
+    const total = totalTyped ? typedTotal() : rubricTotal(next);
+    if (!totalTyped) setTotalText(total === null ? "" : num(total));
+    setError(null);
+    save({ points: next, total, note }, 0);
+  };
+  const typeTotal = (text: string) => {
+    setTotalText(text);
+    const r = parseScore(text, outOf);
+    if (!r.ok) {
+      setError(r.message);
+      return;
+    }
+    setError(null);
+    setTotalTyped(rubric.length > 0 && r.value !== rubricTotal(points));
+    save({ points, total: r.value, note }, 600);
+  };
+  const typeNote = (text: string) => {
+    setNote(text);
+    save({ points, total: totalNow(), note: text }, 600);
+  };
+
+  // 1–9: a rubric row's full points (again: clear it).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (isTyping(e.target)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || !/^[1-9]$/.test(e.key)) return;
+      const i = Number(e.key) - 1;
+      if (i >= rubric.length) return;
+      e.preventDefault();
+      setRow(i, points[i] === rubric[i].points ? null : rubric[i].points);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  return (
+    <section className="space-y-3" aria-labelledby="score-heading">
+      <div className="flex items-baseline justify-between">
+        <h2 id="score-heading" className="text-base font-semibold text-slate-900">
+          Score
+        </h2>
+        <span className={`text-xs font-medium ${graded ? "text-emerald-700" : "text-slate-500"}`} data-testid="grader-graded">
+          {graded ? "✓ Graded" : "Not graded yet"}
+        </span>
+      </div>
+      {rubric.map((r, i) => {
+        const choices = pointChoices(r.points);
+        return (
+          <fieldset key={i} className="space-y-1" data-testid="rubric-row">
+            <legend className="text-sm text-slate-800">
+              <span className="font-medium">{r.title}</span>{" "}
+              <span className="text-slate-500">
+                ({i < 9 ? `key ${i + 1} · ` : ""}
+                {num(r.points)} pts)
+              </span>
+            </legend>
+            {choices ? (
+              <div className="flex flex-wrap gap-1">
+                {choices.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className={`min-w-9 rounded-md border px-2 py-1 text-sm tabular-nums ${points[i] === c ? "border-brand-600 bg-brand-600 text-white" : "border-slate-300 text-slate-800 hover:border-brand-400"}`}
+                    aria-pressed={points[i] === c}
+                    aria-label={`${r.title}: ${num(c)} of ${num(r.points)}`}
+                    onClick={() => setRow(i, points[i] === c ? null : c)}
+                  >
+                    {num(c)}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <input
+                type="text"
+                inputMode="decimal"
+                className={`${inputClass} mt-0 w-24`}
+                aria-label={`${r.title} points, out of ${num(r.points)}`}
+                defaultValue={points[i] === null ? "" : num(points[i]!)}
+                onBlur={(e) => {
+                  const p = parseScore(e.target.value, r.points);
+                  if (p.ok) setRow(i, p.value);
+                  else setError(p.message);
+                }}
+              />
+            )}
+          </fieldset>
+        );
+      })}
+      <div className="flex items-center gap-2">
+        <label htmlFor="grader-total" className="text-sm font-medium text-slate-800">
+          {rubric.length ? "Total" : "Points"}
+        </label>
+        <input
+          id="grader-total"
+          type="text"
+          inputMode="decimal"
+          value={totalText}
+          onChange={(e) => typeTotal(e.target.value)}
+          className={`${inputClass} mt-0 w-24 text-right tabular-nums`}
+          aria-describedby="grader-total-of"
+          aria-invalid={error ? true : undefined}
+          data-testid="grader-total"
+        />
+        <span id="grader-total-of" className="text-sm text-slate-700">
+          / {num(outOf)}
+        </span>
+        {totalTyped && rubric.length > 0 && (
+          <button
+            type="button"
+            className="text-xs font-medium text-brand-700 hover:underline"
+            onClick={() => {
+              const t = rubricTotal(points);
+              setTotalTyped(false);
+              setTotalText(t === null ? "" : num(t));
+              save({ points, total: t, note }, 0);
+            }}
+          >
+            Use the rubric&rsquo;s total
+          </button>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      )}
+      <LateLine work={work} courseId={courseId} assignmentId={assignmentId} onChange={reload} />
+      <div>
+        <label htmlFor="grader-note" className="text-sm font-medium text-slate-800">
+          Note to the student
+        </label>
+        <textarea id="grader-note" value={note} onChange={(e) => typeNote(e.target.value)} rows={3} maxLength={5000} className={inputClass} data-testid="grader-note" />
+      </div>
+    </section>
+  );
+}
+
+/** A small picture of a page, drawn once the page on screen is (so it never slows that down). */
+function Thumb({ doc, number, imageUrl, ready }: { doc: PDFDocumentProxy | null; number: number; imageUrl: string | null; ready: boolean }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    if (!doc || !ready || !canvas.current) return;
+    const c = canvas.current;
+    const t = setTimeout(() => void drawPage(doc, number, c, 88).catch(() => {}), 50 * number);
+    return () => clearTimeout(t);
+  }, [doc, number, ready]);
+  if (imageUrl) {
+    // eslint-disable-next-line @next/next/no-img-element -- a signed link to the student's own photo
+    return <img src={imageUrl} alt="" className="block aspect-[8.5/11] w-full bg-slate-100 object-contain" loading="lazy" />;
+  }
+  return <canvas ref={canvas} aria-hidden className="block aspect-[8.5/11] w-full bg-slate-100" />;
+}

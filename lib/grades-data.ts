@@ -4,6 +4,7 @@ import {
   allSkillsProficient,
   columnDue,
   countedGrade,
+  handInHandedIn,
   labHandedIn,
   mean,
   pickCell,
@@ -41,7 +42,9 @@ export function readGradesQuery(query: Record<string, string | string[] | undefi
 
 export type GradesColumn = {
   activityId: string;
-  kind: "practice" | "lab" | "test" | "video";
+  kind: "practice" | "lab" | "test" | "video" | "handin";
+  /** Hand-ins only. */
+  handInId?: string | null;
   /** Videos only. */
   videoId?: string | null;
   /** Tests only. */
@@ -130,6 +133,24 @@ type TestViewRow = {
   overridden: boolean | null;
 };
 
+type HandInViewRow = {
+  hand_in_assignment_id: string;
+  class_id: string;
+  activity_id: string;
+  student_id: string;
+  opens_at: string;
+  status: "not_started" | "score_pending" | "late_score_pending" | "graded" | "late" | "missing";
+  grade_pct: number | string | null;
+  score_pct: number | string | null;
+  late_pct: number | string | null;
+  points_earned: number | string | null;
+  points_possible: number | string | null;
+  version_id: string | null;
+  to_grade: boolean | null;
+  late_deduction?: number | string | null;
+  policy_on?: boolean | null;
+};
+
 type VideoViewRow = {
   late_deduction?: number | string | null;
   policy_on?: boolean | null;
@@ -191,8 +212,9 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     a.assignments.filter((x) => !x.archived && shownIds.has(x.periodId));
   type Item = {
     activityId: string;
-    kind: "practice" | "lab" | "test" | "video";
+    kind: "practice" | "lab" | "test" | "video" | "handin";
     videoId?: string;
+    handInId?: string;
     testId?: string;
     testKind?: "quiz" | "test";
     reviewId: string | null;
@@ -260,6 +282,20 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
           dueAt: x.dueAt,
         })),
       })),
+    // Hand-ins (docs/hand-in-grader-calendar-design.md): always graded.
+    ...content.handIns
+      .filter((h) => !h.archived)
+      .map((h) => ({
+        activityId: h.activityId,
+        kind: "handin" as const,
+        handInId: h.handInId,
+        reviewId: null,
+        labId: null,
+        title: h.title,
+        unitId: h.unitId,
+        position: h.position,
+        assigned: liveIn(h).map((x) => ({ id: x.id, mode: "graded" as const, dueAt: x.dueAt })),
+      })),
   ];
   const inUnit = items
     .filter((a) => a.assigned.length > 0)
@@ -284,7 +320,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
   if (pastYear || shown.length === 0) return { ...base, columns: [], groups: [], averages: [] };
 
   const supabase = await createClient();
-  const [cellsRes, labCellsRes, testCellsRes, videoCellsRes, enrollmentsRes, modesRes] = await Promise.all([
+  const [cellsRes, labCellsRes, testCellsRes, videoCellsRes, handInCellsRes, enrollmentsRes, modesRes] = await Promise.all([
     allRows(() =>
       supabase
         .from("gradebook_cells")
@@ -329,6 +365,17 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     ),
     allRows(() =>
       supabase
+        .from("hand_in_gradebook_cells")
+        .select(
+          "hand_in_assignment_id, class_id, activity_id, student_id, opens_at, status, grade_pct, score_pct, late_pct, points_earned, points_possible, version_id, to_grade, late_deduction, policy_on",
+        )
+        .eq("course_id", courseId)
+        .eq("live", true)
+        .order("hand_in_assignment_id")
+        .order("student_id"),
+    ),
+    allRows(() =>
+      supabase
         .from("class_enrollments")
         .select("class_id, student_id")
         .in("class_id", [...shownIds])
@@ -338,7 +385,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     ),
     allRows(() => supabase.from("assignments").select("id, mode").in("class_id", [...shownIds]).order("id")),
   ]);
-  if (cellsRes.error || labCellsRes.error || testCellsRes.error || videoCellsRes.error || enrollmentsRes.error || modesRes.error) {
+  if (cellsRes.error || labCellsRes.error || testCellsRes.error || videoCellsRes.error || handInCellsRes.error || enrollmentsRes.error || modesRes.error) {
     throw new Error("Could not load this class's grades.");
   }
 
@@ -352,6 +399,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
         testId: a.testId ?? null,
         testKind: a.testKind,
         videoId: a.videoId ?? null,
+        handInId: a.handInId ?? null,
         reviewId: a.reviewId,
         labId: a.labId,
         title: a.title,
@@ -465,6 +513,33 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     byKey.set(key, list);
   }
 
+  for (const r of (handInCellsRes.data ?? []) as HandInViewRow[]) {
+    const key = `${r.student_id}:${r.activity_id}`;
+    const list = byKey.get(key) ?? [];
+    const earned = num(r.points_earned);
+    const possible = num(r.points_possible);
+    list.push({
+      kind: "handin",
+      assignmentId: r.hand_in_assignment_id,
+      periodId: r.class_id,
+      reviewId: null,
+      reportAttemptId: null,
+      mode: "graded",
+      status: r.status,
+      gradePct: num(r.grade_pct),
+      currentPct: num(r.score_pct) ?? 0,
+      latePct: num(r.late_pct),
+      skillsProficient: 0,
+      skillsTotal: 0,
+      opensAt: r.opens_at,
+      points: earned !== null && possible !== null && possible > 0 ? { earned, possible } : null,
+      toGrade: r.to_grade === true,
+      lateDeduction: Number(r.late_deduction ?? 0),
+      policyOn: r.policy_on === true,
+    });
+    byKey.set(key, list);
+  }
+
   const enrolled = (enrollmentsRes.data ?? []) as { class_id: string; student_id: string }[];
   const names = await displayNames(supabase, [...new Set(enrolled.map((e) => e.student_id))]);
   const groups = shown
@@ -494,7 +569,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       return {
         average: mean(cells.map(countedGrade)),
         proficient: cells.filter(allSkillsProficient).length,
-        handedIn: cells.filter(labHandedIn).length,
+        handedIn: cells.filter((c) => labHandedIn(c) || handInHandedIn(c)).length,
         submitted: cells.filter(testSubmitted).length,
         finished: cells.filter(videoFinished).length,
         of: cells.length,

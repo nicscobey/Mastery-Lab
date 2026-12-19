@@ -19,21 +19,7 @@ import { getLab } from "@/lib/labs/registry";
 import { KindTag } from "@/app/ui/units-board";
 import { getWatchList } from "@/lib/dashboard";
 import { getCoursePeriodRace } from "@/lib/game-data";
-import {
-  classPath,
-  classStudentsPath,
-  classUnitsPath,
-  labActivityPath,
-  practicePath,
-  practiceStudentPath,
-  skillPath,
-  studentPath,
-  handInPath,
-  testLivePath,
-  testPath,
-  testResultsPath,
-  videoPath,
-} from "@/lib/paths";
+import { classPath, classStudentsPath, classUnitsPath, graderPath, handInPath, labActivityPath, practicePath, practiceStudentPath, skillPath, studentPath, testLivePath, testPath, testResultsPath, videoPath } from "@/lib/paths";
 import { getStudentCourses, resolveStudentClass } from "@/lib/student-pages-data";
 import { dismissFlag, dismissWatch } from "@/lib/watch-actions";
 
@@ -127,7 +113,9 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
                   ? testLivePath(courseId, f.work.testId, f.periodId)
                   : testResultsPath(courseId, f.work.testId, f.periodId)
                 : f.work.kind === "handin"
-                  ? handInPath(courseId, f.work.handInId, "results")
+                  ? f.late
+                    ? graderPath(courseId, f.work.handInId, f.periodId, f.studentId)
+                    : handInPath(courseId, f.work.handInId, "results")
                   : practiceStudentPath(courseId, f.work.reviewId, f.periodId, f.studentId)
             : studentPath(courseId, f.studentId),
         // A paused test goes once resumed or submitted, not by Mark as helped.

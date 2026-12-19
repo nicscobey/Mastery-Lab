@@ -10,8 +10,10 @@ import { LocalTime } from "@/app/ui/local-time";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
 import { useToast } from "@/app/ui/toast";
 import type { TabStatus } from "@/lib/assessment-page";
-import { assignHandIn, saveHandIn, saveHandInPeriod, setHandInStudentDue } from "@/lib/hand-in-actions";
-import type { HandInPeriodRow, HandInStudentRow, TeacherHandIn } from "@/lib/hand-in-data";
+import { assignHandIn, releaseHandInResults, saveHandIn, saveHandInPeriod, saveHandInResultsRelease, setHandInStudentDue } from "@/lib/hand-in-actions";
+import type { HandInPeriodRow, HandInRelease, HandInStudentRow, ResultsReleaseChoice, TeacherHandIn } from "@/lib/hand-in-data";
+import { num } from "@/lib/grader";
+import { graderPath } from "@/lib/paths";
 import {
   HAND_IN_TAB_LABELS,
   HAND_IN_TABS,
@@ -102,7 +104,7 @@ export function HandInBuilder({
           />
         ),
         periods: <PeriodsPanel courseId={courseId} handIn={handIn} periods={periods} unassigned={unassigned} rowActions={rowActions} />,
-        results: <ResultsPanel courseId={courseId} periods={periods} students={students} />,
+        results: <ResultsPanel courseId={courseId} handIn={handIn} periods={periods} students={students} />,
       }}
     />
   );
@@ -171,6 +173,7 @@ function SettingsPanel({
   const pointsSave = useAutosave((v: number) => saveHandIn(courseId, handIn.id, { points: v }));
   const disabled = handIn.archived;
   const usesRubric = rubric.length > 0;
+  const [release, setRelease] = useState<ResultsReleaseChoice>(handIn.resultsRelease);
 
   const commitPoints = () => {
     const n = Number(pointsText_.trim());
@@ -253,9 +256,36 @@ function SettingsPanel({
         tag={sharpness !== "class" ? <NotDefault /> : null}
         testId="hand-in-sharpness"
       />
+      <ChoiceField<ResultsReleaseChoice>
+        legend="When do students see scores?"
+        hint={RELEASE_HINTS[release === "class" ? handIn.classRelease : release]}
+        value={release}
+        choices={[
+          ["class", `Class setting (${RELEASE_LABELS[handIn.classRelease]})`],
+          ["on_grade", RELEASE_LABELS.on_grade],
+          ["after_close", RELEASE_LABELS.after_close],
+          ["manual", RELEASE_LABELS.manual],
+        ]}
+        save={(v) => saveHandInResultsRelease(courseId, handIn.id, v)}
+        onChange={setRelease}
+        disabled={disabled}
+        tag={release !== "class" ? <NotDefault /> : null}
+        testId="hand-in-release"
+      />
     </div>
   );
 }
+
+const RELEASE_LABELS: Record<HandInRelease, string> = {
+  on_grade: "As soon as you grade it",
+  after_close: "After the last time to hand in",
+  manual: "When you show them",
+};
+const RELEASE_HINTS: Record<HandInRelease, string> = {
+  on_grade: "Each student sees their score, your note and your comments once you've given a score.",
+  after_close: "Students see their scores once the last time to hand in has passed (else the due time).",
+  manual: "Students see their scores when you press Show scores now on the Results tab.",
+};
 
 /** Optional rubric rows: a name and points each. With rows, the points are their total. */
 function RubricEditor({
@@ -588,13 +618,26 @@ const STATUS_TEXT: Record<HandInStudentRow["status"], string> = {
   not_yet: "Not handed in",
 };
 
-function ResultsPanel({ courseId, periods, students }: { courseId: string; periods: HandInPeriodRow[]; students: HandInStudentRow[] }) {
+function ResultsPanel({
+  courseId,
+  handIn,
+  periods,
+  students,
+}: {
+  courseId: string;
+  handIn: TeacherHandIn;
+  periods: HandInPeriodRow[];
+  students: HandInStudentRow[];
+}) {
   const [period, setPeriod] = useState<string>("all");
   const labelFor = new Map(periods.map((p) => [p.periodId, p.label]));
   if (periods.length === 0) return <p className="text-sm text-slate-600">Assign it to a period first. Students&rsquo; hand-ins show here.</p>;
   if (students.length === 0) return <p className="text-sm text-slate-600">No students yet, or it hasn&rsquo;t opened. Students&rsquo; hand-ins show here once it opens.</p>;
   const shown = period === "all" ? students : students.filter((s) => s.periodId === period);
   const handedIn = shown.filter((s) => s.version !== null).length;
+  const toGrade = shown.filter((s) => s.version !== null && (s.score === null || s.toGrade)).length;
+  const manual = (handIn.resultsRelease === "class" ? handIn.classRelease : handIn.resultsRelease) === "manual";
+  const gradable = periods.filter((p) => (period === "all" || p.periodId === period) && students.some((s) => s.periodId === p.periodId && s.version !== null));
   return (
     <div className="space-y-3" data-testid="hand-in-results">
       <div className="flex flex-wrap items-center gap-3">
@@ -611,10 +654,29 @@ function ResultsPanel({ courseId, periods, students }: { courseId: string; perio
             </select>
           </label>
         )}
-        <p className="text-sm text-slate-700" role="status">
-          {handedIn} of {shown.length} handed in
+        <p className="text-sm text-slate-700" role="status" data-testid="hand-in-results-count">
+          {handedIn} of {shown.length} handed in · {toGrade === 0 ? "all graded" : `${toGrade} to grade`}
         </p>
       </div>
+      {gradable.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          {gradable.map((p) => (
+            <a key={p.periodId} href={graderPath(courseId, handIn.id, p.periodId)} className={primaryButtonClass} data-testid="hand-in-grade">
+              Grade{periods.length > 1 ? ` ${p.label}` : ""}
+            </a>
+          ))}
+          {manual &&
+            gradable.map((p) =>
+              p.resultsReleasedAt ? (
+                <span key={`r-${p.periodId}`} className="text-sm text-emerald-700" data-testid="hand-in-released">
+                  ✓ Scores shown{periods.length > 1 ? ` in ${p.label}` : ""} since <LocalTime value={p.resultsReleasedAt} />
+                </span>
+              ) : (
+                <ShowScores key={`r-${p.periodId}`} courseId={courseId} period={p} many={periods.length > 1} />
+              ),
+            )}
+        </div>
+      )}
       <div className="overflow-x-auto rounded-lg border border-slate-200">
         <table className="min-w-full text-sm">
           <thead className="bg-slate-50 text-left text-xs text-slate-600">
@@ -643,6 +705,9 @@ function ResultsPanel({ courseId, periods, students }: { courseId: string; perio
                 Due
               </th>
               <th scope="col" className="px-3 py-2 font-medium">
+                Score
+              </th>
+              <th scope="col" className="px-3 py-2 font-medium">
                 Work
               </th>
             </tr>
@@ -663,8 +728,27 @@ function ResultsPanel({ courseId, periods, students }: { courseId: string; perio
                 <td className="px-3 py-2">
                   <StudentDue courseId={courseId} row={s} />
                 </td>
+                <td className="px-3 py-2 whitespace-nowrap tabular-nums" data-testid="hand-in-score">
+                  {s.version === null ? (
+                    "—"
+                  ) : s.score === null ? (
+                    <span className="text-slate-600">To grade</span>
+                  ) : (
+                    <>
+                      {num(s.score)} / {num(handIn.points)}
+                      {s.toGrade && <span className="block text-xs text-brand-700">New version to grade</span>}
+                    </>
+                  )}
+                </td>
                 <td className="px-3 py-2 whitespace-nowrap">
-                  <WorkLink row={s} />
+                  <span className="flex flex-wrap items-center gap-3">
+                    {s.version !== null && (
+                      <a href={graderPath(courseId, handIn.id, s.periodId, s.studentId)} className="font-medium text-brand-700 hover:underline" data-testid="hand-in-grade-row">
+                        Grade
+                      </a>
+                    )}
+                    <WorkLink row={s} />
+                  </span>
                 </td>
               </tr>
             ))}
@@ -672,6 +756,38 @@ function ResultsPanel({ courseId, periods, students }: { courseId: string; perio
         </table>
       </div>
     </div>
+  );
+}
+
+/** "Show scores now" for a period (when students see scores only once shown). */
+function ShowScores({ courseId, period, many }: { courseId: string; period: HandInPeriodRow; many: boolean }) {
+  const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const router = useRouter();
+  return (
+    <span className="inline-flex flex-col">
+      <button
+        type="button"
+        className={secondaryButtonClass}
+        disabled={pending}
+        onClick={() => {
+          if (!window.confirm(`Show scores${many ? ` in ${period.label}` : ""} now? Students see their score, your note and your comments on graded work, and on work you grade from now on.`)) return;
+          start(async () => {
+            const r = await releaseHandInResults(courseId, period.id);
+            setError(r?.error ?? null);
+            if (!r?.error) router.refresh();
+          });
+        }}
+        data-testid="hand-in-show-scores"
+      >
+        {pending ? "Showing…" : `Show scores now${many ? ` (${period.label})` : ""}`}
+      </button>
+      {error && (
+        <span role="alert" className="text-sm text-red-700">
+          {error}
+        </span>
+      )}
+    </span>
   );
 }
 

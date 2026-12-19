@@ -222,3 +222,28 @@ export async function dismissHandInAttention(studentId: string, assignmentId: st
   revalidatePath("/");
   return { ok: true };
 }
+
+/** "When do students see scores?" for a hand-in ("class": the class's setting for tests). */
+export async function saveHandInResultsRelease(courseId: string, handInId: string, value: string): Promise<HandInResult> {
+  await requireTeacher();
+  if (!isUuid(courseId) || !isUuid(handInId) || !["class", "on_grade", "after_close", "manual"].includes(value)) return invalid;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("save_hand_in_results_release", {
+    p_hand_in_id: handInId,
+    p_release: value === "class" ? null : value,
+  });
+  if (error) return plainError(error);
+  refresh(courseId);
+  return { ok: true };
+}
+
+/** "Show scores now" for one period: graded work's scores, notes and comments. */
+export async function releaseHandInResults(courseId: string, assignmentId: string): Promise<FormState> {
+  await requireTeacher();
+  if (!isUuid(courseId) || !isUuid(assignmentId)) return { error: invalid.error };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("release_hand_in_results", { p_assignment_id: assignmentId });
+  if (error) return { error: plainError(error).error };
+  refresh(courseId);
+  return undefined;
+}
