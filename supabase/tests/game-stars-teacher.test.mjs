@@ -102,7 +102,7 @@ test('the period race: share of the unit at Proficient, periods of 5 or more, 2 
   const [p1, p2, p3] = c.periods;
   const { id: unit } = await one(t, 'select public.create_unit($1, $2) as id', [c.courseId, 'Moles']);
   const sk1 = await skill(t, c.courseId, unit, 'Molar mass');
-  const sk2 = await skill(t, c.courseId, unit, 'Conversions');
+  await skill(t, c.courseId, unit, 'Conversions');
   // The practice covers one of the unit's two skills: the race counts both.
   const prac1 = await practiceIn(t, c.courseId, unit, [sk1], p1.id);
   const prac2 = await practiceIn(t, c.courseId, unit, [sk1], p2.id);

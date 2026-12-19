@@ -104,7 +104,7 @@ function DailyGoal({ courseId, initial }: { courseId: string; initial: number })
   const value = Number(text);
   const valid = /^\d+$/.test(text.trim()) && value >= DAILY_GOAL_MIN && value <= DAILY_GOAL_MAX;
   return (
-    <div className="grid gap-2 py-4 sm:grid-cols-[14rem_1fr] sm:items-start">
+    <div className="grid gap-2 py-4 sm:grid-cols-[14rem_1fr] sm:items-start" data-testid="daily-goal-row">
       <label htmlFor={id} className="text-sm font-medium text-slate-700">
         Daily star goal
       </label>

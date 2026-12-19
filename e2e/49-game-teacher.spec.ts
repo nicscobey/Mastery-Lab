@@ -37,7 +37,7 @@ test("settings: the daily goal, the race switch, and Power-ups and Choose your p
   await goal.fill("25");
   await goal.blur();
   await expect(game.getByRole("alert")).toHaveCount(0);
-  await expect(game.getByText("✓ Saved")).toBeVisible();
+  await expect(game.getByTestId("daily-goal-row").getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
   await expect(game.getByTestId("not-default")).toHaveCount(1);
   await expect(game.getByTestId("game-race")).toBeChecked();
   for (const label of ["Power-ups", "Choose your path"]) {
@@ -45,7 +45,8 @@ test("settings: the daily goal, the race switch, and Power-ups and Choose your p
     await expect(game.getByLabel(label)).not.toBeChecked();
   }
   await expect(game.getByText("Coming later")).toHaveCount(2);
-  await expect(page.locator("body")).not.toContainText(/points|master/i);
+  // The rest of the page has grade settings, which do talk about points.
+  await expect(game).not.toContainText(/points|master/i);
 
   // Saved: a fresh load shows 25. Then back to 20.
   await page.reload();
