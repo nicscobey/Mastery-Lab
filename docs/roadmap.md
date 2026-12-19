@@ -277,11 +277,11 @@ beyond the existing Fluent status. Nothing here changes grades.
   - **Power-ups** (50/50, Ask Salty = a hint, Come back later), earned through
     good habits (comebacks, coming back on a new day), never bought.
   - **Choose your path:** before a card, Easy path (+5) or Hard path (+15).
-  - **Who controls them:** on by default for practice, always off for quizzes
-    and tests; the teacher turns each on or off per class and can lock a path
-    for a unit (for example Hard only before a test); the student picks the
-    path each card and whether to use a power-up, but can't turn on what the
-    teacher turned off.
+  - **Who controls them (Nic, 2026-12-18):** off until the teacher turns
+    each one on for a class; always off for quizzes and tests. The teacher
+    can also lock a path for a unit (for example Hard only before a test).
+    Once on, the student picks the path each card and whether to use a
+    power-up, but can't turn on what the teacher left off.
   - **Easy/hard labels:** STEMwise suggests each question's difficulty from
     how often students get it right; the teacher can override it. Untagged
     questions count as Easy until there's enough data. (Replaces the
