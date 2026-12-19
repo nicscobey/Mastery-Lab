@@ -7,31 +7,11 @@ Each has a recommended answer in the place named.
    `hard-cards-rule`). Question 6 is answered. The rule stays off.
 2. **A grading view:** questions 1 to 7 in `docs/grader-design.md`, on the
    held branch `grader-design`.
-3. **Extra credit for stars (GS3): say "go GS3" to build it.** It adds a
-   gradebook item, so it waits for you. The plan, from your answers of
-   Dec 18 (branch `game-stars-extra-credit`, from `game-stars-teacher`):
-   - **Off by default.** The teacher turns it on for a unit or for one
-     practice, and sets the **points** and the **gradebook category** it
-     goes in.
-   - **A star target** (for example 100). Partial stars give partial
-     credit: 50 of 100 stars gives half the points. Never more than the
-     points set. The daily goal already limits stars from answers.
-   - **Only stars earned by the due date count**, unless the teacher ticks
-     "count stars after the due date too".
-   - In Grades it's **its own extra-credit item**, and its own column in the
-     export. It **never changes the practice's own score.**
-   - **Students aren't told it exists:** nothing on the practice card. The
-     item is hidden from students until the due date (the teacher can
-     change that), and the teacher chooses whether students see the star
-     target.
-   - Recommended where you didn't say: for a unit, all stars earned in that
-     unit's practices count toward one target; points are rounded to one
-     decimal; a student removed before the due date keeps what they earned.
 
 # Game mode, steps 2 to 4 (Dec 18, 2026)
 
 Built from Nic's answers in `docs/game-mode-design.md`. Branches in order,
-each from the one before. Not deployed.
+each from the one before. GQ1, GS1 and GS2 are live (Dec 19); GS3 isn't.
 
 - **`game-quest`** (GQ1, from `main`): **the Quest look for practice.** On
   by default for every class (Class settings › Game mode); each student can
@@ -51,7 +31,15 @@ each from the one before. Not deployed.
   (7) and Stars (7) on Students; a 4-week chart on a student's page; the
   period race (each period's share of the unit at Proficient, no names) on
   practice and the class page. Review: `docs/review/game-stars-teacher.md`.
-- **GS3, extra credit for stars:** waiting for you (above).
+- **`game-stars-extra-credit`** (GS3, from `game-stars-teacher`, `main`
+  merged in): **extra credit for stars.** Off unless the teacher adds it in
+  Class settings › Extra credit for stars, for a unit or one practice, with
+  points, a star target and a gradebook category. Partial credit, stars by
+  the due date only (unless ticked), hidden from students until the due
+  date (unless ticked). Its own column in Grades and the export; **not in
+  the average yet**, because Grades doesn't work out category grades yet
+  (check this). One new table. Can go live on its own. Review:
+  `docs/review/game-stars-extra-credit.md`.
 - **GP1, power-ups:** waits for step 5 (Choose your path).
 
 # New, Dec 18, 2026
@@ -94,6 +82,9 @@ video line) and then `game-stars-teacher` (with `game-quest` and
    `game-stars-teacher` (one deploy of the last one carries all three).
    Database changes `20270109120000` to `20270111120000`. They're dated
    after the video line's, so they go after it.
+
+5. **Extra credit for stars:** `game-stars-extra-credit`, after Nic's hand
+   test. Database change `20270112120000`.
 
 **Held:** `drop-ab-columns` (deletes two unused calendar columns; can't be
 undone) and `grader-design` (a design, no code). When `drop-ab-columns` goes

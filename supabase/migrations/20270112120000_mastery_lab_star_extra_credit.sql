@@ -197,7 +197,7 @@ as $$
      group by cv.item_id, s.student_id
   )
   select i.id, s.student_id, coalesce(c.stars, 0),
-         round(i.points * least(1, coalesce(c.stars, 0)::numeric / i.star_target), 2),
+         round(i.points * least(1, coalesce(c.stars, 0)::numeric / i.star_target), 1),
          d.due_at
     from items i
     cross join students s

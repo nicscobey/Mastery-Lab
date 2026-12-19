@@ -2,8 +2,9 @@
 
 Game mode, step 3, batch GS3 (`docs/game-mode-design.md`; the plan in
 `docs/review/README.md`). Built after Nic's "go GS3" (2026-12-19). Branch
-`game-stars-extra-credit`, from `game-stars-teacher` (GS2). Not pushed, not
-deployed.
+`game-stars-extra-credit`, from `game-stars-teacher` (GS2), with `main`
+merged in after GS2 went live (Dec 19), so it can go live on its own. Not
+pushed, not deployed.
 
 - **Off unless the teacher adds it.** Class settings › **Extra credit for
   stars**: "Add extra credit for" a unit or one practice, and its gradebook
@@ -47,7 +48,7 @@ database only):
   they may see, with their own points; the target only when shown.
 
 **Can the database go live before the code?** Yes: nothing old reads the new
-table. **Order:** after GS2's migration (20270111).
+table. **Order:** after GS2's migration (20270111), which is live.
 
 ## Decisions
 
@@ -59,6 +60,8 @@ table. **Order:** after GS2's migration (20270111).
    category you chose. **This is the main thing to check.**
 2. **Points are percentage points of that category**, the way Canvas extra
    credit usually works; the number is stored as given (up to 2 decimals).
+   **What a student earns is rounded to one decimal** (2 points for 1 of 3
+   stars is 0.7), as in the plan you saw.
 3. **For a unit, every practice in that unit counts** toward one target, in
    any of its periods. A practice's item counts that practice only.
 4. **Due date per star:** a star counts if it was earned by the due date of
@@ -81,7 +84,31 @@ table. **Order:** after GS2's migration (20270111).
 
 ## Checks
 
-(below)
+All run on this branch, with `main` merged in (GS2 and the video line
+live), on 2026-12-19:
+
+- Typecheck, lint and build: clean. Unit tests: 525 passed. Database
+  tests: 430 passed, with `star-extra-credit.test.mjs`: only the class
+  teacher can add or change an item, and only for this class's unit,
+  practice and category; bad points and targets are refused; partial credit,
+  never more than the points, rounded to one decimal (2 points for 1 of 3
+  stars is 0.7); a practice's own grade untouched; stars after the due date
+  left out unless ticked, a student's own later Due counted; a student sees
+  an item only once it's shown, the target only when shown, and never
+  another student's points; other teachers and students are refused. The
+  catalog: 90 tables, 221 functions.
+- Browser tests, Chromium and WebKit: the new spec 50 (settings, Grades,
+  the export, the student's class page, phone width) passed on its first
+  run, with Grades, Class settings and game-teacher (30 passed).
+- **Full browser run** (`npm run test:e2e`): "Full suite: 377 passed, 0
+  failed, 0 flaky, 18 skipped, 0 didn't run".
+- **After rounding to one decimal** (a one-line database change and its
+  test), the full run again: "376 passed, 1 failed": the titration speed
+  test, 23 frames a second (it needs 30). Rerun twice on this branch: 26
+  and 25. **The same test on `main` fails the same way right now (24)**:
+  the computer was busy (a macOS photo-analysis task and the database's
+  virtual machine). It passed in the first full run above, and this branch
+  doesn't touch labs. Rerun it when the computer is quiet, before deploy.
 
 ## Hand test
 

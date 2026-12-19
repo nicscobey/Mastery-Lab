@@ -96,6 +96,12 @@ test('points follow stars: partial credit, never more than the points; a practic
   const of = (student) => rows.find((r) => r.student_id === student && r.item_id === id);
   assert.deepEqual([of(x.a).stars, Number(of(x.a).points)], [5, 1]);
   assert.deepEqual([of(x.b).stars, Number(of(x.b).points)], [0, 0]);
+  // Rounded to one decimal: 2 points for 1 of 3 stars is 0.7.
+  const third = await save(x.t, x.c.courseId, null, { review_id: x.review, category_id: x.practiceCat, points: 2, star_target: 3 });
+  await answerRight(x.b, x.practice, 1);
+  rows = await grades(x.t, x.c.courseId);
+  assert.deepEqual([of(x.b).stars, Number(rows.find((r) => r.student_id === x.b && r.item_id === third).points)], [1, 0.7]);
+  await save(x.t, x.c.courseId, third, { enabled: false });
   await answerRight(x.a, x.practice, 10); // past 10 stars (plus Proficient's +5)
   const progress = await s.owner('select current_pct, best_pct_before_due from public.assignment_progress where assignment_id = $1 and student_id = $2', [x.practice, x.a]);
   rows = await grades(x.t, x.c.courseId);
