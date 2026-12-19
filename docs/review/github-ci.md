@@ -45,8 +45,10 @@ page (Artifacts).
 4. **Deploy needs** the cloud checks green on the branch's latest commit,
    plus the Mac-only run. A full local `npm run test:e2e` still counts for
    both.
-5. **A test-stack start that fails is tried once more** (`e2e/stack.mjs`):
-   once in the cloud a container couldn't get its port on the first try.
+5. **Test ports in the cloud.** Twice a test Supabase container couldn't
+   get its port ("address already in use"): ports 553xx sit in the range
+   Linux hands out for outgoing connections. The workflow moves that range
+   above them, and `e2e/stack.mjs` tries a failed start once more.
 
 ## A real bug the cloud found
 
