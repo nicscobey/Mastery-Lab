@@ -78,6 +78,17 @@ Steps 2 to 4 need 1 to 4. Step 5 needs 5 and 6.
      2 on the Hard path, +1 for a comeback, +5 for reaching Proficient, +10
      for Fluent; every bonus is shown when it happens. The details are
      still being worked out with Nic.
+   - Stars details (Nic, 2026-12-18): always called stars, with a "How
+     stars work" panel; a wrong answer is 0, stars never go down or get
+     spent; daily goal 20 stars from answers, after which answers still
+     count toward Proficient and the Proficient/Fluent bonuses always
+     count; the period race measures the average share of the unit's skills
+     at Proficient, not stars, with no student names; per-class settings:
+     quest look and stars on, daily goal 20 (teacher can change), period
+     race on with its own switch, power-ups and Choose your path off.
+   - Still open: an anonymous ranking (recommended: none; show each student
+     their own week against last week); extra credit for stars (Nic wants
+     it as an option; details proposed, waiting for Nic).
    - 4, next year: yes. Settings copy; points and the class bar start at zero.
 
 5. **How many Hard cards Proficient needs.** Recommended: 2 right among the
