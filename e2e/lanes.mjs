@@ -37,40 +37,19 @@ export const laneOf = (file) => {
   return LANES.find((l) => l.prefixes.includes(prefix))?.name ?? null;
 };
 
-// The cloud checks (.github/workflows/checks.yml) give each lane its own
-// computer. A lane too slow for one cloud computer (2 cores, no graphics
-// card: the 3D labs draw in software) is split into this many parts there,
-// each on its own computer. Locally, lanes are never split.
-export const CLOUD_PARTS = { labs: 4 };
+// The 3D lab specs (the whole labs lane, and the lab speed check 41) run on
+// the Mac only. A cloud computer has 2 cores and no graphics card, so a 3D
+// lab drawn in software takes over 90 seconds to load there and they time
+// out (Dec 19, 2026). Every other spec runs in the cloud checks
+// (.github/workflows/checks.yml). Locally:
+//   npm run test:e2e -- --mac-only     just these
+//   npm run test:e2e                   everything, as before
+export const MAC_ONLY = [...LANES.find((l) => l.name === 'labs').prefixes, '41'];
+export const isMacOnly = (file) => MAC_ONLY.includes(file.replace(/^.*\//, '').slice(0, 2));
 
-/** The cloud checks' shards: each lane, or each part of a split lane. */
-export function cloudShards() {
-  return [...LANES.map((l) => l.name), 'quiet'].flatMap((lane) => {
-    const total = CLOUD_PARTS[lane] ?? 1;
-    return Array.from({ length: total }, (_, i) =>
-      total === 1 ? { lane, part: '', name: lane } : { lane, part: `${i + 1}/${total}`, name: `${lane}.${i + 1}` },
-    );
-  });
-}
-
-/**
- * Part `index` (1-based) of `total` of a lane's files: files that build on
- * each other (CHAINS) stay in one part, in order; the rest are dealt out in
- * name order.
- */
-export function partOf(files, index, total) {
-  const prefix = (f) => f.replace(/^.*\//, '').slice(0, 2);
-  const groups = [];
-  const byChain = new Map();
-  for (const f of files) {
-    const chain = CHAINS.find((c) => c.includes(prefix(f)));
-    if (chain) {
-      if (!byChain.has(chain)) groups.push(byChain.set(chain, []).get(chain));
-      byChain.get(chain).push(f);
-    } else groups.push([f]);
-  }
-  return groups.filter((_, i) => i % total === index - 1).flat().sort();
-}
+/** The cloud checks' shards: each lane on its own computer, except a lane that is all Mac-only. */
+export const cloudLanes = () =>
+  [...LANES.map((l) => l.name), 'quiet'].filter((name) => name === 'quiet' || !LANES.find((l) => l.name === name).prefixes.every((p) => MAC_ONLY.includes(p)));
 
 // Files that build on earlier ones. Running a later file on its own (a
 // partial run) brings the earlier ones of its chain along, in order.
