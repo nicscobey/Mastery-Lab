@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { type NextRequest } from "next/server";
 import { getLab, labPageHref } from "@/lib/labs/registry";
-import { studentTestPath } from "@/lib/paths";
+import { studentTestPath, studentVideoPath } from "@/lib/paths";
 import { icalFeed, type FeedEvent } from "@/lib/student-home";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 
@@ -12,7 +12,7 @@ import { getSupabaseEnv } from "@/lib/supabase/env";
 // a 404. Never scores, proficiency or other students.
 
 type Row = {
-  kind: "quiz" | "test" | "practice" | "lab";
+  kind: "quiz" | "test" | "practice" | "lab" | "video";
   id: string;
   title: string | null;
   lab_id?: string | null;
@@ -47,7 +47,13 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/cal/[token]"
     endsAt: e.ends_at,
     url:
       origin +
-      (e.kind === "quiz" || e.kind === "test" ? studentTestPath(e.id) : e.kind === "practice" ? `/assignments/${e.id}` : labPageHref(e.lab_id ?? "", e.id)),
+      (e.kind === "quiz" || e.kind === "test"
+        ? studentTestPath(e.id)
+        : e.kind === "practice"
+          ? `/assignments/${e.id}`
+          : e.kind === "video"
+            ? studentVideoPath(e.id)
+            : labPageHref(e.lab_id ?? "", e.id)),
   }));
 
   return new Response(icalFeed(events, feed.generated_at), {

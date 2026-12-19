@@ -57,6 +57,8 @@ export default defineConfig({
       STEMWISE_ICAL_FIXTURES_DIR: ICAL_FIXTURES_DIR,
       // Test-only pages for shared components (app/(app)/dev/*), never in production.
       STEMWISE_DEV_PAGES: "1",
+      // Unit videos: never ask YouTube or Vimeo about a link (lib/video-actions.ts).
+      STEMWISE_VIDEO_LOOKUP: "off",
     },
   },
 });

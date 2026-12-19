@@ -596,7 +596,7 @@ function TimeLimitField({
   );
 }
 
-function SwitchField({
+export function SwitchField({
   label,
   hint,
   value,

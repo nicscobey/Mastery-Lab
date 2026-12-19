@@ -5,7 +5,7 @@ import { shortPeriod } from "@/lib/class-units";
 import { cellText, percent, type GradeCell } from "@/lib/grades";
 import type { ClassGrades } from "@/lib/grades-data";
 import { reportHref } from "@/lib/labs/registry";
-import { labActivityPath, practiceStudentPath, studentPath, testPaperPath, testResultsPath } from "@/lib/paths";
+import { labActivityPath, practiceStudentPath, studentPath, testPaperPath, testResultsPath, videoPath } from "@/lib/paths";
 import { KindTag } from "@/app/ui/units-board";
 import { AcceptLateWork } from "@/app/ui/lab-assignment-forms";
 
@@ -111,6 +111,7 @@ function cellHref(courseId: string, column: ClassGrades["columns"][number], cell
   if (cell.kind === "lab" && column.labId) {
     return cell.reportAttemptId ? reportHref(column.labId, cell.reportAttemptId) : labActivityPath(courseId, column.activityId, cell.periodId);
   }
+  if (cell.kind === "video" && column.videoId) return videoPath(courseId, column.videoId, "results");
   if (cell.kind === "test" && column.testId) {
     return cell.testAttemptId ? testPaperPath(courseId, column.testId, cell.testAttemptId) : testResultsPath(courseId, column.testId, cell.periodId);
   }
@@ -135,7 +136,9 @@ function AverageRow({ average: a, columns }: { average: ClassGrades["averages"][
                 ? `${c.handedIn} of ${c.of} handed in`
                 : columns[i].kind === "test"
                   ? `${c.submitted} of ${c.of} submitted`
-                  : `${c.proficient} of ${c.of} proficient`}
+                  : columns[i].kind === "video"
+                    ? `${c.finished} of ${c.of} finished`
+                    : `${c.proficient} of ${c.of} proficient`}
             </span>
           )}
         </td>

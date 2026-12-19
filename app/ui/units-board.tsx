@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState, useId, useRef, useState, useTransition } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { AddVideoPanel } from "@/app/ui/add-video";
 import { LabPicker } from "@/app/ui/lab-picker";
 import { addAssessment } from "@/lib/assessment-actions";
 import { LocalTime } from "@/app/ui/local-time";
@@ -28,7 +29,7 @@ import {
 
 export type BoardActivity = {
   activityId: string;
-  kind: "practice" | "lab" | "test";
+  kind: "practice" | "lab" | "test" | "video";
   /** A test's type, for its tag. */
   testKind?: "quiz" | "test";
   href: string;
@@ -65,7 +66,7 @@ export type BoardSection = {
   skills: BoardSkill[];
 };
 
-export type BoardFilter = "all" | "practice" | "labs" | "tests" | "skills";
+export type BoardFilter = "all" | "practice" | "labs" | "tests" | "videos" | "skills";
 type Filter = BoardFilter;
 type Dragged = { kind: "activity" | "skill" | "unit"; id: string };
 
@@ -123,6 +124,8 @@ export function UnitsBoard({
   const [creating, setCreating] = useState(false);
   // The lab picker, open for one unit (null = No unit).
   const [picking, setPicking] = useState<{ unitId: string | null; title: string } | null>(null);
+  // The Add video panel, open for one unit (null = No unit).
+  const [addingVideo, setAddingVideo] = useState<{ unitId: string | null; title: string } | null>(null);
 
   const units = sections.filter((s) => s.id !== null);
   const noUnit = sections.find((s) => s.id === null)!;
@@ -152,7 +155,8 @@ export function UnitsBoard({
     filter === "all" ||
     (filter === "practice" && a.kind === "practice") ||
     (filter === "labs" && a.kind === "lab") ||
-    (filter === "tests" && a.kind === "test");
+    (filter === "tests" && a.kind === "test") ||
+    (filter === "videos" && a.kind === "video");
   const visible = (s: BoardSection) => ({
     activities: filter === "skills" ? [] : listed(s.activities.filter(kindShown)),
     skills: filter === "all" || filter === "skills" ? listed(s.skills) : [],
@@ -183,7 +187,7 @@ export function UnitsBoard({
             />
           </label>
           <div role="group" aria-label="Show" className="flex gap-1.5">
-            {(["all", "practice", "labs", "tests", "skills"] as const).map((f) => (
+            {(["all", "practice", "labs", "tests", "videos", "skills"] as const).map((f) => (
               <button
                 key={f}
                 type="button"
@@ -195,7 +199,7 @@ export function UnitsBoard({
                     : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                 }`}
               >
-                {{ all: "All", practice: "Practice", labs: "Labs", tests: "Assessments", skills: "Skills" }[f]}
+                {{ all: "All", practice: "Practice", labs: "Labs", tests: "Assessments", videos: "Videos", skills: "Skills" }[f]}
               </button>
             ))}
           </div>
@@ -219,6 +223,7 @@ export function UnitsBoard({
           skillHref={newSkillHref}
           onNewUnit={() => setCreating(true)}
           onNewLab={() => setPicking({ unitId: null, title: "No unit" })}
+          onNewVideo={() => setAddingVideo({ unitId: null, title: "No unit" })}
         />
       </div>
 
@@ -235,6 +240,16 @@ export function UnitsBoard({
           onDone={() => setPicking(null)}
         />
       )}
+      {addingVideo && (
+        <AddVideoPanel
+          key={`video-${keyOf(addingVideo.unitId)}`}
+          courseId={courseId}
+          unitId={addingVideo.unitId}
+          unitTitle={addingVideo.title}
+          items={(sections.find((x) => x.id === addingVideo.unitId)?.activities ?? []).map((a) => ({ title: a.title }))}
+          onDone={() => setAddingVideo(null)}
+        />
+      )}
 
       {error && (
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -244,9 +259,9 @@ export function UnitsBoard({
 
       {empty ? (
         <div className="rounded-xl border border-dashed border-slate-300 bg-white px-5 py-8 text-center text-sm text-slate-600">
-          <p>This class has no units, practice, labs, assessments or skills yet.</p>
+          <p>This class has no units, practice, labs, assessments, videos or skills yet.</p>
           <p className="mt-1">
-            Use + New to add a practice, a lab, an assessment, a skill or a unit, or{" "}
+            Use + New to add a practice, a lab, an assessment, a video, a skill or a unit, or{" "}
             <Link href={courseImportPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
               import a Canvas course
             </Link>
@@ -294,6 +309,10 @@ export function UnitsBoard({
                 }}
                 onRun={run}
                 onAddLab={() => setPicking({ unitId: section.id, title: section.title })}
+                onAddVideo={() => {
+                  setAddingVideo({ unitId: section.id, title: section.title });
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
                 newPracticeHref={section.newPracticeHref}
                 newSkillHref={section.newSkillHref}
                 others={sections.filter((s) => s.id !== section.id)}
@@ -302,7 +321,7 @@ export function UnitsBoard({
           })}
 
           <p className="text-sm text-slate-500">
-            Drag a unit, practice, lab, test or skill by its <span aria-hidden>⋮⋮</span> handle: drop it on a row to take that
+            Drag a unit, practice, lab, assessment, video or skill by its <span aria-hidden>⋮⋮</span> handle: drop it on a row to take that
             row&rsquo;s place, or on a unit to add it at the end. Or use the arrows and &ldquo;Move to&rdquo;.
           </p>
         </>
@@ -319,12 +338,14 @@ function NewMenu({
   skillHref,
   onNewUnit,
   onNewLab,
+  onNewVideo,
 }: {
   practiceHref: string;
   courseId: string;
   skillHref: string;
   onNewUnit: () => void;
   onNewLab: () => void;
+  onNewVideo: () => void;
 }) {
   const ref = useRef<HTMLDetailsElement>(null);
   const close = () => ref.current?.removeAttribute("open");
@@ -345,6 +366,18 @@ function NewMenu({
           Lab<span className="text-xs text-slate-500"> · from the STEMwise catalog</span>
         </button>
         <NewAssessmentItem courseId={courseId} unitId={null} label="Assessment" hint="a timed quiz or test" />
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            close();
+            onNewVideo();
+          }}
+          className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50"
+          data-testid="new-video"
+        >
+          Video<span className="text-xs text-slate-500"> · a YouTube, Vimeo or video link</span>
+        </button>
         <MenuLink href={skillHref} label="Skill" hint="with its questions" />
         <button
           type="button"
@@ -463,6 +496,7 @@ type SectionProps = {
   onStepUnit: (direction: "up" | "down") => void;
   onRun: (action: () => Promise<UnitState>) => void;
   onAddLab: () => void;
+  onAddVideo: () => void;
   newPracticeHref: string;
   newSkillHref: string;
   others: BoardSection[];
@@ -739,7 +773,12 @@ function SkillRow({
  * kind column says: docs/one-page-builder-design.md §17), the same width so
  * titles line up.
  */
-export function KindTag({ kind }: { kind: "practice" | "lab" | "test"; testKind?: "quiz" | "test" }) {
+export function KindTag({ kind }: { kind: "practice" | "lab" | "test" | "video"; testKind?: "quiz" | "test" }) {
+  if (kind === "video") {
+    return (
+      <span className="inline-block w-24 rounded-md bg-sky-50 px-2 py-0.5 text-center text-xs font-semibold text-sky-800">Video</span>
+    );
+  }
   if (kind === "test") {
     return (
       <span className="inline-block w-24 rounded-md bg-amber-50 px-2 py-0.5 text-center text-xs font-semibold text-amber-800">
@@ -824,12 +863,12 @@ function MoveControls({
 // ---------------------------------------------------------------------------
 
 /** "+ Add to unit": new practice, a lab or a skill here, or move something here from elsewhere in the class. */
-function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, onMove, onAddLab }: SectionProps) {
+function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, onMove, onAddLab, onAddVideo }: SectionProps) {
   const ref = useRef<HTMLDetailsElement>(null);
   const elsewhere = others.flatMap((o) => [
     ...o.activities.map((a) => ({
       value: `activity:${a.activityId}`,
-      label: `${a.kind === "lab" ? "Lab" : a.kind === "test" ? "Assessment" : "Practice"} · ${a.title} (${o.title})`,
+      label: `${{ lab: "Lab", test: "Assessment", practice: "Practice", video: "Video" }[a.kind]} · ${a.title} (${o.title})`,
     })),
     ...o.skills.map((k) => ({ value: `skill:${k.id}`, label: `Skill · ${k.title} (${o.title})` })),
   ]);
@@ -851,6 +890,16 @@ function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, o
           Lab here<span className="text-xs text-slate-500"> · from the STEMwise catalog</span>
         </button>
         <NewAssessmentItem courseId={courseId} unitId={section.id} label="New assessment here" hint="a timed quiz or test" />
+        <button
+          type="button"
+          onClick={() => {
+            ref.current?.removeAttribute("open");
+            onAddVideo();
+          }}
+          className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50"
+        >
+          Video here<span className="text-xs text-slate-500"> · a YouTube, Vimeo or video link</span>
+        </button>
         <MenuLink href={newSkillHref} label="New skill here" />
         {elsewhere.length > 0 && (
           <label className="block border-t border-slate-100 px-3 py-2 text-sm text-slate-700">

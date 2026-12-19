@@ -1,5 +1,5 @@
 import { io } from "next/cache";
-import { assignmentAction, workLine } from "@/app/ui/student-work";
+import { assignmentAction, videoLine, workLine } from "@/app/ui/student-work";
 import { myLabAction } from "@/lib/lab-grades";
 import { studentTestPath } from "@/lib/paths";
 import type { HomeHomework, HomeTest } from "@/lib/student-home";
@@ -37,13 +37,14 @@ export type StudentHomeData = {
 
 /** Practice is finished when every skill is Proficient (or it closed at 100%); a lab once handed in. */
 export function homeworkFinished(a: StudentAssignment): boolean {
-  if (a.kind === "lab") return a.state === "done";
+  if (a.kind === "lab" || a.kind === "video") return a.state === "done";
   if (a.skillsTotal > 0 && a.skillsProficient >= a.skillsTotal) return true;
   return a.finalized && a.gradePct !== null && a.gradePct >= 100;
 }
 
 function resultText(a: StudentAssignment): string {
   if (a.kind === "lab" && a.lab) return myLabAction(a.lab).text;
+  if (a.kind === "video") return a.video && (a.video.questionsTotal > 0 || a.video.excused) ? videoLine(a) : "Watched";
   return a.mode === "graded" && a.gradePct !== null ? `Done · ${Math.round(a.gradePct)}%` : "Done";
 }
 
@@ -57,12 +58,12 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
 
   const homework: HomeItem[] = courses.flatMap((c) =>
     c.assignments
-      .filter((a) => a.kind === "practice" || a.kind === "lab")
+      .filter((a) => a.kind === "practice" || a.kind === "lab" || a.kind === "video")
       .map((a) => {
         const action = assignmentAction(a);
         const progress = a.kind === "practice" && !a.answered ? "Not started" : workLine(a);
         return {
-          kind: a.kind as "practice" | "lab",
+          kind: a.kind as "practice" | "lab" | "video",
           id: a.id,
           title: a.title,
           courseId: c.id,

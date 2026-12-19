@@ -105,6 +105,78 @@ one live, because the ones above will already be live.
 - **Teachers can see their students' emails:** yes. Built as Message N
   (`message-students`).
 
+# Message N, Dec 17, 2026
+
+- **`message-students`** (from `unit-video-results`, then `hard-cards-rule`
+  merged in, not deployed):
+  teachers see their students' emails on the roster (and can search by
+  email). On a video's Results, **Message N students** opens a Gmail
+  message with those who haven't started in Bcc, or copies their emails.
+  One database change, which only reads emails. Review:
+  `docs/review/message-students.md`.
+
+# Queue, Dec 17, 2026: unit videos (V1–V3)
+
+Nothing deployed. Branches in order, each from the one before:
+`unit-videos` → `unit-video-questions` → `unit-video-results`. They go live
+inside `message-students`, which has Line 1 and `hard-cards-rule` merged in. Each adds one
+database migration. None changes stored scores, grades or attempts.
+
+- **`unit-video-results`** (V3, from `unit-video-questions`):
+  - A Results tab: tiles, students who haven't started near the due time,
+    % right on the first try and the most common wrong answer, written
+    answers, a rewatch strip, and each student's tries. You can give an
+    extra try or Excuse a student.
+  - Changing a right answer, points or credit after students answered
+    waits as "Not applied yet: This changes N students' scores", with Undo
+    or Apply.
+  - A link that stops working is reported by students' players. The
+    teacher can Replace or "Excuse it", and earned scores stay.
+  - Offline answers retry.
+
+  Review: `docs/review/unit-video-results.md`.
+
+- **`unit-video-questions`** (V2, from `unit-videos`): questions pinned to
+  times on a video, with multiple choice or a written answer. Students get
+  tries and "Rewatch that part", and a receipt at the end. Graded on the
+  server; answer keys never reach a student early. The score goes into the
+  gradebook with the late policy. It never changes skill status. Review:
+  `docs/review/unit-video-questions.md`.
+
+- **`unit-videos`** (V1, from `main`): a unit can hold a Video, from a
+  YouTube, Vimeo, Drive or file link. It has its own page with four tabs.
+  Students get a player that saves their place. Not graded.
+  Review: `docs/review/unit-videos.md`.
+
+**Hand test for all three** (only what automated tests can't judge). Use a
+real YouTube video you'd show a class, a test student, and a phone or a
+narrow window.
+
+1. Units tab → "+ Add to unit" → **Video here**. Paste the YouTube link.
+   Do the title and picture fill in, and does the panel read clearly? Then
+   try a video whose owner turned off embedding: is the message clear?
+2. On the video's page, press play and try the keys (Space, ← →, C). Then
+   set a start and stop time. Do the player and its controls look right?
+3. **+ Add question at …** at a moment in the video: multiple choice, with
+   feedback for a wrong answer. Add a written question too. Drag a marker
+   on the timeline. Does the editor beside the player make sense?
+4. Settings: read the "Counts toward the grade" sentence and the tries and
+   credit choices. Are they clear to you? Assign it to one period, due
+   tomorrow.
+5. As the student: watch until the first question. Answer wrong, use
+   "Rewatch that part", then answer right. Does it feel natural? Close the
+   tab partway and come back: does it pick up at the same second? Finish,
+   and read the receipt.
+6. As the teacher, open **Results**. Are the tiles, the "% right on the
+   first try" line, the rewatch strip and the student's tries easy to read?
+   Is the "hasn't started" note useful, with **Message N students**?
+7. Change the first question's right answer. Is "Not applied yet: This
+   changes 1 student's score" clear? Try **Undo changes**, then **Apply**.
+8. Gradebook: is the video's column and "N of M finished" where you'd look
+   for it?
+9. On a phone (or a narrow window): the student's player with a question
+   open, and the teacher's Results tab. Do they fit?
+
 # Dec 17, 2026
 
 - **`salty-splash`** (from `plain-errors`, not deployed): **Salty's splash

@@ -74,7 +74,12 @@ test.describe("teacher", () => {
     await expect(row(page, students.avery.name)).not.toHaveClass(/bg-amber-50/);
 
     await page.getByRole("searchbox", { name: "Search students" }).fill("riley");
-    await expect(page.getByRole("rowheader")).toHaveText([students.riley.name]);
+    await expect(page.getByRole("rowheader")).toHaveCount(1);
+    await expect(page.getByRole("rowheader")).toContainText(students.riley.name);
+    // Each student's sign-in email shows under their name, and search finds it.
+    await page.getByRole("searchbox", { name: "Search students" }).fill(seed.lena.email.toUpperCase().split("@")[0]);
+    await expect(page.getByRole("rowheader")).toHaveCount(1);
+    await expect(lena.getByTestId("roster-email")).toHaveText(seed.lena.email.toLowerCase());
     await page.getByRole("searchbox", { name: "Search students" }).fill("nobody here");
     await expect(page.getByText("No students match “nobody here”.")).toBeVisible();
   });
@@ -153,7 +158,10 @@ test.describe("teacher", () => {
   test("Previous / Next follow the roster in the period you picked", async ({ page }) => {
     await page.goto(`${studentsUrl}?period=${p2.id}`);
     await expect(page.getByRole("rowheader").first()).toBeVisible();
-    const names = await page.getByRole("rowheader").allTextContents();
+    // The row header's label is the name; its text also has the email under it.
+    const names = await page
+      .getByRole("rowheader")
+      .evaluateAll((cells) => cells.map((c) => c.getAttribute("aria-label") ?? ""));
     expect(names.length).toBeGreaterThan(2);
     await page.getByRole("link", { name: names[0], exact: true }).click();
     await expect(page.getByText("← Previous")).toHaveAttribute("aria-disabled", "true");

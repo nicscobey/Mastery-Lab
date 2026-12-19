@@ -53,10 +53,24 @@ const RPCS = [
   'save_practice_lock', 'save_practice_settings',
   // Printing (step 10).
   'create_print_set', 'record_paper_score',
+  // The Hard-card rule, switched off (docs/game-mode-path-rule-design.md).
+  'set_question_difficulty',
   // Canvas course import, phase 1 (docs/canvas-course-import-plan.md).
   'begin_course_import', 'cancel_course_import', 'claim_course_import', 'course_import_uploaded', 'fail_course_import',
   'fail_course_item', 'finish_course_import', 'import_course_item', 'save_course_import_choices', 'stage_course_import',
   'start_course_import',
+  // Unit videos (docs/unit-videos-design.md, V1).
+  'assign_video', 'duplicate_video', 'mark_video_watched', 'new_video', 'remove_video', 'replace_video_link', 'save_video_progress',
+  'save_video_settings', 'set_video_archived', 'set_video_assignment_archived', 'set_video_duration',
+  'set_video_student_due', 'update_video_assignment',
+  // Unit videos, V2: questions, answers and extra tries.
+  'add_video_question', 'add_video_question_from_bank', 'answer_video_question', 'move_video_question', 'my_video_questions',
+  'remove_video_question', 'save_video_question_to_bank', 'set_video_student_extra_tries', 'update_video_question',
+  // Unit videos, V3: changes waiting to be applied, excuse, links that stopped working.
+  'apply_video_changes', 'clear_video_problem', 'report_video_problem', 'set_video_excused', 'set_video_student_excused',
+  'undo_video_changes', 'video_pending_of',
+  // Message students: a teacher reads their own active students' emails.
+  'student_emails',
   // Game mode, step 2: the Quest look (docs/game-mode-design.md, GQ1).
   'save_game_settings', 'set_practice_look', 'my_stars',
   'class_star_activity', 'student_star_weeks', 'period_race', 'course_period_race',
@@ -80,6 +94,11 @@ const RLS_HELPERS = [
   'test_next_attempt_at', 'test_practice_open',
   // The upload policy on the course-imports bucket.
   'can_upload_course_import',
+  // Unit videos: a student with the video open in an active period.
+  'can_watch_video',
+  // V2: a video's score (the student's own, or their teacher's view) and
+  // whether it counts toward the grade, for the video views.
+  'video_is_graded', 'video_scores',
 ];
 // Called by the statistics views, which run as the signed-in teacher.
 const VIEW_HELPERS = [
@@ -102,8 +121,8 @@ const DEFERRED_TRIGGER_FUNCTIONS = [
 ];
 const VIEWS = [
   'assessment_item_stats', 'assessment_skill_stats', 'assignment_summary', 'class_progress_summary', 'grade_sync_states', 'gradebook_cells', 'held_questions', 'lab_gradebook_cells', 'my_assignments', 'my_attempt_history',
-  'my_grade_history', 'my_lab_assignments', 'my_recent_answers', 'my_tests', 'practice_answers', 'skill_proficiency_by_period', 'skill_question_stats', 'student_assignment_grades', 'student_inactive', 'student_missing_work', 'student_objective_fluency', 'student_objective_progress', 'student_skill_status',
-  'student_speed_flags', 'student_struggling', 'student_watch_list', 'test_gradebook_cells',
+  'my_grade_history', 'my_lab_assignments', 'my_recent_answers', 'my_tests', 'my_video_assignments', 'practice_answers', 'skill_proficiency_by_period', 'skill_question_stats', 'student_assignment_grades', 'student_inactive', 'student_missing_work', 'student_objective_fluency', 'student_objective_progress', 'student_skill_status',
+  'student_speed_flags', 'student_struggling', 'student_watch_list', 'test_gradebook_cells', 'video_gradebook_cells',
 ];
 
 let s;
@@ -114,10 +133,10 @@ after(async () => {
   await s.close();
 });
 
-test('81 tables, all with RLS enabled', async () => {
+test('89 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 81);
+  assert.equal(rows.length, 89);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -131,10 +150,10 @@ test('RLS policies are SELECT-only and cover every table except enrollment_code_
   assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts']);
 });
 
-test('authenticated: SELECT on 78 tables (not calendar_feeds) + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 86 tables (not calendar_feeds) + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 78);
+  assert.equal(full.length, 86);
   assert.ok(!full.some((r) => ['calendar_feeds', 'enrollment_code_attempts', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
@@ -171,7 +190,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 187 RPCs, 33 RLS helpers and 15 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 218 RPCs, 36 RLS helpers and 15 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);
@@ -240,7 +259,7 @@ test('every deferrable constraint trigger runs a SECURITY DEFINER function', asy
   assert.ok(rows.every((r) => r.prosecdef));
 });
 
-test('27 views, all security_invoker and readable by authenticated only', async () => {
+test('29 views, all security_invoker and readable by authenticated only', async () => {
   const rows = await s.query(`select c.relname, c.reloptions, has_table_privilege('authenticated', c.oid, 'SELECT') as sel
     from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'v' order by 1`);
   assert.deepEqual(rows.map((r) => r.relname), VIEWS);

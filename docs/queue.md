@@ -65,7 +65,7 @@ D2. **Class settings: early clicks** (from D1) — *done: `settings-early-clicks
 Unit videos (design: `docs/unit-videos-design.md`, agreed with Nic
 2026-12-17). Grades only: video answers never change skill status.
 
-V1. **Video items with links (no questions yet)** — branch `unit-videos`
+V1. **Video items with links (no questions yet)** — *done: `unit-videos`, 2026-12-17* — branch `unit-videos`
     (from `main`): new item kind "Video" in units (tables, RLS, order,
     draft/assigned, copy to next school year); add-video dialog from the
     unit's "+ Add" menu (YouTube, Vimeo, .mp4/.webm, Google Drive; title,
@@ -74,7 +74,7 @@ V1. **Video items with links (no questions yet)** — branch `unit-videos`
     unit list, Home "due next", video page and player that saves position
     and furthest point and resumes; keyboard and phone width; ungraded.
     Player scripts load only on video pages; CSP updated if there is one.
-V2. **Questions on the timeline, tries and grading** — branch
+V2. **Questions on the timeline, tries and grading** — *done: `unit-video-questions`, 2026-12-17* — branch
     `unit-video-questions` (from V1): questions pinned to a time (new or
     from the bank), points, skill tag, reflections, rewatch range; builder
     timeline with markers; Settings tab with the design's defaults
@@ -83,7 +83,7 @@ V2. **Questions on the timeline, tries and grading** — branch
     grading on the server, no answers before reaching the time; score in
     the gradebook with late policy, per-student due and extra tries. Never
     writes skill status.
-V3. **Results, edits after answers, and edge cases** — branch
+V3. **Results, edits after answers, and edge cases** — *done: `unit-video-results`, 2026-12-17* — branch
     `unit-video-results` (from V2): Results tab (tiles, per-question,
     reflections, rewatch heat strip, student table, per-student detail with
     extra try / excuse); Needs attention (not started near due; broken
@@ -114,6 +114,14 @@ GP1. **Power-ups** — *blocked on step 5* (a card answered with help counts
   2026-12-18. Review: `docs/review/game-stars.md`.
 - **GQ1. Quest look**: branch `game-quest` (from `main`), 2026-12-18.
   Review: `docs/review/game-quest.md`.
+- **V3. Unit videos: results, changes after answers, broken links**: branch
+  `unit-video-results` (from `unit-video-questions`), 2026-12-17. Review:
+  `docs/review/unit-video-results.md`.
+- **V2. Unit videos: questions, tries and grading**: branch
+  `unit-video-questions` (from `unit-videos`), 2026-12-17. Review:
+  `docs/review/unit-video-questions.md`.
+- **V1. Unit videos: video items with links**: branch `unit-videos` (from
+  `main`), 2026-12-17. Review: `docs/review/unit-videos.md`.
 - **Plain error messages everywhere**: branch `plain-errors` (from
   `lab-steps`), 2026-12-17. Review: `docs/review/plain-errors.md`.
 - **One step engine for every lab**: branch `lab-steps` (from
