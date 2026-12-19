@@ -6,6 +6,7 @@ import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/f
 import { AddVideoPanel } from "@/app/ui/add-video";
 import { LabPicker } from "@/app/ui/lab-picker";
 import { addAssessment } from "@/lib/assessment-actions";
+import { addHandIn } from "@/lib/hand-in-actions";
 import { LocalTime } from "@/app/ui/local-time";
 import { matchesSearch, startsExpanded, stepAmong, type UnitState as Standing } from "@/lib/class-units";
 import type { LabInfo } from "@/lib/labs/registry";
@@ -29,7 +30,7 @@ import {
 
 export type BoardActivity = {
   activityId: string;
-  kind: "practice" | "lab" | "test" | "video";
+  kind: "practice" | "lab" | "test" | "video" | "handin";
   /** A test's type, for its tag. */
   testKind?: "quiz" | "test";
   href: string;
@@ -66,7 +67,7 @@ export type BoardSection = {
   skills: BoardSkill[];
 };
 
-export type BoardFilter = "all" | "practice" | "labs" | "tests" | "videos" | "skills";
+export type BoardFilter = "all" | "practice" | "labs" | "tests" | "videos" | "handins" | "skills";
 type Filter = BoardFilter;
 type Dragged = { kind: "activity" | "skill" | "unit"; id: string };
 
@@ -156,7 +157,8 @@ export function UnitsBoard({
     (filter === "practice" && a.kind === "practice") ||
     (filter === "labs" && a.kind === "lab") ||
     (filter === "tests" && a.kind === "test") ||
-    (filter === "videos" && a.kind === "video");
+    (filter === "videos" && a.kind === "video") ||
+    (filter === "handins" && a.kind === "handin");
   const visible = (s: BoardSection) => ({
     activities: filter === "skills" ? [] : listed(s.activities.filter(kindShown)),
     skills: filter === "all" || filter === "skills" ? listed(s.skills) : [],
@@ -187,7 +189,7 @@ export function UnitsBoard({
             />
           </label>
           <div role="group" aria-label="Show" className="flex gap-1.5">
-            {(["all", "practice", "labs", "tests", "videos", "skills"] as const).map((f) => (
+            {(["all", "practice", "labs", "tests", "videos", "handins", "skills"] as const).map((f) => (
               <button
                 key={f}
                 type="button"
@@ -199,7 +201,7 @@ export function UnitsBoard({
                     : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                 }`}
               >
-                {{ all: "All", practice: "Practice", labs: "Labs", tests: "Assessments", videos: "Videos", skills: "Skills" }[f]}
+                {{ all: "All", practice: "Practice", labs: "Labs", tests: "Assessments", videos: "Videos", handins: "Hand-ins", skills: "Skills" }[f]}
               </button>
             ))}
           </div>
@@ -259,9 +261,9 @@ export function UnitsBoard({
 
       {empty ? (
         <div className="rounded-xl border border-dashed border-slate-300 bg-white px-5 py-8 text-center text-sm text-slate-600">
-          <p>This class has no units, practice, labs, assessments, videos or skills yet.</p>
+          <p>This class has no units, practice, labs, assessments, videos, hand-ins or skills yet.</p>
           <p className="mt-1">
-            Use + New to add a practice, a lab, an assessment, a video, a skill or a unit, or{" "}
+            Use + New to add a practice, a lab, an assessment, a video, a hand-in, a skill or a unit, or{" "}
             <Link href={courseImportPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
               import a Canvas course
             </Link>
@@ -378,6 +380,7 @@ function NewMenu({
         >
           Video<span className="text-xs text-slate-500"> · a YouTube, Vimeo or video link</span>
         </button>
+        <NewHandInItem courseId={courseId} unitId={null} label="Hand-in" />
         <MenuLink href={skillHref} label="Skill" hint="with its questions" />
         <button
           type="button"
@@ -418,6 +421,38 @@ function NewAssessmentItem({ courseId, unitId, label, hint }: { courseId: string
       >
         {pending ? "Making a draft…" : label}
         {!pending && <span className="text-xs text-slate-500"> · {hint}</span>}
+      </button>
+      {error && (
+        <p role="alert" className="px-3 pb-2 text-xs text-red-700">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** Makes a hand-in here and opens it with its name ready to type. */
+function NewHandInItem({ courseId, unitId, label }: { courseId: string; unitId: string | null; label: string }) {
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      <button
+        type="button"
+        role="menuitem"
+        disabled={pending}
+        onClick={() =>
+          startTransition(async () => {
+            setError(null);
+            const r = await addHandIn(courseId, unitId);
+            if (r?.error) setError(r.error);
+          })
+        }
+        className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50 disabled:opacity-60"
+        data-testid="new-hand-in"
+      >
+        {pending ? "Making it…" : label}
+        {!pending && <span className="text-xs text-slate-500"> · photos of work on paper</span>}
       </button>
       {error && (
         <p role="alert" className="px-3 pb-2 text-xs text-red-700">
@@ -773,7 +808,12 @@ function SkillRow({
  * kind column says: docs/one-page-builder-design.md §17), the same width so
  * titles line up.
  */
-export function KindTag({ kind }: { kind: "practice" | "lab" | "test" | "video"; testKind?: "quiz" | "test" }) {
+export function KindTag({ kind }: { kind: "practice" | "lab" | "test" | "video" | "handin"; testKind?: "quiz" | "test" }) {
+  if (kind === "handin") {
+    return (
+      <span className="inline-block w-24 rounded-md bg-violet-50 px-2 py-0.5 text-center text-xs font-semibold text-violet-800">Hand-in</span>
+    );
+  }
   if (kind === "video") {
     return (
       <span className="inline-block w-24 rounded-md bg-sky-50 px-2 py-0.5 text-center text-xs font-semibold text-sky-800">Video</span>
@@ -868,7 +908,7 @@ function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, o
   const elsewhere = others.flatMap((o) => [
     ...o.activities.map((a) => ({
       value: `activity:${a.activityId}`,
-      label: `${{ lab: "Lab", test: "Assessment", practice: "Practice", video: "Video" }[a.kind]} · ${a.title} (${o.title})`,
+      label: `${{ lab: "Lab", test: "Assessment", practice: "Practice", video: "Video", handin: "Hand-in" }[a.kind]} · ${a.title} (${o.title})`,
     })),
     ...o.skills.map((k) => ({ value: `skill:${k.id}`, label: `Skill · ${k.title} (${o.title})` })),
   ]);
@@ -900,6 +940,7 @@ function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, o
         >
           Video here<span className="text-xs text-slate-500"> · a YouTube, Vimeo or video link</span>
         </button>
+        <NewHandInItem courseId={courseId} unitId={section.id} label="Hand-in here" />
         <MenuLink href={newSkillHref} label="New skill here" />
         {elsewhere.length > 0 && (
           <label className="block border-t border-slate-100 px-3 py-2 text-sm text-slate-700">

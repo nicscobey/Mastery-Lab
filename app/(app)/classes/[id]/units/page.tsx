@@ -4,10 +4,10 @@ import { Suspense } from "react";
 import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
 import { UnitsBoard, type BoardFilter, type BoardSection } from "@/app/ui/units-board";
 import { requireTeacher } from "@/lib/auth";
-import { getClassContent, type ClassActivity, type ClassContent, type ClassLab, type ClassTest, type ClassVideo } from "@/lib/class-content";
+import { getClassContent, type ClassActivity, type ClassContent, type ClassHandIn, type ClassLab, type ClassTest, type ClassVideo } from "@/lib/class-content";
 import { dueSummary, periodsLabel, readiness, sharedWithLabel, unitStates, unitSummary } from "@/lib/class-units";
 import { getLab, LABS, labSourceLine } from "@/lib/labs/registry";
-import { labActivityPath, newPracticePath, newSkillPath, practicePath, skillPath, testPath, videoPath } from "@/lib/paths";
+import { handInPath, labActivityPath, newPracticePath, newSkillPath, practicePath, skillPath, testPath, videoPath } from "@/lib/paths";
 import { lengthLabel, SOURCE_LABELS } from "@/lib/videos";
 
 export const metadata: Metadata = {
@@ -24,7 +24,7 @@ export default function UnitsPage({ params, searchParams }: PageProps<"/classes/
           <Units
             courseId={id}
             show={
-              query.show === "practice" || query.show === "labs" || query.show === "tests" || query.show === "videos" || query.show === "skills"
+              query.show === "practice" || query.show === "labs" || query.show === "tests" || query.show === "videos" || query.show === "handins" || query.show === "skills"
                 ? query.show
                 : "all"
             }
@@ -142,6 +142,25 @@ function boardSections(content: ClassContent, now: Date): BoardSection[] {
     };
   };
 
+  const toHandIn = (h: ClassHandIn) => {
+    const live = h.assignments.filter((x) => !x.archived);
+    return {
+      activityId: h.activityId,
+      kind: "handin" as const,
+      position: h.position,
+      href: handInPath(course.id, h.handInId),
+      title: h.title,
+      archived: h.archived,
+      badge: h.archived ? "Archived" : h.assignments.length === 0 ? "Draft" : null,
+      detail: `${h.points} ${h.points === 1 ? "point" : "points"}`,
+      periods: live.length ? periodsLabel(live.map((x) => labelFor.get(x.periodId) ?? "")) : null,
+      due: dueSummary(
+        live.map((x) => x.dueAt),
+        now,
+      ),
+    };
+  };
+
   const section = (id: string | null, title: string): BoardSection => {
     const state = id ? states.get(id)! : "open";
     const acts = [
@@ -149,6 +168,7 @@ function boardSections(content: ClassContent, now: Date): BoardSection[] {
       ...content.labs.filter((l) => l.unitId === id).map(toLab),
       ...content.tests.filter((t) => t.unitId === id).map(toTest),
       ...content.videos.filter((v) => v.unitId === id).map(toVideo),
+      ...content.handIns.filter((h) => h.unitId === id).map(toHandIn),
     ].sort((x, y) => x.position - y.position);
     const sks = skills.filter((s) => s.unitId === id).sort((x, y) => x.position - y.position);
     return {
@@ -161,6 +181,7 @@ function boardSections(content: ClassContent, now: Date): BoardSection[] {
           labs: acts.filter((a) => a.kind === "lab").length,
           tests: acts.filter((a) => a.kind === "test").length,
           videos: acts.filter((a) => a.kind === "video").length,
+          handIns: acts.filter((a) => a.kind === "handin").length,
           skills: sks.length,
         },
         state,

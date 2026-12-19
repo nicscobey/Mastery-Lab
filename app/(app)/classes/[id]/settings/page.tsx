@@ -8,7 +8,9 @@ import { getClassContent } from "@/lib/class-content";
 import { getGameSettings } from "@/lib/game-data";
 import { getGradebookSettings, getLatePolicy } from "@/lib/gradebook-data";
 import { SHEETS } from "@/lib/reference-sheets/registry";
+import { createClient } from "@/lib/supabase/server";
 import { getCompletedTutorials } from "@/lib/tutorials";
+import type { Sharpness } from "@/lib/hand-in/settings";
 
 export const metadata: Metadata = {
   title: "Class settings",
@@ -29,12 +31,15 @@ async function Settings({ courseId }: { courseId: string }) {
   const user = await requireTeacher();
   const content = await getClassContent(user.id, courseId);
   if (!content) notFound();
-  const [settings, latePolicy, game, tutorials] = await Promise.all([
+  const supabase = await createClient();
+  const [settings, latePolicy, game, tutorials, photo] = await Promise.all([
     getGradebookSettings(courseId),
     getLatePolicy(courseId),
     getGameSettings(courseId),
     getCompletedTutorials(),
+    supabase.from("courses").select("photo_sharpness").eq("id", courseId).maybeSingle(),
   ]);
+  if (photo.error) throw new Error("Could not load this class's settings.");
   return (
     <div className="space-y-6">
       <ClassHeader content={content} tab="settings" />
@@ -45,6 +50,7 @@ async function Settings({ courseId }: { courseId: string }) {
         showTip={!tutorials.has("autosave_tip")}
         latePolicy={latePolicy}
         game={game}
+        photoCheck={((photo.data?.photo_sharpness as Sharpness | undefined) ?? "normal") as Sharpness}
       />
     </div>
   );

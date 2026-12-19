@@ -74,6 +74,11 @@ const RPCS = [
   // Game mode, step 2: the Quest look (docs/game-mode-design.md, GQ1).
   'save_game_settings', 'set_practice_look', 'my_stars',
   'class_star_activity', 'student_star_weeks', 'period_race', 'course_period_race',
+  // Photo hand-in, H1 (docs/hand-in-grader-calendar-design.md): the item, a student's pages, handing in.
+  'new_hand_in', 'save_hand_in', 'save_photo_sharpness', 'remove_hand_in', 'set_hand_in_archived', 'assign_hand_in',
+  'update_hand_in_assignment', 'set_hand_in_assignment_archived', 'set_hand_in_student_due', 'add_hand_in_page',
+  'arrange_hand_in_pages', 'remove_hand_in_page', 'hand_in_work', 'start_hand_in_again', 'begin_hand_in_stitch',
+  'finish_hand_in_stitch', 'dismiss_hand_in_attention',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 const ANON_RPCS = ['calendar_feed', 'calendars_to_sync', 'keep_alive', 'record_school_calendar_sync_error_by_key', 'sync_school_calendar_by_key'];
@@ -99,6 +104,8 @@ const RLS_HELPERS = [
   // V2: a video's score (the student's own, or their teacher's view) and
   // whether it counts toward the grade, for the video views.
   'video_is_graded', 'video_scores',
+  // Hand-ins: a student with it open; the hand-ins bucket's upload, read and delete rules.
+  'can_see_hand_in', 'can_upload_hand_in', 'can_read_hand_in', 'can_remove_hand_in_file',
 ];
 // Called by the statistics views, which run as the signed-in teacher.
 const VIEW_HELPERS = [
@@ -111,6 +118,8 @@ const VIEW_HELPERS = [
   'practice_lock_at', 'practice_pct_at_lock',
   // A practice's % over time, with work carried from another period.
   'practice_steps',
+  // Hand-ins: a student's own due time and last time to hand in.
+  'hand_in_due_at', 'hand_in_close_at',
 ];
 const DEFERRED_TRIGGER_FUNCTIONS = [
   'tg_check_assignment_has_objectives', 'tg_check_deadline_consistency', 'tg_check_enrollment_events',
@@ -120,8 +129,8 @@ const DEFERRED_TRIGGER_FUNCTIONS = [
   'tg_check_shared_skill',
 ];
 const VIEWS = [
-  'assessment_item_stats', 'assessment_skill_stats', 'assignment_summary', 'class_progress_summary', 'grade_sync_states', 'gradebook_cells', 'held_questions', 'lab_gradebook_cells', 'my_assignments', 'my_attempt_history',
-  'my_grade_history', 'my_lab_assignments', 'my_recent_answers', 'my_tests', 'my_video_assignments', 'practice_answers', 'skill_proficiency_by_period', 'skill_question_stats', 'student_assignment_grades', 'student_inactive', 'student_missing_work', 'student_objective_fluency', 'student_objective_progress', 'student_skill_status',
+  'assessment_item_stats', 'assessment_skill_stats', 'assignment_summary', 'class_progress_summary', 'grade_sync_states', 'gradebook_cells', 'hand_in_cells', 'held_questions', 'lab_gradebook_cells', 'my_assignments', 'my_attempt_history',
+  'my_grade_history', 'my_hand_ins', 'my_lab_assignments', 'my_recent_answers', 'my_tests', 'my_video_assignments', 'practice_answers', 'skill_proficiency_by_period', 'skill_question_stats', 'student_assignment_grades', 'student_inactive', 'student_missing_work', 'student_objective_fluency', 'student_objective_progress', 'student_skill_status',
   'student_speed_flags', 'student_struggling', 'student_watch_list', 'test_gradebook_cells', 'video_gradebook_cells',
 ];
 
@@ -133,10 +142,10 @@ after(async () => {
   await s.close();
 });
 
-test('89 tables, all with RLS enabled', async () => {
+test('94 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 89);
+  assert.equal(rows.length, 94);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -150,10 +159,10 @@ test('RLS policies are SELECT-only and cover every table except enrollment_code_
   assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts']);
 });
 
-test('authenticated: SELECT on 86 tables (not calendar_feeds) + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 91 tables (not calendar_feeds) + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 86);
+  assert.equal(full.length, 91);
   assert.ok(!full.some((r) => ['calendar_feeds', 'enrollment_code_attempts', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
@@ -190,7 +199,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 218 RPCs, 36 RLS helpers and 15 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 235 RPCs, 40 RLS helpers and 17 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);
@@ -259,7 +268,7 @@ test('every deferrable constraint trigger runs a SECURITY DEFINER function', asy
   assert.ok(rows.every((r) => r.prosecdef));
 });
 
-test('29 views, all security_invoker and readable by authenticated only', async () => {
+test('31 views, all security_invoker and readable by authenticated only', async () => {
   const rows = await s.query(`select c.relname, c.reloptions, has_table_privilege('authenticated', c.oid, 'SELECT') as sel
     from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'v' order by 1`);
   assert.deepEqual(rows.map((r) => r.relname), VIEWS);

@@ -4,7 +4,7 @@ import { ProgressBar } from "@/app/ui/progress-bar";
 import { myLabAction, myLabProgressText } from "@/lib/lab-grades";
 import { labPageHref, labRunHref } from "@/lib/labs/registry";
 import type { StudentAssignment, StudentSkill, StudentTest } from "@/lib/student-pages-data";
-import { studentTestPath, studentVideoPath } from "@/lib/paths";
+import { studentHandInPath, studentTestPath, studentVideoPath } from "@/lib/paths";
 import { questionsLabel, scoreText } from "@/lib/video-questions";
 import { formatTime, lengthLabel, VIDEO_STATUS_LABELS } from "@/lib/videos";
 import { SKILL_STATE_WORDS, skillsWord } from "@/lib/student-pages";
@@ -17,7 +17,12 @@ export const attemptPath = (id: string) => `/attempts/${id}`;
 export const studentSkillsPath = (courseId: string) => `/classes/${courseId}/skills`;
 
 /** "Practice", "Lab", "Quiz", "Test" or "Video". */
-export function KindLabel({ kind = "practice", testKind }: { kind?: "practice" | "lab" | "test" | "video"; testKind?: "quiz" | "test" }) {
+export function KindLabel({ kind = "practice", testKind }: { kind?: "practice" | "lab" | "test" | "video" | "handin"; testKind?: "quiz" | "test" }) {
+  if (kind === "handin") {
+    return (
+      <span className="inline-flex w-16 shrink-0 justify-center rounded-md bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-800">Hand-in</span>
+    );
+  }
   if (kind === "video") {
     return (
       <span className="inline-flex w-16 shrink-0 justify-center rounded-md bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-800">Video</span>
@@ -43,6 +48,13 @@ export function KindLabel({ kind = "practice", testKind }: { kind?: "practice" |
 
 /** Where a row's title and button go. Labs: the lab's page, or straight back into the attempt in progress. */
 export function assignmentAction(a: StudentAssignment) {
+  if (a.kind === "handin") {
+    const page = studentHandInPath(a.id);
+    const h = a.handIn;
+    if (h?.status === "handed_in") return { label: "See what you handed in", href: page, page };
+    if (h?.status === "draft") return { label: "Finish handing in", href: page, page };
+    return { label: "Hand in", href: page, page };
+  }
   if (a.kind === "video") {
     const page = studentVideoPath(a.id);
     const v = a.video;
@@ -69,6 +81,7 @@ export function assignmentAction(a: StudentAssignment) {
 /** The progress line under the bar: skills for practice, the trial or best score for a lab. */
 export function workLine(a: StudentAssignment) {
   if (a.kind === "video") return videoLine(a);
+  if (a.kind === "handin") return handInLine(a);
   if (a.kind === "test" && a.test) return testLine(a.test);
   if (a.kind === "lab" && a.lab) return myLabProgressText(a.lab) ?? "Not started";
   return skillsLine(a);
@@ -76,6 +89,18 @@ export function workLine(a: StudentAssignment) {
 
 export function skillsLine(a: { skillsProficient: number; skillsTotal: number }) {
   return `${a.skillsProficient} of ${a.skillsTotal} ${skillsWord(a.skillsTotal)} proficient`;
+}
+
+/** "Not handed in", "2 pages saved as a draft", "Handed in · 4 pages", "Handed in late · 4 pages". */
+export function handInLine(a: StudentAssignment) {
+  const h = a.handIn;
+  if (!h) return "Hand-in";
+  if (h.status === "handed_in") {
+    const pages = h.pageCount === null ? "" : ` · ${h.pageCount} ${h.pageCount === 1 ? "page" : "pages"}`;
+    return `${h.late ? "Handed in late" : "Handed in"}${pages}`;
+  }
+  if (h.status === "draft") return `${h.draftPages} ${h.draftPages === 1 ? "page" : "pages"} saved, not handed in`;
+  return "Not handed in";
 }
 
 /** "12 min · Watching", "Watched"; with questions "12 min · 4 questions", "1 of 4 answered", "Finished · 3 of 4 pts". */
@@ -93,6 +118,7 @@ export function videoLine(a: StudentAssignment) {
 export function AssignmentRow({ a, showClass = true }: { a: StudentAssignment; showClass?: boolean }) {
   const action = assignmentAction(a);
   if (a.kind === "video") return <VideoRow a={a} action={action} showClass={showClass} />;
+  if (a.kind === "handin") return <HandInRow a={a} action={action} showClass={showClass} />;
   if (a.kind === "lab") return <LabRow a={a} action={action} showClass={showClass} />;
   if (a.kind === "test") return <TestRow a={a} action={action} showClass={showClass} />;
   const pct = a.skillsTotal > 0 ? (100 * a.skillsProficient) / a.skillsTotal : 0;
@@ -186,6 +212,38 @@ function testLine(t: StudentTest) {
   if (t.status === "closed") return "Not taken";
   if (t.status === "in_progress") return "In progress · the clock is running";
   return `${t.minutes} ${t.minutes === 1 ? "minute" : "minutes"}`;
+}
+
+/** A hand-in: its status, and Hand in / Finish handing in / Handed in. */
+function HandInRow({ a, action, showClass }: { a: StudentAssignment; action: ReturnType<typeof assignmentAction>; showClass: boolean }) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5" data-testid="student-assignment" data-kind="handin">
+      <KindLabel kind="handin" />
+      <div className="min-w-0 flex-1 basis-48">
+        <Link href={action.page} className="block truncate font-medium text-slate-900 hover:text-brand-700">
+          {a.title}
+        </Link>
+        <p className="mt-0.5 truncate text-sm text-slate-500">
+          {showClass ? a.className : null}
+          {a.dueAt && (
+            <>
+              {showClass ? " · " : ""}due <LocalTime value={a.dueAt} monthDay />
+            </>
+          )}
+        </p>
+      </div>
+      <span className="w-[21rem] max-w-full text-sm text-slate-600 tabular-nums">{handInLine(a)}</span>
+      {a.state === "done" ? (
+        <Link href={action.page} className="min-w-24 text-right text-sm font-medium text-accent-700 hover:text-accent-800">
+          Handed in
+        </Link>
+      ) : (
+        <Link href={action.href} className="min-w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800">
+          {a.state === "past_due" ? "Past due · hand in" : action.label} &rarr;
+        </Link>
+      )}
+    </li>
+  );
 }
 
 /** A unit video: its length and status, and Start / Keep watching / Watched. */
