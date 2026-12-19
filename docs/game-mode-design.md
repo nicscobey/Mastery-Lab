@@ -71,7 +71,13 @@ Steps 2 to 4 need 1 to 4. Step 5 needs 5 and 6.
      how points clearly differ from grades.
    - 2, daily cap: yes. The point is practice spread over several days, so
      a student can't finish everything in one sitting. The number waits on 1.
-   - 3, class bar: not answered yet.
+   - 3, class goal (Nic, 2026-12-18): the **period race** ("Class goal:
+     3 options", option 3 in the wireframes), not the flask, for now.
+   - Points (Nic, 2026-12-18): **stars, option B** in the wireframes ("Stars:
+     three ways to count them"): 1 star for a right answer on the Easy path,
+     2 on the Hard path, +1 for a comeback, +5 for reaching Proficient, +10
+     for Fluent; every bonus is shown when it happens. The details are
+     still being worked out with Nic.
    - 4, next year: yes. Settings copy; points and the class bar start at zero.
 
 5. **How many Hard cards Proficient needs.** Recommended: 2 right among the
