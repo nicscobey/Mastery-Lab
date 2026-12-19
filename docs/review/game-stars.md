@@ -113,7 +113,32 @@ which is after the video line's.
 
 ## Checks
 
-(below)
+All run on this branch on 2026-12-18:
+
+- Typecheck, lint and build: clean.
+- Unit tests: 486 passed, with the star wording in `lib/test/quest.test.ts`
+  (what each answer says, "How stars work" word for word, never "points",
+  "master", "extra credit" or speed).
+- Database tests: 364 passed, with `game-stars.test.mjs`, run as the
+  student, a classmate, the class teacher and another teacher: right 1,
+  wrong 0, comeback +1 and Proficient +5 once, over 30 mixed answers;
+  levels match a fresh replay; the daily goal stops answer stars at 20 (also
+  across two practices in one class) while Proficient still pays and every
+  answer is saved; another class starts at zero; Fluent +10 once, on the
+  answer that gets there; stars off records nothing; a voided card earns
+  nothing; who can read stars; nobody can write or change them; a removed
+  student keeps theirs. The catalog: 81 tables, 183 functions.
+- An older test (`response-order`) rewrites the answer log as the database
+  owner on purpose; it showed that a foreign key from stars to answers
+  would block the owner's repair tools, so stars keep the answer's id
+  without one.
+- **Full browser run** (`npm run test:e2e`): "Full suite: 348 passed, 1
+  failed, 0 flaky, 18 skipped, 1 didn't run". The failure was a timeout in
+  spec 21 (assessment controls, not touched here) while the computer's
+  load average was near 90; it also timed out once on `game-quest`.
+  **Rerun once:** spec 21 with the specs it depends on, 33 passed, 0
+  failed. The new spec 48 (How stars work and Got it, stars per answer up
+  to the daily goal, results, Plain look, phone width) passed.
 
 ## Hand test
 

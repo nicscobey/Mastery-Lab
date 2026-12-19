@@ -96,11 +96,6 @@ Game mode, steps 2 to 4 (design: `docs/game-mode-design.md`, "Steps 2 to
 never change a score, a skill level or Proficient. Practice only. No
 ranking of students.
 
-GS1. **Stars: earning and the student side** — branch `game-stars` (from
-    GQ1): append-only `star_events` written by the server with each
-    answer; right 1, comeback +1, Proficient +5, Fluent +10; daily goal 20
-    (answer stars only); star chip, "+2 stars" reasons, "How stars work",
-    "Your week" on the results screen.
 GS2. **Teacher side and the period race** — branch `game-stars-teacher`
     (from GS1): Game mode section in class settings; Practice days (7) and
     Stars (7) on Students; a 4-week chart on a student's page; the period
@@ -116,6 +111,8 @@ GP1. **Power-ups** — *blocked on step 5* (a card answered with help counts
 
 ## Done
 
+- **GS1. Stars, the student side**: branch `game-stars` (from `game-quest`),
+  2026-12-18. Review: `docs/review/game-stars.md`.
 - **GQ1. Quest look**: branch `game-quest` (from `main`), 2026-12-18.
   Review: `docs/review/game-quest.md`.
 - **Plain error messages everywhere**: branch `plain-errors` (from
