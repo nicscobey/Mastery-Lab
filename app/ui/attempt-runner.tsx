@@ -23,9 +23,12 @@ import {
   nextCard,
   startPractice,
   submitAnswer,
+  submitNumberAnswer,
   type AnswerFeedback,
   type Card,
 } from "@/lib/practice-actions";
+import { EMPTY_ANSWER, NumberAnswerInput, readAnswer, type TypedAnswer } from "@/app/ui/number-answer-input";
+import { hintFor, shownAnswerText, showNumber, type Reading } from "@/lib/number-answer";
 
 // One practice session: a continuous loop of cards dealt by the server.
 // Integrity rules (docs/practice-integrity-design.md §4.5–4.8): full screen
@@ -49,6 +52,8 @@ type Phase =
 type Shown = Card & {
   feedback?: AnswerFeedback;
   selected?: string;
+  /** A number answer as sent (plain form and unit). */
+  typed?: Reading;
   /** This answer made the skill proficient. */
   reached?: boolean;
   /** Right on a question answered wrong earlier in this sitting (the Quest look's comeback line). */
@@ -97,7 +102,14 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   );
   const [shown, setShown] = useState<Shown | null>(() =>
     startCard && startCard.prompt
-      ? { itemId: startCard.itemId, objectiveId: startCard.objectiveId, prompt: startCard.prompt, choices: startCard.choices }
+      ? {
+          itemId: startCard.itemId,
+          objectiveId: startCard.objectiveId,
+          prompt: startCard.prompt,
+          choices: startCard.choices,
+          answerType: startCard.answerType,
+          asksUnit: startCard.asksUnit,
+        }
       : null,
   );
   const [history, setHistory] = useState<AttemptItem[]>(() =>
@@ -112,6 +124,8 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   // Each skill's newest answers, for the next-goal meter (docs/game-mode-design.md).
   const [marks, setMarks] = useState<Record<string, boolean[] | null>>(attempt.marks ?? {});
   const [selected, setSelected] = useState<string | null>(null);
+  // A number question's boxes (docs/number-and-picture-questions-design.md).
+  const [typed, setTyped] = useState<TypedAnswer>(EMPTY_ANSWER);
   const [error, setError] = useState<string | null>(null);
   // The Quest look (docs/game-mode-design.md, GQ1): the class's switch, unless
   // the student chose the plain look. If it couldn't be read, the page is plain.
@@ -176,6 +190,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
         return;
       }
       setSelected(null);
+      setTyped(EMPTY_ANSWER);
       setShown(r.value);
       setPhase(fullscreen() ? "card" : "gate");
     });
@@ -197,6 +212,8 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
             objectiveId: current.objectiveId,
             prompt: null,
             choices: [],
+            answerType: "choice" as const,
+            asksUnit: false,
             answered: false,
             voided: true,
           },
@@ -338,11 +355,16 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
 
   function check() {
     const card = shown;
-    const choice = selected;
-    if (!card || !choice) return;
+    if (!card) return;
+    const choice = card.answerType === "number" ? null : selected;
+    const reading = card.answerType === "number" ? readAnswer(typed, card.asksUnit) : null;
+    // Nothing chosen, or a number that can't be read: never sent, never counted.
+    if (card.answerType === "number" ? !reading : !choice) return;
     setError(null);
     startTransition(async () => {
-      const result = await submitAnswer(attempt.assignmentId, card.itemId, choice);
+      const result = reading
+        ? await submitNumberAnswer(attempt.assignmentId, card.itemId, reading.plain, reading.unit)
+        : await submitAnswer(attempt.assignmentId, card.itemId, choice!);
       if (!result.ok) {
         setError(result.error);
         return;
@@ -358,7 +380,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
         const award = f.stars;
         setStarInfo((s) => (s ? afterAward(s, award) : s));
       }
-      setShown({ ...card, feedback: f, selected: choice, reached, comeback });
+      setShown({ ...card, feedback: f, selected: choice ?? undefined, typed: reading ?? undefined, reached, comeback });
       if (reached) {
         const skill = titleFor.get(card.objectiveId) ?? "This skill";
         setReachedRun((r) => (r.includes(skill) ? r : [...r, skill]));
@@ -372,11 +394,17 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           objectiveId: card.objectiveId,
           prompt: card.prompt,
           choices: card.choices,
+          answerType: card.answerType,
+          asksUnit: card.asksUnit,
           answered: true,
           voided: false,
-          selectedChoiceId: choice,
+          selectedChoiceId: choice ?? undefined,
           isCorrect: f.isCorrect,
-          correctChoiceId: f.correctChoiceId,
+          correctChoiceId: f.correctChoiceId ?? undefined,
+          typedAnswer: reading?.plain ?? null,
+          typedUnit: reading?.unit ?? null,
+          offPart: f.offPart,
+          numberAnswer: f.numberAnswer,
           explanation: f.explanation,
           responseMs: f.responseMs,
         },
@@ -700,6 +728,17 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           <p className="mt-4 text-lg whitespace-pre-wrap text-slate-900" data-testid="prompt">
             {shown.prompt}
           </p>
+          {shown.answerType === "number" ? (
+            <div className="mt-5">
+              <NumberAnswerInput
+                value={typed}
+                onChange={setTyped}
+                asksUnit={shown.asksUnit}
+                disabled={phase === "feedback" || pending}
+                onEnter={phase === "card" ? check : undefined}
+              />
+            </div>
+          ) : (
           <fieldset className="mt-5" disabled={phase === "feedback" || pending}>
             <legend className="sr-only">Choose an answer</legend>
             <div className="space-y-2">
@@ -745,11 +784,18 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
               })}
             </div>
           </fieldset>
+          )}
 
           {phase === "card" ? (
             <div className="mt-5 space-y-3">
               {errorBox}
-              <button type="button" onClick={check} disabled={!selected || pending} className={primaryButtonClass}>
+              <button
+                type="button"
+                onClick={check}
+                disabled={(shown.answerType === "number" ? !readAnswer(typed, shown.asksUnit) : !selected) || pending}
+                className={primaryButtonClass}
+                data-testid="check-answer"
+              >
                 {pending ? "Checking…" : "Check answer"}
               </button>
             </div>
@@ -821,8 +867,12 @@ function Feedback({
   const speed = speedText(f);
   return (
     <div className="mt-5 space-y-4" role="status">
-      <p className={`text-base font-semibold ${f.isCorrect ? "text-accent-700" : "text-red-700"}`}>
-        {f.isCorrect ? "Correct!" : `Not quite. The answer is ${letter}.`}
+      <p className={`text-base font-semibold ${f.isCorrect ? "text-accent-700" : "text-red-700"}`} data-testid="answer-result">
+        {f.isCorrect
+          ? "Correct!"
+          : f.numberAnswer
+            ? `${hintFor(f.offPart)} The answer: ${shownAnswerText(f.numberAnswer)}.`
+            : `Not quite. The answer is ${letter}.`}
       </p>
       {reached && <GoalReached skill={objectiveTitle} />}
       {salty}
@@ -880,6 +930,19 @@ function AnswerReview({ items, titleFor }: { items: AttemptItem[]; titleFor: Map
                     {it.responseMs != null && <> · {formatSeconds(it.responseMs)}</>}
                   </p>
                   <p className="whitespace-pre-wrap text-slate-900">{it.prompt}</p>
+                  {it.answerType === "number" && (
+                    <p className="mt-2 text-sm text-slate-700">
+                      You answered {it.typedAnswer ? showNumber(it.typedAnswer) : "—"}
+                      {it.typedUnit ? ` ${it.typedUnit}` : ""}
+                      {!it.isCorrect && it.numberAnswer && (
+                        <>
+                          {" "}
+                          · <span className="font-medium text-accent-800">The answer: {shownAnswerText(it.numberAnswer)}</span>
+                          {it.offPart && it.offPart !== "number" && <span className="text-red-700"> ({it.offPart === "units" ? "check your units" : "check your significant figures"})</span>}
+                        </>
+                      )}
+                    </p>
+                  )}
                   <ul className="mt-2 space-y-1 text-sm">
                     {it.choices.map((c, i) => (
                       <li

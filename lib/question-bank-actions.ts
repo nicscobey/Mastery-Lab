@@ -128,12 +128,15 @@ export async function saveQuestion(
   const explanation = String(formData.get("explanation") ?? "").trim();
   const activate = formData.get("intent") === "activate";
   const shuffle = formData.get("shuffle") === "on";
+  const isNumber = formData.get("answerType") === "number";
 
   if (!isUuid(objectiveId) || !courseId || (questionId !== null && !isUuid(questionId))) {
     return { error: RELOAD };
   }
   if (!prompt) return { error: "Enter the question." };
   if (prompt.length > 5000) return { error: "Keep the question to 5,000 characters or fewer." };
+  if (explanation.length > 5000) return { error: "Keep the explanation to 5,000 characters or fewer." };
+  if (isNumber) return saveNumberQuestion(questionId, { objectiveId, courseId, prompt, explanation, activate }, formData);
   if (choices.length < 2 || choices.length > 6) return { error: "A question needs 2 to 6 answer choices." };
   if (choices.some((c) => !c)) return { error: "Fill in every answer choice, or remove the empty ones." };
   if (choices.some((c) => c.length > 1000)) return { error: "Keep each answer choice to 1,000 characters or fewer." };
@@ -190,6 +193,59 @@ export async function saveQuestion(
 
   refresh();
   redirect(`${skillPath(courseId, objectiveId)}#q-${id}`);
+}
+
+/** The Number half of saveQuestion: the key comes as JSON in "number" (empty until the editor's fields are complete). */
+async function saveNumberQuestion(
+  questionId: string | null,
+  v: { objectiveId: string; courseId: string; prompt: string; explanation: string; activate: boolean },
+  formData: FormData,
+): Promise<FormState> {
+  const raw = String(formData.get("number") ?? "");
+  let spec: unknown = null;
+  try {
+    spec = raw ? JSON.parse(raw) : null;
+  } catch {
+    spec = null;
+  }
+  if (!spec || typeof spec !== "object") return { error: "Finish the number answer: the line under it says what's missing." };
+  const supabase = await createClient();
+  let id = questionId;
+  if (id === null) {
+    const { data, error } = await supabase.rpc("create_number_question", {
+      p_objective_id: v.objectiveId,
+      p_prompt: v.prompt,
+      p_number: spec,
+      p_explanation: v.explanation,
+    });
+    if (error || typeof data !== "string") return { error: error ? explain(error) : TRY_AGAIN };
+    id = data;
+  } else {
+    const { data: before } = await supabase.from("questions").select("objective_id").eq("id", id).maybeSingle();
+    if (before && before.objective_id !== v.objectiveId && !(await skillInClass(supabase, v.courseId, v.objectiveId))) {
+      return { error: "A question can only move to another skill in this class." };
+    }
+    const { error } = await supabase.rpc("update_number_question", {
+      p_question_id: id,
+      p_objective_id: v.objectiveId,
+      p_prompt: v.prompt,
+      p_number: spec,
+      p_explanation: v.explanation,
+    });
+    if (error) return { error: explain(error) };
+  }
+  if (v.activate) {
+    const { data: current } = await supabase.from("questions").select("status").eq("id", id).maybeSingle();
+    if (current?.status === "draft") {
+      const { error } = await supabase.rpc("activate_question", { p_question_id: id });
+      if (error) {
+        refresh();
+        return { error: `Saved as a draft, but it couldn't be activated: ${explain(error)}` };
+      }
+    }
+  }
+  refresh();
+  redirect(`${skillPath(v.courseId, v.objectiveId)}#q-${id}`);
 }
 
 type QuestionOp = "activate" | "archive" | "reactivate" | "delete" | "duplicate";

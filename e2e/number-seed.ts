@@ -1,0 +1,73 @@
+import { localSupabase } from "./local-supabase.mjs";
+import { seed } from "./seed-data";
+
+// A class of its own for the number-answer tests (docs/review/number-answers.md):
+// its own teacher and student (both sign in with the seed's password), one
+// period, a skill of 10 number questions ("0.250 M" within 1%, 3 sig figs,
+// units M or mol/L) in a practice assigned to the period. Kept apart from
+// the shared seed. Runs on the local database only.
+
+export type NumberClass = {
+  teacherEmail: string;
+  studentEmail: string;
+  courseId: string;
+  skillId: string;
+  assignmentId: string;
+};
+
+export async function seedNumberClass(label: string): Promise<NumberClass> {
+  const local = localSupabase();
+  process.env.DATABASE_URL = local.dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const { createAdmin, createAssignment, createCourse, createObjective, createPublishedReview } = await import("../supabase/tests/lib/fixtures.mjs");
+  const tag = `${label}-${Math.random().toString(36).slice(2, 7)}`;
+  const s = await Session.open(`e2e-number-${tag}`);
+  try {
+    const loginUser = async (who: string): Promise<{ id: string; email: string }> => {
+      const email = `${who}-${tag}@stemwise.test`;
+      const [{ id }] = await s.owner(
+        `insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+                                 raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+                                 confirmation_token, email_change, email_change_token_new, recovery_token)
+         values ('00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated', 'authenticated', $1,
+                 extensions.crypt($2, extensions.gen_salt('bf')), now(),
+                 '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', '')
+         returning id`,
+        [email, seed.password],
+      );
+      await s.owner(
+        `insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+         values (gen_random_uuid(), $1::uuid, $3::text, jsonb_build_object('sub', $3::text, 'email', $2::text, 'email_verified', true),
+                 'email', now(), now(), now())`,
+        [id, email, String(id)],
+      );
+      return { id, email };
+    };
+    const admin = await createAdmin(s);
+    const teacher = await loginUser("number-teacher");
+    const [{ code: invite }] = await s.as(admin, "select public.create_teacher_invite($1) as code", [teacher.email]);
+    await s.as(teacher.id, "select public.redeem_teacher_invite($1)", [invite]);
+    await s.owner("update public.profiles set display_name = $2 where id = $1", [teacher.id, "Ms. Ruiz"]);
+    const course = await createCourse(s, teacher.id, `Chemistry ${tag}`, ["Period 2"]);
+    const period = course.periods[0];
+    const { objectiveId } = await createObjective(s, teacher.id, 0, "Molarity", course.courseId);
+    const spec = { answers: [{ kind: "percent", written: "0.250", tolerance: "1" }], sig_figs: 3, unit: "M", unit_aliases: ["mol/L"] };
+    for (let i = 1; i <= 10; i += 1) {
+      const [{ q }] = await s.as(teacher.id, "select public.create_number_question($1, $2, $3::jsonb, $4) as q", [
+        objectiveId,
+        `Molarity question ${i}: 0.500 mol in 2.00 L. What is the molarity?`,
+        JSON.stringify(spec),
+        "Molarity = moles ÷ liters.",
+      ]);
+      await s.as(teacher.id, "select public.activate_question($1)", [q]);
+    }
+    const reviewId = await createPublishedReview(s, teacher.id, [objectiveId], "Molarity practice", course.courseId);
+    const assignmentId = await createAssignment(s, teacher.id, { reviewId, classId: period.id });
+    const student = await loginUser("number-student");
+    await s.owner("update public.profiles set display_name = $2 where id = $1", [student.id, "Nia Student"]);
+    await s.as(student.id, "select public.join_class($1)", [period.code]);
+    return { teacherEmail: teacher.email, studentEmail: student.email, courseId: course.courseId, skillId: objectiveId, assignmentId };
+  } finally {
+    await s.close();
+  }
+}

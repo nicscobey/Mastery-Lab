@@ -95,6 +95,8 @@ async function EditQuestion({ courseId, skillId, questionId }: { courseId: strin
             correctIndex: correctIndex >= 0 ? correctIndex + 1 : null,
             explanation: question.explanation ?? "",
             shuffleChoices: question.shuffleChoices,
+            answerType: question.answerType,
+            number: question.number,
           }}
         />
       </Card>

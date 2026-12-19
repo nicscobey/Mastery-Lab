@@ -2,6 +2,7 @@ import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import { allRows, rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
+import { numberAnswerOf, type NumberSpec } from "@/lib/number-answer";
 
 // Read-only question bank queries for the signed-in teacher. RLS limits every
 // table to the teacher's own rows (design §9). Call only after
@@ -31,6 +32,9 @@ export type BankQuestion = {
   revisedFromId: string | null;
   /** False: students see the choices in the authored order. */
   shuffleChoices: boolean;
+  /** "number": the student types a number; `number` holds its key. */
+  answerType: "choice" | "number";
+  number: NumberSpec | null;
   choices: { id: string; body: string; position: number }[];
   correctChoiceId: string | null;
   explanation: string | null;
@@ -96,7 +100,7 @@ export async function getObjective(
     allRows(() =>
       supabase
         .from("questions")
-        .select("id, prompt, status, first_issued_at, revised_from_id, shuffle_choices, created_at")
+        .select("id, prompt, status, first_issued_at, revised_from_id, shuffle_choices, answer_type, created_at")
         .eq("objective_id", objectiveId)
         .eq("teacher_id", teacherId)
         .order("created_at")
@@ -132,7 +136,7 @@ export async function getQuestion(
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("questions")
-    .select("id, objective_id, prompt, status, first_issued_at, revised_from_id, shuffle_choices, created_at")
+    .select("id, objective_id, prompt, status, first_issued_at, revised_from_id, shuffle_choices, answer_type, created_at")
     .eq("id", questionId)
     .eq("teacher_id", teacherId)
     .maybeSingle();
@@ -149,6 +153,7 @@ type QuestionRow = {
   first_issued_at: string | null;
   revised_from_id: string | null;
   shuffle_choices: boolean;
+  answer_type?: string | null;
 };
 
 async function loadQuestions(
@@ -158,7 +163,8 @@ async function loadQuestions(
 ): Promise<BankQuestion[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((q) => q.id);
-  const [choices, keys, revisions] = await Promise.all([
+  const numberIds = rows.filter((q) => q.answer_type === "number").map((q) => q.id);
+  const [choices, keys, revisions, numberKeys, numberRules] = await Promise.all([
     rowsFor(ids, (some) =>
       supabase.from("question_choices").select("id, question_id, body, position").in("question_id", some).order("position").order("id"),
     ),
@@ -168,8 +174,30 @@ async function loadQuestions(
     rowsFor(ids, (some) =>
       supabase.from("questions").select("revised_from_id").eq("teacher_id", teacherId).in("revised_from_id", some).order("id"),
     ),
+    rowsFor(numberIds, (some) =>
+      supabase
+        .from("question_number_keys")
+        .select("question_id, position, written, tolerance_kind, tolerance, low, high")
+        .in("question_id", some)
+        .order("question_id")
+        .order("position"),
+    ),
+    rowsFor(numberIds, (some) =>
+      supabase.from("question_number_rules").select("question_id, sig_figs, unit, unit_aliases").in("question_id", some).order("question_id"),
+    ),
   ]);
-  if (choices.error || keys.error || revisions.error) throw new Error("Could not load questions.");
+  if (choices.error || keys.error || revisions.error || numberKeys.error || numberRules.error) throw new Error("Could not load questions.");
+  const rulesFor = new Map((numberRules.data ?? []).map((r) => [r.question_id as string, r]));
+  const numberFor = (id: string): NumberSpec | null => {
+    const rules = rulesFor.get(id);
+    if (!rules) return null;
+    return {
+      answers: (numberKeys.data ?? []).filter((k) => k.question_id === id).map((k) => numberAnswerOf(k)),
+      sig_figs: (rules.sig_figs as number | null) ?? null,
+      unit: (rules.unit as string | null) ?? null,
+      unit_aliases: (rules.unit_aliases as string[] | null) ?? [],
+    };
+  };
 
   const revised = new Set((revisions.data ?? []).map((r) => r.revised_from_id));
   const keyFor = new Map((keys.data ?? []).map((k) => [k.question_id, k]));
@@ -182,6 +210,8 @@ async function loadQuestions(
     hasRevisions: revised.has(q.id),
     revisedFromId: q.revised_from_id,
     shuffleChoices: q.shuffle_choices,
+    answerType: q.answer_type === "number" ? "number" : "choice",
+    number: q.answer_type === "number" ? numberFor(q.id) : null,
     choices: (choices.data ?? [])
       .filter((c) => c.question_id === q.id)
       .map((c) => ({ id: c.id, body: c.body, position: c.position })),

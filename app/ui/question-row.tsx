@@ -7,6 +7,7 @@ import type { BankQuestion } from "@/lib/question-bank";
 import { questionAction } from "@/lib/question-bank-actions";
 import { releaseHeldQuestion } from "@/lib/test-actions";
 import { heldNote } from "@/lib/test-rules";
+import { numberKeySummary } from "@/lib/number-answer";
 
 /** This class's answers to one question: all periods together, and each period. */
 export type QuestionStats = {
@@ -58,6 +59,11 @@ export function QuestionRow({
               ▸
             </span>
             {q.prompt}
+            {q.answerType === "number" && (
+              <span className="ml-2 rounded bg-sky-50 px-1.5 py-0.5 text-xs font-medium text-sky-800" data-testid="number-tag">
+                Number
+              </span>
+            )}
             {held && (
               <span className="mt-0.5 block text-xs font-medium text-amber-800" data-testid="held-note">
                 {heldNote(held.testTitle, held.assigned)}
@@ -79,9 +85,14 @@ export function QuestionRow({
           <div className="flex flex-wrap items-center gap-2">
             {q.issued && <StatusBadge tone="slate">Seen by students</StatusBadge>}
             {q.revisedFromId && <StatusBadge tone="slate">Revised copy</StatusBadge>}
-            {!q.shuffleChoices && <StatusBadge tone="slate">Fixed order</StatusBadge>}
+            {!q.shuffleChoices && q.answerType === "choice" && <StatusBadge tone="slate">Fixed order</StatusBadge>}
           </div>
           <p className="whitespace-pre-wrap text-slate-900">{q.prompt}</p>
+          {q.answerType === "number" && q.number && (
+            <p className="rounded-md bg-accent-50 px-3 py-1.5 text-sm text-accent-900" data-testid="number-key">
+              {numberKeySummary(q.number)}
+            </p>
+          )}
           <ul className="space-y-1.5">
             {q.choices.map((c) => {
               const isCorrect = c.id === q.correctChoiceId;

@@ -6,6 +6,8 @@ import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
 import { skillPath } from "@/lib/paths";
 import { saveQuestion } from "@/lib/question-bank-actions";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { NumberAnswerFields } from "@/app/ui/number-answer-fields";
+import type { NumberSpec } from "@/lib/number-answer";
 
 const MIN_CHOICES = 2;
 const MAX_CHOICES = 6;
@@ -26,6 +28,8 @@ type EditorProps = {
     correctIndex: number | null;
     explanation: string;
     shuffleChoices: boolean;
+    answerType?: "choice" | "number";
+    number?: NumberSpec | null;
   };
   status: "draft" | "active" | "archived" | null;
 };
@@ -59,6 +63,15 @@ function EditorFields({
     (initial?.choices.length ? initial.choices : ["", "", "", ""]).map((body, key) => ({ key, body })),
   );
   const [shuffle, setShuffle] = useState(initial?.shuffleChoices ?? true);
+  const [answerType, setAnswerType] = useState<"choice" | "number">(initial?.answerType ?? "choice");
+
+  function chooseType(next: "choice" | "number") {
+    if (next === answerType) return;
+    const filled = choices.filter((c) => c.body.trim()).length;
+    // Choices aren't thrown away until saving; still, say so first.
+    if (next === "number" && filled > 0 && !window.confirm(`Switch to a number answer? Saving removes the ${filled} ${filled === 1 ? "choice" : "choices"}.`)) return;
+    setAnswerType(next);
+  }
   // Index into `choices`. A new question starts with A marked correct: choices
   // are shuffled for students by default, so A is as good a place as any.
   const [correct, setCorrect] = useState<number | null>(
@@ -81,6 +94,7 @@ function EditorFields({
       <input type="hidden" name="objectiveId" value={targetObjective} />
       <input type="hidden" name="course" value={courseId} />
       <input type="hidden" name="correct" value={correct === null ? "" : correct + 1} />
+      <input type="hidden" name="answerType" value={answerType} />
 
       {questionId && objectives.length > 1 && (
         <div>
@@ -118,6 +132,25 @@ function EditorFields({
         />
       </div>
 
+      <div role="radiogroup" aria-label="Answer type" className="inline-flex rounded-lg border border-slate-300 p-0.5" data-testid="answer-type">
+        {(["choice", "number"] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="radio"
+            aria-checked={answerType === t}
+            onClick={() => chooseType(t)}
+            className={`rounded-md px-3 py-1.5 text-sm font-medium ${answerType === t ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-100"}`}
+            data-testid={`answer-type-${t}`}
+          >
+            {t === "choice" ? "Multiple choice" : "Number"}
+          </button>
+        ))}
+      </div>
+
+      {answerType === "number" ? (
+        <NumberAnswerFields initial={initial?.number ?? null} />
+      ) : (
       <fieldset>
         <legend className="text-sm font-medium text-slate-700">Answer choices</legend>
         <p className="mt-0.5 text-sm text-slate-500">
@@ -188,6 +221,7 @@ function EditorFields({
           </span>
         </label>
       </fieldset>
+      )}
 
       <div>
         <label htmlFor={`${id}-explanation`} className="block text-sm font-medium text-slate-700">

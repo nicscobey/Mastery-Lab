@@ -6,6 +6,7 @@ import { plainToRichText } from "@/lib/rich-text";
 import { parseRace, parseStarsInfo, type QuestInfo } from "@/lib/quest";
 import { createClient } from "@/lib/supabase/server";
 import { getCompletedTutorials } from "@/lib/tutorials";
+import type { OffPart, ShownAnswer } from "@/lib/number-answer";
 
 // Student-side reads. RLS limits everything to the signed-in student's own
 // rows (design §9); question content and answers only ever come from the
@@ -73,6 +74,10 @@ export type AttemptItem = {
   objectiveId: string;
   prompt: string | null;
   choices: { id: string; body: string }[];
+  /** "number": the student types a number (no choices). */
+  answerType: "choice" | "number";
+  /** A number question that asks for units. */
+  asksUnit: boolean;
   answered: boolean;
   voided: boolean;
   selectedChoiceId?: string;
@@ -80,6 +85,11 @@ export type AttemptItem = {
   correctChoiceId?: string;
   explanation?: string | null;
   responseMs?: number | null;
+  /** A number answer: what was typed (plain form), its unit, the part that was off, and the answer shown. */
+  typedAnswer?: string | null;
+  typedUnit?: string | null;
+  offPart?: OffPart | null;
+  numberAnswer?: ShownAnswer | null;
 };
 
 export type AttemptView = {
@@ -278,6 +288,12 @@ type PayloadItem = {
   voided: boolean;
   prompt?: string;
   choices?: { id: string; body: string }[] | null;
+  answer_type?: "choice" | "number";
+  asks_unit?: boolean;
+  typed_answer?: string | null;
+  typed_unit?: string | null;
+  off_part?: OffPart | null;
+  number_answer?: ShownAnswer | null;
   selected_choice_id?: string;
   is_correct?: boolean;
   correct_choice_id?: string;
@@ -304,6 +320,8 @@ export function toAttemptItem(i: PayloadItem): AttemptItem {
     objectiveId: i.objective_id,
     prompt: i.prompt ?? null,
     choices: i.choices ?? [],
+    answerType: i.answer_type === "number" ? "number" : "choice",
+    asksUnit: i.asks_unit === true,
     answered: i.answered,
     voided: i.voided,
     selectedChoiceId: i.selected_choice_id,
@@ -311,6 +329,10 @@ export function toAttemptItem(i: PayloadItem): AttemptItem {
     correctChoiceId: i.correct_choice_id,
     explanation: i.explanation,
     responseMs: i.response_ms ?? null,
+    typedAnswer: i.typed_answer ?? null,
+    typedUnit: i.typed_unit ?? null,
+    offPart: i.off_part ?? null,
+    numberAnswer: i.number_answer ?? null,
   };
 }
 
