@@ -28,11 +28,23 @@ Each has a recommended answer in the place named.
      unit's practices count toward one target; points are rounded to one
      decimal; a student removed before the due date keeps what they earned.
 
-# Photo hand-in, grader and calendar (Dec 20, 2026)
+# Photo hand-in, grader and calendar (Dec 19, 2026)
 
 From `docs/hand-in-grader-calendar-design.md` (queue C1, H1, H2, G1, G2).
 Not deployed. C1 is on its own branch, `home-calendar`.
 
+- **`grader`** (G1, from `hand-in-camera`): **the grader.** From Results
+  (or a Grades cell, or "Handed in late"), one screen per student: the
+  PDF page by page with thumbnails; comment pins (with saved comments to
+  reuse), highlight, draw, text, box, ✓ and ✕, in three colors, with
+  Undo; rubric buttons and number keys, a note; J/K for the next student
+  (it opens at once: the next one is loaded ahead); Hide names. Everything
+  saves as you go. Scores go into Grades with the late policy (and
+  waivers). "When do students see scores?" per hand-in (as soon as it's
+  graded, after the last time to hand in, or when you show them). Spec 41's
+  density speed test is to rerun on a quiet computer before deploying.
+  One migration; the database can go first, after H2's. Review:
+  `docs/review/grader.md`.
 - **`hand-in-camera`** (H2, from `photo-hand-in`): **hand in from a
   computer.** "Use this computer's camera" (a live sharpness meter; takes
   the picture by itself when the page is steady) and "Use your phone" (a QR

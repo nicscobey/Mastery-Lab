@@ -188,9 +188,23 @@ production build on this computer (quiet). Medians of 3 and 10:
 The spec fails if a median misses its target. It runs in the quiet lane,
 after everything else.
 
-## Checks
+## Checks (Dec 19, 2026)
 
-CHECKS
+- Typecheck, lint, build: no errors.
+- Unit tests: 540 passed. Database suite (its own fresh database): 444
+  passed, 0 failed.
+- Browser suite, full (`npm run test:e2e`), Chromium and WebKit, on a busy
+  computer (load average up to 69 from other work): 392 passed, 5 failed,
+  18 skipped, 2 didn't run, in 33 min. Rerun once, each failed file:
+  - `28-late-policy` ("a draft changes no grade"): passed.
+  - `33-lab-actions` ("bench actions"): passed.
+  - `55-grader-speed`: passed on the rerun (it had measured 1.17 s for the
+    first page while the computer was busy; 0.85 s when quiet).
+  - `41-lab-speed`, titration: passed. Density: failed again (30 fps
+    needed, measured just under). **To rerun on a quiet computer before
+    deploying**; nothing here touches the labs.
+  - The rerun was built from `grader-student-view` (G1 plus G2's additions,
+    which change no lab or late-policy code).
 
 ## Hand test
 
