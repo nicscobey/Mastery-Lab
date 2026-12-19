@@ -13,6 +13,11 @@ Each has a recommended answer in the place named.
 
 # New, Dec 18, 2026
 
+- **`school-year-dash`** (tests only, not live): the old failing database
+  test for a school year written with a long dash ("2026–27") passes. The
+  test database now uses UTF-8 like the real ones; the app was right all
+  along. The browser suite gets rerun the new way after `faster-checks` is
+  on main. See `docs/review/school-year-dash.md`.
 - **`density-balance`** (live Dec 18, code only): the
   density balance's display faces you and shows in the Record box, Tare is
   a big labeled key, clicks anywhere on the balance count, and the pulsing

@@ -39,6 +39,11 @@ const periodsOf = (courseId) =>
   );
 const course = async (id) => (await s.owner('select * from public.courses where id = $1', [id]))[0];
 
+test('the test database is UTF-8, like the real ones (else a long dash is three bytes)', async () => {
+  const [{ encoding }] = await s.owner('select pg_encoding_to_char(encoding) as encoding from pg_database where datname = current_database()');
+  assert.equal(encoding, 'UTF8');
+});
+
 test('school years: every accepted spelling becomes "2026-27"; anything else is null', async () => {
   const cases = [
     ['2026-27', '2026-27'], ['26-27', '2026-27'], ['2026-2027', '2026-27'], ['2026/27', '2026-27'],
