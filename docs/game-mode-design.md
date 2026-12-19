@@ -64,6 +64,16 @@ Steps 2 to 4 need 1 to 4. Step 5 needs 5 and 6.
    of. A skill counts once per student.
 4. **Next year's copy.** Recommended: settings yes; points and the class
    bar start again at zero.
+   **Answers (Nic, 2026-12-18):**
+   - 1, points: not settled. Nic's first thought is 1 point a question.
+     Before deciding, brainstorm it through what students see and are told,
+     what teachers see and are told, which settings a teacher controls, and
+     how points clearly differ from grades.
+   - 2, daily cap: yes. The point is practice spread over several days, so
+     a student can't finish everything in one sitting. The number waits on 1.
+   - 3, class bar: not answered yet.
+   - 4, next year: yes. Settings copy; points and the class bar start at zero.
+
 5. **How many Hard cards Proficient needs.** Recommended: 2 right among the
    last 5, and "no difficulty set" counts as Easy only once a skill has
    enough Hard questions. Otherwise a skill with no Hard questions could
