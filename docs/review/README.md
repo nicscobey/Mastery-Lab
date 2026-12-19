@@ -13,8 +13,8 @@ Each has a recommended answer in the place named.
 
 # New, Dec 18, 2026
 
-- **`faster-checks`** (not live; tooling only, no database changes): the
-  browser tests take about 20 minutes instead of 49, with the same tests.
+- **`faster-checks`** (live Dec 18, code only, no database changes): the
+  browser tests take 20 to 26 minutes instead of 49, with the same tests.
   They run in lanes on a production build, on their own local database
   that's emptied each run. Fixes text typed into a rich text box too early
   being lost. See `docs/review/faster-checks.md`, decisions 1 to 8.
@@ -100,8 +100,8 @@ one live, because the ones above will already be live.
   `docs/review/settings-early-clicks.md`.
 
 - **`density-speed`** (D1, from `game-meter`): the density lab draws about 40
-  frames a second on the new Mac, up from 28. No database change. Still needs
-  a try on a school Chromebook before students can open the lab. Review:
+  frames a second on the new Mac, up from 28. No database change. (The
+  Chromebook try was dropped Dec 18, 2026: none available.) Review:
   `docs/review/density-speed.md`.
 
 # Dec 16, 2026: game-meter

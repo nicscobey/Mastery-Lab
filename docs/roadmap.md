@@ -196,10 +196,10 @@ real course) and pictures (181) come first.
 
 ## New ideas (added 2026-12-16)
 
-### 1. Density lab: fast enough for school Chromebooks before it opens
+### 1. Density lab: fast enough before it opens
 
 **Must be done before students can open the density lab:** it draws at
-least 30 frames a second on a school Chromebook. The speed pass is in
+least 30 frames a second. The speed pass is in
 `docs/queue.md`.
 
 On the new Mac (Intel Iris Plus graphics) it draws 26 to 27, where titration
@@ -207,7 +207,9 @@ draws 41 to 44. On the old Mac it drew 40. It hasn't been tried on a
 Chromebook.
 
 **Speed pass live** (2026-12-17, branch `density-speed`): about
-40 on the new Mac. The Chromebook check is still to do.
+40 on the new Mac. Done.
+
+Dropped Dec 18, 2026 (Nic): no school Chromebooks will be available, so there is no Chromebook try. The speed bar is spec 41: 30+ frames a second on the Mac.
 
 ### 2. Class settings: an early click is never silently ignored (small batch)
 
