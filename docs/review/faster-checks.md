@@ -111,6 +111,17 @@ The other checks were already quick: typecheck 27 s, lint 31 s, build
   dev database showed 19 failures; those came from the dev database
   holding the held branches' migrations, not from this branch.
 
+- Final run before deploy (Dec 18, main merged): 337 passed, 2 failed,
+  18 skipped, in 26 min. The two failures, spec 28's draft check and
+  spec 45's wrong-file message, waited too long while every lane was busy.
+  Rerun once: 20 of 20 passed.
+
+## For later
+
+- Spec 28 has now hit a busy database twice in full runs. It passes alone
+  every time. If it keeps happening, give it a lane with less going on
+  rather than a longer wait.
+
 ## Can the database go first?
 
 Nothing to push: no database changes.
