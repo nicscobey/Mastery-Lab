@@ -13,11 +13,18 @@ so finish whole batches without asking for each step.
    under "Decisions" in the review doc. Don't stop to ask about these.
 3. **Migrations:** apply to the local database only, never reset it. New
    columns default to today's behavior.
-4. **Tests for every change**, including the edge cases below.
+4. **Tests for every change**, including the edge cases below. While
+   building, run only the browser specs for what changed:
+   `npm run test:e2e -- --changed` (or name the files). That is for speed
+   only; it never replaces step 6.
 5. **Self-review** (next section), and fix what it finds.
 6. **Full checks:** typecheck, lint, build, unit tests, the full DB suite,
-   the full browser suite in Chromium and WebKit. Rerun a one-off timeout
-   once and say which.
+   the full browser suite in Chromium and WebKit (`npm run test:e2e`, with
+   nothing after it: it prints "Full suite: …"). Rerun a one-off timeout
+   once and say which. A test that fails twice is a bug to fix, not to
+   skip: never delete, skip or loosen a test to make a run pass.
+   Browser tests run one at a time on this computer: if another session is
+   running them, `npm run test:e2e` waits its turn on its own.
 7. **Write `docs/review/<branch>.md`:** migrations and what they do,
    decisions made, checks, and whether the database can go live before the
    code. Put a short entry at the top of `docs/review/README.md`.
@@ -60,7 +67,9 @@ so finish whole batches without asking for each step.
 ## When the user says "deploy <branch>"
 
 1. Confirm the branch has `main` merged in and every check passed since its
-   last change; if not, run them first.
+   last change, including the **full** browser suite (`npm run test:e2e`
+   with nothing after it, "Full suite: … 0 failed"). A `--changed` or
+   single-file run doesn't count. If not, run them first.
 2. Dry run: `npx supabase db push --remote --dry-run`. It needs the user's
    Supabase login: if it hangs or asks for a password, stop and give the
    user the exact command to paste. It must list exactly the branch's new

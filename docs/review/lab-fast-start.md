@@ -141,5 +141,3 @@ Guided, **Preview the lab**.
 3. Salty: does he look as detailed as before (fur, face, jersey, paws)?
 4. Menu → Graphics → **Low**, then **High**. The lab shouldn't freeze for
    seconds, and Salty should stay as he is.
-5. If you can, open the lab once on a school Chromebook and say roughly
-   how long it took.

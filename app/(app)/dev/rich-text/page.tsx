@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { RichTextPlayground } from "@/app/ui/rich-text-playground";
 import { requireTeacher } from "@/lib/auth";
+import { testFeaturesAllowed } from "@/lib/test-build";
 
 export const metadata: Metadata = {
   title: "Rich text (test page)",
@@ -10,7 +11,8 @@ export const metadata: Metadata = {
 
 // A test-only page for the shared rich-text editor and the save status
 // (builder step 1): it exists only when STEMWISE_DEV_PAGES=1 (the browser
-// tests' server sets it) and never in production. The real screens that use
+// tests' server sets it) and never in production (only in the tests' own
+// local build, lib/test-build.ts). The real screens that use
 // these come with the builder pages (step 3).
 export default function RichTextDevPage() {
   return (
@@ -23,7 +25,7 @@ export default function RichTextDevPage() {
 }
 
 async function Gate() {
-  if (process.env.NODE_ENV === "production" || process.env.STEMWISE_DEV_PAGES !== "1") notFound();
+  if (!testFeaturesAllowed() || process.env.STEMWISE_DEV_PAGES !== "1") notFound();
   await requireTeacher();
   return <RichTextPlayground />;
 }

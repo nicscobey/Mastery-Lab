@@ -44,9 +44,8 @@ The queue (`docs/queue.md`) is empty. **Next steps:**
 2. The teacher answers the questions under "Waiting for you" in
    `docs/review/README.md`.
 
-Density can't open to students until it reaches 30 frames a second on a
-school Chromebook (`docs/roadmap.md`, 2026-12-16, item 1). How to open it:
-decision 1 in `docs/review/density-lab.md`.
+How to open density to students: decision 1 in `docs/review/density-lab.md`.
+There is no Chromebook try (Nic, Dec 18, 2026: no Chromebooks available).
 
 **Also open:** should the GitHub repository stay public? Anyone can read the
 code and these docs. No keys or passwords for the live site were found in it.

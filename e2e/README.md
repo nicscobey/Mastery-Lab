@@ -3,15 +3,43 @@
 Playwright tests for the class pages (navigation redesign phase 2).
 
 ```sh
-npx supabase start          # once; the tests need the local stack
-npm run test:e2e            # seeds, then runs every test
-npm run test:e2e -- e2e/02  # one file (still seeds first)
-npx playwright show-report  # the last run's report
+npx supabase start                      # once: the local stack (the tests start their own next to it)
+npm run test:e2e                        # the full suite (required before every deploy)
+npm run test:e2e -- --changed           # only the specs for this branch's changes (while building)
+npm run test:e2e -- e2e/02 e2e/31       # these files (plus any earlier files they build on)
+npm run test:e2e -- --one-lane          # the full suite one file at a time, the old way
+npx playwright show-report              # the last run's report
 ```
 
+- **How a run works** (`e2e/run.mjs`): it waits its turn (one browser test
+  run at a time on this computer, across sessions and worktrees), empties
+  the browser tests' own database and applies every migration
+  (`e2e/stack.mjs`, below), builds the
+  app for production once (`.next-e2e`; reused while the code is the same),
+  starts it on http://127.0.0.1:3200, seeds each lane its own accounts, and
+  runs the lanes side by side (`e2e/lanes.mjs`). Inside a lane the files run
+  in name order, one at a time, as they always did. The specs that measure
+  speed (41, 42, 43) run last, alone. The results are merged into one report
+  and `e2e/.run/results.json`; each lane's log is in `e2e/.run/`.
+- **Their own database.** The browser tests use a second local Supabase
+  (`e2e/.stack`, ports 553xx, started on the first run), emptied before every
+  run. The one `npm run dev` uses (ports 543xx, your hand-test accounts) is
+  never touched. Before this, every run added accounts to that one, and after
+  3,000+ the "needs attention" lists got slow enough to time out. The test
+  stack uses about 1.5 GB of memory while it runs; to free it:
+  `npx supabase stop --workdir e2e/.stack`. `--shared-db` runs against the
+  `npm run dev` database the old way (never emptied).
+- **Production build, with test-only features.** The dev pages, calendar
+  files instead of Google, and a lab's test panel work in this build only
+  (`lib/test-build.ts`: a flag the runner sets, and a Supabase on this
+  machine, and not Vercel). They can't switch on in the hosted app.
+- **`--changed`** (`e2e/areas.mjs`) finds every page that imports a changed
+  file and runs the specs that visit those pages. Anything shared by every
+  page, migrations, or the test setup runs the full suite. It's for speed
+  while building; the full suite still has to pass before a deploy.
 - **Local only.** `local-supabase.mjs` reads the addresses from
   `supabase status` and stops unless the API and database are on
-  127.0.0.1/localhost. The app runs on its own dev server at
+  127.0.0.1/localhost. The app runs on its own server at
   http://127.0.0.1:3200 (build folder `.next-e2e`), pointed at the local
   Supabase, so it can run next to your `npm run dev`.
 - **Seed.** `seed.mjs` adds a fresh teacher, a student, a teacher with no
@@ -27,9 +55,12 @@ npx playwright show-report  # the last run's report
   (Continue). The past-due practice gets a 5-second deadline, so seeding waits
   a few seconds. Every run adds new
   accounts (names end in a run tag), so runs don't depend on each other.
-  Accounts and ids go to `e2e/.seed.json`; the password is in `seed.mjs`
+  Accounts and ids go to `e2e/.lanes/<lane>/seed.json` (`e2e/.seed.json`
+  for a plain `npx playwright test`); the password is in `seed.mjs`
   (local test accounts only).
-- **Order.** The files run in name order, one at a time, and each file's
-  tests run in order: later tests start where earlier ones left the data.
+- **Order.** Within a lane the files run in name order, one at a time, and
+  each file's tests run in order: later tests start where earlier ones left
+  the data. Files that build on another file's data are listed in `CHAINS`
+  (`e2e/lanes.mjs`) and always share a lane.
 - **Screenshots** of the main pages are saved to `e2e/screenshots/` on every
   run (not committed).

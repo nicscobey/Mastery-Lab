@@ -50,12 +50,11 @@ about six seconds and came back. I didn't find out why.
 
 ## Before students can open density
 
-It must reach 30 frames a second **on a school Chromebook** (`docs/roadmap.md`,
-2026-12-16, item 1). That hasn't been measured.
+Dropped Dec 18, 2026 (Nic): no school Chromebooks will be available, so there is no Chromebook try. The speed bar is spec 41: 30+ frames a second on the Mac.
 
 ## Hand test
 
-1. On a school Chromebook: Labs → Density of an unknown metal → Preview,
+1. Labs → Density of an unknown metal → Preview,
    Guided. Turn the view by dragging. Does it move smoothly?
 2. Watch Salty's small portrait while he talks. Does he look natural?
 3. Look at the wash bottle, then use it. Does it still look like a real one?

@@ -21,8 +21,11 @@ export function assertLocal(url, what) {
 export function localSupabase() {
   let status;
   try {
+    // e2e/run.mjs asks `supabase status` once and passes the answer on, so the
+    // many fixture scripts don't each wait for it. Checked the same way below.
     status = JSON.parse(
-      execFileSync('npx', ['supabase', 'status', '-o', 'json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }),
+      process.env.E2E_SUPABASE_STATUS ??
+        execFileSync('npx', ['supabase', 'status', '-o', 'json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }),
     );
   } catch {
     throw new Error('Local Supabase is not running. Start it with `npx supabase start`.');

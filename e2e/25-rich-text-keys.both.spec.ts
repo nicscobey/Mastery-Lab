@@ -31,6 +31,8 @@ test("keyboard shortcuts: bold, italic, underline, lists, a link, undo and redo;
   await expect(toolbar.getByRole("button", { name: "Link" })).toHaveAttribute("title", `Link (${mac ? "⌘K" : "Ctrl+K"})`);
   await expect(toolbar.getByRole("button", { name: "Link" })).toHaveAttribute("aria-keyshortcuts", "Control+K Meta+K");
 
+  // Typing only works once the page is awake (the box says so with a busy cursor till then).
+  await expect(box(page)).toBeEditable();
   await box(page).click();
   for (const [key, word] of [["b", "bold"], ["i", "italic"], ["u", "under"]]) {
     if (key !== "b") await page.keyboard.type(" ");

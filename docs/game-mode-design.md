@@ -16,11 +16,18 @@ quizzes and tests stay plain.
 | 1. Next-goal meter | Last 10 answers and "3 more right puts you at Proficient" on each card; a celebration on getting there | None for the meter | No |
 | 2. Quest look | Mission at the start, results at the end, Salty reacting; a class setting (on), and each student can switch to plain | Two settings | No |
 | 3. Points and the class goal | Points for right answers and comebacks; one bar per period, no ranking of students | Points log, class goal | No |
-| 4. Power-ups | 50/50, Ask Salty, Come back later, earned by good habits | What's earned and used; hints on questions | Through step 5's rule |
-| 5. Choose your path | Easy (+5) or Hard (+15) before a card | Question difficulty, a new proficiency rule | **Yes** |
+| 4. Power-ups | 50/50, Ask Salty, Come back later, earned by good habits | What's earned and used; hints on questions; a class switch (off) | Through step 5's rule |
+| 5. Choose your path | Easy (+5) or Hard (+15) before a card | Question difficulty, a new proficiency rule; a class switch (off) and a per-unit path lock | **Yes** |
 
 Step 4 goes live with step 5 or after it, because a card answered with help
 has to count as an Easy card.
+
+**Who turns steps 4 and 5 on (Nic, 2026-12-18):** the teacher. Power-ups
+and Choose your path are **off** in every class until the teacher turns each
+one on in the class settings (one switch each, practice only; quizzes and
+tests never have them). A teacher can also lock a unit's practice to one
+path, for example Hard only before a test. Students choose only within what
+the teacher turned on. Settings copy to next year like other class settings.
 
 ## Step 1, as built
 

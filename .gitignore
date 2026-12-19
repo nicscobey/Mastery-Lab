@@ -58,3 +58,6 @@ next-env.d.ts
 /e2e/.ical/
 /playwright-report/
 /test-results/
+/e2e/.lanes/
+/e2e/.run/
+/e2e/.stack/

@@ -1,9 +1,11 @@
 import { getCurrentUser } from "@/lib/auth";
+import { isLocalTestBuild } from "@/lib/test-build";
 
 // Who may use a lab's test tools (docs/lab-attempts-design.md, decision 2).
 // The test panel (?dev=1) shows the unknown and jumps to any step, and
 // window.__labState holds the attempt record, so neither is for students:
-// only development builds, and a teacher's Preview (?preview=1, never saved).
+// only development builds (and the browser tests' own local build,
+// lib/test-build.ts), and a teacher's Preview (?preview=1, never saved).
 
 export type LabAccess = {
   /** A teacher previewing the lab: nothing is saved. */
@@ -24,5 +26,5 @@ export async function labAccess(searchParams: Promise<SearchParams>): Promise<La
   const [params, user] = await Promise.all([searchParams, getCurrentUser()]);
   const preview = params.preview === "1" && user?.isTeacher === true;
   const staff = user?.isTeacher === true || user?.isAdmin === true;
-  return { preview, devTools: process.env.NODE_ENV === "development" || preview, saves: user !== null && !staff };
+  return { preview, devTools: process.env.NODE_ENV === "development" || isLocalTestBuild() || preview, saves: user !== null && !staff };
 }

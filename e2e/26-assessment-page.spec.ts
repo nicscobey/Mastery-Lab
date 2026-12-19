@@ -125,6 +125,8 @@ test.describe("settings and the student's side", () => {
     const settings = page.getByTestId("assessment-settings");
 
     const editor = settings.getByRole("textbox", { name: "Instructions (optional)" });
+    // Typing only works once the page is awake.
+    await expect(editor).toBeEditable();
     await editor.click();
     await page.keyboard.type("Bring a pencil. ");
     await page.keyboard.press("ControlOrMeta+b");

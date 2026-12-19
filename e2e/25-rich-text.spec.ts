@@ -24,10 +24,36 @@ async function paste(page: Page, html: string, text: string) {
   );
 }
 
+test("before the page is awake the box can't be typed in, so nothing typed is lost; then it can", async ({ page }) => {
+  // The page's scripts held back, as on a slow computer (like 43-early-clicks).
+  let wakeUp = () => {};
+  const held = new Promise<void>((resolve) => (wakeUp = resolve));
+  await page.route(/\/_next\/static\/.*\.js/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/dev/rich-text", { waitUntil: "commit" });
+  await expect(box(page)).toBeVisible({ timeout: 30_000 });
+  await expect(box(page)).not.toBeEditable();
+  await expect(box(page)).toHaveAttribute("aria-busy", "true");
+  await box(page).click({ force: true });
+  await page.keyboard.type("lost?");
+  await expect(box(page)).toHaveText("");
+
+  wakeUp();
+  await expect(box(page)).toBeEditable({ timeout: 30_000 });
+  await expect(box(page)).not.toHaveAttribute("aria-busy", "true");
+  await box(page).click();
+  await page.keyboard.type("Ready");
+  await expect(saved(page)).toHaveText("<p>Ready</p>");
+});
+
 test("typing, bold, a list and a link save as you go; students see the same", async ({ page }) => {
   await page.goto("/dev/rich-text");
   await expect(pill(page)).toContainText("✓ Saved automatically");
   await expect(pill(page)).toContainText("Only you can see this draft");
+  // Typing only works once the page is awake (the box says so with a busy cursor till then).
+  await expect(box(page)).toBeEditable();
   await box(page).click();
   await page.keyboard.type("Read the lab ");
   await page.keyboard.press(`${mod}+b`);
@@ -68,6 +94,8 @@ test("typing, bold, a list and a link save as you go; students see the same", as
 
 test("pasting from another app keeps the formatting and drops anything else", async ({ page }) => {
   await page.goto("/dev/rich-text");
+  // Typing only works once the page is awake (the box says so with a busy cursor till then).
+  await expect(box(page)).toBeEditable();
   await box(page).click();
   await paste(
     page,
@@ -81,6 +109,8 @@ test("pasting from another app keeps the formatting and drops anything else", as
 
 test("a save that fails says so and retries; a toast offers Undo", async ({ page }) => {
   await page.goto("/dev/rich-text");
+  // Typing only works once the page is awake (the box says so with a busy cursor till then).
+  await expect(box(page)).toBeEditable();
   await box(page).click();
   await expect(box(page)).toBeFocused();
   await page.keyboard.type("This one [fail]s once");

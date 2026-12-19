@@ -8,7 +8,7 @@ import { authFile, seed } from "./seed-data";
 //    remove with Undo; order; every change saves on its own.
 // 3. Settings: instructions, calculator, reference sheets, the grading rule.
 // 4. Periods & dates: practice quick fill from Chemistry's school calendar
-//    (from 23-school-calendar; typed by hand without it), Grade locks, Assign;
+//    (from 23-school-calendar, which runs first), Grade locks, Assign;
 //    then Periods & progress comes first.
 // 5. The student sees the instructions; old links (edit) open the page.
 // These change data, so they run in order.
@@ -99,6 +99,8 @@ test("3. Settings: instructions, calculator and sheets save on their own", async
   await expect(panel.getByTestId("grading-rule")).toContainText("The grade is the best skill level each student reaches by Due.");
   await expect(panel.getByTestId("how-practice-works")).toContainText("Unlimited rounds");
   const box = panel.getByTestId("instructions-editor").locator("[contenteditable]");
+  // Typing only works once the page is awake.
+  await expect(box).toBeEditable();
   await box.click();
   await expect(box).toBeFocused();
   await page.keyboard.type("Use the periodic table for molar masses.");
@@ -127,15 +129,15 @@ test("4. Periods & dates: quick fill (or typed), Grade locks, Assign; then Perio
   }
   await expect(planner.getByRole("checkbox", { name: "Period 2", exact: true })).toBeChecked();
   await expect(planner.getByTestId("assign-period").and(page.locator(":checked"))).toHaveCount(1);
-  if (await page.getByTestId("quick-fill").count()) {
-    await planner.getByRole("button", { name: "Due next class" }).click();
-    await expect(planner.getByTestId("school-time").first()).toBeVisible();
-    await expect(planner.getByTestId("assign-summary")).toContainText("Due at the start of class on");
-    await planner.getByRole("button", { name: "Due in 2 classes" }).click();
-    await expect(planner.getByTestId("school-time").first()).toBeVisible();
-  } else {
-    await planner.getByTestId("due-input").fill(local(3, 9));
-  }
+  // Chemistry has a school calendar by now (23 runs first, in the same lane:
+  // e2e/lanes.mjs), so quick fill must be offered. It used to fall back to
+  // typing the date when it wasn't, which hid the missing calendar.
+  await expect(page.getByTestId("quick-fill")).toBeVisible();
+  await planner.getByRole("button", { name: "Due next class" }).click();
+  await expect(planner.getByTestId("school-time").first()).toBeVisible();
+  await expect(planner.getByTestId("assign-summary")).toContainText("Due at the start of class on");
+  await planner.getByRole("button", { name: "Due in 2 classes" }).click();
+  await expect(planner.getByTestId("school-time").first()).toBeVisible();
   // Well after Due: over a school break, "Due in 2 classes" can be weeks away, and a grade can't lock before it's due.
   await planner.getByLabel("Grade locks, Period 2").fill(local(45, 15));
   await expect(planner.getByRole("radio", { name: "Students can keep practicing (grade stays the same)" })).toBeChecked();
