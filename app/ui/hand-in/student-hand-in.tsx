@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { FeedbackView, scoreText } from "@/app/ui/hand-in/feedback";
 import { PdfPages } from "@/app/ui/hand-in/pdf-pages";
 import { claimPhonePages, dropPhonePage, PhonePanel, type PhonePage } from "@/app/ui/hand-in/phone-panel";
 import { Webcam } from "@/app/ui/hand-in/webcam";
@@ -118,7 +119,7 @@ export function StudentHandIn({ handIn, studentId, now }: { handIn: MyHandIn; st
       )}
 
       {showReceipt ? (
-        <Receipt handIn={handIn} version={latest} closed={closed} />
+        <Receipt handIn={handIn} version={latest} closed={closed} earlier={handIn.versions.slice(1)} />
       ) : closed ? (
         <p className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800" role="status" data-testid="hand-in-closed">
           Hand-ins for this closed <LocalTime value={handIn.closeAt!} />. Talk to your teacher if you still need to hand it in.
@@ -127,7 +128,7 @@ export function StudentHandIn({ handIn, studentId, now }: { handIn: MyHandIn; st
         <Draft key={handIn.draft.map((p) => p.id).join()} handIn={handIn} studentId={studentId} handedInBefore={latest !== null} />
       )}
 
-      {handIn.versions.length > (showReceipt ? 1 : 0) && <EarlierVersions versions={showReceipt ? handIn.versions.slice(1) : handIn.versions} />}
+      {handIn.versions.length > (showReceipt ? 1 : 0) && <EarlierVersions handIn={handIn} versions={showReceipt ? handIn.versions.slice(1) : handIn.versions} />}
     </article>
   );
 }
@@ -659,7 +660,9 @@ function PageCard({
 // ---------------------------------------------------------------------------
 // The receipt
 
-function Receipt({ handIn, version, closed }: { handIn: MyHandIn; version: HandedInVersion; closed: boolean }) {
+function Receipt({ handIn, version, closed, earlier }: { handIn: MyHandIn; version: HandedInVersion; closed: boolean; earlier: HandedInVersion[] }) {
+  // Until this version is graded, the newest earlier score still counts.
+  const counting = version.feedback ? null : (earlier.find((v) => v.feedback) ?? null);
   const router = useRouter();
   const [again, startAgain] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -684,9 +687,23 @@ function Receipt({ handIn, version, closed }: { handIn: MyHandIn; version: Hande
           {version.late ? <span className="font-semibold text-amber-800">Late</span> : "On time"}
           {version.version > 1 && ` · version ${version.version}`}
         </p>
-        <p className="mt-1 text-sm text-slate-700" data-testid="receipt-score">
-          Not scored yet. You&rsquo;ll see your score here when your teacher shares it.
-        </p>
+        {version.feedback ? (
+          <p className="mt-1 text-base font-semibold text-slate-900" data-testid="receipt-score">
+            Score: {scoreText(version.feedback)}
+          </p>
+        ) : (
+          <p className="mt-1 text-sm text-slate-700" data-testid="receipt-score">
+            {handIn.feedbackFailed
+              ? "Your score couldn’t be loaded just now. Reload the page to try again."
+              : "Not scored yet. You’ll see your score here when your teacher shares it."}
+            {counting?.feedback && (
+              <>
+                {" "}
+                Until then, your score from version {counting.version} counts: {scoreText(counting.feedback)}.
+              </>
+            )}
+          </p>
+        )}
       </div>
 
       {!closed && (
@@ -723,6 +740,16 @@ function Receipt({ handIn, version, closed }: { handIn: MyHandIn; version: Hande
         </div>
       )}
 
+      {version.feedback ? (
+        <FeedbackView
+          feedback={version.feedback}
+          versionId={version.id}
+          version={version.version}
+          pdfUrl={version.pdfUrl}
+          pageCount={version.pageCount}
+          title={handIn.title}
+        />
+      ) : (
       <section aria-labelledby="teacher-sees" className="space-y-2">
         <h3 id="teacher-sees" className="text-sm font-semibold text-slate-900">
           What your teacher sees
@@ -745,11 +772,13 @@ function Receipt({ handIn, version, closed }: { handIn: MyHandIn; version: Hande
           </div>
         )}
       </section>
+      )}
     </section>
   );
 }
 
-function EarlierVersions({ versions }: { versions: HandedInVersion[] }) {
+function EarlierVersions({ handIn, versions }: { handIn: MyHandIn; versions: HandedInVersion[] }) {
+  const [open, setOpen] = useState<string | null>(null);
   return (
     <section aria-labelledby="earlier-heading" className="space-y-2" data-testid="earlier-versions">
       <h2 id="earlier-heading" className="text-sm font-semibold text-slate-900">
@@ -757,16 +786,35 @@ function EarlierVersions({ versions }: { versions: HandedInVersion[] }) {
       </h2>
       <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white text-sm">
         {versions.map((v) => (
-          <li key={v.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-            <span>
-              Version {v.version} · <LocalTime value={v.handedInAt} /> · {v.pageCount} {v.pageCount === 1 ? "page" : "pages"} · {v.late ? "Late" : "On time"}
-            </span>
-            {v.pdfUrl ? (
-              <a href={v.pdfUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-700 hover:underline">
-                Open PDF
-              </a>
-            ) : (
-              <span className="text-slate-500">PDF not ready</span>
+          <li key={v.id} className="space-y-3 px-3 py-2" data-testid="earlier-version">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                Version {v.version} · <LocalTime value={v.handedInAt} /> · {v.pageCount} {v.pageCount === 1 ? "page" : "pages"} · {v.late ? "Late" : "On time"}
+                {v.feedback && <span className="font-semibold text-slate-900"> · Score: {scoreText(v.feedback)}</span>}
+              </span>
+              <span className="flex flex-wrap items-center gap-3">
+                {v.feedback && (
+                  <button
+                    type="button"
+                    className="font-medium text-brand-700 hover:underline"
+                    aria-expanded={open === v.id}
+                    onClick={() => setOpen(open === v.id ? null : v.id)}
+                    data-testid="earlier-feedback-toggle"
+                  >
+                    {open === v.id ? "Hide comments" : `Comments (${v.feedback.marks.filter((m) => m.kind === "comment").length})`}
+                  </button>
+                )}
+                {v.pdfUrl ? (
+                  <a href={v.pdfUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-700 hover:underline">
+                    Open PDF
+                  </a>
+                ) : (
+                  <span className="text-slate-500">PDF not ready</span>
+                )}
+              </span>
+            </div>
+            {v.feedback && open === v.id && (
+              <FeedbackView feedback={v.feedback} versionId={v.id} version={v.version} pdfUrl={v.pdfUrl} pageCount={v.pageCount} title={handIn.title} />
             )}
           </li>
         ))}

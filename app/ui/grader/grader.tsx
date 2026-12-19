@@ -34,6 +34,7 @@ import {
 import { loadGraderStudent, type GraderSetup, type GraderStudent, type SavedComment } from "@/lib/grader-data";
 import { drawPage, firstPage, openPdf } from "@/lib/grader-pdf";
 import { setLateWaiver } from "@/lib/late-policy-actions";
+import { DOWNLOAD_FAILED, safeFileName, saveFile, teacherCopy } from "@/lib/hand-in/download";
 import { createClient } from "@/lib/supabase/client";
 
 // The grader (docs/hand-in-grader-calendar-design.md, Part 2;
@@ -775,6 +776,26 @@ export function Grader({
             )}
           </section>
 
+          {work.pdfUrl && (
+            <GraderDownload
+              key={`download:${work.version.id}`}
+              run={async () => {
+                if (!(await saver.settled())) throw new Error("unsaved");
+                const real = roster.find((s) => s.studentId === work.studentId)?.name ?? null;
+                const bytes = await teacherCopy(supabase, {
+                  versionId: work.version.id,
+                  version: work.version.version,
+                  pdfUrl: work.pdfUrl!,
+                  title: setup.handIn.title,
+                  points: setup.handIn.points,
+                  rubric: setup.handIn.rubric,
+                  studentName: real,
+                });
+                saveFile(bytes, `${safeFileName(`${real ?? "Student"} - ${setup.handIn.title}`)}.pdf`, "application/pdf");
+              }}
+            />
+          )}
+
           {next && (
             <button type="button" className={`${primaryButtonClass} w-full justify-center`} onClick={() => step(1)} data-testid="grader-next-student">
               Next student: {name(next.studentId)}
@@ -782,6 +803,40 @@ export function Grader({
           )}
         </aside>
       </div>
+    </div>
+  );
+}
+
+/** "Download with comments": the saved marks and score drawn into a copy of the PDF. */
+function GraderDownload({ run }: { run: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="space-y-1">
+      <button
+        type="button"
+        className={`${secondaryButtonClass} w-full justify-center`}
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          setError(null);
+          run().then(
+            () => setBusy(false),
+            (e: unknown) => {
+              setError(e instanceof Error && e.message === "unsaved" ? "Some changes aren't saved yet. Wait for “Saved”, then try again." : DOWNLOAD_FAILED);
+              setBusy(false);
+            },
+          );
+        }}
+        data-testid="grader-download"
+      >
+        {busy ? "Preparing…" : "Download with comments"}
+      </button>
+      {error && (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

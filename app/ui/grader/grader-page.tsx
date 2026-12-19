@@ -295,7 +295,7 @@ function MarksLayer(p: PageProps) {
           if (!("x" in m.shape) || "w" in m.shape) return null;
           const c = COLOR_HEX[m.color];
           const sel = m.id === p.selectedId;
-          const style = { left: `${m.shape.x * 100}%`, top: `${m.shape.y * 100}%`, cursor: p.tool === "select" ? "move" : undefined };
+          const style = { left: `${m.shape.x * 100}%`, top: `${m.shape.y * 100}%`, cursor: !p.readOnly && p.tool === "select" ? "move" : undefined };
           if (m.kind === "comment") {
             return (
               <span
@@ -303,6 +303,7 @@ function MarksLayer(p: PageProps) {
                 className={`absolute flex size-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full text-xs font-bold text-white shadow ${sel ? "ring-4 ring-amber-300" : ""}`}
                 style={{ ...style, backgroundColor: c }}
                 onPointerDown={(e) => pickMark(e, m)}
+                id={`pin-${m.id}`}
                 data-testid="mark-pin"
                 data-number={m.number ?? ""}
                 aria-hidden

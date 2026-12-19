@@ -1,5 +1,6 @@
 import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
+import { feedbackByVersion, type Feedback } from "@/lib/hand-in/feedback";
 import type { RubricRow, Sharpness } from "@/lib/hand-in/settings";
 import { BUCKET } from "@/lib/hand-in/stitch-run";
 import { createClient } from "@/lib/supabase/server";
@@ -38,6 +39,8 @@ export type HandedInVersion = {
   pdfUrl: string | null;
   /** Until then: each page's photo or PDF page (signed links), in order. */
   pages: { url: string; kind: "image" | "pdf"; rotation: number }[];
+  /** The teacher's score, note and marks, once scores are shown (null until then). */
+  feedback: Feedback | null;
 };
 
 export type MyHandIn = {
@@ -57,6 +60,8 @@ export type MyHandIn = {
   draft: DraftPage[];
   /** Newest first. */
   versions: HandedInVersion[];
+  /** The scores couldn't be read just now (the page says so). */
+  feedbackFailed: boolean;
 };
 
 async function signed(supabase: Awaited<ReturnType<typeof createClient>>, paths: string[]): Promise<Map<string, string>> {
@@ -81,7 +86,7 @@ export async function getMyHandIn(assignmentId: string): Promise<MyHandIn | null
   if (!row) return null;
   const me = (await supabase.auth.getUser()).data.user?.id;
   if (!me) return null;
-  const [course, pages, versions] = await Promise.all([
+  const [course, pages, versions, feedback] = await Promise.all([
     supabase.from("courses").select("name").eq("id", row.course_id).maybeSingle(),
     supabase
       .from("hand_in_pages")
@@ -95,11 +100,14 @@ export async function getMyHandIn(assignmentId: string): Promise<MyHandIn | null
       .eq("assignment_id", assignmentId)
       .eq("student_id", me)
       .order("version", { ascending: false }),
+    supabase.rpc("my_hand_in_feedback", { p_assignment_id: assignmentId }),
   ]);
   if (pages.error || versions.error) throw new Error("Could not load this hand-in.");
   const allPages = pages.data ?? [];
   const draftRows = allPages.filter((p) => p.version_id === null);
   const latest = versions.data?.[0];
+  // Feedback that can't be read is left off, and the page says so.
+  const shown = feedback.error ? new Map<string, Feedback>() : feedbackByVersion(feedback.data);
   const pagesOf = (vid: string) => allPages.filter((p) => p.version_id === vid);
   const urls = await signed(supabase, [
     ...draftRows.map((p) => (p.thumb_path ?? p.path) as string),
@@ -120,6 +128,7 @@ export async function getMyHandIn(assignmentId: string): Promise<MyHandIn | null
     dueAt: (row.effective_due_at as string | null) ?? null,
     closeAt: (row.close_at as string | null) ?? null,
     status: row.status as MyHandIn["status"],
+    feedbackFailed: !!feedback.error,
     draft: draftRows.map((p) => ({
       id: p.id as string,
       position: p.position as number,
@@ -147,6 +156,7 @@ export async function getMyHandIn(assignmentId: string): Promise<MyHandIn | null
               .map((p) => ({ url: urls.get(p.path as string) ?? "", kind: p.kind as "image" | "pdf", rotation: Number(p.rotation) }))
               .filter((p) => p.url)
           : [],
+      feedback: shown.get(v.id as string) ?? null,
     })),
   };
 }

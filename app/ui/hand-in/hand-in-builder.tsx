@@ -13,6 +13,8 @@ import type { TabStatus } from "@/lib/assessment-page";
 import { assignHandIn, releaseHandInResults, saveHandIn, saveHandInPeriod, saveHandInResultsRelease, setHandInStudentDue } from "@/lib/hand-in-actions";
 import type { HandInPeriodRow, HandInRelease, HandInStudentRow, ResultsReleaseChoice, TeacherHandIn } from "@/lib/hand-in-data";
 import { num } from "@/lib/grader";
+import { DOWNLOAD_FAILED, periodZip, safeFileName, saveFile } from "@/lib/hand-in/download";
+import { createClient } from "@/lib/supabase/client";
 import { graderPath } from "@/lib/paths";
 import {
   HAND_IN_TAB_LABELS,
@@ -611,6 +613,55 @@ function AssignPlanner({ courseId, handInId, unassigned, first }: { courseId: st
 // ---------------------------------------------------------------------------
 // Results (until the grader: who handed in, and their PDF)
 
+/** "Download all (zip)": each student's newest version in a period, with comments, in one zip. */
+function DownloadAll({ handIn, period, many }: { handIn: TeacherHandIn; period: HandInPeriodRow; many: boolean }) {
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [message, setMessage] = useState<{ kind: "error" | "note"; text: string } | null>(null);
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        className={secondaryButtonClass}
+        disabled={progress !== null}
+        onClick={() => {
+          setMessage(null);
+          setProgress({ done: 0, total: 0 });
+          periodZip(createClient(), { assignmentId: period.id, title: handIn.title, points: handIn.points, rubric: handIn.rubric }, (done, total) =>
+            setProgress({ done, total }),
+          ).then(
+            (r) => {
+              setProgress(null);
+              if (r.files === 0) {
+                setMessage({ kind: "note", text: r.skipped.length ? "The PDFs are still being made. Try again in a minute." : "Nobody has handed in yet." });
+                return;
+              }
+              saveFile(r.bytes, `${safeFileName(`${handIn.title}${many ? ` - ${period.label}` : ""}`)}.zip`, "application/zip");
+              if (r.skipped.length)
+                setMessage({ kind: "note", text: `Left out (PDF still being made): ${r.skipped.join(", ")}. Download again in a minute to include them.` });
+            },
+            () => {
+              setProgress(null);
+              setMessage({ kind: "error", text: DOWNLOAD_FAILED });
+            },
+          );
+        }}
+        data-testid="hand-in-download-all"
+      >
+        {progress
+          ? progress.total
+            ? `Preparing ${progress.done} of ${progress.total}…`
+            : "Preparing…"
+          : `Download all${many ? ` ${period.label}` : ""} (zip)`}
+      </button>
+      {message && (
+        <span role={message.kind === "error" ? "alert" : "status"} className={`text-sm ${message.kind === "error" ? "text-red-700" : "text-slate-700"}`} data-testid="hand-in-download-message">
+          {message.text}
+        </span>
+      )}
+    </span>
+  );
+}
+
 const STATUS_TEXT: Record<HandInStudentRow["status"], string> = {
   handed_in: "Handed in",
   late: "Handed in late",
@@ -664,6 +715,9 @@ function ResultsPanel({
             <a key={p.periodId} href={graderPath(courseId, handIn.id, p.periodId)} className={primaryButtonClass} data-testid="hand-in-grade">
               Grade{periods.length > 1 ? ` ${p.label}` : ""}
             </a>
+          ))}
+          {gradable.map((p) => (
+            <DownloadAll key={`z-${p.periodId}`} handIn={handIn} period={p} many={periods.length > 1} />
           ))}
           {manual &&
             gradable.map((p) =>

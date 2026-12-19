@@ -133,7 +133,7 @@ G1. **The grader** — *done: `grader`, 2026-12-19* — branch `grader` (from H2
     thumbnails, the PDF (PDF.js), score panel; markup layer saved as you
     go; saved comments; J/K and number keys; preloading the next student;
     score into the gradebook with the late policy and score release.
-G2. **What the student sees, and download with comments** — branch
+G2. **What the student sees, and download with comments** — *done: `grader-student-view`, 2026-12-19* — branch
     `grader-student-view` (from G1). Score, note, comments linked to pins,
     the PDF with marks (read only); "Download with comments" (marks baked
     into a copy); "Download all (zip)" for a period; phone layout.

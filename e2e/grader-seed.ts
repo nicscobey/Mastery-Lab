@@ -15,11 +15,12 @@ import { seed } from "./seed-data";
 
 export type GraderClass = {
   teacherEmail: string;
+  teacherId: string;
   courseId: string;
   handInId: string;
   periodId: string;
   assignmentId: string;
-  students: { id: string; name: string }[];
+  students: { id: string; name: string; email: string }[];
   /** The PDF each student handed in, in bytes. */
   pdfBytes: number;
 };
@@ -91,7 +92,7 @@ export async function seedGraderClass({ students: count, pages, label }: { stude
     ]);
 
     const pdf = await handInPdf(pages);
-    const people: { id: string; name: string }[] = [];
+    const people: GraderClass["students"] = [];
     for (let i = 0; i < count; i++) {
       const st = await loginUser(`grader-student-${i + 1}`);
       const name = `${String.fromCharCode(65 + (i % 26))}${i >= 26 ? "z" : ""}ndi Student${i + 1}`;
@@ -115,10 +116,11 @@ export async function seedGraderClass({ students: count, pages, label }: { stude
       const up = await client.storage.from("hand-ins").upload(file, pdf, { contentType: "application/pdf" });
       if (up.error) throw new Error(`upload failed: ${up.error.message}`);
       await s.as(st.id, "select public.finish_hand_in_stitch($1, true, $2, 100)", [r.version_id, file]);
-      people.push({ id: st.id, name });
+      people.push({ id: st.id, name, email: st.email });
     }
     return {
       teacherEmail: teacher.email,
+      teacherId: teacher.id,
       courseId: course.courseId,
       handInId,
       periodId: period.id,
@@ -126,6 +128,58 @@ export async function seedGraderClass({ students: count, pages, label }: { stude
       students: people.sort((a, b) => a.name.localeCompare(b.name)),
       pdfBytes: pdf.length,
     };
+  } finally {
+    await s.close();
+  }
+}
+
+export type SeedMark = { page: number; kind: string; color: string; shape: unknown; body?: string; number?: number | null };
+
+/**
+ * Grades one student's newest version as the teacher (through the same
+ * functions the grader calls), with marks; and sets when students see scores.
+ */
+export async function gradeInDb(
+  g: GraderClass,
+  studentId: string,
+  grade: { rubric: (number | null)[]; total: number | null; note: string; marks: SeedMark[] },
+): Promise<string> {
+  const local = localSupabase();
+  process.env.DATABASE_URL = local.dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const s = await Session.open(`e2e-grade-${randomUUID().slice(0, 8)}`);
+  try {
+    const [{ id: versionId }] = await s.owner(
+      "select id from public.hand_in_versions where assignment_id = $1 and student_id = $2 order by version desc limit 1",
+      [g.assignmentId, studentId],
+    );
+    await s.as(g.teacherId, "select public.save_hand_in_grade($1, $2::jsonb, $3, $4)", [versionId, JSON.stringify(grade.rubric), grade.total, grade.note]);
+    for (const m of grade.marks) {
+      await s.as(g.teacherId, "select public.save_hand_in_mark($1, $2, $3, $4, $5, $6::jsonb, $7, $8)", [
+        versionId,
+        randomUUID(),
+        m.page,
+        m.kind,
+        m.color,
+        JSON.stringify(m.shape),
+        m.body ?? "",
+        m.number ?? null,
+      ]);
+    }
+    return versionId as string;
+  } finally {
+    await s.close();
+  }
+}
+
+/** "When do students see scores?" for the hand-in: on_grade, after_close or manual. */
+export async function setReleaseInDb(g: GraderClass, release: "on_grade" | "after_close" | "manual") {
+  const local = localSupabase();
+  process.env.DATABASE_URL = local.dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const s = await Session.open(`e2e-release-${randomUUID().slice(0, 8)}`);
+  try {
+    await s.as(g.teacherId, "select public.save_hand_in_results_release($1, $2)", [g.handInId, release]);
   } finally {
     await s.close();
   }

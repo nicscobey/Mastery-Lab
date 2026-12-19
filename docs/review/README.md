@@ -33,6 +33,18 @@ Each has a recommended answer in the place named.
 From `docs/hand-in-grader-calendar-design.md` (queue C1, H1, H2, G1, G2).
 Not deployed. C1 is on its own branch, `home-calendar`.
 
+- **`grader-student-view`** (G2, from `grader`): **what the student sees.**
+  Once scores are released, the student's page shows the score, the rubric
+  rows, the note and the numbered comments next to their work with the
+  marks drawn on it; earlier versions keep their own score and comments.
+  "Download with comments" (student and teacher) makes a PDF copy with the
+  marks drawn in and a comments page; "Download all (zip)" on the hand-in
+  gives one such PDF per student in a period. No migration. Spec 41's
+  titration speed test is to rerun on a quiet computer before deploying.
+  Review: `docs/review/grader-student-view.md`.
+- **School-year dashes (asked for again): nothing to build.** It was fixed
+  and went live on Dec 18 (`school-year-dash`); every dash spelling is
+  accepted.
 - **`grader`** (G1, from `hand-in-camera`): **the grader.** From Results
   (or a Grades cell, or "Handed in late"), one screen per student: the
   PDF page by page with thumbnails; comment pins (with saved comments to

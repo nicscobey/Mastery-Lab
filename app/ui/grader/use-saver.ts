@@ -84,6 +84,16 @@ class Saver {
       }
     }
   }
+
+  /** Sends every waiting save now and waits for them: true once all are saved, false if one fails or it takes over `ms`. */
+  async settled(ms = 10_000): Promise<boolean> {
+    this.flush();
+    const until = Date.now() + ms;
+    while (this.busy && this.failed.size === 0 && Date.now() < until) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return !this.busy && this.failed.size === 0;
+  }
 }
 
 export function useSaver() {
