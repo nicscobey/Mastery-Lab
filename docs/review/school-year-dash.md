@@ -31,14 +31,10 @@ didn't match.
 - Database suite (its own fresh database): 356 passed, 0 failed (was 1
   failing), including the new test. Also passes with the shell's language
   set to UTF-8.
-- Browser suite: not judged yet. Run the old way (on the shared dev
-  database) it gave 206 passed, 47 failed, 18 skipped in 68 minutes. This
-  branch changes no app or browser-test file (only two database-test
-  files), and the failures are the ones the `faster-checks` branch fixes:
-  timeouts on the crowded dev database, hidden earlier pages making a
-  link match twice, and the lab frame rate measured while other tests ran.
-  To do: once `faster-checks` is on main, merge main in here and run the
-  full suite the new way.
+- Browser suite, full, the new way (main merged, Dec 18): 341 passed,
+  0 failed, 18 skipped, in 21 min. (An earlier run the old way, on the
+  crowded dev database, had 47 failures from the problems `faster-checks`
+  fixed; none came from this branch.)
 - Typecheck, lint, build, unit tests: no app code changed; see below.
 
 ## Can the database go first?

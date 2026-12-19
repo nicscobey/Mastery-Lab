@@ -16,8 +16,7 @@ Each has a recommended answer in the place named.
 - **`school-year-dash`** (tests only, not live): the old failing database
   test for a school year written with a long dash ("2026–27") passes. The
   test database now uses UTF-8 like the real ones; the app was right all
-  along. The browser suite gets rerun the new way after `faster-checks` is
-  on main. See `docs/review/school-year-dash.md`.
+  along. All checks pass. See `docs/review/school-year-dash.md`.
 
 - **`faster-checks`** (live Dec 18, code only, no database changes): the
   browser tests take 20 to 26 minutes instead of 49, with the same tests.
