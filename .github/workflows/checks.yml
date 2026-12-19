@@ -10,15 +10,16 @@
 # Supabase). Nothing here can reach the hosted Supabase or deploy anything.
 name: Checks
 
+# Pushes only: a pull request shows its branch's push runs, so running on
+# pull_request too would pay for every run twice.
 on:
   push:
     branches-ignore: [main]
-  pull_request:
   workflow_dispatch:
 
 # A newer push to the same branch cancels the run still going.
 concurrency:
-  group: checks-${{ github.event.pull_request.number || github.ref }}
+  group: checks-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
