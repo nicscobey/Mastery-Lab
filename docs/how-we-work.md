@@ -25,7 +25,12 @@ so finish whole batches without asking for each step.
    tests, build, the full DB suite and the full browser suite in Chromium
    and WebKit, one lane per computer. Wait for it
    (`gh run watch` / `gh run list --branch <branch>`): every job green, and
-   the "Browser suite (all lanes)" job prints "Full suite: … 0 failed".
+   the "Browser suite (all lanes)" job prints "Full suite (cloud…): …
+   0 failed".
+   **The 3D lab specs run on the Mac, not in the cloud** (the labs lane
+   and spec 41: a cloud computer is too slow to draw the labs). Run them
+   locally with `npm run test:e2e -- --mac-only` when the branch touches
+   labs (`--changed` picks lab specs) and always before a deploy.
    On a failure, download its traces (`gh run download <run id>`), fix,
    push again. Rerun a one-off timeout once (`gh run rerun <run id>
    --failed`) and say which. A test that fails twice is a bug to fix, not
@@ -81,9 +86,11 @@ so finish whole batches without asking for each step.
 
 1. Confirm the branch has `main` merged in and pushed, and the cloud
    checks passed on its latest commit (`gh run list --branch <branch>`:
-   every job green, "Full suite: … 0 failed"). A `--changed` or
-   single-file run doesn't count. If not, push and wait for them first.
-   (A full local `npm run test:e2e`, nothing after it, also counts.)
+   every job green, "Full suite (cloud…): … 0 failed"), and
+   `npm run test:e2e -- --mac-only` passed locally on the latest commit
+   ("Mac-only 3D lab specs: … 0 failed"). A `--changed` or single-file run
+   doesn't count. If not, run them first. (A full local `npm run
+   test:e2e`, nothing after it, counts for both.)
 2. Dry run: `npx supabase db push --remote --dry-run`. It needs the user's
    Supabase login: if it hangs or asks for a password, stop and give the
    user the exact command to paste. It must list exactly the branch's new
