@@ -153,6 +153,8 @@ test("a student leaves: row, toast, log and count within seconds; her own deskto
 
     // She comes back: no longer needs a look, still counted once; no new alert while the teacher is looking.
     await main.getByRole("button", { name: "Return to full screen" }).click();
+    // Full screen opens a moment after the click: leave it only once it's open.
+    await expect.poll(() => fullscreenId(sp)).toBe("test-area");
     await expect(row).toContainText("Working", { timeout: 5_000 });
     await expect(page.getByTestId("live-needs-look")).toHaveText("Nobody needs a look");
     await expect(row.getByTestId("live-departures")).toHaveText("1");
@@ -166,6 +168,8 @@ test("a student leaves: row, toast, log and count within seconds; her own deskto
 
     // Away again, she leaves again: a new notification with the same tag (replacing hers), popping up again.
     await main.getByRole("button", { name: "Return to full screen" }).click();
+    // Full screen opens a moment after the click: leave it only once it's open.
+    await expect.poll(() => fullscreenId(sp)).toBe("test-area");
     await expect(row).toContainText("Working", { timeout: 5_000 });
     await setAway(page, true);
     await sp.evaluate(() => document.exitFullscreen());

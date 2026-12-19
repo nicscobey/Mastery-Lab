@@ -20,6 +20,7 @@
 // Prints {"unit", "test", "assignment", "assignments"}.
 //   node e2e/assessment-fixture.mjs <courseId> <title> <questions> [options]
 import { localSupabase } from './local-supabase.mjs';
+import { withTriggersOff } from './triggers-off.mjs';
 
 process.env.DATABASE_URL = localSupabase().dbUrl;
 const { Session } = await import('../supabase/tests/lib/db.mjs');
@@ -58,10 +59,11 @@ try {
     ]);
   }
   for (const classId of options.backdateJoins ?? []) {
-    await s.owner(
-      `alter table public.class_enrollment_events disable trigger class_enrollment_events_append_only;
-       update public.class_enrollment_events set occurred_at = occurred_at - interval '1 day' where class_id = '${classId}';
-       alter table public.class_enrollment_events enable trigger class_enrollment_events_append_only;`,
+    await withTriggersOff(
+      s,
+      ['class_enrollment_events'],
+      () => s.query(`update public.class_enrollment_events set occurred_at = occurred_at - interval '1 day' where class_id = $1`, [classId]),
+      { which: 'class_enrollment_events_append_only' },
     );
   }
   const assignments = [];
@@ -86,14 +88,19 @@ try {
   }
   for (const [i, p] of (options.periods ?? []).entries()) {
     const at = (m) => (m === null || m === undefined ? null : new Date(Date.now() + m * 60_000).toISOString());
-    await s.owner(
-      `alter table public.assessment_assignments disable trigger user;
-       update public.assessment_assignments set opens_at = $2, due_at = $3, grade_locks_at = $4, closes_at = coalesce($4, $3),
-              after_lock = $5 where id = $1;
-       alter table public.assessment_assignments enable trigger user;`.replace(/\$(\d)/g, (_, n) =>
-        ['', `'${assignments[i]}'`, `'${at(p.opensMinutes ?? -60)}'`, at(p.dueMinutes) ? `'${at(p.dueMinutes)}'::timestamptz` : 'null::timestamptz',
-         at(p.lockMinutes) ? `'${at(p.lockMinutes)}'::timestamptz` : 'null::timestamptz',
-         options.attempts?.afterLock === 'practice' ? "'practice'" : "'closed'"][n]),
+    await withTriggersOff(s, ['assessment_assignments'], () =>
+      s.query(
+        `update public.assessment_assignments set opens_at = $2::timestamptz, due_at = $3::timestamptz,
+                grade_locks_at = $4::timestamptz, closes_at = coalesce($4::timestamptz, $3::timestamptz),
+                after_lock = $5 where id = $1::uuid`,
+        [
+          assignments[i],
+          at(p.opensMinutes ?? -60),
+          at(p.dueMinutes),
+          at(p.lockMinutes),
+          options.attempts?.afterLock === 'practice' ? 'practice' : 'closed',
+        ],
+      ),
     );
   }
   process.stdout.write(JSON.stringify({ unit, test, assignment, assignments }));

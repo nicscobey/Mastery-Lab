@@ -11,6 +11,12 @@ const nextConfig: NextConfig = {
   // yours, which needs its own build folder: `next dev` allows one server per
   // folder. Unset everywhere else.
   ...(process.env.STEMWISE_DIST_DIR ? { distDir: process.env.STEMWISE_DIST_DIR } : {}),
+  // The browser tests' own build (e2e/run.mjs, STEMWISE_E2E_BUILD=1) skips
+  // the type check inside `next build`: the full checks run the type check
+  // (npx tsc --noEmit) and the real build on their own, and this one would
+  // also read stale types other build folders left behind. Every other build
+  // checks types as usual.
+  ...(process.env.STEMWISE_E2E_BUILD === "1" ? { typescript: { ignoreBuildErrors: true } } : {}),
   cacheComponents: true,
   // The 3D titration lab's old address (before the Labs pages). The query
   // (?dev=1, ?preview=1) is passed on.

@@ -13,6 +13,12 @@ Each has a recommended answer in the place named.
 
 # New, Dec 18, 2026
 
+- **`faster-checks`** (not live; tooling only, no database changes): the
+  browser tests take about 20 minutes instead of 49, with the same tests.
+  They run in lanes on a production build, on their own local database
+  that's emptied each run. Fixes text typed into a rich text box too early
+  being lost. See `docs/review/faster-checks.md`, decisions 1 to 8.
+
 - **`density-balance`** (live Dec 18, code only): the
   density balance's display faces you and shows in the Record box, Tare is
   a big labeled key, clicks anywhere on the balance count, and the pulsing

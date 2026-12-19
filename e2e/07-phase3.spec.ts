@@ -167,7 +167,9 @@ test.describe("teacher pages", () => {
   test("Edit practice opens the Settings tab, where instructions save on their own", async ({ page }) => {
     await page.goto(`${atoms}/edit`);
     await expect(page).toHaveURL(`${atoms}?tab=settings`);
-    await page.getByTestId("instructions-editor").click();
+    // Typing only works once the page is awake.
+    await expect(page.getByTestId("instructions-editor-box")).toBeEditable();
+    await page.getByTestId("instructions-editor-box").click();
     await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.type("Protons, neutrons and electrons.");
     await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
@@ -213,7 +215,8 @@ test.describe("teacher pages", () => {
     await page.goto(there);
     await page.getByRole("link", { name: "Edit", exact: true }).click();
     await expect(page).toHaveURL(`${there}/edit`);
-    await expect(page.getByText(/This skill is shared/)).toHaveText(`This skill is shared, so changes also apply in ${chem.name}.`);
+    // In the page on screen: the page before it can stay in the document, hidden, after a link is followed.
+    await expect(page.getByRole("main").getByText(/This skill is shared/)).toHaveText(`This skill is shared, so changes also apply in ${chem.name}.`);
     await page.getByLabel("Description").fill("Grams per mole, from the periodic table.");
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(page).toHaveURL(there);

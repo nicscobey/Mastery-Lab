@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { useInBrowser } from "@/app/ui/local-time";
 import { richTextClass } from "@/app/ui/rich-text";
 import { plainToRichText, RICH_TEXT_MAX_LENGTH, safeImageUrl, safeLinkUrl, sanitizeRichText } from "@/lib/rich-text";
 
@@ -102,8 +103,15 @@ export function RichTextEditor({
   // The server doesn't know the keyboard: Ctrl until the browser says Mac.
   const mac = useSyncExternalStore(noSubscribe, onMac, () => false);
 
-  // The starting content goes in once; after that the box is the source.
-  useEffect(() => {
+  // The box can't be typed in until the page is awake: before that, what was
+  // typed would be wiped when the starting content goes in (below), without a
+  // word. A click shows the box isn't ready yet (the cursor), like the
+  // "Getting ready…" controls elsewhere (docs/review/settings-early-clicks.md).
+  const inBrowser = useInBrowser();
+
+  // The starting content goes in once, before the box can be typed in; after
+  // that the box is the source.
+  useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
     el.innerHTML = initial;
@@ -325,10 +333,12 @@ export function RichTextEditor({
             aria-labelledby={labelId}
             aria-describedby={describedBy}
             aria-invalid={tooLong || undefined}
-            contentEditable
+            contentEditable={inBrowser}
+            aria-busy={!inBrowser || undefined}
+            aria-readonly={!inBrowser || undefined}
             suppressContentEditableWarning
             data-testid={testId ? `${testId}-box` : undefined}
-            className={`min-h-28 px-3 py-2 outline-none ${richTextClass}`}
+            className={`min-h-28 px-3 py-2 outline-none ${inBrowser ? "" : "cursor-progress"} ${richTextClass}`}
             onInput={afterInput}
             onBlur={() => {
               // Tidy what the browser wrote (the caret isn't here now).
