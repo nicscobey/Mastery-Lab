@@ -116,7 +116,7 @@ C1. **Calendar view on student Home** — branch `home-calendar` (from
     (aria-pressed, "N of M shown"); "Add to my phone's calendar" opens the
     feed; Week with days listed below on a phone; arrow keys between days;
     same data as the List.
-H1. **Photo hand-in: the item, the student flow, the PDF** — branch
+H1. **Photo hand-in: the item, the student flow, the PDF** — *done: `photo-hand-in`, 2026-12-20* — branch
     `photo-hand-in` (from `main`). Item kind Hand-in (instructions, 10
     points, optional rubric, dates, late policy, copy to next year); private
     bucket `hand-ins`; pages shrunk and checked for sharpness in the browser

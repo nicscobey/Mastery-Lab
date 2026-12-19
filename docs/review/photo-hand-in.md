@@ -202,7 +202,23 @@ select count(*) from public.hand_ins;                                           
 
 ## Checks
 
-CHECKS
+Node 26. All run after the last change.
+
+- Typecheck, lint and build: clean.
+- Unit tests: 532 passed, 0 failed.
+- Database suite: 434 passed, 0 failed (8 new in `hand-ins.test.mjs`; the
+  catalog test counts the new tables and functions).
+- Spec 52 (`52-photo-hand-in.both.spec.ts`), Chromium and WebKit: 15
+  passed, 0 failed.
+- Full browser suite (`npm run test:e2e`, Chromium and WebKit): ran while
+  the computer was badly overloaded (load average over 250 for part of the
+  run). 31 tests in 25 spec files failed on timeouts or "This page didn't
+  load", and the tests after them in those files didn't run. Every other
+  test passed. **Rerun once**, the 25 files together on a quiet computer:
+  198 passed, 0 failed. The rerun files: 01, 02, 06, 07, 08, 12, 13, 15,
+  16, 17, 18, 20, 21, 22, 23 (both), 26, 27, 28, 29, 31, 33, 44, 45, 52.
+- Lab speed specs 41 to 43 (the "quiet" lane, run last) passed: 39 passed, 18 skipped by design. Spec 41 had failed under load on C1's run; it passed in this
+  run.
 
 ## Hand test
 

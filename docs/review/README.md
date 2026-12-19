@@ -28,6 +28,20 @@ Each has a recommended answer in the place named.
      unit's practices count toward one target; points are rounded to one
      decimal; a student removed before the due date keeps what they earned.
 
+# Photo hand-in, grader and calendar (Dec 20, 2026)
+
+From `docs/hand-in-grader-calendar-design.md` (queue C1, H1, H2, G1, G2).
+Not deployed. C1 is on its own branch, `home-calendar`.
+
+- **`photo-hand-in`** (H1, from `main`): **photo hand-in.** A new item kind,
+  Hand-in, on the Units tab: instructions, points, an optional rubric, dates
+  and the late policy. Students add photos or PDFs (from the phone's camera
+  or files); blurry and dark photos are flagged and must be retaken; the
+  draft is saved; "Hand in N pages" makes one PDF that the student and the
+  teacher both see; "Hand in again" keeps the earlier versions. Teacher
+  Results and Needs attention. One migration (new tables, a private storage
+  bucket); the database can go first. Review: `docs/review/photo-hand-in.md`.
+
 # Game mode, steps 2 to 4 (Dec 18, 2026)
 
 Built from Nic's answers in `docs/game-mode-design.md`. Branches in order,
