@@ -86,9 +86,20 @@ Steps 2 to 4 need 1 to 4. Step 5 needs 5 and 6.
      at Proficient, not stars, with no student names; per-class settings:
      quest look and stars on, daily goal 20 (teacher can change), period
      race on with its own switch, power-ups and Choose your path off.
+   - Extra credit for stars (Nic, 2026-12-18): **off by default**; the
+     teacher turns it on for a unit or for one practice and sets the amount
+     and **which gradebook category** it goes in. The teacher sets a star
+     target; partial stars give partial credit (half the target, half the
+     credit); the daily cap still applies. Only stars earned by the due
+     date count, unless the teacher chooses to count later ones too. In
+     Grades it's its own extra-credit item and never changes the practice's
+     own score; it's its own column in the export. **Students aren't told
+     it exists**: no extra-credit line on the card. When it's on, the
+     teacher chooses whether students are told the star target.
    - Still open: an anonymous ranking (recommended: none; show each student
-     their own week against last week); extra credit for stars (Nic wants
-     it as an option; details proposed, waiting for Nic).
+     their own week against last week); the "How stars work" wording now
+     that stars can sometimes count; when students see the extra-credit
+     item in Grades.
    - 4, next year: yes. Settings copy; points and the class bar start at zero.
 
 5. **How many Hard cards Proficient needs.** Recommended: 2 right among the
