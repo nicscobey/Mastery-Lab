@@ -6,6 +6,8 @@
 //   npm run test:e2e -- --changed        only the specs for what this branch changed (e2e/areas.mjs)
 //   npm run test:e2e -- e2e/12 e2e/31    only these files (a file that builds on an earlier one needs it too: e2e/lanes.mjs)
 //   npm run test:e2e -- --one-lane       the full suite in one lane, one file at a time (the old way)
+//   npm run test:e2e -- --lane=labs      one lane only (the cloud checks run each lane on its own computer)
+//   npm run test:e2e -- --lanes-at-once=3  run up to 3 lanes side by side (default 2; E2E_LANES_AT_ONCE too)
 //   npm run test:e2e -- --dev            against `next dev` instead of a production build
 //   npm run test:e2e -- ... -- -g "Lena" anything after a second -- goes to Playwright
 //
@@ -30,6 +32,7 @@ import { fileURLToPath } from 'node:url';
 import { CHAINS, LANES, laneOf, withPrerequisites } from './lanes.mjs';
 import { specsForChanges } from './areas.mjs';
 import { acquireLock } from './lock.mjs';
+import { summarize } from './summary.mjs';
 import { freshStack } from './stack.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -45,7 +48,14 @@ const dd = argv.indexOf('--');
 const ours = dd === -1 ? argv : argv.slice(0, dd);
 const passThrough = dd === -1 ? [] : argv.slice(dd + 1);
 const flag = (f) => ours.includes(f);
+const option = (name) => ours.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
 const filters = ours.filter((a) => !a.startsWith('--'));
+// One lane only: the cloud checks (.github/workflows/checks.yml) give each
+// lane its own computer and merge the reports afterwards.
+const onlyLane = option('lane');
+// How many lanes run side by side on this computer. Two by default: more
+// overloads this Mac. The cloud runs one lane per computer.
+const lanesAtOnce = Math.max(1, Number(option('lanes-at-once') ?? process.env.E2E_LANES_AT_ONCE ?? 2) || 2);
 const oneLane = flag('--one-lane');
 const useDev = flag('--dev');
 const changed = flag('--changed');
@@ -100,7 +110,19 @@ if (specs.length < allSpecs.length) {
   if (added.length) log(`also running ${added.join(', ')}: the picked files build on them (e2e/lanes.mjs).`);
   specs = needed;
 }
-const isFull = specs.length === allSpecs.length && passThrough.length === 0;
+if (onlyLane) {
+  const known = [...LANES.map((l) => l.name), 'quiet'];
+  if (!known.includes(onlyLane)) {
+    console.error(`--lane=${onlyLane}: no such lane. The lanes are ${known.join(', ')} (e2e/lanes.mjs).`);
+    process.exit(2);
+  }
+  specs = specs.filter((f) => laneOf(f) === onlyLane);
+  if (specs.length === 0) {
+    log(`no spec file to run in lane ${onlyLane}.`);
+    process.exit(0);
+  }
+}
+const isFull = !onlyLane && specs.length === allSpecs.length && passThrough.length === 0;
 
 const lanes = oneLane
   ? [{ name: 'all', files: specs }]
@@ -251,7 +273,7 @@ try {
   log(`app ready at ${BASE_URL}; ${lanes.length} lane(s) seeded.`);
 
   // ---- 5. the lanes, side by side ----
-  log(`running ${specs.length} spec file(s) in ${lanes.length} lane(s): ${lanes.map((l) => `${l.name} (${l.files.length})`).join(', ')}`);
+  log(`running ${specs.length} spec file(s) in ${lanes.length} lane(s), up to ${lanesAtOnce} at once: ${lanes.map((l) => `${l.name} (${l.files.length})`).join(', ')}`);
   const runLane = async (lane) => {
       const t0 = Date.now();
       const dir = path.join(E2E, '.lanes', lane.name);
@@ -272,8 +294,15 @@ try {
       log(`lane ${lane.name} done in ${Math.round((Date.now() - t0) / 1000)} s: ${tail}`);
       return { lane: lane.name, code: r.code };
   };
-  // The lanes side by side; then the quiet lane alone (e2e/lanes.mjs, QUIET).
-  const results = await Promise.all(lanes.filter((l) => l.name !== 'quiet').map(runLane));
+  // The lanes side by side, up to lanesAtOnce at a time; then the quiet lane
+  // alone (e2e/lanes.mjs, QUIET).
+  const queue = lanes.filter((l) => l.name !== 'quiet');
+  const results = [];
+  await Promise.all(
+    Array.from({ length: Math.min(lanesAtOnce, queue.length) }, async () => {
+      while (queue.length) results.push(await runLane(queue.shift()));
+    }),
+  );
   const quiet = lanes.find((l) => l.name === 'quiet');
   if (quiet) {
     log(`the other lanes are done; now the timing specs, alone: ${quiet.files.join(', ')}`);
@@ -301,11 +330,11 @@ try {
   exitCode = results.every((r) => r.code === 0) && summary.failed === 0 ? 0 : 1;
   console.log('');
   console.log(
-    `${isFull ? 'Full suite' : 'Browser tests'}: ${summary.passed} passed, ${summary.failed} failed, ${summary.flaky} flaky, ${summary.skipped} skipped, ${summary.didNotRun} didn't run, in ${secs()}.`,
+    `${isFull ? 'Full suite' : onlyLane ? `Lane ${onlyLane}` : 'Browser tests'}: ${summary.passed} passed, ${summary.failed} failed, ${summary.flaky} flaky, ${summary.skipped} skipped, ${summary.didNotRun} didn't run, in ${secs()}.`,
   );
   for (const f of summary.failures) console.log(`  FAILED  ${f}`);
   if (summary.failed || summary.flaky) console.log('Details: npx playwright show-report; each lane\'s log is in e2e/.run/.');
-  if (!isFull) console.log('This was not the full suite. The full suite (npm run test:e2e) must pass before any deploy.');
+  if (!isFull && !onlyLane) console.log('This was not the full suite. The full suite (the cloud checks, or npm run test:e2e) must pass before any deploy.');
 } catch (err) {
   console.error(err.message ?? err);
   exitCode = 1;
@@ -357,31 +386,4 @@ function buildStamp() {
   h.update(JSON.stringify(Object.entries(appEnv).filter(([k]) => /^(NEXT_PUBLIC_|STEMWISE_)/.test(k)).sort()));
   h.update(process.version);
   return h.digest('hex');
-}
-
-function summarize(file) {
-  const out = { passed: 0, failed: 0, flaky: 0, skipped: 0, didNotRun: 0, failures: [] };
-  if (!existsSync(file)) return { ...out, failed: 1, failures: ['no results were written'] };
-  const report = JSON.parse(readFileSync(file, 'utf8'));
-  const walk = (suite, file) => {
-    for (const spec of suite.specs ?? []) {
-      for (const t of spec.tests) {
-        const results = t.results ?? [];
-        if (t.status === 'expected') out.passed += 1;
-        else if (t.status === 'flaky') {
-          out.flaky += 1;
-          out.failures.push(`(flaky) [${t.projectName}] ${file} › ${spec.title}`);
-        } else if (t.status === 'skipped') {
-          if (results.length === 0 || results.every((r) => r.status === 'skipped' && !(r.annotations ?? []).some((a) => a.type === 'skip')) && !(t.annotations ?? []).some((a) => a.type === 'skip')) out.didNotRun += 1;
-          else out.skipped += 1;
-        } else {
-          out.failed += 1;
-          out.failures.push(`[${t.projectName}] ${file} › ${spec.title}`);
-        }
-      }
-    }
-    for (const s of suite.suites ?? []) walk(s, file);
-  };
-  for (const s of report.suites ?? []) walk(s, s.file);
-  return out;
 }
