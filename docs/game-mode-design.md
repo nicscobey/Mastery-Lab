@@ -96,10 +96,13 @@ Steps 2 to 4 need 1 to 4. Step 5 needs 5 and 6.
      own score; it's its own column in the export. **Students aren't told
      it exists**: no extra-credit line on the card. When it's on, the
      teacher chooses whether students are told the star target.
-   - Still open: an anonymous ranking (recommended: none; show each student
-     their own week against last week); the "How stars work" wording now
-     that stars can sometimes count; when students see the extra-credit
-     item in Grades.
+   - Settled (Nic, 2026-12-18): **no ranking**, not even anonymous; each
+     student sees their own week next to last week. "How stars work" says
+     "Stars show how much good practice you've done. Your grade comes from
+     reaching Proficient." (true whether or not extra credit is on). The
+     extra-credit item is **hidden from students until the due date** by
+     default; the teacher can switch that.
+   - Points design is complete; steps 2 to 4 can be built from it.
    - 4, next year: yes. Settings copy; points and the class bar start at zero.
 
 5. **How many Hard cards Proficient needs.** Recommended: 2 right among the
