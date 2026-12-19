@@ -56,7 +56,10 @@ export async function updateSession(request: NextRequest) {
     path.startsWith("/auth/") ||
     path === "/api/keep-alive" ||
     path === "/api/school-calendar-sync" ||
-    path.startsWith("/cal/");
+    path.startsWith("/cal/") ||
+    // A phone adding pages to a hand-in, with the code from the computer (no sign-in).
+    path === "/h" ||
+    path.startsWith("/h/");
   if (!signedIn && !isPublic) {
     return redirectPreservingSession(request, response, "/login");
   }

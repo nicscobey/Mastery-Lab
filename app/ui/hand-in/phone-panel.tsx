@@ -1,0 +1,164 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import QRCode from "qrcode";
+import { secondaryButtonClass } from "@/app/ui/form-styles";
+import { fromByteaHex } from "@/lib/hand-in/bytes";
+import { startHandInPhone, stopHandInPhone, type PhoneCode } from "@/lib/hand-in-phone-actions";
+import { createClient } from "@/lib/supabase/client";
+
+// "Use your phone" on the computer (docs/hand-in-grader-calendar-design.md):
+// a QR code and a short code for 15 minutes. Photos the phone sends are
+// picked up here every few seconds and added to the draft.
+
+export type PhonePage = {
+  id: string;
+  photo: Uint8Array;
+  thumb: Uint8Array;
+  width: number | null;
+  height: number | null;
+  sharpness: number | null;
+  brightness: number | null;
+};
+
+const POLL_MS = 2500;
+
+/** Photos the phone sent that aren't in the draft yet (up to 4 at a time). */
+export async function claimPhonePages(assignmentId: string): Promise<PhonePage[]> {
+  const { data, error } = await createClient().rpc("claim_hand_in_phone_pages", { p_assignment_id: assignmentId });
+  if (error || !Array.isArray(data)) return [];
+  return (data as Record<string, unknown>[]).flatMap((r) => {
+    try {
+      return [
+        {
+          id: String(r.id),
+          photo: fromByteaHex(String(r.photo)),
+          thumb: fromByteaHex(String(r.thumb)),
+          width: r.width === null ? null : Number(r.width),
+          height: r.height === null ? null : Number(r.height),
+          sharpness: r.sharpness === null ? null : Number(r.sharpness),
+          brightness: r.brightness === null ? null : Number(r.brightness),
+        },
+      ];
+    } catch {
+      return [];
+    }
+  });
+}
+
+export async function dropPhonePage(id: string): Promise<void> {
+  await createClient().rpc("drop_hand_in_phone_page", { p_id: id });
+}
+
+export function PhonePanel({ assignmentId, onPage, onClose }: { assignmentId: string; onPage: (page: PhonePage) => void; onClose: () => void }) {
+  const [phone, setPhone] = useState<PhoneCode | null>(null);
+  const [svg, setSvg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [live, setLive] = useState(true);
+  const [received, setReceived] = useState(0);
+  const [origin, setOrigin] = useState("");
+  const onPageRef = useRef(onPage);
+  useEffect(() => {
+    onPageRef.current = onPage;
+  }, [onPage]);
+
+  const make = async () => {
+    setError(null);
+    setLive(true);
+    const r = await startHandInPhone(assignmentId);
+    if (!r.phone) {
+      setError(r.error ?? "Couldn't make a code. Try again.");
+      return;
+    }
+    const link = `${window.location.origin}/h/${r.phone.token}`;
+    setOrigin(window.location.host);
+    setSvg(await QRCode.toString(link, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#0f172a", light: "#ffffff" } }));
+    setPhone(r.phone);
+  };
+
+  // A code when the panel opens; it stops when the panel closes.
+  useEffect(() => {
+    void make();
+    return () => {
+      void stopHandInPhone(assignmentId);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opening
+  }, [assignmentId]);
+
+  // Pick up the phone's photos while the page is in view.
+  useEffect(() => {
+    if (!phone) return;
+    let stopped = false;
+    const tick = async () => {
+      if (stopped || document.visibilityState === "hidden") return;
+      const pages = await claimPhonePages(assignmentId);
+      if (stopped) return;
+      pages.forEach((p) => onPageRef.current(p));
+      if (pages.length) setReceived((n) => n + pages.length);
+      const { data } = await createClient().rpc("hand_in_phone_state", { p_assignment_id: assignmentId });
+      if (!stopped && data && (data as { live: boolean; waiting: number }).live === false && (data as { waiting: number }).waiting === 0) setLive(false);
+    };
+    const timer = setInterval(() => void tick(), POLL_MS);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [phone, assignmentId]);
+
+  return (
+    <section aria-labelledby="phone-heading" className="space-y-3 rounded-xl border border-slate-200 bg-white p-4" data-testid="phone-panel">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 id="phone-heading" className="text-sm font-semibold text-slate-900">
+          Take the photos with your phone
+        </h3>
+        <button type="button" className={secondaryButtonClass} onClick={onClose} data-testid="phone-panel-close">
+          Stop using the phone
+        </button>
+      </div>
+      {error ? (
+        <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          {error}
+        </p>
+      ) : !phone ? (
+        <p className="text-sm text-slate-600">Making a code…</p>
+      ) : !live ? (
+        <div className="space-y-2">
+          <p className="text-sm text-slate-800" role="status" data-testid="phone-code-stopped">
+            The code stopped (they work for 15 minutes).
+          </p>
+          <button type="button" className={secondaryButtonClass} onClick={() => void make()}>
+            Make a new code
+          </button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-6">
+          {svg && (
+            <div
+              className="size-44 shrink-0 rounded-lg border border-slate-200 p-1"
+              role="img"
+              aria-label="QR code: scan it with your phone's camera"
+              // The QR code library's own SVG, from the link above.
+              dangerouslySetInnerHTML={{ __html: svg }}
+              data-testid="phone-qr"
+            />
+          )}
+          <div className="space-y-2 text-sm text-slate-800">
+            <p>Scan the code with your phone&rsquo;s camera, then take a photo of each page.</p>
+            <p>
+              Or on your phone go to <strong>{origin}/h</strong> and type
+            </p>
+            <p className="font-mono text-3xl font-semibold tracking-widest text-slate-900" data-testid="phone-short-code">
+              {phone.code}
+            </p>
+            <p className="text-slate-600">
+              It works for 15 minutes, and stops once you hand in. No sign-in on the phone.
+            </p>
+            <p role="status" className="font-medium text-emerald-700" data-testid="phone-received">
+              {received > 0 ? `${received} ${received === 1 ? "page" : "pages"} from your phone` : "Waiting for your phone…"}
+            </p>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

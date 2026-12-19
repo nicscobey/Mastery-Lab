@@ -79,9 +79,16 @@ const RPCS = [
   'update_hand_in_assignment', 'set_hand_in_assignment_archived', 'set_hand_in_student_due', 'add_hand_in_page',
   'arrange_hand_in_pages', 'remove_hand_in_page', 'hand_in_work', 'start_hand_in_again', 'begin_hand_in_stitch',
   'finish_hand_in_stitch', 'dismiss_hand_in_attention',
+  // H2: the phone handoff (the computer's side; the phone's three are also anon's).
+  'start_hand_in_phone', 'stop_hand_in_phone', 'claim_hand_in_phone_pages', 'drop_hand_in_phone_page', 'hand_in_phone_state',
+  'redeem_hand_in_phone_code', 'hand_in_phone_info', 'add_hand_in_phone_page',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
-const ANON_RPCS = ['calendar_feed', 'calendars_to_sync', 'keep_alive', 'record_school_calendar_sync_error_by_key', 'sync_school_calendar_by_key'];
+// The hand-in phone (H2) has no session either: each refuses without a live code.
+const ANON_RPCS = [
+  'add_hand_in_phone_page', 'calendar_feed', 'calendars_to_sync', 'hand_in_phone_info', 'keep_alive',
+  'record_school_calendar_sync_error_by_key', 'redeem_hand_in_phone_code', 'sync_school_calendar_by_key',
+];
 const RLS_HELPERS = [
   'can_read_assignment', 'can_read_objective', 'can_watch_assessment', 'can_read_review', 'can_read_test', 'can_read_test_attempt', 'has_enrollment', 'has_history',
   'is_active_student', 'is_admin', 'is_class_teacher', 'is_course_student', 'is_lab_attempt_teacher', 'is_teacher', 'my_time_multiplier', 'question_held',
@@ -142,21 +149,22 @@ after(async () => {
   await s.close();
 });
 
-test('94 tables, all with RLS enabled', async () => {
+test('97 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 94);
+  assert.equal(rows.length, 97);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
-test('RLS policies are SELECT-only and cover every table except enrollment_code_attempts', async () => {
+test('RLS policies are SELECT-only and cover every table except the two wrong-code logs', async () => {
   const nonSelect = await s.query(`select tablename, policyname, cmd from pg_policies
     where schemaname = 'public' and cmd <> 'SELECT'`);
   assert.deepEqual(nonSelect, []);
   const uncovered = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r'
-      and not exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname)`);
-  assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts']);
+      and not exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname)
+    order by 1`);
+  assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts', 'hand_in_code_guesses']);
 });
 
 test('authenticated: SELECT on 91 tables (not calendar_feeds) + teacher_invitations without code_hash; no other table privilege', async () => {
@@ -184,7 +192,7 @@ test('authenticated: SELECT on 91 tables (not calendar_feeds) + teacher_invitati
   assert.deepEqual(writes, []);
 });
 
-test('anon and service_role: no table, column, sequence or private-schema access; anon executes only calendar_feed, keep_alive and the calendar sync', async () => {
+test('anon and service_role: no table, column, sequence or private-schema access; anon executes only calendar_feed, keep_alive, the calendar sync and the hand-in phone', async () => {
   for (const role of ['anon', 'service_role']) {
     const tables = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where n.nspname in ('public', 'private') and c.relkind in ('r', 'v', 'S')
@@ -199,7 +207,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 235 RPCs, 40 RLS helpers and 17 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 243 RPCs, 40 RLS helpers and 17 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);
@@ -237,7 +245,7 @@ test('function security configuration', async () => {
   const definers = fns.filter((f) => f.prosecdef).map((f) => `${f.nspname}.${f.proname}`).sort();
   const expected = [
     ...RPCS.map((n) => `public.${n}`),
-    ...ANON_RPCS.filter((n) => n !== 'keep_alive' && n !== 'calendar_feed').map((n) => `public.${n}`),
+    ...ANON_RPCS.filter((n) => n !== 'keep_alive' && !RPCS.includes(n)).map((n) => `public.${n}`),
     ...RLS_HELPERS.map((n) => `private.${n}`),
     'private.handle_new_user',
     ...DEFERRED_TRIGGER_FUNCTIONS.map((n) => `private.${n}`),

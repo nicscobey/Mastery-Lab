@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { PdfPages } from "@/app/ui/hand-in/pdf-pages";
+import { claimPhonePages, dropPhonePage, PhonePanel, type PhonePage } from "@/app/ui/hand-in/phone-panel";
+import { Webcam } from "@/app/ui/hand-in/webcam";
 import { LocalTime } from "@/app/ui/local-time";
 import { HEIC_MESSAGE, isImageFile, isPdfFile, PageFileError, prepareImage, preparePdf } from "@/lib/hand-in/image";
 import { MAX_FILE_BYTES, MAX_PAGES, pointsText } from "@/lib/hand-in/settings";
@@ -157,6 +159,8 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
   const [dragging, setDragging] = useState(false);
   // Moves, turns and removals still on their way to the database.
   const [saving, setSaving] = useState(0);
+  // The computer's camera or the phone, when open.
+  const [tool, setTool] = useState<"webcam" | "phone" | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const urls = useRef<string[]>([]);
   const cameraInput = useRef<HTMLInputElement>(null);
@@ -186,8 +190,27 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
 
   const update = (key: string, change: Partial<Card>) => setCards((cs) => cs.map((c) => (c.key === key ? { ...c, ...change } : c)));
 
+  // Photos a phone sent while this page was closed come in when it opens.
+  const addFromPhoneRef = useRef<(page: PhonePage) => void>(() => {});
+  useEffect(() => {
+    let live = true;
+    void claimPhonePages(handIn.assignmentId).then((pages) => {
+      if (live) pages.forEach((p) => addFromPhoneRef.current(p));
+    });
+    return () => {
+      live = false;
+    };
+  }, [handIn.assignmentId]);
+
   /** One page: its files go up, then it joins the draft. In order, one at a time. */
-  const send = (key: string, kind: Card["kind"], source: Card["source"], files: { main: Blob; thumb: Blob }, meta: { width: number | null; height: number | null; sharpness: number | null; brightness: number | null }) => {
+  const send = (
+    key: string,
+    kind: Card["kind"],
+    source: Card["source"],
+    files: { main: Blob; thumb: Blob },
+    meta: { width: number | null; height: number | null; sharpness: number | null; brightness: number | null },
+    after?: (saved: boolean) => void,
+  ) => {
     queue.current = queue.current.then(async () => {
       const id = uuid();
       const folder = `${studentId}/${handIn.assignmentId}/draft/`;
@@ -205,10 +228,52 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
         }
         update(key, { id: r.id, state: "saved" });
         setSaveError(null);
+        after?.(true);
       } catch (e) {
         update(key, { state: "error", error: e instanceof PageFileError ? e.message : "That page didn't upload. Check your connection, then add it again." });
+        after?.(false);
       }
     });
+  };
+
+  /** A picture from this computer's camera: the same steps as a chosen photo. */
+  const addCapture = async (blob: Blob) => {
+    if (cards.filter((c) => c.state !== "error").length >= MAX_PAGES) {
+      setNote(`A hand-in can have at most ${MAX_PAGES} pages.`);
+      return;
+    }
+    const key = uuid();
+    setCards((cs) => [...cs, { key, id: null, state: "preparing", kind: "image", source: "camera", rotation: 0, thumbUrl: null, sharpness: null, brightness: null }]);
+    try {
+      const p = await prepareImage(blob);
+      const url = URL.createObjectURL(p.thumb);
+      urls.current.push(url);
+      update(key, { thumbUrl: url, sharpness: p.sharpness, brightness: p.brightness });
+      send(key, "image", "camera", { main: p.photo, thumb: p.thumb }, { width: p.width, height: p.height, sharpness: p.sharpness, brightness: p.brightness });
+    } catch (e) {
+      update(key, { state: "error", error: e instanceof PageFileError ? e.message : "That picture couldn't be saved. Take it again." });
+    }
+  };
+
+  /** A page the phone sent (already shrunk and checked there): upload it as this student, then it leaves the phone's list. */
+  const addFromPhone = (page: PhonePage) => {
+    const key = uuid();
+    const thumb = new Blob([page.thumb.slice()], { type: "image/jpeg" });
+    const url = URL.createObjectURL(thumb);
+    urls.current.push(url);
+    setCards((cs) => [...cs, { key, id: null, state: "uploading", kind: "image", source: "phone", rotation: 0, thumbUrl: url, sharpness: page.sharpness, brightness: page.brightness }]);
+    send(
+      key,
+      "image",
+      "phone",
+      { main: new Blob([page.photo.slice()], { type: "image/jpeg" }), thumb },
+      { width: page.width, height: page.height, sharpness: page.sharpness, brightness: page.brightness },
+      (ok) => {
+        if (ok) void dropPhonePage(page.id);
+        // Not saved: it stays with the phone's pages and comes back in a moment.
+        else setCards((cs) => cs.filter((c) => c.key !== key));
+      },
+    );
   };
 
   const addFiles = async (list: FileList | File[] | null, source: Card["source"]) => {
@@ -271,6 +336,10 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
     }
     if (skipped.length) setNote(skipped.join(" "));
   };
+
+  useEffect(() => {
+    addFromPhoneRef.current = addFromPhone;
+  });
 
   /** Saves the saved pages' order and turns (pages still uploading wait). */
   const arrange = (next: Card[]) => {
@@ -388,6 +457,27 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
           </button>
           <span className="hidden text-sm text-slate-500 sm:inline">or drag them here</span>
         </div>
+        {/* On a computer: its own camera, or a phone (a phone uses Take photo). */}
+        <div className="mt-3 hidden flex-wrap items-center justify-center gap-2 [@media(pointer:fine)]:flex">
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            aria-pressed={tool === "webcam"}
+            onClick={() => setTool((t) => (t === "webcam" ? null : "webcam"))}
+            data-testid="use-webcam"
+          >
+            Use this computer&rsquo;s camera
+          </button>
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            aria-pressed={tool === "phone"}
+            onClick={() => setTool((t) => (t === "phone" ? null : "phone"))}
+            data-testid="use-phone"
+          >
+            Use your phone
+          </button>
+        </div>
         <p className="mt-2 text-center text-xs text-slate-500">JPG, PNG, HEIC or PDF · up to {MAX_PAGES} pages</p>
         <input
           ref={cameraInput}
@@ -418,6 +508,16 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
           data-testid="file-input"
         />
       </div>
+
+      {tool === "webcam" && (
+        <Webcam
+          level={handIn.sharpness}
+          room={MAX_PAGES - cards.filter((c) => c.state !== "error").length}
+          onCapture={(blob) => void addCapture(blob)}
+          onClose={() => setTool(null)}
+        />
+      )}
+      {tool === "phone" && <PhonePanel assignmentId={handIn.assignmentId} onPage={addFromPhone} onClose={() => setTool(null)} />}
 
       {note && (
         <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
