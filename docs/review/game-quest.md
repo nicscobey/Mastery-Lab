@@ -107,7 +107,14 @@ All run on this branch on 2026-12-18:
   visitors refused; no direct table writes) and the catalog (182 functions).
 - Browser tests: specs 11, 31 and the new 47 (a run from start to results,
   motion and reduced motion, Plain look kept after a reload, the teacher
-  switching it off, phone width) passed. Full run: (below).
+  switching it off, phone width) passed.
+- **Full browser run** (`npm run test:e2e`, Chromium and WebKit): "Full
+  suite: 336 passed, 5 failed, 0 flaky, 18 skipped, 5 didn't run". All 5
+  were timeouts or a page that didn't load while the computer was
+  overloaded (load average over 100): 15 (test builder), 21 (test
+  controls), 23 (school calendar), 28 (late policy) and 31 test 5
+  (practice page). **Rerun once** (those 5 files, with the specs they
+  depend on): 71 passed, 0 failed.
 
 ## Hand test
 

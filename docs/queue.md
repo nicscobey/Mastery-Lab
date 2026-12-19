@@ -96,10 +96,6 @@ Game mode, steps 2 to 4 (design: `docs/game-mode-design.md`, "Steps 2 to
 never change a score, a skill level or Proficient. Practice only. No
 ranking of students.
 
-GQ1. **Quest look** — branch `game-quest` (from `main`): class setting
-    "Quest look and stars" (on) and a per-student Plain look switch; start
-    screen, mission header with step dots, Salty's reactions, results
-    screen; short CSS motion, none with reduced motion. No new tables.
 GS1. **Stars: earning and the student side** — branch `game-stars` (from
     GQ1): append-only `star_events` written by the server with each
     answer; right 1, comeback +1, Proficient +5, Fluent +10; daily goal 20
@@ -120,6 +116,8 @@ GP1. **Power-ups** — *blocked on step 5* (a card answered with help counts
 
 ## Done
 
+- **GQ1. Quest look**: branch `game-quest` (from `main`), 2026-12-18.
+  Review: `docs/review/game-quest.md`.
 - **Plain error messages everywhere**: branch `plain-errors` (from
   `lab-steps`), 2026-12-17. Review: `docs/review/plain-errors.md`.
 - **One step engine for every lab**: branch `lab-steps` (from
