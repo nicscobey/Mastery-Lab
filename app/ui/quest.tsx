@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { useState } from "react";
 import { primaryButtonClass } from "@/app/ui/form-styles";
 import { missionSteps, missionTitle, startLine, statusWords, stepsText, type QuestSkill } from "@/lib/quest";
@@ -22,11 +21,15 @@ const STATUS_TONE: Record<QuestSkill["status"], string> = {
 export function SaltySays({ line, size = 56, testId = "salty-says" }: { line: string; size?: number; testId?: string }) {
   return (
     <div className="flex items-start gap-3" data-testid={testId}>
-      <Image
+      {/* A plain img: the picture is already small (8 KB, 192 px), and next/image
+          would add about 6 KB of script (gzipped) to the practice page. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
         src="/practice/salty.jpg"
         alt=""
         width={size}
         height={size}
+        decoding="async"
         className="shrink-0 rounded-full bg-slate-200 ring-2 ring-white"
         style={{ width: size, height: size }}
       />
