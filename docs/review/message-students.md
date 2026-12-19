@@ -105,6 +105,16 @@ slow, like every check row security asks (Line 1's rule), in
   run: the titration speed test, at 28 frames a second while the computer
   was busy. Rerun once: passed (33).
 
+### After merging the latest `main` (Dec 19, 2026)
+
+`main` merged in cleanly (faster checks, density balance, school-year
+dashboard, game mode docs).
+
+- Typecheck, lint and build: clean. Unit tests: 512 passed. Database
+  tests: 415 passed.
+- Browser tests, Chromium and WebKit: "Full suite: 363 passed, 0 failed,
+  0 flaky, 18 skipped, 0 didn't run".
+
 ## Hand test
 
 1. Students tab: does the email under each name look tidy, and still fit
