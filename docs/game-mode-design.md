@@ -1,7 +1,8 @@
 # Game mode for practice
 
-Status: **step 1 built** (2026-12-16, branch `game-meter`, not live). Steps
-2 to 5 are a plan and wait for the answers below. What was agreed is in
+Status: **step 1 live** (`game-meter`). **Steps 2 and 3 are queued**
+(2026-12-18): see "Steps 2 to 4: build plan" below and `docs/queue.md`.
+Step 4 waits for step 5. What was agreed is in
 `docs/roadmap.md`, "Game mode for practice"; wireframes:
 https://claude.ai/artifact/K2PnQxiNw1k4pyRLsyP2Ur.
 
@@ -43,6 +44,22 @@ the teacher turned on. Settings copy to next year like other class settings.
 - **Empty:** ten empty boxes and "10 more right puts you at Proficient".
 - **No setting:** it only shows what the rule already is.
 - **Copied to next year:** nothing to copy.
+
+## Steps 2 to 4: build plan
+
+Queued 2026-12-18, in this order, each from the one before:
+
+- **GQ1. Quest look** (`game-quest`, from `main`): class setting and a
+  per-student Plain look; start screen, mission header, Salty, results
+  screen. No new tables.
+- **GS1. Stars: earning and the student side** (`game-stars`): `star_events`,
+  written by the server with each answer; the star chip, reasons, "How stars
+  work", "Your week".
+- **GS2. Teacher side and the period race** (`game-stars-teacher`): the Game
+  mode settings, Practice days (7) and Stars (7) on Students, the period race.
+- **GS3. Extra credit for stars** (`game-stars-extra-credit`): **ask first**,
+  because it adds a gradebook item. Built only after Nic says "go GS3".
+- **GP1. Power-ups**: blocked until step 5 is live.
 
 ## Step 5, in detail
 

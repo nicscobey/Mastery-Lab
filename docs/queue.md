@@ -91,6 +91,33 @@ V3. **Results, edits after answers, and edge cases** — branch
     change scores; offline answer queue; skeletons; empty state.
 
 
+Game mode, steps 2 to 4 (design: `docs/game-mode-design.md`, "Steps 2 to
+4: build plan"; Nic's answers 2026-12-18/19). Stars, never "points"; stars
+never change a score, a skill level or Proficient. Practice only. No
+ranking of students.
+
+GQ1. **Quest look** — branch `game-quest` (from `main`): class setting
+    "Quest look and stars" (on) and a per-student Plain look switch; start
+    screen, mission header with step dots, Salty's reactions, results
+    screen; short CSS motion, none with reduced motion. No new tables.
+GS1. **Stars: earning and the student side** — branch `game-stars` (from
+    GQ1): append-only `star_events` written by the server with each
+    answer; right 1, comeback +1, Proficient +5, Fluent +10; daily goal 20
+    (answer stars only); star chip, "+2 stars" reasons, "How stars work",
+    "Your week" on the results screen.
+GS2. **Teacher side and the period race** — branch `game-stars-teacher`
+    (from GS1): Game mode section in class settings; Practice days (7) and
+    Stars (7) on Students; a 4-week chart on a student's page; the period
+    race on the start and results screens and the class page.
+GS3. **Extra credit for stars** — branch `game-stars-extra-credit` (from
+    GS2). **Ask first:** writes a new gradebook item. The plan waits under
+    "Waiting for you" in `docs/review/README.md` until Nic says "go GS3".
+GP1. **Power-ups** — *blocked on step 5* (a card answered with help counts
+    as Easy). Class switch (off); 50/50, Ask Salty (the question's hint),
+    Come back later; earned by habits (a comeback, practicing on a new
+    school day), never bought with stars; a card answered with 50/50 or a
+    hint counts as Easy and earns Easy stars.
+
 ## Done
 
 - **Plain error messages everywhere**: branch `plain-errors` (from
