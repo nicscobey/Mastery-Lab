@@ -11,6 +11,24 @@ Each has a recommended answer in the place named.
 3. **A grading view:** questions 1 to 7 in `docs/grader-design.md`, on the
    held branch `grader-design`.
 
+# New, Dec 18, 2026
+
+- **`school-year-dash`** (live Dec 18, tests only): the old failing database
+  test for a school year written with a long dash ("2026–27") passes. The
+  test database now uses UTF-8 like the real ones; the app was right all
+  along. All checks pass. See `docs/review/school-year-dash.md`.
+
+- **`faster-checks`** (live Dec 18, code only, no database changes): the
+  browser tests take 20 to 26 minutes instead of 49, with the same tests.
+  They run in lanes on a production build, on their own local database
+  that's emptied each run. Fixes text typed into a rich text box too early
+  being lost. See `docs/review/faster-checks.md`, decisions 1 to 8.
+
+- **`density-balance`** (live Dec 18, code only): the
+  density balance's display faces you and shows in the Record box, Tare is
+  a big labeled key, clicks anywhere on the balance count, and the pulsing
+  ring is back. See `docs/review/density-balance.md`, with a hand test.
+
 # Going live (Nic, Dec 17, 2026)
 
 After Nic's hand tests, in this order. Each step needs "deploy".
@@ -159,8 +177,8 @@ narrow window.
   `docs/review/settings-early-clicks.md`.
 
 - **`density-speed`** (D1, from `game-meter`): the density lab draws about 40
-  frames a second on the new Mac, up from 28. No database change. Still needs
-  a try on a school Chromebook before students can open the lab. Review:
+  frames a second on the new Mac, up from 28. No database change. (The
+  Chromebook try was dropped Dec 18, 2026: none available.) Review:
   `docs/review/density-speed.md`.
 
 # Dec 16, 2026: game-meter

@@ -11,6 +11,7 @@
 // browser's. Prints {"quiz","unitTest","pastDueA","pastDueB","tomorrow","resultsQuiz"}.
 //   node e2e/home-fixture.mjs <courseId> <periodId> <label> <skillId> <skillId> <practiceSkillId> <studentId>
 import { localSupabase } from './local-supabase.mjs';
+import { withTriggersOff } from './triggers-off.mjs';
 
 process.env.DATABASE_URL = localSupabase().dbUrl;
 const { Session } = await import('../supabase/tests/lib/db.mjs');
@@ -68,22 +69,14 @@ try {
   const pastDueA = await makePractice(`${label} past due A`, inADay);
   const pastDueB = await makePractice(`${label} past due B`, inADay);
   // Due two days ago: the app only moves a graded deadline later, so the checks are skipped here.
-  await s.begin();
-  try {
-    await s.query('alter table public.assignments disable trigger user');
-    await s.query(
+  await withTriggersOff(s, ['assignments'], () =>
+    s.query(
       `update public.assignments set opens_at = now() - interval '5 days', due_at = now() - interval '2 days',
               original_due_at = now() - interval '2 days'
         where id = any($1::uuid[])`,
       [[pastDueA, pastDueB]],
-    );
-    await s.query('alter table public.assignments enable trigger user');
-    await s.commit();
-  } catch (error) {
-    await s.rollback().catch(() => {});
-    throw error;
-  }
-  process.stdout.write(JSON.stringify({ quiz, unitTest, pastDueA, pastDueB, tomorrow, resultsQuiz }));
+    ),
+  );  process.stdout.write(JSON.stringify({ quiz, unitTest, pastDueA, pastDueB, tomorrow, resultsQuiz }));
 } finally {
   await s.close();
 }

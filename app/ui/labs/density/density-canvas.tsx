@@ -4,7 +4,6 @@ import { useFrame } from "@react-three/fiber";
 import { Suspense, useCallback, useMemo, useRef, useSyncExternalStore } from "react";
 import * as THREE from "three";
 import { balanceShows, levelML, type Bench } from "@/lib/labs/density/model";
-import { BALANCE } from "../equipment/balance/index";
 import { Balance, WeighBoat } from "../equipment/balance/model";
 import { Beaker } from "../equipment/beaker/model";
 import { SafetyGoggles } from "../equipment/goggles/model";
@@ -19,10 +18,10 @@ import { picks, usePick } from "../shell/pick";
 import { RadioProp } from "../shell/radio/radio-prop";
 import type { SaltyCue } from "../shell/salty/salty-on-stage";
 import { ScreenAnchor } from "../shell/stage/anchor";
-import { PointerArrow } from "../shell/stage/pointer-arrow";
+import { PointerArrow, PulseRing } from "../shell/stage/pointer-arrow";
 import type { Quality } from "../shell/stage/quality";
 import { LabStage } from "../shell/stage/stage";
-import { BEAKER_START_ML, GOGGLES_YAW, HEIGHTS, PAN_TOP, SPOTS, WASH_BOTTLE_YAW, sampleSpot } from "./bench-layout";
+import { BALANCE_RIGHT, BEAKER_START_ML, GOGGLES_YAW, HEIGHTS, PAN_TOP, SPOTS, WASH_BOTTLE_YAW, sampleSpot, type Ring } from "./bench-layout";
 import { ACTION_TIMES, CARRIES, actionKeys, shownAction, type DensityHandAction } from "./density-actions";
 import { DensityHands } from "./density-hands";
 
@@ -56,6 +55,10 @@ export type DensityCanvasProps = {
   radio: { channel: string; on: boolean };
   /** The next thing to click, marked with a bobbing arrow (guided). */
   markAt: THREE.Vector3 | null;
+  /** And a pulsing ring round its foot (guided). */
+  ring: Ring | null;
+  /** The Tare key is the next thing to press: it pulses (guided). */
+  tareNext: boolean;
 };
 
 /** What Salty can point at (the names density's script uses). */
@@ -69,17 +72,14 @@ export const SALTY_TARGETS: Record<string, THREE.Vector3> = {
   towel: SPOTS.towel.clone().setY(0.02),
 };
 
-/** The balance's display, in the room (on the sloped front panel). */
-const DISPLAY = SPOTS.balance.clone().add(new THREE.Vector3(-0.03, BALANCE.h - 0.004, BALANCE.d / 2 - 0.017));
-
 const OVERVIEW = { pos: new THREE.Vector3(-0.02, 0.62, 1.32), target: new THREE.Vector3(-0.02, 0.1, -0.06) };
 
 /** Each view's camera, given the cylinder's level (eye level follows the meniscus). */
 function viewFor(view: DensityView, mL: number): { pos: THREE.Vector3; target: THREE.Vector3 } {
   switch (view) {
     case "balance":
-      // Close on the display, from in front and a little above, with the pan in view.
-      return { pos: new THREE.Vector3(SPOTS.balance.x + 0.02, 0.24, SPOTS.balance.z + 0.46), target: new THREE.Vector3(SPOTS.balance.x, 0.05, SPOTS.balance.z + 0.03) };
+      // Close on the display, from in front and above, so the pan (and what's on it) shows over the console.
+      return { pos: new THREE.Vector3(SPOTS.balance.x + 0.02, 0.34, SPOTS.balance.z + 0.44), target: new THREE.Vector3(SPOTS.balance.x, 0.06, SPOTS.balance.z + 0.03) };
     case "cylinder": {
       // Eye level with the bottom of the meniscus: no parallax.
       const y = cylinderLevelY(mL);
@@ -127,7 +127,12 @@ export function DensityCanvas(props: DensityCanvasProps) {
             />
           </Suspense>
           {props.readingAnchor && (
-            <ScreenAnchor at={props.readingAnchor.at === "balance" ? DISPLAY : new THREE.Vector3(SPOTS.cylinder.x, cylinderLevelY(level), SPOTS.cylinder.z)} el={props.readingAnchor.el} dx={props.readingAnchor.at === "balance" ? 90 : 60} />
+            <ScreenAnchor
+              // Past the balance's right edge, so the display and the Tare key stay in sight.
+              at={props.readingAnchor.at === "balance" ? BALANCE_RIGHT : new THREE.Vector3(SPOTS.cylinder.x, cylinderLevelY(level), SPOTS.cylinder.z)}
+              el={props.readingAnchor.el}
+              dx={props.readingAnchor.at === "balance" ? 24 : 60}
+            />
           )}
           {props.choiceAnchor && <ScreenAnchor at={SPOTS.cylinder.clone().setY(HEIGHTS.cylinder)} el={props.choiceAnchor} dx={50} dy={-20} />}
         </>
@@ -163,7 +168,7 @@ function DensityBench(props: DensityCanvasProps) {
   return (
     <>
       <group position={SPOTS.balance}>
-        <Balance x={0} z={0} reading={balanceReading} boat={null} />
+        <Balance x={0} z={0} reading={balanceReading} boat={null} tareNext={props.tareNext} />
       </group>
       <Glide to={boatAt}>
         <Boat />
@@ -191,6 +196,7 @@ function DensityBench(props: DensityCanvasProps) {
       ))}
       <RadioProp {...props.radio} />
       {props.markAt && <PointerArrow at={props.markAt} size={2.2} />}
+      {props.ring && <PulseRing at={props.ring.at} radius={props.ring.r} />}
     </>
   );
 }

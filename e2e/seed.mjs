@@ -4,8 +4,11 @@
 // run unless the database is on this machine.
 //
 //   node e2e/seed.mjs        (npm run test:e2e runs it for you)
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { localSupabase } from './local-supabase.mjs';
+import { withTriggersOff } from './triggers-off.mjs';
 
 const { dbUrl } = localSupabase();
 process.env.DATABASE_URL = dbUrl;
@@ -243,22 +246,11 @@ try {
   // Quinn joined P4 ten days ago and hasn't practiced (moved back in time
   // with the append-only and consistency triggers off, in one transaction).
   const quinn = await earthStudent('quinn', 'Quinn Quiet', e4);
-  await s.begin();
-  try {
-    for (const t of ['class_enrollment_events', 'class_enrollments', 'assignments']) {
-      await s.query(`alter table public.${t} disable trigger user`);
-    }
+  await withTriggersOff(s, ['class_enrollment_events', 'class_enrollments', 'assignments'], async () => {
     await s.query(`update public.class_enrollment_events set occurred_at = occurred_at - interval '10 days' where student_id = $1`, [quinn.id]);
     await s.query(`update public.class_enrollments set joined_at = joined_at - interval '10 days' where student_id = $1`, [quinn.id]);
     await s.query(`update public.assignments set opens_at = opens_at - interval '10 days' where id = $1`, [rocksE4]);
-    for (const t of ['class_enrollment_events', 'class_enrollments', 'assignments']) {
-      await s.query(`alter table public.${t} enable trigger user`);
-    }
-    await s.commit();
-  } catch (error) {
-    await s.rollback();
-    throw error;
-  }
+  });
 
   // Phase 6 (student pages): Avery also takes Algebra, from another teacher.
   // Unit 1 is done (both skills proficient, practice that isn't graded);
@@ -381,7 +373,10 @@ try {
       students: { cy, lane },
     },
   };
-  writeFileSync(new URL('./.seed.json', import.meta.url), JSON.stringify(seed, null, 2));
+  // e2e/run.mjs seeds each lane of tests on its own (E2E_SEED_FILE); a plain run uses e2e/.seed.json.
+  const out = process.env.E2E_SEED_FILE ?? fileURLToPath(new URL('./.seed.json', import.meta.url));
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(out, JSON.stringify(seed, null, 2));
   console.log(`Seeded local test data (run ${tag}).`);
 } finally {
   await s.close();

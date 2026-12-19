@@ -3,7 +3,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
-import { PointerArrow } from "../shell/stage/pointer-arrow";
+import { PointerArrow, PulseRing } from "../shell/stage/pointer-arrow";
 import { ASIDE, BEAKER, FUNNEL, FUNNEL_TOP, HCL_AT, NAOH_AT, UNDER, beakerLevel } from "./bench-layout";
 import { useGlass } from "../shell/stage/materials";
 import { usePick } from "../shell/pick";
@@ -132,7 +132,7 @@ export function ReagentBottles({ quality, action, clicks }: { quality: Quality; 
       </group>
       {clicks.mark && (
         <>
-          <PulseRing at={clicks.mark === "naoh" ? NAOH_AT : HCL_AT} radius={REAGENT_BOTTLE.r + 0.014} />
+          <PulseRing at={(clicks.mark === "naoh" ? NAOH_AT : HCL_AT).clone().setY(0.0015)} radius={REAGENT_BOTTLE.r + 0.014} />
           <PointerArrow at={(clicks.mark === "naoh" ? NAOH_AT : HCL_AT).clone().setY(REAGENT_BOTTLE.h + 0.03)} size={2.6} />
         </>
       )}
@@ -143,19 +143,6 @@ export function ReagentBottles({ quality, action, clicks }: { quality: Quality; 
 /** A bottle carried in the hand (same model, at the origin). */
 export function CarriedBottle({ quality }: { quality: Quality }) {
   return <ReagentBottle x={0} z={0} label={NAOH_LABEL} cap="#00284d" quality={quality} open />;
-}
-
-function PulseRing({ at, radius }: { at: THREE.Vector3; radius: number }) {
-  const mat = useRef<THREE.MeshBasicMaterial>(null);
-  useFrame(({ clock }) => {
-    if (mat.current) mat.current.opacity = 0.35 + 0.35 * (0.5 + 0.5 * Math.sin(clock.elapsedTime * 3.2));
-  });
-  return (
-    <mesh position={[at.x, 0.0015, at.z]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={3}>
-      <ringGeometry args={[radius, radius + 0.006, 64]} />
-      <meshBasicMaterial ref={mat} color="#ffb020" transparent opacity={0.6} depthWrite={false} toneMapped={false} />
-    </mesh>
-  );
 }
 
 // ---------------------------------------------------------------- funnel and pour
@@ -198,5 +185,5 @@ export function FillFunnel({ action, quality }: { action: HandAction | null; qua
   );
 }
 
-// The bobbing arrow is the shell's (every lab marks the next thing to click with it).
-export { PointerArrow };
+// The bobbing arrow and the pulsing ring are the shell's (every lab marks the next thing to click with them).
+export { PointerArrow, PulseRing };

@@ -47,14 +47,14 @@ L5. **Shared lab tests** (from L4) — *done: `lab-tests`, 2026-12-15*: one brow
 
 Everything above is live (2026-12-16), and so is `skill-status-speed`.
 
-D1. **Density speed pass** (from `game-meter`, which isn't live yet) — *done: `density-speed`, 2026-12-16; the Chromebook check is still to do*: density draws at least 30 frames a
-    second on a school Chromebook. This must be done before the lab opens to
+D1. **Density speed pass** (from `game-meter`, which isn't live yet) — *done: `density-speed`, 2026-12-16*: density draws at least 30 frames a
+    second. This must be done before the lab opens to
     students (`docs/roadmap.md`, 2026-12-16, item 1). Find what makes it
     slower than titration, and put frames a second before and after, for
     both labs, in the review doc. Spec 41 passes on the new Mac (26 to 27
     today). Keep how it looks, its scoring and its saved attempts as they
-    are. The Chromebook check is Nic's hand test; density stays Coming soon
-    until it passes.
+    are. (The Chromebook try was dropped Dec 18, 2026: no
+    Chromebooks are available.)
 D2. **Class settings: early clicks** (from D1) — *done: `settings-early-clicks`, 2026-12-17*: a click on the class settings
     page that comes before the page is ready is never silently ignored
     (`docs/roadmap.md`, 2026-12-16, item 2). Either the controls wait, and
@@ -90,6 +90,33 @@ V3. **Results, edits after answers, and edge cases** — *done: `unit-video-resu
     links with Replace / Excuse); "Not applied yet" for changes that would
     change scores; offline answer queue; skeletons; empty state.
 
+
+Game mode, steps 2 to 4 (design: `docs/game-mode-design.md`, "Steps 2 to
+4: build plan"; Nic's answers 2026-12-18/19). Stars, never "points"; stars
+never change a score, a skill level or Proficient. Practice only. No
+ranking of students.
+
+GQ1. **Quest look** — branch `game-quest` (from `main`): class setting
+    "Quest look and stars" (on) and a per-student Plain look switch; start
+    screen, mission header with step dots, Salty's reactions, results
+    screen; short CSS motion, none with reduced motion. No new tables.
+GS1. **Stars: earning and the student side** — branch `game-stars` (from
+    GQ1): append-only `star_events` written by the server with each
+    answer; right 1, comeback +1, Proficient +5, Fluent +10; daily goal 20
+    (answer stars only); star chip, "+2 stars" reasons, "How stars work",
+    "Your week" on the results screen.
+GS2. **Teacher side and the period race** — branch `game-stars-teacher`
+    (from GS1): Game mode section in class settings; Practice days (7) and
+    Stars (7) on Students; a 4-week chart on a student's page; the period
+    race on the start and results screens and the class page.
+GS3. **Extra credit for stars** — branch `game-stars-extra-credit` (from
+    GS2). **Ask first:** writes a new gradebook item. The plan waits under
+    "Waiting for you" in `docs/review/README.md` until Nic says "go GS3".
+GP1. **Power-ups** — *blocked on step 5* (a card answered with help counts
+    as Easy). Class switch (off); 50/50, Ask Salty (the question's hint),
+    Come back later; earned by habits (a comeback, practicing on a new
+    school day), never bought with stars; a card answered with 50/50 or a
+    hint counts as Easy and earns Easy stars.
 
 ## Done
 

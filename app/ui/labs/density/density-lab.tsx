@@ -42,7 +42,7 @@ import { useHandActions } from "../shell/use-actions";
 import { useAttempt } from "../shell/use-attempt";
 import { useFullScreen } from "../shell/use-full-screen";
 import { useGraphics, useRadio } from "../shell/use-lab-settings";
-import { BEAKER_START_ML, markFor, sampleSpot } from "./bench-layout";
+import { BEAKER_START_ML, markFor, ringFor, sampleSpot, tareNext } from "./bench-layout";
 import { ACTION_TIMES, type DensityActionKind, type DensityHandAction } from "./density-actions";
 import { DensityCanvas, ORBIT_LIMITS, type DensityView } from "./density-canvas";
 import { DensityNotebook, MAX_CHECKS, NO_CHECK, type NotebookTab } from "./density-notebook";
@@ -311,7 +311,8 @@ export default function DensityLab({ access }: { access: LabAccess }) {
 
   // The balance settles over time: tick the model while it does, and slowly otherwise ("since the pan changed").
   // The clock only shows on the balance, so a tick redraws the page only when its display changes.
-  const settling = !balanceShows(bench).steady;
+  const balanceNow = balanceShows(bench);
+  const settling = !balanceNow.steady;
   const tick = useCallback(
     (dt: number) => {
       const now = store.get();
@@ -390,11 +391,18 @@ export default function DensityLab({ access }: { access: LabAccess }) {
       else if (s.at === "balance" || s.at === "carried") items[id] = { label: `Put ${sampleName(i)} in the cylinder`, activate: () => offerCylinder(i) };
       else if (s.at === "cylinder") items[id] = cylinderItem;
     });
+    // The balance: anywhere on it. From the bench, it goes close up; close up with a sample on it, the cursor goes in the reading box.
+    const focusReading = () => readingBox.current?.querySelector("input")?.focus();
+    if (view !== "balance") items.balance = { label: onBalance >= 0 ? "Read the balance" : "Look at the balance", activate: () => goToView("balance") };
+    else if (onBalance >= 0 && bench.rows[onBalance].massG === null) items.balance = { label: "Type the reading in the box", activate: focusReading };
+    // The boat and the sample sit on the pan, over most of it: from the bench, with the sample still to weigh, they count as
+    // the balance (close up, the sample can go on to the cylinder).
+    const toWeigh = onBalance >= 0 && bench.rows[onBalance].massG === null && view !== "balance";
+    if (toWeigh) items[`sample-${onBalance + 1}`] = items.balance;
     if (!bench.boat) items.boat = { label: "Put the weigh boat on the balance", activate: () => act({ type: "boat", on: true }) };
     else if (onBalance < 0) items.boat = { label: "Take the weigh boat off", activate: () => act({ type: "boat", on: false }) };
     else items.boat = items[`sample-${onBalance + 1}`];
     items.tare = { label: "Press Tare", activate: () => act({ type: "tare" }) };
-    if (view !== "balance") items.balance = { label: onBalance >= 0 ? "Read the balance" : "Look at the balance", activate: () => goToView("balance") };
     items.cylinder = cylinderItem;
     items.beaker = { label: `Pour about ${level < 30 ? 45 : 5} mL of water into the cylinder`, activate: pour };
     items["wash-bottle"] = { label: "Squeeze in a little water (about 0.5 mL)", activate: squeeze };
@@ -648,7 +656,10 @@ export default function DensityLab({ access }: { access: LabAccess }) {
     state: bench.rows[n].finalML !== null && bench.rows[n].massG !== null ? "done" : stepSample === n ? "current" : "todo",
   }));
   const stage = !allMeasured ? (stepId === "goggles" ? "Safety" : `Sample ${stepSample + 1}`) : "Calculations";
-  const markAt = useMemo(() => (guided && started && !inBriefing && !action && !heldNow ? markFor(stepId ?? null, bench) : null), [guided, started, inBriefing, action, heldNow, stepId, bench]);
+  const marking = guided && started && !inBriefing && !action && !heldNow;
+  const markAt = useMemo(() => (marking ? markFor(stepId ?? null, bench) : null), [marking, stepId, bench]);
+  const ring = useMemo(() => (marking ? ringFor(stepId ?? null, bench) : null), [marking, stepId, bench]);
+  const tareMarked = marking && tareNext(stepId ?? null, bench);
   // Pouring out is offered once the sample in the cylinder has its reading (or splashed).
   const emptyLive = !action && view === "overview" && cylinderDone && check(bench, { type: "empty" }) === null;
   const controls = (heldNow || emptyLive) && (
@@ -703,6 +714,8 @@ export default function DensityLab({ access }: { access: LabAccess }) {
               choiceAnchor={choiceFor !== null ? choiceBox : null}
               radio={{ channel: channelName, on: channel !== "off" }}
               markAt={markAt}
+              ring={ring}
+              tareNext={tareMarked}
               salty={
                 guided
                   ? {
@@ -832,6 +845,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
               parse={parseTyped}
               format={readingCell.field === "massG" ? `Type the mass the balance shows, to ${BALANCE.resolutionG} g, like 52.31` : `Type the level you read, to ${CYLINDER.resolutionML} mL, like 46.4`}
               hint={readingCell.field === "massG" ? "Wait for the number to settle, type it, then press Enter." : undefined}
+              shows={readingCell.field === "massG" ? { label: "The balance shows", text: balanceNow.showing.toFixed(2), steady: balanceNow.steady } : undefined}
               onRecord={onRecord}
             />
           )}

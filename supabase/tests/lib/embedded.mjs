@@ -21,6 +21,11 @@ export async function startEmbedded({ until, skip = [] } = {}) {
     password: 'supabase_admin',
     port,
     persistent: false,
+    // UTF-8 like the hosted and local Supabase databases. Without it the
+    // encoding follows the shell's locale, and a shell with none set gets
+    // SQL_ASCII: then a long dash ("2026–27") is three separate bytes and
+    // text checks that are right on the real database fail here.
+    initdbFlags: ['--encoding=UTF8', '--locale=en_US.UTF-8'],
     onLog: () => {},
     onError: () => {},
   });

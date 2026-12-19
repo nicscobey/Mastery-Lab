@@ -74,10 +74,11 @@ export type Seed = {
   };
 };
 
-export const seed: Seed = JSON.parse(readFileSync(path.join(__dirname, ".seed.json"), "utf8"));
+// e2e/run.mjs gives each lane of tests its own seed and sign-ins (E2E_SEED_FILE, E2E_AUTH_DIR).
+export const seed: Seed = JSON.parse(readFileSync(process.env.E2E_SEED_FILE ?? path.join(__dirname, ".seed.json"), "utf8"));
 
 export type Account = "teacher" | "student" | "lena" | "newTeacher" | "oneTeacher";
 
-export const authFile = (who: Account) => path.join(__dirname, ".auth", `${who}.json`);
+export const authFile = (who: Account) => path.join(process.env.E2E_AUTH_DIR ?? path.join(__dirname, ".auth"), `${who}.json`);
 
 export const screenshotDir = path.join(__dirname, "screenshots");

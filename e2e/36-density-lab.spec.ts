@@ -24,6 +24,16 @@ const labGate = (state: "open" | "close") => execFileSync("node", [path.join(__d
 type LabState = { step: string; level: number; balance: { steady: boolean; showing: number } };
 const act = (page: Page, a: Record<string, unknown>) => page.evaluate((x) => (window as unknown as { __labAct(a: unknown): string | null }).__labAct(x), a);
 const state = (page: Page) => page.evaluate(() => (window as unknown as { __labState(): LabState }).__labState());
+/** The lab's clickable things (pick-store.ts): what one says a click does, or click it. */
+const picks = (page: Page, how: "label" | "activate", id: string) =>
+  page.evaluate(
+    ([h, i]) => {
+      const p = (window as unknown as { __labPicks: { item(id: string): { label: string } | undefined; activate(id: string): void } }).__labPicks;
+      if (h === "activate") return void p.activate(i);
+      return p.item(i)?.label ?? null;
+    },
+    [how, id] as const,
+  );
 const view = (page: Page, v: string) => page.evaluate((x) => (window as unknown as { __labView(v: string): void }).__labView(x), v);
 
 /** A reading, typed in the box beside the balance or the cylinder (it opens in that view). */
@@ -127,6 +137,43 @@ test("a guided run: refusals in Salty's words, readings in the notebook, a score
   await expect(report).toContainText("Data: 30 / 30");
 });
 
+test("the balance: Tare is marked when it's next, the reading shows large beside Record, and the boat counts as the balance", async ({ page }) => {
+  test.setTimeout(240_000);
+  await openLab(page, "guided");
+  await expect(page.getByTestId("salty-line")).toContainText("I'm Salty");
+  expect(await act(page, { type: "goggles" })).toBeNull();
+  await act(page, { type: "boat", on: true });
+  expect(await picks(page, "label", "tare")).toBe("Press Tare");
+  await expect.poll(async () => (await state(page)).balance.steady).toBe(true);
+  expect(await act(page, { type: "tare" })).toBeNull();
+  await act(page, { type: "to_balance", sample: 0 });
+
+  // From the bench, the boat (over most of the pan) reads the balance, like the balance itself.
+  await expect.poll(() => picks(page, "label", "boat")).toBe("Read the balance");
+  expect(await picks(page, "label", "balance")).toBe("Read the balance");
+  await picks(page, "activate", "boat");
+  await expect.poll(async () => (await state(page) as unknown as { view: string }).view).toBe("balance");
+
+  // Close up, the box copies the display large, and says when it has settled.
+  const shows = page.getByTestId("reading-box-shows");
+  await expect(page.getByTestId("reading-box-display")).toContainText("The balance shows");
+  await expect.poll(async () => (await state(page)).balance.steady).toBe(true);
+  const g = (await state(page)).balance.showing.toFixed(2);
+  await expect(shows).toHaveText(`${g} g`);
+  await expect(page.getByTestId("reading-box-steady")).toHaveText("Steady");
+  // Clicking the balance close up puts the cursor in the box.
+  expect(await picks(page, "label", "balance")).toBe("Type the reading in the box");
+  await page.locator("body").evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await picks(page, "activate", "balance");
+  await expect(page.getByTestId("reading-box-input")).toBeFocused();
+  await page.getByTestId("reading-box-input").fill(g);
+  await page.getByTestId("reading-box-input").press("Enter");
+  await expect(page.getByTestId("reading-box")).toHaveCount(0);
+
+  // Weighed: the boat is the sample's again (on to the cylinder).
+  await expect.poll(() => picks(page, "label", "boat")).toBe("Put sample 1 in the cylinder");
+});
+
 test("a sample dropped in, guided: Salty's splash warning shows and stays until Next", async ({ page }) => {
   test.setTimeout(240_000);
   await openLab(page, "guided");
@@ -138,9 +185,10 @@ test("a sample dropped in, guided: Salty's splash warning shows and stays until 
   await act(page, { type: "to_balance", sample: 0 });
   await expect.poll(async () => (await state(page)).balance.steady).toBe(true);
   await record(page, "balance", (await state(page)).balance.showing.toFixed(2));
-  await act(page, { type: "lift" });
   await record(page, "cylinder", (await state(page)).level.toFixed(1));
-  expect(await act(page, { type: "slide", sample: 0, tilted: false })).toBeNull();
+  // As a student does it: click the sample (still in its boat on the balance), then "Drop it in".
+  await picks(page, "activate", "sample-1");
+  await page.getByTestId("choice-drop").click();
   const line = page.getByTestId("salty-line");
   await expect(line).toContainText("Whoa, a splash!");
   // It isn't replaced by the next step's line a moment later.

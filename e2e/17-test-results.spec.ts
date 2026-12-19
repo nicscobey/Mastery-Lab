@@ -41,7 +41,12 @@ test.describe("teacher", () => {
     await expect(main.getByTestId("paper-answers").getByText("Correct answer").first()).toBeVisible();
     const timeline = main.getByTestId("paper-timeline");
     await expect(timeline).toContainText("Started");
-    await expect(timeline).toContainText("Opened it again (resumed)");
+    // Spec 16 reloads the page mid-test. A reload that's back within 5 seconds
+    // isn't counted as leaving (docs: assessment_reload_left); the DB tests
+    // cover "Opened it again (resumed)" after a longer absence. (This used to
+    // expect "resumed": on the slow dev server a reload took over 5 seconds.)
+    await expect(timeline).toContainText("Reloaded the page (not counted)");
+    await expect(timeline).not.toContainText("closed or left the page");
     await expect(timeline).toContainText("Left the test: left full screen");
     await expect(timeline).toContainText("Submitted");
     await expect(page.locator("body")).not.toContainText(/master/i);

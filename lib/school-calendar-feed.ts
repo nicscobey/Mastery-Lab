@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { safeFetchText } from "@/lib/safe-fetch";
 import { googleFeedUrl, isCalendarLink, parseFeed, schoolYearRange, type ParsedFeed } from "@/lib/school-calendar";
+import { testFeaturesAllowed } from "@/lib/test-build";
 
 // Reading a school's public Google Calendar (docs/due-days-design.md §2.7):
 // the public iCal feed and nothing else, no Google sign-in, no API key. The
@@ -12,7 +13,8 @@ import { googleFeedUrl, isCalendarLink, parseFeed, schoolYearRange, type ParsedF
 // through lib/safe-fetch.ts: public addresses only, after every redirect too.
 //
 // Browser tests never reach Google: with STEMWISE_ICAL_FIXTURES_DIR set
-// (playwright.config.ts) and outside production, a Calendar ID like
+// (playwright.config.ts) and outside production (or in the browser tests' own
+// local build, lib/test-build.ts), a Calendar ID like
 // "fixture-ab-days@test" (or the link https://fixture.test/ab-days.ics)
 // reads <dir>/ab-days.ics instead.
 
@@ -36,7 +38,7 @@ export type FeedResult = { ok: true; feed: ParsedFeed } | { ok: false; error: st
 async function fixtureText(calendarId: string): Promise<string | null> {
   const dir = process.env.STEMWISE_ICAL_FIXTURES_DIR;
   const m = /^fixture-([a-z0-9-]{1,40})@test$/.exec(calendarId) ?? /^https:\/\/fixture\.test\/([a-z0-9-]{1,40})\.ics$/.exec(calendarId);
-  if (!dir || !m || process.env.NODE_ENV === "production") return null;
+  if (!dir || !m || !testFeaturesAllowed()) return null;
   try {
     return await fs.readFile(path.join(dir, `${m[1]}.ics`), "utf8");
   } catch {

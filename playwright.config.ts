@@ -2,24 +2,35 @@ import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 import { localSupabase } from "./e2e/local-supabase.mjs";
 
-// Browser tests for the class pages (npm run test:e2e). They run ONLY against
-// a local app and the local Supabase: localSupabase() throws unless
-// `supabase status` reports 127.0.0.1/localhost. The app runs on its own dev
-// server (port 3200, build folder .next-e2e) so it can sit next to yours.
+// Browser tests for the class pages. They run ONLY against a local app and the
+// local Supabase: localSupabase() throws unless `supabase status` reports
+// 127.0.0.1/localhost.
+//
+// `npm run test:e2e` runs e2e/run.mjs: one production build on port 3200,
+// and the spec files in lanes side by side, each lane with its own seeded
+// accounts (e2e/lanes.mjs). The runner sets E2E_BASE_URL, E2E_LANE,
+// E2E_SEED_FILE and E2E_AUTH_DIR for each lane, and starts the server itself.
+//
+// `npx playwright test` on its own still works as before: one lane, on a dev
+// server (port 3200, build folder .next-e2e), after `node e2e/seed.mjs`.
 const supabase = localSupabase() as { apiUrl: string; publishableKey: string };
 const PORT = 3200;
 const ICAL_FIXTURES_DIR = path.join(__dirname, "e2e", ".ical");
-const baseURL = `http://127.0.0.1:${PORT}`;
+const runnerURL = process.env.E2E_BASE_URL;
+const baseURL = runnerURL ?? `http://127.0.0.1:${PORT}`;
+const lane = process.env.E2E_LANE;
 
 export default defineConfig({
   testDir: "./e2e",
-  // The tests change the seeded data as they go, so they run in order.
+  // The tests change the seeded data as they go, so within a lane they run in
+  // order. Lanes run side by side, each on its own seed.
   fullyParallel: false,
   workers: 1,
   retries: 0,
   timeout: 60_000,
   expect: { timeout: 15_000 },
   reporter: [["list"], ["html", { open: "never" }]],
+  ...(lane ? { outputDir: path.join(__dirname, "test-results", lane) } : {}),
   use: {
     baseURL,
     trace: "retain-on-failure",
@@ -32,7 +43,7 @@ export default defineConfig({
     // (WebKit only) and *.both.spec.ts (also run in Chromium).
     { name: "webkit", use: { ...devices["Desktop Safari"] }, dependencies: ["setup"], testMatch: /\.(webkit|both)\.spec\.ts/ },
   ],
-  webServer: {
+  webServer: runnerURL ? undefined : {
     command: `npx next dev --port ${PORT} --hostname 127.0.0.1`,
     url: `${baseURL}/login`,
     reuseExistingServer: false,
