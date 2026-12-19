@@ -4,7 +4,9 @@ import { ProgressBar } from "@/app/ui/progress-bar";
 import { myLabAction, myLabProgressText } from "@/lib/lab-grades";
 import { labPageHref, labRunHref } from "@/lib/labs/registry";
 import type { StudentAssignment, StudentSkill, StudentTest } from "@/lib/student-pages-data";
-import { studentTestPath } from "@/lib/paths";
+import { studentTestPath, studentVideoPath } from "@/lib/paths";
+import { questionsLabel, scoreText } from "@/lib/video-questions";
+import { formatTime, lengthLabel, VIDEO_STATUS_LABELS } from "@/lib/videos";
 import { SKILL_STATE_WORDS, skillsWord } from "@/lib/student-pages";
 
 // Pieces shared by the student's Home, class page and My skills
@@ -14,8 +16,13 @@ export const assignmentPath = (id: string) => `/assignments/${id}`;
 export const attemptPath = (id: string) => `/attempts/${id}`;
 export const studentSkillsPath = (courseId: string) => `/classes/${courseId}/skills`;
 
-/** "Practice", "Lab", "Quiz" or "Test". */
-export function KindLabel({ kind = "practice", testKind }: { kind?: "practice" | "lab" | "test"; testKind?: "quiz" | "test" }) {
+/** "Practice", "Lab", "Quiz", "Test" or "Video". */
+export function KindLabel({ kind = "practice", testKind }: { kind?: "practice" | "lab" | "test" | "video"; testKind?: "quiz" | "test" }) {
+  if (kind === "video") {
+    return (
+      <span className="inline-flex w-16 shrink-0 justify-center rounded-md bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-800">Video</span>
+    );
+  }
   if (kind === "test") {
     return (
       <span className="inline-flex w-16 shrink-0 justify-center rounded-md bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">
@@ -36,6 +43,15 @@ export function KindLabel({ kind = "practice", testKind }: { kind?: "practice" |
 
 /** Where a row's title and button go. Labs: the lab's page, or straight back into the attempt in progress. */
 export function assignmentAction(a: StudentAssignment) {
+  if (a.kind === "video") {
+    const page = studentVideoPath(a.id);
+    const v = a.video;
+    if (v?.finished) return { label: "Watch again", href: page, page };
+    if (v?.status === "in_progress" && v.positionSeconds !== null && v.positionSeconds > v.startSeconds + 1) {
+      return { label: `Keep watching from ${formatTime(v.positionSeconds - v.startSeconds)}`, href: page, page };
+    }
+    return { label: "Start watching", href: page, page };
+  }
   if (a.kind === "test") {
     const page = studentTestPath(a.id);
     if (a.test?.anotherAttempt) return { label: `Start attempt ${a.test.attemptsUsed + 1}`, href: `${page}?attempt=next`, page };
@@ -52,6 +68,7 @@ export function assignmentAction(a: StudentAssignment) {
 
 /** The progress line under the bar: skills for practice, the trial or best score for a lab. */
 export function workLine(a: StudentAssignment) {
+  if (a.kind === "video") return videoLine(a);
   if (a.kind === "test" && a.test) return testLine(a.test);
   if (a.kind === "lab" && a.lab) return myLabProgressText(a.lab) ?? "Not started";
   return skillsLine(a);
@@ -61,9 +78,21 @@ export function skillsLine(a: { skillsProficient: number; skillsTotal: number })
   return `${a.skillsProficient} of ${a.skillsTotal} ${skillsWord(a.skillsTotal)} proficient`;
 }
 
+/** "12 min · Watching", "Watched"; with questions "12 min · 4 questions", "1 of 4 answered", "Finished · 3 of 4 pts". */
+export function videoLine(a: StudentAssignment) {
+  const v = a.video;
+  if (!v) return "Video";
+  if (v.excused && !v.finished) return "Excused";
+  if (v.questionsTotal === 0) return [lengthLabel(v.lengthSeconds), VIDEO_STATUS_LABELS[v.status]].filter(Boolean).join(" · ");
+  if (v.finished) return v.pointsPossible > 0 ? `Finished · ${scoreText(v.pointsEarned, v.pointsPossible)}` : "Finished";
+  if (v.questionsDone > 0) return `${v.questionsDone} of ${v.questionsTotal} answered`;
+  return [lengthLabel(v.lengthSeconds), questionsLabel(v.questionsTotal, v.pointsPossible), v.status === "in_progress" ? "Watching" : null].filter(Boolean).join(" · ");
+}
+
 /** One assignment: label, title, class, progress, due date and its button. */
 export function AssignmentRow({ a, showClass = true }: { a: StudentAssignment; showClass?: boolean }) {
   const action = assignmentAction(a);
+  if (a.kind === "video") return <VideoRow a={a} action={action} showClass={showClass} />;
   if (a.kind === "lab") return <LabRow a={a} action={action} showClass={showClass} />;
   if (a.kind === "test") return <TestRow a={a} action={action} showClass={showClass} />;
   const pct = a.skillsTotal > 0 ? (100 * a.skillsProficient) / a.skillsTotal : 0;
@@ -157,6 +186,38 @@ function testLine(t: StudentTest) {
   if (t.status === "closed") return "Not taken";
   if (t.status === "in_progress") return "In progress · the clock is running";
   return `${t.minutes} ${t.minutes === 1 ? "minute" : "minutes"}`;
+}
+
+/** A unit video: its length and status, and Start / Keep watching / Watched. */
+function VideoRow({ a, action, showClass }: { a: StudentAssignment; action: ReturnType<typeof assignmentAction>; showClass: boolean }) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5" data-testid="student-assignment" data-kind="video">
+      <KindLabel kind="video" />
+      <div className="min-w-0 flex-1 basis-48">
+        <Link href={action.page} className="block truncate font-medium text-slate-900 hover:text-brand-700">
+          {a.title}
+        </Link>
+        <p className="mt-0.5 truncate text-sm text-slate-500">
+          {showClass ? a.className : null}
+          {a.dueAt && (
+            <>
+              {showClass ? " · " : ""}due <LocalTime value={a.dueAt} monthDay />
+            </>
+          )}
+        </p>
+      </div>
+      <span className="w-[21rem] max-w-full text-sm text-slate-600 tabular-nums">{videoLine(a)}</span>
+      {a.state === "done" ? (
+        <Link href={action.page} className="min-w-24 text-right text-sm font-medium text-accent-700 hover:text-accent-800">
+          {a.video?.excused && !a.video.finished ? "Excused" : a.video && a.video.questionsTotal > 0 ? "Finished" : "Watched"}
+        </Link>
+      ) : (
+        <Link href={action.href} className="min-w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800">
+          {a.state === "past_due" ? "Past due · watch" : action.label} &rarr;
+        </Link>
+      )}
+    </li>
+  );
 }
 
 /** A test in the student's period: Start, Resume, Submitted (the score once released), "Opens …" or "Closed". */

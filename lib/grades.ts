@@ -11,6 +11,7 @@
  * submitted: a test handed in (its score counts once the window closes).
  * late: work handed in (practice: answered) only after the deadline; its
  * grade is 0 until the teacher adjusts it (practice) or accepts it (labs).
+ * excused: the teacher excused it (videos): no grade, not Missing, not in averages.
  */
 export type CellStatus =
   | "not_started"
@@ -23,11 +24,12 @@ export type CellStatus =
   | "graded"
   | "late"
   | "missing"
-  | "submitted";
+  | "submitted"
+  | "excused";
 
-/** One student's work on one practice, lab or test in one period (a gradebook_cells, lab_gradebook_cells or test_gradebook_cells row). */
+/** One student's work on one practice, lab, test or video in one period (a gradebook_cells, lab_gradebook_cells, test_gradebook_cells or video_gradebook_cells row). */
 export type GradeCell = {
-  kind: "practice" | "lab" | "test";
+  kind: "practice" | "lab" | "test" | "video";
   /** The practice's or the lab's assignment in that period. */
   assignmentId: string;
   periodId: string;
@@ -56,6 +58,8 @@ export type GradeCell = {
   overridden?: boolean;
   /** Points the class's late policy took off (step 6); 0 or missing without one. */
   lateDeduction?: number;
+  /** Videos: every question answered. */
+  finished?: boolean;
   /** The class has a late and missing policy applied: late work counts (reduced) and Missing has its grade. */
   policyOn?: boolean;
 };
@@ -73,6 +77,7 @@ export const percent = (n: number) => `${Math.round(n)}%`;
  */
 export function cellText(cell: GradeCell | null): { main: string; late: string | null } {
   if (!cell) return { main: "—", late: null };
+  if (cell.status === "excused") return { main: "Excused", late: null };
   if (cell.policyOn) return policyCellText(cell);
   const late = cell.latePct === null ? null : `Late: ${percent(cell.latePct)}`;
   switch (cell.status) {
@@ -165,6 +170,10 @@ export const labHandedIn = (cell: GradeCell | null) =>
     cell.status === "complete" ||
     cell.status === "late");
 
+/** A video with every question answered (for "12 of 29 finished"). Status "late" is finished only after the due time. */
+export const videoFinished = (cell: GradeCell | null) =>
+  !!cell && cell.kind === "video" && !!cell.finished;
+
 /** A test handed in (for "12 of 29 submitted"). */
 export const testSubmitted = (cell: GradeCell | null) => !!cell && cell.kind === "test" && cell.status === "submitted";
 
@@ -224,8 +233,9 @@ export function gradesCsv({ columns, rows, averageLabel, extraColumns = [] }: Cs
     // A lab whose score is pending has no number yet.
     // A completion lab handed in by the deadline is 100, before the deadline too.
     // A test counts as its percent once submitted (Missing: 0); empty before.
+    // An excused video is empty.
     const values = r.cells.map((c) =>
-      !c || c.status === "score_pending" || c.status === "late_score_pending" || (c.kind === "test" && c.status !== "submitted" && c.status !== "missing")
+      !c || c.status === "excused" || c.status === "score_pending" || c.status === "late_score_pending" || (c.kind === "test" && c.status !== "submitted" && c.status !== "missing")
         ? ""
         : number(c.status === "complete" ? 100 : (countedGrade(c) ?? c.currentPct)),
     );

@@ -38,8 +38,8 @@ export function StudentHomeDue({ data, children }: { data: StudentHomeData; chil
   return <Due data={data}>{children}</Due>;
 }
 
-type Key = `${"practice" | "lab"}:${string}`;
-const keyOf = (i: { kind: "practice" | "lab"; id: string }): Key => `${i.kind}:${i.id}`;
+type Key = `${"practice" | "lab" | "video"}:${string}`;
+const keyOf = (i: { kind: "practice" | "lab" | "video"; id: string }): Key => `${i.kind}:${i.id}`;
 
 function Due({ data, children }: { data: StudentHomeData; children?: React.ReactNode }) {
   // The browser's clock when Home was drawn (a reload brings it up to date).
@@ -366,10 +366,14 @@ function HomeworkRow({
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-5 py-3" data-testid="student-assignment" data-kind={h.kind}>
       <span
         className={`inline-flex w-16 shrink-0 justify-center rounded-md px-2 py-0.5 text-xs font-semibold ${
-          h.kind === "lab" ? "bg-brand-50 text-brand-700" : "bg-accent-50 text-accent-700"
+          h.kind === "lab"
+            ? "bg-brand-50 text-brand-700"
+            : h.kind === "video"
+              ? "bg-sky-50 text-sky-700"
+              : "bg-accent-50 text-accent-700"
         }`}
       >
-        {h.kind === "lab" ? "Lab" : "Practice"}
+        {h.kind === "lab" ? "Lab" : h.kind === "video" ? "Video" : "Practice"}
       </span>
       <div className="min-w-0 flex-1 basis-56">
         <Link href={h.page} className="block truncate font-medium text-slate-900 hover:text-brand-700">
