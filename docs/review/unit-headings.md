@@ -128,7 +128,16 @@ attempts.
   spec now opens the menu by its summary, as spec 02 does. No existing
   spec needed changing.
 - Build: pass.
-- Full browser suite: pending (run by the main session).
+- Full browser suite (Chromium and WebKit): 428 passed, 2 failed, 18
+  skipped, 8 didn't run (after a failure in the same file).
+  - Spec 28 (late policy): the Apply button didn't show in time under
+    full load. Rerun with 02: passed.
+  - Spec 02's "14b. Move to…": it had failed once before in U1's runs too,
+    so it counts as twice: a real bug. After a reload, a pick in "Move to…"
+    before the page was ready did nothing. ↑, ↓ and Move to… are now off
+    until it is ready (U1, 4215345, merged here). A rerun of 02 and 28
+    just before that fix: 24 passed, 0 failed. The fix itself is in U1's
+    full browser run.
 
 ## Hand test
 
