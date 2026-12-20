@@ -29,7 +29,7 @@ commits merged in. Its database change goes live after K1's and K2's.
     touches the box. When every answer is a plain number, the row says
     "Checked as a number" (4 and 4.0 are the same).
   - **Dropdown**: 2 to 20 options with the right one marked, the x₂ / x²
-    helper for formulas, and "Shuffle the options".
+    helper for formulas, and "Shuffle the options for students".
   - A line under a row says what's missing ("blank 2 needs 2 to 20
     options"). **Try it** shows the question as a student sees it and checks
     it the way the database does.
