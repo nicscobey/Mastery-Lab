@@ -1231,12 +1231,14 @@ function MoveControls({
   destinations: { id: string | null; title: string }[];
   onMoveTo: (unitId: string | null) => void;
 }) {
+  // Until the page is ready a click or a pick would do nothing: say so by being off.
+  const ready = useInBrowser();
   return (
     <span className="col-span-full flex items-center justify-end gap-1 sm:col-span-1">
       <button
         type="button"
         onClick={() => onStep("up")}
-        disabled={index === 0}
+        disabled={!ready || index === 0}
         aria-label={`Move ${label} up`}
         className="rounded px-1.5 py-0.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
       >
@@ -1245,7 +1247,7 @@ function MoveControls({
       <button
         type="button"
         onClick={() => onStep("down")}
-        disabled={index === length - 1}
+        disabled={!ready || index === length - 1}
         aria-label={`Move ${label} down`}
         className="rounded px-1.5 py-0.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
       >
@@ -1254,6 +1256,7 @@ function MoveControls({
       {destinations.length > 0 && (
         <select
           aria-label={`Move ${label} to another unit`}
+          disabled={!ready}
           value=""
           onChange={(e) => onMoveTo(e.target.value === NO_UNIT ? null : e.target.value)}
           // A long unit name would otherwise stretch the menu over the rest of the row.
