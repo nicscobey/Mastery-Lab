@@ -117,9 +117,11 @@ const quizFile = () => ({
 test("single-quiz import: a quiz's pictures are got ready in the preview and come over with the questions", async ({ page, browserName }) => {
   test.setTimeout(120_000);
   const id = newClass(`Quiz pictures ${browserName}`);
+  // One file, used twice: each made-up question gets a new Canvas id each time it's made.
+  const file = quizFile();
   await page.goto(`/classes/${id}/skills/import`);
   await expect(page.locator('input[type="file"]')).toBeEnabled();
-  await page.locator('input[type="file"]').setInputFiles(quizFile());
+  await page.locator('input[type="file"]').setInputFiles(file);
 
   // The picture that isn't in the file stays behind at once; the one the browser can't open, once it's tried.
   await expect(ready(page)).toHaveText("Pictures: 1 of 2 ready", { timeout: 20_000 });
@@ -147,7 +149,7 @@ test("single-quiz import: a quiz's pictures are got ready in the preview and com
   // The same file again into the same skill: nothing is copied.
   await page.goto(`/classes/${id}/skills/import`);
   await expect(page.locator('input[type="file"]')).toBeEnabled();
-  await page.locator('input[type="file"]').setInputFiles(quizFile());
+  await page.locator('input[type="file"]').setInputFiles(file);
   await expect(ready(page)).toHaveText("Pictures: 1 of 2 ready", { timeout: 20_000 });
   await page.getByRole("radio", { name: /A skill already in/ }).check();
   await page.getByLabel("Existing skill").selectOption({ label: "Kitchen tools" });
