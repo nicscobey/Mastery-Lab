@@ -40,6 +40,21 @@ Each has a recommended answer in the place named.
 7. *(Answered Dec 20: built on `units-hiding-rules`.)* Hidden headings and
    text no longer leave a trace for students.
 
+8. **A random draw that meets a passage (roadmap, "Random N from a
+   skill, pulling a whole passage group").** Today a random block of N
+   draws N single questions. A question about a passage shows with its
+   passage, but its sister questions may not come. Bringing the whole
+   group changes what's on each student's paper, so it waits for you:
+   - **A (recommended):** a passage's questions come together and count
+     as that many of the N. Whole groups are drawn while they fit, and
+     single questions fill the rest, so every student still gets exactly
+     N questions and the same points. If a skill is only passages and N
+     can't be made exactly, the builder says so before you assign.
+   - **B:** a passage counts as one draw. Students may get different
+     numbers of questions (and points).
+   - **C:** keep today's way.
+   Say "A", "B" or "C".
+
 # Hiding rules (your answers to items 6 and 7, Dec 20, 2026)
 
 - **`units-hiding-rules`** (from `units-week-view`): graded practice
