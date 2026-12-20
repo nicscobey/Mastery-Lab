@@ -44,6 +44,16 @@ Branches in order, each from the one before. Not deployed.
   the units. Checked in the database, never the browser. One migration;
   the database can go first. **Goes live with N2**, which brings number
   questions to quizzes and tests. Review: `docs/review/number-answers.md`.
+- **`number-answers-2`** (N2, from `number-answers`): **number answers in
+  quizzes and tests.** Write a number question in the test builder or draw
+  one from a skill; students type the answer (and unit), saved as they
+  type; graded in the database with the same check as practice. The
+  attempt page, results ("Most common wrong answer" by value, for practice
+  too), the review once answers are shown, print and its answer key, the
+  student preview, and Duplicate all know them. Choice questions grade and
+  read exactly as before. Also fixes dates nudging the Overview on phones
+  in the evening. One migration; the database can go first. Review:
+  `docs/review/number-answers-2.md`.
 
 # Game mode, steps 2 to 4 (Dec 18, 2026)
 

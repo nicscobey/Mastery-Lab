@@ -147,7 +147,7 @@ N1. **Number answers: question bank and practice** — *done: `number-answers`, 
     check, the shared TypeScript reader tested on the same cases; the editor
     (window line, other answers, sig figs, units, Try it); the bank's
     "Number" tag; practice boxes, "You entered", hints, the answer shown.
-N2. **Number answers everywhere else** — branch `number-answers-2` (from
+N2. **Number answers everywhere else** — *done: `number-answers-2`, 2026-12-19* — branch `number-answers-2` (from
     N1). Assessments (answer, save, grading, review, attempt detail, most
     common wrong answer by value); print and answer key; reviews, the QTI
     and CSV importers; copy to next year and duplicate.
