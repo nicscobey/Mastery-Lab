@@ -205,7 +205,7 @@ test("5. Select: Space on a row, shift-click a range, Hide them; the unit ⋯ sh
   // The unit ⋯: Show the unit and everything in it (the assessment with no questions is named, the rest shown).
   acceptConfirm(page, /^Show Show and hide .+ and everything in it to all 3 periods, now\?/);
   await unitMenu(page, unitName(browserName), "Show the unit and everything in it");
-  await expect(page.getByRole("alert")).toContainText("Add at least one question first.");
+  await expect(page.getByRole("alert").filter({ hasText: "The unit is shown." })).toContainText("Shown: 2 of 3. Add at least one question first.");
   await expect(notes).not.toContainText("Hidden from students");
   await expect(lab).not.toContainText("Hidden from students");
 });
