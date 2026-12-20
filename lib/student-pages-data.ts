@@ -111,7 +111,25 @@ export type StudentAssignment = {
 };
 
 /** A visible resource in a class's unit (R3: docs/resources-design.md §4). */
-export type StudentResourceItem = { id: string; title: string; unitId: string | null; position: number };
+export type StudentResourceItem = {
+  id: string;
+  title: string;
+  unitId: string | null;
+  position: number;
+  /** The student has opened it (U4): "✓ Opened". Never graded. */
+  opened?: boolean;
+};
+
+/** Practice or a lab the student's period gets on a date (U4): "Opens Mon Jan 12". Only what the row shows. */
+export type StudentUpcomingItem = {
+  /** The class item (activities row). */
+  id: string;
+  kind: "practice" | "lab";
+  title: string;
+  opensAt: string;
+  unitId: string | null;
+  position: number;
+};
 
 /** A shown heading or text in a class's unit (U2), placed among the work by position. */
 export type StudentNoteItem = {
@@ -167,6 +185,8 @@ export type StudentCourse = {
   notes?: StudentNoteItem[];
   /** The teacher has shown a syllabus (R4). */
   hasSyllabus?: boolean;
+  /** Practice and labs that open later (U4), in unit order with the other items. */
+  upcoming?: StudentUpcomingItem[];
 };
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -499,7 +519,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
   const resourceActs = (activities.data ?? []).filter((a) => a.kind === "resource" && a.resource_id);
   // Headings and text (U2): RLS gives students only shown ones in shown units.
   const noteActs = (activities.data ?? []).filter((a) => (a.kind === "heading" || a.kind === "text") && a.note_id);
-  const [resourceRows, linked, syllabi, noteRows] = await Promise.all([
+  const [resourceRows, linked, syllabi, noteRows, upcomingRows, openedRows] = await Promise.all([
     resourceActs.length
       ? supabase.from("resources").select("id, title, pinned_at").in("id", resourceActs.map((a) => a.resource_id as string)).eq("visible", true)
       : Promise.resolve({ data: [] as { id: string; title: string; pinned_at: string | null }[] }),
@@ -512,7 +532,24 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
           .in("id", noteActs.map((a) => a.note_id as string))
           .eq("visible", true)
       : Promise.resolve({ data: [] as Record<string, unknown>[] }),
+    // U4: what opens later, and the resources this student has opened.
+    supabase.rpc("my_upcoming_work"),
+    resourceActs.length
+      ? supabase.from("resource_opens").select("resource_id").in("resource_id", resourceActs.map((a) => a.resource_id as string))
+      : Promise.resolve({ data: [] as { resource_id: string }[] }),
   ]);
+  const opened = new Set(((openedRows.data ?? []) as { resource_id: string }[]).map((r) => r.resource_id));
+  const upcomingAll = ((upcomingRows.data ?? []) as Record<string, unknown>[]).map((r) => ({
+    courseId: r.course_id as string,
+    item: {
+      id: r.activity_id as string,
+      kind: r.kind as "practice" | "lab",
+      title: r.kind === "lab" ? (getLab(r.lab_id as string)?.name ?? "Lab") : String(r.title ?? ""),
+      opensAt: r.opens_at as string,
+      unitId: (r.unit_id as string | null) ?? null,
+      position: Number(r.item_position ?? 0),
+    } satisfies StudentUpcomingItem,
+  }));
   const noteFor = new Map((noteRows.data ?? []).map((n) => [n.id as string, n]));
   const resourceTitle = new Map((resourceRows.data ?? []).map((r) => [r.id as string, r.title as string]));
   const pinnedAt = new Map((resourceRows.data ?? []).filter((r) => r.pinned_at).map((r) => [r.id as string, r.pinned_at as string]));
@@ -574,7 +611,9 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
             title: resourceTitle.get(a.resource_id as string)!,
             unitId: (a.unit_id as string | null) ?? null,
             position: a.position as number,
+            opened: opened.has(a.resource_id as string),
           })),
+        upcoming: upcomingAll.filter((u) => u.courseId === courseId).map((u) => u.item),
         pinned: resourceActs
           .filter((a) => a.course_id === courseId && pinnedAt.has(a.resource_id as string))
           .sort((x, y) => pinnedAt.get(x.resource_id as string)!.localeCompare(pinnedAt.get(y.resource_id as string)!))

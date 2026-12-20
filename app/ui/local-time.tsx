@@ -12,8 +12,11 @@ export function useInBrowser() {
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** About the width of the real date (never seen). By hand, not Intl: the server's and the browser's must be the same. */
-function utcText(d: Date, monthDay: boolean, dateOnly: boolean): string {
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function utcText(d: Date, monthDay: boolean, dateOnly: boolean, weekday = false): string {
   const day = `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+  if (weekday) return `${DAYS[d.getUTCDay()]}, ${day}`;
   if (monthDay) return day;
   const date = `${day}, ${d.getUTCFullYear()}`;
   if (dateOnly) return date;
@@ -32,11 +35,14 @@ export function LocalTime({
   value,
   dateOnly = false,
   monthDay = false,
+  weekday = false,
 }: {
   value: string;
   dateOnly?: boolean;
   /** Just the month and day: "Dec 12". */
   monthDay?: boolean;
+  /** The day of the week, month and day: "Mon, Jan 12". */
+  weekday?: boolean;
 }) {
   const inBrowser = useInBrowser();
   const date = new Date(value);
@@ -44,15 +50,17 @@ export function LocalTime({
     return (
       <time dateTime={value} data-waiting="" className="tabular-nums">
         <span aria-hidden="true" className="invisible">
-          {utcText(date, monthDay, dateOnly)}
+          {utcText(date, monthDay, dateOnly, weekday)}
         </span>
       </time>
     );
   }
   const text = new Intl.DateTimeFormat(
     undefined,
-    monthDay
-      ? { month: "short", day: "numeric" }
+    weekday
+      ? { weekday: "short", month: "short", day: "numeric" }
+      : monthDay
+        ? { month: "short", day: "numeric" }
       : dateOnly
         ? { dateStyle: "medium" }
         : { dateStyle: "medium", timeStyle: "short" },
