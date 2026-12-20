@@ -64,6 +64,25 @@ Each has a recommended answer in the place named.
    old, and list what was removed in a log you can read. Say "clean up"
    and I'll build it.
 
+# Canvas import: headings, links and home-page tables (U6, Dec 20, 2026)
+
+- **`canvas-units-import`** (U6, from `units-hiding-rules`, with K6
+  merged in: the first branch with both lines of work together). A Canvas
+  module's text headers become Headings and its outside links become Link
+  items, in Canvas's order (indents dropped). A front page holding a table
+  of dated rows can become units ("Turn it into units", "Keep it as a
+  page" or "Both"), with dates moved to this school year. New choice:
+  "Everything starts hidden" (default) or "Keep what was published in
+  Canvas". Links to Google Docs and the like are flagged; links into
+  Canvas are never kept. Your course: 80 headers → 80 headings, 8 links (5
+  flagged), no front-page table (yours is links only). **Look at:**
+  imported units now start hidden (before, they showed); "Keep what was
+  published" never shows practice or assessments, since the import
+  assigns nothing; dates move by whole weeks, so a Monday stays a Monday.
+  One migration; the database can go first, after K6's and U5's. Checks:
+  unit 684, DB 547, build, import specs 41 of 41; full browser suite 458 passed, 2 failed (specs 18 and 21, a one-off: rerun 33 of 33). Review:
+  `docs/review/canvas-units-import.md`.
+
 # Hiding rules (your answers to items 6 and 7, Dec 20, 2026)
 
 - **`units-hiding-rules`** (from `units-week-view`): graded practice
