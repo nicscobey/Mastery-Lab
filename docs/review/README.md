@@ -28,6 +28,23 @@ Each has a recommended answer in the place named.
      unit's practices count toward one target; points are rounded to one
      decimal; a student removed before the due date keeps what they earned.
 
+# Number answers and pictures in questions (Dec 19, 2026)
+
+From `docs/number-and-picture-questions-design.md` (queue N1–N4, P1–P2).
+Branches in order, each from the one before. Not deployed.
+
+- **`number-answers`** (N1, from `main`): **number answers in the question
+  bank and practice.** In the question editor, Answer type: Multiple
+  choice | Number. A number question has a right answer, "how close
+  counts" (exactly, ± an amount, a %, or between two numbers) with the
+  real window shown ("accepts 0.2475 to 0.2525"), other right answers,
+  optional sig figs and units (with other spellings), and Try it. In
+  practice, students type the number (and the unit when asked), see
+  "You entered: …" first, and get one hint: the number, the sig figs or
+  the units. Checked in the database, never the browser. One migration;
+  the database can go first. **Goes live with N2**, which brings number
+  questions to quizzes and tests. Review: `docs/review/number-answers.md`.
+
 # Game mode, steps 2 to 4 (Dec 18, 2026)
 
 Built from Nic's answers in `docs/game-mode-design.md`. Branches in order,

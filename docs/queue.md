@@ -141,7 +141,7 @@ G2. **What the student sees, and download with comments** — branch
 Number answers and pictures in questions (design:
 `docs/number-and-picture-questions-design.md`, draft 2026-12-18).
 
-N1. **Number answers: question bank and practice** — branch
+N1. **Number answers: question bank and practice** — *done: `number-answers`, 2026-12-19* — branch
     `number-answers` (from `main`, which has `salty-splash`). Answer type
     Multiple choice | Number; the number key (teacher-only), the one SQL
     check, the shared TypeScript reader tested on the same cases; the editor
