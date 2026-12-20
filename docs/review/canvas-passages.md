@@ -178,7 +178,7 @@ never sends a passage, so the new step does nothing for it.
     title, and the full text when opened). It now checks the first
     (6c870d7).
   - Unit tests: 618 of 618 (one new). Typecheck and lint: pass.
-- Full browser suite (Chromium and WebKit): FULLK6
+- Full browser suite (Chromium and WebKit, `npm run test:e2e`): **420 passed, 0 failed** (18 skipped, the same as every full run). Build: pass (the browser suite builds the app first).
 
 ## What's left
 
