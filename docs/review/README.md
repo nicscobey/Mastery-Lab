@@ -50,7 +50,8 @@ Each has a recommended answer in the place named.
   them). Stored scores and attempts aren't touched. One migration; the
   database can go first. Checks: unit 636, DB 518 (new tests run as the
   student, and fail without the migration), specs 70, 72, 75, 77: 29 of
-  29. FULLU7 Review: `docs/review/units-hiding-rules.md`.
+  29; full browser suite 452 passed, 0 failed. Review:
+  `docs/review/units-hiding-rules.md`.
 
 # Week by week (U5, Dec 20, 2026)
 
