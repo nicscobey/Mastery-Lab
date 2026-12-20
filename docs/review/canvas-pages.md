@@ -114,4 +114,24 @@ Pending.
 
 ## Hand test
 
-Pending.
+Use your own Canvas export (the .imscc file) and a new, empty class.
+
+1. In the new class, **Units → + New → Import a Canvas course**, and pick
+   the file. While the review shows, watch the top: "Files for pages: … of
+   … ready (… in all)" counts up. Is it clear you should keep the page open?
+2. Open a module. Under **Pages and assignments**, its pages are ticked.
+   Rename one. Does "Becomes a draft resource, with 2 files" read clearly?
+3. Open **Not in a module**. Its pages are unticked. Tick one and use **Put
+   in unit** to send it to a unit. It moves there.
+4. Look at **For the whole class**: your front page, the syllabus, and
+   **Class files** with "Leave out files nothing uses" ticked. Is the size
+   shown sensible for your course?
+5. Press **Import**. In the report, open the Resources line and then a page
+   that had pictures and links in Canvas. Do the pictures look right? Do
+   the file cards open the files? Do links to other pages and quizzes open
+   the STEMwise ones?
+6. Open the **Syllabus** tab. Is your Canvas syllabus there, as a draft?
+7. Open the class Overview: the front page is pinned at the top, with
+   Draft. Does it look like what students should see first?
+8. Find a page that showed a Canvas Studio video: it has a **Video needed**
+   box with the video's name. Is it clear what to do?
