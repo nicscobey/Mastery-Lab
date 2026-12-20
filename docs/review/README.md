@@ -28,6 +28,19 @@ Each has a recommended answer in the place named.
      unit's practices count toward one target; points are rounded to one
      decimal; a student removed before the due date keeps what they earned.
 
+4. **The rich-text rule in `docs/ux-principles.md`:** the Resources plan
+   (R1) asks me to add "any text a teacher writes for students uses the
+   editor" to `docs/ux-principles.md`, but an earlier instruction said not
+   to edit that file. I haven't. Say "add the rule" and I will (it's also
+   in `docs/resources-design.md` §1a either way).
+5. **R1 (the full editor) is started, not finished,** on branch
+   `full-editor` (from `main`): the embed allowlist and the per-level
+   sanitizer are built and tested; the editor itself isn't. See
+   `docs/review/full-editor.md`. R1b, R2–R5, K1–K6 and U2–U6 build on it,
+   so they haven't started. U1 doesn't need it and is next after R1.
+6. **R6 (videos stored in STEMwise)** waits on your video hosting choice
+   (`docs/resources-design.md` §5).
+
 # Number answers and pictures in questions (Dec 19, 2026)
 
 From `docs/number-and-picture-questions-design.md` (queue N1–N4, P1–P2).
@@ -86,6 +99,17 @@ Branches in order, each from the one before. Not deployed.
   instead of a file, 1 has two pictures in one choice. One migration; the
   database can go first (after P1's). Review:
   `docs/review/canvas-question-pictures.md`.
+- **`video-number-answers`** (N4, from `canvas-question-pictures`):
+  **number answers in unit videos.** A video question can be Number, with
+  the question bank's fields and "Try it". Students get the same number
+  boxes, "You entered: …" and hints (number, sig figs, units); tries,
+  rewatch, later-try credit and scores work as for multiple choice. Results
+  show the most common wrong answer by value ("0.25 M (3)"). Number
+  questions now go from the bank to a video and back. Once students have
+  answered one, its right answer can't change (decision 1). Bank questions
+  with pictures can't go on a video yet (pictures in videos are on the
+  roadmap). One migration; the database can go first. Review:
+  `docs/review/video-number-answers.md`.
 
 # Game mode, steps 2 to 4 (Dec 18, 2026)
 

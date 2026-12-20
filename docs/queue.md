@@ -162,7 +162,7 @@ P1. **Pictures in questions** — *done: `question-pictures`, 2026-12-19* — br
 P2. **Canvas import: pictures** — *done: `canvas-question-pictures`, 2026-12-19* — branch `canvas-question-pictures` (from
     P1). Pictures taken from the export in the browser during review,
     shrunk and uploaded; "Pictures: N of M ready"; re-run the real file.
-N4. **Number answers in unit videos** — branch `video-number-answers`
+N4. **Number answers in unit videos** — *done: `video-number-answers`, 2026-12-19* — branch `video-number-answers`
     (from `unit-video-results` with P2 merged in). The video editor offers
     Number; boxes, hints, tries, rewatch and scoring as for multiple choice;
     "most common wrong answer" by value.
