@@ -27,7 +27,19 @@ test("1. the teacher writes a draft syllabus; filled-in blocks below; students c
   await closeTour(page);
   await page.getByRole("navigation", { name: "Class" }).getByRole("link", { name: "Syllabus" }).click();
   await expect(page).toHaveURL(syllabusUrl);
-  await expect(page.getByTestId("syllabus-status")).toHaveText("Syllabus · Draft");
+  // Both browsers share this class: the second starts by putting it back to a
+  // draft with Units switched off (which also checks "Back to draft").
+  const status = page.getByTestId("syllabus-status");
+  await expect(status).toHaveText(/^Syllabus · (Draft|Visible)$/);
+  if ((await status.textContent())?.includes("Visible")) {
+    await page.getByTestId("syllabus-visible").click();
+  }
+  await expect(status).toHaveText("Syllabus · Draft");
+  const unitsSwitch = page.getByTestId("syllabus-blocks").getByTestId("syllabus-showUnits");
+  if (await unitsSwitch.isChecked()) {
+    await unitsSwitch.uncheck();
+    await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
+  }
 
   const box = page.getByTestId("syllabus-editor-box");
   await expect(box).toBeEditable();
