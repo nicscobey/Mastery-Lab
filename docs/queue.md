@@ -141,7 +141,7 @@ G2. **What the student sees, and download with comments** — branch
 Rich text everywhere, Resources and importing Canvas pages
 (`docs/resources-design.md`):
 
-R1. **The full editor** — branch `full-editor` (from `main`). A maintained
+R1. **The full editor** — *done: `full-editor`, 2026-12-19* — branch `full-editor` (from `main`). A maintained
     editor library (Tiptap/ProseMirror) with everything in design §1;
     `lib/rich-text.ts` allowlist per level (Full, Question, Short); embeds
     (§2); old rich text renders unchanged.

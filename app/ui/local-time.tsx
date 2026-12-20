@@ -40,7 +40,7 @@ export function LocalTime({
   const date = new Date(value);
   if (!inBrowser) {
     return (
-      <time dateTime={value} data-waiting="">
+      <time dateTime={value} data-waiting="" className="tabular-nums">
         <span aria-hidden="true" className="invisible">
           {utcText(date, monthDay, dateOnly)}
         </span>
@@ -55,7 +55,12 @@ export function LocalTime({
         ? { dateStyle: "medium" }
         : { dateStyle: "medium", timeStyle: "short" },
   ).format(date);
-  return <time dateTime={value}>{text}</time>;
+  // Same-width digits: the stand-in above and the real date take the same room.
+  return (
+    <time dateTime={value} className="tabular-nums">
+      {text}
+    </time>
+  );
 }
 
 /** Converts a datetime-local input value (viewer's zone) to an ISO string. */

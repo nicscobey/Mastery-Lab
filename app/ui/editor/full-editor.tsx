@@ -1,7 +1,12 @@
 "use client";
 import "katex/dist/katex.min.css";
 
-import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
+import {
+  EditorContent,
+  useEditor,
+  useEditorState,
+  type Editor,
+} from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { TableKit } from "@tiptap/extension-table";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
@@ -27,10 +32,19 @@ import {
   type HighlightColor,
   type TextColor,
 } from "@/app/ui/editor/extensions";
-import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
-import { readEmbed } from "@/lib/embeds";
-import { mathProblem } from "@/lib/katex-math";
-import { RICH_LEVEL_MAX_LENGTH, sanitizeRich, type RichLevel } from "@/lib/rich-text-levels";
+import {
+  inputClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+} from "@/app/ui/form-styles";
+import { PROVIDER_LABELS, readEmbed } from "@/lib/embeds";
+import { renderRich } from "@/lib/rich-render";
+import { mathProblem, renderMath } from "@/lib/katex-math";
+import {
+  RICH_LEVEL_MAX_LENGTH,
+  sanitizeRich,
+  type RichLevel,
+} from "@/lib/rich-text-levels";
 
 // The full editor (docs/resources-design.md §1): one editor, three levels.
 // Short has the basics; Question adds math, tables and video; Full has
@@ -44,9 +58,26 @@ import { RICH_LEVEL_MAX_LENGTH, sanitizeRich, type RichLevel } from "@/lib/rich-
 
 type Panel = "link" | "embed" | "math" | "picture" | null;
 
-const COLOR_NAMES: Record<TextColor, string> = { red: "Red", orange: "Orange", green: "Green", blue: "Blue", purple: "Purple", gray: "Gray" };
-const HIGHLIGHT_NAMES: Record<HighlightColor, string> = { yellow: "Yellow", green: "Green", blue: "Blue", pink: "Pink" };
-const BOX_NAMES: Record<BoxKind, string> = { note: "Note", tip: "Tip", warning: "Warning", safety: "Safety" };
+const COLOR_NAMES: Record<TextColor, string> = {
+  red: "Red",
+  orange: "Orange",
+  green: "Green",
+  blue: "Blue",
+  purple: "Purple",
+  gray: "Gray",
+};
+const HIGHLIGHT_NAMES: Record<HighlightColor, string> = {
+  yellow: "Yellow",
+  green: "Green",
+  blue: "Blue",
+  pink: "Pink",
+};
+const BOX_NAMES: Record<BoxKind, string> = {
+  note: "Note",
+  tip: "Tip",
+  warning: "Warning",
+  safety: "Safety",
+};
 
 // Each level's tools match what lib/rich-text-levels.ts keeps for it.
 function extensionsFor(level: RichLevel, placeholder: string | undefined) {
@@ -60,7 +91,12 @@ function extensionsFor(level: RichLevel, placeholder: string | undefined) {
       strike: rich ? {} : false,
       orderedList: {},
       horizontalRule: rich ? {} : false,
-      link: { openOnClick: false, autolink: true, protocols: ["https", "mailto"], HTMLAttributes: { rel: "noopener noreferrer", target: null } },
+      link: {
+        openOnClick: false,
+        autolink: true,
+        protocols: ["https", "mailto"],
+        HTMLAttributes: { rel: "noopener noreferrer", target: null },
+      },
     }),
     Subscript,
     Superscript,
@@ -85,12 +121,52 @@ function extensionsFor(level: RichLevel, placeholder: string | undefined) {
   return [...question, Columns, Column, Collapsible, CollapsibleSummary];
 }
 
+const NOT_READY = {
+  bold: false,
+  italic: false,
+  underline: false,
+  strike: false,
+  sub: false,
+  sup: false,
+  bullet: false,
+  ordered: false,
+  task: false,
+  link: false,
+  table: false,
+  block: "p",
+  quote: false,
+  inList: false,
+  canMerge: false,
+  canUndo: false,
+  canRedo: false,
+};
+
+/** What's saved, drawn the way the editor will show it (embeds as cards), until the editor arrives. */
+function notReadyHtml(html: string): string {
+  return renderRich(html, "full", renderMath).replace(
+    /<figure class="embed" data-provider="([a-z]+)">[\s\S]*?<\/figure>/g,
+    (_m, p: string) => {
+      const label =
+        PROVIDER_LABELS[p as keyof typeof PROVIDER_LABELS] ?? "Embed";
+      return `<div class="rich-embed-card">${label}</div>`;
+    },
+  );
+}
+
 /** The "/" menu: blocks to insert, by level. */
 const SLASH_ITEMS: { key: string; label: string; levels: RichLevel[] }[] = [
   { key: "h2", label: "Heading", levels: ["question", "full"] },
   { key: "h3", label: "Subheading", levels: ["question", "full"] },
-  { key: "bullet", label: "Bulleted list", levels: ["short", "question", "full"] },
-  { key: "ordered", label: "Numbered list", levels: ["short", "question", "full"] },
+  {
+    key: "bullet",
+    label: "Bulleted list",
+    levels: ["short", "question", "full"],
+  },
+  {
+    key: "ordered",
+    label: "Numbered list",
+    levels: ["short", "question", "full"],
+  },
   { key: "task", label: "Checklist", levels: ["question", "full"] },
   { key: "quote", label: "Quote", levels: ["question", "full"] },
   { key: "note", label: "Note box", levels: ["question", "full"] },
@@ -112,7 +188,13 @@ const TWO_COLUMNS = {
 };
 const SECTION = {
   type: "collapsible",
-  content: [{ type: "collapsibleSummary", content: [{ type: "text", text: "Show answer" }] }, { type: "paragraph" }],
+  content: [
+    {
+      type: "collapsibleSummary",
+      content: [{ type: "text", text: "Show answer" }],
+    },
+    { type: "paragraph" },
+  ],
 };
 
 function runSlash(editor: Editor, key: string, setPanel: (p: Panel) => void) {
@@ -171,6 +253,9 @@ export function FullEditor({
   const [panel, setPanel] = useState<Panel>(null);
   const [tooLong, setTooLong] = useState(false);
   const [slash, setSlash] = useState(false);
+  const [initialHtml] = useState(() =>
+    notReadyHtml(sanitizeRich(value, level)),
+  );
   const editor = useEditor({
     extensions: extensionsFor(level, placeholder),
     content: sanitizeRich(value, level),
@@ -187,9 +272,15 @@ export function FullEditor({
       },
       // "/" on an empty line opens the insert menu (the "/" isn't typed).
       handleKeyDown: (view, event) => {
-        if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return false;
+        if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey)
+          return false;
         const { $from, empty } = view.state.selection;
-        if (!empty || $from.parent.type.name !== "paragraph" || $from.parent.content.size !== 0) return false;
+        if (
+          !empty ||
+          $from.parent.type.name !== "paragraph" ||
+          $from.parent.content.size !== 0
+        )
+          return false;
         event.preventDefault();
         setSlash(true);
         return true;
@@ -210,8 +301,22 @@ export function FullEditor({
         {label}
       </div>
       <div className="rounded-lg border border-slate-300 bg-white focus-within:border-sky-600 focus-within:ring-2 focus-within:ring-sky-200">
-        {editor ? <Toolbar editor={editor} level={level} panel={panel} setPanel={setPanel} labelId={`${id}-label`} /> : <div className="h-10 border-b border-slate-200" aria-hidden />}
-        {editor && panel ? <PanelFor key={panel} editor={editor} panel={panel} level={level} close={() => setPanel(null)} /> : null}
+        <Toolbar
+          editor={editor}
+          level={level}
+          panel={panel}
+          setPanel={setPanel}
+          labelId={`${id}-label`}
+        />
+        {editor && panel ? (
+          <PanelFor
+            key={panel}
+            editor={editor}
+            panel={panel}
+            level={level}
+            close={() => setPanel(null)}
+          />
+        ) : null}
         {editor && slash ? (
           <SlashMenu
             level={level}
@@ -228,9 +333,12 @@ export function FullEditor({
         {editor ? (
           <EditorContent editor={editor} />
         ) : (
-          <div className="min-h-32 cursor-progress px-3 py-2 text-slate-500" aria-busy="true">
-            Getting ready…
-          </div>
+          <div
+            className="rich-text min-h-32 cursor-progress px-3 py-2"
+            aria-busy="true"
+            data-testid={testId ? `${testId}-waking` : undefined}
+            dangerouslySetInnerHTML={{ __html: initialHtml || "<p><br></p>" }}
+          />
         )}
       </div>
       {tooLong ? (
@@ -273,29 +381,54 @@ function ToolButton({
   );
 }
 
-function Toolbar({ editor, level, panel, setPanel, labelId }: { editor: Editor; level: RichLevel; panel: Panel; setPanel: (p: Panel) => void; labelId: string }) {
-  const state = useEditorState({
-    editor,
-    selector: ({ editor: e }) => ({
-      bold: e.isActive("bold"),
-      italic: e.isActive("italic"),
-      underline: e.isActive("underline"),
-      strike: e.isActive("strike"),
-      sub: e.isActive("subscript"),
-      sup: e.isActive("superscript"),
-      bullet: e.isActive("bulletList"),
-      ordered: e.isActive("orderedList"),
-      task: e.isActive("taskList"),
-      link: e.isActive("link"),
-      table: e.isActive("table"),
-      block: e.isActive("heading", { level: 2 }) ? "h2" : e.isActive("heading", { level: 3 }) ? "h3" : e.isActive("heading", { level: 4 }) ? "h4" : "p",
-      quote: e.isActive("blockquote"),
-      inList: e.isActive("listItem") || e.isActive("taskItem"),
-      canMerge: e.can().mergeOrSplit(),
-      canUndo: e.can().undo(),
-      canRedo: e.can().redo(),
-    }),
-  });
+function Toolbar({
+  editor: maybe,
+  level,
+  panel,
+  setPanel,
+  labelId,
+}: {
+  editor: Editor | null;
+  level: RichLevel;
+  panel: Panel;
+  setPanel: (p: Panel) => void;
+  labelId: string;
+}) {
+  // Before the page wakes up the same toolbar is drawn, switched off, so
+  // nothing below it moves when the editor arrives.
+  const state =
+    useEditorState({
+      editor: maybe,
+      selector: ({ editor: e }) =>
+        !e
+          ? NOT_READY
+          : {
+              bold: e.isActive("bold"),
+              italic: e.isActive("italic"),
+              underline: e.isActive("underline"),
+              strike: e.isActive("strike"),
+              sub: e.isActive("subscript"),
+              sup: e.isActive("superscript"),
+              bullet: e.isActive("bulletList"),
+              ordered: e.isActive("orderedList"),
+              task: e.isActive("taskList"),
+              link: e.isActive("link"),
+              table: e.isActive("table"),
+              block: e.isActive("heading", { level: 2 })
+                ? "h2"
+                : e.isActive("heading", { level: 3 })
+                  ? "h3"
+                  : e.isActive("heading", { level: 4 })
+                    ? "h4"
+                    : "p",
+              quote: e.isActive("blockquote"),
+              inList: e.isActive("listItem") || e.isActive("taskItem"),
+              canMerge: e.can().mergeOrSplit(),
+              canUndo: e.can().undo(),
+              canRedo: e.can().redo(),
+            },
+    }) ?? NOT_READY;
+  const editor = maybe as Editor;
   const c = () => editor.chain().focus();
   const full = level === "full";
   const question = level !== "short";
@@ -303,165 +436,326 @@ function Toolbar({ editor, level, panel, setPanel, labelId }: { editor: Editor; 
   const toggle = (p: Exclude<Panel, null>) => setPanel(panel === p ? null : p);
 
   return (
-    <div role="toolbar" aria-labelledby={labelId} className="flex flex-wrap items-center gap-0.5 border-b border-slate-200 p-1">
-      {rich ? (
-        <>
-          <label className="sr-only" htmlFor={`${labelId}-style`}>
-            Text style
-          </label>
-          <select
-            id={`${labelId}-style`}
-            value={state.block}
-            onChange={(e) => {
-              const v = e.target.value;
-              if (v === "p") c().setParagraph().run();
-              else c().setHeading({ level: Number(v.slice(1)) as 2 | 3 | 4 }).run();
-            }}
-            className="min-h-9 rounded border border-slate-200 bg-white px-1 text-sm"
+    <div
+      role="toolbar"
+      aria-labelledby={labelId}
+      aria-disabled={maybe ? undefined : true}
+      className="border-b border-slate-200 p-1"
+    >
+      <fieldset
+        disabled={!maybe}
+        className="flex flex-wrap items-center gap-0.5"
+      >
+        {rich ? (
+          <>
+            <label className="sr-only" htmlFor={`${labelId}-style`}>
+              Text style
+            </label>
+            <select
+              id={`${labelId}-style`}
+              value={state.block}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === "p") c().setParagraph().run();
+                else
+                  c()
+                    .setHeading({ level: Number(v.slice(1)) as 2 | 3 | 4 })
+                    .run();
+              }}
+              className="min-h-9 rounded border border-slate-200 bg-white px-1 text-sm"
+            >
+              <option value="p">Normal text</option>
+              <option value="h2">Heading</option>
+              <option value="h3">Subheading</option>
+              <option value="h4">Small heading</option>
+            </select>
+          </>
+        ) : null}
+        <ToolButton
+          label="Bold"
+          shortcut="Ctrl+B"
+          active={state.bold}
+          onClick={() => c().toggleBold().run()}
+        >
+          <b>B</b>
+        </ToolButton>
+        <ToolButton
+          label="Italic"
+          shortcut="Ctrl+I"
+          active={state.italic}
+          onClick={() => c().toggleItalic().run()}
+        >
+          <i className="font-serif">I</i>
+        </ToolButton>
+        <ToolButton
+          label="Underline"
+          shortcut="Ctrl+U"
+          active={state.underline}
+          onClick={() => c().toggleUnderline().run()}
+        >
+          <u>U</u>
+        </ToolButton>
+        {rich ? (
+          <ToolButton
+            label="Strikethrough"
+            active={state.strike}
+            onClick={() => c().toggleStrike().run()}
           >
-            <option value="p">Normal text</option>
-            <option value="h2">Heading</option>
-            <option value="h3">Subheading</option>
-            <option value="h4">Small heading</option>
-          </select>
-        </>
-      ) : null}
-      <ToolButton label="Bold" shortcut="Ctrl+B" active={state.bold} onClick={() => c().toggleBold().run()}>
-        <b>B</b>
-      </ToolButton>
-      <ToolButton label="Italic" shortcut="Ctrl+I" active={state.italic} onClick={() => c().toggleItalic().run()}>
-        <i className="font-serif">I</i>
-      </ToolButton>
-      <ToolButton label="Underline" shortcut="Ctrl+U" active={state.underline} onClick={() => c().toggleUnderline().run()}>
-        <u>U</u>
-      </ToolButton>
-      {rich ? (
-        <ToolButton label="Strikethrough" active={state.strike} onClick={() => c().toggleStrike().run()}>
-          <s>S</s>
+            <s>S</s>
+          </ToolButton>
+        ) : null}
+        <ToolButton
+          label="Subscript"
+          active={state.sub}
+          onClick={() => c().toggleSubscript().run()}
+        >
+          x<sub>2</sub>
         </ToolButton>
-      ) : null}
-      <ToolButton label="Subscript" active={state.sub} onClick={() => c().toggleSubscript().run()}>
-        x<sub>2</sub>
-      </ToolButton>
-      <ToolButton label="Superscript" active={state.sup} onClick={() => c().toggleSuperscript().run()}>
-        x<sup>2</sup>
-      </ToolButton>
-      {rich ? (
-        <>
-          <PaletteSelect
-            label="Text color"
-            options={COLOR_NAMES}
-            onPick={(v) => (v ? c().setMark("textColor", { color: v }).run() : c().unsetMark("textColor").run())}
-          />
-          <PaletteSelect
-            label="Highlight"
-            options={HIGHLIGHT_NAMES}
-            onPick={(v) => (v ? c().setMark("highlightColor", { color: v }).run() : c().unsetMark("highlightColor").run())}
-          />
-        </>
-      ) : null}
-      <span className="mx-1 h-6 w-px bg-slate-200" aria-hidden />
-      <ToolButton label="Bulleted list" shortcut="Ctrl+Shift+8" active={state.bullet} onClick={() => c().toggleBulletList().run()}>
-        • List
-      </ToolButton>
-      <ToolButton label="Numbered list" shortcut="Ctrl+Shift+7" active={state.ordered} onClick={() => c().toggleOrderedList().run()}>
-        1. List
-      </ToolButton>
-      {rich ? (
-        <ToolButton label="Checklist" active={state.task} onClick={() => c().toggleTaskList().run()}>
-          ☐ List
+        <ToolButton
+          label="Superscript"
+          active={state.sup}
+          onClick={() => c().toggleSuperscript().run()}
+        >
+          x<sup>2</sup>
         </ToolButton>
-      ) : null}
-      {state.inList ? (
-        <>
-          <ToolButton label="Indent" shortcut="Tab" onClick={() => c().sinkListItem(state.task ? "taskItem" : "listItem").run()}>
-            →
+        {rich ? (
+          <>
+            <PaletteSelect
+              label="Text color"
+              options={COLOR_NAMES}
+              onPick={(v) =>
+                v
+                  ? c().setMark("textColor", { color: v }).run()
+                  : c().unsetMark("textColor").run()
+              }
+            />
+            <PaletteSelect
+              label="Highlight"
+              options={HIGHLIGHT_NAMES}
+              onPick={(v) =>
+                v
+                  ? c().setMark("highlightColor", { color: v }).run()
+                  : c().unsetMark("highlightColor").run()
+              }
+            />
+          </>
+        ) : null}
+        <span className="mx-1 h-6 w-px bg-slate-200" aria-hidden />
+        <ToolButton
+          label="Bulleted list"
+          shortcut="Ctrl+Shift+8"
+          active={state.bullet}
+          onClick={() => c().toggleBulletList().run()}
+        >
+          • List
+        </ToolButton>
+        <ToolButton
+          label="Numbered list"
+          shortcut="Ctrl+Shift+7"
+          active={state.ordered}
+          onClick={() => c().toggleOrderedList().run()}
+        >
+          1. List
+        </ToolButton>
+        {rich ? (
+          <ToolButton
+            label="Checklist"
+            active={state.task}
+            onClick={() => c().toggleTaskList().run()}
+          >
+            ☐ List
           </ToolButton>
-          <ToolButton label="Outdent" shortcut="Shift+Tab" onClick={() => c().liftListItem(state.task ? "taskItem" : "listItem").run()}>
-            ←
-          </ToolButton>
-        </>
-      ) : null}
-      {rich ? (
-        <PaletteSelect
-          label="Align"
-          options={{ center: "Center", right: "Right", justify: "Justify" }}
-          noneLabel="Left"
-          onPick={(v) => c().setAlign((v as "center" | "right" | "justify" | null) ?? null).run()}
-        />
-      ) : null}
-      <span className="mx-1 h-6 w-px bg-slate-200" aria-hidden />
-      <ToolButton label="Link" shortcut="Ctrl+K" active={state.link || panel === "link"} onClick={() => toggle("link")}>
-        Link
-      </ToolButton>
-      <ToolButton label="Math" active={panel === "math"} onClick={() => toggle("math")}>
-        ∑ Math
-      </ToolButton>
-      {question ? (
-        <>
-          <ToolButton label="Picture" active={panel === "picture"} onClick={() => toggle("picture")}>
-            Picture
-          </ToolButton>
-          <ToolButton label="Quote" active={state.quote} onClick={() => c().toggleBlockquote().run()}>
-            “ Quote
-          </ToolButton>
-          <ToolButton label="Divider" onClick={() => c().setHorizontalRule().run()}>
-            ― Divider
-          </ToolButton>
-          <ToolButton label="Table" active={state.table} onClick={() => c().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>
-            Table
-          </ToolButton>
-          <ToolButton label={full ? "Embed" : "Video"} active={panel === "embed"} onClick={() => toggle("embed")}>
-            {full ? "Embed" : "Video"}
-          </ToolButton>
-          <PaletteSelect label="Box" options={BOX_NAMES} noneLabel="No box" onPick={(v) => (v ? c().wrapIn("box", { kind: v }).run() : c().lift("box").run())} />
-        </>
-      ) : null}
-      {full ? (
-        <>
-          <ToolButton label="Two columns" onClick={() => c().insertContent(TWO_COLUMNS).run()}>
-            ▥ Columns
-          </ToolButton>
-          <ToolButton label="Show/hide section" onClick={() => c().insertContent(SECTION).run()}>
-            ▸ Section
-          </ToolButton>
-        </>
-      ) : null}
-      {state.table ? (
-        <>
-          <ToolButton label="Add row" onClick={() => c().addRowAfter().run()}>
-            + Row
-          </ToolButton>
-          <ToolButton label="Add column" onClick={() => c().addColumnAfter().run()}>
-            + Column
-          </ToolButton>
-          <ToolButton label="Delete row" onClick={() => c().deleteRow().run()}>
-            − Row
-          </ToolButton>
-          <ToolButton label="Delete column" onClick={() => c().deleteColumn().run()}>
-            − Column
-          </ToolButton>
-          <ToolButton label="Merge or split cells" disabled={!state.canMerge} onClick={() => c().mergeOrSplit().run()}>
-            Merge
-          </ToolButton>
-          <ToolButton label="Delete table" onClick={() => c().deleteTable().run()}>
-            Delete table
-          </ToolButton>
-        </>
-      ) : null}
-      <span className="mx-1 h-6 w-px bg-slate-200" aria-hidden />
-      <ToolButton label="Undo" shortcut="Ctrl+Z" disabled={!state.canUndo} onClick={() => c().undo().run()}>
-        ↶
-      </ToolButton>
-      <ToolButton label="Redo" shortcut="Ctrl+Shift+Z" disabled={!state.canRedo} onClick={() => c().redo().run()}>
-        ↷
-      </ToolButton>
+        ) : null}
+        {state.inList ? (
+          <>
+            <ToolButton
+              label="Indent"
+              shortcut="Tab"
+              onClick={() =>
+                c()
+                  .sinkListItem(state.task ? "taskItem" : "listItem")
+                  .run()
+              }
+            >
+              →
+            </ToolButton>
+            <ToolButton
+              label="Outdent"
+              shortcut="Shift+Tab"
+              onClick={() =>
+                c()
+                  .liftListItem(state.task ? "taskItem" : "listItem")
+                  .run()
+              }
+            >
+              ←
+            </ToolButton>
+          </>
+        ) : null}
+        {rich ? (
+          <PaletteSelect
+            label="Align"
+            options={{ center: "Center", right: "Right", justify: "Justify" }}
+            noneLabel="Left"
+            onPick={(v) =>
+              c()
+                .setAlign((v as "center" | "right" | "justify" | null) ?? null)
+                .run()
+            }
+          />
+        ) : null}
+        <span className="mx-1 h-6 w-px bg-slate-200" aria-hidden />
+        <ToolButton
+          label="Link"
+          shortcut="Ctrl+K"
+          active={state.link || panel === "link"}
+          onClick={() => toggle("link")}
+        >
+          Link
+        </ToolButton>
+        <ToolButton
+          label="Math"
+          active={panel === "math"}
+          onClick={() => toggle("math")}
+        >
+          ∑ Math
+        </ToolButton>
+        {question ? (
+          <>
+            <ToolButton
+              label="Picture"
+              active={panel === "picture"}
+              onClick={() => toggle("picture")}
+            >
+              Picture
+            </ToolButton>
+            <ToolButton
+              label="Quote"
+              active={state.quote}
+              onClick={() => c().toggleBlockquote().run()}
+            >
+              “ Quote
+            </ToolButton>
+            <ToolButton
+              label="Divider"
+              onClick={() => c().setHorizontalRule().run()}
+            >
+              ― Divider
+            </ToolButton>
+            <ToolButton
+              label="Table"
+              active={state.table}
+              onClick={() =>
+                c().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
+              }
+            >
+              Table
+            </ToolButton>
+            <ToolButton
+              label={full ? "Embed" : "Video"}
+              active={panel === "embed"}
+              onClick={() => toggle("embed")}
+            >
+              {full ? "Embed" : "Video"}
+            </ToolButton>
+            <PaletteSelect
+              label="Box"
+              options={BOX_NAMES}
+              noneLabel="No box"
+              onPick={(v) =>
+                v ? c().wrapIn("box", { kind: v }).run() : c().lift("box").run()
+              }
+            />
+          </>
+        ) : null}
+        {full ? (
+          <>
+            <ToolButton
+              label="Two columns"
+              onClick={() => c().insertContent(TWO_COLUMNS).run()}
+            >
+              ▥ Columns
+            </ToolButton>
+            <ToolButton
+              label="Show/hide section"
+              onClick={() => c().insertContent(SECTION).run()}
+            >
+              ▸ Section
+            </ToolButton>
+          </>
+        ) : null}
+        {state.table ? (
+          <>
+            <ToolButton label="Add row" onClick={() => c().addRowAfter().run()}>
+              + Row
+            </ToolButton>
+            <ToolButton
+              label="Add column"
+              onClick={() => c().addColumnAfter().run()}
+            >
+              + Column
+            </ToolButton>
+            <ToolButton
+              label="Delete row"
+              onClick={() => c().deleteRow().run()}
+            >
+              − Row
+            </ToolButton>
+            <ToolButton
+              label="Delete column"
+              onClick={() => c().deleteColumn().run()}
+            >
+              − Column
+            </ToolButton>
+            <ToolButton
+              label="Merge or split cells"
+              disabled={!state.canMerge}
+              onClick={() => c().mergeOrSplit().run()}
+            >
+              Merge
+            </ToolButton>
+            <ToolButton
+              label="Delete table"
+              onClick={() => c().deleteTable().run()}
+            >
+              Delete table
+            </ToolButton>
+          </>
+        ) : null}
+        <span className="mx-1 h-6 w-px bg-slate-200" aria-hidden />
+        <ToolButton
+          label="Undo"
+          shortcut="Ctrl+Z"
+          disabled={!state.canUndo}
+          onClick={() => c().undo().run()}
+        >
+          ↶
+        </ToolButton>
+        <ToolButton
+          label="Redo"
+          shortcut="Ctrl+Shift+Z"
+          disabled={!state.canRedo}
+          onClick={() => c().redo().run()}
+        >
+          ↷
+        </ToolButton>
+      </fieldset>
     </div>
   );
 }
 
 /** A small menu over a fixed palette; picking applies to the selection, then resets. */
-function PaletteSelect({ label, options, onPick, noneLabel = "None" }: { label: string; options: Record<string, string>; onPick: (v: string | null) => void; noneLabel?: string }) {
+function PaletteSelect({
+  label,
+  options,
+  onPick,
+  noneLabel = "None",
+}: {
+  label: string;
+  options: Record<string, string>;
+  onPick: (v: string | null) => void;
+  noneLabel?: string;
+}) {
   return (
     <select
       aria-label={label}
@@ -484,20 +778,46 @@ function PaletteSelect({ label, options, onPick, noneLabel = "None" }: { label: 
   );
 }
 
-function PanelFor({ editor, panel, level, close }: { editor: Editor; panel: Exclude<Panel, null>; level: RichLevel; close: () => void }) {
+function PanelFor({
+  editor,
+  panel,
+  level,
+  close,
+}: {
+  editor: Editor;
+  panel: Exclude<Panel, null>;
+  level: RichLevel;
+  close: () => void;
+}) {
   // Math that's selected (clicked) is edited in place.
   const [editing] = useState(() => {
     const sel = editor.state.selection;
-    return panel === "math" && sel instanceof NodeSelection && (sel.node.type.name === "mathInline" || sel.node.type.name === "mathBlock") ? sel.node : null;
+    return panel === "math" &&
+      sel instanceof NodeSelection &&
+      (sel.node.type.name === "mathInline" ||
+        sel.node.type.name === "mathBlock")
+      ? sel.node
+      : null;
   });
   const [text, setText] = useState(() =>
-    panel === "link" ? ((editor.getAttributes("link").href as string | undefined) ?? "") : editing ? String(editing.attrs.latex ?? "") : "",
+    panel === "link"
+      ? ((editor.getAttributes("link").href as string | undefined) ?? "")
+      : editing
+        ? String(editing.attrs.latex ?? "")
+        : "",
   );
   const [display, setDisplay] = useState(editing?.type.name === "mathBlock");
   const [alt, setAlt] = useState("");
   const [error, setError] = useState<string | null>(null);
   const inputId = useId();
-  const label = panel === "link" ? "Link address" : panel === "math" ? "Math (LaTeX)" : panel === "picture" ? "Picture address" : "Link or embed code";
+  const label =
+    panel === "link"
+      ? "Link address"
+      : panel === "math"
+        ? "Math (LaTeX)"
+        : panel === "picture"
+          ? "Picture address"
+          : "Link or embed code";
   const hint =
     panel === "link"
       ? "Starts with https://. Leave it empty and press Apply to remove the link."
@@ -515,14 +835,22 @@ function PanelFor({ editor, panel, level, close }: { editor: Editor; panel: Excl
         editor.chain().focus().extendMarkRange("link").unsetLink().run();
         return close();
       }
-      if (!/^(https:\/\/|mailto:)/i.test(url)) return setError("A link has to start with https://.");
-      editor.chain().focus().extendMarkRange("link").setLink({ href: url }).run();
+      if (!/^(https:\/\/|mailto:)/i.test(url))
+        return setError("A link has to start with https://.");
+      editor
+        .chain()
+        .focus()
+        .extendMarkRange("link")
+        .setLink({ href: url })
+        .run();
       return close();
     }
     if (panel === "picture") {
       const src = text.trim();
-      if (!/^https:\/\/[^\s]+$/i.test(src)) return setError("A picture's address has to start with https://.");
-      if (!alt.trim()) return setError("Describe the picture for students who can't see it.");
+      if (!/^https:\/\/[^\s]+$/i.test(src))
+        return setError("A picture's address has to start with https://.");
+      if (!alt.trim())
+        return setError("Describe the picture for students who can't see it.");
       editor.chain().focus().setImage({ src, alt: alt.trim() }).run();
       return close();
     }
@@ -532,7 +860,10 @@ function PanelFor({ editor, panel, level, close }: { editor: Editor; panel: Excl
       editor
         .chain()
         .focus()
-        .insertContent({ type: display ? "mathBlock" : "mathInline", attrs: { latex: text.trim() } })
+        .insertContent({
+          type: display ? "mathBlock" : "mathInline",
+          attrs: { latex: text.trim() },
+        })
         .run();
       return close();
     }
@@ -542,12 +873,21 @@ function PanelFor({ editor, panel, level, close }: { editor: Editor; panel: Excl
       editor
         .chain()
         .focus()
-        .insertContent({ type: "text", text: read.host, marks: [{ type: "link", attrs: { href: read.url } }] })
+        .insertContent({
+          type: "text",
+          text: read.host,
+          marks: [{ type: "link", attrs: { href: read.url } }],
+        })
         .run();
       return close();
     }
-    if (level === "question" && !["youtube", "vimeo", "loom", "drive"].includes(read.embed.provider)) {
-      return setError("Only videos can go in a question. Use a link for this one.");
+    if (
+      level === "question" &&
+      !["youtube", "vimeo", "loom", "drive"].includes(read.embed.provider)
+    ) {
+      return setError(
+        "Only videos can go in a question. Use a link for this one.",
+      );
     }
     editor
       .chain()
@@ -558,9 +898,15 @@ function PanelFor({ editor, panel, level, close }: { editor: Editor; panel: Excl
   };
 
   return (
-    <div className="flex flex-wrap items-end gap-2 border-b border-slate-200 bg-slate-50 p-2" data-testid={`editor-panel-${panel}`}>
+    <div
+      className="flex flex-wrap items-end gap-2 border-b border-slate-200 bg-slate-50 p-2"
+      data-testid={`editor-panel-${panel}`}
+    >
       <div className="min-w-0 flex-1">
-        <label htmlFor={inputId} className="block text-xs font-medium text-slate-700">
+        <label
+          htmlFor={inputId}
+          className="block text-xs font-medium text-slate-700"
+        >
           {label}
         </label>
         <input
@@ -593,15 +939,28 @@ function PanelFor({ editor, panel, level, close }: { editor: Editor; panel: Excl
       </div>
       {panel === "picture" ? (
         <div className="min-w-0 flex-1">
-          <label htmlFor={`${inputId}-alt`} className="block text-xs font-medium text-slate-700">
+          <label
+            htmlFor={`${inputId}-alt`}
+            className="block text-xs font-medium text-slate-700"
+          >
             Describe it (for students who can&rsquo;t see it)
           </label>
-          <input id={`${inputId}-alt`} value={alt} onChange={(e) => setAlt(e.target.value)} className={`${inputClass} w-full`} />
+          <input
+            id={`${inputId}-alt`}
+            value={alt}
+            onChange={(e) => setAlt(e.target.value)}
+            className={`${inputClass} w-full`}
+          />
         </div>
       ) : null}
       {panel === "math" ? (
         <label className="flex items-center gap-1 text-sm">
-          <input type="checkbox" checked={display} onChange={(e) => setDisplay(e.target.checked)} /> On its own line
+          <input
+            type="checkbox"
+            checked={display}
+            onChange={(e) => setDisplay(e.target.checked)}
+          />{" "}
+          On its own line
         </label>
       ) : null}
       <button type="button" onClick={apply} className={primaryButtonClass}>
@@ -622,7 +981,15 @@ function PanelFor({ editor, panel, level, close }: { editor: Editor; panel: Excl
 }
 
 /** The "/" menu: a list of blocks to insert; arrow keys move, Enter picks, Escape closes. */
-function SlashMenu({ level, onPick, onClose }: { level: RichLevel; onPick: (key: string) => void; onClose: () => void }) {
+function SlashMenu({
+  level,
+  onPick,
+  onClose,
+}: {
+  level: RichLevel;
+  onPick: (key: string) => void;
+  onClose: () => void;
+}) {
   const items = SLASH_ITEMS.filter((i) => i.levels.includes(level));
   const [at, setAt] = useState(0);
   const list = useRef<HTMLUListElement>(null);
@@ -631,7 +998,10 @@ function SlashMenu({ level, onPick, onClose }: { level: RichLevel; onPick: (key:
     list.current?.focus();
   }, []);
   return (
-    <div className="border-b border-slate-200 bg-slate-50 p-2" data-testid="editor-slash-menu">
+    <div
+      className="border-b border-slate-200 bg-slate-50 p-2"
+      data-testid="editor-slash-menu"
+    >
       <p id={`${listId}-label`} className="text-xs font-medium text-slate-700">
         Insert (↑ ↓ to move, Enter to pick, Esc to close)
       </p>
@@ -643,14 +1013,16 @@ function SlashMenu({ level, onPick, onClose }: { level: RichLevel; onPick: (key:
         aria-activedescendant={`${listId}-${at}`}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") setAt((a) => (a + 1) % items.length);
-          else if (e.key === "ArrowUp") setAt((a) => (a - 1 + items.length) % items.length);
+          else if (e.key === "ArrowUp")
+            setAt((a) => (a - 1 + items.length) % items.length);
           else if (e.key === "Enter") onPick(items[at].key);
           else if (e.key === "Escape" || e.key === "Tab") onClose();
           else return;
           e.preventDefault();
         }}
         onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onClose();
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+            onClose();
         }}
         className="mt-1 grid grid-cols-2 gap-1 focus:outline-none sm:grid-cols-4"
       >

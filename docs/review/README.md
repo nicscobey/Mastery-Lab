@@ -28,6 +28,25 @@ Each has a recommended answer in the place named.
      unit's practices count toward one target; points are rounded to one
      decimal; a student removed before the due date keeps what they earned.
 
+4. **The rich-text rule in `docs/ux-principles.md`:** the Resources plan
+   (R1) asks me to add "any text a teacher writes for students uses the
+   editor" to `docs/ux-principles.md`, but an earlier instruction said not
+   to edit that file. I haven't. Say "add the rule" and I will (it's also
+   in `docs/resources-design.md` §1a either way).
+5. **R6 (videos stored in STEMwise)** waits on your video hosting choice
+   (`docs/resources-design.md` §5).
+
+# The full editor (R1, Dec 19, 2026)
+
+- **`full-editor`** (R1, from `main`; no database changes): **the new
+  editor, at three levels.** Practice and assessment instructions now have
+  headings, colors, boxes, tables, math (KaTeX, chemistry too), pictures by
+  address, embeds (YouTube, Drive, Docs, Slides, PhET, Desmos and more, in
+  sandboxed frames), a "/" menu, and item links that open the right page
+  for teacher or student. Old instructions look the same. The item-link
+  picker and moving every other text box over are R1b. Review:
+  `docs/review/full-editor.md`.
+
 # Game mode, steps 2 to 4 (Dec 18, 2026)
 
 Built from Nic's answers in `docs/game-mode-design.md`. Branches in order,

@@ -1,14 +1,14 @@
-# Review: the full editor (R1) — in progress, not ready
+# Review: the full editor (R1)
 
-Branch `full-editor`, from `main` (36dd6fa, the docs commit that queued
-R1–R6). Design: `docs/resources-design.md` §1, §1a, §2. Queue item R1.
+Branch `full-editor`, from `main` (4cc078a). Design:
+`docs/resources-design.md` §1, §1a, §2. Queue item R1. No migrations.
 
-**Status:** started in the last hours of the Dec 19 unsupervised run. The
-safety pieces (what may be stored and how it's drawn) are built and
-tested; the editor itself is not. Nothing on screen has changed yet, and
-nothing here should be deployed.
+**What changes on screen:** practice and assessment instructions use the
+new editor (at the Full level), and students, previews and the printed test
+show them with math, tables, boxes and embeds. Everything else that has
+rich text today keeps the old editor until R1b.
 
-## Built so far
+## What's built
 
 1. **Embeds, allowlisted and stored as data** (`lib/embeds.ts`). A teacher
    pastes a link or a site's embed code; STEMwise works out the provider
@@ -16,65 +16,116 @@ nothing here should be deployed.
    frame address is always rebuilt from the provider's template, never
    taken from what was pasted. Providers: YouTube (privacy-enhanced),
    Vimeo, Loom, Google Drive video; Google Docs, Slides, Sheets, Forms,
-   Drawings (shared and published); OneDrive and the Office viewer; PhET,
-   Desmos, GeoGebra; Padlet, Canva, Quizlet. Any other web address becomes
-   a link card. Frames are sandboxed (never top-level navigation) and lazy,
-   with "Can't see it? Open it in a new tab" under each.
+   Drawings; OneDrive and the Office viewer; PhET, Desmos, GeoGebra;
+   Padlet, Canva, Quizlet. Any other web address becomes a link. Frames are
+   sandboxed (never top-level navigation) and lazy, with "Can't see it?
+   Open it in a new tab" under each.
 2. **One sanitizer, three levels** (`lib/rich-text-levels.ts`): Short,
-   Question and Full, each with its own allowlist, per design §1a. Full
-   keeps headings, alignment, the text color and highlight palettes (by
-   class, never by style), strikethrough, quotes, dividers, the four
-   highlight boxes, collapsible sections, two columns, checklists, tables
-   (header cells, merged cells, widths), math (stored as LaTeX), embeds,
-   and links to STEMwise items (stored by id). What a level doesn't allow
-   keeps its words: a heading becomes a paragraph, a table's rows become
-   lines, an embed becomes a link to it.
-3. **Drawing stored rich text** (`lib/rich-render.ts`): embed nodes become
-   the sandboxed frames; math nodes go through a math renderer (KaTeX, to
-   be plugged in), or show their LaTeX where there's none.
-4. **Old text is safe.** Today's sanitizer (`lib/rich-text.ts`) is
-   untouched, and a test proves text saved by today's editor comes out of
-   Full and Question exactly as it went in.
+   Question and Full, each with its own allowlist (design §1a). What a
+   level doesn't allow keeps its words (a heading becomes a paragraph, an
+   embed becomes a link to it).
+3. **Drawing stored rich text** (`lib/rich-render.ts`, `app/ui/rich-content.tsx`):
+   embeds become the sandboxed frames; math is drawn by KaTeX with mhchem
+   (`lib/katex-math.ts`, `trust: false`), or shown as its LaTeX if it
+   can't be drawn.
+4. **The editor** (`app/ui/editor/full-editor.tsx`, Tiptap 3.35.3, MIT),
+   one component with a `level` setting. Its tools match exactly what the
+   level's sanitizer keeps, and everything it hands over is sanitized
+   again for the level before saving (and again on the server).
+   - Text: Normal, Heading, Subheading, Small heading; bold, italic,
+     underline, strikethrough, sub/superscript; text color and highlight
+     from fixed palettes; alignment.
+   - Lists: bulleted, numbered, checklist; Indent and Outdent buttons
+     (and Tab / Shift+Tab inside a list).
+   - Blocks: quote, Note/Tip/Warning/Safety boxes (icon and word, not
+     color alone), divider, two columns (stack on a phone), show/hide
+     section ("Show answer").
+   - Tables: insert with a header row, add/delete rows and columns, merge
+     or split cells, delete table; tables scroll sideways on a phone.
+   - Math: LaTeX with a plain message when it can't be drawn; click the
+     math, then Math, to change it.
+   - Pictures by web address, with a required description.
+   - Embeds: paste a link or embed code; the editor shows a card (it
+     never loads the other site while editing).
+   - A "/" menu on an empty line: arrows, Enter, Esc.
+   - Undo and redo, and the existing "✓ Saved automatically" pill.
+5. **Item links** (`/go/<kind>/<id>`, `lib/item-links.ts`): a stored item
+   link opens the item for whoever clicks it: the teacher's own page, or
+   the student's own period's copy (through the student-only views). It
+   fails closed, with "This link doesn't open for you" and what to do.
+6. **Instructions on Full.** Practice and assessment instructions save
+   through the Full sanitizer (`lib/instructions.ts`) and show through
+   `RichContent` on the student pages, previews and the printed test.
+7. **Old text is safe.** A test proves text saved by today's editor comes
+   out of Full exactly as it went in, so existing instructions look the
+   same. Nothing stored is rewritten.
 
-## Still to build (in this order)
+## Decisions
 
-- Install Tiptap 3 and KaTeX (all MIT; Tiptap 3.35 supports React 19).
-  Checked: `@tiptap/react`, `@tiptap/pm`, `@tiptap/starter-kit`,
-  `@tiptap/extension-table`, `-text-align`, `-text-style`, `-highlight`,
-  `-task-list`, `-subscript`, `-superscript`, `@tiptap/extensions`, `katex`.
-- The editor component (`level` prop) with the toolbar groups, the "/"
-  menu, shortcuts, paste, autosave pill, the embed and item-link pickers;
-  custom nodes matching the stored shapes above (box, columns, math,
-  embed, colors by class).
-- `/go/<kind>/<id>`: an item link opens the item for whoever clicks it
-  (the teacher's page, or the student's own period's copy).
-- Practice and assessment instructions switch to Full (the editor and
-  every place they're shown).
-- The base-standard rule in `docs/ux-principles.md` and the review question
-  in `docs/how-we-work.md` (see "Waiting for you").
-- Accessibility pass, phone width, browser specs.
-
-## Decisions so far
-
-1. **The old sanitizer stays as it is** for text saved today; the new
-   levels are a separate sanitizer. Instructions move to Full when the new
-   editor replaces the old one. This way nothing stored can change look by
-   accident while the editor is being built.
-2. **The app has no content-security policy today**, so there's no
-   frame-src to extend. `EMBED_FRAME_HOSTS` lists every host a frame can
-   come from, ready for when one is added. Adding a site-wide policy is its
-   own change (it can break labs and sign-in), so it isn't part of R1.
-3. **Flip** (on the design's list) shut down in 2024: its links are link
-   cards. Nearpod and Pear Deck are link cards too (their pages refuse to
-   be framed).
+1. **The old sanitizer and editor stay** for the places R1b moves over
+   (and the dev playground, which spec 25 tests).
+2. **No content-security policy exists today**, so there's no frame-src to
+   extend. `EMBED_FRAME_HOSTS` lists every host a frame can come from, ready
+   for when one is added. A site-wide policy is its own change (it can
+   break labs and sign-in).
+3. **Flip** shut down in 2024: its links are plain links. Nearpod and Pear
+   Deck are plain links too (their pages refuse to be framed).
 4. **A Google Form's editing address is refused** with "In the form, use
    Send › link (or embed) and paste that", since students can't open it.
 5. **At the Question level only video embeds stay** (YouTube, Vimeo, Loom,
-   Drive video): the design keeps "video clips" in questions and drops
-   embeds that leave the page.
+   Drive video).
+6. **Instructions keep their 20,000-character limit** (the database
+   checks it). Embeds and math are stored as short data, so this is
+   plenty. Going over it says "These instructions are too long to save.
+   Shorten them, or put the long part in a resource." No migration.
+7. **The item-link picker comes with R1b**, where every editor knows its
+   class. R1 builds and stores item links (by activity id, or unit id for
+   a unit) and the `/go` page that opens them. Resource links open nothing
+   until R2 makes resources.
+8. **Pictures are by web address for now**, with a description required.
+   Uploading, pasting and dragging pictures in is R2 (design §3). A pasted
+   picture keeps its web address until then.
+9. **Column widths aren't set by dragging yet.** Widths that are already
+   stored (from Canvas, later) are kept and shown.
+10. **Text color, highlight, alignment and boxes are small menus**, not
+    pop-up palettes, so they work by keyboard and screen reader with no
+    extra code. Each says its color in words.
+11. **"Not a link" is refused the same way in every browser.** Chrome
+    accepts addresses with spaces as a host name, so the embed reader now
+    checks for spaces and a real host name first (a unit test covers it).
+12. **The toolbar is one row of buttons that wraps**, reached by Tab.
+    Arrow keys between buttons (a "roving" toolbar) aren't built; every
+    button has a name and shows its shortcut on hover.
 
 ## Checks
 
-Unit tests so far: `lib/test/embeds.test.ts` (9), `rich-text-levels.test.ts`
-(11), `rich-render.test.ts` (4), and today's `rich-text.test.ts` unchanged
-(7): all pass. The full checks haven't been run on this branch yet.
+- Unit: `embeds.test.ts` (10), `rich-text-levels.test.ts` (11),
+  `rich-render.test.ts` (4), and today's `rich-text.test.ts` unchanged.
+- Browser while building: spec 63 (new) in Chromium and WebKit, and the
+  specs that use instructions (07, 26, 31) all pass.
+- Full checks: (filled in after the full run.)
+
+## Can the database go first?
+
+There's no migration, so there's nothing to push to the database.
+
+## Hand test
+
+1. Open a practice, then **Settings**. The instructions box has a toolbar
+   that wraps neatly. Try it at phone width too.
+2. Type a line, then press **/** on a new empty line. A menu of blocks
+   appears; arrow down to **Table** and press Enter. You see a 3×3 table
+   with a header row.
+3. Click **∑ Math**, type `\ce{2H2 + O2 -> 2H2O}` and press Insert. The
+   equation is drawn. Click it, then **∑ Math** again: you can change it.
+4. Choose **Box → Warning** with the cursor in a paragraph. It gets an
+   orange edge and the word "Warning". Is that clear enough at a glance?
+5. Click **Embed** and paste a PhET simulation link, then a Google Slides
+   link. Each shows as a card in the editor.
+6. Open the practice as a student (Try it as a student, or a student
+   account). The simulation and slides appear in frames, each with "Can't
+   see it? Open it in a new tab" under it, and the equation is drawn.
+7. Print a test that has instructions with math: the math prints; frames
+   don't.
+8. Open an existing practice whose instructions were written before
+   today. They look exactly as before.
