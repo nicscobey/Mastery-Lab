@@ -143,10 +143,14 @@ live).
   finds rich columns created with a table (it only looked at `alter
   table … add column` before), and the passage body is checked to be at
   the Question level.
-- DB tests: `shared-passages.test.mjs` (6 tests) and `catalog.test.mjs`
-  pass: 18 of 18. Full DB suite: see below.
-- Browser: spec 76 (new) and the specs for what changed (03, 16, 32, 60,
-  69, 71): see below.
+- DB tests: full suite 488 of 488 pass (includes `shared-passages.test.mjs`,
+  6 tests, `catalog.test.mjs` and `shuffle.test.mjs`).
+- Browser (Chromium): spec 76 (new, 4 tests) passes. The specs for what
+  changed (03 skill page, 16 test sitting, 32 printing, 60 question
+  pictures, 69 all that apply, 71 fill in the blanks) all pass: 47 tests.
+  Spec 76 needed three test fixes on the way (an alert selector, entering
+  full screen) and found one real bug, now fixed: a refused passage save
+  cleared the title the teacher had typed.
 - Full browser suite (Chromium and WebKit): **pending (run by the main
   session).**
 
