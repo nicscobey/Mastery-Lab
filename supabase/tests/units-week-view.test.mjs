@@ -3,7 +3,8 @@
 // default). Only the class's own teacher changes it; its students read it
 // with the class; a student elsewhere can't read it. The week view itself
 // draws on what students already read (U1–U3 cover that hidden entries never
-// reach them), so these tests are about the setting.
+// reach them); the last test checks it again with the class set to Week by
+// week.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { Session } from './lib/db.mjs';
@@ -60,4 +61,34 @@ test('as the student, another teacher or an outsider: refused, and nothing chang
   await assert.rejects(s.as(x.student, 'update public.courses set student_unit_view = $2 where id = $1', [x.c.courseId, 'week']));
   await assert.rejects(s.as(x.t, 'update public.courses set student_unit_view = $2 where id = $1', [x.c.courseId, 'week']));
   assert.deepEqual(await s.owner('select student_unit_view as v from public.courses where id = $1', [x.c.courseId]), [{ v: 'list' }]);
+});
+
+test('Week by week shows students nothing more: a hidden day and what is hidden under it never reach them', async () => {
+  const x = await setup();
+  const NEW = 'select public.new_unit_note($1, $2, $3, $4, $5, $6, $7, $8, $9) as id';
+  const one = async (uid, sql, params) => (await s.as(uid, sql, params))[0];
+  const unitId = (await one(x.t, 'select public.create_unit($1, $2) as id', [x.c.courseId, 'Unit 1'])).id;
+  const dayOne = (await one(x.t, NEW, [x.c.courseId, unitId, null, 'heading', 'Day one', null, null, '2027-02-01', '2027-02-01'])).id;
+  const dayTwo = (await one(x.t, NEW, [x.c.courseId, unitId, null, 'heading', 'Day two', null, null, '2027-02-02', '2027-02-02'])).id;
+  const secret = (await one(x.t, NEW, [x.c.courseId, unitId, null, 'text', null, '<p>Pop quiz</p>', 'Pop quiz', null, null])).id;
+  await s.as(x.t, 'select public.set_unit_visibility($1, false, null)', [unitId]); // shown (false: not hidden)
+  await s.as(x.t, 'select public.set_unit_note_visible($1, true)', [dayOne]);
+  await s.as(x.t, SET, [x.c.courseId, 'week']);
+  assert.deepEqual(await viewOf(x.student, x.c.courseId), ['week']);
+  const seen = async (uid) =>
+    (await s.as(uid, 'select title from public.unit_notes where id = any($1::uuid[]) order by title', [[dayOne, dayTwo, secret]])).map((r) => r.title);
+  const items = async (uid) =>
+    (await s.as(uid, 'select note_id from public.activities where note_id = any($1::uuid[])', [[dayOne, dayTwo, secret]])).map((r) => r.note_id);
+  // Only the shown day's words reach the student. (Their unit's activities
+  // rows, which hold only ids, kinds and order, are readable as since U1;
+  // the week view gets every title and word from unit_notes.)
+  assert.deepEqual(await seen(x.student), ['Day one']);
+  assert.deepEqual(
+    (await s.as(x.student, 'select count(*)::int as n from public.unit_notes where body_text ilike $1', ['%Pop quiz%']))[0].n,
+    0,
+  );
+  assert.deepEqual(await seen(x.outsider), []);
+  assert.deepEqual(await items(x.outsider), []);
+  // The teacher sees all three.
+  assert.equal((await seen(x.t)).length, 3);
 });
