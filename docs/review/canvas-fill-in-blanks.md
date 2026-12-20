@@ -122,7 +122,7 @@ never sends a question with blanks.
   before opening its collapsed "Preview the 5 questions" section. The
   test now opens it first (same checks); rerun: 7 passed, 0 failed.
 - Full browser suite: pending (run by the main session).
-- `fill-in-blanks` merged in again before finishing: already up to date.
+- `fill-in-blanks` merged in again before finishing (it brought only K3's review doc; nothing to rerun).
 
 ## Hand test
 
