@@ -96,6 +96,8 @@ const RPCS = [
   'fill_course_page', 'import_course_page', 'save_course_import_files',
   // U1: show and hide from the Units list.
   'set_unit_visibility',
+  // U2: headings, text and unit overviews.
+  'new_unit_note', 'remove_unit_note', 'save_unit_note', 'save_unit_overview', 'set_unit_note_visible',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 const ANON_RPCS = ['calendar_feed', 'calendars_to_sync', 'keep_alive', 'record_school_calendar_sync_error_by_key', 'sync_school_calendar_by_key'];
@@ -133,6 +135,8 @@ const RLS_HELPERS = [
   'can_read_syllabus',
   // U1: a unit shown to students (hidden, or not yet at its date: nothing in it is read).
   'practice_unit_shown', 'unit_shown',
+  // U2: a heading or text is read by its teacher, and by its class's students once shown (in a shown unit).
+  'can_read_note',
 ];
 // Called by the statistics views, which run as the signed-in teacher.
 const VIEW_HELPERS = [
@@ -169,10 +173,10 @@ after(async () => {
   await s.close();
 });
 
-test('97 tables, all with RLS enabled', async () => {
+test('99 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 98);
+  assert.equal(rows.length, 99);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -186,10 +190,10 @@ test('RLS policies are SELECT-only and cover every table except enrollment_code_
   assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts']);
 });
 
-test('authenticated: SELECT on 94 tables (not calendar_feeds) + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 96 tables (not calendar_feeds) + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 95);
+  assert.equal(full.length, 96);
   assert.ok(!full.some((r) => ['calendar_feeds', 'enrollment_code_attempts', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
