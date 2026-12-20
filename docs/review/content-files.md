@@ -32,9 +32,11 @@ Branch from `rich-text-everywhere` (R1b), so it goes live after R1 and R1b.
   stays linked and the page says so and what to do.
 - **A storage meter** on class settings: "2.1 MB of 10 GB used" (files and
   question pictures, all classes).
-- **Copies share the stored file.** Duplicating a practice or assessment,
-  and copying a class to next school year, use the same file; it isn't
-  stored again. A file is removed only when nothing uses it.
+- **Copies share the stored file.** Duplicating a practice or assessment
+  uses the same file; it isn't stored again. Copying a class to next school
+  year isn't built yet; when it is, its copies are recorded the same way
+  (the triggers below), so they'll share files too. A file is removed only
+  when nothing uses it.
 
 ## Migration
 
@@ -46,7 +48,7 @@ dropping what it adds):
   an item that uses it.
 - `content_file_uses`: which practice or assessment uses which file. Kept
   by triggers on `reviews` and `assessments` whenever their instructions
-  are written (saving, duplicating, copying a class). Only the item's own
+  are written (saving, duplicating, and any later copy). Only the item's own
   teacher's files count, so pasting another teacher's file id gives
   nothing. Teachers read their own rows.
 - Bucket `content-files`: private, 100 MB a file; pictures, PDF, Office and
