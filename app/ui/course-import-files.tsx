@@ -34,7 +34,10 @@ export function useImportFiles({
 }): ImportFiles {
   const inputId = useId();
   const { upload } = useFileUploads();
-  const [file, setFile] = useState<Blob | null>(() => heldExport(importId));
+  // undefined: use the export this page was given (the files' or the
+  // pictures' step may get it later); null: that export couldn't be read.
+  const [chosen, setFile] = useState<Blob | null | undefined>(undefined);
+  const file = chosen === undefined ? heldExport(importId) : chosen;
   const [results, setResults] = useState<Record<string, ImportFile>>(saved);
   const [lost, setLost] = useState<string[]>([]);
   const [working, setWorking] = useState(0);
@@ -45,13 +48,6 @@ export function useImportFiles({
   const toSave = useRef<Record<string, ImportFile>>({});
   const saving = useRef<Promise<void>>(Promise.resolve());
 
-  // The pictures' step may have been given the export since.
-  useEffect(() => {
-    if (!file) {
-      const held = heldExport(importId);
-      if (held) setFile(held);
-    }
-  });
 
   const flush = useCallback(() => {
     saving.current = saving.current.then(async () => {

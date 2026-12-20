@@ -72,10 +72,33 @@ what it adds and restoring `can_see_content_item`):
    row and `pinned_at` copy with the class, back to draft.
 7. **Every class's tabs scroll sideways at phone width** (the student's
    tabs didn't before; they now have up to three).
+8. **Fixed during checks: the editor no longer restarts after the first
+   save.** It was keyed by the syllabus row, which only exists once the
+   first save makes it, so a teacher pausing for a second while writing a
+   new syllabus would have lost their place in the text. It's now keyed by
+   the class.
 
 ## Checks
 
-(Filled in after the full run.)
+- Typecheck, lint, build: pass.
+- Unit tests: 602 pass. The first full run found that the syllabus text
+  wasn't listed with its editor level (`lib/student-text.ts`); it is now
+  (Full).
+- DB suite: 481 pass.
+- Full browser suite (Chromium and WebKit): 417 passed, 3 failed, 18
+  skipped, 2 didn't run. Fixed:
+  - 09 (Grades): the test expected the class tabs without Syllabus.
+  - 66 test 1 (Chromium): the editor restarted after the first save
+    (decision 8, a real bug).
+  - 45 "a wrong file says what to do" (Chromium only, under full load):
+    a one-off timeout. Rerun once with 09 and 66: 45 passed in both
+    browsers, as did 09.
+  - That rerun showed 66 test 1 failing in WebKit because both browsers
+    share the class (Chromium had already shown the syllabus). Test 1 now
+    starts by putting it back to a draft with Units off.
+  - 66 rerun alone: 11 passed, 0 failed (both browsers).
+- The fixes are in R5's (`canvas-pages`) full browser run too, which
+  contains this branch.
 
 ## Hand test
 
