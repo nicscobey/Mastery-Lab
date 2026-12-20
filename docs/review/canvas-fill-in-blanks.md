@@ -111,7 +111,18 @@ never sends a question with blanks.
 
 ## Checks
 
-(Filled in below as they run.)
+- Typecheck (`npx next typegen && npx tsc --noEmit`): clean.
+- Lint (full): clean.
+- Unit tests (full): 609 pass, 0 fail.
+- Build: pass.
+- DB suite (full): 482 pass, 0 fail (includes the new "Fill in the
+  blanks (K4)" course-import test).
+- Browser specs 74 and 59, Chromium and WebKit: spec 59 passed in both on the first run; spec 74
+  failed in both the first time because the test read the preview
+  before opening its collapsed "Preview the 5 questions" section. The
+  test now opens it first (same checks); rerun: 7 passed, 0 failed.
+- Full browser suite: pending (run by the main session).
+- `fill-in-blanks` merged in again before finishing: already up to date.
 
 ## Hand test
 
