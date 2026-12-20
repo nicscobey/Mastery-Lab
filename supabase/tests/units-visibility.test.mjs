@@ -195,3 +195,29 @@ test('new items start hidden: a new practice, assessment, lab and video have no 
   );
   assert.deepEqual(counts, { practice: 0, tests: 0, labs: 0, resource: false });
 });
+
+// One transaction as anon (a calendar app fetching the link, signed out).
+async function asAnon(sql, params = []) {
+  await s.begin();
+  try {
+    await s.query('set local role anon');
+    const rows = await s.query(sql, params);
+    await s.commit();
+    return rows;
+  } catch (error) {
+    await s.rollback().catch(() => {});
+    throw error;
+  }
+}
+
+test("a student's calendar feed leaves out a hidden unit's work", async () => {
+  const x = await setup();
+  // A due time puts practice in the feed.
+  await s.as(x.t, 'select public.set_formative_due_date($1, now() + interval \'2 days\')', [x.practice]);
+  const token = (await one(x.student, 'select public.make_calendar_feed() as t')).t;
+  const kinds = async () => (await asAnon('select public.calendar_feed($1) as f', [token]))[0].f.events.map((e) => e.kind).sort();
+  const before = await kinds();
+  assert.ok(before.includes('practice') && before.some((k) => k === 'quiz' || k === 'test'), JSON.stringify(before));
+  await s.as(x.t, 'select public.set_unit_visibility($1, true, null)', [x.unitId]);
+  assert.deepEqual(await kinds(), []);
+});

@@ -10,7 +10,8 @@
 --    activities and resources, and the my_assignments view, all check it, so
 --    a hidden unit's work never leaves the database for a student. Existing
 --    units stay shown (today's behavior).
--- 2. Starting work in a unit that isn't shown is refused by a check on the
+-- 2. A student's calendar feed leaves it out too. Starting work in a unit
+--    that isn't shown is refused by a check on the
 --    tables a start writes to (practice rounds, assessment attempts, assigned
 --    lab attempts, video progress), whatever function writes them. The
 --    class's teacher is let through.
@@ -193,6 +194,93 @@ create trigger lab_attempts_unit_shown
 create trigger video_progress_unit_shown
   before insert on public.video_progress
   for each row execute function private.tg_unit_shown_guard();
+
+-- A student's calendar feed: as in 20270105120000, plus each item's unit being shown.
+create or replace function public.calendar_feed(p_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_feed public.calendar_feeds;
+  v_from timestamptz := now() - interval '14 days';
+  v_to   timestamptz := now() + interval '60 days';
+begin
+  if p_token is null or p_token !~ '^[A-Za-z0-9_-]{43}$' then
+    return null;
+  end if;
+  select * into v_feed from public.calendar_feeds f
+   where f.token_hash = private.calendar_token_hash(p_token) and f.revoked_at is null;
+  if v_feed.student_id is null then
+    return null;
+  end if;
+  if v_feed.last_fetched_at is null or v_feed.last_fetched_at < now() - interval '5 minutes' then
+    update public.calendar_feeds f set last_fetched_at = now() where f.student_id = v_feed.student_id;
+  end if;
+
+  return jsonb_build_object('generated_at', now(), 'events', coalesce((
+    select jsonb_agg(e order by e->>'starts_at', e->>'id') from (
+      -- Quizzes and tests: the student's own window and extra time.
+      select jsonb_build_object(
+               'kind', t.kind, 'id', aa.id, 'title', t.title, 'class', co.name, 'period', c.section,
+               'starts_at', private.test_student_opens_at(aa.id, ce.student_id),
+               'ends_at', nullif(private.test_student_close_at(aa.id, ce.student_id), 'infinity'::timestamptz)) as e
+        from public.class_enrollments ce
+        join public.classes c on c.id = ce.class_id and c.archived_at is null
+        join public.courses co on co.id = c.course_id
+        join public.assessment_assignments aa on aa.class_id = c.id and aa.archived_at is null
+        join public.assessments t on t.id = aa.assessment_id and t.archived_at is null and t.status = 'published'
+       where ce.student_id = v_feed.student_id and ce.status = 'active'
+         and private.test_student_opens_at(aa.id, ce.student_id) between v_from and v_to
+         and private.unit_shown((select act.unit_id from public.activities act
+                                  where act.course_id = c.course_id and act.assessment_id = aa.assessment_id limit 1))
+      union all
+      -- Practice with a due time, once it has opened.
+      select jsonb_build_object(
+               'kind', 'practice', 'id', a.id, 'title', r.title, 'class', co.name, 'period', c.section,
+               'starts_at', greatest(a.due_at, coalesce(sd.due_at, a.due_at)), 'ends_at', null)
+        from public.class_enrollments ce
+        join public.classes c on c.id = ce.class_id and c.archived_at is null
+        join public.courses co on co.id = c.course_id
+        join public.assignments a on a.class_id = c.id and a.archived_at is null and a.opens_at <= now()
+        join public.reviews r on r.id = a.review_id
+        left join public.assignment_student_deadlines sd on sd.assignment_id = a.id and sd.student_id = ce.student_id
+       where ce.student_id = v_feed.student_id and ce.status = 'active'
+         and greatest(a.due_at, coalesce(sd.due_at, a.due_at)) between v_from and v_to
+         and private.practice_unit_shown(c.course_id, a.review_id)
+      union all
+      -- Labs with a due time, once opened (the app names the lab from lab_id).
+      select jsonb_build_object(
+               'kind', 'lab', 'id', la.id, 'title', null, 'lab_id', la.lab_id, 'class', co.name, 'period', c.section,
+               'starts_at', greatest(la.due_at, coalesce(sd.due_at, la.due_at)), 'ends_at', null)
+        from public.class_enrollments ce
+        join public.classes c on c.id = ce.class_id and c.archived_at is null
+        join public.courses co on co.id = c.course_id
+        join public.lab_assignments la on la.class_id = c.id and la.archived_at is null and la.opens_at <= now()
+        join public.activities act on act.id = la.activity_id and act.archived_at is null
+        left join public.lab_student_deadlines sd on sd.lab_assignment_id = la.id and sd.student_id = ce.student_id
+       where ce.student_id = v_feed.student_id and ce.status = 'active'
+         and greatest(la.due_at, coalesce(sd.due_at, la.due_at)) between v_from and v_to
+         and private.unit_shown(act.unit_id)
+      union all
+      -- Videos with a due time, once opened.
+      select jsonb_build_object(
+               'kind', 'video', 'id', va.id, 'title', v.title, 'class', co.name, 'period', c.section,
+               'starts_at', greatest(va.due_at, coalesce(ss.due_at, va.due_at)), 'ends_at', null)
+        from public.class_enrollments ce
+        join public.classes c on c.id = ce.class_id and c.archived_at is null
+        join public.courses co on co.id = c.course_id
+        join public.video_assignments va on va.class_id = c.id and va.archived_at is null and va.opens_at <= now()
+        join public.videos v on v.id = va.video_id and v.archived_at is null
+        left join public.video_student_settings ss on ss.assignment_id = va.id and ss.student_id = ce.student_id
+       where ce.student_id = v_feed.student_id and ce.status = 'active'
+         and greatest(va.due_at, coalesce(ss.due_at, va.due_at)) between v_from and v_to
+         and private.unit_shown((select act.unit_id from public.activities act
+                                  where act.course_id = c.course_id and act.video_id = va.video_id limit 1))
+    ) x), '[]'::jsonb));
+end;
+$$;
 
 -- ---------------------------------------------------------------------------
 -- 3. The teacher's controls

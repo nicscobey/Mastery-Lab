@@ -186,7 +186,7 @@ test.describe("teacher", () => {
     const row = moles.locator("li").filter({ has: page.getByRole("link", { name: QUIZ, exact: true }) });
     await expect(row).toContainText("Assessment");
     await expect(row).toContainText("45 min");
-    await expect(row).toContainText("Not assigned yet");
+    await expect(row).toContainText("Hidden from students");
     await expect(page.getByText("Only on this assessment")).toHaveCount(0);
 
     const show = page.getByRole("group", { name: "Show" });

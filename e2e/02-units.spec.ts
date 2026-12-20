@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(chem.name);
 });
 
-test("17-18. rows: periods, dates vary, not assigned, draft, skills needing questions", async ({ page }) => {
+test("17-18. rows: periods, dates vary, hidden, skills needing questions", async ({ page }) => {
   await settled(page);
   const moles = unit(page, "Unit 2: Moles");
   await expect(moles.getByText("Current", { exact: true })).toBeVisible();
@@ -24,8 +24,9 @@ test("17-18. rows: periods, dates vary, not assigned, draft, skills needing ques
   await expect(row).toContainText("dates vary");
   await expect(row).toContainText(/Due /);
   const quiz = moles.locator("li").filter({ hasText: "Moles quiz" });
-  await expect(quiz).toContainText("Not assigned yet");
-  await expect(quiz).toContainText("Draft");
+  // U1: one eye and "Hidden from students" in place of "Draft" and "Not assigned yet".
+  await expect(quiz).toContainText("Hidden from students");
+  await expect(quiz.getByRole("button", { name: "Hidden from students. Click to show." })).toBeVisible();
   await expect(moles.getByText("Skills in this unit (2)")).toBeVisible();
   await expect(moles.locator("li").filter({ hasText: "Mole conversions" })).toContainText("12 questions");
 

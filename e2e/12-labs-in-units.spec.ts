@@ -70,7 +70,7 @@ test.describe("teacher", () => {
     await titration.getByTestId("lab-picker-add").click();
     await expect(picker).toBeHidden();
     const added = labRow(page, "Unit 2: Moles");
-    await expect(added).toContainText("Not assigned yet");
+    await expect(added).toContainText("Hidden from students");
 
     // It moves like practice: last in the unit, then up one.
     const titles = () =>
