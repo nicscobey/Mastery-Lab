@@ -60,12 +60,13 @@ Notes from Canvas's own documentation (checked 2026-12-11):
 | Canvas type | STEMwise | Phase |
 |---|---|---|
 | Multiple choice, true/false | Multiple choice | 1 |
-| Multiple answers | Multiple choice (all that apply) — needs the type | 2 |
+| Multiple answers | All that apply: designed in `docs/canvas-import-phase-2-design.md` (K2) | 2 |
 | Numerical, formula (randomized numbers) | Numeric answer (planned first, assessments decision 7) | 2 |
 | Matching, ordering, categorization | Imported as "needs a new type" drafts, held out of practice | 2+ |
-| Fill in the blank, multiple dropdowns | Same | 2+ |
+| Fill in the blank, multiple dropdowns | Fill in the blanks: designed in `docs/canvas-import-phase-2-design.md` (K3, K4) | 2 |
 | Essay, file upload, hot spot | Not auto-graded in STEMwise; listed | — |
-| Stimulus (passage + questions) | Question group with shared text | 2 |
+| Stimulus (passage + questions) | Shared passage: designed in `docs/canvas-import-phase-2-design.md` (K5, K6) | 2 |
+| More than 6 choices | Up to 20 choices: designed in `docs/canvas-import-phase-2-design.md` (K1) | 2 |
 Feedback/explanations, images and LaTeX/MathML come over where present.
 
 ## 3. The teacher's experience
@@ -190,13 +191,13 @@ From the real course, by how many questions each would add:
 |---|---|
 | Number answers | 284 |
 | Pictures in multiple choice and true/false | 181 |
-| Fill in the blank | 85 |
+| Fill in the blank (designed: `docs/canvas-import-phase-2-design.md`) | 85 |
 | Hot spot (click the picture) | 74 |
-| Shared passage with multiple choice or true/false | 40 |
+| Shared passage with multiple choice or true/false (designed: `docs/canvas-import-phase-2-design.md`) | 40 |
 | Essay | 37 |
 | Matching | 27 |
-| Multiple answers | 17 |
-| More than 6 choices | 10 |
+| Multiple answers (designed: `docs/canvas-import-phase-2-design.md`) | 17 |
+| More than 6 choices (designed: `docs/canvas-import-phase-2-design.md`) | 10 |
 
 ## 8. Open questions
 
@@ -234,3 +235,10 @@ From the real course, by how many questions each would add:
    "Combine the small skills in each unit" it's 45. Recommended: keep it as a
    choice, as now. Combining is quick to do on the review page, but hard to
    undo once students have practiced, and results then show one broad skill.
+7. **Answered by Nic, 2026-12-19:**
+   - The import is for any teacher's course, so it handles every form
+     Canvas writes, not just one course's.
+   - Students don't use Canvas at all: nothing a student sees may link back
+     to Canvas.
+   - Tests give part points for multi-part questions; practice needs the
+     whole question right.

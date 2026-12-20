@@ -172,6 +172,19 @@ the curve at eye level.
 Nic noticed more problems in this hand test but didn't list them yet. Ask
 for the list before the next density batch.
 
+## New ideas (2026-12-19)
+
+### Random N from a skill, pulling a whole passage group
+
+When a test draws a random number of questions from a skill, a question
+that goes with a shared passage brings the whole passage group with it.
+(From `docs/canvas-import-phase-2-design.md`.)
+
+### "Finish in order" locks
+
+Canvas-style module prerequisites and requirements: a unit setting so
+students must finish its items in order. Decided later (Nic, 2026-12-19).
+
 ## New ideas (2026-12-18)
 
 ### Molecule building lab
@@ -192,7 +205,8 @@ Designed: `docs/resources-design.md` §1a; queued as R1 and R1b.
 What a teacher still needs from Canvas once STEMwise replaces it:
 
 - Module headers and website links: the Units page redesign's Heading,
-  Link and File items.
+  Link and File items. **Designed:** `docs/units-page-design.md`
+  (queued as U2 and U3).
 - Assignment groups and weights: gradebook categories.
 - Typed essays, graded in the grader.
 - Hot spot, matching, dropdowns, ordering and categorizing questions.

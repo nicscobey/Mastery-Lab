@@ -158,6 +158,38 @@ R5. **Import Canvas pages, files and media** — branch `canvas-pages`
 R6. **Videos stored in STEMwise** — branch `video-uploads`. **Blocked:
     video hosting decision (design §5).**
 
+Canvas import phase 2, more question kinds
+(`docs/canvas-import-phase-2-design.md`). After N/P and R1b; K1 starts from
+`rich-text-everywhere`:
+
+K1. **Up to 20 choices** — branch `more-choices` (from R1b). 2–6 becomes
+    2–20 everywhere; letters A–T; 7-choice Canvas questions come over.
+K2. **All that apply** — branch `all-that-apply` (from K1). A new answer
+    type with a key of several right choices; part points on tests; the
+    Canvas import brings multiple-answers questions.
+K3. **Fill in the blanks** — branch `fill-in-blanks` (from K2). Blanks as
+    editor nodes; typed, dropdown and number blanks; part points on tests.
+K4. **Canvas import: fill in the blanks** — branch `canvas-fill-in-blanks`
+    (from K3). Every form Canvas writes; made-up fixtures.
+K5. **Shared passages** — branch `shared-passages` (from K4). Passages in
+    a skill, kept together in tests, practice and print.
+K6. **Canvas import: passages and text blocks** — branch `canvas-passages`
+    (from K5). Stimuli become passages; re-run the real file.
+
+Units page redesign (`docs/units-page-design.md`):
+
+U1. **Show/hide from the list, clearer rows, Select** — branch
+    `units-visibility`. The eye button, unit visibility, Select mode, "See
+    as a student"; new items start hidden.
+U2. **Headings and Text** — branch `unit-headings` (from U1). Needs R1/R1b
+    (shared editor).
+U3. **Link and File items** — branch `unit-links-files` (from U2). Needs R2
+    (file storage).
+U4. **Student class page** — branch `student-unit-page` (from U3).
+U5. **Week by week** — branch `units-week-view` (from U4).
+U6. **Import: text headers, links and home-page tables** — branch
+    `canvas-units-import` (from U5). Needs K6 and R5.
+
 ## Done
 
 - **GS2. Stars, the teacher side and the period race**: branch
