@@ -50,7 +50,7 @@ test("New Quizzes' three rules: exact minds capitals unless told not to; close e
   });
   assert.deepEqual(blank({ id: "c1", kind: "typed", answers: ["mole"], scoring: "TextContainsAnswer" }), { kind: "typed", answers: ["mole"], rule: "contains", match_case: false });
   // Several accepted answers; spaces tidied.
-  assert.deepEqual(blank({ id: "m1", kind: "typed", answers: [" carbon  dioxide ", "CO2"] }).answers, ["carbon dioxide", "CO2"]);
+  assert.deepEqual(blank({ id: "m1", kind: "typed", answers: [" carbon  dioxide ", "CO2"] }), { kind: "typed", answers: ["carbon dioxide", "CO2"], rule: "exact", match_case: true });
 });
 
 test("number-only answers: checked as numbers, so their rule and capitals don't matter", () => {
