@@ -21,6 +21,8 @@ test.beforeAll(async () => {
 });
 
 async function signIn(page: Page, email: string) {
+  // Signed out first: test 3 changes who is signed in.
+  await page.context().clearCookies();
   await page.goto("/login");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(seed.password);
@@ -44,7 +46,7 @@ test("1. the teacher writes an All that apply question; the list tags it and mar
   await expect(page.getByTestId("right-A")).toBeChecked();
   await page.getByTestId("right-A").uncheck();
   await page.getByRole("button", { name: "Save as draft" }).click();
-  await expect(page.getByRole("alert")).toHaveText("Tick at least one right answer.");
+  await expect(page.getByRole("alert").filter({ hasText: "Tick" })).toHaveText("Tick at least one right answer.");
   await page.getByTestId("right-A").check();
   await page.getByTestId("right-C").check();
   await page.getByRole("button", { name: "Save and activate" }).click();
@@ -57,10 +59,13 @@ test("1. the teacher writes an All that apply question; the list tags it and mar
 
   // Editing opens with both boxes ticked.
   await row.getByRole("link", { name: "Edit" }).click();
-  await expect(page.getByTestId("answer-type-choices")).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByTestId("right-A")).toBeChecked();
-  await expect(page.getByTestId("right-B")).not.toBeChecked();
-  await expect(page.getByTestId("right-C")).toBeChecked();
+  await expect(page).toHaveURL(/\/edit$/);
+  // The new-question page stays mounted but hidden: look at what's on screen.
+  const shown = (id: string) => page.getByTestId(id).filter({ visible: true });
+  await expect(shown("answer-type-choices")).toHaveAttribute("aria-checked", "true");
+  await expect(shown("right-A")).toBeChecked();
+  await expect(shown("right-B")).not.toBeChecked();
+  await expect(shown("right-C")).toBeChecked();
 });
 
 async function openPractice(page: Page) {

@@ -3,6 +3,13 @@
 // it (docs/canvas-import-phase-2-design.md step 1).
 import { choiceLetter } from "@/lib/choice-letters";
 
+/**
+ * No element has this id: a control with form={NO_FORM} belongs to no form, so
+ * the reset React does after a form action leaves it alone (a controlled tick
+ * box would otherwise go back to how it was first drawn while its state stays).
+ */
+export const NO_FORM = "stemwise-no-form";
+
 /** Added under the question by STEMwise, on screen and on paper. */
 export const SELECT_ALL = "Select all that apply.";
 

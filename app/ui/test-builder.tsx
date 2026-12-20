@@ -24,6 +24,7 @@ import {
 } from "@/lib/test-rules";
 import type { BuilderQuestion, BuilderSkill } from "@/lib/tests";
 import { CHOICE_LETTERS, LONG_CHOICE_LIST, MAX_CHOICES } from "@/lib/choice-letters";
+import { NO_FORM } from "@/lib/choices-answer";
 
 // The test builder (docs/redesign-phase-8-plan.md, 8a): settings on top, the
 // test's questions grouped by skill on the left, and Add questions on the
@@ -619,6 +620,8 @@ function WriteFields({
               {multi ? (
                 <input
                   type="checkbox"
+                  // Out of the form's reset (see NO_FORM): "correctSet" posts the ticks.
+                  form={NO_FORM}
                   checked={rightKeys.includes(c.key)}
                   onChange={(e) => {
                     const on = e.target.checked;
@@ -631,6 +634,7 @@ function WriteFields({
               <input
                 type="radio"
                 name={`${id}-correct`}
+                form={NO_FORM}
                 checked={correct === i}
                 onChange={() => setCorrect(i)}
                 aria-label={`Choice ${letters[i]} is correct`}

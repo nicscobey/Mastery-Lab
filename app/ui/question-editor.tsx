@@ -15,6 +15,7 @@ import type { NumberSpec } from "@/lib/number-answer";
 import { pictureIds, pictureMarker, textParts, type EditorPicture } from "@/lib/question-pictures";
 import { choicePlainFromRich, richFromPlain } from "@/lib/question-rich";
 import { CHOICE_LETTERS, LONG_CHOICE_LIST, MAX_CHOICES } from "@/lib/choice-letters";
+import { NO_FORM } from "@/lib/choices-answer";
 
 const MIN_CHOICES = 2;
 type AnswerType = "choice" | "choices" | "number";
@@ -250,6 +251,10 @@ function EditorFields({
               {multi ? (
                 <input
                   type="checkbox"
+                  // Not one of the form's own fields (the hidden "correctSet" posts the
+                  // ticks): React resets a form after a save that fails, and that would
+                  // put the box back to how it was first drawn while its tick still counts.
+                  form={NO_FORM}
                   aria-label={`Choice ${letters[index]} is right`}
                   checked={rightKeys.has(choice.key)}
                   onChange={(e) => {
@@ -268,6 +273,7 @@ function EditorFields({
                 <input
                   type="radio"
                   name="correct-choice"
+                  form={NO_FORM}
                   aria-label={`Choice ${letters[index]} is correct`}
                   checked={correct === index}
                   onChange={() => setCorrect(index)}
