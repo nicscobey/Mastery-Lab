@@ -25,6 +25,8 @@ export function PassageEditor({
   const id = useId();
   const [state, action, pending] = useActionState(savePassage, undefined);
   const [html, setHtml] = useState(passage?.html ?? "");
+  // Kept in state: a refused save resets the form, and the title must stay.
+  const [title, setTitle] = useState(passage?.title ?? "");
 
   return (
     <form action={action} className="space-y-5" data-testid="passage-form">
@@ -42,7 +44,8 @@ export function PassageEditor({
           name="title"
           required
           maxLength={200}
-          defaultValue={passage?.title ?? ""}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
           placeholder="e.g. Lab data: reaction rates"
           className={inputClass}
           aria-describedby={`${id}-title-help`}

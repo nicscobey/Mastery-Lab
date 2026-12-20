@@ -13,11 +13,12 @@ before finishing. Its database change goes live after K1–K4's.
   how assessments are scored and read, so it's left for its own batch
   rather than squeezed in here. In an assessment, a question's passage
   comes with it automatically (see below), which covers the main use.
-- **Passages have no pictures yet.** Pictures live in `question_pictures`,
-  which is keyed by question. A passage's own pictures need that table
-  reshaped (or a sibling table). The passage editor is the Question level
-  without the picture button for now: text, tables, math, lists, links.
-  K6 (Canvas stimulus import) will need this.
+- **Passages can't have uploaded pictures yet.** Uploaded pictures live in
+  `question_pictures`, which is keyed by question. A passage's own
+  pictures need that table reshaped (or a sibling table). The passage
+  editor is the Question level without uploads for now: text, tables,
+  math, lists, links (and the editor's picture-from-a-link, as in other
+  fields without uploads). K6 (Canvas stimulus import) will need uploads.
 - **Editing a passage students have seen makes a new version.** Questions
   nobody has been given move to the new version; questions students
   answered keep the old one, so their answers still show the passage they
@@ -33,7 +34,8 @@ before finishing. Its database change goes live after K1–K4's.
   Numbering runs on through the groups. An earlier version of a passage
   shows only while one of its questions is in the list, marked "(earlier
   version, kept for answers students gave)".
-- **Passage page** (new and edit): Title (only the teacher sees it) and
+- **Passage page** (new and edit): Title (only the teacher sees it; kept
+  when a save is refused) and
   the passage in the one editor at the Question level. **Save passage**,
   **Save and add a question** (opens a new question with the passage
   already chosen), Cancel. Delete passage only while nobody has been
