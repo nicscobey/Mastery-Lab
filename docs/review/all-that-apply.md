@@ -106,10 +106,11 @@ number questions.
   `lib/test/choices-answer.test.ts`, `lib/test/canvas-choices.test.ts`;
   more in `course-import.test.ts` and `print.test.ts`.
 - DB, full suite: 472 passed, 2 failed, both in
-  `question-pictures.test.mjs` ("as the student: a picture once the
-  question is dealt…" and the one after it, which depends on it). **Not
-  K2's**: the same file fails 2 runs out of 3 on `more-choices` too (it
-  depends on which card is dealt). New for K2: `all-that-apply.test.mjs`
+  `question-pictures.test.mjs` (from P1). The test's own loop never
+  skipped the question an earlier test had given a picture (it read a
+  field the card doesn't have). Fixed on `more-choices` (8882a9c) and
+  merged here: that file and `all-that-apply.test.mjs` then passed 3 runs
+  in a row (13 of 13 each). New for K2: `all-that-apply.test.mjs`
   (7 tests, as the student: no key before or after, a crafted call scores
   what the page would, every box earns 0, a direct table write changes
   nothing), an All that apply course-import test, and the catalog (94
@@ -117,8 +118,9 @@ number questions.
 - Browser: spec 69 (new), 8 of 8 in its run. With 04, 15, 57 and 58:
   passed. Spec 68 (K1's) fails twice the same way here and is K1's: it
   saves its question as a draft, then looks for it on the skill page,
-  which opens on the Active tab.
-- Full browser suite: pending (run by the main session).
+  which opens on the Active tab. Fixed on `more-choices` and merged here.
+- Full browser suite (Chromium and WebKit, with K1's fixes merged): 410
+  passed, 0 failed, 0 flaky, 18 skipped.
 
 ### Fixed along the way
 
