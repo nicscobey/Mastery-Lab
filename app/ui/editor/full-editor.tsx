@@ -385,7 +385,13 @@ export function FullEditor({
           // The new file stays selected after it goes in; move past it, so the
           // next file (several at once, or one right after) doesn't replace it.
           .command(({ tr }) => {
-            if (tr.selection instanceof NodeSelection) tr.setSelection(TextSelection.near(tr.doc.resolve(tr.selection.to)));
+            if (!(tr.selection instanceof NodeSelection)) return true;
+            // Selection.near would pick the file again when nothing follows
+            // it, so add an empty line after it to type on.
+            const at = tr.selection.to;
+            const next = tr.doc.resolve(at).nodeAfter;
+            if (!next || !next.isTextblock) tr.insert(at, tr.doc.type.schema.nodes.paragraph.create());
+            tr.setSelection(TextSelection.create(tr.doc, at + 1));
             return true;
           })
           .run();
