@@ -62,6 +62,19 @@ Each has a recommended answer in the place named.
   read exactly as before. One migration; the database can go first.
   Review: `docs/review/more-choices.md`.
 
+# Canvas pages, files and the syllabus come over (R5, Dec 20, 2026)
+
+- **`canvas-pages`** (R5, from `syllabus`): the Canvas import now brings
+  pages as draft resources in their units, the front page and the
+  syllabus (into the Syllabus tab, as a draft), and the files pages use
+  (uploaded from your computer during review). Pictures, PDFs and links
+  between pages keep working; links back to Canvas keep only their words.
+  Files no page uses stay behind unless you untick "Leave out". Assignments
+  say "set up the hand-in". Your course: 172 page items, 15 files used by
+  pages (10 MB), 473 unused files (128 MB). Fixed during checks: files from
+  the export uploaded without a type and were refused. One migration; the
+  database can go first. Review: `docs/review/canvas-pages.md`.
+
 # Pinned resources and the Syllabus tab (R4, Dec 20, 2026)
 
 - **`syllabus`** (R4, from `resources`): a **Syllabus** tab in each class.

@@ -162,7 +162,7 @@ R2. **Files, pictures and uploads** — *done: `content-files`, 2026-12-20* — 
 R3. **Resources in units** — *done: `resources`, 2026-12-20* — branch `resources` (from R2). Design §4.
 R4. **Pinned class resources and the Syllabus tab** — *done: `syllabus`, 2026-12-20* — branch `syllabus`
     (from R3). Design §4.
-R5. **Import Canvas pages, files and media** — branch `canvas-pages`
+R5. **Import Canvas pages, files and media** — *done: `canvas-pages`, 2026-12-20* — branch `canvas-pages`
     (from R4). Design §6; never a link back to Canvas.
 R6. **Videos stored in STEMwise** — branch `video-uploads`. **Blocked:
     video hosting decision (design §5).**
