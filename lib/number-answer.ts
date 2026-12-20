@@ -63,6 +63,10 @@ const add = (a: Dec, b: Dec): Dec => {
 };
 const mul = (a: Dec, b: Dec): Dec => ({ m: a.m * b.m, e: a.e + b.e });
 const abs = (a: Dec): Dec => ({ m: a.m < BigInt(0) ? -a.m : a.m, e: a.e });
+/** Exact decimal arithmetic for other modules (the Canvas import's windows). */
+export const decCompare = cmp;
+export const decMinus = sub;
+export const decTimes = mul;
 
 /** A decimal written out plainly ("0.2475", "1200", "-3.5"), trailing zeros after the point dropped. */
 export function decText(d: Dec): string {

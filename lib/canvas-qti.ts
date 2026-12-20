@@ -8,7 +8,9 @@
 
 import { readZip } from "@/lib/zip-reader";
 
+import { canvasNumberSpec, type Cond } from "@/lib/canvas-number";
 import { LIMITS } from "@/lib/import-limits";
+import type { NumberSpec } from "@/lib/number-answer";
 
 export type ImportQuestion = {
   /** Canvas item id, for de-duplication within one file. */
@@ -20,6 +22,8 @@ export type ImportQuestion = {
   explanation: string;
   /** Things the teacher may want to check after importing. */
   warnings: string[];
+  /** A number question (Canvas "Numerical"): its key. It has no choices, and `correctIndex` is 0. */
+  number?: NumberSpec;
 };
 
 export type SkippedQuestion = { sourceId: string; preview: string; reason: string };
@@ -49,7 +53,14 @@ const TYPE_NAMES: Record<string, string> = {
   categorization_question: "Categorization",
 };
 
-const SUPPORTED = new Set(["multiple_choice_question", "true_false_question"]);
+const SUPPORTED = new Set(["multiple_choice_question", "true_false_question", "numerical_question"]);
+
+/** An element as the shared Canvas number reader takes it (lib/canvas-number.ts). */
+const condOf = (el: Element): Cond => ({
+  op: el.localName,
+  text: Array.from(el.childNodes).filter((n) => n.nodeType === 3).map((n) => n.textContent ?? "").join(""),
+  children: Array.from(el.children).map(condOf),
+});
 
 /** Unzips and parses a Canvas export. Throws an Error with a readable message. */
 export function parseCanvasExport(zip: Uint8Array): ParseResult {
@@ -119,6 +130,29 @@ function parseItem(item: Element, sourceId: string): ImportQuestion | SkippedQue
   if (!prompt.text) return skip("Has no question text");
   if (prompt.text.length > LIMITS.prompt) return skip(`Question text is longer than ${LIMITS.prompt} characters`);
 
+  if (type === "numerical_question") {
+    const rules: Cond[] = [];
+    for (const cond of byTag(item, "respcondition")) {
+      const setvar = child(cond, "setvar");
+      if (!setvar || Number(setvar.textContent) < 100 || (setvar.getAttribute("action") ?? "Set") !== "Set") continue;
+      const conditionvar = child(cond, "conditionvar");
+      if (conditionvar) rules.push(condOf(conditionvar));
+    }
+    const number = canvasNumberSpec(rules);
+    if (!number) return skip("Its right answer couldn't be read");
+    const fb = feedbackOf(item);
+    if (fb.explanation.length > LIMITS.explanation) return skip(`Feedback is longer than ${LIMITS.explanation} characters`);
+    return {
+      sourceId,
+      prompt: prompt.text,
+      choices: [],
+      correctIndex: 0,
+      explanation: fb.explanation,
+      warnings: [...new Set([...prompt.warnings, ...fb.warnings])],
+      number,
+    };
+  }
+
   const labels = presentation ? byTag(presentation, "response_label") : [];
   const choices: { ident: string; text: string }[] = [];
   const warnings = [...prompt.warnings];
@@ -147,17 +181,9 @@ function parseItem(item: Element, sourceId: string): ImportQuestion | SkippedQue
   const correctIndex = choices.findIndex((c) => correctIdents.has(c.ident));
   if (correctIdents.size !== 1 || correctIndex < 0) return skip("Couldn't find exactly one correct answer");
 
-  // Feedback: STEMwise shows one explanation after any answer. Use the
-  // general feedback, then the feedback for wrong answers.
-  const feedback: string[] = [];
-  for (const ident of ["general_fb", "general_incorrect_fb"]) {
-    const fb = byTag(item, "itemfeedback").find((f) => f.getAttribute("ident") === ident);
-    if (!fb) continue;
-    const t = toText(fb);
-    if (t.media) warnings.push("Feedback contained an image or equation, which was left out");
-    if (t.text) feedback.push(t.text);
-  }
-  const explanation = feedback.join("\n\n");
+  const fb = feedbackOf(item);
+  warnings.push(...fb.warnings);
+  const explanation = fb.explanation;
   if (explanation.length > LIMITS.explanation) return skip(`Feedback is longer than ${LIMITS.explanation} characters`);
 
   return {
@@ -269,6 +295,20 @@ function htmlToText(html: string): Text {
 // ---------------------------------------------------------------------------
 // XML helpers (namespace-agnostic)
 // ---------------------------------------------------------------------------
+
+/** Feedback: STEMwise shows one explanation after any answer. Use the general feedback, then the feedback for wrong answers. */
+function feedbackOf(item: Element): { explanation: string; warnings: string[] } {
+  const feedback: string[] = [];
+  const warnings: string[] = [];
+  for (const ident of ["general_fb", "general_incorrect_fb"]) {
+    const fb = byTag(item, "itemfeedback").find((f) => f.getAttribute("ident") === ident);
+    if (!fb) continue;
+    const t = toText(fb);
+    if (t.media) warnings.push("Feedback contained an image or equation, which was left out");
+    if (t.text) feedback.push(t.text);
+  }
+  return { explanation: feedback.join("\n\n"), warnings };
+}
 
 function byTag(root: Document | Element, local: string): Element[] {
   return Array.from(root.getElementsByTagNameNS("*", local));

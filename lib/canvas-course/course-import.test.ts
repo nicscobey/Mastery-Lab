@@ -11,7 +11,8 @@ import { isSkipped, readQuestion } from "@/lib/canvas-course/question";
 import { readCourse } from "@/lib/canvas-course/read-course";
 import { attentionGroups, importCounts, noteText, quizSkills, skillSizes, skipGroup, skippedGroups, smallSkillGroups, type ImportItem } from "@/lib/canvas-course/report";
 import { slimCourseExport } from "@/lib/canvas-course/slim";
-import { item, madeUpCourse, zip, type ZipFile } from "@/lib/canvas-course/test/made-up-course";
+import { canvasNumberSpec } from "@/lib/canvas-number";
+import { item, madeUpCourse, numberRule, numerical, zip, type ZipFile } from "@/lib/canvas-course/test/made-up-course";
 import { parseXml } from "@/lib/canvas-course/xml";
 import { isNeeded, safePath } from "@/lib/canvas-course/zip-directory";
 
@@ -124,9 +125,53 @@ test("a question that can't come over says why, and is never half brought over",
   assert.equal(why(item("<p>x</p>", { choices: [..."abcdefg"] })), "choices");
   assert.equal(why(item("<p>x</p>", { right: [0, 1] })), "answer");
   assert.equal(why(item("<p>x</p>", { right: [] })), "answer");
-  for (const reason of ["type", "picture", "formula", "passage", "no-text", "too-long", "blank-choice", "choices", "answer"] as const) {
+  for (const reason of ["type", "picture", "formula", "passage", "no-text", "too-long", "blank-choice", "choices", "answer", "number-answer"] as const) {
     assert.ok(skipGroup({ type: "essay_question", reason }).length > 10);
   }
+});
+
+test("number answers: every form Canvas writes comes over, sig figs and units off", () => {
+  const key = (rules: string[]) => {
+    const q = one(numerical("<p>How many?</p>", rules, { why: "<p>Count them.</p>", points: 2 }));
+    assert.ok(!isSkipped(q), JSON.stringify(q));
+    assert.deepEqual([q.choices, q.correct, q.explanation, q.points, q.shuffle], [[], 0, "Count them.", 2, false]);
+    assert.deepEqual([q.number!.sig_figs, q.number!.unit, q.number!.unit_aliases], [null, null, []]);
+    return q.number!.answers;
+  };
+  assert.deepEqual(key([numberRule.exact("6")]), [{ kind: "exact", written: "6" }]);
+  assert.deepEqual(key([numberRule.margin("12.5", "12", "13")]), [{ kind: "absolute", written: "12.5", tolerance: "0.5" }]);
+  assert.deepEqual(key([numberRule.margin("0.25", "0.24750", "0.25250")]), [{ kind: "absolute", written: "0.25", tolerance: "0.0025" }]);
+  assert.deepEqual(key([numberRule.precision("2.5", "2.45", "2.55")]), [{ kind: "absolute", written: "2.5", tolerance: "0.05" }]);
+  assert.deepEqual(key([numberRule.range("1", "3")]), [{ kind: "range", low: "1", high: "3" }]);
+  assert.deepEqual(key([numberRule.range("4", "4")]), [{ kind: "exact", written: "4" }]);
+  // Big and small numbers in e-notation, and more than one right answer.
+  assert.deepEqual(key([numberRule.exact("6.02E+23"), numberRule.exact("-1.6e-19")]), [
+    { kind: "exact", written: "6.02e23" },
+    { kind: "exact", written: "-1.6e-19" },
+  ]);
+  // A margin that isn't the same both ways keeps its bounds.
+  assert.deepEqual(key([numberRule.margin("5", "4", "7")]), [{ kind: "range", low: "4", high: "7" }]);
+});
+
+test("number answers: one that can't be read stays behind and says why", () => {
+  const why = (rules: string[]) => {
+    const q = one(numerical("<p>How many?</p>", rules));
+    return isSkipped(q) ? q.reason : "came over";
+  };
+  for (const rules of [
+    [],
+    ['<varequal respident="response1">six</varequal>'],
+    [numberRule.range("3", "1")],
+    [numberRule.margin("9", "1", "3")],
+    ['<not><varequal respident="response1">6</varequal></not>'],
+    [numberRule.exact("6"), numberRule.exact("x")],
+    Array.from({ length: 11 }, (_, i) => numberRule.exact(String(i))),
+    [numberRule.exact("1".repeat(70))],
+  ]) {
+    assert.equal(why(rules), "number-answer", JSON.stringify(rules));
+  }
+  assert.equal(canvasNumberSpec([]), null);
+  assert.match(skipGroup({ type: "numerical_question", reason: "number-answer" }), /right answer couldn't be read/);
 });
 
 test("an explanation with a picture is left out, and the question still comes", () => {

@@ -180,15 +180,17 @@ Every proposed skill shows its question count and whether it reaches the
 
 ### 7.2 What phase 2 should bring first
 
-From the real course, by how many questions each would add:
+From the real course, by how many questions each would add. Re-run on
+2026-12-19 after number answers (N3, branch `canvas-number-answers`): 1,902
+questions now come over (1,664 before), 238 of them number questions.
 
 | What | Questions left behind today |
 |---|---|
-| Number answers (design: `docs/number-and-picture-questions-design.md`, Part 1) | 284 |
-| Pictures in multiple choice and true/false (design: `docs/number-and-picture-questions-design.md`, Part 2) | 181 |
+| ~~Number answers~~ **Done (N3).** All 284 were read; 238 come over. The other 46 wait for pictures (42) or passages (4), counted below. | 0 |
+| Pictures in multiple choice, true/false and number questions (design: `docs/number-and-picture-questions-design.md`, Part 2) | 223 |
 | Fill in the blank | 85 |
 | Hot spot (click the picture) | 74 |
-| Shared passage with multiple choice or true/false | 40 |
+| Shared passage with multiple choice, true/false or a number question | 44 |
 | Essay | 37 |
 | Matching | 27 |
 | Multiple answers | 17 |

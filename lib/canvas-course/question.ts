@@ -2,7 +2,9 @@
 // quizzes and New Quizzes write the same) → a STEMwise question, or the reason
 // it can't come over yet.
 
+import { canvasNumberSpec, type Cond } from "@/lib/canvas-number";
 import { LIMITS } from "@/lib/import-limits";
+import type { NumberSpec } from "@/lib/number-answer";
 import { htmlToText, type PlainText } from "./html-text";
 import { below, child, childrenNamed, textOf, type XmlNode } from "./xml";
 
@@ -16,6 +18,8 @@ export type CourseQuestion = {
   explanation: string;
   shuffle: boolean;
   warnings: string[];
+  /** A number question (Canvas "Numerical"): its key. It has no choices, and `correct` is 0. */
+  number?: NumberSpec;
 };
 
 /** Why a question stays behind. The wording is in report.ts. */
@@ -28,11 +32,15 @@ export type SkipReason =
   | "too-long"
   | "blank-choice"
   | "choices"
-  | "answer";
+  | "answer"
+  | "number-answer";
 
 export type SkippedQuestion = { sourceId: string; type: string; reason: SkipReason; preview: string };
 
-const SUPPORTED = new Set(["multiple_choice_question", "true_false_question"]);
+const SUPPORTED = new Set(["multiple_choice_question", "true_false_question", "numerical_question"]);
+
+/** An XML node as the shared Canvas number reader takes it. */
+const condOf = (n: XmlNode): Cond => ({ op: n.name, text: n.text, children: n.children.map(condOf) });
 
 /** A question or quiz's own settings ("question_type", "points_possible"…). */
 export function metadata(node: XmlNode): Map<string, string> {
@@ -86,6 +94,32 @@ export function readQuestion(item: XmlNode): CourseQuestion | SkippedQuestion {
   if (prompt.text.length > LIMITS.prompt) return skip("too-long");
 
   const warnings = new Set(prompt.warnings);
+
+  if (type === "numerical_question") {
+    // Every rule that gives full marks is a right answer (lib/canvas-number.ts).
+    const rules: Cond[] = [];
+    for (const rule of below(child(item, "resprocessing"), "respcondition")) {
+      const score = child(rule, "setvar");
+      if (!score || !(Number(score.text) >= 100) || (score.attrs.action ?? "Set") !== "Set") continue;
+      const conditions = child(rule, "conditionvar");
+      if (conditions) rules.push(condOf(conditions));
+    }
+    const number = canvasNumberSpec(rules);
+    if (!number) return skip("number-answer");
+    const points = Number(meta.get("points_possible"));
+    return {
+      sourceId,
+      points: Number.isFinite(points) && points > 0 ? points : null,
+      prompt: prompt.text,
+      choices: [],
+      correct: 0,
+      explanation: explanationOf(item, warnings),
+      shuffle: false,
+      warnings: [...warnings],
+      number,
+    };
+  }
+
   const choices: { ident: string; text: string }[] = [];
   let blank = false;
   for (const label of below(presentation, "response_label")) {
@@ -111,25 +145,7 @@ export function readQuestion(item: XmlNode): CourseQuestion | SkippedQuestion {
   const correct = choices.findIndex((c) => right.has(c.ident));
   if (right.size !== 1 || correct < 0) return skip("answer");
 
-  // STEMwise shows one explanation after any answer: the general feedback,
-  // then the feedback for a wrong answer. An explanation that loses its
-  // picture or formula would mislead, so it's left out and the teacher is told.
-  const feedback: string[] = [];
-  for (const ident of ["general_fb", "general_incorrect_fb"]) {
-    const found = childrenNamed(item, "itemfeedback").find((f) => f.attrs.ident === ident);
-    const t = toText(found);
-    if (t.media || t.formula) {
-      warnings.add("Its explanation has a picture or formula, so the explanation was left out");
-      continue;
-    }
-    t.warnings.forEach((w) => warnings.add(w));
-    if (t.text) feedback.push(t.text);
-  }
-  let explanation = feedback.join("\n\n");
-  if (explanation.length > LIMITS.explanation) {
-    explanation = "";
-    warnings.add("Its explanation is too long, so the explanation was left out");
-  }
+  const explanation = explanationOf(item, warnings);
 
   const texts = choices.map((c) => c.text);
   const points = Number(meta.get("points_possible"));
@@ -143,6 +159,31 @@ export function readQuestion(item: XmlNode): CourseQuestion | SkippedQuestion {
     shuffle: type !== "true_false_question" && !texts.some((t) => ORDERED.test(t)),
     warnings: [...warnings],
   };
+}
+
+/**
+ * STEMwise shows one explanation after any answer: the general feedback,
+ * then the feedback for a wrong answer. An explanation that loses its
+ * picture or formula would mislead, so it's left out and the teacher is told.
+ */
+function explanationOf(item: XmlNode, warnings: Set<string>): string {
+  const feedback: string[] = [];
+  for (const ident of ["general_fb", "general_incorrect_fb"]) {
+    const found = childrenNamed(item, "itemfeedback").find((f) => f.attrs.ident === ident);
+    const t = toText(found);
+    if (t.media || t.formula) {
+      warnings.add("Its explanation has a picture or formula, so the explanation was left out");
+      continue;
+    }
+    t.warnings.forEach((w) => warnings.add(w));
+    if (t.text) feedback.push(t.text);
+  }
+  const explanation = feedback.join("\n\n");
+  if (explanation.length > LIMITS.explanation) {
+    warnings.add("Its explanation is too long, so the explanation was left out");
+    return "";
+  }
+  return explanation;
 }
 
 export const isSkipped = (q: CourseQuestion | SkippedQuestion): q is SkippedQuestion => "reason" in q;

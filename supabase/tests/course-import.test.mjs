@@ -114,6 +114,72 @@ test('units, skills, practice and assessments arrive in place, and only as draft
   assert.ok(Object.values(made).every((r) => JSON.stringify(r.content) === '{}'), 'the copied questions are cleared when it ends');
 });
 
+test('number answers (N3): banks, practice and quizzes make number questions with their keys; again makes no copies', async () => {
+  const course = await newCourse();
+  const exact = { answers: [{ kind: 'exact', written: '6' }], sig_figs: null, unit: null, unit_aliases: [] };
+  const margin = { answers: [{ kind: 'absolute', written: '12.5', tolerance: '0.5' }, { kind: 'range', low: '1', high: '3' }], sig_figs: null, unit: null, unit_aliases: [] };
+  const num = (id, number, extra = {}) => question(id, { choices: [], correct: 0, shuffle: false, number, ...extra });
+  const items = [
+    unit('m1', 'Unit 1'),
+    bank('n', 3, { content: { questions: [num('n-1', exact), num('n-2', margin), question('n-3')] } }),
+    quiz('p', 'practice', [from('n', 2), { kind: 'question', question: num('in-p', exact) }]),
+    quiz('t', 'assessment', [{ kind: 'question', question: num('in-t', margin, { points: 3 }) }, { kind: 'question', question: question('in-t2') }]),
+  ];
+  const made = await run(await staged(course, items));
+  assert.ok(Object.values(made).every((r) => r.status === 'imported'), JSON.stringify(Object.values(made).map((r) => [r.status, r.notes])));
+
+  const keys = async (where, args) => s.owner(
+    `select q.prompt, q.answer_type, q.status,
+            (select json_agg(json_build_array(k.tolerance_kind, k.written, k.tolerance::text, k.low::text, k.high::text) order by k.position)
+               from public.question_number_keys k where k.question_id = q.id) as keys,
+            (select json_build_array(r.sig_figs, r.unit) from public.question_number_rules r where r.question_id = q.id) as rules,
+            (select count(*)::int from public.question_choices c where c.question_id = q.id) as choices,
+            (select k.explanation from public.question_answer_keys k where k.question_id = q.id) as explanation
+       from public.questions q where ${where} order by q.prompt`, args);
+  const bankQs = await keys('q.objective_id = $1', [made.n.result_id]);
+  assert.deepEqual(bankQs.map((q) => [q.prompt, q.answer_type, q.status, q.keys, q.choices, q.explanation]), [
+    ['Question n-1', 'number', 'active', [['exact', '6', null, null, null]], 0, 'Because'],
+    ['Question n-2', 'number', 'active', [['absolute', '12.5', '0.5', null, null], ['range', null, null, '1', '3']], 0, 'Because'],
+    ['Question n-3', 'choice', 'active', null, 3, 'Because'],
+  ]);
+  assert.ok(bankQs.filter((q) => q.answer_type === 'number').every((q) => q.rules === null || (q.rules[0] === null && q.rules[1] === null)), 'sig figs and units stay off');
+
+  const [own] = await keys(`q.prompt = 'Question in-p' and q.objective_id in (select id from public.learning_objectives where course_id = $1)`, [course]);
+  assert.deepEqual([own.answer_type, own.keys], ['number', [['exact', '6', null, null, null]]]);
+  assert.deepEqual(codes(made.p), ['own-skill', 'skills-short']); // small skills, as in the first test
+
+  const testItems = await s.owner(
+    `select q.prompt, q.answer_type, i.points::float8 as points,
+            (select count(*)::int from public.question_number_keys k where k.question_id = q.id) as keys
+       from public.assessment_items i join public.questions q on q.id = i.question_id
+      where i.assessment_id = $1 order by i.position`, [made.t.result_id]);
+  assert.deepEqual(testItems, [
+    { prompt: 'Question in-t', answer_type: 'number', points: 3, keys: 2 },
+    { prompt: 'Question in-t2', answer_type: 'choice', points: 1, keys: 0 },
+  ]);
+
+  // The same course again: no copies of the number questions.
+  const again = await run(await staged(course, items));
+  assert.equal(again.n.imported ?? 0, 0);
+  const [{ n }] = await s.owner(`select count(*)::int as n from public.questions where objective_id = $1`, [made.n.result_id]);
+  assert.equal(n, 3);
+});
+
+test("number answers (N3): a key the database won't take fails its bank, and nothing is half made", async () => {
+  const course = await newCourse();
+  const bad = { answers: [{ kind: 'range', low: '5', high: '1' }], sig_figs: null, unit: null, unit_aliases: [] };
+  const id = await staged(course, [bank('a', 2, { content: { questions: [question('x'), question('y', { choices: [], correct: 0, number: bad })] } }), bank('b', 1)]);
+  await s.as(teacher, 'select public.begin_course_import($1)', [id]);
+  const { token } = await claim(id);
+  const [a, b] = await rows(id);
+  await rejects(s.as(teacher, 'select public.import_course_item($1, $2, $3)', [id, token, a.id]), '22023');
+  await s.as(teacher, `select public.fail_course_item($1, $2, $3, 'failed')`, [id, token, a.id]);
+  await s.as(teacher, 'select public.import_course_item($1, $2, $3)', [id, token, b.id]);
+  await s.as(teacher, 'select public.finish_course_import($1, $2)', [id, token]);
+  const skills = await s.owner(`select title from public.learning_objectives where course_id = $1 and kind = 'skill'`, [course]);
+  assert.deepEqual(skills, [{ title: 'Bank b' }]);
+});
+
 test('two blocks from one skill become one block, so a question never comes up twice', async () => {
   const course = await newCourse();
   const id = await staged(course, [unit('m1', 'U'), bank('a', 5), bank('b', 5), quiz('t', 'assessment', [from('a', 2), from('b', null), from('a', 1)])]);

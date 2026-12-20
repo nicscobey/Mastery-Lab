@@ -83,6 +83,8 @@ export function skipGroup(s: { type: string; reason: SkipReason }): string {
       return "Has too many or too few answer choices (STEMwise takes 2 to 6)";
     case "answer":
       return "Doesn't have exactly one right answer marked in Canvas";
+    case "number-answer":
+      return "Number answer: its right answer couldn't be read";
   }
 }
 
