@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { renderMath } from "@/lib/katex-math";
 import type { PictureMap } from "@/lib/question-pictures";
 import { renderRich } from "@/lib/rich-render";
-import { BLANK_LINE, type BlankLayout } from "@/lib/blanks-answer";
+import type { BlankLayout } from "@/lib/blanks-answer";
 import { richFromPlain } from "@/lib/question-rich";
 
 // A Fill in the blanks question as a student sees it (K3, design step 2):

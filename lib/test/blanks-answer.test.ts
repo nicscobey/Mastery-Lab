@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  BLANKS_LEFT,
+  blankKeyLine,
+  blanksProblem,
+  printedBlanks,
+  readBlanks,
   blankNumber,
   blankProblem,
   blankRight,
@@ -80,4 +85,29 @@ test("rich text: a blank is kept in question text only, numbered in order; plain
   assert.ok(renderRich(safe, "question", undefined, { blank: (n) => `[${n}]` }).includes("iron(II) [1]."));
   // A paragraph that's only a blank is kept.
   assert.equal(sanitizeRich('<p><span data-blank="1"></span></p>', "question"), '<p><span data-blank="1"></span></p>');
+});
+
+test("the key in words, paper, and what a form posted", () => {
+  const typed = { position: 1, kind: "typed" as const, answers: ["H2O", "water"], correct_option: null, rule: "typo" as const, match_case: true, shuffle: true };
+  assert.equal(blankKeyLine(typed), "Blank 1: H2O (or water) · Allow one typo · Capitals must match");
+  assert.equal(blankKeyLine({ ...typed, position: 2, kind: "number", answers: ["4"] }), "Blank 2: 4 · Checked as a number");
+  assert.equal(
+    blankKeyLine({ ...typed, position: 3, kind: "dropdown", answers: ["ionic", "covalent"], correct_option: 2 }),
+    "Blank 3: covalent (from ionic / covalent)",
+  );
+  assert.equal(printedBlanks("Water is [blank 1]; salt is [blank 2].", [null, ["ionic", "covalent"]]), "Water is __________; salt is (ionic / covalent).");
+
+  const form = (blanks: string) => {
+    const f = new FormData();
+    f.set("blanks", blanks);
+    return f;
+  };
+  assert.deepEqual(readBlanks(form('[{"kind":"typed"}]')), [{ kind: "typed" }]);
+  assert.equal(readBlanks(form("not json")), null);
+  assert.equal(readBlanks(form('{"kind":"typed"}')), null);
+  assert.equal(blanksProblem("[blank 1] and [blank 2]", [{}, {}]), null);
+  assert.match(blanksProblem("No blank", [])!, /^Add a blank to the question/);
+  assert.match(blanksProblem("[blank 1] and [blank 2]", [{}])!, /Reload/);
+  assert.match(blanksProblem("[blank 1]", null)!, /Reload/);
+  assert.match(BLANKS_LEFT, /Choose Fill in the blanks/);
 });
