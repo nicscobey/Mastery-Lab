@@ -47,7 +47,8 @@ test("a Canvas stimulus comes over as a passage with its questions, and again ma
   await expect(page.locator('input[type="file"]')).toBeEnabled();
   await run();
 
-  // The review: what each passage brings, in plain words.
+  // The review: what each passage brings, in plain words. This bank and quiz aren't in a module.
+  await page.getByRole("button", { name: /^Not in a module/ }).click();
   const label = page.getByTestId("import-skill").filter({ hasText: "Reading the label" });
   await expect(label.getByText("1 passage comes over with its questions.")).toBeVisible();
   await expect(label.getByText("Passage “The cereal box”: 2 of its 3 questions came over.")).toBeVisible();

@@ -21,7 +21,7 @@ after K5's.
 - **A passage that is only a video can't come over, and nor can its
   questions.** In your course, one passage is just an embedded video. Its
   14 questions stay behind with "Its passage couldn't come over (it's
-  only a video, or too long)". A question about a passage never comes
+  missing, only a video, or too long)". A question about a passage never comes
   over without it.
 
 ## What's built

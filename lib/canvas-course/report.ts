@@ -94,7 +94,7 @@ export function skipGroup(s: { type: string; reason: SkipReason }): string {
     case "formula":
       return "Has a formula STEMwise couldn't turn into text";
     case "passage":
-      return "Its passage couldn't come over (it's only a video, or too long)";
+      return "Its passage couldn't come over (it's missing, only a video, or too long)";
     case "text-block":
       return "Text without a question isn't brought over yet";
     case "no-text":
