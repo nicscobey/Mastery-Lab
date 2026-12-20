@@ -105,12 +105,22 @@ current unit and scan its rows' due dates.
   Specs 10 and 65 now expect the new words ("All 1 done"; "✓ Opened" /
   "Read again →" for a resource the student just read); spec 73 checks
   "‹ Unit" on a student's File page.
-- **Full browser suite: pending (run by the main session).**
+- **Full browser suite (Chromium and WebKit):** 436 passed, 3 failed, 18
+  skipped, 9 didn't run.
+  - 28 (late policy): its second failure under full load (also in U2's
+    run), so a real bug. A tick or number typed before the settings page
+    was ready was lost. The late policy's controls are now off until the
+    page is ready (6d05300).
+  - 18 (live view): a student's row didn't change back to Working within
+    5 s under full load, the first time it failed anywhere. 21 failed only
+    because it uses the same student after 18.
+  - Also copied here: the course import fix from K5 (a file the server
+    refuses quickly still says why; 77242e0).
+  - Rerun of 18, 21 and 28 with both fixes: 41 passed, 0 failed.
 
 ## What's left
 
-Nothing from the design's §4. The full browser suite is the main
-session's to run.
+Nothing from the design's §4.
 
 ## Hand test
 
