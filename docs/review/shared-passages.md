@@ -47,8 +47,9 @@ before finishing. Its database change goes live after K1–K4's.
   a few lines with **Show the whole passage**. Tables scroll sideways.
   The cards answered so far show it too (folded).
 - **Tests.** All on one page: the passage shows once, before its run of
-  questions, with "Questions 3–5 are about this passage." One at a time:
-  the passage shows above every one of its questions.
+  questions, with "Questions 3–5 are about this passage.", and each of
+  its questions has a **Back to the passage** link. One at a time: the
+  passage shows above every one of its questions.
 - **Shuffled tests keep a passage's questions together,** in their own
   order (migration below). The teacher's preview does the same.
 - **Review, results and print.** The student's review, the teacher's view
@@ -170,8 +171,8 @@ live).
 - **Test builder** placing the passage visibly before its questions and
   keeping them together when the teacher reorders; today it shows "With
   its passage: …" and students always get the passage.
-- **Wide screens**: a long passage in its own scrolling left column, and
-  "Back to the passage" links on phones.
+- **Wide screens**: a long passage in its own scrolling left column (today
+  it sits above its questions, and each question links back to it).
 - **Video questions** don't have passages.
 - **Canvas import** of stimuli (K6).
 
@@ -200,6 +201,7 @@ live).
    questions on. **Preview** it a few times: the passage's questions stay
    together, after the passage, in their order.
 7. As a student, take the quiz all on one page: the passage shows once,
-   with "Questions X–Y are about this passage." Then with **One question
-   at a time**: the passage is above each of its questions.
+   with "Questions X–Y are about this passage." On a phone, scroll down to
+   a later question and tap **Back to the passage**. Then with **One
+   question at a time**: the passage is above each of its questions.
 8. Print the quiz. The passage prints once, before its questions, whole.
