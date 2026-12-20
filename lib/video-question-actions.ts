@@ -7,6 +7,8 @@ import { createClient } from "@/lib/supabase/server";
 import type { VideoResult } from "@/lib/video-actions";
 import type { NumberSpec } from "@/lib/number-answer";
 import type { QuestionKind } from "@/lib/video-questions";
+import { choicePlainFromRich, plainFromRich } from "@/lib/question-rich";
+import { sanitizeRich } from "@/lib/rich-text-levels";
 
 // Questions on a video's timeline (docs/unit-videos-design.md, V2). Every
 // write is an RPC that checks the video is the teacher's. Once students have
@@ -41,7 +43,53 @@ export type QuestionFields = {
   objectiveId?: string | null;
   rewatchFrom?: number | null;
   feedback?: string;
+  /**
+   * The editor's rich text (R1b). When promptHtml is given, the plain prompt,
+   * feedback and choices are worked out from the rich ones here (whatever
+   * plain text came with them is ignored), and the rich text is saved after
+   * the question: prompt and feedback together, choices for a choice question.
+   */
+  promptHtml?: string;
+  feedbackHtml?: string;
+  choicesHtml?: string[];
 };
+
+type Rich = { prompt: string; feedback: string; choices: string[] | null };
+
+/** Sanitizes the rich text and fills in the plain fields from it; null when something is too long or the wrong shape. */
+function withRich(f: QuestionFields): { fields: QuestionFields; rich: Rich | null } | null {
+  if (!f || typeof f !== "object" || f.promptHtml === undefined) return { fields: f, rich: null };
+  if (typeof f.promptHtml !== "string" || (f.feedbackHtml !== undefined && typeof f.feedbackHtml !== "string")) return null;
+  if (f.choicesHtml !== undefined && (!Array.isArray(f.choicesHtml) || f.choicesHtml.length > 6 || f.choicesHtml.some((c) => typeof c !== "string"))) return null;
+  const prompt = sanitizeRich(f.promptHtml, "question");
+  const feedback = sanitizeRich(f.feedbackHtml ?? "", "question");
+  const choices = f.choicesHtml ? f.choicesHtml.map((c) => sanitizeRich(c, "short")) : null;
+  if (prompt.length > 50_000 || feedback.length > 20_000 || choices?.some((c) => c.length > 5000)) return null;
+  const fields: QuestionFields = { ...f, prompt: plainFromRich(prompt).trim(), feedback: plainFromRich(feedback).trim() };
+  if (choices) fields.choices = choices.map((c) => choicePlainFromRich(c));
+  delete fields.promptHtml;
+  delete fields.feedbackHtml;
+  delete fields.choicesHtml;
+  return { fields, rich: { prompt, feedback, choices } };
+}
+
+const tooLong: VideoResult = {
+  error: "Something here is too long to save: the question (5,000 letters), a choice (1,000) or the feedback (2,000). Shorten it and save again.",
+  retry: false,
+};
+
+/** Saves the formatting after the words; a failure keeps the words and says so. */
+async function saveRich(supabase: Awaited<ReturnType<typeof createClient>>, questionId: string, rich: Rich): Promise<string | null> {
+  const { error } = await supabase.rpc("set_video_question_rich_text", {
+    p_question_id: questionId,
+    p_prompt_html: rich.prompt,
+    p_feedback_html: rich.feedback,
+    p_choices_html: rich.choices,
+  });
+  if (!error) return null;
+  const why = plain(error).error;
+  return `Saved, but not its formatting (math, tables, bold…): ${why} Save again to add it.`;
+}
 
 const isSecond = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 86400;
 
@@ -113,23 +161,31 @@ export async function addVideoQuestion(
   fields: QuestionFields,
 ): Promise<VideoResult & { id?: string }> {
   await requireTeacher();
-  const rpc = toRpc(fields);
-  if (!isUuid(courseId) || !isUuid(videoId) || (kind !== "choice" && kind !== "reflection" && kind !== "number") || !isSecond(at) || !rpc) return invalid;
+  const r = withRich(fields);
+  if (fields?.promptHtml !== undefined && !r) return tooLong;
+  const rpc = r && toRpc(r.fields);
+  if (!isUuid(courseId) || !isUuid(videoId) || (kind !== "choice" && kind !== "reflection" && kind !== "number") || !isSecond(at) || !rpc) return r?.rich ? tooLong : invalid;
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("add_video_question", { p_video_id: videoId, p_kind: kind, p_at: at, p_fields: rpc });
   if (error) return plain(error);
+  const richError = r.rich ? await saveRich(supabase, data as string, r.rich) : null;
   refresh(courseId);
-  return { ok: true, id: data as string, message: "Question added" };
+  // The question is there either way: the editor opens on it, and the toast says what didn't save.
+  return { ok: true, id: data as string, message: richError ?? "Question added" };
 }
 
 export async function updateVideoQuestion(courseId: string, questionId: string, fields: QuestionFields): Promise<VideoResult> {
   await requireTeacher();
-  const rpc = toRpc(fields);
-  if (!isUuid(courseId) || !isUuid(questionId) || !rpc || Object.keys(rpc).length === 0) return invalid;
+  const r = withRich(fields);
+  if (fields?.promptHtml !== undefined && !r) return tooLong;
+  const rpc = r && toRpc(r.fields);
+  if (!isUuid(courseId) || !isUuid(questionId) || !rpc || Object.keys(rpc).length === 0) return r?.rich ? tooLong : invalid;
   const supabase = await createClient();
   const { error } = await supabase.rpc("update_video_question", { p_question_id: questionId, p_fields: rpc });
   if (error) return plain(error);
+  const richError = r.rich ? await saveRich(supabase, questionId, r.rich) : null;
   refresh(courseId);
+  if (richError) return { error: richError, retry: true };
   return { ok: true };
 }
 

@@ -40,7 +40,13 @@ test("1. the teacher adds a number question and assigns the video", async ({ bro
   const editor = page.getByTestId("question-editor");
   await editor.getByLabel("Number", { exact: true }).check();
   await editor.getByTestId("question-at").fill("0:03");
-  await editor.getByTestId("question-prompt").fill("What is the molarity?");
+  await editor.getByTestId("question-prompt-box").fill("What is the molarity?");
+  // Math in the question (R1b): drawn in the box, and for the student below.
+  const promptField = editor.getByTestId("question-prompt");
+  await promptField.getByRole("button", { name: "Math" }).click();
+  await promptField.getByTestId("editor-panel-math").getByLabel("Math (LaTeX)").fill("c = \\frac{n}{V}");
+  await promptField.getByTestId("editor-panel-math").getByRole("button", { name: "Insert" }).click();
+  await expect(editor.getByTestId("question-prompt-box").locator(".katex")).toHaveCount(1);
   // Without a right answer: a plain message, nothing saved.
   await editor.getByTestId("question-save").click();
   await expect(editor.getByTestId("question-error")).toHaveText("Finish the number answer: type the right answer and how close counts.");
@@ -54,7 +60,11 @@ test("1. the teacher adds a number question and assigns the video", async ({ bro
   await editor.getByTestId("number-try").fill("0.25 M");
   await expect(editor.getByTestId("number-try-result")).toHaveText("✗ Your number is right. Check your significant figures.");
   await editor.getByTestId("question-points").fill("2");
-  await editor.getByTestId("question-feedback").fill("Divide moles by liters.");
+  await editor.getByTestId("question-feedback-box").fill("Divide moles by liters.");
+  // Bold by keyboard in the feedback.
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("ControlOrMeta+b");
+  await expect(editor.getByTestId("question-feedback-box").locator("strong")).toHaveText("Divide moles by liters.");
   await editor.getByTestId("question-save").click();
   await expect(editor.getByRole("heading", { name: "Question at 0:03" })).toBeVisible();
   await expect(editor.getByText("✓ Saved")).toBeVisible();
@@ -98,6 +108,7 @@ test("2. the student types a number, gets the sig figs hint, and is right on try
   await page.getByTestId("start-watching").click();
   const question = page.getByTestId("video-question");
   await expect(question).toContainText("What is the molarity?", { timeout: 20_000 });
+  await expect(question.locator(".katex")).toHaveCount(1);
   await expect(question.getByTestId("video-check")).toBeDisabled();
 
   // Can't be read: says so, and Check stays off.
@@ -112,7 +123,7 @@ test("2. the student types a number, gets the sig figs hint, and is right on try
   const result = page.getByTestId("video-result");
   await expect(page.getByTestId("video-number-hint")).toHaveText("Your number is right. Check your significant figures.");
   await expect(result).toContainText("You entered: 0.25 M");
-  await expect(result).toContainText("Divide moles by liters.");
+  await expect(result.getByTestId("video-feedback").locator("strong")).toHaveText("Divide moles by liters.");
   await expect(result).toContainText("1 try left");
   await expect(page.getByTestId("video-right-answer")).toHaveCount(0);
 

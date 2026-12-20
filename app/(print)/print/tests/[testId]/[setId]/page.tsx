@@ -153,7 +153,7 @@ function Question({ q, n, points, workSpace }: { q: PrintedQuestion; n: number; 
       <div className="flex gap-1 text-sm">
         <span className="font-semibold">{n}.</span>
         <div className="min-w-0 flex-1">
-          <QuestionText text={q.prompt} pictures={q.pictures} print className="whitespace-pre-wrap" />
+          <QuestionText text={q.prompt} html={q.promptHtml} pictures={q.pictures} print className="whitespace-pre-wrap" />
           {points && <p className="text-slate-600">({pointsLabel(q.points)})</p>}
         </div>
       </div>
@@ -172,7 +172,7 @@ function Question({ q, n, points, workSpace }: { q: PrintedQuestion; n: number; 
         {q.choices.map((c, j) => (
           <li key={c.id} className="flex gap-1">
             <span>{letter(j)}.</span>
-            <QuestionText text={c.body} pictures={q.pictures} print as="span" className="whitespace-pre-wrap" label="Picture in this choice" />
+            <QuestionText text={c.body} html={c.body_html} pictures={q.pictures} print as="span" className="whitespace-pre-wrap" label="Picture in this choice" />
           </li>
         ))}
       </ol>

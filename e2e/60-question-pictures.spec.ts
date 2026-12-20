@@ -89,12 +89,14 @@ test("1. the teacher adds pictures to the question, a choice and the explanation
   await closeTour(page);
 
   await page.getByLabel("Question", { exact: true }).fill(PROMPT);
+  // One editor now (R1b): a second line, then the picture where the cursor is.
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Look at the liquid levels.");
   await choose(page, () => page.getByTestId("add-picture-prompt").click(), file("flasks.png", 800, 400, [40, 120, 200]));
   const promptPicture = page.getByRole("group", { name: "Picture 1 in the question" });
   await expect(promptPicture.getByTestId("no-description")).toHaveText("No description yet");
   await promptPicture.getByLabel("Describe picture 1 in the question").fill("Three flasks: A, B and C");
   await expect(promptPicture.getByTestId("no-description")).toHaveCount(0);
-  await page.getByLabel("Question, continued").fill("Look at the liquid levels.");
 
   await page.getByLabel("Choice A", { exact: true }).fill("Flask A");
   await page.getByLabel("Choice B", { exact: true }).fill("Flask B");

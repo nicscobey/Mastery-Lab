@@ -111,7 +111,10 @@ async function EditQuestion({
           picturesFailed={picturesFailed}
           initial={{
             prompt: question.prompt,
+            promptHtml: question.promptHtml,
             choices: question.choices.map((c) => c.body),
+            choicesHtml: question.choices.map((c) => c.body_html ?? null),
+            explanationHtml: question.explanationHtml,
             correctIndex: correctIndex >= 0 ? correctIndex + 1 : null,
             explanation: question.explanation ?? "",
             shuffleChoices: question.shuffleChoices,

@@ -18,12 +18,15 @@ export type TeacherQuestion = {
   kind: QuestionKind;
   graded: boolean;
   prompt: string;
+  /** The rich version (R1b); null: the plain text is all there is. */
+  promptHtml: string | null;
   points: number;
   objectiveId: string | null;
   /** Set by hand; null = the default (previous question, or the start). */
   rewatchFrom: number | null;
   feedback: string;
-  choices: { id: string; body: string }[];
+  feedbackHtml: string | null;
+  choices: { id: string; body: string; body_html?: string | null }[];
   /** 0-based; null for a reflection or a number question. */
   correctIndex: number | null;
   /** A number question's key; null otherwise. */
@@ -59,13 +62,16 @@ export type StudentQuestion = {
   graded: boolean;
   points: number;
   prompt: string;
+  promptHtml: string | null;
   rewatchFrom: number;
-  choices: { id: string; body: string }[];
+  choices: { id: string; body: string; body_html?: string | null }[];
   /** null: unlimited (or a reflection). */
   triesAllowed: number | null;
   tries: StudentTry[];
   done: boolean;
   feedback: string | null;
+  /** Like feedback: only after a wrong try. */
+  feedbackHtml: string | null;
   rightChoiceId: string | null;
   /** A number question: whether it asks for units, and the right answer once it may be shown. */
   asksUnit: boolean;
@@ -95,8 +101,9 @@ export function toStudentQuestion(raw: Record<string, unknown>): StudentQuestion
     graded: raw.graded === true,
     points: Number(raw.points ?? 0),
     prompt: String(raw.prompt ?? ""),
+    promptHtml: typeof raw.prompt_html === "string" ? raw.prompt_html : null,
     rewatchFrom: Number(raw.rewatchFrom ?? 0),
-    choices: arr(raw.choices).map((c) => ({ id: String(c.id), body: String(c.body ?? "") })),
+    choices: arr(raw.choices).map((c) => ({ id: String(c.id), body: String(c.body ?? ""), body_html: typeof c.body_html === "string" ? c.body_html : null })),
     triesAllowed: raw.triesAllowed === null || raw.triesAllowed === undefined ? null : Number(raw.triesAllowed),
     tries: arr(raw.tries).map((t) => ({
       try: Number(t.try),
@@ -109,6 +116,7 @@ export function toStudentQuestion(raw: Record<string, unknown>): StudentQuestion
     })),
     done: raw.done === true,
     feedback: (raw.feedback as string | null) ?? null,
+    feedbackHtml: typeof raw.feedback_html === "string" ? raw.feedback_html : null,
     rightChoiceId: (raw.rightChoiceId as string | null) ?? null,
     asksUnit: raw.asksUnit === true,
     rightNumber: shownOfRaw(raw.rightNumber),

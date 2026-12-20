@@ -106,7 +106,7 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
                   {q.flagged && <span className="ml-2 text-amber-700">Flagged</span>}
                 </p>
                 <div className="mt-2">
-                  <QuestionText text={q.prompt} pictures={q.pictures} />
+                  <QuestionText text={q.prompt} html={q.promptHtml} pictures={q.pictures} />
                 </div>
                 {number ? (
                   <div className="mt-3 space-y-1 text-sm" data-testid="paper-number-answer">
@@ -129,7 +129,7 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
                       >
                         <span className="w-4 shrink-0 font-medium text-slate-500">{LETTERS[i]}</span>
                         <span className="min-w-0 flex-1">
-                          <QuestionText as="span" text={c.body} pictures={q.pictures} className="whitespace-pre-wrap" label="Picture in the choice" />
+                          <QuestionText as="span" text={c.body} html={c.body_html} pictures={q.pictures} className="whitespace-pre-wrap" label="Picture in the choice" />
                         </span>
                         {correct && <span className="shrink-0 font-medium">Correct answer</span>}
                         {mine && !correct && <span className="shrink-0 font-medium">Their answer</span>}

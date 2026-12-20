@@ -461,8 +461,10 @@ export async function getPreviewReferenceSheets(
 export type PreviewQuestion = {
   id: string;
   prompt: string;
+  promptHtml: string | null;
+  explanationHtml: string | null;
   shuffleChoices: boolean;
-  choices: { id: string; body: string }[];
+  choices: { id: string; body: string; body_html?: string | null }[];
   /** Null for a number question (`number` holds its key). */
   correctChoiceId: string | null;
   number: NumberSpec | null;
@@ -509,8 +511,10 @@ export async function getReviewPreview(teacherId: string, reviewId: string): Pro
         .map((q) => ({
           id: q.id,
           prompt: q.prompt,
+          promptHtml: q.promptHtml,
+          explanationHtml: q.explanationHtml,
           shuffleChoices: q.shuffleChoices,
-          choices: [...q.choices].sort((a, b) => a.position - b.position).map((c) => ({ id: c.id, body: c.body })),
+          choices: [...q.choices].sort((a, b) => a.position - b.position).map((c) => ({ id: c.id, body: c.body, body_html: c.body_html ?? null })),
           correctChoiceId: q.correctChoiceId,
           number: q.answerType === "number" ? q.number : null,
           explanation: q.explanation,

@@ -6,6 +6,7 @@ import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { classUnitsPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
+import { readRichQuestion } from "@/lib/question-rich";
 import { itemsPayload, pointsProblem, readItems } from "@/lib/test-rules";
 
 // Tests in a class (docs/redesign-phase-8-plan.md, 8a): their questions
@@ -52,10 +53,12 @@ export async function saveTestItems(courseId: string, testId: string, items: unk
  */
 export async function writeTestQuestion(courseId: string, testId: string, _previous: TestFormState, formData: FormData): Promise<TestFormState> {
   if (!isUuid(courseId) || !isUuid(testId)) return invalid;
-  const prompt = String(formData.get("prompt") ?? "").trim();
-  const choices = formData.getAll("choice").map((c) => String(c).trim());
+  // The editor posts rich text (R1b); the plain text is worked out from it here.
+  const rich = readRichQuestion(formData);
+  const prompt = rich ? rich.prompt : String(formData.get("prompt") ?? "").trim();
+  const choices = rich?.choices ?? formData.getAll("choice").map((c) => String(c).trim());
   const correct = Number(formData.get("correct"));
-  const explanation = String(formData.get("explanation") ?? "").trim();
+  const explanation = rich ? rich.explanation : String(formData.get("explanation") ?? "").trim();
   const points = Number(formData.get("points") || 1);
   const saveTo = String(formData.get("saveTo") ?? "test");
   const isNumber = formData.get("answerType") === "number";
@@ -80,6 +83,7 @@ export async function writeTestQuestion(courseId: string, testId: string, _previ
     if (!Number.isInteger(correct) || correct < 1 || correct > choices.length) return { error: "Mark the correct answer." };
   }
   if (explanation.length > 5000) return { error: "Keep the explanation to 5,000 characters or fewer." };
+  if (rich?.problem) return { error: rich.problem };
   const pointsError = pointsProblem(points);
   if (pointsError) return { error: pointsError };
 
@@ -106,7 +110,7 @@ export async function writeTestQuestion(courseId: string, testId: string, _previ
     return invalid;
   }
 
-  const { error } = isNumber
+  const { data: questionId, error } = isNumber
     ? await rpc("create_test_number_question", {
         p_assessment_id: testId,
         p_objective_id: objectiveId,
@@ -128,6 +132,18 @@ export async function writeTestQuestion(courseId: string, testId: string, _previ
   if (error) {
     refresh(courseId);
     return { error: saveTo === "new" ? `The new skill was made, but the question wasn't saved: ${error}` : error };
+  }
+  if (rich && typeof questionId === "string") {
+    const saved = await rpc("set_question_rich_text", {
+      p_question_id: questionId,
+      p_prompt_html: rich.promptHtml,
+      p_explanation_html: rich.explanationHtml,
+      p_choices_html: isNumber ? null : rich.choicesHtml,
+    });
+    if (saved.error) {
+      refresh(courseId);
+      return { error: `Saved, but not its formatting (math, tables, bold…): ${saved.error} Open the question in the bank and save it again.` };
+    }
   }
   refresh(courseId);
   return { saved: true };

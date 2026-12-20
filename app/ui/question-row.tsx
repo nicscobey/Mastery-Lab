@@ -96,7 +96,7 @@ export function QuestionRow({
             {q.revisedFromId && <StatusBadge tone="slate">Revised copy</StatusBadge>}
             {!q.shuffleChoices && q.answerType === "choice" && <StatusBadge tone="slate">Fixed order</StatusBadge>}
           </div>
-          <QuestionText text={q.prompt} pictures={q.pictures} />
+          <QuestionText text={q.prompt} html={q.promptHtml} pictures={q.pictures} />
           {q.answerType === "number" && q.number && (
             <p className="rounded-md bg-accent-50 px-3 py-1.5 text-sm text-accent-900" data-testid="number-key">
               {numberKeySummary(q.number)}
@@ -120,7 +120,7 @@ export function QuestionRow({
                 >
                   <span className="w-4 shrink-0 font-medium text-slate-500">{LETTERS[c.position - 1]}</span>
                   <span className="min-w-0 flex-1">
-                    <QuestionText as="span" text={c.body} pictures={q.pictures} className="whitespace-pre-wrap" label="Picture in the choice" />
+                    <QuestionText as="span" text={c.body} html={c.body_html} pictures={q.pictures} className="whitespace-pre-wrap" label="Picture in the choice" />
                   </span>
                   {isCorrect && <span className="shrink-0 font-medium text-accent-700">Correct</span>}
                   {topWrong && <span className="shrink-0 font-medium text-amber-800">{wrongShare}% chose this</span>}
@@ -130,7 +130,7 @@ export function QuestionRow({
           </ul>
           {q.explanation && (
             <div className="border-l-2 border-slate-200 pl-3 text-sm">
-              <QuestionText text={q.explanation} pictures={q.pictures} className="whitespace-pre-wrap text-slate-600" label="Picture in the explanation" />
+              <QuestionText text={q.explanation} html={q.explanationHtml} pictures={q.pictures} className="whitespace-pre-wrap text-slate-600" label="Picture in the explanation" />
             </div>
           )}
 

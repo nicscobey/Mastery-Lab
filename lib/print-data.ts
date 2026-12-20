@@ -73,10 +73,10 @@ export async function getPrintSet(testId: string, setId: string): Promise<PrintS
   const papers = (versions.data ?? []).map((v) => ({ number: v.number, paper: (v.paper ?? []) as PaperEntry[] }));
   const ids = [...new Set(papers.flatMap((p) => p.paper.map((e) => e.question_id)))];
   const [questions, choices, keys] = await Promise.all([
-    rowsFor(ids, (some) => supabase.from("questions").select("id, prompt, answer_type").in("id", some).order("id")),
-    rowsFor(ids, (some) => supabase.from("question_choices").select("id, question_id, body").in("question_id", some).order("id")),
+    rowsFor(ids, (some) => supabase.from("questions").select("id, prompt, prompt_html, answer_type").in("id", some).order("id")),
+    rowsFor(ids, (some) => supabase.from("question_choices").select("id, question_id, body, body_html").in("question_id", some).order("id")),
     rowsFor(ids, (some) =>
-      supabase.from("question_answer_keys").select("question_id, correct_choice_id, explanation").in("question_id", some).order("question_id"),
+      supabase.from("question_answer_keys").select("question_id, correct_choice_id, explanation, explanation_html").in("question_id", some).order("question_id"),
     ),
   ]);
   if (questions.error || choices.error || keys.error) throw new Error("Could not load this print set's questions.");
@@ -96,6 +96,7 @@ export async function getPrintSet(testId: string, setId: string): Promise<PrintS
   const choice = new Map((choices.data ?? []).map((c) => [c.id, c]));
   const key = new Map((keys.data ?? []).map((k) => [k.question_id, k.correct_choice_id as string | null]));
   const why = new Map((keys.data ?? []).map((k) => [k.question_id, k.explanation as string | null]));
+  const whyHtml = new Map((keys.data ?? []).map((k) => [k.question_id, k.explanation_html as string | null]));
   const pictured = [
     ...(questions.data ?? []).filter((q) => hasPictures(q.prompt)).map((q) => q.id as string),
     ...(choices.data ?? []).filter((c) => hasPictures(c.body)).map((c) => c.question_id as string),
@@ -122,10 +123,12 @@ export async function getPrintSet(testId: string, setId: string): Promise<PrintS
         return {
           questionId: e.question_id,
           prompt: question.get(e.question_id)?.prompt ?? "",
+          promptHtml: (question.get(e.question_id)?.prompt_html as string | null | undefined) ?? null,
           points: Number(e.points),
-          choices: order.map((id) => ({ id, body: choice.get(id)!.body })),
+          choices: order.map((id) => ({ id, body: choice.get(id)!.body, body_html: (choice.get(id)!.body_html as string | null) ?? null })),
           correct: at >= 0 ? at : null,
           explanation: why.get(e.question_id) ?? null,
+          explanationHtml: whyHtml.get(e.question_id) ?? null,
           number: numberOf(e.question_id),
           pictures: pictures[e.question_id] ?? {},
         };

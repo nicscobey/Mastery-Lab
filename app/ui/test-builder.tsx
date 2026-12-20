@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useActionState, useId, useRef, useState, useTransition } from "react";
 import { inputClass, primaryButtonClass } from "@/app/ui/form-styles";
 import { NumberAnswerFields } from "@/app/ui/number-answer-fields";
+import { FullEditor } from "@/app/ui/editor/full-editor";
+import { QuestionRichField } from "@/app/ui/question-rich-field";
 import { correctLabel } from "@/lib/class-units";
 import { skillPath } from "@/lib/paths";
 import { saveTestItems, writeTestQuestion, type TestFormState } from "@/lib/test-actions";
@@ -578,12 +580,7 @@ function WriteFields({
     <form action={action} className="space-y-4" data-testid="write-question">
       <input type="hidden" name="correct" value={correct === null ? "" : correct + 1} />
       <input type="hidden" name="answerType" value={answerType} />
-      <div>
-        <label htmlFor={`${id}-prompt`} className="block text-sm font-medium text-slate-700">
-          Question
-        </label>
-        <textarea id={`${id}-prompt`} name="prompt" required rows={3} maxLength={5000} className={inputClass} />
-      </div>
+      <QuestionRichField name="prompt" label="Question" initialText="" where="question" testId="write-prompt" />
       <div role="radiogroup" aria-label="Answer type" className="inline-flex rounded-lg border border-slate-300 p-0.5" data-testid="answer-type">
         {(["choice", "number"] as const).map((t) => (
           <button
@@ -615,15 +612,20 @@ function WriteFields({
                 aria-label={`Choice ${letters[i]} is correct`}
               />
               <span className="w-4 text-sm font-semibold text-slate-500">{letters[i]}</span>
-              <input
-                name="choice"
-                required
-                maxLength={1000}
-                value={c.body}
-                onChange={(e) => setChoices((all) => all.map((x) => (x.key === c.key ? { ...x, body: e.target.value } : x)))}
-                aria-label={`Choice ${letters[i]}`}
-                className={`${inputClass} mt-0`}
-              />
+              <input type="hidden" name="choice_html" value={c.body} />
+              <div className="min-w-0 flex-1">
+                <FullEditor
+                  label={`Choice ${letters[i]}`}
+                  hideLabel
+                  level="short"
+                  singleLine
+                  compact
+                  maxLength={5000}
+                  value=""
+                  onChange={(html) => setChoices((all) => all.map((x) => (x.key === c.key ? { ...x, body: html } : x)))}
+                  testId={`write-choice-${letters[i]}`}
+                />
+              </div>
               {choices.length > 2 && (
                 <button
                   type="button"
@@ -651,12 +653,7 @@ function WriteFields({
         )}
       </fieldset>
       )}
-      <div>
-        <label htmlFor={`${id}-explanation`} className="block text-sm font-medium text-slate-700">
-          Explanation <span className="font-normal text-slate-500">(optional, shown with answers)</span>
-        </label>
-        <textarea id={`${id}-explanation`} name="explanation" rows={2} maxLength={5000} className={inputClass} />
-      </div>
+      <QuestionRichField name="explanation" label="Explanation (optional, shown with answers)" initialText="" where="explanation" testId="write-explanation" />
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <label className="flex items-center gap-2 text-sm text-slate-700">
           Points

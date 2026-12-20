@@ -7,27 +7,34 @@ import { skillPath } from "@/lib/paths";
 import { saveQuestion } from "@/lib/question-bank-actions";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { NumberAnswerFields } from "@/app/ui/number-answer-fields";
-import { PictureCard, PictureTextField } from "@/app/ui/picture-text-field";
+import { FullEditor } from "@/app/ui/editor/full-editor";
+import { PictureCard } from "@/app/ui/picture-text-field";
+import { QuestionRichField } from "@/app/ui/question-rich-field";
 import { usePictureUploads } from "@/app/ui/use-picture-uploads";
 import type { NumberSpec } from "@/lib/number-answer";
 import { pictureIds, pictureMarker, textParts, type EditorPicture } from "@/lib/question-pictures";
+import { choicePlainFromRich, richFromPlain } from "@/lib/question-rich";
 
 const MIN_CHOICES = 2;
 const MAX_CHOICES = 6;
 const letters = "ABCDEF";
 
 /** A choice's words, and its picture (shown above the words) if it has one. */
-type Choice = { key: number; body: string; picture: string | null };
+type Choice = { key: number; body: string; picture: string | null; /** The words as rich text (Short level), without the picture. */ html: string };
 
 /** A saved choice as the editor holds it: "[[picture:…]]\nwords" → its picture and its words. */
-function choiceOf(key: number, saved: string): Choice {
+function choiceOf(key: number, saved: string, savedHtml: string | null = null): Choice {
   const parts = textParts(saved);
   const picture = parts.find((p) => p.kind === "picture");
   const words = parts.flatMap((p) => (p.kind === "text" ? [p.text] : [])).join("\n");
-  return { key, body: picture ? words : saved, picture: picture?.kind === "picture" ? picture.id : null };
+  const body = picture ? words : saved;
+  const html = savedHtml ? savedHtml.replace(/<div data-picture="[^"]*"><\/div>/g, "") : richFromPlain(body, "short");
+  return { key, body, picture: picture?.kind === "picture" ? picture.id : null, html };
 }
 
 const choiceText = (c: Choice) => (c.picture ? [pictureMarker(c.picture), c.body.trim()].filter(Boolean).join("\n") : c.body);
+/** The rich choice as saved: its picture (by id) first, then its words. */
+const choiceHtml = (c: Choice) => (c.picture ? `<div data-picture="${c.picture}"></div>` : "") + c.html;
 
 type EditorProps = {
   questionId: string | null;
@@ -38,6 +45,10 @@ type EditorProps = {
   objectives: { id: string; label: string }[];
   initial?: {
     prompt: string;
+    /** The rich versions (R1b), when there are any. */
+    promptHtml?: string | null;
+    explanationHtml?: string | null;
+    choicesHtml?: (string | null)[];
     choices: string[];
     correctIndex: number | null;
     explanation: string;
@@ -86,7 +97,7 @@ function EditorFields({
   const [explanation, setExplanation] = useState(initial?.explanation ?? "");
   const [targetObjective, setTargetObjective] = useState(objectiveId);
   const [choices, setChoices] = useState<Choice[]>(() =>
-    (initial?.choices.length ? initial.choices : ["", "", "", ""]).map((body, key) => choiceOf(key, body)),
+    (initial?.choices.length ? initial.choices : ["", "", "", ""]).map((body, key) => choiceOf(key, body, initial?.choicesHtml?.[key] ?? null)),
   );
   const [shuffle, setShuffle] = useState(initial?.shuffleChoices ?? true);
   const [answerType, setAnswerType] = useState<"choice" | "number">(initial?.answerType ?? "choice");
@@ -104,8 +115,8 @@ function EditorFields({
     initial ? (initial.correctIndex != null ? initial.correctIndex - 1 : null) : 0,
   );
 
-  function updateChoice(index: number, body: string) {
-    setChoices((all) => all.map((c, i) => (i === index ? { ...c, body } : c)));
+  function updateChoice(index: number, html: string) {
+    setChoices((all) => all.map((c, i) => (i === index ? { ...c, html, body: choicePlainFromRich(html) } : c)));
   }
 
   function setChoicePicture(index: number, picture: string | null) {
@@ -166,20 +177,15 @@ function EditorFields({
       )}
 
       <div>
-        <label htmlFor={`${id}-prompt`} className="block text-sm font-medium text-slate-700">
-          Question
-        </label>
-        <PictureTextField
-          id={`${id}-prompt`}
+        <QuestionRichField
           name="prompt"
           label="Question"
-          initial={initial?.prompt ?? ""}
-          rows={4}
-          required
-          maxLength={5000}
-          onChange={setPrompt}
+          initialText={initial?.prompt ?? ""}
+          initialHtml={initial?.promptHtml}
+          onChange={(plain) => setPrompt(plain)}
           pictures={pictures}
-          pictureLabel="question"
+          where="question"
+          testId="question-prompt"
         />
       </div>
 
@@ -215,6 +221,7 @@ function EditorFields({
             <li key={choice.key} className="space-y-2">
               <div className="flex items-center gap-3">
               <input type="hidden" name="choice" value={choiceText(choice)} />
+              <input type="hidden" name="choice_html" value={choiceHtml(choice)} />
               <input
                 type="radio"
                 name="correct-choice"
@@ -224,16 +231,20 @@ function EditorFields({
                 className="size-4 shrink-0 [--check:var(--color-accent-600)]"
               />
               <span className="w-4 shrink-0 text-sm font-medium text-slate-500">{letters[index]}</span>
-              <input
-                type="text"
-                aria-label={`Choice ${letters[index]}`}
-                required={!choice.picture}
-                placeholder={choice.picture ? "Words with the picture (optional)" : undefined}
-                maxLength={900}
-                value={choice.body}
-                onChange={(e) => updateChoice(index, e.target.value)}
-                className={`${inputClass} mt-0 ${correct === index ? "border-accent-500" : ""}`}
-              />
+              <div className={`min-w-0 flex-1 ${correct === index ? "[&>div>div.group]:border-accent-500" : ""}`}>
+                <FullEditor
+                  label={`Choice ${letters[index]}`}
+                  hideLabel
+                  level="short"
+                  singleLine
+                  compact
+                  maxLength={5000}
+                  value={choice.html}
+                  placeholder={choice.picture ? "Words with the picture (optional)" : undefined}
+                  onChange={(html) => updateChoice(index, html)}
+                  testId={`choice-${letters[index]}`}
+                />
+              </div>
               {!choice.picture && (
                 <button
                   type="button"
@@ -310,7 +321,7 @@ function EditorFields({
             type="button"
             onClick={() => {
               const key = nextKey.current++;
-              setChoices((all) => [...all, { key, body: "", picture: null }]);
+              setChoices((all) => [...all, { key, body: "", picture: null, html: "" }]);
             }}
             className={`${secondaryButtonClass} mt-3`}
           >
@@ -336,21 +347,17 @@ function EditorFields({
       )}
 
       <div>
-        <label htmlFor={`${id}-explanation`} className="block text-sm font-medium text-slate-700">
-          Explanation <span className="font-normal text-slate-400">(optional)</span>
-        </label>
-        <p className="mt-0.5 text-sm text-slate-500">Shown to students after they answer.</p>
-        <PictureTextField
-          id={`${id}-explanation`}
+        <QuestionRichField
           name="explanation"
-          label="Explanation"
-          initial={initial?.explanation ?? ""}
-          rows={3}
-          maxLength={5000}
-          onChange={setExplanation}
+          label="Explanation (optional)"
+          initialText={initial?.explanation ?? ""}
+          initialHtml={initial?.explanationHtml}
+          onChange={(plain) => setExplanation(plain)}
           pictures={pictures}
-          pictureLabel="explanation"
+          where="explanation"
+          testId="question-explanation"
         />
+        <p className="mt-0.5 text-sm text-slate-500">Shown to students after they answer.</p>
       </div>
 
       {state?.error && (

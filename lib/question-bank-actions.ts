@@ -6,6 +6,7 @@ import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { questionEditPath, skillPath } from "@/lib/paths";
 import { QUESTION_PICTURES_BUCKET } from "@/lib/question-pictures-data";
+import { readRichQuestion, type RichQuestion } from "@/lib/question-rich";
 import { createClient } from "@/lib/supabase/server";
 
 // Every write goes through a database RPC, which checks ownership, question
@@ -116,6 +117,23 @@ export async function setObjectiveArchived(
  * objectiveId (the skill to save into), course (the class the teacher is
  * working in), shuffle ("on" when checked) and intent ("draft" or "activate").
  */
+/** Saves the rich versions beside the plain ones the question was just saved with; a plain message if that fails. */
+async function saveRichQuestion(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  id: string,
+  rich: RichQuestion | null,
+  withChoices: boolean,
+): Promise<string | null> {
+  if (!rich) return null;
+  const { error } = await supabase.rpc("set_question_rich_text", {
+    p_question_id: id,
+    p_prompt_html: rich.promptHtml,
+    p_explanation_html: rich.explanationHtml,
+    p_choices_html: withChoices ? rich.choicesHtml : null,
+  });
+  return error ? `Saved, but not its formatting (math, tables, bold…): ${explain(error)} Save again to add it.` : null;
+}
+
 export async function saveQuestion(
   questionId: string | null,
   _previous: FormState,
@@ -123,10 +141,13 @@ export async function saveQuestion(
 ): Promise<FormState> {
   const objectiveId = String(formData.get("objectiveId") ?? "");
   const courseId = readCourse(formData);
-  const prompt = String(formData.get("prompt") ?? "").trim();
-  const choices = formData.getAll("choice").map((c) => String(c).trim());
+  // The editor posts rich text (R1b) beside the plain; the plain is worked out
+  // again here from the rich, so the two always agree (pictures included).
+  const rich = readRichQuestion(formData);
+  const prompt = rich ? rich.prompt : String(formData.get("prompt") ?? "").trim();
+  const choices = rich?.choices ?? formData.getAll("choice").map((c) => String(c).trim());
   const correct = Number(formData.get("correct"));
-  const explanation = String(formData.get("explanation") ?? "").trim();
+  const explanation = rich ? rich.explanation : String(formData.get("explanation") ?? "").trim();
   const activate = formData.get("intent") === "activate";
   const shuffle = formData.get("shuffle") === "on";
   const isNumber = formData.get("answerType") === "number";
@@ -137,7 +158,8 @@ export async function saveQuestion(
   if (!prompt) return { error: "Enter the question." };
   if (prompt.length > 5000) return { error: "Keep the question to 5,000 characters or fewer." };
   if (explanation.length > 5000) return { error: "Keep the explanation to 5,000 characters or fewer." };
-  if (isNumber) return saveNumberQuestion(questionId, { objectiveId, courseId, prompt, explanation, activate }, formData);
+  if (rich?.problem) return { error: rich.problem };
+  if (isNumber) return saveNumberQuestion(questionId, { objectiveId, courseId, prompt, explanation, activate, rich }, formData);
   if (choices.length < 2 || choices.length > 6) return { error: "A question needs 2 to 6 answer choices." };
   if (choices.some((c) => !c)) return { error: "Fill in every answer choice, or remove the empty ones." };
   if (choices.some((c) => c.length > 1000)) return { error: "Keep each answer choice to 1,000 characters or fewer." };
@@ -187,6 +209,12 @@ export async function saveQuestion(
     }
   }
 
+  const richProblem = await saveRichQuestion(supabase, id, rich, !isNumber);
+  if (richProblem) {
+    refresh();
+    return { error: richProblem };
+  }
+
   if (activate) {
     const { data: current } = await supabase.from("questions").select("status").eq("id", id).maybeSingle();
     if (current?.status === "draft") {
@@ -205,7 +233,7 @@ export async function saveQuestion(
 /** The Number half of saveQuestion: the key comes as JSON in "number" (empty until the editor's fields are complete). */
 async function saveNumberQuestion(
   questionId: string | null,
-  v: { objectiveId: string; courseId: string; prompt: string; explanation: string; activate: boolean },
+  v: { objectiveId: string; courseId: string; prompt: string; explanation: string; activate: boolean; rich: RichQuestion | null },
   formData: FormData,
 ): Promise<FormState> {
   const raw = String(formData.get("number") ?? "");
@@ -246,6 +274,11 @@ async function saveNumberQuestion(
       refresh();
       return { error: `Saved, but not its pictures: ${problem}` };
     }
+  }
+  const richProblem = await saveRichQuestion(supabase, id, v.rich, false);
+  if (richProblem) {
+    refresh();
+    return { error: richProblem };
   }
   if (v.activate) {
     const { data: current } = await supabase.from("questions").select("status").eq("id", id).maybeSingle();

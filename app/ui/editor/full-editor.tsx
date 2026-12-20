@@ -37,6 +37,8 @@ import {
   primaryButtonClass,
   secondaryButtonClass,
 } from "@/app/ui/form-styles";
+import { pictureProblem, type PictureActions, type PictureState } from "@/app/ui/picture-text-field";
+import { PicturesContext, QuestionPictureNode } from "@/app/ui/editor/question-picture-node";
 import { PROVIDER_LABELS, readEmbed } from "@/lib/embeds";
 import { renderRich } from "@/lib/rich-render";
 import { mathProblem, renderMath } from "@/lib/katex-math";
@@ -80,7 +82,7 @@ const BOX_NAMES: Record<BoxKind, string> = {
 };
 
 // Each level's tools match what lib/rich-text-levels.ts keeps for it.
-function extensionsFor(level: RichLevel, placeholder: string | undefined) {
+function extensionsFor(level: RichLevel, placeholder: string | undefined, questionPictures = false) {
   const rich = level !== "short";
   const base = [
     StarterKit.configure({
@@ -109,7 +111,8 @@ function extensionsFor(level: RichLevel, placeholder: string | undefined) {
     MathBlock,
     TableKit.configure({ table: { resizable: false } }),
     EmbedNode,
-    Image.configure({ inline: false, allowBase64: false }),
+    // Question text holds question pictures (by id); everything else, pictures by address.
+    questionPictures ? QuestionPictureNode : Image.configure({ inline: false, allowBase64: false }),
     TaskList,
     TaskItem.configure({ nested: true }),
     Alignment,
@@ -142,8 +145,11 @@ const NOT_READY = {
 };
 
 /** What's saved, drawn the way the editor will show it (embeds as cards), until the editor arrives. */
-function notReadyHtml(html: string): string {
-  return renderRich(html, "full", renderMath).replace(
+function notReadyHtml(html: string, pictures?: Record<string, PictureState>): string {
+  const shown = pictures
+    ? Object.fromEntries(Object.entries(pictures).map(([id, p]) => [id, { url: p.url, width: p.width, height: p.height, alt: p.alt }]))
+    : undefined;
+  return renderRich(html, "full", renderMath, { pictures: shown }).replace(
     /<figure class="embed" data-provider="([a-z]+)">[\s\S]*?<\/figure>/g,
     (_m, p: string) => {
       const label =
@@ -238,6 +244,12 @@ export function FullEditor({
   placeholder,
   describedBy,
   testId,
+  pictures,
+  singleLine = false,
+  compact = false,
+  hideLabel = false,
+  maxLength,
+  editorRef,
 }: {
   label: string;
   /** The starting HTML; later changes from the parent are not applied. */
@@ -248,16 +260,31 @@ export function FullEditor({
   placeholder?: string;
   describedBy?: string;
   testId?: string;
+  /** Question pictures (R1b): uploads go through P1's uploader and the text keeps each picture's id. */
+  pictures?: PictureActions;
+  /** One line, as for an answer choice: Enter doesn't start a new one. */
+  singleLine?: boolean;
+  /** The toolbar shows only while the box is in use (answer choices). */
+  compact?: boolean;
+  /** The label is read out but not shown (the row says what it is). */
+  hideLabel?: boolean;
+  /** The most characters the saved HTML may have here (the level's limit otherwise). */
+  maxLength?: number;
+  /** The editor, once it's ready (for a picture card's Remove and Replace). */
+  editorRef?: (editor: Editor | null) => void;
 }) {
   const id = useId();
   const [panel, setPanel] = useState<Panel>(null);
   const [tooLong, setTooLong] = useState(false);
   const [slash, setSlash] = useState(false);
   const [initialHtml] = useState(() =>
-    notReadyHtml(sanitizeRich(value, level)),
+    notReadyHtml(sanitizeRich(value, level), pictures?.pictures),
   );
+  const pictureInput = useRef<HTMLInputElement>(null);
+  const [pictureProblemText, setPictureProblemText] = useState<string | null>(null);
+  const limit = maxLength ?? RICH_LEVEL_MAX_LENGTH[level];
   const editor = useEditor({
-    extensions: extensionsFor(level, placeholder),
+    extensions: extensionsFor(level, placeholder, Boolean(pictures)),
     content: sanitizeRich(value, level),
     immediatelyRender: false,
     editorProps: {
@@ -267,11 +294,15 @@ export function FullEditor({
         "aria-multiline": "true",
         "aria-labelledby": `${id}-label`,
         ...(describedBy ? { "aria-describedby": describedBy } : {}),
-        class: "rich-text min-h-32 px-3 py-2 focus:outline-none",
+        class: `rich-text ${compact ? "min-h-9" : "min-h-32"} px-3 py-2 focus:outline-none`,
         ...(testId ? { "data-testid": `${testId}-box` } : {}),
       },
       // "/" on an empty line opens the insert menu (the "/" isn't typed).
+      // Pictures pasted or dropped into question text are uploaded like "Picture".
+      handlePaste: (_view, event) => addPictureFiles(event.clipboardData?.files),
+      handleDrop: (_view, event) => addPictureFiles((event as DragEvent).dataTransfer?.files),
       handleKeyDown: (view, event) => {
+        if (singleLine && event.key === "Enter") return true;
         if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey)
           return false;
         const { $from, empty } = view.state.selection;
@@ -288,26 +319,54 @@ export function FullEditor({
     },
     onUpdate: ({ editor: e }) => {
       const html = sanitizeRich(e.getHTML(), level);
-      const over = html.length > RICH_LEVEL_MAX_LENGTH[level];
+      const over = html.length > limit;
       setTooLong(over);
       if (!over) onChange(html);
     },
     onBlur: () => onBlur?.(),
   });
 
+  // Paste and drop handlers run outside React: they read the editor from here.
+  const editorNow = useRef<Editor | null>(null);
+  useEffect(() => {
+    editorNow.current = editor;
+    editorRef?.(editor);
+  }, [editor, editorRef]);
+
+  /** Uploads picture files and puts each in the text where the cursor is; true if any were pictures. */
+  function addPictureFiles(files: FileList | null | undefined): boolean {
+    if (!pictures || !files || files.length === 0) return false;
+    const list = [...files].filter((f) => f.type.startsWith("image/") || /\.(png|jpe?g|gif|webp|svg)$/i.test(f.name));
+    if (list.length === 0) return false;
+    for (const file of list) {
+      const id = pictures.add(file);
+      if (!id) {
+        setPictureProblemText(pictureProblem(file));
+        continue;
+      }
+      setPictureProblemText(null);
+      editorNow.current?.chain().focus().insertContent({ type: "questionPicture", attrs: { id } }).run();
+    }
+    return true;
+  }
+  const choosePicture = pictures ? () => pictureInput.current?.click() : undefined;
+
   return (
     <div className="space-y-1" data-testid={testId}>
-      <div id={`${id}-label`} className="text-sm font-medium text-slate-900">
+      <div id={`${id}-label`} className={hideLabel ? "sr-only" : "text-sm font-medium text-slate-900"}>
         {label}
       </div>
-      <div className="rounded-lg border border-slate-300 bg-white focus-within:border-sky-600 focus-within:ring-2 focus-within:ring-sky-200">
-        <Toolbar
-          editor={editor}
-          level={level}
-          panel={panel}
-          setPanel={setPanel}
-          labelId={`${id}-label`}
-        />
+      <div className="group min-w-0 flex-1 rounded-lg border border-slate-300 bg-white focus-within:border-sky-600 focus-within:ring-2 focus-within:ring-sky-200">
+        <div className={compact ? "hidden group-focus-within:block" : undefined}>
+          <Toolbar
+            editor={editor}
+            level={level}
+            panel={panel}
+            setPanel={setPanel}
+            labelId={`${id}-label`}
+            onPicture={choosePicture}
+          />
+        </div>
         {editor && panel ? (
           <PanelFor
             key={panel}
@@ -322,7 +381,7 @@ export function FullEditor({
             level={level}
             onPick={(key) => {
               setSlash(false);
-              runSlash(editor, key, setPanel);
+              runSlash(editor, key, (p) => (p === "picture" && choosePicture ? choosePicture() : setPanel(p)));
             }}
             onClose={() => {
               setSlash(false);
@@ -331,16 +390,40 @@ export function FullEditor({
           />
         ) : null}
         {editor ? (
-          <EditorContent editor={editor} />
+          <PicturesContext.Provider value={pictures?.pictures ?? {}}>
+            <EditorContent editor={editor} />
+          </PicturesContext.Provider>
         ) : (
           <div
-            className="rich-text min-h-32 cursor-progress px-3 py-2"
+            className={`rich-text ${compact ? "min-h-9" : "min-h-32"} cursor-progress px-3 py-2`}
             aria-busy="true"
             data-testid={testId ? `${testId}-waking` : undefined}
             dangerouslySetInnerHTML={{ __html: initialHtml || "<p><br></p>" }}
           />
         )}
       </div>
+      {pictures ? (
+        <input
+          ref={pictureInput}
+          type="file"
+          accept="image/png,image/jpeg,image/gif,image/webp"
+          multiple
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
+          data-testid={testId ? `${testId}-picture-file` : undefined}
+          data-picture-input=""
+          onChange={(e) => {
+            addPictureFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
+      ) : null}
+      {pictureProblemText ? (
+        <p role="alert" className="text-sm text-red-700">
+          {pictureProblemText}
+        </p>
+      ) : null}
       {tooLong ? (
         <p role="alert" className="text-sm text-red-700">
           This is too long to save. Shorten it, or split it into two items.
@@ -387,12 +470,15 @@ function Toolbar({
   panel,
   setPanel,
   labelId,
+  onPicture,
 }: {
   editor: Editor | null;
   level: RichLevel;
   panel: Panel;
   setPanel: (p: Panel) => void;
   labelId: string;
+  /** Question text: "Picture" uploads a file (instead of asking for an address). */
+  onPicture?: () => void;
 }) {
   // Before the page wakes up the same toolbar is drawn, switched off, so
   // nothing below it moves when the editor arrives.
@@ -625,7 +711,7 @@ function Toolbar({
             <ToolButton
               label="Picture"
               active={panel === "picture"}
-              onClick={() => toggle("picture")}
+              onClick={() => (onPicture ? onPicture() : toggle("picture"))}
             >
               Picture
             </ToolButton>

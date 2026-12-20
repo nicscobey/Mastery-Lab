@@ -9,8 +9,10 @@ export type PaperQuestion = {
   position: number;
   question_id: string;
   prompt: string;
+  /** The rich version (R1b), when the teacher wrote one. */
+  prompt_html?: string | null;
   points: number;
-  choices: { id: string; body: string }[];
+  choices: { id: string; body: string; body_html?: string | null }[];
   choice_id: string | null;
   flagged: boolean;
   /** "number": the student types a number (no choices); asks_unit: and its unit. */

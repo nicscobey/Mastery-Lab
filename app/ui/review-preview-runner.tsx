@@ -22,7 +22,7 @@ import type { PreviewQuestion, ReviewPreview } from "@/lib/reviews";
 const LETTERS = "ABCDEF";
 
 type Answer = { questionId: string; correct: boolean };
-type DealtCard = { objectiveId: string; question: PreviewQuestion; choices: { id: string; body: string }[] };
+type DealtCard = { objectiveId: string; question: PreviewQuestion; choices: { id: string; body: string; body_html?: string | null }[] };
 
 function isMastered(answers: Answer[]) {
   const distinct = new Set(answers.map((a) => a.questionId)).size;
@@ -180,7 +180,7 @@ export function ReviewPreviewRunner({
             {objectives.find((o) => o.id === card.objectiveId)?.title}
           </p>
           <div className="mt-2 text-lg text-slate-900" data-testid="preview-prompt">
-            <QuestionText text={card.question.prompt} pictures={card.question.pictures} className="whitespace-pre-wrap" />
+            <QuestionText text={card.question.prompt} html={card.question.promptHtml} pictures={card.question.pictures} className="whitespace-pre-wrap" />
           </div>
           {card.question.number ? (
             <div className="mt-5">
@@ -223,7 +223,7 @@ export function ReviewPreviewRunner({
                       {LETTERS[i]}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <QuestionText as="span" text={c.body} pictures={card.question.pictures} className="whitespace-pre-wrap text-slate-900" label="Picture in the choice" />
+                      <QuestionText as="span" text={c.body} html={c.body_html} pictures={card.question.pictures} className="whitespace-pre-wrap text-slate-900" label="Picture in the choice" />
                     </span>
                     {checked && isCorrect && <span className="text-sm font-medium text-accent-700">Correct answer</span>}
                     {checked && isSelected && !isCorrect && (
@@ -268,7 +268,7 @@ export function ReviewPreviewRunner({
               )}
               {card.question.explanation && (
                 <div className="rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-700">
-                  <QuestionText text={card.question.explanation} pictures={card.question.pictures} className="whitespace-pre-wrap" label="Picture in the explanation" />
+                  <QuestionText text={card.question.explanation} html={card.question.explanationHtml} pictures={card.question.pictures} className="whitespace-pre-wrap" label="Picture in the explanation" />
                 </div>
               )}
               <div className="max-w-sm">

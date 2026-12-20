@@ -91,15 +91,18 @@ export function printCount(mode: PrintMode, versions: number | null): number | n
 export const LETTERS = "ABCDEFGHIJ";
 export const letter = (i: number) => LETTERS[i] ?? String(i + 1);
 
-export type PrintedChoice = { id: string; body: string };
+export type PrintedChoice = { id: string; body: string; body_html?: string | null };
 export type PrintedQuestion = {
   questionId: string;
   prompt: string;
+  /** The rich version (R1b), when there is one. */
+  promptHtml?: string | null;
   points: number;
   choices: PrintedChoice[];
   /** Index of the right choice in print order; null if the question has no key. */
   correct: number | null;
   explanation: string | null;
+  explanationHtml?: string | null;
   /**
    * A number question (no choices): whether it asks for units, the answer
    * for the summary grid ("0.250 M") and the key line (every accepted

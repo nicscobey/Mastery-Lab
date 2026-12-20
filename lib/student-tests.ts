@@ -177,8 +177,9 @@ export type MyResult = {
     | {
         position: number;
         prompt: string;
+        promptHtml?: string | null;
         points: number;
-        choices: { id: string; body: string }[];
+        choices: { id: string; body: string; body_html?: string | null }[];
         choiceId: string | null;
         /** Null for a number question. */
         correctChoiceId: string | null;
@@ -228,8 +229,9 @@ export function toResult(r: Row): MyResult {
       ? answers.map((a) => ({
           position: a.position as number,
           prompt: a.prompt as string,
+          promptHtml: (a.prompt_html as string | null | undefined) ?? null,
           points: Number(a.points),
-          choices: a.choices as { id: string; body: string }[],
+          choices: a.choices as { id: string; body: string; body_html?: string | null }[],
           choiceId: (a.choice_id as string | null) ?? null,
           correctChoiceId: (a.correct_choice_id as string | null) ?? null,
           correct: Boolean(a.correct),

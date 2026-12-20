@@ -1,7 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import "katex/dist/katex.min.css";
+import { useEffect, useRef, useState } from "react";
+import { renderMath } from "@/lib/katex-math";
 import { type PictureMap, type ShownPicture, textParts } from "@/lib/question-pictures";
+import { renderRich } from "@/lib/rich-render";
 
 // A question's text with its pictures (docs/number-and-picture-questions-design.md,
 // "Student"): each [[picture:<id>]] line is drawn as the picture, never as
@@ -11,6 +14,7 @@ import { type PictureMap, type ShownPicture, textParts } from "@/lib/question-pi
 
 export function QuestionText({
   text,
+  html,
   pictures,
   className = "whitespace-pre-wrap text-slate-900",
   as = "div",
@@ -18,6 +22,8 @@ export function QuestionText({
   print = false,
 }: {
   text: string;
+  /** The rich version (R1b), shown instead of the text when there is one. */
+  html?: string | null;
   pictures?: PictureMap;
   /** For the runs of text. */
   className?: string;
@@ -28,6 +34,7 @@ export function QuestionText({
   /** On paper: a plain picture, at most half the page wide, nothing to click. */
   print?: boolean;
 }) {
+  if (html) return <RichQuestionText html={html} pictures={pictures} as={as} label={label} print={print} />;
   const parts = textParts(text);
   if (!parts.some((p) => p.kind === "picture")) {
     const Tag = as;
@@ -132,6 +139,93 @@ export function QuestionPicture({ picture, label, inline = false }: { picture: S
           <button className="rounded-md px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100">Close</button>
         </form>
       </dialog>
+    </>
+  );
+}
+
+/**
+ * Rich question text (docs/resources-design.md §1a): math drawn, tables,
+ * formatting, and pictures from their signed links. A choice is one short
+ * run inside its button or label, so its paragraphs become lines. A click on
+ * a picture opens it larger and doesn't pick the choice; a picture that
+ * doesn't load says so.
+ */
+function RichQuestionText({
+  html,
+  pictures,
+  as,
+  label,
+  print,
+}: {
+  html: string;
+  pictures?: PictureMap;
+  as: "div" | "span";
+  label: string;
+  print: boolean;
+}) {
+  const box = useRef<HTMLElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [big, setBig] = useState<{ src: string; alt: string } | null>(null);
+  const level = as === "span" ? "short" : "question";
+  let out = renderRich(html, level, renderMath, { pictures, print, label });
+  if (as === "span") out = out.replace(/<p>/g, '<span class="block">').replace(/<\/p>/g, "</span>");
+
+  // A picture that fails to load: the same plain message as elsewhere.
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const failed = (e: Event) => {
+      const img = e.target;
+      if (!(img instanceof HTMLImageElement) || !img.dataset.pictureId) return;
+      const holder = img.parentElement;
+      if (!holder) return;
+      holder.setAttribute("role", "img");
+      holder.setAttribute("aria-label", img.alt);
+      holder.setAttribute("data-testid", "question-picture-failed");
+      holder.classList.add("q-picture-missing");
+      holder.textContent = print ? "Picture missing. Reload the page before printing." : "This picture didn\u2019t load. Reload the page.";
+    };
+    el.addEventListener("error", failed, true);
+    return () => el.removeEventListener("error", failed, true);
+  }, [print]);
+
+  useEffect(() => {
+    if (big) dialog.current?.showModal();
+  }, [big]);
+
+  const Tag = as;
+  return (
+    <>
+      <Tag
+        ref={box as React.RefObject<never>}
+        className={`rich-text q-rich ${as === "span" ? "block" : ""} ${print ? "q-print" : ""}`}
+        onClick={(e) => {
+          const img = (e.target as HTMLElement).closest?.("img[data-picture-id]");
+          if (!img || print) return;
+          // Inside a choice's label: open the picture, don't pick the choice.
+          e.preventDefault();
+          e.stopPropagation();
+          setBig({ src: (img as HTMLImageElement).src, alt: (img as HTMLImageElement).alt });
+        }}
+        dangerouslySetInnerHTML={{ __html: out }}
+      />
+      {big ? (
+        <dialog
+          ref={dialog}
+          className="m-auto max-h-[95vh] max-w-[95vw] rounded-lg bg-white p-2 shadow-xl backdrop:bg-slate-900/70"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) dialog.current?.close();
+          }}
+          onClose={() => setBig(null)}
+          aria-label={big.alt}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={big.src} alt={big.alt} className="max-h-[85vh] w-auto max-w-full object-contain" />
+          <form method="dialog" className="mt-2 text-right">
+            <button className="rounded-md px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100">Close</button>
+          </form>
+        </dialog>
+      ) : null}
     </>
   );
 }

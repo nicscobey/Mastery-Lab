@@ -264,7 +264,7 @@ export function PictureTextField({
 
 const hasContent = (b: Block) => b.kind === "picture" || b.text.trim() !== "";
 
-function pictureProblem(file: File): string {
+export function pictureProblem(file: File): string {
   if (file.type === "image/svg+xml" || /\.svg$/i.test(file.name)) return "STEMwise can't use SVG pictures. Save it as PNG and try again.";
   if (file.size > 10 * 1024 * 1024) return "That picture is larger than 10 MB. Save a smaller copy and try again.";
   return "That isn't a picture STEMwise can use. Use a PNG, JPEG, GIF or WebP file.";

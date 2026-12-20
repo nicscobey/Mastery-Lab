@@ -20,6 +20,7 @@ import {
   type VideoAnswerInput,
 } from "@/lib/video-questions";
 import { shownAnswerText } from "@/lib/number-answer";
+import { QuestionText } from "@/app/ui/question-text";
 import { formatTime, lengthLabel, playRange, VIDEO_STATUS_LABELS, watchButtonLabel, watchLength } from "@/lib/videos";
 
 // The student's video page body (docs/unit-videos-design.md, Student 2–6):
@@ -361,11 +362,14 @@ function Receipt({ video, qs, showAnswers, onShowAnswers }: { video: MyVideo; qs
               {q.kind !== "reflection" && q.graded && <> · {pointsText(questionEarned(q, qs.laterTryCredit))} of {pointsText(q.points)}</>}
               {showAnswers && (
                 <div className="mt-1 text-slate-800">
-                  <p className="whitespace-pre-wrap">{q.prompt}</p>
+                  <QuestionText text={q.prompt} html={q.promptHtml} className="whitespace-pre-wrap" />
                   {q.kind === "choice" ? (
                     right ? (
                       <p>
-                        Right answer: <span className="font-medium">{right.body}</span>
+                        Right answer:{" "}
+                        <span className="font-medium">
+                          <QuestionText as="span" text={right.body} html={right.body_html} className="whitespace-pre-wrap" />
+                        </span>
                       </p>
                     ) : (
                       <p className="text-slate-600">Your teacher hasn&rsquo;t shared the right answer.</p>

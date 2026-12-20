@@ -130,11 +130,11 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
   const [qRows, choiceRows, keyRows, answerRows, activity, categories, bank, defaults, numberKeyRows] = await Promise.all([
     supabase
       .from("video_questions")
-      .select("id, at_seconds, kind, graded, prompt, points, objective_id, rewatch_from, feedback, bank_question_id, created_at, pending")
+      .select("id, at_seconds, kind, graded, prompt, prompt_html, points, objective_id, rewatch_from, feedback, feedback_html, bank_question_id, created_at, pending")
       .eq("video_id", videoId)
       .order("at_seconds")
       .order("created_at"),
-    supabase.from("video_question_choices").select("id, question_id, body, position, video_questions!inner(video_id)").eq("video_questions.video_id", videoId),
+    supabase.from("video_question_choices").select("id, question_id, body, body_html, position, video_questions!inner(video_id)").eq("video_questions.video_id", videoId),
     supabase.from("video_question_keys").select("question_id, correct_choice_id, video_questions!inner(video_id)").eq("video_questions.video_id", videoId),
     supabase
       .from("video_answers")
@@ -201,10 +201,10 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
   if (pendingRes?.error) throw new Error("Could not load this video's changes.");
   const cellFor = new Map((cells.data ?? []).map((c) => [`${c.video_assignment_id}:${c.student_id}`, c]));
 
-  const choicesFor = new Map<string, { id: string; body: string; position: number }[]>();
+  const choicesFor = new Map<string, { id: string; body: string; body_html?: string | null; position: number }[]>();
   for (const c of choiceRows.data ?? []) {
     const list = choicesFor.get(c.question_id as string) ?? [];
-    list.push({ id: c.id as string, body: c.body as string, position: c.position as number });
+    list.push({ id: c.id as string, body: c.body as string, body_html: (c.body_html as string | null) ?? null, position: c.position as number });
     choicesFor.set(c.question_id as string, list);
   }
   const keyFor = new Map((keyRows.data ?? []).map((k) => [k.question_id as string, k.correct_choice_id as string]));
@@ -216,7 +216,7 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
     answeredBy.set(a.question_id as string, set);
   }
   const questions: TeacherQuestion[] = (qRows.data ?? []).map((q) => {
-    const choices = (choicesFor.get(q.id as string) ?? []).sort((a, b) => a.position - b.position).map(({ id, body }) => ({ id, body }));
+    const choices = (choicesFor.get(q.id as string) ?? []).sort((a, b) => a.position - b.position).map(({ id, body, body_html }) => ({ id, body, body_html }));
     const key = keyFor.get(q.id as string);
     const at = choices.findIndex((c) => c.id === key);
     return {
@@ -225,10 +225,12 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
       kind: q.kind as TeacherQuestion["kind"],
       graded: Boolean(q.graded),
       prompt: q.prompt as string,
+      promptHtml: (q.prompt_html as string | null) ?? null,
       points: Number(q.points),
       objectiveId: (q.objective_id as string | null) ?? null,
       rewatchFrom: (q.rewatch_from as number | null) ?? null,
       feedback: (q.feedback as string | null) ?? "",
+      feedbackHtml: (q.feedback_html as string | null) ?? null,
       choices,
       correctIndex: at >= 0 ? at : null,
       number: numberFor.get(q.id as string) ?? null,

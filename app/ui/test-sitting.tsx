@@ -1054,7 +1054,7 @@ function QuestionCard({
         </label>
       </div>
       <div className="mt-2">
-        <QuestionText text={q.prompt} pictures={q.pictures} />
+        <QuestionText text={q.prompt} html={q.prompt_html} pictures={q.pictures} />
       </div>
       {q.answer_type === "number" ? (
         <div className="mt-3">
@@ -1095,7 +1095,7 @@ function QuestionCard({
             />
             <span className="w-4 shrink-0 font-semibold text-slate-500">{LETTERS[i]}</span>
             <span className="min-w-0 flex-1">
-              <QuestionText as="span" text={c.body} pictures={q.pictures} className="whitespace-pre-wrap text-slate-900" label="Picture in the choice" />
+              <QuestionText as="span" text={c.body} html={c.body_html} pictures={q.pictures} className="whitespace-pre-wrap text-slate-900" label="Picture in the choice" />
             </span>
           </label>
         ))}
@@ -1204,7 +1204,7 @@ export function AnswerList({ answers }: { answers: NonNullable<MyResult["answers
             Question {a.position} · {a.correct ? <span className="text-accent-700">Right</span> : <span className="text-red-700">Wrong</span>}
           </p>
           <div className="mt-2">
-            <QuestionText text={a.prompt} pictures={a.pictures} />
+            <QuestionText text={a.prompt} html={a.promptHtml} pictures={a.pictures} />
           </div>
           {a.answerType === "number" ? (
             <div className="mt-3 space-y-1 text-sm" data-testid="test-answer-number">
@@ -1227,7 +1227,7 @@ export function AnswerList({ answers }: { answers: NonNullable<MyResult["answers
                 >
                   <span className="w-4 shrink-0 font-medium text-slate-500">{LETTERS[i]}</span>
                   <span className="min-w-0 flex-1">
-                    <QuestionText as="span" text={c.body} pictures={a.pictures} className="whitespace-pre-wrap" label="Picture in the choice" />
+                    <QuestionText as="span" text={c.body} html={c.body_html} pictures={a.pictures} className="whitespace-pre-wrap" label="Picture in the choice" />
                   </span>
                   {right && <span className="shrink-0 font-medium">Correct answer</span>}
                   {mine && !right && <span className="shrink-0 font-medium">Your answer</span>}

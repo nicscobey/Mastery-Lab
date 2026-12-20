@@ -26,6 +26,9 @@ export type ObjectiveSummary = {
 export type BankQuestion = {
   id: string;
   prompt: string;
+  /** The rich versions (R1b), when the teacher wrote them. */
+  promptHtml: string | null;
+  explanationHtml: string | null;
   status: QuestionStatus;
   /** Shown to a student at least once: frozen, can't be edited or deleted. */
   issued: boolean;
@@ -37,7 +40,7 @@ export type BankQuestion = {
   /** "number": the student types a number; `number` holds its key. */
   answerType: "choice" | "number";
   number: NumberSpec | null;
-  choices: { id: string; body: string; position: number }[];
+  choices: { id: string; body: string; body_html?: string | null; position: number }[];
   correctChoiceId: string | null;
   explanation: string | null;
   /** Its pictures, every place (the teacher's own question), by picture id. */
@@ -104,7 +107,7 @@ export async function getObjective(
     allRows(() =>
       supabase
         .from("questions")
-        .select("id, prompt, status, first_issued_at, revised_from_id, shuffle_choices, answer_type, created_at")
+        .select("id, prompt, prompt_html, status, first_issued_at, revised_from_id, shuffle_choices, answer_type, created_at")
         .eq("objective_id", objectiveId)
         .eq("teacher_id", teacherId)
         .order("created_at")
@@ -140,7 +143,7 @@ export async function getQuestion(
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("questions")
-    .select("id, objective_id, prompt, status, first_issued_at, revised_from_id, shuffle_choices, answer_type, created_at")
+    .select("id, objective_id, prompt, prompt_html, status, first_issued_at, revised_from_id, shuffle_choices, answer_type, created_at")
     .eq("id", questionId)
     .eq("teacher_id", teacherId)
     .maybeSingle();
@@ -153,6 +156,7 @@ export async function getQuestion(
 type QuestionRow = {
   id: string;
   prompt: string;
+  prompt_html?: string | null;
   status: string;
   first_issued_at: string | null;
   revised_from_id: string | null;
@@ -170,10 +174,10 @@ async function loadQuestions(
   const numberIds = rows.filter((q) => q.answer_type === "number").map((q) => q.id);
   const [choices, keys, revisions, numbers] = await Promise.all([
     rowsFor(ids, (some) =>
-      supabase.from("question_choices").select("id, question_id, body, position").in("question_id", some).order("position").order("id"),
+      supabase.from("question_choices").select("id, question_id, body, body_html, position").in("question_id", some).order("position").order("id"),
     ),
     rowsFor(ids, (some) =>
-      supabase.from("question_answer_keys").select("question_id, correct_choice_id, explanation").in("question_id", some).order("question_id"),
+      supabase.from("question_answer_keys").select("question_id, correct_choice_id, explanation, explanation_html").in("question_id", some).order("question_id"),
     ),
     rowsFor(ids, (some) =>
       supabase.from("questions").select("revised_from_id").eq("teacher_id", teacherId).in("revised_from_id", some).order("id"),
@@ -196,6 +200,8 @@ async function loadQuestions(
   return rows.map((q) => ({
     id: q.id,
     prompt: q.prompt,
+    promptHtml: q.prompt_html ?? null,
+    explanationHtml: keyFor.get(q.id)?.explanation_html ?? null,
     status: q.status as QuestionStatus,
     issued: q.first_issued_at !== null,
     hasRevisions: revised.has(q.id),
@@ -205,7 +211,7 @@ async function loadQuestions(
     number: q.answer_type === "number" ? numberFor(q.id) : null,
     choices: (choices.data ?? [])
       .filter((c) => c.question_id === q.id)
-      .map((c) => ({ id: c.id, body: c.body, position: c.position })),
+      .map((c) => ({ id: c.id, body: c.body, body_html: c.body_html ?? null, position: c.position })),
     correctChoiceId: keyFor.get(q.id)?.correct_choice_id ?? null,
     explanation: keyFor.get(q.id)?.explanation ?? null,
     pictures: pictures[q.id] ?? {},

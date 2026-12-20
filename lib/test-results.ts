@@ -308,8 +308,9 @@ export type PaperView = {
   questions: {
     position: number;
     prompt: string;
+    promptHtml?: string | null;
     points: number;
-    choices: { id: string; body: string }[];
+    choices: { id: string; body: string; body_html?: string | null }[];
     choiceId: string | null;
     correctChoiceId: string | null;
     flagged: boolean;
@@ -393,8 +394,8 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
   const counting = countingIds(rule, all, countedId);
   const questionIds = (items.data ?? []).map((i) => i.question_id as string);
   const [prompts, choices, keys] = await Promise.all([
-    supabase.from("questions").select("id, prompt, answer_type").in("id", questionIds),
-    supabase.from("question_choices").select("id, question_id, body").in("question_id", questionIds),
+    supabase.from("questions").select("id, prompt, prompt_html, answer_type").in("id", questionIds),
+    supabase.from("question_choices").select("id, question_id, body, body_html").in("question_id", questionIds),
     supabase.from("question_answer_keys").select("question_id, correct_choice_id").in("question_id", questionIds),
   ]);
   if (prompts.error || choices.error || keys.error) throw new Error("Could not load this paper.");
@@ -406,6 +407,8 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
   );
   const prompt = new Map((prompts.data ?? []).map((q) => [q.id as string, q.prompt as string]));
   const choice = new Map((choices.data ?? []).map((c) => [c.id as string, c.body as string]));
+  const promptHtml = new Map((prompts.data ?? []).map((q) => [q.id as string, (q.prompt_html as string | null) ?? null]));
+  const choiceHtml = new Map((choices.data ?? []).map((c) => [c.id as string, (c.body_html as string | null) ?? null]));
   const key = new Map((keys.data ?? []).map((k) => [k.question_id as string, k.correct_choice_id as string]));
   const answer = new Map((answers.data ?? []).map((a) => [a.question_id as string, a]));
   const pictured = (items.data ?? [])
@@ -445,8 +448,9 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
       return {
         position: i.position as number,
         prompt: prompt.get(i.question_id as string) ?? "",
+        promptHtml: promptHtml.get(i.question_id as string) ?? null,
         points: Number(i.points),
-        choices: (i.choice_order as string[]).map((id) => ({ id, body: choice.get(id) ?? "" })),
+        choices: (i.choice_order as string[]).map((id) => ({ id, body: choice.get(id) ?? "", body_html: choiceHtml.get(id) ?? null })),
         choiceId: (a?.choice_id as string | null | undefined) ?? null,
         correctChoiceId: key.get(i.question_id as string) ?? null,
         flagged: Boolean(a?.flagged),

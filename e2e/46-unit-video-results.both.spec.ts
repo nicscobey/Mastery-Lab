@@ -24,9 +24,9 @@ async function addQuestion(page: Page, q: { at: string; prompt: string; reflecti
   const editor = page.getByTestId("question-editor");
   if (q.reflection) await editor.getByLabel("Written answer (not graded)").check();
   await editor.getByTestId("question-at").fill(q.at);
-  await editor.getByTestId("question-prompt").fill(q.prompt);
+  await editor.getByTestId("question-prompt-box").fill(q.prompt);
   if (q.choices) {
-    for (const [i, c] of q.choices.entries()) await editor.getByTestId("question-choice").nth(i).fill(c);
+    for (const [i, c] of q.choices.entries()) await editor.getByTestId("question-choice-box").nth(i).fill(c);
     await editor.getByTestId("question-correct").nth(q.right ?? 0).check();
   }
   await editor.getByTestId("question-save").click();

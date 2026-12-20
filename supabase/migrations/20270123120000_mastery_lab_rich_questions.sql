@@ -468,6 +468,155 @@ as $$
 $$;
 
 
+-- The answer's feedback in practice: the rich explanation beside the plain one.
+create or replace function private.record_practice_answer(p_attempt_item_id uuid, p_choice_id uuid, p_typed text, p_unit text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := private.require_role('student');
+  v_item record;
+  v_class uuid;
+  v_prev_seq int;
+  v_prev_at timestamptz;
+  v_now timestamptz;
+  v_correct_choice uuid;
+  v_explanation text;
+  v_explanation_html text;
+  v_response bigint;
+  v_seq int;
+  v_at timestamptz;
+  v_is_correct boolean;
+  v_ms int;
+  v_was_mastered boolean;
+  v_stars jsonb;
+  v_type text;
+  v_off text;
+  v_unit text := nullif(regexp_replace(btrim(coalesce(p_unit, '')), '\s+', ' ', 'g'), '');
+begin
+  select ai.* into v_item from public.attempt_items ai where ai.id = p_attempt_item_id and ai.student_id = v_uid;
+  if v_item.id is null then
+    perform private.deny();
+  end if;
+  select a.class_id into v_class from public.assignments a where a.id = v_item.assignment_id;
+
+  perform 1 from public.classes c where c.id = v_class for share;                                  -- L1 sh
+  perform 1 from public.assignments a where a.id = v_item.assignment_id for share;                 -- L3 sh
+  perform private.lock_student(v_item.assignment_id, v_uid);                                       -- L5
+
+  if not private.practice_available(v_item.assignment_id, v_uid) then
+    raise exception 'mastery_lab: practice is not available for this assignment' using errcode = '22023';
+  end if;
+  if not exists (select 1 from public.practice_attempts pa
+                 where pa.id = v_item.attempt_id and pa.status = 'in_progress') then
+    raise exception 'mastery_lab: this attempt has ended' using errcode = '22023';
+  end if;
+  if exists (select 1 from public.question_responses qr where qr.attempt_item_id = p_attempt_item_id) then
+    raise exception 'mastery_lab: this question has already been answered' using errcode = '22023';
+  end if;
+  if exists (select 1 from public.attempt_item_voids v where v.attempt_item_id = p_attempt_item_id) then
+    raise exception 'mastery_lab: this card was voided because you left the review' using errcode = '22023';
+  end if;
+  select q.answer_type into v_type from public.questions q where q.id = v_item.question_id;
+  if v_type = 'number' then
+    if p_choice_id is not null or p_typed is null then
+      raise exception 'mastery_lab: this question needs a typed answer' using errcode = '22023';
+    end if;
+    -- Refuses an answer that isn't the plain form (never counted).
+    select c.is_correct, c.off_part into v_is_correct, v_off
+      from private.check_number_answer(v_item.question_id, p_typed, v_unit) c;
+  else
+    if p_typed is not null or not exists (select 1 from public.question_choices ch
+                 where ch.question_id = v_item.question_id and ch.id = p_choice_id) then
+      raise exception 'mastery_lab: invalid choice' using errcode = '22023';
+    end if;
+  end if;
+
+  -- Revision 11 ordering: response_seq = previous + 1, and answered_at never
+  -- goes backwards (greatest of the current clock and the previous response).
+  select qr.response_seq, qr.answered_at into v_prev_seq, v_prev_at
+  from public.question_responses qr
+  where qr.assignment_id = v_item.assignment_id and qr.student_id = v_uid
+  order by qr.response_seq desc
+  limit 1;
+  v_now := clock_timestamp();
+  v_seq := coalesce(v_prev_seq, 0) + 1;
+  v_at := greatest(v_now, coalesce(v_prev_at, v_now));
+  -- Server-measured time since the card was dealt (null for sessions that
+  -- started before the loop existed).
+  v_ms := case when (select pa.started_at from public.practice_attempts pa where pa.id = v_item.attempt_id)
+                    >= private.loop_epoch()
+               then greatest(0, round(extract(epoch from (v_now - v_item.issued_at)) * 1000))::int end;
+
+  select k.correct_choice_id, k.explanation, k.explanation_html into v_correct_choice, v_explanation, v_explanation_html
+  from public.question_answer_keys k where k.question_id = v_item.question_id;
+  if v_type <> 'number' then
+    v_is_correct := (p_choice_id = v_correct_choice);
+  end if;
+
+  -- Game mode: was this skill at Proficient before this answer?
+  select om.is_mastered into v_was_mastered
+    from public.objective_mastery om
+   where om.assignment_id = v_item.assignment_id and om.student_id = v_uid
+     and om.objective_id = v_item.objective_id;
+
+  insert into public.question_responses (
+    attempt_item_id, attempt_id, assignment_id, student_id, objective_id, question_id,
+    selected_choice_id, is_correct, answered_at, response_seq, response_ms, typed_answer, typed_unit, off_part)
+  values (
+    p_attempt_item_id, v_item.attempt_id, v_item.assignment_id, v_uid, v_item.objective_id,
+    v_item.question_id, p_choice_id, v_is_correct, v_at, v_seq, v_ms,
+    case when v_type = 'number' then p_typed end, case when v_type = 'number' then v_unit end, v_off)
+  returning id into v_response;
+
+  perform private.recompute_progress(v_item.assignment_id, v_uid, v_response);
+  perform private.log_practice_event(v_item.attempt_id, p_attempt_item_id, 'answered',
+                                     jsonb_build_object('is_correct', v_is_correct, 'response_ms', v_ms));
+
+  -- Stars never stop an answer from saving.
+  begin
+    v_stars := private.award_stars(v_uid, v_item.assignment_id, v_class, v_item.attempt_id, p_attempt_item_id,
+                                   v_item.objective_id, v_item.question_id, v_response, v_is_correct,
+                                   v_ms, v_was_mastered);
+  exception when others then
+    v_stars := null;
+  end;
+
+  return jsonb_build_object(
+    'response_id', v_response,
+    'is_correct', v_is_correct,
+    'correct_choice_id', v_correct_choice,
+    'answer_type', v_type,
+    'off_part', v_off,
+    'number_answer', case when v_type = 'number' then private.number_answer_shown(v_item.question_id) end,
+    'explanation', v_explanation,
+    'explanation_html', v_explanation_html,
+    'response_ms', v_ms,
+    'previous_response_ms', (
+      select qr.response_ms from public.question_responses qr
+      where qr.assignment_id = v_item.assignment_id and qr.student_id = v_uid
+        and qr.question_id = v_item.question_id and qr.id <> v_response and qr.response_ms is not null
+      order by qr.response_seq desc
+      limit 1),
+    'objective', (
+      select jsonb_build_object(
+        'objective_id', om.objective_id,
+        'distinct_answered', om.distinct_answered,
+        'window_correct', om.window_correct,
+        'recent5_correct', om.recent5_correct,
+        'is_mastered', om.is_mastered)
+      from public.objective_mastery om
+      where om.assignment_id = v_item.assignment_id and om.student_id = v_uid
+        and om.objective_id = v_item.objective_id),
+    'current_pct', (select p.current_pct from public.assignment_progress p
+                    where p.assignment_id = v_item.assignment_id and p.student_id = v_uid),
+    'best_pct_before_due', (select p.best_pct_before_due from public.assignment_progress p
+                            where p.assignment_id = v_item.assignment_id and p.student_id = v_uid),
+    'stars', v_stars);
+end;
+$function$;
+
 -- ---------------------------------------------------------------------------
 -- Video copies and moves between a video and the bank keep the formatting.
 

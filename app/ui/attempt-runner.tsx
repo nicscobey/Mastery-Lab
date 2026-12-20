@@ -729,7 +729,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           )}
           <NextGoal marks={marks[shown.objectiveId] ?? null} />
           <div className="mt-4" data-testid="prompt">
-            <QuestionText text={shown.prompt} pictures={shown.pictures} className="text-lg whitespace-pre-wrap text-slate-900" />
+            <QuestionText text={shown.prompt} html={shown.promptHtml} pictures={shown.pictures} className="text-lg whitespace-pre-wrap text-slate-900" />
           </div>
           {shown.answerType === "number" ? (
             <div className="mt-5">
@@ -780,7 +780,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
                       {LETTERS[i]}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <QuestionText as="span" text={c.body} pictures={shown.pictures} className="whitespace-pre-wrap text-slate-900" label="Picture in the choice" />
+                      <QuestionText as="span" text={c.body} html={c.body_html} pictures={shown.pictures} className="whitespace-pre-wrap text-slate-900" label="Picture in the choice" />
                     </span>
                     {f && isCorrect && <span className="text-sm font-medium text-accent-700">Correct answer</span>}
                     {f && isSelected && !isCorrect && <span className="text-sm font-medium text-red-700">Your answer</span>}
@@ -888,7 +888,7 @@ function Feedback({
       )}
       {f.explanation && (
         <div className="rounded-lg bg-slate-50 px-4 py-3 text-sm">
-          <QuestionText text={f.explanation} pictures={f.explanationPictures} className="whitespace-pre-wrap text-slate-700" label="Picture in the explanation" />
+          <QuestionText text={f.explanation} html={f.explanationHtml} pictures={f.explanationPictures} className="whitespace-pre-wrap text-slate-700" label="Picture in the explanation" />
         </div>
       )}
       {o && (
@@ -936,7 +936,7 @@ function AnswerReview({ items, titleFor }: { items: AttemptItem[]; titleFor: Map
                     {titleFor.get(it.objectiveId)}
                     {it.responseMs != null && <> · {formatSeconds(it.responseMs)}</>}
                   </p>
-                  <QuestionText text={it.prompt ?? ""} pictures={it.pictures} />
+                  <QuestionText text={it.prompt ?? ""} html={it.promptHtml} pictures={it.pictures} />
                   {it.answerType === "number" && (
                     <p className="mt-2 text-sm text-slate-700">
                       You answered {it.typedAnswer ? showNumber(it.typedAnswer) : "—"}
@@ -964,14 +964,14 @@ function AnswerReview({ items, titleFor }: { items: AttemptItem[]; titleFor: Map
                       >
                         <span className="flex gap-1">
                           <span>{LETTERS[i]}.</span>
-                          <QuestionText as="span" text={c.body} pictures={it.pictures} className="" label="Picture in the choice" />
+                          <QuestionText as="span" text={c.body} html={c.body_html} pictures={it.pictures} className="" label="Picture in the choice" />
                         </span>
                       </li>
                     ))}
                   </ul>
                   {it.explanation && (
                     <div className="mt-2 text-sm">
-                      <QuestionText text={it.explanation} pictures={it.pictures} className="whitespace-pre-wrap text-slate-600" label="Picture in the explanation" />
+                      <QuestionText text={it.explanation} html={it.explanationHtml} pictures={it.pictures} className="whitespace-pre-wrap text-slate-600" label="Picture in the explanation" />
                     </div>
                   )}
                 </div>

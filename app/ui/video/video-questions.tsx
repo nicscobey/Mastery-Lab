@@ -19,6 +19,8 @@ import {
 import { numberKeySummary, type NumberSpec } from "@/lib/number-answer";
 import { byTime, clampAt, defaultRewatchFrom, isScored, pointsLabel, questionProblem, type QuestionKind, type TeacherQuestion } from "@/lib/video-questions";
 import { formatTime, parseTime } from "@/lib/videos";
+import { FullEditor } from "@/app/ui/editor/full-editor";
+import { choicePlainFromRich, plainFromRich, richFromPlain } from "@/lib/question-rich";
 
 // "Video & questions" (docs/unit-videos-design.md, Teacher 2): the questions
 // on the timeline. Markers sit on the timeline: click one to edit it, drag
@@ -191,11 +193,14 @@ function pendingWords(q: TeacherQuestion): string {
   return parts.join(", ");
 }
 
+/** prompt, choices and feedback are the editor's rich text (R1b); the plain versions are worked out from them. */
 type Draft = {
   kind: QuestionKind;
   at: string;
   prompt: string;
   choices: string[];
+  /** One per choice, so a choice's editor stays with it when one above is removed. */
+  choiceKeys: number[];
   correctIndex: number | null;
   /** A number question's key (null until it's complete), and whether it changed here. */
   number: NumberSpec | null;
@@ -210,8 +215,9 @@ type Draft = {
 const draftOf = (q: TeacherQuestion): Draft => ({
   kind: q.kind,
   at: formatTime(q.at),
-  prompt: q.prompt,
-  choices: q.choices.map((c) => c.body),
+  prompt: q.promptHtml || richFromPlain(q.prompt),
+  choices: q.choices.map((c) => c.body_html || richFromPlain(c.body, "short")),
+  choiceKeys: q.choices.map((_, i) => i),
   // Changes waiting to be applied show as the question will be.
   correctIndex: q.pending?.correctIndex ?? q.correctIndex,
   number: q.number,
@@ -220,7 +226,7 @@ const draftOf = (q: TeacherQuestion): Draft => ({
   graded: q.pending?.graded ?? q.graded,
   objectiveId: q.objectiveId ?? "",
   rewatchFrom: q.rewatchFrom === null ? "" : formatTime(q.rewatchFrom),
-  feedback: q.feedback,
+  feedback: q.feedbackHtml || richFromPlain(q.feedback),
 });
 
 /**
@@ -264,6 +270,7 @@ export function QuestionEditor({
           at: formatTime(newAt),
           prompt: "",
           choices: ["", "", "", ""],
+          choiceKeys: [0, 1, 2, 3],
           correctIndex: null,
           number: null,
           numberChanged: false,
@@ -306,8 +313,8 @@ export function QuestionEditor({
     const points = Number(d.points);
     const problem = questionProblem({
       kind: d.kind,
-      prompt: d.prompt,
-      choices: d.choices,
+      prompt: plainFromRich(d.prompt),
+      choices: d.choices.map((c) => choicePlainFromRich(c)),
       correctIndex: d.correctIndex,
       number: d.number,
       points: isScored(d.kind) ? points : 1,
@@ -318,13 +325,16 @@ export function QuestionEditor({
     if (from !== null && from > atSec) return setError("The rewatch has to start before the question.");
     setError(null);
     const fields: QuestionFields = {
-      prompt: d.prompt.trim(),
+      prompt: plainFromRich(d.prompt).trim(),
+      promptHtml: d.prompt,
       objectiveId: d.objectiveId || null,
       rewatchFrom: from,
-      feedback: d.feedback.trim(),
+      feedback: plainFromRich(d.feedback).trim(),
+      feedbackHtml: d.feedback,
     };
     if (d.kind === "choice") {
-      fields.choices = d.choices.map((c) => c.trim());
+      fields.choices = d.choices.map((c) => choicePlainFromRich(c));
+      fields.choicesHtml = d.choices;
       fields.correctIndex = d.correctIndex!;
       fields.points = points;
       fields.graded = d.graded;
@@ -403,16 +413,13 @@ export function QuestionEditor({
         Pauses at
         <input value={d.at} onChange={(e) => set({ at: e.target.value })} className={`${inputClass} w-24`} data-testid="question-at" />
       </label>
-      <label className="block text-sm font-medium text-slate-700">
-        Question
-        <textarea value={d.prompt} onChange={(e) => set({ prompt: e.target.value })} rows={3} maxLength={5000} className={inputClass} data-testid="question-prompt" />
-      </label>
+      <FullEditor label="Question" level="question" value={d.prompt} onChange={(html) => set({ prompt: html })} testId="question-prompt" />
       {d.kind === "choice" && (
         <fieldset>
           <legend className="text-sm font-medium text-slate-700">Choices (select the right one)</legend>
           <div className="mt-1 space-y-2">
             {d.choices.map((c, i) => (
-              <div key={i} className="flex items-center gap-2">
+              <div key={d.choiceKeys[i]} className="flex items-center gap-2">
                 <input
                   type="radio"
                   name={`${id}-right`}
@@ -422,14 +429,18 @@ export function QuestionEditor({
                   className="size-4"
                   data-testid="question-correct"
                 />
-                <input
-                  value={c}
-                  onChange={(e) => set({ choices: d.choices.map((x, j) => (j === i ? e.target.value : x)) })}
-                  aria-label={`Choice ${i + 1}`}
-                  maxLength={1000}
-                  className={`${inputClass} mt-0`}
-                  data-testid="question-choice"
-                />
+                <div className="min-w-0 flex-1">
+                  <FullEditor
+                    label={`Choice ${i + 1}`}
+                    hideLabel
+                    level="short"
+                    singleLine
+                    compact
+                    value={c}
+                    onChange={(html) => set({ choices: d.choices.map((y, j) => (j === i ? html : y)) })}
+                    testId="question-choice"
+                  />
+                </div>
                 {!locked && d.choices.length > 2 && (
                   <button
                     type="button"
@@ -438,6 +449,7 @@ export function QuestionEditor({
                     onClick={() =>
                       set({
                         choices: d.choices.filter((_, j) => j !== i),
+                        choiceKeys: d.choiceKeys.filter((_, j) => j !== i),
                         correctIndex: d.correctIndex === null ? null : d.correctIndex === i ? null : d.correctIndex > i ? d.correctIndex - 1 : d.correctIndex,
                       })
                     }
@@ -449,7 +461,7 @@ export function QuestionEditor({
             ))}
           </div>
           {!locked && d.choices.length < MAX_CHOICES && (
-            <button type="button" className="mt-2 text-sm font-medium text-brand-700 hover:underline" onClick={() => set({ choices: [...d.choices, ""] })}>
+            <button type="button" className="mt-2 text-sm font-medium text-brand-700 hover:underline" onClick={() => set({ choices: [...d.choices, ""], choiceKeys: [...d.choiceKeys, Math.max(-1, ...d.choiceKeys) + 1] })}>
               + Add a choice
             </button>
           )}
@@ -512,10 +524,14 @@ export function QuestionEditor({
               to {d.at || "the question"}. Empty: from {defaultFrom === range.start ? "the start" : "the question before"} ({formatTime(defaultFrom)}).
             </span>
           </label>
-          <label className="block text-sm font-medium text-slate-700">
-            Feedback after a wrong answer <span className="font-normal text-slate-500">(optional)</span>
-            <textarea value={d.feedback} onChange={(e) => set({ feedback: e.target.value })} rows={2} maxLength={2000} className={inputClass} data-testid="question-feedback" />
-          </label>
+          <FullEditor
+            label="Feedback after a wrong answer (optional)"
+            level="question"
+            compact
+            value={d.feedback}
+            onChange={(html) => set({ feedback: html })}
+            testId="question-feedback"
+          />
         </>
       )}
       {error && (

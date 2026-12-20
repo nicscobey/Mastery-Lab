@@ -6,6 +6,7 @@ import { EMPTY_ANSWER, NumberAnswerInput, readAnswer, type TypedAnswer } from "@
 import { hintFor, shownAnswerText, showNumber } from "@/lib/number-answer";
 import { choicesForTry, isScored, rewatchLabel, triesLeftText, type StudentQuestion, type VideoAnswerInput } from "@/lib/video-questions";
 import { formatTime } from "@/lib/videos";
+import { QuestionText } from "@/app/ui/question-text";
 
 // The question beside the video (below it on a phone) when the player stops
 // at one (docs/unit-videos-design.md, Student 4–5): the question, "Check
@@ -84,7 +85,7 @@ export function StudentQuestionPanel({
           {question.kind === "reflection" ? " · not graded" : question.graded ? "" : " · not graded"}
         </p>
         <h2 id={`${id}-h`} ref={heading} tabIndex={-1} className="mt-1 font-semibold whitespace-pre-wrap text-slate-900 outline-none">
-          {question.prompt}
+          <QuestionText as="span" text={question.prompt} html={question.promptHtml} className="whitespace-pre-wrap" />
         </h2>
       </div>
 
@@ -112,7 +113,7 @@ export function StudentQuestionPanel({
                       className="mt-0.5 size-4"
                       data-testid="video-choice"
                     />
-                    <span className="whitespace-pre-wrap text-slate-900">{c.body}</span>
+                    <QuestionText as="span" text={c.body} html={c.body_html} />
                   </label>
                 ))}
               </div>
@@ -212,7 +213,11 @@ function Result({ question }: { question: StudentQuestion }) {
                 {last.unit ? ` ${last.unit}` : ""}
               </p>
             )}
-            {question.feedback && <p className="rounded-lg bg-amber-50 px-3 py-2 whitespace-pre-wrap text-amber-900">{question.feedback}</p>}
+            {(question.feedback || question.feedbackHtml) && (
+              <div className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900" data-testid="video-feedback">
+                <QuestionText text={question.feedback ?? ""} html={question.feedbackHtml} className="whitespace-pre-wrap" />
+              </div>
+            )}
             {question.done && (
               <p className="text-slate-700" data-testid="video-right-answer">
                 {question.rightNumber ? (
@@ -239,13 +244,24 @@ function Result({ question }: { question: StudentQuestion }) {
       ) : (
         <>
           <p className="font-semibold text-amber-800">Not quite.</p>
-          {chosen && <p className="text-slate-700">You chose: {chosen.body}</p>}
-          {question.feedback && <p className="rounded-lg bg-amber-50 px-3 py-2 whitespace-pre-wrap text-amber-900">{question.feedback}</p>}
+          {chosen && (
+            <div className="flex flex-wrap gap-1 text-slate-700">
+              You chose: <QuestionText as="span" text={chosen.body} html={chosen.body_html} className="whitespace-pre-wrap" />
+            </div>
+          )}
+          {(question.feedback || question.feedbackHtml) && (
+              <div className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900" data-testid="video-feedback">
+                <QuestionText text={question.feedback ?? ""} html={question.feedbackHtml} className="whitespace-pre-wrap" />
+              </div>
+            )}
           {question.done && (
             <p className="text-slate-700" data-testid="video-right-answer">
               {answer ? (
                 <>
-                  The right answer: <span className="font-medium text-slate-900">{answer.body}</span>
+                  The right answer:{" "}
+                  <span className="font-medium text-slate-900">
+                    <QuestionText as="span" text={answer.body} html={answer.body_html} className="whitespace-pre-wrap" />
+                  </span>
                 </>
               ) : (
                 "That was your last try."

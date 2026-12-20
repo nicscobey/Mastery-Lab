@@ -19,6 +19,7 @@ export type AnswerFeedback = {
   /** Null for a number question. */
   correctChoiceId: string | null;
   explanation: string | null;
+  explanationHtml?: string | null;
   /** The explanation's pictures, by picture id; absent when it has none. */
   explanationPictures?: PictureMap;
   /** A number answer that's wrong: the first part that's off (the hint). */
@@ -47,7 +48,8 @@ export type Card = {
   itemId: string;
   objectiveId: string;
   prompt: string;
-  choices: { id: string; body: string }[];
+  promptHtml?: string | null;
+  choices: { id: string; body: string; body_html?: string | null }[];
   answerType: "choice" | "number";
   /** A number question that asks for units. */
   asksUnit: boolean;
@@ -86,7 +88,8 @@ export async function nextCard(
     item_id: string;
     objective_id: string;
     prompt: string;
-    choices: { id: string; body: string }[] | null;
+    prompt_html?: string | null;
+    choices: { id: string; body: string; body_html?: string | null }[] | null;
     answer_type?: "choice" | "number";
     asks_unit?: boolean;
   };
@@ -98,6 +101,7 @@ export async function nextCard(
       itemId: c.item_id,
       objectiveId: c.objective_id,
       prompt: c.prompt,
+      promptHtml: c.prompt_html ?? null,
       choices: c.choices ?? [],
       answerType: c.answer_type === "number" ? "number" : "choice",
       asksUnit: c.asks_unit === true,
@@ -153,6 +157,7 @@ async function feedbackFrom(
     off_part?: OffPart | null;
     number_answer?: ShownAnswer | null;
     explanation: string | null;
+    explanation_html?: string | null;
     objective: {
       objective_id: string;
       distinct_answered: number;
@@ -183,6 +188,7 @@ async function feedbackFrom(
       isCorrect: r.is_correct,
       correctChoiceId: r.correct_choice_id ?? null,
       explanation: r.explanation,
+      explanationHtml: r.explanation_html ?? null,
       ...(pictures[itemId] ? { explanationPictures: pictures[itemId] } : {}),
       offPart: r.off_part ?? null,
       numberAnswer: r.number_answer ?? null,

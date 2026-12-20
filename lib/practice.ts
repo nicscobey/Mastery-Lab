@@ -75,7 +75,9 @@ export type AttemptItem = {
   position: number;
   objectiveId: string;
   prompt: string | null;
-  choices: { id: string; body: string }[];
+  /** The rich version (R1b), when the teacher wrote one. */
+  promptHtml?: string | null;
+  choices: { id: string; body: string; body_html?: string | null }[];
   /** "number": the student types a number (no choices). */
   answerType: "choice" | "number";
   /** A number question that asks for units. */
@@ -86,6 +88,7 @@ export type AttemptItem = {
   isCorrect?: boolean;
   correctChoiceId?: string;
   explanation?: string | null;
+  explanationHtml?: string | null;
   responseMs?: number | null;
   /** A number answer: what was typed (plain form), its unit, the part that was off, and the answer shown. */
   typedAnswer?: string | null;
@@ -291,7 +294,7 @@ type PayloadItem = {
   answered: boolean;
   voided: boolean;
   prompt?: string;
-  choices?: { id: string; body: string }[] | null;
+  choices?: { id: string; body: string; body_html?: string | null }[] | null;
   answer_type?: "choice" | "number";
   asks_unit?: boolean;
   typed_answer?: string | null;
@@ -302,6 +305,8 @@ type PayloadItem = {
   is_correct?: boolean;
   correct_choice_id?: string;
   explanation?: string | null;
+  explanation_html?: string | null;
+  prompt_html?: string | null;
   response_ms?: number | null;
 };
 
@@ -323,6 +328,7 @@ export function toAttemptItem(i: PayloadItem): AttemptItem {
     position: i.position,
     objectiveId: i.objective_id,
     prompt: i.prompt ?? null,
+    promptHtml: i.prompt_html ?? null,
     choices: i.choices ?? [],
     answerType: i.answer_type === "number" ? "number" : "choice",
     asksUnit: i.asks_unit === true,
@@ -332,6 +338,7 @@ export function toAttemptItem(i: PayloadItem): AttemptItem {
     isCorrect: i.is_correct,
     correctChoiceId: i.correct_choice_id,
     explanation: i.explanation,
+    explanationHtml: i.explanation_html ?? null,
     responseMs: i.response_ms ?? null,
     typedAnswer: i.typed_answer ?? null,
     typedUnit: i.typed_unit ?? null,

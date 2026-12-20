@@ -69,3 +69,37 @@ export const richHasContent = (html: string | null | undefined, level: RichLevel
 
 /** What a student or a printout shows: the rich version if there is one, else the plain text as it always was. */
 export type QuestionTextValue = { text: string; html?: string | null };
+
+export type RichQuestion = {
+  prompt: string;
+  promptHtml: string;
+  explanation: string;
+  explanationHtml: string;
+  /** Null when the form had no rich choices (a number question). */
+  choices: string[] | null;
+  choicesHtml: string[] | null;
+  problem: string | null;
+};
+
+/** The rich fields the editor posts, sanitized, with the plain text worked out from them; null from an older form. */
+export function readRichQuestion(formData: FormData): RichQuestion | null {
+  const promptRaw = formData.get("prompt_html");
+  if (typeof promptRaw !== "string") return null;
+  const promptHtml = sanitizeRich(promptRaw, "question");
+  const explanationHtml = sanitizeRich(String(formData.get("explanation_html") ?? ""), "question");
+  const choicesRaw = formData.getAll("choice_html").map((c) => String(c));
+  const choicesHtml = choicesRaw.length ? choicesRaw.map((c) => sanitizeRich(c, "short")) : null;
+  let problem: string | null = null;
+  if (promptHtml.length > 50_000) problem = "This question is too long to save. Shorten it, or split it into two questions.";
+  else if (explanationHtml.length > 50_000) problem = "The explanation is too long to save. Shorten it.";
+  else if (choicesHtml?.some((c) => c.length > 5000)) problem = "An answer choice is too long to save. Shorten it.";
+  return {
+    prompt: plainFromRich(promptHtml).trim(),
+    promptHtml,
+    explanation: plainFromRich(explanationHtml).trim(),
+    explanationHtml,
+    choices: choicesHtml ? choicesHtml.map((c) => choicePlainFromRich(c)) : null,
+    choicesHtml,
+    problem,
+  };
+}
