@@ -50,4 +50,14 @@ Pending.
 
 ## Hand test
 
-Pending.
+1. Open any skill and press **New question**. Press **Add choice** until
+   there are 11 choices. A small grey note appears: "Long lists are harder
+   to read; most questions use 4 or 5." Is it quiet enough?
+2. Keep adding: the button goes away after **T** (20 choices). Mark T as
+   right and save.
+3. On a phone (or a narrow window), assign a practice with that skill and
+   answer it as a student. Do 20 choices still read well, one under the
+   other?
+4. In an assessment, add the question and print it. The letters run A to T.
+5. Import a Canvas quiz that has a question with 7 choices. It comes over
+   (it used to stay behind).
