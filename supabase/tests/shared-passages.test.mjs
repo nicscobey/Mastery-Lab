@@ -144,3 +144,42 @@ test('a passage nobody was given can be removed; its questions stay without it',
   }
   assert.deepEqual(await s.owner('select id from public.question_passages where id = $1', [p]), []);
 });
+
+test('a shuffled test keeps a passage\'s questions together, in their own order; the student reads the passage of the paper', async () => {
+  const t = await createTeacher(s, admin);
+  const c = await createCourse(s, t, 'Chem', ['P1']);
+  const skill = await createObjective(s, t, 8, 'Rates', c.courseId);
+  const qs = skill.questionIds;
+  const [{ id: p }] = await s.as(t, 'select public.create_passage($1, $2, $3, $4) as id', [skill.objectiveId, 'Rates data', '<p>Rates.</p>', 'Rates.']);
+  const shared = [qs[2], qs[3], qs[4]];
+  for (const q of shared) await s.as(t, 'select public.set_question_passage($1, $2)', [q, p]);
+  const [{ id }] = await s.as(t, 'select public.new_assessment($1, null) as id', [c.courseId]);
+  await s.as(t, 'select public.save_assessment_settings($1, $2::jsonb)', [id, JSON.stringify({ title: 'Rates quiz', shuffle_questions: true })]);
+  await s.as(t, 'select public.set_test_items($1, $2::jsonb)', [id, JSON.stringify(qs.map((q) => ({ kind: 'question', question_id: q, points: 1 })))]);
+  const past = new Date(Date.now() - 60_000).toISOString();
+  await s.as(t, 'select public.assign_assessment($1, $2, $3, $4, null, $5, null, null, null)', [id, c.periods[0].id, past, new Date(Date.now() + 86_400_000).toISOString(), 'closed']);
+  const [{ id: aa }] = await s.owner('select id from public.assessment_assignments where assessment_id = $1', [id]);
+
+  const orders = new Set();
+  for (let i = 0; i < 8; i += 1) {
+    const st = await enrollStudent(s, c.periods[0].code, `shuffled${i}`);
+    await s.as(st, 'select public.start_assessment_attempt($1, null)', [aa]);
+    const rows = await s.owner(
+      `select ai.question_id from public.assessment_attempt_items ai
+         join public.assessment_attempts at on at.id = ai.attempt_id
+        where at.assignment_id = $1 and at.student_id = $2 order by ai.position`,
+      [aa, st],
+    );
+    const order = rows.map((r) => r.question_id);
+    assert.equal(order.length, 8);
+    const at = order.indexOf(shared[0]);
+    assert.deepEqual(order.slice(at, at + 3), shared, 'the passage\'s questions stay together, in order');
+    orders.add(order.join());
+    if (i === 0) {
+      const seen = await passagesOf(st, qs);
+      assert.deepEqual(seen.map((r) => r.question_id).sort(), [...shared].sort());
+      assert.ok(seen.every((r) => r.passage_id === p));
+    }
+  }
+  assert.ok(orders.size > 1, 'still shuffled');
+});

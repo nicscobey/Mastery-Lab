@@ -399,3 +399,63 @@ grant execute on function public.update_passage(uuid, text, text, text) to authe
 grant execute on function public.revise_passage(uuid) to authenticated;
 grant execute on function public.delete_passage(uuid) to authenticated;
 grant execute on function public.set_question_passage(uuid, uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 7. Shuffled papers keep a passage's questions together
+-- ---------------------------------------------------------------------------
+-- Same as before (20261216120000), except the shuffle: questions that share
+-- a passage are shuffled as one group and keep their own order inside it,
+-- since they often build on each other. A question without a passage is a
+-- group of one, so a test with no passages shuffles exactly as before. Only
+-- papers dealt from now on; papers already dealt are not touched.
+create or replace function private.build_assessment_paper(p_attempt_id uuid, p_student_id uuid, p_test public.assessments)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+begin
+  with draw as (
+    select i.id as item_id, i.position as item_position, 0::double precision as sub, i.question_id, i.points
+      from public.assessment_items i
+     where i.assessment_id = p_test.id and i.kind = 'question'
+    union all
+    select i.id, i.position, random(), p.q, i.points
+      from public.assessment_items i
+      cross join lateral (
+        select q from private.random_pool(p_test.id, i.objective_id) q
+         order by random() limit i.draw_count) p
+     where i.assessment_id = p_test.id and i.kind = 'random'
+  ),
+  grouped as (
+    select d.*, coalesce(q.passage_id::text, d.item_id::text || ':' || d.question_id::text) as grp
+      from draw d
+      join public.questions q on q.id = d.question_id
+  ),
+  shuffled as (
+    select g.grp, random() as r from (select distinct grouped.grp from grouped) g
+  )
+  insert into public.assessment_attempt_items (attempt_id, student_id, position, item_id, question_id, choice_order, points)
+  select p_attempt_id, p_student_id,
+         row_number() over (order by case when p_test.shuffle_questions then s.r end, d.item_position, d.sub)::int,
+         d.item_id, d.question_id,
+         (select array_agg(ch.id order by case when p_test.shuffle_choices and q.shuffle_choices then random() end, ch.position)
+            from public.question_choices ch where ch.question_id = d.question_id),
+         d.points
+    from grouped d
+    join shuffled s on s.grp = d.grp
+    join public.questions q on q.id = d.question_id;
+
+  if exists (select 1 from public.assessment_items i
+              where i.assessment_id = p_test.id and i.kind = 'random'
+                and (select count(*) from public.assessment_attempt_items ai
+                      where ai.attempt_id = p_attempt_id and ai.item_id = i.id) < i.draw_count) then
+    raise exception 'mastery_lab: a random block asks for more questions than its skill has' using errcode = '23514';
+  end if;
+
+  -- Issued: these questions can't be edited any more (the bank's revision rule).
+  update public.questions q
+     set first_issued_at = now()
+    from public.assessment_attempt_items ai
+   where ai.attempt_id = p_attempt_id and q.id = ai.question_id and q.first_issued_at is null;
+end;
+$$;
