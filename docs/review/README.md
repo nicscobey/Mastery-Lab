@@ -36,6 +36,27 @@ Each has a recommended answer in the place named.
 5. **R6 (videos stored in STEMwise)** waits on your video hosting choice
    (`docs/resources-design.md` §5).
 
+# Resources in units (R3, Dec 20, 2026)
+
+- **`resources`** (R3, from `content-files`): **Resources**: a page the
+  teacher writes in the full editor (headings make a table of contents),
+  placed in a unit like any item, a draft until shown. It can be shown
+  beside a practice, assessment, lab or video ("Stuck? Review: …"), found
+  by search, filtered, duplicated, removed and printed. Students read it
+  from the class page, Home and the item it's beside. One migration; the
+  database can go first. Review: `docs/review/resources.md`.
+
+# Files in rich text (R2, Dec 20, 2026)
+
+- **`content-files`** (R2, from `rich-text-everywhere`): **files and
+  pictures in the full editor.** Attach PDFs, Office files, audio, video
+  and pictures (from the computer, by drag and drop, or pasted from the
+  web, which is copied in); each shows as a card or a picture with a
+  description and size. Big files upload in resumable pieces. A storage
+  meter counts what a teacher has stored. One migration; the database can
+  go first. Spec 41 needs a quiet rerun. Review:
+  `docs/review/content-files.md`.
+
 # Rich text everywhere (R1b, Dec 20, 2026)
 
 - **`rich-text-everywhere`** (R1b, from `full-editor` with

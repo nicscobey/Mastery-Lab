@@ -62,7 +62,7 @@ async function SyllabusTab({ id, preview }: { id: string; preview: boolean }) {
       <div className="space-y-6">
         <ClassHeader content={content} tab="syllabus" />
         <SyllabusEditor
-          key={data.syllabus.id ?? "new"}
+          key={id}
           courseId={id}
           syllabus={data.syllabus}
           files={data.files}
