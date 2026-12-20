@@ -145,6 +145,78 @@ export const multipleAnswers = (prompt: string, choices: string[], right: number
     ...extra,
   });
 
+/**
+ * Canvas fill-in questions (K4), made up in the shapes Canvas writes them
+ * (lib/canvas-blanks.ts explains each form). Every scoring rule gives part
+ * of the points, as Canvas does.
+ */
+export type NqBlank =
+  | { id: string; kind: "typed"; answers: string[]; scoring?: string; ignoreCase?: boolean; distance?: number }
+  | { id: string; kind: "dropdown"; options: string[]; right: number };
+const meta = (type: string, id: string, points: number) =>
+  `<itemmetadata><qtimetadata>${field("question_type", type)}${field("points_possible", String(points))}${field("assessment_question_identifierref", `a${id}`)}</qtimetadata></itemmetadata>`;
+const plain = (text: string) => `<material><mattext texttype="text/plain">${xml(text)}</mattext></material>`;
+const scoring = (rules: string[], why: string) =>
+  `<resprocessing><outcomes><decvar maxvalue="100" minvalue="0" varname="SCORE" vartype="Decimal"/></outcomes>${rules
+    .map((r) => `<respcondition><conditionvar>${r}</conditionvar><setvar action="Add" varname="SCORE">${(100 / Math.max(1, rules.length)).toFixed(2)}</setvar></respcondition>`)
+    .join("")}</resprocessing>${why ? `<itemfeedback ident="general_fb"><flow_mat>${html(why)}</flow_mat></itemfeedback>` : ""}`;
+
+/** New Quizzes fill in multiple blanks: "[id]" in the text, one response_lid per blank. */
+export function nqBlanks(prompt: string, blanks: NqBlank[], { why = "", points = 1 }: { why?: string; points?: number } = {}) {
+  made += 1;
+  const id = `q${made}`;
+  const lids = blanks.map((b) => {
+    const labels =
+      b.kind === "dropdown"
+        ? b.options.map((o, i) => `<response_label scoring_algorithm="Equivalence" answer_type="dropdown" ident="${b.id}-o${i}" position="${i + 1}">${plain(o)}</response_label>`)
+        : b.answers.map(
+            (a, i) =>
+              `<response_label scoring_algorithm="${b.scoring ?? "TextEquivalence"}" answer_type="openEntry" ident="${b.id}-${i}"${b.distance !== undefined ? ` levenshtein_distance="${b.distance}"` : ""}${
+                b.ignoreCase !== undefined ? ` ignore_case="${b.ignoreCase}"` : ""
+              }>${plain(a)}</response_label>`,
+          );
+    return `<response_lid ident="response_${b.id}"><material><mattext>${xml(b.id.slice(0, 4))}</mattext></material><render_choice>${labels.join("")}</render_choice></response_lid>`;
+  });
+  const rules = blanks.flatMap((b) =>
+    b.kind === "dropdown"
+      ? [`<varequal respident="response_${b.id}">${b.id}-o${b.right}</varequal>`]
+      : b.answers.map((_, i) => `<varequal respident="response_${b.id}">${b.id}-${i}</varequal>`),
+  );
+  return `<item ident="${id}" title="">${meta("fill_in_multiple_blanks_question", id, points)}<presentation>${html(prompt)}${lids.join("")}</presentation>${scoring(rules, why)}</item>`;
+}
+
+/** Classic fill in multiple blanks or multiple dropdowns: "[name]" in the text; labels are answers (or options). */
+export function classicBlanks(
+  prompt: string,
+  blanks: ({ name: string; answers: string[] } | { name: string; options: string[]; right: number })[],
+  { type = "fill_in_multiple_blanks_question", why = "", points = 1 }: { type?: string; why?: string; points?: number } = {},
+) {
+  made += 1;
+  const id = `q${made}`;
+  let n = 0;
+  const rules: string[] = [];
+  const lids = blanks.map((b) => {
+    const words = "options" in b ? b.options : b.answers;
+    const labels = words.map((w, i) => {
+      n += 1;
+      if (!("options" in b) || i === b.right) rules.push(`<varequal respident="response_${b.name}">${1000 + n}</varequal>`);
+      return `<response_label ident="${1000 + n}">${plain(w)}</response_label>`;
+    });
+    return `<response_lid ident="response_${b.name}"><material><mattext>${xml(b.name)}</mattext></material><render_choice>${labels.join("")}</render_choice></response_lid>`;
+  });
+  return `<item ident="${id}" title="Question">${meta(type, id, points)}<presentation>${html(prompt)}${lids.join("")}</presentation>${scoring(rules, why)}</item>`;
+}
+
+/** Classic short answer: one blank with no marker, its answers in the scoring rules. */
+export function shortAnswer(prompt: string, answers: string[], { why = "", points = 1 }: { why?: string; points?: number } = {}) {
+  made += 1;
+  const id = `q${made}`;
+  return `<item ident="${id}" title="Question">${meta("short_answer_question", id, points)}<presentation>${html(prompt)}<response_str ident="response1" rcardinality="Single"><render_fib><response_label ident="answer1" rshuffle="No"/></render_fib></response_str></presentation>${scoring(
+    answers.map((a) => `<varequal respident="response1">${xml(a)}</varequal>`),
+    why,
+  )}</item>`;
+}
+
 export const trueFalse = (prompt: string, right = true) => item(prompt, { type: "true_false_question", choices: ["True", "False"], right: right ? 0 : 1 });
 
 const bank = (id: string, title: string, items: string[]): ZipFile => ({

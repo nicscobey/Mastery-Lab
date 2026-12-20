@@ -107,6 +107,8 @@ export function skipGroup(s: { type: string; reason: SkipReason }): string {
       return "Doesn't have exactly one right answer marked in Canvas";
     case "answers":
       return "Multiple answers: its right answers couldn't be read";
+    case "blanks":
+      return "Fill in the blanks: its blanks couldn't be read";
     case "number-answer":
       return "Number answer: its right answer couldn't be read";
     case "picture-missing":

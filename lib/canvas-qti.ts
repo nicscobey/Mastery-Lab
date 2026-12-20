@@ -8,6 +8,7 @@
 
 import { readZip } from "@/lib/zip-reader";
 
+import { BLANK_TYPES, canvasBlanks, type BlankPayload, type CanvasBlankResponse } from "@/lib/canvas-blanks";
 import { canvasRightSet, rightPositions } from "@/lib/canvas-choices";
 import { canvasNumberSpec, type Cond } from "@/lib/canvas-number";
 import { LIMITS } from "@/lib/import-limits";
@@ -27,6 +28,8 @@ export type ImportQuestion = {
   number?: NumberSpec;
   /** All that apply (Canvas "Multiple answers", K2): every right choice, 1-based; `correctIndex` is the first. */
   correctSet?: number[];
+  /** Fill in the blanks (K4): each blank's key, in the order its "[blank n]" appears in the prompt. No choices; `correctIndex` is 0. */
+  blanks?: BlankPayload[];
 };
 
 export type SkippedQuestion = { sourceId: string; preview: string; reason: string };
@@ -55,7 +58,7 @@ const TYPE_NAMES: Record<string, string> = {
   categorization_question: "Categorization",
 };
 
-const SUPPORTED = new Set(["multiple_choice_question", "true_false_question", "numerical_question", "multiple_answers_question"]);
+const SUPPORTED = new Set(["multiple_choice_question", "true_false_question", "numerical_question", "multiple_answers_question", ...BLANK_TYPES]);
 
 /** An element as the shared Canvas number reader takes it (lib/canvas-number.ts). */
 const condOf = (el: Element): Cond => ({
@@ -152,6 +155,45 @@ function parseItem(item: Element, sourceId: string): ImportQuestion | SkippedQue
       explanation: fb.explanation,
       warnings: [...new Set([...prompt.warnings, ...fb.warnings])],
       number,
+    };
+  }
+
+  if (BLANK_TYPES.has(type)) {
+    // Fill in the blanks (K4): lib/canvas-blanks.ts reads every form Canvas writes.
+    const responses: CanvasBlankResponse[] = [];
+    const found = presentation ? [...byTag(presentation, "response_lid"), ...byTag(presentation, "response_str")] : [];
+    for (const r of found) {
+      const labels = [];
+      for (const l of byTag(r, "response_label")) {
+        const t = toText(l);
+        if (t.media) return skip("An answer contains an image, equation or other media");
+        const distance = Number(l.getAttribute("levenshtein_distance"));
+        const ignore = l.getAttribute("ignore_case");
+        labels.push({
+          ident: (l.getAttribute("ident") ?? "").trim(),
+          text: t.text,
+          answerType: l.getAttribute("answer_type"),
+          scoring: l.getAttribute("scoring_algorithm"),
+          ignoreCase: ignore === null ? null : ignore.toLowerCase() === "true",
+          distance: l.hasAttribute("levenshtein_distance") && Number.isFinite(distance) ? distance : null,
+        });
+      }
+      const material = child(r, "material");
+      responses.push({ ident: (r.getAttribute("ident") ?? "").trim(), name: material ? toText(material).text : "", labels });
+    }
+    const read = canvasBlanks({ type, prompt: prompt.text, responses, right: rightValues(item) });
+    if (!read) return skip("Its blanks couldn't be read");
+    if (read.prompt.length > LIMITS.prompt) return skip(`Question text is longer than ${LIMITS.prompt} characters`);
+    const fb = feedbackOf(item);
+    if (fb.explanation.length > LIMITS.explanation) return skip(`Feedback is longer than ${LIMITS.explanation} characters`);
+    return {
+      sourceId,
+      prompt: read.prompt,
+      choices: [],
+      correctIndex: 0,
+      explanation: fb.explanation,
+      warnings: [...new Set([...prompt.warnings, ...read.warnings, ...fb.warnings])],
+      blanks: read.blanks,
     };
   }
 
@@ -336,6 +378,28 @@ function feedbackOf(item: Element): { explanation: string; warnings: string[] } 
     if (t.text) feedback.push(t.text);
   }
   return { explanation: feedback.join("\n\n"), warnings };
+}
+
+/**
+ * What each scoring rule that gives points matches, by response: every
+ * <varequal> in its conditions that isn't inside a <not>.
+ */
+function rightValues(item: Element): { respident: string; value: string }[] {
+  const out: { respident: string; value: string }[] = [];
+  const walk = (el: Element) => {
+    for (const c of Array.from(el.children)) {
+      if (c.localName === "not") continue;
+      if (c.localName === "varequal") out.push({ respident: (c.getAttribute("respident") ?? "").trim(), value: (c.textContent ?? "").trim() });
+      else walk(c);
+    }
+  };
+  for (const cond of byTag(item, "respcondition")) {
+    const setvar = child(cond, "setvar");
+    if (!setvar || !(Number(setvar.textContent) > 0)) continue;
+    const conditionvar = child(cond, "conditionvar");
+    if (conditionvar) walk(conditionvar);
+  }
+  return out;
 }
 
 function byTag(root: Document | Element, local: string): Element[] {

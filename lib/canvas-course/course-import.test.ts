@@ -136,7 +136,7 @@ test("a question that can't come over says why, and is never half brought over",
   // K2: Multiple answers with a right set that can't be read.
   assert.equal(why(item("<p>x</p>", { type: "multiple_answers_question", right: [0, 1] })), "answers");
   assert.equal(why(multipleAnswers("<p>x</p>", ["a", "b"], [])), "answers");
-  for (const reason of ["type", "picture", "formula", "passage", "no-text", "too-long", "blank-choice", "choices", "answer", "answers", "number-answer", "picture-missing", "too-many-pictures", "choice-pictures"] as const) {
+  for (const reason of ["type", "picture", "formula", "passage", "no-text", "too-long", "blank-choice", "choices", "answer", "answers", "blanks", "number-answer", "picture-missing", "too-many-pictures", "choice-pictures"] as const) {
     assert.ok(skipGroup({ type: "essay_question", reason }).length > 10);
   }
 });

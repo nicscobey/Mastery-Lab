@@ -2,6 +2,7 @@
 // quizzes and New Quizzes write the same) → a STEMwise question, or the reason
 // it can't come over yet.
 
+import { BLANK_TYPES, canvasBlanks, type BlankPayload, type CanvasBlankResponse } from "@/lib/canvas-blanks";
 import { canvasRightSet, rightPositions } from "@/lib/canvas-choices";
 import { canvasNumberSpec, type Cond } from "@/lib/canvas-number";
 import { LIMITS } from "@/lib/import-limits";
@@ -25,6 +26,11 @@ export type CourseQuestion = {
   number?: NumberSpec;
   /** All that apply (Canvas "Multiple answers", K2): every right choice, 1-based. `correct` is the first of them. */
   correctSet?: number[];
+  /**
+   * Fill in the blanks (Canvas fill-in questions, K4): each blank's key, in
+   * the order its "[blank n]" appears in the prompt. No choices; `correct` is 0.
+   */
+  blanks?: BlankPayload[];
   /**
    * Its pictures (P2): each has a [[picture:<id>]] line in the prompt, a
    * choice or the explanation. `file` is where it is in the export, or null
@@ -50,6 +56,7 @@ export type SkipReason =
   | "choices"
   | "answer"
   | "answers"
+  | "blanks"
   | "number-answer"
   | "picture-missing"
   | "too-many-pictures"
@@ -57,7 +64,7 @@ export type SkipReason =
 
 export type SkippedQuestion = { sourceId: string; type: string; reason: SkipReason; preview: string };
 
-const SUPPORTED = new Set(["multiple_choice_question", "true_false_question", "numerical_question", "multiple_answers_question"]);
+const SUPPORTED = new Set(["multiple_choice_question", "true_false_question", "numerical_question", "multiple_answers_question", ...BLANK_TYPES]);
 
 /** An XML node as the shared Canvas number reader takes it. */
 const condOf = (n: XmlNode): Cond => ({ op: n.name, text: n.text, children: n.children.map(condOf) });
@@ -193,6 +200,49 @@ export function readQuestion(item: XmlNode): CourseQuestion | SkippedQuestion {
     };
   }
 
+  if (BLANK_TYPES.has(type)) {
+    // Fill in the blanks (K4): lib/canvas-blanks.ts reads every form Canvas writes.
+    const responses: CanvasBlankResponse[] = [];
+    for (const r of [...below(presentation, "response_lid"), ...below(presentation, "response_str")]) {
+      const labels = [];
+      for (const l of below(r, "response_label")) {
+        const t = toText(l);
+        if (t.media) return skip("picture");
+        if (t.formula) return skip("formula");
+        const distance = Number(l.attrs.levenshtein_distance);
+        labels.push({
+          ident: (l.attrs.ident ?? "").trim(),
+          text: plainText(t.text),
+          answerType: l.attrs.answer_type ?? null,
+          scoring: l.attrs.scoring_algorithm ?? null,
+          ignoreCase: l.attrs.ignore_case === undefined ? null : l.attrs.ignore_case.toLowerCase() === "true",
+          distance: Number.isFinite(distance) ? distance : null,
+        });
+      }
+      responses.push({ ident: (r.attrs.ident ?? "").trim(), name: plainText(toText(child(r, "material")).text), labels });
+    }
+    const read = canvasBlanks({ type, prompt: prompt.text, responses, right: rightValues(item) });
+    if (!read) return skip("blanks");
+    if (read.prompt.length > LIMITS.prompt) return skip("too-long");
+    read.warnings.forEach((w) => warnings.add(w));
+    const points = Number(meta.get("points_possible"));
+    const explanation = explanationOf(item, warnings, pictures, sink);
+    const pictureProblem = picturesProblem(pictures);
+    if (pictureProblem) return skip(pictureProblem);
+    return {
+      sourceId,
+      points: Number.isFinite(points) && points > 0 ? points : null,
+      prompt: read.prompt,
+      choices: [],
+      correct: 0,
+      explanation,
+      shuffle: false,
+      warnings: [...warnings],
+      blanks: read.blanks,
+      ...(pictures.length ? { pictures } : {}),
+    };
+  }
+
   const choices: { ident: string; text: string }[] = [];
   let blank = false;
   for (const label of below(presentation, "response_label")) {
@@ -254,6 +304,28 @@ export function readQuestion(item: XmlNode): CourseQuestion | SkippedQuestion {
     ...(correctSet ? { correctSet } : {}),
     ...(pictures.length ? { pictures } : {}),
   };
+}
+
+/**
+ * What each scoring rule that gives points matches, by response: every
+ * <varequal> in its conditions that isn't inside a <not>.
+ */
+function rightValues(item: XmlNode): { respident: string; value: string }[] {
+  const out: { respident: string; value: string }[] = [];
+  const walk = (n: XmlNode) => {
+    for (const c of n.children) {
+      if (c.name === "not") continue;
+      if (c.name === "varequal") out.push({ respident: (c.attrs.respident ?? "").trim(), value: c.text.trim() });
+      else walk(c);
+    }
+  };
+  for (const rule of below(child(item, "resprocessing"), "respcondition")) {
+    const score = child(rule, "setvar");
+    if (!score || !(Number(score.text) > 0)) continue;
+    const conditions = child(rule, "conditionvar");
+    if (conditions) walk(conditions);
+  }
+  return out;
 }
 
 /**
