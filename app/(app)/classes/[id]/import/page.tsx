@@ -71,7 +71,16 @@ async function CourseImport({ courseId, report }: { courseId: string; report: st
       )}
 
       <div className="mt-6">
-        {step === 0 && <CourseImportUpload courseId={courseId} className={content.course.name} problem={current?.error ?? null} />}
+        {step === 0 && (
+          // A new import or status starts it afresh, so a file the server
+          // refused quickly still shows why (its own state would keep the old).
+          <CourseImportUpload
+            key={current ? `${current.id}:${current.status}` : "none"}
+            courseId={courseId}
+            className={content.course.name}
+            problem={current?.error ?? null}
+          />
+        )}
         {current && (current.status === "reading" || current.status === "importing") && (
           <CourseImportProgress key={current.status} courseId={courseId} importId={current.id} status={current.status} />
         )}
