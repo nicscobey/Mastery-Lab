@@ -26,6 +26,8 @@ export type ImportItem = {
   explanation: string;
   /** A number question: its key (sig figs and units off). It then has no choices, and correctIndex is 0. */
   number?: NumberSpec;
+  /** All that apply: every right choice, 1-based (correctIndex is the first). */
+  correctSet?: number[];
 };
 
 export type ImportBatchResult =
@@ -86,15 +88,28 @@ function validItem(item: unknown): item is ImportItem {
     Number.isInteger(q.correctIndex) &&
     (q.correctIndex as number) >= 1 &&
     (q.correctIndex as number) <= q.choices.length &&
-    isText(q.explanation, LIMITS.explanation, true)
+    isText(q.explanation, LIMITS.explanation, true) &&
+    (q.correctSet === undefined || validSet(q.correctSet, q.choices.length))
+  );
+}
+
+/** All that apply: distinct 1-based positions among the choices, at least one. */
+function validSet(set: unknown, n: number): set is number[] {
+  return (
+    Array.isArray(set) &&
+    set.length >= 1 &&
+    set.every((x) => Number.isInteger(x) && x >= 1 && x <= n) &&
+    new Set(set).size === set.length
   );
 }
 
 const norm = (t: string) => t.replace(/\s+/g, " ").trim().toLowerCase();
 
-/** Same prompt, same choices in the same order, same correct answer. */
-function fingerprint(prompt: string, choices: string[], correctIndex: number) {
-  return JSON.stringify([norm(prompt), choices.map(norm), correctIndex]);
+/** Same prompt, same choices in the same order, same correct answer (or, All that apply, the same right set). */
+function fingerprint(prompt: string, choices: string[], correctIndex: number, correctSet?: number[] | null) {
+  return correctSet
+    ? JSON.stringify([norm(prompt), choices.map(norm), "set", [...correctSet].sort((a, b) => a - b)])
+    : JSON.stringify([norm(prompt), choices.map(norm), correctIndex]);
 }
 
 /** A number question: same prompt, same accepted answers (by value: "0.50" is "0.5"). */
@@ -159,6 +174,10 @@ export async function importQuestionBatch(
   );
   const ids = (existing.data ?? []).map((q) => q.id);
   const numberIds = (existing.data ?? []).filter((q) => q.answer_type === "number").map((q) => q.id);
+  const multiIds = (existing.data ?? []).filter((q) => q.answer_type === "choices").map((q) => q.id);
+  const setRows = multiIds.length
+    ? await rowsFor(multiIds, (some) => supabase.from("question_choice_keys").select("question_id, choice_id").in("question_id", some).order("question_id"))
+    : { data: [] as { question_id: string; choice_id: string }[], error: null };
   const [choiceRows, keyRows, numberSpecs] = ids.length
     ? await Promise.all([
         rowsFor(ids, (some) =>
@@ -170,7 +189,7 @@ export async function importQuestionBatch(
         loadNumberSpecs(supabase, numberIds),
       ])
     : [{ data: [], error: null }, { data: [], error: null }, new Map<string, NumberSpec>()];
-  if (existing.error || choiceRows.error || keyRows.error || !numberSpecs) {
+  if (existing.error || choiceRows.error || keyRows.error || !numberSpecs || setRows.error) {
     return { ok: false, error: "The skill's existing questions couldn't be checked. Please try again." };
   }
   const correctFor = new Map((keyRows.data ?? []).map((k) => [k.question_id, k.correct_choice_id]));
@@ -184,7 +203,11 @@ export async function importQuestionBatch(
       .filter((c) => c.question_id === q.id)
       .sort((a, b) => a.position - b.position);
     const correct = choices.findIndex((c) => c.id === correctFor.get(q.id));
-    known.add(fingerprint(q.prompt, choices.map((c) => c.body), correct + 1));
+    const set =
+      q.answer_type === "choices"
+        ? choices.flatMap((c, i) => ((setRows.data ?? []).some((k) => k.question_id === q.id && k.choice_id === c.id) ? [i + 1] : []))
+        : null;
+    known.add(fingerprint(q.prompt, choices.map((c) => c.body), correct + 1, set));
   }
 
   let imported = 0;
@@ -194,7 +217,7 @@ export async function importQuestionBatch(
   for (const item of items) {
     const prompt = item.prompt.trim();
     const choices = item.choices.map((c) => c.trim());
-    const key = item.number ? numberFingerprint(prompt, item.number) : fingerprint(prompt, choices, item.correctIndex);
+    const key = item.number ? numberFingerprint(prompt, item.number) : fingerprint(prompt, choices, item.correctIndex, item.correctSet);
     if (known.has(key)) {
       duplicates.push(prompt.slice(0, 140));
       continue;
@@ -207,7 +230,16 @@ export async function importQuestionBatch(
           p_number: item.number,
           p_explanation: item.explanation.trim(),
         })
-      : await supabase.rpc("create_question", {
+      : item.correctSet
+        ? await supabase.rpc("create_choices_question", {
+            p_objective_id: objectiveId,
+            p_prompt: prompt,
+            p_choices: choices,
+            p_correct: item.correctSet,
+            p_explanation: item.explanation.trim(),
+            p_shuffle_choices: true,
+          })
+        : await supabase.rpc("create_question", {
           p_objective_id: objectiveId,
           p_prompt: prompt,
           p_choices: choices,
@@ -222,8 +254,10 @@ export async function importQuestionBatch(
           ? "The skill is archived"
           : error?.code === "42501"
             ? "Not permitted"
-            : item.number && error?.code === "22023"
-              ? "Its right answer couldn't be read"
+            : (item.number || item.correctSet) && error?.code === "22023"
+              ? item.correctSet
+                ? "Its right answers couldn't be read"
+                : "Its right answer couldn't be read"
               : "The database rejected it",
       });
       if (error?.code === "42501" || error?.message.includes("objective is archived")) break;

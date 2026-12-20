@@ -14,7 +14,7 @@ import { readCourse } from "@/lib/canvas-course/read-course";
 import { attentionGroups, importCounts, neededPictures, noteText, quizSkills, skillSizes, skipGroup, skippedGroups, smallSkillGroups, type ImportItem } from "@/lib/canvas-course/report";
 import { slimCourseExport } from "@/lib/canvas-course/slim";
 import { canvasNumberSpec } from "@/lib/canvas-number";
-import { item, madeUpCourse, numberRule, numerical, zip, type ZipFile } from "@/lib/canvas-course/test/made-up-course";
+import { item, madeUpCourse, multipleAnswers, numberRule, numerical, zip, type ZipFile } from "@/lib/canvas-course/test/made-up-course";
 import { parseXml } from "@/lib/canvas-course/xml";
 import { isNeeded, safePath } from "@/lib/canvas-course/zip-directory";
 
@@ -133,7 +133,10 @@ test("a question that can't come over says why, and is never half brought over",
   assert.equal(why(item("<p>x</p>", { choices: [..."abcdefghijklmnopqrstu"] })), "choices");
   assert.equal(why(item("<p>x</p>", { right: [0, 1] })), "answer");
   assert.equal(why(item("<p>x</p>", { right: [] })), "answer");
-  for (const reason of ["type", "picture", "formula", "passage", "no-text", "too-long", "blank-choice", "choices", "answer", "number-answer", "picture-missing", "too-many-pictures", "choice-pictures"] as const) {
+  // K2: Multiple answers with a right set that can't be read.
+  assert.equal(why(item("<p>x</p>", { type: "multiple_answers_question", right: [0, 1] })), "answers");
+  assert.equal(why(multipleAnswers("<p>x</p>", ["a", "b"], [])), "answers");
+  for (const reason of ["type", "picture", "formula", "passage", "no-text", "too-long", "blank-choice", "choices", "answer", "answers", "number-answer", "picture-missing", "too-many-pictures", "choice-pictures"] as const) {
     assert.ok(skipGroup({ type: "essay_question", reason }).length > 10);
   }
 });
@@ -455,4 +458,23 @@ test("a planned item lists its pictures' files once each", () => {
   const src = (f: string) => `<img src="$IMS-CC-FILEBASE$/${f}">`;
   const qs = [one(item(`<p>a</p>${src("x.png")}`)), one(item(`<p>b</p>${src("x.png")}${src("y.png")}`)), one(item("<p>c</p>"))];
   assert.deepEqual(pictureFiles(qs.flatMap((q) => (isSkipped(q) ? [] : [q]))), ["web_resources/x.png", "web_resources/y.png"]);
+});
+
+test("K2: a Multiple answers question comes over as All that apply, with every right choice", () => {
+  for (const form of ["and", "bare"] as const) {
+    const q = one(multipleAnswers("<p>Which are metals?</p>", ["Iron", "Neon", "Copper", "Sulfur", "Tin"], [0, 2, 4], { form, why: "<p>Shiny ones.</p>", points: 3 }));
+    assert.ok(!isSkipped(q), form);
+    assert.deepEqual(q.correctSet, [1, 3, 5]);
+    assert.equal(q.correct, 1);
+    assert.deepEqual(q.choices, ["Iron", "Neon", "Copper", "Sulfur", "Tin"]);
+    assert.equal(q.points, 3);
+    assert.equal(q.explanation, "Shiny ones.");
+  }
+  // One right answer is still All that apply; a one-answer question never has a set.
+  const single = one(multipleAnswers("<p>Pick</p>", ["a", "b", "c"], [1]));
+  assert.ok(!isSkipped(single) && single.correctSet?.join() === "2");
+  const plain = one(item("<p>Pick one</p>"));
+  assert.ok(!isSkipped(plain) && plain.correctSet === undefined);
+  assert.match(skipGroup({ type: "multiple_answers_question", reason: "answers" }), /right answers couldn't be read/);
+  assert.match(skipGroup({ type: "multiple_choice_question", reason: "choices" }), /2 to 20/);
 });

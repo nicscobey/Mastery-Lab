@@ -143,6 +143,7 @@ function CanvasImportSteps({
         correctIndex: q.correctIndex,
         explanation: q.explanation,
         ...(q.number ? { number: q.number } : {}),
+        ...(q.correctSet ? { correctSet: q.correctSet } : {}),
       }));
       let target: ImportTarget =
         destination === "new"
@@ -326,6 +327,11 @@ function CanvasImportSteps({
                         Question {n + 1}
                       </p>
                       <p className="mt-1 whitespace-pre-wrap text-slate-900">{q.prompt}</p>
+                      {q.correctSet && (
+                        <p className="mt-1 text-xs font-medium text-violet-800" data-testid="import-preview-all-that-apply">
+                          All that apply
+                        </p>
+                      )}
                       {q.number && (
                         <p
                           className="mt-3 rounded-md border border-accent-300 bg-accent-50 px-3 py-1.5 text-accent-900"
@@ -336,7 +342,7 @@ function CanvasImportSteps({
                       )}
                       <ul className={q.number ? "hidden" : "mt-3 space-y-1.5"}>
                         {q.choices.map((c, i) => {
-                          const correct = i + 1 === q.correctIndex;
+                          const correct = q.correctSet ? q.correctSet.includes(i + 1) : i + 1 === q.correctIndex;
                           return (
                             <li
                               key={i}

@@ -2,6 +2,7 @@
 // quizzes and New Quizzes write the same) → a STEMwise question, or the reason
 // it can't come over yet.
 
+import { canvasRightSet, rightPositions } from "@/lib/canvas-choices";
 import { canvasNumberSpec, type Cond } from "@/lib/canvas-number";
 import { LIMITS } from "@/lib/import-limits";
 import type { NumberSpec } from "@/lib/number-answer";
@@ -22,6 +23,8 @@ export type CourseQuestion = {
   warnings: string[];
   /** A number question (Canvas "Numerical"): its key. It has no choices, and `correct` is 0. */
   number?: NumberSpec;
+  /** All that apply (Canvas "Multiple answers", K2): every right choice, 1-based. `correct` is the first of them. */
+  correctSet?: number[];
   /**
    * Its pictures (P2): each has a [[picture:<id>]] line in the prompt, a
    * choice or the explanation. `file` is where it is in the export, or null
@@ -46,6 +49,7 @@ export type SkipReason =
   | "blank-choice"
   | "choices"
   | "answer"
+  | "answers"
   | "number-answer"
   | "picture-missing"
   | "too-many-pictures"
@@ -53,7 +57,7 @@ export type SkipReason =
 
 export type SkippedQuestion = { sourceId: string; type: string; reason: SkipReason; preview: string };
 
-const SUPPORTED = new Set(["multiple_choice_question", "true_false_question", "numerical_question"]);
+const SUPPORTED = new Set(["multiple_choice_question", "true_false_question", "numerical_question", "multiple_answers_question"]);
 
 /** An XML node as the shared Canvas number reader takes it. */
 const condOf = (n: XmlNode): Cond => ({ op: n.name, text: n.text, children: n.children.map(condOf) });
@@ -206,6 +210,21 @@ export function readQuestion(item: XmlNode): CourseQuestion | SkippedQuestion {
   if (blank) return skip("blank-choice");
   if (choices.length < LIMITS.minChoices || choices.length > LIMITS.maxChoices) return skip("choices");
 
+  // All that apply: the one full-marks rule lists every right choice.
+  let correctSet: number[] | null = null;
+  if (type === "multiple_answers_question") {
+    const rules: Cond[] = [];
+    for (const rule of below(child(item, "resprocessing"), "respcondition")) {
+      const score = child(rule, "setvar");
+      if (!score || !(Number(score.text) >= 100) || (score.attrs.action ?? "Set") !== "Set") continue;
+      const conditions = child(rule, "conditionvar");
+      if (conditions) rules.push(condOf(conditions));
+    }
+    const set = canvasRightSet(rules);
+    correctSet = set ? rightPositions(choices.map((c) => c.ident), set) : null;
+    if (!correctSet) return skip("answers");
+  }
+
   // The right answer: the rule that sets the score to 100 for one choice.
   const right = new Set<string>();
   for (const rule of below(child(item, "resprocessing"), "respcondition")) {
@@ -214,8 +233,8 @@ export function readQuestion(item: XmlNode): CourseQuestion | SkippedQuestion {
     const matches = childrenNamed(child(rule, "conditionvar"), "varequal");
     if (matches.length === 1) right.add(matches[0].text.trim());
   }
-  const correct = choices.findIndex((c) => right.has(c.ident));
-  if (right.size !== 1 || correct < 0) return skip("answer");
+  const correct = correctSet ? correctSet[0] - 1 : choices.findIndex((c) => right.has(c.ident));
+  if (!correctSet && (right.size !== 1 || correct < 0)) return skip("answer");
 
   const explanation = explanationOf(item, warnings, pictures, sink);
   const pictureProblem = picturesProblem(pictures);
@@ -232,6 +251,7 @@ export function readQuestion(item: XmlNode): CourseQuestion | SkippedQuestion {
     explanation,
     shuffle: type !== "true_false_question" && !texts.some((t) => ORDERED.test(t)),
     warnings: [...warnings],
+    ...(correctSet ? { correctSet } : {}),
     ...(pictures.length ? { pictures } : {}),
   };
 }

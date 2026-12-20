@@ -8,6 +8,7 @@
 
 import { readZip } from "@/lib/zip-reader";
 
+import { canvasRightSet, rightPositions } from "@/lib/canvas-choices";
 import { canvasNumberSpec, type Cond } from "@/lib/canvas-number";
 import { LIMITS } from "@/lib/import-limits";
 import type { NumberSpec } from "@/lib/number-answer";
@@ -24,6 +25,8 @@ export type ImportQuestion = {
   warnings: string[];
   /** A number question (Canvas "Numerical"): its key. It has no choices, and `correctIndex` is 0. */
   number?: NumberSpec;
+  /** All that apply (Canvas "Multiple answers", K2): every right choice, 1-based; `correctIndex` is the first. */
+  correctSet?: number[];
 };
 
 export type SkippedQuestion = { sourceId: string; preview: string; reason: string };
@@ -37,7 +40,6 @@ export type ImportBank = {
 export type ParseResult = { banks: ImportBank[] };
 
 const TYPE_NAMES: Record<string, string> = {
-  multiple_answers_question: "Multiple answers",
   numerical_question: "Number answer",
   matching_question: "Matching",
   hot_spot_question: "Hot spot",
@@ -53,7 +55,7 @@ const TYPE_NAMES: Record<string, string> = {
   categorization_question: "Categorization",
 };
 
-const SUPPORTED = new Set(["multiple_choice_question", "true_false_question", "numerical_question"]);
+const SUPPORTED = new Set(["multiple_choice_question", "true_false_question", "numerical_question", "multiple_answers_question"]);
 
 /** An element as the shared Canvas number reader takes it (lib/canvas-number.ts). */
 const condOf = (el: Element): Cond => ({
@@ -166,6 +168,32 @@ function parseItem(item: Element, sourceId: string): ImportQuestion | SkippedQue
   }
   if (choices.length < LIMITS.minChoices || choices.length > LIMITS.maxChoices) {
     return skip(`Has ${choices.length} answer choices; STEMwise needs ${LIMITS.minChoices} to ${LIMITS.maxChoices}`);
+  }
+
+  if (type === "multiple_answers_question") {
+    // All that apply: the one full-marks rule lists every right choice.
+    const rules: Cond[] = [];
+    for (const cond of byTag(item, "respcondition")) {
+      const setvar = child(cond, "setvar");
+      if (!setvar || Number(setvar.textContent) < 100 || (setvar.getAttribute("action") ?? "Set") !== "Set") continue;
+      const conditionvar = child(cond, "conditionvar");
+      if (conditionvar) rules.push(condOf(conditionvar));
+    }
+    const set = canvasRightSet(rules);
+    const correctSet = set ? rightPositions(choices.map((c) => c.ident), set) : null;
+    if (!correctSet) return skip("Its right answers couldn't be read");
+    const fb = feedbackOf(item);
+    warnings.push(...fb.warnings);
+    if (fb.explanation.length > LIMITS.explanation) return skip(`Feedback is longer than ${LIMITS.explanation} characters`);
+    return {
+      sourceId,
+      prompt: prompt.text,
+      choices: choices.map((c) => c.text),
+      correctIndex: correctSet[0],
+      correctSet,
+      explanation: fb.explanation,
+      warnings: [...new Set(warnings)],
+    };
   }
 
   // The correct choice: the condition that sets SCORE to 100 with a single,

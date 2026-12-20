@@ -459,3 +459,28 @@ test("pictures (P2): only the import's teacher, during review, with their own up
   // A student can't read the import's pictures.
   assert.equal((await s.as(student, 'select pictures from public.course_imports where id = $1', [id])).length, 0);
 });
+
+test('All that apply (K2): banks and quizzes make All that apply questions with every right choice', async () => {
+  const course = await newCourse();
+  const multi = (id, extra = {}) => question(id, { choices: ['Iron', 'Neon', 'Copper', 'Sulfur'], correct: 1, correctSet: [1, 3], ...extra });
+  const items = [
+    unit('m1', 'Unit 1'),
+    bank('m', 2, { content: { questions: [multi('m-1'), question('m-2')] } }),
+    quiz('t', 'assessment', [{ kind: 'question', question: multi('in-t', { points: 4 }) }]),
+  ];
+  const made = await run(await staged(course, items));
+  assert.ok(Object.values(made).every((r) => r.status === 'imported'), JSON.stringify(Object.values(made).map((r) => [r.status, r.notes])));
+  const sets = async (where, args) => s.owner(
+    `select q.prompt, q.answer_type,
+            (select json_agg(c.position order by c.position) from public.question_choice_keys k
+               join public.question_choices c on c.id = k.choice_id where k.question_id = q.id) as right_set
+       from public.questions q where ${where} order by q.prompt`, args);
+  assert.deepEqual(await sets('q.objective_id = $1', [made.m.result_id]), [
+    { prompt: 'Question m-1', answer_type: 'choices', right_set: [1, 3] },
+    { prompt: 'Question m-2', answer_type: 'choice', right_set: null },
+  ]);
+  const [onTest] = await sets('q.id in (select question_id from public.assessment_items where assessment_id = $1)', [made.t.result_id]);
+  assert.deepEqual(onTest, { prompt: 'Question in-t', answer_type: 'choices', right_set: [1, 3] });
+  const [{ points }] = await s.owner('select points::float8 as points from public.assessment_items where assessment_id = $1', [made.t.result_id]);
+  assert.equal(points, 4);
+});

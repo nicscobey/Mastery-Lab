@@ -1,6 +1,7 @@
 // Plain words for what an import will do and what it did. Pure, so the review
 // page and the report say the same things.
 
+import { MAX_CHOICES, MIN_CHOICES } from "@/lib/choice-letters";
 import type { Note } from "./plan";
 import type { SkipReason } from "./question";
 
@@ -101,9 +102,11 @@ export function skipGroup(s: { type: string; reason: SkipReason }): string {
     case "blank-choice":
       return "Has a blank answer choice";
     case "choices":
-      return "Has too many or too few answer choices (STEMwise takes 2 to 6)";
+      return `Has too many or too few answer choices (STEMwise takes ${MIN_CHOICES} to ${MAX_CHOICES})`;
     case "answer":
       return "Doesn't have exactly one right answer marked in Canvas";
+    case "answers":
+      return "Multiple answers: its right answers couldn't be read";
     case "number-answer":
       return "Number answer: its right answer couldn't be read";
     case "picture-missing":

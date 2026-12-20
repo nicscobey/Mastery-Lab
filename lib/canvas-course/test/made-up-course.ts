@@ -85,11 +85,13 @@ type Made = {
   passage?: boolean;
   /** A Numerical question's right-answer rules: what goes inside each <conditionvar> (see `numberRule`). */
   rules?: string[];
+  /** Choice questions: what goes inside each full-marks <conditionvar>, given the question's id (its choices are `${id}c0`, `${id}c1`…). */
+  answerRules?: (id: string) => string[];
 };
 let made = 0;
 
 /** One Canvas question, as HTML. Multiple choice unless `type` says otherwise; the first choice is right. */
-export function item(prompt: string, { type = "multiple_choice_question", choices = ["Right", "Wrong A", "Wrong B", "Wrong C"], right = 0, why = "", points = 1, passage = false, rules }: Made = {}) {
+export function item(prompt: string, { type = "multiple_choice_question", choices = ["Right", "Wrong A", "Wrong B", "Wrong C"], right = 0, why = "", points = 1, passage = false, rules, answerRules }: Made = {}) {
   made += 1;
   const id = `q${made}`;
   return `<item ident="${id}" title="Question"><itemmetadata><qtimetadata>${field("question_type", type)}${field("points_possible", String(points))}${field("assessment_question_identifierref", `a${id}`)}${
@@ -99,7 +101,7 @@ export function item(prompt: string, { type = "multiple_choice_question", choice
       ? `<response_str ident="response1" rcardinality="Single"><render_fib fibtype="Decimal"><response_label ident="answer1"/></render_fib></response_str>`
       : `<response_lid ident="response1"><render_choice>${choices.map((c, i) => `<response_label ident="${id}c${i}">${html(c)}</response_label>`).join("")}</render_choice></response_lid>`
   }</presentation><resprocessing><outcomes><decvar maxvalue="100" minvalue="0" varname="SCORE" vartype="Decimal"/></outcomes>${(
-    rules ?? [right].flat().map((r) => `<varequal respident="response1">${id}c${r}</varequal>`)
+    rules ?? answerRules?.(id) ?? [right].flat().map((r) => `<varequal respident="response1">${id}c${r}</varequal>`)
   )
     .map((r) => `<respcondition continue="No"><conditionvar>${r}</conditionvar><setvar action="Set" varname="SCORE">100</setvar></respcondition>`)
     .join("")}</resprocessing>${why ? `<itemfeedback ident="general_fb"><flow_mat>${html(why)}</flow_mat></itemfeedback>` : ""}</item>`;
@@ -122,6 +124,26 @@ export const numberRule = {
 };
 /** A Canvas Numerical question with these right-answer rules. */
 export const numerical = (prompt: string, rules: string[], extra: Made = {}) => item(prompt, { type: "numerical_question", choices: [], rules, ...extra });
+
+/**
+ * A Canvas Multiple answers question (made up, in the shape Canvas writes):
+ * one full-marks rule, an <and> of every right choice and <not> every wrong
+ * one. `form: "bare"` leaves out the <and> (the list straight in the rule).
+ */
+export const multipleAnswers = (prompt: string, choices: string[], right: number[], extra: Made & { form?: "and" | "bare" } = {}) =>
+  item(prompt, {
+    type: "multiple_answers_question",
+    choices,
+    answerRules: (id) => {
+      const parts = choices
+        .map((_, i) =>
+          right.includes(i) ? `<varequal respident="response1">${id}c${i}</varequal>` : `<not><varequal respident="response1">${id}c${i}</varequal></not>`,
+        )
+        .join("");
+      return [extra.form === "bare" ? parts : `<and>${parts}</and>`];
+    },
+    ...extra,
+  });
 
 export const trueFalse = (prompt: string, right = true) => item(prompt, { type: "true_false_question", choices: ["True", "False"], right: right ? 0 : 1 });
 
