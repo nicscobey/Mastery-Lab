@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
-import { madeUpCourse, png, zip, type ZipFile } from "@/lib/canvas-course/test/made-up-course";
+import { item, madeUpCourse, png, zip, type ZipFile } from "@/lib/canvas-course/test/made-up-course";
 import { authFile, seed } from "./seed-data";
 
 // Canvas import of pictures, P2 (docs/number-and-picture-questions-design.md,
@@ -8,7 +8,9 @@ import { authFile, seed } from "./seed-data";
 // made-up course with a real oven picture. During review the browser takes it
 // out of the export, shrinks and uploads it ("Pictures: 1 of 1 ready"); a
 // failed upload has Retry; after a reload the page asks for the same file;
-// imported, the question shows its picture.
+// imported, the question shows its picture. The single-quiz import (Skills ›
+// Import from Canvas) does the same with a quiz's pictures
+// (docs/review/quiz-import-pictures.md).
 
 test.use({ storageState: authFile("oneTeacher") });
 
@@ -86,4 +88,89 @@ test("after a reload before the pictures are ready, the page asks for the same f
   await page.getByTestId("import-pictures-file").setInputFiles(fileOf(withOven()));
   await expect(ready(page)).toHaveText("Pictures: 1 of 1 ready", { timeout: 20_000 });
   await expect(importButton(page)).toBeEnabled();
+});
+
+// ---- The single-quiz import ---------------------------------------------------
+
+const quizPicture = (file: string, alt = "") => `<img src="$IMS-CC-FILEBASE$/Uploaded%20Media/${file}" alt="${alt}">`;
+const quizFile = () => ({
+  name: "kitchen-quiz-export.zip",
+  mimeType: "application/zip",
+  buffer: Buffer.from(
+    zip([
+      {
+        name: "kitchen/kitchen.xml",
+        data: `<?xml version="1.0" encoding="UTF-8"?>\n<questestinterop><assessment ident="kitchen" title="Kitchen tools"><section ident="root_section">${[
+          item(`<p>Which tool is this?</p>${quizPicture("oven.png", "A small oven")}`, { choices: ["An oven", "A kettle", "A sink"] }),
+          item("<p>Which one is the oven?</p>", { choices: [quizPicture("oven.png", "Oven"), "A kettle", "A sink"] }),
+          item(`<p>Where did this go?</p>${quizPicture("gone.png")}`),
+          item(`<p>Is this blurry?</p>${quizPicture("broken.png")}`),
+          item("<p>Which is hot?</p>", { choices: ["Oven", "Fridge", "Freezer"] }),
+        ].join("")}</section></assessment></questestinterop>`,
+      },
+      { name: "web_resources/Uploaded Media/oven.png", data: png(640, 480) },
+      { name: "web_resources/Uploaded Media/broken.png", data: new Uint8Array(5_000).fill(7) },
+    ]),
+  ),
+});
+
+test("single-quiz import: a quiz's pictures are got ready in the preview and come over with the questions", async ({ page, browserName }) => {
+  test.setTimeout(120_000);
+  const id = newClass(`Quiz pictures ${browserName}`);
+  await page.goto(`/classes/${id}/skills/import`);
+  await expect(page.locator('input[type="file"]')).toBeEnabled();
+  await page.locator('input[type="file"]').setInputFiles(quizFile());
+
+  // The picture that isn't in the file stays behind at once; the one the browser can't open, once it's tried.
+  await expect(ready(page)).toHaveText("Pictures: 1 of 2 ready", { timeout: 20_000 });
+  await expect(page.getByTestId("import-pictures-unusable")).toHaveText("1 picture couldn’t be used, so its questions stay behind.");
+  await expect(page.getByTestId("import-counts")).toContainText("3 ready to import, 2 skipped");
+  await page.getByText("2 questions will be skipped").click();
+  await expect(page.getByText("Its picture isn't in the export.")).toBeVisible();
+  await expect(page.getByText("Its picture couldn't be used.")).toBeVisible();
+  await page.getByText("Preview the 3 questions to import").click();
+  await expect(page.getByTestId("import-preview-picture")).toHaveText(["Picture: A small oven", "Picture: Oven"]);
+
+  await page.getByLabel("New skill title").fill("Kitchen tools");
+  await page.getByRole("button", { name: "Import 3 questions" }).click();
+  await expect(page.getByRole("heading", { name: "Import finished" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("3 imported", { exact: false })).toBeVisible();
+
+  // On the skill, the question shows its picture, at its size.
+  await page.getByRole("link", { name: "Open the skill" }).click();
+  const row = page.locator("li", { hasText: "Which tool is this?" }).first();
+  await row.locator("summary").click();
+  const picture = row.getByTestId("question-picture");
+  await expect(picture).toBeVisible();
+  await expect.poll(() => picture.locator("img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(640);
+
+  // The same file again into the same skill: nothing is copied.
+  await page.goto(`/classes/${id}/skills/import`);
+  await expect(page.locator('input[type="file"]')).toBeEnabled();
+  await page.locator('input[type="file"]').setInputFiles(quizFile());
+  await expect(ready(page)).toHaveText("Pictures: 1 of 2 ready", { timeout: 20_000 });
+  await page.getByRole("radio", { name: /A skill already in/ }).check();
+  await page.getByLabel("Existing skill").selectOption({ label: "Kitchen tools" });
+  await page.getByRole("button", { name: "Import 3 questions" }).click();
+  await expect(page.getByRole("heading", { name: "Import finished" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("already in this skill, so not imported again")).toContainText("3");
+});
+
+test("single-quiz import: Import waits for the pictures, and a failed upload has Retry", async ({ page, browserName }) => {
+  test.setTimeout(120_000);
+  const id = newClass(`Quiz pictures retry ${browserName}`);
+  await page.goto(`/classes/${id}/skills/import`);
+  await expect(page.locator('input[type="file"]')).toBeEnabled();
+  let fail = true;
+  await page.route("**/storage/v1/object/question-pictures/**", (route) => (fail ? route.abort() : route.continue()));
+  await page.locator('input[type="file"]').setInputFiles(quizFile());
+  await expect(page.getByText("1 picture didn’t upload.", { exact: false })).toBeVisible({ timeout: 20_000 });
+  const button = page.getByRole("button", { name: /^(Import 3 questions|Getting pictures ready…)$/ });
+  await expect(button).toHaveText("Getting pictures ready…");
+  await expect(button).toBeDisabled();
+  fail = false;
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(ready(page)).toHaveText("Pictures: 1 of 2 ready", { timeout: 20_000 });
+  await expect(button).toHaveText("Import 3 questions");
+  await expect(button).toBeEnabled();
 });
