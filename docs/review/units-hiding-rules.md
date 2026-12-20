@@ -81,7 +81,7 @@ work is refused, as before.
   - Both tests fail without the migration (checked with
     `MASTERY_MIGRATIONS_SKIP`).
   - Catalog: `note_shown` added to the row-security helpers (48).
-- Browser specs 70, 72, 75, 77 (Chromium and WebKit): RUN
+- Browser specs 70, 72, 75, 77 (Chromium and WebKit): **29 of 29 pass** (with the spec 75 fix from U5 merged in).
 - Full browser suite: FULL
 
 ## Hand test
