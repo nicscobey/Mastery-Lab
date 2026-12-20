@@ -1,10 +1,8 @@
 # Review: `student-unit-page` (U4)
 
 The student's class page (`docs/units-page-design.md` §4). Branch from
-`unit-headings` (U2), so it goes live after R1–R5, U1 and U2. U3
-(`unit-links-files`) was built alongside: its review doc still says
-"checks to fill in", so it is **not merged** here. Link and File rows
-will slot in as two more row kinds when both are live.
+`unit-headings` (U2), with `unit-links-files` (U3, finished at c8405fb)
+merged in, so it goes live after R1–R5, U1, U2 and U3.
 
 ## What's built
 
@@ -29,6 +27,9 @@ will slot in as two more row kinds when both are live.
   It walks the whole class in order and crosses from one unit to the
   next. **"‹ Unit name"** at the top goes back to the class page with
   that unit open.
+- **Links and files (U3)**: their rows are whole-row links too. A File
+  item's page gets "‹ Unit" and Next / Previous for students; a Link opens
+  another site in a new tab, so it isn't a stop.
 - **Phone width**: Up next comes first; rows wrap, nothing runs off the
   side.
 
@@ -69,11 +70,14 @@ two functions that nothing old calls.
   recorded. A resource row then says "Read again →".
 - **"‹ Unit"** opens that unit on the class page (`?unit=…#unit-…`), even
   if it's a past (collapsed) unit.
-- **Next / Previous skips** headings, text and anything not open yet;
+- **Next / Previous skips** headings, text, links (another site, new
+  tab) and anything not open yet;
   items in no unit come after the last unit.
 - **Lab pages** keep their existing "← Class" link and only gain Next /
   Previous at the bottom (the lab's full-screen header has no room for a
   second back link).
+- **Practice rows say "Not started"** until the first answer, then the
+  skills count ("1 of 2 skills proficient"); the progress bar stays.
 - **Students see "Test" / "Quiz"** as the kind word; teachers still see
   "Assessment".
 
@@ -82,27 +86,31 @@ two functions that nothing old calls.
 Spec 75 opens the class page and stops the clock when the first Up next
 row shows the practice due tomorrow. Target: under 10 seconds.
 
-TIMING_HERE
+Measured on the test computer: **0.28–0.59 s in Chromium, 0.43–0.57 s
+in WebKit** (three runs) from opening the class page to seeing "due
+tomorrow" as the first Up next row. Before, the student had to open the
+current unit and scan its rows' due dates.
 
 ## Checks
 
-- Typecheck: clean. Lint: clean.
-- Unit tests: 629 / 629 (adds `lib/test/student-unit-page.test.ts`, 4).
-- DB suite: DB_HERE (adds `supabase/tests/student-unit-page.test.mjs`, 3,
+- Typecheck: clean. Lint: clean (after the U3 merge).
+- Build: pass (after the U3 merge).
+- Unit tests: 632 / 632 after the U3 merge (adds `lib/test/student-unit-page.test.ts`, 4).
+- DB suite (full, after the U3 merge): 513 / 513 (adds `supabase/tests/student-unit-page.test.mjs`, 3,
   run as the student: scheduled work only for their period and shown
   units, nothing for other periods/classes/the teacher; opens refused for
   hidden resources and outsiders, direct writes refused).
-- Browser: E2E_HERE
+- Browser (after the U3 merge): specs 75, 73, 10, 65, 66, 70, 72 in
+  Chromium and WebKit where they run both: 52 passed, 0 failed, 0 flaky.
+  Specs 10 and 65 now expect the new words ("All 1 done"; "✓ Opened" /
+  "Read again →" for a resource the student just read); spec 73 checks
+  "‹ Unit" on a student's File page.
 - **Full browser suite: pending (run by the main session).**
 
 ## What's left
 
-- Practice rows in the unit list still show skill progress ("1 of 2
-  skills") rather than "Not started" before the first answer, when the
-  practice has skills; Up next shows "Not started".
-- U3's Link and File rows: once `unit-links-files` is finished, merge it
-  and add them to Next / Previous (they're new row kinds; the stop list in
-  `app/ui/student-item-steps.tsx` takes another kind in one place).
+Nothing from the design's §4. The full browser suite is the main
+session's to run.
 
 ## Hand test
 
@@ -121,9 +129,12 @@ week, a resource, and one practice scheduled for later.
    second unit. Does the order feel right?
 5. On a resource page, click **‹ Unit name** at the top. The class page
    opens with that unit open, and the resource now says **✓ Opened**.
-6. Look at a past unit where everything is done: it's collapsed and says
+6. Open a File item (a PDF) from a unit: "‹ Unit name" is at the top
+   and Next / Previous at the bottom. A Link item isn't one of the
+   stops; it opens its site in a new tab from the class page.
+7. Look at a past unit where everything is done: it's collapsed and says
    "All N done".
-7. Narrow the window to phone width (or use a phone). Up next comes
+8. Narrow the window to phone width (or use a phone). Up next comes
    first; nothing is cut off or needs sideways scrolling.
-8. As the teacher, open the same class: nothing about the student page
+9. As the teacher, open the same class: nothing about the student page
    changed for you.
