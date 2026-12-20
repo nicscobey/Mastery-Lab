@@ -192,7 +192,7 @@ U1. **Show/hide from the list, clearer rows, Select** — *done: `units-visibili
     as a student"; new items start hidden.
 U2. **Headings and Text** — *done: `unit-headings`, 2026-12-20* — branch `unit-headings` (from U1). Needs R1/R1b
     (shared editor).
-U3. **Link and File items** — branch `unit-links-files` (from U2). Needs R2
+U3. **Link and File items** — *done: `unit-links-files`, 2026-12-20* — branch `unit-links-files` (from U2). Needs R2
     (file storage).
 U4. **Student class page** — branch `student-unit-page` (from U3).
 U5. **Week by week** — branch `units-week-view` (from U4).

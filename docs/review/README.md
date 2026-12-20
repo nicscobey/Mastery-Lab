@@ -65,6 +65,16 @@ Each has a recommended answer in the place named.
   all show them. One migration (turns on `fuzzystrmatch`, which Supabase
   offers); the database can go first. Review: `docs/review/fill-in-blanks.md`.
 
+# Units: links and files (U3, Dec 20, 2026)
+
+- **`unit-links-files`** (U3, from `unit-headings`): a **Link** (title,
+  address, opens in a new tab; never a Canvas address) and a **File** (one
+  uploaded file that opens on its own STEMwise page in the browser's
+  viewer) as items in a unit, with the same eye, order and Remove as
+  headings. Hidden ones never reach students; a file opens only through
+  its item. One migration; the database can go first. Review:
+  `docs/review/unit-links-files.md`.
+
 # Units: headings and text (U2, Dec 20, 2026)
 
 - **`unit-headings`** (U2, from `units-visibility`): headings (with
