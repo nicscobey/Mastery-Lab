@@ -141,7 +141,7 @@ select relrowsecurity from pg_class where relname = 'video_question_pictures'; -
 
 - Typecheck, lint: clean.
 - Unit tests: 672 passed (5 new, in `lib/test/video-question-pictures.test.ts`).
-- DB tests: FULL_DB_RESULT. The 6 new tests in
+- DB tests, full suite: 549 passed, 0 failed. The 6 new tests in
   `supabase/tests/video-question-pictures.test.mjs` run as the teacher,
   another teacher, a student in the assigned period, a student in a period
   it isn't assigned to, and a student of another class. They check that a
@@ -150,8 +150,8 @@ select relrowsecurity from pg_class where relname = 'video_question_pictures'; -
   get nothing; that a bank question's pictures come to a video and go back
   to the bank; that a copied video keeps them; that a file is removed only
   when nothing uses it; and that answers and scores read as before.
-- Build: BUILD_RESULT.
-- Browser, while building: BROWSER_RESULT.
+- Build: clean.
+- Browser, while building: specs 45, 46 and 62 (with the two new picture tests) in Chromium and WebKit: "45 passed, 0 failed, 0 flaky".
 - Full browser suite: run by the main session.
 
 ## Hand test
