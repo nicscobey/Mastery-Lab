@@ -145,8 +145,7 @@ test("4. a quiz: the passage shows once before its questions, says which ones, a
   await page.goto(`/tests/${quizPeriodId}`);
   const main = page.getByRole("main");
   await main.getByTestId("start-test").click();
-  const full = main.getByTestId("enter-fullscreen");
-  if (await full.isVisible().catch(() => false)) await full.click();
+  await main.getByTestId("enter-fullscreen").click();
   await expect(main.getByTestId("test-question")).toHaveCount(2);
   const passage = main.getByTestId("passage");
   await expect(passage).toHaveCount(1);
