@@ -36,6 +36,8 @@ export type BankQuestion = {
   /** Another question was duplicated from this one (blocks deletion). */
   hasRevisions: boolean;
   revisedFromId: string | null;
+  /** Its shared passage (K5), in the same skill, or null. */
+  passageId: string | null;
   /** False: students see the choices in the authored order. */
   shuffleChoices: boolean;
   /** "number": the student types a number; `number` holds its key. "choices": All that apply. */
@@ -112,7 +114,7 @@ export async function getObjective(
     allRows(() =>
       supabase
         .from("questions")
-        .select("id, prompt, prompt_html, status, first_issued_at, revised_from_id, shuffle_choices, answer_type, created_at")
+        .select("id, prompt, prompt_html, status, first_issued_at, revised_from_id, shuffle_choices, answer_type, passage_id, created_at")
         .eq("objective_id", objectiveId)
         .eq("teacher_id", teacherId)
         .order("created_at")
@@ -148,7 +150,7 @@ export async function getQuestion(
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("questions")
-    .select("id, objective_id, prompt, prompt_html, status, first_issued_at, revised_from_id, shuffle_choices, answer_type, created_at")
+    .select("id, objective_id, prompt, prompt_html, status, first_issued_at, revised_from_id, shuffle_choices, answer_type, passage_id, created_at")
     .eq("id", questionId)
     .eq("teacher_id", teacherId)
     .maybeSingle();
@@ -167,6 +169,7 @@ type QuestionRow = {
   revised_from_id: string | null;
   shuffle_choices: boolean;
   answer_type?: string | null;
+  passage_id?: string | null;
 };
 
 async function loadQuestions(
@@ -224,6 +227,7 @@ async function loadQuestions(
     issued: q.first_issued_at !== null,
     hasRevisions: revised.has(q.id),
     revisedFromId: q.revised_from_id,
+    passageId: q.passage_id ?? null,
     shuffleChoices: q.shuffle_choices,
     answerType: q.answer_type === "number" ? "number" : q.answer_type === "choices" ? "choices" : q.answer_type === "blanks" ? "blanks" : "choice",
     number: q.answer_type === "number" ? numberFor(q.id) : null,

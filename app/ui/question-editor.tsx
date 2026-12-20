@@ -72,6 +72,9 @@ type EditorProps = {
   initialPictures?: EditorPicture[];
   /** Opened after the question saved but its pictures didn't. */
   picturesFailed?: boolean;
+  /** Shared passages (K5): the skill's passages, and the one this question is about. */
+  passages?: { id: string; title: string }[];
+  passageId?: string | null;
 };
 
 export function QuestionEditor(props: EditorProps) {
@@ -89,6 +92,8 @@ function EditorFields({
   teacherId,
   initialPictures = [],
   picturesFailed = false,
+  passages = [],
+  passageId = null,
   onSubmit,
 }: EditorProps & { onSubmit: () => void }) {
   const id = useId();
@@ -112,6 +117,7 @@ function EditorFields({
   const onBlankKeys = useCallback((keys: string[]) => setBlankKeys((old) => (old.join() === keys.join() ? old : keys)), []);
   const [explanation, setExplanation] = useState(initial?.explanation ?? "");
   const [targetObjective, setTargetObjective] = useState(objectiveId);
+  const [passage, setPassage] = useState(passageId && passages.some((p) => p.id === passageId) ? passageId : "");
   const [choices, setChoices] = useState<Choice[]>(() =>
     (initial?.choices.length ? initial.choices : ["", "", "", ""]).map((body, key) => choiceOf(key, body, initial?.choicesHtml?.[key] ?? null)),
   );
@@ -213,6 +219,36 @@ function EditorFields({
           </select>
         </div>
       )}
+
+      {passages.length > 0 &&
+        (targetObjective === objectiveId ? (
+          <div>
+            <label htmlFor={`${id}-passage`} className="block text-sm font-medium text-slate-700">
+              Passage
+            </label>
+            <select
+              id={`${id}-passage`}
+              name="passage"
+              value={passage}
+              onChange={(e) => setPassage(e.target.value)}
+              className={inputClass}
+              data-testid="question-passage"
+            >
+              <option value="">None: this question stands on its own</option>
+              {passages.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-xs text-slate-500">Students see the passage with this question.</p>
+          </div>
+        ) : (
+          <>
+            <input type="hidden" name="passage" value="" />
+            <p className="text-xs text-slate-500">Moving to another skill takes the question out of its passage.</p>
+          </>
+        ))}
 
       <div>
         <QuestionRichField

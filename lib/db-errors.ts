@@ -131,6 +131,16 @@ export function describe(error: DbError): string | null {
   if (error.message.includes("issued questions cannot be edited")) {
     return "Students have already seen this question, so it can't be changed. Duplicate it and edit the copy instead.";
   }
+  // K5: shared passages.
+  if (error.message.includes("a passage needs a title")) return "Give the passage a title (up to 200 characters). Only you see it.";
+  if (error.message.includes("a passage needs some text")) return "Write the passage first: it needs some text.";
+  if (error.message.includes("that passage is in another skill")) return "That passage is in another skill. Pick one of this skill's passages.";
+  if (error.message.includes("students have answered questions about this passage")) {
+    return "Students have answered questions about this passage, so it stays. Move the questions you haven't given yet out of it instead.";
+  }
+  if (error.message.includes("keeps its passage")) {
+    return "Students have already seen this question with its passage, so it stays with it. Duplicate the question to use another passage.";
+  }
   if (error.message.includes("issued questions cannot be deleted")) {
     return "Students have already seen this question, so it can't be deleted. Archive it instead.";
   }

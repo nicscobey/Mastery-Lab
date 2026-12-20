@@ -81,6 +81,10 @@ export const newSkillPath = (courseId: string, unitId?: string | null) =>
 export const newQuestionPath = (courseId: string, skillId: string) => `${skillPath(courseId, skillId)}/questions/new`;
 export const questionEditPath = (courseId: string, skillId: string, questionId: string) =>
   `${skillPath(courseId, skillId)}/questions/${questionId}/edit`;
+/** Shared passages (K5): a new one in this skill, or one to edit. */
+export const newPassagePath = (courseId: string, skillId: string) => `${skillPath(courseId, skillId)}/passages/new`;
+export const passageEditPath = (courseId: string, skillId: string, passageId: string) =>
+  `${skillPath(courseId, skillId)}/passages/${passageId}`;
 /** Canvas import into this class; `skillId` preselects that skill as the destination. */
 export const skillImportPath = (courseId: string, skillId?: string) =>
   withQuery(`/classes/${courseId}/skills/import`, { skill: skillId });

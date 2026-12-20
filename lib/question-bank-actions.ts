@@ -119,6 +119,32 @@ export async function setObjectiveArchived(
  * objectiveId (the skill to save into), course (the class the teacher is
  * working in), shuffle ("on" when checked) and intent ("draft" or "activate").
  */
+/**
+ * Shared passages (K5): the form's "passage" (a passage id, or "" for none);
+ * undefined when the form has no such field, which leaves it as it is.
+ */
+function readPassage(formData: FormData): string | null | undefined {
+  const v = formData.get("passage");
+  if (v === null) return undefined;
+  return isUuid(String(v)) ? String(v) : null;
+}
+
+/** Before an edit: takes the question out of a passage it's leaving, so it can also move to another skill. */
+async function leavePassage(supabase: Awaited<ReturnType<typeof createClient>>, id: string, wanted: string | null | undefined): Promise<string | null> {
+  if (wanted === undefined) return null;
+  const { data } = await supabase.from("questions").select("passage_id").eq("id", id).maybeSingle();
+  if (!data?.passage_id || data.passage_id === wanted) return null;
+  const { error } = await supabase.rpc("set_question_passage", { p_question_id: id, p_passage_id: null });
+  return error ? explain(error) : null;
+}
+
+/** After a save: puts the question with its passage; a plain message if that fails. */
+async function joinPassage(supabase: Awaited<ReturnType<typeof createClient>>, id: string, wanted: string | null | undefined): Promise<string | null> {
+  if (!wanted) return null;
+  const { error } = await supabase.rpc("set_question_passage", { p_question_id: id, p_passage_id: wanted });
+  return error ? `Saved, but not with its passage: ${explain(error)}` : null;
+}
+
 /** Saves the rich versions beside the plain ones the question was just saved with; a plain message if that fails. */
 async function saveRichQuestion(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -155,6 +181,7 @@ export async function saveQuestion(
   const isNumber = formData.get("answerType") === "number";
   const isMulti = formData.get("answerType") === "choices";
   const correctSet = readCorrectSet(formData);
+  const passage = readPassage(formData);
 
   if (!isUuid(objectiveId) || !courseId || (questionId !== null && !isUuid(questionId))) {
     return { error: RELOAD };
@@ -209,6 +236,8 @@ export async function saveQuestion(
     if (before && before.objective_id !== objectiveId && !(await skillInClass(supabase, courseId, objectiveId))) {
       return { error: "A question can only move to another skill in this class." };
     }
+    const leaving = await leavePassage(supabase, id, passage);
+    if (leaving) return { error: leaving };
     const { error } = isMulti
       ? await supabase.rpc("update_choices_question", {
           p_question_id: id,
@@ -236,7 +265,7 @@ export async function saveQuestion(
     }
   }
 
-  const richProblem = await saveRichQuestion(supabase, id, rich, !isNumber);
+  const richProblem = (await saveRichQuestion(supabase, id, rich, !isNumber)) ?? (await joinPassage(supabase, id, passage));
   if (richProblem) {
     refresh();
     return { error: richProblem };
@@ -290,6 +319,8 @@ async function saveBlanksQuestion(
     if (before && before.objective_id !== v.objectiveId && !(await skillInClass(supabase, v.courseId, v.objectiveId))) {
       return { error: "A question can only move to another skill in this class." };
     }
+    const leaving = await leavePassage(supabase, id, readPassage(formData));
+    if (leaving) return { error: leaving };
     const { error } = await supabase.rpc("update_blanks_question", {
       p_question_id: id,
       p_objective_id: v.objectiveId,
@@ -304,7 +335,7 @@ async function saveBlanksQuestion(
       return { error: `Saved, but not its pictures: ${pictureProblem}` };
     }
   }
-  const richProblem = await saveRichQuestion(supabase, id, v.rich, false);
+  const richProblem = (await saveRichQuestion(supabase, id, v.rich, false)) ?? (await joinPassage(supabase, id, readPassage(formData)));
   if (richProblem) {
     refresh();
     return { error: richProblem };
@@ -354,6 +385,8 @@ async function saveNumberQuestion(
     if (before && before.objective_id !== v.objectiveId && !(await skillInClass(supabase, v.courseId, v.objectiveId))) {
       return { error: "A question can only move to another skill in this class." };
     }
+    const leaving = await leavePassage(supabase, id, readPassage(formData));
+    if (leaving) return { error: leaving };
     const { error } = await supabase.rpc("update_number_question", {
       p_question_id: id,
       p_objective_id: v.objectiveId,
@@ -368,7 +401,7 @@ async function saveNumberQuestion(
       return { error: `Saved, but not its pictures: ${problem}` };
     }
   }
-  const richProblem = await saveRichQuestion(supabase, id, v.rich, false);
+  const richProblem = (await saveRichQuestion(supabase, id, v.rich, false)) ?? (await joinPassage(supabase, id, readPassage(formData)));
   if (richProblem) {
     refresh();
     return { error: richProblem };

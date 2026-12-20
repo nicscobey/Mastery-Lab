@@ -12,6 +12,7 @@ import { getClassContent, homeClassOfSkill } from "@/lib/class-content";
 import { questionEditPath, skillPath } from "@/lib/paths";
 import { getQuestion } from "@/lib/question-bank";
 import { questionAction } from "@/lib/question-bank-actions";
+import { skillPassages } from "@/lib/passages";
 import { editorPictures } from "@/lib/question-pictures-data";
 import { createClient } from "@/lib/supabase/server";
 
@@ -44,10 +45,11 @@ async function EditQuestion({
 }) {
   const user = await requireTeacher();
   const supabase = await createClient();
-  const [question, content, pictures] = await Promise.all([
+  const [question, content, pictures, passages] = await Promise.all([
     getQuestion(user.id, questionId),
     getClassContent(user.id, courseId),
     editorPictures(supabase, questionId),
+    skillPassages(supabase, user.id, skillId).catch(() => []),
   ]);
   if (!question || !content || question.objectiveId !== skillId) notFound();
   // The skill is in this class (its home, or shared here); otherwise its home class.
@@ -110,6 +112,8 @@ async function EditQuestion({
           teacherId={user.id}
           initialPictures={pictures}
           picturesFailed={picturesFailed}
+          passages={passages.filter((p) => !p.earlier || p.id === question.passageId).map((p) => ({ id: p.id, title: p.title }))}
+          passageId={question.passageId}
           initial={{
             prompt: question.prompt,
             promptHtml: question.promptHtml,
