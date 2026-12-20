@@ -194,7 +194,7 @@ U2. **Headings and Text** — *done: `unit-headings`, 2026-12-20* — branch `un
     (shared editor).
 U3. **Link and File items** — *done: `unit-links-files`, 2026-12-20* — branch `unit-links-files` (from U2). Needs R2
     (file storage).
-U4. **Student class page** — branch `student-unit-page` (from U3).
+U4. **Student class page** — *done: `student-unit-page`, 2026-12-20* — branch `student-unit-page` (from U3).
 U5. **Week by week** — branch `units-week-view` (from U4).
 U6. **Import: text headers, links and home-page tables** — branch
     `canvas-units-import` (from U5). Needs K6 and R5.

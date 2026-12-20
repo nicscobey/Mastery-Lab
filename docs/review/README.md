@@ -85,6 +85,17 @@ Each has a recommended answer in the place named.
   all show them. One migration (turns on `fuzzystrmatch`, which Supabase
   offers); the database can go first. Review: `docs/review/fill-in-blanks.md`.
 
+# The student's class page (U4, Dec 20, 2026)
+
+- **`student-unit-page`** (U4, from `unit-links-files`): students get an
+  "Up next" strip, the units laid out as the teacher has them, whole rows
+  that open with status words (Not started, Keep going, Late, Missing),
+  "Opens …" for scheduled work, "My skills here", ✓ Opened on resources,
+  and Next / Previous plus "‹ Unit" on every item page. Finding what's due
+  tomorrow took under 0.6 s. Fixed during checks: late-policy ticks made
+  before the page was ready were lost. One migration; the database can go
+  first. Review: `docs/review/student-unit-page.md`.
+
 # Units: links and files (U3, Dec 20, 2026)
 
 - **`unit-links-files`** (U3, from `unit-headings`): a **Link** (title,
