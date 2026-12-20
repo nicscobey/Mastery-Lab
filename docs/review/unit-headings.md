@@ -135,8 +135,9 @@ attempts.
   - Spec 02's "14b. Move to…": it had failed once before in U1's runs too,
     so it counts as twice: a real bug. After a reload, a pick in "Move to…"
     before the page was ready did nothing. ↑, ↓ and Move to… are now off
-    until it is ready (U1, 4215345, merged here). Rerun of 02 and 28: 24
-    passed, 0 failed. That fix is also in U1's full browser run.
+    until it is ready (U1, 4215345, merged here). A rerun of 02 and 28
+    just before that fix: 24 passed, 0 failed. The fix itself is in U1's
+    full browser run.
 
 ## Hand test
 
