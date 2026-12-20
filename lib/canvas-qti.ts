@@ -1,18 +1,23 @@
 // Reads a Canvas quiz export (QTI 1.2 .zip, as produced by New Quizzes →
-// Build → Exports) in the BROWSER and extracts the multiple-choice and
-// true/false questions. Everything else is reported as skipped, with a reason.
+// Build → Exports) in the BROWSER for the single-quiz import (Skills › Import
+// from Canvas). Each question is read by the course import's reader
+// (lib/canvas-course/question.ts), so both imports bring the same kinds of
+// question the same way, pictures included (P2): a picture becomes a
+// [[picture:<id>]] line, and the question notes which file in the export it
+// comes from. Everything that can't come over is listed, with a reason.
 //
-// Browser-only: uses DOMParser, which parses XML and HTML without fetching
-// anything or running scripts. Nothing from the file is ever rendered as HTML;
-// question text is converted to plain text here.
+// Nothing from the file is ever rendered as HTML: question text is plain text.
 
-import { readZip } from "@/lib/zip-reader";
-
-import { BLANK_TYPES, canvasBlanks, type BlankPayload, type CanvasBlankResponse } from "@/lib/canvas-blanks";
-import { canvasRightSet, rightPositions } from "@/lib/canvas-choices";
-import { canvasNumberSpec, type Cond } from "@/lib/canvas-number";
+import type { BlankPayload } from "@/lib/canvas-blanks";
+import { isSkipped, metadata, readQuestion, type SkipReason } from "@/lib/canvas-course/question";
+import { below, parseXml, type XmlNode } from "@/lib/canvas-course/xml";
 import { LIMITS } from "@/lib/import-limits";
 import type { NumberSpec } from "@/lib/number-answer";
+import { plainText } from "@/lib/question-pictures";
+import { readZip } from "@/lib/zip-reader";
+
+/** A picture in an imported question: its marker's id, its file in the export, and Canvas's description of it. */
+export type QuizPicture = { id: string; file: string; alt: string };
 
 export type ImportQuestion = {
   /** Canvas item id, for de-duplication within one file. */
@@ -30,6 +35,8 @@ export type ImportQuestion = {
   correctSet?: number[];
   /** Fill in the blanks (K4): each blank's key, in the order its "[blank n]" appears in the prompt. No choices; `correctIndex` is 0. */
   blanks?: BlankPayload[];
+  /** Its pictures: each has a [[picture:<id>]] line in the prompt, a choice or the explanation. */
+  pictures?: QuizPicture[];
 };
 
 export type SkippedQuestion = { sourceId: string; preview: string; reason: string };
@@ -58,14 +65,54 @@ const TYPE_NAMES: Record<string, string> = {
   categorization_question: "Categorization",
 };
 
-const SUPPORTED = new Set(["multiple_choice_question", "true_false_question", "numerical_question", "multiple_answers_question", ...BLANK_TYPES]);
+/** Why a question stays behind, in this page's words. */
+export function skipReason(reason: SkipReason, type: string): string {
+  switch (reason) {
+    case "type":
+    case "text-block":
+      return `${TYPE_NAMES[type] ?? type.replace(/_/g, " ")} questions aren't supported yet`;
+    case "picture":
+      return "Has a video, sound or picture file STEMwise can't show";
+    case "formula":
+      return "Has a formula STEMwise couldn't turn into text";
+    case "passage":
+      return "Its passage couldn't come over";
+    case "no-text":
+      return "Has no question text";
+    case "too-long":
+      return "Its text is too long for a STEMwise question";
+    case "blank-choice":
+      return "An answer choice is blank";
+    case "choices":
+      return `Has too many or too few answer choices; STEMwise needs ${LIMITS.minChoices} to ${LIMITS.maxChoices}`;
+    case "answer":
+      return "Couldn't find exactly one correct answer";
+    case "answers":
+      return "Its right answers couldn't be read";
+    case "blanks":
+      return "Its blanks couldn't be read";
+    case "number-answer":
+      return "Its right answer couldn't be read";
+    case "picture-missing":
+      return "Its picture isn't in the export";
+    case "too-many-pictures":
+      return "Has more than 20 pictures";
+    case "choice-pictures":
+      return "Has an answer choice with more than one picture";
+  }
+}
 
-/** An element as the shared Canvas number reader takes it (lib/canvas-number.ts). */
-const condOf = (el: Element): Cond => ({
-  op: el.localName,
-  text: Array.from(el.childNodes).filter((n) => n.nodeType === 3).map((n) => n.textContent ?? "").join(""),
-  children: Array.from(el.children).map(condOf),
-});
+/** A question whose picture file the browser couldn't open or shrink stays behind with this reason. */
+export const UNUSABLE_PICTURE = "Its picture couldn't be used";
+
+/** The export's file names; one Canvas wrote with other capitals or accents still matches (as in the course import). */
+function fileFinder(names: string[]): (name: string) => string | undefined {
+  const exact = new Set(names);
+  const loose = new Map(names.map((n) => [n.normalize("NFC").toLowerCase(), n]));
+  return (name) => (exact.has(name) ? name : loose.get(name.normalize("NFC").toLowerCase()));
+}
+
+const previewOf = (prompt: string) => plainText(prompt).replace(/\s+/g, " ").trim().slice(0, 140) || "(no question text)";
 
 /** Unzips and parses a Canvas export. Throws an Error with a readable message. */
 export function parseCanvasExport(zip: Uint8Array): ParseResult {
@@ -73,40 +120,70 @@ export function parseCanvasExport(zip: Uint8Array): ParseResult {
     throw new Error("That file is larger than 100 MB. Export fewer questions at a time.");
   }
   let files: Record<string, Uint8Array>;
+  const names: string[] = [];
   try {
-    // Only the XML files are needed; images and other media are never read.
-    files = readZip(zip, (name, size) => /\.(xml|qti)$/i.test(name) && size <= LIMITS.xmlBytes);
+    // Only the XML files are unpacked here. Pictures are unpacked later, one at a time, and only those questions use.
+    files = readZip(zip, (name, size) => {
+      names.push(name);
+      return /\.(xml|qti)$/i.test(name) && size <= LIMITS.xmlBytes;
+    });
   } catch {
     throw new Error("That doesn't look like a .zip file. Upload the file Canvas exported, without unzipping it.");
   }
+  const find = fileFinder(names);
 
-  const decoder = new TextDecoder();
   const banks: ImportBank[] = [];
   const seen = new Set<string>();
 
   for (const [name, bytes] of Object.entries(files).sort(([a], [b]) => a.localeCompare(b))) {
     if (/(^|\/)(imsmanifest|assessment_meta)\.xml$/i.test(name)) continue;
-    const doc = new DOMParser().parseFromString(decoder.decode(bytes), "application/xml");
-    if (doc.getElementsByTagName("parsererror").length > 0) continue;
+    let root: XmlNode;
+    try {
+      root = parseXml(bytes);
+    } catch {
+      continue;
+    }
 
     // Item banks (objectbank) and questions added directly to a quiz (assessment).
-    for (const container of [...byTag(doc, "objectbank"), ...byTag(doc, "assessment")]) {
-      const items = byTag(container, "item");
+    const self = (kind: string) => (root.name === kind ? [root] : []);
+    const containers = [...self("objectbank"), ...below(root, "objectbank"), ...self("assessment"), ...below(root, "assessment")];
+    for (const container of containers) {
+      const items = below(container, "item");
       if (items.length === 0) continue;
-      const title =
-        metadata(container, "bank_title") ??
-        container.getAttribute("title") ??
-        "Imported questions";
+      const title = metadata(container).get("bank_title") || container.attrs.title || "Imported questions";
       const bank: ImportBank = { title: title.trim() || "Imported questions", questions: [], skipped: [] };
 
       for (const item of items) {
-        const sourceId =
-          metadata(item, "assessment_question_identifierref") ?? item.getAttribute("ident") ?? crypto.randomUUID();
+        const read = readQuestion(item);
+        const sourceId = read.sourceId || item.attrs.ident || `item-${seen.size + 1}`;
         if (seen.has(sourceId)) continue;
         seen.add(sourceId);
-        const result = parseItem(item, sourceId);
-        if ("reason" in result) bank.skipped.push(result);
-        else bank.questions.push(result);
+        if (isSkipped(read)) {
+          bank.skipped.push({ sourceId, preview: read.preview || "(no question text)", reason: skipReason(read.reason, read.type) });
+          continue;
+        }
+        // Each picture's file as the export names it. A question whose picture isn't there stays behind now.
+        const pictures: QuizPicture[] = [];
+        for (const p of read.pictures ?? []) {
+          const file = p.file ? find(p.file) : undefined;
+          if (file) pictures.push({ id: p.id, file, alt: p.alt });
+        }
+        if (pictures.length < (read.pictures?.length ?? 0)) {
+          bank.skipped.push({ sourceId, preview: previewOf(read.prompt), reason: skipReason("picture-missing", "") });
+          continue;
+        }
+        bank.questions.push({
+          sourceId,
+          prompt: read.prompt,
+          choices: read.choices,
+          correctIndex: read.correct,
+          explanation: read.explanation,
+          warnings: read.warnings,
+          ...(read.number ? { number: read.number } : {}),
+          ...(read.correctSet ? { correctSet: read.correctSet } : {}),
+          ...(read.blanks ? { blanks: read.blanks } : {}),
+          ...(pictures.length ? { pictures } : {}),
+        });
       }
       banks.push(bank);
     }
@@ -120,310 +197,6 @@ export function parseCanvasExport(zip: Uint8Array): ParseResult {
   return { banks };
 }
 
-function parseItem(item: Element, sourceId: string): ImportQuestion | SkippedQuestion {
-  const type = metadata(item, "question_type") ?? "unknown";
-  const presentation = child(item, "presentation");
-  const promptEl = presentation ? child(presentation, "material") : null;
-  const prompt = promptEl ? toText(promptEl) : { text: "", media: false, warnings: [] };
-  const preview = prompt.text.slice(0, 140) || "(no question text)";
-  const skip = (reason: string): SkippedQuestion => ({ sourceId, preview, reason });
-
-  if (!SUPPORTED.has(type)) {
-    return skip(`${TYPE_NAMES[type] ?? type.replace(/_/g, " ")} questions aren't supported yet`);
-  }
-  if (prompt.media) return skip("Contains an image, equation or other media, which isn't supported yet");
-  if (!prompt.text) return skip("Has no question text");
-  if (prompt.text.length > LIMITS.prompt) return skip(`Question text is longer than ${LIMITS.prompt} characters`);
-
-  if (type === "numerical_question") {
-    const rules: Cond[] = [];
-    for (const cond of byTag(item, "respcondition")) {
-      const setvar = child(cond, "setvar");
-      if (!setvar || Number(setvar.textContent) < 100 || (setvar.getAttribute("action") ?? "Set") !== "Set") continue;
-      const conditionvar = child(cond, "conditionvar");
-      if (conditionvar) rules.push(condOf(conditionvar));
-    }
-    const number = canvasNumberSpec(rules);
-    if (!number) return skip("Its right answer couldn't be read");
-    const fb = feedbackOf(item);
-    if (fb.explanation.length > LIMITS.explanation) return skip(`Feedback is longer than ${LIMITS.explanation} characters`);
-    return {
-      sourceId,
-      prompt: prompt.text,
-      choices: [],
-      correctIndex: 0,
-      explanation: fb.explanation,
-      warnings: [...new Set([...prompt.warnings, ...fb.warnings])],
-      number,
-    };
-  }
-
-  if (BLANK_TYPES.has(type)) {
-    // Fill in the blanks (K4): lib/canvas-blanks.ts reads every form Canvas writes.
-    const responses: CanvasBlankResponse[] = [];
-    const found = presentation ? [...byTag(presentation, "response_lid"), ...byTag(presentation, "response_str")] : [];
-    for (const r of found) {
-      const labels = [];
-      for (const l of byTag(r, "response_label")) {
-        const t = toText(l);
-        if (t.media) return skip("An answer contains an image, equation or other media");
-        const distance = Number(l.getAttribute("levenshtein_distance"));
-        const ignore = l.getAttribute("ignore_case");
-        labels.push({
-          ident: (l.getAttribute("ident") ?? "").trim(),
-          text: t.text,
-          answerType: l.getAttribute("answer_type"),
-          scoring: l.getAttribute("scoring_algorithm"),
-          ignoreCase: ignore === null ? null : ignore.toLowerCase() === "true",
-          distance: l.hasAttribute("levenshtein_distance") && Number.isFinite(distance) ? distance : null,
-        });
-      }
-      const material = child(r, "material");
-      responses.push({ ident: (r.getAttribute("ident") ?? "").trim(), name: material ? toText(material).text : "", labels });
-    }
-    const read = canvasBlanks({ type, prompt: prompt.text, responses, right: rightValues(item) });
-    if (!read) return skip("Its blanks couldn't be read");
-    if (read.prompt.length > LIMITS.prompt) return skip(`Question text is longer than ${LIMITS.prompt} characters`);
-    const fb = feedbackOf(item);
-    if (fb.explanation.length > LIMITS.explanation) return skip(`Feedback is longer than ${LIMITS.explanation} characters`);
-    return {
-      sourceId,
-      prompt: read.prompt,
-      choices: [],
-      correctIndex: 0,
-      explanation: fb.explanation,
-      warnings: [...new Set([...prompt.warnings, ...read.warnings, ...fb.warnings])],
-      blanks: read.blanks,
-    };
-  }
-
-  const labels = presentation ? byTag(presentation, "response_label") : [];
-  const choices: { ident: string; text: string }[] = [];
-  const warnings = [...prompt.warnings];
-  for (const label of labels) {
-    const t = toText(label);
-    if (t.media) return skip("An answer choice contains an image, equation or other media");
-    if (!t.text) return skip("An answer choice is blank");
-    if (t.text.length > LIMITS.choice) return skip(`An answer choice is longer than ${LIMITS.choice} characters`);
-    warnings.push(...t.warnings);
-    choices.push({ ident: label.getAttribute("ident") ?? "", text: t.text });
-  }
-  if (choices.length < LIMITS.minChoices || choices.length > LIMITS.maxChoices) {
-    return skip(`Has ${choices.length} answer choices; STEMwise needs ${LIMITS.minChoices} to ${LIMITS.maxChoices}`);
-  }
-
-  if (type === "multiple_answers_question") {
-    // All that apply: the one full-marks rule lists every right choice.
-    const rules: Cond[] = [];
-    for (const cond of byTag(item, "respcondition")) {
-      const setvar = child(cond, "setvar");
-      if (!setvar || Number(setvar.textContent) < 100 || (setvar.getAttribute("action") ?? "Set") !== "Set") continue;
-      const conditionvar = child(cond, "conditionvar");
-      if (conditionvar) rules.push(condOf(conditionvar));
-    }
-    const set = canvasRightSet(rules);
-    const correctSet = set ? rightPositions(choices.map((c) => c.ident), set) : null;
-    if (!correctSet) return skip("Its right answers couldn't be read");
-    const fb = feedbackOf(item);
-    warnings.push(...fb.warnings);
-    if (fb.explanation.length > LIMITS.explanation) return skip(`Feedback is longer than ${LIMITS.explanation} characters`);
-    return {
-      sourceId,
-      prompt: prompt.text,
-      choices: choices.map((c) => c.text),
-      correctIndex: correctSet[0],
-      correctSet,
-      explanation: fb.explanation,
-      warnings: [...new Set(warnings)],
-    };
-  }
-
-  // The correct choice: the condition that sets SCORE to 100 with a single,
-  // positive varequal.
-  const correctIdents = new Set<string>();
-  for (const cond of byTag(item, "respcondition")) {
-    const setvar = child(cond, "setvar");
-    if (!setvar || Number(setvar.textContent) < 100 || (setvar.getAttribute("action") ?? "Set") !== "Set") continue;
-    const conditionvar = child(cond, "conditionvar");
-    const direct = conditionvar ? children(conditionvar, "varequal") : [];
-    if (direct.length === 1) correctIdents.add((direct[0].textContent ?? "").trim());
-  }
-  const correctIndex = choices.findIndex((c) => correctIdents.has(c.ident));
-  if (correctIdents.size !== 1 || correctIndex < 0) return skip("Couldn't find exactly one correct answer");
-
-  const fb = feedbackOf(item);
-  warnings.push(...fb.warnings);
-  const explanation = fb.explanation;
-  if (explanation.length > LIMITS.explanation) return skip(`Feedback is longer than ${LIMITS.explanation} characters`);
-
-  return {
-    sourceId,
-    prompt: prompt.text,
-    choices: choices.map((c) => c.text),
-    correctIndex: correctIndex + 1,
-    explanation,
-    warnings: [...new Set(warnings)],
-  };
-}
-
-// ---------------------------------------------------------------------------
-// HTML → plain text
-// ---------------------------------------------------------------------------
-
-const BLOCK = new Set([
-  "p", "div", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "table",
-  "blockquote", "pre", "section", "article", "header", "footer", "figure", "figcaption", "dl", "dt", "dd",
-]);
-const MEDIA = new Set(["img", "video", "audio", "iframe", "object", "embed", "svg", "math", "canvas", "picture"]);
-const SUP: Record<string, string> = { "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹", "+": "⁺", "-": "⁻", "−": "⁻", "=": "⁼", "(": "⁽", ")": "⁾", n: "ⁿ" };
-const SUB: Record<string, string> = { "0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄", "5": "₅", "6": "₆", "7": "₇", "8": "₈", "9": "₉", "+": "₊", "-": "₋", "−": "₋", "=": "₌", "(": "₍", ")": "₎" };
-
-type Text = { text: string; media: boolean; warnings: string[] };
-
-/** Plain text of every mattext under `el` (HTML or plain). */
-function toText(el: Element): Text {
-  const parts: string[] = [];
-  let media = false;
-  const warnings: string[] = [];
-  for (const mt of byTag(el, "mattext")) {
-    const raw = mt.textContent ?? "";
-    if ((mt.getAttribute("texttype") ?? "").toLowerCase() === "text/html") {
-      const r = htmlToText(raw);
-      media ||= r.media;
-      warnings.push(...r.warnings);
-      parts.push(r.text);
-    } else {
-      parts.push(raw.trim());
-    }
-  }
-  if (byTag(el, "matimage").length > 0) media = true;
-  return { text: parts.filter(Boolean).join("\n\n").trim(), media, warnings };
-}
-
-function htmlToText(html: string): Text {
-  const doc = new DOMParser().parseFromString(html, "text/html");
-  let media = false;
-  const warnings = new Set<string>();
-  let out = "";
-
-  const newline = (n: number) => {
-    out = out.replace(/[ \t]+$/, "");
-    const have = out.match(/\n*$/)?.[0].length ?? 0;
-    if (out.length > 0 && have < n) out += "\n".repeat(n - have);
-  };
-
-  const walk = (node: Node) => {
-    if (node.nodeType === Node.TEXT_NODE) {
-      const text = (node.textContent ?? "").replace(/\s+/g, " ");
-      if (out.endsWith("\n") || out === "") out += text.replace(/^ /, "");
-      else out += text;
-      return;
-    }
-    if (node.nodeType !== Node.ELEMENT_NODE) return;
-    const el = node as Element;
-    const tag = el.tagName.toLowerCase();
-    if (tag === "script" || tag === "style") return;
-    if (MEDIA.has(tag)) {
-      media = true;
-      return;
-    }
-    if (tag === "br") {
-      out = out.replace(/[ \t]+$/, "") + "\n";
-      return;
-    }
-    if (tag === "sup" || tag === "sub") {
-      const map = tag === "sup" ? SUP : SUB;
-      const inner = (el.textContent ?? "").trim();
-      if ([...inner].every((ch) => ch in map)) {
-        out += [...inner].map((ch) => map[ch]).join("");
-      } else {
-        out += tag === "sup" ? `^(${inner})` : `_(${inner})`;
-        warnings.add("Some superscripts or subscripts couldn't be converted and were written as ^(…) or _(…)");
-      }
-      return;
-    }
-    if (tag === "table") warnings.add("Contained a table, converted to plain text");
-    const block = BLOCK.has(tag);
-    if (block) newline(tag === "p" || tag === "table" || tag === "pre" ? 2 : 1);
-    if (tag === "li") out += "• ";
-    for (const c of Array.from(el.childNodes)) {
-      walk(c);
-      if (tag === "tr" && c.nodeType === Node.ELEMENT_NODE && (c as Element).nextElementSibling) out += " | ";
-    }
-    if (block) newline(tag === "p" || tag === "table" || tag === "pre" ? 2 : 1);
-  };
-
-  walk(doc.body);
-  const text = out
-    .replace(/ /g, " ")
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-  return { text, media, warnings: [...warnings] };
-}
-
-// ---------------------------------------------------------------------------
-// XML helpers (namespace-agnostic)
-// ---------------------------------------------------------------------------
-
-/** Feedback: STEMwise shows one explanation after any answer. Use the general feedback, then the feedback for wrong answers. */
-function feedbackOf(item: Element): { explanation: string; warnings: string[] } {
-  const feedback: string[] = [];
-  const warnings: string[] = [];
-  for (const ident of ["general_fb", "general_incorrect_fb"]) {
-    const fb = byTag(item, "itemfeedback").find((f) => f.getAttribute("ident") === ident);
-    if (!fb) continue;
-    const t = toText(fb);
-    if (t.media) warnings.push("Feedback contained an image or equation, which was left out");
-    if (t.text) feedback.push(t.text);
-  }
-  return { explanation: feedback.join("\n\n"), warnings };
-}
-
-/**
- * What each scoring rule that gives points matches, by response: every
- * <varequal> in its conditions that isn't inside a <not>.
- */
-function rightValues(item: Element): { respident: string; value: string }[] {
-  const out: { respident: string; value: string }[] = [];
-  const walk = (el: Element) => {
-    for (const c of Array.from(el.children)) {
-      if (c.localName === "not") continue;
-      if (c.localName === "varequal") out.push({ respident: (c.getAttribute("respident") ?? "").trim(), value: (c.textContent ?? "").trim() });
-      else walk(c);
-    }
-  };
-  for (const cond of byTag(item, "respcondition")) {
-    const setvar = child(cond, "setvar");
-    if (!setvar || !(Number(setvar.textContent) > 0)) continue;
-    const conditionvar = child(cond, "conditionvar");
-    if (conditionvar) walk(conditionvar);
-  }
-  return out;
-}
-
-function byTag(root: Document | Element, local: string): Element[] {
-  return Array.from(root.getElementsByTagNameNS("*", local));
-}
-
-function child(el: Element, local: string): Element | null {
-  return Array.from(el.children).find((c) => c.localName === local) ?? null;
-}
-
-function children(el: Element, local: string): Element[] {
-  return Array.from(el.children).filter((c) => c.localName === local);
-}
-
-/** Value of a qtimetadatafield directly under `el`'s own metadata. */
-function metadata(el: Element, label: string): string | null {
-  for (const field of byTag(el, "qtimetadatafield")) {
-    // Ignore metadata that belongs to nested items.
-    if (field.closest("item") !== (el.localName === "item" ? el : null)) continue;
-    const l = child(field, "fieldlabel")?.textContent?.trim();
-    if (l === label) {
-      const v = child(field, "fieldentry")?.textContent?.trim();
-      return v ? v : null;
-    }
-  }
-  return null;
-}
+/** The picture files a bank's questions use, each once. */
+export const bankPictureFiles = (questions: ImportQuestion[]): string[] =>
+  [...new Set(questions.flatMap((q) => (q.pictures ?? []).map((p) => p.file)))].sort();
