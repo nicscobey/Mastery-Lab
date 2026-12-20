@@ -1,0 +1,617 @@
+// The full editor's sanitizer (docs/resources-design.md §1, §1a): one
+// allowlist per level. Like lib/rich-text.ts it's our own code with no DOM,
+// so it runs the same on the server (saving) and in the browser (the editor),
+// and stored text is sanitized again whenever it's shown.
+//
+// Levels (§1a):
+//   short    bold, italic, underline, sub/superscript, math, links, line
+//            breaks, bulleted lists (answer choices, descriptions, reasons)
+//   question everything except columns, collapsible sections, file cards
+//            and embeds that leave the page (question text, explanations,
+//            feedback); video embeds stay
+//   full     everything (resources, the syllabus, instructions)
+//
+// How it works: the input is read into a small tree (forgiving, like a
+// browser: unclosed tags close, stray closing tags are ignored, script and
+// the like are dropped with their contents), then written out again from
+// scratch with only what the level allows. Every attribute is rebuilt from a
+// checked value; classes come from fixed lists; there are no inline styles.
+// What a level doesn't allow keeps its text (a heading becomes a paragraph,
+// a table's cells become paragraphs, a box's insides stay).
+//
+// Saved text written by today's editor (lib/rich-text.ts, "basic") comes out
+// of every level that allows its tags unchanged (lib/test/rich-text-levels.test.ts).
+
+import { cleanTitle, embedPageUrl, PROVIDER_LABELS, validAspect, validEmbed, type Embed } from "@/lib/embeds";
+import { safeImageUrl, safeLinkUrl } from "@/lib/rich-text";
+
+export type RichLevel = "short" | "question" | "full";
+
+export const RICH_LEVEL_MAX_LENGTH: Record<RichLevel, number> = { short: 5_000, question: 50_000, full: 500_000 };
+const INPUT_MAX_LENGTH = 2_000_000;
+
+/** The fixed palettes (each passes contrast in light and dark; drawn by class, never by style). */
+export const TEXT_COLORS = ["red", "orange", "green", "blue", "purple", "gray"] as const;
+export const HIGHLIGHTS = ["yellow", "green", "blue", "pink"] as const;
+export const BOX_KINDS = ["note", "tip", "warning", "safety"] as const;
+export const ALIGNS = ["center", "right", "justify"] as const;
+/** STEMwise items a link can point at (followed by id, so renames and moves don't break it). */
+export const ITEM_KINDS = ["unit", "practice", "assessment", "lab", "video", "resource"] as const;
+
+type Level = RichLevel;
+const allows = {
+  headings: (l: Level) => l !== "short",
+  orderedLists: (l: Level) => l !== "short",
+  checklists: (l: Level) => l !== "short",
+  colors: (l: Level) => l !== "short",
+  strike: (l: Level) => l !== "short",
+  align: (l: Level) => l !== "short",
+  quote: (l: Level) => l !== "short",
+  divider: (l: Level) => l !== "short",
+  boxes: (l: Level) => l !== "short",
+  tables: (l: Level) => l !== "short",
+  pictures: (l: Level) => l !== "short",
+  blockMath: (l: Level) => l !== "short",
+  collapsible: (l: Level) => l === "full",
+  columns: (l: Level) => l === "full",
+  embed: (l: Level, e: Pick<Embed, "provider">) => l === "full" || (l === "question" && ["youtube", "vimeo", "loom", "drive"].includes(e.provider)),
+};
+
+// ---------------------------------------------------------------------------
+// Reading: tags and text into a tree
+
+type El = { tag: string; attrs: Map<string, string>; kids: Node[] };
+type Node = El | string;
+
+const VOID = new Set(["br", "hr", "img", "input", "meta", "link", "col", "wbr", "source", "area", "base"]);
+const DROP_WITH_CONTENT = new Set(["script", "style", "template", "noscript", "iframe", "object", "embed", "svg", "math", "textarea", "select", "head", "title", "xml", "button", "canvas", "video", "audio"]);
+/** Opening one of these closes an open <p> (as a browser does). */
+const CLOSES_P = new Set(["p", "div", "ul", "ol", "table", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "details", "section", "article", "header", "footer", "figure", "pre", "address", "aside", "main", "nav"]);
+
+const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+function decodeEntities(text: string): string {
+  return text.replace(/&(#x[0-9a-f]{1,6}|#[0-9]{1,7}|[a-z]{2,8});?/gi, (whole, body: string) => {
+    if (body[0] === "#") {
+      const code = body[1] === "x" || body[1] === "X" ? parseInt(body.slice(2), 16) : parseInt(body.slice(1), 10);
+      if (!Number.isFinite(code) || code <= 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return "�";
+      return String.fromCodePoint(code);
+    }
+    return NAMED[body.toLowerCase()] ?? whole;
+  });
+}
+const escapeText = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const escapeAttr = (t: string) => escapeText(t).replace(/"/g, "&quot;");
+
+function readAttributes(source: string): Map<string, string> {
+  const attrs = new Map<string, string>();
+  const re = /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+  for (let m = re.exec(source); m; m = re.exec(source)) {
+    const name = m[1].toLowerCase();
+    if (!attrs.has(name)) attrs.set(name, decodeEntities(m[2] ?? m[3] ?? m[4] ?? ""));
+  }
+  return attrs;
+}
+
+function parse(html: string): El {
+  const root: El = { tag: "#root", attrs: new Map(), kids: [] };
+  const stack: El[] = [root];
+  const top = () => stack[stack.length - 1];
+  // A closing tag never reaches out of a cell or an item, except the tags that close those.
+  const crosses: Record<string, string[]> = { td: ["tr", "table", "tbody", "thead", "tfoot"], th: ["tr", "table", "tbody", "thead", "tfoot"], li: ["ul", "ol"] };
+  const closeTo = (tag: string) => {
+    for (let i = stack.length - 1; i > 0; i -= 1) {
+      if (stack[i].tag === tag) {
+        stack.length = i;
+        return;
+      }
+      const may = crosses[stack[i].tag];
+      if (may && !may.includes(tag)) return;
+    }
+  };
+  const nearest = (tags: string[]) => stack.findLastIndex((e) => tags.includes(e.tag));
+  const tagRe = /<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<[!?][^>]*>?|<\/?([a-zA-Z][a-zA-Z0-9-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/g;
+  let last = 0;
+  let dropping: string | null = null;
+  for (let m = tagRe.exec(html); m; m = tagRe.exec(html)) {
+    if (m.index > last && !dropping) top().kids.push(decodeEntities(html.slice(last, m.index)));
+    last = tagRe.lastIndex;
+    const name = m[1]?.toLowerCase();
+    if (!name) continue;
+    const closing = m[0][1] === "/";
+    if (dropping) {
+      if (closing && name === dropping) dropping = null;
+      continue;
+    }
+    if (DROP_WITH_CONTENT.has(name)) {
+      if (!closing && !/\/\s*$/.test(m[2] ?? "")) dropping = name;
+      continue;
+    }
+    if (closing) {
+      if (!VOID.has(name)) closeTo(name);
+      continue;
+    }
+    if (CLOSES_P.has(name) && stack.some((e) => e.tag === "p")) closeTo("p");
+    // A new item, row or cell closes the one before it.
+    if (name === "li") {
+      const at = stack.findLastIndex((e) => e.tag === "li" || e.tag === "ul" || e.tag === "ol");
+      if (at > 0 && stack[at].tag === "li") stack.length = at;
+    }
+    if (name === "td" || name === "th") {
+      const at = nearest(["td", "th", "tr", "table"]);
+      if (at > 0 && (stack[at].tag === "td" || stack[at].tag === "th")) stack.length = at;
+    }
+    if (name === "tr") {
+      const at = nearest(["tr", "table"]);
+      if (at > 0 && stack[at].tag === "tr") stack.length = at;
+    }
+    const el: El = { tag: name, attrs: readAttributes(m[2] ?? ""), kids: [] };
+    top().kids.push(el);
+    if (!VOID.has(name) && !/\/\s*$/.test(m[2] ?? "")) {
+      if (stack.length > 200) continue; // too deep: its contents go to the parent
+      stack.push(el);
+    }
+  }
+  if (last < html.length && !dropping) top().kids.push(decodeEntities(html.slice(last)));
+  return root;
+}
+
+// ---------------------------------------------------------------------------
+// Writing: only what the level allows
+
+/** Blocks: tags that sit on their own lines. Anything else is inline. */
+const BLOCKISH = new Set([
+  "p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "table", "thead", "tbody", "tfoot", "tr", "td", "th",
+  "blockquote", "hr", "details", "summary", "section", "article", "header", "footer", "figure", "figcaption", "pre",
+  "address", "aside", "main", "nav", "center", "dl", "dt", "dd", "caption",
+]);
+const isBlock = (n: Node) => typeof n !== "string" && (BLOCKISH.has(n.tag) || isBlockMath(n) || isEmbed(n));
+const classes = (el: El) => new Set((el.attrs.get("class") ?? "").split(/\s+/).filter(Boolean));
+const style = (el: El) => (el.attrs.get("style") ?? "").toLowerCase().replace(/\s+/g, "");
+const isBlockMath = (el: El) => el.attrs.has("data-math-block");
+const isEmbed = (el: El) => el.attrs.has("data-embed");
+
+/** LaTeX as stored in a math node: no control characters, a sane length. */
+function cleanLatex(raw: string | undefined): string | null {
+  if (raw === undefined) return null;
+  const t = raw.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim();
+  return t && t.length <= 2000 ? t : null;
+}
+
+type Marks = Set<string>;
+
+class Writer {
+  private level: Level;
+  constructor(level: Level) {
+    this.level = level;
+  }
+
+  /** Block content: loose inline pieces are gathered into paragraphs. */
+  blocks(kids: Node[], depth = 0): string {
+    const out: string[] = [];
+    let run: Node[] = [];
+    const flush = () => {
+      if (run.length) {
+        const inner = this.inline(run, new Set());
+        if (inner) out.push(`<p>${inner}</p>`);
+      }
+      run = [];
+    };
+    for (const k of kids) {
+      if (isBlock(k)) {
+        flush();
+        out.push(this.block(k as El, depth));
+      } else if (typeof k !== "string" && k.kids.some(isBlock) && depth < 40) {
+        // Inline formatting around blocks (Google Docs' outer <b>): a wrapper.
+        flush();
+        out.push(this.blocks(k.kids, depth + 1));
+      } else run.push(k);
+    }
+    flush();
+    return out.join("");
+  }
+
+  private alignClass(el: El): string {
+    if (!allows.align(this.level)) return "";
+    const c = classes(el);
+    const fromClass = ALIGNS.find((a) => c.has(`ta-${a}`));
+    const fromStyle = ALIGNS.find((a) => style(el).includes(`text-align:${a}`));
+    const a = fromClass ?? fromStyle;
+    return a ? ` class="ta-${a}"` : "";
+  }
+
+  private paragraph(el: El, tag: string, depth: number): string {
+    // A "paragraph" that holds blocks (a <div> around paragraphs, Google
+    // Docs' outer <b>) is just a wrapper: its blocks come through.
+    if (el.kids.some(isBlock)) return this.blocks(el.kids, depth + 1);
+    const inner = this.inline(el.kids, new Set());
+    return inner ? `<${tag}${this.alignClass(el)}>${inner}</${tag}>` : "";
+  }
+
+  block(el: El, depth: number): string {
+    if (depth > 40) {
+      // Too deep to keep its shape: its words, in one paragraph.
+      const words = this.inline(el.kids, new Set());
+      return words.trim() ? `<p>${words}</p>` : "";
+    }
+    const L = this.level;
+    const c = classes(el);
+    if (isBlockMath(el)) {
+      const tex = cleanLatex(el.attrs.get("data-math-block"));
+      if (!tex) return "";
+      return allows.blockMath(L) ? `<div data-math-block="${escapeAttr(tex)}"></div>` : `<p><span data-math="${escapeAttr(tex)}"></span></p>`;
+    }
+    if (isEmbed(el)) return this.embed(el);
+    switch (el.tag) {
+      case "h1":
+      case "h2":
+      case "h3":
+      case "h4":
+      case "h5":
+      case "h6": {
+        const n = Math.min(4, Math.max(2, Number(el.tag[1])));
+        return this.paragraph(el, allows.headings(L) ? `h${n}` : "p", depth);
+      }
+      case "ul":
+      case "ol":
+        return this.list(el, depth);
+      case "li":
+        // An item with no list: a paragraph.
+        return this.paragraph(el, "p", depth);
+      case "hr":
+        return allows.divider(L) ? "<hr>" : "";
+      case "blockquote": {
+        const inner = this.blocks(el.kids, depth + 1);
+        return inner && allows.quote(L) ? `<blockquote>${inner}</blockquote>` : inner;
+      }
+      case "details": {
+        const summary = el.kids.find((k): k is El => typeof k !== "string" && k.tag === "summary");
+        const rest = el.kids.filter((k) => k !== summary);
+        const head = summary ? this.inline(summary.kids, new Set()) : "";
+        const body = this.blocks(rest, depth + 1);
+        if (!allows.collapsible(L)) return (head ? `<p>${head}</p>` : "") + body;
+        if (!head && !body) return "";
+        return `<details><summary>${head || "Show more"}</summary>${body}</details>`;
+      }
+      case "summary":
+        return this.paragraph(el, "p", depth);
+      case "table":
+      case "thead":
+      case "tbody":
+      case "tfoot":
+        return this.table(el, depth);
+      case "tr":
+      case "td":
+      case "th":
+        // Rows and cells outside a table: their contents as paragraphs.
+        return this.blocks(el.kids, depth + 1);
+      case "div": {
+        const box = BOX_KINDS.find((k) => c.has(`box-${k}`));
+        if (c.has("box") && box) {
+          const inner = this.blocks(el.kids, depth + 1);
+          return inner && allows.boxes(L) ? `<div class="box box-${box}">${inner}</div>` : inner;
+        }
+        if (c.has("cols")) return this.columns(el, depth);
+        return this.paragraph(el, "p", depth);
+      }
+      default:
+        // p, section, figure, center…: a paragraph (or a wrapper of blocks).
+        return this.paragraph(el, "p", depth);
+    }
+  }
+
+  private list(el: El, depth: number, nesting = 1): string {
+    const L = this.level;
+    const task = el.tag === "ul" && el.attrs.get("data-type") === "taskList" && allows.checklists(L);
+    const tag = el.tag === "ol" && allows.orderedLists(L) ? "ol" : "ul";
+    const items: string[] = [];
+    let loose: Node[] = [];
+    const flushLoose = () => {
+      const inner = this.inline(loose, new Set());
+      if (inner) items.push(`<li>${inner}</li>`);
+      loose = [];
+    };
+    for (const k of el.kids) {
+      if (typeof k === "string" || (!isBlock(k) && k.tag !== "li")) {
+        loose.push(k);
+        continue;
+      }
+      flushLoose();
+      if (k.tag === "li") items.push(this.item(k, depth, nesting, task));
+      else if ((k.tag === "ul" || k.tag === "ol") && items.length) {
+        // A list straight inside a list belongs to the item before it.
+        const nested = nesting < 4 ? this.list(k, depth + 1, nesting + 1) : this.flatItems(k);
+        items[items.length - 1] = items[items.length - 1].replace(/<\/li>$/, `${nested}</li>`);
+      } else {
+        const inner = this.inline([k], new Set());
+        if (inner) items.push(`<li>${inner}</li>`);
+      }
+    }
+    flushLoose();
+    const body = items.filter(Boolean).join("");
+    return body ? `<${tag}${task ? ' data-type="taskList"' : ""}>${body}</${tag}>` : "";
+  }
+
+  /** Items of a list nested too deep, as plain items. */
+  private flatItems(el: El): string {
+    return el.kids
+      .filter((k): k is El => typeof k !== "string" && k.tag === "li")
+      .map((li) => this.inline(li.kids, new Set()))
+      .filter(Boolean)
+      .map((t) => `<li>${t}</li>`)
+      .join("");
+  }
+
+  private item(li: El, depth: number, nesting: number, task: boolean): string {
+    // Inline text, paragraphs inside the item (joined with line breaks), and nested lists.
+    const parts: string[] = [];
+    const lists: string[] = [];
+    const walk = (kids: Node[]) => {
+      let run: Node[] = [];
+      const flush = () => {
+        const t = this.inline(run, new Set());
+        if (t) parts.push(t);
+        run = [];
+      };
+      for (const k of kids) {
+        if (typeof k !== "string" && (k.tag === "ul" || k.tag === "ol")) {
+          flush();
+          lists.push(nesting < 4 ? this.list(k, depth + 1, nesting + 1) : this.flatItems(k));
+        } else if (typeof k !== "string" && isBlock(k)) {
+          flush();
+          walk(k.kids);
+        } else if (typeof k !== "string" && (k.tag === "label" || k.tag === "input")) {
+          // A checklist's checkbox: the item's data-checked says it.
+        } else run.push(k);
+      }
+      flush();
+    };
+    walk(li.kids);
+    const text = parts.join("<br>");
+    if (!text && !lists.join("")) return "";
+    const checked = task ? ` data-checked="${li.attrs.get("data-checked") === "true" ? "true" : "false"}"` : "";
+    return `<li${checked}>${text}${lists.join("")}</li>`;
+  }
+
+  private table(el: El, depth: number): string {
+    // Every row, wherever it sits (thead, tbody, tfoot or straight in the table).
+    const rows: El[] = [];
+    const findRows = (n: El) => {
+      for (const k of n.kids) {
+        if (typeof k === "string") continue;
+        if (k.tag === "tr") rows.push(k);
+        else if (["thead", "tbody", "tfoot"].includes(k.tag)) findRows(k);
+      }
+    };
+    findRows(el);
+    if (!allows.tables(this.level)) {
+      return rows
+        .map((r) => this.inline(r.kids.filter((k): k is El => typeof k !== "string" && (k.tag === "td" || k.tag === "th")).flatMap((cell, i) => (i ? [" | ", cell] : [cell])), new Set()))
+        .filter(Boolean)
+        .map((t) => `<p>${t}</p>`)
+        .join("");
+    }
+    const out = rows
+      .slice(0, 500)
+      .map((r) => {
+        const cells = r.kids
+          .filter((k): k is El => typeof k !== "string" && (k.tag === "td" || k.tag === "th"))
+          .slice(0, 50)
+          .map((cell) => {
+            const span = (name: string) => {
+              const v = Number(cell.attrs.get(name));
+              return Number.isInteger(v) && v > 1 && v <= 50 ? ` ${name}="${v}"` : "";
+            };
+            const width = /^\d{1,4}$/.test(cell.attrs.get("data-colwidth") ?? "") ? ` data-colwidth="${Number(cell.attrs.get("data-colwidth"))}"` : "";
+            const body = cell.kids.some(isBlock) ? this.blocks(cell.kids, depth + 1) : this.inline(cell.kids, new Set());
+            const inner = body && !body.startsWith("<") ? `<p>${body}</p>` : body.startsWith("<p") || body.startsWith("<h") || body.startsWith("<ul") || body.startsWith("<ol") || body === "" ? body : `<p>${body}</p>`;
+            return `<${cell.tag}${span("colspan")}${span("rowspan")}${width}>${inner}</${cell.tag}>`;
+          })
+          .join("");
+        return cells ? `<tr>${cells}</tr>` : "";
+      })
+      .filter(Boolean)
+      .join("");
+    return out ? `<table><tbody>${out}</tbody></table>` : "";
+  }
+
+  private columns(el: El, depth: number): string {
+    const cols = el.kids.filter((k): k is El => typeof k !== "string" && k.tag === "div" && classes(k).has("col")).slice(0, 2);
+    const inners = cols.map((c) => this.blocks(c.kids, depth + 1));
+    if (!allows.columns(this.level) || cols.length !== 2) return inners.join("") || this.blocks(el.kids, depth + 1);
+    return `<div class="cols">${inners.map((t) => `<div class="col">${t}</div>`).join("")}</div>`;
+  }
+
+  private embed(el: El): string {
+    const start = Number(el.attrs.get("data-start"));
+    const end = Number(el.attrs.get("data-end"));
+    const e: Embed = {
+      provider: (el.attrs.get("data-embed") ?? "") as Embed["provider"],
+      id: el.attrs.get("data-id") ?? "",
+      title: cleanTitle(el.attrs.get("data-title") ?? ""),
+      aspect: validAspect(el.attrs.get("data-aspect")) ? (el.attrs.get("data-aspect") as Embed["aspect"]) : "16:9",
+      start: el.attrs.has("data-start") && Number.isInteger(start) && start >= 0 && start <= 86400 ? start : null,
+      end: el.attrs.has("data-end") && Number.isInteger(end) && end > 0 && end <= 86400 ? end : null,
+    };
+    if (!validEmbed(e)) return "";
+    if (!allows.embed(this.level, e)) {
+      // Not at this level: a plain link to it instead, so nothing is lost.
+      const page = embedPageUrl(e);
+      return page ? `<p><a href="${escapeAttr(page)}" target="_blank" rel="noopener noreferrer">${escapeText(e.title || PROVIDER_LABELS[e.provider])}</a></p>` : "";
+    }
+    const attrs = [
+      `data-embed="${e.provider}"`,
+      `data-id="${escapeAttr(e.id)}"`,
+      e.title ? `data-title="${escapeAttr(e.title)}"` : "",
+      `data-aspect="${e.aspect}"`,
+      e.start !== null ? `data-start="${e.start}"` : "",
+      e.end !== null && (e.start === null || e.end > e.start) ? `data-end="${e.end}"` : "",
+    ].filter(Boolean);
+    return `<div ${attrs.join(" ")}></div>`;
+  }
+
+  /** Inline content: text and formatting. Blocks met here give up their text. */
+  inline(kids: Node[], marks: Marks): string {
+    const out: string[] = [];
+    for (const k of kids) {
+      if (typeof k === "string") {
+        const t = k.replace(/\u200b/g, "").replace(/[\t\n\r ]+/g, " ");
+        if (t) out.push(escapeText(t));
+        continue;
+      }
+      out.push(this.inlineEl(k, marks));
+    }
+    return tidyInline(out.join(""));
+  }
+
+  private wrap(tag: string, open: string, el: El, marks: Marks): string {
+    if (marks.has(tag)) return this.inline(el.kids, marks);
+    const next = new Set(marks).add(tag);
+    const inner = this.inline(el.kids, next);
+    return inner.trim() ? `${open}${inner}</${tag}>` : inner;
+  }
+
+  private inlineEl(el: El, marks: Marks): string {
+    const L = this.level;
+    const c = classes(el);
+    if (el.attrs.has("data-math")) {
+      const tex = cleanLatex(el.attrs.get("data-math"));
+      return tex ? `<span data-math="${escapeAttr(tex)}"></span>` : "";
+    }
+    if (isBlockMath(el) || isEmbed(el)) return "";
+    switch (el.tag) {
+      case "br":
+        return "<br>";
+      case "strong":
+      case "b":
+        if (/font-weight:(normal|[1-5]00)/.test(style(el))) return this.styled(el, marks);
+        return this.wrap("strong", "<strong>", el, marks);
+      case "em":
+      case "i":
+        return this.wrap("em", "<em>", el, marks);
+      case "u":
+      case "ins":
+        return this.wrap("u", "<u>", el, marks);
+      case "s":
+      case "strike":
+      case "del":
+        return allows.strike(L) ? this.wrap("s", "<s>", el, marks) : this.inline(el.kids, marks);
+      case "sub":
+        return marks.has("sup") ? this.inline(el.kids, marks) : this.wrap("sub", "<sub>", el, marks);
+      case "sup":
+        return marks.has("sub") ? this.inline(el.kids, marks) : this.wrap("sup", "<sup>", el, marks);
+      case "mark": {
+        const hl = HIGHLIGHTS.find((h) => c.has(`hl-${h}`)) ?? "yellow";
+        return allows.colors(L) ? this.wrap("mark", `<mark class="hl-${hl}">`, el, marks) : this.inline(el.kids, marks);
+      }
+      case "a":
+        return this.link(el, marks);
+      case "img": {
+        if (!allows.pictures(L)) return "";
+        const src = safeImageUrl(el.attrs.get("src") ?? "");
+        if (!src) return "";
+        const alt = (el.attrs.get("alt") ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
+        return `<img src="${escapeAttr(src)}" alt="${escapeAttr(alt)}">`;
+      }
+      case "span": {
+        const color = TEXT_COLORS.find((t) => c.has(`tc-${t}`));
+        if (color && allows.colors(L)) return this.wrap("span", `<span class="tc-${color}">`, el, marks);
+        return this.styled(el, marks);
+      }
+      default:
+        if (isBlock(el)) {
+          // A block inside inline text (a paragraph in a cell or an item): its text, on its own line.
+          const inner = this.inline(el.kids, marks);
+          return inner ? ` ${inner} ` : "";
+        }
+        return this.inline(el.kids, marks); // unknown: dropped, its text kept
+    }
+  }
+
+  /** Formatting pasted text gives by style ("font-weight:700" from Google Docs). */
+  private styled(el: El, marks: Marks): string {
+    const css = style(el);
+    const tags: [string, string][] = [];
+    if (/font-weight:(bold|bolder|[6-9]00)/.test(css)) tags.push(["strong", "<strong>"]);
+    if (/font-style:(italic|oblique)/.test(css)) tags.push(["em", "<em>"]);
+    if (/text-decoration(-line)?:[^;]*underline/.test(css)) tags.push(["u", "<u>"]);
+    if (allows.strike(this.level) && /text-decoration(-line)?:[^;]*line-through/.test(css)) tags.push(["s", "<s>"]);
+    if (/vertical-align:sub/.test(css)) tags.push(["sub", "<sub>"]);
+    else if (/vertical-align:super/.test(css)) tags.push(["sup", "<sup>"]);
+    const fresh = tags.filter(([t]) => !marks.has(t));
+    const next = new Set(marks);
+    for (const [t] of fresh) next.add(t);
+    const inner = this.inline(el.kids, next);
+    if (!inner.trim()) return inner;
+    return fresh.map(([, o]) => o).join("") + inner + fresh.map(([t]) => `</${t}>`).reverse().join("");
+  }
+
+  private link(el: El, marks: Marks): string {
+    if (marks.has("a")) return this.inline(el.kids, marks);
+    const next = new Set(marks).add("a");
+    const inner = this.inline(el.kids, next);
+    if (!inner.trim()) return inner;
+    const item = /^([a-z]+):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(el.attrs.get("data-item") ?? "");
+    if (item && (ITEM_KINDS as readonly string[]).includes(item[1])) {
+      return `<a data-item="${item[1]}:${item[2]}" href="/go/${item[1]}/${item[2]}">${inner}</a>`;
+    }
+    const href = safeLinkUrl(el.attrs.get("href") ?? "");
+    if (!href) return inner;
+    return `<a href="${escapeAttr(href)}" target="_blank" rel="noopener noreferrer">${inner}</a>`;
+  }
+}
+
+/** Spaces at the edges of a line go; doubled spaces between pieces become one. */
+function tidyInline(html: string): string {
+  return html.replace(/ {2,}/g, " ");
+}
+
+/** Drop empty paragraphs and items, trailing line breaks, and spaces at the start and end of blocks. */
+function tidy(html: string): string {
+  let s = html;
+  for (let i = 0; i < 6; i += 1) {
+    const before = s;
+    s = s
+      .replace(/<(p|h[2-4]|li|td|th|summary)((?: [^>]*)?)> +/g, "<$1$2>")
+      .replace(/ +<\/(p|h[2-4]|li|td|th|summary)>/g, "</$1>")
+      .replace(/(<br>)+(<\/(p|h[2-4]|li|td|th)>)/g, "$2")
+      .replace(/<(p|h[2-4]|li)((?: [^>]*)?)>(<br>)+/g, "<$1$2>")
+      .replace(/<(strong|em|u|s|sub|sup|mark|span)\b(?![^>]*data-math)[^>]*>( |&nbsp;)*<\/\1>/g, "")
+      .replace(/<(p|h[2-4])((?: [^>]*)?)>( )*<\/\1>/g, "")
+      .replace(/<li( data-checked="(true|false)")?>( )*<\/li>/g, "")
+      .replace(/<(ul|ol)( data-type="taskList")?><\/\1>/g, "")
+      .replace(/<blockquote><\/blockquote>/g, "")
+      .replace(/<div class="box box-[a-z]+"><\/div>/g, "");
+    if (s === before) break;
+  }
+  return s.trim();
+}
+
+/** Make rich text safe for a level: only that level's tags and attributes, every tag closed. Empty gives "". */
+export function sanitizeRich(input: string | null | undefined, level: RichLevel): string {
+  if (!input) return "";
+  const html = input.length > INPUT_MAX_LENGTH ? input.slice(0, INPUT_MAX_LENGTH) : input;
+  const tree = parse(html);
+  return tidy(new Writer(level).blocks(tree.kids));
+}
+
+/** The words only, for previews, CSV, emails and Canvas sync: formatting dropped, math as its LaTeX. */
+export function richToPlain(html: string | null | undefined, level: RichLevel = "full"): string {
+  const safe = sanitizeRich(html, level);
+  if (!safe) return "";
+  return decodeEntities(
+    safe
+      .replace(/<span data-math="([^"]*)"><\/span>/g, (_, t: string) => ` ${t} `)
+      .replace(/<div data-math-block="([^"]*)"><\/div>/g, (_, t: string) => `\n${t}\n`)
+      .replace(/<div data-embed="[^"]*"[^>]*data-title="([^"]*)"[^>]*><\/div>/g, "\n$1\n")
+      .replace(/<img [^>]*alt="([^"]*)"[^>]*>/g, " $1 ")
+      .replace(/<\/p><\/(td|th)>/g, "</$1>")
+      .replace(/<\/(td|th)>/g, " | ")
+      .replace(/<br>|<hr>|<\/(p|li|h[2-4]|tr|summary|blockquote|div)>/g, "\n")
+      .replace(/<[^>]+>/g, ""),
+  )
+    .replace(/ \| \n/g, "\n")
+    .replace(/[ \t]+/g, " ")
+    .replace(/ *\n */g, "\n")
+    .replace(/\n{2,}/g, "\n")
+    .trim();
+}
