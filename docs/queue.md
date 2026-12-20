@@ -180,7 +180,7 @@ K3. **Fill in the blanks** — *done: `fill-in-blanks`, 2026-12-20* — branch `
     editor nodes; typed, dropdown and number blanks; part points on tests.
 K4. **Canvas import: fill in the blanks** — *done: `canvas-fill-in-blanks`, 2026-12-20* — branch `canvas-fill-in-blanks`
     (from K3). Every form Canvas writes; made-up fixtures.
-K5. **Shared passages** — branch `shared-passages` (from K4). Passages in
+K5. **Shared passages** — *done (part): `shared-passages`, 2026-12-20* — branch `shared-passages` (from K4). Passages in
     a skill, kept together in tests, practice and print.
 K6. **Canvas import: passages and text blocks** — branch `canvas-passages`
     (from K5). Stimuli become passages; re-run the real file.

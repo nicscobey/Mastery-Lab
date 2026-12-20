@@ -48,6 +48,19 @@ Each has a recommended answer in the place named.
    hidden one isn't returned at all (a small migration on
    `units-visibility`, with a student DB test). Say "tighten it" and I will.
 
+# Shared passages (K5, Dec 20, 2026; part of it)
+
+- **`shared-passages`** (K5, from `canvas-fill-in-blanks`): a reading
+  passage in a skill with its questions grouped under it. Students see it
+  above the card in practice, once before its questions on a test (with
+  "Back to the passage"), and shuffling keeps a passage's questions
+  together. Review, the teacher's paper and print show it. Changing a
+  passage students have seen makes a new version. **Not built yet** (in
+  the review doc): text blocks on tests, pictures in passages, and a side
+  column on wide screens. Fixed during checks: a refused Canvas file could
+  show no message. One migration; the database can go first. Review:
+  `docs/review/shared-passages.md`.
+
 # Canvas fill-in questions come over (K4, Dec 20, 2026)
 
 - **`canvas-fill-in-blanks`** (K4, from `fill-in-blanks`): Canvas
