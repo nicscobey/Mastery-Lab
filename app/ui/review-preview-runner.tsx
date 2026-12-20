@@ -13,6 +13,8 @@ import { checkNumber, hintFor, shownAnswerText, shownOf, type OffPart } from "@/
 import type { SheetId } from "@/lib/reference-sheets/registry";
 import type { PreviewQuestion, ReviewPreview } from "@/lib/reviews";
 import { CHOICE_LETTERS } from "@/lib/choice-letters";
+import { BlanksText } from "@/app/ui/blanks-text";
+import { blanksLine, checkBlanks, layoutOf, shownAnswer, type BlankLayout } from "@/lib/blanks-answer";
 import { answersLine, notQuiteLine, rightLetters, SELECT_ALL, tickCounts } from "@/lib/choices-answer";
 
 // The teacher's "Try it" preview: the practice screen students see, run
@@ -24,7 +26,13 @@ import { answersLine, notQuiteLine, rightLetters, SELECT_ALL, tickCounts } from 
 const LETTERS = CHOICE_LETTERS;
 
 type Answer = { questionId: string; correct: boolean };
-type DealtCard = { objectiveId: string; question: PreviewQuestion; choices: { id: string; body: string; body_html?: string | null }[] };
+type DealtCard = {
+  objectiveId: string;
+  question: PreviewQuestion;
+  choices: { id: string; body: string; body_html?: string | null }[];
+  /** Fill in the blanks: the boxes, dropdown options shuffled when the teacher asked. */
+  layout: BlankLayout[] | null;
+};
 
 function isMastered(answers: Answer[]) {
   const distinct = new Set(answers.map((a) => a.questionId)).size;
@@ -69,6 +77,9 @@ export function ReviewPreviewRunner({
   // All that apply: the ticked boxes.
   const [ticked, setTicked] = useState<string[]>([]);
   const [typed, setTyped] = useState<TypedAnswer>(EMPTY_ANSWER);
+  // Fill in the blanks: what's in each blank, and the check.
+  const [fills, setFills] = useState<string[]>([]);
+  const [blankCheck, setBlankCheck] = useState<ReturnType<typeof checkBlanks> | null>(null);
   const [result, setResult] = useState<{ isCorrect: boolean; offPart: OffPart | null } | null>(null);
   const [checked, setChecked] = useState(false);
   const [tally, setTally] = useState({ answered: 0, correct: 0 });
@@ -90,7 +101,12 @@ export function ReviewPreviewRunner({
       objectiveId: objective.id,
       question,
       choices: question.shuffleChoices ? shuffle(question.choices) : question.choices,
+      layout: question.blanks
+        ? layoutOf(question.blanks).map((l, i) => (l.options && question.blanks?.[i].shuffle ? { ...l, options: shuffle(l.options) } : l))
+        : null,
     });
+    setFills([]);
+    setBlankCheck(null);
     setRecent((r) => [...r, question.id].slice(-5));
     setDealt((d) => d + 1);
     setTurn((t) => t + 1);
@@ -107,6 +123,20 @@ export function ReviewPreviewRunner({
     // A number question: the same check the database runs (lib/number-answer.ts).
     const reading = spec ? readAnswer(typed, Boolean(spec.unit)) : null;
     const rightSet = card.question.correctChoiceIds;
+    const specs = card.question.blanks;
+    if (specs) {
+      const given = specs.map((_, i) => fills[i] ?? "");
+      if (given.some((g) => !g.trim())) return;
+      const c = checkBlanks(specs, given);
+      setBlankCheck(c);
+      setAnswers((a) => ({
+        ...a,
+        [card.objectiveId]: [...(a[card.objectiveId] ?? []), { questionId: card.question.id, correct: c.isCorrect }],
+      }));
+      setTally((t) => ({ answered: t.answered + 1, correct: t.correct + (c.isCorrect ? 1 : 0) }));
+      setChecked(true);
+      return;
+    }
     if (spec ? !reading : rightSet ? ticked.length === 0 : !selected) return;
     const verdict = spec && reading ? checkNumber(spec, reading.plain, reading.unit) : null;
     setResult(verdict);
@@ -192,9 +222,28 @@ export function ReviewPreviewRunner({
             {objectives.find((o) => o.id === card.objectiveId)?.title}
           </p>
           <div className="mt-2 text-lg text-slate-900" data-testid="preview-prompt">
-            <QuestionText text={card.question.prompt} html={card.question.promptHtml} pictures={card.question.pictures} className="whitespace-pre-wrap" />
+            {card.layout && card.question.blanks ? (
+              <BlanksText
+                html={card.question.promptHtml}
+                text={card.question.prompt}
+                pictures={card.question.pictures}
+                layout={card.layout}
+                values={fills}
+                onChange={(i, v) => setFills((old) => {
+                  const next = [...old];
+                  next[i] = v;
+                  return next;
+                })}
+                onEnter={check}
+                disabled={checked}
+                results={blankCheck?.results}
+                shown={blankCheck ? card.question.blanks.map(shownAnswer) : null}
+              />
+            ) : (
+              <QuestionText text={card.question.prompt} html={card.question.promptHtml} pictures={card.question.pictures} className="whitespace-pre-wrap" />
+            )}
           </div>
-          {card.question.number ? (
+          {card.layout ? null : card.question.number ? (
             <div className="mt-5">
               <NumberAnswerInput value={typed} onChange={setTyped} asksUnit={Boolean(card.question.number.unit)} disabled={checked} onEnter={check} />
             </div>
@@ -271,7 +320,9 @@ export function ReviewPreviewRunner({
               type="button"
               onClick={check}
               disabled={
-                card.question.number
+                card.layout
+                  ? card.layout.some((_, i) => !(fills[i] ?? "").trim())
+                  : card.question.number
                   ? !readAnswer(typed, Boolean(card.question.number.unit))
                   : card.question.correctChoiceIds
                     ? ticked.length === 0
@@ -283,7 +334,11 @@ export function ReviewPreviewRunner({
             </button>
           ) : (
             <div className="mt-5 space-y-4" role="status">
-              {card.question.number && result ? (
+              {blankCheck ? (
+                <p className={`text-base font-semibold ${blankCheck.isCorrect ? "text-accent-700" : "text-red-700"}`}>
+                  {blankCheck.isCorrect ? "Correct!" : blanksLine(blankCheck.right, blankCheck.total)}
+                </p>
+              ) : card.question.number && result ? (
                 <p className={`text-base font-semibold ${result.isCorrect ? "text-accent-700" : "text-red-700"}`}>
                   {result.isCorrect
                     ? "Correct!"
