@@ -15,6 +15,7 @@ import {
 import { courseFormDefaults, type CourseValues } from "@/lib/course-form";
 import { managePeriodsPath } from "@/lib/paths";
 import { formatSchoolYear, SUBJECTS } from "@/lib/school-year";
+import { guessSubject } from "@/lib/subject-guess";
 import { CLASS_COLORS } from "@/lib/student-home";
 
 // Forms for classes and their periods (docs/navigation-redesign-tech.md,
@@ -37,17 +38,24 @@ function Message({ state, savedText = "Saved." }: { state: SimpleState; savedTex
 }
 
 /** CourseFields, remounted (by key) with the saved or typed values after each submit. */
-function KeyedCourseFields({ returned, fallback }: { returned: CourseValues | undefined; fallback: CourseValues }) {
+function KeyedCourseFields({ returned, fallback, guess = false }: { returned: CourseValues | undefined; fallback: CourseValues; guess?: boolean }) {
   const { key, values } = courseFormDefaults(returned, fallback);
-  return <CourseFields key={key} defaults={values} />;
+  return <CourseFields key={key} defaults={values} guess={guess} />;
 }
 
 function CourseFields({
   defaults,
+  guess = false,
 }: {
   defaults: { name: string; subject: string; schoolYear: string };
+  /** A new class: the subject starts empty and follows the name until the teacher picks one. */
+  guess?: boolean;
 }) {
   const id = useId();
+  const [subject, setSubject] = useState(defaults.subject);
+  // Guessing stops once the teacher has picked (or the form came back with a subject).
+  const [picked, setPicked] = useState(!guess || defaults.subject !== "");
+  const [guessed, setGuessed] = useState(false);
   return (
     <>
       <div>
@@ -62,6 +70,15 @@ function CourseFields({
           maxLength={120}
           placeholder="e.g. Honors Chemistry"
           defaultValue={defaults.name}
+          onChange={
+            picked
+              ? undefined
+              : (e) => {
+                  const next = guessSubject(e.target.value);
+                  setSubject(next ?? "");
+                  setGuessed(next !== null);
+                }
+          }
           className={inputClass}
         />
       </div>
@@ -70,13 +87,35 @@ function CourseFields({
           <label htmlFor={`${id}-subject`} className="block text-sm font-medium text-slate-700">
             Subject
           </label>
-          <select id={`${id}-subject`} name="subject" defaultValue={defaults.subject} className={inputClass}>
+          <select
+            id={`${id}-subject`}
+            name="subject"
+            required
+            value={subject}
+            onChange={(e) => {
+              setSubject(e.target.value);
+              setPicked(true);
+              setGuessed(false);
+            }}
+            aria-describedby={guessed ? `${id}-subject-guessed` : undefined}
+            className={inputClass}
+          >
+            {subject === "" && (
+              <option value="" disabled>
+                Choose a subject
+              </option>
+            )}
             {SUBJECTS.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.label}
               </option>
             ))}
           </select>
+          {guessed && (
+            <p id={`${id}-subject-guessed`} className="mt-1 text-xs text-slate-500" data-testid="subject-guessed">
+              Guessed from the name. Change it if it&rsquo;s wrong.
+            </p>
+          )}
         </div>
         <div>
           <label htmlFor={`${id}-year`} className="block text-sm font-medium text-slate-700">
@@ -116,7 +155,8 @@ function CreateCourseFields({ defaultYear, onSubmit }: { defaultYear: string; on
     <form action={action} onSubmit={onSubmit} className="space-y-5">
       <KeyedCourseFields
         returned={state?.values}
-        fallback={{ name: "", subject: "chemistry", schoolYear: defaultYear }}
+        fallback={{ name: "", subject: "", schoolYear: defaultYear }}
+        guess
       />
       <fieldset>
         <legend className="text-sm font-medium text-slate-700">Periods</legend>

@@ -9,6 +9,31 @@ const { chem } = seed;
 test.describe("a teacher with classes", () => {
   test.use({ storageState: authFile("teacher") });
 
+  // Roadmap, "Guess the subject from the class name". Nothing is saved.
+  test("a new class's subject starts empty and is guessed from its name until the teacher picks one", async ({ page }) => {
+    await page.goto("/classes/new");
+    const name = page.getByLabel("Class name");
+    const subject = page.getByLabel("Subject");
+    await expect(subject).toHaveValue("");
+    await expect(subject.locator("option:checked")).toHaveText("Choose a subject");
+
+    await name.fill("AP Bio");
+    await expect(subject).toHaveValue("biology");
+    await expect(page.getByTestId("subject-guessed")).toHaveText("Guessed from the name. Change it if it’s wrong.");
+    await name.fill("Honors Chem");
+    await expect(subject).toHaveValue("chemistry");
+    // Nothing matches: empty again, and saving asks for one.
+    await name.fill("Advisory");
+    await expect(subject).toHaveValue("");
+    await expect(page.getByTestId("subject-guessed")).toHaveCount(0);
+
+    // Once the teacher picks, the name no longer changes it.
+    await subject.selectOption("physics");
+    await name.fill("AP Calculus");
+    await expect(subject).toHaveValue("physics");
+    await expect(page.getByTestId("subject-guessed")).toHaveCount(0);
+  });
+
   test("26. the old New practice address asks to choose a class first", async ({ page }) => {
     await page.goto("/reviews/new");
     await expect(page).toHaveURL("/classes?choose=practice");
