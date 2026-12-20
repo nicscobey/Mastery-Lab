@@ -110,7 +110,24 @@ The teacher's export, planned and converted on this computer:
 
 ## Checks
 
-Pending.
+- Typecheck, lint: pass. Lint first found two effects that set state (the
+  files' and pictures' steps picking up the held export); they now read it
+  while drawing.
+- Build: pass.
+- Unit tests: 618 pass.
+- DB suite: 485 pass.
+- Full browser suite (Chromium and WebKit): 420 passed, 4 failed, 18
+  skipped. The 4 were specs 45 and 67, in both browsers:
+  - **67 found a real bug:** files taken out of the export have no type,
+    so storage refused the PDFs and the picture step refused the PNG. Every
+    page file "couldn't be used". The upload now gives a file the type its
+    name says before anything else (`app/ui/use-file-uploads.ts`).
+  - 45 counted 3 drafts in Bread; the Bread notes page now comes over too
+    (4).
+  - Rerun of 45, 64 (files in rich text, same upload code) and 67: 29
+    passed, 0 failed.
+- The upload fix came after the full run. It is in U1's full browser run
+  (`units-visibility`, which contains this branch).
 
 ## Hand test
 
