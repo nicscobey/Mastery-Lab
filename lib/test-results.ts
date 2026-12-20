@@ -1,5 +1,5 @@
 import { io } from "next/cache";
-import { blankKeyLine, checkBlanks, layoutOf, shownAnswer, specFromKey, type BlankKey, type BlankLayout } from "@/lib/blanks-answer";
+import { blankKeyLine, blankText, checkBlanks, layoutOf, shownAnswer, specFromKey, type BlankKey, type BlankLayout } from "@/lib/blanks-answer";
 import { hasPictures, type PictureMap } from "@/lib/question-pictures";
 import { picturesFor } from "@/lib/question-pictures-data";
 import { isUuid } from "@/lib/classes";
@@ -77,6 +77,8 @@ export type ItemRow = {
   topWrongCount: number;
   /** A number question: its top wrong answer is a typed value. */
   typed: boolean;
+  /** Fill in the blanks: each blank's most common wrong answer (blanks nobody got wrong are left out). */
+  blankWrong?: { n: number; answer: string; count: number }[];
 };
 
 export type SkillRow = { skill: string; onPaper: number; right: number; shareRight: number | null };
@@ -236,6 +238,8 @@ export async function getTestResults(content: ClassContent, testId: string, peri
     })
     .sort((a, b) => Number(a.removed) - Number(b.removed) || a.name.localeCompare(b.name));
 
+  const submitted = (cells.data ?? []).flatMap((c) => (c.attempt_id && c.attempt_status && c.attempt_status !== "in_progress" ? [c.attempt_id as string] : []));
+  const blankWrong = await blankWrongs(supabase, questionIds, submitted);
   const items: ItemRow[] = (itemStats.data ?? [])
     .map((i) => ({
       questionId: i.question_id as string,
@@ -253,6 +257,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
           : null,
       topWrongCount: i.top_wrong_choice_id ? (i.top_wrong_count as number) : ((i.top_wrong_value_count as number | null) ?? 0),
       typed: !i.top_wrong_choice_id && Boolean(i.top_wrong_value),
+      ...(blankWrong.has(i.question_id as string) ? { blankWrong: blankWrong.get(i.question_id as string) } : {}),
     }))
     .sort((a, b) => a.shareRight - b.shareRight || b.onPaper - a.onPaper || a.prompt.localeCompare(b.prompt));
 
@@ -518,6 +523,58 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
         }));
     })(),
   };
+}
+
+/**
+ * Fill in the blanks on the results page: each blank's most common wrong
+ * answer on the submitted papers (the same answer with other spaces, or
+ * other capitals where capitals don't matter, counts as one).
+ */
+async function blankWrongs(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  questionIds: string[],
+  attemptIds: string[],
+): Promise<Map<string, { n: number; answer: string; count: number }[]>> {
+  const out = new Map<string, { n: number; answer: string; count: number }[]>();
+  if (!questionIds.length || !attemptIds.length) return out;
+  const keys = await supabase
+    .from("question_blank_keys")
+    .select("question_id, position, kind, answers, correct_option, rule, match_case, shuffle")
+    .in("question_id", questionIds)
+    .order("position");
+  if (keys.error) throw new Error("Could not load the results.");
+  const rows = (keys.data ?? []) as (BlankKey & { question_id: string })[];
+  const blankQs = [...new Set(rows.map((k) => k.question_id))];
+  if (!blankQs.length) return out;
+  const answers = await supabase
+    .from("assessment_answers")
+    .select("question_id, blank_answers")
+    .in("attempt_id", attemptIds)
+    .in("question_id", blankQs)
+    .not("blank_answers", "is", null);
+  if (answers.error) throw new Error("Could not load the results.");
+  for (const q of blankQs) {
+    const specs = rows.filter((k) => k.question_id === q).map(specFromKey);
+    const tally = specs.map(() => new Map<string, { answer: string; count: number }>());
+    for (const a of answers.data ?? []) {
+      if (a.question_id !== q) continue;
+      const written = (a.blank_answers as string[]) ?? [];
+      const { results } = checkBlanks(specs, written);
+      specs.forEach((b, i) => {
+        const text = blankText(written[i]);
+        if (results[i] || !text) return;
+        const group = b.matchCase ? text : text.toLowerCase();
+        const seen = tally[i].get(group);
+        tally[i].set(group, { answer: seen?.answer ?? text, count: (seen?.count ?? 0) + 1 });
+      });
+    }
+    const top = tally.flatMap((t, i) => {
+      const best = [...t.values()].sort((x, y) => y.count - x.count || x.answer.localeCompare(y.answer))[0];
+      return best ? [{ n: i + 1, ...best }] : [];
+    });
+    if (top.length) out.set(q, top);
+  }
+  return out;
 }
 
 /** A Fill in the blanks question on the teacher's paper (nothing for other questions). */

@@ -125,7 +125,7 @@ test("2. practice: Check answer once every blank is filled; how many are right a
   await expect(page.locator("body")).not.toContainText(/master/i);
 });
 
-test("3. a quiz: the blanks save and come back; part points per blank; the teacher's paper and the student's review show each blank", async ({ page }) => {
+test("3. a quiz: the blanks save and come back; part points per blank; the results, the teacher's paper and the student's review show each blank", async ({ page }) => {
   await signIn(page, c.studentEmail);
   await page.goto(`/tests/${c.periodQuizId}`);
   const main = page.getByRole("main");
@@ -150,6 +150,8 @@ test("3. a quiz: the blanks save and come back; part points per blank; the teach
   await signIn(page, c.teacherEmail);
   await page.goto(`/classes/${c.courseId}/tests/${c.quizId}/periods/${c.periodId}`);
   await closeTour(page);
+  // By question: each blank's most common wrong answer.
+  await expect(page.getByTestId("blank-top-wrong")).toHaveText("Blank 3, most common wrong answer: “ne” (1)");
   await page.getByTestId("test-result-row").getByRole("link", { name: "View paper" }).click();
   await expect(page.getByTestId("paper-part-points")).toHaveText("Partly right: 2 of 3 points");
   await expect(page.getByTestId("paper-blanks-right")).toHaveText("2 of 3 blanks right");
