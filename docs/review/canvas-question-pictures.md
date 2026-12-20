@@ -140,7 +140,20 @@ P1's migration first (the bucket and `set_question_pictures`).
 
 ## Checks
 
-(Filled in after the full run.)
+- Typecheck, lint, build: clean.
+- Unit tests: 547 passed (the course-import tests updated for pictures,
+  and new ones for reading pictures, export paths and picture ids).
+- DB tests: 452 passed, including 2 new course-import tests (pictures are
+  attached on import; a picture path that isn't the teacher's own, or an
+  import not in review, is refused) and the catalog at 225 RPCs.
+- Browser, the full suite (Chromium and WebKit): 391 passed, 1 failed.
+  - The new spec `e2e/61-canvas-question-pictures.both.spec.ts` and the
+    updated `45-course-import` passed in both browsers (23 tests).
+  - **41 (lab speed) failed, and again on its rerun:** the titration lab
+    drew 25 frames a second where the check wants 30. No lab code differs
+    from `main` on this branch or the ones it's built on, and the
+    computer's database VM was busy throughout. **Rerun 41 on a quiet
+    computer before deploying.**
 
 ## Hand test
 
