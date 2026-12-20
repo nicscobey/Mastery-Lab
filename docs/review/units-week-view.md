@@ -105,7 +105,7 @@ Run in this worktree, heavy jobs one at a time through the shared lock.
     near the row's bottom edge (to check that the whole row is a link),
     and that point was now off-screen. The page was right.
   - Fix (19db14f): scroll the row into view before that click. Same check.
-  - Spec 75 rerun: RERUN75
+  - Spec 75 rerun with the fix: **11 of 11 pass** in both browsers.
 
 ### Noticed, not changed
 
