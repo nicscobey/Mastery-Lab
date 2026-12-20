@@ -13,12 +13,13 @@ import { classPath, testPaperPath, testPath } from "@/lib/paths";
 import { showNumber } from "@/lib/number-answer";
 import { getTestPaper } from "@/lib/test-results";
 import { durationLabel, eventText, percentLabel, scoreLabel } from "@/lib/test-rules";
+import { CHOICE_LETTERS } from "@/lib/choice-letters";
 
 export const metadata: Metadata = {
   title: "Paper",
 };
 
-const LETTERS = "ABCDEF";
+const LETTERS = CHOICE_LETTERS;
 
 // One student's paper (docs/redesign-phase-8-plan.md, 8a): each answer with
 // right and wrong, and the timeline of what happened during the sitting.

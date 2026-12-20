@@ -10,6 +10,7 @@ import { releaseHeldQuestion } from "@/lib/test-actions";
 import { heldNote } from "@/lib/test-rules";
 import { numberKeySummary, showNumber } from "@/lib/number-answer";
 import { plainText } from "@/lib/question-pictures";
+import { CHOICE_LETTERS } from "@/lib/choice-letters";
 
 /** This class's answers to one question: all periods together, and each period. */
 export type QuestionStats = {
@@ -24,7 +25,7 @@ export type QuestionStats = {
   byPeriod: { label: string; answers: number; correct: number }[];
 };
 
-const LETTERS = "ABCDEF";
+const LETTERS = CHOICE_LETTERS;
 
 /**
  * One question on a skill page: a row (number, prompt, status, correct this

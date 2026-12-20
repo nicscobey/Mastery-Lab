@@ -14,10 +14,10 @@ import { usePictureUploads } from "@/app/ui/use-picture-uploads";
 import type { NumberSpec } from "@/lib/number-answer";
 import { pictureIds, pictureMarker, textParts, type EditorPicture } from "@/lib/question-pictures";
 import { choicePlainFromRich, richFromPlain } from "@/lib/question-rich";
+import { CHOICE_LETTERS, LONG_CHOICE_LIST, MAX_CHOICES } from "@/lib/choice-letters";
 
 const MIN_CHOICES = 2;
-const MAX_CHOICES = 6;
-const letters = "ABCDEF";
+const letters = CHOICE_LETTERS;
 
 /** A choice's words, and its picture (shown above the words) if it has one. */
 type Choice = { key: number; body: string; picture: string | null; /** The words as rich text (Short level), without the picture. */ html: string };
@@ -327,6 +327,11 @@ function EditorFields({
           >
             Add choice
           </button>
+        )}
+        {choices.length > LONG_CHOICE_LIST && (
+          <p className="mt-2 text-xs text-slate-500" data-testid="long-choice-list">
+            Long lists are harder to read; most questions use 4 or 5.
+          </p>
         )}
         <label className="mt-4 flex items-start gap-3 text-sm text-slate-700">
           <input

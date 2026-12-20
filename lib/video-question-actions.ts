@@ -9,6 +9,7 @@ import type { NumberSpec } from "@/lib/number-answer";
 import type { QuestionKind } from "@/lib/video-questions";
 import { choicePlainFromRich, plainFromRich } from "@/lib/question-rich";
 import { sanitizeRich } from "@/lib/rich-text-levels";
+import { MAX_CHOICES } from "@/lib/choice-letters";
 
 // Questions on a video's timeline (docs/unit-videos-design.md, V2). Every
 // write is an RPC that checks the video is the teacher's. Once students have
@@ -60,7 +61,7 @@ type Rich = { prompt: string; feedback: string; choices: string[] | null };
 function withRich(f: QuestionFields): { fields: QuestionFields; rich: Rich | null } | null {
   if (!f || typeof f !== "object" || f.promptHtml === undefined) return { fields: f, rich: null };
   if (typeof f.promptHtml !== "string" || (f.feedbackHtml !== undefined && typeof f.feedbackHtml !== "string")) return null;
-  if (f.choicesHtml !== undefined && (!Array.isArray(f.choicesHtml) || f.choicesHtml.length > 6 || f.choicesHtml.some((c) => typeof c !== "string"))) return null;
+  if (f.choicesHtml !== undefined && (!Array.isArray(f.choicesHtml) || f.choicesHtml.length > MAX_CHOICES || f.choicesHtml.some((c) => typeof c !== "string"))) return null;
   const prompt = sanitizeRich(f.promptHtml, "question");
   const feedback = sanitizeRich(f.feedbackHtml ?? "", "question");
   const choices = f.choicesHtml ? f.choicesHtml.map((c) => sanitizeRich(c, "short")) : null;
@@ -118,7 +119,7 @@ function toRpc(f: QuestionFields): Record<string, unknown> | null {
     out.prompt = f.prompt;
   }
   if (f.choices !== undefined) {
-    if (!Array.isArray(f.choices) || f.choices.length > 6 || f.choices.some((c) => typeof c !== "string" || c.length > 1000)) return null;
+    if (!Array.isArray(f.choices) || f.choices.length > MAX_CHOICES || f.choices.some((c) => typeof c !== "string" || c.length > 1000)) return null;
     out.choices = f.choices;
   }
   if (f.correctIndex !== undefined) {

@@ -197,7 +197,8 @@ export function madeUpCourse({ title = "Kitchen Science", tag = "", extra = [] }
       item('<p>What is this?</p><img src="$IMS-CC-FILEBASE$/oven.png">'),
       item("<p>About the passage</p>", { passage: true }),
       item("<p>How many grams?</p>", { type: "numerical_question", choices: [] }),
-      item("<p>Pick one of seven</p>", { choices: ["1", "2", "3", "4", "5", "6", "7"] }),
+      // More than STEMwise's 20 choices (K1): stays behind.
+      item("<p>Pick one of twenty-one</p>", { choices: Array.from({ length: 21 }, (_, i) => String(i + 1)) }),
       item("<p>Two right answers</p>", { right: [0, 1] }),
     ]),
     bank(t("bank3"), "Sugar", numbered(3, "Sugar")),

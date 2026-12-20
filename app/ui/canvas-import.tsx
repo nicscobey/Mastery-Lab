@@ -12,6 +12,7 @@ import { importQuestionBatch, type ImportTarget } from "@/lib/import-actions";
 import { IMPORT_BATCH_SIZE } from "@/lib/import-limits";
 import { numberKeySummary } from "@/lib/number-answer";
 import { classUnitsPath, skillPath } from "@/lib/paths";
+import { CHOICE_LETTERS } from "@/lib/choice-letters";
 
 type Objective = { id: string; label: string };
 type Unit = { id: string; title: string };
@@ -345,7 +346,7 @@ function CanvasImportSteps({
                                   : "border-slate-200 text-slate-700"
                               }`}
                             >
-                              <span className="font-semibold">{"ABCDEF"[i]}.</span>
+                              <span className="font-semibold">{CHOICE_LETTERS[i]}.</span>
                               <span className="min-w-0 flex-1">{c}</span>
                               {correct && <span className="shrink-0 text-xs font-semibold text-accent-700">Correct</span>}
                             </li>

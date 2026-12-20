@@ -23,6 +23,7 @@ import {
   type BuilderItem,
 } from "@/lib/test-rules";
 import type { BuilderQuestion, BuilderSkill } from "@/lib/tests";
+import { CHOICE_LETTERS, LONG_CHOICE_LIST, MAX_CHOICES } from "@/lib/choice-letters";
 
 // The test builder (docs/redesign-phase-8-plan.md, 8a): settings on top, the
 // test's questions grouped by skill on the left, and Add questions on the
@@ -535,8 +536,7 @@ function RandomBlock({
   );
 }
 
-const MAX_CHOICES = 6;
-const letters = "ABCDEF";
+const letters = CHOICE_LETTERS;
 
 function WriteQuestion({ courseId, testId, skills, units }: { courseId: string; testId: string; skills: BuilderSkill[]; units: Units }) {
   // A new form after each save.
@@ -650,6 +650,11 @@ function WriteFields({
           >
             + Add a choice
           </button>
+        )}
+        {choices.length > LONG_CHOICE_LIST && (
+          <p className="mt-2 text-xs text-slate-500" data-testid="long-choice-list">
+            Long lists are harder to read; most questions use 4 or 5.
+          </p>
         )}
       </fieldset>
       )}

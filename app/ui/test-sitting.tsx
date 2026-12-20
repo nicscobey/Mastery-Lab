@@ -28,6 +28,7 @@ import {
 import { reachQuestion, saveTestAnswer, saveTestNumberAnswer, startTestAttempt, submitTestAttempt, testHeartbeat } from "@/lib/test-sitting-actions";
 import { EMPTY_ANSWER, NumberAnswerInput, readAnswer, type TypedAnswer } from "@/app/ui/number-answer-input";
 import { checkNumber, hintFor, readNumber, showNumber, shownAnswerText, type NumberSpec } from "@/lib/number-answer";
+import { CHOICE_LETTERS } from "@/lib/choice-letters";
 
 // The student's sitting (docs/redesign-phase-8-plan.md, 8a): the rules, then
 // full screen, all questions on one page with a navigator, a timer from the
@@ -69,7 +70,7 @@ function sendEvent(attemptId: string, kind: EventKind, detail: Record<string, un
   }).catch(() => {});
 }
 
-const LETTERS = "ABCDEF";
+const LETTERS = CHOICE_LETTERS;
 
 export function TestTaker({
   periodTestId,

@@ -8,6 +8,7 @@ import { questionEditPath, skillPath } from "@/lib/paths";
 import { QUESTION_PICTURES_BUCKET } from "@/lib/question-pictures-data";
 import { readRichQuestion, type RichQuestion } from "@/lib/question-rich";
 import { createClient } from "@/lib/supabase/server";
+import { MAX_CHOICES, MIN_CHOICES } from "@/lib/choice-letters";
 
 // Every write goes through a database RPC, which checks ownership, question
 // state (issued questions are frozen) and the pool rules. These actions
@@ -113,7 +114,7 @@ export async function setObjectiveArchived(
 
 /**
  * Creates (questionId null) or updates a question. The form posts:
- * prompt, choice (2-6, in order), correct (1-based), explanation,
+ * prompt, choice (2-20, in order), correct (1-based), explanation,
  * objectiveId (the skill to save into), course (the class the teacher is
  * working in), shuffle ("on" when checked) and intent ("draft" or "activate").
  */
@@ -160,7 +161,7 @@ export async function saveQuestion(
   if (explanation.length > 5000) return { error: "Keep the explanation to 5,000 characters or fewer." };
   if (rich?.problem) return { error: rich.problem };
   if (isNumber) return saveNumberQuestion(questionId, { objectiveId, courseId, prompt, explanation, activate, rich }, formData);
-  if (choices.length < 2 || choices.length > 6) return { error: "A question needs 2 to 6 answer choices." };
+  if (choices.length < MIN_CHOICES || choices.length > MAX_CHOICES) return { error: `A question needs ${MIN_CHOICES} to ${MAX_CHOICES} answer choices.` };
   if (choices.some((c) => !c)) return { error: "Fill in every answer choice, or remove the empty ones." };
   if (choices.some((c) => c.length > 1000)) return { error: "Keep each answer choice to 1,000 characters or fewer." };
   if (!Number.isInteger(correct) || correct < 1 || correct > choices.length) {

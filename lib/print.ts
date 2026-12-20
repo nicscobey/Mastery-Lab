@@ -4,6 +4,7 @@
 // drawn and saved by the database (create_print_set).
 
 import type { PictureMap } from "@/lib/question-pictures";
+import { CHOICE_LETTERS } from "@/lib/choice-letters";
 
 export type PrintMode = "same" | "versions";
 export type PrintKeys = "one" | "per_version";
@@ -88,7 +89,7 @@ export function printCount(mode: PrintMode, versions: number | null): number | n
   return mode === "same" ? 1 : versions;
 }
 
-export const LETTERS = "ABCDEFGHIJ";
+export const LETTERS = CHOICE_LETTERS;
 export const letter = (i: number) => LETTERS[i] ?? String(i + 1);
 
 export type PrintedChoice = { id: string; body: string; body_html?: string | null };

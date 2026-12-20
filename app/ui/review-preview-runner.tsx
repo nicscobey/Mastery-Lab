@@ -12,6 +12,7 @@ import { MASTERY_RULE } from "@/lib/mastery-rule";
 import { checkNumber, hintFor, shownAnswerText, shownOf, type OffPart } from "@/lib/number-answer";
 import type { SheetId } from "@/lib/reference-sheets/registry";
 import type { PreviewQuestion, ReviewPreview } from "@/lib/reviews";
+import { CHOICE_LETTERS } from "@/lib/choice-letters";
 
 // The teacher's "Try it" preview: the practice screen students see, run
 // entirely in the browser. Nothing is saved, there's no full screen, and no
@@ -19,7 +20,7 @@ import type { PreviewQuestion, ReviewPreview } from "@/lib/reviews";
 // objectives in turn, every 4th card from a mastered one, no repeat within
 // 5 cards); mastery uses the same rule as the database.
 
-const LETTERS = "ABCDEF";
+const LETTERS = CHOICE_LETTERS;
 
 type Answer = { questionId: string; correct: boolean };
 type DealtCard = { objectiveId: string; question: PreviewQuestion; choices: { id: string; body: string; body_html?: string | null }[] };

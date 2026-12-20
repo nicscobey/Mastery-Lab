@@ -136,7 +136,7 @@ function toText(node: XmlNode | undefined, sink?: PictureSink): PlainText {
 }
 
 /** Choices that talk about each other ("All of the above") keep their order. */
-const ORDERED = /\b(all|none|both|neither) of (the )?(above|these|those)\b|\b(the )?above\b|\b(both )?[a-f] (and|or|&) [a-f]\b|\bchoices? [a-f]\b/i;
+const ORDERED = /\b(all|none|both|neither) of (the )?(above|these|those)\b|\b(the )?above\b|\b(both )?[a-t] (and|or|&) [a-t]\b|\bchoices? [a-t]\b/i;
 
 export function readQuestion(item: XmlNode): CourseQuestion | SkippedQuestion {
   const meta = metadata(item);

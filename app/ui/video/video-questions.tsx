@@ -21,6 +21,7 @@ import { byTime, clampAt, defaultRewatchFrom, isScored, pointsLabel, questionPro
 import { formatTime, parseTime } from "@/lib/videos";
 import { FullEditor } from "@/app/ui/editor/full-editor";
 import { choicePlainFromRich, plainFromRich, richFromPlain } from "@/lib/question-rich";
+import { MAX_CHOICES } from "@/lib/choice-letters";
 
 // "Video & questions" (docs/unit-videos-design.md, Teacher 2): the questions
 // on the timeline. Markers sit on the timeline: click one to edit it, drag
@@ -28,7 +29,6 @@ import { choicePlainFromRich, plainFromRich, richFromPlain } from "@/lib/questio
 // 4:05" uses the player's current time; "Pick from question bank" adds
 // copies of bank questions there.
 
-const MAX_CHOICES = 6;
 
 export function QuestionTimeline({
   courseId,

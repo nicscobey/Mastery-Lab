@@ -127,7 +127,10 @@ test("a question that can't come over says why, and is never half brought over",
   assert.equal(why(item("<p>".repeat(60_000))), "too-long");
   assert.equal(why(item("<p>x</p>", { choices: ["a", " "] })), "blank-choice");
   assert.equal(why(item("<p>x</p>", { choices: ["a"] })), "choices");
-  assert.equal(why(item("<p>x</p>", { choices: [..."abcdefg"] })), "choices");
+  // K1: up to 20 choices come over; 21 don't.
+  assert.equal(why(item("<p>x</p>", { choices: [..."abcdefg"] })), "came over");
+  assert.equal(why(item("<p>x</p>", { choices: [..."abcdefghijklmnopqrst"] })), "came over");
+  assert.equal(why(item("<p>x</p>", { choices: [..."abcdefghijklmnopqrstu"] })), "choices");
   assert.equal(why(item("<p>x</p>", { right: [0, 1] })), "answer");
   assert.equal(why(item("<p>x</p>", { right: [] })), "answer");
   for (const reason of ["type", "picture", "formula", "passage", "no-text", "too-long", "blank-choice", "choices", "answer", "number-answer", "picture-missing", "too-many-pictures", "choice-pictures"] as const) {

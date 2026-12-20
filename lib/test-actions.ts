@@ -8,6 +8,7 @@ import { classUnitsPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
 import { readRichQuestion } from "@/lib/question-rich";
 import { itemsPayload, pointsProblem, readItems } from "@/lib/test-rules";
+import { MAX_CHOICES, MIN_CHOICES } from "@/lib/choice-letters";
 
 // Tests in a class (docs/redesign-phase-8-plan.md, 8a): their questions
 // (picked, random blocks, written here), archiving, removing and the
@@ -77,7 +78,7 @@ export async function writeTestQuestion(courseId: string, testId: string, _previ
   if (isNumber) {
     if (!spec || typeof spec !== "object") return { error: "Finish the number answer: the line under it says what's missing." };
   } else {
-    if (choices.length < 2 || choices.length > 6) return { error: "A question needs 2 to 6 answer choices." };
+    if (choices.length < MIN_CHOICES || choices.length > MAX_CHOICES) return { error: `A question needs ${MIN_CHOICES} to ${MAX_CHOICES} answer choices.` };
     if (choices.some((c) => !c)) return { error: "Fill in every answer choice, or remove the empty ones." };
     if (choices.some((c) => c.length > 1000)) return { error: "Keep each answer choice to 1,000 characters or fewer." };
     if (!Number.isInteger(correct) || correct < 1 || correct > choices.length) return { error: "Mark the correct answer." };

@@ -1,3 +1,5 @@
+import { MAX_CHOICES, MIN_CHOICES } from "./choice-letters";
+
 // Limits shared by the Canvas importer (browser) and its server action.
 // They mirror the database checks on questions and choices.
 export const LIMITS = {
@@ -6,8 +8,8 @@ export const LIMITS = {
   prompt: 5000,
   choice: 1000,
   explanation: 5000,
-  minChoices: 2,
-  maxChoices: 6,
+  minChoices: MIN_CHOICES,
+  maxChoices: MAX_CHOICES,
 } as const;
 
 /** Questions per server request; larger imports are sent in batches. */

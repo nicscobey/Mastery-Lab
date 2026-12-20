@@ -30,6 +30,7 @@ import {
 } from "@/lib/practice-actions";
 import { EMPTY_ANSWER, NumberAnswerInput, readAnswer, type TypedAnswer } from "@/app/ui/number-answer-input";
 import { hintFor, shownAnswerText, showNumber, type Reading } from "@/lib/number-answer";
+import { CHOICE_LETTERS } from "@/lib/choice-letters";
 
 // One practice session: a continuous loop of cards dealt by the server.
 // Integrity rules (docs/practice-integrity-design.md §4.5–4.8): full screen
@@ -37,7 +38,7 @@ import { hintFor, shownAnswerText, showNumber, type Reading } from "@/lib/number
 // injected page elements are reported. Everything here is a deterrent: the
 // server decides what counts.
 
-const LETTERS = "ABCDEF";
+const LETTERS = CHOICE_LETTERS;
 
 type Phase =
   | "loading"
