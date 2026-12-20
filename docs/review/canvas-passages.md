@@ -136,19 +136,26 @@ never sends a passage, so the new step does nothing for it.
 
 - Typecheck (`next typegen` + `tsc`): clean.
 - Lint: clean.
-- Unit tests: see the final run below. `course-import.test.ts` adds 4
+- Unit tests: 617 of 617 pass. `course-import.test.ts` adds 4
   tests: passages in a bank, passages in a quiz, a missing passage, and
   HTML cleaning. Two earlier tests changed to the new wording: the text
   block note, and a passage question read alone now comes over.
-- DB tests: `course-import.test.mjs` adds 2 tests (20 of 20 pass):
+- DB tests: `course-import.test.mjs` adds 2 tests, and the file passes
+  20 of 20:
   - one passage per skill, shared by its questions; the assessment's
     own passage; re-importing makes no new passage, and a new question
     joins the old one; a student can't call the private step;
   - a passage the database refuses fails its item, and nothing is half
     made.
+  **The full DB suite is still to run.** It was queued behind other
+  sessions' full runs and hadn't started by this batch's stop time.
 - Browser: new spec 78 (lane c), import with passages. It checks the
-  review notes, the skill page groups the questions under the passage,
-  and that again makes no second passage.
+  review notes, that the skill page groups the questions under the
+  passage, and that importing again makes no second passage.
+  - Its first run failed on the test itself: the bank and quiz aren't
+    in a module, and their group starts folded. The spec now opens it.
+  - **The rerun (78 with 45, the course import spec) is still to run.**
+    It was queued like the DB suite.
 - Full browser suite (Chromium and WebKit): **pending (run by the main
   session).**
 
