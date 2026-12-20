@@ -37,6 +37,25 @@ export type CourseQuiz = {
   scoreToKeep: "highest" | "latest" | "average";
   parts: QuizPart[];
 };
+/**
+ * A page of text from the course (R5): a page, the front page, an
+ * assignment's instructions, or the syllabus. Its HTML is as Canvas wrote it
+ * (page-html.ts converts it).
+ */
+export type CourseDoc = {
+  /** Canvas's id for it (the manifest's identifier); "syllabus" for the syllabus. */
+  id: string;
+  role: "page" | "front" | "assignment" | "syllabus";
+  title: string;
+  html: string;
+  /** The module it's in (the first, if several); null: none. */
+  moduleId: string | null;
+  /** Assignments: how students hand it in, as Canvas says ("online_upload,online_text_entry"). */
+  submission?: string;
+};
+/** A file in the export (web_resources). */
+export type CourseFile = { id: string; path: string; name: string; bytes: number; moduleId: string | null };
+
 export type CourseExport = {
   id: string;
   title: string;
@@ -49,7 +68,30 @@ export type CourseExport = {
   assignments: { title: string; kind: string }[];
   counts: { files: number; links: number; tools: number; discussions: number; announcements: number; headings: number; rubrics: number; outcomes: number; assignmentGroups: number };
   hasSyllabus: boolean;
+  /** Pages, assignments and the syllabus, in module order, then the rest by title (R5). */
+  docs: CourseDoc[];
+  /** Every file in the export, by path (R5). */
+  files: CourseFile[];
 };
+
+/** The longest page kept, as Canvas wrote it. */
+export const DOC_MAX = 500_000;
+const bodyOf = (html: string) => (/<body[^>]*>([\s\S]*)<\/body>/i.exec(html)?.[1] ?? html).trim();
+const titleOf = (html: string) =>
+  decodeText(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+const metaOf = (html: string, name: string) => new RegExp(`<meta[^>]*name="${name}"[^>]*content="([^"]*)"`, "i").exec(html)?.[1] ?? null;
+function decodeText(s: string): string {
+  return s
+    .replace(/&nbsp;/g, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&amp;/g, "&");
+}
+const utf8 = new TextDecoder();
 
 const clip = (s: string, n: number) => s.replace(/\s+/g, " ").trim().slice(0, n).trim();
 const yes = (s: string) => s === "true";
@@ -233,6 +275,73 @@ export function readCourse(files: Map<string, Uint8Array>): CourseExport {
   }
   pages.sort((a, b) => a.title.localeCompare(b.title, "en", { numeric: true }));
 
+  // ---- Pages, assignments, the syllabus and files (R5) --------------------
+  const moduleOf = new Map<string, string>();
+  for (const m of modules) for (const i of m.items) if (i.ref && !moduleOf.has(i.ref)) moduleOf.set(i.ref, m.id);
+  const text = (name: string) => {
+    const bytes = files.get(name);
+    return bytes ? utf8.decode(bytes) : null;
+  };
+  const docs: CourseDoc[] = [];
+  const fileList: CourseFile[] = [];
+  const hrefOf = new Map<string, string>();
+  for (const r of childrenNamed(child(manifest, "resources"), "resource")) {
+    const href = r.attrs.href || child(r, "file")?.attrs.href || "";
+    const id = clip(r.attrs.identifier ?? "", 100);
+    if (!id) continue;
+    hrefOf.set(id, href);
+    if (/^wiki_content\/[^/]+\.html?$/i.test(href)) {
+      const raw = text(href);
+      if (raw === null) continue;
+      const known = inModule.get(id);
+      const slug = href.replace(/^wiki_content\//i, "").replace(/\.html?$/i, "");
+      const spoken = clip(slug.replace(/-/g, " "), 200);
+      docs.push({
+        id,
+        role: metaOf(raw, "front_page") === "true" ? "front" : "page",
+        title: clip(known?.title || titleOf(raw) || spoken.charAt(0).toUpperCase() + spoken.slice(1), 200) || "Page",
+        html: bodyOf(raw).slice(0, DOC_MAX),
+        moduleId: moduleOf.get(id) ?? null,
+      });
+    } else if (href.startsWith("web_resources/")) {
+      let path = href;
+      try {
+        path = decodeURIComponent(href);
+      } catch {
+        // Keep it as written.
+      }
+      const name = path.split("/").pop() || "file";
+      const bytes = files.get(path)?.byteLength ?? files.get(href)?.byteLength ?? 0;
+      fileList.push({ id, path: files.has(path) ? path : href, name: clip(name, 200), bytes, moduleId: moduleOf.get(id) ?? null });
+    }
+  }
+  for (const name of files.keys()) {
+    const folder = /^([^/]+)\/assignment_settings\.xml$/.exec(name)?.[1];
+    if (!folder) continue;
+    const a = open(name)!;
+    const kind = textOf(a, "submission_types");
+    // Quizzes and discussions come over (or are listed) as themselves.
+    if (/online_quiz|discussion_topic/.test(kind)) continue;
+    const id = clip(a.attrs.identifier || folder, 100);
+    const href = hrefOf.get(id) ?? [...files.keys()].find((f) => f.startsWith(`${folder}/`) && /\.html?$/i.test(f)) ?? "";
+    const raw = text(href) ?? "";
+    docs.push({
+      id,
+      role: "assignment",
+      title: clip(textOf(a, "title"), 200) || "Assignment",
+      html: bodyOf(raw).slice(0, DOC_MAX),
+      moduleId: moduleOf.get(id) ?? null,
+      submission: clip(kind, 200),
+    });
+  }
+  const syllabusHtml = text("course_settings/syllabus.html");
+  if (syllabusHtml !== null && bodyOf(syllabusHtml).replace(/<[^>]+>|&nbsp;|\s/g, "") !== "") {
+    docs.push({ id: "syllabus", role: "syllabus", title: "Syllabus", html: bodyOf(syllabusHtml).slice(0, DOC_MAX), moduleId: null });
+  }
+  const docOrder = (d: CourseDoc) => order.get(d.id) ?? Infinity;
+  docs.sort((a, b) => docOrder(a) - docOrder(b) || a.title.localeCompare(b.title, "en", { numeric: true }));
+  fileList.sort((a, b) => a.path.localeCompare(b.path, "en", { numeric: true }));
+
   const assignments: CourseExport["assignments"] = [];
   for (const name of files.keys()) {
     if (!/^[^/]+\/assignment_settings\.xml$/.test(name)) continue;
@@ -244,6 +353,6 @@ export function readCourse(files: Map<string, Uint8Array>): CourseExport {
   return {
     id: clip(canvasId || settings.attrs.identifier || "", 100),
     title: clip(textOf(settings, "title") || textOf(context, "course_name"), 200) || "Canvas course",
-    url, modules, banks, quizzes, pages, assignments, counts, hasSyllabus,
+    url, modules, banks, quizzes, pages, assignments, counts, hasSyllabus, docs, files: fileList,
   };
 }

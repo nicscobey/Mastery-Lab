@@ -63,13 +63,13 @@ export function decodeEntities(text: string): string {
   });
 }
 
-function attribute(source: string, name: string): string | null {
+export function attribute(source: string, name: string): string | null {
   const m = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, "i").exec(source);
   return m ? decodeEntities(m[1] ?? m[2] ?? m[3] ?? "") : null;
 }
 
 /** A Canvas equation picture's LaTeX, or null for an ordinary picture. */
-function equationOf(attrs: string): string | null {
+export function equationOf(attrs: string): string | null {
   const isEquation = /\bequation_image\b/.test(attribute(attrs, "class") ?? "") || /\/equation_images\//.test(attribute(attrs, "src") ?? "");
   if (!isEquation) return null;
   const written = attribute(attrs, "data-equation-content") ?? attribute(attrs, "title") ?? attribute(attrs, "alt")?.replace(/^\s*LaTeX:\s*/i, "");
