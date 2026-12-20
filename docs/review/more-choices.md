@@ -44,6 +44,12 @@ more than 6 choices.
    checks that 7 and 20 come over.
 3. **Print letters** come from the same constant (they went to J before).
 
+## Real course (local only, never committed)
+
+Planned on this computer before and after: the 10 questions that stayed
+behind for having 7 choices now come over; none stays behind for its number
+of choices.
+
 ## Checks
 
 Pending.
