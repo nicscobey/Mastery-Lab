@@ -17,9 +17,25 @@ import {
   type QuestionFields,
 } from "@/lib/video-question-actions";
 import { numberKeySummary, type NumberSpec } from "@/lib/number-answer";
-import { byTime, clampAt, defaultRewatchFrom, isScored, pointsLabel, questionProblem, type QuestionKind, type TeacherQuestion } from "@/lib/video-questions";
+import {
+  byTime,
+  choiceHtmlWithPicture,
+  choiceWithPicture,
+  clampAt,
+  defaultRewatchFrom,
+  draftPictureIds,
+  isScored,
+  pointsLabel,
+  questionProblem,
+  type QuestionKind,
+  type TeacherQuestion,
+} from "@/lib/video-questions";
 import { formatTime, parseTime } from "@/lib/videos";
 import { FullEditor } from "@/app/ui/editor/full-editor";
+import { PictureCard } from "@/app/ui/picture-text-field";
+import { QuestionRichField } from "@/app/ui/question-rich-field";
+import { usePictureUploads } from "@/app/ui/use-picture-uploads";
+import { plainText } from "@/lib/question-pictures";
 import { choicePlainFromRich, plainFromRich, richFromPlain } from "@/lib/question-rich";
 import { MAX_CHOICES } from "@/lib/choice-letters";
 
@@ -168,7 +184,7 @@ export function QuestionList({
           >
             <span className="w-12 shrink-0 font-medium text-slate-900 tabular-nums">{formatTime(q.at)}</span>
             <span className="min-w-0 flex-1 truncate text-slate-800">
-              {i + 1}. {q.prompt}
+              {i + 1}. {plainText(q.prompt)}
             </span>
             <span className="shrink-0 text-xs text-slate-500">
               {q.pending && <span className="mr-2 font-medium text-amber-800">Not applied yet</span>}
@@ -186,7 +202,7 @@ export function QuestionList({
 function pendingWords(q: TeacherQuestion): string {
   const p = q.pending ?? {};
   const parts = [
-    p.correctIndex !== undefined ? `a new right answer (${q.choices[p.correctIndex]?.body ?? `choice ${p.correctIndex + 1}`})` : null,
+    p.correctIndex !== undefined ? `a new right answer (${plainText(q.choices[p.correctIndex]?.body ?? `choice ${p.correctIndex + 1}`)})` : null,
     p.points !== undefined ? pointsLabel(p.points) : null,
     p.graded !== undefined ? (p.graded ? "counts toward the grade" : "doesn't count toward the grade") : null,
   ].filter(Boolean);
@@ -198,7 +214,10 @@ type Draft = {
   kind: QuestionKind;
   at: string;
   prompt: string;
+  /** Each choice's words (rich text, without its picture). */
   choices: string[];
+  /** Each choice's picture (shown above its words), by id; null: none. */
+  choicePictures: (string | null)[];
   /** One per choice, so a choice's editor stays with it when one above is removed. */
   choiceKeys: number[];
   correctIndex: number | null;
@@ -216,7 +235,8 @@ const draftOf = (q: TeacherQuestion): Draft => ({
   kind: q.kind,
   at: formatTime(q.at),
   prompt: q.promptHtml || richFromPlain(q.prompt),
-  choices: q.choices.map((c) => c.body_html || richFromPlain(c.body, "short")),
+  choices: q.choices.map((c) => choiceWithPicture(c.body, c.body_html).html),
+  choicePictures: q.choices.map((c) => choiceWithPicture(c.body, c.body_html).picture),
   choiceKeys: q.choices.map((_, i) => i),
   // Changes waiting to be applied show as the question will be.
   correctIndex: q.pending?.correctIndex ?? q.correctIndex,
@@ -245,9 +265,12 @@ export function QuestionEditor({
   onDone,
   onSaved,
   justAdded = false,
+  teacherId,
 }: {
   courseId: string;
   videoId: string;
+  /** The teacher's own folder for new pictures. */
+  teacherId: string;
   /** null: a new question at `newAt`. */
   question: TeacherQuestion | null;
   newAt: number;
@@ -270,6 +293,7 @@ export function QuestionEditor({
           at: formatTime(newAt),
           prompt: "",
           choices: ["", "", "", ""],
+          choicePictures: [null, null, null, null],
           choiceKeys: [0, 1, 2, 3],
           correctIndex: null,
           number: null,
@@ -285,6 +309,20 @@ export function QuestionEditor({
   const [saved, setSaved] = useState(justAdded);
   const [pending, start] = useTransition();
   const locked = (question?.answered ?? 0) > 0;
+  // Pictures (as in the question bank's editor): uploaded at once into the
+  // teacher's folder; the question points at them when it's saved.
+  const pictures = usePictureUploads(question?.pictures ?? [], teacherId);
+  const choicePictureInput = useRef<HTMLInputElement>(null);
+  const choiceForPicture = useRef<number | null>(null);
+  const inUse = draftPictureIds(d);
+  const uploading = pictures.busy(inUse);
+  const pictureFailed = pictures.failed(inUse);
+  const setChoicePicture = (index: number, picture: string | null) => {
+    const old = d.choicePictures[index];
+    if (old && old !== picture) pictures.forget(old);
+    setD((x) => ({ ...x, choicePictures: x.choicePictures.map((p, j) => (j === index ? picture : p)) }));
+    setSaved(false);
+  };
   const set = (patch: Partial<Draft>) => {
     setD((x) => ({ ...x, ...patch }));
     setSaved(false);
@@ -310,11 +348,15 @@ export function QuestionEditor({
     const atSec = parseTime(d.at);
     if (atSec === null) return setError("Use a time like 4:05.");
     if (atSec < range.start || (range.end !== null && atSec > range.end)) return setError("Put the question inside the part students watch.");
+    if (uploading) return setError("Wait for the picture to finish uploading, then save.");
+    if (pictureFailed) return setError("A picture didn't upload. Retry it or remove it, then save.");
     const points = Number(d.points);
+    // A choice saves with its picture first (a choice can be a picture with no words).
+    const choicesHtml = d.choices.map((c, i) => choiceHtmlWithPicture(d.choicePictures[i] ?? null, c));
     const problem = questionProblem({
       kind: d.kind,
       prompt: plainFromRich(d.prompt),
-      choices: d.choices.map((c) => choicePlainFromRich(c)),
+      choices: choicesHtml.map((c) => choicePlainFromRich(c)),
       correctIndex: d.correctIndex,
       number: d.number,
       points: isScored(d.kind) ? points : 1,
@@ -331,10 +373,11 @@ export function QuestionEditor({
       rewatchFrom: from,
       feedback: plainFromRich(d.feedback).trim(),
       feedbackHtml: d.feedback,
+      pictures: pictures.saved(inUse),
     };
     if (d.kind === "choice") {
-      fields.choices = d.choices.map((c) => choicePlainFromRich(c));
-      fields.choicesHtml = d.choices;
+      fields.choices = choicesHtml.map((c) => choicePlainFromRich(c));
+      fields.choicesHtml = choicesHtml;
       fields.correctIndex = d.correctIndex!;
       fields.points = points;
       fields.graded = d.graded;
@@ -413,13 +456,23 @@ export function QuestionEditor({
         Pauses at
         <input value={d.at} onChange={(e) => set({ at: e.target.value })} className={`${inputClass} w-24`} data-testid="question-at" />
       </label>
-      <FullEditor label="Question" level="question" value={d.prompt} onChange={(html) => set({ prompt: html })} testId="question-prompt" />
+      <QuestionRichField
+        name="prompt"
+        label="Question"
+        initialText=""
+        initialHtml={d.prompt}
+        onChange={(_, html) => set({ prompt: html })}
+        pictures={pictures}
+        where="question"
+        testId="question-prompt"
+      />
       {d.kind === "choice" && (
         <fieldset>
           <legend className="text-sm font-medium text-slate-700">Choices (select the right one)</legend>
           <div className="mt-1 space-y-2">
             {d.choices.map((c, i) => (
-              <div key={d.choiceKeys[i]} className="flex items-center gap-2">
+              <div key={d.choiceKeys[i]} className="space-y-2">
+              <div className="flex items-center gap-2">
                 <input
                   type="radio"
                   name={`${id}-right`}
@@ -437,31 +490,94 @@ export function QuestionEditor({
                     singleLine
                     compact
                     value={c}
+                    placeholder={d.choicePictures[i] ? "Words with the picture (optional)" : undefined}
                     onChange={(html) => set({ choices: d.choices.map((y, j) => (j === i ? html : y)) })}
                     testId="question-choice"
                   />
                 </div>
+                {!d.choicePictures[i] && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      choiceForPicture.current = i;
+                      choicePictureInput.current?.click();
+                    }}
+                    aria-label={`Add a picture to choice ${i + 1}`}
+                    className="shrink-0 rounded-md px-2 py-1 text-sm text-slate-500 hover:bg-slate-100"
+                  >
+                    Picture
+                  </button>
+                )}
                 {!locked && d.choices.length > 2 && (
                   <button
                     type="button"
                     aria-label={`Remove choice ${i + 1}`}
                     className="rounded px-1.5 text-slate-500 hover:text-red-700"
-                    onClick={() =>
+                    onClick={() => {
+                      const old = d.choicePictures[i];
+                      if (old) pictures.forget(old);
                       set({
                         choices: d.choices.filter((_, j) => j !== i),
+                        choicePictures: d.choicePictures.filter((_, j) => j !== i),
                         choiceKeys: d.choiceKeys.filter((_, j) => j !== i),
                         correctIndex: d.correctIndex === null ? null : d.correctIndex === i ? null : d.correctIndex > i ? d.correctIndex - 1 : d.correctIndex,
-                      })
-                    }
+                      });
+                    }}
                   >
                     ×
                   </button>
                 )}
               </div>
+              {d.choicePictures[i] && (
+                <div className="ml-6">
+                  <PictureCard
+                    n={0}
+                    where={`choice ${i + 1}`}
+                    picture={pictures.pictures[d.choicePictures[i]!]}
+                    first
+                    last
+                    onAlt={(alt) => pictures.setAlt(d.choicePictures[i]!, alt)}
+                    onRetry={() => pictures.retry(d.choicePictures[i]!)}
+                    onReplace={() => {
+                      choiceForPicture.current = i;
+                      choicePictureInput.current?.click();
+                    }}
+                    onRemove={() => setChoicePicture(i, null)}
+                  />
+                </div>
+              )}
+              </div>
             ))}
           </div>
+          <input
+            ref={choicePictureInput}
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            className="sr-only"
+            tabIndex={-1}
+            // Opened by a choice's "Picture" button.
+            aria-hidden="true"
+            data-testid="picture-file-choice"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              const index = choiceForPicture.current;
+              if (!file || index === null) return;
+              const added = pictures.add(file);
+              if (!added) {
+                setError("That picture can't be used. Use a PNG, JPEG, GIF or WebP file under 10 MB.");
+                return;
+              }
+              const old = d.choicePictures[index];
+              if (old) {
+                const alt = pictures.pictures[old]?.alt;
+                if (alt) pictures.setAlt(added, alt);
+              }
+              setChoicePicture(index, added);
+            }}
+          />
           {!locked && d.choices.length < MAX_CHOICES && (
-            <button type="button" className="mt-2 text-sm font-medium text-brand-700 hover:underline" onClick={() => set({ choices: [...d.choices, ""], choiceKeys: [...d.choiceKeys, Math.max(-1, ...d.choiceKeys) + 1] })}>
+            <button type="button" className="mt-2 text-sm font-medium text-brand-700 hover:underline" onClick={() => set({ choices: [...d.choices, ""], choicePictures: [...d.choicePictures, null], choiceKeys: [...d.choiceKeys, Math.max(-1, ...d.choiceKeys) + 1] })}>
               + Add a choice
             </button>
           )}
@@ -524,12 +640,15 @@ export function QuestionEditor({
               to {d.at || "the question"}. Empty: from {defaultFrom === range.start ? "the start" : "the question before"} ({formatTime(defaultFrom)}).
             </span>
           </label>
-          <FullEditor
+          <QuestionRichField
+            name="feedback"
             label="Feedback after a wrong answer (optional)"
-            level="question"
-            compact
-            value={d.feedback}
-            onChange={(html) => set({ feedback: html })}
+            initialText=""
+            initialHtml={d.feedback}
+            onChange={(_, html) => set({ feedback: html })}
+            pictures={pictures}
+            where="feedback"
+            maxLength={20_000}
             testId="question-feedback"
           />
         </>
@@ -539,8 +658,13 @@ export function QuestionEditor({
           {error}
         </p>
       )}
+      {(uploading || pictureFailed) && (
+        <p className="text-sm text-slate-600" data-testid="picture-save-state" aria-live="polite">
+          {uploading ? "Not saved yet: a picture is still uploading…" : "Not saved yet: a picture didn't upload. Retry it or remove it."}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className={primaryButtonClass} disabled={pending} onClick={save} data-testid="question-save">
+        <button type="button" className={primaryButtonClass} disabled={pending || uploading || pictureFailed} onClick={save} data-testid="question-save">
           {pending ? "Saving…" : question ? "Save changes" : "Add question"}
         </button>
         {saved && (

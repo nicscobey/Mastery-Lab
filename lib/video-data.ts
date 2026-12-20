@@ -1,6 +1,8 @@
 import { io } from "next/cache";
 import type { ClassContent } from "@/lib/class-content";
 import { isUuid } from "@/lib/classes";
+import { hasPictures, plainText } from "@/lib/question-pictures";
+import { videoEditorPictures } from "@/lib/question-pictures-data";
 import { getStudentEmails } from "@/lib/student-emails";
 import { createClient } from "@/lib/supabase/server";
 import type { VideoAnswer } from "@/lib/video-results";
@@ -215,6 +217,11 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
     set.add(a.student_id as string);
     answeredBy.set(a.question_id as string, set);
   }
+  // Pictures only for questions whose text points at one.
+  const pictured = (qRows.data ?? [])
+    .filter((q) => hasPictures(q.prompt as string) || hasPictures(q.feedback as string | null) || (choicesFor.get(q.id as string) ?? []).some((c) => hasPictures(c.body)))
+    .map((q) => q.id as string);
+  const picturesOf = await videoEditorPictures(supabase, pictured);
   const questions: TeacherQuestion[] = (qRows.data ?? []).map((q) => {
     const choices = (choicesFor.get(q.id as string) ?? []).sort((a, b) => a.position - b.position).map(({ id, body, body_html }) => ({ id, body, body_html }));
     const key = keyFor.get(q.id as string);
@@ -237,6 +244,7 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
       bankQuestionId: (q.bank_question_id as string | null) ?? null,
       answered: answeredBy.get(q.id as string)?.size ?? 0,
       pending: pendingOf(q.pending as Record<string, unknown> | null),
+      pictures: picturesOf[q.id as string] ?? [],
     };
   });
 
@@ -327,7 +335,7 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
         id: sk.id,
         title: sk.title,
         // All that apply can't go in a video yet (K2), so it isn't offered.
-        questions: (bank.data ?? []).filter((q) => q.objective_id === sk.id && q.answer_type !== "choices" && q.answer_type !== "blanks").map((q) => ({ id: q.id as string, prompt: q.prompt as string, number: q.answer_type === "number" })),
+        questions: (bank.data ?? []).filter((q) => q.objective_id === sk.id && q.answer_type !== "choices" && q.answer_type !== "blanks").map((q) => ({ id: q.id as string, prompt: plainText(q.prompt as string), number: q.answer_type === "number" })),
       })),
     categories: (categories.data ?? []).map((c) => ({ id: c.id as string, name: c.name as string })),
     defaultCategoryId: ((defaults.data as Record<string, Record<string, unknown>> | null)?.video?.category_id as string | null | undefined) ?? null,

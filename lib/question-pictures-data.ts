@@ -69,6 +69,50 @@ export async function signedLinks(supabase: Supabase, paths: string[]): Promise<
   return links;
 }
 
+/**
+ * Video questions' pictures (video_question_pictures), by question id, then
+ * picture id, as picturesFor does for bank questions. The database decides
+ * who gets which (RLS): the video's teacher every picture; a student of a
+ * period the video is open to, the question's and the choices' pictures, and
+ * the feedback's only after a wrong try. Never throws.
+ */
+export async function videoPicturesFor(supabase: Supabase, questionIds: string[]): Promise<Record<string, PictureMap>> {
+  const out: Record<string, PictureMap> = {};
+  const rows = await videoPictureRows(supabase, questionIds);
+  if (rows.length === 0) return out;
+  const links = await signedLinks(supabase, rows.map((r) => r.path));
+  for (const r of rows) {
+    (out[r.question_id] ??= {})[r.id] = { url: links.get(r.path) ?? null, width: r.width, height: r.height, alt: r.alt_text };
+  }
+  return out;
+}
+
+/** Video questions' pictures as the editor opens them: every place, with links (the teacher's own: RLS). */
+export async function videoEditorPictures(supabase: Supabase, questionIds: string[]): Promise<Record<string, EditorPicture[]>> {
+  const out: Record<string, EditorPicture[]> = {};
+  const rows = await videoPictureRows(supabase, questionIds);
+  if (rows.length === 0) return out;
+  const links = await signedLinks(supabase, rows.map((r) => r.path));
+  for (const r of rows) {
+    (out[r.question_id] ??= []).push({ id: r.id, path: r.path, width: r.width, height: r.height, alt: r.alt_text, url: links.get(r.path) ?? null });
+  }
+  return out;
+}
+
+async function videoPictureRows(supabase: Supabase, questionIds: string[]): Promise<PictureRow[]> {
+  const ids = [...new Set(questionIds)];
+  if (ids.length === 0) return [];
+  const { data, error } = await rowsFor(ids, (some) =>
+    supabase
+      .from("video_question_pictures")
+      .select("question_id, id, place, path, width, height, alt_text")
+      .in("question_id", some)
+      .order("question_id")
+      .order("id"),
+  );
+  return error || !data ? [] : (data as PictureRow[]);
+}
+
 /** A question's pictures as its editor opens them: every place, with links (the teacher's own question: RLS). */
 export async function editorPictures(supabase: Supabase, questionId: string): Promise<EditorPicture[]> {
   const { data, error } = await supabase

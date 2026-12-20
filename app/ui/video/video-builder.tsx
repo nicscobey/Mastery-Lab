@@ -69,6 +69,7 @@ export function VideoBuilder({
   pending,
   now,
   teacherEmail,
+  teacherId,
 }: {
   courseId: string;
   breadcrumb: React.ReactNode;
@@ -86,6 +87,8 @@ export function VideoBuilder({
   now: number;
   /** The teacher's own sign-in email, so "Message N" opens Gmail in that account. */
   teacherEmail: string | null;
+  /** The teacher's own folder for new question pictures. */
+  teacherId: string;
   periods: VideoPeriodRow[];
   /** The class's live periods it isn't assigned to yet. */
   unassigned: { id: string; label: string }[];
@@ -152,7 +155,7 @@ export function VideoBuilder({
         ) : undefined
       }
       panels={{
-        video: <VideoTabPanel courseId={courseId} video={video} questions={questions} skills={skills} />,
+        video: <VideoTabPanel courseId={courseId} video={video} questions={questions} skills={skills} teacherId={teacherId} />,
         settings: (
           <SettingsPanel
             courseId={courseId}
@@ -185,7 +188,19 @@ export function VideoBuilder({
 // ---------------------------------------------------------------------------
 // Video & questions
 
-function VideoTabPanel({ courseId, video, questions, skills }: { courseId: string; video: TeacherVideo; questions: TeacherQuestion[]; skills: VideoSkill[] }) {
+function VideoTabPanel({
+  courseId,
+  video,
+  questions,
+  skills,
+  teacherId,
+}: {
+  courseId: string;
+  video: TeacherVideo;
+  questions: TeacherQuestion[];
+  skills: VideoSkill[];
+  teacherId: string;
+}) {
   const router = useRouter();
   const player = useRef<PlayerHandle>(null);
   const [now, setNow] = useState(video.startSeconds ?? 0);
@@ -297,6 +312,7 @@ function VideoTabPanel({ courseId, video, questions, skills }: { courseId: strin
             all={questions}
             skills={skills}
             range={range}
+            teacherId={teacherId}
             justAdded={panel.added === true}
             onDone={() => setPanel(null)}
             onSaved={(id) => setPanel({ kind: "edit", id })}
@@ -312,6 +328,7 @@ function VideoTabPanel({ courseId, video, questions, skills }: { courseId: strin
             all={questions}
             skills={skills}
             range={range}
+            teacherId={teacherId}
             onDone={() => setPanel(null)}
             onSaved={(id) => setPanel({ kind: "edit", id, added: true })}
           />

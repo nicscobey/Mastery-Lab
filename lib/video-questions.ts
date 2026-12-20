@@ -3,6 +3,8 @@
 // and the tests (lib/test/video-questions.test.ts). No server or browser APIs.
 
 import type { NumberSpec, OffPart, ShownAnswer } from "@/lib/number-answer";
+import { textParts, type EditorPicture, type PictureMap } from "@/lib/question-pictures";
+import { richFromPlain, richPictureIds } from "@/lib/question-rich";
 import { formatTime } from "@/lib/videos";
 
 export type QuestionKind = "choice" | "reflection" | "number";
@@ -36,6 +38,8 @@ export type TeacherQuestion = {
   answered: number;
   /** Changes waiting to be applied (correctIndex 0-based); null: none. */
   pending: { points?: number; graded?: boolean; correctIndex?: number } | null;
+  /** Its pictures (question, choices, feedback), with links, for the editor. */
+  pictures: EditorPicture[];
 };
 
 /** What a student sends for one try. A number is the plain form the page read. */
@@ -76,6 +80,8 @@ export type StudentQuestion = {
   /** A number question: whether it asks for units, and the right answer once it may be shown. */
   asksUnit: boolean;
   rightNumber: ShownAnswer | null;
+  /** Its pictures, with short-lived links made on the server (the database decides which: feedback ones after a wrong try). */
+  pictures?: PictureMap;
 };
 
 export type StudentQuestions = {
@@ -308,4 +314,41 @@ export function questionProblem(q: {
   if (q.correctIndex === null || q.correctIndex >= filled.length) return "Choose the right answer.";
   if (!(q.points > 0) || q.points > 100) return "Points are more than 0, up to 100.";
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Pictures in the editor (docs/review/video-question-pictures.md)
+
+const PICTURE_NODE = /<div data-picture="([0-9a-f-]{36})"><\/div>/g;
+
+/**
+ * A saved choice as the editor holds it: its picture (shown above its words,
+ * as in the question bank) and its words as rich text without the picture.
+ * Text written before rich text keeps its picture in a [[picture:<id>]] line.
+ */
+export function choiceWithPicture(body: string, bodyHtml: string | null | undefined): { picture: string | null; html: string } {
+  if (bodyHtml) {
+    const ids = [...bodyHtml.matchAll(PICTURE_NODE)].map((m) => m[1]);
+    return { picture: ids[0] ?? null, html: bodyHtml.replace(PICTURE_NODE, "") };
+  }
+  const parts = textParts(body);
+  const picture = parts.find((p) => p.kind === "picture");
+  const words = parts.flatMap((p) => (p.kind === "text" ? [p.text] : [])).join("\n");
+  return { picture: picture?.kind === "picture" ? picture.id : null, html: richFromPlain(picture ? words : body, "short") };
+}
+
+/** A choice as saved: its picture (by id) first, then its words (as the question bank saves one). */
+export const choiceHtmlWithPicture = (picture: string | null, html: string) => (picture ? `<div data-picture="${picture}"></div>` : "") + html;
+
+/**
+ * The pictures a question being edited uses, in order: the question's, the
+ * choices' (a multiple choice question only: other kinds save no choices),
+ * and the feedback's. These are the pictures saved with it.
+ */
+export function draftPictureIds(d: { kind: QuestionKind; prompt: string; choicePictures: (string | null)[]; feedback: string }): string[] {
+  return [
+    ...richPictureIds(d.prompt),
+    ...(d.kind === "choice" ? d.choicePictures.filter((p): p is string => p !== null) : []),
+    ...richPictureIds(d.feedback),
+  ];
 }
