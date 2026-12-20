@@ -37,10 +37,14 @@ export function useFileUploads(initial: FileMap = {}): FileUploads {
   const [files, setFiles] = useState<Record<string, StoredFile>>(() => fromFileMap(initial));
   const [uploading, setUploading] = useState<FileUploads["uploading"]>([]);
 
-  const upload = useCallback<FileUploads["upload"]>(async (file) => {
-    const problem = fileUploadProblem(file);
+  const upload = useCallback<FileUploads["upload"]>(async (given) => {
+    const problem = fileUploadProblem(given);
     if (problem) return { problem };
-    const type = storedType(file)!;
+    const type = storedType(given)!;
+    // Storage and the picture step read the type from the file itself, and a
+    // file taken out of a zip (the Canvas import) has none: give it the one
+    // worked out from its name.
+    const file = given.type === type ? given : new File([given], given.name, { type });
     const picture = isPictureType(type);
     const key = `${Date.now()}-${Math.random()}`;
     setUploading((u) => [...u, { key, name: file.name, percent: 0 }]);
@@ -55,9 +59,6 @@ export function useFileUploads(initial: FileMap = {}): FileUploads {
         contentType = s.type;
         size = { width: s.width, height: s.height };
       }
-      // Storage takes the type from the file itself, and a file taken out
-      // of a zip (the Canvas import) has none: give it the one worked out.
-      if (body.type !== contentType) body = new Blob([body], { type: contentType });
       const hash = await sha256Hex(await body.arrayBuffer());
       const supabase = createClient();
       const { data: auth } = await supabase.auth.getUser();
