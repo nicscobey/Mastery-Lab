@@ -11,6 +11,7 @@ import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { answerLetters, copyVersions, keyVersions, letter, pointsLabel, summaryGrid, totalPoints, type PrintedQuestion } from "@/lib/print";
 import { SELECT_ALL } from "@/lib/choices-answer";
+import { printedBlanks } from "@/lib/blanks-answer";
 import { getPrintSet, type PrintSet } from "@/lib/print-data";
 import { SHEETS } from "@/lib/reference-sheets/registry";
 
@@ -147,7 +148,7 @@ function Question({ q, n, points, workSpace }: { q: PrintedQuestion; n: number; 
     <li className="break-inside-avoid" data-testid="print-question">
       {!hasPictures(q.prompt) ? (
         <p className="text-sm whitespace-pre-wrap">
-          <span className="font-semibold">{n}.</span> {q.prompt}
+          <span className="font-semibold">{n}.</span> {q.blanks ? printedBlanks(q.prompt, q.blanks.options) : q.prompt}
           {points && <span className="text-slate-600"> ({pointsLabel(q.points)})</span>}
         </p>
       ) : (
@@ -159,7 +160,7 @@ function Question({ q, n, points, workSpace }: { q: PrintedQuestion; n: number; 
         </div>
       </div>
       )}
-      {q.number ? (
+      {q.blanks ? null : q.number ? (
         <p className="mt-3 pl-6 text-sm" data-testid="print-number-line">
           Answer: <span className="inline-block w-40 border-b border-slate-500" aria-hidden />
           {q.number.asksUnit && (
@@ -211,8 +212,13 @@ function Key({ set, version }: { set: PrintSet; version: number }) {
                       {i + 1}. {answerLetters([q])[0]}
                     </span>
                     {q.number && <span className="block text-xs text-slate-700">{q.number.full}</span>}
+                    {q.blanks?.key.map((line) => (
+                      <span key={line} className="block text-xs text-slate-700" data-testid="print-blank-key">
+                        {line}
+                      </span>
+                    ))}
                     {q.rightSet && <span> (all that apply)</span>}
-                    {!q.number && !q.rightSet && q.correct !== null && <span>: {q.choices[q.correct].body}</span>}
+                    {!q.number && !q.blanks && !q.rightSet && q.correct !== null && <span>: {q.choices[q.correct].body}</span>}
                     <span className="text-slate-600"> ({pointsLabel(q.points)})</span>
                     <p className="text-xs text-slate-600">{shortText(plainText(q.prompt), 120)}</p>
                     {q.explanation && <p className="text-xs text-slate-600">Why: {shortText(plainText(q.explanation), 240)}</p>}

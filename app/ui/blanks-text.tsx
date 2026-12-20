@@ -133,16 +133,3 @@ export function BlanksText({
     </>
   );
 }
-
-/** A Fill in the blanks question on paper or in a list: lines, menus as "(a / b / c)", or the answers in place. */
-export function blanksPrinted(layout: BlankLayout[] | null | undefined, answers?: (string | null)[] | null) {
-  return (n: number) => {
-    const b = layout?.[n - 1];
-    const a = answers?.[n - 1];
-    if (a) return `<span class="blank-filled"><u>${escapeText(a)}</u></span>`;
-    if (b?.kind === "dropdown" && b.options) return `<span class="blank-options">(${b.options.map(escapeText).join(" / ")})</span>`;
-    return `<span class="blank-line" aria-label="Blank ${n}">${BLANK_LINE}</span>`;
-  };
-}
-
-const escapeText = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

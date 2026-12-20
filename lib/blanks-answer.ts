@@ -201,3 +201,11 @@ export function blanksProblem(prompt: string, blanks: unknown[] | null): string 
   if (numbers.length !== blanks.length) return RELOAD;
   return null;
 }
+
+/** On paper (plain text): each "[blank N]" as a line to write on, or a menu's options "(a / b / c)". */
+export function printedBlanks(prompt: string, options: (string[] | null)[]): string {
+  return prompt.replace(/\[blank (\d{1,2})\]/g, (_, n: string) => {
+    const o = options[Number(n) - 1];
+    return o && o.length ? `(${o.join(" / ")})` : BLANK_LINE;
+  });
+}

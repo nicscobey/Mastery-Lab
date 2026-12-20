@@ -112,6 +112,8 @@ export type PrintedQuestion = {
    * answer, its window, sig figs and units).
    */
   number?: { asksUnit: boolean; short: string; full: string } | null;
+  /** Fill in the blanks: each blank's menu options (null for a typed blank), the answers, and the key in words. */
+  blanks?: { options: (string[] | null)[]; answers: string[]; key: string[] } | null;
   /** Its pictures (the teacher's own question), by picture id. */
   pictures?: PictureMap;
 };
@@ -119,7 +121,7 @@ export type PrintedQuestion = {
 /** One version's answers as letters ("?" where a question has no key; a number question's answer as written). */
 export function answerLetters(questions: PrintedQuestion[]): string[] {
   return questions.map((q) =>
-    q.number ? q.number.short : q.rightSet ? (q.rightSet.length ? q.rightSet.map(letter).join(", ") : "?") : q.correct === null ? "?" : letter(q.correct),
+    q.blanks ? q.blanks.answers.join(" / ") : q.number ? q.number.short : q.rightSet ? (q.rightSet.length ? q.rightSet.map(letter).join(", ") : "?") : q.correct === null ? "?" : letter(q.correct),
   );
 }
 
