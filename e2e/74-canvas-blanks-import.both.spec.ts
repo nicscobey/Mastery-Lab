@@ -54,6 +54,7 @@ test("a Canvas quiz's fill-in questions come over as Fill in the blanks with the
   // The preview: each blank's right answer; the unreadable one says why.
   await expect(page.getByTestId("import-counts")).toContainText("Found 6 questions");
   await expect(page.getByTestId("import-counts")).toContainText("5 ready to import, 1 skipped");
+  await page.getByText("Preview the 5 questions to import").click();
   const blanks = page.getByTestId("import-preview-blanks");
   await expect(blanks).toHaveCount(4);
   await expect(blanks.nth(0).getByRole("listitem")).toHaveText(["Blank 1: hydroxide (one typo allowed)", "Blank 2: ionic (a menu of 3)"]);
