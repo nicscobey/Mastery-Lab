@@ -41,6 +41,19 @@ Each has a recommended answer in the place named.
    has started. Recommended: allow it only then. For now the eye says why
    it can't be hidden, and nothing changes.
 
+# Canvas fill-in questions come over (K4, Dec 20, 2026)
+
+- **`canvas-fill-in-blanks`** (K4, from `fill-in-blanks`): Canvas
+  fill-in-the-blank, dropdown and Short answer questions (New Quizzes and
+  classic) come over as Fill in the blanks, in the course import and the
+  one-quiz import. Your course: 84 of its 85 fill-in questions (194
+  blanks, 36 of them menus); the last one belongs to a reading passage
+  (K6). Questions that come over: 2,142 before, 2,226 after. **Look at:**
+  more than one typo allowed in Canvas becomes one; answers that are only
+  numbers become number blanks; Canvas's "regular expression" rule stays
+  behind. One migration; the database can go first (after K3's). Review:
+  `docs/review/canvas-fill-in-blanks.md`.
+
 # Fill in the blanks (K3, Dec 20, 2026)
 
 - **`fill-in-blanks`** (K3, from `all-that-apply`): blanks inside a

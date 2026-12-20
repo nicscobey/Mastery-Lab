@@ -178,7 +178,7 @@ K2. **All that apply** — *done: `all-that-apply`, 2026-12-20* — branch `all-
     Canvas import brings multiple-answers questions.
 K3. **Fill in the blanks** — *done: `fill-in-blanks`, 2026-12-20* — branch `fill-in-blanks` (from K2). Blanks as
     editor nodes; typed, dropdown and number blanks; part points on tests.
-K4. **Canvas import: fill in the blanks** — branch `canvas-fill-in-blanks`
+K4. **Canvas import: fill in the blanks** — *done: `canvas-fill-in-blanks`, 2026-12-20* — branch `canvas-fill-in-blanks`
     (from K3). Every form Canvas writes; made-up fixtures.
 K5. **Shared passages** — branch `shared-passages` (from K4). Passages in
     a skill, kept together in tests, practice and print.
