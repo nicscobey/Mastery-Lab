@@ -1,4 +1,5 @@
 import { io } from "next/cache";
+import type { LinkedResource } from "@/lib/resources-data";
 import { assignmentAction, videoLine, workLine } from "@/app/ui/student-work";
 import { myLabAction } from "@/lib/lab-grades";
 import { studentTestPath } from "@/lib/paths";
@@ -21,9 +22,11 @@ export type HomeItem = HomeHomework & {
   graded: boolean;
   /** Done this week: "Done · 85%", "Handed in late". */
   result: string;
+  /** Resources shown beside it (R3). */
+  resources?: LinkedResource[];
 };
 
-export type HomeTestItem = HomeTest & { period: string | null; href: string; studyHref: string };
+export type HomeTestItem = HomeTest & { period: string | null; href: string; studyHref: string; resources?: LinkedResource[] };
 
 /** "New results": a quiz or test whose result reached the student in the last 3 days. */
 export type NewResult = { id: string; title: string; kind: "quiz" | "test"; className: string; color: string; href: string };
@@ -78,6 +81,7 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
           page: action.page,
           graded: a.mode === "graded",
           result: resultText(a),
+          resources: a.resources ?? [],
         };
       }),
   );
@@ -167,6 +171,7 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
         skillsProficient: ids.filter((o) => proficient.has(`${course.id}:${o}`)).length,
         href: studentTestPath(id),
         studyHref: studySkillsPath(course.id, id),
+        resources: course.assignments.find((a) => a.kind === "test" && a.id === id)?.resources ?? [],
       };
     });
 

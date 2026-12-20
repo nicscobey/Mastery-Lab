@@ -1,5 +1,6 @@
 "use client";
 
+import { LinkedResourceLine } from "@/app/ui/linked-resources";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { CalendarFeed } from "@/app/ui/calendar-feed";
@@ -308,6 +309,7 @@ function TestRow({ t, now }: { t: HomeTestItem; now: Date }) {
           </Link>
         )}
       </div>
+      <LinkedResourceLine kind="test" resources={t.resources} />
     </li>
   );
 }
@@ -397,6 +399,7 @@ function HomeworkRow({
         )}
         {children}
       </span>
+      <LinkedResourceLine kind={h.kind} resources={h.resources} />
     </li>
   );
 }

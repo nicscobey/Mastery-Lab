@@ -15,7 +15,7 @@ const withQuery = (path: string, query: Record<string, string | null | undefined
 // A class and its tabs.
 export const classPath = (courseId: string) => `/classes/${courseId}`;
 /** The Units tab; `show` opens it on one filter (the old Reviews and Question Bank lists land here). */
-export const classUnitsPath = (courseId: string, show?: "practice" | "labs" | "tests" | "videos" | "skills") =>
+export const classUnitsPath = (courseId: string, show?: "practice" | "labs" | "tests" | "videos" | "resources" | "skills") =>
   withQuery(`/classes/${courseId}/units`, { show });
 /** The old period page; it redirects to the Students tab with that period selected (phase 4). */
 export const periodPath = (courseId: string, periodId: string) => `/classes/${courseId}/periods/${periodId}`;
@@ -72,6 +72,11 @@ export const videoPath = (courseId: string, videoId: string, tab?: "video" | "se
   withQuery(`/classes/${courseId}/videos/${videoId}`, { tab });
 /** The student's page for a video in their period (a `video_assignments` row). */
 export const studentVideoPath = (periodVideoId: string) => `/videos/${periodVideoId}`;
+
+// Resources (a `resources` row, placed in a class as an activity: docs/resources-design.md §4).
+export const resourcePath = (courseId: string, resourceId: string) => `/classes/${courseId}/resources/${resourceId}`;
+/** The student's page for a resource (any period of its class). */
+export const studentResourcePath = (resourceId: string) => `/resources/${resourceId}`;
 
 // Skills (a `learning_objectives` row: its home class, or shared with this one).
 export const skillPath = (courseId: string, skillId: string) => `/classes/${courseId}/skills/${skillId}`;

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LinkedResourceLine } from "@/app/ui/linked-resources";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
@@ -124,6 +125,11 @@ async function StudentTest({ periodTestId, wants }: { periodTestId: string; want
           instructionsHtml={start.instructionsHtml}
           instructionsFiles={start.instructionsFiles}
           oneAtATime={start.oneAtATime ? { allowBack: start.allowBack } : null}
+        />
+        <LinkedResourceLine
+          kind="test"
+          resources={start.resources}
+          className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700"
         />
         </>
       }

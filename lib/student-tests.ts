@@ -7,6 +7,7 @@ import { plainToRichText } from "@/lib/rich-text";
 import { toAttemptCounts, type AttemptCounts } from "@/lib/gradebook";
 import { createClient } from "@/lib/supabase/server";
 import { filesFor } from "@/lib/content-files-data";
+import { resourcesBeside, type LinkedResource } from "@/lib/resources-data";
 import type { FileMap } from "@/lib/rich-render";
 import type { ReleaseRule, TestKind } from "@/lib/test-rules";
 import type { OffPart, ShownAnswer } from "@/lib/number-answer";
@@ -127,14 +128,23 @@ export async function getMyTest(periodTestId: string): Promise<MyTest | null> {
 
 /** The test's instructions for the start page (students may read a test in their period). */
 /** What the start page says before the clock starts: the instructions, one question at a time, and whether an access code is asked. */
-export type TestStartInfo = { instructionsHtml: string | null; instructionsFiles: FileMap; oneAtATime: boolean; allowBack: boolean; needsCode: boolean };
+export type TestStartInfo = {
+  instructionsHtml: string | null;
+  instructionsFiles: FileMap;
+  oneAtATime: boolean;
+  allowBack: boolean;
+  needsCode: boolean;
+  /** Visible resources shown with it (R3): "Study first: …". */
+  resources: LinkedResource[];
+};
 
 export async function getTestStartInfo(testId: string, periodTestId: string): Promise<TestStartInfo> {
   await io();
   const supabase = await createClient();
-  const [{ data }, code] = await Promise.all([
+  const [{ data }, code, resources] = await Promise.all([
     supabase.from("assessments").select("instructions, instructions_html, one_at_a_time, allow_back").eq("id", testId).maybeSingle(),
     supabase.rpc("assessment_needs_code", { p_assignment_id: periodTestId }),
+    resourcesBeside(supabase, "assessment_id", testId),
   ]);
   const html = (data?.instructions_html as string | null | undefined) ?? null;
   const plain = (data?.instructions as string | null | undefined) ?? null;
@@ -144,6 +154,7 @@ export async function getTestStartInfo(testId: string, periodTestId: string): Pr
     oneAtATime: Boolean(data?.one_at_a_time),
     allowBack: data?.allow_back !== false,
     needsCode: code.data === true,
+    resources,
   };
 }
 

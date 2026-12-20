@@ -2,9 +2,9 @@ import Link from "next/link";
 import { Card } from "@/app/ui/card";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { StatusBadge } from "@/app/ui/student-class-list";
-import { AssignmentRow, SkillChip, studentSkillsPath } from "@/app/ui/student-work";
+import { AssignmentRow, ResourceRow, SkillChip, studentSkillsPath } from "@/app/ui/student-work";
 import { openUnitId, skillsWord } from "@/lib/student-pages";
-import type { StudentAssignment, StudentCourse, StudentSkill } from "@/lib/student-pages-data";
+import type { StudentAssignment, StudentCourse, StudentResourceItem, StudentSkill } from "@/lib/student-pages-data";
 
 // A student's class page and its tabs ("Student — Class page" and "Student —
 // My skills", docs/redesign-phase-6-plan.md §2, §3).
@@ -73,6 +73,8 @@ type UnitGroup = {
   title: string;
   assignments: StudentAssignment[];
   skills: StudentSkill[];
+  /** Visible resources (R3), placed among the work by position. */
+  resources: StudentResourceItem[];
 };
 
 /** Units with work for the student: current first, then newest first; "Other assignments" last. */
@@ -86,6 +88,7 @@ function unitGroups(course: StudentCourse): UnitGroup[] {
     title: u.title,
     assignments: byUnit(u.id),
     skills: course.skills.filter((s) => s.unitId === u.id),
+    resources: (course.resources ?? []).filter((r) => r.unitId === u.id),
   }));
   const known = new Set(course.units.map((u) => u.id));
   const other = course.assignments
@@ -96,8 +99,9 @@ function unitGroups(course: StudentCourse): UnitGroup[] {
     title: "Other assignments",
     assignments: other,
     skills: course.skills.filter((s) => s.unitId === null || !known.has(s.unitId)),
+    resources: (course.resources ?? []).filter((r) => r.unitId === null || !known.has(r.unitId)),
   });
-  return groups.filter((g) => g.assignments.length > 0);
+  return groups.filter((g) => g.assignments.length > 0 || g.resources.length > 0);
 }
 
 export function UnitWork({ course }: { course: StudentCourse }) {
@@ -134,7 +138,7 @@ export function UnitWork({ course }: { course: StudentCourse }) {
               </span>
               <span className="text-sm text-slate-500">
                 {g.skills.length > 0 && `Proficient in ${proficient} of ${g.skills.length} ${skillsWord(g.skills.length)} · `}
-                {done} of {g.assignments.length} done
+                {g.assignments.length > 0 ? `${done} of ${g.assignments.length} done` : `${g.resources.length} to read`}
               </span>
             </summary>
             <div className="border-t border-slate-100">
@@ -158,9 +162,12 @@ export function UnitWork({ course }: { course: StudentCourse }) {
                 </div>
               )}
               <ul className="divide-y divide-slate-100 border-t border-slate-100">
-                {g.assignments.map((a) => (
-                  <AssignmentRow key={a.id} a={a} showClass={false} />
-                ))}
+                {[
+                  ...g.assignments.map((a) => ({ position: a.position, key: `a:${a.id}`, row: <AssignmentRow key={`a:${a.id}`} a={a} showClass={false} /> })),
+                  ...g.resources.map((r) => ({ position: r.position, key: `r:${r.id}`, row: <ResourceRow key={`r:${r.id}`} r={r} /> })),
+                ]
+                  .sort((x, y) => x.position - y.position)
+                  .map((x) => x.row)}
               </ul>
             </div>
           </details>

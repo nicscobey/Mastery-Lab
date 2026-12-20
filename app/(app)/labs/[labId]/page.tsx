@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { LinkedResourceLine } from "@/app/ui/linked-resources";
+import { resourcesBeside, type LinkedResource } from "@/lib/resources-data";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -46,6 +48,8 @@ type AssignedLab = {
   dueAt: string | null;
   status: string;
   bestPct: number | null;
+  /** Visible resources shown with it (R3). */
+  resources: LinkedResource[];
 };
 
 /** The student's assignment for this lab, if it's open to them. */
@@ -53,13 +57,16 @@ async function assignedLab(labId: string, id: string): Promise<AssignedLab | nul
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("my_lab_assignments")
-    .select("lab_assignment_id, course_id, graded, completion, effective_due_at, status, best_pct")
+    .select("lab_assignment_id, activity_id, course_id, graded, completion, effective_due_at, status, best_pct")
     .eq("lab_assignment_id", id)
     .eq("lab_id", labId)
     .maybeSingle();
   if (error) throw new Error("Could not load this lab.");
   if (!data) return null;
-  const course = await supabase.from("courses").select("name").eq("id", data.course_id).maybeSingle();
+  const [course, resources] = await Promise.all([
+    supabase.from("courses").select("name").eq("id", data.course_id).maybeSingle(),
+    resourcesBeside(supabase, "id", data.activity_id as string),
+  ]);
   return {
     id: data.lab_assignment_id as string,
     courseId: data.course_id as string,
@@ -69,6 +76,7 @@ async function assignedLab(labId: string, id: string): Promise<AssignedLab | nul
     dueAt: (data.effective_due_at as string | null) ?? null,
     status: data.status as string,
     bestPct: data.best_pct === null ? null : Number(data.best_pct),
+    resources,
   };
 }
 
@@ -144,6 +152,7 @@ async function LabDetail({ labId, assignmentParam }: { labId: string; assignment
             )}
           </p>
           <p className="mt-1">{bannerText(assignment)}</p>
+          <LinkedResourceLine kind="lab" resources={assignment.resources} className="mt-1" />
         </div>
       )}
       {wanted && !assignment && (

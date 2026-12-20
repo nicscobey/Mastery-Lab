@@ -104,7 +104,7 @@ export function Sidebar() {
   return (
     <>
       {/* Small screens: top bar */}
-      <header className="border-b border-slate-200 bg-white lg:hidden">
+      <header className="border-b border-slate-200 bg-white lg:hidden print:hidden">
         <div className="flex h-14 items-center justify-between px-4 sm:px-6">
           <Logo />
           <Suspense fallback={null}>
@@ -122,7 +122,7 @@ export function Sidebar() {
       </header>
 
       {/* Large screens: fixed sidebar */}
-      <aside className="hidden lg:fixed lg:inset-y-0 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-slate-200 lg:bg-white">
+      <aside className="hidden lg:fixed lg:inset-y-0 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-slate-200 lg:bg-white print:hidden">
         <div className="flex h-16 items-center px-6">
           <Logo />
         </div>

@@ -14,6 +14,7 @@ import {
   type Marks,
   type SkillState,
 } from "@/lib/student-pages";
+import { linkedResources, type LinkedResource } from "@/lib/resources-data";
 import { allRows, rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 import { distinctClassColors } from "@/lib/student-home";
@@ -103,7 +104,14 @@ export type StudentAssignment = {
   unitId: string | null;
   /** The activity's position in its unit (unit order on the class page). */
   position: number;
+  /** The class item (activities row), when known. */
+  activityId?: string | null;
+  /** Visible resources the teacher shows beside it (R3): "Stuck? Review: …". */
+  resources?: LinkedResource[];
 };
+
+/** A visible resource in a class's unit (R3: docs/resources-design.md §4). */
+export type StudentResourceItem = { id: string; title: string; unitId: string | null; position: number };
 
 export type StudentSkill = {
   id: string;
@@ -131,6 +139,8 @@ export type StudentCourse = {
   units: StudentUnit[];
   assignments: StudentAssignment[];
   skills: StudentSkill[];
+  /** Visible resources, in unit order with the other items (none: an empty list). */
+  resources?: StudentResourceItem[];
 };
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -197,7 +207,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
   const [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, labAttempts, myTests, myVideos] = await Promise.all([
     supabase.from("courses").select("id, name, color, current_unit_id").in("id", courseIds),
     supabase.from("units").select("id, course_id, title, position").in("course_id", courseIds).order("position"),
-    supabase.from("activities").select("course_id, review_id, unit_id, position").in("course_id", courseIds),
+    supabase.from("activities").select("id, kind, course_id, review_id, resource_id, unit_id, position").in("course_id", courseIds),
     supabase.from("my_assignments").select("*").in("class_id", periodIds),
     supabase.from("assignments").select("id, review_id").in("class_id", periodIds),
     supabase.from("my_attempt_history").select("attempt_id, assignment_id").eq("status", "in_progress"),
@@ -220,12 +230,12 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
     supabase
       .from("my_tests")
       .select(
-        "assessment_assignment_id, class_id, course_id, unit_id, activity_position, title, kind, my_time_limit_minutes, graded, opens_at, my_close_at, status, released, score_percent, points_earned, points_possible, attempts_used, another_attempt, late_deduction",
+        "assessment_assignment_id, activity_id, class_id, course_id, unit_id, activity_position, title, kind, my_time_limit_minutes, graded, opens_at, my_close_at, status, released, score_percent, points_earned, points_possible, attempts_used, another_attempt, late_deduction",
       )
       .in("class_id", periodIds),
     supabase
       .from("my_video_assignments")
-      .select("video_assignment_id, class_id, course_id, unit_id, activity_position, title, duration_seconds, start_seconds, end_seconds, effective_due_at, position_seconds, status, questions_total, questions_done, points_earned, points_possible, finished_at, graded, excused")
+      .select("video_assignment_id, activity_id, class_id, course_id, unit_id, activity_position, title, duration_seconds, start_seconds, end_seconds, effective_due_at, position_seconds, status, questions_total, questions_done, points_earned, points_possible, finished_at, graded, excused")
       .in("class_id", periodIds),
   ]);
   for (const r of [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, myTests, myVideos]) {
@@ -253,7 +263,9 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
   const attemptOf = new Map((inProgress.data ?? []).map((r) => [r.assignment_id as string, r.attempt_id as string]));
   const courseOfPeriod = new Map(periods.map((p) => [p.periodId, p.courseId]));
   const placeOf = new Map(
-    (activities.data ?? []).map((a) => [`${a.course_id}:${a.review_id}`, { unitId: a.unit_id as string | null, position: a.position as number }]),
+    (activities.data ?? [])
+      .filter((a) => a.kind === "practice")
+      .map((a) => [`${a.course_id}:${a.review_id}`, { id: a.id as string, unitId: a.unit_id as string | null, position: a.position as number }]),
   );
   const skillsOf = new Map<string, string[]>();
   for (const l of skillLinks.data ?? []) {
@@ -309,6 +321,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       state: assignmentState(base, now),
       unitId: place?.unitId ?? null,
       position: place?.position ?? Number.MAX_SAFE_INTEGER,
+      activityId: place?.id ?? null,
     };
   });
 
@@ -356,6 +369,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       state: status === "done" || scorePending(status) || status === "late" ? "done" : status === "missing" ? "past_due" : "open",
       unitId: (row.unit_id as string | null) ?? null,
       position: (row.activity_position as number | null) ?? Number.MAX_SAFE_INTEGER,
+      activityId: (row.activity_id as string | null) ?? null,
     });
   }
 
@@ -402,6 +416,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       state: finished || row.excused === true ? "done" : dueAt !== null && Date.parse(dueAt) < now.getTime() ? "past_due" : "open",
       unitId: (row.unit_id as string | null) ?? null,
       position: (row.activity_position as number | null) ?? Number.MAX_SAFE_INTEGER,
+      activityId: (row.activity_id as string | null) ?? null,
     });
   }
 
@@ -448,8 +463,22 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       state: status === "submitted" ? "done" : status === "closed" ? "past_due" : "open",
       unitId: (row.unit_id as string | null) ?? null,
       position: (row.activity_position as number | null) ?? Number.MAX_SAFE_INTEGER,
+      activityId: (row.activity_id as string | null) ?? null,
     });
   }
+
+  // Resources (R3): the visible ones in the class (RLS shows students no
+  // drafts), and those shown beside each item. Never stops the page: without
+  // them, the work still shows.
+  const resourceActs = (activities.data ?? []).filter((a) => a.kind === "resource" && a.resource_id);
+  const [resourceRows, linked] = await Promise.all([
+    resourceActs.length
+      ? supabase.from("resources").select("id, title").in("id", resourceActs.map((a) => a.resource_id as string)).eq("visible", true)
+      : Promise.resolve({ data: [] as { id: string; title: string }[] }),
+    linkedResources(supabase, assignments.map((a) => a.activityId ?? "").filter(Boolean)),
+  ]);
+  const resourceTitle = new Map((resourceRows.data ?? []).map((r) => [r.id as string, r.title as string]));
+  for (const a of assignments) a.resources = a.activityId ? (linked.get(a.activityId) ?? []) : [];
 
   const sorted = (courses.data ?? [])
     .map((c) => {
@@ -499,6 +528,14 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
         ),
         assignments: mineHere,
         skills,
+        resources: resourceActs
+          .filter((a) => a.course_id === courseId && resourceTitle.has(a.resource_id as string))
+          .map((a) => ({
+            id: a.resource_id as string,
+            title: resourceTitle.get(a.resource_id as string)!,
+            unitId: (a.unit_id as string | null) ?? null,
+            position: a.position as number,
+          })),
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));

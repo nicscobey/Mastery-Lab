@@ -4,10 +4,10 @@ import { Suspense } from "react";
 import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
 import { UnitsBoard, type BoardFilter, type BoardSection } from "@/app/ui/units-board";
 import { requireTeacher } from "@/lib/auth";
-import { getClassContent, type ClassActivity, type ClassContent, type ClassLab, type ClassTest, type ClassVideo } from "@/lib/class-content";
+import { getClassContent, type ClassActivity, type ClassContent, type ClassLab, type ClassResource, type ClassTest, type ClassVideo } from "@/lib/class-content";
 import { dueSummary, periodsLabel, readiness, sharedWithLabel, unitStates, unitSummary } from "@/lib/class-units";
 import { getLab, LABS, labSourceLine } from "@/lib/labs/registry";
-import { labActivityPath, newPracticePath, newSkillPath, practicePath, skillPath, testPath, videoPath } from "@/lib/paths";
+import { labActivityPath, newPracticePath, resourcePath, newSkillPath, practicePath, skillPath, testPath, videoPath } from "@/lib/paths";
 import { lengthLabel, SOURCE_LABELS } from "@/lib/videos";
 
 export const metadata: Metadata = {
@@ -24,7 +24,7 @@ export default function UnitsPage({ params, searchParams }: PageProps<"/classes/
           <Units
             courseId={id}
             show={
-              query.show === "practice" || query.show === "labs" || query.show === "tests" || query.show === "videos" || query.show === "skills"
+              query.show === "practice" || query.show === "labs" || query.show === "tests" || query.show === "videos" || query.show === "resources" || query.show === "skills"
                 ? query.show
                 : "all"
             }
@@ -142,6 +142,20 @@ function boardSections(content: ClassContent, now: Date): BoardSection[] {
     };
   };
 
+  const toResource = (r: ClassResource) => ({
+    activityId: r.activityId,
+    kind: "resource" as const,
+    position: r.position,
+    href: resourcePath(course.id, r.resourceId),
+    title: r.title,
+    archived: false,
+    badge: r.visible ? null : "Draft",
+    detail: r.linkedTo.length ? `Shown with ${r.linkedTo.length} ${r.linkedTo.length === 1 ? "item" : "items"}` : r.visible ? "Visible to students" : "Only you can see it",
+    periods: null,
+    due: null,
+    searchText: r.text,
+  });
+
   const section = (id: string | null, title: string): BoardSection => {
     const state = id ? states.get(id)! : "open";
     const acts = [
@@ -149,6 +163,7 @@ function boardSections(content: ClassContent, now: Date): BoardSection[] {
       ...content.labs.filter((l) => l.unitId === id).map(toLab),
       ...content.tests.filter((t) => t.unitId === id).map(toTest),
       ...content.videos.filter((v) => v.unitId === id).map(toVideo),
+      ...content.resources.filter((r) => r.unitId === id).map(toResource),
     ].sort((x, y) => x.position - y.position);
     const sks = skills.filter((s) => s.unitId === id).sort((x, y) => x.position - y.position);
     return {
@@ -161,6 +176,7 @@ function boardSections(content: ClassContent, now: Date): BoardSection[] {
           labs: acts.filter((a) => a.kind === "lab").length,
           tests: acts.filter((a) => a.kind === "test").length,
           videos: acts.filter((a) => a.kind === "video").length,
+          resources: acts.filter((a) => a.kind === "resource").length,
           skills: sks.length,
         },
         state,

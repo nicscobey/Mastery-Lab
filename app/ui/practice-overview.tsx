@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LinkedResourceLine } from "@/app/ui/linked-resources";
 import { Card } from "@/app/ui/card";
 import { LocalTime } from "@/app/ui/local-time";
 import { PracticeButton } from "@/app/ui/practice-button";
@@ -95,6 +96,11 @@ export function PracticeOverview({ overview: a }: { overview: Overview }) {
           <RichContent html={a.instructionsHtml} files={a.instructionsFiles} />
         </div>
       )}
+      <LinkedResourceLine
+        kind="practice"
+        resources={a.resources}
+        className="mt-4 max-w-3xl rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm text-slate-700"
+      />
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_18rem]">
         <div className="space-y-6">

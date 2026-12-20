@@ -1,10 +1,11 @@
 import Link from "next/link";
+import { LinkedResourceLine } from "@/app/ui/linked-resources";
 import { LocalTime } from "@/app/ui/local-time";
 import { ProgressBar } from "@/app/ui/progress-bar";
 import { myLabAction, myLabProgressText } from "@/lib/lab-grades";
 import { labPageHref, labRunHref } from "@/lib/labs/registry";
-import type { StudentAssignment, StudentSkill, StudentTest } from "@/lib/student-pages-data";
-import { studentTestPath, studentVideoPath } from "@/lib/paths";
+import type { StudentAssignment, StudentResourceItem, StudentSkill, StudentTest } from "@/lib/student-pages-data";
+import { studentResourcePath, studentTestPath, studentVideoPath } from "@/lib/paths";
 import { questionsLabel, scoreText } from "@/lib/video-questions";
 import { formatTime, lengthLabel, VIDEO_STATUS_LABELS } from "@/lib/videos";
 import { SKILL_STATE_WORDS, skillsWord } from "@/lib/student-pages";
@@ -17,7 +18,12 @@ export const attemptPath = (id: string) => `/attempts/${id}`;
 export const studentSkillsPath = (courseId: string) => `/classes/${courseId}/skills`;
 
 /** "Practice", "Lab", "Quiz", "Test" or "Video". */
-export function KindLabel({ kind = "practice", testKind }: { kind?: "practice" | "lab" | "test" | "video"; testKind?: "quiz" | "test" }) {
+export function KindLabel({ kind = "practice", testKind }: { kind?: "practice" | "lab" | "test" | "video" | "resource"; testKind?: "quiz" | "test" }) {
+  if (kind === "resource") {
+    return (
+      <span className="inline-flex w-16 shrink-0 justify-center rounded-md bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-800">Read</span>
+    );
+  }
   if (kind === "video") {
     return (
       <span className="inline-flex w-16 shrink-0 justify-center rounded-md bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-800">Video</span>
@@ -38,6 +44,27 @@ export function KindLabel({ kind = "practice", testKind }: { kind?: "practice" |
     <span className="inline-flex w-16 shrink-0 justify-center rounded-md bg-accent-50 px-2 py-0.5 text-xs font-semibold text-accent-700">
       Practice
     </span>
+  );
+}
+
+function LinkedResources({ a }: { a: StudentAssignment }) {
+  return <LinkedResourceLine kind={a.kind} resources={a.resources} />;
+}
+
+/** A resource in a unit: something to read, never due (R3). */
+export function ResourceRow({ r }: { r: StudentResourceItem }) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5" data-testid="student-resource">
+      <KindLabel kind="resource" />
+      <div className="min-w-0 flex-1 basis-48">
+        <Link href={studentResourcePath(r.id)} className="block truncate font-medium text-slate-900 hover:text-brand-700">
+          {r.title}
+        </Link>
+      </div>
+      <Link href={studentResourcePath(r.id)} className="w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800">
+        Read &rarr;
+      </Link>
+    </li>
   );
 }
 
@@ -129,6 +156,7 @@ export function AssignmentRow({ a, showClass = true }: { a: StudentAssignment; s
           {action.label} &rarr;
         </Link>
       )}
+      <LinkedResources a={a} />
     </li>
   );
 }
@@ -171,6 +199,7 @@ function LabRow({
           {action.label} &rarr;
         </Link>
       )}
+      <LinkedResources a={a} />
     </li>
   );
 }
@@ -216,6 +245,7 @@ function VideoRow({ a, action, showClass }: { a: StudentAssignment; action: Retu
           {a.state === "past_due" ? "Past due · watch" : action.label} &rarr;
         </Link>
       )}
+      <LinkedResources a={a} />
     </li>
   );
 }
@@ -270,6 +300,7 @@ function TestRow({
           {action.label} &rarr;
         </Link>
       )}
+      <LinkedResources a={a} />
     </li>
   );
 }

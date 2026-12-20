@@ -5,7 +5,17 @@
 // be read (not theirs, removed from the period, archived) opens nothing.
 
 import "server-only";
-import { classUnitsPath, labActivityPath, practicePath, studentTestPath, studentVideoPath, testPath, videoPath } from "@/lib/paths";
+import {
+  classUnitsPath,
+  labActivityPath,
+  practicePath,
+  resourcePath,
+  studentResourcePath,
+  studentTestPath,
+  studentVideoPath,
+  testPath,
+  videoPath,
+} from "@/lib/paths";
 import { labPageHref } from "@/lib/labs/registry";
 import { ITEM_KINDS } from "@/lib/rich-text-levels";
 import { createClient } from "@/lib/supabase/server";
@@ -26,12 +36,9 @@ export async function itemLinkTarget(userId: string, kind: string, id: string): 
     if (!data) return null;
     return data.teacher_id === userId ? classUnitsPath(data.course_id) : "/";
   }
-  // Resources come with R2.
-  if (kind === "resource") return null;
-
   const { data: act } = await supabase
     .from("activities")
-    .select("id, teacher_id, course_id, kind, review_id, assessment_id, video_id, lab_id, archived_at")
+    .select("id, teacher_id, course_id, kind, review_id, assessment_id, video_id, lab_id, resource_id, archived_at")
     .eq("id", id)
     .maybeSingle();
   if (!act) return null;
@@ -43,9 +50,17 @@ export async function itemLinkTarget(userId: string, kind: string, id: string): 
     if (kind === "assessment" && act.assessment_id) return testPath(act.course_id, act.assessment_id);
     if (kind === "video" && act.video_id) return videoPath(act.course_id, act.video_id);
     if (kind === "lab") return labActivityPath(act.course_id, act.id);
+    if (kind === "resource" && act.resource_id) return resourcePath(act.course_id, act.resource_id);
     return null;
   }
   if (act.archived_at) return null;
+
+  // A resource opens once it's visible (RLS shows a student no draft).
+  if (kind === "resource") {
+    if (!act.resource_id) return null;
+    const { data } = await supabase.from("resources").select("id").eq("id", act.resource_id).eq("visible", true).maybeSingle();
+    return data ? studentResourcePath(data.id) : null;
+  }
 
   // A student: their own period's copy (the views only show their own).
   if (kind === "assessment") {

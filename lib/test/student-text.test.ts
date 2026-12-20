@@ -14,6 +14,10 @@ function htmlColumns(): Set<string> {
     for (const m of sql.matchAll(/alter table (?:if exists )?public\.([a-z_]+)([^;]*);/gi)) {
       for (const c of m[2].matchAll(/add column (?:if not exists )?([a-z_]+_html)\b/gi)) out.add(`${m[1]}.${c[1]}`);
     }
+    // New tables too: "create table public.<t> ( … <c>_html text … )".
+    for (const m of sql.matchAll(/create table (?:if not exists )?public\.([a-z_]+)\s*\(([\s\S]*?)\n\);/gi)) {
+      for (const c of m[2].matchAll(/^\s*([a-z_]+_html)\s/gim)) out.add(`${m[1]}.${c[1]}`);
+    }
   }
   return out;
 }
@@ -34,7 +38,8 @@ test("rich text is at a level the editor has, and plain text says why", () => {
 
 test("choices are Short; question text and explanations are Question; instructions are Full", () => {
   for (const t of STUDENT_TEXT) {
-    if (t.column === "body_html") assert.equal(t.rich, "short");
+    if (t.column === "body_html" && t.table.endsWith("choices")) assert.equal(t.rich, "short");
+    if (t.table === "resources") assert.equal(t.rich, "full");
     if (t.column === "prompt_html" || t.column === "explanation_html") assert.equal(t.rich, "question");
     if (t.column === "instructions_html") assert.equal(t.rich, "full");
   }
