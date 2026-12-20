@@ -87,3 +87,8 @@ test("answer letters and the summary grid", () => {
   assert.equal(paperNote(7), "Paper, version 7");
   assert.equal(paperNote(null), "Paper");
 });
+
+test("a number question's answer in the key and the grid is the answer as written", () => {
+  const n = { ...q(null), number: { asksUnit: true, short: "0.250 M", full: "Answer: 0.250 (accepts 0.2475 to 0.2525) · units: M" } };
+  assert.deepEqual(answerLetters([q(1), n]), ["B", "0.250 M"]);
+});

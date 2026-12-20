@@ -2,6 +2,7 @@ import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import { allRows } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
+import type { NumberSpec } from "@/lib/number-answer";
 import { MIN_ACTIVE_QUESTIONS, getObjective } from "@/lib/question-bank";
 import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
 
@@ -461,7 +462,9 @@ export type PreviewQuestion = {
   prompt: string;
   shuffleChoices: boolean;
   choices: { id: string; body: string }[];
-  correctChoiceId: string;
+  /** Null for a number question (`number` holds its key). */
+  correctChoiceId: string | null;
+  number: NumberSpec | null;
   explanation: string | null;
 };
 
@@ -499,13 +502,14 @@ export async function getReviewPreview(teacherId: string, reviewId: string): Pro
       id: o.id,
       title: o.title,
       questions: (details[i]?.questions ?? [])
-        .filter((q) => q.status === "active" && q.correctChoiceId)
+        .filter((q) => q.status === "active" && (q.correctChoiceId || q.number))
         .map((q) => ({
           id: q.id,
           prompt: q.prompt,
           shuffleChoices: q.shuffleChoices,
           choices: [...q.choices].sort((a, b) => a.position - b.position).map((c) => ({ id: c.id, body: c.body })),
-          correctChoiceId: q.correctChoiceId!,
+          correctChoiceId: q.correctChoiceId,
+          number: q.answerType === "number" ? q.number : null,
           explanation: q.explanation,
         })),
     })),

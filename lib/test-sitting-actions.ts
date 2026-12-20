@@ -77,6 +77,41 @@ export async function saveTestAnswer(
   return { ok: true, value: data as SaveReply };
 }
 
+/** The plain form the database reads (lib/number-answer.ts writes it). */
+const PLAIN = /^-?[0-9]+(?:\.[0-9]*)?(?:e[+-]?[0-9]{1,3})?$/;
+
+/** Saves a number question's answer (the plain form and unit; null clears it) and flag. */
+export async function saveTestNumberAnswer(
+  attemptId: string,
+  questionId: string,
+  typed: string | null,
+  unit: string | null,
+  flagged: boolean,
+  clientAt: string,
+): Promise<Result<SaveReply>> {
+  if (
+    !isUuid(attemptId) ||
+    !isUuid(questionId) ||
+    (typed !== null && (typed.length > 100 || !PLAIN.test(typed))) ||
+    (unit !== null && (typeof unit !== "string" || unit.length > 30)) ||
+    typeof flagged !== "boolean"
+  ) {
+    return { ok: false, error: RELOAD };
+  }
+  const at = Number.isNaN(Date.parse(clientAt)) ? null : clientAt;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("save_assessment_number_answer", {
+    p_attempt_id: attemptId,
+    p_question_id: questionId,
+    p_typed: typed,
+    p_unit: typed === null ? null : unit,
+    p_flagged: flagged,
+    p_client_at: at,
+  });
+  if (error || !data) return { ok: false, error: error ? explain(error) : TRY_AGAIN };
+  return { ok: true, value: data as SaveReply };
+}
+
 /** Submits (grades at once), and returns the result the student may see. */
 export async function submitTestAttempt(attemptId: string): Promise<Result<MyResult>> {
   if (!isUuid(attemptId)) return { ok: false, error: RELOAD };

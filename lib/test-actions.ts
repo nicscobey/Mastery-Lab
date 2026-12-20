@@ -58,13 +58,27 @@ export async function writeTestQuestion(courseId: string, testId: string, _previ
   const explanation = String(formData.get("explanation") ?? "").trim();
   const points = Number(formData.get("points") || 1);
   const saveTo = String(formData.get("saveTo") ?? "test");
+  const isNumber = formData.get("answerType") === "number";
+  // A number question's key comes as JSON in "number" (empty until the fields are complete).
+  let spec: unknown = null;
+  if (isNumber) {
+    try {
+      spec = JSON.parse(String(formData.get("number") ?? "")) as unknown;
+    } catch {
+      spec = null;
+    }
+  }
 
   if (!prompt) return { error: "Enter the question." };
   if (prompt.length > 5000) return { error: "Keep the question to 5,000 characters or fewer." };
-  if (choices.length < 2 || choices.length > 6) return { error: "A question needs 2 to 6 answer choices." };
-  if (choices.some((c) => !c)) return { error: "Fill in every answer choice, or remove the empty ones." };
-  if (choices.some((c) => c.length > 1000)) return { error: "Keep each answer choice to 1,000 characters or fewer." };
-  if (!Number.isInteger(correct) || correct < 1 || correct > choices.length) return { error: "Mark the correct answer." };
+  if (isNumber) {
+    if (!spec || typeof spec !== "object") return { error: "Finish the number answer: the line under it says what's missing." };
+  } else {
+    if (choices.length < 2 || choices.length > 6) return { error: "A question needs 2 to 6 answer choices." };
+    if (choices.some((c) => !c)) return { error: "Fill in every answer choice, or remove the empty ones." };
+    if (choices.some((c) => c.length > 1000)) return { error: "Keep each answer choice to 1,000 characters or fewer." };
+    if (!Number.isInteger(correct) || correct < 1 || correct > choices.length) return { error: "Mark the correct answer." };
+  }
   if (explanation.length > 5000) return { error: "Keep the explanation to 5,000 characters or fewer." };
   const pointsError = pointsProblem(points);
   if (pointsError) return { error: pointsError };
@@ -92,16 +106,25 @@ export async function writeTestQuestion(courseId: string, testId: string, _previ
     return invalid;
   }
 
-  const { error } = await rpc("create_test_question", {
-    p_assessment_id: testId,
-    p_objective_id: objectiveId,
-    p_prompt: prompt,
-    p_choices: choices,
-    p_correct_index: correct,
-    p_explanation: explanation,
-    p_points: points,
-    p_shuffle_choices: formData.get("shuffle") !== "off",
-  });
+  const { error } = isNumber
+    ? await rpc("create_test_number_question", {
+        p_assessment_id: testId,
+        p_objective_id: objectiveId,
+        p_prompt: prompt,
+        p_number: spec,
+        p_explanation: explanation,
+        p_points: points,
+      })
+    : await rpc("create_test_question", {
+        p_assessment_id: testId,
+        p_objective_id: objectiveId,
+        p_prompt: prompt,
+        p_choices: choices,
+        p_correct_index: correct,
+        p_explanation: explanation,
+        p_points: points,
+        p_shuffle_choices: formData.get("shuffle") !== "off",
+      });
   if (error) {
     refresh(courseId);
     return { error: saveTo === "new" ? `The new skill was made, but the question wasn't saved: ${error}` : error };

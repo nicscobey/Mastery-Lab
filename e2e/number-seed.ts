@@ -12,10 +12,17 @@ export type NumberClass = {
   studentEmail: string;
   courseId: string;
   skillId: string;
+  /** A second skill, not in the practice: questions written in a test go here. */
+  otherSkillId: string;
   assignmentId: string;
+  /** With { quiz: true } (N2): the period, a published quiz assigned to it, and a draft quiz. */
+  periodId?: string;
+  quizId?: string;
+  periodQuizId?: string;
+  draftQuizId?: string;
 };
 
-export async function seedNumberClass(label: string): Promise<NumberClass> {
+export async function seedNumberClass(label: string, options: { quiz?: boolean } = {}): Promise<NumberClass> {
   const local = localSupabase();
   process.env.DATABASE_URL = local.dbUrl;
   const { Session } = await import("../supabase/tests/lib/db.mjs");
@@ -61,12 +68,54 @@ export async function seedNumberClass(label: string): Promise<NumberClass> {
       ]);
       await s.as(teacher.id, "select public.activate_question($1)", [q]);
     }
+    const { objectiveId: otherSkillId } = await createObjective(s, teacher.id, 0, "Atoms", course.courseId);
     const reviewId = await createPublishedReview(s, teacher.id, [objectiveId], "Molarity practice", course.courseId);
     const assignmentId = await createAssignment(s, teacher.id, { reviewId, classId: period.id });
     const student = await loginUser("number-student");
     await s.owner("update public.profiles set display_name = $2 where id = $1", [student.id, "Nia Student"]);
     await s.as(student.id, "select public.join_class($1)", [period.code]);
-    return { teacherEmail: teacher.email, studentEmail: student.email, courseId: course.courseId, skillId: objectiveId, assignmentId };
+    const out: NumberClass = { teacherEmail: teacher.email, studentEmail: student.email, courseId: course.courseId, skillId: objectiveId, otherSkillId, assignmentId };
+    if (options.quiz) {
+      // "Molarity quiz": a choice question (1 point) and a number question (2 points), scores and answers on submit.
+      const [{ id: quizId }] = await s.as(teacher.id, "select public.create_test($1, null, 'Molarity quiz', 'quiz') as id", [course.courseId]);
+      await s.as(teacher.id, "select public.create_test_question($1, null, $2, $3, 1, null, 1)", [
+        quizId,
+        "Which unit is molarity measured in?",
+        ["mol/L", "g/mL", "mol/kg", "L/mol"],
+      ]);
+      await s.as(teacher.id, "select public.create_test_number_question($1, null, $2, $3::jsonb, $4, 2)", [
+        quizId,
+        "0.500 mol of NaCl is dissolved in 2.00 L. What is the molarity?",
+        JSON.stringify(spec),
+        "Molarity = moles ÷ liters.",
+      ]);
+      await s.as(teacher.id, "select public.publish_test($1)", [quizId]);
+      const [{ id: periodQuizId }] = await s.as(
+        teacher.id,
+        "select public.assign_test($1, $2, now() - interval '1 hour', now() + interval '1 day', true, '{}', 'on_submit', true) as id",
+        [quizId, period.id],
+      );
+      const [{ id: draftQuizId }] = await s.as(teacher.id, "select public.create_test($1, null, 'Draft quiz', 'quiz') as id", [course.courseId]);
+      Object.assign(out, { periodId: period.id, quizId, periodQuizId, draftQuizId });
+    }
+    return out;
+  } finally {
+    await s.close();
+  }
+}
+
+/** Closes the quiz for its period (it closed a minute ago), so answers can be shown (8c). */
+export async function closeNumberQuiz(periodQuizId: string): Promise<void> {
+  const local = localSupabase();
+  process.env.DATABASE_URL = local.dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const s = await Session.open(`e2e-number-close-${Math.random().toString(36).slice(2, 7)}`);
+  try {
+    await s.owner(
+      `update public.assessment_assignments
+          set opens_at = now() - interval '2 hours', closes_at = now() - interval '1 minute' where id = $1`,
+      [periodQuizId],
+    );
   } finally {
     await s.close();
   }

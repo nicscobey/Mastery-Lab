@@ -282,4 +282,11 @@ export function numberKeySummary(spec: NumberSpec): string {
   return parts.join(" · ");
 }
 
+/** An accepted answer as "The answer: …" shows it (the first answer, with the unit). */
+export function shownOf(a: NumberAnswer, unit: string | null): ShownAnswer {
+  return a.kind === "range"
+    ? { written: null, kind: "range", low: a.low, high: a.high, unit }
+    : { written: a.written, kind: a.kind, low: null, high: null, unit };
+}
+
 export const CANT_READ = "STEMwise can't read that as a number. Try 0.025 or 2.5 × 10^-2.";

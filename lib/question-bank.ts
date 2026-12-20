@@ -164,7 +164,7 @@ async function loadQuestions(
   if (rows.length === 0) return [];
   const ids = rows.map((q) => q.id);
   const numberIds = rows.filter((q) => q.answer_type === "number").map((q) => q.id);
-  const [choices, keys, revisions, numberKeys, numberRules] = await Promise.all([
+  const [choices, keys, revisions, numbers] = await Promise.all([
     rowsFor(ids, (some) =>
       supabase.from("question_choices").select("id, question_id, body, position").in("question_id", some).order("position").order("id"),
     ),
@@ -174,30 +174,10 @@ async function loadQuestions(
     rowsFor(ids, (some) =>
       supabase.from("questions").select("revised_from_id").eq("teacher_id", teacherId).in("revised_from_id", some).order("id"),
     ),
-    rowsFor(numberIds, (some) =>
-      supabase
-        .from("question_number_keys")
-        .select("question_id, position, written, tolerance_kind, tolerance, low, high")
-        .in("question_id", some)
-        .order("question_id")
-        .order("position"),
-    ),
-    rowsFor(numberIds, (some) =>
-      supabase.from("question_number_rules").select("question_id, sig_figs, unit, unit_aliases").in("question_id", some).order("question_id"),
-    ),
+    loadNumberSpecs(supabase, numberIds),
   ]);
-  if (choices.error || keys.error || revisions.error || numberKeys.error || numberRules.error) throw new Error("Could not load questions.");
-  const rulesFor = new Map((numberRules.data ?? []).map((r) => [r.question_id as string, r]));
-  const numberFor = (id: string): NumberSpec | null => {
-    const rules = rulesFor.get(id);
-    if (!rules) return null;
-    return {
-      answers: (numberKeys.data ?? []).filter((k) => k.question_id === id).map((k) => numberAnswerOf(k)),
-      sig_figs: (rules.sig_figs as number | null) ?? null,
-      unit: (rules.unit as string | null) ?? null,
-      unit_aliases: (rules.unit_aliases as string[] | null) ?? [],
-    };
-  };
+  if (choices.error || keys.error || revisions.error || !numbers) throw new Error("Could not load questions.");
+  const numberFor = (id: string): NumberSpec | null => numbers.get(id) ?? null;
 
   const revised = new Set((revisions.data ?? []).map((r) => r.revised_from_id));
   const keyFor = new Map((keys.data ?? []).map((k) => [k.question_id, k]));
@@ -218,4 +198,37 @@ async function loadQuestions(
     correctChoiceId: keyFor.get(q.id)?.correct_choice_id ?? null,
     explanation: keyFor.get(q.id)?.explanation ?? null,
   }));
+}
+
+/**
+ * Number questions' keys (the teacher's own: RLS), by question id. Null if
+ * they couldn't be read. Questions that aren't number questions have none.
+ */
+export async function loadNumberSpecs(supabase: Supabase, ids: string[]): Promise<Map<string, NumberSpec> | null> {
+  const out = new Map<string, NumberSpec>();
+  if (ids.length === 0) return out;
+  const [numberKeys, numberRules] = await Promise.all([
+    rowsFor(ids, (some) =>
+      supabase
+        .from("question_number_keys")
+        .select("question_id, position, written, tolerance_kind, tolerance, low, high")
+        .in("question_id", some)
+        .order("question_id")
+        .order("position"),
+    ),
+    rowsFor(ids, (some) =>
+      supabase.from("question_number_rules").select("question_id, sig_figs, unit, unit_aliases").in("question_id", some).order("question_id"),
+    ),
+  ]);
+  if (numberKeys.error || numberRules.error) return null;
+  for (const rules of numberRules.data ?? []) {
+    const id = rules.question_id as string;
+    out.set(id, {
+      answers: (numberKeys.data ?? []).filter((k) => k.question_id === id).map((k) => numberAnswerOf(k)),
+      sig_figs: (rules.sig_figs as number | null) ?? null,
+      unit: (rules.unit as string | null) ?? null,
+      unit_aliases: (rules.unit_aliases as string[] | null) ?? [],
+    });
+  }
+  return out;
 }

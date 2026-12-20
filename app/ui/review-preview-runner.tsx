@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { Card } from "@/app/ui/card";
+import { EMPTY_ANSWER, NumberAnswerInput, readAnswer, type TypedAnswer } from "@/app/ui/number-answer-input";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { ProgressBar } from "@/app/ui/progress-bar";
 import { StudentTools } from "@/app/ui/student-tools/student-tools";
 import { MASTERY_RULE } from "@/lib/mastery-rule";
+import { checkNumber, hintFor, shownAnswerText, shownOf, type OffPart } from "@/lib/number-answer";
 import type { SheetId } from "@/lib/reference-sheets/registry";
 import type { PreviewQuestion, ReviewPreview } from "@/lib/reviews";
 
@@ -61,6 +63,8 @@ export function ReviewPreviewRunner({
   const [turn, setTurn] = useState(0);
   const [card, setCard] = useState<DealtCard | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [typed, setTyped] = useState<TypedAnswer>(EMPTY_ANSWER);
+  const [result, setResult] = useState<{ isCorrect: boolean; offPart: OffPart | null } | null>(null);
   const [checked, setChecked] = useState(false);
   const [tally, setTally] = useState({ answered: 0, correct: 0 });
 
@@ -86,12 +90,20 @@ export function ReviewPreviewRunner({
     setDealt((d) => d + 1);
     setTurn((t) => t + 1);
     setSelected(null);
+    setTyped(EMPTY_ANSWER);
+    setResult(null);
     setChecked(false);
   }
 
   function check() {
-    if (!card || !selected) return;
-    const correct = selected === card.question.correctChoiceId;
+    if (!card) return;
+    const spec = card.question.number;
+    // A number question: the same check the database runs (lib/number-answer.ts).
+    const reading = spec ? readAnswer(typed, Boolean(spec.unit)) : null;
+    if (spec ? !reading : !selected) return;
+    const verdict = spec && reading ? checkNumber(spec, reading.plain, reading.unit) : null;
+    setResult(verdict);
+    const correct = verdict ? verdict.isCorrect : selected === card.question.correctChoiceId;
     setAnswers((a) => ({
       ...a,
       [card.objectiveId]: [...(a[card.objectiveId] ?? []), { questionId: card.question.id, correct }],
@@ -169,6 +181,11 @@ export function ReviewPreviewRunner({
           <p className="mt-2 text-lg whitespace-pre-wrap text-slate-900" data-testid="preview-prompt">
             {card.question.prompt}
           </p>
+          {card.question.number ? (
+            <div className="mt-5">
+              <NumberAnswerInput value={typed} onChange={setTyped} asksUnit={Boolean(card.question.number.unit)} disabled={checked} onEnter={check} />
+            </div>
+          ) : (
           <fieldset className="mt-5" disabled={checked}>
             <legend className="sr-only">Choose an answer</legend>
             <div className="space-y-2">
@@ -214,13 +231,28 @@ export function ReviewPreviewRunner({
               })}
             </div>
           </fieldset>
+          )}
 
           {!checked ? (
-            <button type="button" onClick={check} disabled={!selected} className={`${primaryButtonClass} mt-5`}>
+            <button
+              type="button"
+              onClick={check}
+              disabled={card.question.number ? !readAnswer(typed, Boolean(card.question.number.unit)) : !selected}
+              className={`${primaryButtonClass} mt-5`}
+            >
               Check answer
             </button>
           ) : (
             <div className="mt-5 space-y-4" role="status">
+              {card.question.number && result ? (
+                <p className={`text-base font-semibold ${result.isCorrect ? "text-accent-700" : "text-red-700"}`}>
+                  {result.isCorrect
+                    ? "Correct!"
+                    : `${hintFor(result.offPart)} The answer: ${
+                        card.question.number.answers[0] ? shownAnswerText(shownOf(card.question.number.answers[0], card.question.number.unit)) : ""
+                      }.`}
+                </p>
+              ) : (
               <p
                 className={`text-base font-semibold ${
                   selected === card.question.correctChoiceId ? "text-accent-700" : "text-red-700"
@@ -230,6 +262,7 @@ export function ReviewPreviewRunner({
                   ? "Correct!"
                   : `Not quite. The answer is ${LETTERS[card.choices.findIndex((c) => c.id === card.question.correctChoiceId)]}.`}
               </p>
+              )}
               {card.question.explanation && (
                 <p className="rounded-lg bg-slate-50 px-4 py-3 text-sm whitespace-pre-wrap text-slate-700">
                   {card.question.explanation}

@@ -168,7 +168,7 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
                     </p>
                     {i.topWrong && (
                       <p className="mt-0.5 text-xs text-red-800">
-                        Most-picked wrong answer: {i.topWrong} ({i.topWrongCount})
+                        {i.typed ? "Most common wrong answer" : "Most-picked wrong answer"}: {i.topWrong} ({i.topWrongCount})
                       </p>
                     )}
                   </div>

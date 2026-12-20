@@ -146,6 +146,16 @@ function Question({ q, n, points, workSpace }: { q: PrintedQuestion; n: number; 
         <span className="font-semibold">{n}.</span> {q.prompt}
         {points && <span className="text-slate-600"> ({pointsLabel(q.points)})</span>}
       </p>
+      {q.number ? (
+        <p className="mt-3 pl-6 text-sm" data-testid="print-number-line">
+          Answer: <span className="inline-block w-40 border-b border-slate-500" aria-hidden />
+          {q.number.asksUnit && (
+            <>
+              {" "}Units: <span className="inline-block w-16 border-b border-slate-500" aria-hidden />
+            </>
+          )}
+        </p>
+      ) : (
       <ol className="mt-2 space-y-1 pl-6 text-sm">
         {q.choices.map((c, j) => (
           <li key={c.id} className="whitespace-pre-wrap">
@@ -153,6 +163,7 @@ function Question({ q, n, points, workSpace }: { q: PrintedQuestion; n: number; 
           </li>
         ))}
       </ol>
+      )}
       {workSpace && <div className="mt-2 h-24 rounded border border-dashed border-slate-400" aria-hidden />}
     </li>
   );
@@ -175,9 +186,10 @@ function Key({ set, version }: { set: PrintSet; version: number }) {
                 {questions.map((q, i) => (
                   <li key={q.questionId} className="break-inside-avoid" data-testid="print-key-answer">
                     <span className="font-semibold">
-                      {i + 1}. {q.correct === null ? "?" : letter(q.correct)}
+                      {i + 1}. {q.number ? q.number.short : q.correct === null ? "?" : letter(q.correct)}
                     </span>
-                    {q.correct !== null && <span>: {q.choices[q.correct].body}</span>}
+                    {q.number && <span className="block text-xs text-slate-700">{q.number.full}</span>}
+                    {!q.number && q.correct !== null && <span>: {q.choices[q.correct].body}</span>}
                     <span className="text-slate-600"> ({pointsLabel(q.points)})</span>
                     <p className="text-xs text-slate-600">{q.prompt.length > 120 ? `${q.prompt.slice(0, 120)}…` : q.prompt}</p>
                     {q.explanation && <p className="text-xs text-slate-600">Why: {q.explanation}</p>}

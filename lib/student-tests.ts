@@ -5,6 +5,7 @@ import { plainToRichText } from "@/lib/rich-text";
 import { toAttemptCounts, type AttemptCounts } from "@/lib/gradebook";
 import { createClient } from "@/lib/supabase/server";
 import type { ReleaseRule, TestKind } from "@/lib/test-rules";
+import type { OffPart, ShownAnswer } from "@/lib/number-answer";
 import type { AttemptState } from "@/lib/test-sitting";
 
 // The signed-in student's tests (docs/redesign-phase-8-plan.md, 8a), from the
@@ -175,8 +176,15 @@ export type MyResult = {
         points: number;
         choices: { id: string; body: string }[];
         choiceId: string | null;
-        correctChoiceId: string;
+        /** Null for a number question. */
+        correctChoiceId: string | null;
         correct: boolean;
+        answerType: "choice" | "number";
+        /** A number question: what was typed (the plain form), its unit, the first part that was off, and the answer shown. */
+        typedAnswer: string | null;
+        typedUnit: string | null;
+        offPart: OffPart | null;
+        numberAnswer: ShownAnswer | null;
       }[]
     | null;
 };
@@ -209,8 +217,13 @@ export function toResult(r: Row): MyResult {
           points: Number(a.points),
           choices: a.choices as { id: string; body: string }[],
           choiceId: (a.choice_id as string | null) ?? null,
-          correctChoiceId: a.correct_choice_id as string,
+          correctChoiceId: (a.correct_choice_id as string | null) ?? null,
           correct: Boolean(a.correct),
+          answerType: a.answer_type === "number" ? "number" : "choice",
+          typedAnswer: (a.typed_answer as string | null) ?? null,
+          typedUnit: (a.typed_unit as string | null) ?? null,
+          offPart: a.off_part === "number" || a.off_part === "sig_figs" || a.off_part === "units" ? a.off_part : null,
+          numberAnswer: (a.number_answer as ShownAnswer | null) ?? null,
         }))
       : null,
   };

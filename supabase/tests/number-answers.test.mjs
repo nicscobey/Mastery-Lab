@@ -210,16 +210,33 @@ test('copying a skill copies number questions with their keys', async () => {
   assert.ok(copied.every((q) => q.answer_type === 'number' && q.keys === 1 && q.unit === 'M'));
 });
 
-test('until N2, tests take multiple choice only: a chosen number question is refused, and the random draw skips them', async () => {
+test('since N2, tests take number questions: a chosen one is kept, and the random draw includes them', async () => {
   const c = await numberCourse();
   const [{ course_id: courseId }] = await s.owner('select course_id from public.learning_objectives where id = $1', [c.objectiveId]);
-  // The random pool for a test draws nothing from a skill of number questions.
   const [{ n }] = await s.owner('select count(*)::int as n from private.random_pool(gen_random_uuid(), $1)', [c.objectiveId]);
-  assert.equal(n, 0);
-  // Putting one in a test is refused (set_test_items, as the test builder saves).
+  assert.equal(n, 10);
   const { id: testId } = await one(c.teacher, "select public.create_test($1, null, 'Quiz', 'quiz') as id", [courseId]);
-  await rejects(
-    s.as(c.teacher, 'select public.set_test_items($1, $2::jsonb)', [testId, JSON.stringify([{ kind: 'question', question_id: c.questions[0], points: 1 }])]),
-    '22023',
-  );
+  await s.as(c.teacher, 'select public.set_test_items($1, $2::jsonb)', [testId, JSON.stringify([{ kind: 'question', question_id: c.questions[0], points: 1 }])]);
+  const items = await s.owner('select question_id from public.assessment_items where assessment_id = $1', [testId]);
+  assert.deepEqual(items.map((x) => x.question_id), [c.questions[0]]);
+});
+
+test('practice stats: the most common wrong number answer is grouped by value (N2)', async () => {
+  const c = await numberCourse();
+  const second = await enrollStudent(s, c.code, 'second');
+  for (const [student, typed] of [[c.student, '0.25'], [second, '2.5e-1']]) {
+    const attempt = await startAttempt(s, student, c.assignmentId);
+    const card = await dealCard(s, student, attempt.attempt_id);
+    await s.as(student, 'select public.submit_number_response($1, $2, $3)', [card.item_id, typed, 'M']);
+  }
+  const rows = await s.as(c.teacher, `select question_id, answers, top_wrong_choice_id, top_wrong_value, top_wrong_value_picks
+                                         from public.skill_question_stats where class_id is null and top_wrong_value is not null`);
+  const total = rows.reduce((n, r) => n + r.answers, 0);
+  assert.equal(total, 2);
+  // Both students may have drawn the same question or two different ones.
+  if (rows.length === 1) assert.deepEqual([rows[0].top_wrong_value, rows[0].top_wrong_value_picks], ['0.25', 2]);
+  else assert.ok(rows.every((r) => r.top_wrong_value === '0.25' && r.top_wrong_value_picks === 1));
+  assert.ok(rows.every((r) => r.top_wrong_choice_id === null));
+  // Students can't read the stats of the teacher's questions.
+  assert.deepEqual(await s.as(c.student, 'select * from public.skill_question_stats'), []);
 });

@@ -76,6 +76,8 @@ const RPCS = [
   'class_star_activity', 'student_star_weeks', 'period_race', 'course_period_race',
   // Number answers (docs/number-and-picture-questions-design.md, N1).
   'create_number_question', 'submit_number_response', 'update_number_question',
+  // Number answers in quizzes and tests (N2).
+  'create_test_number_question', 'save_assessment_number_answer',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 const ANON_RPCS = ['calendar_feed', 'calendars_to_sync', 'keep_alive', 'record_school_calendar_sync_error_by_key', 'sync_school_calendar_by_key'];
@@ -104,6 +106,8 @@ const RLS_HELPERS = [
 ];
 // Called by the statistics views, which run as the signed-in teacher.
 const VIEW_HELPERS = [
+  // Number answers: reading the plain form (the question stats group equal answers).
+  'number_value',
   'current_school_year', 'school_year_for', 'test_extra_minutes', 'test_student_close_at', 'test_student_multiplier',
   // Step 6: the late rules.
   'late_points', 'late_score', 'missing_grade', 'test_student_due_at',
@@ -192,7 +196,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 221 RPCs, 36 RLS helpers and 15 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 223 RPCs, 36 RLS helpers and 16 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

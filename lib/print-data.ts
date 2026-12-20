@@ -2,7 +2,9 @@ import { io } from "next/cache";
 import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
 import { rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
+import { numberKeySummary, shownAnswerText, shownOf } from "@/lib/number-answer";
 import { printOptionsOf, type PrintedQuestion, type PrintMode, type PrintOptions } from "@/lib/print";
+import { loadNumberSpecs } from "@/lib/question-bank";
 
 // Reads for printing assessments (docs/one-page-builder-design.md §11): the
 // saved print sets of an assessment, and one set with every version's
@@ -69,13 +71,25 @@ export async function getPrintSet(testId: string, setId: string): Promise<PrintS
   const papers = (versions.data ?? []).map((v) => ({ number: v.number, paper: (v.paper ?? []) as PaperEntry[] }));
   const ids = [...new Set(papers.flatMap((p) => p.paper.map((e) => e.question_id)))];
   const [questions, choices, keys] = await Promise.all([
-    rowsFor(ids, (some) => supabase.from("questions").select("id, prompt").in("id", some).order("id")),
+    rowsFor(ids, (some) => supabase.from("questions").select("id, prompt, answer_type").in("id", some).order("id")),
     rowsFor(ids, (some) => supabase.from("question_choices").select("id, question_id, body").in("question_id", some).order("id")),
     rowsFor(ids, (some) =>
       supabase.from("question_answer_keys").select("question_id, correct_choice_id, explanation").in("question_id", some).order("question_id"),
     ),
   ]);
   if (questions.error || choices.error || keys.error) throw new Error("Could not load this print set's questions.");
+  const numbers = await loadNumberSpecs(
+    supabase,
+    (questions.data ?? []).filter((q) => q.answer_type === "number").map((q) => q.id as string),
+  );
+  if (!numbers) throw new Error("Could not load this print set's questions.");
+  const numberOf = (id: string) => {
+    const spec = numbers.get(id);
+    if (!spec) return null;
+    const first = spec.answers[0];
+    const short = first ? shownAnswerText(shownOf(first, spec.unit)) : "?";
+    return { asksUnit: Boolean(spec.unit), short, full: numberKeySummary(spec) };
+  };
   const question = new Map((questions.data ?? []).map((q) => [q.id, q]));
   const choice = new Map((choices.data ?? []).map((c) => [c.id, c]));
   const key = new Map((keys.data ?? []).map((k) => [k.question_id, k.correct_choice_id as string | null]));
@@ -104,6 +118,7 @@ export async function getPrintSet(testId: string, setId: string): Promise<PrintS
           choices: order.map((id) => ({ id, body: choice.get(id)!.body })),
           correct: at >= 0 ? at : null,
           explanation: why.get(e.question_id) ?? null,
+          number: numberOf(e.question_id),
         };
       }),
     })),

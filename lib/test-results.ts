@@ -4,6 +4,8 @@ import type { ClassContent, ClassTest } from "@/lib/class-content";
 import { attemptLabel, countedNote, countingIds, type CountedAttempt } from "@/lib/attempt-counting";
 import { toAttemptCounts, type AttemptCounts } from "@/lib/gradebook";
 import { createClient } from "@/lib/supabase/server";
+import { checkNumber, numberKeySummary, showNumber, type NumberSpec, type OffPart } from "@/lib/number-answer";
+import { loadNumberSpecs } from "@/lib/question-bank";
 import { hiddenByReload } from "@/lib/test-live";
 import type { ReleaseRule, TestStudentStatus } from "@/lib/test-rules";
 
@@ -70,6 +72,8 @@ export type ItemRow = {
   shareRight: number;
   topWrong: string | null;
   topWrongCount: number;
+  /** A number question: its top wrong answer is a typed value. */
+  typed: boolean;
 };
 
 export type SkillRow = { skill: string; onPaper: number; right: number; shareRight: number | null };
@@ -131,7 +135,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
       .eq("assessment_assignment_id", placed.id),
     supabase
       .from("assessment_item_stats")
-      .select("question_id, objective_id, on_paper, answered, right_count, share_right, top_wrong_choice_id, top_wrong_count")
+      .select("question_id, objective_id, on_paper, answered, right_count, share_right, top_wrong_choice_id, top_wrong_count, top_wrong_value, top_wrong_value_count")
       .eq("assessment_assignment_id", placed.id),
     supabase.from("assessment_skill_stats").select("objective_id, on_paper, right_count, share_right").eq("assessment_assignment_id", placed.id),
     supabase.from("assessments").select("test_only_objective_id").eq("id", testId).maybeSingle(),
@@ -238,8 +242,14 @@ export async function getTestResults(content: ClassContent, testId: string, peri
       answered: i.answered as number,
       right: i.right_count as number,
       shareRight: Number(i.share_right),
-      topWrong: i.top_wrong_choice_id ? ((wrongFor.get(i.top_wrong_choice_id as string) as string) ?? null) : null,
-      topWrongCount: i.top_wrong_count as number,
+      // A number question's most common wrong answer is grouped by value (0.25 and 2.5e-1 are one).
+      topWrong: i.top_wrong_choice_id
+        ? ((wrongFor.get(i.top_wrong_choice_id as string) as string) ?? null)
+        : i.top_wrong_value
+          ? showNumber(String(i.top_wrong_value))
+          : null,
+      topWrongCount: i.top_wrong_choice_id ? (i.top_wrong_count as number) : ((i.top_wrong_value_count as number | null) ?? 0),
+      typed: !i.top_wrong_choice_id && Boolean(i.top_wrong_value),
     }))
     .sort((a, b) => a.shareRight - b.shareRight || b.onPaper - a.onPaper || a.prompt.localeCompare(b.prompt));
 
@@ -301,6 +311,13 @@ export type PaperView = {
     choiceId: string | null;
     correctChoiceId: string | null;
     flagged: boolean;
+    /** A number question: what was typed, the grade's verdict and the part that was off (once graded), and its key. */
+    answerType: "choice" | "number";
+    typedAnswer: string | null;
+    typedUnit: string | null;
+    correct: boolean | null;
+    offPart: OffPart | null;
+    numberKey: string | null;
   }[];
   /**
    * excused: shown greyed, not counted: a "left" the database excused
@@ -326,8 +343,8 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
   if (!at || !test.assignments.some((a) => a.id === at.assignment_id)) return null;
   const [items, answers, score, events, name, overrides, siblings, cell, period] = await Promise.all([
     supabase.from("assessment_attempt_items").select("position, question_id, choice_order, points").eq("attempt_id", attemptId).order("position"),
-    supabase.from("assessment_answers").select("question_id, choice_id, flagged").eq("attempt_id", attemptId),
-    supabase.from("assessment_attempt_scores").select("points_earned, points_possible, score_percent").eq("attempt_id", attemptId).maybeSingle(),
+    supabase.from("assessment_answers").select("question_id, choice_id, typed_answer, typed_unit, flagged").eq("attempt_id", attemptId),
+    supabase.from("assessment_attempt_scores").select("points_earned, points_possible, score_percent, item_results").eq("attempt_id", attemptId).maybeSingle(),
     supabase.from("assessment_events").select("id, kind, occurred_at, detail, excuses_event_id").eq("attempt_id", attemptId).order("id"),
     supabase.from("profiles").select("display_name").eq("id", at.student_id).maybeSingle(),
     supabase
@@ -372,11 +389,17 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
   const counting = countingIds(rule, all, countedId);
   const questionIds = (items.data ?? []).map((i) => i.question_id as string);
   const [prompts, choices, keys] = await Promise.all([
-    supabase.from("questions").select("id, prompt").in("id", questionIds),
+    supabase.from("questions").select("id, prompt, answer_type").in("id", questionIds),
     supabase.from("question_choices").select("id, question_id, body").in("question_id", questionIds),
     supabase.from("question_answer_keys").select("question_id, correct_choice_id").in("question_id", questionIds),
   ]);
   if (prompts.error || choices.error || keys.error) throw new Error("Could not load this paper.");
+  const numberIds = new Set((prompts.data ?? []).filter((q) => q.answer_type === "number").map((q) => q.id as string));
+  const numbers = await loadNumberSpecs(supabase, [...numberIds]);
+  if (!numbers) throw new Error("Could not load this paper.");
+  const graded = new Map(
+    (((score.data?.item_results as Record<string, unknown>[] | null) ?? []) as Record<string, unknown>[]).map((r) => [r.question_id as string, r]),
+  );
   const prompt = new Map((prompts.data ?? []).map((q) => [q.id as string, q.prompt as string]));
   const choice = new Map((choices.data ?? []).map((c) => [c.id as string, c.body as string]));
   const key = new Map((keys.data ?? []).map((k) => [k.question_id as string, k.correct_choice_id as string]));
@@ -419,6 +442,11 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
         choiceId: (a?.choice_id as string | null | undefined) ?? null,
         correctChoiceId: key.get(i.question_id as string) ?? null,
         flagged: Boolean(a?.flagged),
+        answerType: numberIds.has(i.question_id as string) ? ("number" as const) : ("choice" as const),
+        typedAnswer: (a?.typed_answer as string | null | undefined) ?? null,
+        typedUnit: (a?.typed_unit as string | null | undefined) ?? null,
+        ...numberVerdict(graded.get(i.question_id as string), numbers.get(i.question_id as string), a),
+        numberKey: numbers.has(i.question_id as string) ? numberKeySummary(numbers.get(i.question_id as string)!) : null,
       };
     }),
     events: (() => {
@@ -450,4 +478,23 @@ function toCountedAttempt(x: Record<string, unknown>): CountedAttempt {
     paper: Boolean(x.paper),
     paperVersion: x.paper_version === null || x.paper_version === undefined ? null : Number(x.paper_version),
   };
+}
+
+const offPartOf = (v: unknown): OffPart | null => (v === "number" || v === "sig_figs" || v === "units" ? v : null);
+
+/**
+ * A number answer's verdict: the grade's once submitted (what counted), or,
+ * while the attempt is in progress, the same check run on what's saved so
+ * far. Null when there's nothing to judge.
+ */
+function numberVerdict(
+  graded: Record<string, unknown> | undefined,
+  spec: NumberSpec | undefined,
+  answer: Record<string, unknown> | undefined,
+): { correct: boolean | null; offPart: OffPart | null } {
+  if (graded && typeof graded.correct === "boolean") return { correct: graded.correct, offPart: offPartOf(graded.off_part) };
+  const typed = (answer?.typed_answer as string | null | undefined) ?? null;
+  if (!spec || !typed) return { correct: null, offPart: null };
+  const r = checkNumber(spec, typed, (answer?.typed_unit as string | null | undefined) ?? null);
+  return { correct: r.isCorrect, offPart: r.offPart };
 }

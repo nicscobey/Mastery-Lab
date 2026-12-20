@@ -34,7 +34,7 @@ export type ParseResult = { banks: ImportBank[] };
 
 const TYPE_NAMES: Record<string, string> = {
   multiple_answers_question: "Multiple answers",
-  numerical_question: "Numerical",
+  numerical_question: "Number answer",
   matching_question: "Matching",
   hot_spot_question: "Hot spot",
   essay_question: "Essay",

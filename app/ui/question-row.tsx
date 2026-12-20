@@ -7,11 +7,18 @@ import type { BankQuestion } from "@/lib/question-bank";
 import { questionAction } from "@/lib/question-bank-actions";
 import { releaseHeldQuestion } from "@/lib/test-actions";
 import { heldNote } from "@/lib/test-rules";
-import { numberKeySummary } from "@/lib/number-answer";
+import { numberKeySummary, showNumber } from "@/lib/number-answer";
 
 /** This class's answers to one question: all periods together, and each period. */
 export type QuestionStats = {
-  all: { answers: number; correct: number; topWrongChoiceId: string | null; topWrongPicks: number } | null;
+  all: {
+    answers: number;
+    correct: number;
+    topWrongChoiceId: string | null;
+    topWrongPicks: number;
+    topWrongValue?: string | null;
+    topWrongValuePicks?: number;
+  } | null;
   byPeriod: { label: string; answers: number; correct: number }[];
 };
 
@@ -91,6 +98,11 @@ export function QuestionRow({
           {q.answerType === "number" && q.number && (
             <p className="rounded-md bg-accent-50 px-3 py-1.5 text-sm text-accent-900" data-testid="number-key">
               {numberKeySummary(q.number)}
+            </p>
+          )}
+          {q.answerType === "number" && all?.topWrongValue && all.answers > 0 && (
+            <p className="text-sm text-slate-700" data-testid="number-top-wrong">
+              Most common wrong answer: {showNumber(all.topWrongValue)} ({all.topWrongValuePicks} of {all.answers})
             </p>
           )}
           <ul className="space-y-1.5">

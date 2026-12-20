@@ -9,6 +9,8 @@ import { seed } from "./seed-data";
 // tag; a student answers in practice: "You entered", unreadable input that
 // can't be checked, the sig figs hint with the answer shown, then right
 // with × 10^ and another unit spelling; at phone width the boxes stack.
+// The teacher's new question goes in a skill of its own, so the practice
+// (and what it deals) stays the seeded one.
 // Chromium, like the other practice specs (practice runs full screen).
 
 test.describe.configure({ mode: "serial" });
@@ -29,7 +31,7 @@ async function signIn(page: Page, email: string) {
 
 test("1. the teacher writes a number question: the window, Try it, sig figs and units; it's listed as Number", async ({ page }) => {
   await signIn(page, c.teacherEmail);
-  await page.goto(`/classes/${c.courseId}/skills/${c.skillId}/questions/new`);
+  await page.goto(`/classes/${c.courseId}/skills/${c.otherSkillId}/questions/new`);
   await closeTour(page);
   await page.getByLabel("Question").fill("How many atoms are in one mole?");
   await page.getByTestId("answer-type-number").click();
@@ -55,7 +57,7 @@ test("1. the teacher writes a number question: the window, Try it, sig figs and 
   await expect(page.getByTestId("number-try-result")).toHaveText("✗ Your number is right. Check your significant figures.");
 
   await page.getByRole("button", { name: "Save and activate" }).click();
-  await expect(page).toHaveURL(new RegExp(`/skills/${c.skillId}`));
+  await expect(page).toHaveURL(new RegExp(`/skills/${c.otherSkillId}`));
   const row = page.locator("li", { hasText: "How many atoms are in one mole?" }).first();
   await expect(row.getByTestId("number-tag")).toHaveText("Number");
   await row.locator("summary").click();
