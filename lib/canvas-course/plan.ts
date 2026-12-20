@@ -231,7 +231,8 @@ function planPages(course: CourseExport, others: PlannedItem[]): PlannedItem[] {
   const rest = byModule.get(null);
   if (rest) {
     pages.push({
-      kind: "page", source_id: "files:class", title: "Class files", unit_source_id: null, include: true, target: null, questions: 0,
+      // Often hundreds of old files: they stay behind unless the teacher ticks them.
+      kind: "page", source_id: "files:class", title: "Class files", unit_source_id: null, include: false, target: null, questions: 0,
       content: { role: "files", html: fileList(rest), files: withSize(rest) }, notes: [], skipped: [],
     });
   }

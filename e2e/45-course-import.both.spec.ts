@@ -37,7 +37,7 @@ test("from Units: choose the file, review, import, and the report matches the cl
   await pick(page, fileOf(madeUpCourse()));
 
   // Review: the suggestions, ready to import. The made-up oven picture isn't a real picture (P2).
-  await expect(counts(page)).toHaveText("2 units, 4 skills, 3 practices and 1 assessment", { timeout: 40_000 });
+  await expect(counts(page)).toHaveText("2 units, 4 skills, 3 practices, 1 assessment and 1 resource", { timeout: 40_000 });
   await expect(page.getByTestId("import-pictures-ready")).toHaveText("Pictures: 0 of 1 ready");
   await expect(page.getByTestId("import-pictures-unusable")).toHaveText("1 picture couldn’t be used, so its questions stay behind.");
   if (browserName === "chromium") expect(uploads.reduce((a, b) => a + b, 0)).toBeLessThan(40_000);
@@ -55,16 +55,19 @@ test("from Units: choose the file, review, import, and the report matches the cl
   await saved(page);
   // Flour is small: its 5 join Yeast's 12 (its oven picture can't be used, so 4 come; P2).
   await bread.getByTestId("import-skill").filter({ hasText: "5 questions" }).getByLabel("Goes in").selectOption({ label: "Yeast" });
-  await expect(counts(page)).toHaveText("2 units, 3 skills, 3 practices and 1 assessment");
+  await expect(counts(page)).toHaveText("2 units, 3 skills, 3 practices, 1 assessment and 1 resource");
   await saved(page);
   await page.reload();
-  await expect(counts(page)).toHaveText("2 units, 3 skills, 3 practices and 1 assessment");
+  await expect(counts(page)).toHaveText("2 units, 3 skills, 3 practices, 1 assessment and 1 resource");
   await expect(unit(page, "Bread")).toBeVisible();
 
-  // What stays behind is listed, with a way back to Canvas.
+  // What stays behind is listed. Pages come over now (R5): the one in a
+  // module ticked, the one in none not.
   await expect(page.getByRole("heading", { name: "7 questions" })).toBeVisible();
-  await page.getByText(/2 pages/).click();
-  await expect(page.getByRole("link", { name: /Bread notes/ })).toHaveAttribute("href", "https://school.example.com/courses/42/pages/bread-notes");
+  await page.getByRole("button", { name: /Not in a module/ }).click();
+  await expect(page.getByRole("checkbox", { name: "Import A page on its own" })).not.toBeChecked();
+  await unit(page, "Bread").getByRole("button", { name: /Bread/ }).click();
+  await expect(unit(page, "Bread").getByRole("checkbox", { name: "Import Bread notes" })).toBeChecked();
 
   await page.getByRole("button", { name: "Import", exact: true }).click();
   const report = page.getByTestId("import-report");

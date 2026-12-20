@@ -59,6 +59,8 @@ test("files nothing links to: a module's go in its unit's Files resource, the re
   assert.equal(items.find((i) => i.kind === "unit" && i.source_id === "mod2")!.include, true);
   const rest = page(items, "Class files");
   assert.deepEqual(rest.content.files!.map((f) => f.path), ["web_resources/extra/old-notes.txt"]);
+  // Often hundreds of old files: unticked until the teacher wants them.
+  assert.equal(rest.include, false);
   // The oven picture is a question's (P2), so it isn't listed again.
   assert.ok(!items.some((i) => i.kind === "page" && i.content.files!.some((f) => f.path === "web_resources/oven.png")));
 });
