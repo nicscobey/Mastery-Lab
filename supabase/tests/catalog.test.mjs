@@ -84,6 +84,8 @@ const RPCS = [
   'set_question_pictures',
   // Number answers in unit videos (N4).
   'answer_video_number_question',
+  // Rich text in questions (R1b).
+  'set_question_rich_text', 'set_video_question_rich_text',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 const ANON_RPCS = ['calendar_feed', 'calendars_to_sync', 'keep_alive', 'record_school_calendar_sync_error_by_key', 'sync_school_calendar_by_key'];
@@ -205,7 +207,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 226 RPCs, 40 RLS helpers and 16 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 228 RPCs, 40 RLS helpers and 16 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

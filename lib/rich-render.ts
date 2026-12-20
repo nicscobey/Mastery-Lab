@@ -7,6 +7,7 @@
 // Pure: no server or browser APIs (unit tests: lib/test/rich-render.test.ts).
 
 import { embedPageUrl, embedSandbox, embedSrc, PROVIDER_LABELS, type Aspect, type Embed } from "@/lib/embeds";
+import type { PictureMap } from "@/lib/question-pictures";
 import { sanitizeRich, type RichLevel } from "@/lib/rich-text-levels";
 
 /** Draws LaTeX as HTML (KaTeX's renderToString with mhchem), or null if it can't. */
@@ -62,11 +63,34 @@ function drawMath(tex: string, display: boolean, math: MathRenderer | undefined)
   return display ? `<div class="math-block"><code>${escapeText(tex)}</code></div>` : `<code class="math">${escapeText(tex)}</code>`;
 }
 
-/** Sanitized HTML ready for the page: embeds as frames, math drawn. */
-export function renderRich(html: string | null | undefined, level: RichLevel, math?: MathRenderer): string {
+/** Question pictures (design §1a): signed links made on the server, by picture id. */
+export type PictureOptions = { pictures?: PictureMap; print?: boolean; label?: string };
+
+/**
+ * A question picture: its stored shape while it loads (nothing jumps), at most
+ * the width of the text (half the page on paper), larger on a click (the page
+ * listens for that: app/ui/question-text.tsx). No link: a plain message.
+ */
+function drawPicture(id: string, o: PictureOptions): string {
+  const p = o.pictures?.[id];
+  const width = p?.width ?? 4;
+  const height = p?.height ?? 3;
+  const alt = escapeAttr(p?.alt.trim() || o.label || "Picture in the question");
+  const box = `aspect-ratio: ${width} / ${height}; max-width: min(${o.print ? "50%" : "100%"}, ${width}px)`;
+  if (!p?.url) {
+    return `<div role="img" aria-label="${alt}" class="q-picture q-picture-missing" style="${box}" data-testid="question-picture-failed">${
+      o.print ? "Picture missing. Reload the page before printing." : "This picture didn't load. Reload the page."
+    }</div>`;
+  }
+  return `<div class="q-picture" style="${box}" data-testid="question-picture"><img src="${escapeAttr(p.url)}" alt="${alt}" width="${width}" height="${height}" data-picture-id="${id}"></div>`;
+}
+
+/** Sanitized HTML ready for the page: embeds as frames, math drawn, question pictures from their signed links. */
+export function renderRich(html: string | null | undefined, level: RichLevel, math?: MathRenderer, pictures?: PictureOptions): string {
   const safe = sanitizeRich(html, level);
   if (!safe) return "";
   return safe
+    .replace(/<div data-picture="([0-9a-f-]{36})"><\/div>/g, (_, id: string) => drawPicture(id, pictures ?? {}))
     .replace(/<div (data-embed="[^"]*"[^>]*)><\/div>/g, (_, attrs: string) => {
       const e = embedOf(attrs);
       return e ? drawEmbed(e) : "";

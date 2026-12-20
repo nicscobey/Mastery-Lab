@@ -169,6 +169,9 @@ const classes = (el: El) => new Set((el.attrs.get("class") ?? "").split(/\s+/).f
 const style = (el: El) => (el.attrs.get("style") ?? "").toLowerCase().replace(/\s+/g, "");
 const isBlockMath = (el: El) => el.attrs.has("data-math-block");
 const isEmbed = (el: El) => el.attrs.has("data-embed");
+/** A question picture: the id of its question_pictures row, never a URL (design §1a, "one format"). */
+const isQuestionPicture = (el: El) => el.attrs.has("data-picture");
+const PICTURE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** LaTeX as stored in a math node: no control characters, a sane length. */
 function cleanLatex(raw: string | undefined): string | null {
@@ -241,6 +244,10 @@ class Writer {
       return allows.blockMath(L) ? `<div data-math-block="${escapeAttr(tex)}"></div>` : `<p><span data-math="${escapeAttr(tex)}"></span></p>`;
     }
     if (isEmbed(el)) return this.embed(el);
+    if (isQuestionPicture(el)) {
+      const id = (el.attrs.get("data-picture") ?? "").toLowerCase();
+      return PICTURE_ID.test(id) ? `<div data-picture="${id}"></div>` : "";
+    }
     switch (el.tag) {
       case "h1":
       case "h2":
@@ -603,6 +610,7 @@ export function richToPlain(html: string | null | undefined, level: RichLevel = 
       .replace(/<span data-math="([^"]*)"><\/span>/g, (_, t: string) => ` ${t} `)
       .replace(/<div data-math-block="([^"]*)"><\/div>/g, (_, t: string) => `\n${t}\n`)
       .replace(/<div data-embed="[^"]*"[^>]*data-title="([^"]*)"[^>]*><\/div>/g, "\n$1\n")
+      .replace(/<div data-picture="([^"]*)"><\/div>/g, "\n[[picture:$1]]\n")
       .replace(/<img [^>]*alt="([^"]*)"[^>]*>/g, " $1 ")
       .replace(/<\/p><\/(td|th)>/g, "</$1>")
       .replace(/<\/(td|th)>/g, " | ")
