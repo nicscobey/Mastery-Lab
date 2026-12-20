@@ -47,7 +47,7 @@ test("1. a heading typed in place, its dates, a Text, a heading between rows, an
   await expect(here).toContainText("Nothing here yet. Add a heading, or add work from + Add to unit.");
 
   // + Add to unit is in three groups; Heading is under Organize.
-  await here.getByText("+ Add to unit").click();
+  await here.locator("summary", { hasText: "+ Add to unit" }).click();
   await expect(here.getByText("Organize", { exact: true })).toBeVisible();
   await expect(here.getByText("Things to read or watch", { exact: true })).toBeVisible();
   await expect(here.getByText("Work students do", { exact: true })).toBeVisible();
@@ -73,7 +73,7 @@ test("1. a heading typed in place, its dates, a Text, a heading between rows, an
   await expect(week.getByTestId("heading-dates-text")).toHaveText("Mon Jan 4 – Fri Jan 8");
 
   // A Text at the end, with bold words.
-  await here.getByText("+ Add to unit").click();
+  await here.locator("summary", { hasText: "+ Add to unit" }).click();
   await here.getByTestId("add-text-here").click();
   const box = here.getByTestId("new-text-box-box");
   await box.click();

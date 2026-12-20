@@ -120,10 +120,14 @@ attempts.
 - DB tests: new `unit-headings.test.mjs` (8 tests, every student check as
   the student: in the period, another period, another class; hidden unit
   and unit on a date; only the class's teacher writes); with catalog,
-  resources and units-visibility: 35 pass. Full DB suite: FULLDB.
-- Browser: spec 72 (lane b) in Chromium and WebKit: SPEC72. Changed
-  specs: CHANGED.
-- Build: BUILD.
+  resources and units-visibility: 35 pass. Full DB suite: 503 pass, 0 fail.
+- Browser: spec 72 (lane b) in Chromium and WebKit with the specs this
+  touches (02 units, 10 student pages, 12 labs in units, 65 resources, 70
+  units visibility): 57 passed, 0 failed. The first run of spec 72 failed
+  on its own locator (the empty unit's words contain "+ Add to unit"); the
+  spec now opens the menu by its summary, as spec 02 does. No existing
+  spec needed changing.
+- Build: pass.
 - Full browser suite: pending (run by the main session).
 
 ## Hand test
