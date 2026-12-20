@@ -1034,7 +1034,8 @@ declare
 begin
   select q.answer_type into v_type from public.questions q where q.id = p_question_id;
   -- All that apply: part of the question's points, (right ticked - wrong
-  -- ticked) / right answers, never below 0. 'correct' only when exactly right.
+  -- ticked) / right answers, never below 0, and 0 for ticking every box.
+  -- 'correct' only when exactly right.
   if v_type = 'choices' then
     if p_choice_ids is null then
       return jsonb_build_object('question_id', p_question_id, 'choice_id', null, 'correct', false,
@@ -1042,6 +1043,11 @@ begin
     end if;
     select * into v_set from private.check_choices_answer(p_question_id, p_choice_ids);
     v_part := greatest(0, (v_set.right_ticked - v_set.wrong_ticked)::numeric / greatest(v_set.right_total, 1));
+    -- Ticking every box can't earn points (unless every choice is right).
+    if not v_set.is_correct
+       and cardinality(p_choice_ids) = (select count(*) from public.question_choices ch where ch.question_id = p_question_id) then
+      v_part := 0;
+    end if;
     return jsonb_build_object('question_id', p_question_id, 'choice_id', null, 'correct', v_set.is_correct,
                               'choice_ids', to_jsonb(p_choice_ids), 'part', round(v_part, 4),
                               'right_ticked', v_set.right_ticked, 'wrong_ticked', v_set.wrong_ticked,

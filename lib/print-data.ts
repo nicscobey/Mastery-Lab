@@ -72,14 +72,15 @@ export async function getPrintSet(testId: string, setId: string): Promise<PrintS
 
   const papers = (versions.data ?? []).map((v) => ({ number: v.number, paper: (v.paper ?? []) as PaperEntry[] }));
   const ids = [...new Set(papers.flatMap((p) => p.paper.map((e) => e.question_id)))];
-  const [questions, choices, keys] = await Promise.all([
+  const [questions, choices, keys, choiceKeys] = await Promise.all([
     rowsFor(ids, (some) => supabase.from("questions").select("id, prompt, prompt_html, answer_type").in("id", some).order("id")),
     rowsFor(ids, (some) => supabase.from("question_choices").select("id, question_id, body, body_html").in("question_id", some).order("id")),
     rowsFor(ids, (some) =>
       supabase.from("question_answer_keys").select("question_id, correct_choice_id, explanation, explanation_html").in("question_id", some).order("question_id"),
     ),
+    rowsFor(ids, (some) => supabase.from("question_choice_keys").select("question_id, choice_id").in("question_id", some).order("question_id").order("choice_id")),
   ]);
-  if (questions.error || choices.error || keys.error) throw new Error("Could not load this print set's questions.");
+  if (questions.error || choices.error || keys.error || choiceKeys.error) throw new Error("Could not load this print set's questions.");
   const numbers = await loadNumberSpecs(
     supabase,
     (questions.data ?? []).filter((q) => q.answer_type === "number").map((q) => q.id as string),
@@ -93,6 +94,7 @@ export async function getPrintSet(testId: string, setId: string): Promise<PrintS
     return { asksUnit: Boolean(spec.unit), short, full: numberKeySummary(spec) };
   };
   const question = new Map((questions.data ?? []).map((q) => [q.id, q]));
+  const rightIds = (id: string) => (choiceKeys.data ?? []).filter((k) => k.question_id === id).map((k) => k.choice_id as string);
   const choice = new Map((choices.data ?? []).map((c) => [c.id, c]));
   const key = new Map((keys.data ?? []).map((k) => [k.question_id, k.correct_choice_id as string | null]));
   const why = new Map((keys.data ?? []).map((k) => [k.question_id, k.explanation as string | null]));
@@ -127,6 +129,10 @@ export async function getPrintSet(testId: string, setId: string): Promise<PrintS
           points: Number(e.points),
           choices: order.map((id) => ({ id, body: choice.get(id)!.body, body_html: (choice.get(id)!.body_html as string | null) ?? null })),
           correct: at >= 0 ? at : null,
+          rightSet:
+            question.get(e.question_id)?.answer_type === "choices"
+              ? order.flatMap((id, j) => (rightIds(e.question_id).includes(id) ? [j] : []))
+              : null,
           explanation: why.get(e.question_id) ?? null,
           explanationHtml: whyHtml.get(e.question_id) ?? null,
           number: numberOf(e.question_id),

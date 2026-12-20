@@ -16,8 +16,10 @@ export type PaperQuestion = {
   choice_id: string | null;
   flagged: boolean;
   /** "number": the student types a number (no choices); asks_unit: and its unit. */
-  answer_type?: "choice" | "number";
+  answer_type?: "choice" | "choices" | "number";
   asks_unit?: boolean;
+  /** All that apply: the boxes ticked as saved (null when none). */
+  choice_ids?: string[] | null;
   /** A number answer as saved: the plain form and the unit. */
   typed_answer?: string | null;
   typed_unit?: string | null;
@@ -161,8 +163,9 @@ export function releaseSentence(rule: "after_close" | "on_submit" | "manual"): s
 }
 
 /** Answered and flagged counts for the navigator and the submit check. */
-export function paperCounts(paper: { choice_id: string | null; typed_answer?: string | null; flagged: boolean }[]) {
-  const answered = (q: { choice_id: string | null; typed_answer?: string | null }) => q.choice_id !== null || (q.typed_answer ?? null) !== null;
+export function paperCounts(paper: { choice_id: string | null; typed_answer?: string | null; choice_ids?: string[] | null; flagged: boolean }[]) {
+  const answered = (q: { choice_id: string | null; typed_answer?: string | null; choice_ids?: string[] | null }) =>
+    q.choice_id !== null || (q.typed_answer ?? null) !== null || (q.choice_ids?.length ?? 0) > 0;
   return {
     answered: paper.filter(answered).length,
     unanswered: paper.filter((q) => !answered(q)).length,

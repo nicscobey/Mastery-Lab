@@ -315,7 +315,11 @@ export type PaperView = {
     correctChoiceId: string | null;
     flagged: boolean;
     /** A number question: what was typed, the grade's verdict and the part that was off (once graded), and its key. */
-    answerType: "choice" | "number";
+    answerType: "choice" | "choices" | "number";
+    /** All that apply: the boxes ticked, the right ones, and the points earned (once graded). */
+    choiceIds: string[] | null;
+    correctChoiceIds: string[] | null;
+    earned: number | null;
     typedAnswer: string | null;
     typedUnit: string | null;
     correct: boolean | null;
@@ -348,7 +352,7 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
   if (!at || !test.assignments.some((a) => a.id === at.assignment_id)) return null;
   const [items, answers, score, events, name, overrides, siblings, cell, period] = await Promise.all([
     supabase.from("assessment_attempt_items").select("position, question_id, choice_order, points").eq("attempt_id", attemptId).order("position"),
-    supabase.from("assessment_answers").select("question_id, choice_id, typed_answer, typed_unit, flagged").eq("attempt_id", attemptId),
+    supabase.from("assessment_answers").select("question_id, choice_id, choice_ids, typed_answer, typed_unit, flagged").eq("attempt_id", attemptId),
     supabase.from("assessment_attempt_scores").select("points_earned, points_possible, score_percent, item_results").eq("attempt_id", attemptId).maybeSingle(),
     supabase.from("assessment_events").select("id, kind, occurred_at, detail, excuses_event_id").eq("attempt_id", attemptId).order("id"),
     supabase.from("profiles").select("display_name").eq("id", at.student_id).maybeSingle(),
@@ -393,13 +397,16 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
   const all = (siblings.data ?? []).map(toCountedAttempt);
   const counting = countingIds(rule, all, countedId);
   const questionIds = (items.data ?? []).map((i) => i.question_id as string);
-  const [prompts, choices, keys] = await Promise.all([
+  const [prompts, choices, keys, choiceKeys] = await Promise.all([
     supabase.from("questions").select("id, prompt, prompt_html, answer_type").in("id", questionIds),
     supabase.from("question_choices").select("id, question_id, body, body_html").in("question_id", questionIds),
     supabase.from("question_answer_keys").select("question_id, correct_choice_id").in("question_id", questionIds),
+    supabase.from("question_choice_keys").select("question_id, choice_id").in("question_id", questionIds),
   ]);
-  if (prompts.error || choices.error || keys.error) throw new Error("Could not load this paper.");
+  if (prompts.error || choices.error || keys.error || choiceKeys.error) throw new Error("Could not load this paper.");
   const numberIds = new Set((prompts.data ?? []).filter((q) => q.answer_type === "number").map((q) => q.id as string));
+  const multiIds = new Set((prompts.data ?? []).filter((q) => q.answer_type === "choices").map((q) => q.id as string));
+  const rightSet = (q: string) => (choiceKeys.data ?? []).filter((k) => k.question_id === q).map((k) => k.choice_id as string);
   const numbers = await loadNumberSpecs(supabase, [...numberIds]);
   if (!numbers) throw new Error("Could not load this paper.");
   const graded = new Map(
@@ -454,7 +461,17 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
         choiceId: (a?.choice_id as string | null | undefined) ?? null,
         correctChoiceId: key.get(i.question_id as string) ?? null,
         flagged: Boolean(a?.flagged),
-        answerType: numberIds.has(i.question_id as string) ? ("number" as const) : ("choice" as const),
+        answerType: numberIds.has(i.question_id as string)
+          ? ("number" as const)
+          : multiIds.has(i.question_id as string)
+            ? ("choices" as const)
+            : ("choice" as const),
+        choiceIds: (a?.choice_ids as string[] | null | undefined) ?? null,
+        correctChoiceIds: multiIds.has(i.question_id as string) ? rightSet(i.question_id as string) : null,
+        earned: (() => {
+          const g = graded.get(i.question_id as string);
+          return g && g.points !== undefined && g.points !== null ? Number(g.points) : null;
+        })(),
         typedAnswer: (a?.typed_answer as string | null | undefined) ?? null,
         typedUnit: (a?.typed_unit as string | null | undefined) ?? null,
         ...numberVerdict(graded.get(i.question_id as string), numbers.get(i.question_id as string), a),

@@ -152,6 +152,8 @@ export async function saveQuestion(
   const activate = formData.get("intent") === "activate";
   const shuffle = formData.get("shuffle") === "on";
   const isNumber = formData.get("answerType") === "number";
+  const isMulti = formData.get("answerType") === "choices";
+  const correctSet = readCorrectSet(formData);
 
   if (!isUuid(objectiveId) || !courseId || (questionId !== null && !isUuid(questionId))) {
     return { error: RELOAD };
@@ -164,22 +166,33 @@ export async function saveQuestion(
   if (choices.length < MIN_CHOICES || choices.length > MAX_CHOICES) return { error: `A question needs ${MIN_CHOICES} to ${MAX_CHOICES} answer choices.` };
   if (choices.some((c) => !c)) return { error: "Fill in every answer choice, or remove the empty ones." };
   if (choices.some((c) => c.length > 1000)) return { error: "Keep each answer choice to 1,000 characters or fewer." };
-  if (!Number.isInteger(correct) || correct < 1 || correct > choices.length) {
+  if (isMulti) {
+    if (!correctSet.length) return { error: "Tick at least one right answer." };
+    if (correctSet.some((p) => p > choices.length)) return { error: RELOAD };
+  } else if (!Number.isInteger(correct) || correct < 1 || correct > choices.length) {
     return { error: "Mark the correct answer." };
   }
-  if (explanation.length > 5000) return { error: "Keep the explanation to 5,000 characters or fewer." };
 
   const supabase = await createClient();
   let id = questionId;
   if (id === null) {
-    const { data, error } = await supabase.rpc("create_question", {
-      p_objective_id: objectiveId,
-      p_prompt: prompt,
-      p_choices: choices,
-      p_correct_index: correct,
-      p_explanation: explanation,
-      p_shuffle_choices: shuffle,
-    });
+    const { data, error } = isMulti
+      ? await supabase.rpc("create_choices_question", {
+          p_objective_id: objectiveId,
+          p_prompt: prompt,
+          p_choices: choices,
+          p_correct: correctSet,
+          p_explanation: explanation,
+          p_shuffle_choices: shuffle,
+        })
+      : await supabase.rpc("create_question", {
+          p_objective_id: objectiveId,
+          p_prompt: prompt,
+          p_choices: choices,
+          p_correct_index: correct,
+          p_explanation: explanation,
+          p_shuffle_choices: shuffle,
+        });
     if (error || typeof data !== "string") return { error: error ? explain(error) : TRY_AGAIN };
     id = data;
     await picturesOrEdit(supabase, id, { courseId, objectiveId }, formData);
@@ -193,15 +206,25 @@ export async function saveQuestion(
     if (before && before.objective_id !== objectiveId && !(await skillInClass(supabase, courseId, objectiveId))) {
       return { error: "A question can only move to another skill in this class." };
     }
-    const { error } = await supabase.rpc("update_question", {
-      p_question_id: id,
-      p_objective_id: objectiveId,
-      p_prompt: prompt,
-      p_choices: choices,
-      p_correct_index: correct,
-      p_explanation: explanation,
-      p_shuffle_choices: shuffle,
-    });
+    const { error } = isMulti
+      ? await supabase.rpc("update_choices_question", {
+          p_question_id: id,
+          p_objective_id: objectiveId,
+          p_prompt: prompt,
+          p_choices: choices,
+          p_correct: correctSet,
+          p_explanation: explanation,
+          p_shuffle_choices: shuffle,
+        })
+      : await supabase.rpc("update_question", {
+          p_question_id: id,
+          p_objective_id: objectiveId,
+          p_prompt: prompt,
+          p_choices: choices,
+          p_correct_index: correct,
+          p_explanation: explanation,
+          p_shuffle_choices: shuffle,
+        });
     if (error) return { error: explain(error) };
     const problem = await savePictures(supabase, id, formData);
     if (problem) {
@@ -229,6 +252,13 @@ export async function saveQuestion(
 
   refresh();
   redirect(`${skillPath(courseId, objectiveId)}#q-${id}`);
+}
+
+/** All that apply: the right choices' positions (1-based), posted as "1,3,4"; anything unreadable is dropped. */
+function readCorrectSet(formData: FormData): number[] {
+  const raw = String(formData.get("correctSet") ?? "");
+  const all = raw.split(",").map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n >= 1 && n <= MAX_CHOICES);
+  return [...new Set(all)].sort((a, b) => a - b);
 }
 
 /** The Number half of saveQuestion: the key comes as JSON in "number" (empty until the editor's fields are complete). */

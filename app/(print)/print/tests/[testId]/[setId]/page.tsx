@@ -9,7 +9,8 @@ import { SHEET_VIEWS } from "@/app/ui/reference-sheets/sheets";
 import { RichContent } from "@/app/ui/rich-content";
 import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
-import { copyVersions, keyVersions, letter, pointsLabel, summaryGrid, totalPoints, type PrintedQuestion } from "@/lib/print";
+import { answerLetters, copyVersions, keyVersions, letter, pointsLabel, summaryGrid, totalPoints, type PrintedQuestion } from "@/lib/print";
+import { SELECT_ALL } from "@/lib/choices-answer";
 import { getPrintSet, type PrintSet } from "@/lib/print-data";
 import { SHEETS } from "@/lib/reference-sheets/registry";
 
@@ -168,14 +169,22 @@ function Question({ q, n, points, workSpace }: { q: PrintedQuestion; n: number; 
           )}
         </p>
       ) : (
+      <>
+      {q.rightSet && (
+        <p className="mt-1 pl-6 text-xs italic" data-testid="print-select-all">
+          {SELECT_ALL}
+        </p>
+      )}
       <ol className="mt-2 space-y-1 pl-6 text-sm">
         {q.choices.map((c, j) => (
           <li key={c.id} className="flex gap-1">
+            {q.rightSet && <span className="mt-0.5 inline-block size-3.5 shrink-0 border border-black" aria-hidden data-testid="print-box" />}
             <span>{letter(j)}.</span>
             <QuestionText text={c.body} html={c.body_html} pictures={q.pictures} print as="span" className="whitespace-pre-wrap" label="Picture in this choice" />
           </li>
         ))}
       </ol>
+      </>
       )}
       {workSpace && <div className="mt-2 h-24 rounded border border-dashed border-slate-400" aria-hidden />}
     </li>
@@ -199,10 +208,11 @@ function Key({ set, version }: { set: PrintSet; version: number }) {
                 {questions.map((q, i) => (
                   <li key={q.questionId} className="break-inside-avoid" data-testid="print-key-answer">
                     <span className="font-semibold">
-                      {i + 1}. {q.number ? q.number.short : q.correct === null ? "?" : letter(q.correct)}
+                      {i + 1}. {answerLetters([q])[0]}
                     </span>
                     {q.number && <span className="block text-xs text-slate-700">{q.number.full}</span>}
-                    {!q.number && q.correct !== null && <span>: {q.choices[q.correct].body}</span>}
+                    {q.rightSet && <span> (all that apply)</span>}
+                    {!q.number && !q.rightSet && q.correct !== null && <span>: {q.choices[q.correct].body}</span>}
                     <span className="text-slate-600"> ({pointsLabel(q.points)})</span>
                     <p className="text-xs text-slate-600">{shortText(plainText(q.prompt), 120)}</p>
                     {q.explanation && <p className="text-xs text-slate-600">Why: {shortText(plainText(q.explanation), 240)}</p>}

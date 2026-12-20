@@ -74,6 +74,11 @@ export function QuestionRow({
                 Number
               </span>
             )}
+            {q.answerType === "choices" && (
+              <span className="ml-2 rounded bg-violet-50 px-1.5 py-0.5 text-xs font-medium text-violet-800" data-testid="all-that-apply-tag">
+                All that apply
+              </span>
+            )}
             {held && (
               <span className="mt-0.5 block text-xs font-medium text-amber-800" data-testid="held-note">
                 {heldNote(held.testTitle, held.assigned)}
@@ -95,7 +100,7 @@ export function QuestionRow({
           <div className="flex flex-wrap items-center gap-2">
             {q.issued && <StatusBadge tone="slate">Seen by students</StatusBadge>}
             {q.revisedFromId && <StatusBadge tone="slate">Revised copy</StatusBadge>}
-            {!q.shuffleChoices && q.answerType === "choice" && <StatusBadge tone="slate">Fixed order</StatusBadge>}
+            {!q.shuffleChoices && q.answerType !== "number" && <StatusBadge tone="slate">Fixed order</StatusBadge>}
           </div>
           <QuestionText text={q.prompt} html={q.promptHtml} pictures={q.pictures} />
           {q.answerType === "number" && q.number && (
@@ -110,7 +115,7 @@ export function QuestionRow({
           )}
           <ul className="space-y-1.5">
             {q.choices.map((c) => {
-              const isCorrect = c.id === q.correctChoiceId;
+              const isCorrect = q.answerType === "choices" ? q.correctChoiceIds.includes(c.id) : c.id === q.correctChoiceId;
               const topWrong = wrongShare !== null && c.id === all?.topWrongChoiceId;
               return (
                 <li

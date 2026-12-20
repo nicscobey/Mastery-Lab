@@ -72,6 +72,8 @@ test("which versions print and which get keys", () => {
 
 test("answer letters and the summary grid", () => {
   assert.deepEqual(answerLetters([q(0), q(3), q(null)]), ["A", "D", "?"]);
+  // All that apply: every right letter (K2).
+  assert.deepEqual(answerLetters([{ ...q(null), rightSet: [0, 2] }, { ...q(null), rightSet: [] }]), ["A, C", "?"]);
   const grid = summaryGrid([
     { number: 1, questions: [q(0), q(1)] },
     { number: 2, questions: [q(2), q(3), q(0)] },

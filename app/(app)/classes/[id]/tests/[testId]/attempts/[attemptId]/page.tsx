@@ -14,6 +14,7 @@ import { showNumber } from "@/lib/number-answer";
 import { getTestPaper } from "@/lib/test-results";
 import { durationLabel, eventText, percentLabel, scoreLabel } from "@/lib/test-rules";
 import { CHOICE_LETTERS } from "@/lib/choice-letters";
+import { partPoints, tickCounts } from "@/lib/choices-answer";
 
 export const metadata: Metadata = {
   title: "Paper",
@@ -91,8 +92,18 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
         <ol className="space-y-3" data-testid="paper-answers">
           {paper.questions.map((q) => {
             const number = q.answerType === "number";
-            const answered = number ? q.typedAnswer !== null : q.choiceId !== null;
-            const right = number ? q.correct === true : q.choiceId !== null && q.choiceId === q.correctChoiceId;
+            const multi = q.answerType === "choices";
+            const answered = number ? q.typedAnswer !== null : multi ? (q.choiceIds?.length ?? 0) > 0 : q.choiceId !== null;
+            const right = number
+              ? q.correct === true
+              : multi
+                ? answered && sameSet(q.choiceIds ?? [], q.correctChoiceIds ?? [])
+                : q.choiceId !== null && q.choiceId === q.correctChoiceId;
+            // All that apply: part points, as graded (before grading, worked out the same way).
+            const part =
+              multi && answered && !right
+                ? (q.earned ?? partPoints(q.points, tickCounts(q.choiceIds ?? [], q.correctChoiceIds ?? []), q.choices.length))
+                : null;
             return (
               <li key={q.position} className="rounded-xl border border-slate-200 bg-white p-5">
                 <p className="text-sm font-semibold text-slate-500">
@@ -101,9 +112,14 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
                     <span className="text-slate-600">Not answered</span>
                   ) : right ? (
                     <span className="text-accent-700">Right</span>
+                  ) : part ? (
+                    <span className="text-amber-800" data-testid="paper-part-points">
+                      Partly right: {part} of {q.points} {q.points === 1 ? "point" : "points"}
+                    </span>
                   ) : (
                     <span className="text-red-700">Wrong</span>
                   )}
+                  {multi && <span className="ml-2 font-normal text-slate-500">All that apply</span>}
                   {q.flagged && <span className="ml-2 text-amber-700">Flagged</span>}
                 </p>
                 <div className="mt-2">
@@ -121,8 +137,8 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
                 ) : (
                 <ul className="mt-3 space-y-1.5">
                   {q.choices.map((c, i) => {
-                    const mine = c.id === q.choiceId;
-                    const correct = c.id === q.correctChoiceId;
+                    const mine = multi ? Boolean(q.choiceIds?.includes(c.id)) : c.id === q.choiceId;
+                    const correct = multi ? Boolean(q.correctChoiceIds?.includes(c.id)) : c.id === q.correctChoiceId;
                     return (
                       <li
                         key={c.id}
@@ -132,8 +148,8 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
                         <span className="min-w-0 flex-1">
                           <QuestionText as="span" text={c.body} html={c.body_html} pictures={q.pictures} className="whitespace-pre-wrap" label="Picture in the choice" />
                         </span>
-                        {correct && <span className="shrink-0 font-medium">Correct answer</span>}
-                        {mine && !correct && <span className="shrink-0 font-medium">Their answer</span>}
+                        {correct && <span className="shrink-0 font-medium">{multi && mine ? "Correct answer · ticked" : "Correct answer"}</span>}
+                        {mine && !correct && <span className="shrink-0 font-medium">{multi ? "Ticked · not right" : "Their answer"}</span>}
                       </li>
                     );
                   })}
@@ -206,4 +222,9 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
       </div>
     </>
   );
+}
+
+/** The same boxes, in any order. */
+function sameSet(a: string[], b: string[]) {
+  return a.length === b.length && a.every((x) => b.includes(x));
 }

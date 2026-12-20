@@ -26,6 +26,8 @@ export type AnswerFeedback = {
   offPart: OffPart | null;
   /** A number question: the answer to show ("The answer: 0.250 M"). */
   numberAnswer: ShownAnswer | null;
+  /** All that apply: the right boxes, and how many the student got right and wrong. */
+  choices?: ChoicesFeedback | null;
   objective: {
     objectiveId: string;
     distinctAnswered: number;
@@ -44,13 +46,20 @@ export type AnswerFeedback = {
   stars: StarAward | null;
 };
 
+export type ChoicesFeedback = {
+  correctChoiceIds: string[];
+  rightTicked: number;
+  wrongTicked: number;
+  rightTotal: number;
+};
+
 export type Card = {
   itemId: string;
   objectiveId: string;
   prompt: string;
   promptHtml?: string | null;
   choices: { id: string; body: string; body_html?: string | null }[];
-  answerType: "choice" | "number";
+  answerType: "choice" | "choices" | "number";
   /** A number question that asks for units. */
   asksUnit: boolean;
   /** The card's pictures, by picture id. */
@@ -90,7 +99,7 @@ export async function nextCard(
     prompt: string;
     prompt_html?: string | null;
     choices: { id: string; body: string; body_html?: string | null }[] | null;
-    answer_type?: "choice" | "number";
+    answer_type?: "choice" | "choices" | "number";
     asks_unit?: boolean;
   };
   if (c.session_ended) return { ok: true, value: { sessionEnded: true } };
@@ -103,7 +112,7 @@ export async function nextCard(
       prompt: c.prompt,
       promptHtml: c.prompt_html ?? null,
       choices: c.choices ?? [],
-      answerType: c.answer_type === "number" ? "number" : "choice",
+      answerType: c.answer_type === "number" ? "number" : c.answer_type === "choices" ? "choices" : "choice",
       asksUnit: c.asks_unit === true,
       ...(pictures[c.item_id] ? { pictures: pictures[c.item_id] } : {}),
     },
@@ -120,6 +129,25 @@ export async function submitAnswer(
   const { data, error } = await supabase.rpc("submit_response", {
     p_attempt_item_id: itemId,
     p_choice_id: choiceId,
+  });
+  if (error || !data) return { ok: false, error: error ? explain(error) : TRY_AGAIN };
+  return feedbackFrom(supabase, assignmentId, itemId, data);
+}
+
+/** All that apply: the ticked boxes (at least one). */
+export async function submitChoicesAnswer(
+  assignmentId: string,
+  itemId: string,
+  choiceIds: string[],
+): Promise<ActionResult<AnswerFeedback>> {
+  if (!isUuid(assignmentId) || !isUuid(itemId) || !Array.isArray(choiceIds) || choiceIds.length > 20 || !choiceIds.every((c) => isUuid(c))) {
+    return { ok: false, error: RELOAD };
+  }
+  if (choiceIds.length === 0) return { ok: false, error: "Tick at least one box, then check your answer." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("submit_choices_response", {
+    p_attempt_item_id: itemId,
+    p_choice_ids: choiceIds,
   });
   if (error || !data) return { ok: false, error: error ? explain(error) : TRY_AGAIN };
   return feedbackFrom(supabase, assignmentId, itemId, data);
@@ -156,6 +184,10 @@ async function feedbackFrom(
     correct_choice_id: string | null;
     off_part?: OffPart | null;
     number_answer?: ShownAnswer | null;
+    correct_choice_ids?: string[] | null;
+    right_ticked?: number | null;
+    wrong_ticked?: number | null;
+    right_total?: number | null;
     explanation: string | null;
     explanation_html?: string | null;
     objective: {
@@ -192,6 +224,14 @@ async function feedbackFrom(
       ...(pictures[itemId] ? { explanationPictures: pictures[itemId] } : {}),
       offPart: r.off_part ?? null,
       numberAnswer: r.number_answer ?? null,
+      choices: r.correct_choice_ids
+        ? {
+            correctChoiceIds: r.correct_choice_ids,
+            rightTicked: Number(r.right_ticked ?? 0),
+            wrongTicked: Number(r.wrong_ticked ?? 0),
+            rightTotal: Number(r.right_total ?? r.correct_choice_ids.length),
+          }
+        : null,
       objective: r.objective && {
         objectiveId: r.objective.objective_id,
         distinctAnswered: r.objective.distinct_answered,

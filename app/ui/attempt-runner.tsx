@@ -24,6 +24,7 @@ import {
   nextCard,
   startPractice,
   submitAnswer,
+  submitChoicesAnswer,
   submitNumberAnswer,
   type AnswerFeedback,
   type Card,
@@ -31,6 +32,7 @@ import {
 import { EMPTY_ANSWER, NumberAnswerInput, readAnswer, type TypedAnswer } from "@/app/ui/number-answer-input";
 import { hintFor, shownAnswerText, showNumber, type Reading } from "@/lib/number-answer";
 import { CHOICE_LETTERS } from "@/lib/choice-letters";
+import { answersLine, notQuiteLine, rightLetters, SELECT_ALL, tickCounts } from "@/lib/choices-answer";
 
 // One practice session: a continuous loop of cards dealt by the server.
 // Integrity rules (docs/practice-integrity-design.md §4.5–4.8): full screen
@@ -54,6 +56,8 @@ type Phase =
 type Shown = Card & {
   feedback?: AnswerFeedback;
   selected?: string;
+  /** All that apply: the boxes ticked, as sent. */
+  ticked?: string[];
   /** A number answer as sent (plain form and unit). */
   typed?: Reading;
   /** This answer made the skill proficient. */
@@ -127,6 +131,8 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   // Each skill's newest answers, for the next-goal meter (docs/game-mode-design.md).
   const [marks, setMarks] = useState<Record<string, boolean[] | null>>(attempt.marks ?? {});
   const [selected, setSelected] = useState<string | null>(null);
+  // All that apply: the ticked boxes, in the order shown.
+  const [ticked, setTicked] = useState<string[]>([]);
   // A number question's boxes (docs/number-and-picture-questions-design.md).
   const [typed, setTyped] = useState<TypedAnswer>(EMPTY_ANSWER);
   const [error, setError] = useState<string | null>(null);
@@ -193,6 +199,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
         return;
       }
       setSelected(null);
+      setTicked([]);
       setTyped(EMPTY_ANSWER);
       setShown(r.value);
       setPhase(fullscreen() ? "card" : "gate");
@@ -359,15 +366,20 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   function check() {
     const card = shown;
     if (!card) return;
-    const choice = card.answerType === "number" ? null : selected;
+    const multi = card.answerType === "choices";
+    const choice = card.answerType === "choice" ? selected : null;
     const reading = card.answerType === "number" ? readAnswer(typed, card.asksUnit) : null;
+    // The boxes in the order shown (what the student sees is what is sent).
+    const boxes = multi ? card.choices.flatMap((c) => (ticked.includes(c.id) ? [c.id] : [])) : null;
     // Nothing chosen, or a number that can't be read: never sent, never counted.
-    if (card.answerType === "number" ? !reading : !choice) return;
+    if (card.answerType === "number" ? !reading : multi ? !boxes?.length : !choice) return;
     setError(null);
     startTransition(async () => {
       const result = reading
         ? await submitNumberAnswer(attempt.assignmentId, card.itemId, reading.plain, reading.unit)
-        : await submitAnswer(attempt.assignmentId, card.itemId, choice!);
+        : boxes
+          ? await submitChoicesAnswer(attempt.assignmentId, card.itemId, boxes)
+          : await submitAnswer(attempt.assignmentId, card.itemId, choice!);
       if (!result.ok) {
         setError(result.error);
         return;
@@ -383,7 +395,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
         const award = f.stars;
         setStarInfo((s) => (s ? afterAward(s, award) : s));
       }
-      setShown({ ...card, feedback: f, selected: choice ?? undefined, typed: reading ?? undefined, reached, comeback });
+      setShown({ ...card, feedback: f, selected: choice ?? undefined, ticked: boxes ?? undefined, typed: reading ?? undefined, reached, comeback });
       if (reached) {
         const skill = titleFor.get(card.objectiveId) ?? "This skill";
         setReachedRun((r) => (r.includes(skill) ? r : [...r, skill]));
@@ -404,6 +416,8 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           selectedChoiceId: choice ?? undefined,
           isCorrect: f.isCorrect,
           correctChoiceId: f.correctChoiceId ?? undefined,
+          selectedChoiceIds: boxes,
+          correctChoiceIds: f.choices?.correctChoiceIds ?? null,
           typedAnswer: reading?.plain ?? null,
           typedUnit: reading?.unit ?? null,
           offPart: f.offPart,
@@ -744,12 +758,19 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
             </div>
           ) : (
           <fieldset className="mt-5" disabled={phase === "feedback" || pending}>
-            <legend className="sr-only">Choose an answer</legend>
+            {shown.answerType === "choices" ? (
+              <legend className="mb-2 text-sm text-slate-600" data-testid="select-all">
+                {SELECT_ALL}
+              </legend>
+            ) : (
+              <legend className="sr-only">Choose an answer</legend>
+            )}
             <div className="space-y-2">
               {shown.choices.map((c, i) => {
                 const f = shown.feedback;
-                const isSelected = (shown.selected ?? selected) === c.id;
-                const isCorrect = f?.correctChoiceId === c.id;
+                const multi = shown.answerType === "choices";
+                const isSelected = multi ? (shown.ticked ?? ticked).includes(c.id) : (shown.selected ?? selected) === c.id;
+                const isCorrect = multi ? Boolean(f?.choices?.correctChoiceIds.includes(c.id)) : f?.correctChoiceId === c.id;
                 // The Quest look's motion: a quick pop on a right answer, a gentle
                 // shake on a wrong one; none with reduced motion (the words stay).
                 const motion =
@@ -765,16 +786,29 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
                     : "border-slate-200 hover:border-slate-300 hover:bg-slate-50";
                 return (
                   <label key={c.id} className={`flex cursor-pointer items-start gap-3 rounded-lg border-2 px-4 py-3 transition-colors ${tone}${motion}`}>
-                    <input
-                      type="radio"
-                      name={`choice-${shown.itemId}`}
-                      value={c.id}
-                      checked={isSelected}
-                      onChange={() => setSelected(c.id)}
-                      className="sr-only"
-                    />
+                    {multi ? (
+                      <input
+                        type="checkbox"
+                        value={c.id}
+                        checked={isSelected}
+                        onChange={(e) => {
+                          const on = e.target.checked;
+                          setTicked((all) => (on ? [...all.filter((x) => x !== c.id), c.id] : all.filter((x) => x !== c.id)));
+                        }}
+                        className="sr-only"
+                      />
+                    ) : (
+                      <input
+                        type="radio"
+                        name={`choice-${shown.itemId}`}
+                        value={c.id}
+                        checked={isSelected}
+                        onChange={() => setSelected(c.id)}
+                        className="sr-only"
+                      />
+                    )}
                     <span
-                      className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                      className={`flex size-6 shrink-0 items-center justify-center ${multi ? "rounded-md" : "rounded-full"} text-xs font-semibold ${
                         isSelected || isCorrect ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600"
                       }`}
                     >
@@ -798,7 +832,10 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
               <button
                 type="button"
                 onClick={check}
-                disabled={(shown.answerType === "number" ? !readAnswer(typed, shown.asksUnit) : !selected) || pending}
+                disabled={
+                  (shown.answerType === "number" ? !readAnswer(typed, shown.asksUnit) : shown.answerType === "choices" ? ticked.length === 0 : !selected) ||
+                  pending
+                }
                 className={primaryButtonClass}
                 data-testid="check-answer"
               >
@@ -869,6 +906,7 @@ function Feedback({
   children: React.ReactNode;
 }) {
   const letter = LETTERS[choices.findIndex((c) => c.id === f.correctChoiceId)];
+  const multi = f.choices ?? null;
   const o = f.objective;
   const speed = speedText(f);
   return (
@@ -876,10 +914,17 @@ function Feedback({
       <p className={`text-base font-semibold ${f.isCorrect ? "text-accent-700" : "text-red-700"}`} data-testid="answer-result">
         {f.isCorrect
           ? "Correct!"
-          : f.numberAnswer
-            ? `${hintFor(f.offPart)} The answer: ${shownAnswerText(f.numberAnswer)}.`
-            : `Not quite. The answer is ${letter}.`}
+          : multi
+            ? notQuiteLine(multi)
+            : f.numberAnswer
+              ? `${hintFor(f.offPart)} The answer: ${shownAnswerText(f.numberAnswer)}.`
+              : `Not quite. The answer is ${letter}.`}
       </p>
+      {multi && !f.isCorrect && (
+        <p className="text-sm font-medium text-accent-800" data-testid="right-answers">
+          {answersLine(rightLetters(choices, multi.correctChoiceIds))}
+        </p>
+      )}
       {reached && <GoalReached skill={objectiveTitle} />}
       {salty}
       {speed && (
@@ -951,14 +996,20 @@ function AnswerReview({ items, titleFor }: { items: AttemptItem[]; titleFor: Map
                       )}
                     </p>
                   )}
+                  {it.answerType === "choices" && !it.isCorrect && it.correctChoiceIds && (
+                    <p className="mt-2 text-sm text-slate-700">
+                      {notQuiteLine(tickCounts(it.selectedChoiceIds ?? [], it.correctChoiceIds)).replace(/^Not quite\. /, "")}{" "}
+                      <span className="font-medium text-accent-800">{answersLine(rightLetters(it.choices, it.correctChoiceIds))}</span>
+                    </p>
+                  )}
                   <ul className="mt-2 space-y-1 text-sm">
                     {it.choices.map((c, i) => (
                       <li
                         key={c.id}
                         className={
-                          c.id === it.correctChoiceId
+                          (it.answerType === "choices" ? it.correctChoiceIds?.includes(c.id) : c.id === it.correctChoiceId)
                             ? "font-medium text-accent-800"
-                            : c.id === it.selectedChoiceId
+                            : (it.answerType === "choices" ? it.selectedChoiceIds?.includes(c.id) : c.id === it.selectedChoiceId)
                               ? "text-red-700 line-through"
                               : "text-slate-600"
                         }

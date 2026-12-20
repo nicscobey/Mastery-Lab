@@ -80,6 +80,37 @@ export async function saveTestAnswer(
   return { ok: true, value: data as SaveReply };
 }
 
+/** All that apply: the ticked boxes (none clears the answer) and flag. */
+export async function saveTestChoicesAnswer(
+  attemptId: string,
+  questionId: string,
+  choiceIds: string[],
+  flagged: boolean,
+  clientAt: string,
+): Promise<Result<SaveReply>> {
+  if (
+    !isUuid(attemptId) ||
+    !isUuid(questionId) ||
+    !Array.isArray(choiceIds) ||
+    choiceIds.length > 20 ||
+    !choiceIds.every((c) => isUuid(c)) ||
+    typeof flagged !== "boolean"
+  ) {
+    return { ok: false, error: RELOAD };
+  }
+  const at = Number.isNaN(Date.parse(clientAt)) ? null : clientAt;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("save_assessment_choices_answer", {
+    p_attempt_id: attemptId,
+    p_question_id: questionId,
+    p_choice_ids: choiceIds,
+    p_flagged: flagged,
+    p_client_at: at,
+  });
+  if (error || !data) return { ok: false, error: error ? explain(error) : TRY_AGAIN };
+  return { ok: true, value: data as SaveReply };
+}
+
 /** The plain form the database reads (lib/number-answer.ts writes it). */
 const PLAIN = /^-?[0-9]+(?:\.[0-9]*)?(?:e[+-]?[0-9]{1,3})?$/;
 

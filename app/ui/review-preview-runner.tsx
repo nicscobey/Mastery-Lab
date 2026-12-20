@@ -13,6 +13,7 @@ import { checkNumber, hintFor, shownAnswerText, shownOf, type OffPart } from "@/
 import type { SheetId } from "@/lib/reference-sheets/registry";
 import type { PreviewQuestion, ReviewPreview } from "@/lib/reviews";
 import { CHOICE_LETTERS } from "@/lib/choice-letters";
+import { answersLine, notQuiteLine, rightLetters, SELECT_ALL, tickCounts } from "@/lib/choices-answer";
 
 // The teacher's "Try it" preview: the practice screen students see, run
 // entirely in the browser. Nothing is saved, there's no full screen, and no
@@ -65,6 +66,8 @@ export function ReviewPreviewRunner({
   const [turn, setTurn] = useState(0);
   const [card, setCard] = useState<DealtCard | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  // All that apply: the ticked boxes.
+  const [ticked, setTicked] = useState<string[]>([]);
   const [typed, setTyped] = useState<TypedAnswer>(EMPTY_ANSWER);
   const [result, setResult] = useState<{ isCorrect: boolean; offPart: OffPart | null } | null>(null);
   const [checked, setChecked] = useState(false);
@@ -92,6 +95,7 @@ export function ReviewPreviewRunner({
     setDealt((d) => d + 1);
     setTurn((t) => t + 1);
     setSelected(null);
+    setTicked([]);
     setTyped(EMPTY_ANSWER);
     setResult(null);
     setChecked(false);
@@ -102,10 +106,17 @@ export function ReviewPreviewRunner({
     const spec = card.question.number;
     // A number question: the same check the database runs (lib/number-answer.ts).
     const reading = spec ? readAnswer(typed, Boolean(spec.unit)) : null;
-    if (spec ? !reading : !selected) return;
+    const rightSet = card.question.correctChoiceIds;
+    if (spec ? !reading : rightSet ? ticked.length === 0 : !selected) return;
     const verdict = spec && reading ? checkNumber(spec, reading.plain, reading.unit) : null;
     setResult(verdict);
-    const correct = verdict ? verdict.isCorrect : selected === card.question.correctChoiceId;
+    // All that apply: right only when exactly the right boxes are ticked (as practice counts it).
+    const counts = rightSet ? tickCounts(ticked, rightSet) : null;
+    const correct = verdict
+      ? verdict.isCorrect
+      : counts
+        ? counts.rightTicked === counts.rightTotal && counts.wrongTicked === 0
+        : selected === card.question.correctChoiceId;
     setAnswers((a) => ({
       ...a,
       [card.objectiveId]: [...(a[card.objectiveId] ?? []), { questionId: card.question.id, correct }],
@@ -189,11 +200,16 @@ export function ReviewPreviewRunner({
             </div>
           ) : (
           <fieldset className="mt-5" disabled={checked}>
-            <legend className="sr-only">Choose an answer</legend>
+            {card.question.correctChoiceIds ? (
+              <legend className="mb-2 text-sm text-slate-600">{SELECT_ALL}</legend>
+            ) : (
+              <legend className="sr-only">Choose an answer</legend>
+            )}
             <div className="space-y-2">
               {card.choices.map((c, i) => {
-                const isSelected = selected === c.id;
-                const isCorrect = c.id === card.question.correctChoiceId;
+                const multi = card.question.correctChoiceIds;
+                const isSelected = multi ? ticked.includes(c.id) : selected === c.id;
+                const isCorrect = multi ? multi.includes(c.id) : c.id === card.question.correctChoiceId;
                 const tone = checked
                   ? isCorrect
                     ? "border-accent-500 bg-accent-50"
@@ -208,16 +224,29 @@ export function ReviewPreviewRunner({
                     key={c.id}
                     className={`flex cursor-pointer items-start gap-3 rounded-lg border-2 px-4 py-3 transition-colors ${tone}`}
                   >
-                    <input
-                      type="radio"
-                      name={`preview-${card.question.id}-${dealt}`}
-                      value={c.id}
-                      checked={isSelected}
-                      onChange={() => setSelected(c.id)}
-                      className="sr-only"
-                    />
+                    {multi ? (
+                      <input
+                        type="checkbox"
+                        value={c.id}
+                        checked={isSelected}
+                        onChange={(e) => {
+                          const on = e.target.checked;
+                          setTicked((all) => (on ? [...all.filter((x) => x !== c.id), c.id] : all.filter((x) => x !== c.id)));
+                        }}
+                        className="sr-only"
+                      />
+                    ) : (
+                      <input
+                        type="radio"
+                        name={`preview-${card.question.id}-${dealt}`}
+                        value={c.id}
+                        checked={isSelected}
+                        onChange={() => setSelected(c.id)}
+                        className="sr-only"
+                      />
+                    )}
                     <span
-                      className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                      className={`flex size-6 shrink-0 items-center justify-center ${multi ? "rounded-md" : "rounded-full"} text-xs font-semibold ${
                         isSelected || (checked && isCorrect) ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600"
                       }`}
                     >
@@ -241,7 +270,13 @@ export function ReviewPreviewRunner({
             <button
               type="button"
               onClick={check}
-              disabled={card.question.number ? !readAnswer(typed, Boolean(card.question.number.unit)) : !selected}
+              disabled={
+                card.question.number
+                  ? !readAnswer(typed, Boolean(card.question.number.unit))
+                  : card.question.correctChoiceIds
+                    ? ticked.length === 0
+                    : !selected
+              }
               className={`${primaryButtonClass} mt-5`}
             >
               Check answer
@@ -256,6 +291,8 @@ export function ReviewPreviewRunner({
                         card.question.number.answers[0] ? shownAnswerText(shownOf(card.question.number.answers[0], card.question.number.unit)) : ""
                       }.`}
                 </p>
+              ) : card.question.correctChoiceIds ? (
+                <MultiResult choices={card.choices} ticked={ticked} right={card.question.correctChoiceIds} />
               ) : (
               <p
                 className={`text-base font-semibold ${
@@ -299,5 +336,17 @@ export function ReviewPreviewRunner({
         </p>
       )}
     </div>
+  );
+}
+
+/** All that apply, checked: "Correct!", or how far off and the right letters. */
+function MultiResult({ choices, ticked, right }: { choices: { id: string }[]; ticked: string[]; right: string[] }) {
+  const counts = tickCounts(ticked, right);
+  const ok = counts.rightTicked === counts.rightTotal && counts.wrongTicked === 0;
+  return (
+    <>
+      <p className={`text-base font-semibold ${ok ? "text-accent-700" : "text-red-700"}`}>{ok ? "Correct!" : notQuiteLine(counts)}</p>
+      {!ok && <p className="text-sm font-medium text-accent-800">{answersLine(rightLetters(choices, right))}</p>}
+    </>
   );
 }

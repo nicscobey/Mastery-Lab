@@ -184,7 +184,11 @@ export type MyResult = {
         /** Null for a number question. */
         correctChoiceId: string | null;
         correct: boolean;
-        answerType: "choice" | "number";
+        answerType: "choice" | "choices" | "number";
+        /** All that apply: the boxes ticked, the right ones, and the points this answer earned (part points). */
+        choiceIds?: string[] | null;
+        correctChoiceIds?: string[] | null;
+        earned?: number | null;
         /** A number question: what was typed (the plain form), its unit, the first part that was off, and the answer shown. */
         typedAnswer: string | null;
         typedUnit: string | null;
@@ -235,7 +239,10 @@ export function toResult(r: Row): MyResult {
           choiceId: (a.choice_id as string | null) ?? null,
           correctChoiceId: (a.correct_choice_id as string | null) ?? null,
           correct: Boolean(a.correct),
-          answerType: a.answer_type === "number" ? "number" : "choice",
+          answerType: a.answer_type === "number" ? "number" : a.answer_type === "choices" ? "choices" : "choice",
+          choiceIds: (a.choice_ids as string[] | null | undefined) ?? null,
+          correctChoiceIds: (a.correct_choice_ids as string[] | null | undefined) ?? null,
+          earned: num(a.earned),
           typedAnswer: (a.typed_answer as string | null) ?? null,
           typedUnit: (a.typed_unit as string | null) ?? null,
           offPart: a.off_part === "number" || a.off_part === "sig_figs" || a.off_part === "units" ? a.off_part : null,

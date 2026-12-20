@@ -120,6 +120,7 @@ async function EditQuestion({
             shuffleChoices: question.shuffleChoices,
             answerType: question.answerType,
             number: question.number,
+            correctSet: question.choices.flatMap((c, i) => (question.correctChoiceIds.includes(c.id) ? [i + 1] : [])),
           }}
         />
       </Card>

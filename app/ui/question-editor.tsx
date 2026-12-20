@@ -17,6 +17,8 @@ import { choicePlainFromRich, richFromPlain } from "@/lib/question-rich";
 import { CHOICE_LETTERS, LONG_CHOICE_LIST, MAX_CHOICES } from "@/lib/choice-letters";
 
 const MIN_CHOICES = 2;
+type AnswerType = "choice" | "choices" | "number";
+const TYPE_LABEL: Record<AnswerType, string> = { choice: "One answer", choices: "All that apply", number: "Number" };
 const letters = CHOICE_LETTERS;
 
 /** A choice's words, and its picture (shown above the words) if it has one. */
@@ -53,8 +55,10 @@ type EditorProps = {
     correctIndex: number | null;
     explanation: string;
     shuffleChoices: boolean;
-    answerType?: "choice" | "number";
+    answerType?: AnswerType;
     number?: NumberSpec | null;
+    /** All that apply: the right choices' positions (1-based). */
+    correctSet?: number[];
   };
   status: "draft" | "active" | "archived" | null;
   /** The teacher's own folder for new pictures. */
@@ -100,13 +104,23 @@ function EditorFields({
     (initial?.choices.length ? initial.choices : ["", "", "", ""]).map((body, key) => choiceOf(key, body, initial?.choicesHtml?.[key] ?? null)),
   );
   const [shuffle, setShuffle] = useState(initial?.shuffleChoices ?? true);
-  const [answerType, setAnswerType] = useState<"choice" | "number">(initial?.answerType ?? "choice");
+  const [answerType, setAnswerType] = useState<AnswerType>(initial?.answerType ?? "choice");
 
-  function chooseType(next: "choice" | "number") {
+  function chooseType(next: AnswerType) {
     if (next === answerType) return;
     const filled = choices.filter((c) => c.body.trim()).length;
     // Choices aren't thrown away until saving; still, say so first.
     if (next === "number" && filled > 0 && !window.confirm(`Switch to a number answer? Saving removes the ${filled} ${filled === 1 ? "choice" : "choices"}.`)) return;
+    // One answer <-> All that apply keeps what is marked right: the one right
+    // choice becomes the first ticked box, and the first ticked box becomes the one.
+    if (next === "choices" && answerType === "choice" && correct !== null && rightKeys.size === 0) {
+      const key = choices[correct]?.key;
+      if (key !== undefined) setRightKeys(new Set([key]));
+    }
+    if (next === "choice" && answerType === "choices") {
+      const first = choices.findIndex((c) => rightKeys.has(c.key));
+      setCorrect(first < 0 ? null : first);
+    }
     setAnswerType(next);
   }
   // Index into `choices`. A new question starts with A marked correct: choices
@@ -114,6 +128,10 @@ function EditorFields({
   const [correct, setCorrect] = useState<number | null>(
     initial ? (initial.correctIndex != null ? initial.correctIndex - 1 : null) : 0,
   );
+  // All that apply: the right choices, by key (so removing a choice keeps the others).
+  const [rightKeys, setRightKeys] = useState<Set<number>>(() => new Set((initial?.correctSet ?? []).map((p) => p - 1)));
+  const rightPositions = choices.flatMap((c, i) => (rightKeys.has(c.key) ? [i + 1] : []));
+  const multi = answerType === "choices";
 
   function updateChoice(index: number, html: string) {
     setChoices((all) => all.map((c, i) => (i === index ? { ...c, html, body: choicePlainFromRich(html) } : c)));
@@ -128,7 +146,13 @@ function EditorFields({
   function removeChoice(index: number) {
     const old = choices[index]?.picture;
     if (old) pictures.forget(old);
+    const key = choices[index]?.key;
     setChoices((all) => all.filter((_, i) => i !== index));
+    setRightKeys((all) => {
+      const next = new Set(all);
+      if (key !== undefined) next.delete(key);
+      return next;
+    });
     setCorrect((current) =>
       current === null || current === index ? null : current > index ? current - 1 : current,
     );
@@ -137,7 +161,7 @@ function EditorFields({
   // The pictures in use, wherever they are; the form posts them with the question.
   const inUse = [
     ...pictureIds(prompt),
-    ...(answerType === "choice" ? choices.flatMap((c) => (c.picture ? [c.picture] : [])) : []),
+    ...(answerType !== "number" ? choices.flatMap((c) => (c.picture ? [c.picture] : [])) : []),
     ...pictureIds(explanation),
   ];
   const uploading = pictures.busy(inUse);
@@ -155,6 +179,7 @@ function EditorFields({
       <input type="hidden" name="course" value={courseId} />
       <input type="hidden" name="correct" value={correct === null ? "" : correct + 1} />
       <input type="hidden" name="answerType" value={answerType} />
+      <input type="hidden" name="correctSet" value={rightPositions.join(",")} />
 
       {questionId && objectives.length > 1 && (
         <div>
@@ -190,7 +215,7 @@ function EditorFields({
       </div>
 
       <div role="radiogroup" aria-label="Answer type" className="inline-flex rounded-lg border border-slate-300 p-0.5" data-testid="answer-type">
-        {(["choice", "number"] as const).map((t) => (
+        {(["choice", "choices", "number"] as const).map((t) => (
           <button
             key={t}
             type="button"
@@ -200,7 +225,7 @@ function EditorFields({
             className={`rounded-md px-3 py-1.5 text-sm font-medium ${answerType === t ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-100"}`}
             data-testid={`answer-type-${t}`}
           >
-            {t === "choice" ? "Multiple choice" : "Number"}
+            {TYPE_LABEL[t]}
           </button>
         ))}
       </div>
@@ -211,7 +236,7 @@ function EditorFields({
       <fieldset>
         <legend className="text-sm font-medium text-slate-700">Answer choices</legend>
         <p className="mt-0.5 text-sm text-slate-500">
-          Select the correct answer.{" "}
+          {multi ? "Tick every right answer (at least one). Students see \u201cSelect all that apply.\u201d" : "Select the correct answer."}{" "}
           {shuffle
             ? "Students see the choices in a random order."
             : "Students see the choices in this order."}
@@ -222,16 +247,35 @@ function EditorFields({
               <div className="flex items-center gap-3">
               <input type="hidden" name="choice" value={choiceText(choice)} />
               <input type="hidden" name="choice_html" value={choiceHtml(choice)} />
-              <input
-                type="radio"
-                name="correct-choice"
-                aria-label={`Choice ${letters[index]} is correct`}
-                checked={correct === index}
-                onChange={() => setCorrect(index)}
-                className="size-4 shrink-0 [--check:var(--color-accent-600)]"
-              />
+              {multi ? (
+                <input
+                  type="checkbox"
+                  aria-label={`Choice ${letters[index]} is right`}
+                  checked={rightKeys.has(choice.key)}
+                  onChange={(e) => {
+                    const on = e.target.checked;
+                    setRightKeys((all) => {
+                      const next = new Set(all);
+                      if (on) next.add(choice.key);
+                      else next.delete(choice.key);
+                      return next;
+                    });
+                  }}
+                  className="size-4 shrink-0 accent-accent-600"
+                  data-testid={`right-${letters[index]}`}
+                />
+              ) : (
+                <input
+                  type="radio"
+                  name="correct-choice"
+                  aria-label={`Choice ${letters[index]} is correct`}
+                  checked={correct === index}
+                  onChange={() => setCorrect(index)}
+                  className="size-4 shrink-0 [--check:var(--color-accent-600)]"
+                />
+              )}
               <span className="w-4 shrink-0 text-sm font-medium text-slate-500">{letters[index]}</span>
-              <div className={`min-w-0 flex-1 ${correct === index ? "[&>div>div.group]:border-accent-500" : ""}`}>
+              <div className={`min-w-0 flex-1 ${(multi ? rightKeys.has(choice.key) : correct === index) ? "[&>div>div.group]:border-accent-500" : ""}`}>
                 <FullEditor
                   label={`Choice ${letters[index]}`}
                   hideLabel

@@ -161,7 +161,8 @@ test('tests: part points; ticking every box earns 0; practice-style "right" only
     [[1, 3], 2, false],
     [[1, 3, 2], 1, false], // (2 - 1) / 3 x 3
     [[1, 2, 4], 0, false], // never below 0
-    [[1, 2, 3, 4, 5], 1, false], // every box: (3 - 2) / 3 x 3; with as many wrong as right it is 0 (next test)
+    [[1, 2, 3, 4, 5], 0, false], // every box: the formula would give (3 - 2) / 3, but ticking every box earns nothing
+    [[1, 3, 5, 2], 2, false], // (3 - 1) / 3 x 3
     [null, 0, false],
   ];
   const { t, kids, multiQ, oneQ, aa } = await testSetup(cases.length);

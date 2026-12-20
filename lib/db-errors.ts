@@ -36,6 +36,13 @@ const SAY: [part: string, text: string][] = [
   ["that objective is not in this assignment", "That skill isn't in this practice anymore. Reload the page."],
   ["has no answer key", "A question has no correct answer marked. Open it and mark one."],
   ["correct_index must be", "Mark the correct answer."],
+  // All that apply (K2).
+  ["can't be added to a video yet", "All that apply questions can't go in a video yet. Choose a one-answer or number question."],
+  ["tick at least one right answer", "Tick at least one right answer."],
+  ["tick at least one box", "Tick at least one box, then check your answer."],
+  ["needs its boxes ticked", RELOAD],
+  ["tick the boxes for this question", RELOAD],
+  ["needs one of its choices", RELOAD],
   ["must have 2-20 choices", "A question needs 2 to 20 answer choices."],
   ["a question needs 2-20 choices", "A question needs 2 to 20 answer choices."],
   ["a question needs 2 to 20 choices", "A question needs 2 to 20 answer choices."],

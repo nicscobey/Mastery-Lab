@@ -78,8 +78,8 @@ export type AttemptItem = {
   /** The rich version (R1b), when the teacher wrote one. */
   promptHtml?: string | null;
   choices: { id: string; body: string; body_html?: string | null }[];
-  /** "number": the student types a number (no choices). */
-  answerType: "choice" | "number";
+  /** "number": the student types a number (no choices). "choices": All that apply (tick boxes). */
+  answerType: "choice" | "choices" | "number";
   /** A number question that asks for units. */
   asksUnit: boolean;
   answered: boolean;
@@ -87,6 +87,9 @@ export type AttemptItem = {
   selectedChoiceId?: string;
   isCorrect?: boolean;
   correctChoiceId?: string;
+  /** All that apply, answered: the boxes ticked and the right ones. */
+  selectedChoiceIds?: string[] | null;
+  correctChoiceIds?: string[] | null;
   explanation?: string | null;
   explanationHtml?: string | null;
   responseMs?: number | null;
@@ -295,8 +298,10 @@ type PayloadItem = {
   voided: boolean;
   prompt?: string;
   choices?: { id: string; body: string; body_html?: string | null }[] | null;
-  answer_type?: "choice" | "number";
+  answer_type?: "choice" | "choices" | "number";
   asks_unit?: boolean;
+  selected_choice_ids?: string[] | null;
+  correct_choice_ids?: string[] | null;
   typed_answer?: string | null;
   typed_unit?: string | null;
   off_part?: OffPart | null;
@@ -330,13 +335,15 @@ export function toAttemptItem(i: PayloadItem): AttemptItem {
     prompt: i.prompt ?? null,
     promptHtml: i.prompt_html ?? null,
     choices: i.choices ?? [],
-    answerType: i.answer_type === "number" ? "number" : "choice",
+    answerType: i.answer_type === "number" ? "number" : i.answer_type === "choices" ? "choices" : "choice",
     asksUnit: i.asks_unit === true,
     answered: i.answered,
     voided: i.voided,
     selectedChoiceId: i.selected_choice_id,
     isCorrect: i.is_correct,
     correctChoiceId: i.correct_choice_id,
+    selectedChoiceIds: i.selected_choice_ids ?? null,
+    correctChoiceIds: i.correct_choice_ids ?? null,
     explanation: i.explanation,
     explanationHtml: i.explanation_html ?? null,
     responseMs: i.response_ms ?? null,

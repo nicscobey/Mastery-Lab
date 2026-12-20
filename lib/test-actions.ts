@@ -63,6 +63,10 @@ export async function writeTestQuestion(courseId: string, testId: string, _previ
   const points = Number(formData.get("points") || 1);
   const saveTo = String(formData.get("saveTo") ?? "test");
   const isNumber = formData.get("answerType") === "number";
+  const isMulti = formData.get("answerType") === "choices";
+  const correctSet = [...new Set(String(formData.get("correctSet") ?? "").split(",").map((x) => Number(x.trim())))]
+    .filter((n) => Number.isInteger(n) && n >= 1 && n <= MAX_CHOICES)
+    .sort((a, b) => a - b);
   // A number question's key comes as JSON in "number" (empty until the fields are complete).
   let spec: unknown = null;
   if (isNumber) {
@@ -81,7 +85,10 @@ export async function writeTestQuestion(courseId: string, testId: string, _previ
     if (choices.length < MIN_CHOICES || choices.length > MAX_CHOICES) return { error: `A question needs ${MIN_CHOICES} to ${MAX_CHOICES} answer choices.` };
     if (choices.some((c) => !c)) return { error: "Fill in every answer choice, or remove the empty ones." };
     if (choices.some((c) => c.length > 1000)) return { error: "Keep each answer choice to 1,000 characters or fewer." };
-    if (!Number.isInteger(correct) || correct < 1 || correct > choices.length) return { error: "Mark the correct answer." };
+    if (isMulti) {
+      if (!correctSet.length) return { error: "Tick at least one right answer." };
+      if (correctSet.some((n) => n > choices.length)) return invalid;
+    } else if (!Number.isInteger(correct) || correct < 1 || correct > choices.length) return { error: "Mark the correct answer." };
   }
   if (explanation.length > 5000) return { error: "Keep the explanation to 5,000 characters or fewer." };
   if (rich?.problem) return { error: rich.problem };
@@ -120,7 +127,18 @@ export async function writeTestQuestion(courseId: string, testId: string, _previ
         p_explanation: explanation,
         p_points: points,
       })
-    : await rpc("create_test_question", {
+    : isMulti
+      ? await rpc("create_test_choices_question", {
+          p_assessment_id: testId,
+          p_objective_id: objectiveId,
+          p_prompt: prompt,
+          p_choices: choices,
+          p_correct: correctSet,
+          p_explanation: explanation,
+          p_points: points,
+          p_shuffle_choices: formData.get("shuffle") !== "off",
+        })
+      : await rpc("create_test_question", {
         p_assessment_id: testId,
         p_objective_id: objectiveId,
         p_prompt: prompt,

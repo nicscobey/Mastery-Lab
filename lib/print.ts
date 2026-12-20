@@ -102,6 +102,8 @@ export type PrintedQuestion = {
   choices: PrintedChoice[];
   /** Index of the right choice in print order; null if the question has no key. */
   correct: number | null;
+  /** All that apply: every right choice's index in print order (null for other questions). */
+  rightSet?: number[] | null;
   explanation: string | null;
   explanationHtml?: string | null;
   /**
@@ -116,7 +118,9 @@ export type PrintedQuestion = {
 
 /** One version's answers as letters ("?" where a question has no key; a number question's answer as written). */
 export function answerLetters(questions: PrintedQuestion[]): string[] {
-  return questions.map((q) => (q.number ? q.number.short : q.correct === null ? "?" : letter(q.correct)));
+  return questions.map((q) =>
+    q.number ? q.number.short : q.rightSet ? (q.rightSet.length ? q.rightSet.map(letter).join(", ") : "?") : q.correct === null ? "?" : letter(q.correct),
+  );
 }
 
 /** The summary grid: a row per version, a column per question number. */
