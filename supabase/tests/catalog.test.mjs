@@ -102,6 +102,8 @@ const RPCS = [
   'new_unit_file', 'new_unit_link', 'save_unit_link',
   // U4: the student's class page (scheduled work, "✓ Opened").
   'mark_resource_opened', 'my_upcoming_work',
+  // U5: where a class's students start (List or Week by week).
+  'set_student_unit_view',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 const ANON_RPCS = ['calendar_feed', 'calendars_to_sync', 'keep_alive', 'record_school_calendar_sync_error_by_key', 'sync_school_calendar_by_key'];
