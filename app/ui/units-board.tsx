@@ -146,7 +146,9 @@ export function UnitsBoard({
     const url = new URL(window.location.href);
     if (v === "week") url.searchParams.set("view", "week");
     else url.searchParams.delete("view");
-    window.history.replaceState(window.history.state, "", url);
+    // null, not history.state: Next then takes the new address into its
+    // router, so a refresh after a save keeps ?view=week.
+    window.history.replaceState(null, "", url);
   };
   // Archived practice and skills are hidden until asked for (phase 3 plan, decision 5).
   const [showArchived, setShowArchived] = useState(false);

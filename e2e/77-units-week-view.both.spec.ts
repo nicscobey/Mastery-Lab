@@ -132,6 +132,7 @@ test("1. the teacher's Week by week: rows from headings, three columns, eye, dra
   await expect(weekRows(page, browserName).last().getByTestId("week-day-title")).toHaveText("Day three");
 
   // It stays: the view is in the address, the order in the unit.
+  await expect(page).toHaveURL(/[?&]view=week/);
   await page.reload();
   await expect(page.getByRole("group", { name: "View" }).getByRole("button", { name: "Week by week" })).toHaveAttribute("aria-pressed", "true");
   await openHere(page, unitName(browserName));
