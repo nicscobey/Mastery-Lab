@@ -94,6 +94,8 @@ const RPCS = [
   'set_resource_pinned', 'save_syllabus', 'set_syllabus_options', 'syllabus_of',
   // R5: Canvas pages, assignments, the syllabus and files.
   'fill_course_page', 'import_course_page', 'save_course_import_files',
+  // U1: show and hide from the Units list.
+  'set_unit_visibility',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 const ANON_RPCS = ['calendar_feed', 'calendars_to_sync', 'keep_alive', 'record_school_calendar_sync_error_by_key', 'sync_school_calendar_by_key'];
@@ -129,6 +131,8 @@ const RLS_HELPERS = [
   'can_read_resource',
   // R4: a syllabus is read by its teacher, and by its class's students once shown.
   'can_read_syllabus',
+  // U1: a unit shown to students (hidden, or not yet at its date: nothing in it is read).
+  'practice_unit_shown', 'unit_shown',
 ];
 // Called by the statistics views, which run as the signed-in teacher.
 const VIEW_HELPERS = [

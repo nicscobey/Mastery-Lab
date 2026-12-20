@@ -9,7 +9,15 @@ import { createClient } from "@/lib/supabase/server";
 // requireTeacher(), inside a <Suspense> boundary.
 
 export type ClassPeriod = { id: string; label: string; archived: boolean; activeStudents: number };
-export type ClassUnit = { id: string; title: string; position: number };
+export type ClassUnit = {
+  id: string;
+  title: string;
+  position: number;
+  /** Hidden from students (U1). Optional: other loaders don't read it. */
+  hidden?: boolean;
+  /** Shown to students from this time (U1); null: now. */
+  showsAt?: string | null;
+};
 
 /** A practice (a `reviews` row) placed in this class. */
 export type ClassActivity = {
@@ -21,8 +29,10 @@ export type ClassActivity = {
   unitId: string | null;
   position: number;
   skillCount: number;
+  /** Its skills, for "can't show yet" (U1). */
+  skillIds: string[];
   /** One per period it's assigned to. */
-  assignments: { id: string; periodId: string; dueAt: string | null; archived: boolean }[];
+  assignments: { id: string; periodId: string; opensAt: string; dueAt: string | null; archived: boolean }[];
 };
 
 /** A lab from the catalog placed in this class (an `activities` row of kind lab). */
@@ -49,6 +59,8 @@ export type ClassTest = {
   unitId: string | null;
   position: number;
   timeLimitMinutes: number;
+  /** Questions and random blocks on it (none: it can't be shown yet). */
+  itemCount: number;
   /** One per period it's assigned to. */
   assignments: { id: string; periodId: string; opensAt: string; closesAt: string | null; archived: boolean; graded: boolean }[];
 };
@@ -165,7 +177,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
       .select("class_id, name, section, archived, active_students")
       .eq("course_id", courseId)
       .eq("teacher_id", teacherId),
-    supabase.from("units").select("id, title, position").eq("course_id", courseId).order("position"),
+    supabase.from("units").select("id, title, position, hidden, shows_at").eq("course_id", courseId).order("position"),
     allRows(() =>
       supabase
         .from("activities")
@@ -202,13 +214,13 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
   const homeIds = (homeSkills.data ?? []).map((s) => s.id);
   const skillIds = [...homeIds, ...sharedIds];
 
-  const [reviews, reviewSkills, assignments, sharedSkills, shares, questions, labAssignments, tests, testAssignments, held, videos, videoAssignments, videoQuestions, resources, resourceLinks] = await Promise.all([
+  const [reviews, reviewSkills, assignments, sharedSkills, shares, questions, labAssignments, tests, testAssignments, held, videos, videoAssignments, videoQuestions, resources, testItems, resourceLinks] = await Promise.all([
     rowsFor(reviewIds, (ids) => supabase.from("reviews").select("id, title, status, archived_at").in("id", ids).order("id")),
     rowsFor(reviewIds, (ids) =>
-      supabase.from("review_objectives").select("review_id").in("review_id", ids).order("review_id").order("objective_id"),
+      supabase.from("review_objectives").select("review_id, objective_id").in("review_id", ids).order("review_id").order("objective_id"),
     ),
     rowsFor(reviewIds, (ids) =>
-      supabase.from("assignments").select("id, review_id, class_id, due_at, archived_at").in("review_id", ids).order("id"),
+      supabase.from("assignments").select("id, review_id, class_id, opens_at, due_at, archived_at").in("review_id", ids).order("id"),
     ),
     rowsFor(sharedIds, (ids) =>
       supabase.from("learning_objectives").select("id, title, code, description, archived_at, course_id").in("id", ids).order("id"),
@@ -258,6 +270,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
       supabase.from("video_questions").select("id, video_id, kind, graded").in("video_id", ids).order("id"),
     ),
     rowsFor(resourceIds, (ids) => supabase.from("resources").select("id, title, visible, body_text, pinned_at").in("id", ids).order("id")),
+    rowsFor(testIds, (ids) => supabase.from("assessment_items").select("id, assessment_id").in("assessment_id", ids).order("id")),
     rowsFor(resourceIds, (ids) =>
       supabase.from("resource_links").select("resource_id, activity_id, position").in("resource_id", ids).order("resource_id").order("position"),
     ),
@@ -277,6 +290,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
     videoAssignments.error ||
     videoQuestions.error ||
     resources.error ||
+    testItems.error ||
     resourceLinks.error
   ) {
     throw new Error("Could not load this class.");
@@ -299,7 +313,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
   const assignmentsFor = new Map<string, ClassActivity["assignments"]>();
   for (const a of assignments.data ?? []) {
     const list = assignmentsFor.get(a.review_id) ?? [];
-    list.push({ id: a.id, periodId: a.class_id, dueAt: a.due_at, archived: a.archived_at !== null });
+    list.push({ id: a.id, periodId: a.class_id, opensAt: a.opens_at, dueAt: a.due_at, archived: a.archived_at !== null });
     assignmentsFor.set(a.review_id, list);
   }
   // Every class that has a skill: its home and the classes it's shared with.
@@ -366,7 +380,13 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
         (x, y) =>
           Number(x.archived) - Number(y.archived) || x.label.localeCompare(y.label, undefined, { numeric: true }),
       ),
-    units: units.data ?? [],
+    units: (units.data ?? []).map((u) => ({
+      id: u.id,
+      title: u.title,
+      position: u.position,
+      hidden: Boolean(u.hidden),
+      showsAt: (u.shows_at as string | null) ?? null,
+    })),
     labs: (activities.data ?? [])
       .filter((a) => a.kind === "lab")
       .map((a) => {
@@ -403,6 +423,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
           unitId: a.unit_id as string | null,
           position: a.position as number,
           timeLimitMinutes: t.time_limit_minutes as number,
+          itemCount: (testItems.data ?? []).filter((x) => x.assessment_id === t.id).length,
           assignments: (testAssignments.data ?? [])
             .filter((x) => x.assessment_id === t.id)
             .map((x) => ({
@@ -470,6 +491,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
           unitId: a.unit_id,
           position: a.position,
           skillCount: skillCount.get(r.id) ?? 0,
+          skillIds: (reviewSkills.data ?? []).filter((x) => x.review_id === r.id).map((x) => x.objective_id as string),
           assignments: assignmentsFor.get(r.id) ?? [],
         };
       }),

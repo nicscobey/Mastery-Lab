@@ -42,6 +42,8 @@ const SAY: [part: string, text: string][] = [
   ["choices and answer key of an issued question", "Students have already seen this question, so it can't be changed. Duplicate it and edit the copy instead."],
   ["has been issued and is frozen", "Students have already seen this question, so it can't be changed. Duplicate it and edit the copy instead."],
   ["has been issued and cannot be deleted", "Students have already seen this question, so it can't be deleted. Archive it instead."],
+  // A unit that's hidden or not yet at its date (U1).
+  ["your teacher hasn't opened this yet", "Your teacher hasn't opened this yet. Check back later."],
   // Practice.
   ["only draft, non-archived reviews can be published", "This practice is already published, or it's archived. Reload the page to see."],
   ["review cannot be unarchived", "This practice can't be unarchived yet: each of its skills needs at least 10 active questions."],

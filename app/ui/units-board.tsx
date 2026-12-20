@@ -7,10 +7,13 @@ import { AddVideoPanel } from "@/app/ui/add-video";
 import { LabPicker } from "@/app/ui/lab-picker";
 import { addAssessment } from "@/lib/assessment-actions";
 import { newResource } from "@/lib/resource-actions";
-import { LocalTime } from "@/app/ui/local-time";
+import { LocalTime, localInputToIso, useInBrowser } from "@/app/ui/local-time";
+import { EyeButton, ShowPanel, type Blocked } from "@/app/ui/show-panel";
 import { matchesSearch, startsExpanded, stepAmong, type UnitState as Standing } from "@/lib/class-units";
 import type { LabInfo } from "@/lib/labs/registry";
-import { courseImportPath } from "@/lib/paths";
+import { classPreviewPath, courseImportPath } from "@/lib/paths";
+import { eyeLabel, type ItemVisibility, type UnitVisibility } from "@/lib/visibility";
+import { hideItems, setUnitVisibility, showItems, showUnitAndEverything, type ShowInput, type VisibilityResult } from "@/lib/visibility-actions";
 import {
   createUnit,
   deleteUnit,
@@ -36,10 +39,18 @@ export type BoardActivity = {
   href: string;
   title: string;
   archived: boolean;
+  /** "Archived", or null. */
   badge: string | null;
   /** "3 skills" (practice), "From STEMwise · 40 min" (lab) or "30 min" (test). */
   detail: string;
-  periods: string | null;
+  /** Shown to students, to which periods, from when (U1: the eye). */
+  visibility: ItemVisibility;
+  /** The live periods it's shown to (Undo after hiding gives them back). */
+  shownTo: string[];
+  /** Shows at once, with no panel: a resource, a video with no questions. */
+  immediate: boolean;
+  /** Why it can't be shown yet, each with a link to the fix. */
+  blocked: Blocked[];
   due: { dueAt: string; varies: boolean; past: boolean } | null;
   /** Tests close rather than fall due. */
   closes?: boolean;
@@ -62,6 +73,10 @@ export type BoardSection = {
   id: string | null;
   title: string;
   state: Standing;
+  /** Shown to students (No unit always is). */
+  visibility: UnitVisibility;
+  /** When a unit that shows on a date shows. */
+  showsAt: string | null;
   summary: string;
   newPracticeHref: string;
   newSkillHref: string;
@@ -129,6 +144,13 @@ export function UnitsBoard({
   const [picking, setPicking] = useState<{ unitId: string | null; title: string } | null>(null);
   // The Add video panel, open for one unit (null = No unit).
   const [addingVideo, setAddingVideo] = useState<{ unitId: string | null; title: string } | null>(null);
+  // Select (U1): ticked rows, and the last one ticked (shift-click ranges from it).
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [anchor, setAnchor] = useState<string | null>(null);
+  const [panel, setPanel] = useState<{ key: string; ids: string[]; except: string[]; startOn?: "now" | "date"; note?: string } | null>(null);
+  const [unitPanel, setUnitPanel] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
 
   const units = sections.filter((s) => s.id !== null);
   const noUnit = sections.find((s) => s.id === null)!;
@@ -174,6 +196,164 @@ export function UnitsBoard({
   );
 
   const destinations = [...units.map((u) => ({ id: u.id, title: u.title })), { id: null, title: "No unit" }];
+
+  // --- Show / hide and Select (U1) ---------------------------------------
+  const byId = new Map(sections.flatMap((x) => x.activities).map((a) => [a.activityId, a]));
+  // The rows on screen, top to bottom: shift-click ticks a range of these.
+  const order = [...units, noUnit].flatMap((x) => (searching || isOpen(x) ? visible(x).activities.map((a) => a.activityId) : []));
+  const report = (r: VisibilityResult, undo?: () => void) => {
+    setError(r.error ?? null);
+    setToast(r.message ? { text: r.message, undo: r.ok ? undo : undefined } : null);
+  };
+  const show = (ids: string[], input: ShowInput, undoable: boolean) =>
+    startTransition(async () => {
+      const r = await showItems(courseId, ids, input);
+      if (r.ok) setPanel(null);
+      report(r, undoable ? () => hide(ids, true, false) : undefined);
+    });
+  // Undo gives each item back to the periods it was shown to (their old rows and dates).
+  const hide = (ids: string[], confirmed = false, undoable = true) => {
+    const before = ids.map((id) => ({ id, periods: byId.get(id)?.shownTo ?? [] }));
+    startTransition(async () => {
+      let r = await hideItems(courseId, ids, confirmed);
+      if (r.confirm) {
+        if (!window.confirm(r.confirm)) return;
+        r = await hideItems(courseId, ids, true);
+      }
+      report(
+        r,
+        undoable
+          ? () =>
+              startTransition(async () => {
+                for (const b of before) {
+                  const x = await showItems(courseId, [b.id], { periodIds: b.periods, opensAt: null, dueAt: null });
+                  if (x.error) return report(x);
+                }
+                setToast({ text: "Shown to students again" });
+              })
+          : undefined,
+      );
+    });
+  };
+  const allPeriods = periods.map((p) => p.id);
+  const onEye = (a: BoardActivity) => {
+    setToast(null);
+    if (!a.visibility.hidden) return hide([a.activityId]);
+    if (a.immediate && a.blocked.length === 0) {
+      return show([a.activityId], { periodIds: a.kind === "resource" ? [] : allPeriods, opensAt: null, dueAt: null }, true);
+    }
+    setPanel(panel?.key === a.activityId ? null : { key: a.activityId, ids: [a.activityId], except: [] });
+  };
+  const onTick = (id: string, shift: boolean) => {
+    setSelecting(true);
+    if (shift && anchor && order.includes(anchor) && order.includes(id)) {
+      const [from, to] = [order.indexOf(anchor), order.indexOf(id)].sort((x, y) => x - y);
+      const range = order.slice(from, to + 1);
+      setSelected((x) => [...new Set([...x, ...range])]);
+    } else {
+      setSelected((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
+    }
+    setAnchor(id);
+  };
+  const doneSelecting = () => {
+    setSelecting(false);
+    setSelected([]);
+    setAnchor(null);
+    if (panel?.key === "bulk") setPanel(null);
+  };
+  const renderPanel = () => {
+    if (!panel) return null;
+    const items = panel.ids.map((id) => byId.get(id)).filter((a): a is BoardActivity => Boolean(a));
+    const blocked = items.flatMap((a) => a.blocked.map((b) => ({ ...b, text: items.length > 1 ? `${a.title}: ${b.text}` : b.text })));
+    const ready = items.filter((a) => a.blocked.length === 0);
+    const one = items.length === 1 ? items[0] : null;
+    return (
+      <ShowPanel
+        key={`${panel.key}:${panel.ids.join(",")}`}
+        title={one ? `Show ${one.title}` : `Show ${items.length} items`}
+        periods={periods}
+        except={panel.except}
+        blocked={ready.length === 0 ? blocked : []}
+        skipped={ready.length > 0 ? blocked : []}
+        note={panel.note}
+        practice={items.some((a) => a.kind === "practice")}
+        startOn={panel.startOn}
+        busy={pending}
+        onCancel={() => setPanel(null)}
+        onShow={(input) => show(ready.map((a) => a.activityId), input, false)}
+      />
+    );
+  };
+  const bulkShow = (startOn: "now" | "date") => {
+    setToast(null);
+    const items = selected.map((id) => byId.get(id)).filter((a): a is BoardActivity => Boolean(a) && !a!.archived);
+    const hidden = items.filter((a) => a.visibility.hidden);
+    if (hidden.length === 0) {
+      setPanel(null);
+      setError(startOn === "date" ? "Set dates works on hidden items. To change the dates of shown work, open it." : "Everything selected is already shown.");
+      return;
+    }
+    if (startOn === "now" && hidden.every((a) => a.kind === "resource")) {
+      return show(hidden.map((a) => a.activityId), { periodIds: [], opensAt: null, dueAt: null }, true);
+    }
+    const shownCount = items.length - hidden.length;
+    setError(null);
+    setPanel({
+      key: "bulk",
+      ids: hidden.map((a) => a.activityId),
+      except: [],
+      startOn,
+      note: shownCount > 0 ? `${shownCount} already shown ${shownCount === 1 ? "item keeps its" : "items keep their"} dates; open ${shownCount === 1 ? "it" : "each"} to change them.` : undefined,
+    });
+  };
+  const onUnitEye = (x: BoardSection) => {
+    setToast(null);
+    if (!x.id) return;
+    const unitId = x.id;
+    if (x.visibility === "hidden") return setUnitPanel(unitPanel === unitId ? null : unitId);
+    startTransition(async () => {
+      const r = await setUnitVisibility(courseId, unitId, { hidden: true, showsAt: null });
+      report(r, () =>
+        startTransition(async () => report(await setUnitVisibility(courseId, unitId, { hidden: false, showsAt: x.visibility === "scheduled" ? x.showsAt : null }))),
+      );
+    });
+  };
+  const onUnitShowAll = (x: BoardSection) => {
+    if (!x.id) return;
+    const unitId = x.id;
+    const message = `Show ${x.title} and everything in it to ${periods.length === 1 ? "your period" : `all ${periods.length} periods`}, now? Work that was never shown gets no Due: set one on its page.`;
+    if (!window.confirm(message)) return;
+    startTransition(async () => report(await showUnitAndEverything(courseId, unitId, allPeriods)));
+  };
+  const renderUnitPanel = (x: BoardSection) => (
+    <UnitShowPanel
+      title={x.title}
+      busy={pending}
+      onCancel={() => setUnitPanel(null)}
+      onShow={(showsAt) =>
+        startTransition(async () => {
+          const r = await setUnitVisibility(courseId, x.id!, { hidden: false, showsAt });
+          if (r.ok) setUnitPanel(null);
+          report(r, () => startTransition(async () => report(await setUnitVisibility(courseId, x.id!, { hidden: true, showsAt: null }))));
+        })
+      }
+    />
+  );
+  const kit: RowKit = {
+    selecting,
+    selected,
+    busy: pending,
+    onTick,
+    onEye,
+    onShowMore: (a) => setPanel({ key: a.activityId, ids: [a.activityId], except: a.shownTo }),
+    panel,
+    renderPanel,
+    onUnitEye,
+    onUnitShowAll,
+    unitPanel,
+    renderUnitPanel,
+  };
+
   const empty = units.length === 0 && noUnit.activities.length === 0 && noUnit.skills.length === 0;
 
   return (
@@ -221,6 +401,18 @@ export function UnitsBoard({
             {pending ? "Saving…" : ""}
           </span>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-pressed={selecting}
+            onClick={() => (selecting ? doneSelecting() : setSelecting(true))}
+            className={secondaryButtonClass}
+          >
+            Select
+          </button>
+          <Link href={classPreviewPath(courseId)} className={secondaryButtonClass}>
+            See as a student
+          </Link>
         <NewMenu
           practiceHref={newPracticeHref}
           courseId={courseId}
@@ -229,7 +421,56 @@ export function UnitsBoard({
           onNewLab={() => setPicking({ unitId: null, title: "No unit" })}
           onNewVideo={() => setAddingVideo({ unitId: null, title: "No unit" })}
         />
+        </div>
       </div>
+
+      {selecting && (
+        <SelectBar
+          count={selected.length}
+          destinations={destinations}
+          busy={pending}
+          onShow={() => bulkShow("now")}
+          onHide={() => {
+            setPanel(null);
+            hide(selected);
+          }}
+          onSetDates={() => bulkShow("date")}
+          onMoveTo={(unitId) =>
+            startTransition(async () => {
+              for (const id of selected) {
+                const r = await moveActivity(courseId, id, unitId, null);
+                if (r?.error) return setError(r.error);
+              }
+              setError(null);
+              setToast({ text: `Moved ${selected.length} ${selected.length === 1 ? "item" : "items"}` });
+            })
+          }
+          onDone={doneSelecting}
+          panel={panel?.key === "bulk" ? renderPanel() : null}
+        />
+      )}
+
+      {toast && (
+        <div role="status" className="flex flex-wrap items-center gap-3 rounded-lg bg-slate-900 px-4 py-2.5 text-sm text-white" data-testid="toast">
+          <span>{toast.text}</span>
+          {toast.undo && (
+            <button
+              type="button"
+              onClick={() => {
+                const undo = toast.undo!;
+                setToast(null);
+                undo();
+              }}
+              className="font-semibold text-brand-200 underline-offset-2 hover:underline"
+            >
+              Undo
+            </button>
+          )}
+          <button type="button" onClick={() => setToast(null)} aria-label="Dismiss" className="ml-auto text-slate-300 hover:text-white">
+            ✕
+          </button>
+        </div>
+      )}
 
       {creating && <NewUnitForm courseId={courseId} onDone={() => setCreating(false)} />}
       {picking && (
@@ -320,6 +561,7 @@ export function UnitsBoard({
                 newPracticeHref={section.newPracticeHref}
                 newSkillHref={section.newSkillHref}
                 others={sections.filter((s) => s.id !== section.id)}
+                kit={kit}
               />
             );
           })}
@@ -537,6 +779,28 @@ type SectionProps = {
   newPracticeHref: string;
   newSkillHref: string;
   others: BoardSection[];
+  kit: RowKit;
+};
+
+/** Show / hide and Select (U1), handed to every row and unit header. */
+type RowKit = {
+  selecting: boolean;
+  selected: string[];
+  busy: boolean;
+  /** Ticks or unticks a row (shift: the range from the last one ticked); starts Select. */
+  onTick: (activityId: string, shift: boolean) => void;
+  /** The row's eye: hide, show at once, or open the panel. */
+  onEye: (a: BoardActivity) => void;
+  /** "Show to other periods…". */
+  onShowMore: (a: BoardActivity) => void;
+  /** The open show panel: under a row (its id) or by the Select bar ("bulk"). */
+  panel: { key: string } | null;
+  renderPanel: () => React.ReactNode;
+  /** The unit's eye and its ⋯ items. */
+  onUnitEye: (s: BoardSection) => void;
+  onUnitShowAll: (s: BoardSection) => void;
+  unitPanel: string | null;
+  renderUnitPanel: (s: BoardSection) => React.ReactNode;
 };
 
 function UnitSection(props: SectionProps) {
@@ -545,6 +809,14 @@ function UnitSection(props: SectionProps) {
   const headingId = useId();
   const [renaming, setRenaming] = useState(false);
   const done = section.state === "done";
+  const inBrowser = useInBrowser();
+  const unitHidden = section.visibility !== "shown";
+  const unitLabel =
+    section.visibility === "hidden"
+      ? "Unit hidden from students. Click to show."
+      : section.visibility === "scheduled"
+        ? `Unit shows ${inBrowser && section.showsAt ? whenText(section.showsAt) : "on a date"}. Click to hide.`
+        : "Unit shown to students. Click to hide.";
 
   // Dropping on the section (not on a row) puts the item at the end.
   const acceptsItem = dragged && dragged.kind !== "unit";
@@ -604,10 +876,19 @@ function UnitSection(props: SectionProps) {
             <span aria-hidden className="w-4 text-slate-400">
               {open ? "▾" : "▸"}
             </span>
-            <h2 id={headingId} className={`truncate text-base font-semibold ${done ? "text-slate-600" : "text-slate-900"}`}>
+            <h2
+              id={headingId}
+              className={`truncate font-semibold ${open && !isNoUnit ? "text-[22px] leading-tight" : "text-base"} ${done || unitHidden ? "text-slate-500" : "text-slate-900"}`}
+            >
               {section.title}
             </h2>
           </button>
+          {section.visibility === "hidden" && <span className="text-sm text-slate-500">Hidden from students</span>}
+          {section.visibility === "scheduled" && section.showsAt && (
+            <span className="text-sm text-slate-500">
+              Shows <LocalTime value={section.showsAt} />
+            </span>
+          )}
           {section.state === "current" && (
             <span className="rounded-md bg-accent-50 px-2 py-0.5 text-xs font-semibold text-accent-700">Current</span>
           )}
@@ -615,9 +896,11 @@ function UnitSection(props: SectionProps) {
         </div>
         <div className="flex items-center gap-1">
           <AddToUnit {...props} />
+          {!isNoUnit && <EyeButton state={section.visibility} label={unitLabel} onClick={() => props.kit.onUnitEye(section)} disabled={props.kit.busy} />}
           {!isNoUnit && <UnitMenu {...props} onRename={() => setRenaming(true)} />}
         </div>
       </div>
+      {props.kit.unitPanel !== null && props.kit.unitPanel === section.id && props.kit.renderUnitPanel(section)}
 
       {renaming && section.id && (
         <RenameUnitForm courseId={props.courseId} unitId={section.id} title={section.title} onDone={() => setRenaming(false)} />
@@ -658,79 +941,167 @@ function UnitSection(props: SectionProps) {
   );
 }
 
-function ActivityRow({
-  activity: a,
-  shownList,
-  section,
-  destinations,
-  dragged,
-  setDragged,
-  over,
-  setOver,
-  onMove,
-}: SectionProps & { activity: BoardActivity; shownList: BoardActivity[] }) {
+function ActivityRow(props: SectionProps & { activity: BoardActivity; shownList: BoardActivity[] }) {
+  const { activity: a, shownList, section, destinations, dragged, setDragged, over, setOver, onMove, kit } = props;
   const all = section.activities.map((x) => x.activityId);
   const shown = shownList.map((x) => x.activityId);
   const step = (direction: "up" | "down") => {
     const position = stepAmong(all, shown, a.activityId, direction);
     if (position !== null) onMove("activity", a.activityId, section.id, position);
   };
+  const inBrowser = useInBrowser();
+  const v = a.visibility;
+  const state = v.hidden ? "hidden" : v.showsAt ? "scheduled" : "shown";
+  const when = (iso: string) => (inBrowser ? whenText(iso) : "on a date");
+  const ticked = kit.selected.includes(a.activityId);
   return (
-    <li
-      draggable
-      onDragStart={(e) => {
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", a.title);
-        setDragged({ kind: "activity", id: a.activityId });
+    <>
+      <li
+        draggable
+        tabIndex={0}
+        data-testid="unit-row"
+        data-hidden={v.hidden ? "" : undefined}
+        onKeyDown={(e) => {
+          // Space on a focused row starts Select and ticks it.
+          if (e.key === " " && e.target === e.currentTarget) {
+            e.preventDefault();
+            kit.onTick(a.activityId, e.shiftKey);
+          }
+        }}
+        onDragStart={(e) => {
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", a.title);
+          setDragged({ kind: "activity", id: a.activityId });
+        }}
+        onDragEnd={() => setDragged(null)}
+        onDragOver={(e) => {
+          if (dragged?.kind !== "activity") return;
+          e.preventDefault();
+          e.stopPropagation();
+          setOver(dragged.id === a.activityId ? null : `row:${a.activityId}`);
+        }}
+        onDrop={(e) => {
+          if (dragged?.kind !== "activity") return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (dragged.id !== a.activityId) onMove("activity", dragged.id, section.id, all.indexOf(a.activityId) + 1);
+          setDragged(null);
+        }}
+        className={`grid cursor-grab grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t border-slate-100 px-5 py-3 text-sm first:border-t-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 active:cursor-grabbing sm:grid-cols-[auto_minmax(0,1fr)_9rem_auto_auto] ${
+          over === `row:${a.activityId}` ? "shadow-[inset_0_3px_0_0_var(--color-brand-500)]" : ""
+        } ${ticked ? "bg-brand-50/60" : ""}`}
+      >
+        <span className="flex items-center gap-2">
+          {kit.selecting && (
+            <input
+              type="checkbox"
+              checked={ticked}
+              onChange={() => {}}
+              onClick={(e) => kit.onTick(a.activityId, e.shiftKey)}
+              aria-label={`Select ${a.title}`}
+              className="size-4"
+            />
+          )}
+          <DragHandle />
+          <span className={v.hidden ? "opacity-50" : ""}>
+            <KindTag kind={a.kind} testKind={a.testKind} />
+          </span>
+        </span>
+        <span className="min-w-0">
+          <Link href={a.href} className={`text-[17px] leading-snug font-semibold hover:text-brand-700 ${v.hidden ? "text-slate-500" : "text-slate-900"}`}>
+            {a.title}
+          </Link>
+          {a.badge && <span className="ml-2 text-xs font-medium text-slate-500">{a.badge}</span>}
+          <span className="block text-xs text-slate-500" data-testid="row-detail">
+            {[
+              v.hidden && !a.archived ? "Hidden from students" : null,
+              !v.hidden && v.only ? `Only ${v.only}` : null,
+              !v.hidden && v.showsAt ? (
+                <>
+                  Shows <LocalTime value={v.showsAt} />
+                </>
+              ) : null,
+              a.detail || null,
+            ]
+              .filter((x) => x !== null)
+              .map((x, i) => (
+                <span key={i}>
+                  {i > 0 && " · "}
+                  {x}
+                </span>
+              ))}
+          </span>
+        </span>
+        <span className="flex items-center justify-end gap-0.5 sm:order-last">
+          {!a.archived && (
+            <EyeButton
+              state={state}
+              label={eyeLabel(v, when)}
+              onClick={() => kit.onEye(a)}
+              disabled={kit.busy}
+            />
+          )}
+          <RowMenu activity={a} kit={kit} />
+        </span>
+        <span className="col-span-full text-slate-600 sm:col-span-1 sm:text-right">
+          {a.due ? (
+            <>
+              {a.closes ? (a.due.past ? "Closed " : "Closes ") : a.due.past ? "Was due " : "Due "}
+              <LocalTime value={a.due.dueAt} dateOnly />
+              {a.due.varies && <span className="block text-xs text-slate-500">dates vary</span>}
+            </>
+          ) : null}
+        </span>
+        <MoveControls
+          label={a.title}
+          index={shown.indexOf(a.activityId)}
+          length={shown.length}
+          onStep={step}
+          destinations={destinations.filter((d) => d.id !== section.id)}
+          onMoveTo={(unitId) => onMove("activity", a.activityId, unitId, null)}
+        />
+      </li>
+      {kit.panel?.key === a.activityId && <li className="list-none">{kit.renderPanel()}</li>}
+    </>
+  );
+}
+
+/** "Mon, Jan 12, 7:00 AM", in the viewer's zone (browser only). */
+function whenText(iso: string) {
+  return new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
+}
+
+/** A row's ⋯ menu: show or hide, show to the other periods, select. */
+function RowMenu({ activity: a, kit }: { activity: BoardActivity; kit: RowKit }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  const item = (label: string, onClick: () => void) => (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={() => {
+        ref.current?.removeAttribute("open");
+        onClick();
       }}
-      onDragEnd={() => setDragged(null)}
-      onDragOver={(e) => {
-        if (dragged?.kind !== "activity") return;
-        e.preventDefault();
-        e.stopPropagation();
-        setOver(dragged.id === a.activityId ? null : `row:${a.activityId}`);
-      }}
-      onDrop={(e) => {
-        if (dragged?.kind !== "activity") return;
-        e.preventDefault();
-        e.stopPropagation();
-        if (dragged.id !== a.activityId) onMove("activity", dragged.id, section.id, all.indexOf(a.activityId) + 1);
-        setDragged(null);
-      }}
-      className={`grid cursor-grab grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 border-t border-slate-100 px-5 py-3 text-sm first:border-t-0 active:cursor-grabbing sm:grid-cols-[auto_minmax(0,1fr)_9rem_10rem_auto] ${
-        over === `row:${a.activityId}` ? "shadow-[inset_0_3px_0_0_var(--color-brand-500)]" : ""
-      }`}
+      className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50"
     >
-      <span className="flex items-center gap-2">
-        <DragHandle />
-        <KindTag kind={a.kind} testKind={a.testKind} />
-      </span>
-      <span className="min-w-0">
-        <Link href={a.href} className="font-semibold text-slate-900 hover:text-brand-700">
-          {a.title}
-        </Link>
-        {a.badge && <span className="ml-2 text-xs font-medium text-slate-500">{a.badge}</span>}
-        <span className="block text-xs text-slate-500">{a.detail}</span>
-      </span>
-      <span className={a.periods ? "text-slate-600" : "text-slate-400"}>{a.periods ?? "Not assigned yet"}</span>
-      <span className="text-slate-600 sm:text-right">
-        {a.due ? (
-          <>
-            {a.closes ? (a.due.past ? "Closed " : "Closes ") : a.due.past ? "Was due " : "Due "}
-            <LocalTime value={a.due.dueAt} dateOnly />
-            {a.due.varies && <span className="block text-xs text-slate-500">dates vary</span>}
-          </>
-        ) : null}
-      </span>
-      <MoveControls
-        label={a.title}
-        index={shown.indexOf(a.activityId)}
-        length={shown.length}
-        onStep={step}
-        destinations={destinations.filter((d) => d.id !== section.id)}
-        onMoveTo={(unitId) => onMove("activity", a.activityId, unitId, null)}
-      />
-    </li>
+      {label}
+    </button>
+  );
+  return (
+    <details ref={ref} className="relative">
+      <summary
+        aria-label={`More for ${a.title}`}
+        className="flex size-8 cursor-pointer list-none items-center justify-center rounded-md text-sm font-semibold text-slate-600 hover:bg-slate-100"
+      >
+        ⋯
+      </summary>
+      <div role="menu" className="absolute right-0 z-10 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+        {!a.archived && (a.visibility.hidden ? item("Show to students…", () => kit.onEye(a)) : item("Hide from students", () => kit.onEye(a)))}
+        {!a.archived && !a.visibility.hidden && a.visibility.only && a.kind !== "resource" &&
+          item("Show to other periods…", () => kit.onShowMore(a))}
+        {item(kit.selecting && kit.selected.includes(a.activityId) ? "Unselect" : "Select", () => kit.onTick(a.activityId, false))}
+      </div>
+    </details>
   );
 }
 
@@ -972,15 +1343,8 @@ function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, o
   );
 }
 
-function UnitMenu({
-  courseId,
-  section,
-  unitIndex,
-  unitCount,
-  onStepUnit,
-  onRun,
-  onRename,
-}: SectionProps & { onRename: () => void }) {
+function UnitMenu(props: SectionProps & { onRename: () => void }) {
+  const { courseId, section, unitIndex, unitCount, onStepUnit, onRun, onRename } = props;
   const ref = useRef<HTMLDetailsElement>(null);
   const item = (label: string, onClick: () => void, tone = "text-slate-900", disabled = false) => (
     <button
@@ -1007,6 +1371,10 @@ function UnitMenu({
       </summary>
       <div role="menu" className="absolute right-0 z-10 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
         {item("Rename", onRename)}
+        {item("Show the unit and everything in it", () => props.kit.onUnitShowAll(section))}
+        {section.visibility === "shown"
+          ? item("Hide unit from students", () => props.kit.onUnitEye(section))
+          : item("Show unit to students…", () => props.kit.onUnitEye(section))}
         {section.state === "current"
           ? item("Stop marking as current", () => onRun(() => setCurrentUnit(courseId, null)))
           : item("Mark as current", () => onRun(() => setCurrentUnit(courseId, unitId)))}
@@ -1050,6 +1418,140 @@ function RenameUnitForm({ courseId, unitId, title, onDone }: { courseId: string;
       {state?.error && (
         <p role="alert" className="basis-full rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
           {state.error}
+        </p>
+      )}
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+/** Select's bar (U1): Show, Hide, Set dates, Move to…, Done. */
+function SelectBar({
+  count,
+  destinations,
+  busy,
+  onShow,
+  onHide,
+  onSetDates,
+  onMoveTo,
+  onDone,
+  panel,
+}: {
+  count: number;
+  destinations: { id: string | null; title: string }[];
+  busy: boolean;
+  onShow: () => void;
+  onHide: () => void;
+  onSetDates: () => void;
+  onMoveTo: (unitId: string | null) => void;
+  onDone: () => void;
+  panel: React.ReactNode;
+}) {
+  const none = count === 0;
+  return (
+    <div role="region" aria-label="Selected items" className="sticky top-2 z-20 overflow-hidden rounded-xl border border-brand-200 bg-white shadow-md">
+      <div className="flex flex-wrap items-center gap-2 px-4 py-2.5">
+        <span className="mr-2 text-sm font-medium text-slate-700" aria-live="polite">
+          {none ? "Tick rows to select them (Shift-click for a range)" : `${count} selected`}
+        </span>
+        <button type="button" onClick={onShow} disabled={none || busy} className={secondaryButtonClass}>
+          Show
+        </button>
+        <button type="button" onClick={onHide} disabled={none || busy} className={secondaryButtonClass}>
+          Hide
+        </button>
+        <button type="button" onClick={onSetDates} disabled={none || busy} className={secondaryButtonClass}>
+          Set dates
+        </button>
+        <select
+          aria-label="Move selected items to"
+          value=""
+          disabled={none || busy}
+          onChange={(e) => onMoveTo(e.target.value === NO_UNIT ? null : e.target.value)}
+          className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-700 disabled:opacity-60"
+        >
+          <option value="" disabled>
+            Move to…
+          </option>
+          {destinations.map((d) => (
+            <option key={keyOf(d.id)} value={keyOf(d.id)}>
+              {d.title}
+            </option>
+          ))}
+        </select>
+        <button type="button" onClick={onDone} className="ml-auto text-sm font-semibold text-brand-700 hover:text-brand-800">
+          Done
+        </button>
+      </div>
+      {panel}
+    </div>
+  );
+}
+
+/** A hidden unit's eye: show it now, or from a date. */
+function UnitShowPanel({
+  title,
+  busy,
+  onShow,
+  onCancel,
+}: {
+  title: string;
+  busy: boolean;
+  onShow: (showsAt: string | null) => void;
+  onCancel: () => void;
+}) {
+  const id = useId();
+  const [when, setWhen] = useState<"now" | "date">("now");
+  const [date, setDate] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  return (
+    <form
+      aria-labelledby={id}
+      onSubmit={(e) => {
+        e.preventDefault();
+        const showsAt = when === "date" ? localInputToIso(date) : null;
+        if (when === "date" && !showsAt) return setProblem("Pick the date and time it shows.");
+        setProblem(null);
+        onShow(showsAt);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onCancel();
+      }}
+      className="flex flex-wrap items-end gap-4 border-b border-brand-100 bg-brand-50/40 px-5 py-4"
+      data-testid="unit-show-panel"
+    >
+      <fieldset>
+        <legend id={id} className="text-sm font-semibold text-slate-900">
+          Show {title}
+        </legend>
+        <div className="mt-1 flex gap-4 text-sm text-slate-800">
+          <label className="flex items-center gap-2">
+            <input type="radio" name={`${id}-when`} checked={when === "now"} onChange={() => setWhen("now")} />
+            Now
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="radio" name={`${id}-when`} checked={when === "date"} onChange={() => setWhen("date")} />
+            On a date…
+          </label>
+        </div>
+      </fieldset>
+      {when === "date" && (
+        <label className="block w-60 text-sm font-medium text-slate-700">
+          Shows on
+          <input type="datetime-local" required value={date} onChange={(e) => setDate(e.target.value)} className={inputClass} />
+        </label>
+      )}
+      <button type="submit" disabled={busy} className={primaryButtonClass}>
+        Show unit
+      </button>
+      <button type="button" onClick={onCancel} className="py-2 text-sm font-medium text-slate-600 hover:text-slate-900">
+        Cancel
+      </button>
+      <p className="basis-full text-xs text-slate-500">Students see the items in it that are shown. Hidden items stay hidden.</p>
+      {problem && (
+        <p role="alert" className="basis-full text-sm text-red-700">
+          {problem}
         </p>
       )}
     </form>

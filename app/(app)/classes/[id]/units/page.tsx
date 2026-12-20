@@ -9,6 +9,7 @@ import { dueSummary, periodsLabel, readiness, sharedWithLabel, unitStates, unitS
 import { getLab, LABS, labSourceLine } from "@/lib/labs/registry";
 import { labActivityPath, newPracticePath, resourcePath, newSkillPath, practicePath, skillPath, testPath, videoPath } from "@/lib/paths";
 import { lengthLabel, SOURCE_LABELS } from "@/lib/videos";
+import { HIDDEN, itemVisibility, SHOWN, unitVisibility } from "@/lib/visibility";
 
 export const metadata: Metadata = {
   title: "Units",
@@ -62,7 +63,25 @@ function boardSections(content: ClassContent, now: Date): BoardSection[] {
     units.map((u) => u.id),
     course.currentUnitId,
   );
-  const labelFor = new Map(content.periods.map((p) => [p.id, p.label]));
+  const livePeriods = content.periods.filter((p) => !p.archived);
+  const skillFor = new Map(skills.map((k) => [k.id, k]));
+  // Show / hide (U1): from the per-period rows; and the live periods it's shown to.
+  const seen = (rows: { periodId: string; opensAt: string | null; archived: boolean }[]) => ({
+    visibility: itemVisibility(rows, livePeriods, now, periodsLabel),
+    shownTo: rows.filter((r) => !r.archived && livePeriods.some((p) => p.id === r.periodId)).map((r) => r.periodId),
+  });
+  // Why practice can't be shown yet: no skills, or a skill short of 10 questions.
+  const practiceBlocked = (a: ClassActivity) => [
+    ...(a.skillIds.length === 0 ? [{ text: "It has no skills yet.", href: practicePath(course.id, a.reviewId), fix: "Add skills" }] : []),
+    ...a.skillIds
+      .map((id) => skillFor.get(id))
+      .filter((k) => k !== undefined && k.activeQuestions < 10)
+      .map((k) => ({
+        text: `${k!.title} has ${k!.activeQuestions} of the 10 questions it needs.`,
+        href: skillPath(course.id, k!.id),
+        fix: "Add questions",
+      })),
+  ];
 
   const toActivity = (a: ClassActivity) => {
     const live = a.assignments.filter((x) => !x.archived);
@@ -73,9 +92,11 @@ function boardSections(content: ClassContent, now: Date): BoardSection[] {
       href: practicePath(course.id, a.reviewId),
       title: a.title,
       archived: a.archived,
-      badge: a.archived ? "Archived" : a.status === "draft" ? "Draft" : null,
+      badge: a.archived ? "Archived" : null,
       detail: `${a.skillCount} ${a.skillCount === 1 ? "skill" : "skills"}`,
-      periods: live.length ? periodsLabel(live.map((x) => labelFor.get(x.periodId) ?? "")) : null,
+      ...seen(a.assignments),
+      immediate: false,
+      blocked: practiceBlocked(a),
       due: dueSummary(
         live.map((x) => x.dueAt),
         now,
@@ -94,7 +115,9 @@ function boardSections(content: ClassContent, now: Date): BoardSection[] {
       archived: l.archived,
       badge: l.archived ? "Archived" : null,
       detail: info ? labSourceLine(info) : "From STEMwise",
-      periods: live.length ? periodsLabel(live.map((x) => labelFor.get(x.periodId) ?? "")) : null,
+      ...seen(l.assignments),
+      immediate: false,
+      blocked: [],
       due: dueSummary(
         live.map((x) => x.dueAt),
         now,
@@ -112,9 +135,11 @@ function boardSections(content: ClassContent, now: Date): BoardSection[] {
       href: testPath(course.id, t.testId),
       title: t.title,
       archived: t.archived,
-      badge: t.archived ? "Archived" : t.status === "draft" ? "Draft" : null,
+      badge: t.archived ? "Archived" : null,
       detail: `${t.timeLimitMinutes} min`,
-      periods: live.length ? periodsLabel(live.map((x) => labelFor.get(x.periodId) ?? "")) : null,
+      ...seen(t.assignments),
+      immediate: false,
+      blocked: t.itemCount === 0 ? [{ text: "It has no questions yet.", href: testPath(course.id, t.testId), fix: "Add questions" }] : [],
       due: dueSummary(
         live.map((x) => x.closesAt),
         now,
@@ -132,9 +157,12 @@ function boardSections(content: ClassContent, now: Date): BoardSection[] {
       href: videoPath(course.id, v.videoId),
       title: v.title,
       archived: v.archived,
-      badge: v.archived ? "Archived" : v.assignments.length === 0 ? "Draft" : null,
+      badge: v.archived ? "Archived" : null,
       detail: [SOURCE_LABELS[v.source], lengthLabel(v.durationSeconds)].filter(Boolean).join(" · "),
-      periods: live.length ? periodsLabel(live.map((x) => labelFor.get(x.periodId) ?? "")) : null,
+      ...seen(v.assignments),
+      // A video with no questions shows at once, to every period (design §1).
+      immediate: v.questions === 0,
+      blocked: [],
       due: dueSummary(
         live.map((x) => x.dueAt),
         now,
@@ -149,15 +177,19 @@ function boardSections(content: ClassContent, now: Date): BoardSection[] {
     href: resourcePath(course.id, r.resourceId),
     title: r.title,
     archived: false,
-    badge: r.visible ? null : "Draft",
-    detail: r.linkedTo.length ? `Shown with ${r.linkedTo.length} ${r.linkedTo.length === 1 ? "item" : "items"}` : r.visible ? "Visible to students" : "Only you can see it",
-    periods: null,
+    badge: null,
+    detail: r.linkedTo.length ? `Shown with ${r.linkedTo.length} ${r.linkedTo.length === 1 ? "item" : "items"}` : "",
+    visibility: r.visible ? SHOWN : HIDDEN,
+    shownTo: [],
+    immediate: true,
+    blocked: [],
     due: null,
     searchText: r.text,
   });
 
   const section = (id: string | null, title: string): BoardSection => {
     const state = id ? states.get(id)! : "open";
+    const u = id ? units.find((x) => x.id === id) : undefined;
     const acts = [
       ...activities.filter((a) => a.unitId === id).map(toActivity),
       ...content.labs.filter((l) => l.unitId === id).map(toLab),
@@ -170,6 +202,8 @@ function boardSections(content: ClassContent, now: Date): BoardSection[] {
       id,
       title,
       state,
+      visibility: u ? unitVisibility(u, now) : "shown",
+      showsAt: u?.showsAt ?? null,
       summary: unitSummary(
         {
           practice: acts.filter((a) => a.kind === "practice").length,
