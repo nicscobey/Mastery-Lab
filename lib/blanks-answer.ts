@@ -168,3 +168,12 @@ export const blankNumbers = (plain: string) => [...plain.matchAll(/\[blank (\d{1
 
 /** Fill in the blanks with a word: how a printout or a plain list shows a typed blank. */
 export const BLANK_LINE = "__________";
+
+/** "Blank 1: hydroxide (or hydroxyl) · Allow one typo · Capitals must match", for the question list. */
+export function blankKeyLine(k: BlankKey): string {
+  if (k.kind === "dropdown") return `Blank ${k.position}: ${k.answers[(k.correct_option ?? 1) - 1]} (from ${k.answers.join(" / ")})`;
+  const [first, ...rest] = k.answers;
+  const also = rest.length ? ` (or ${rest.join(", ")})` : "";
+  if (k.kind === "number") return `Blank ${k.position}: ${first}${also} · Checked as a number`;
+  return `Blank ${k.position}: ${first}${also} · ${RULE_LABEL[k.rule]}${k.match_case ? " · Capitals must match" : ""}`;
+}

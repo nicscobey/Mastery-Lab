@@ -9,6 +9,7 @@ import { QUESTION_PICTURES_BUCKET } from "@/lib/question-pictures-data";
 import { readRichQuestion, type RichQuestion } from "@/lib/question-rich";
 import { createClient } from "@/lib/supabase/server";
 import { MAX_CHOICES, MIN_CHOICES } from "@/lib/choice-letters";
+import { blankNumbers } from "@/lib/blanks-answer";
 
 // Every write goes through a database RPC, which checks ownership, question
 // state (issued questions are frozen) and the pool rules. These actions
@@ -162,6 +163,8 @@ export async function saveQuestion(
   if (prompt.length > 5000) return { error: "Keep the question to 5,000 characters or fewer." };
   if (explanation.length > 5000) return { error: "Keep the explanation to 5,000 characters or fewer." };
   if (rich?.problem) return { error: rich.problem };
+  if (formData.get("answerType") === "blanks") return saveBlanksQuestion(questionId, { objectiveId, courseId, prompt, explanation, activate, rich }, formData);
+  if (blankNumbers(prompt).length) return { error: BLANKS_LEFT };
   if (isNumber) return saveNumberQuestion(questionId, { objectiveId, courseId, prompt, explanation, activate, rich }, formData);
   if (choices.length < MIN_CHOICES || choices.length > MAX_CHOICES) return { error: `A question needs ${MIN_CHOICES} to ${MAX_CHOICES} answer choices.` };
   if (choices.some((c) => !c)) return { error: "Fill in every answer choice, or remove the empty ones." };
@@ -259,6 +262,86 @@ function readCorrectSet(formData: FormData): number[] {
   const raw = String(formData.get("correctSet") ?? "");
   const all = raw.split(",").map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n >= 1 && n <= MAX_CHOICES);
   return [...new Set(all)].sort((a, b) => a - b);
+}
+
+const BLANKS_LEFT = "The question has blanks in it. Choose Fill in the blanks, or take the blanks out of the question.";
+
+/** The blanks a form posted (JSON, in order), or null if they can't be read. */
+function readBlanks(formData: FormData): unknown[] | null {
+  try {
+    const list = JSON.parse(String(formData.get("blanks") ?? ""));
+    return Array.isArray(list) ? list : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A plain message for the blanks before anything is sent, or null. */
+async function blanksProblem(prompt: string, blanks: unknown[] | null): Promise<string | null> {
+  if (!blanks) return RELOAD;
+  const numbers = blankNumbers(prompt);
+  if (numbers.length === 0) return "Add a blank to the question: put the cursor where the student fills something in and choose Add a blank.";
+  if (numbers.length !== blanks.length) return RELOAD;
+  return null;
+}
+
+/** The Fill in the blanks half of saveQuestion (K3): the blanks come as JSON in "blanks", in order. */
+async function saveBlanksQuestion(
+  questionId: string | null,
+  v: { objectiveId: string; courseId: string; prompt: string; explanation: string; activate: boolean; rich: RichQuestion | null },
+  formData: FormData,
+): Promise<FormState> {
+  const blanks = readBlanks(formData);
+  const problem = await blanksProblem(v.prompt, blanks);
+  if (problem) return { error: problem };
+  const supabase = await createClient();
+  let id = questionId;
+  if (id === null) {
+    const { data, error } = await supabase.rpc("create_blanks_question", {
+      p_objective_id: v.objectiveId,
+      p_prompt: v.prompt,
+      p_blanks: blanks,
+      p_explanation: v.explanation,
+    });
+    if (error || typeof data !== "string") return { error: error ? explain(error) : TRY_AGAIN };
+    id = data;
+    await picturesOrEdit(supabase, id, v, formData);
+  } else {
+    const { data: before } = await supabase.from("questions").select("objective_id").eq("id", id).maybeSingle();
+    if (before && before.objective_id !== v.objectiveId && !(await skillInClass(supabase, v.courseId, v.objectiveId))) {
+      return { error: "A question can only move to another skill in this class." };
+    }
+    const { error } = await supabase.rpc("update_blanks_question", {
+      p_question_id: id,
+      p_objective_id: v.objectiveId,
+      p_prompt: v.prompt,
+      p_blanks: blanks,
+      p_explanation: v.explanation,
+    });
+    if (error) return { error: explain(error) };
+    const pictureProblem = await savePictures(supabase, id, formData);
+    if (pictureProblem) {
+      refresh();
+      return { error: `Saved, but not its pictures: ${pictureProblem}` };
+    }
+  }
+  const richProblem = await saveRichQuestion(supabase, id, v.rich, false);
+  if (richProblem) {
+    refresh();
+    return { error: richProblem };
+  }
+  if (v.activate) {
+    const { data: current } = await supabase.from("questions").select("status").eq("id", id).maybeSingle();
+    if (current?.status === "draft") {
+      const { error } = await supabase.rpc("activate_question", { p_question_id: id });
+      if (error) {
+        refresh();
+        return { error: `Saved as a draft, but it couldn't be activated: ${explain(error)}` };
+      }
+    }
+  }
+  refresh();
+  redirect(`${skillPath(v.courseId, v.objectiveId)}#q-${id}`);
 }
 
 /** The Number half of saveQuestion: the key comes as JSON in "number" (empty until the editor's fields are complete). */

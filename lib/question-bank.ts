@@ -1,3 +1,4 @@
+import type { BlankKey } from "@/lib/blanks-answer";
 import { hasPictures, type PictureMap } from "@/lib/question-pictures";
 import { picturesFor } from "@/lib/question-pictures-data";
 import { io } from "next/cache";
@@ -38,8 +39,10 @@ export type BankQuestion = {
   /** False: students see the choices in the authored order. */
   shuffleChoices: boolean;
   /** "number": the student types a number; `number` holds its key. "choices": All that apply. */
-  answerType: "choice" | "choices" | "number";
+  answerType: "choice" | "choices" | "number" | "blanks";
   number: NumberSpec | null;
+  /** Fill in the blanks (K3): each blank's key, in order (empty for other questions). */
+  blanks: BlankKey[];
   choices: { id: string; body: string; body_html?: string | null; position: number }[];
   correctChoiceId: string | null;
   /** All that apply: every right choice's id (empty for other questions). */
@@ -175,7 +178,8 @@ async function loadQuestions(
   const ids = rows.map((q) => q.id);
   const numberIds = rows.filter((q) => q.answer_type === "number").map((q) => q.id);
   const multiIds = rows.filter((q) => q.answer_type === "choices").map((q) => q.id);
-  const [choices, keys, revisions, numbers, choiceKeys] = await Promise.all([
+  const blankIds = rows.filter((q) => q.answer_type === "blanks").map((q) => q.id);
+  const [choices, keys, revisions, numbers, choiceKeys, blankKeys] = await Promise.all([
     rowsFor(ids, (some) =>
       supabase.from("question_choices").select("id, question_id, body, body_html, position").in("question_id", some).order("position").order("id"),
     ),
@@ -189,8 +193,16 @@ async function loadQuestions(
     rowsFor(multiIds, (some) =>
       supabase.from("question_choice_keys").select("question_id, choice_id").in("question_id", some).order("question_id").order("choice_id"),
     ),
+    rowsFor(blankIds, (some) =>
+      supabase
+        .from("question_blank_keys")
+        .select("question_id, position, kind, answers, correct_option, rule, match_case, shuffle")
+        .in("question_id", some)
+        .order("question_id")
+        .order("position"),
+    ),
   ]);
-  if (choices.error || keys.error || revisions.error || !numbers || choiceKeys.error) throw new Error("Could not load questions.");
+  if (choices.error || keys.error || revisions.error || !numbers || choiceKeys.error || blankKeys.error) throw new Error("Could not load questions.");
   const numberFor = (id: string): NumberSpec | null => numbers.get(id) ?? null;
   // Pictures only for the questions whose text points at one.
   const pictured = new Set([
@@ -213,8 +225,9 @@ async function loadQuestions(
     hasRevisions: revised.has(q.id),
     revisedFromId: q.revised_from_id,
     shuffleChoices: q.shuffle_choices,
-    answerType: q.answer_type === "number" ? "number" : q.answer_type === "choices" ? "choices" : "choice",
+    answerType: q.answer_type === "number" ? "number" : q.answer_type === "choices" ? "choices" : q.answer_type === "blanks" ? "blanks" : "choice",
     number: q.answer_type === "number" ? numberFor(q.id) : null,
+    blanks: (blankKeys.data ?? []).filter((k) => k.question_id === q.id) as BlankKey[],
     choices: (choices.data ?? [])
       .filter((c) => c.question_id === q.id)
       .map((c) => ({ id: c.id, body: c.body, body_html: c.body_html ?? null, position: c.position })),

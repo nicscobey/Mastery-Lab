@@ -9,6 +9,7 @@ import { questionAction } from "@/lib/question-bank-actions";
 import { releaseHeldQuestion } from "@/lib/test-actions";
 import { heldNote } from "@/lib/test-rules";
 import { numberKeySummary, showNumber } from "@/lib/number-answer";
+import { blankKeyLine } from "@/lib/blanks-answer";
 import { plainText } from "@/lib/question-pictures";
 import { CHOICE_LETTERS } from "@/lib/choice-letters";
 
@@ -79,6 +80,11 @@ export function QuestionRow({
                 All that apply
               </span>
             )}
+            {q.answerType === "blanks" && (
+              <span className="ml-2 rounded bg-teal-50 px-1.5 py-0.5 text-xs font-medium text-teal-800" data-testid="blanks-tag">
+                Fill in the blanks
+              </span>
+            )}
             {held && (
               <span className="mt-0.5 block text-xs font-medium text-amber-800" data-testid="held-note">
                 {heldNote(held.testTitle, held.assigned)}
@@ -100,13 +106,20 @@ export function QuestionRow({
           <div className="flex flex-wrap items-center gap-2">
             {q.issued && <StatusBadge tone="slate">Seen by students</StatusBadge>}
             {q.revisedFromId && <StatusBadge tone="slate">Revised copy</StatusBadge>}
-            {!q.shuffleChoices && q.answerType !== "number" && <StatusBadge tone="slate">Fixed order</StatusBadge>}
+            {!q.shuffleChoices && (q.answerType === "choice" || q.answerType === "choices") && <StatusBadge tone="slate">Fixed order</StatusBadge>}
           </div>
           <QuestionText text={q.prompt} html={q.promptHtml} pictures={q.pictures} />
           {q.answerType === "number" && q.number && (
             <p className="rounded-md bg-accent-50 px-3 py-1.5 text-sm text-accent-900" data-testid="number-key">
               {numberKeySummary(q.number)}
             </p>
+          )}
+          {q.answerType === "blanks" && q.blanks.length > 0 && (
+            <ol className="space-y-1 rounded-md bg-accent-50 px-3 py-1.5 text-sm text-accent-900" data-testid="blanks-key">
+              {q.blanks.map((b) => (
+                <li key={b.position}>{blankKeyLine(b)}</li>
+              ))}
+            </ol>
           )}
           {q.answerType === "number" && all?.topWrongValue && all.answers > 0 && (
             <p className="text-sm text-slate-700" data-testid="number-top-wrong">

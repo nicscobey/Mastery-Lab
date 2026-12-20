@@ -1,3 +1,4 @@
+import { specFromKey } from "@/lib/blanks-answer";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -121,6 +122,7 @@ async function EditQuestion({
             answerType: question.answerType,
             number: question.number,
             correctSet: question.choices.flatMap((c, i) => (question.correctChoiceIds.includes(c.id) ? [i + 1] : [])),
+            blanks: question.blanks.map(specFromKey),
           }}
         />
       </Card>

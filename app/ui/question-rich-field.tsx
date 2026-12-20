@@ -4,6 +4,8 @@ import type { Editor } from "@tiptap/react";
 import { useCallback, useRef, useState } from "react";
 import { FullEditor } from "@/app/ui/editor/full-editor";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
+import { newBlankKey } from "@/app/ui/editor/blank-node";
+import { MAX_BLANKS } from "@/lib/blanks-answer";
 import { PictureCard, type PictureActions } from "@/app/ui/picture-text-field";
 import { plainFromRich, richFromPlain, richPictureIds } from "@/lib/question-rich";
 import type { RichLevel } from "@/lib/rich-text-levels";
@@ -27,6 +29,7 @@ export function QuestionRichField({
   placeholder,
   onChange,
   testId,
+  blanks,
 }: {
   name: string;
   label: string;
@@ -41,6 +44,8 @@ export function QuestionRichField({
   /** The plain version (with picture lines) and the rich one, as they change. */
   onChange?: (plain: string, html: string) => void;
   testId?: string;
+  /** Question text that holds blanks (K3): their keys as they change, and whether "Add a blank" shows. */
+  blanks?: { onKeys: (keys: string[]) => void; canAdd: boolean; count: number };
 }) {
   const [start] = useState(() => initialHtml || richFromPlain(initialText, level));
   const [html, setHtml] = useState(start);
@@ -112,11 +117,29 @@ export function QuestionRichField({
         pictures={pictures}
         editorRef={setEditor}
         testId={testId}
+        onBlanks={blanks?.onKeys}
         onChange={(next) => {
           setHtml(next);
           onChange?.(plainFromRich(next, level), next);
         }}
       />
+      {blanks?.canAdd && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            className={`${secondaryButtonClass} mt-0`}
+            disabled={blanks.count >= MAX_BLANKS}
+            // The blank goes where the cursor was.
+            onClick={() => editor.current?.chain().focus().insertContent({ type: "blank", attrs: { key: newBlankKey() } }).run()}
+            data-testid="add-blank"
+          >
+            Add a blank
+          </button>
+          <span className="text-xs text-slate-500">
+            {blanks.count >= MAX_BLANKS ? "A question can have up to 20 blanks." : "Or type two underscores ( __ ) where the student fills it in."}
+          </span>
+        </div>
+      )}
       {pictures && (
         <div className="flex flex-wrap items-center gap-3">
           <button

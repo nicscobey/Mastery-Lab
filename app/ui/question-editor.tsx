@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useId, useRef, useState } from "react";
+import { useActionState, useCallback, useId, useRef, useState } from "react";
 import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
 import { skillPath } from "@/lib/paths";
 import { saveQuestion } from "@/lib/question-bank-actions";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { NumberAnswerFields } from "@/app/ui/number-answer-fields";
+import { BlankFields } from "@/app/ui/blank-fields";
+import type { BlankSpec } from "@/lib/blanks-answer";
 import { FullEditor } from "@/app/ui/editor/full-editor";
 import { PictureCard } from "@/app/ui/picture-text-field";
 import { QuestionRichField } from "@/app/ui/question-rich-field";
@@ -18,8 +20,8 @@ import { CHOICE_LETTERS, LONG_CHOICE_LIST, MAX_CHOICES } from "@/lib/choice-lett
 import { NO_FORM } from "@/lib/choices-answer";
 
 const MIN_CHOICES = 2;
-type AnswerType = "choice" | "choices" | "number";
-const TYPE_LABEL: Record<AnswerType, string> = { choice: "One answer", choices: "All that apply", number: "Number" };
+type AnswerType = "choice" | "choices" | "number" | "blanks";
+const TYPE_LABEL: Record<AnswerType, string> = { choice: "One answer", choices: "All that apply", number: "Number", blanks: "Fill in the blanks" };
 const letters = CHOICE_LETTERS;
 
 /** A choice's words, and its picture (shown above the words) if it has one. */
@@ -60,6 +62,8 @@ type EditorProps = {
     number?: NumberSpec | null;
     /** All that apply: the right choices' positions (1-based). */
     correctSet?: number[];
+    /** Fill in the blanks: each blank, in order. */
+    blanks?: BlankSpec[];
   };
   status: "draft" | "active" | "archived" | null;
   /** The teacher's own folder for new pictures. */
@@ -99,6 +103,13 @@ function EditorFields({
   const nextKey = useRef(MAX_CHOICES);
 
   const [prompt, setPrompt] = useState(initial?.prompt ?? "");
+  const [promptHtml, setPromptHtml] = useState(initial?.promptHtml ?? "");
+  // Fill in the blanks: the blanks' keys in the question's order, and each one's answers.
+  const [blankKeys, setBlankKeys] = useState<string[]>([]);
+  const [blankSpecs, setBlankSpecs] = useState<Record<string, BlankSpec>>(() =>
+    Object.fromEntries((initial?.blanks ?? []).map((b, i) => [`b${i + 1}`, b])),
+  );
+  const onBlankKeys = useCallback((keys: string[]) => setBlankKeys((old) => (old.join() === keys.join() ? old : keys)), []);
   const [explanation, setExplanation] = useState(initial?.explanation ?? "");
   const [targetObjective, setTargetObjective] = useState(objectiveId);
   const [choices, setChoices] = useState<Choice[]>(() =>
@@ -111,7 +122,8 @@ function EditorFields({
     if (next === answerType) return;
     const filled = choices.filter((c) => c.body.trim()).length;
     // Choices aren't thrown away until saving; still, say so first.
-    if (next === "number" && filled > 0 && !window.confirm(`Switch to a number answer? Saving removes the ${filled} ${filled === 1 ? "choice" : "choices"}.`)) return;
+    if ((next === "number" || next === "blanks") && answerType !== "number" && answerType !== "blanks" && filled > 0
+        && !window.confirm(`Switch to ${next === "number" ? "a number answer" : "fill in the blanks"}? Saving removes the ${filled} ${filled === 1 ? "choice" : "choices"}.`)) return;
     // One answer <-> All that apply keeps what is marked right: the one right
     // choice becomes the first ticked box, and the first ticked box becomes the one.
     if (next === "choices" && answerType === "choice" && correct !== null && rightKeys.size === 0) {
@@ -162,7 +174,7 @@ function EditorFields({
   // The pictures in use, wherever they are; the form posts them with the question.
   const inUse = [
     ...pictureIds(prompt),
-    ...(answerType !== "number" ? choices.flatMap((c) => (c.picture ? [c.picture] : [])) : []),
+    ...(answerType === "choice" || answerType === "choices" ? choices.flatMap((c) => (c.picture ? [c.picture] : [])) : []),
     ...pictureIds(explanation),
   ];
   const uploading = pictures.busy(inUse);
@@ -208,15 +220,19 @@ function EditorFields({
           label="Question"
           initialText={initial?.prompt ?? ""}
           initialHtml={initial?.promptHtml}
-          onChange={(plain) => setPrompt(plain)}
+          onChange={(plain, html) => {
+            setPrompt(plain);
+            setPromptHtml(html);
+          }}
           pictures={pictures}
           where="question"
           testId="question-prompt"
+          blanks={{ onKeys: onBlankKeys, canAdd: answerType === "blanks", count: blankKeys.length }}
         />
       </div>
 
-      <div role="radiogroup" aria-label="Answer type" className="inline-flex rounded-lg border border-slate-300 p-0.5" data-testid="answer-type">
-        {(["choice", "choices", "number"] as const).map((t) => (
+      <div role="radiogroup" aria-label="Answer type" className="inline-flex flex-wrap rounded-lg border border-slate-300 p-0.5" data-testid="answer-type">
+        {(["choice", "choices", "number", "blanks"] as const).map((t) => (
           <button
             key={t}
             type="button"
@@ -231,7 +247,15 @@ function EditorFields({
         ))}
       </div>
 
-      {answerType === "number" ? (
+      {answerType === "blanks" ? (
+        <BlankFields
+          keys={blankKeys}
+          specs={blankSpecs}
+          onSpec={(key, spec) => setBlankSpecs((all) => ({ ...all, [key]: spec }))}
+          promptHtml={promptHtml}
+          promptText={prompt}
+        />
+      ) : answerType === "number" ? (
         <NumberAnswerFields initial={initial?.number ?? null} />
       ) : (
       <fieldset>

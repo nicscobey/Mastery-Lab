@@ -1,3 +1,4 @@
+import type { BlankLayout } from "@/lib/blanks-answer";
 import type { PictureMap } from "@/lib/question-pictures";
 import { cardPictures } from "@/lib/question-pictures-data";
 import { io } from "next/cache";
@@ -79,9 +80,14 @@ export type AttemptItem = {
   promptHtml?: string | null;
   choices: { id: string; body: string; body_html?: string | null }[];
   /** "number": the student types a number (no choices). "choices": All that apply (tick boxes). */
-  answerType: "choice" | "choices" | "number";
+  answerType: "choice" | "choices" | "number" | "blanks";
   /** A number question that asks for units. */
   asksUnit: boolean;
+  /** Fill in the blanks: how to draw each blank; once answered, what was written, each blank right or wrong, the answers. */
+  blanks?: BlankLayout[] | null;
+  blankAnswers?: string[] | null;
+  blankResults?: boolean[] | null;
+  blanksShown?: string[] | null;
   answered: boolean;
   voided: boolean;
   selectedChoiceId?: string;
@@ -298,8 +304,12 @@ type PayloadItem = {
   voided: boolean;
   prompt?: string;
   choices?: { id: string; body: string; body_html?: string | null }[] | null;
-  answer_type?: "choice" | "choices" | "number";
+  answer_type?: "choice" | "choices" | "number" | "blanks";
   asks_unit?: boolean;
+  blanks?: BlankLayout[] | null;
+  blank_answers?: string[] | null;
+  blank_results?: boolean[] | null;
+  blanks_shown?: string[] | null;
   selected_choice_ids?: string[] | null;
   correct_choice_ids?: string[] | null;
   typed_answer?: string | null;
@@ -335,8 +345,12 @@ export function toAttemptItem(i: PayloadItem): AttemptItem {
     prompt: i.prompt ?? null,
     promptHtml: i.prompt_html ?? null,
     choices: i.choices ?? [],
-    answerType: i.answer_type === "number" ? "number" : i.answer_type === "choices" ? "choices" : "choice",
+    answerType: i.answer_type === "number" ? "number" : i.answer_type === "choices" ? "choices" : i.answer_type === "blanks" ? "blanks" : "choice",
     asksUnit: i.asks_unit === true,
+    blanks: i.blanks ?? null,
+    blankAnswers: i.blank_answers ?? null,
+    blankResults: i.blank_results ?? null,
+    blanksShown: i.blanks_shown ?? null,
     answered: i.answered,
     voided: i.voided,
     selectedChoiceId: i.selected_choice_id,

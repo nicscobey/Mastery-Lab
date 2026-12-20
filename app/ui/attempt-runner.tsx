@@ -24,6 +24,7 @@ import {
   nextCard,
   startPractice,
   submitAnswer,
+  submitBlanksAnswer,
   submitChoicesAnswer,
   submitNumberAnswer,
   type AnswerFeedback,
@@ -32,6 +33,8 @@ import {
 import { EMPTY_ANSWER, NumberAnswerInput, readAnswer, type TypedAnswer } from "@/app/ui/number-answer-input";
 import { hintFor, shownAnswerText, showNumber, type Reading } from "@/lib/number-answer";
 import { CHOICE_LETTERS } from "@/lib/choice-letters";
+import { BlanksText } from "@/app/ui/blanks-text";
+import { blanksLine } from "@/lib/blanks-answer";
 import { answersLine, notQuiteLine, rightLetters, SELECT_ALL, tickCounts } from "@/lib/choices-answer";
 
 // One practice session: a continuous loop of cards dealt by the server.
@@ -58,6 +61,8 @@ type Shown = Card & {
   selected?: string;
   /** All that apply: the boxes ticked, as sent. */
   ticked?: string[];
+  /** Fill in the blanks: what was in each blank, as sent. */
+  filled?: string[];
   /** A number answer as sent (plain form and unit). */
   typed?: Reading;
   /** This answer made the skill proficient. */
@@ -65,6 +70,12 @@ type Shown = Card & {
   /** Right on a question answered wrong earlier in this sitting (the Quest look's comeback line). */
   comeback?: boolean;
 };
+
+/** Fill in the blanks: every blank has something in it (a dropdown chosen). */
+function blanksFilled(card: { blanks?: unknown[] | null }, fills: string[]) {
+  const n = card.blanks?.length ?? 0;
+  return n > 0 && Array.from({ length: n }, (_, i) => (fills[i] ?? "").trim() !== "").every(Boolean);
+}
 
 function formatSeconds(ms: number) {
   const s = Math.round(ms / 1000);
@@ -116,6 +127,8 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           answerType: startCard.answerType,
           asksUnit: startCard.asksUnit,
           pictures: startCard.pictures,
+          // Fill in the blanks draws its blanks in the rich text.
+          ...(startCard.answerType === "blanks" ? { promptHtml: startCard.promptHtml, blanks: startCard.blanks } : {}),
         }
       : null,
   );
@@ -133,6 +146,8 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   const [selected, setSelected] = useState<string | null>(null);
   // All that apply: the ticked boxes, in the order shown.
   const [ticked, setTicked] = useState<string[]>([]);
+  // Fill in the blanks: what's in each blank.
+  const [fills, setFills] = useState<string[]>([]);
   // A number question's boxes (docs/number-and-picture-questions-design.md).
   const [typed, setTyped] = useState<TypedAnswer>(EMPTY_ANSWER);
   const [error, setError] = useState<string | null>(null);
@@ -200,6 +215,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
       }
       setSelected(null);
       setTicked([]);
+      setFills([]);
       setTyped(EMPTY_ANSWER);
       setShown(r.value);
       setPhase(fullscreen() ? "card" : "gate");
@@ -371,11 +387,19 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
     const reading = card.answerType === "number" ? readAnswer(typed, card.asksUnit) : null;
     // The boxes in the order shown (what the student sees is what is sent).
     const boxes = multi ? card.choices.flatMap((c) => (ticked.includes(c.id) ? [c.id] : [])) : null;
-    // Nothing chosen, or a number that can't be read: never sent, never counted.
-    if (card.answerType === "number" ? !reading : multi ? !boxes?.length : !choice) return;
+    // Fill in the blanks: one text per blank, in order.
+    const blanks = card.answerType === "blanks" ? (card.blanks ?? []).map((_, i) => fills[i] ?? "") : null;
+    if (blanks) {
+      if (!blanksFilled(card, fills)) return;
+    } else if (card.answerType === "number" ? !reading : multi ? !boxes?.length : !choice) {
+      // Nothing chosen, or a number that can't be read: never sent, never counted.
+      return;
+    }
     setError(null);
     startTransition(async () => {
-      const result = reading
+      const result = blanks
+        ? await submitBlanksAnswer(attempt.assignmentId, card.itemId, blanks)
+        : reading
         ? await submitNumberAnswer(attempt.assignmentId, card.itemId, reading.plain, reading.unit)
         : boxes
           ? await submitChoicesAnswer(attempt.assignmentId, card.itemId, boxes)
@@ -395,7 +419,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
         const award = f.stars;
         setStarInfo((s) => (s ? afterAward(s, award) : s));
       }
-      setShown({ ...card, feedback: f, selected: choice ?? undefined, ticked: boxes ?? undefined, typed: reading ?? undefined, reached, comeback });
+      setShown({ ...card, feedback: f, selected: choice ?? undefined, ticked: boxes ?? undefined, filled: blanks ?? undefined, typed: reading ?? undefined, reached, comeback });
       if (reached) {
         const skill = titleFor.get(card.objectiveId) ?? "This skill";
         setReachedRun((r) => (r.includes(skill) ? r : [...r, skill]));
@@ -418,6 +442,11 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           correctChoiceId: f.correctChoiceId ?? undefined,
           selectedChoiceIds: boxes,
           correctChoiceIds: f.choices?.correctChoiceIds ?? null,
+          promptHtml: card.promptHtml,
+          blanks: card.blanks ?? null,
+          blankAnswers: blanks,
+          blankResults: f.blanks?.results ?? null,
+          blanksShown: f.blanks?.shown ?? null,
           typedAnswer: reading?.plain ?? null,
           typedUnit: reading?.unit ?? null,
           offPart: f.offPart,
@@ -743,10 +772,32 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
             <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">{titleFor.get(shown.objectiveId)}</p>
           )}
           <NextGoal marks={marks[shown.objectiveId] ?? null} />
+          {shown.answerType === "blanks" ? (
+            <div className="mt-4" data-testid="prompt">
+              <BlanksText
+                html={shown.promptHtml}
+                text={shown.prompt}
+                pictures={shown.pictures}
+                layout={shown.blanks ?? []}
+                values={phase === "feedback" ? (shown.filled ?? fills) : fills}
+                onChange={(i, v) => setFills((old) => {
+                  const next = [...old];
+                  next[i] = v;
+                  return next;
+                })}
+                onEnter={phase === "card" ? check : undefined}
+                disabled={phase === "feedback" || pending}
+                results={shown.feedback?.blanks?.results}
+                shown={shown.feedback?.blanks?.shown}
+                className="text-lg text-slate-900"
+              />
+            </div>
+          ) : (
           <div className="mt-4" data-testid="prompt">
             <QuestionText text={shown.prompt} html={shown.promptHtml} pictures={shown.pictures} className="text-lg whitespace-pre-wrap text-slate-900" />
           </div>
-          {shown.answerType === "number" ? (
+          )}
+          {shown.answerType === "blanks" ? null : shown.answerType === "number" ? (
             <div className="mt-5">
               <NumberAnswerInput
                 value={typed}
@@ -833,7 +884,9 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
                 type="button"
                 onClick={check}
                 disabled={
-                  (shown.answerType === "number" ? !readAnswer(typed, shown.asksUnit) : shown.answerType === "choices" ? ticked.length === 0 : !selected) ||
+                  (shown.answerType === "blanks"
+                    ? !blanksFilled(shown, fills)
+                    : shown.answerType === "number" ? !readAnswer(typed, shown.asksUnit) : shown.answerType === "choices" ? ticked.length === 0 : !selected) ||
                   pending
                 }
                 className={primaryButtonClass}
@@ -914,7 +967,9 @@ function Feedback({
       <p className={`text-base font-semibold ${f.isCorrect ? "text-accent-700" : "text-red-700"}`} data-testid="answer-result">
         {f.isCorrect
           ? "Correct!"
-          : multi
+          : f.blanks
+            ? blanksLine(f.blanks.results.filter(Boolean).length, f.blanks.results.length)
+            : multi
             ? notQuiteLine(multi)
             : f.numberAnswer
               ? `${hintFor(f.offPart)} The answer: ${shownAnswerText(f.numberAnswer)}.`
@@ -982,7 +1037,21 @@ function AnswerReview({ items, titleFor }: { items: AttemptItem[]; titleFor: Map
                     {titleFor.get(it.objectiveId)}
                     {it.responseMs != null && <> · {formatSeconds(it.responseMs)}</>}
                   </p>
-                  <QuestionText text={it.prompt ?? ""} html={it.promptHtml} pictures={it.pictures} />
+                  {it.answerType === "blanks" ? (
+                    <BlanksText
+                      html={it.promptHtml}
+                      text={it.prompt ?? ""}
+                      pictures={it.pictures}
+                      layout={it.blanks ?? []}
+                      values={it.blankAnswers ?? []}
+                      disabled
+                      results={it.blankResults}
+                      shown={it.blanksShown}
+                      testId="review-blanks"
+                    />
+                  ) : (
+                    <QuestionText text={it.prompt ?? ""} html={it.promptHtml} pictures={it.pictures} />
+                  )}
                   {it.answerType === "number" && (
                     <p className="mt-2 text-sm text-slate-700">
                       You answered {it.typedAnswer ? showNumber(it.typedAnswer) : "—"}
