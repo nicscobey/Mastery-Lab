@@ -10,6 +10,7 @@ import { getLab, LABS, labSourceLine } from "@/lib/labs/registry";
 import { labActivityPath, newPracticePath, resourcePath, newSkillPath, practicePath, skillPath, testPath, videoPath } from "@/lib/paths";
 import { fileKindText, fileSizeText } from "@/lib/rich-render";
 import { siteName, unitFilePath } from "@/lib/unit-links";
+import { unitView, type UnitView } from "@/lib/unit-weeks";
 import { lengthLabel, SOURCE_LABELS } from "@/lib/videos";
 import { HIDDEN, itemVisibility, SHOWN, unitVisibility } from "@/lib/visibility";
 
@@ -31,6 +32,7 @@ export default function UnitsPage({ params, searchParams }: PageProps<"/classes/
                 ? query.show
                 : "all"
             }
+            view={unitView(query.view)}
           />
         ))}
       </Suspense>
@@ -38,7 +40,7 @@ export default function UnitsPage({ params, searchParams }: PageProps<"/classes/
   );
 }
 
-async function Units({ courseId, show }: { courseId: string; show: BoardFilter }) {
+async function Units({ courseId, show, view }: { courseId: string; show: BoardFilter; view: UnitView }) {
   const user = await requireTeacher();
   const content = await getClassContent(user.id, courseId);
   if (!content) notFound();
@@ -51,6 +53,7 @@ async function Units({ courseId, show }: { courseId: string; show: BoardFilter }
         newPracticeHref={newPracticePath(courseId)}
         newSkillHref={newSkillPath(courseId)}
         initialFilter={show}
+        initialView={view}
         catalog={LABS}
         subject={content.course.subject}
         periods={content.periods.filter((p) => !p.archived).map((p) => ({ id: p.id, label: p.label }))}

@@ -12,6 +12,7 @@ import { EyeButton, ShowPanel, type Blocked } from "@/app/ui/show-panel";
 import { AddFileItem, AddLinkItem, EditLinkItem } from "@/app/ui/unit-links";
 import { AddNote, HeadingDates, HeadingTitle, NoteText, UnitOverview } from "@/app/ui/unit-notes";
 import { removeUnitNote } from "@/lib/unit-note-actions";
+import { leadRowLabel, WEEK_COLUMNS, weekRows, type UnitView } from "@/lib/unit-weeks";
 import { headingDates } from "@/lib/unit-notes";
 import { matchesSearch, startsExpanded, stepAmong, type UnitState as Standing } from "@/lib/class-units";
 import type { LabInfo } from "@/lib/labs/registry";
@@ -115,6 +116,7 @@ export function UnitsBoard({
   newPracticeHref,
   newSkillHref,
   initialFilter = "all",
+  initialView = "list",
   catalog,
   subject,
   periods,
@@ -126,6 +128,8 @@ export function UnitsBoard({
   newSkillHref: string;
   /** From ?show= (the old Reviews and Question Bank lists land on a filter). */
   initialFilter?: Filter;
+  /** From ?view=week (U5): each unit as rows of days. */
+  initialView?: UnitView;
   /** The STEMwise lab catalog, for the lab picker. */
   catalog: LabInfo[];
   /** The class's subject: the picker shows its labs first (decision 9). */
@@ -135,6 +139,15 @@ export function UnitsBoard({
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>(initialFilter);
+  // List or Week by week (U5). Kept in the address, so a reload keeps it.
+  const [view, setViewState] = useState<UnitView>(initialView);
+  const setView = (v: UnitView) => {
+    setViewState(v);
+    const url = new URL(window.location.href);
+    if (v === "week") url.searchParams.set("view", "week");
+    else url.searchParams.delete("view");
+    window.history.replaceState(window.history.state, "", url);
+  };
   // Archived practice and skills are hidden until asked for (phase 3 plan, decision 5).
   const [showArchived, setShowArchived] = useState(false);
   // Units the teacher opened or closed; the rest follow the rule (current and
@@ -390,6 +403,19 @@ export function UnitsBoard({
               className={`${inputClass} mt-0`}
             />
           </label>
+          <div role="group" aria-label="View" className="inline-flex rounded-full border border-slate-200 bg-white p-0.5">
+            {(["list", "week"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={view === v}
+                onClick={() => setView(v)}
+                className={`h-7 rounded-full px-3 text-sm font-medium ${view === v ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"}`}
+              >
+                {v === "list" ? "List" : "Week by week"}
+              </button>
+            ))}
+          </div>
           <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
             {(["all", "practice", "labs", "tests", "videos", "resources", "skills"] as const).map((f) => (
               <button
@@ -554,6 +580,7 @@ export function UnitsBoard({
               <UnitSection
                 key={keyOf(section.id)}
                 courseId={courseId}
+                view={view}
                 section={section}
                 shown={shown}
                 open={open}
@@ -778,6 +805,8 @@ function NewUnitForm({ courseId, onDone }: { courseId: string; onDone: () => voi
 
 type SectionProps = {
   courseId: string;
+  /** List or Week by week (U5). */
+  view: UnitView;
   section: BoardSection;
   shown: { activities: BoardActivity[]; skills: BoardSkill[] };
   open: boolean;
@@ -960,7 +989,10 @@ function UnitSection(props: SectionProps) {
               {isNoUnit ? "Nothing here yet. Use + Add to unit, or drag something in." : "Nothing here yet. Add a heading, or add work from + Add to unit."}
             </p>
           )}
-          {shown.activities.length > 0 && (
+          {props.view === "week" && (shown.activities.length > 0 || section.id !== null) && (
+            <WeekTable {...props} onAddDay={() => setAdding({ kind: "heading", position: null })} />
+          )}
+          {props.view === "list" && shown.activities.length > 0 && (
             <ol>
               {shown.activities.map((a) => {
                 const at = section.activities.findIndex((x) => x.activityId === a.activityId) + 2;
@@ -983,7 +1015,7 @@ function UnitSection(props: SectionProps) {
               })}
             </ol>
           )}
-          {adding && (adding.position === null || shown.activities.length === 0) && (
+          {adding && (adding.position === null || shown.activities.length === 0 || props.view === "week") && (
             <AddForm courseId={props.courseId} unitId={section.id} position={null} kind={adding.kind} onDone={() => setAdding(null)} />
           )}
           {shown.skills.length > 0 && (
@@ -1235,6 +1267,213 @@ function ActivityRow(
       <InsertHere label={a.title} onInsert={onInsert} />
       {insertForm}
     </>
+  );
+}
+
+// Week by week (U5, docs/units-page-design.md §3) ------------------------------
+
+/**
+ * The unit as rows of days: each heading starts a row (its dates beside it),
+ * and what follows it goes in In class, Homework and work due, or Read, watch,
+ * use. The eye, the ⋯ menu and Select work as in the list; drag an item onto
+ * another day to move it there. Typing (text, dates, links) stays in List.
+ */
+function WeekTable(props: SectionProps & { onAddDay: () => void }) {
+  const { section, shown, dragged, setDragged, over, setOver, onMove } = props;
+  const rows = weekRows(shown.activities.map((a) => ({ ...a, ungraded: a.kind === "video" && a.immediate })));
+  const all = section.activities.map((x) => x.activityId);
+  // Dropped on a day: it goes last in that day (before the next heading).
+  const dropOnDay = (rowIndex: number) => {
+    if (dragged?.kind !== "activity") return;
+    const next = rows[rowIndex + 1]?.heading;
+    const without = all.filter((id) => id !== dragged.id);
+    const position = next ? without.indexOf(next.activityId) + 1 : null;
+    if (next?.activityId !== dragged.id) onMove("activity", dragged.id, section.id, position);
+    setDragged(null);
+    setOver(null);
+  };
+  return (
+    <div className="border-t border-slate-100" data-testid="week-view">
+      <div className="hidden grid-cols-[11rem_repeat(3,minmax(0,1fr))] gap-3 border-b border-slate-100 bg-slate-50 px-5 py-2 text-xs font-semibold tracking-wide text-slate-500 uppercase sm:grid">
+        <span>Day</span>
+        {WEEK_COLUMNS.map((c) => (
+          <span key={c.id}>{c.label}</span>
+        ))}
+      </div>
+      {rows.length === 0 && <p className="px-5 py-4 text-sm text-slate-500">No days yet. Add a day to start the week.</p>}
+      <ol>
+        {rows.map((row, i) => {
+          const key = row.heading?.activityId ?? `lead:${keyOf(section.id)}`;
+          const target = `day:${key}`;
+          return (
+            <li
+              key={key}
+              data-testid="week-row"
+              onDragOver={(e) => {
+                if (dragged?.kind !== "activity") return;
+                e.preventDefault();
+                e.stopPropagation();
+                setOver(target);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropOnDay(i);
+              }}
+              className={`grid gap-3 border-t border-slate-100 px-5 py-3 text-sm first:border-t-0 sm:grid-cols-[11rem_repeat(3,minmax(0,1fr))] ${
+                over === target ? "bg-brand-50/70 shadow-[inset_0_0_0_2px_var(--color-brand-400)]" : ""
+              }`}
+            >
+              <div className="min-w-0">
+                {row.heading ? (
+                  <WeekDay {...props} heading={row.heading} />
+                ) : (
+                  <span className="font-semibold text-slate-700" data-testid="week-day-title">
+                    {leadRowLabel(rows)}
+                  </span>
+                )}
+              </div>
+              {WEEK_COLUMNS.map((c) => (
+                <div key={c.id} className="min-w-0" data-testid={`week-${c.id}`}>
+                  <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase sm:hidden">{c.label}</span>
+                  {row[c.id].length === 0 ? (
+                    <span className="block text-slate-400 sm:mt-0.5" aria-label="Nothing">
+                      —
+                    </span>
+                  ) : (
+                    <ul className="space-y-1.5">
+                      {row[c.id].map((a) => (
+                        <WeekItem key={a.activityId} {...props} activity={a} />
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ))}
+            </li>
+          );
+        })}
+      </ol>
+      {section.id !== null && (
+        <div className="border-t border-slate-100 px-5 py-2.5">
+          <button type="button" onClick={props.onAddDay} className="text-sm font-medium text-brand-700 hover:text-brand-800" data-testid="week-add-day">
+            + Add a day
+          </button>
+          <span className="ml-2 text-xs text-slate-500">A heading; give it dates from its ⋯ menu.</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A day's heading in the week view: its title and dates, its eye, and ⋯ (Change dates). */
+function WeekDay(props: SectionProps & { heading: BoardActivity }) {
+  const { heading: h, kit } = props;
+  const [editingDates, setEditingDates] = useState(false);
+  const inBrowser = useInBrowser();
+  const v = h.visibility;
+  const note = h.note;
+  return (
+    <div>
+      <div className="flex items-start justify-between gap-1">
+        <span className={`font-semibold ${v.hidden ? "text-slate-500" : "text-slate-900"}`} data-testid="week-day-title">
+          {h.title}
+        </span>
+        <span className="flex shrink-0 items-center">
+          <EyeButton
+            state={v.hidden ? "hidden" : "shown"}
+            label={eyeLabel(v, (iso) => (inBrowser ? whenText(iso) : "on a date"))}
+            onClick={() => kit.onEye(h)}
+            disabled={kit.busy}
+          />
+          <RowMenu
+            activity={h}
+            kit={kit}
+            noteActions={note ? [{ label: note.startsOn || note.endsOn ? "Change dates" : "Add dates", onClick: () => setEditingDates(true) }] : []}
+          />
+        </span>
+      </div>
+      {note && (note.startsOn || note.endsOn) && (
+        <span className="block text-xs text-slate-600" data-testid="week-day-dates">
+          {headingDates(note.startsOn, note.endsOn)}
+        </span>
+      )}
+      {v.hidden && <span className="block text-xs text-slate-500">Hidden from students</span>}
+      {note && editingDates && (
+        <HeadingDates courseId={props.courseId} noteId={note.noteId} startsOn={note.startsOn} endsOn={note.endsOn} onDone={() => setEditingDates(false)} />
+      )}
+      {kit.panel?.key === h.activityId && kit.renderPanel()}
+    </div>
+  );
+}
+
+/** One item in a day's column: its kind, its title (opens it), when it's due, its eye and ⋯. Drag it to another day. */
+function WeekItem(props: SectionProps & { activity: BoardActivity }) {
+  const { activity: a, kit, setDragged } = props;
+  const inBrowser = useInBrowser();
+  const v = a.visibility;
+  const state = v.hidden ? "hidden" : v.showsAt ? "scheduled" : "shown";
+  const ticked = kit.selected.includes(a.activityId);
+  const title =
+    a.kind === "text" ? (
+      <span className={`line-clamp-3 ${v.hidden ? "text-slate-500" : "text-slate-800"}`}>{a.title}</span>
+    ) : a.kind === "link" ? (
+      <a href={a.href} target="_blank" rel="noopener noreferrer" className={`font-medium hover:text-brand-700 ${v.hidden ? "text-slate-500" : "text-slate-900"}`}>
+        {a.title}
+        <span className="sr-only"> (opens in a new tab)</span>
+      </a>
+    ) : (
+      <Link href={a.href} className={`font-medium hover:text-brand-700 ${v.hidden ? "text-slate-500" : "text-slate-900"}`}>
+        {a.title}
+      </Link>
+    );
+  return (
+    <li
+      draggable
+      data-testid="week-item"
+      data-kind={a.kind}
+      data-hidden={v.hidden ? "" : undefined}
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", a.title);
+        setDragged({ kind: "activity", id: a.activityId });
+      }}
+      onDragEnd={() => setDragged(null)}
+      className={`cursor-grab rounded-lg border border-slate-200 px-2 py-1.5 active:cursor-grabbing ${ticked ? "bg-brand-50/60" : "bg-white"}`}
+    >
+      <div className="flex items-start gap-1.5">
+        {kit.selecting && (
+          <input
+            type="checkbox"
+            checked={ticked}
+            onChange={() => {}}
+            onClick={(e) => kit.onTick(a.activityId, e.shiftKey)}
+            aria-label={`Select ${a.title}`}
+            className="mt-1 size-4"
+          />
+        )}
+        <span className="min-w-0 flex-1">
+          {a.kind !== "text" && (
+            <span className={`mr-1.5 ${v.hidden ? "opacity-50" : ""}`}>
+              <KindTag kind={a.kind} testKind={a.testKind} />
+            </span>
+          )}
+          {title}
+          {a.due && (
+            <span className="block text-xs text-slate-600">
+              {a.closes ? (a.due.past ? "Closed " : "Closes ") : a.due.past ? "Was due " : "Due "}
+              <LocalTime value={a.due.dueAt} dateOnly />
+              {a.due.varies && " · dates vary"}
+            </span>
+          )}
+          {v.hidden && !a.archived && <span className="block text-xs text-slate-500">Hidden from students</span>}
+        </span>
+        {!a.archived && (
+          <EyeButton state={state} label={eyeLabel(v, (iso) => (inBrowser ? whenText(iso) : "on a date"))} onClick={() => kit.onEye(a)} disabled={kit.busy} />
+        )}
+        <RowMenu activity={a} kit={kit} />
+      </div>
+      {kit.panel?.key === a.activityId && kit.renderPanel()}
+    </li>
   );
 }
 
