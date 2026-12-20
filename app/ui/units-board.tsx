@@ -989,7 +989,7 @@ function UnitSection(props: SectionProps) {
               {isNoUnit ? "Nothing here yet. Use + Add to unit, or drag something in." : "Nothing here yet. Add a heading, or add work from + Add to unit."}
             </p>
           )}
-          {props.view === "week" && (shown.activities.length > 0 || section.id !== null) && (
+          {props.view === "week" && shown.activities.length > 0 && (
             <WeekTable {...props} onAddDay={() => setAdding({ kind: "heading", position: null })} />
           )}
           {props.view === "list" && shown.activities.length > 0 && (
@@ -1300,7 +1300,6 @@ function WeekTable(props: SectionProps & { onAddDay: () => void }) {
           <span key={c.id}>{c.label}</span>
         ))}
       </div>
-      {rows.length === 0 && <p className="px-5 py-4 text-sm text-slate-500">No days yet. Add a day to start the week.</p>}
       <ol>
         {rows.map((row, i) => {
           const key = row.heading?.activityId ?? `lead:${keyOf(section.id)}`;
