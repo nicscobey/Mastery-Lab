@@ -17,6 +17,7 @@ import {
 import { linkedResources, type LinkedResource } from "@/lib/resources-data";
 import { allRows, rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
+import { isNoteKind } from "@/lib/unit-notes";
 import { distinctClassColors } from "@/lib/student-home";
 
 // Reads for the student pages (docs/redesign-phase-6-plan.md). RLS limits
@@ -113,12 +114,16 @@ export type StudentAssignment = {
 /** A visible resource in a class's unit (R3: docs/resources-design.md §4). */
 export type StudentResourceItem = { id: string; title: string; unitId: string | null; position: number };
 
-/** A shown heading or text in a class's unit (U2), placed among the work by position. */
+/** A shown heading, text (U2), link or file (U3) in a class's unit, placed among the work by position. */
 export type StudentNoteItem = {
   id: string;
-  kind: "heading" | "text";
-  /** A heading's title ("" for text). */
+  kind: "heading" | "text" | "link" | "file";
+  /** A heading's, link's or file's title ("" for text). */
   title: string;
+  /** A link's web address (opens in a new tab); null otherwise. */
+  url?: string | null;
+  /** A File item's file, for its row ("PDF · 2 MB"); null otherwise or if it can't be read. */
+  file?: { mime: string; bytes: number } | null;
   /** Text's words, Short level rich text ("" for a heading). */
   html: string;
   startsOn: string | null;
@@ -498,7 +503,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
   // them, the work still shows.
   const resourceActs = (activities.data ?? []).filter((a) => a.kind === "resource" && a.resource_id);
   // Headings and text (U2): RLS gives students only shown ones in shown units.
-  const noteActs = (activities.data ?? []).filter((a) => (a.kind === "heading" || a.kind === "text") && a.note_id);
+  const noteActs = (activities.data ?? []).filter((a) => isNoteKind(a.kind as string) && a.note_id);
   const [resourceRows, linked, syllabi, noteRows] = await Promise.all([
     resourceActs.length
       ? supabase.from("resources").select("id, title, pinned_at").in("id", resourceActs.map((a) => a.resource_id as string)).eq("visible", true)
@@ -508,12 +513,18 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
     noteActs.length
       ? supabase
           .from("unit_notes")
-          .select("id, kind, title, body_html, starts_on, ends_on")
+          .select("id, kind, title, body_html, starts_on, ends_on, url, file_id")
           .in("id", noteActs.map((a) => a.note_id as string))
           .eq("visible", true)
       : Promise.resolve({ data: [] as Record<string, unknown>[] }),
   ]);
   const noteFor = new Map((noteRows.data ?? []).map((n) => [n.id as string, n]));
+  // File items' files (U3): RLS gives a student only those of items they can read.
+  const noteFileIds = (noteRows.data ?? []).map((n) => n.file_id as string | null).filter((x): x is string => Boolean(x));
+  const noteFiles = noteFileIds.length
+    ? await supabase.from("content_files").select("id, mime, bytes").in("id", noteFileIds)
+    : { data: [] as Record<string, unknown>[] };
+  const noteFileFor = new Map((noteFiles.data ?? []).map((f) => [f.id as string, { mime: String(f.mime), bytes: Number(f.bytes) }]));
   const resourceTitle = new Map((resourceRows.data ?? []).map((r) => [r.id as string, r.title as string]));
   const pinnedAt = new Map((resourceRows.data ?? []).filter((r) => r.pinned_at).map((r) => [r.id as string, r.pinned_at as string]));
   const withSyllabus = new Set((syllabi.data ?? []).map((r) => r.course_id as string));
@@ -586,8 +597,10 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
             const n = noteFor.get(a.note_id as string)!;
             return {
               id: n.id as string,
-              kind: n.kind as "heading" | "text",
+              kind: n.kind as StudentNoteItem["kind"],
               title: String(n.title ?? ""),
+              url: (n.url as string | null) ?? null,
+              file: n.file_id ? (noteFileFor.get(n.file_id as string) ?? null) : null,
               html: String(n.body_html ?? ""),
               startsOn: (n.starts_on as string | null) ?? null,
               endsOn: (n.ends_on as string | null) ?? null,

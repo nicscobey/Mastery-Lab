@@ -7,6 +7,8 @@ import { StatusBadge } from "@/app/ui/student-class-list";
 import { AssignmentRow, ResourceRow, SkillChip, studentSkillsPath } from "@/app/ui/student-work";
 import { openUnitId, skillsWord } from "@/lib/student-pages";
 import type { StudentAssignment, StudentCourse, StudentNoteItem, StudentResourceItem, StudentSkill } from "@/lib/student-pages-data";
+import { fileKindText, fileSizeText } from "@/lib/rich-render";
+import { siteName, unitFilePath } from "@/lib/unit-links";
 import { headingDates } from "@/lib/unit-notes";
 
 // A student's class page and its tabs ("Student — Class page" and "Student —
@@ -168,8 +170,8 @@ export function UnitWork({ course }: { course: StudentCourse }) {
                 {g.skills.length > 0 && `Proficient in ${proficient} of ${g.skills.length} ${skillsWord(g.skills.length)} · `}
                 {g.assignments.length > 0
                   ? `${done} of ${g.assignments.length} done`
-                  : g.resources.length > 0
-                    ? `${g.resources.length} to read`
+                  : g.resources.length + toOpen(g) > 0
+                    ? `${g.resources.length + toOpen(g)} to read`
                     : "Nothing to do yet"}
               </span>
             </summary>
@@ -223,8 +225,49 @@ export function UnitWork({ course }: { course: StudentCourse }) {
   );
 }
 
-/** A heading (with its dates) or a short note, in the unit's list (U2). */
+/** Links and files in a unit (U3): read like resources. */
+const toOpen = (g: UnitGroup) => g.notes.filter((n) => n.kind === "link" || n.kind === "file").length;
+
+/** A heading (with its dates) or a short note (U2), a link or a file (U3), in the unit's list. */
 function NoteRow({ n }: { n: StudentNoteItem }) {
+  if (n.kind === "link" || n.kind === "file") {
+    // Like a resource's row (R3): a word tag, the title, and one action.
+    const detail = n.kind === "link" ? siteName(n.url ?? "") : n.file ? `${fileKindText(n.file.mime)} · ${fileSizeText(n.file.bytes)}` : "";
+    const tag = (
+      <span className="inline-flex w-16 shrink-0 justify-center rounded-md bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-800">
+        {n.kind === "link" ? "Link" : "File"}
+      </span>
+    );
+    const titleClass = "block truncate font-medium text-slate-900 hover:text-brand-700";
+    const actionClass = "w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800";
+    return (
+      <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5" data-testid={n.kind === "link" ? "student-link" : "student-file"}>
+        {tag}
+        <div className="min-w-0 flex-1 basis-48">
+          {n.kind === "link" ? (
+            <a href={n.url ?? "#"} target="_blank" rel="noopener noreferrer" className={titleClass}>
+              {n.title}
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          ) : (
+            <Link href={unitFilePath(n.id)} className={titleClass}>
+              {n.title}
+            </Link>
+          )}
+          {detail && <span className="block text-xs text-slate-500">{detail}</span>}
+        </div>
+        {n.kind === "link" ? (
+          <a href={n.url ?? "#"} target="_blank" rel="noopener noreferrer" className={actionClass} aria-hidden tabIndex={-1}>
+            Open ↗
+          </a>
+        ) : (
+          <Link href={unitFilePath(n.id)} className={actionClass} aria-hidden tabIndex={-1}>
+            Open &rarr;
+          </Link>
+        )}
+      </li>
+    );
+  }
   if (n.kind === "heading") {
     const dates = headingDates(n.startsOn, n.endsOn);
     return (

@@ -109,9 +109,13 @@ function content(): ClassContent {
       { activityId: "r3", resourceId: "r3", title: "Hidden unit notes", visible: true, unitId: "u2", position: 1, text: "", linkedTo: [], pinnedAt: "2027-01-01T00:00:00Z" },
     ],
     notes: [
-      { activityId: "n1", noteId: "n1", kind: "heading", title: "Week 1", html: "", text: "", startsOn: "2027-01-04", endsOn: null, visible: true, unitId: "u1", position: 5 },
-      { activityId: "n2", noteId: "n2", kind: "text", title: "", html: "<p>Draft note</p>", text: "Draft note", startsOn: null, endsOn: null, visible: false, unitId: "u1", position: 6 },
-      { activityId: "n3", noteId: "n3", kind: "text", title: "", html: "<p>Hidden unit</p>", text: "Hidden unit", startsOn: null, endsOn: null, visible: true, unitId: "u2", position: 2 },
+      { activityId: "n1", noteId: "n1", kind: "heading", title: "Week 1", html: "", text: "", startsOn: "2027-01-04", endsOn: null, url: null, file: null, visible: true, unitId: "u1", position: 5 },
+      { activityId: "n2", noteId: "n2", kind: "text", title: "", html: "<p>Draft note</p>", text: "Draft note", startsOn: null, endsOn: null, url: null, file: null, visible: false, unitId: "u1", position: 6 },
+      { activityId: "n3", noteId: "n3", kind: "text", title: "", html: "<p>Hidden unit</p>", text: "Hidden unit", startsOn: null, endsOn: null, url: null, file: null, visible: true, unitId: "u2", position: 2 },
+      // Links and files (U3).
+      { activityId: "n4", noteId: "n4", kind: "link", title: "Gas sim", html: "", text: "", url: "https://phet.colorado.edu/x", file: null, startsOn: null, endsOn: null, visible: true, unitId: "u1", position: 7 },
+      { activityId: "n5", noteId: "n5", kind: "file", title: "Draft sheet", html: "", text: "", url: null, file: { id: "f1", name: "Sheet.pdf", mime: "application/pdf", bytes: 2048 }, startsOn: null, endsOn: null, visible: false, unitId: "u1", position: 8 },
+      { activityId: "n6", noteId: "n6", kind: "file", title: "Hidden unit sheet", html: "", text: "", url: null, file: { id: "f2", name: "S.pdf", mime: "application/pdf", bytes: 10 }, startsOn: null, endsOn: null, visible: true, unitId: "u2", position: 3 },
     ],
     skills: [],
     otherClasses: [],
@@ -127,7 +131,12 @@ test("See as a student: only the period's open work, in shown units; assessments
   assert.deepEqual(course.resources?.map((r) => r.title), ["Notes"]);
   assert.deepEqual(course.pinned, []);
   // Headings and text (U2): shown ones in shown units only.
-  assert.deepEqual(course.notes?.map((n) => [n.kind, n.title, n.startsOn]), [["heading", "Week 1", "2027-01-04"]]);
+  // Links and files (U3) too, with the address students open.
+  assert.deepEqual(course.notes?.map((n) => [n.kind, n.title, n.startsOn]), [
+    ["heading", "Week 1", "2027-01-04"],
+    ["link", "Gas sim", null],
+  ]);
+  assert.equal(course.notes?.find((n) => n.kind === "link")?.url, "https://phet.colorado.edu/x");
   assert.ok(course.assignments.every((a) => !a.answered && a.inProgressAttemptId === null));
   // Period 2 sees its own row only.
   assert.deepEqual(previewCourse(content(), "p2", now).assignments.map((a) => a.title), ["Practice other-period"]);

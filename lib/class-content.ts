@@ -1,6 +1,7 @@
 import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import { allRows, rowsFor } from "@/lib/supabase/rows";
+import { isNoteKind } from "@/lib/unit-notes";
 import { createClient } from "@/lib/supabase/server";
 
 // Read-only queries for a class (a `courses` row), its units, practice and
@@ -84,13 +85,17 @@ export type ClassResource = {
   pinnedAt: string | null;
 };
 
-/** A heading or text in a unit's list (U2: `activities` rows of kind heading or text). */
+/** A heading, text, link or file in a unit's list (U2, U3: `activities` rows with a `unit_notes` row). */
 export type ClassNote = {
   activityId: string;
   noteId: string;
-  kind: "heading" | "text";
-  /** A heading's title ("" for text). */
+  kind: "heading" | "text" | "link" | "file";
+  /** A heading's, link's or file's title ("" for text). */
   title: string;
+  /** A link's web address (U3); null otherwise. */
+  url: string | null;
+  /** A File item's stored file (U3): what it is and how big; null otherwise or if it can't be read. */
+  file: { id: string; name: string; mime: string; bytes: number } | null;
   /** Text's words (Short level rich text; "" for a heading). */
   html: string;
   /** Text's words in plain text, for "Search this class". */
@@ -318,15 +323,19 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
     throw new Error("Could not load this class.");
   }
   const labAssignmentIds = (labAssignments.data ?? []).map((a) => a.id as string);
-  const noteIds = (activities.data ?? []).filter((a) => a.kind === "heading" || a.kind === "text").map((a) => a.note_id as string);
+  const noteIds = (activities.data ?? []).filter((a) => isNoteKind(a.kind as string)).map((a) => a.note_id as string);
   const [labAttempts, notes] = await Promise.all([
     rowsFor(labAssignmentIds, (ids) => supabase.from("lab_attempts").select("assignment_id").in("assignment_id", ids).order("id")),
     rowsFor(noteIds, (ids) =>
-      supabase.from("unit_notes").select("id, kind, title, body_html, body_text, starts_on, ends_on, visible").in("id", ids).order("id"),
+      supabase.from("unit_notes").select("id, kind, title, body_html, body_text, starts_on, ends_on, visible, url, file_id").in("id", ids).order("id"),
     ),
   ]);
   if (labAttempts.error || notes.error) throw new Error("Could not load this class.");
   const noteFor = new Map((notes.data ?? []).map((n) => [n.id as string, n]));
+  // A File item's file (U3): its name, kind and size for the list.
+  const noteFileIds = (notes.data ?? []).map((n) => n.file_id as string | null).filter((x): x is string => Boolean(x));
+  const noteFiles = await rowsFor(noteFileIds, (ids) => supabase.from("content_files").select("id, name, mime, bytes").in("id", ids).order("id"));
+  const fileFor = new Map((noteFiles.data ?? []).map((f) => [f.id as string, f]));
   const startedAssignments = new Set((labAttempts.data ?? []).map((a) => a.assignment_id as string));
 
   const reviewFor = new Map((reviews.data ?? []).map((r) => [r.id, r]));
@@ -416,14 +425,17 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
       overviewHtml: String(u.overview_html ?? ""),
     })),
     notes: (activities.data ?? [])
-      .filter((a) => (a.kind === "heading" || a.kind === "text") && noteFor.has(a.note_id as string))
+      .filter((a) => isNoteKind(a.kind as string) && noteFor.has(a.note_id as string))
       .map((a) => {
         const n = noteFor.get(a.note_id as string)!;
+        const f = n.file_id ? fileFor.get(n.file_id as string) : undefined;
         return {
           activityId: a.id as string,
           noteId: n.id as string,
-          kind: n.kind as "heading" | "text",
+          kind: n.kind as ClassNote["kind"],
           title: String(n.title ?? ""),
+          url: (n.url as string | null) ?? null,
+          file: f ? { id: f.id as string, name: String(f.name), mime: String(f.mime), bytes: Number(f.bytes) } : null,
           html: String(n.body_html ?? ""),
           text: String(n.body_text ?? ""),
           startsOn: (n.starts_on as string | null) ?? null,

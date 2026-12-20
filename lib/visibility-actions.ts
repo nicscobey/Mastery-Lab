@@ -38,17 +38,17 @@ const out = { error: RELOAD };
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 type Item = {
   id: string;
-  kind: "practice" | "lab" | "test" | "video" | "resource" | "heading" | "text";
+  kind: "practice" | "lab" | "test" | "video" | "resource" | "heading" | "text" | "link" | "file";
   reviewId: string | null;
   assessmentId: string | null;
   videoId: string | null;
   resourceId: string | null;
-  /** A heading or text (U2). */
+  /** A heading or text (U2), a link or a file (U3). */
   noteId: string | null;
 };
 
-/** Shown by a flag, to the whole class, at once: resources, headings and text. */
-const flagged = (kind: Item["kind"]) => kind === "resource" || kind === "heading" || kind === "text";
+/** Shown by a flag, to the whole class, at once: resources, headings, text, links and files. */
+const flagged = (kind: Item["kind"]) => kind === "resource" || kind === "heading" || kind === "text" || kind === "link" || kind === "file";
 
 async function setFlag(supabase: Supabase, item: Item, visible: boolean): Promise<string | null> {
   const { error } =
