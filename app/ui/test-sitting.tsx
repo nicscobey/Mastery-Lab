@@ -869,7 +869,7 @@ function Sitting({
                   {paper.map((q, i) => (
                     <Fragment key={q.question_id}>
                       {breaks[i] && (
-                        <li className="list-none">
+                        <li className="list-none scroll-mt-28" id={`passage-at-${i + 1}`}>
                           <p className="mb-2 text-sm font-medium text-slate-600">{passageRange(paper, i)}</p>
                           <PassageView html={breaks[i]!.html} />
                         </li>
@@ -880,6 +880,7 @@ function Sitting({
                         answer={answers[q.question_id] ?? { choice: null, typed: null, flagged: false }}
                         onChange={(next) => change(q.question_id, next)}
                         disabled={submitting || paused}
+                        passageAnchor={q.passage ? `passage-at-${passageStart(breaks, i) + 1}` : undefined}
                       />
                     </Fragment>
                   ))}
@@ -1064,6 +1065,13 @@ function SubmitConfirm({
   );
 }
 
+/** Where the passage shown for question i starts (the nearest break at or before it). */
+function passageStart(breaks: (unknown | null)[], i: number): number {
+  let at = i;
+  while (at > 0 && !breaks[at]) at -= 1;
+  return at;
+}
+
 /** "Questions 3–5 are about this passage." for the run starting at index i. */
 function passageRange(paper: { passage?: { id: string } }[], i: number): string {
   const id = paper[i].passage?.id;
@@ -1078,12 +1086,15 @@ function QuestionCard({
   answer,
   onChange,
   disabled,
+  passageAnchor,
 }: {
   number: number;
   question: PaperQuestion;
   answer: Answer;
   onChange: (a: Answer) => void;
   disabled: boolean;
+  /** Shared passages (K5): where this question's passage is on the page, for "Back to the passage". */
+  passageAnchor?: string;
 }) {
   const points = Number(q.points);
   return (
@@ -1103,6 +1114,11 @@ function QuestionCard({
           Flag for review
         </label>
       </div>
+      {passageAnchor && (
+        <a href={`#${passageAnchor}`} className="mt-1 inline-block text-xs font-medium text-brand-700 hover:underline">
+          Back to the passage
+        </a>
+      )}
       {q.answer_type === "blanks" ? (
         <div className="mt-2">
           <BlanksText

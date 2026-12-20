@@ -9,7 +9,8 @@ import { seed } from "./seed-data";
 // page, goes straight on to a question about it (the Passage choice is
 // already set), and sees the question under the passage; a student
 // practicing a skill whose questions share a long passage sees it above the
-// card, folded, with "Show the whole passage". Chromium (practice runs full
+// card, folded, with "Show the whole passage"; on a quiz the passage shows
+// once before its questions. Chromium (practice and quizzes run full
 // screen).
 
 test.describe.configure({ mode: "serial" });
@@ -17,6 +18,7 @@ test.describe.configure({ mode: "serial" });
 const LONG = `The class measured how fast a tablet dissolved at four temperatures. ${"Each trial used the same mass of tablet and the same volume of water. ".repeat(20)}At the end, every group compared its times.`;
 
 let c: BlanksClass;
+let quizPeriodId: string;
 test.beforeAll(async () => {
   test.setTimeout(120_000);
   c = await seedBlanksClass("k76");
@@ -34,6 +36,18 @@ test.beforeAll(async () => {
     ]);
     const questions = await s.owner("select id from public.questions where objective_id = $1", [c.skillId]);
     for (const q of questions) await s.as(teacherId, "select public.set_question_passage($1, $2)", [q.id, p]);
+    // A quiz with two of the passage's questions, in order.
+    const [{ id: quiz }] = await s.as(teacherId, "select public.new_assessment($1, null) as id", [c.courseId]);
+    await s.as(teacherId, "select public.save_assessment_settings($1, $2::jsonb)", [quiz, JSON.stringify({ title: "Dissolving quiz", shuffle_questions: false })]);
+    await s.as(teacherId, "select public.set_test_items($1, $2::jsonb)", [
+      quiz,
+      JSON.stringify(questions.slice(0, 2).map((q: { id: string }) => ({ kind: "question", question_id: q.id, points: 1 }))),
+    ]);
+    const past = new Date(Date.now() - 60_000).toISOString();
+    const later = new Date(Date.now() + 86_400_000).toISOString();
+    await s.as(teacherId, "select public.assign_assessment($1, $2, $3, $4, null, $5, null, null, null)", [quiz, c.periodId, past, later, "closed"]);
+    const [{ id: aa }] = await s.owner("select id from public.assessment_assignments where assessment_id = $1", [quiz]);
+    quizPeriodId = aa;
   } finally {
     await s.close();
   }
@@ -124,4 +138,20 @@ test("3. the teacher's passage is now frozen: its edit page says the answers kee
   await page.getByTestId("passage-group").getByRole("link", { name: "Edit passage" }).click();
   await expect(page.getByTestId("passage-frozen-note")).toBeVisible();
   await expect(page.getByRole("button", { name: "Delete passage" })).toHaveCount(0);
+});
+
+test("4. a quiz: the passage shows once before its questions, says which ones, and each question links back to it", async ({ page }) => {
+  await signIn(page, c.studentEmail);
+  await page.goto(`/tests/${quizPeriodId}`);
+  const main = page.getByRole("main");
+  await main.getByTestId("start-test").click();
+  const full = main.getByTestId("enter-fullscreen");
+  if (await full.isVisible().catch(() => false)) await full.click();
+  await expect(main.getByTestId("test-question")).toHaveCount(2);
+  const passage = main.getByTestId("passage");
+  await expect(passage).toHaveCount(1);
+  await expect(passage).toContainText("every group compared its times");
+  await expect(main.getByText("Questions 1–2 are about this passage.")).toBeVisible();
+  await expect(main.getByTestId("test-question").getByRole("link", { name: "Back to the passage" })).toHaveCount(2);
+  await expect(page.locator("body")).not.toContainText(/master/i);
 });
