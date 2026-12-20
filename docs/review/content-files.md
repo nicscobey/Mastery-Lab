@@ -110,7 +110,15 @@ Expect `false | 104857600`, `0`, and `false`.
 
 ## Checks
 
-(filled in after the full run.)
+- Typecheck, lint, build: pass. Unit tests: 595 pass. DB suite: 471 pass.
+- Targeted browser runs found two real problems, both fixed: a file just
+  added was replaced by the next one (the cursor stayed on it), and
+  Picture went straight to the file chooser, so a web address couldn't be
+  used. Specs 63 and 64 then passed in Chromium and WebKit.
+- Full browser suite (Chromium and WebKit): 409 passed, 1 failed, 18
+  skipped. The failure is spec 41 (titration lab speed: 24 frames a second
+  against 30) while other work was running on this computer, as in R1b's
+  run; it needs a quiet rerun (see the README).
 
 ## Hand test
 
