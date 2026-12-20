@@ -26,6 +26,7 @@ import {
 } from "@/lib/paths";
 import { skillPassages, type BankPassage } from "@/lib/passages";
 import { MIN_ACTIVE_QUESTIONS, getObjective, type ObjectiveDetail, type QuestionStatus } from "@/lib/question-bank";
+import { undescribedCount } from "@/lib/question-pictures";
 import { setObjectiveArchived } from "@/lib/question-bank-actions";
 import { createClient } from "@/lib/supabase/server";
 import { unshareSkill } from "@/lib/unit-actions";
@@ -50,6 +51,7 @@ export default function SkillPage({ params, searchParams }: PageProps<"/classes/
             courseId={id}
             skillId={skillId}
             status={filters.find((f) => f.status === query.status)?.status ?? "active"}
+            undescribed={query.pictures === "undescribed"}
           />
         ))}
       </Suspense>
@@ -57,7 +59,7 @@ export default function SkillPage({ params, searchParams }: PageProps<"/classes/
   );
 }
 
-async function Skill({ courseId, skillId, status }: { courseId: string; skillId: string; status: QuestionStatus }) {
+async function Skill({ courseId, skillId, status, undescribed }: { courseId: string; skillId: string; status: QuestionStatus; undescribed: boolean }) {
   const user = await requireTeacher();
   const content = await getClassContent(user.id, courseId);
   if (!content) notFound();
@@ -89,6 +91,15 @@ async function Skill({ courseId, skillId, status }: { courseId: string; skillId:
     starts.push(looseStart);
     looseStart += g.questions.length;
   }
+  // "Pictures without a description": only those questions, numbered as in
+  // the whole list, so a question keeps its number.
+  const missing = questions.filter((q) => undescribedCount(q.pictures) > 0);
+  const shown = (list: typeof questions) => (undescribed ? list.filter((q) => undescribedCount(q.pictures) > 0) : list);
+  const statusHref = (st: QuestionStatus, pics = undescribed) => {
+    const q = [st === "active" ? "" : `status=${st}`, pics ? "pictures=undescribed" : ""].filter(Boolean).join("&");
+    return q ? `${base}?${q}` : base;
+  };
+  const picturesHref = statusHref(status, !undescribed);
   const row = (q: (typeof questions)[number], number: number) => (
     <QuestionRow
       key={q.id}
@@ -164,7 +175,7 @@ async function Skill({ courseId, skillId, status }: { courseId: string; skillId:
               {filters.map((f) => (
                 <Link
                   key={f.status}
-                  href={f.status === "active" ? base : `${base}?status=${f.status}`}
+                  href={statusHref(f.status)}
                   aria-current={f.status === status ? "page" : undefined}
                   scroll={false}
                   className={`inline-flex h-7 items-center rounded-full border px-3 text-xs font-medium ${
@@ -177,6 +188,19 @@ async function Skill({ courseId, skillId, status }: { courseId: string; skillId:
                 </Link>
               ))}
             </div>
+            {(missing.length > 0 || undescribed) && (
+              <Link
+                href={picturesHref}
+                aria-current={undescribed ? "true" : undefined}
+                scroll={false}
+                data-testid="undescribed-filter"
+                className={`inline-flex h-7 items-center rounded-full border px-3 text-xs font-medium ${
+                  undescribed ? "border-amber-600 bg-amber-600 text-white" : "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+                }`}
+              >
+                {undescribed ? "✕ " : ""}Pictures without a description ({missing.length})
+              </Link>
+            )}
           </div>
           {!skill.archived && (
             <div className="flex flex-wrap gap-2">
@@ -200,7 +224,14 @@ async function Skill({ courseId, skillId, status }: { courseId: string; skillId:
           <span>Status</span>
           <span>Correct this year</span>
         </div>
-        {groups.map((g, i) => (
+        {undescribed && (
+          <p className="border-b border-slate-100 bg-amber-50 px-5 py-2.5 text-sm text-amber-900" data-testid="undescribed-note">
+            {missing.length === 0
+              ? "Every picture in these questions has a description."
+              : "Students using a screen reader hear nothing for a picture with no description. Open a question to describe its pictures."}
+          </p>
+        )}
+        {groups.map((g, i) => (undescribed && shown(g.questions).length === 0 ? null : (
           <section
             key={g.passage.id}
             id={`passage-${g.passage.id}`}
@@ -228,14 +259,14 @@ async function Skill({ courseId, skillId, status }: { courseId: string; skillId:
             {g.questions.length === 0 ? (
               <p className="px-5 py-3 text-sm text-slate-500 sm:pl-10">No {status} questions about this passage.</p>
             ) : (
-              <ol className="sm:pl-5">{g.questions.map((q, j) => row(q, starts[i] + j + 1))}</ol>
+              <ol className="sm:pl-5">{g.questions.map((q, j) => (shown([q]).length ? row(q, starts[i] + j + 1) : null))}</ol>
             )}
           </section>
-        ))}
+        )))}
         {questions.length === 0 ? (
           <p className="px-5 py-4 text-sm text-slate-500">{filter.empty}</p>
         ) : (
-          loose.length > 0 && <ol>{loose.map((q, j) => row(q, looseStart + j + 1))}</ol>
+          loose.length > 0 && <ol>{loose.map((q, j) => (shown([q]).length ? row(q, looseStart + j + 1) : null))}</ol>
         )}
       </Card>
       <p className="text-sm text-slate-500">
