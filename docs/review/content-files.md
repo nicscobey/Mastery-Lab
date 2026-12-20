@@ -6,8 +6,9 @@ Branch from `rich-text-everywhere` (R1b), so it goes live after R1 and R1b.
 ## What's built
 
 - **Pictures and files in instructions.** In practice and assessment
-  instructions (the Full editor), **Picture** now uploads a picture from
-  the computer, and a new **File** button attaches a file. Pasting or
+  instructions (the Full editor), **Picture** now offers **Choose a picture
+  from your computer** (uploaded to STEMwise) as well as a picture's web
+  address, and a new **File** button attaches a file. Pasting or
   dragging a picture or a file into the box does the same. A picture has
   its **size** (Small, Medium, Full width), a **description** (read aloud;
   "No description yet" until there is one) and an optional **caption**. A
