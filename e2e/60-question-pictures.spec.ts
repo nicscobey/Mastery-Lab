@@ -197,6 +197,7 @@ test("3. the teacher finds the pictures with no description: from Units, then fi
 
   // Off again: back to every active question.
   await page.getByRole("link", { name: /^Active \(/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/skills/${c.otherSkillId}\\?pictures=undescribed$`));
   await page.getByTestId("undescribed-filter").filter({ visible: true }).click();
   await expect(page).toHaveURL(new RegExp(`/skills/${c.otherSkillId}$`));
   await expect(page.getByTestId("undescribed-filter").filter({ visible: true })).toHaveText("Pictures without a description (10)");
