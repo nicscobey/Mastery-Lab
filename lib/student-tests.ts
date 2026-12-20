@@ -1,4 +1,6 @@
+import { resultPassages, withPaperPassages, type ShownPassage } from "@/lib/passages";
 import { io } from "next/cache";
+import type { BlankLayout } from "@/lib/blanks-answer";
 import type { PictureMap } from "@/lib/question-pictures";
 import { resultPictures, withPaperPictures } from "@/lib/question-pictures-data";
 import { isUuid } from "@/lib/classes";
@@ -174,7 +176,7 @@ export async function resumeAttempt(periodTestId: string): Promise<AttemptState 
   const { data, error } = await supabase.rpc("start_assessment_attempt", { p_assignment_id: periodTestId });
   if (error) return null;
   const state = data as AttemptState;
-  await withPaperPictures(supabase, state?.paper);
+  await Promise.all([withPaperPictures(supabase, state?.paper), withPaperPassages(supabase, state?.paper)]);
   return state;
 }
 
@@ -198,7 +200,16 @@ export type MyResult = {
         /** Null for a number question. */
         correctChoiceId: string | null;
         correct: boolean;
-        answerType: "choice" | "number";
+        answerType: "choice" | "choices" | "number" | "blanks";
+        /** Fill in the blanks: the boxes, what was written, each blank right or wrong, the right answers. */
+        blanks?: BlankLayout[];
+        blankAnswers?: string[] | null;
+        blankResults?: boolean[] | null;
+        blanksShown?: string[] | null;
+        /** All that apply: the boxes ticked, the right ones, and the points this answer earned (part points). */
+        choiceIds?: string[] | null;
+        correctChoiceIds?: string[] | null;
+        earned?: number | null;
         /** A number question: what was typed (the plain form), its unit, the first part that was off, and the answer shown. */
         typedAnswer: string | null;
         typedUnit: string | null;
@@ -206,6 +217,8 @@ export type MyResult = {
         numberAnswer: ShownAnswer | null;
         /** The question's pictures, by picture id. */
         pictures?: PictureMap;
+        /** Its shared passage (K5), as the student saw it. */
+        passage?: ShownPassage;
       }[]
     | null;
 };
@@ -223,8 +236,14 @@ export async function getMyResult(attemptId: string): Promise<MyResult | null> {
 /** Adds each answer's pictures (when the result shows answers and they have any). */
 export async function withResultPictures(supabase: Awaited<ReturnType<typeof createClient>>, attemptId: string, result: MyResult): Promise<MyResult> {
   if (!result.answers) return result;
-  const pictures = await resultPictures(supabase, attemptId, result.answers);
-  for (const a of result.answers) if (pictures[a.position]) a.pictures = pictures[a.position];
+  const [pictures, passages] = await Promise.all([
+    resultPictures(supabase, attemptId, result.answers),
+    resultPassages(supabase, attemptId),
+  ]);
+  for (const a of result.answers) {
+    if (pictures[a.position]) a.pictures = pictures[a.position];
+    if (passages[a.position]) a.passage = passages[a.position];
+  }
   return result;
 }
 
@@ -249,11 +268,23 @@ export function toResult(r: Row): MyResult {
           choiceId: (a.choice_id as string | null) ?? null,
           correctChoiceId: (a.correct_choice_id as string | null) ?? null,
           correct: Boolean(a.correct),
-          answerType: a.answer_type === "number" ? "number" : "choice",
+          answerType: a.answer_type === "number" ? "number" : a.answer_type === "choices" ? "choices" : "choice",
+          choiceIds: (a.choice_ids as string[] | null | undefined) ?? null,
+          correctChoiceIds: (a.correct_choice_ids as string[] | null | undefined) ?? null,
+          earned: num(a.earned),
           typedAnswer: (a.typed_answer as string | null) ?? null,
           typedUnit: (a.typed_unit as string | null) ?? null,
           offPart: a.off_part === "number" || a.off_part === "sig_figs" || a.off_part === "units" ? a.off_part : null,
           numberAnswer: (a.number_answer as ShownAnswer | null) ?? null,
+          ...(a.answer_type === "blanks"
+            ? {
+                answerType: "blanks" as const,
+                blanks: (a.blanks as BlankLayout[] | null) ?? [],
+                blankAnswers: (a.blank_answers as string[] | null) ?? null,
+                blankResults: (a.blank_results as boolean[] | null) ?? null,
+                blanksShown: (a.blanks_shown as string[] | null) ?? null,
+              }
+            : {}),
         }))
       : null,
   };

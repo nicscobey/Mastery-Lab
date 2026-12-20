@@ -12,6 +12,10 @@ import { MASTERY_RULE } from "@/lib/mastery-rule";
 import { checkNumber, hintFor, shownAnswerText, shownOf, type OffPart } from "@/lib/number-answer";
 import type { SheetId } from "@/lib/reference-sheets/registry";
 import type { PreviewQuestion, ReviewPreview } from "@/lib/reviews";
+import { CHOICE_LETTERS } from "@/lib/choice-letters";
+import { BlanksText } from "@/app/ui/blanks-text";
+import { blanksLine, checkBlanks, layoutOf, shownAnswer, type BlankLayout } from "@/lib/blanks-answer";
+import { answersLine, notQuiteLine, rightLetters, SELECT_ALL, tickCounts } from "@/lib/choices-answer";
 
 // The teacher's "Try it" preview: the practice screen students see, run
 // entirely in the browser. Nothing is saved, there's no full screen, and no
@@ -19,10 +23,16 @@ import type { PreviewQuestion, ReviewPreview } from "@/lib/reviews";
 // objectives in turn, every 4th card from a mastered one, no repeat within
 // 5 cards); mastery uses the same rule as the database.
 
-const LETTERS = "ABCDEF";
+const LETTERS = CHOICE_LETTERS;
 
 type Answer = { questionId: string; correct: boolean };
-type DealtCard = { objectiveId: string; question: PreviewQuestion; choices: { id: string; body: string; body_html?: string | null }[] };
+type DealtCard = {
+  objectiveId: string;
+  question: PreviewQuestion;
+  choices: { id: string; body: string; body_html?: string | null }[];
+  /** Fill in the blanks: the boxes, dropdown options shuffled when the teacher asked. */
+  layout: BlankLayout[] | null;
+};
 
 function isMastered(answers: Answer[]) {
   const distinct = new Set(answers.map((a) => a.questionId)).size;
@@ -64,7 +74,12 @@ export function ReviewPreviewRunner({
   const [turn, setTurn] = useState(0);
   const [card, setCard] = useState<DealtCard | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  // All that apply: the ticked boxes.
+  const [ticked, setTicked] = useState<string[]>([]);
   const [typed, setTyped] = useState<TypedAnswer>(EMPTY_ANSWER);
+  // Fill in the blanks: what's in each blank, and the check.
+  const [fills, setFills] = useState<string[]>([]);
+  const [blankCheck, setBlankCheck] = useState<ReturnType<typeof checkBlanks> | null>(null);
   const [result, setResult] = useState<{ isCorrect: boolean; offPart: OffPart | null } | null>(null);
   const [checked, setChecked] = useState(false);
   const [tally, setTally] = useState({ answered: 0, correct: 0 });
@@ -86,11 +101,17 @@ export function ReviewPreviewRunner({
       objectiveId: objective.id,
       question,
       choices: question.shuffleChoices ? shuffle(question.choices) : question.choices,
+      layout: question.blanks
+        ? layoutOf(question.blanks).map((l, i) => (l.options && question.blanks?.[i].shuffle ? { ...l, options: shuffle(l.options) } : l))
+        : null,
     });
+    setFills([]);
+    setBlankCheck(null);
     setRecent((r) => [...r, question.id].slice(-5));
     setDealt((d) => d + 1);
     setTurn((t) => t + 1);
     setSelected(null);
+    setTicked([]);
     setTyped(EMPTY_ANSWER);
     setResult(null);
     setChecked(false);
@@ -101,10 +122,31 @@ export function ReviewPreviewRunner({
     const spec = card.question.number;
     // A number question: the same check the database runs (lib/number-answer.ts).
     const reading = spec ? readAnswer(typed, Boolean(spec.unit)) : null;
-    if (spec ? !reading : !selected) return;
+    const rightSet = card.question.correctChoiceIds;
+    const specs = card.question.blanks;
+    if (specs) {
+      const given = specs.map((_, i) => fills[i] ?? "");
+      if (given.some((g) => !g.trim())) return;
+      const c = checkBlanks(specs, given);
+      setBlankCheck(c);
+      setAnswers((a) => ({
+        ...a,
+        [card.objectiveId]: [...(a[card.objectiveId] ?? []), { questionId: card.question.id, correct: c.isCorrect }],
+      }));
+      setTally((t) => ({ answered: t.answered + 1, correct: t.correct + (c.isCorrect ? 1 : 0) }));
+      setChecked(true);
+      return;
+    }
+    if (spec ? !reading : rightSet ? ticked.length === 0 : !selected) return;
     const verdict = spec && reading ? checkNumber(spec, reading.plain, reading.unit) : null;
     setResult(verdict);
-    const correct = verdict ? verdict.isCorrect : selected === card.question.correctChoiceId;
+    // All that apply: right only when exactly the right boxes are ticked (as practice counts it).
+    const counts = rightSet ? tickCounts(ticked, rightSet) : null;
+    const correct = verdict
+      ? verdict.isCorrect
+      : counts
+        ? counts.rightTicked === counts.rightTotal && counts.wrongTicked === 0
+        : selected === card.question.correctChoiceId;
     setAnswers((a) => ({
       ...a,
       [card.objectiveId]: [...(a[card.objectiveId] ?? []), { questionId: card.question.id, correct }],
@@ -180,19 +222,43 @@ export function ReviewPreviewRunner({
             {objectives.find((o) => o.id === card.objectiveId)?.title}
           </p>
           <div className="mt-2 text-lg text-slate-900" data-testid="preview-prompt">
-            <QuestionText text={card.question.prompt} html={card.question.promptHtml} pictures={card.question.pictures} className="whitespace-pre-wrap" />
+            {card.layout && card.question.blanks ? (
+              <BlanksText
+                html={card.question.promptHtml}
+                text={card.question.prompt}
+                pictures={card.question.pictures}
+                layout={card.layout}
+                values={fills}
+                onChange={(i, v) => setFills((old) => {
+                  const next = [...old];
+                  next[i] = v;
+                  return next;
+                })}
+                onEnter={check}
+                disabled={checked}
+                results={blankCheck?.results}
+                shown={blankCheck ? card.question.blanks.map(shownAnswer) : null}
+              />
+            ) : (
+              <QuestionText text={card.question.prompt} html={card.question.promptHtml} pictures={card.question.pictures} className="whitespace-pre-wrap" />
+            )}
           </div>
-          {card.question.number ? (
+          {card.layout ? null : card.question.number ? (
             <div className="mt-5">
               <NumberAnswerInput value={typed} onChange={setTyped} asksUnit={Boolean(card.question.number.unit)} disabled={checked} onEnter={check} />
             </div>
           ) : (
           <fieldset className="mt-5" disabled={checked}>
-            <legend className="sr-only">Choose an answer</legend>
+            {card.question.correctChoiceIds ? (
+              <legend className="mb-2 text-sm text-slate-600">{SELECT_ALL}</legend>
+            ) : (
+              <legend className="sr-only">Choose an answer</legend>
+            )}
             <div className="space-y-2">
               {card.choices.map((c, i) => {
-                const isSelected = selected === c.id;
-                const isCorrect = c.id === card.question.correctChoiceId;
+                const multi = card.question.correctChoiceIds;
+                const isSelected = multi ? ticked.includes(c.id) : selected === c.id;
+                const isCorrect = multi ? multi.includes(c.id) : c.id === card.question.correctChoiceId;
                 const tone = checked
                   ? isCorrect
                     ? "border-accent-500 bg-accent-50"
@@ -207,16 +273,29 @@ export function ReviewPreviewRunner({
                     key={c.id}
                     className={`flex cursor-pointer items-start gap-3 rounded-lg border-2 px-4 py-3 transition-colors ${tone}`}
                   >
-                    <input
-                      type="radio"
-                      name={`preview-${card.question.id}-${dealt}`}
-                      value={c.id}
-                      checked={isSelected}
-                      onChange={() => setSelected(c.id)}
-                      className="sr-only"
-                    />
+                    {multi ? (
+                      <input
+                        type="checkbox"
+                        value={c.id}
+                        checked={isSelected}
+                        onChange={(e) => {
+                          const on = e.target.checked;
+                          setTicked((all) => (on ? [...all.filter((x) => x !== c.id), c.id] : all.filter((x) => x !== c.id)));
+                        }}
+                        className="sr-only"
+                      />
+                    ) : (
+                      <input
+                        type="radio"
+                        name={`preview-${card.question.id}-${dealt}`}
+                        value={c.id}
+                        checked={isSelected}
+                        onChange={() => setSelected(c.id)}
+                        className="sr-only"
+                      />
+                    )}
                     <span
-                      className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                      className={`flex size-6 shrink-0 items-center justify-center ${multi ? "rounded-md" : "rounded-full"} text-xs font-semibold ${
                         isSelected || (checked && isCorrect) ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600"
                       }`}
                     >
@@ -240,14 +319,26 @@ export function ReviewPreviewRunner({
             <button
               type="button"
               onClick={check}
-              disabled={card.question.number ? !readAnswer(typed, Boolean(card.question.number.unit)) : !selected}
+              disabled={
+                card.layout
+                  ? card.layout.some((_, i) => !(fills[i] ?? "").trim())
+                  : card.question.number
+                  ? !readAnswer(typed, Boolean(card.question.number.unit))
+                  : card.question.correctChoiceIds
+                    ? ticked.length === 0
+                    : !selected
+              }
               className={`${primaryButtonClass} mt-5`}
             >
               Check answer
             </button>
           ) : (
             <div className="mt-5 space-y-4" role="status">
-              {card.question.number && result ? (
+              {blankCheck ? (
+                <p className={`text-base font-semibold ${blankCheck.isCorrect ? "text-accent-700" : "text-red-700"}`}>
+                  {blankCheck.isCorrect ? "Correct!" : blanksLine(blankCheck.right, blankCheck.total)}
+                </p>
+              ) : card.question.number && result ? (
                 <p className={`text-base font-semibold ${result.isCorrect ? "text-accent-700" : "text-red-700"}`}>
                   {result.isCorrect
                     ? "Correct!"
@@ -255,6 +346,8 @@ export function ReviewPreviewRunner({
                         card.question.number.answers[0] ? shownAnswerText(shownOf(card.question.number.answers[0], card.question.number.unit)) : ""
                       }.`}
                 </p>
+              ) : card.question.correctChoiceIds ? (
+                <MultiResult choices={card.choices} ticked={ticked} right={card.question.correctChoiceIds} />
               ) : (
               <p
                 className={`text-base font-semibold ${
@@ -298,5 +391,17 @@ export function ReviewPreviewRunner({
         </p>
       )}
     </div>
+  );
+}
+
+/** All that apply, checked: "Correct!", or how far off and the right letters. */
+function MultiResult({ choices, ticked, right }: { choices: { id: string }[]; ticked: string[]; right: string[] }) {
+  const counts = tickCounts(ticked, right);
+  const ok = counts.rightTicked === counts.rightTotal && counts.wrongTicked === 0;
+  return (
+    <>
+      <p className={`text-base font-semibold ${ok ? "text-accent-700" : "text-red-700"}`}>{ok ? "Correct!" : notQuiteLine(counts)}</p>
+      {!ok && <p className="text-sm font-medium text-accent-800">{answersLine(rightLetters(choices, right))}</p>}
+    </>
   );
 }

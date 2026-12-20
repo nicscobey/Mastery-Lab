@@ -1,6 +1,8 @@
 import { io } from "next/cache";
+import { blankKeyLine, blankText, checkBlanks, layoutOf, shownAnswer, specFromKey, type BlankKey, type BlankLayout } from "@/lib/blanks-answer";
 import { hasPictures, type PictureMap } from "@/lib/question-pictures";
 import { picturesFor } from "@/lib/question-pictures-data";
+import { passagesFor, type ShownPassage } from "@/lib/passages";
 import { isUuid } from "@/lib/classes";
 import type { ClassContent, ClassTest } from "@/lib/class-content";
 import { attemptLabel, countedNote, countingIds, type CountedAttempt } from "@/lib/attempt-counting";
@@ -76,6 +78,8 @@ export type ItemRow = {
   topWrongCount: number;
   /** A number question: its top wrong answer is a typed value. */
   typed: boolean;
+  /** Fill in the blanks: each blank's most common wrong answer (blanks nobody got wrong are left out). */
+  blankWrong?: { n: number; answer: string; count: number }[];
 };
 
 export type SkillRow = { skill: string; onPaper: number; right: number; shareRight: number | null };
@@ -235,6 +239,8 @@ export async function getTestResults(content: ClassContent, testId: string, peri
     })
     .sort((a, b) => Number(a.removed) - Number(b.removed) || a.name.localeCompare(b.name));
 
+  const submitted = (cells.data ?? []).flatMap((c) => (c.attempt_id && c.attempt_status && c.attempt_status !== "in_progress" ? [c.attempt_id as string] : []));
+  const blankWrong = await blankWrongs(supabase, questionIds, submitted);
   const items: ItemRow[] = (itemStats.data ?? [])
     .map((i) => ({
       questionId: i.question_id as string,
@@ -252,6 +258,7 @@ export async function getTestResults(content: ClassContent, testId: string, peri
           : null,
       topWrongCount: i.top_wrong_choice_id ? (i.top_wrong_count as number) : ((i.top_wrong_value_count as number | null) ?? 0),
       typed: !i.top_wrong_choice_id && Boolean(i.top_wrong_value),
+      ...(blankWrong.has(i.question_id as string) ? { blankWrong: blankWrong.get(i.question_id as string) } : {}),
     }))
     .sort((a, b) => a.shareRight - b.shareRight || b.onPaper - a.onPaper || a.prompt.localeCompare(b.prompt));
 
@@ -315,7 +322,21 @@ export type PaperView = {
     correctChoiceId: string | null;
     flagged: boolean;
     /** A number question: what was typed, the grade's verdict and the part that was off (once graded), and its key. */
-    answerType: "choice" | "number";
+    answerType: "choice" | "choices" | "number" | "blanks";
+    /**
+     * Fill in the blanks: the boxes, what was written, each blank right or
+     * wrong (the grade's once submitted, else checked on what's saved), the
+     * right answers, and the key in words.
+     */
+    blanks?: BlankLayout[];
+    blankAnswers?: string[] | null;
+    blankResults?: boolean[] | null;
+    blanksShown?: string[];
+    blankKey?: string[];
+    /** All that apply: the boxes ticked, the right ones, and the points earned (once graded). */
+    choiceIds: string[] | null;
+    correctChoiceIds: string[] | null;
+    earned: number | null;
     typedAnswer: string | null;
     typedUnit: string | null;
     correct: boolean | null;
@@ -323,6 +344,8 @@ export type PaperView = {
     numberKey: string | null;
     /** Its pictures (the teacher's own question), by picture id. */
     pictures: PictureMap;
+    /** Its shared passage (K5), as the student was given it. */
+    passage?: ShownPassage;
   }[];
   /**
    * excused: shown greyed, not counted: a "left" the database excused
@@ -348,7 +371,7 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
   if (!at || !test.assignments.some((a) => a.id === at.assignment_id)) return null;
   const [items, answers, score, events, name, overrides, siblings, cell, period] = await Promise.all([
     supabase.from("assessment_attempt_items").select("position, question_id, choice_order, points").eq("attempt_id", attemptId).order("position"),
-    supabase.from("assessment_answers").select("question_id, choice_id, typed_answer, typed_unit, flagged").eq("attempt_id", attemptId),
+    supabase.from("assessment_answers").select("question_id, choice_id, choice_ids, typed_answer, typed_unit, blank_answers, flagged").eq("attempt_id", attemptId),
     supabase.from("assessment_attempt_scores").select("points_earned, points_possible, score_percent, item_results").eq("attempt_id", attemptId).maybeSingle(),
     supabase.from("assessment_events").select("id, kind, occurred_at, detail, excuses_event_id").eq("attempt_id", attemptId).order("id"),
     supabase.from("profiles").select("display_name").eq("id", at.student_id).maybeSingle(),
@@ -393,13 +416,24 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
   const all = (siblings.data ?? []).map(toCountedAttempt);
   const counting = countingIds(rule, all, countedId);
   const questionIds = (items.data ?? []).map((i) => i.question_id as string);
-  const [prompts, choices, keys] = await Promise.all([
+  const [prompts, choices, keys, choiceKeys, blankKeys] = await Promise.all([
     supabase.from("questions").select("id, prompt, prompt_html, answer_type").in("id", questionIds),
     supabase.from("question_choices").select("id, question_id, body, body_html").in("question_id", questionIds),
     supabase.from("question_answer_keys").select("question_id, correct_choice_id").in("question_id", questionIds),
+    supabase.from("question_choice_keys").select("question_id, choice_id").in("question_id", questionIds),
+    supabase
+      .from("question_blank_keys")
+      .select("question_id, position, kind, answers, correct_option, rule, match_case, shuffle")
+      .in("question_id", questionIds)
+      .order("position"),
   ]);
-  if (prompts.error || choices.error || keys.error) throw new Error("Could not load this paper.");
+  if (prompts.error || choices.error || keys.error || choiceKeys.error || blankKeys.error) throw new Error("Could not load this paper.");
+  const blankRows = (blankKeys.data ?? []) as (BlankKey & { question_id: string })[];
+  const blanksOf = new Map<string, BlankKey[]>();
+  for (const q of prompts.data ?? []) if (q.answer_type === "blanks") blanksOf.set(q.id as string, blankRows.filter((k) => k.question_id === q.id));
   const numberIds = new Set((prompts.data ?? []).filter((q) => q.answer_type === "number").map((q) => q.id as string));
+  const multiIds = new Set((prompts.data ?? []).filter((q) => q.answer_type === "choices").map((q) => q.id as string));
+  const rightSet = (q: string) => (choiceKeys.data ?? []).filter((k) => k.question_id === q).map((k) => k.choice_id as string);
   const numbers = await loadNumberSpecs(supabase, [...numberIds]);
   if (!numbers) throw new Error("Could not load this paper.");
   const graded = new Map(
@@ -414,7 +448,10 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
   const pictured = (items.data ?? [])
     .filter((i) => hasPictures(prompt.get(i.question_id as string)) || (i.choice_order as string[]).some((id) => hasPictures(choice.get(id))))
     .map((i) => i.question_id as string);
-  const pictures = await picturesFor(supabase, pictured);
+  const [pictures, passages] = await Promise.all([
+    picturesFor(supabase, pictured),
+    passagesFor(supabase, (items.data ?? []).map((i) => i.question_id as string)),
+  ]);
   const multiplier = Number(at.time_multiplier);
   return {
     attemptId,
@@ -454,12 +491,26 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
         choiceId: (a?.choice_id as string | null | undefined) ?? null,
         correctChoiceId: key.get(i.question_id as string) ?? null,
         flagged: Boolean(a?.flagged),
-        answerType: numberIds.has(i.question_id as string) ? ("number" as const) : ("choice" as const),
+        answerType: blanksOf.has(i.question_id as string)
+          ? ("blanks" as const)
+          : numberIds.has(i.question_id as string)
+          ? ("number" as const)
+          : multiIds.has(i.question_id as string)
+            ? ("choices" as const)
+            : ("choice" as const),
+        choiceIds: (a?.choice_ids as string[] | null | undefined) ?? null,
+        correctChoiceIds: multiIds.has(i.question_id as string) ? rightSet(i.question_id as string) : null,
+        earned: (() => {
+          const g = graded.get(i.question_id as string);
+          return g && g.points !== undefined && g.points !== null ? Number(g.points) : null;
+        })(),
         typedAnswer: (a?.typed_answer as string | null | undefined) ?? null,
         typedUnit: (a?.typed_unit as string | null | undefined) ?? null,
         ...numberVerdict(graded.get(i.question_id as string), numbers.get(i.question_id as string), a),
         numberKey: numbers.has(i.question_id as string) ? numberKeySummary(numbers.get(i.question_id as string)!) : null,
+        ...blanksView(blanksOf.get(i.question_id as string), graded.get(i.question_id as string), a),
         pictures: pictures[i.question_id as string] ?? {},
+        ...(passages.has(i.question_id as string) ? { passage: passages.get(i.question_id as string) } : {}),
       };
     }),
     events: (() => {
@@ -478,6 +529,75 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
           excused: excused.has(String(e.id)) || e.kind === "reloaded",
         }));
     })(),
+  };
+}
+
+/**
+ * Fill in the blanks on the results page: each blank's most common wrong
+ * answer on the submitted papers (the same answer with other spaces, or
+ * other capitals where capitals don't matter, counts as one).
+ */
+async function blankWrongs(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  questionIds: string[],
+  attemptIds: string[],
+): Promise<Map<string, { n: number; answer: string; count: number }[]>> {
+  const out = new Map<string, { n: number; answer: string; count: number }[]>();
+  if (!questionIds.length || !attemptIds.length) return out;
+  const keys = await supabase
+    .from("question_blank_keys")
+    .select("question_id, position, kind, answers, correct_option, rule, match_case, shuffle")
+    .in("question_id", questionIds)
+    .order("position");
+  if (keys.error) throw new Error("Could not load the results.");
+  const rows = (keys.data ?? []) as (BlankKey & { question_id: string })[];
+  const blankQs = [...new Set(rows.map((k) => k.question_id))];
+  if (!blankQs.length) return out;
+  const answers = await supabase
+    .from("assessment_answers")
+    .select("question_id, blank_answers")
+    .in("attempt_id", attemptIds)
+    .in("question_id", blankQs)
+    .not("blank_answers", "is", null);
+  if (answers.error) throw new Error("Could not load the results.");
+  for (const q of blankQs) {
+    const specs = rows.filter((k) => k.question_id === q).map(specFromKey);
+    const tally = specs.map(() => new Map<string, { answer: string; count: number }>());
+    for (const a of answers.data ?? []) {
+      if (a.question_id !== q) continue;
+      const written = (a.blank_answers as string[]) ?? [];
+      const { results } = checkBlanks(specs, written);
+      specs.forEach((b, i) => {
+        const text = blankText(written[i]);
+        if (results[i] || !text) return;
+        const group = b.matchCase ? text : text.toLowerCase();
+        const seen = tally[i].get(group);
+        tally[i].set(group, { answer: seen?.answer ?? text, count: (seen?.count ?? 0) + 1 });
+      });
+    }
+    const top = tally.flatMap((t, i) => {
+      const best = [...t.values()].sort((x, y) => y.count - x.count || x.answer.localeCompare(y.answer))[0];
+      return best ? [{ n: i + 1, ...best }] : [];
+    });
+    if (top.length) out.set(q, top);
+  }
+  return out;
+}
+
+/** A Fill in the blanks question on the teacher's paper (nothing for other questions). */
+function blanksView(keys: BlankKey[] | undefined, graded: Record<string, unknown> | undefined, answer: Record<string, unknown> | undefined) {
+  if (!keys) return {};
+  const specs = keys.map(specFromKey);
+  const written = (answer?.blank_answers as string[] | null | undefined) ?? null;
+  const gradedResults = graded?.blank_results as boolean[] | null | undefined;
+  const results = Array.isArray(gradedResults) ? gradedResults : written ? checkBlanks(specs, written).results : null;
+  return {
+    blanks: layoutOf(specs),
+    blankAnswers: written,
+    blankResults: results,
+    blanksShown: specs.map(shownAnswer),
+    blankKey: keys.map(blankKeyLine),
+    ...(graded && typeof graded.correct === "boolean" ? {} : written ? { correct: checkBlanks(specs, written).isCorrect } : {}),
   };
 }
 

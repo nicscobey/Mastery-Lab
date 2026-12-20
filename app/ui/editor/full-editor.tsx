@@ -41,6 +41,7 @@ import { pictureProblem, type PictureActions, type PictureState } from "@/app/ui
 import { PicturesContext, QuestionPictureNode } from "@/app/ui/editor/question-picture-node";
 import { FileCardNode, FilePictureNode, FilesContext, type StoredFile } from "@/app/ui/editor/file-nodes";
 import type { FileUploads } from "@/app/ui/use-file-uploads";
+import { BlankNode, blankKeys } from "@/app/ui/editor/blank-node";
 import { PROVIDER_LABELS, readEmbed } from "@/lib/embeds";
 import { renderRich } from "@/lib/rich-render";
 import { mathProblem, renderMath } from "@/lib/katex-math";
@@ -84,7 +85,7 @@ const BOX_NAMES: Record<BoxKind, string> = {
 };
 
 // Each level's tools match what lib/rich-text-levels.ts keeps for it.
-function extensionsFor(level: RichLevel, placeholder: string | undefined, questionPictures = false) {
+function extensionsFor(level: RichLevel, placeholder: string | undefined, questionPictures = false, blanks = false) {
   const rich = level !== "short";
   const base = [
     StarterKit.configure({
@@ -121,6 +122,8 @@ function extensionsFor(level: RichLevel, placeholder: string | undefined, questi
     TextColorMark,
     HighlightMark,
     Box,
+    // Fill in the blanks (K3): blanks in the question text.
+    ...(blanks && level === "question" ? [BlankNode] : []),
   ];
   if (level === "question") return question;
   // Files stored in STEMwise (R2): always known at Full, so saved ones survive opening the editor.
@@ -255,6 +258,7 @@ export function FullEditor({
   maxLength,
   editorRef,
   files,
+  onBlanks,
 }: {
   label: string;
   /** The starting HTML; later changes from the parent are not applied. */
@@ -279,6 +283,8 @@ export function FullEditor({
   editorRef?: (editor: Editor | null) => void;
   /** Full level (R2): pictures and files uploaded to STEMwise, and the saved ones' links. */
   files?: FileUploads;
+  /** Question text that can hold blanks (K3): the blanks' keys, in order, as they change. */
+  onBlanks?: (keys: string[]) => void;
 }) {
   const id = useId();
   const [panel, setPanel] = useState<Panel>(null);
@@ -292,8 +298,12 @@ export function FullEditor({
   const pictureInput = useRef<HTMLInputElement>(null);
   const [pictureProblemText, setPictureProblemText] = useState<string | null>(null);
   const limit = maxLength ?? RICH_LEVEL_MAX_LENGTH[level];
+  const onBlanksNow = useRef(onBlanks);
+  useEffect(() => {
+    onBlanksNow.current = onBlanks;
+  }, [onBlanks]);
   const editor = useEditor({
-    extensions: extensionsFor(level, placeholder, Boolean(pictures)),
+    extensions: extensionsFor(level, placeholder, Boolean(pictures), Boolean(onBlanks)),
     content: sanitizeRich(value, level),
     immediatelyRender: false,
     editorProps: {
@@ -331,7 +341,11 @@ export function FullEditor({
         return true;
       },
     },
+    onCreate: ({ editor: e }) => {
+      if (onBlanksNow.current) onBlanksNow.current(blankKeys(e.state.doc));
+    },
     onUpdate: ({ editor: e }) => {
+      if (onBlanksNow.current) onBlanksNow.current(blankKeys(e.state.doc));
       const html = sanitizeRich(e.getHTML(), level);
       const over = html.length > limit;
       setTooLong(over);

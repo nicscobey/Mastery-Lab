@@ -16,14 +16,18 @@ import { proficientLabel, readiness, sharedEditNote, sharedWithLabel, shortPerio
 import {
   classPath,
   classUnitsPath,
+  newPassagePath,
   newQuestionPath,
+  passageEditPath,
   practicePath,
   skillEditPath,
   skillImportPath,
   skillPath,
 } from "@/lib/paths";
+import { skillPassages, type BankPassage } from "@/lib/passages";
 import { MIN_ACTIVE_QUESTIONS, getObjective, type ObjectiveDetail, type QuestionStatus } from "@/lib/question-bank";
 import { setObjectiveArchived } from "@/lib/question-bank-actions";
+import { createClient } from "@/lib/supabase/server";
 import { unshareSkill } from "@/lib/unit-actions";
 
 export const metadata: Metadata = {
@@ -57,7 +61,12 @@ async function Skill({ courseId, skillId, status }: { courseId: string; skillId:
   const user = await requireTeacher();
   const content = await getClassContent(user.id, courseId);
   if (!content) notFound();
-  const [detail, objective] = await Promise.all([getClassSkill(content, skillId), getObjective(user.id, skillId)]);
+  const supabase = await createClient();
+  const [detail, objective, passages] = await Promise.all([
+    getClassSkill(content, skillId),
+    getObjective(user.id, skillId),
+    skillPassages(supabase, user.id, skillId).catch((): BankPassage[] => []),
+  ]);
   if (!detail || !objective) notFound();
   const { skill, unit } = detail;
   const others = skill.otherClasses.map((c) => c.name);
@@ -66,6 +75,32 @@ async function Skill({ courseId, skillId, status }: { courseId: string; skillId:
   const questions = objective.questions.filter((q) => q.status === status);
   const filter = filters.find((f) => f.status === status)!;
   const base = skillPath(courseId, skillId);
+  // Shared passages (K5): each passage's questions together under it; earlier
+  // versions only while one of their questions is in this list.
+  const groups = passages
+    .filter((p) => !p.earlier || questions.some((q) => q.passageId === p.id))
+    .map((p) => ({ passage: p, questions: questions.filter((q) => q.passageId === p.id) }));
+  const grouped = new Set(groups.flatMap((g) => g.questions.map((q) => q.id)));
+  const loose = questions.filter((q) => !grouped.has(q.id));
+  // Numbers run on through the groups, then the questions on their own.
+  const starts: number[] = [];
+  let looseStart = 0;
+  for (const g of groups) {
+    starts.push(looseStart);
+    looseStart += g.questions.length;
+  }
+  const row = (q: (typeof questions)[number], number: number) => (
+    <QuestionRow
+      key={q.id}
+      question={q}
+      number={number}
+      courseId={courseId}
+      objectiveId={skillId}
+      archivedSkill={skill.archived}
+      stats={questionStats(detail, content, q.id)}
+      held={detail.held.find((h) => h.questionId === q.id) ?? null}
+    />
+  );
 
   return (
     <div className="space-y-6">
@@ -148,6 +183,10 @@ async function Skill({ courseId, skillId, status }: { courseId: string; skillId:
               <Link href={skillImportPath(courseId, skillId)} className={secondaryButtonClass}>
                 Import
               </Link>
+              <Link href={newPassagePath(courseId, skillId)} className={secondaryButtonClass}>
+                <PlusIcon className="size-4" />
+                New passage
+              </Link>
               <Link href={newQuestionPath(courseId, skillId)} className={primaryButtonClass}>
                 <PlusIcon className="size-4" />
                 New question
@@ -161,23 +200,42 @@ async function Skill({ courseId, skillId, status }: { courseId: string; skillId:
           <span>Status</span>
           <span>Correct this year</span>
         </div>
+        {groups.map((g, i) => (
+          <section
+            key={g.passage.id}
+            id={`passage-${g.passage.id}`}
+            aria-label={`Passage: ${g.passage.title}`}
+            className="scroll-mt-6 border-b border-slate-100"
+            data-testid="passage-group"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-5 py-2.5">
+              <p className="min-w-0 text-sm text-slate-700">
+                <span className="font-medium text-slate-500">Passage:</span>{" "}
+                <span className="font-semibold text-slate-900">{g.passage.title}</span>
+                {g.passage.earlier && <span className="text-slate-500"> (earlier version, kept for answers students gave)</span>}
+              </p>
+              <div className="flex flex-wrap gap-3 text-sm font-medium">
+                <Link href={passageEditPath(courseId, skillId, g.passage.id)} className="text-brand-700 hover:underline">
+                  {skill.archived ? "View passage" : "Edit passage"}
+                </Link>
+                {!skill.archived && !g.passage.earlier && (
+                  <Link href={`${newQuestionPath(courseId, skillId)}?passage=${g.passage.id}`} className="text-brand-700 hover:underline">
+                    + Add a question about it
+                  </Link>
+                )}
+              </div>
+            </div>
+            {g.questions.length === 0 ? (
+              <p className="px-5 py-3 text-sm text-slate-500 sm:pl-10">No {status} questions about this passage.</p>
+            ) : (
+              <ol className="sm:pl-5">{g.questions.map((q, j) => row(q, starts[i] + j + 1))}</ol>
+            )}
+          </section>
+        ))}
         {questions.length === 0 ? (
           <p className="px-5 py-4 text-sm text-slate-500">{filter.empty}</p>
         ) : (
-          <ol>
-            {questions.map((q, i) => (
-              <QuestionRow
-                key={q.id}
-                question={q}
-                number={i + 1}
-                courseId={courseId}
-                objectiveId={skillId}
-                archivedSkill={skill.archived}
-                stats={questionStats(detail, content, q.id)}
-                held={detail.held.find((h) => h.questionId === q.id) ?? null}
-              />
-            ))}
-          </ol>
+          loose.length > 0 && <ol>{loose.map((q, j) => row(q, looseStart + j + 1))}</ol>
         )}
       </Card>
       <p className="text-sm text-slate-500">

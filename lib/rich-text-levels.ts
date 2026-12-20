@@ -51,6 +51,8 @@ const allows = {
   boxes: (l: Level) => l !== "short",
   tables: (l: Level) => l !== "short",
   pictures: (l: Level) => l !== "short",
+  /** A blank in a Fill in the blanks question (K3): question text only. */
+  blanks: (l: Level) => l === "question",
   blockMath: (l: Level) => l !== "short",
   collapsible: (l: Level) => l === "full",
   columns: (l: Level) => l === "full",
@@ -190,8 +192,13 @@ function cleanLatex(raw: string | undefined): string | null {
 
 type Marks = Set<string>;
 
+/** The most blanks a question has (K3). */
+export const MAX_BLANKS = 20;
+
 class Writer {
   private level: Level;
+  /** Blanks are numbered in the order they come, 1 to MAX_BLANKS. */
+  private blanks = 0;
   constructor(level: Level) {
     this.level = level;
   }
@@ -509,6 +516,12 @@ class Writer {
   private inlineEl(el: El, marks: Marks): string {
     const L = this.level;
     const c = classes(el);
+    if (el.attrs.has("data-blank")) {
+      // A blank carries only its number; its answers live in the teacher-only key.
+      if (!allows.blanks(L) || this.blanks >= MAX_BLANKS) return "";
+      this.blanks += 1;
+      return `<span data-blank="${this.blanks}"></span>`;
+    }
     if (el.attrs.has("data-math")) {
       const tex = cleanLatex(el.attrs.get("data-math"));
       return tex ? `<span data-math="${escapeAttr(tex)}"></span>` : "";
@@ -611,7 +624,7 @@ function tidy(html: string): string {
       .replace(/ +<\/(p|h[2-4]|li|td|th|summary)>/g, "</$1>")
       .replace(/(<br>)+(<\/(p|h[2-4]|li|td|th)>)/g, "$2")
       .replace(/<(p|h[2-4]|li)((?: [^>]*)?)>(<br>)+/g, "<$1$2>")
-      .replace(/<(strong|em|u|s|sub|sup|mark|span)\b(?![^>]*data-math)[^>]*>( |&nbsp;)*<\/\1>/g, "")
+      .replace(/<(strong|em|u|s|sub|sup|mark|span)\b(?![^>]*data-(math|blank))[^>]*>( |&nbsp;)*<\/\1>/g, "")
       .replace(/<(p|h[2-4])((?: [^>]*)?)>( )*<\/\1>/g, "")
       .replace(/<li( data-checked="(true|false)")?>( )*<\/li>/g, "")
       .replace(/<(ul|ol)( data-type="taskList")?><\/\1>/g, "")
@@ -637,6 +650,7 @@ export function richToPlain(html: string | null | undefined, level: RichLevel = 
   return decodeEntities(
     safe
       .replace(/<span data-math="([^"]*)"><\/span>/g, (_, t: string) => ` ${t} `)
+      .replace(/<span data-blank="(\d+)"><\/span>/g, "[blank $1]")
       .replace(/<div data-math-block="([^"]*)"><\/div>/g, (_, t: string) => `\n${t}\n`)
       .replace(/<div data-embed="[^"]*"[^>]*data-title="([^"]*)"[^>]*><\/div>/g, "\n$1\n")
       .replace(/<div data-picture="([^"]*)"><\/div>/g, "\n[[picture:$1]]\n")

@@ -67,8 +67,6 @@ function drawMath(tex: string, display: boolean, math: MathRenderer | undefined)
 export type ShownFile = { url: string | null; downloadUrl: string | null; name: string; bytes: number; mime: string };
 export type FileMap = Record<string, ShownFile>;
 
-/** Question pictures (design §1a) and stored files (§3): signed links made on the server, by id. */
-export type PictureOptions = { pictures?: PictureMap; print?: boolean; label?: string; files?: FileMap };
 
 /** "2.1 MB", "340 KB". */
 export function fileSizeText(bytes: number): string {
@@ -118,6 +116,19 @@ function drawFileCard(id: string, name: string, bytes: number, mime: string, o: 
   const download = f.downloadUrl ? `<a href="${escapeAttr(f.downloadUrl)}" class="file-download">Download<span class="sr-only"> ${name}</span></a>` : "";
   return `<div class="file-card" data-testid="file-card">${about}<span class="file-actions">${open}${download}</span></div>`;
 }
+/** Question pictures (design §1a) and stored files (§3): signed links made on the server, by id. */
+export type PictureOptions = {
+  pictures?: PictureMap;
+  print?: boolean;
+  label?: string;
+  files?: FileMap;
+  /** How a blank (K3) is drawn, by its number; a line to write on otherwise. */
+  blank?: (n: number) => string;
+};
+
+/** A blank where nothing fills it in: a line, and a slot a page can put a box or menu in. */
+export const blankSlot = (n: number) =>
+  `<span class="blank-slot" data-blank-slot="${n}"><span class="blank-line" aria-label="Blank ${n}">\u2002\u2002\u2002\u2002\u2002\u2002</span></span>`;
 
 /**
  * A question picture: its stored shape while it loads (nothing jumps), at most
@@ -160,5 +171,6 @@ export function renderRich(html: string | null | undefined, level: RichLevel, ma
       return e ? drawEmbed(e) : "";
     })
     .replace(/<div data-math-block="([^"]*)"><\/div>/g, (_, tex: string) => drawMath(unescape(tex), true, math))
-    .replace(/<span data-math="([^"]*)"><\/span>/g, (_, tex: string) => drawMath(unescape(tex), false, math));
+    .replace(/<span data-math="([^"]*)"><\/span>/g, (_, tex: string) => drawMath(unescape(tex), false, math))
+    .replace(/<span data-blank="(\d+)"><\/span>/g, (_, n: string) => (pictures?.blank ?? blankSlot)(Number(n)));
 }

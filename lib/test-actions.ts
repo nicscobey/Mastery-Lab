@@ -1,5 +1,6 @@
 "use server";
 
+import { BLANKS_LEFT, blankNumbers, blanksProblem, readBlanks } from "@/lib/blanks-answer";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
@@ -8,6 +9,7 @@ import { classUnitsPath } from "@/lib/paths";
 import { createClient } from "@/lib/supabase/server";
 import { readRichQuestion } from "@/lib/question-rich";
 import { itemsPayload, pointsProblem, readItems } from "@/lib/test-rules";
+import { MAX_CHOICES, MIN_CHOICES } from "@/lib/choice-letters";
 
 // Tests in a class (docs/redesign-phase-8-plan.md, 8a): their questions
 // (picked, random blocks, written here), archiving, removing and the
@@ -62,6 +64,13 @@ export async function writeTestQuestion(courseId: string, testId: string, _previ
   const points = Number(formData.get("points") || 1);
   const saveTo = String(formData.get("saveTo") ?? "test");
   const isNumber = formData.get("answerType") === "number";
+  const isMulti = formData.get("answerType") === "choices";
+  // Fill in the blanks (K3): the blanks come as JSON in "blanks", in order.
+  const isBlanks = formData.get("answerType") === "blanks";
+  const blanks = isBlanks ? readBlanks(formData) : null;
+  const correctSet = [...new Set(String(formData.get("correctSet") ?? "").split(",").map((x) => Number(x.trim())))]
+    .filter((n) => Number.isInteger(n) && n >= 1 && n <= MAX_CHOICES)
+    .sort((a, b) => a - b);
   // A number question's key comes as JSON in "number" (empty until the fields are complete).
   let spec: unknown = null;
   if (isNumber) {
@@ -74,13 +83,21 @@ export async function writeTestQuestion(courseId: string, testId: string, _previ
 
   if (!prompt) return { error: "Enter the question." };
   if (prompt.length > 5000) return { error: "Keep the question to 5,000 characters or fewer." };
-  if (isNumber) {
+  if (isBlanks) {
+    const problem = blanksProblem(prompt, blanks);
+    if (problem) return { error: problem };
+  } else if (blankNumbers(prompt).length) {
+    return { error: BLANKS_LEFT };
+  } else if (isNumber) {
     if (!spec || typeof spec !== "object") return { error: "Finish the number answer: the line under it says what's missing." };
   } else {
-    if (choices.length < 2 || choices.length > 6) return { error: "A question needs 2 to 6 answer choices." };
+    if (choices.length < MIN_CHOICES || choices.length > MAX_CHOICES) return { error: `A question needs ${MIN_CHOICES} to ${MAX_CHOICES} answer choices.` };
     if (choices.some((c) => !c)) return { error: "Fill in every answer choice, or remove the empty ones." };
     if (choices.some((c) => c.length > 1000)) return { error: "Keep each answer choice to 1,000 characters or fewer." };
-    if (!Number.isInteger(correct) || correct < 1 || correct > choices.length) return { error: "Mark the correct answer." };
+    if (isMulti) {
+      if (!correctSet.length) return { error: "Tick at least one right answer." };
+      if (correctSet.some((n) => n > choices.length)) return invalid;
+    } else if (!Number.isInteger(correct) || correct < 1 || correct > choices.length) return { error: "Mark the correct answer." };
   }
   if (explanation.length > 5000) return { error: "Keep the explanation to 5,000 characters or fewer." };
   if (rich?.problem) return { error: rich.problem };
@@ -110,7 +127,16 @@ export async function writeTestQuestion(courseId: string, testId: string, _previ
     return invalid;
   }
 
-  const { data: questionId, error } = isNumber
+  const { data: questionId, error } = isBlanks
+    ? await rpc("create_test_blanks_question", {
+        p_assessment_id: testId,
+        p_objective_id: objectiveId,
+        p_prompt: prompt,
+        p_blanks: blanks,
+        p_explanation: explanation,
+        p_points: points,
+      })
+    : isNumber
     ? await rpc("create_test_number_question", {
         p_assessment_id: testId,
         p_objective_id: objectiveId,
@@ -119,7 +145,18 @@ export async function writeTestQuestion(courseId: string, testId: string, _previ
         p_explanation: explanation,
         p_points: points,
       })
-    : await rpc("create_test_question", {
+    : isMulti
+      ? await rpc("create_test_choices_question", {
+          p_assessment_id: testId,
+          p_objective_id: objectiveId,
+          p_prompt: prompt,
+          p_choices: choices,
+          p_correct: correctSet,
+          p_explanation: explanation,
+          p_points: points,
+          p_shuffle_choices: formData.get("shuffle") !== "off",
+        })
+      : await rpc("create_test_question", {
         p_assessment_id: testId,
         p_objective_id: objectiveId,
         p_prompt: prompt,
@@ -138,7 +175,7 @@ export async function writeTestQuestion(courseId: string, testId: string, _previ
       p_question_id: questionId,
       p_prompt_html: rich.promptHtml,
       p_explanation_html: rich.explanationHtml,
-      p_choices_html: isNumber ? null : rich.choicesHtml,
+      p_choices_html: isNumber || isBlanks ? null : rich.choicesHtml,
     });
     if (saved.error) {
       refresh(courseId);

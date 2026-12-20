@@ -82,24 +82,27 @@ type Made = {
   right?: number | number[];
   why?: string;
   points?: number;
-  passage?: boolean;
+  /** About a passage: true for "passage1", or the stimulus's ident. */
+  passage?: boolean | string;
   /** A Numerical question's right-answer rules: what goes inside each <conditionvar> (see `numberRule`). */
   rules?: string[];
+  /** Choice questions: what goes inside each full-marks <conditionvar>, given the question's id (its choices are `${id}c0`, `${id}c1`…). */
+  answerRules?: (id: string) => string[];
 };
 let made = 0;
 
 /** One Canvas question, as HTML. Multiple choice unless `type` says otherwise; the first choice is right. */
-export function item(prompt: string, { type = "multiple_choice_question", choices = ["Right", "Wrong A", "Wrong B", "Wrong C"], right = 0, why = "", points = 1, passage = false, rules }: Made = {}) {
+export function item(prompt: string, { type = "multiple_choice_question", choices = ["Right", "Wrong A", "Wrong B", "Wrong C"], right = 0, why = "", points = 1, passage = false, rules, answerRules }: Made = {}) {
   made += 1;
   const id = `q${made}`;
   return `<item ident="${id}" title="Question"><itemmetadata><qtimetadata>${field("question_type", type)}${field("points_possible", String(points))}${field("assessment_question_identifierref", `a${id}`)}${
-    passage ? field("parent_stimulus_item_ident", "passage1") : ""
+    passage ? field("parent_stimulus_item_ident", passage === true ? "passage1" : passage) : ""
   }</qtimetadata></itemmetadata><presentation>${html(prompt)}${
     rules
       ? `<response_str ident="response1" rcardinality="Single"><render_fib fibtype="Decimal"><response_label ident="answer1"/></render_fib></response_str>`
       : `<response_lid ident="response1"><render_choice>${choices.map((c, i) => `<response_label ident="${id}c${i}">${html(c)}</response_label>`).join("")}</render_choice></response_lid>`
   }</presentation><resprocessing><outcomes><decvar maxvalue="100" minvalue="0" varname="SCORE" vartype="Decimal"/></outcomes>${(
-    rules ?? [right].flat().map((r) => `<varequal respident="response1">${id}c${r}</varequal>`)
+    rules ?? answerRules?.(id) ?? [right].flat().map((r) => `<varequal respident="response1">${id}c${r}</varequal>`)
   )
     .map((r) => `<respcondition continue="No"><conditionvar>${r}</conditionvar><setvar action="Set" varname="SCORE">100</setvar></respcondition>`)
     .join("")}</resprocessing>${why ? `<itemfeedback ident="general_fb"><flow_mat>${html(why)}</flow_mat></itemfeedback>` : ""}</item>`;
@@ -123,9 +126,111 @@ export const numberRule = {
 /** A Canvas Numerical question with these right-answer rules. */
 export const numerical = (prompt: string, rules: string[], extra: Made = {}) => item(prompt, { type: "numerical_question", choices: [], rules, ...extra });
 
+/**
+ * A Canvas Multiple answers question (made up, in the shape Canvas writes):
+ * one full-marks rule, an <and> of every right choice and <not> every wrong
+ * one. `form: "bare"` leaves out the <and> (the list straight in the rule).
+ */
+export const multipleAnswers = (prompt: string, choices: string[], right: number[], extra: Made & { form?: "and" | "bare" } = {}) =>
+  item(prompt, {
+    type: "multiple_answers_question",
+    choices,
+    answerRules: (id) => {
+      const parts = choices
+        .map((_, i) =>
+          right.includes(i) ? `<varequal respident="response1">${id}c${i}</varequal>` : `<not><varequal respident="response1">${id}c${i}</varequal></not>`,
+        )
+        .join("");
+      return [extra.form === "bare" ? parts : `<and>${parts}</and>`];
+    },
+    ...extra,
+  });
+
+/**
+ * Canvas fill-in questions (K4), made up in the shapes Canvas writes them
+ * (lib/canvas-blanks.ts explains each form). Every scoring rule gives part
+ * of the points, as Canvas does.
+ */
+export type NqBlank =
+  | { id: string; kind: "typed"; answers: string[]; scoring?: string; ignoreCase?: boolean; distance?: number }
+  | { id: string; kind: "dropdown"; options: string[]; right: number };
+const meta = (type: string, id: string, points: number) =>
+  `<itemmetadata><qtimetadata>${field("question_type", type)}${field("points_possible", String(points))}${field("assessment_question_identifierref", `a${id}`)}</qtimetadata></itemmetadata>`;
+const plain = (text: string) => `<material><mattext texttype="text/plain">${xml(text)}</mattext></material>`;
+const scoring = (rules: string[], why: string) =>
+  `<resprocessing><outcomes><decvar maxvalue="100" minvalue="0" varname="SCORE" vartype="Decimal"/></outcomes>${rules
+    .map((r) => `<respcondition><conditionvar>${r}</conditionvar><setvar action="Add" varname="SCORE">${(100 / Math.max(1, rules.length)).toFixed(2)}</setvar></respcondition>`)
+    .join("")}</resprocessing>${why ? `<itemfeedback ident="general_fb"><flow_mat>${html(why)}</flow_mat></itemfeedback>` : ""}`;
+
+/** New Quizzes fill in multiple blanks: "[id]" in the text, one response_lid per blank. */
+export function nqBlanks(prompt: string, blanks: NqBlank[], { why = "", points = 1 }: { why?: string; points?: number } = {}) {
+  made += 1;
+  const id = `q${made}`;
+  const lids = blanks.map((b) => {
+    const labels =
+      b.kind === "dropdown"
+        ? b.options.map((o, i) => `<response_label scoring_algorithm="Equivalence" answer_type="dropdown" ident="${b.id}-o${i}" position="${i + 1}">${plain(o)}</response_label>`)
+        : b.answers.map(
+            (a, i) =>
+              `<response_label scoring_algorithm="${b.scoring ?? "TextEquivalence"}" answer_type="openEntry" ident="${b.id}-${i}"${b.distance !== undefined ? ` levenshtein_distance="${b.distance}"` : ""}${
+                b.ignoreCase !== undefined ? ` ignore_case="${b.ignoreCase}"` : ""
+              }>${plain(a)}</response_label>`,
+          );
+    return `<response_lid ident="response_${b.id}"><material><mattext>${xml(b.id.slice(0, 4))}</mattext></material><render_choice>${labels.join("")}</render_choice></response_lid>`;
+  });
+  const rules = blanks.flatMap((b) =>
+    b.kind === "dropdown"
+      ? [`<varequal respident="response_${b.id}">${b.id}-o${b.right}</varequal>`]
+      : b.answers.map((_, i) => `<varequal respident="response_${b.id}">${b.id}-${i}</varequal>`),
+  );
+  return `<item ident="${id}" title="">${meta("fill_in_multiple_blanks_question", id, points)}<presentation>${html(prompt)}${lids.join("")}</presentation>${scoring(rules, why)}</item>`;
+}
+
+/** Classic fill in multiple blanks or multiple dropdowns: "[name]" in the text; labels are answers (or options). */
+export function classicBlanks(
+  prompt: string,
+  blanks: ({ name: string; answers: string[] } | { name: string; options: string[]; right: number })[],
+  { type = "fill_in_multiple_blanks_question", why = "", points = 1 }: { type?: string; why?: string; points?: number } = {},
+) {
+  made += 1;
+  const id = `q${made}`;
+  let n = 0;
+  const rules: string[] = [];
+  const lids = blanks.map((b) => {
+    const words = "options" in b ? b.options : b.answers;
+    const labels = words.map((w, i) => {
+      n += 1;
+      if (!("options" in b) || i === b.right) rules.push(`<varequal respident="response_${b.name}">${1000 + n}</varequal>`);
+      return `<response_label ident="${1000 + n}">${plain(w)}</response_label>`;
+    });
+    return `<response_lid ident="response_${b.name}"><material><mattext>${xml(b.name)}</mattext></material><render_choice>${labels.join("")}</render_choice></response_lid>`;
+  });
+  return `<item ident="${id}" title="Question">${meta(type, id, points)}<presentation>${html(prompt)}${lids.join("")}</presentation>${scoring(rules, why)}</item>`;
+}
+
+/** Classic short answer: one blank with no marker, its answers in the scoring rules. */
+export function shortAnswer(prompt: string, answers: string[], { why = "", points = 1 }: { why?: string; points?: number } = {}) {
+  made += 1;
+  const id = `q${made}`;
+  return `<item ident="${id}" title="Question">${meta("short_answer_question", id, points)}<presentation>${html(prompt)}<response_str ident="response1" rcardinality="Single"><render_fib><response_label ident="answer1" rshuffle="No"/></render_fib></response_str></presentation>${scoring(
+    answers.map((a) => `<varequal respident="response1">${xml(a)}</varequal>`),
+    why,
+  )}</item>`;
+}
+
+/**
+ * A New Quizzes stimulus (K6): a text_only_question item that other items
+ * name as their parent_stimulus_item_ident. Made up, in the shape Canvas writes.
+ */
+export const stimulus = (ident: string, title: string, body: string) =>
+  `<item ident="${ident}" title="${xml(title)}" instructions=""><itemmetadata><qtimetadata>${field("question_type", "text_only_question")}${field("points_possible", "0")}${field(
+    "assessment_question_identifierref",
+    `a${ident}`,
+  )}${field("calculator_type", "none")}${field("passage", "true")}</qtimetadata></itemmetadata><presentation>${html(body)}</presentation></item>`;
+
 export const trueFalse = (prompt: string, right = true) => item(prompt, { type: "true_false_question", choices: ["True", "False"], right: right ? 0 : 1 });
 
-const bank = (id: string, title: string, items: string[]): ZipFile => ({
+export const bank = (id: string, title: string, items: string[]): ZipFile => ({
   name: `non_cc_assessments/${id}.xml.qti`,
   data: `${head}<questestinterop><objectbank ident="${id}"><qtimetadata>${field("bank_title", title)}</qtimetadata>${items.join("")}</objectbank></questestinterop>`,
 });
@@ -133,7 +238,7 @@ export const pickFrom = (bankId: string, count: number, points = 1) =>
   `<section ident="g${(made += 1)}" title="Group"><selection_ordering><selection><sourcebank_ref>${bankId}</sourcebank_ref><selection_number>${count}</selection_number><selection_extension><points_per_item>${points}</points_per_item></selection_extension></selection></selection_ordering></section>`;
 
 type Quiz = { attempts?: number; minutes?: number; code?: string; description?: string; extra?: string };
-const quiz = (id: string, title: string, parts: string[], { attempts = 1, minutes, code, description = "", extra = "" }: Quiz = {}): ZipFile[] => [
+export const quiz = (id: string, title: string, parts: string[], { attempts = 1, minutes, code, description = "", extra = "" }: Quiz = {}): ZipFile[] => [
   {
     name: `${id}/assessment_meta.xml`,
     data: `${head}<quiz identifier="${id}"><title>${xml(title)}</title><description>${xml(description)}</description><allowed_attempts>${attempts}</allowed_attempts>${
@@ -153,6 +258,44 @@ const moduleXml = (id: string, position: number, title: string, items: [type: st
 const numbered = (n: number, what: string) => Array.from({ length: n }, (_, i) => item(`<p>${what}, question ${i + 1}</p>`, { why: i === 0 ? "<p>Because bread.</p>" : "" }));
 
 /**
+ * Passages (K6), to add to the course with `extra`:
+ *   bank "Reading the label": a stimulus with a Canvas link, an equation
+ *     picture, a table and a picture, and three questions (one an essay);
+ *     a text block with no questions.
+ *   quiz "Label test" (1 try): a stimulus of its own with two questions,
+ *     a text block, and one question with no passage.
+ */
+export function passageFiles(): ZipFile[] {
+  const label =
+    '<p>A cereal box says: <strong>Iron 45%</strong> of the daily value. See <a href="$CANVAS_COURSE_REFERENCE$/pages/iron">the iron page</a>' +
+    ' and <a href="https://example.com/iron">a website</a>.</p>' +
+    '<p>Mass: <img class="equation_image" title="m = \\rho V" src="/equation_images/m%20%3D" alt="LaTeX: m = \\rho V" data-equation-content="m = \\rho V"></p>' +
+    '<table><tbody><tr><th>Food</th><th>Iron (mg)</th></tr><tr><td>Cereal</td><td>8</td></tr></tbody></table>' +
+    '<p><img src="$IMS-CC-FILEBASE$/box.png" alt="A cereal box"></p>';
+  // Its own question ids (q901…), whatever order it's built in: madeUpCourse
+  // starts again at q1, and a repeated Canvas id is the same question to the
+  // import ("already here").
+  made = 900;
+  return [
+    bank("bank5", "Reading the label", [
+      stimulus("stim1", "The cereal box", label),
+      item("<p>How much iron is in the cereal?</p>", { passage: "stim1", choices: ["8 mg", "45 mg", "100 mg"] }),
+      item("<p>Which food has more iron?</p>", { passage: "stim1", type: "true_false_question", choices: ["True", "False"] }),
+      item("<p>Explain the label.</p>", { passage: "stim1", type: "essay_question", choices: [] }),
+      stimulus("note1", "Read carefully", "<p>Read every question carefully.</p>"),
+      item("<p>A question with no passage</p>"),
+    ]),
+    ...quiz("quiz7", "Label test", [
+      stimulus("stim2", "Bread recipe", '<p>Mix 500 g flour with 300 g water.</p><p><a href="/courses/42/files/9">Recipe card</a></p>'),
+      item("<p>How much flour?</p>", { passage: "stim2", choices: ["500 g", "300 g"] }),
+      item("<p>How much water?</p>", { passage: "stim2", choices: ["300 g", "500 g"] }),
+      stimulus("note2", "Section B", "<p>Now the last part.</p>"),
+      item("<p>The last question</p>", { choices: ["Yes", "No"] }),
+    ]),
+  ];
+}
+
+/**
  * The course. Banks: Yeast (12 that can come over), Flour (4 that can, 5 that
  * can't), Sugar (3, used by no quiz), Pictures only (none can). Quizzes:
  *   Yeast practice   unlimited tries: 5 from Yeast, 2 from Flour
@@ -161,8 +304,7 @@ const numbered = (n: number, what: string) => Array.from({ length: n }, (_, i) =
  *   Egg practice     unlimited tries, only questions of its own (2)
  *   Essay day        1 try, an essay only: nothing can come over
  *   Lost quiz        no questions in the file
- */
-/**
+ *
  * With `pages` (R5): a front page, a page with a picture, a PDF and links, a
  * handout attached to the Handouts module, a file nothing uses and a
  * syllabus.
@@ -214,7 +356,8 @@ export function madeUpCourse({ title = "Kitchen Science", tag = "", extra = [], 
       item('<p>What is this?</p><img src="$IMS-CC-FILEBASE$/oven.png">'),
       item("<p>About the passage</p>", { passage: true }),
       item("<p>How many grams?</p>", { type: "numerical_question", choices: [] }),
-      item("<p>Pick one of seven</p>", { choices: ["1", "2", "3", "4", "5", "6", "7"] }),
+      // More than STEMwise's 20 choices (K1): stays behind.
+      item("<p>Pick one of twenty-one</p>", { choices: Array.from({ length: 21 }, (_, i) => String(i + 1)) }),
       item("<p>Two right answers</p>", { right: [0, 1] }),
     ]),
     bank(t("bank3"), "Sugar", numbered(3, "Sugar")),

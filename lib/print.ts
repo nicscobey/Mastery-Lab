@@ -4,6 +4,7 @@
 // drawn and saved by the database (create_print_set).
 
 import type { PictureMap } from "@/lib/question-pictures";
+import { CHOICE_LETTERS } from "@/lib/choice-letters";
 
 export type PrintMode = "same" | "versions";
 export type PrintKeys = "one" | "per_version";
@@ -88,7 +89,7 @@ export function printCount(mode: PrintMode, versions: number | null): number | n
   return mode === "same" ? 1 : versions;
 }
 
-export const LETTERS = "ABCDEFGHIJ";
+export const LETTERS = CHOICE_LETTERS;
 export const letter = (i: number) => LETTERS[i] ?? String(i + 1);
 
 export type PrintedChoice = { id: string; body: string; body_html?: string | null };
@@ -101,6 +102,8 @@ export type PrintedQuestion = {
   choices: PrintedChoice[];
   /** Index of the right choice in print order; null if the question has no key. */
   correct: number | null;
+  /** All that apply: every right choice's index in print order (null for other questions). */
+  rightSet?: number[] | null;
   explanation: string | null;
   explanationHtml?: string | null;
   /**
@@ -109,13 +112,19 @@ export type PrintedQuestion = {
    * answer, its window, sig figs and units).
    */
   number?: { asksUnit: boolean; short: string; full: string } | null;
+  /** Fill in the blanks: each blank's menu options (null for a typed blank), the answers, and the key in words. */
+  blanks?: { options: (string[] | null)[]; answers: string[]; key: string[] } | null;
   /** Its pictures (the teacher's own question), by picture id. */
   pictures?: PictureMap;
+  /** Its shared passage (K5), printed once before its run of questions. */
+  passage?: { id: string; html: string };
 };
 
 /** One version's answers as letters ("?" where a question has no key; a number question's answer as written). */
 export function answerLetters(questions: PrintedQuestion[]): string[] {
-  return questions.map((q) => (q.number ? q.number.short : q.correct === null ? "?" : letter(q.correct)));
+  return questions.map((q) =>
+    q.blanks ? q.blanks.answers.join(" / ") : q.number ? q.number.short : q.rightSet ? (q.rightSet.length ? q.rightSet.map(letter).join(", ") : "?") : q.correct === null ? "?" : letter(q.correct),
+  );
 }
 
 /** The summary grid: a row per version, a column per question number. */

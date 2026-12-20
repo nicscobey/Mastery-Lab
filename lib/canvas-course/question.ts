@@ -2,10 +2,13 @@
 // quizzes and New Quizzes write the same) → a STEMwise question, or the reason
 // it can't come over yet.
 
+import { BLANK_TYPES, canvasBlanks, type BlankPayload, type CanvasBlankResponse } from "@/lib/canvas-blanks";
+import { canvasRightSet, rightPositions } from "@/lib/canvas-choices";
 import { canvasNumberSpec, type Cond } from "@/lib/canvas-number";
 import { LIMITS } from "@/lib/import-limits";
 import type { NumberSpec } from "@/lib/number-answer";
 import { plainText } from "@/lib/question-pictures";
+import type { PassageNote } from "./passage";
 import { htmlToText, type PictureSink, type PlainText } from "./html-text";
 import { safePath } from "./zip-directory";
 import { below, child, childrenNamed, textOf, type XmlNode } from "./xml";
@@ -22,12 +25,23 @@ export type CourseQuestion = {
   warnings: string[];
   /** A number question (Canvas "Numerical"): its key. It has no choices, and `correct` is 0. */
   number?: NumberSpec;
+  /** All that apply (Canvas "Multiple answers", K2): every right choice, 1-based. `correct` is the first of them. */
+  correctSet?: number[];
+  /**
+   * Fill in the blanks (Canvas fill-in questions, K4): each blank's key, in
+   * the order its "[blank n]" appears in the prompt. No choices; `correct` is 0.
+   */
+  blanks?: BlankPayload[];
   /**
    * Its pictures (P2): each has a [[picture:<id>]] line in the prompt, a
    * choice or the explanation. `file` is where it is in the export, or null
    * when it isn't in it (a link to another website).
    */
   pictures?: CoursePicture[];
+  /** The passage it is about (K6): the stimulus item's ident in the export. */
+  passageRef?: string;
+  /** That passage, attached by read-course.ts once the stimulus has been read. */
+  passage?: { ref: string; title: string; html: string; text: string; notes: PassageNote[] };
 };
 
 export type CoursePicture = { id: string; file: string | null; alt: string };
@@ -41,19 +55,22 @@ export type SkipReason =
   | "picture"
   | "formula"
   | "passage"
+  | "text-block"
   | "no-text"
   | "too-long"
   | "blank-choice"
   | "choices"
   | "answer"
+  | "answers"
+  | "blanks"
   | "number-answer"
   | "picture-missing"
   | "too-many-pictures"
   | "choice-pictures";
 
-export type SkippedQuestion = { sourceId: string; type: string; reason: SkipReason; preview: string };
+export type SkippedQuestion = { sourceId: string; type: string; reason: SkipReason; preview: string; passageRef?: string };
 
-const SUPPORTED = new Set(["multiple_choice_question", "true_false_question", "numerical_question"]);
+const SUPPORTED = new Set(["multiple_choice_question", "true_false_question", "numerical_question", "multiple_answers_question", ...BLANK_TYPES]);
 
 /** An XML node as the shared Canvas number reader takes it. */
 const condOf = (n: XmlNode): Cond => ({ op: n.name, text: n.text, children: n.children.map(condOf) });
@@ -136,9 +153,15 @@ function toText(node: XmlNode | undefined, sink?: PictureSink): PlainText {
 }
 
 /** Choices that talk about each other ("All of the above") keep their order. */
-const ORDERED = /\b(all|none|both|neither) of (the )?(above|these|those)\b|\b(the )?above\b|\b(both )?[a-f] (and|or|&) [a-f]\b|\bchoices? [a-f]\b/i;
+const ORDERED = /\b(all|none|both|neither) of (the )?(above|these|those)\b|\b(the )?above\b|\b(both )?[a-t] (and|or|&) [a-t]\b|\bchoices? [a-t]\b/i;
 
 export function readQuestion(item: XmlNode): CourseQuestion | SkippedQuestion {
+  const q = readOne(item);
+  const ref = metadata(item).get("parent_stimulus_item_ident")?.trim().slice(0, 100);
+  return ref ? { ...q, passageRef: ref } : q;
+}
+
+function readOne(item: XmlNode): CourseQuestion | SkippedQuestion {
   const meta = metadata(item);
   const type = meta.get("question_type") || "unknown";
   const sourceId = (meta.get("assessment_question_identifierref") || item.attrs.ident || "").slice(0, 100);
@@ -150,8 +173,8 @@ export function readQuestion(item: XmlNode): CourseQuestion | SkippedQuestion {
   const preview = plainText(prompt.text).replace(/\s+/g, " ").slice(0, 140);
   const skip = (reason: SkipReason): SkippedQuestion => ({ sourceId, type, reason, preview });
 
+  if (type === "text_only_question") return skip("text-block");
   if (!SUPPORTED.has(type)) return skip("type");
-  if (meta.get("parent_stimulus_item_ident")) return skip("passage");
   if (prompt.media) return skip("picture");
   if (prompt.formula) return skip("formula");
   if (!prompt.text) return skip("no-text");
@@ -189,6 +212,49 @@ export function readQuestion(item: XmlNode): CourseQuestion | SkippedQuestion {
     };
   }
 
+  if (BLANK_TYPES.has(type)) {
+    // Fill in the blanks (K4): lib/canvas-blanks.ts reads every form Canvas writes.
+    const responses: CanvasBlankResponse[] = [];
+    for (const r of [...below(presentation, "response_lid"), ...below(presentation, "response_str")]) {
+      const labels = [];
+      for (const l of below(r, "response_label")) {
+        const t = toText(l);
+        if (t.media) return skip("picture");
+        if (t.formula) return skip("formula");
+        const distance = Number(l.attrs.levenshtein_distance);
+        labels.push({
+          ident: (l.attrs.ident ?? "").trim(),
+          text: plainText(t.text),
+          answerType: l.attrs.answer_type ?? null,
+          scoring: l.attrs.scoring_algorithm ?? null,
+          ignoreCase: l.attrs.ignore_case === undefined ? null : l.attrs.ignore_case.toLowerCase() === "true",
+          distance: Number.isFinite(distance) ? distance : null,
+        });
+      }
+      responses.push({ ident: (r.attrs.ident ?? "").trim(), name: plainText(toText(child(r, "material")).text), labels });
+    }
+    const read = canvasBlanks({ type, prompt: prompt.text, responses, right: rightValues(item) });
+    if (!read) return skip("blanks");
+    if (read.prompt.length > LIMITS.prompt) return skip("too-long");
+    read.warnings.forEach((w) => warnings.add(w));
+    const points = Number(meta.get("points_possible"));
+    const explanation = explanationOf(item, warnings, pictures, sink);
+    const pictureProblem = picturesProblem(pictures);
+    if (pictureProblem) return skip(pictureProblem);
+    return {
+      sourceId,
+      points: Number.isFinite(points) && points > 0 ? points : null,
+      prompt: read.prompt,
+      choices: [],
+      correct: 0,
+      explanation,
+      shuffle: false,
+      warnings: [...warnings],
+      blanks: read.blanks,
+      ...(pictures.length ? { pictures } : {}),
+    };
+  }
+
   const choices: { ident: string; text: string }[] = [];
   let blank = false;
   for (const label of below(presentation, "response_label")) {
@@ -206,6 +272,21 @@ export function readQuestion(item: XmlNode): CourseQuestion | SkippedQuestion {
   if (blank) return skip("blank-choice");
   if (choices.length < LIMITS.minChoices || choices.length > LIMITS.maxChoices) return skip("choices");
 
+  // All that apply: the one full-marks rule lists every right choice.
+  let correctSet: number[] | null = null;
+  if (type === "multiple_answers_question") {
+    const rules: Cond[] = [];
+    for (const rule of below(child(item, "resprocessing"), "respcondition")) {
+      const score = child(rule, "setvar");
+      if (!score || !(Number(score.text) >= 100) || (score.attrs.action ?? "Set") !== "Set") continue;
+      const conditions = child(rule, "conditionvar");
+      if (conditions) rules.push(condOf(conditions));
+    }
+    const set = canvasRightSet(rules);
+    correctSet = set ? rightPositions(choices.map((c) => c.ident), set) : null;
+    if (!correctSet) return skip("answers");
+  }
+
   // The right answer: the rule that sets the score to 100 for one choice.
   const right = new Set<string>();
   for (const rule of below(child(item, "resprocessing"), "respcondition")) {
@@ -214,8 +295,8 @@ export function readQuestion(item: XmlNode): CourseQuestion | SkippedQuestion {
     const matches = childrenNamed(child(rule, "conditionvar"), "varequal");
     if (matches.length === 1) right.add(matches[0].text.trim());
   }
-  const correct = choices.findIndex((c) => right.has(c.ident));
-  if (right.size !== 1 || correct < 0) return skip("answer");
+  const correct = correctSet ? correctSet[0] - 1 : choices.findIndex((c) => right.has(c.ident));
+  if (!correctSet && (right.size !== 1 || correct < 0)) return skip("answer");
 
   const explanation = explanationOf(item, warnings, pictures, sink);
   const pictureProblem = picturesProblem(pictures);
@@ -232,8 +313,31 @@ export function readQuestion(item: XmlNode): CourseQuestion | SkippedQuestion {
     explanation,
     shuffle: type !== "true_false_question" && !texts.some((t) => ORDERED.test(t)),
     warnings: [...warnings],
+    ...(correctSet ? { correctSet } : {}),
     ...(pictures.length ? { pictures } : {}),
   };
+}
+
+/**
+ * What each scoring rule that gives points matches, by response: every
+ * <varequal> in its conditions that isn't inside a <not>.
+ */
+function rightValues(item: XmlNode): { respident: string; value: string }[] {
+  const out: { respident: string; value: string }[] = [];
+  const walk = (n: XmlNode) => {
+    for (const c of n.children) {
+      if (c.name === "not") continue;
+      if (c.name === "varequal") out.push({ respident: (c.attrs.respident ?? "").trim(), value: c.text.trim() });
+      else walk(c);
+    }
+  };
+  for (const rule of below(child(item, "resprocessing"), "respcondition")) {
+    const score = child(rule, "setvar");
+    if (!score || !(Number(score.text) > 0)) continue;
+    const conditions = child(rule, "conditionvar");
+    if (conditions) walk(conditions);
+  }
+  return out;
 }
 
 /**

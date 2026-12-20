@@ -6,7 +6,7 @@ import { STUDENT_TEXT } from "@/lib/student-text";
 
 const dir = join(process.cwd(), "supabase", "migrations");
 
-/** Every "alter table public.<t> … add column <c>_html" in the migrations, as "t.c". */
+/** Every "<c>_html" column the migrations add or create a table with, as "t.c". */
 function htmlColumns(): Set<string> {
   const out = new Set<string>();
   for (const f of readdirSync(dir).filter((n) => n.endsWith(".sql"))) {
@@ -36,10 +36,11 @@ test("rich text is at a level the editor has, and plain text says why", () => {
   }
 });
 
-test("choices are Short; question text and explanations are Question; instructions are Full", () => {
+test("choices are Short; question text, passages and explanations are Question; instructions are Full", () => {
   for (const t of STUDENT_TEXT) {
     if (t.column === "body_html" && t.table.endsWith("choices")) assert.equal(t.rich, "short");
     if (t.table === "resources") assert.equal(t.rich, "full");
+    if (t.table === "question_passages") assert.equal(t.rich, "question");
     if (t.column === "prompt_html" || t.column === "explanation_html") assert.equal(t.rich, "question");
     if (t.column === "instructions_html") assert.equal(t.rich, "full");
   }

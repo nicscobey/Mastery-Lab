@@ -1,4 +1,6 @@
+import type { BlankLayout } from "@/lib/blanks-answer";
 import type { PictureMap } from "@/lib/question-pictures";
+import { cardPassages, type ShownPassage } from "@/lib/passages";
 import { cardPictures } from "@/lib/question-pictures-data";
 import { io } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
@@ -85,15 +87,23 @@ export type AttemptItem = {
   /** The rich version (R1b), when the teacher wrote one. */
   promptHtml?: string | null;
   choices: { id: string; body: string; body_html?: string | null }[];
-  /** "number": the student types a number (no choices). */
-  answerType: "choice" | "number";
+  /** "number": the student types a number (no choices). "choices": All that apply (tick boxes). */
+  answerType: "choice" | "choices" | "number" | "blanks";
   /** A number question that asks for units. */
   asksUnit: boolean;
+  /** Fill in the blanks: how to draw each blank; once answered, what was written, each blank right or wrong, the answers. */
+  blanks?: BlankLayout[] | null;
+  blankAnswers?: string[] | null;
+  blankResults?: boolean[] | null;
+  blanksShown?: string[] | null;
   answered: boolean;
   voided: boolean;
   selectedChoiceId?: string;
   isCorrect?: boolean;
   correctChoiceId?: string;
+  /** All that apply, answered: the boxes ticked and the right ones. */
+  selectedChoiceIds?: string[] | null;
+  correctChoiceIds?: string[] | null;
   explanation?: string | null;
   explanationHtml?: string | null;
   responseMs?: number | null;
@@ -104,6 +114,8 @@ export type AttemptItem = {
   numberAnswer?: ShownAnswer | null;
   /** The card's pictures, by picture id (explanation pictures once answered). */
   pictures?: PictureMap;
+  /** Its shared passage (K5), shown above the question. */
+  passage?: ShownPassage;
 };
 
 export type AttemptView = {
@@ -308,8 +320,14 @@ type PayloadItem = {
   voided: boolean;
   prompt?: string;
   choices?: { id: string; body: string; body_html?: string | null }[] | null;
-  answer_type?: "choice" | "number";
+  answer_type?: "choice" | "choices" | "number" | "blanks";
   asks_unit?: boolean;
+  blanks?: BlankLayout[] | null;
+  blank_answers?: string[] | null;
+  blank_results?: boolean[] | null;
+  blanks_shown?: string[] | null;
+  selected_choice_ids?: string[] | null;
+  correct_choice_ids?: string[] | null;
   typed_answer?: string | null;
   typed_unit?: string | null;
   off_part?: OffPart | null;
@@ -343,13 +361,19 @@ export function toAttemptItem(i: PayloadItem): AttemptItem {
     prompt: i.prompt ?? null,
     promptHtml: i.prompt_html ?? null,
     choices: i.choices ?? [],
-    answerType: i.answer_type === "number" ? "number" : "choice",
+    answerType: i.answer_type === "number" ? "number" : i.answer_type === "choices" ? "choices" : i.answer_type === "blanks" ? "blanks" : "choice",
     asksUnit: i.asks_unit === true,
+    blanks: i.blanks ?? null,
+    blankAnswers: i.blank_answers ?? null,
+    blankResults: i.blank_results ?? null,
+    blanksShown: i.blanks_shown ?? null,
     answered: i.answered,
     voided: i.voided,
     selectedChoiceId: i.selected_choice_id,
     isCorrect: i.is_correct,
     correctChoiceId: i.correct_choice_id,
+    selectedChoiceIds: i.selected_choice_ids ?? null,
+    correctChoiceIds: i.correct_choice_ids ?? null,
     explanation: i.explanation,
     explanationHtml: i.explanation_html ?? null,
     responseMs: i.response_ms ?? null,
@@ -395,6 +419,8 @@ export async function getAttempt(attemptId: string): Promise<AttemptView | null>
     items.map((i) => ({ itemId: i.itemId, texts: [i.prompt, ...i.choices.map((c) => c.body), i.explanation] })),
   );
   for (const i of items) if (pictures[i.itemId]) i.pictures = pictures[i.itemId];
+  const passages = await cardPassages(supabase, items.map((i) => i.itemId));
+  for (const i of items) if (passages[i.itemId]) i.passage = passages[i.itemId];
 
   return {
     attemptId: p.attempt_id,

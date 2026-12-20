@@ -19,6 +19,7 @@ export const STUDENT_TEXT: readonly StudentText[] = [
   { table: "unit_notes", column: "body_html", rich: "short", where: "Units list: a Text entry (a short note in the list)" },
   { table: "units", column: "overview_html", rich: "full", where: "Units list: the unit's overview, under its title" },
   { table: "questions", column: "prompt_html", rich: "question", where: "Question bank and test builder: Question" },
+  { table: "question_passages", column: "body_html", rich: "question", where: "Skill page: a shared passage" },
   { table: "question_choices", column: "body_html", rich: "short", where: "Question bank and test builder: each choice" },
   { table: "question_answer_keys", column: "explanation_html", rich: "question", where: "Question bank and test builder: Explanation" },
   { table: "video_questions", column: "prompt_html", rich: "question", where: "Unit video: Question" },

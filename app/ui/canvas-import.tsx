@@ -12,6 +12,7 @@ import { importQuestionBatch, type ImportTarget } from "@/lib/import-actions";
 import { IMPORT_BATCH_SIZE } from "@/lib/import-limits";
 import { numberKeySummary } from "@/lib/number-answer";
 import { classUnitsPath, skillPath } from "@/lib/paths";
+import { CHOICE_LETTERS } from "@/lib/choice-letters";
 
 type Objective = { id: string; label: string };
 type Unit = { id: string; title: string };
@@ -142,6 +143,8 @@ function CanvasImportSteps({
         correctIndex: q.correctIndex,
         explanation: q.explanation,
         ...(q.number ? { number: q.number } : {}),
+        ...(q.correctSet ? { correctSet: q.correctSet } : {}),
+        ...(q.blanks ? { blanks: q.blanks } : {}),
       }));
       let target: ImportTarget =
         destination === "new"
@@ -325,6 +328,26 @@ function CanvasImportSteps({
                         Question {n + 1}
                       </p>
                       <p className="mt-1 whitespace-pre-wrap text-slate-900">{q.prompt}</p>
+                      {q.correctSet && (
+                        <p className="mt-1 text-xs font-medium text-violet-800" data-testid="import-preview-all-that-apply">
+                          All that apply
+                        </p>
+                      )}
+                      {q.blanks && (
+                        <div data-testid="import-preview-blanks">
+                          <p className="mt-1 text-xs font-medium text-violet-800">Fill in the blanks</p>
+                          <ul className="mt-3 space-y-1.5">
+                            {q.blanks.map((b, i) => (
+                              <li key={i} className="rounded-md border border-accent-300 bg-accent-50 px-3 py-1.5 text-accent-900">
+                                <span className="font-semibold">Blank {i + 1}:</span>{" "}
+                                {b.kind === "dropdown"
+                                  ? `${b.options[b.correct - 1]} (a menu of ${b.options.length})`
+                                  : `${b.answers.join(" or ")}${b.rule === "typo" ? " (one typo allowed)" : b.rule === "contains" ? " (contains the word)" : ""}`}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
                       {q.number && (
                         <p
                           className="mt-3 rounded-md border border-accent-300 bg-accent-50 px-3 py-1.5 text-accent-900"
@@ -333,9 +356,9 @@ function CanvasImportSteps({
                           Number answer. {numberKeySummary(q.number)}
                         </p>
                       )}
-                      <ul className={q.number ? "hidden" : "mt-3 space-y-1.5"}>
+                      <ul className={q.number || q.blanks ? "hidden" : "mt-3 space-y-1.5"}>
                         {q.choices.map((c, i) => {
-                          const correct = i + 1 === q.correctIndex;
+                          const correct = q.correctSet ? q.correctSet.includes(i + 1) : i + 1 === q.correctIndex;
                           return (
                             <li
                               key={i}
@@ -345,7 +368,7 @@ function CanvasImportSteps({
                                   : "border-slate-200 text-slate-700"
                               }`}
                             >
-                              <span className="font-semibold">{"ABCDEF"[i]}.</span>
+                              <span className="font-semibold">{CHOICE_LETTERS[i]}.</span>
                               <span className="min-w-0 flex-1">{c}</span>
                               {correct && <span className="shrink-0 text-xs font-semibold text-accent-700">Correct</span>}
                             </li>

@@ -2,6 +2,7 @@
 // page and the report say the same things.
 
 import type { Note, PageFile, PageRole } from "./plan";
+import { MAX_CHOICES, MIN_CHOICES } from "@/lib/choice-letters";
 import type { SkipReason } from "./question";
 
 export type ImportStatus = "uploading" | "reading" | "review" | "importing" | "done" | "failed" | "canceled";
@@ -98,7 +99,9 @@ export function skipGroup(s: { type: string; reason: SkipReason }): string {
     case "formula":
       return "Has a formula STEMwise couldn't turn into text";
     case "passage":
-      return "Goes with a shared passage: passages can't come over yet";
+      return "Its passage couldn't come over (it's missing, only a video, or too long)";
+    case "text-block":
+      return "Text without a question isn't brought over yet";
     case "no-text":
       return "Has no question text";
     case "too-long":
@@ -106,9 +109,13 @@ export function skipGroup(s: { type: string; reason: SkipReason }): string {
     case "blank-choice":
       return "Has a blank answer choice";
     case "choices":
-      return "Has too many or too few answer choices (STEMwise takes 2 to 6)";
+      return `Has too many or too few answer choices (STEMwise takes ${MIN_CHOICES} to ${MAX_CHOICES})`;
     case "answer":
       return "Doesn't have exactly one right answer marked in Canvas";
+    case "answers":
+      return "Multiple answers: its right answers couldn't be read";
+    case "blanks":
+      return "Fill in the blanks: its blanks couldn't be read";
     case "number-answer":
       return "Number answer: its right answer couldn't be read";
     case "picture-missing":
@@ -158,6 +165,16 @@ export function noteText(note: Note): { text: string; attention: boolean } | nul
       return look(`${countOf(n, "group")} of questions ${n === 1 ? "was" : "were"} left out, because nothing from ${n === 1 ? "its bank" : "their banks"} came over.`);
     case "passages":
       return quiet(`${countOf(n, "passage or text block", "passages or text blocks")} can't come over yet.`);
+    case "passages-come":
+      return quiet(`${countOf(n, "passage")} come${n === 1 ? "s" : ""} over with ${n === 1 ? "its" : "their"} questions.`);
+    case "passage-partial":
+      return quiet(`Passage “${note.text ?? "Passage"}”: ${n.toLocaleString("en-US")} of its ${countOf(note.total ?? n, "question")} came over.`);
+    case "passage-links":
+      return quiet(`${countOf(n, "passage")} had links into Canvas: they keep their words, without the link.`);
+    case "passage-pictures":
+      return quiet(`${countOf(n, "passage")} had pictures or videos: pictures show their description in words for now, and videos are left out.`);
+    case "text-blocks":
+      return quiet(`Text without a question isn't brought over yet (${countOf(n, "block")} of text).`);
     case "access-code":
       return quiet("Its Canvas access code isn't copied. Set a new one in STEMwise if you want one.");
     case "picture-missing":

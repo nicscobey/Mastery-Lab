@@ -172,6 +172,11 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
                         {i.typed ? "Most common wrong answer" : "Most-picked wrong answer"}: {i.topWrong} ({i.topWrongCount})
                       </p>
                     )}
+                    {i.blankWrong?.map((w) => (
+                      <p key={w.n} className="mt-0.5 text-xs text-red-800" data-testid="blank-top-wrong">
+                        Blank {w.n}, most common wrong answer: &ldquo;{w.answer}&rdquo; ({w.count})
+                      </p>
+                    ))}
                   </div>
                 </li>
               ))}

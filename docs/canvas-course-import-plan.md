@@ -192,6 +192,15 @@ again after pictures (P2, branch `canvas-question-pictures`): **2,115**
 questions come over, 271 of them number questions. 213 of them have
 pictures (392 picture files, all in the export, all PNG or JPEG).
 
+Re-run on 2026-12-20 after the K batches (K1–K4 more choices, All that
+apply and fill in the blanks; K6 passages, branch `canvas-passages`):
+**2,257** different questions come over: 2,115 after P2, 2,142 after K1
+and K2, 2,226 after K4, 2,257 after K6.
+K6 adds 31 questions in 10 passages. 8 of those passages have some
+questions left behind (mostly essays). 6 blocks of text without a question
+are counted and stay behind. Reading and planning the file took about
+1.3–1.8 s on this computer.
+
 | What | Questions left behind today |
 |---|---|
 | Number answers | 284 |
@@ -204,7 +213,7 @@ pictures (392 picture files, all in the export, all PNG or JPEG).
 | ~~Pictures in multiple choice, true/false and number questions~~ **Done (P2).** 213 of the 223 come over. 9 have a picture that isn't a file in the export (a link to another website or to Canvas); 1 has two pictures in one choice. | 10 |
 | Fill in the blank | 85 |
 | Hot spot (click the picture) | 74 |
-| Shared passage with multiple choice, true/false or a number question | 44 |
+| ~~Shared passage with multiple choice, true/false or a number question~~ **Done (K6).** 31 come over with their passages (10 passages). The other 14 go with a passage that is only a video, so they stay behind. | 14 |
 | Essay | 37 |
 | Matching | 27 |
 | Multiple answers (designed: `docs/canvas-import-phase-2-design.md`) | 17 |

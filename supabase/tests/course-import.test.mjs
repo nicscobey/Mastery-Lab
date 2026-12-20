@@ -459,3 +459,155 @@ test("pictures (P2): only the import's teacher, during review, with their own up
   // A student can't read the import's pictures.
   assert.equal((await s.as(student, 'select pictures from public.course_imports where id = $1', [id])).length, 0);
 });
+
+test('All that apply (K2): banks and quizzes make All that apply questions with every right choice', async () => {
+  const course = await newCourse();
+  const multi = (id, extra = {}) => question(id, { choices: ['Iron', 'Neon', 'Copper', 'Sulfur'], correct: 1, correctSet: [1, 3], ...extra });
+  const items = [
+    unit('m1', 'Unit 1'),
+    bank('m', 2, { content: { questions: [multi('m-1'), question('m-2')] } }),
+    quiz('t', 'assessment', [{ kind: 'question', question: multi('in-t', { points: 4 }) }]),
+  ];
+  const made = await run(await staged(course, items));
+  assert.ok(Object.values(made).every((r) => r.status === 'imported'), JSON.stringify(Object.values(made).map((r) => [r.status, r.notes])));
+  const sets = async (where, args) => s.owner(
+    `select q.prompt, q.answer_type,
+            (select json_agg(c.position order by c.position) from public.question_choice_keys k
+               join public.question_choices c on c.id = k.choice_id where k.question_id = q.id) as right_set
+       from public.questions q where ${where} order by q.prompt`, args);
+  assert.deepEqual(await sets('q.objective_id = $1', [made.m.result_id]), [
+    { prompt: 'Question m-1', answer_type: 'choices', right_set: [1, 3] },
+    { prompt: 'Question m-2', answer_type: 'choice', right_set: null },
+  ]);
+  const [onTest] = await sets('q.id in (select question_id from public.assessment_items where assessment_id = $1)', [made.t.result_id]);
+  assert.deepEqual(onTest, { prompt: 'Question in-t', answer_type: 'choices', right_set: [1, 3] });
+  const [{ points }] = await s.owner('select points::float8 as points from public.assessment_items where assessment_id = $1', [made.t.result_id]);
+  assert.equal(points, 4);
+});
+
+test('Fill in the blanks (K4): banks and quizzes make Fill in the blanks questions with each blank\'s key; blanks that don\'t match fail their item', async () => {
+  const course = await newCourse();
+  const blanks = [
+    { kind: 'typed', answers: ['hydroxide'], rule: 'exact', match_case: true },
+    { kind: 'dropdown', options: ['ionic', 'covalent'], correct: 1, shuffle: true },
+    { kind: 'typed', answers: ['4'], rule: 'exact', match_case: false },
+  ];
+  const fill = (id, extra = {}) => question(id, { prompt: `Question ${id}: iron(II) [blank 1], [blank 2], [blank 3]`, choices: [], correct: 0, shuffle: false, blanks, ...extra });
+  const items = [
+    unit('m1', 'Unit 1'),
+    bank('f', 2, { content: { questions: [fill('f-1'), question('f-2')] } }),
+    quiz('t', 'assessment', [{ kind: 'question', question: fill('in-t', { points: 3 }) }]),
+  ];
+  const made = await run(await staged(course, items));
+  assert.equal(made.f.status, 'imported');
+  assert.equal(made.t.status, 'imported');
+  const keys = async (where, args) => s.owner(
+    `select q.prompt, q.answer_type,
+            (select json_agg(json_build_array(k.kind, k.answers, k.correct_option, k.rule, k.match_case) order by k.position)
+               from public.question_blank_keys k where k.question_id = q.id) as key
+       from public.questions q where ${where} order by q.prompt`, args);
+  const expected = [
+    ['typed', ['hydroxide'], null, 'exact', true],
+    ['dropdown', ['ionic', 'covalent'], 1, 'exact', true],
+    ['number', ['4'], null, 'exact', false],
+  ];
+  assert.deepEqual(await keys('q.objective_id = $1', [made.f.result_id]), [
+    { prompt: 'Question f-1: iron(II) [blank 1], [blank 2], [blank 3]', answer_type: 'blanks', key: expected },
+    { prompt: 'Question f-2', answer_type: 'choice', key: null },
+  ]);
+  const [onTest] = await keys('q.id in (select question_id from public.assessment_items where assessment_id = $1)', [made.t.result_id]);
+  assert.deepEqual(onTest, { prompt: 'Question in-t: iron(II) [blank 1], [blank 2], [blank 3]', answer_type: 'blanks', key: expected });
+  const [{ points }] = await s.owner('select points::float8 as points from public.assessment_items where assessment_id = $1', [made.t.result_id]);
+  assert.equal(points, 3);
+
+  // The database checks the blanks again: a text whose blanks don't match its
+  // key is refused, so the job marks that item failed and nothing of it stays.
+  const other = await newCourse(teacher, 'Chemistry again');
+  const id = await staged(other, [unit('m1', 'Unit 1'), bank('bad', 1, { content: { questions: [fill('bad-1', { prompt: 'Question bad-1: only [blank 1]' })] } })]);
+  await s.as(teacher, 'select public.begin_course_import($1)', [id]);
+  const { token } = await claim(id);
+  const bad = (await rows(id)).find((r) => r.source_id === 'bad');
+  await rejects(s.as(teacher, 'select public.import_course_item($1, $2, $3)', [id, token, bad.id]), '22023');
+  const [{ n }] = await s.owner("select count(*)::int as n from public.questions where prompt like 'Question bad-1%'");
+  assert.equal(n, 0);
+});
+
+test('passages (K6): a stimulus becomes one passage per skill, linked to its questions; again makes no copies', async () => {
+  const course = await newCourse();
+  const passage = (ref, title) => ({
+    ref, title, notes: [],
+    html: `<p>${title}: <strong>Iron 45%</strong></p><table><tbody><tr><td>Cereal</td><td>8</td></tr></tbody></table><p><span data-math="m = \\rho V"></span></p>`,
+    text: `${title}: Iron 45%\nCereal | 8\nm = \\rho V`,
+  });
+  const about = (id, p, extra = {}) => question(id, { passage: p, passageRef: p.ref, ...extra });
+  const label = passage('stim1', 'The cereal box');
+  const items = [
+    unit('m1', 'Unit 1'),
+    bank('a', 3, { content: { questions: [about('a-1', label), about('a-2', label), question('a-3')] } }),
+    quiz('p', 'practice', [{ kind: 'question', question: about('in-p', passage('stim2', 'Bread recipe')) }]),
+    // The same stimulus in an assessment's own questions: a passage of its own there.
+    quiz('t', 'assessment', [{ kind: 'question', question: about('in-t', label) }, { kind: 'question', question: about('in-t2', label) }]),
+  ];
+  const made = await run(await staged(course, items));
+  assert.ok(Object.values(made).every((r) => r.status === 'imported'), JSON.stringify(Object.values(made).map((r) => [r.status, r.notes])));
+
+  const linked = (where, args) => s.owner(
+    `select q.prompt, p.title, p.body_html, p.body_text, p.objective_id = q.objective_id as same_skill, p.id as passage
+       from public.questions q left join public.question_passages p on p.id = q.passage_id
+      where ${where} order by q.prompt`, args);
+  const bankQs = await linked('q.objective_id = $1', [made.a.result_id]);
+  assert.deepEqual(bankQs.map((q) => [q.prompt, q.title, q.same_skill]), [
+    ['Question a-1', 'The cereal box', true], ['Question a-2', 'The cereal box', true], ['Question a-3', null, null],
+  ]);
+  assert.equal(bankQs[0].passage, bankQs[1].passage, 'one passage for both');
+  assert.match(bankQs[0].body_html, /<table>.*data-math/);
+  assert.match(bankQs[0].body_text, /Iron 45%/);
+
+  const [own] = await linked(`q.prompt = 'Question in-p' and q.objective_id in (select id from public.learning_objectives where course_id = $1)`, [course]);
+  assert.deepEqual([own.title, own.same_skill], ['Bread recipe', true]);
+
+  const testQs = await s.owner(
+    `select q.prompt, p.title, p.id as passage, p.objective_id = t.test_only_objective_id as test_skill
+       from public.assessment_items i join public.questions q on q.id = i.question_id
+       join public.assessments t on t.id = i.assessment_id
+       left join public.question_passages p on p.id = q.passage_id
+      where i.assessment_id = $1 order by i.position`, [made.t.result_id]);
+  assert.deepEqual(testQs.map((q) => [q.prompt, q.title, q.test_skill]), [['Question in-t', 'The cereal box', true], ['Question in-t2', 'The cereal box', true]]);
+  assert.equal(testQs[0].passage, testQs[1].passage);
+  assert.notEqual(testQs[0].passage, bankQs[0].passage, 'each skill has its own');
+
+  const passages = async () => (await s.owner('select count(*)::int as n from public.question_passages where teacher_id = $1', [teacher]))[0].n;
+  assert.equal(await passages(), 3);
+
+  // The same course again, with one more question about the cereal box: it
+  // joins the passage already there, and nothing is copied.
+  const again = await run(await staged(course, [
+    unit('m1', 'Unit 1'),
+    bank('a', 4, { content: { questions: [about('a-1', label), about('a-2', label), question('a-3'), about('a-4', label)] } }),
+    ...items.slice(2),
+  ]));
+  assert.equal(again.a.result_id, made.a.result_id);
+  assert.equal(await passages(), 3);
+  const [fourth] = await linked(`q.objective_id = $1 and q.prompt = 'Question a-4'`, [made.a.result_id]);
+  assert.equal(fourth.passage, bankQs[0].passage);
+
+  // A student can't reach the import's passage step.
+  await rejects(s.as(student, 'select private.import_question_passage($1, $2)', [own.passage, '{}']), '42501');
+});
+
+test('passages (K6): a passage the database won\'t take fails its item, and nothing is half made', async () => {
+  const course = await newCourse();
+  const empty = { ref: 'stim9', title: 'Nothing here', html: '<p> </p>', text: ' ', notes: [] };
+  const id = await staged(course, [bank('e', 2, { content: { questions: [question('e-1', { passage: empty }), question('e-2')] } }), bank('f', 1)]);
+  await s.as(teacher, 'select public.begin_course_import($1)', [id]);
+  const { token } = await claim(id);
+  const [e, f] = await rows(id);
+  await rejects(s.as(teacher, 'select public.import_course_item($1, $2, $3)', [id, token, e.id]), '22023');
+  await s.as(teacher, `select public.fail_course_item($1, $2, $3, 'failed')`, [id, token, e.id]);
+  await s.as(teacher, 'select public.import_course_item($1, $2, $3)', [id, token, f.id]);
+  await s.as(teacher, 'select public.finish_course_import($1, $2)', [id, token]);
+  const skills = await s.owner(`select title from public.learning_objectives where course_id = $1 and kind = 'skill'`, [course]);
+  assert.deepEqual(skills, [{ title: 'Bank f' }]);
+  const [{ n }] = await s.owner(`select count(*)::int as n from public.question_passages where title = 'Nothing here'`);
+  assert.equal(n, 0);
+});

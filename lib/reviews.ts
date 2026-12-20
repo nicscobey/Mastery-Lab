@@ -1,4 +1,5 @@
 import { io } from "next/cache";
+import { specFromKey, type BlankSpec } from "@/lib/blanks-answer";
 import type { PictureMap } from "@/lib/question-pictures";
 import { isUuid } from "@/lib/classes";
 import { allRows } from "@/lib/supabase/rows";
@@ -467,7 +468,11 @@ export type PreviewQuestion = {
   choices: { id: string; body: string; body_html?: string | null }[];
   /** Null for a number question (`number` holds its key). */
   correctChoiceId: string | null;
+  /** All that apply: every right choice (null for other questions). */
+  correctChoiceIds: string[] | null;
   number: NumberSpec | null;
+  /** Fill in the blanks: each blank's key (null for other questions). */
+  blanks: BlankSpec[] | null;
   explanation: string | null;
   /** Its pictures (the teacher's own question), by picture id. */
   pictures: PictureMap;
@@ -507,7 +512,7 @@ export async function getReviewPreview(teacherId: string, reviewId: string): Pro
       id: o.id,
       title: o.title,
       questions: (details[i]?.questions ?? [])
-        .filter((q) => q.status === "active" && (q.correctChoiceId || q.number))
+        .filter((q) => q.status === "active" && (q.correctChoiceId || q.number || q.correctChoiceIds.length || q.blanks.length))
         .map((q) => ({
           id: q.id,
           prompt: q.prompt,
@@ -516,7 +521,9 @@ export async function getReviewPreview(teacherId: string, reviewId: string): Pro
           shuffleChoices: q.shuffleChoices,
           choices: [...q.choices].sort((a, b) => a.position - b.position).map((c) => ({ id: c.id, body: c.body, body_html: c.body_html ?? null })),
           correctChoiceId: q.correctChoiceId,
+          correctChoiceIds: q.answerType === "choices" ? q.correctChoiceIds : null,
           number: q.answerType === "number" ? q.number : null,
+          blanks: q.answerType === "blanks" ? q.blanks.map(specFromKey) : null,
           explanation: q.explanation,
           pictures: q.pictures,
         })),

@@ -2,9 +2,11 @@
 
 import { plainText } from "@/lib/question-pictures";
 import Link from "next/link";
-import { useActionState, useId, useRef, useState, useTransition } from "react";
+import { useActionState, useCallback, useId, useRef, useState, useTransition } from "react";
 import { inputClass, primaryButtonClass } from "@/app/ui/form-styles";
 import { NumberAnswerFields } from "@/app/ui/number-answer-fields";
+import { BlankFields } from "@/app/ui/blank-fields";
+import type { BlankSpec } from "@/lib/blanks-answer";
 import { FullEditor } from "@/app/ui/editor/full-editor";
 import { QuestionRichField } from "@/app/ui/question-rich-field";
 import { correctLabel } from "@/lib/class-units";
@@ -23,6 +25,8 @@ import {
   type BuilderItem,
 } from "@/lib/test-rules";
 import type { BuilderQuestion, BuilderSkill } from "@/lib/tests";
+import { CHOICE_LETTERS, LONG_CHOICE_LIST, MAX_CHOICES } from "@/lib/choice-letters";
+import { NO_FORM } from "@/lib/choices-answer";
 
 // The test builder (docs/redesign-phase-8-plan.md, 8a): settings on top, the
 // test's questions grouped by skill on the left, and Add questions on the
@@ -207,7 +211,9 @@ function ItemRow({
               ? "Draft: activate it on its skill page before publishing"
               : held
                 ? "Held out of practice until this assessment closes"
-                : null}
+                : question?.passage
+                  ? `With its passage: ${question.passage}`
+                  : null}
         </span>
       </span>
       <PointsInput item={item} disabled={locked} onChange={onChange} />
@@ -430,6 +436,7 @@ function PickQuestions({
                                 `Correct in practice: ${correct.text}`,
                                 q.topWrong && `most picked wrong: “${q.topWrong}”`,
                                 q.held && "held for another test",
+                                q.passage && `with its passage: ${q.passage}`,
                               ]
                                 .filter(Boolean)
                                 .join(" · ")}
@@ -535,8 +542,7 @@ function RandomBlock({
   );
 }
 
-const MAX_CHOICES = 6;
-const letters = "ABCDEF";
+const letters = CHOICE_LETTERS;
 
 function WriteQuestion({ courseId, testId, skills, units }: { courseId: string; testId: string; skills: BuilderSkill[]; units: Units }) {
   // A new form after each save.
@@ -567,12 +573,27 @@ function WriteFields({
   const [choices, setChoices] = useState(() => [0, 1, 2, 3].map((key) => ({ key, body: "" })));
   const [correct, setCorrect] = useState<number | null>(null);
   const [saveTo, setSaveTo] = useState<"test" | "existing" | "new">("test");
-  const [answerType, setAnswerType] = useState<"choice" | "number">("choice");
+  const [answerType, setAnswerType] = useState<"choice" | "choices" | "number" | "blanks">("choice");
+  // Fill in the blanks (K3): the blanks in the question, in order, and each one's answer.
+  const [prompt, setPrompt] = useState({ plain: "", html: "" });
+  const [blankKeys, setBlankKeys] = useState<string[]>([]);
+  const [blankSpecs, setBlankSpecs] = useState<Record<string, BlankSpec>>({});
+  const onBlankKeys = useCallback((keys: string[]) => setBlankKeys((old) => (old.join() === keys.join() ? old : keys)), []);
+  // All that apply: the right choices, by key.
+  const [rightKeys, setRightKeys] = useState<number[]>([]);
+  const multi = answerType === "choices";
 
-  function chooseType(next: "choice" | "number") {
+  function chooseType(next: "choice" | "choices" | "number" | "blanks") {
     if (next === answerType) return;
     const filled = choices.filter((c) => c.body.trim()).length;
-    if (next === "number" && filled > 0 && !window.confirm(`Switch to a number answer? Saving removes the ${filled} ${filled === 1 ? "choice" : "choices"}.`)) return;
+    if (next === "blanks" && filled > 0 && answerType !== "number" && !window.confirm(`Switch to fill in the blanks? Saving removes the ${filled} ${filled === 1 ? "choice" : "choices"}.`)) return;
+    if (next === "number" && answerType !== "blanks" && filled > 0 && !window.confirm(`Switch to a number answer? Saving removes the ${filled} ${filled === 1 ? "choice" : "choices"}.`)) return;
+    // One answer <-> All that apply keeps what is marked right.
+    if (next === "choices" && answerType === "choice" && correct !== null && rightKeys.length === 0 && choices[correct]) setRightKeys([choices[correct].key]);
+    if (next === "choice" && answerType === "choices") {
+      const first = choices.findIndex((c) => rightKeys.includes(c.key));
+      setCorrect(first < 0 ? null : first);
+    }
     setAnswerType(next);
   }
 
@@ -580,9 +601,18 @@ function WriteFields({
     <form action={action} className="space-y-4" data-testid="write-question">
       <input type="hidden" name="correct" value={correct === null ? "" : correct + 1} />
       <input type="hidden" name="answerType" value={answerType} />
-      <QuestionRichField name="prompt" label="Question" initialText="" where="question" testId="write-prompt" />
-      <div role="radiogroup" aria-label="Answer type" className="inline-flex rounded-lg border border-slate-300 p-0.5" data-testid="answer-type">
-        {(["choice", "number"] as const).map((t) => (
+      <input type="hidden" name="correctSet" value={choices.flatMap((c, i) => (rightKeys.includes(c.key) ? [i + 1] : [])).join(",")} />
+      <QuestionRichField
+        name="prompt"
+        label="Question"
+        initialText=""
+        where="question"
+        testId="write-prompt"
+        onChange={(plain, html) => setPrompt({ plain, html })}
+        blanks={{ onKeys: onBlankKeys, canAdd: answerType === "blanks", count: blankKeys.length }}
+      />
+      <div role="radiogroup" aria-label="Answer type" className="inline-flex flex-wrap rounded-lg border border-slate-300 p-0.5" data-testid="answer-type">
+        {(["choice", "choices", "number", "blanks"] as const).map((t) => (
           <button
             key={t}
             type="button"
@@ -592,25 +622,51 @@ function WriteFields({
             className={`rounded-md px-3 py-1.5 text-sm font-medium ${answerType === t ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-100"}`}
             data-testid={`answer-type-${t}`}
           >
-            {t === "choice" ? "Multiple choice" : "Number"}
+            {t === "choice" ? "One answer" : t === "choices" ? "All that apply" : t === "number" ? "Number" : "Fill in the blanks"}
           </button>
         ))}
       </div>
-      {answerType === "number" ? (
+      {answerType === "blanks" ? (
+        <BlankFields
+          keys={blankKeys}
+          specs={blankSpecs}
+          onSpec={(key, spec) => setBlankSpecs((all) => ({ ...all, [key]: spec }))}
+          promptHtml={prompt.html}
+          promptText={prompt.plain}
+        />
+      ) : answerType === "number" ? (
         <NumberAnswerFields initial={null} />
       ) : (
       <fieldset>
-        <legend className="block text-sm font-medium text-slate-700">Answer choices (mark the correct one)</legend>
+        <legend className="block text-sm font-medium text-slate-700">
+          {multi ? "Answer choices (tick every right one; students see \u201cSelect all that apply.\u201d)" : "Answer choices (mark the correct one)"}
+        </legend>
         <ol className="mt-1 space-y-2">
           {choices.map((c, i) => (
             <li key={c.key} className="flex items-center gap-2">
+              {multi ? (
+                <input
+                  type="checkbox"
+                  // Out of the form's reset (see NO_FORM): "correctSet" posts the ticks.
+                  form={NO_FORM}
+                  checked={rightKeys.includes(c.key)}
+                  onChange={(e) => {
+                    const on = e.target.checked;
+                    setRightKeys((all) => (on ? [...all, c.key] : all.filter((k) => k !== c.key)));
+                  }}
+                  aria-label={`Choice ${letters[i]} is right`}
+                  data-testid={`write-right-${letters[i]}`}
+                />
+              ) : (
               <input
                 type="radio"
                 name={`${id}-correct`}
+                form={NO_FORM}
                 checked={correct === i}
                 onChange={() => setCorrect(i)}
                 aria-label={`Choice ${letters[i]} is correct`}
               />
+              )}
               <span className="w-4 text-sm font-semibold text-slate-500">{letters[i]}</span>
               <input type="hidden" name="choice_html" value={c.body} />
               <div className="min-w-0 flex-1">
@@ -631,6 +687,7 @@ function WriteFields({
                   type="button"
                   onClick={() => {
                     setChoices((all) => all.filter((x) => x.key !== c.key));
+                    setRightKeys((all) => all.filter((k) => k !== c.key));
                     setCorrect((k) => (k === null || k === i ? null : k > i ? k - 1 : k));
                   }}
                   aria-label={`Remove choice ${letters[i]}`}
@@ -650,6 +707,11 @@ function WriteFields({
           >
             + Add a choice
           </button>
+        )}
+        {choices.length > LONG_CHOICE_LIST && (
+          <p className="mt-2 text-xs text-slate-500" data-testid="long-choice-list">
+            Long lists are harder to read; most questions use 4 or 5.
+          </p>
         )}
       </fieldset>
       )}
