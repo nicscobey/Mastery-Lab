@@ -182,7 +182,7 @@ K4. **Canvas import: fill in the blanks** — *done: `canvas-fill-in-blanks`, 20
     (from K3). Every form Canvas writes; made-up fixtures.
 K5. **Shared passages** — *done (part): `shared-passages`, 2026-12-20* — branch `shared-passages` (from K4). Passages in
     a skill, kept together in tests, practice and print.
-K6. **Canvas import: passages and text blocks** — *built, spec 78 bug open: `canvas-passages`, 2026-12-20* — branch `canvas-passages`
+K6. **Canvas import: passages and text blocks** — *done (part): `canvas-passages`, 2026-12-20* — branch `canvas-passages`
     (from K5). Stimuli become passages; re-run the real file.
 
 Units page redesign (`docs/units-page-design.md`):

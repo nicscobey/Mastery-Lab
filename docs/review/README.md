@@ -68,7 +68,7 @@ Each has a recommended answer in the place named.
   List. One migration (adds a column, default List); the database can go
   first. Checks: unit 636, DB 517, spec 77 9 of 9 in both browsers; full browser suite 446 passed, 2 failed: spec 75 (U4's), whose fixed-point click landed below the window once U5's view switch moved the row down. Fixed the test; spec 75 rerun 11 of 11. Review: `docs/review/units-week-view.md`.
 
-# Canvas passages come over (K6, Dec 20, 2026; built, one bug open)
+# Canvas passages come over (K6, Dec 20, 2026; part of it)
 
 - **`canvas-passages`** (K6, from `shared-passages`): a Canvas reading
   passage (a New Quizzes "stimulus") comes over as a K5 passage, with
@@ -80,10 +80,11 @@ Each has a recommended answer in the place named.
   passages; the one-quiz import doesn't bring passages yet; 6 blocks of
   text with no questions stay behind until K5's text blocks are built.
   One migration; the database can go first (after K5's). Checks: DB 490
-  of 490, spec 45 passes. **Open bug: spec 78 fails twice in Chromium**
-  (passes in WebKit). After the import, the skill page showed no
-  questions. Don't deploy K6 until it's fixed. The full browser suite
-  wasn't run. Review:
+  of 490; unit 618; full browser suite 420 passed, 0 failed. Fixed
+  during checks: spec 78 failed twice in Chrome because the test's
+  made-up course gave seven passage questions the same Canvas ids as
+  another bank's, so the import rightly kept them as "already here". The
+  test data now gives them their own ids; the app is unchanged. Review:
   `docs/review/canvas-passages.md`.
 
 # Shared passages (K5, Dec 20, 2026; part of it)
