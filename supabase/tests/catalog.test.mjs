@@ -98,6 +98,8 @@ const RPCS = [
   'set_unit_visibility',
   // U2: headings, text and unit overviews.
   'new_unit_note', 'remove_unit_note', 'save_unit_note', 'save_unit_overview', 'set_unit_note_visible',
+  // U3: link and file items.
+  'new_unit_file', 'new_unit_link', 'save_unit_link',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 const ANON_RPCS = ['calendar_feed', 'calendars_to_sync', 'keep_alive', 'record_school_calendar_sync_error_by_key', 'sync_school_calendar_by_key'];
