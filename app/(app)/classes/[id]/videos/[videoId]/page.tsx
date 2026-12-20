@@ -121,6 +121,7 @@ async function Video({ courseId, videoId, tab, isNew }: { courseId: string; vide
       pending={page.pending}
       now={page.now}
       teacherEmail={user.email}
+      teacherId={user.id}
     />
   );
 }

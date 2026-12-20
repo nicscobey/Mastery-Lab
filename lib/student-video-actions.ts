@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import { createClient } from "@/lib/supabase/server";
+import { withVideoPictures } from "@/lib/student-video-pictures";
 import { toStudentQuestion, type StudentQuestion, type VideoAnswerInput } from "@/lib/video-questions";
 
 // A student's own actions on a unit video (watching progress itself goes
@@ -72,7 +73,7 @@ export async function answerVideoQuestion(
       p_typed: answer.number,
       p_unit: answer.unit,
     });
-    return answered(data, error);
+    return answered(supabase, data, error);
   }
   const choiceId = "choiceId" in answer ? answer.choiceId : null;
   const text = "text" in answer ? answer.text : null;
@@ -85,10 +86,14 @@ export async function answerVideoQuestion(
     p_choice_id: choiceId,
     p_text: text,
   });
-  return answered(data, error);
+  return answered(supabase, data, error);
 }
 
-function answered(data: unknown, error: { code?: string; message: string } | null): AnswerResult {
+async function answered(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  data: unknown,
+  error: { code?: string; message: string } | null,
+): Promise<AnswerResult> {
   if (error) {
     if (error.code === "42501") {
       return { ok: false, error: "This video isn't open for you any more. Go back to Home to see what's due.", retry: false, closed: true };
@@ -104,9 +109,12 @@ function answered(data: unknown, error: { code?: string; message: string } | nul
   }
   const r = data as Record<string, unknown>;
   revalidatePath("/");
+  // Its pictures again: a wrong try now shows the feedback's.
+  const question = toStudentQuestion(r);
+  await withVideoPictures(supabase, [question]);
   return {
     ok: true,
-    question: toStudentQuestion(r),
+    question,
     correct: r.correct === null || r.correct === undefined ? null : r.correct === true,
     finished: r.finished === true,
     earned: Number(r.earned ?? 0),

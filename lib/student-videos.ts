@@ -1,6 +1,7 @@
 import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import { createClient } from "@/lib/supabase/server";
+import { withVideoPictures } from "@/lib/student-video-pictures";
 import { toStudentQuestions, type StudentQuestions } from "@/lib/video-questions";
 import type { SkipMode, VideoSource } from "@/lib/videos";
 
@@ -117,7 +118,9 @@ export async function getMyVideoQuestions(periodVideoId: string): Promise<Studen
     if (error.code === "42501") return null;
     throw new Error("Could not load this video's questions.");
   }
-  return toStudentQuestions(data as Record<string, unknown>);
+  const questions = toStudentQuestions(data as Record<string, unknown>);
+  await withVideoPictures(supabase, questions.questions);
+  return questions;
 }
 
 /** For a teacher who opens a student's link: their own page for that video, if it's theirs. */

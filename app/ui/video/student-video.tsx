@@ -362,13 +362,13 @@ function Receipt({ video, qs, showAnswers, onShowAnswers }: { video: MyVideo; qs
               {q.kind !== "reflection" && q.graded && <> · {pointsText(questionEarned(q, qs.laterTryCredit))} of {pointsText(q.points)}</>}
               {showAnswers && (
                 <div className="mt-1 text-slate-800">
-                  <QuestionText text={q.prompt} html={q.promptHtml} className="whitespace-pre-wrap" />
+                  <QuestionText text={q.prompt} html={q.promptHtml} pictures={q.pictures} className="whitespace-pre-wrap" />
                   {q.kind === "choice" ? (
                     right ? (
                       <p>
                         Right answer:{" "}
                         <span className="font-medium">
-                          <QuestionText as="span" text={right.body} html={right.body_html} className="whitespace-pre-wrap" />
+                          <QuestionText as="span" text={right.body} html={right.body_html} pictures={q.pictures} className="whitespace-pre-wrap" label="Picture in the choice" />
                         </span>
                       </p>
                     ) : (

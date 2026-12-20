@@ -218,11 +218,14 @@ test('question bank: a number question comes from the bank and goes back to it; 
   assert.deepEqual(key.spec.answers, [{ kind: 'percent', written: '0.250', tolerance: '1' }]);
   assert.deepEqual([key.spec.sig_figs, key.spec.unit, key.spec.unit_aliases], [3, 'M', ['mol/L']]);
 
-  // A bank question with a picture stays out (video questions have no pictures yet).
-  const { q: pictured } = await one(t, 'select public.create_number_question($1, $2, $3::jsonb, null) as q', [objectiveId, 'Pictured', JSON.stringify(MOLARITY)]);
+  // A bank number question with a picture comes with it (video-question-pictures.test.mjs covers the rest).
+  const pictureId = '0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b';
+  const { q: pictured } = await one(t, 'select public.create_number_question($1, $2, $3::jsonb, null) as q', [objectiveId, `Pictured\n[[picture:${pictureId}]]`, JSON.stringify(MOLARITY)]);
   await s.owner(`insert into public.question_pictures (question_id, id, teacher_id, place, path, width, height, bytes)
-                 values ($1, gen_random_uuid(), $2, 'prompt', $3, 10, 10, 100)`, [pictured, t, `${t}/x.webp`]);
-  await rejects(s.as(t, 'select public.add_video_question_from_bank($1, $2, 30)', [videoId, pictured]), '22023', /pictures/);
+                 values ($1, $2, $3, 'prompt', $4, 10, 10, 100)`, [pictured, pictureId, t, `${t}/x.webp`]);
+  const pictureQ = (await one(t, 'select public.add_video_question_from_bank($1, $2, 30) as id', [videoId, pictured])).id;
+  assert.deepEqual(await s.as(t, 'select id, place from public.video_question_pictures where question_id = $1', [pictureQ]), [{ id: pictureId, place: 'prompt' }]);
+  await s.as(t, 'select public.remove_video_question($1)', [pictureQ]);
 
   const own = await addQ(t, videoId, 40, numberQ('Written in the video'), 'number');
   const saved = (await one(t, 'select public.save_video_question_to_bank($1, $2) as id', [own, objectiveId])).id;

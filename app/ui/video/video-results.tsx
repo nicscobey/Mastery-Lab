@@ -12,6 +12,7 @@ import { setVideoStudentDue } from "@/lib/video-actions";
 import type { TeacherVideo, VideoPeriodRow, VideoStudentRow } from "@/lib/video-data";
 import { setVideoStudentExcused, setVideoStudentExtraTries } from "@/lib/video-question-actions";
 import { showNumber } from "@/lib/number-answer";
+import { plainText } from "@/lib/question-pictures";
 import { byTime, isScored, pointsText, scoreText, type TeacherQuestion } from "@/lib/video-questions";
 import {
   heatStrip,
@@ -262,7 +263,7 @@ function QuestionRow({ q, number, answers, names }: { q: TeacherQuestion; number
       <span className="font-medium tabular-nums">
         {number}. {formatTime(q.at)}
       </span>{" "}
-      · {q.prompt}
+      · {plainText(q.prompt)}
     </p>
   );
   if (q.kind === "reflection") {
@@ -305,7 +306,7 @@ function QuestionRow({ q, number, answers, names }: { q: TeacherQuestion; number
             {r.commonWrong && (
               <>
                 {" "}
-                · most common wrong answer: <span className="font-medium text-slate-800" data-testid="video-question-common-wrong">{r.commonWrong.body}</span> ({r.commonWrong.count})
+                · most common wrong answer: <span className="font-medium text-slate-800" data-testid="video-question-common-wrong">{plainText(r.commonWrong.body)}</span> ({r.commonWrong.count})
               </>
             )}
           </>
@@ -385,7 +386,7 @@ function StudentDetail({
                   <span className="font-medium">
                     {i + 1}. {formatTime(q.at)}
                   </span>{" "}
-                  · {q.prompt}
+                  · {plainText(q.prompt)}
                 </p>
                 {tries.length === 0 ? (
                   <p className="text-xs text-slate-500">Not answered yet.</p>
@@ -398,7 +399,7 @@ function StudentDetail({
                         Try {t.try}:{" "}
                         {q.kind === "number"
                           ? `${t.text ? showNumber(t.text) : "—"}${t.unit ? ` ${t.unit}` : ""}`
-                          : (q.choices.find((c) => c.id === t.choiceId)?.body ?? "—")}{" "}
+                          : plainText(q.choices.find((c) => c.id === t.choiceId)?.body ?? "—")}{" "}
                         {(q.kind === "number" ? t.correctThen : t.choiceId === key) ? <span className="font-medium text-emerald-700">✓ right</span> : <span className="text-amber-800">not right</span>}
                       </li>
                     ))}

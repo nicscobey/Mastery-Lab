@@ -10,6 +10,7 @@ import type { QuestionKind } from "@/lib/video-questions";
 import { choicePlainFromRich, plainFromRich } from "@/lib/question-rich";
 import { sanitizeRich } from "@/lib/rich-text-levels";
 import { MAX_CHOICES } from "@/lib/choice-letters";
+import { QUESTION_PICTURES_BUCKET } from "@/lib/question-pictures-data";
 
 // Questions on a video's timeline (docs/unit-videos-design.md, V2). Every
 // write is an RPC that checks the video is the teacher's. Once students have
@@ -53,7 +54,14 @@ export type QuestionFields = {
   promptHtml?: string;
   feedbackHtml?: string;
   choicesHtml?: string[];
+  /**
+   * The pictures the text uses, as the editor's uploads give them (P1's
+   * shape). Saved after the text; undefined: the pictures don't change.
+   */
+  pictures?: SavedPicture[];
 };
+
+export type SavedPicture = { id: string; path: string; width: number; height: number; alt: string };
 
 type Rich = { prompt: string; feedback: string; choices: string[] | null };
 
@@ -90,6 +98,37 @@ async function saveRich(supabase: Awaited<ReturnType<typeof createClient>>, ques
   if (!error) return null;
   const why = plain(error).error;
   return `Saved, but not its formatting (math, tables, bold…): ${why} Save again to add it.`;
+}
+
+/** The pictures' shape (the database checks each file, size and marker). */
+function picturesOk(v: unknown): v is SavedPicture[] {
+  return (
+    Array.isArray(v) &&
+    v.length <= 20 &&
+    v.every(
+      (p) =>
+        p &&
+        typeof p === "object" &&
+        isUuid((p as SavedPicture).id) &&
+        typeof (p as SavedPicture).path === "string" &&
+        (p as SavedPicture).path.length <= 200 &&
+        Number.isInteger((p as SavedPicture).width) &&
+        Number.isInteger((p as SavedPicture).height) &&
+        typeof (p as SavedPicture).alt === "string" &&
+        (p as SavedPicture).alt.length <= 300,
+    )
+  );
+}
+
+/** Saves the question's pictures after its text, then removes files nothing uses any more. The problem in words, or null. */
+async function savePictures(supabase: Awaited<ReturnType<typeof createClient>>, questionId: string, pictures: SavedPicture[] | undefined): Promise<string | null> {
+  if (pictures === undefined) return null;
+  const { data, error } = await supabase.rpc("set_video_question_pictures", { p_question_id: questionId, p_pictures: pictures });
+  if (error) return `Saved, but not its pictures: ${plain(error).error} Save again to add them.`;
+  const unused = Array.isArray(data) ? (data as string[]) : [];
+  // Best effort: a file left behind only takes up room.
+  if (unused.length) await supabase.storage.from(QUESTION_PICTURES_BUCKET).remove(unused);
+  return null;
 }
 
 const isSecond = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 86400;
@@ -166,13 +205,15 @@ export async function addVideoQuestion(
   if (fields?.promptHtml !== undefined && !r) return tooLong;
   const rpc = r && toRpc(r.fields);
   if (!isUuid(courseId) || !isUuid(videoId) || (kind !== "choice" && kind !== "reflection" && kind !== "number") || !isSecond(at) || !rpc) return r?.rich ? tooLong : invalid;
+  if (fields.pictures !== undefined && !picturesOk(fields.pictures)) return invalid;
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("add_video_question", { p_video_id: videoId, p_kind: kind, p_at: at, p_fields: rpc });
   if (error) return plain(error);
   const richError = r.rich ? await saveRich(supabase, data as string, r.rich) : null;
+  const pictureError = await savePictures(supabase, data as string, fields.pictures);
   refresh(courseId);
   // The question is there either way: the editor opens on it, and the toast says what didn't save.
-  return { ok: true, id: data as string, message: richError ?? "Question added" };
+  return { ok: true, id: data as string, message: pictureError ?? richError ?? "Question added" };
 }
 
 export async function updateVideoQuestion(courseId: string, questionId: string, fields: QuestionFields): Promise<VideoResult> {
@@ -181,12 +222,14 @@ export async function updateVideoQuestion(courseId: string, questionId: string, 
   if (fields?.promptHtml !== undefined && !r) return tooLong;
   const rpc = r && toRpc(r.fields);
   if (!isUuid(courseId) || !isUuid(questionId) || !rpc || Object.keys(rpc).length === 0) return r?.rich ? tooLong : invalid;
+  if (fields.pictures !== undefined && !picturesOk(fields.pictures)) return invalid;
   const supabase = await createClient();
   const { error } = await supabase.rpc("update_video_question", { p_question_id: questionId, p_fields: rpc });
   if (error) return plain(error);
   const richError = r.rich ? await saveRich(supabase, questionId, r.rich) : null;
+  const pictureError = await savePictures(supabase, questionId, fields.pictures);
   refresh(courseId);
-  if (richError) return { error: richError, retry: true };
+  if (richError || pictureError) return { error: (richError ?? pictureError)!, retry: true };
   return { ok: true };
 }
 
@@ -205,8 +248,13 @@ export async function removeVideoQuestion(courseId: string, questionId: string):
   await requireTeacher();
   if (!isUuid(courseId) || !isUuid(questionId)) return invalid;
   const supabase = await createClient();
+  // Its picture files, to remove once it's gone (the bucket keeps any another question uses).
+  const { data: files } = await supabase.rpc("video_question_picture_files", { p_question_id: questionId });
   const { error } = await supabase.rpc("remove_video_question", { p_question_id: questionId });
   if (error) return plain(error);
+  const paths = Array.isArray(files) ? (files as string[]) : [];
+  // Best effort: a file left behind only takes up room.
+  if (paths.length) await supabase.storage.from(QUESTION_PICTURES_BUCKET).remove(paths);
   refresh(courseId);
   return { ok: true, message: "Question removed" };
 }
