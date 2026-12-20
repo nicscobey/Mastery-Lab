@@ -136,13 +136,25 @@ available Postgres extensions; the migration turns it on in the
 
 ## Checks
 
+All run after the last code change, with `all-that-apply` (8a0e7da) merged in.
+
 - Typecheck (`next typegen` + `tsc`): clean.
 - Lint: clean.
+- Production build: passed.
 - Unit tests (full): 600 passed, 0 failed (includes the new
   `lib/test/blanks-answer.test.ts`, 5 tests).
-- DB: `fill-in-blanks.test.mjs` 7 passed and `catalog.test.mjs` 12 passed
-  (95 tables, 92 readable, 5 new RPCs). Full DB suite: see below.
-- Browser: spec 71 (Chromium): see below.
+- DB suite (full): 481 passed, 0 failed. The first full run had one
+  failure in K1's picture test (`question-pictures.test.mjs`, "an issued
+  question's pictures are frozen"): when the first question was dealt
+  first, the student answered it too, and the next test could pick that
+  question, which has one picture rather than two. Fixed by picking the
+  dealt question that has both (537bda4). Run alone 92 times after the fix,
+  that file failed once more ("4 passed, 2 failed"); the log wasn't kept
+  and it didn't come back in the next 81 runs. Worth watching.
+- Browser, Chromium: spec 71 on its own, 8 passed. Then every spec for a
+  screen this branch changed: 07, 15, 17, 31, 32, 57, 58, 69, 71 (and the
+  specs they build on: 16, 23, 26): 95 passed, 0 failed, 0 flaky.
+- Spec 69 now expects the fourth answer type, "Fill in the blanks".
 - Full browser suite: **pending (run by the main session)**.
 
 ### DB tests as the student
