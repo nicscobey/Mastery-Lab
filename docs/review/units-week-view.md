@@ -96,7 +96,16 @@ Run in this worktree, heavy jobs one at a time through the shared lock.
     address just before the reload. Test 2 (students) didn't run (serial).
   - run 2 (after the fix): **9 passed, 0 failed** (both tests, Chromium and
     WebKit, with setup).
-- Full browser suite: **started at 12:20 and still running at the stop time** (the lock was busy before that). Its result is in `/private/tmp/claude-501/s/745457518462/scratchpad/u5-full.out`. It must pass before deploying.
+- Full browser suite (Chromium and WebKit, `npm run test:e2e`): 446
+  passed, 2 failed, 18 skipped (the same 18 as every full run), 4 didn't
+  run. Both failures were spec 75's test 1 (U4's student class page), in
+  both browsers; the 4 that didn't run are the rest of that spec.
+  - Cause: the new "View: List | Week by week" switch pushes the first
+    unit row partly below the test window. The test clicks a fixed point
+    near the row's bottom edge (to check that the whole row is a link),
+    and that point was now off-screen. The page was right.
+  - Fix (19db14f): scroll the row into view before that click. Same check.
+  - Spec 75 rerun: RERUN75
 
 ### Noticed, not changed
 
