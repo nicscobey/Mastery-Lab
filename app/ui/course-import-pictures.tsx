@@ -12,6 +12,8 @@ import { createClient } from "@/lib/supabase/client";
 // The review step's pictures (P2): while the teacher looks over the import,
 // the browser takes the pictures the questions use out of their export,
 // shrinks and uploads them. Import waits for them, and nothing else does.
+// The single-quiz import (Skills › Import from Canvas) uses it too, with the
+// file it was given and nothing saved between visits.
 
 const BUCKET = "question-pictures";
 const SAVE_EVERY = 20;
@@ -19,16 +21,22 @@ const SAVE_EVERY = 20;
 export type ImportPictures = {
   /** Every needed file is settled and saved: Import can start. */
   done: boolean;
+  /** Each file settled so far: uploaded, or why it can't be used. */
+  results: Record<string, ImportPicture>;
   view: React.ReactNode;
 };
 
 export function useImportPictures({
   importId,
+  zip,
   teacherId,
   needed,
   saved,
 }: {
-  importId: string;
+  /** The course import whose review this is: what's got ready is saved with it. None: nothing is saved (the single-quiz import). */
+  importId?: string;
+  /** The export, when the page has it itself (the single-quiz import). */
+  zip?: Blob;
   teacherId: string;
   /** The picture files the items being imported use. */
   needed: string[];
@@ -39,7 +47,7 @@ export function useImportPictures({
   // undefined: use the export this page was given (the files' or the
   // pictures' step may get it later); null: that export couldn't be read.
   const [chosen, setFile] = useState<Blob | null | undefined>(undefined);
-  const file = chosen === undefined ? heldExport(importId) : chosen;
+  const file = chosen === undefined ? (zip ?? (importId ? heldExport(importId) : null)) : chosen;
   const [results, setResults] = useState<Record<string, ImportPicture>>(saved);
   const [lost, setLost] = useState<string[]>([]);
   const [working, setWorking] = useState(0);
@@ -53,6 +61,7 @@ export function useImportPictures({
 
   const flush = useCallback(() => {
     saving.current = saving.current.then(async () => {
+      if (!importId) return;
       for (;;) {
         const batch = Object.entries(toSave.current).slice(0, 200);
         if (batch.length === 0) return;
@@ -95,7 +104,7 @@ export function useImportPictures({
           }
           known.current = { ...known.current, [f]: result };
           setResults(known.current);
-          toSave.current[f] = result;
+          if (importId) toSave.current[f] = result;
           setUnsaved(Object.keys(toSave.current).length);
           if (Object.keys(toSave.current).length >= SAVE_EVERY) flush();
         },
@@ -108,7 +117,7 @@ export function useImportPictures({
       });
       flush();
     },
-    [teacherId, flush],
+    [importId, teacherId, flush],
   );
 
   const neededKey = needed.join("\n");
@@ -138,11 +147,11 @@ export function useImportPictures({
       setProblem("That file couldn't be opened. Choose the same Canvas file you uploaded.");
       return;
     }
-    holdExport(importId, chosen);
+    if (importId) holdExport(importId, chosen);
     setFile(chosen);
   }
 
-  if (needed.length === 0) return { done: true, view: null };
+  if (needed.length === 0) return { done: true, results, view: null };
 
   const ready = needed.filter((f) => results[f] && "path" in results[f]).length;
   const unusable = needed.filter((f) => results[f] && "problem" in results[f]).length;
@@ -213,5 +222,5 @@ export function useImportPictures({
       )}
     </div>
   );
-  return { done, view };
+  return { done, results, view };
 }

@@ -1,7 +1,7 @@
 // Canvas question HTML → the plain text STEMwise questions use. The result is
 // text, never HTML, so nothing in a question can run or load anything.
-// (The single-quiz importer, lib/canvas-qti.ts, does the same in the browser
-// with DOMParser, which doesn't exist on the server.)
+// The single-quiz import (lib/canvas-qti.ts) reads questions with this too,
+// in the browser.
 
 import { latexToText } from "./latex";
 
