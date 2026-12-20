@@ -21,11 +21,11 @@ export type QuizSettings = {
   calculator: "off" | "basic" | "scientific" | null;
   attempt_counts: "highest" | "latest" | "average";
 };
-/** Something about an item the teacher should know; `code` is worded in report.ts. */
 /** A page's role (R5): what it becomes. */
 export type PageRole = "page" | "front" | "assignment" | "syllabus" | "files";
 /** An export file a page uses, with its size (for "1.4 GB to upload"). */
 export type PageFile = { path: string; bytes: number };
+/** Something about an item the teacher should know; `code` is worded in report.ts. */
 export type Note = { code: string; count?: number; text?: string; total?: number };
 export type PlannedItem = {
   kind: "unit" | "skill" | "quiz" | "page";
