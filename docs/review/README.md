@@ -36,6 +36,17 @@ Each has a recommended answer in the place named.
 5. **R6 (videos stored in STEMwise)** waits on your video hosting choice
    (`docs/resources-design.md` §5).
 
+# Files in rich text (R2, Dec 20, 2026)
+
+- **`content-files`** (R2, from `rich-text-everywhere`): **files and
+  pictures in the full editor.** Attach PDFs, Office files, audio, video
+  and pictures (from the computer, by drag and drop, or pasted from the
+  web, which is copied in); each shows as a card or a picture with a
+  description and size. Big files upload in resumable pieces. A storage
+  meter counts what a teacher has stored. One migration; the database can
+  go first. Spec 41 needs a quiet rerun. Review:
+  `docs/review/content-files.md`.
+
 # Rich text everywhere (R1b, Dec 20, 2026)
 
 - **`rich-text-everywhere`** (R1b, from `full-editor` with
