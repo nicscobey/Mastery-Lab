@@ -82,7 +82,7 @@ work is refused, as before.
     `MASTERY_MIGRATIONS_SKIP`).
   - Catalog: `note_shown` added to the row-security helpers (48).
 - Browser specs 70, 72, 75, 77 (Chromium and WebKit): **29 of 29 pass** (with the spec 75 fix from U5 merged in).
-- Full browser suite: FULL
+- Full browser suite (Chromium and WebKit, `npm run test:e2e`): **452 passed, 0 failed** (18 skipped, as every full run). Build: pass (the browser suite builds first).
 
 ## Hand test
 
