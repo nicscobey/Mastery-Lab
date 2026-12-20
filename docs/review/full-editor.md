@@ -96,6 +96,9 @@ rich text today keeps the old editor until R1b.
 12. **The toolbar is one row of buttons that wraps**, reached by Tab.
     Arrow keys between buttons (a "roving" toolbar) aren't built; every
     button has a name and shows its shortcut on hover.
+13. **The review question is in `docs/how-we-work.md`** (self-review:
+    "Rich text"). The matching rule for `docs/ux-principles.md` waits for
+    you (README, "Waiting for you" 4), since that file isn't mine to edit.
 
 ## Checks
 
@@ -103,7 +106,22 @@ rich text today keeps the old editor until R1b.
   `rich-render.test.ts` (4), and today's `rich-text.test.ts` unchanged.
 - Browser while building: spec 63 (new) in Chromium and WebKit, and the
   specs that use instructions (07, 26, 31) all pass.
-- Full checks: (filled in after the full run.)
+- Full checks, after the last change (commit ba0a0a8): typecheck, lint
+  and build pass; unit 548 passed; DB 426 passed.
+- Full browser suite (`npm run test:e2e`, Chromium and WebKit): "382
+  passed, 1 failed, 0 flaky, 18 skipped, 1 didn't run". The one failure
+  was spec 44 test 2 in Chromium: the student's Home page couldn't load
+  because a database read failed while the machine was busy (the server log
+  shows a dropped connection). R1 doesn't touch Home. Rerun once: spec 44,
+  11 passed in both browsers. (The "didn't run" is that spec's test 3,
+  which waits on test 2.) The 18 skipped are specs that run in one browser
+  only.
+- Earlier full run: two failures, both in spec 42 (page jumps), both
+  real and both fixed in ba0a0a8. Practice settings moved 43px because the
+  toolbar arrived after the page (now the toolbar and the saved text are
+  drawn first). The Overview moved at phone width late in the evening,
+  because a date's digits changed width (now same-width digits, and the
+  "(due …)" note stays on one line).
 
 ## Can the database go first?
 

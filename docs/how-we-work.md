@@ -49,6 +49,10 @@ so finish whole batches without asking for each step.
   overrides; removed or re-added students; archived items; an empty item.
 - **Every error a teacher or student can hit** shows a plain message that
   says what to do, never "Something went wrong".
+- **Rich text:** does any new place where a teacher types something
+  students read use the one editor, at the level in
+  `docs/resources-design.md` §1a (Full, Question or Short)? No plain
+  textarea for student-facing text.
 - **Wording:** never "master"/"mastery" on screen (see CLAUDE.md); teachers
   see "Assessment"; teachers never see the noun "assignment".
 - **UX:** saved state always shown; works by keyboard; works at phone width
