@@ -85,8 +85,10 @@ test("from Units: choose the file, review, import, and the report matches the cl
   await report.getByRole("link", { name: "Go to Units" }).click();
   const made = page.getByRole("region", { name: "Bread", exact: true });
   await expect(made.locator('a[href*="/practice/"]:not([href*="/new"])')).toHaveText(["Yeast practice", "Flour practice"]);
-  // U1: the two practices, the test and the page, each with a hidden eye.
+  // U1: the two practices, the test and the Bread notes page (a resource
+  // since R5), each with a hidden eye.
   await expect(made.getByTestId("eye").and(made.locator('[data-state="hidden"]'))).toHaveCount(4);
+  await expect(made.getByRole("link", { name: "Bread notes" })).toBeVisible();
   await expect(made.getByText("16 questions")).toBeVisible();
   await made.getByRole("link", { name: "Week 1 test" }).click();
   await expect(page.getByText("Own question 1").first()).toBeVisible();
