@@ -30,8 +30,12 @@ test("a question with 20 choices: letters to T, a quiet note past 10, no more af
   await page.getByRole("button", { name: "Save as draft" }).click();
   await expect(page).toHaveURL(new RegExp(`${skill}#q-[0-9a-f-]{36}$`));
 
-  // In the skill's list, the last choice is T and it's the right one.
-  const row = page.locator("li", { hasText: "Which element is a noble gas?" }).first();
+  const questionId = page.url().split("#q-")[1];
+
+  // In the skill's list (a draft, so under Drafts), the last choice is T and it's the right one.
+  await page.getByRole("link", { name: "Drafts (1)" }).click();
+  await expect(page).toHaveURL(`${skill}?status=draft`);
+  const row = page.locator(`li#q-${questionId}`);
   await row.locator("summary").click();
   await expect(row.getByText("Element T")).toBeVisible();
   await expect(row.getByText("T", { exact: true })).toBeVisible();

@@ -94,22 +94,34 @@ test('as the student: a picture once the question is dealt; an explanation pictu
   assert.deepEqual(await files(student), []);
 
   const attempt = await startAttempt(s, student, course.assignmentId);
+  // The card doesn't say which question it is (students never get ids they
+  // don't need): look it up, and skip the first question, whose picture an
+  // earlier test set.
+  const questionOf = async (itemId) =>
+    (await s.owner('select question_id as q from public.attempt_items where id = $1', [itemId]))[0].q;
   let card = await dealCard(s, student, attempt.attempt_id);
-  while (card.question_id === questions()[0]) {
+  let q = await questionOf(card.item_id);
+  // If the first question came up, the student answered it, so its own
+  // picture is rightly theirs to see too.
+  let first = { rows: [], files: [] };
+  while (q === questions()[0]) {
     await answer(s, student, card.item_id, true);
+    const rows = await s.owner('select question_id, place, path from public.question_pictures where question_id = $1', [q]);
+    first = { rows: rows.map((r) => ({ question_id: r.question_id, place: r.place })), files: rows.map((r) => r.path) };
     card = await dealCard(s, student, attempt.attempt_id);
+    q = await questionOf(card.item_id);
   }
-  const [{ q }] = await s.owner('select question_id as q from public.attempt_items where id = $1', [card.item_id]);
+  const byQuestion = (a, b) => `${a.question_id}${a.place}`.localeCompare(`${b.question_id}${b.place}`);
   const seen = await s.as(student, 'select question_id, place from public.question_pictures');
-  assert.deepEqual(seen, [{ question_id: q, place: 'prompt' }], 'the dealt question\'s picture, not its explanation\'s');
-  assert.deepEqual(await files(student), [promptFile]);
+  assert.deepEqual(seen.sort(byQuestion), [{ question_id: q, place: 'prompt' }, ...first.rows].sort(byQuestion), 'the dealt question\'s picture, not its explanation\'s');
+  assert.deepEqual(await files(student), [promptFile, ...first.files].sort());
   const link = await s.as(student, `select name from storage.objects where bucket_id = 'question-pictures' and name = $1`, [explanationFile]);
   assert.equal(link.length, 0, 'no link to the explanation picture yet');
 
   await answer(s, student, card.item_id, false);
   const places = (await s.as(student, 'select place from public.question_pictures where question_id = $1 order by place', [q])).map((r) => r.place);
   assert.deepEqual(places, ['explanation', 'prompt']);
-  assert.deepEqual(await files(student), [explanationFile, promptFile].sort());
+  assert.deepEqual(await files(student), [explanationFile, promptFile, ...first.files].sort());
 
   assert.deepEqual(await s.as(outsider, 'select id from public.question_pictures'), []);
   assert.deepEqual(await files(outsider), []);
@@ -134,7 +146,11 @@ test('an issued question\'s pictures are frozen; a revised copy has the same pic
 });
 
 test('a file is removed only when nothing uses it, and only by its teacher', async () => {
-  const q = questions()[9];
+  // One nobody has been dealt (a dealt question can't be edited).
+  const [{ q }] = await s.owner(
+    'select id as q from public.questions where id = any($1) and first_issued_at is null and id <> $2 order by id desc limit 1',
+    [questions(), questions()[0]],
+  );
   const file = `${teacher()}/${newId()}.webp`;
   await put(teacher(), file);
   await withPictures(q, file, file);
