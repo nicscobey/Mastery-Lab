@@ -48,6 +48,40 @@ Each has a recommended answer in the place named.
    hidden one isn't returned at all (a small migration on
    `units-visibility`, with a student DB test). Say "tighten it" and I will.
 
+# Week by week (U5, Dec 20, 2026)
+
+- **`units-week-view`** (U5, from `student-unit-page`): a second view of
+  the Units tab, "View: List | Week by week". Each heading starts a row
+  of days with three columns: In class, Homework and work due, and Read,
+  watch, use. It has the same eyes, ⋯ menu and Select as List, plus drag
+  to another day and "+ Add a day". Class settings › Units chooses which
+  view students start in, and students can switch. **Look at:** typing
+  (a Text's words, a heading's title) stays in List; in the week view,
+  moving is by drag only, and the keyboard moves are in List; a dropped
+  item goes last in its day; a student's switch isn't saved between
+  visits. Fixed
+  during checks: a save dropped `?view=week`, so a reload went back to
+  List. One migration (adds a column, default List); the database can go
+  first. Checks: unit 636, DB 517, spec 77 9 of 9 in both browsers; **the full browser suite was still running at the stop time.** Review: `docs/review/units-week-view.md`.
+
+# Canvas passages come over (K6, Dec 20, 2026; built, one bug open)
+
+- **`canvas-passages`** (K6, from `shared-passages`): a Canvas reading
+  passage (a New Quizzes "stimulus") comes over as a K5 passage, with
+  its questions grouped under it, in banks and quizzes. Your course: 10
+  passages and 31 questions in them come over. Questions that come over:
+  2,226 before, 2,257 after. 14 questions stay behind, because their
+  passage is only a video. **Look at:** a question never comes over
+  without its passage; the same passage used in two skills becomes two
+  passages; the one-quiz import doesn't bring passages yet; 6 blocks of
+  text with no questions stay behind until K5's text blocks are built.
+  One migration; the database can go first (after K5's). Checks: DB 490
+  of 490, spec 45 passes. **Open bug: spec 78 fails twice in Chromium**
+  (passes in WebKit). After the import, the skill page showed no
+  questions. Don't deploy K6 until it's fixed. The full browser suite
+  wasn't run. Review:
+  `docs/review/canvas-passages.md`.
+
 # Shared passages (K5, Dec 20, 2026; part of it)
 
 - **`shared-passages`** (K5, from `canvas-fill-in-blanks`): a reading

@@ -182,7 +182,7 @@ K4. **Canvas import: fill in the blanks** — *done: `canvas-fill-in-blanks`, 20
     (from K3). Every form Canvas writes; made-up fixtures.
 K5. **Shared passages** — *done (part): `shared-passages`, 2026-12-20* — branch `shared-passages` (from K4). Passages in
     a skill, kept together in tests, practice and print.
-K6. **Canvas import: passages and text blocks** — branch `canvas-passages`
+K6. **Canvas import: passages and text blocks** — *built, spec 78 bug open: `canvas-passages`, 2026-12-20* — branch `canvas-passages`
     (from K5). Stimuli become passages; re-run the real file.
 
 Units page redesign (`docs/units-page-design.md`):
@@ -195,7 +195,7 @@ U2. **Headings and Text** — *done: `unit-headings`, 2026-12-20* — branch `un
 U3. **Link and File items** — *done: `unit-links-files`, 2026-12-20* — branch `unit-links-files` (from U2). Needs R2
     (file storage).
 U4. **Student class page** — *done: `student-unit-page`, 2026-12-20* — branch `student-unit-page` (from U3).
-U5. **Week by week** — branch `units-week-view` (from U4).
+U5. **Week by week** — *done: `units-week-view`, 2026-12-20* — branch `units-week-view` (from U4).
 U6. **Import: text headers, links and home-page tables** — branch
     `canvas-units-import` (from U5). Needs K6 and R5.
 
