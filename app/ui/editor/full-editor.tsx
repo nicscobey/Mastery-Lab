@@ -356,14 +356,22 @@ export function FullEditor({
       <div id={`${id}-label`} className={hideLabel ? "sr-only" : "text-sm font-medium text-slate-900"}>
         {label}
       </div>
-      <div className="group min-w-0 flex-1 rounded-lg border border-slate-300 bg-white focus-within:border-sky-600 focus-within:ring-2 focus-within:ring-sky-200">
-        <div className={compact ? "hidden group-focus-within:block" : undefined}>
+      <div className="group relative min-w-0 flex-1 rounded-lg border border-slate-300 bg-white focus-within:border-sky-600 focus-within:ring-2 focus-within:ring-sky-200">
+        {/* Compact (a choice): the toolbar floats above the box while typing in it, so nothing on the page moves when it comes and goes. */}
+        <div
+          className={
+            compact
+              ? "absolute right-0 bottom-full left-0 z-20 mb-1 hidden rounded-lg border border-slate-200 bg-white shadow-md group-focus-within:block"
+              : undefined
+          }
+        >
           <Toolbar
             editor={editor}
             level={level}
             panel={panel}
             setPanel={setPanel}
             labelId={`${id}-label`}
+            name={`${label}: formatting`}
             onPicture={choosePicture}
           />
         </div>
@@ -470,6 +478,7 @@ function Toolbar({
   panel,
   setPanel,
   labelId,
+  name,
   onPicture,
 }: {
   editor: Editor | null;
@@ -477,6 +486,8 @@ function Toolbar({
   panel: Panel;
   setPanel: (p: Panel) => void;
   labelId: string;
+  /** The toolbar's own name ("Question: formatting"), so it isn't read as the box. */
+  name: string;
   /** Question text: "Picture" uploads a file (instead of asking for an address). */
   onPicture?: () => void;
 }) {
@@ -509,7 +520,8 @@ function Toolbar({
                     : "p",
               quote: e.isActive("blockquote"),
               inList: e.isActive("listItem") || e.isActive("taskItem"),
-              canMerge: e.can().mergeOrSplit(),
+              // Short text has no tables (and no merge command).
+              canMerge: level !== "short" && e.can().mergeOrSplit(),
               canUndo: e.can().undo(),
               canRedo: e.can().redo(),
             },
@@ -524,7 +536,7 @@ function Toolbar({
   return (
     <div
       role="toolbar"
-      aria-labelledby={labelId}
+      aria-label={name}
       aria-disabled={maybe ? undefined : true}
       className="border-b border-slate-200 p-1"
     >

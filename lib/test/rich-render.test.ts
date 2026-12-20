@@ -43,3 +43,14 @@ test("the level still applies: Short shows no frames", () => {
   assert.doesNotMatch(renderRich('<div data-embed="youtube" data-id="dQw4w9WgXcQ"></div>', "short"), /<iframe/);
   assert.equal(renderRich("", "full"), "");
 });
+
+test("a question picture is a button on screen (opens larger, by keyboard too) and a plain picture on paper", () => {
+  const id = "11111111-2222-4333-8444-555555555555";
+  const html = `<p>Look:</p><div data-picture="${id}"></div>`;
+  const pictures = { [id]: { url: "https://x.test/p.webp", width: 40, height: 30, alt: "" } };
+  const screen = renderRich(html, "question", undefined, { pictures, label: "Picture in the explanation" });
+  assert.match(screen, /<button type="button" class="q-picture q-picture-open"[^>]*aria-label="Picture in the explanation \(open larger\)"/);
+  const paper = renderRich(html, "question", undefined, { pictures, print: true, label: "Picture in the explanation" });
+  assert.doesNotMatch(paper, /<button/);
+  assert.match(paper, /<div class="q-picture"[^>]*><img src="https:\/\/x\.test\/p\.webp" alt="Picture in the explanation"/);
+});

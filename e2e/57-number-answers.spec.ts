@@ -33,7 +33,7 @@ test("1. the teacher writes a number question: the window, Try it, sig figs and 
   await signIn(page, c.teacherEmail);
   await page.goto(`/classes/${c.courseId}/skills/${c.otherSkillId}/questions/new`);
   await closeTour(page);
-  await page.getByLabel("Question").fill("How many atoms are in one mole?");
+  await page.getByLabel("Question", { exact: true }).fill("How many atoms are in one mole?");
   await page.getByTestId("answer-type-number").click();
   await expect(page.getByTestId("answer-type-number")).toHaveAttribute("aria-checked", "true");
 

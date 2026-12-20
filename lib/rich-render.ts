@@ -82,7 +82,10 @@ function drawPicture(id: string, o: PictureOptions): string {
       o.print ? "Picture missing. Reload the page before printing." : "This picture didn't load. Reload the page."
     }</div>`;
   }
-  return `<div class="q-picture" style="${box}" data-testid="question-picture"><img src="${escapeAttr(p.url)}" alt="${alt}" width="${width}" height="${height}" data-picture-id="${id}"></div>`;
+  const img = `<img src="${escapeAttr(p.url)}" alt="${alt}" width="${width}" height="${height}" data-picture-id="${id}">`;
+  if (o.print) return `<div class="q-picture" style="${box}" data-testid="question-picture">${img}</div>`;
+  // On screen it's a button (keyboard too), named like the plain-text picture.
+  return `<button type="button" class="q-picture q-picture-open" style="${box}" aria-label="${alt} (open larger)" data-picture-open="" data-testid="question-picture">${img}</button>`;
 }
 
 /** Sanitized HTML ready for the page: embeds as frames, math drawn, question pictures from their signed links. */

@@ -200,7 +200,7 @@ function RichQuestionText({
         ref={box as React.RefObject<never>}
         className={`rich-text q-rich ${as === "span" ? "block" : ""} ${print ? "q-print" : ""}`}
         onClick={(e) => {
-          const img = (e.target as HTMLElement).closest?.("img[data-picture-id]");
+          const img = (e.target as HTMLElement).closest?.("[data-picture-open]")?.querySelector("img[data-picture-id]");
           if (!img || print) return;
           // Inside a choice's label: open the picture, don't pick the choice.
           e.preventDefault();

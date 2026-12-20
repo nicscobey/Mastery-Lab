@@ -3,6 +3,10 @@
 Batches for Claude Code, top to bottom (rules: `docs/how-we-work.md`,
 "The work queue"). Claude (PM) keeps this list; Claude Code marks items done.
 
+**Any batch that adds text a teacher writes and students read uses the one
+editor, at the level in `docs/resources-design.md` §1a (Full, Question or
+Short), and adds its column to `lib/student-text.ts`.**
+
 ## To do
 
 Lab unification (design: `docs/labs/unified-lab-ux.md`, agreed with Nic
@@ -145,9 +149,14 @@ R1. **The full editor** — *done: `full-editor`, 2026-12-19* — branch `full-e
     editor library (Tiptap/ProseMirror) with everything in design §1;
     `lib/rich-text.ts` allowlist per level (Full, Question, Short); embeds
     (§2); old rich text renders unchanged.
-R1b. **Rich text everywhere teachers write for students** — branch
+R1b. **Rich text everywhere teachers write for students** — *done: `rich-text-everywhere`, 2026-12-20* — branch
     `rich-text-everywhere` (from R1, with `canvas-question-pictures` merged
     in). Design §1a's whole inventory; question pictures as picture nodes.
+R1c. **Rich text on the grader line** — after `grader-student-view` (G1–G2)
+    and `rich-text-everywhere` are both live: hand-in instructions and
+    grader comments (Question level), and the note a student sees with a
+    changed grade (Short; its `grade_overrides.student_explanation_html`
+    column is already there). Add each to `lib/student-text.ts`.
 R2. **Files, pictures and uploads** — branch `content-files` (from R1b).
     Design §3, reusing P1's upload and storage-limit code.
 R3. **Resources in units** — branch `resources` (from R2). Design §4.

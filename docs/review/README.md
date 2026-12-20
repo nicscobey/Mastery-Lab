@@ -36,6 +36,21 @@ Each has a recommended answer in the place named.
 5. **R6 (videos stored in STEMwise)** waits on your video hosting choice
    (`docs/resources-design.md` §5).
 
+# Rich text everywhere (R1b, Dec 20, 2026)
+
+- **`rich-text-everywhere`** (R1b, from `full-editor` with
+  `video-number-answers` merged in): **questions in the editor.** Question
+  text, explanations and choices in the question bank and test builder,
+  and unit-video questions, choices and feedback, use the new editor (math,
+  sub/superscript, tables, boxes…). P1's pictures are now pictures in the
+  text, with the same cards. Students see it everywhere questions show:
+  practice, tests (secure mode too), results, print and keys, the video
+  player. Nothing stored is rewritten: older questions look the same until
+  edited. Scores never read the rich text. One migration; the database can
+  go first. The grader line's text (hand-in instructions, comments, grade
+  notes) is R1c, after both lines are live. Review:
+  `docs/review/rich-text-everywhere.md`.
+
 # The full editor (R1, Dec 19, 2026)
 
 - **`full-editor`** (R1, from `main`; no database changes): **the new

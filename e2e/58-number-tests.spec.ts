@@ -36,7 +36,7 @@ test("1. the test builder writes a number question", async ({ page }) => {
   await closeTour(page);
   const form = page.getByTestId("write-question");
   await page.getByRole("tab", { name: "Write new" }).click();
-  await form.getByLabel("Question").fill("What volume holds 1.00 mol at 0.250 M?");
+  await form.getByLabel("Question", { exact: true }).fill("What volume holds 1.00 mol at 0.250 M?");
   await form.getByTestId("answer-type-number").click();
   await expect(form.getByTestId("answer-type-number")).toHaveAttribute("aria-checked", "true");
   await form.getByTestId("number-right").fill("4.00");

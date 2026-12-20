@@ -27,7 +27,7 @@ async function noMasterWord(page: Page) {
 async function writeQuestion(page: Page, prompt: string, saveTo: "Only on this assessment" | "Add to an existing skill", skill?: string) {
   const form = page.getByTestId("write-question");
   await page.getByRole("tab", { name: "Write new" }).click();
-  await form.getByLabel("Question").fill(prompt);
+  await form.getByLabel("Question", { exact: true }).fill(prompt);
   for (const [i, letter] of ["A", "B", "C", "D"].entries()) {
     await form.getByLabel(`Choice ${letter}`, { exact: true }).fill(`${prompt} choice ${i + 1}`);
   }
