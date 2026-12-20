@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { QuestionText } from "@/app/ui/question-text";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
+import { PassageView } from "@/app/ui/passage-view";
 import { Card } from "@/app/ui/card";
 import { ClassSkeleton } from "@/app/ui/class-header";
 import { LocalTime } from "@/app/ui/local-time";
@@ -92,7 +93,7 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
           </p>
         ) : (
         <ol className="space-y-3" data-testid="paper-answers">
-          {paper.questions.map((q) => {
+          {paper.questions.map((q, qi) => {
             const number = q.answerType === "number";
             const multi = q.answerType === "choices";
             const blanks = q.answerType === "blanks";
@@ -115,7 +116,13 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
                 ? (q.earned ?? partPoints(q.points, tickCounts(q.choiceIds ?? [], q.correctChoiceIds ?? []), q.choices.length))
                 : null;
             return (
-              <li key={q.position} className="rounded-xl border border-slate-200 bg-white p-5">
+              <Fragment key={q.position}>
+              {q.passage && q.passage.id !== paper.questions[qi - 1]?.passage?.id && (
+                <li className="list-none">
+                  <PassageView html={q.passage.html} fold />
+                </li>
+              )}
+              <li className="rounded-xl border border-slate-200 bg-white p-5">
                 <p className="text-sm font-semibold text-slate-500">
                   Question {q.position} · {q.points} {q.points === 1 ? "point" : "points"} ·{" "}
                   {!answered ? (
@@ -192,6 +199,7 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
                 </ul>
                 )}
               </li>
+              </Fragment>
             );
           })}
         </ol>

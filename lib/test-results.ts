@@ -2,6 +2,7 @@ import { io } from "next/cache";
 import { blankKeyLine, blankText, checkBlanks, layoutOf, shownAnswer, specFromKey, type BlankKey, type BlankLayout } from "@/lib/blanks-answer";
 import { hasPictures, type PictureMap } from "@/lib/question-pictures";
 import { picturesFor } from "@/lib/question-pictures-data";
+import { passagesFor, type ShownPassage } from "@/lib/passages";
 import { isUuid } from "@/lib/classes";
 import type { ClassContent, ClassTest } from "@/lib/class-content";
 import { attemptLabel, countedNote, countingIds, type CountedAttempt } from "@/lib/attempt-counting";
@@ -343,6 +344,8 @@ export type PaperView = {
     numberKey: string | null;
     /** Its pictures (the teacher's own question), by picture id. */
     pictures: PictureMap;
+    /** Its shared passage (K5), as the student was given it. */
+    passage?: ShownPassage;
   }[];
   /**
    * excused: shown greyed, not counted: a "left" the database excused
@@ -445,7 +448,10 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
   const pictured = (items.data ?? [])
     .filter((i) => hasPictures(prompt.get(i.question_id as string)) || (i.choice_order as string[]).some((id) => hasPictures(choice.get(id))))
     .map((i) => i.question_id as string);
-  const pictures = await picturesFor(supabase, pictured);
+  const [pictures, passages] = await Promise.all([
+    picturesFor(supabase, pictured),
+    passagesFor(supabase, (items.data ?? []).map((i) => i.question_id as string)),
+  ]);
   const multiplier = Number(at.time_multiplier);
   return {
     attemptId,
@@ -504,6 +510,7 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
         numberKey: numbers.has(i.question_id as string) ? numberKeySummary(numbers.get(i.question_id as string)!) : null,
         ...blanksView(blanksOf.get(i.question_id as string), graded.get(i.question_id as string), a),
         pictures: pictures[i.question_id as string] ?? {},
+        ...(passages.has(i.question_id as string) ? { passage: passages.get(i.question_id as string) } : {}),
       };
     }),
     events: (() => {
