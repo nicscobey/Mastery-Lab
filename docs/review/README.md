@@ -55,6 +55,15 @@ Each has a recommended answer in the place named.
    - **C:** keep today's way.
    Say "A", "B" or "C".
 
+9. **Cleaning up unused picture files (roadmap, pictures in questions).**
+   A picture uploaded in an editor but never saved, or brought in by a
+   Canvas import that was then cancelled, stays in storage and counts
+   toward your 1 GB. Removing them deletes files, so it waits for you.
+   Recommended: once a day, remove only files that no question, choice,
+   explanation, passage or import points at and that are more than 2 days
+   old, and list what was removed in a log you can read. Say "clean up"
+   and I'll build it.
+
 # Hiding rules (your answers to items 6 and 7, Dec 20, 2026)
 
 - **`units-hiding-rules`** (from `units-week-view`): graded practice
