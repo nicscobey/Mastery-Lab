@@ -159,7 +159,7 @@ R1c. **Rich text on the grader line** — after `grader-student-view` (G1–G2)
     column is already there). Add each to `lib/student-text.ts`.
 R2. **Files, pictures and uploads** — *done: `content-files`, 2026-12-20* — branch `content-files` (from R1b).
     Design §3, reusing P1's upload and storage-limit code.
-R3. **Resources in units** — branch `resources` (from R2). Design §4.
+R3. **Resources in units** — *done: `resources`, 2026-12-20* — branch `resources` (from R2). Design §4.
 R4. **Pinned class resources and the Syllabus tab** — branch `syllabus`
     (from R3). Design §4.
 R5. **Import Canvas pages, files and media** — branch `canvas-pages`

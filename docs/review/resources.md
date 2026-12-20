@@ -93,7 +93,22 @@ resource exists until a teacher makes one with the new code.
 
 ## Checks
 
-(Filled in after the full run.)
+- Typecheck, lint, build: pass. Unit tests: 598 pass. DB suite: 476 pass.
+- Full browser suite (Chromium and WebKit), with `content-files` merged
+  in: 411 passed, 2 failed, 18 skipped, 3 didn't run. Every failure was in
+  this batch's own new spec 65, and each was the test's mistake, not the
+  app's:
+  - the student's class page shows units folded, and the resource (made
+    with no unit) was in the folded "Other assignments" group;
+  - after Duplicate, Next keeps the page it came from mounted but hidden,
+    so "the title box" matched two;
+  - Chromium and WebKit share the class, so the other browser's resource
+    can be listed beside Moles practice too.
+  The spec now opens the group, looks only at what's showing and checks its
+  own resource. Spec 65 then passed 11 of 11. (WebKit's first try also
+  sat on "Making a draft…" while the computer was busy; it went through on
+  every rerun.) The later `syllabus` and `canvas-pages` full runs include
+  all of this again.
 
 ## Hand test
 
