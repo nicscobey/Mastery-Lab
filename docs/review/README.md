@@ -40,6 +40,13 @@ Each has a recommended answer in the place named.
    students are earning it. It could safely be allowed for practice nobody
    has started. Recommended: allow it only then. For now the eye says why
    it can't be hidden, and nothing changes.
+7. **Hidden headings and text leave a trace for students (U1/U2, found in
+   U5):** in a unit that's shown, a student's browser can read the
+   placement rows of hidden headings and text items: their ids, kind and
+   order, never their titles or words. The design says hidden entries never
+   reach students. Recommended: tighten the read rule on those rows so a
+   hidden one isn't returned at all (a small migration on
+   `units-visibility`, with a student DB test). Say "tighten it" and I will.
 
 # Canvas fill-in questions come over (K4, Dec 20, 2026)
 
