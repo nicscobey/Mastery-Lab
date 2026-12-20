@@ -10,14 +10,16 @@ export function StaysInCanvas({ items, contents }: { items: ImportItem[]; conten
   const c = contents?.counts;
   // Since R5 pages, assignments, files and the syllabus come over, as rows above.
   const withPages = items.some((i) => i.kind === "page");
+  // Since U6 modules' headings and links come over too.
+  const withNotes = contents?.dateShift !== undefined;
   const others = c
     ? [
         !withPages && c.files > 0 && `${countOf(c.files, "file")} (pictures, videos and documents)`,
-        c.links > 0 && countOf(c.links, "link"),
+        !withNotes && c.links > 0 && countOf(c.links, "link"),
         c.tools > 0 && countOf(c.tools, "outside tool"),
         c.discussions > 0 && countOf(c.discussions, "discussion"),
         c.announcements > 0 && countOf(c.announcements, "announcement"),
-        c.headings > 0 && `${countOf(c.headings, "heading")} inside modules`,
+        !withNotes && c.headings > 0 && `${countOf(c.headings, "heading")} inside modules`,
         c.rubrics > 0 && countOf(c.rubrics, "rubric"),
         c.outcomes > 0 && countOf(c.outcomes, "outcome"),
         c.assignmentGroups > 0 && `${countOf(c.assignmentGroups, "assignment group")} and their weights`,

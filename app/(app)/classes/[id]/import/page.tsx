@@ -95,6 +95,8 @@ async function CourseImport({ courseId, report }: { courseId: string; report: st
             teacherId={user.id}
             pictures={current.pictures}
             files={current.files}
+            keepPublished={current.keepPublished}
+            dateShift={current.dateShift}
             units={content.units.map((u) => ({ id: u.id, title: u.title }))}
             skills={content.skills
               .filter((s) => !s.archived)
@@ -103,7 +105,13 @@ async function CourseImport({ courseId, report }: { courseId: string; report: st
           />
         )}
         {current?.status === "done" && (
-          <CourseImportReport courseId={courseId} courseTitle={current.courseTitle ?? current.fileName} items={items} contents={current.contents} />
+          <CourseImportReport
+            courseId={courseId}
+            courseTitle={current.courseTitle ?? current.fileName}
+            items={items}
+            contents={current.contents}
+            keepPublished={current.keepPublished}
+          />
         )}
       </div>
 

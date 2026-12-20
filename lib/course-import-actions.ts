@@ -113,3 +113,20 @@ export async function saveImportFiles(importId: string, files: Record<string, Im
   if (error) return explainImport(error);
   return { ok: true };
 }
+
+/** U6: "Keep what was published in Canvas", and the days a home-page table's dates move by. */
+export async function saveImportOptions(importId: string, options: { keepPublished?: boolean; dateShift?: number }): Promise<Failure | { ok: true }> {
+  const keep = options?.keepPublished;
+  const shift = options?.dateShift;
+  const valid =
+    isUuid(importId) && (keep === undefined || typeof keep === "boolean") &&
+    (shift === undefined || (Number.isInteger(shift) && Math.abs(shift) <= 3660));
+  if (!valid) return invalid;
+  await requireTeacher();
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("save_course_import_options", {
+    p_import_id: importId, p_keep_published: keep ?? null, p_date_shift_days: shift ?? null,
+  });
+  if (error) return explainImport(error);
+  return { ok: true };
+}
