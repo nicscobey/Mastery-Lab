@@ -155,7 +155,7 @@ export function describe(error: DbError): string | null {
     return "Something has already happened in this period (practice, grades or deadline changes), so the practice can't be removed. Close it instead.";
   }
   if (error.message.includes("can be archived only after every effective deadline")) {
-    return "A graded practice can be closed only after every deadline, including extensions, has passed.";
+    return "Students have started this graded practice, so it can be closed only after every deadline, including extensions, has passed.";
   }
   if (error.message.includes("must be later than the current one")) {
     return "The new deadline must be later than the current one.";

@@ -143,6 +143,8 @@ const RLS_HELPERS = [
   'practice_unit_shown', 'unit_shown',
   // U2: a heading or text is read by its teacher, and by its class's students once shown (in a shown unit).
   'can_read_note',
+  // Dec 20 answer: a hidden heading or text has no placement row for students.
+  'note_shown',
 ];
 // Called by the statistics views, which run as the signed-in teacher.
 const VIEW_HELPERS = [
@@ -236,7 +238,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 249 RPCs, 47 RLS helpers and 16 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 249 RPCs, 48 RLS helpers and 16 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

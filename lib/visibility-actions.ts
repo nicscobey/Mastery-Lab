@@ -64,9 +64,9 @@ function refresh(courseId: string) {
   revalidatePath("/");
 }
 
-/** Graded practice before its due date can't be closed (a database rule that keeps grades fair). */
+/** Graded practice a student has started can't be closed before its due date (a database rule that keeps grades fair). */
 const PRACTICE_WAITS =
-  "Graded practice can't be hidden before its due date, so students' grades stay fair. It can be hidden once the due date (and any extension) has passed.";
+  "Students have started this graded practice, so it can't be hidden before its due date: their grades stay fair. It can be hidden once the due date (and any extension) has passed.";
 
 function say(error: DbError): string {
   if (/archived only after every effective deadline|cannot archive a graded assignment/.test(error.message)) return PRACTICE_WAITS;

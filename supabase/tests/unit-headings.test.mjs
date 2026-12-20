@@ -153,3 +153,23 @@ test('a unit overview: the teacher writes it; students read it with the unit, an
   await s.as(x.t, 'select public.set_unit_visibility($1, true, null)', [x.unitId]);
   assert.equal(await read(x.student), null);
 });
+
+// Answer of Dec 20 ("tighten it"): a hidden heading or text leaves no trace
+// for students, not even its place in the list (its activity row).
+test('a hidden heading or text has no placement row for students; a shown one does; the teacher sees both', async () => {
+  const x = await setup();
+  const rows = async (uid) =>
+    (await s.as(uid, "select kind from public.activities where unit_id = $1 and kind in ('heading', 'text') order by kind", [x.unitId])).map((r) => r.kind);
+  for (const who of [x.student, x.otherPeriod, x.outsider]) assert.deepEqual(await rows(who), []);
+  assert.deepEqual(await rows(x.t), ['heading', 'text']);
+  await s.as(x.t, 'select public.set_unit_note_visible($1, true)', [x.heading]);
+  assert.deepEqual(await rows(x.student), ['heading']);
+  assert.deepEqual(await rows(x.otherPeriod), ['heading']);
+  assert.deepEqual(await rows(x.outsider), []);
+  // Hidden again: the row goes too.
+  await s.as(x.t, 'select public.set_unit_note_visible($1, false)', [x.heading]);
+  assert.deepEqual(await rows(x.student), []);
+  // Other items in the unit are unchanged.
+  await s.as(x.t, 'select public.set_resource_visible($1, true)', [x.resourceId]);
+  assert.equal((await s.as(x.student, "select 1 from public.activities where unit_id = $1 and kind = 'resource'", [x.unitId])).length, 1);
+});

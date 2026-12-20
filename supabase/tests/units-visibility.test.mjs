@@ -158,7 +158,7 @@ test('set_unit_visibility: only the unit\'s teacher; students and other teachers
   assert.equal((await s.owner('select hidden from public.units where id = $1', [x.unitId]))[0].hidden, false);
 });
 
-test('hiding practice per period: ungraded closes at once; graded waits for its due date (the existing rule)', async () => {
+test('hiding practice per period: ungraded closes at once; graded closes at once until a student starts, then waits for its due date', async () => {
   const x = await setup();
   await s.as(x.t, 'select public.archive_assignment($1)', [x.practice]);
   assert.equal((await sees(x.student, x)).practice, 0);
@@ -166,9 +166,16 @@ test('hiding practice per period: ungraded closes at once; graded waits for its 
   await s.as(x.t, 'select public.unarchive_assignment($1)', [x.practice]);
   assert.equal((await sees(x.student, x)).practice, 1);
   const graded = (await one(x.t, `select public.create_assignment($1, $2, 'graded', now() - interval '1 hour', now() + interval '1 day', 10) as id`, [x.reviewId, x.p2.id])).id;
-  await rejects(s.as(x.t, 'select public.archive_assignment($1)', [graded]), '23514');
+  // Nobody has started it (answer of Dec 20): it hides before its due date, and shows again.
+  await s.as(x.t, 'select public.archive_assignment($1)', [graded]);
+  assert.equal((await s.as(x.otherPeriod, 'select 1 from public.my_assignments where assignment_id = $1', [graded])).length, 0);
+  await s.as(x.t, 'select public.unarchive_assignment($1)', [graded]);
   assert.equal((await sees(x.otherPeriod, x)).practice, 0); // P2's row is a different one
   assert.equal((await s.as(x.otherPeriod, 'select 1 from public.my_assignments where assignment_id = $1', [graded])).length, 1);
+  // Once a student has started it, it waits for its due date, as before.
+  await s.as(x.otherPeriod, 'select public.start_attempt($1)', [graded]);
+  await rejects(s.as(x.t, 'select public.archive_assignment($1)', [graded]), '23514');
+  assert.equal((await s.owner('select archived_at from public.assignments where id = $1', [graded]))[0].archived_at, null);
 });
 
 test('a hidden resource stays hidden in a shown unit; a shown one in a hidden unit is hidden', async () => {
