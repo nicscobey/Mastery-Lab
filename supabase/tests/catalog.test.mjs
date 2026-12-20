@@ -88,6 +88,8 @@ const RPCS = [
   'set_question_rich_text', 'set_video_question_rich_text',
   // Files and pictures stored in STEMwise (R2).
   'forget_content_file', 'my_storage', 'register_content_file',
+  // Resources in units (R3).
+  'duplicate_resource', 'new_resource', 'remove_resource', 'save_resource', 'set_resource_links', 'set_resource_visible',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 const ANON_RPCS = ['calendar_feed', 'calendars_to_sync', 'keep_alive', 'record_school_calendar_sync_error_by_key', 'sync_school_calendar_by_key'];
@@ -119,6 +121,8 @@ const RLS_HELPERS = [
   // R2: who can see a stored file (by the item that uses it), who may upload
   // (a teacher with room), and whether a file is unused (only then removed).
   'can_see_content_file', 'can_see_content_item', 'can_see_content_object', 'content_object_unused', 'content_upload_ok',
+  // R3: a resource is read by its teacher, and by its class's students once shown.
+  'can_read_resource',
 ];
 // Called by the statistics views, which run as the signed-in teacher.
 const VIEW_HELPERS = [
@@ -155,10 +159,10 @@ after(async () => {
   await s.close();
 });
 
-test('95 tables, all with RLS enabled', async () => {
+test('97 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 95);
+  assert.equal(rows.length, 97);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -172,10 +176,10 @@ test('RLS policies are SELECT-only and cover every table except enrollment_code_
   assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts']);
 });
 
-test('authenticated: SELECT on 92 tables (not calendar_feeds) + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 94 tables (not calendar_feeds) + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 92);
+  assert.equal(full.length, 94);
   assert.ok(!full.some((r) => ['calendar_feeds', 'enrollment_code_attempts', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
@@ -212,7 +216,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 231 RPCs, 45 RLS helpers and 16 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 237 RPCs, 46 RLS helpers and 16 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);
