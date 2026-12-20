@@ -96,7 +96,7 @@ Run in this worktree, heavy jobs one at a time through the shared lock.
     address just before the reload. Test 2 (students) didn't run (serial).
   - run 2 (after the fix): **9 passed, 0 failed** (both tests, Chromium and
     WebKit, with setup).
-- Full browser suite: **pending (run by the main session)**.
+- Full browser suite: **started at 12:20 and still running at the stop time** (the lock was busy before that). Its result is in `/private/tmp/claude-501/s/745457518462/scratchpad/u5-full.out`. It must pass before deploying.
 
 ### Noticed, not changed
 
