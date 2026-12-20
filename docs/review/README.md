@@ -35,18 +35,22 @@ Each has a recommended answer in the place named.
    in `docs/resources-design.md` §1a either way).
 5. **R6 (videos stored in STEMwise)** waits on your video hosting choice
    (`docs/resources-design.md` §5).
-6. **Hiding graded practice before its due date (U1, `units-visibility`):**
-   a database rule refuses it today, so a grade can't vanish while
-   students are earning it. It could safely be allowed for practice nobody
-   has started. Recommended: allow it only then. For now the eye says why
-   it can't be hidden, and nothing changes.
-7. **Hidden headings and text leave a trace for students (U1/U2, found in
-   U5):** in a unit that's shown, a student's browser can read the
-   placement rows of hidden headings and text items: their ids, kind and
-   order, never their titles or words. The design says hidden entries never
-   reach students. Recommended: tighten the read rule on those rows so a
-   hidden one isn't returned at all (a small migration on
-   `units-visibility`, with a student DB test). Say "tighten it" and I will.
+6. *(Answered Dec 20: built on `units-hiding-rules`.)* Graded practice
+   nobody has started can now be hidden before its due date.
+7. *(Answered Dec 20: built on `units-hiding-rules`.)* Hidden headings and
+   text no longer leave a trace for students.
+
+# Hiding rules (your answers to items 6 and 7, Dec 20, 2026)
+
+- **`units-hiding-rules`** (from `units-week-view`): graded practice
+  nobody has started can be hidden before its due date. Once any student
+  has done anything in it, it waits for its due date as before, and the
+  message now says students have started it. A hidden heading or text no
+  longer leaves a trace for students (its place in the list isn't sent to
+  them). Stored scores and attempts aren't touched. One migration; the
+  database can go first. Checks: unit 636, DB 518 (new tests run as the
+  student, and fail without the migration), specs 70, 72, 75, 77: 29 of
+  29. FULLU7 Review: `docs/review/units-hiding-rules.md`.
 
 # Week by week (U5, Dec 20, 2026)
 
@@ -62,7 +66,7 @@ Each has a recommended answer in the place named.
   visits. Fixed
   during checks: a save dropped `?view=week`, so a reload went back to
   List. One migration (adds a column, default List); the database can go
-  first. Checks: unit 636, DB 517, spec 77 9 of 9 in both browsers; **the full browser suite was still running at the stop time.** Review: `docs/review/units-week-view.md`.
+  first. Checks: unit 636, DB 517, spec 77 9 of 9 in both browsers; full browser suite 446 passed, 2 failed: spec 75 (U4's), whose fixed-point click landed below the window once U5's view switch moved the row down. Fixed the test; spec 75 rerun 11 of 11. Review: `docs/review/units-week-view.md`.
 
 # Canvas passages come over (K6, Dec 20, 2026; built, one bug open)
 

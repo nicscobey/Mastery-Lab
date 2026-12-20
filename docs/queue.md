@@ -196,8 +196,10 @@ U3. **Link and File items** — *done: `unit-links-files`, 2026-12-20* — branc
     (file storage).
 U4. **Student class page** — *done: `student-unit-page`, 2026-12-20* — branch `student-unit-page` (from U3).
 U5. **Week by week** — *done: `units-week-view`, 2026-12-20* — branch `units-week-view` (from U4).
-U6. **Import: text headers, links and home-page tables** — branch
-    `canvas-units-import` (from U5). Needs K6 and R5.
+U5b. **Hiding rules (answers to Waiting for you 6 and 7)** — *done: `units-hiding-rules`, 2026-12-20* — branch
+    `units-hiding-rules` (from U5).
+U6. **Import: text headers, links and home-page tables** — *in progress* — branch
+    `canvas-units-import` (from U5b, with K6 merged in). Needs K6 and R5.
 
 Number answers and pictures in questions (design:
 `docs/number-and-picture-questions-design.md`, draft 2026-12-18).
