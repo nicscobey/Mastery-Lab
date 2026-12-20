@@ -27,6 +27,8 @@ function classFor(browserName: string) {
   return fixtures.get(browserName)!;
 }
 const name = (browserName: string, what: string) => `Page ${browserName} ${what}`;
+const steps = (page: Page) => page.getByTestId("item-steps").filter({ visible: true });
+const unitLink = (page: Page) => page.getByTestId("item-unit-link").filter({ visible: true });
 const unitA = (page: Page, browserName: string) => page.getByTestId("student-unit").filter({ hasText: name(browserName, "Unit A") });
 
 test("1. Up next shows what's due tomorrow at a glance; the unit lists its items in order, later work as Opens …", async ({ page, browserName }) => {
@@ -77,29 +79,30 @@ test("2. Next and Previous walk the class in order, across units; ‹ Unit goes 
   await closeTour(page);
   await unitA(page, browserName).getByRole("link", { name: name(browserName, "tomorrow") }).click();
   await expect(page).toHaveURL(/\/assignments\//);
-  const steps = page.getByTestId("item-steps");
-  await expect(page.getByTestId("item-unit-link")).toHaveText(`‹ ${name(browserName, "Unit A")}`);
-  await expect(steps.getByTestId("item-previous")).toHaveCount(0);
-  await expect(steps.getByTestId("item-next")).toContainText(name(browserName, "notes"));
+  await expect(unitLink(page)).toHaveText(`‹ ${name(browserName, "Unit A")}`);
+  await expect(steps(page).getByTestId("item-previous")).toHaveCount(0);
+  await expect(steps(page).getByTestId("item-next")).toContainText(name(browserName, "notes"));
 
   // Next: the resource (it's now opened), then the practice with no date
   // (the one that opens later is skipped), then across into Unit B.
-  await steps.getByTestId("item-next").click();
-  await expect(page.getByTestId("resource-read-title")).toHaveText(name(browserName, "notes"));
-  await expect(page.getByTestId("item-steps").getByTestId("item-previous")).toContainText(name(browserName, "tomorrow"));
-  await page.getByTestId("item-steps").getByTestId("item-next").click();
+  await steps(page).getByTestId("item-next").click();
+  await expect(page.getByTestId("resource-read-title").filter({ visible: true })).toHaveText(name(browserName, "notes"));
+  await expect(steps(page).getByTestId("item-previous")).toContainText(name(browserName, "tomorrow"));
+  await steps(page).getByTestId("item-next").click();
   await expect(page).toHaveURL(/\/assignments\//);
-  await expect(page.getByTestId("item-steps").getByTestId("item-previous")).toContainText(name(browserName, "notes"));
-  await expect(page.getByTestId("item-steps").getByTestId("item-next")).toContainText(name(browserName, "friday"));
-  await page.getByTestId("item-steps").getByTestId("item-next").click();
-  await expect(page.getByTestId("item-unit-link")).toHaveText(`‹ ${name(browserName, "Unit B")}`);
-  await expect(page.getByTestId("item-steps").getByTestId("item-next")).toHaveCount(0);
+  await expect(steps(page).getByTestId("item-previous")).toContainText(name(browserName, "notes"));
+  await expect(steps(page).getByTestId("item-next")).toContainText(name(browserName, "friday"));
+  await steps(page).getByTestId("item-next").click();
+  await expect(unitLink(page)).toHaveText(`‹ ${name(browserName, "Unit B")}`);
+  await expect(steps(page).getByTestId("item-next")).toHaveCount(0);
 
   // ‹ Unit A from the resource: the class page, with Unit A open, and the resource marked Opened.
-  await page.getByTestId("item-steps").getByTestId("item-previous").click();
-  await page.getByTestId("item-steps").getByTestId("item-previous").click();
-  await expect(page.getByTestId("resource-read-title")).toHaveText(name(browserName, "notes"));
-  await page.getByTestId("item-unit-link").click();
+  await steps(page).getByTestId("item-previous").click();
+  await expect(steps(page).getByTestId("item-next")).toContainText(name(browserName, "friday"));
+  await expect(steps(page).getByTestId("item-previous")).toContainText(name(browserName, "notes"));
+  await steps(page).getByTestId("item-previous").click();
+  await expect(page.getByTestId("resource-read-title").filter({ visible: true })).toHaveText(name(browserName, "notes"));
+  await unitLink(page).click();
   await expect(page).toHaveURL(new RegExp(`/classes/${courseId}\\?unit=${unitAId}`));
   const resource = unitA(page, browserName).getByTestId("student-resource");
   await expect(resource.getByTestId("resource-opened")).toHaveText("✓ Opened");

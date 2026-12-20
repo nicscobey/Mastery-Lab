@@ -124,7 +124,9 @@ test("2. shown to students: in the unit, beside Moles practice, and read with a 
   const group = student.getByTestId("student-unit").filter({ has: row });
   await expect(group.locator("summary")).toContainText("Other assignments");
   await group.locator("summary").click();
-  await expect(row.getByRole("link", { name: "Read →" })).toHaveAttribute("href", readUrl);
+  // The student read it above, so it says so (U4).
+  await expect(row.getByTestId("resource-opened")).toHaveText("✓ Opened");
+  await expect(row.getByRole("link", { name: "Read again →" })).toHaveAttribute("href", readUrl);
   await context.close();
 });
 
