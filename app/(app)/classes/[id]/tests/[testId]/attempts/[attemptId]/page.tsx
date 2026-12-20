@@ -15,6 +15,8 @@ import { getTestPaper } from "@/lib/test-results";
 import { durationLabel, eventText, percentLabel, scoreLabel } from "@/lib/test-rules";
 import { CHOICE_LETTERS } from "@/lib/choice-letters";
 import { partPoints, tickCounts } from "@/lib/choices-answer";
+import { BlanksText } from "@/app/ui/blanks-text";
+import { blanksPoints } from "@/lib/blanks-answer";
 
 export const metadata: Metadata = {
   title: "Paper",
@@ -93,15 +95,23 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
           {paper.questions.map((q) => {
             const number = q.answerType === "number";
             const multi = q.answerType === "choices";
-            const answered = number ? q.typedAnswer !== null : multi ? (q.choiceIds?.length ?? 0) > 0 : q.choiceId !== null;
-            const right = number
+            const blanks = q.answerType === "blanks";
+            const rightBlanks = (q.blankResults ?? []).filter(Boolean).length;
+            const answered = blanks ? (q.blankAnswers ?? []).some((b) => b.trim() !== "") : number ? q.typedAnswer !== null : multi ? (q.choiceIds?.length ?? 0) > 0 : q.choiceId !== null;
+            const right = blanks
+              ? q.correct === true
+              : number
               ? q.correct === true
               : multi
                 ? answered && sameSet(q.choiceIds ?? [], q.correctChoiceIds ?? [])
                 : q.choiceId !== null && q.choiceId === q.correctChoiceId;
             // All that apply: part points, as graded (before grading, worked out the same way).
-            const part =
-              multi && answered && !right
+            // Fill in the blanks: right blanks / blanks of the points.
+            const part = blanks
+              ? answered && !right
+                ? (q.earned ?? blanksPoints(q.points, rightBlanks, q.blanks?.length ?? 0))
+                : null
+              : multi && answered && !right
                 ? (q.earned ?? partPoints(q.points, tickCounts(q.choiceIds ?? [], q.correctChoiceIds ?? []), q.choices.length))
                 : null;
             return (
@@ -120,12 +130,38 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
                     <span className="text-red-700">Wrong</span>
                   )}
                   {multi && <span className="ml-2 font-normal text-slate-500">All that apply</span>}
+                  {blanks && answered && !right && (
+                    <span className="ml-2 font-normal text-slate-500" data-testid="paper-blanks-right">
+                      {rightBlanks} of {q.blanks?.length ?? 0} blanks right
+                    </span>
+                  )}
                   {q.flagged && <span className="ml-2 text-amber-700">Flagged</span>}
                 </p>
+                {blanks ? (
+                  <div className="mt-2 space-y-2 text-sm" data-testid="paper-blanks">
+                    <BlanksText
+                      html={q.promptHtml}
+                      text={q.prompt}
+                      pictures={q.pictures}
+                      layout={q.blanks ?? []}
+                      values={q.blankAnswers ?? []}
+                      disabled
+                      results={q.blankAnswers ? q.blankResults : null}
+                      shown={q.blankAnswers ? q.blanksShown : null}
+                      testId={`paper-blanks-${q.position}`}
+                    />
+                    <ul className="text-slate-600" data-testid="paper-blank-key">
+                      {(q.blankKey ?? []).map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : (
                 <div className="mt-2">
                   <QuestionText text={q.prompt} html={q.promptHtml} pictures={q.pictures} />
                 </div>
-                {number ? (
+                )}
+                {blanks ? null : number ? (
                   <div className="mt-3 space-y-1 text-sm" data-testid="paper-number-answer">
                     <p className={right ? "text-accent-800" : answered ? "text-red-800" : "text-slate-600"}>
                       Their answer: {q.typedAnswer ? `${showNumber(q.typedAnswer)}${q.typedUnit ? ` ${q.typedUnit}` : ""}` : "none"}
