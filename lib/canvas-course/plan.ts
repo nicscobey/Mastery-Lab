@@ -46,6 +46,7 @@ export type PlannedItem = {
     role?: PageRole;
     html?: string;
     files?: PageFile[];
+    slug?: string;
   };
   notes: Note[];
   skipped: SkippedQuestion[];
@@ -180,7 +181,8 @@ export function onlyModuleLinks(html: string): boolean {
     .replace(/\s+/g, " ")
     .trim();
   const links = [...html.matchAll(/<a\b[^>]*href="([^"]*)"/gi)].map((m) => m[1]);
-  return words.length < 200 && links.every((h) => /\$CANVAS_COURSE_REFERENCE\$\/modules|\/modules\b/.test(h));
+  // A heading like "Welcome" is fine; a paragraph of its own is something to keep.
+  return words.split(" ").filter(Boolean).length <= 4 && links.length > 0 && links.every((h) => /\$CANVAS_COURSE_REFERENCE\$\/modules|\/modules\b/.test(h));
 }
 
 /** Students hand in something of their own (not a quiz, not on paper). */
@@ -205,13 +207,12 @@ function planPages(course: CourseExport, others: PlannedItem[]): PlannedItem[] {
     const paths = filesUsedBy(d.html);
     for (const p of paths) used.add(p);
     const notes: Note[] = [];
-    if (paths.some((p) => !sizeOf.has(p))) notes.push({ code: "files-missing", count: paths.filter((p) => !sizeOf.has(p)).length });
     if (d.role === "assignment" && handIn(d.submission)) notes.push({ code: "needs-hand-in" });
     if (d.role === "front" && onlyModuleLinks(d.html)) notes.push({ code: "front-only-links" });
     pages.push({
       kind: "page", source_id: d.id, title: d.title, unit_source_id: d.role === "front" || d.role === "syllabus" ? null : d.moduleId,
       include: include(d), target: null, questions: 0,
-      content: { role: d.role, html: d.html, files: withSize(paths.filter((p) => sizeOf.has(p))) },
+      content: { role: d.role, html: d.html, files: withSize(paths.filter((p) => sizeOf.has(p))), ...(d.slug ? { slug: d.slug } : {}) },
       notes, skipped: [],
     });
   }
@@ -224,15 +225,21 @@ function planPages(course: CourseExport, others: PlannedItem[]): PlannedItem[] {
     if (!list) continue;
     pages.push({
       kind: "page", source_id: `files:${m.id}`.slice(0, 100), title: "Files", unit_source_id: m.id, include: true, target: null, questions: 0,
-      content: { role: "files", html: "", files: withSize(list) }, notes: [], skipped: [],
+      content: { role: "files", html: fileList(list), files: withSize(list) }, notes: [], skipped: [],
     });
   }
   const rest = byModule.get(null);
   if (rest) {
     pages.push({
       kind: "page", source_id: "files:class", title: "Class files", unit_source_id: null, include: true, target: null, questions: 0,
-      content: { role: "files", html: "", files: withSize(rest) }, notes: [], skipped: [],
+      content: { role: "files", html: fileList(rest), files: withSize(rest) }, notes: [], skipped: [],
     });
   }
   return pages;
 }
+
+/** A "Files" resource's text: each file's card (page-html makes them). */
+const fileList = (paths: string[]) =>
+  paths
+    .map((p) => `<p><a data-stemwise-card="" href="$IMS-CC-FILEBASE$/${p.replace(/^web_resources\//, "").split("/").map(encodeURIComponent).join("/")}">file</a></p>`)
+    .join("");

@@ -5,7 +5,7 @@
 
 import { inflateRawSync } from "node:zlib";
 import { COURSE_LIMITS, CourseImportError } from "./limits";
-import { dataOffset, isNeeded, listZip, type ReadRange } from "./zip-directory";
+import { dataOffset, fileSizes, isNeeded, listZip, SIZES_FILE, type ReadRange } from "./zip-directory";
 
 const TOO_BIG = "That course has more questions and settings than STEMwise can import at once.";
 
@@ -13,7 +13,8 @@ const TOO_BIG = "That course has more questions and settings than STEMwise can i
 export async function openCourseExport(data: Uint8Array): Promise<Map<string, Uint8Array>> {
   if (data.byteLength > COURSE_LIMITS.uploadBytes) throw new CourseImportError(TOO_BIG);
   const read: ReadRange = (start, length) => data.subarray(start, start + length);
-  const entries = (await listZip(read, data.byteLength)).filter((e) => isNeeded(e.name) && (e.method === 0 || e.method === 8));
+  const all = await listZip(read, data.byteLength);
+  const entries = all.filter((e) => isNeeded(e.name) && (e.method === 0 || e.method === 8));
 
   let total = 0;
   for (const e of entries) {
@@ -37,5 +38,7 @@ export async function openCourseExport(data: Uint8Array): Promise<Map<string, Ui
     if (content.byteLength !== e.size) throw new CourseImportError("That file looks damaged. Download the export from Canvas again, then try once more.");
     files.set(e.name, content);
   }
+  // A whole export (not slimmed by the browser) lists its own files' sizes.
+  if (!files.has(SIZES_FILE)) files.set(SIZES_FILE, new TextEncoder().encode(JSON.stringify(fileSizes(all))));
   return files;
 }

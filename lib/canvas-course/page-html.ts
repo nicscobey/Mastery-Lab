@@ -179,6 +179,16 @@ export function convertCanvasPage(raw: string, ctx: PageContext): ConvertedPage 
       return videoNeeded(decodeEntities(inner.replace(/<[^>]+>/g, "")).trim());
     }
     const filePath = exportPath(href);
+    // A "Files" resource's list (made by the plan): only the cards.
+    if (filePath && attribute(attrs, "data-stemwise-card") !== null) {
+      const f = ctx.file(filePath);
+      if (!f) {
+        bump("files-missing");
+        return "";
+      }
+      used.add(filePath);
+      return block(fileCard(f));
+    }
     if (filePath) {
       const f = ctx.file(filePath);
       if (!f) {

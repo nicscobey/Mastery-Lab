@@ -162,9 +162,15 @@ const numbered = (n: number, what: string) => Array.from({ length: n }, (_, i) =
  *   Essay day        1 try, an essay only: nothing can come over
  *   Lost quiz        no questions in the file
  */
-export function madeUpCourse({ title = "Kitchen Science", tag = "", extra = [] }: { title?: string; tag?: string; extra?: ZipFile[] } = {}): ZipFile[] {
+/**
+ * With `pages` (R5): a front page, a page with a picture, a PDF and links, a
+ * handout attached to the Handouts module, a file nothing uses and a
+ * syllabus.
+ */
+export function madeUpCourse({ title = "Kitchen Science", tag = "", extra = [], pages = false }: { title?: string; tag?: string; extra?: ZipFile[]; pages?: boolean } = {}): ZipFile[] {
   made = 0;
   const t = (id: string) => `${id}${tag}`;
+  const res = (id: string, href: string) => `<resource identifier="${id}" type="webcontent" href="${href}"><file href="${href}"/></resource>`;
   return [
     {
       name: "imsmanifest.xml",
@@ -173,6 +179,16 @@ export function madeUpCourse({ title = "Kitchen Science", tag = "", extra = [] }
         `<resource identifier="${t("pg2")}" type="webcontent" href="wiki_content/a-page-on-its-own.html"><file href="wiki_content/a-page-on-its-own.html"/></resource>`,
         `<resource identifier="f1" type="webcontent" href="web_resources/oven.png"><file href="web_resources/oven.png"/></resource>`,
         `<resource identifier="l1" type="imswl_xmlv1p1"><file href="l1.xml"/></resource>`,
+        ...(pages
+          ? [
+              res(t("pg0"), "wiki_content/start-here.html"),
+              res(t("pg3"), "wiki_content/mixing.html"),
+              res("f2", "web_resources/Uploaded Media/flask.png"),
+              res("f3", "web_resources/Handouts/recipe.pdf"),
+              res("f4", "web_resources/Handouts/apron.pdf"),
+              res("f5", "web_resources/extra/old-notes.txt"),
+            ]
+          : []),
       ].join("")}</resources></manifest>`,
     },
     { name: "course_settings/course_settings.xml", data: `${head}<course identifier="${t("course1")}"><title>${xml(title)}</title></course>` },
@@ -183,13 +199,14 @@ export function madeUpCourse({ title = "Kitchen Science", tag = "", extra = [] }
         ["Quizzes::Quiz", t("quiz4"), "Egg practice"],
         ["Quizzes::Quiz", t("quiz5"), "Essay day"],
         ["Quizzes::Quiz", t("quiz6"), "Lost quiz"],
+        ...(pages ? ([["WikiPage", t("pg3"), "Mixing"]] as [string, string, string][]) : []),
       ])}${moduleXml(t("mod1"), 1, "Week 1: Bread & butter", [
         ["ContextModuleSubHeader", "", "Read first"],
         ["WikiPage", t("pg1"), "Bread notes"],
         ["Quizzes::Quiz", t("quiz1"), "Yeast practice"],
         ["Quizzes::Quiz", t("quiz2"), "Flour practice"],
         ["Quizzes::Quiz", t("quiz3"), "Week 1 test"],
-      ])}${moduleXml(t("mod2"), 2, "Handouts", [["WikiPage", t("pg1"), "Bread notes"]])}</modules>`,
+      ])}${moduleXml(t("mod2"), 2, "Handouts", [["WikiPage", t("pg1"), "Bread notes"], ...(pages ? ([["Attachment", "f4", "Apron sheet"]] as [string, string, string][]) : [])])}</modules>`,
     },
     bank(t("bank1"), "Yeast", [...numbered(10, "Yeast"), trueFalse("<p>Yeast is alive.</p>"), item("<p>Which are gases?</p>", { choices: ["CO<sub>2</sub>", "Flour", "All of the above"] })]),
     bank(t("bank2"), "Flour", [
@@ -229,6 +246,28 @@ export function madeUpCourse({ title = "Kitchen Science", tag = "", extra = [] }
     { name: "wiki_content/a-page-on-its-own.html", data: "<html><body>Alone</body></html>" },
     { name: "web_resources/oven.png", data: new Uint8Array(50_000).fill(7) },
     { name: "l1.xml", data: `${head}<webLink><title>A site</title></webLink>` },
+    ...(pages
+      ? [
+          {
+            name: "wiki_content/start-here.html",
+            data: '<html><head><title>Start here</title><meta name="front_page" content="true"></head><body><h2>Welcome to Kitchen Science</h2><p>Read the safety rules before every lab, and bring an apron.</p><p><a href="$CANVAS_COURSE_REFERENCE$/modules">Go to the modules</a></p></body></html>',
+          },
+          {
+            name: "wiki_content/mixing.html",
+            data:
+              '<html><head><title>Mixing</title></head><body><h2>How to mix</h2><p>Fold gently. <img src="$IMS-CC-FILEBASE$/Uploaded%20Media/flask.png" alt="A flask"></p>' +
+              '<p>Print the <a href="$IMS-CC-FILEBASE$/Handouts/recipe.pdf?canvas_download=1">recipe sheet</a>.</p>' +
+              '<p>See <a href="$WIKI_REFERENCE$/pages/a-page-on-its-own">the page on its own</a>, then try <a href="$CANVAS_OBJECT_REFERENCE$/quizzes/' + t("quiz4") + '">Egg practice</a>.</p>' +
+              '<p>Grades are on <a href="https://school.example.com/courses/42/grades">Canvas grades</a>. <a href="https://example.org/mixing">A mixing video</a>.</p>' +
+              "<script>alert('no')</script></body></html>",
+          },
+          { name: "web_resources/Uploaded Media/flask.png", data: png(320, 240) },
+          { name: "web_resources/Handouts/recipe.pdf", data: "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n" },
+          { name: "web_resources/Handouts/apron.pdf", data: "%PDF-1.4\n2 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n" },
+          { name: "web_resources/extra/old-notes.txt", data: "Old notes nobody uses." },
+          { name: "course_settings/syllabus.html", data: "<html><body><h2>Kitchen Science syllabus</h2><p>Bring an apron to every lab.</p></body></html>" },
+        ]
+      : []),
     ...extra,
   ];
 }

@@ -12,6 +12,7 @@ import { sanitizeRichText } from "@/lib/rich-text";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { openCourseExport } from "./archive";
 import { CourseImportError } from "./limits";
+import { convertCanvasPage, type ImportedFile } from "./page-html";
 import { planCourse, type PlannedItem } from "./plan";
 import { readCourse, type CourseExport } from "./read-course";
 
@@ -48,7 +49,7 @@ async function readStep(db: SupabaseClient, teacherId: string, importId: string,
     const course = readCourse(await openCourseExport(new Uint8Array(await file.data.arrayBuffer())));
     const items = planCourse(course).map(cleanInstructions);
     if (items.length === 0) {
-      throw new CourseImportError("That export has no modules, question banks or quizzes. In Canvas, export the whole course (Course), not only part of it.");
+      throw new CourseImportError("That export has no modules, pages, question banks or quizzes. In Canvas, export the whole course (Course), not only part of it.");
     }
     await stage(db, importId, token, items, course);
   } catch (error) {
@@ -106,9 +107,9 @@ async function stage(db: SupabaseClient, importId: string, token: string, items:
   }
 }
 
-type Waiting = { id: string; kind: "unit" | "skill" | "quiz"; merge_into: string | null };
-/** Units, then skills, then the ones combined into them, then what uses them. */
-const turn = (i: Waiting) => (i.kind === "unit" ? 0 : i.kind === "skill" ? (i.merge_into ? 2 : 1) : 3);
+type Waiting = { id: string; kind: "unit" | "skill" | "quiz" | "page"; merge_into: string | null };
+/** Units, then skills, then the ones combined into them, then what uses them, then pages (which link to all of it). */
+const turn = (i: Waiting) => (i.kind === "unit" ? 0 : i.kind === "skill" ? (i.merge_into ? 2 : 1) : i.kind === "quiz" ? 3 : 4);
 
 async function importStep(db: SupabaseClient, importId: string, token: string, stopAt: number) {
   const items: Waiting[] = [];
@@ -129,7 +130,7 @@ async function importStep(db: SupabaseClient, importId: string, token: string, s
   for (const item of items) {
     if (Date.now() > stopAt) return;
     for (let attempt = 1; ; attempt += 1) {
-      const { error } = await db.rpc("import_course_item", { p_import_id: importId, p_token: token, p_item_id: item.id });
+      const { error } = await db.rpc(item.kind === "page" ? "import_course_page" : "import_course_item", { p_import_id: importId, p_token: token, p_item_id: item.id });
       if (!error) break;
       // Another job has it now.
       if (error.code === "55000" || error.code === "42501") return;
@@ -146,5 +147,132 @@ async function importStep(db: SupabaseClient, importId: string, token: string, s
       break;
     }
   }
+  if (!(await fillStep(db, importId, token, stopAt))) return;
   await db.rpc("finish_course_import", { p_import_id: importId, p_token: token });
+}
+
+type PageRow = { id: string; source_id: string; html: string | null; slug: string | null };
+
+/**
+ * Pages' text (R5), once every page, quiz and unit has its STEMwise address:
+ * links between them point at what was made, the files at the uploaded
+ * copies. True when every page is done.
+ */
+async function fillStep(db: SupabaseClient, importId: string, token: string, stopAt: number): Promise<boolean> {
+  const pages: PageRow[] = [];
+  for (let from = 0; ; from += 200) {
+    const { data, error } = await db
+      .from("course_import_items")
+      .select("id, source_id, html:content->>html, slug:content->>slug")
+      .eq("import_id", importId)
+      .eq("kind", "page")
+      .in("status", ["imported", "skipped"])
+      .order("position")
+      .range(from, from + 199);
+    if (error) return false;
+    pages.push(...(data as PageRow[]));
+    if (data.length < 200) break;
+  }
+  const todo = pages.filter((p) => p.html !== null);
+  if (todo.length === 0) return true;
+
+  const { data: job, error } = await db.from("course_imports").select("course_id, files, contents").eq("id", importId).single();
+  if (error || !job) return false;
+  const files = await uploadedFiles(db, job.files as Record<string, { id?: string }>);
+  if (!files) return false;
+  const items = await itemAddresses(db, job.course_id as string);
+  if (!items) return false;
+  const pageOf = new Map(pages.filter((p) => p.slug).map((p) => [p.slug!.toLowerCase(), p.source_id]));
+  const url = (job.contents as { url?: string | null } | null)?.url ?? null;
+  let canvasHost: string | null = null;
+  try {
+    canvasHost = url ? new URL(url).host.toLowerCase() : null;
+  } catch {
+    // No address: only instructure.com links are taken out.
+  }
+
+  for (const page of todo) {
+    if (Date.now() > stopAt) return false;
+    const converted = convertCanvasPage(page.html!, {
+      canvasHost,
+      file: (path) => files.get(path) ?? null,
+      item: (kind, ref) => {
+        const source = kind === "page" ? pageOf.get(ref.toLowerCase()) : ref;
+        if (!source) return null;
+        return items.get(`${kind === "quiz" ? "quiz" : "resource"}:${source}`) ?? null;
+      },
+    });
+    const text = converted.html
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&nbsp;/g, " ")
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 200_000);
+    for (let attempt = 1; ; attempt += 1) {
+      const { error: failed } = await db.rpc("fill_course_page", {
+        p_import_id: importId, p_token: token, p_item_id: page.id, p_html: converted.html, p_text: text, p_notes: converted.notes.slice(0, 20),
+      });
+      if (!failed) break;
+      if (failed.code === "55000" || failed.code === "42501") return false;
+      const passing = !failed.code || ["57014", "40001", "40P01", "55P03"].includes(failed.code);
+      if (passing && attempt < 3) {
+        await new Promise((resolve) => setTimeout(resolve, 500 * attempt));
+        continue;
+      }
+      // Its text can't be saved (too long, say): it stays empty and says so.
+      const empty = await db.rpc("fill_course_page", {
+        p_import_id: importId, p_token: token, p_item_id: page.id, p_html: "", p_text: "", p_notes: [{ code: "page-text-failed" }],
+      });
+      if (empty.error) return false;
+      break;
+    }
+  }
+  return true;
+}
+
+/** The files uploaded during review, with what a card or picture shows. */
+async function uploadedFiles(db: SupabaseClient, saved: Record<string, { id?: string }>): Promise<Map<string, ImportedFile> | null> {
+  const byPath = Object.entries(saved ?? {}).filter(([, v]) => typeof v?.id === "string") as [string, { id: string }][];
+  const ids = [...new Set(byPath.map(([, v]) => v.id))];
+  const rows = new Map<string, ImportedFile>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await db.from("content_files").select("id, name, bytes, mime, width, height").in("id", ids.slice(i, i + 200));
+    if (error) return null;
+    for (const f of data as ImportedFile[]) rows.set(f.id, f);
+  }
+  return new Map(byPath.filter(([, v]) => rows.has(v.id)).map(([path, v]) => [path, rows.get(v.id)!]));
+}
+
+/**
+ * Where a Canvas page, assignment or quiz went in this class, by every import
+ * so far: "resource:<canvas id>" or "quiz:<canvas id>" -> [link kind, activity].
+ */
+async function itemAddresses(db: SupabaseClient, courseId: string): Promise<Map<string, [string, string]> | null> {
+  const { data: links, error } = await db
+    .from("canvas_links")
+    .select("kind, source_id, target_id")
+    .eq("course_id", courseId)
+    .in("kind", ["resource", "practice", "assessment"]);
+  if (error) return null;
+  const { data: acts, error: actsError } = await db
+    .from("activities")
+    .select("id, review_id, assessment_id, resource_id")
+    .eq("course_id", courseId)
+    .is("archived_at", null);
+  if (actsError) return null;
+  const activity = new Map<string, string>();
+  for (const a of acts as { id: string; review_id: string | null; assessment_id: string | null; resource_id: string | null }[]) {
+    if (a.review_id) activity.set(`practice:${a.review_id}`, a.id);
+    if (a.assessment_id) activity.set(`assessment:${a.assessment_id}`, a.id);
+    if (a.resource_id) activity.set(`resource:${a.resource_id}`, a.id);
+  }
+  const out = new Map<string, [string, string]>();
+  for (const l of links as { kind: string; source_id: string; target_id: string }[]) {
+    const act = activity.get(`${l.kind}:${l.target_id}`);
+    if (act) out.set(`${l.kind === "resource" ? "resource" : "quiz"}:${l.source_id}`, [l.kind, act]);
+  }
+  return out;
 }

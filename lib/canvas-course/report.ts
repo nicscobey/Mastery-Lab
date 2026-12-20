@@ -1,13 +1,13 @@
 // Plain words for what an import will do and what it did. Pure, so the review
 // page and the report say the same things.
 
-import type { Note } from "./plan";
+import type { Note, PageFile, PageRole } from "./plan";
 import type { SkipReason } from "./question";
 
 export type ImportStatus = "uploading" | "reading" | "review" | "importing" | "done" | "failed" | "canceled";
 export type ImportItem = {
   id: string;
-  kind: "unit" | "skill" | "quiz";
+  kind: "unit" | "skill" | "quiz" | "page";
   sourceId: string;
   title: string;
   canvasTitle: string;
@@ -25,9 +25,12 @@ export type ImportItem = {
   own: number;
   /** Before the import: the export files its own questions' pictures come from (P2). */
   pictures: string[];
+  /** Pages (R5): what it becomes, and before the import, the export files it uses. */
+  role: PageRole | null;
+  files: PageFile[];
   status: "waiting" | "imported" | "skipped" | "failed";
   resultId: string | null;
-  resultKind: "unit" | "skill" | "practice" | "assessment" | null;
+  resultKind: "unit" | "skill" | "practice" | "assessment" | "resource" | "syllabus" | null;
   imported: number;
 };
 /** The rest of the course: listed in the report, not imported. */
@@ -66,6 +69,8 @@ const TYPE_NAMES: Record<string, string> = {
  * What happened to one picture file during review (P2), by its place in the
  * export: uploaded (its stored file and size), or why it can't be used.
  */
+/** What happened to one file a page uses, during review (R5): the stored file, or why not. */
+export type ImportFile = { id: string } | { problem: "missing" | "unusable" };
 export type ImportPicture = { path: string; width: number; height: number } | { problem: "missing" | "unusable" };
 
 /**
@@ -181,6 +186,26 @@ export function noteText(note: Note): { text: string; attention: boolean } | nul
       return look("None of its questions could come over, so it wasn't made.");
     case "combined-missing":
       return look("The skill it was combined with couldn't be made, so this one wasn't either.");
+    case "needs-hand-in":
+      return look("In Canvas, students hand something in for this. It came over as a resource to read, so set up the hand-in in STEMwise if you still want one.");
+    case "front-only-links":
+      return quiet("It's only links to the modules, which are your units here, so it starts unticked.");
+    case "files-missing":
+      return look(`${countOf(n, "file")} it uses ${n === 1 ? "isn't" : "aren't"} in the export or didn't upload, so ${n === 1 ? "its link shows" : "their links show"} only the words.`);
+    case "links-to-missing":
+      return quiet(`${countOf(n, "link")} to Canvas items that didn't come over ${n === 1 ? "shows" : "show"} only ${n === 1 ? "its" : "their"} words.`);
+    case "canvas-links-removed":
+      return quiet(`${countOf(n, "link")} into Canvas ${n === 1 ? "was" : "were"} taken out. The words stay.`);
+    case "embeds-as-links":
+      return quiet(`${countOf(n, "embedded page")} from another site became ${n === 1 ? "a link" : "links"}.`);
+    case "video-needed":
+      return look(`${countOf(n, "video")} played in Canvas's own player, which STEMwise can't show. Add ${n === 1 ? "it" : "them"} where the page says “Video needed”.`);
+    case "page-already-here":
+      return quiet("It was already here from an earlier import, so it was left as it is.");
+    case "syllabus-already-written":
+      return quiet("Your class already has a syllabus, so it was left as it is.");
+    case "page-text-failed":
+      return look("Its text couldn't be saved, so it came over empty. Copy the text from Canvas.");
     case "failed":
       return look("It couldn't be imported. Import the course again to try it once more; what's already here won't be copied twice.");
     default:
@@ -214,6 +239,9 @@ export function attentionGroups(items: ImportItem[]) {
       } else if (note.code === "added-as-drafts") {
         add("drafts", (c) => `${countOf(c, "skill")} you already had got new questions`,
           "They came in as drafts, so nothing students practice changed. Turn them on from the skill's page.", item, countOf(n, "draft"));
+      } else if (note.code === "needs-hand-in") {
+        add("hand-in", (c) => `${countOf(c, "assignment")} had students hand something in`,
+          "They came over as resources to read. Set up the hand-in in STEMwise where you still want one.", item, null);
       } else if (["fewer-questions", "bank-left-out", "bank-missing"].includes(note.code)) {
         add("fewer", (c) => `${countOf(c, "quiz", "quizzes")} came over with some questions missing`,
           "Some kinds of questions can't come over yet. Add your own to fill the gap, or leave it shorter.", item, said.text);
@@ -222,7 +250,7 @@ export function attentionGroups(items: ImportItem[]) {
       }
     }
   }
-  const order = ["short", "fewer", "time", "drafts", "other"];
+  const order = ["short", "fewer", "time", "drafts", "hand-in", "other"];
   return [...groups].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([key, g]) => ({ key, title: g.title(g.rows.length), help: g.help, rows: g.rows }));
 }
 
@@ -276,16 +304,20 @@ export function importCounts(items: ImportItem[]) {
     skills: on.filter((i) => (i.kind === "skill" && !i.mergeInto && !i.existingId) || (i.target === "practice" && i.own > 0)).length,
     practice: on.filter((i) => i.target === "practice").length,
     assessments: on.filter((i) => i.target === "assessment").length,
+    resources: on.filter((i) => i.kind === "page" && i.role !== "syllabus").length,
+    syllabus: on.some((i) => i.kind === "page" && i.role === "syllabus"),
   };
 }
 
 /** "38 units, 237 skills, 58 practices and 23 assessments". */
-export function countsSentence(c: { units: number; skills: number; practice: number; assessments: number }): string {
+export function countsSentence(c: { units: number; skills: number; practice: number; assessments: number; resources?: number; syllabus?: boolean }): string {
   const parts = [
     c.units && countOf(c.units, "unit"),
     c.skills && countOf(c.skills, "skill"),
     c.practice && countOf(c.practice, "practice", "practices"),
     c.assessments && countOf(c.assessments, "assessment"),
+    c.resources && countOf(c.resources, "resource"),
+    c.syllabus && "the syllabus",
   ].filter(Boolean) as string[];
   if (parts.length === 0) return "nothing";
   return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
@@ -310,4 +342,18 @@ export function smallSkillGroups(items: ImportItem[]): { unitSourceId: string; i
     groups.set(i.unitSourceId, g);
   }
   return [...groups.values()].filter((g) => g.ids.length > 1);
+}
+
+/** The export files the pages being imported use, each once, and their total size. */
+export function neededFiles(items: Pick<ImportItem, "kind" | "include" | "files">[]): { paths: string[]; bytes: number } {
+  const sizes = new Map<string, number>();
+  for (const i of items) if (i.kind === "page" && i.include) for (const f of i.files) sizes.set(f.path, f.bytes);
+  return { paths: [...sizes.keys()], bytes: [...sizes.values()].reduce((a, b) => a + b, 0) };
+}
+
+/** "1.4 GB", "820 MB", "12 KB". */
+export function sizeText(bytes: number): string {
+  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
+  if (bytes >= 1e6) return `${Math.round(bytes / 1e6)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1e3))} KB`;
 }

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireTeacher } from "@/lib/auth";
 import { uploadPath } from "@/lib/canvas-course/job";
-import type { ImportPicture } from "@/lib/canvas-course/report";
+import type { ImportFile, ImportPicture } from "@/lib/canvas-course/report";
 import { isUuid } from "@/lib/classes";
 import { createClient } from "@/lib/supabase/server";
 
@@ -93,6 +93,22 @@ export async function saveImportPictures(importId: string, pictures: Record<stri
   await requireTeacher();
   const supabase = await createClient();
   const { error } = await supabase.rpc("save_course_import_pictures", { p_import_id: importId, p_pictures: pictures });
+  if (error) return explainImport(error);
+  return { ok: true };
+}
+
+/** Where each file the pages use went (R5), a batch at a time. */
+export async function saveImportFiles(importId: string, files: Record<string, ImportFile>): Promise<Failure | { ok: true }> {
+  const entries = files && typeof files === "object" ? Object.entries(files) : [];
+  const valid =
+    isUuid(importId) && entries.length >= 1 && entries.length <= 200 &&
+    entries.every(([file, f]) =>
+      typeof file === "string" && file.startsWith("web_resources/") && file.length <= 1000 && f !== null && typeof f === "object" &&
+      ("problem" in f ? f.problem === "missing" || f.problem === "unusable" : isUuid(f.id)));
+  if (!valid) return invalid;
+  await requireTeacher();
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("save_course_import_files", { p_import_id: importId, p_files: files });
   if (error) return explainImport(error);
   return { ok: true };
 }

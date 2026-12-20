@@ -16,7 +16,7 @@ import { slimCourseExport } from "@/lib/canvas-course/slim";
 import { canvasNumberSpec } from "@/lib/canvas-number";
 import { item, madeUpCourse, numberRule, numerical, zip, type ZipFile } from "@/lib/canvas-course/test/made-up-course";
 import { parseXml } from "@/lib/canvas-course/xml";
-import { isNeeded, safePath } from "@/lib/canvas-course/zip-directory";
+import { isNeeded, safePath, SIZES_FILE } from "@/lib/canvas-course/zip-directory";
 
 const parse = (text: string) => parseXml(new TextEncoder().encode(text));
 const one = (source: string) => readQuestion(parse(source));
@@ -28,13 +28,16 @@ const refuses = (work: () => unknown, message: RegExp) =>
 
 // ---- The file ----------------------------------------------------------------
 
-test("the browser's small copy keeps what the import reads, and no pictures, pages or files", async () => {
+test("the browser's small copy keeps what the import reads (pages' text and the files' sizes too), and no pictures or files", async () => {
   const whole = zip(madeUpCourse());
   const small = new Uint8Array(await (await slimCourseExport(new Blob([whole]))).arrayBuffer());
   assert.ok(small.byteLength < whole.byteLength);
   const files = await openCourseExport(small);
   assert.ok(files.has("imsmanifest.xml") && files.has("non_cc_assessments/bank1.xml.qti"));
-  assert.equal([...files.keys()].some((n) => /^(web_resources|wiki_content)\//.test(n)), false);
+  assert.equal([...files.keys()].some((n) => /^web_resources\//.test(n)), false);
+  // R5: pages come over as text; their files stay behind, listed with their sizes.
+  assert.ok(files.has("wiki_content/bread-notes.html"));
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(files.get(SIZES_FILE))), { "web_resources/oven.png": 50_000 });
   // The same course comes out of both.
   assert.deepEqual(planCourse(readCourse(files)), planCourse(readCourse(await openCourseExport(whole))));
 });
@@ -313,7 +316,7 @@ test("a bank that isn't in the file, or a quiz whose bank has nothing to bring, 
 const asItems = (items: PlannedItem[]): ImportItem[] =>
   items.map((p, i) => ({
     id: `i${i}`, kind: p.kind, sourceId: p.source_id, title: p.title, canvasTitle: p.title, unitSourceId: p.unit_source_id, include: p.include, target: p.target,
-    mergeInto: null, existingId: null, questions: p.questions, notes: p.notes, skipped: p.skipped, status: "waiting", own: (p.content.blocks ?? []).filter((b) => b.kind === "question").length, resultId: null, resultKind: null, imported: 0,
+    mergeInto: null, existingId: null, questions: p.questions, notes: p.notes, skipped: p.skipped, status: "waiting", own: (p.content.blocks ?? []).filter((b) => b.kind === "question").length, resultId: null, resultKind: null, imported: 0, role: p.content.role ?? null, files: p.content.files ?? [],
     banks: [...new Set((p.content.blocks ?? []).flatMap((b) => (b.kind === "random" ? [b.bankId] : [])))],
     pictures: p.content.pictures ?? [],
   })) as ImportItem[];
@@ -321,7 +324,8 @@ const asItems = (items: PlannedItem[]): ImportItem[] =>
 test("the review counts what will be made and which practices are short of questions", async () => {
   const items = asItems(await planned());
   // Yeast, Flour, Sugar, and the egg practice's own questions.
-  assert.deepEqual(importCounts(items), { units: 2, skills: 4, practice: 3, assessments: 1 });
+  // And Bread notes, the one page in a module (R5).
+  assert.deepEqual(importCounts(items), { units: 2, skills: 4, practice: 3, assessments: 1, resources: 1, syllabus: false });
   const sizes = skillSizes(items);
   const yeast = quizSkills(items.find((i) => i.title === "Yeast practice")!, items, sizes);
   assert.equal(yeast.ids.length, 2);

@@ -8,9 +8,11 @@ export function StaysInCanvas({ items, contents }: { items: ImportItem[]; conten
   const groups = skippedGroups(items);
   const total = groups.reduce((n, g) => n + g.questions.length, 0);
   const c = contents?.counts;
+  // Since R5 pages, assignments, files and the syllabus come over, as rows above.
+  const withPages = items.some((i) => i.kind === "page");
   const others = c
     ? [
-        c.files > 0 && `${countOf(c.files, "file")} (pictures, videos and documents)`,
+        !withPages && c.files > 0 && `${countOf(c.files, "file")} (pictures, videos and documents)`,
         c.links > 0 && countOf(c.links, "link"),
         c.tools > 0 && countOf(c.tools, "outside tool"),
         c.discussions > 0 && countOf(c.discussions, "discussion"),
@@ -19,7 +21,7 @@ export function StaysInCanvas({ items, contents }: { items: ImportItem[]; conten
         c.rubrics > 0 && countOf(c.rubrics, "rubric"),
         c.outcomes > 0 && countOf(c.outcomes, "outcome"),
         c.assignmentGroups > 0 && `${countOf(c.assignmentGroups, "assignment group")} and their weights`,
-        contents.hasSyllabus && "The syllabus",
+        !withPages && contents.hasSyllabus && "The syllabus",
       ].filter(Boolean)
     : [];
   return (
@@ -46,7 +48,7 @@ export function StaysInCanvas({ items, contents }: { items: ImportItem[]; conten
           </div>
         </div>
       )}
-      {contents && contents.pages.length > 0 && (
+      {!withPages && contents && contents.pages.length > 0 && (
         <div className="px-5 py-4">
           <details>
             <summary className="cursor-pointer">
@@ -70,7 +72,7 @@ export function StaysInCanvas({ items, contents }: { items: ImportItem[]; conten
           </details>
         </div>
       )}
-      {contents && contents.assignments.length > 0 && (
+      {!withPages && contents && contents.assignments.length > 0 && (
         <div className="px-5 py-4">
           <details>
             <summary className="cursor-pointer">

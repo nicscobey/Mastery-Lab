@@ -47,6 +47,14 @@ export function useImportPictures({
   const toSave = useRef<Record<string, ImportPicture>>({});
   const saving = useRef<Promise<void>>(Promise.resolve());
 
+  // The files' step (R5) may have been given the export since.
+  useEffect(() => {
+    if (!file) {
+      const held = heldExport(importId);
+      if (held) setFile(held);
+    }
+  });
+
   const flush = useCallback(() => {
     saving.current = saving.current.then(async () => {
       for (;;) {

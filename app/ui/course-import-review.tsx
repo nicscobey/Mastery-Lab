@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { Card } from "@/app/ui/card";
 import { StaysInCanvas } from "@/app/ui/course-import-left";
+import { useImportFiles } from "@/app/ui/course-import-files";
 import { useImportPictures } from "@/app/ui/course-import-pictures";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { useInBrowser } from "@/app/ui/local-time";
@@ -14,7 +15,9 @@ import {
   countOf,
   countsSentence,
   importCounts,
+  neededFiles,
   neededPictures,
+  sizeText,
   noteText,
   PRACTICE_MINIMUM,
   quizSkills,
@@ -22,6 +25,7 @@ import {
   smallSkillGroups,
   type CourseContents,
   type ImportItem,
+  type ImportFile,
   type ImportPicture,
 } from "@/lib/canvas-course/report";
 import { beginCourseImport, cancelCourseImport, saveImportChoices, type ImportChoice } from "@/lib/course-import-actions";
@@ -42,6 +46,8 @@ type Props = {
   /** P2: the teacher's own folder for pictures, and the pictures already got ready. */
   teacherId: string;
   pictures: Record<string, ImportPicture>;
+  /** R5: the files pages use, already uploaded. */
+  files: Record<string, ImportFile>;
 };
 
 const NO_UNIT = "";
@@ -85,7 +91,7 @@ function applied(items: ImportItem[], { ids, set }: ImportChoice): ImportItem[] 
   });
 }
 
-function Review({ courseId, importId, courseTitle, initial, contents, units, skills, teacherId, pictures: savedPictures }: Props) {
+function Review({ courseId, importId, courseTitle, initial, contents, units, skills, teacherId, pictures: savedPictures, files: savedFiles }: Props) {
   const router = useRouter();
   const toast = useToast();
   const ready = useInBrowser();
@@ -135,7 +141,11 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
     ...s,
     quizzes: items.filter((i) => i.kind === "quiz" && (i.unitSourceId ?? NO_UNIT) === s.key),
     skills: items.filter((i) => i.kind === "skill" && (i.unitSourceId ?? NO_UNIT) === s.key),
+    pages: items.filter((i) => i.kind === "page" && !forClass(i) && (i.unitSourceId ?? NO_UNIT) === s.key),
   }));
+  const classPages = items.filter(forClass);
+  const spareFiles = classPages.filter((i) => i.role === "files");
+  const spareBytes = neededFiles(spareFiles.map((i) => ({ ...i, include: true }))).bytes;
   const unitTitle = new Map(unitItems.map((u) => [u.sourceId, u.title]));
 
   const combine = (groups: ReturnType<typeof smallSkillGroups>) => {
@@ -161,6 +171,8 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
 
   const needed = useMemo(() => neededPictures(items), [items]);
   const pictures = useImportPictures({ importId, teacherId, needed, saved: savedPictures });
+  const neededForPages = useMemo(() => neededFiles(items), [items]);
+  const files = useImportFiles({ importId, needed: neededForPages.paths, bytes: neededForPages.bytes, saved: savedFiles });
 
   const unsaved = save.state === "saving" || save.state === "error" || save.state === "failed";
   const nothing = !items.some((i) => i.include);
@@ -177,13 +189,14 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
               {countsSentence(counts)}
             </p>
             {pictures.view}
+            {files.view}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <SaveStatusPill audience="Only you can see this" ready={ready} />
             <button
               type="button"
               className={primaryButtonClass}
-              disabled={unsaved || nothing || blank || !pictures.done}
+              disabled={unsaved || nothing || blank || !pictures.done || !files.done}
               onClick={async () => {
                 setBusy("import");
                 setError(null);
@@ -197,7 +210,7 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
                 router.refresh();
               }}
             >
-              {busy === "import" ? "Starting…" : pictures.done ? "Import" : "Getting pictures ready…"}
+              {busy === "import" ? "Starting…" : !pictures.done ? "Getting pictures ready…" : !files.done ? "Getting files ready…" : "Import"}
             </button>
           </div>
         </div>
@@ -236,12 +249,40 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
         </Card>
       )}
 
+      {classPages.length > 0 && (
+        <Card title="For the whole class" description="Pinned to the top of the class page, or the Syllabus tab.">
+          <ul className="divide-y divide-slate-100" data-testid="import-class-pages">
+            {classPages.map((p) => (
+              <PageRow key={p.id} page={p} change={change} />
+            ))}
+          </ul>
+          {spareFiles.length > 0 && (
+            <label className="flex items-start gap-3 border-t border-slate-100 px-4 py-3 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                data-testid="import-leave-out-files"
+                checked={spareFiles.every((f) => !f.include)}
+                onChange={(e) => change([{ ids: spareFiles.map((f) => f.id), set: { include: !e.target.checked } }])}
+                className="mt-0.5 size-4 shrink-0 accent-brand-600"
+              />
+              <span>
+                Leave out files nothing uses
+                <span className="block text-xs text-slate-500">
+                  {countOf(spareFiles.reduce((n, f) => n + f.files.length, 0), "file")} ({sizeText(spareBytes)}) that no page links to. They count toward your
+                  storage.
+                </span>
+              </span>
+            </label>
+          )}
+        </Card>
+      )}
+
       <div className="space-y-3">
         {sections.map((s) => {
-          if (!s.unit && s.quizzes.length === 0 && s.skills.length === 0) return null;
+          if (!s.unit && s.quizzes.length === 0 && s.skills.length === 0 && s.pages.length === 0) return null;
           const name = s.unit ? s.unit.title : unitItems.length ? "Not in a module" : "No unit";
           const isOpen = open[s.key] ?? false;
-          const inside = [...s.quizzes, ...s.skills];
+          const inside = [...s.quizzes, ...s.skills, ...s.pages];
           const group = small.find((g) => g.unitSourceId === s.key);
           const on = inside.filter((i) => i.include);
           const summary = countsSentence({ units: 0, ...pick(importCounts(on)) });
@@ -325,7 +366,14 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
                       ))}
                     </Rows>
                   )}
-                  {inside.length === 0 && <p className="text-sm text-slate-500">No quizzes or question banks in this module.</p>}
+                  {s.pages.length > 0 && (
+                    <Rows title="Pages and assignments">
+                      {s.pages.map((p) => (
+                        <PageRow key={p.id} page={p} change={change} />
+                      ))}
+                    </Rows>
+                  )}
+                  {inside.length === 0 && <p className="text-sm text-slate-500">Nothing in this module can come over.</p>}
                 </div>
               )}
             </section>
@@ -369,7 +417,56 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
   );
 }
 
-const pick = ({ skills, practice, assessments }: { skills: number; practice: number; assessments: number }) => ({ skills, practice, assessments });
+const pick = ({ skills, practice, assessments, resources }: { skills: number; practice: number; assessments: number; resources: number }) => ({
+  skills,
+  practice,
+  assessments,
+  resources,
+});
+
+/** The front page, the syllabus and the class's spare files: not in a unit. */
+const forClass = (i: ImportItem) => i.kind === "page" && (i.role === "front" || i.role === "syllabus" || i.sourceId === "files:class");
+
+const ROLE_NAMES: Record<string, string> = {
+  page: "Page",
+  front: "Front page",
+  assignment: "Assignment",
+  syllabus: "Syllabus",
+  files: "Files",
+};
+
+function PageRow({ page, change }: { page: ImportItem; change: Change }) {
+  const role = page.role ?? "page";
+  return (
+    <li className="px-3 py-3" data-testid="import-page">
+      <div className="flex items-start gap-3">
+        <input
+          type="checkbox"
+          aria-label={`Import ${page.canvasTitle}`}
+          checked={page.include}
+          onChange={(e) => change([{ ids: [page.id], set: { include: e.target.checked } }])}
+          className={`${role === "syllabus" ? "mt-0.5" : "mt-8"} size-4 shrink-0 accent-brand-600`}
+        />
+        <div className="min-w-0 flex-1">
+          {role === "syllabus" ? (
+            <p className="text-sm font-medium text-slate-900">Syllabus</p>
+          ) : (
+            <NameBox item={page} label={`${ROLE_NAMES[role]} name`} max={200} onChange={(title) => change([{ ids: [page.id], set: { title } }], true)} />
+          )}
+          <Notes item={page}>
+            <p>
+              {role === "syllabus"
+                ? "Goes in the class's Syllabus tab, as a draft."
+                : role === "files"
+                  ? `A resource listing ${countOf(page.files.length, "file")} (${sizeText(page.files.reduce((n, f) => n + f.bytes, 0))}).`
+                  : `Becomes a draft resource${page.files.length ? `, with ${countOf(page.files.length, "file")}` : ""}.`}
+            </p>
+          </Notes>
+        </div>
+      </div>
+    </li>
+  );
+}
 
 function Rows({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (

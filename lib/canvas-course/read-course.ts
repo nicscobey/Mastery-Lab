@@ -12,6 +12,7 @@
 import { COURSE_LIMITS, CourseImportError } from "./limits";
 import { isSkipped, metadata, readQuestion, type CourseQuestion, type SkippedQuestion } from "./question";
 import { below, child, childrenNamed, parseXml, textOf, type XmlNode } from "./xml";
+import { SIZES_FILE } from "./zip-directory";
 
 export type CourseModule = { id: string; title: string; items: { type: string; ref: string | null; title: string }[] };
 export type CourseBank = { id: string; title: string; questions: CourseQuestion[]; skipped: SkippedQuestion[] };
@@ -52,6 +53,8 @@ export type CourseDoc = {
   moduleId: string | null;
   /** Assignments: how students hand it in, as Canvas says ("online_upload,online_text_entry"). */
   submission?: string;
+  /** A page's address name in Canvas (links between pages use it). */
+  slug?: string;
 };
 /** A file in the export (web_resources). */
 export type CourseFile = { id: string; path: string; name: string; bytes: number; moduleId: string | null };
@@ -284,6 +287,16 @@ export function readCourse(files: Map<string, Uint8Array>): CourseExport {
   };
   const docs: CourseDoc[] = [];
   const fileList: CourseFile[] = [];
+  // The export's own files and their sizes (zip-directory.ts SIZES_FILE): they aren't uploaded.
+  const sizes = new Map<string, number>();
+  try {
+    const listed = JSON.parse(text(SIZES_FILE) ?? "{}") as unknown;
+    if (listed && typeof listed === "object") {
+      for (const [name, n] of Object.entries(listed)) if (typeof n === "number" && Number.isFinite(n) && n >= 0) sizes.set(name, n);
+    }
+  } catch {
+    // No sizes: the pages' files count as missing.
+  }
   const hrefOf = new Map<string, string>();
   for (const r of childrenNamed(child(manifest, "resources"), "resource")) {
     const href = r.attrs.href || child(r, "file")?.attrs.href || "";
@@ -302,6 +315,7 @@ export function readCourse(files: Map<string, Uint8Array>): CourseExport {
         title: clip(known?.title || titleOf(raw) || spoken.charAt(0).toUpperCase() + spoken.slice(1), 200) || "Page",
         html: bodyOf(raw).slice(0, DOC_MAX),
         moduleId: moduleOf.get(id) ?? null,
+        slug: slug.slice(0, 200),
       });
     } else if (href.startsWith("web_resources/")) {
       let path = href;
@@ -311,8 +325,10 @@ export function readCourse(files: Map<string, Uint8Array>): CourseExport {
         // Keep it as written.
       }
       const name = path.split("/").pop() || "file";
-      const bytes = files.get(path)?.byteLength ?? files.get(href)?.byteLength ?? 0;
-      fileList.push({ id, path: files.has(path) ? path : href, name: clip(name, 200), bytes, moduleId: moduleOf.get(id) ?? null });
+      const known = sizes.has(path) ? path : sizes.has(href) ? href : null;
+      // Not in the export: pages that use it say so.
+      if (!known) continue;
+      fileList.push({ id, path: known, name: clip(name, 200), bytes: sizes.get(known)!, moduleId: moduleOf.get(id) ?? null });
     }
   }
   for (const name of files.keys()) {
