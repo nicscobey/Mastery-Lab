@@ -17,6 +17,8 @@ export type ClassUnit = {
   hidden?: boolean;
   /** Shown to students from this time (U1); null: now. */
   showsAt?: string | null;
+  /** The unit's overview (U2), Full level rich text; "" if none. Optional: other loaders don't read it. */
+  overviewHtml?: string;
 };
 
 /** A practice (a `reviews` row) placed in this class. */
@@ -82,6 +84,24 @@ export type ClassResource = {
   pinnedAt: string | null;
 };
 
+/** A heading or text in a unit's list (U2: `activities` rows of kind heading or text). */
+export type ClassNote = {
+  activityId: string;
+  noteId: string;
+  kind: "heading" | "text";
+  /** A heading's title ("" for text). */
+  title: string;
+  /** Text's words (Short level rich text; "" for a heading). */
+  html: string;
+  /** Text's words in plain text, for "Search this class". */
+  text: string;
+  startsOn: string | null;
+  endsOn: string | null;
+  visible: boolean;
+  unitId: string | null;
+  position: number;
+};
+
 /** A video placed in this class (an `activities` row of kind video; docs/unit-videos-design.md). */
 export type ClassVideo = {
   activityId: string;
@@ -141,6 +161,8 @@ export type ClassContent = {
   videos: ClassVideo[];
   /** Resources, in the same per-unit order as the other items. */
   resources: ClassResource[];
+  /** Headings and text (U2), in the same per-unit order as the other items. */
+  notes: ClassNote[];
   skills: ClassSkill[];
   /** The teacher's other classes (for Share and Copy). */
   otherClasses: OtherClass[];
@@ -177,11 +199,11 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
       .select("class_id, name, section, archived, active_students")
       .eq("course_id", courseId)
       .eq("teacher_id", teacherId),
-    supabase.from("units").select("id, title, position, hidden, shows_at").eq("course_id", courseId).order("position"),
+    supabase.from("units").select("id, title, position, hidden, shows_at, overview_html").eq("course_id", courseId).order("position"),
     allRows(() =>
       supabase
         .from("activities")
-        .select("id, kind, review_id, lab_id, assessment_id, video_id, resource_id, unit_id, position, archived_at")
+        .select("id, kind, review_id, lab_id, assessment_id, video_id, resource_id, note_id, unit_id, position, archived_at")
         .eq("course_id", courseId)
         .order("position")
         .order("id"),
@@ -296,10 +318,15 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
     throw new Error("Could not load this class.");
   }
   const labAssignmentIds = (labAssignments.data ?? []).map((a) => a.id as string);
-  const labAttempts = await rowsFor(labAssignmentIds, (ids) =>
-    supabase.from("lab_attempts").select("assignment_id").in("assignment_id", ids).order("id"),
-  );
-  if (labAttempts.error) throw new Error("Could not load this class.");
+  const noteIds = (activities.data ?? []).filter((a) => a.kind === "heading" || a.kind === "text").map((a) => a.note_id as string);
+  const [labAttempts, notes] = await Promise.all([
+    rowsFor(labAssignmentIds, (ids) => supabase.from("lab_attempts").select("assignment_id").in("assignment_id", ids).order("id")),
+    rowsFor(noteIds, (ids) =>
+      supabase.from("unit_notes").select("id, kind, title, body_html, body_text, starts_on, ends_on, visible").in("id", ids).order("id"),
+    ),
+  ]);
+  if (labAttempts.error || notes.error) throw new Error("Could not load this class.");
+  const noteFor = new Map((notes.data ?? []).map((n) => [n.id as string, n]));
   const startedAssignments = new Set((labAttempts.data ?? []).map((a) => a.assignment_id as string));
 
   const reviewFor = new Map((reviews.data ?? []).map((r) => [r.id, r]));
@@ -386,7 +413,26 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
       position: u.position,
       hidden: Boolean(u.hidden),
       showsAt: (u.shows_at as string | null) ?? null,
+      overviewHtml: String(u.overview_html ?? ""),
     })),
+    notes: (activities.data ?? [])
+      .filter((a) => (a.kind === "heading" || a.kind === "text") && noteFor.has(a.note_id as string))
+      .map((a) => {
+        const n = noteFor.get(a.note_id as string)!;
+        return {
+          activityId: a.id as string,
+          noteId: n.id as string,
+          kind: n.kind as "heading" | "text",
+          title: String(n.title ?? ""),
+          html: String(n.body_html ?? ""),
+          text: String(n.body_text ?? ""),
+          startsOn: (n.starts_on as string | null) ?? null,
+          endsOn: (n.ends_on as string | null) ?? null,
+          visible: Boolean(n.visible),
+          unitId: (a.unit_id as string | null) ?? null,
+          position: a.position as number,
+        };
+      }),
     labs: (activities.data ?? [])
       .filter((a) => a.kind === "lab")
       .map((a) => {

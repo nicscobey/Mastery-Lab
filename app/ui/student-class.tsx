@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { classSyllabusPath, studentResourcePath } from "@/lib/paths";
 import { Card } from "@/app/ui/card";
+import { RichContent } from "@/app/ui/rich-content";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { AssignmentRow, ResourceRow, SkillChip, studentSkillsPath } from "@/app/ui/student-work";
 import { openUnitId, skillsWord } from "@/lib/student-pages";
-import type { StudentAssignment, StudentCourse, StudentResourceItem, StudentSkill } from "@/lib/student-pages-data";
+import type { StudentAssignment, StudentCourse, StudentNoteItem, StudentResourceItem, StudentSkill } from "@/lib/student-pages-data";
+import { headingDates } from "@/lib/unit-notes";
 
 // A student's class page and its tabs ("Student — Class page" and "Student —
 // My skills", docs/redesign-phase-6-plan.md §2, §3).
@@ -77,6 +79,10 @@ type UnitGroup = {
   skills: StudentSkill[];
   /** Visible resources (R3), placed among the work by position. */
   resources: StudentResourceItem[];
+  /** Shown headings and text (U2), placed among the work by position. */
+  notes: StudentNoteItem[];
+  /** The unit's overview (U2); "" if none. */
+  overviewHtml: string;
 };
 
 /** Units with work for the student: current first, then newest first; "Other assignments" last. */
@@ -91,6 +97,8 @@ function unitGroups(course: StudentCourse): UnitGroup[] {
     assignments: byUnit(u.id),
     skills: course.skills.filter((s) => s.unitId === u.id),
     resources: (course.resources ?? []).filter((r) => r.unitId === u.id),
+    notes: (course.notes ?? []).filter((n) => n.unitId === u.id),
+    overviewHtml: u.overviewHtml ?? "",
   }));
   const known = new Set(course.units.map((u) => u.id));
   const other = course.assignments
@@ -102,8 +110,10 @@ function unitGroups(course: StudentCourse): UnitGroup[] {
     assignments: other,
     skills: course.skills.filter((s) => s.unitId === null || !known.has(s.unitId)),
     resources: (course.resources ?? []).filter((r) => r.unitId === null || !known.has(r.unitId)),
+    notes: (course.notes ?? []).filter((n) => n.unitId === null || !known.has(n.unitId)),
+    overviewHtml: "",
   });
-  return groups.filter((g) => g.assignments.length > 0 || g.resources.length > 0);
+  return groups.filter((g) => g.assignments.length > 0 || g.resources.length > 0 || g.notes.length > 0 || g.overviewHtml !== "");
 }
 
 export function UnitWork({ course }: { course: StudentCourse }) {
@@ -156,10 +166,17 @@ export function UnitWork({ course }: { course: StudentCourse }) {
               </span>
               <span className="text-sm text-slate-500">
                 {g.skills.length > 0 && `Proficient in ${proficient} of ${g.skills.length} ${skillsWord(g.skills.length)} · `}
-                {g.assignments.length > 0 ? `${done} of ${g.assignments.length} done` : `${g.resources.length} to read`}
+                {g.assignments.length > 0
+                  ? `${done} of ${g.assignments.length} done`
+                  : g.resources.length > 0
+                    ? `${g.resources.length} to read`
+                    : "Nothing to do yet"}
               </span>
             </summary>
             <div className="border-t border-slate-100">
+              {g.overviewHtml && (
+                <RichContent html={g.overviewHtml} level="full" className="px-5 pt-4 text-sm text-slate-700" testId="unit-overview" />
+              )}
               {g.skills.length > 0 && (
                 <div className="px-5 py-4">
                   <p className="text-sm text-slate-700">
@@ -183,6 +200,7 @@ export function UnitWork({ course }: { course: StudentCourse }) {
                 {[
                   ...g.assignments.map((a) => ({ position: a.position, key: `a:${a.id}`, row: <AssignmentRow key={`a:${a.id}`} a={a} showClass={false} /> })),
                   ...g.resources.map((r) => ({ position: r.position, key: `r:${r.id}`, row: <ResourceRow key={`r:${r.id}`} r={r} /> })),
+                  ...g.notes.map((n) => ({ position: n.position, key: `n:${n.id}`, row: <NoteRow key={`n:${n.id}`} n={n} /> })),
                 ]
                   .sort((x, y) => x.position - y.position)
                   .map((x) => x.row)}
@@ -202,5 +220,25 @@ export function UnitWork({ course }: { course: StudentCourse }) {
         </div>
       </Card>
     </div>
+  );
+}
+
+/** A heading (with its dates) or a short note, in the unit's list (U2). */
+function NoteRow({ n }: { n: StudentNoteItem }) {
+  if (n.kind === "heading") {
+    const dates = headingDates(n.startsOn, n.endsOn);
+    return (
+      <li className="bg-slate-50 px-5 pt-4 pb-2" data-testid="student-heading">
+        <h3 className="text-sm font-semibold tracking-wide text-slate-900">
+          {n.title}
+          {dates && <span className="font-normal text-slate-500"> · {dates}</span>}
+        </h3>
+      </li>
+    );
+  }
+  return (
+    <li className="px-5 py-3" data-testid="student-text">
+      <RichContent html={n.html} level="short" className="text-sm text-slate-700" />
+    </li>
   );
 }

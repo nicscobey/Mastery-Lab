@@ -296,6 +296,38 @@ begin
 end;
 $$;
 
+-- As in 20270125120000, but a resource is shown beside work only: never
+-- another resource, a heading or text.
+create or replace function public.set_resource_links(p_resource_id uuid, p_activity_ids uuid[])
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_role('teacher');
+  v_act public.activities;
+  v_ids uuid[] := coalesce(p_activity_ids, '{}');
+begin
+  perform private.lock_own_resource(p_resource_id, v_uid);
+  select * into v_act from public.activities a where a.resource_id = p_resource_id;
+  if cardinality(v_ids) > 200 then
+    raise exception 'mastery_lab: link it to fewer items' using errcode = '22023';
+  end if;
+  if exists (select 1 from unnest(v_ids) as x(id)
+              where not exists (select 1 from public.activities a
+                                 where a.id = x.id and a.teacher_id = v_uid and a.course_id = v_act.course_id
+                                   and a.kind in ('practice', 'lab', 'test', 'video'))) then
+    raise exception 'mastery_lab: link it only to practice, assessments, labs and videos in this class' using errcode = '22023';
+  end if;
+  delete from public.resource_links l where l.resource_id = p_resource_id;
+  insert into public.resource_links (resource_id, activity_id, teacher_id, position)
+  select p_resource_id, x.id, v_uid, min(x.n)::int
+    from unnest(v_ids) with ordinality as x(id, n)
+   group by x.id;
+end;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- 4. Grants
 -- ---------------------------------------------------------------------------

@@ -38,12 +38,25 @@ const out = { error: RELOAD };
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 type Item = {
   id: string;
-  kind: "practice" | "lab" | "test" | "video" | "resource";
+  kind: "practice" | "lab" | "test" | "video" | "resource" | "heading" | "text";
   reviewId: string | null;
   assessmentId: string | null;
   videoId: string | null;
   resourceId: string | null;
+  /** A heading or text (U2). */
+  noteId: string | null;
 };
+
+/** Shown by a flag, to the whole class, at once: resources, headings and text. */
+const flagged = (kind: Item["kind"]) => kind === "resource" || kind === "heading" || kind === "text";
+
+async function setFlag(supabase: Supabase, item: Item, visible: boolean): Promise<string | null> {
+  const { error } =
+    item.kind === "resource"
+      ? await supabase.rpc("set_resource_visible", { p_resource_id: item.resourceId, p_visible: visible })
+      : await supabase.rpc("set_unit_note_visible", { p_note_id: item.noteId, p_visible: visible });
+  return error ? say(error) : null;
+}
 
 function refresh(courseId: string) {
   revalidatePath(`/classes/${courseId}`, "layout");
@@ -63,7 +76,7 @@ function say(error: DbError): string {
 async function loadItems(supabase: Supabase, courseId: string, activityIds: string[]): Promise<Item[] | null> {
   const { data, error } = await supabase
     .from("activities")
-    .select("id, kind, review_id, assessment_id, video_id, resource_id")
+    .select("id, kind, review_id, assessment_id, video_id, resource_id, note_id")
     .eq("course_id", courseId)
     .in("id", activityIds);
   if (error || !data || data.length !== activityIds.length) return null;
@@ -74,6 +87,7 @@ async function loadItems(supabase: Supabase, courseId: string, activityIds: stri
     assessmentId: (a.assessment_id as string | null) ?? null,
     videoId: (a.video_id as string | null) ?? null,
     resourceId: (a.resource_id as string | null) ?? null,
+    noteId: (a.note_id as string | null) ?? null,
   }));
 }
 
@@ -97,10 +111,7 @@ async function rowsOf(supabase: Supabase, item: Item): Promise<{ id: string; per
 
 /** Shows one item to the given periods. Returns what went wrong, or null. */
 async function showOne(supabase: Supabase, item: Item, input: ShowInput): Promise<string | null> {
-  if (item.kind === "resource") {
-    const { error } = await supabase.rpc("set_resource_visible", { p_resource_id: item.resourceId, p_visible: true });
-    return error ? say(error) : null;
-  }
+  if (flagged(item.kind)) return setFlag(supabase, item, true);
   const rows = await rowsOf(supabase, item);
   if (!rows) return TRY_AGAIN;
   if (item.kind === "practice") {
@@ -170,7 +181,7 @@ async function showOne(supabase: Supabase, item: Item, input: ShowInput): Promis
 
 /** How many students have work in an item's live rows (hiding asks first when any have). */
 async function startedCount(supabase: Supabase, item: Item, liveIds: string[]): Promise<number | null> {
-  if (liveIds.length === 0 || item.kind === "resource") return 0;
+  if (liveIds.length === 0 || flagged(item.kind)) return 0;
   const table =
     item.kind === "practice" ? "practice_attempts" : item.kind === "test" ? "assessment_attempts" : item.kind === "lab" ? "lab_attempts" : "video_progress";
   const { data, error } = await supabase.from(table).select("student_id").in("assignment_id", liveIds);
@@ -179,10 +190,7 @@ async function startedCount(supabase: Supabase, item: Item, liveIds: string[]): 
 }
 
 async function hideOne(supabase: Supabase, item: Item): Promise<string | null> {
-  if (item.kind === "resource") {
-    const { error } = await supabase.rpc("set_resource_visible", { p_resource_id: item.resourceId, p_visible: false });
-    return error ? say(error) : null;
-  }
+  if (flagged(item.kind)) return setFlag(supabase, item, false);
   const rows = await rowsOf(supabase, item);
   if (!rows) return TRY_AGAIN;
   for (const row of rows.filter((r) => !r.archived)) {
@@ -222,7 +230,7 @@ export async function showItems(courseId: string, activityIds: string[], input: 
   const supabase = await createClient();
   const items = await loadItems(supabase, courseId, activityIds);
   if (!items) return out;
-  if (input.periodIds.length === 0 && items.some((i) => i.kind !== "resource")) return { error: "Choose at least one period." };
+  if (input.periodIds.length === 0 && items.some((i) => !flagged(i.kind))) return { error: "Choose at least one period." };
   const failed: string[] = [];
   for (const item of items) {
     const problem = await showOne(supabase, item, input);

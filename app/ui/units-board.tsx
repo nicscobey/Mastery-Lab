@@ -9,6 +9,9 @@ import { addAssessment } from "@/lib/assessment-actions";
 import { newResource } from "@/lib/resource-actions";
 import { LocalTime, localInputToIso, useInBrowser } from "@/app/ui/local-time";
 import { EyeButton, ShowPanel, type Blocked } from "@/app/ui/show-panel";
+import { AddNote, HeadingDates, HeadingTitle, NoteText, UnitOverview } from "@/app/ui/unit-notes";
+import { removeUnitNote } from "@/lib/unit-note-actions";
+import { headingDates } from "@/lib/unit-notes";
 import { matchesSearch, startsExpanded, stepAmong, type UnitState as Standing } from "@/lib/class-units";
 import type { LabInfo } from "@/lib/labs/registry";
 import { classPreviewPath, courseImportPath } from "@/lib/paths";
@@ -33,7 +36,7 @@ import {
 
 export type BoardActivity = {
   activityId: string;
-  kind: "practice" | "lab" | "test" | "video" | "resource";
+  kind: "practice" | "lab" | "test" | "video" | "resource" | "heading" | "text";
   /** A test's type, for its tag. */
   testKind?: "quiz" | "test";
   href: string;
@@ -56,7 +59,14 @@ export type BoardActivity = {
   closes?: boolean;
   /** More words "Search this class" looks in (a resource's text). */
   searchText?: string;
+  /** A heading or text (U2): typed in place in the list. */
+  note?: { noteId: string; html: string; startsOn: string | null; endsOn: string | null };
 };
+
+/** Headings and text (U2): parts of the list, not work. */
+const isNote = (a: { kind: BoardActivity["kind"] }) => a.kind === "heading" || a.kind === "text";
+/** Shown by a flag, to the whole class, at once: resources, headings and text. */
+const isFlagged = (a: { kind: BoardActivity["kind"] }) => a.kind === "resource" || isNote(a);
 
 export type BoardSkill = {
   id: string;
@@ -77,6 +87,8 @@ export type BoardSection = {
   visibility: UnitVisibility;
   /** When a unit that shows on a date shows. */
   showsAt: string | null;
+  /** The unit's overview (U2), Full level rich text; "" if none. */
+  overviewHtml: string;
   summary: string;
   newPracticeHref: string;
   newSkillHref: string;
@@ -176,6 +188,7 @@ export function UnitsBoard({
 
   const listed = <T extends { archived: boolean; title: string; searchText?: string }>(items: T[]) =>
     items.filter((x) => (showArchived || !x.archived) && (matchesSearch(x.title, query) || (x.searchText !== undefined && searching && matchesSearch(x.searchText, query))));
+  // Headings and text show with everything (All), and while searching.
   const kindShown = (a: BoardActivity) =>
     filter === "all" ||
     (filter === "practice" && a.kind === "practice") ||
@@ -240,7 +253,7 @@ export function UnitsBoard({
     setToast(null);
     if (!a.visibility.hidden) return hide([a.activityId]);
     if (a.immediate && a.blocked.length === 0) {
-      return show([a.activityId], { periodIds: a.kind === "resource" ? [] : allPeriods, opensAt: null, dueAt: null }, true);
+      return show([a.activityId], { periodIds: isFlagged(a) ? [] : allPeriods, opensAt: null, dueAt: null }, true);
     }
     setPanel(panel?.key === a.activityId ? null : { key: a.activityId, ids: [a.activityId], except: [] });
   };
@@ -293,7 +306,7 @@ export function UnitsBoard({
       setError(startOn === "date" ? "Set dates works on hidden items. To change the dates of shown work, open it." : "Everything selected is already shown.");
       return;
     }
-    if (startOn === "now" && hidden.every((a) => a.kind === "resource")) {
+    if (startOn === "now" && hidden.every(isFlagged)) {
       return show(hidden.map((a) => a.activityId), { periodIds: [], opensAt: null, dueAt: null }, true);
     }
     const shownCount = items.length - hidden.length;
@@ -808,6 +821,9 @@ function UnitSection(props: SectionProps) {
   const isNoUnit = section.id === null;
   const headingId = useId();
   const [renaming, setRenaming] = useState(false);
+  // U2: a heading or text being added (at a position, or the end), and the overview being written.
+  const [adding, setAdding] = useState<{ kind: "heading" | "text"; position: number | null } | null>(null);
+  const [writingOverview, setWritingOverview] = useState(false);
   const done = section.state === "done";
   const inBrowser = useInBrowser();
   const unitHidden = section.visibility !== "shown";
@@ -895,9 +911,24 @@ function UnitSection(props: SectionProps) {
           {!open && <span className="text-sm text-slate-500">{section.summary}</span>}
         </div>
         <div className="flex items-center gap-1">
-          <AddToUnit {...props} />
+          <AddToUnit
+            {...props}
+            onAddNote={(kind) => {
+              setAdding({ kind, position: null });
+              if (!open) props.onToggle();
+            }}
+          />
           {!isNoUnit && <EyeButton state={section.visibility} label={unitLabel} onClick={() => props.kit.onUnitEye(section)} disabled={props.kit.busy} />}
-          {!isNoUnit && <UnitMenu {...props} onRename={() => setRenaming(true)} />}
+          {!isNoUnit && (
+            <UnitMenu
+              {...props}
+              onRename={() => setRenaming(true)}
+              onOverview={() => {
+                setWritingOverview(true);
+                if (!open) props.onToggle();
+              }}
+            />
+          )}
         </div>
       </div>
       {props.kit.unitPanel !== null && props.kit.unitPanel === section.id && props.kit.renderUnitPanel(section)}
@@ -908,15 +939,45 @@ function UnitSection(props: SectionProps) {
 
       {open && (
         <>
-          {shown.activities.length === 0 && shown.skills.length === 0 && (
-            <p className="px-5 py-4 text-sm text-slate-500">Nothing here yet. Use + Add to unit, or drag something in.</p>
+          {section.id && (
+            <UnitOverview
+              courseId={props.courseId}
+              unitId={section.id}
+              html={section.overviewHtml}
+              editing={writingOverview}
+              onDone={() => setWritingOverview(false)}
+            />
+          )}
+          {shown.activities.length === 0 && shown.skills.length === 0 && !adding && (
+            <p className="px-5 py-4 text-sm text-slate-500">
+              {isNoUnit ? "Nothing here yet. Use + Add to unit, or drag something in." : "Nothing here yet. Add a heading, or add work from + Add to unit."}
+            </p>
           )}
           {shown.activities.length > 0 && (
             <ol>
-              {shown.activities.map((a) => (
-                <ActivityRow key={a.activityId} activity={a} shownList={shown.activities} {...props} />
-              ))}
+              {shown.activities.map((a) => {
+                const at = section.activities.findIndex((x) => x.activityId === a.activityId) + 2;
+                return (
+                  <ActivityRow
+                    key={a.activityId}
+                    activity={a}
+                    shownList={shown.activities}
+                    {...props}
+                    onInsert={(kind) => setAdding({ kind, position: at })}
+                    insertForm={
+                      adding && adding.position === at ? (
+                        <li className="list-none">
+                          <AddNote courseId={props.courseId} unitId={section.id} position={at} kind={adding.kind} onDone={() => setAdding(null)} />
+                        </li>
+                      ) : null
+                    }
+                  />
+                );
+              })}
             </ol>
+          )}
+          {adding && (adding.position === null || shown.activities.length === 0) && (
+            <AddNote courseId={props.courseId} unitId={section.id} position={null} kind={adding.kind} onDone={() => setAdding(null)} />
           )}
           {shown.skills.length > 0 && (
             <div className="rounded-b-xl border-t border-slate-200 bg-slate-50 px-5 py-3">
@@ -941,8 +1002,33 @@ function UnitSection(props: SectionProps) {
   );
 }
 
-function ActivityRow(props: SectionProps & { activity: BoardActivity; shownList: BoardActivity[] }) {
-  const { activity: a, shownList, section, destinations, dragged, setDragged, over, setOver, onMove, kit } = props;
+function ActivityRow(
+  props: SectionProps & {
+    activity: BoardActivity;
+    shownList: BoardActivity[];
+    /** "+" after this row: add a heading or text right here (U2). */
+    onInsert: (kind: "heading" | "text") => void;
+    /** The add form when it's open after this row. */
+    insertForm: React.ReactNode;
+  },
+) {
+  const { activity: a, shownList, section, destinations, dragged, setDragged, over, setOver, onMove, kit, onInsert, insertForm } = props;
+  const note = isNote(a) ? a.note : undefined;
+  // A heading or text being edited in place: the row isn't a drag source while typing.
+  const [editingText, setEditingText] = useState(false);
+  const [editingDates, setEditingDates] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const [removing, startRemoving] = useTransition();
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const remove = () => {
+    if (!note) return;
+    const what = a.kind === "heading" ? `the heading “${a.title}”` : "this text";
+    if (!window.confirm(`Remove ${what}? Students won't see it any more.`)) return;
+    startRemoving(async () => {
+      const r = await removeUnitNote(props.courseId, note.noteId);
+      setRemoveError(r.error ?? null);
+    });
+  };
   const all = section.activities.map((x) => x.activityId);
   const shown = shownList.map((x) => x.activityId);
   const step = (direction: "up" | "down") => {
@@ -957,10 +1043,16 @@ function ActivityRow(props: SectionProps & { activity: BoardActivity; shownList:
   return (
     <>
       <li
-        draggable
+        draggable={!typing && !editingText}
         tabIndex={0}
         data-testid="unit-row"
+        data-kind={a.kind}
         data-hidden={v.hidden ? "" : undefined}
+        aria-busy={removing}
+        onFocus={(e) => setTyping(e.target !== e.currentTarget && (e.target.tagName === "INPUT" || e.target.isContentEditable))}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setTyping(false);
+        }}
         onKeyDown={(e) => {
           // Space on a focused row starts Select and ticks it.
           if (e.key === " " && e.target === e.currentTarget) {
@@ -1008,9 +1100,17 @@ function ActivityRow(props: SectionProps & { activity: BoardActivity; shownList:
           </span>
         </span>
         <span className="min-w-0">
-          <Link href={a.href} className={`text-[17px] leading-snug font-semibold hover:text-brand-700 ${v.hidden ? "text-slate-500" : "text-slate-900"}`}>
-            {a.title}
-          </Link>
+          {note && a.kind === "heading" ? (
+            <HeadingTitle courseId={props.courseId} noteId={note.noteId} title={a.title} hidden={v.hidden} />
+          ) : note ? (
+            <span className={`block ${v.hidden ? "opacity-60" : ""}`}>
+              <NoteText courseId={props.courseId} noteId={note.noteId} html={note.html} editing={editingText} onDone={() => setEditingText(false)} />
+            </span>
+          ) : (
+            <Link href={a.href} className={`text-[17px] leading-snug font-semibold hover:text-brand-700 ${v.hidden ? "text-slate-500" : "text-slate-900"}`}>
+              {a.title}
+            </Link>
+          )}
           {a.badge && <span className="ml-2 text-xs font-medium text-slate-500">{a.badge}</span>}
           <span className="block text-xs text-slate-500" data-testid="row-detail">
             {[
@@ -1041,10 +1141,25 @@ function ActivityRow(props: SectionProps & { activity: BoardActivity; shownList:
               disabled={kit.busy}
             />
           )}
-          <RowMenu activity={a} kit={kit} />
+          <RowMenu
+            activity={a}
+            kit={kit}
+            noteActions={
+              note
+                ? [
+                    a.kind === "heading"
+                      ? { label: note.startsOn || note.endsOn ? "Change dates" : "Add dates", onClick: () => setEditingDates(true) }
+                      : { label: "Edit text", onClick: () => setEditingText(true) },
+                    { label: a.kind === "heading" ? "Remove heading" : "Remove text", onClick: remove, danger: true },
+                  ]
+                : []
+            }
+          />
         </span>
         <span className="col-span-full text-slate-600 sm:col-span-1 sm:text-right">
-          {a.due ? (
+          {note && a.kind === "heading" ? (
+            <span data-testid="heading-dates-text">{headingDates(note.startsOn, note.endsOn)}</span>
+          ) : a.due ? (
             <>
               {a.closes ? (a.due.past ? "Closed " : "Closes ") : a.due.past ? "Was due " : "Due "}
               <LocalTime value={a.due.dueAt} dateOnly />
@@ -1060,9 +1175,53 @@ function ActivityRow(props: SectionProps & { activity: BoardActivity; shownList:
           destinations={destinations.filter((d) => d.id !== section.id)}
           onMoveTo={(unitId) => onMove("activity", a.activityId, unitId, null)}
         />
+        {note && a.kind === "heading" && editingDates && (
+          <HeadingDates courseId={props.courseId} noteId={note.noteId} startsOn={note.startsOn} endsOn={note.endsOn} onDone={() => setEditingDates(false)} />
+        )}
+        {note && a.kind === "text" && !editingText && (
+          <button type="button" onClick={() => setEditingText(true)} className="col-span-full justify-self-start text-sm font-medium text-brand-700 hover:text-brand-800 sm:col-start-2">
+            Edit
+          </button>
+        )}
+        {removeError && (
+          <p role="alert" className="col-span-full text-sm text-red-700">
+            {removeError}
+          </p>
+        )}
       </li>
       {kit.panel?.key === a.activityId && <li className="list-none">{kit.renderPanel()}</li>}
+      <InsertHere label={a.title} onInsert={onInsert} />
+      {insertForm}
     </>
+  );
+}
+
+/** The "+" between rows (on hover or focus): add a heading or text at this spot (U2). */
+function InsertHere({ label, onInsert }: { label: string; onInsert: (kind: "heading" | "text") => void }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  const pick = (kind: "heading" | "text") => {
+    ref.current?.removeAttribute("open");
+    onInsert(kind);
+  };
+  return (
+    <li className="group relative h-0 list-none">
+      <details ref={ref} className="absolute -top-3 left-1/2 z-[5] -translate-x-1/2">
+        <summary
+          aria-label={`Add a heading or text after ${label}`}
+          className="flex size-6 cursor-pointer list-none items-center justify-center rounded-full border border-brand-300 bg-white text-sm font-semibold text-brand-700 opacity-0 shadow-xs group-hover:opacity-100 hover:bg-brand-50 focus-visible:opacity-100 [[open]>&]:opacity-100"
+        >
+          +
+        </summary>
+        <div role="menu" className="absolute left-1/2 mt-1 w-40 -translate-x-1/2 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+          <button type="button" role="menuitem" onClick={() => pick("heading")} className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50">
+            Heading here
+          </button>
+          <button type="button" role="menuitem" onClick={() => pick("text")} className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50">
+            Text here
+          </button>
+        </div>
+      </details>
+    </li>
   );
 }
 
@@ -1072,11 +1231,21 @@ function whenText(iso: string) {
 }
 
 /** A row's ⋯ menu: show or hide, show to the other periods, select. */
-function RowMenu({ activity: a, kit }: { activity: BoardActivity; kit: RowKit }) {
+function RowMenu({
+  activity: a,
+  kit,
+  noteActions = [],
+}: {
+  activity: BoardActivity;
+  kit: RowKit;
+  /** A heading's or text's own items (U2). */
+  noteActions?: { label: string; onClick: () => void; danger?: boolean }[];
+}) {
   const ref = useRef<HTMLDetailsElement>(null);
   const item = (label: string, onClick: () => void) => (
     <button
       type="button"
+      key={label}
       role="menuitem"
       onClick={() => {
         ref.current?.removeAttribute("open");
@@ -1097,9 +1266,11 @@ function RowMenu({ activity: a, kit }: { activity: BoardActivity; kit: RowKit })
       </summary>
       <div role="menu" className="absolute right-0 z-10 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
         {!a.archived && (a.visibility.hidden ? item("Show to students…", () => kit.onEye(a)) : item("Hide from students", () => kit.onEye(a)))}
-        {!a.archived && !a.visibility.hidden && a.visibility.only && a.kind !== "resource" &&
+        {!a.archived && !a.visibility.hidden && a.visibility.only && !isFlagged(a) &&
           item("Show to other periods…", () => kit.onShowMore(a))}
+        {noteActions.filter((x) => !x.danger).map((x) => item(x.label, x.onClick))}
         {item(kit.selecting && kit.selected.includes(a.activityId) ? "Unselect" : "Select", () => kit.onTick(a.activityId, false))}
+        {noteActions.filter((x) => x.danger).map((x) => item(x.label, x.onClick))}
       </div>
     </details>
   );
@@ -1181,7 +1352,14 @@ function SkillRow({
  * kind column says: docs/one-page-builder-design.md §17), the same width so
  * titles line up.
  */
-export function KindTag({ kind }: { kind: "practice" | "lab" | "test" | "video" | "resource"; testKind?: "quiz" | "test" }) {
+export function KindTag({ kind }: { kind: BoardActivity["kind"]; testKind?: "quiz" | "test" }) {
+  if (kind === "heading" || kind === "text") {
+    return (
+      <span className="inline-block w-24 rounded-md bg-slate-100 px-2 py-0.5 text-center text-xs font-semibold text-slate-700">
+        {kind === "heading" ? "Heading" : "Text"}
+      </span>
+    );
+  }
   if (kind === "resource") {
     return (
       <span className="inline-block w-24 rounded-md bg-violet-50 px-2 py-0.5 text-center text-xs font-semibold text-violet-800">Resource</span>
@@ -1276,45 +1454,50 @@ function MoveControls({
 // ---------------------------------------------------------------------------
 
 /** "+ Add to unit": new practice, a lab or a skill here, or move something here from elsewhere in the class. */
-function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, onMove, onAddLab, onAddVideo }: SectionProps) {
+function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, onMove, onAddLab, onAddVideo, onAddNote }: SectionProps & { onAddNote: (kind: "heading" | "text") => void }) {
   const ref = useRef<HTMLDetailsElement>(null);
   const elsewhere = others.flatMap((o) => [
     ...o.activities.map((a) => ({
       value: `activity:${a.activityId}`,
-      label: `${{ lab: "Lab", test: "Assessment", practice: "Practice", video: "Video", resource: "Resource" }[a.kind]} · ${a.title} (${o.title})`,
+      label: `${{ lab: "Lab", test: "Assessment", practice: "Practice", video: "Video", resource: "Resource", heading: "Heading", text: "Text" }[a.kind]} · ${a.title} (${o.title})`,
     })),
     ...o.skills.map((k) => ({ value: `skill:${k.id}`, label: `Skill · ${k.title} (${o.title})` })),
   ]);
+  const close = () => ref.current?.removeAttribute("open");
+  const button = (label: string, hint: string | null, onClick: () => void, testId?: string) => (
+    <button
+      type="button"
+      onClick={() => {
+        close();
+        onClick();
+      }}
+      className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50"
+      data-testid={testId}
+    >
+      {label}
+      {hint && <span className="text-xs text-slate-500"> · {hint}</span>}
+    </button>
+  );
+  const group = (title: string) => <p className="px-3 pt-2 pb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">{title}</p>;
   return (
     <details ref={ref} className="relative">
       <summary className="cursor-pointer list-none rounded-md px-2 py-1 text-sm font-medium text-brand-700 hover:bg-brand-50">
         + Add to unit
       </summary>
       <div className="absolute right-0 z-10 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
-        <MenuLink href={newPracticeHref} label="New practice here" />
-        <button
-          type="button"
-          onClick={() => {
-            ref.current?.removeAttribute("open");
-            onAddLab();
-          }}
-          className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50"
-        >
-          Lab here<span className="text-xs text-slate-500"> · from the STEMwise catalog</span>
-        </button>
-        <NewAssessmentItem courseId={courseId} unitId={section.id} label="New assessment here" hint="a timed quiz or test" />
-        <button
-          type="button"
-          onClick={() => {
-            ref.current?.removeAttribute("open");
-            onAddVideo();
-          }}
-          className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50"
-        >
-          Video here<span className="text-xs text-slate-500"> · a YouTube, Vimeo or video link</span>
-        </button>
+        {group("Organize")}
+        {button("Heading", "a title for part of the unit", () => onAddNote("heading"), "add-heading-here")}
+        {button("Text", "a short note in the list", () => onAddNote("text"), "add-text-here")}
+        {group("Things to read or watch")}
         <NewResourceItem courseId={courseId} unitId={section.id} label="New resource here" hint="notes, a study guide, a how-to" />
-        <MenuLink href={newSkillHref} label="New skill here" />
+        {button("Video here", "a YouTube, Vimeo or video link", onAddVideo)}
+        {group("Work students do")}
+        <MenuLink href={newPracticeHref} label="New practice here" />
+        <NewAssessmentItem courseId={courseId} unitId={section.id} label="New assessment here" hint="a timed quiz or test" />
+        {button("Lab here", "from the STEMwise catalog", onAddLab)}
+        <div className="mt-1 border-t border-slate-100 pt-1">
+          <MenuLink href={newSkillHref} label="New skill here" />
+        </div>
         {elsewhere.length > 0 && (
           <label className="block border-t border-slate-100 px-3 py-2 text-sm text-slate-700">
             Move here from elsewhere
@@ -1343,8 +1526,8 @@ function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, o
   );
 }
 
-function UnitMenu(props: SectionProps & { onRename: () => void }) {
-  const { courseId, section, unitIndex, unitCount, onStepUnit, onRun, onRename } = props;
+function UnitMenu(props: SectionProps & { onRename: () => void; onOverview: () => void }) {
+  const { courseId, section, unitIndex, unitCount, onStepUnit, onRun, onRename, onOverview } = props;
   const ref = useRef<HTMLDetailsElement>(null);
   const item = (label: string, onClick: () => void, tone = "text-slate-900", disabled = false) => (
     <button
@@ -1371,6 +1554,7 @@ function UnitMenu(props: SectionProps & { onRename: () => void }) {
       </summary>
       <div role="menu" className="absolute right-0 z-10 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
         {item("Rename", onRename)}
+        {item(section.overviewHtml ? "Edit overview" : "Write an overview", onOverview)}
         {item("Show the unit and everything in it", () => props.kit.onUnitShowAll(section))}
         {section.visibility === "shown"
           ? item("Hide unit from students", () => props.kit.onUnitEye(section))

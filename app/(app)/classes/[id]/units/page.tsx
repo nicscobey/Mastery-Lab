@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
 import { UnitsBoard, type BoardFilter, type BoardSection } from "@/app/ui/units-board";
 import { requireTeacher } from "@/lib/auth";
-import { getClassContent, type ClassActivity, type ClassContent, type ClassLab, type ClassResource, type ClassTest, type ClassVideo } from "@/lib/class-content";
+import { getClassContent, type ClassActivity, type ClassContent, type ClassLab, type ClassNote, type ClassResource, type ClassTest, type ClassVideo } from "@/lib/class-content";
 import { dueSummary, periodsLabel, readiness, sharedWithLabel, unitStates, unitSummary } from "@/lib/class-units";
 import { getLab, LABS, labSourceLine } from "@/lib/labs/registry";
 import { labActivityPath, newPracticePath, resourcePath, newSkillPath, practicePath, skillPath, testPath, videoPath } from "@/lib/paths";
@@ -187,6 +187,25 @@ function boardSections(content: ClassContent, now: Date): BoardSection[] {
     searchText: r.text,
   });
 
+  // Headings and text (U2): shown by their own flag, to the whole class, at once.
+  const toNote = (n: ClassNote) => ({
+    activityId: n.activityId,
+    kind: n.kind,
+    position: n.position,
+    href: "",
+    title: n.kind === "heading" ? n.title : n.text.slice(0, 80) || "Text",
+    archived: false,
+    badge: null,
+    detail: "",
+    visibility: n.visible ? SHOWN : HIDDEN,
+    shownTo: [],
+    immediate: true,
+    blocked: [],
+    due: null,
+    searchText: n.kind === "text" ? n.text : undefined,
+    note: { noteId: n.noteId, html: n.html, startsOn: n.startsOn, endsOn: n.endsOn },
+  });
+
   const section = (id: string | null, title: string): BoardSection => {
     const state = id ? states.get(id)! : "open";
     const u = id ? units.find((x) => x.id === id) : undefined;
@@ -196,6 +215,7 @@ function boardSections(content: ClassContent, now: Date): BoardSection[] {
       ...content.tests.filter((t) => t.unitId === id).map(toTest),
       ...content.videos.filter((v) => v.unitId === id).map(toVideo),
       ...content.resources.filter((r) => r.unitId === id).map(toResource),
+      ...content.notes.filter((n) => n.unitId === id).map(toNote),
     ].sort((x, y) => x.position - y.position);
     const sks = skills.filter((s) => s.unitId === id).sort((x, y) => x.position - y.position);
     return {
@@ -204,6 +224,7 @@ function boardSections(content: ClassContent, now: Date): BoardSection[] {
       state,
       visibility: u ? unitVisibility(u, now) : "shown",
       showsAt: u?.showsAt ?? null,
+      overviewHtml: u?.overviewHtml ?? "",
       summary: unitSummary(
         {
           practice: acts.filter((a) => a.kind === "practice").length,

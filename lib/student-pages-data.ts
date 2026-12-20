@@ -113,6 +113,20 @@ export type StudentAssignment = {
 /** A visible resource in a class's unit (R3: docs/resources-design.md §4). */
 export type StudentResourceItem = { id: string; title: string; unitId: string | null; position: number };
 
+/** A shown heading or text in a class's unit (U2), placed among the work by position. */
+export type StudentNoteItem = {
+  id: string;
+  kind: "heading" | "text";
+  /** A heading's title ("" for text). */
+  title: string;
+  /** Text's words, Short level rich text ("" for a heading). */
+  html: string;
+  startsOn: string | null;
+  endsOn: string | null;
+  unitId: string | null;
+  position: number;
+};
+
 export type StudentSkill = {
   id: string;
   title: string;
@@ -127,7 +141,13 @@ export type StudentSkill = {
   assignmentId: string | null;
 };
 
-export type StudentUnit = { id: string; title: string; position: number };
+export type StudentUnit = {
+  id: string;
+  title: string;
+  position: number;
+  /** The unit's overview (U2), Full level rich text; "" or missing if none. */
+  overviewHtml?: string;
+};
 
 export type StudentCourse = {
   id: string;
@@ -143,6 +163,8 @@ export type StudentCourse = {
   resources?: StudentResourceItem[];
   /** Visible resources pinned to the top of the class page (R4), first pinned first. */
   pinned?: { id: string; title: string }[];
+  /** Shown headings and text (U2), in unit order with the other items. */
+  notes?: StudentNoteItem[];
   /** The teacher has shown a syllabus (R4). */
   hasSyllabus?: boolean;
 };
@@ -210,8 +232,8 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
 
   const [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, labAttempts, myTests, myVideos] = await Promise.all([
     supabase.from("courses").select("id, name, color, current_unit_id").in("id", courseIds),
-    supabase.from("units").select("id, course_id, title, position").in("course_id", courseIds).order("position"),
-    supabase.from("activities").select("id, kind, course_id, review_id, resource_id, unit_id, position").in("course_id", courseIds),
+    supabase.from("units").select("id, course_id, title, position, overview_html").in("course_id", courseIds).order("position"),
+    supabase.from("activities").select("id, kind, course_id, review_id, resource_id, note_id, unit_id, position").in("course_id", courseIds),
     supabase.from("my_assignments").select("*").in("class_id", periodIds),
     supabase.from("assignments").select("id, review_id").in("class_id", periodIds),
     supabase.from("my_attempt_history").select("attempt_id, assignment_id").eq("status", "in_progress"),
@@ -475,13 +497,23 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
   // drafts), and those shown beside each item. Never stops the page: without
   // them, the work still shows.
   const resourceActs = (activities.data ?? []).filter((a) => a.kind === "resource" && a.resource_id);
-  const [resourceRows, linked, syllabi] = await Promise.all([
+  // Headings and text (U2): RLS gives students only shown ones in shown units.
+  const noteActs = (activities.data ?? []).filter((a) => (a.kind === "heading" || a.kind === "text") && a.note_id);
+  const [resourceRows, linked, syllabi, noteRows] = await Promise.all([
     resourceActs.length
       ? supabase.from("resources").select("id, title, pinned_at").in("id", resourceActs.map((a) => a.resource_id as string)).eq("visible", true)
       : Promise.resolve({ data: [] as { id: string; title: string; pinned_at: string | null }[] }),
     linkedResources(supabase, assignments.map((a) => a.activityId ?? "").filter(Boolean)),
     supabase.from("course_syllabi").select("course_id").in("course_id", courseIds).eq("visible", true),
+    noteActs.length
+      ? supabase
+          .from("unit_notes")
+          .select("id, kind, title, body_html, starts_on, ends_on")
+          .in("id", noteActs.map((a) => a.note_id as string))
+          .eq("visible", true)
+      : Promise.resolve({ data: [] as Record<string, unknown>[] }),
   ]);
+  const noteFor = new Map((noteRows.data ?? []).map((n) => [n.id as string, n]));
   const resourceTitle = new Map((resourceRows.data ?? []).map((r) => [r.id as string, r.title as string]));
   const pinnedAt = new Map((resourceRows.data ?? []).filter((r) => r.pinned_at).map((r) => [r.id as string, r.pinned_at as string]));
   const withSyllabus = new Set((syllabi.data ?? []).map((r) => r.course_id as string));
@@ -530,7 +562,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
         units: unitOrder(
           (units.data ?? [])
             .filter((u) => u.course_id === courseId)
-            .map((u) => ({ id: u.id as string, title: u.title as string, position: u.position as number })),
+            .map((u) => ({ id: u.id as string, title: u.title as string, position: u.position as number, overviewHtml: String(u.overview_html ?? "") })),
           (c.current_unit_id as string | null) ?? null,
         ),
         assignments: mineHere,
@@ -548,6 +580,21 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
           .sort((x, y) => pinnedAt.get(x.resource_id as string)!.localeCompare(pinnedAt.get(y.resource_id as string)!))
           .map((a) => ({ id: a.resource_id as string, title: resourceTitle.get(a.resource_id as string)! })),
         hasSyllabus: withSyllabus.has(courseId),
+        notes: noteActs
+          .filter((a) => a.course_id === courseId && noteFor.has(a.note_id as string))
+          .map((a) => {
+            const n = noteFor.get(a.note_id as string)!;
+            return {
+              id: n.id as string,
+              kind: n.kind as "heading" | "text",
+              title: String(n.title ?? ""),
+              html: String(n.body_html ?? ""),
+              startsOn: (n.starts_on as string | null) ?? null,
+              endsOn: (n.ends_on as string | null) ?? null,
+              unitId: (a.unit_id as string | null) ?? null,
+              position: a.position as number,
+            };
+          }),
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));

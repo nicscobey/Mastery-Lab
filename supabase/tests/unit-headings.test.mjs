@@ -135,6 +135,12 @@ test('removing takes it out of the list and closes the gap; moving works like an
   assert.equal((await s.owner('select unit_id from public.activities where id = $1', [textAct]))[0].unit_id, null);
 });
 
+test('a resource is shown beside work only, never beside a heading or text', async () => {
+  const x = await setup();
+  const headingAct = (await s.owner('select id from public.activities where note_id = $1', [x.heading]))[0].id;
+  await rejects(s.as(x.t, 'select public.set_resource_links($1, $2::uuid[])', [x.resourceId, [headingAct]]), '22023', /only to practice/);
+});
+
 test('a unit overview: the teacher writes it; students read it with the unit, and not while the unit is hidden', async () => {
   const x = await setup();
   const [u0] = await s.owner('select overview_html, overview_text from public.units where id = $1', [x.unitId]);

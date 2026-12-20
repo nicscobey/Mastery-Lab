@@ -3,7 +3,7 @@
 // the class, with nobody's work in it (everything Not started). The same
 // rules as the students' own page: a unit that's hidden or not yet at its date
 // shows nothing; an item shows once its period row is open (an assessment a
-// week before); a resource once shown. No student account is used.
+// week before); a resource, heading or text once shown. No student account is used.
 import type { ClassContent } from "@/lib/class-content";
 import { getLab } from "@/lib/labs/registry";
 import type { StudentAssignment, StudentCourse } from "@/lib/student-pages-data";
@@ -147,7 +147,7 @@ export function previewCourse(content: ClassContent, periodId: string, now: Date
     color: "slate",
     periodLabel: period?.label ?? null,
     currentUnitId: content.course.currentUnitId,
-    units: shownUnits.map((u) => ({ id: u.id, title: u.title, position: u.position })),
+    units: shownUnits.map((u) => ({ id: u.id, title: u.title, position: u.position, overviewHtml: u.overviewHtml ?? "" })),
     assignments,
     skills: [],
     resources: resources.map((r) => ({ id: r.resourceId, title: r.title, unitId: r.unitId, position: r.position })),
@@ -155,5 +155,8 @@ export function previewCourse(content: ClassContent, periodId: string, now: Date
       .filter((r) => r.pinnedAt !== null)
       .sort((x, y) => Date.parse(x.pinnedAt!) - Date.parse(y.pinnedAt!))
       .map((r) => ({ id: r.resourceId, title: r.title })),
+    notes: (content.notes ?? [])
+      .filter((n) => n.visible && inShownUnit(n.unitId))
+      .map((n) => ({ id: n.noteId, kind: n.kind, title: n.title, html: n.html, startsOn: n.startsOn, endsOn: n.endsOn, unitId: n.unitId, position: n.position })),
   };
 }
