@@ -284,7 +284,8 @@ function EditorFields({
           accept="image/png,image/jpeg,image/gif,image/webp"
           className="sr-only"
           tabIndex={-1}
-          aria-label="Picture file for a choice"
+          // Opened by a choice's "Picture" button.
+          aria-hidden="true"
           data-testid="picture-file-choice"
           onChange={(e) => {
             const file = e.target.files?.[0];

@@ -240,7 +240,8 @@ export function PictureTextField({
           accept="image/png,image/jpeg,image/gif,image/webp"
           className="sr-only"
           tabIndex={-1}
-          aria-label={`Picture file for the ${pictureLabel}`}
+          // Opened by "Add picture"; no name of its own, so it isn't another "Question" field.
+          aria-hidden="true"
           data-testid={`picture-file-${name}`}
           onChange={(e) => {
             const file = e.target.files?.[0];

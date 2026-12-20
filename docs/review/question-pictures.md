@@ -140,7 +140,31 @@ the bucket, and the trigger only copies rows that don't exist yet.
 
 ## Checks
 
-(Filled in below after the full run.)
+- Typecheck, lint, build: clean.
+- Unit tests: 541 passed (9 new, in `lib/test/question-pictures.test.ts`).
+- DB tests: 450 passed. The 6 new tests in
+  `supabase/tests/question-pictures.test.mjs` run as the student: they
+  can't list other files, can't read another class's pictures, and can't
+  get an explanation's picture before answering. Another teacher sees
+  nothing, the 1 GB limit holds, and files are removed only when nothing
+  uses them.
+- Browser, the full suite (Chromium and WebKit): 371 passed, 5 failed,
+  with the computer very busy (load average up to 49).
+  - **57 (number answers) was a real bug:** the editor's hidden picture
+    file input was labelled "Picture file for the question", so a test
+    (and a screen reader user looking for "Question") found two fields.
+    The hidden inputs now have no name of their own (the visible "Add
+    picture" and "Picture" buttons are what people use). Fixed.
+  - **16, 17, 21** timed out opening the assessment page while the
+    computer was overloaded (17 and 21 build on 16).
+  - **Rerun** of 15, 16, 17, 21, 57, 60 and 41: all passed, except
+    **41 (lab speed)**, which failed again. It's the titration lab's
+    frame-rate check, which this branch doesn't touch, run on a busy
+    computer. **Rerun 41 on a quiet computer before deploying.**
+- New spec `e2e/60-question-pictures.spec.ts`: the teacher adds pictures
+  to the question, a choice and the explanation, and sees them in the
+  bank; a student sees them in practice, opens one larger, and gets the
+  explanation's picture only after answering.
 
 ## Hand test
 
