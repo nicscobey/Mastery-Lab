@@ -41,6 +41,15 @@ Each has a recommended answer in the place named.
    has started. Recommended: allow it only then. For now the eye says why
    it can't be hidden, and nothing changes.
 
+# Up to 20 choices (K1, Dec 20, 2026)
+
+- **`more-choices`** (K1, from `rich-text-everywhere`): a question can have
+  2 to 20 choices, lettered A to T everywhere (practice, tests, print,
+  review), with a quiet note past 10. The Canvas import now brings over
+  questions with 7 to 20 choices (+10 from your course). Existing questions
+  read exactly as before. One migration; the database can go first.
+  Review: `docs/review/more-choices.md`.
+
 # Pinned resources and the Syllabus tab (R4, Dec 20, 2026)
 
 - **`syllabus`** (R4, from `resources`): a **Syllabus** tab in each class.

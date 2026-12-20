@@ -171,7 +171,7 @@ Canvas import phase 2, more question kinds
 (`docs/canvas-import-phase-2-design.md`). After N/P and R1b; K1 starts from
 `rich-text-everywhere`:
 
-K1. **Up to 20 choices** — branch `more-choices` (from R1b). 2–6 becomes
+K1. **Up to 20 choices** — *done: `more-choices`, 2026-12-20* — branch `more-choices` (from R1b). 2–6 becomes
     2–20 everywhere; letters A–T; 7-choice Canvas questions come over.
 K2. **All that apply** — branch `all-that-apply` (from K1). A new answer
     type with a key of several right choices; part points on tests; the
