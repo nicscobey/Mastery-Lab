@@ -211,7 +211,9 @@ function ItemRow({
               ? "Draft: activate it on its skill page before publishing"
               : held
                 ? "Held out of practice until this assessment closes"
-                : null}
+                : question?.passage
+                  ? `With its passage: ${question.passage}`
+                  : null}
         </span>
       </span>
       <PointsInput item={item} disabled={locked} onChange={onChange} />
@@ -434,6 +436,7 @@ function PickQuestions({
                                 `Correct in practice: ${correct.text}`,
                                 q.topWrong && `most picked wrong: “${q.topWrong}”`,
                                 q.held && "held for another test",
+                                q.passage && `with its passage: ${q.passage}`,
                               ]
                                 .filter(Boolean)
                                 .join(" · ")}
