@@ -101,16 +101,32 @@ number questions.
 ## Checks
 
 - Typecheck: clean. Lint: clean.
-- Build: see below.
-- Unit tests: new `lib/test/choices-answer.test.ts`,
-  `lib/test/canvas-choices.test.ts`, more in `course-import.test.ts` and
-  `print.test.ts`; full suite below.
-- DB: new `all-that-apply.test.mjs` (7 tests, as the student: no key
-  before or after, a crafted call scores what the page would, every box
-  earns 0, a direct table write changes nothing), a new course-import
-  test, catalog updated (94 tables, 233 RPCs); full suite below.
-- Browser: spec 69 below. Full browser suite: pending (run by the main
-  session).
+- Build (`npm run build`, against the local Supabase): passed.
+- Unit tests, full suite: 595 passed, 0 failed. New:
+  `lib/test/choices-answer.test.ts`, `lib/test/canvas-choices.test.ts`;
+  more in `course-import.test.ts` and `print.test.ts`.
+- DB, full suite: 472 passed, 2 failed, both in
+  `question-pictures.test.mjs` ("as the student: a picture once the
+  question is dealt…" and the one after it, which depends on it). **Not
+  K2's**: the same file fails 2 runs out of 3 on `more-choices` too (it
+  depends on which card is dealt). New for K2: `all-that-apply.test.mjs`
+  (7 tests, as the student: no key before or after, a crafted call scores
+  what the page would, every box earns 0, a direct table write changes
+  nothing), an All that apply course-import test, and the catalog (94
+  tables, 233 RPCs).
+- Browser: spec 69 (new), 8 of 8 in its run. With 04, 15, 57 and 58:
+  passed. Spec 68 (K1's) fails twice the same way here and is K1's: it
+  saves its question as a draft, then looks for it on the skill page,
+  which opens on the Active tab.
+- Full browser suite: pending (run by the main session).
+
+### Fixed along the way
+
+React resets a form after a save that fails, which put a tick box (or the
+One answer dot) back to how it was first drawn while the page still
+counted it the other way: the teacher could see A ticked and save without
+it. The right-answer boxes and dots are now outside the form's reset (the
+hidden field posts them), in the skill editor and the test builder.
 
 ## Hand test
 
