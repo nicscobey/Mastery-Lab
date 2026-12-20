@@ -13,7 +13,7 @@ import { TaskItem, TaskList } from "@tiptap/extension-list";
 import Subscript from "@tiptap/extension-subscript";
 import Superscript from "@tiptap/extension-superscript";
 import Image from "@tiptap/extension-image";
-import { NodeSelection } from "@tiptap/pm/state";
+import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { Placeholder } from "@tiptap/extensions";
 import { useEffect, useId, useRef, useState } from "react";
 import {
@@ -382,6 +382,12 @@ export function FullEditor({
               ? { type: "filePicture", attrs: { id: f.id, alt: "", caption: "", size: "full", width: f.width ? String(f.width) : null, height: f.height ? String(f.height) : null } }
               : { type: "fileCard", attrs: { id: f.id, name: f.name, bytes: String(f.bytes), mime: f.mime } },
           )
+          // The new file stays selected after it goes in; move past it, so the
+          // next file (several at once, or one right after) doesn't replace it.
+          .command(({ tr }) => {
+            if (tr.selection instanceof NodeSelection) tr.setSelection(TextSelection.near(tr.doc.resolve(tr.selection.to)));
+            return true;
+          })
           .run();
       });
     }
@@ -437,7 +443,10 @@ export function FullEditor({
     // The accept list changes first, then the chooser opens.
     setTimeout(() => fileInput.current?.click(), 0);
   };
-  const choosePicture = pictures ? () => pictureInput.current?.click() : files ? () => chooseStored("image/png,image/jpeg,image/gif,image/webp") : undefined;
+  // Question pictures go straight to the chooser. Stored files (Full level)
+  // open the Picture panel: a picture from the computer, or its web address.
+  const choosePicture = pictures ? () => pictureInput.current?.click() : undefined;
+  const chooseStoredPicture = files ? () => chooseStored("image/png,image/jpeg,image/gif,image/webp") : undefined;
   const chooseFile = files ? () => chooseStored("") : undefined;
 
   return (
@@ -472,6 +481,7 @@ export function FullEditor({
             panel={panel}
             level={level}
             close={() => setPanel(null)}
+            onChoosePicture={chooseStoredPicture}
           />
         ) : null}
         {editor && slash ? (
@@ -1002,11 +1012,14 @@ function PanelFor({
   panel,
   level,
   close,
+  onChoosePicture,
 }: {
   editor: Editor;
   panel: Exclude<Panel, null>;
   level: RichLevel;
   close: () => void;
+  /** Full level with stored files: upload a picture from the computer instead of an address. */
+  onChoosePicture?: () => void;
 }) {
   // Math that's selected (clicked) is edited in place.
   const [editing] = useState(() => {
@@ -1121,6 +1134,22 @@ function PanelFor({
       className="flex flex-wrap items-end gap-2 border-b border-slate-200 bg-slate-50 p-2"
       data-testid={`editor-panel-${panel}`}
     >
+      {panel === "picture" && onChoosePicture ? (
+        <div className="flex w-full flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className={primaryButtonClass}
+            onClick={() => {
+              close();
+              onChoosePicture();
+            }}
+            data-testid="editor-picture-upload"
+          >
+            Choose a picture from your computer
+          </button>
+          <span className="text-xs text-slate-600">or use one from the web:</span>
+        </div>
+      ) : null}
       <div className="min-w-0 flex-1">
         <label
           htmlFor={inputId}
