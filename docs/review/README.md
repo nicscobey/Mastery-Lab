@@ -35,6 +35,11 @@ Each has a recommended answer in the place named.
    in `docs/resources-design.md` §1a either way).
 5. **R6 (videos stored in STEMwise)** waits on your video hosting choice
    (`docs/resources-design.md` §5).
+6. **Hiding graded practice before its due date (U1, `units-visibility`):**
+   a database rule refuses it today, so a grade can't vanish while
+   students are earning it. It could safely be allowed for practice nobody
+   has started. Recommended: allow it only then. For now the eye says why
+   it can't be hidden, and nothing changes.
 
 # Pinned resources and the Syllabus tab (R4, Dec 20, 2026)
 
