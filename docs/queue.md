@@ -173,7 +173,7 @@ Canvas import phase 2, more question kinds
 
 K1. **Up to 20 choices** — *done: `more-choices`, 2026-12-20* — branch `more-choices` (from R1b). 2–6 becomes
     2–20 everywhere; letters A–T; 7-choice Canvas questions come over.
-K2. **All that apply** — branch `all-that-apply` (from K1). A new answer
+K2. **All that apply** — *done: `all-that-apply`, 2026-12-20* — branch `all-that-apply` (from K1). A new answer
     type with a key of several right choices; part points on tests; the
     Canvas import brings multiple-answers questions.
 K3. **Fill in the blanks** — branch `fill-in-blanks` (from K2). Blanks as

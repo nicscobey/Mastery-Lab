@@ -41,6 +41,18 @@ Each has a recommended answer in the place named.
    has started. Recommended: allow it only then. For now the eye says why
    it can't be hidden, and nothing changes.
 
+# All that apply (K2, Dec 20, 2026)
+
+- **`all-that-apply`** (K2, from `more-choices`): a question can have
+  several right choices ("Select all that apply."). Practice counts it right
+  only when every box is right and says how far off ("You found 2 of the
+  3…"); tests give part points. Shown in review, the teacher's paper,
+  results and print (square boxes). Canvas "Multiple answers" questions now
+  come over. **Look at:** ticking every box on a test earns 0, even where
+  the part-points formula would give something (decision 1). One
+  migration; the database can go first. Review:
+  `docs/review/all-that-apply.md`.
+
 # Up to 20 choices (K1, Dec 20, 2026)
 
 - **`more-choices`** (K1, from `rich-text-everywhere`): a question can have
