@@ -8,6 +8,7 @@ import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import type { OffPart, ShownAnswer } from "@/lib/number-answer";
 import { parseStarAward, parseStarsInfo, type StarAward, type StarsInfo } from "@/lib/quest";
 import type { PictureMap } from "@/lib/question-pictures";
+import { cardPassages, type ShownPassage } from "@/lib/passages";
 import { cardPictures } from "@/lib/question-pictures-data";
 import { createClient } from "@/lib/supabase/server";
 
@@ -69,6 +70,8 @@ export type Card = {
   asksUnit: boolean;
   /** The card's pictures, by picture id. */
   pictures?: PictureMap;
+  /** Its shared passage (K5), shown above the question. */
+  passage?: ShownPassage;
 };
 
 export type ActionResult<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -109,7 +112,10 @@ export async function nextCard(
     blanks?: BlankLayout[] | null;
   };
   if (c.session_ended) return { ok: true, value: { sessionEnded: true } };
-  const pictures = await cardPictures(supabase, [{ itemId: c.item_id, texts: [c.prompt, ...(c.choices ?? []).map((x) => x.body)] }]);
+  const [pictures, passages] = await Promise.all([
+    cardPictures(supabase, [{ itemId: c.item_id, texts: [c.prompt, ...(c.choices ?? []).map((x) => x.body)] }]),
+    cardPassages(supabase, [c.item_id]),
+  ]);
   return {
     ok: true,
     value: {
@@ -122,6 +128,7 @@ export async function nextCard(
       blanks: c.blanks ?? null,
       asksUnit: c.asks_unit === true,
       ...(pictures[c.item_id] ? { pictures: pictures[c.item_id] } : {}),
+      ...(passages[c.item_id] ? { passage: passages[c.item_id] } : {}),
     },
   };
 }

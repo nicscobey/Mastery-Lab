@@ -1,5 +1,6 @@
 "use server";
 
+import { withPaperPassages } from "@/lib/passages";
 import { withPaperPictures } from "@/lib/question-pictures-data";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
@@ -41,7 +42,7 @@ export async function startTestAttempt(
     return { ok: false, error: "Your next attempt can't start yet. Your result page says when." };
   }
   const state = data as AttemptState;
-  await withPaperPictures(supabase, state.paper);
+  await Promise.all([withPaperPictures(supabase, state.paper), withPaperPassages(supabase, state.paper)]);
   return { ok: true, value: state };
 }
 

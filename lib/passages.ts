@@ -100,3 +100,32 @@ export async function skillPassages(supabase: Supabase, teacherId: string, objec
   }));
   return [...list.filter((p) => !p.earlier), ...list.filter((p) => p.earlier)];
 }
+
+/** Practice cards' passages, by card (attempt item) id. */
+export async function cardPassages(supabase: Supabase, itemIds: string[]): Promise<Record<string, ShownPassage>> {
+  if (itemIds.length === 0) return {};
+  const out: Record<string, ShownPassage> = {};
+  for (let i = 0; i < itemIds.length; i += 500) {
+    const { data, error } = await supabase.from("attempt_items").select("id, question_id").in("id", itemIds.slice(i, i + 500));
+    if (error || !data) return out;
+    const byQuestion = await passagesFor(supabase, data.map((r) => r.question_id as string));
+    for (const r of data) {
+      const p = byQuestion.get(r.question_id as string);
+      if (p) out[r.id as string] = p;
+    }
+  }
+  return out;
+}
+
+/** A test paper's passages: each question that has one gets it (on the server, beside its pictures). */
+export async function withPaperPassages<T extends { question_id: string; passage?: ShownPassage }>(
+  supabase: Supabase,
+  paper: T[] | null | undefined,
+): Promise<void> {
+  if (!paper?.length) return;
+  const byQuestion = await passagesFor(supabase, paper.map((q) => q.question_id));
+  for (const q of paper) {
+    const p = byQuestion.get(q.question_id);
+    if (p) q.passage = p;
+  }
+}

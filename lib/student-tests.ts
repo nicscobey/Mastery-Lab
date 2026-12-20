@@ -1,3 +1,4 @@
+import { withPaperPassages } from "@/lib/passages";
 import { io } from "next/cache";
 import type { BlankLayout } from "@/lib/blanks-answer";
 import type { PictureMap } from "@/lib/question-pictures";
@@ -161,7 +162,7 @@ export async function resumeAttempt(periodTestId: string): Promise<AttemptState 
   const { data, error } = await supabase.rpc("start_assessment_attempt", { p_assignment_id: periodTestId });
   if (error) return null;
   const state = data as AttemptState;
-  await withPaperPictures(supabase, state?.paper);
+  await Promise.all([withPaperPictures(supabase, state?.paper), withPaperPassages(supabase, state?.paper)]);
   return state;
 }
 

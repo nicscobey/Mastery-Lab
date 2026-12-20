@@ -3,6 +3,7 @@
 // lib/test/test-sitting.test.ts.
 
 /** The paper and attempt as start_assessment_attempt returns them. */
+import type { ShownPassage } from "@/lib/passages";
 import type { PictureMap } from "@/lib/question-pictures";
 import type { BlankLayout } from "@/lib/blanks-answer";
 
@@ -29,6 +30,8 @@ export type PaperQuestion = {
   typed_unit?: string | null;
   /** The question's pictures, by picture id (added on the server). */
   pictures?: PictureMap;
+  /** Its shared passage (K5; added on the server). */
+  passage?: ShownPassage;
 };
 
 export type AttemptState = {

@@ -1,8 +1,10 @@
 "use client";
 
+import { PassageView } from "@/app/ui/passage-view";
+import { passageBreaks } from "@/lib/passages";
 import { QuestionText } from "@/app/ui/question-text";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { useInBrowser } from "@/app/ui/local-time";
 import { StudentTools } from "@/app/ui/student-tools/student-tools";
@@ -279,6 +281,11 @@ function Sitting({
   // Next and a map. Without "go back", earlier questions are locked (the
   // database refuses them too), and the map only shows where they are.
   const oneAtATime = Boolean(state.one_at_a_time) && paper.length > 0;
+  // Shared passages (K5): each shown once, before its run of questions.
+  const breaks = useMemo(
+    () => passageBreaks(paper.map((q) => q.question_id), Object.fromEntries(paper.map((q) => [q.question_id, q.passage]))),
+    [paper],
+  );
   const canGoBack = state.allow_back !== false;
   const [furthest, setFurthest] = useState(() => Math.min(Math.max(1, state.furthest_position ?? 1), Math.max(1, paper.length)));
   const [position, setPosition] = useState(furthest);
@@ -810,6 +817,9 @@ function Sitting({
               <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_12rem]">
                 {oneAtATime ? (
                   <div className="space-y-4">
+                    {paper[position - 1]?.passage && (
+                      <PassageView key={paper[position - 1].passage!.id} html={paper[position - 1].passage!.html} />
+                    )}
                     <ol start={position}>
                       {paper.slice(position - 1, position).map((q) => (
                         <QuestionCard
@@ -857,14 +867,21 @@ function Sitting({
                 ) : (
                 <ol className="space-y-4">
                   {paper.map((q, i) => (
-                    <QuestionCard
-                      key={q.question_id}
-                      number={i + 1}
-                      question={q}
-                      answer={answers[q.question_id] ?? { choice: null, typed: null, flagged: false }}
-                      onChange={(next) => change(q.question_id, next)}
-                      disabled={submitting || paused}
-                    />
+                    <Fragment key={q.question_id}>
+                      {breaks[i] && (
+                        <li className="list-none">
+                          <p className="mb-2 text-sm font-medium text-slate-600">{passageRange(paper, i)}</p>
+                          <PassageView html={breaks[i]!.html} />
+                        </li>
+                      )}
+                      <QuestionCard
+                        number={i + 1}
+                        question={q}
+                        answer={answers[q.question_id] ?? { choice: null, typed: null, flagged: false }}
+                        onChange={(next) => change(q.question_id, next)}
+                        disabled={submitting || paused}
+                      />
+                    </Fragment>
                   ))}
                 </ol>
                 )}
@@ -1045,6 +1062,14 @@ function SubmitConfirm({
       </div>
     </div>
   );
+}
+
+/** "Questions 3–5 are about this passage." for the run starting at index i. */
+function passageRange(paper: { passage?: { id: string } }[], i: number): string {
+  const id = paper[i].passage?.id;
+  let end = i;
+  while (end + 1 < paper.length && paper[end + 1].passage?.id === id) end += 1;
+  return end === i ? `Question ${i + 1} is about this passage.` : `Questions ${i + 1}–${end + 1} are about this passage.`;
 }
 
 function QuestionCard({

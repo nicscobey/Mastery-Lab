@@ -7,6 +7,7 @@ import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { GoalReached, NextGoal } from "@/app/ui/next-goal";
 import { useInBrowser } from "@/app/ui/local-time";
 import { ProgressBar } from "@/app/ui/progress-bar";
+import { PassageView } from "@/app/ui/passage-view";
 import { QuestionText } from "@/app/ui/question-text";
 import { GuidedTour } from "@/app/ui/guided-tour";
 import { PeriodRace } from "@/app/ui/period-race";
@@ -127,6 +128,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           answerType: startCard.answerType,
           asksUnit: startCard.asksUnit,
           pictures: startCard.pictures,
+          passage: startCard.passage,
           // Fill in the blanks draws its blanks in the rich text.
           ...(startCard.answerType === "blanks" ? { promptHtml: startCard.promptHtml, blanks: startCard.blanks } : {}),
         }
@@ -454,6 +456,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           explanation: f.explanation,
           responseMs: f.responseMs,
           pictures: { ...card.pictures, ...f.explanationPictures },
+          passage: card.passage,
         },
       ]);
       setCounts((c) => ({ ...c, answered: c.answered + 1, correct: c.correct + (f.isCorrect ? 1 : 0) }));
@@ -772,6 +775,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
             <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">{titleFor.get(shown.objectiveId)}</p>
           )}
           <NextGoal marks={marks[shown.objectiveId] ?? null} />
+          {shown.passage && <PassageView key={shown.passage.id} html={shown.passage.html} fold className="mt-4" />}
           {shown.answerType === "blanks" ? (
             <div className="mt-4" data-testid="prompt">
               <BlanksText
@@ -1037,6 +1041,7 @@ function AnswerReview({ items, titleFor }: { items: AttemptItem[]; titleFor: Map
                     {titleFor.get(it.objectiveId)}
                     {it.responseMs != null && <> · {formatSeconds(it.responseMs)}</>}
                   </p>
+                  {it.passage && <PassageView html={it.passage.html} fold className="my-2" />}
                   {it.answerType === "blanks" ? (
                     <BlanksText
                       html={it.promptHtml}

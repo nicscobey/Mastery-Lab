@@ -1,5 +1,6 @@
 import type { BlankLayout } from "@/lib/blanks-answer";
 import type { PictureMap } from "@/lib/question-pictures";
+import { cardPassages, type ShownPassage } from "@/lib/passages";
 import { cardPictures } from "@/lib/question-pictures-data";
 import { io } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
@@ -106,6 +107,8 @@ export type AttemptItem = {
   numberAnswer?: ShownAnswer | null;
   /** The card's pictures, by picture id (explanation pictures once answered). */
   pictures?: PictureMap;
+  /** Its shared passage (K5), shown above the question. */
+  passage?: ShownPassage;
 };
 
 export type AttemptView = {
@@ -403,6 +406,8 @@ export async function getAttempt(attemptId: string): Promise<AttemptView | null>
     items.map((i) => ({ itemId: i.itemId, texts: [i.prompt, ...i.choices.map((c) => c.body), i.explanation] })),
   );
   for (const i of items) if (pictures[i.itemId]) i.pictures = pictures[i.itemId];
+  const passages = await cardPassages(supabase, items.map((i) => i.itemId));
+  for (const i of items) if (passages[i.itemId]) i.passage = passages[i.itemId];
 
   return {
     attemptId: p.attempt_id,
