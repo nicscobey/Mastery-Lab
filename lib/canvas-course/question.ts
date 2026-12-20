@@ -8,6 +8,7 @@ import { canvasNumberSpec, type Cond } from "@/lib/canvas-number";
 import { LIMITS } from "@/lib/import-limits";
 import type { NumberSpec } from "@/lib/number-answer";
 import { plainText } from "@/lib/question-pictures";
+import type { PassageNote } from "./passage";
 import { htmlToText, type PictureSink, type PlainText } from "./html-text";
 import { safePath } from "./zip-directory";
 import { below, child, childrenNamed, textOf, type XmlNode } from "./xml";
@@ -37,6 +38,10 @@ export type CourseQuestion = {
    * when it isn't in it (a link to another website).
    */
   pictures?: CoursePicture[];
+  /** The passage it is about (K6): the stimulus item's ident in the export. */
+  passageRef?: string;
+  /** That passage, attached by read-course.ts once the stimulus has been read. */
+  passage?: { ref: string; title: string; html: string; text: string; notes: PassageNote[] };
 };
 
 export type CoursePicture = { id: string; file: string | null; alt: string };
@@ -50,6 +55,7 @@ export type SkipReason =
   | "picture"
   | "formula"
   | "passage"
+  | "text-block"
   | "no-text"
   | "too-long"
   | "blank-choice"
@@ -62,7 +68,7 @@ export type SkipReason =
   | "too-many-pictures"
   | "choice-pictures";
 
-export type SkippedQuestion = { sourceId: string; type: string; reason: SkipReason; preview: string };
+export type SkippedQuestion = { sourceId: string; type: string; reason: SkipReason; preview: string; passageRef?: string };
 
 const SUPPORTED = new Set(["multiple_choice_question", "true_false_question", "numerical_question", "multiple_answers_question", ...BLANK_TYPES]);
 
@@ -150,6 +156,12 @@ function toText(node: XmlNode | undefined, sink?: PictureSink): PlainText {
 const ORDERED = /\b(all|none|both|neither) of (the )?(above|these|those)\b|\b(the )?above\b|\b(both )?[a-t] (and|or|&) [a-t]\b|\bchoices? [a-t]\b/i;
 
 export function readQuestion(item: XmlNode): CourseQuestion | SkippedQuestion {
+  const q = readOne(item);
+  const ref = metadata(item).get("parent_stimulus_item_ident")?.trim().slice(0, 100);
+  return ref ? { ...q, passageRef: ref } : q;
+}
+
+function readOne(item: XmlNode): CourseQuestion | SkippedQuestion {
   const meta = metadata(item);
   const type = meta.get("question_type") || "unknown";
   const sourceId = (meta.get("assessment_question_identifierref") || item.attrs.ident || "").slice(0, 100);
@@ -161,8 +173,8 @@ export function readQuestion(item: XmlNode): CourseQuestion | SkippedQuestion {
   const preview = plainText(prompt.text).replace(/\s+/g, " ").slice(0, 140);
   const skip = (reason: SkipReason): SkippedQuestion => ({ sourceId, type, reason, preview });
 
+  if (type === "text_only_question") return skip("text-block");
   if (!SUPPORTED.has(type)) return skip("type");
-  if (meta.get("parent_stimulus_item_ident")) return skip("passage");
   if (prompt.media) return skip("picture");
   if (prompt.formula) return skip("formula");
   if (!prompt.text) return skip("no-text");

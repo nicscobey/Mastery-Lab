@@ -82,7 +82,8 @@ type Made = {
   right?: number | number[];
   why?: string;
   points?: number;
-  passage?: boolean;
+  /** About a passage: true for "passage1", or the stimulus's ident. */
+  passage?: boolean | string;
   /** A Numerical question's right-answer rules: what goes inside each <conditionvar> (see `numberRule`). */
   rules?: string[];
   /** Choice questions: what goes inside each full-marks <conditionvar>, given the question's id (its choices are `${id}c0`, `${id}c1`…). */
@@ -95,7 +96,7 @@ export function item(prompt: string, { type = "multiple_choice_question", choice
   made += 1;
   const id = `q${made}`;
   return `<item ident="${id}" title="Question"><itemmetadata><qtimetadata>${field("question_type", type)}${field("points_possible", String(points))}${field("assessment_question_identifierref", `a${id}`)}${
-    passage ? field("parent_stimulus_item_ident", "passage1") : ""
+    passage ? field("parent_stimulus_item_ident", passage === true ? "passage1" : passage) : ""
   }</qtimetadata></itemmetadata><presentation>${html(prompt)}${
     rules
       ? `<response_str ident="response1" rcardinality="Single"><render_fib fibtype="Decimal"><response_label ident="answer1"/></render_fib></response_str>`
@@ -217,9 +218,19 @@ export function shortAnswer(prompt: string, answers: string[], { why = "", point
   )}</item>`;
 }
 
+/**
+ * A New Quizzes stimulus (K6): a text_only_question item that other items
+ * name as their parent_stimulus_item_ident. Made up, in the shape Canvas writes.
+ */
+export const stimulus = (ident: string, title: string, body: string) =>
+  `<item ident="${ident}" title="${xml(title)}" instructions=""><itemmetadata><qtimetadata>${field("question_type", "text_only_question")}${field("points_possible", "0")}${field(
+    "assessment_question_identifierref",
+    `a${ident}`,
+  )}${field("calculator_type", "none")}${field("passage", "true")}</qtimetadata></itemmetadata><presentation>${html(body)}</presentation></item>`;
+
 export const trueFalse = (prompt: string, right = true) => item(prompt, { type: "true_false_question", choices: ["True", "False"], right: right ? 0 : 1 });
 
-const bank = (id: string, title: string, items: string[]): ZipFile => ({
+export const bank = (id: string, title: string, items: string[]): ZipFile => ({
   name: `non_cc_assessments/${id}.xml.qti`,
   data: `${head}<questestinterop><objectbank ident="${id}"><qtimetadata>${field("bank_title", title)}</qtimetadata>${items.join("")}</objectbank></questestinterop>`,
 });
@@ -227,7 +238,7 @@ export const pickFrom = (bankId: string, count: number, points = 1) =>
   `<section ident="g${(made += 1)}" title="Group"><selection_ordering><selection><sourcebank_ref>${bankId}</sourcebank_ref><selection_number>${count}</selection_number><selection_extension><points_per_item>${points}</points_per_item></selection_extension></selection></selection_ordering></section>`;
 
 type Quiz = { attempts?: number; minutes?: number; code?: string; description?: string; extra?: string };
-const quiz = (id: string, title: string, parts: string[], { attempts = 1, minutes, code, description = "", extra = "" }: Quiz = {}): ZipFile[] => [
+export const quiz = (id: string, title: string, parts: string[], { attempts = 1, minutes, code, description = "", extra = "" }: Quiz = {}): ZipFile[] => [
   {
     name: `${id}/assessment_meta.xml`,
     data: `${head}<quiz identifier="${id}"><title>${xml(title)}</title><description>${xml(description)}</description><allowed_attempts>${attempts}</allowed_attempts>${
@@ -256,6 +267,40 @@ const numbered = (n: number, what: string) => Array.from({ length: n }, (_, i) =
  *   Essay day        1 try, an essay only: nothing can come over
  *   Lost quiz        no questions in the file
  */
+/**
+ * Passages (K6), to add to the course with `extra`:
+ *   bank "Reading the label": a stimulus with a Canvas link, an equation
+ *     picture, a table and a picture, and three questions (one an essay);
+ *     a text block with no questions.
+ *   quiz "Label test" (1 try): a stimulus of its own with two questions,
+ *     a text block, and one question with no passage.
+ */
+export function passageFiles(): ZipFile[] {
+  const label =
+    '<p>A cereal box says: <strong>Iron 45%</strong> of the daily value. See <a href="$CANVAS_COURSE_REFERENCE$/pages/iron">the iron page</a>' +
+    ' and <a href="https://example.com/iron">a website</a>.</p>' +
+    '<p>Mass: <img class="equation_image" title="m = \\rho V" src="/equation_images/m%20%3D" alt="LaTeX: m = \\rho V" data-equation-content="m = \\rho V"></p>' +
+    '<table><tbody><tr><th>Food</th><th>Iron (mg)</th></tr><tr><td>Cereal</td><td>8</td></tr></tbody></table>' +
+    '<p><img src="$IMS-CC-FILEBASE$/box.png" alt="A cereal box"></p>';
+  return [
+    bank("bank5", "Reading the label", [
+      stimulus("stim1", "The cereal box", label),
+      item("<p>How much iron is in the cereal?</p>", { passage: "stim1", choices: ["8 mg", "45 mg", "100 mg"] }),
+      item("<p>Which food has more iron?</p>", { passage: "stim1", type: "true_false_question", choices: ["True", "False"] }),
+      item("<p>Explain the label.</p>", { passage: "stim1", type: "essay_question", choices: [] }),
+      stimulus("note1", "Read carefully", "<p>Read every question carefully.</p>"),
+      item("<p>A question with no passage</p>"),
+    ]),
+    ...quiz("quiz7", "Label test", [
+      stimulus("stim2", "Bread recipe", '<p>Mix 500 g flour with 300 g water.</p><p><a href="/courses/42/files/9">Recipe card</a></p>'),
+      item("<p>How much flour?</p>", { passage: "stim2", choices: ["500 g", "300 g"] }),
+      item("<p>How much water?</p>", { passage: "stim2", choices: ["300 g", "500 g"] }),
+      stimulus("note2", "Section B", "<p>Now the last part.</p>"),
+      item("<p>The last question</p>", { choices: ["Yes", "No"] }),
+    ]),
+  ];
+}
+
 export function madeUpCourse({ title = "Kitchen Science", tag = "", extra = [] }: { title?: string; tag?: string; extra?: ZipFile[] } = {}): ZipFile[] {
   made = 0;
   const t = (id: string) => `${id}${tag}`;

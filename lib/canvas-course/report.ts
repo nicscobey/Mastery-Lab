@@ -94,7 +94,9 @@ export function skipGroup(s: { type: string; reason: SkipReason }): string {
     case "formula":
       return "Has a formula STEMwise couldn't turn into text";
     case "passage":
-      return "Goes with a shared passage: passages can't come over yet";
+      return "Its passage couldn't be read";
+    case "text-block":
+      return "Text without a question isn't brought over yet";
     case "no-text":
       return "Has no question text";
     case "too-long":
@@ -158,6 +160,16 @@ export function noteText(note: Note): { text: string; attention: boolean } | nul
       return look(`${countOf(n, "group")} of questions ${n === 1 ? "was" : "were"} left out, because nothing from ${n === 1 ? "its bank" : "their banks"} came over.`);
     case "passages":
       return quiet(`${countOf(n, "passage or text block", "passages or text blocks")} can't come over yet.`);
+    case "passages-come":
+      return quiet(`${countOf(n, "passage")} come${n === 1 ? "s" : ""} over with ${n === 1 ? "its" : "their"} questions.`);
+    case "passage-partial":
+      return quiet(`Passage “${note.text ?? "Passage"}”: ${n.toLocaleString("en-US")} of its ${countOf(note.total ?? n, "question")} came over.`);
+    case "passage-links":
+      return quiet(`${countOf(n, "passage")} had links into Canvas: they keep their words, without the link.`);
+    case "passage-pictures":
+      return quiet(`${countOf(n, "passage")} had pictures or videos: pictures show their description in words for now, and videos are left out.`);
+    case "text-blocks":
+      return quiet(`Text without a question isn't brought over yet (${countOf(n, "block")} of text).`);
     case "access-code":
       return quiet("Its Canvas access code isn't copied. Set a new one in STEMwise if you want one.");
     case "picture-missing":

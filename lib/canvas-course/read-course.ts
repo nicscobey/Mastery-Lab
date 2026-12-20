@@ -10,6 +10,7 @@
 //   <assignment>/assignment_settings.xml  an assignment
 
 import { COURSE_LIMITS, CourseImportError } from "./limits";
+import { readPassage, type CoursePassage } from "./passage";
 import { isSkipped, metadata, readQuestion, type CourseQuestion, type SkippedQuestion } from "./question";
 import { below, child, childrenNamed, parseXml, textOf, type XmlNode } from "./xml";
 
@@ -51,6 +52,8 @@ export type CourseExport = {
   hasSyllabus: boolean;
 };
 
+type Stimuli = Map<string, CoursePassage | null>;
+
 const clip = (s: string, n: number) => s.replace(/\s+/g, " ").trim().slice(0, n).trim();
 const yes = (s: string) => s === "true";
 const positive = (s: string | undefined) => {
@@ -83,18 +86,44 @@ export function readCourse(files: Map<string, Uint8Array>): CourseExport {
 
   // ---- Banks and quizzes ------------------------------------------------
   let questionCount = 0;
-  const read = (item: XmlNode) => {
+  /**
+   * The New Quizzes stimuli (K6) among a bank's or a quiz's items: those other
+   * items name as their parent. Each is read once, as a passage (null when it
+   * has nothing to show); every other item is a question.
+   */
+  const stimuliOf = (items: XmlNode[]): Stimuli => {
+    const parents = new Set<string>();
+    for (const item of items) {
+      const ref = metadata(item).get("parent_stimulus_item_ident")?.trim();
+      if (ref) parents.add(ref.slice(0, 100));
+    }
+    const passages = new Map<string, CoursePassage | null>();
+    for (const item of items) {
+      const ident = (item.attrs.ident ?? "").slice(0, 100);
+      if (ident && parents.has(ident) && !passages.has(ident)) passages.set(ident, readPassage(item));
+    }
+    return passages;
+  };
+  const isStimulus = (item: XmlNode, stimuli: Stimuli) => stimuli.has((item.attrs.ident ?? "").slice(0, 100));
+  const read = (item: XmlNode, stimuli: Stimuli): CourseQuestion | SkippedQuestion => {
     questionCount += 1;
     if (questionCount > COURSE_LIMITS.questions) {
       throw new CourseImportError(`That course has more than ${COURSE_LIMITS.questions.toLocaleString("en-US")} questions, which is too many to import at once.`);
     }
-    return readQuestion(item);
+    const q = readQuestion(item);
+    if (!q.passageRef || isSkipped(q)) return q;
+    // A question about a passage comes with it, or not at all.
+    const p = stimuli.get(q.passageRef);
+    if (!p) return { sourceId: q.sourceId, type: metadata(item).get("question_type") || "unknown", reason: "passage", preview: q.prompt.replace(/\s+/g, " ").slice(0, 140), passageRef: q.passageRef };
+    return { ...q, passage: { ref: p.sourceId, title: p.title, html: p.html, text: p.text, notes: p.notes } };
   };
-  const bankFrom = (id: string, title: string, items: XmlNode[]): CourseBank => {
+  const bankFrom = (id: string, title: string, items: XmlNode[], scope?: Stimuli): CourseBank => {
     const bank: CourseBank = { id, title, questions: [], skipped: [] };
+    const stimuli = scope ?? stimuliOf(items);
     const seen = new Set<string>();
     for (const item of items) {
-      const q = read(item);
+      if (isStimulus(item, stimuli)) continue;
+      const q = read(item, stimuli);
       if (q.sourceId && seen.has(q.sourceId)) continue;
       seen.add(q.sourceId);
       if (isSkipped(q)) bank.skipped.push(q);
@@ -131,9 +160,13 @@ export function readCourse(files: Map<string, Uint8Array>): CourseExport {
     const meta = open(name)!;
     const title = clip(textOf(meta, "title"), 200) || "Quiz";
     const parts: QuizPart[] = [];
+    const paper = papers.get(id) ?? papers.get(meta.attrs.identifier ?? "");
+    const stimuli = stimuliOf(below(paper, "item"));
     const walk = (node: XmlNode) => {
       for (const part of node.children) {
-        if (part.name === "item") parts.push({ kind: "question", question: read(part) });
+        if (part.name === "item") {
+          if (!isStimulus(part, stimuli)) parts.push({ kind: "question", question: read(part, stimuli) });
+        }
         else if (part.name === "section") {
           const pick = child(child(part, "selection_ordering"), "selection");
           const bankId = textOf(pick, "sourcebank_ref");
@@ -144,7 +177,7 @@ export function readCourse(files: Map<string, Uint8Array>): CourseExport {
             const label = clip(part.attrs.title ?? "", 90);
             parts.push({
               kind: "group",
-              bank: bankFrom(clip(part.attrs.ident || `${id}-${parts.length}`, 100), clip(label ? `${title}: ${label}` : title, 200), below(part, "item")),
+              bank: bankFrom(clip(part.attrs.ident || `${id}-${parts.length}`, 100), clip(label ? `${title}: ${label}` : title, 200), below(part, "item"), stimuli),
               count,
               points,
             });
@@ -152,7 +185,6 @@ export function readCourse(files: Map<string, Uint8Array>): CourseExport {
         }
       }
     };
-    const paper = papers.get(id) ?? papers.get(meta.attrs.identifier ?? "");
     if (paper) walk(paper);
     const attempts = Number(textOf(meta, "allowed_attempts") || "1");
     const calculator = textOf(meta, "calculator_type");

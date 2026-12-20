@@ -21,7 +21,7 @@ export type QuizSettings = {
   attempt_counts: "highest" | "latest" | "average";
 };
 /** Something about an item the teacher should know; `code` is worded in report.ts. */
-export type Note = { code: string; count?: number; text?: string };
+export type Note = { code: string; count?: number; text?: string; total?: number };
 export type PlannedItem = {
   kind: "unit" | "skill" | "quiz";
   source_id: string;
@@ -47,6 +47,37 @@ export const looksLikePractice = (q: CourseQuiz) => q.attempts === null && q.min
 /** The export files these questions' pictures come from, each once. */
 export function pictureFiles(questions: CourseQuestion[]): string[] {
   return [...new Set(questions.flatMap((q) => (q.pictures ?? []).flatMap((p) => (p.file ? [p.file] : []))))];
+}
+
+/** Text without a question (K6): counted in a note, not listed with the questions. */
+const isTextBlock = (s: SkippedQuestion) => s.reason === "text-block";
+
+/**
+ * What the teacher should know about the passages these questions bring
+ * (K6): a passage comes over with any of its questions, so say when only
+ * some did, and when its links or pictures had to change.
+ */
+export function passageNotes(questions: CourseQuestion[], skipped: SkippedQuestion[]): Note[] {
+  const came = new Map<string, { title: string; n: number; notes: string[] }>();
+  for (const q of questions) {
+    if (!q.passage) continue;
+    const p = came.get(q.passage.ref) ?? { title: q.passage.title, n: 0, notes: q.passage.notes };
+    p.n += 1;
+    came.set(q.passage.ref, p);
+  }
+  const notes: Note[] = [];
+  let links = 0;
+  let pictures = 0;
+  for (const [ref, p] of came) {
+    const left = skipped.filter((s) => s.passageRef === ref).length;
+    if (left) notes.push({ code: "passage-partial", text: p.title, count: p.n, total: p.n + left });
+    if (p.notes.includes("links")) links += 1;
+    if (p.notes.some((n) => n !== "links")) pictures += 1;
+  }
+  if (came.size) notes.unshift({ code: "passages-come", count: came.size });
+  if (links) notes.push({ code: "passage-links", count: links });
+  if (pictures) notes.push({ code: "passage-pictures", count: pictures });
+  return notes;
 }
 
 export function planCourse(course: CourseExport): PlannedItem[] {
@@ -85,10 +116,13 @@ export function planCourse(course: CourseExport): PlannedItem[] {
     const notes: Note[] = [];
     if (b.questions.length === 0) notes.push({ code: "nothing-to-bring" });
     if (!used.has(b.id)) notes.push({ code: "unused-bank" });
+    const skipped = b.skipped.filter((s) => !isTextBlock(s));
+    notes.push(...passageNotes(b.questions, skipped));
+    if (skipped.length < b.skipped.length) notes.push({ code: "text-blocks", count: b.skipped.length - skipped.length });
     items.push({
       kind: "skill", source_id: b.id, title: b.title, unit_source_id: bankUnit.get(b.id) ?? null,
       include: b.questions.length > 0, target: null, questions: b.questions.length,
-      content: { questions: b.questions, pictures: pictureFiles(b.questions) }, notes, skipped: b.skipped,
+      content: { questions: b.questions, pictures: pictureFiles(b.questions) }, notes, skipped,
     });
   }
 
@@ -102,8 +136,8 @@ export function planCourse(course: CourseExport): PlannedItem[] {
     for (const p of q.parts) {
       if (p.kind === "question") {
         if (isSkipped(p.question)) {
-          // Passages and headings inside a quiz aren't questions.
-          if (p.question.type === "text_only_question") free += 1;
+          // Text and headings inside a quiz aren't questions.
+          if (isTextBlock(p.question)) free += 1;
           else skipped.push(p.question);
         } else {
           blocks.push({ kind: "question", question: p.question });
@@ -120,13 +154,14 @@ export function planCourse(course: CourseExport): PlannedItem[] {
       }
       blocks.push({ kind: "random", bankId, count: p.count, points: p.points });
       usable += bank.questions.length;
-      questions += p.count ?? bank.questions.length + bank.skipped.length;
+      questions += p.count ?? bank.questions.length + bank.skipped.filter((s) => !isTextBlock(s)).length;
     }
     const notes: Note[] = [];
     if (q.parts.length === 0) notes.push({ code: "quiz-empty" });
     else if (usable === 0) notes.push({ code: "nothing-to-bring" });
     if (missing.size) notes.push({ code: "bank-missing", count: missing.size });
-    if (free) notes.push({ code: "passages", count: free });
+    notes.push(...passageNotes(blocks.flatMap((b) => (b.kind === "question" ? [b.question] : [])), skipped));
+    if (free) notes.push({ code: "text-blocks", count: free });
     if (q.hasAccessCode) notes.push({ code: "access-code" });
     items.push({
       kind: "quiz", source_id: q.id, title: q.title, unit_source_id: unitOf.get(q.id) ?? null,
