@@ -157,7 +157,9 @@ export function AssignmentRow({ a, showClass = true }: { a: StudentAssignment; s
           <ProgressBar value={pct} label={`${a.title}: ${skillsLine(a)}`} />
         </div>
       </div>
-      <span className="w-36 text-sm text-slate-600 tabular-nums">{skillsLine(a)}</span>
+      <span className="w-36 text-sm text-slate-600 tabular-nums" data-testid="practice-progress">
+        {a.state === "open" && statusWord(a) === "Not started" ? "Not started" : skillsLine(a)}
+      </span>
       {a.state === "done" ? (
         <span className="relative z-10 w-24 text-right text-sm font-medium text-accent-700">
           Done{a.mode === "graded" && a.gradePct !== null ? ` · ${Math.round(a.gradePct)}%` : ""}

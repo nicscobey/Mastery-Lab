@@ -60,6 +60,7 @@ test("1. Up next shows what's due tomorrow at a glance; the unit lists its items
   const rows = unit.locator('[data-testid="student-assignment"], [data-testid="student-resource"], [data-testid="student-upcoming"]');
   await expect(rows).toHaveCount(4);
   await expect(rows.nth(0)).toContainText(name(browserName, "tomorrow"));
+  await expect(rows.nth(0).getByTestId("practice-progress")).toHaveText("Not started");
   await expect(rows.nth(1)).toContainText(name(browserName, "notes"));
   await expect(rows.nth(2)).toHaveAttribute("data-testid", "student-upcoming");
   await expect(rows.nth(2)).toContainText(name(browserName, "later"));
