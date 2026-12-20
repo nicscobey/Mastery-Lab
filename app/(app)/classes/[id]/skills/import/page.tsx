@@ -40,12 +40,13 @@ async function Importer({ courseId, skillId }: { courseId: string; skillId: stri
       </Link>
       <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900">Import from Canvas</h1>
       <p className="mt-2 text-slate-600">
-        Bring in multiple-choice, true/false and number questions from a Canvas New Quizzes export. Other question
-        types, and questions with images or equations, are listed and skipped.
+        Bring in multiple-choice, true/false, all-that-apply, number and fill-in-the-blank questions, with their
+        pictures, from a Canvas New Quizzes export. Other kinds of question are listed and skipped.
       </p>
       <div className="mt-6">
         <CanvasImport
           courseId={courseId}
+          teacherId={user.id}
           className={content.course.name}
           objectives={skills}
           units={content.units.map((u) => ({ id: u.id, title: u.title }))}

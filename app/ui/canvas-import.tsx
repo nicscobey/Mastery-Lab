@@ -1,17 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { Card } from "@/app/ui/card";
+import { useImportPictures } from "@/app/ui/course-import-pictures";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { useInBrowser } from "@/app/ui/local-time";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
-import { parseCanvasExport, type ImportBank } from "@/lib/canvas-qti";
+import type { ImportPicture } from "@/lib/canvas-course/report";
+import { bankPictureFiles, parseCanvasExport, UNUSABLE_PICTURE, type ImportBank, type ImportQuestion } from "@/lib/canvas-qti";
 import { importQuestionBatch, type ImportTarget } from "@/lib/import-actions";
 import { IMPORT_BATCH_SIZE } from "@/lib/import-limits";
 import { numberKeySummary } from "@/lib/number-answer";
 import { classUnitsPath, skillPath } from "@/lib/paths";
+import { plainText, textParts } from "@/lib/question-pictures";
+import { createClient } from "@/lib/supabase/client";
 import { CHOICE_LETTERS } from "@/lib/choice-letters";
 
 type Objective = { id: string; label: string };
@@ -20,6 +24,8 @@ type Unit = { id: string; title: string };
 type ImportProps = {
   /** The class it imports into. */
   courseId: string;
+  /** The signed-in teacher: pictures are uploaded to their folder. */
+  teacherId: string;
   className: string;
   /** The class's skills (own and shared). */
   objectives: Objective[];
@@ -44,8 +50,13 @@ export function CanvasImport(props: ImportProps) {
   return <CanvasImportSteps key={generation} {...props} onImportStart={markSubmitted} />;
 }
 
+type PictureState = { done: boolean; results: Record<string, ImportPicture> };
+const NOTHING_SAVED: Record<string, ImportPicture> = {};
+const BUCKET = "question-pictures";
+
 function CanvasImportSteps({
   courseId,
+  teacherId,
   className,
   objectives,
   units,
@@ -56,6 +67,9 @@ function CanvasImportSteps({
   const id = useId();
   const [fileName, setFileName] = useState<string | null>(null);
   const [banks, setBanks] = useState<ImportBank[] | null>(null);
+  // The chosen file stays in this tab: its pictures are taken out of it (P2).
+  const [zip, setZip] = useState<{ file: File; n: number } | null>(null);
+  const [pictures, setPictures] = useState<PictureState>({ done: false, results: {} });
   const [bankIndex, setBankIndex] = useState(0);
   const [parseError, setParseError] = useState<string | null>(null);
   const [destination, setDestination] = useState<"new" | "existing">(defaultObjectiveId ? "existing" : "new");
@@ -105,7 +119,24 @@ function CanvasImportSteps({
     void onFile(files[0]);
   }
 
-  const bank = banks?.[bankIndex] ?? null;
+  const chosenBank = banks?.[bankIndex] ?? null;
+  const needed = useMemo(() => (chosenBank ? bankPictureFiles(chosenBank.questions) : []), [chosenBank]);
+  // A question whose picture couldn't be used stays behind, and says so.
+  const bank = useMemo(() => {
+    if (!chosenBank) return null;
+    const unusable = (q: ImportQuestion) => (q.pictures ?? []).some((p) => "problem" in (pictures.results[p.file] ?? {}));
+    const left = chosenBank.questions.filter(unusable);
+    if (left.length === 0) return chosenBank;
+    return {
+      ...chosenBank,
+      questions: chosenBank.questions.filter((q) => !unusable(q)),
+      skipped: [
+        ...chosenBank.skipped,
+        ...left.map((q) => ({ sourceId: q.sourceId, preview: plainText(q.prompt).replace(/\s+/g, " ").slice(0, 140), reason: UNUSABLE_PICTURE })),
+      ],
+    };
+  }, [chosenBank, pictures.results]);
+  const picturesReady = pictures.done || needed.length === 0;
 
   async function onFile(file: File | undefined) {
     // Canceling the file picker keeps the current selection.
@@ -113,9 +144,12 @@ function CanvasImportSteps({
     setBanks(null);
     setParseError(null);
     setFileName(file.name);
+    setZip(null);
+    setPictures({ done: false, results: {} });
     try {
       const result = parseCanvasExport(new Uint8Array(await file.arrayBuffer()));
       setBanks(result.banks);
+      setZip((before) => ({ file, n: (before?.n ?? 0) + 1 }));
       setBankIndex(0);
       setTitle(result.banks[0].title.slice(0, 200));
     } catch (error) {
@@ -123,8 +157,15 @@ function CanvasImportSteps({
     }
   }
 
+  /** Pictures uploaded for questions that didn't come over (already there, or refused): nothing uses them. */
+  function removeUnused() {
+    const paths = Object.values(pictures.results).flatMap((r) => ("path" in r ? [r.path] : []));
+    // The bucket's rules remove only files no question uses. Best effort: one left behind only takes room.
+    if (paths.length) void createClient().storage.from(BUCKET).remove(paths).catch(() => {});
+  }
+
   function runImport() {
-    if (!bank || bank.questions.length === 0) return;
+    if (!bank || bank.questions.length === 0 || !picturesReady) return;
     if (destination === "new" && !title.trim()) {
       setImportError("Enter a title for the new skill.");
       return;
@@ -145,6 +186,14 @@ function CanvasImportSteps({
         ...(q.number ? { number: q.number } : {}),
         ...(q.correctSet ? { correctSet: q.correctSet } : {}),
         ...(q.blanks ? { blanks: q.blanks } : {}),
+        ...(q.pictures
+          ? {
+              pictures: q.pictures.map((p) => {
+                const ready = pictures.results[p.file] as { path: string; width: number; height: number };
+                return { id: p.id, path: ready.path, width: ready.width, height: ready.height, alt: p.alt };
+              }),
+            }
+          : {}),
       }));
       let target: ImportTarget =
         destination === "new"
@@ -174,7 +223,10 @@ function CanvasImportSteps({
               ? `${result.error} ${total.imported} questions were already imported; importing the file again skips those.`
               : result.error,
           );
-          if (total.objectiveId) setSummary(total);
+          if (total.objectiveId) {
+            removeUnused();
+            setSummary(total);
+          }
           setProgress(null);
           return;
         }
@@ -187,6 +239,7 @@ function CanvasImportSteps({
         setProgress({ done: Math.min(i + batch.length, items.length), total: items.length });
       }
       setProgress(null);
+      removeUnused();
       setSummary(total);
     });
   }
@@ -254,7 +307,7 @@ function CanvasImportSteps({
         <p className="mt-3 text-sm text-slate-500">
           In Canvas, open a New Quiz that uses your item bank, then choose <strong>Build</strong> →{" "}
           <strong>Exports</strong> → <strong>Create Export</strong> and download the .zip. Upload it here
-          without unzipping it. The file is read in your browser; only the questions you import are sent.
+          without unzipping it. The file is read in your browser; only the questions you import, and their pictures, are sent.
         </p>
         {parseError && (
           <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -295,6 +348,9 @@ function CanvasImportSteps({
               <strong>{bank.questions.length} ready to import</strong>
               {bank.skipped.length > 0 && <>, {bank.skipped.length} skipped</>}.
             </p>
+            {zip && (
+              <QuizPictures key={zip.n} zip={zip.file} teacherId={teacherId} needed={needed} onChange={setPictures} />
+            )}
 
             {bank.skipped.length > 0 && (
               <details className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
@@ -327,7 +383,7 @@ function CanvasImportSteps({
                       <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
                         Question {n + 1}
                       </p>
-                      <p className="mt-1 whitespace-pre-wrap text-slate-900">{q.prompt}</p>
+                      <PreviewText text={q.prompt} pictures={q.pictures} className="mt-1 text-slate-900" />
                       {q.correctSet && (
                         <p className="mt-1 text-xs font-medium text-violet-800" data-testid="import-preview-all-that-apply">
                           All that apply
@@ -369,7 +425,7 @@ function CanvasImportSteps({
                               }`}
                             >
                               <span className="font-semibold">{CHOICE_LETTERS[i]}.</span>
-                              <span className="min-w-0 flex-1">{c}</span>
+                              <PreviewText text={c} pictures={q.pictures} className="min-w-0 flex-1" />
                               {correct && <span className="shrink-0 text-xs font-semibold text-accent-700">Correct</span>}
                             </li>
                           );
@@ -380,7 +436,7 @@ function CanvasImportSteps({
                           <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
                             Feedback shown after answering
                           </p>
-                          <p className="mt-1 whitespace-pre-wrap text-slate-700">{q.explanation}</p>
+                          <PreviewText text={q.explanation} pictures={q.pictures} className="mt-1 text-slate-700" />
                         </div>
                       )}
                       {q.warnings.map((w) => (
@@ -515,10 +571,12 @@ function CanvasImportSteps({
                 </p>
               )}
               <div className="flex flex-wrap items-center gap-4">
-                <button type="button" onClick={runImport} disabled={pending} className={primaryButtonClass}>
+                <button type="button" onClick={runImport} disabled={pending || !picturesReady} className={primaryButtonClass}>
                   {progress
                     ? `Importing ${progress.done} of ${progress.total}…`
-                    : `Import ${bank.questions.length} questions`}
+                    : picturesReady
+                      ? `Import ${bank.questions.length} questions`
+                      : "Getting pictures ready…"}
                 </button>
                 <Link href={classUnitsPath(courseId, "skills")} className="text-sm font-medium text-slate-600 hover:text-slate-900">
                   Cancel
@@ -529,6 +587,54 @@ function CanvasImportSteps({
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * The chosen file's pictures: taken out of it, shrunk and uploaded while the
+ * teacher looks over the questions (the course import's way, P2). A new file
+ * or another set of questions starts afresh.
+ */
+function QuizPictures({
+  zip,
+  teacherId,
+  needed,
+  onChange,
+}: {
+  zip: Blob;
+  teacherId: string;
+  needed: string[];
+  onChange: (state: PictureState) => void;
+}) {
+  const { done, results, view } = useImportPictures({ zip, teacherId, needed, saved: NOTHING_SAVED });
+  useEffect(() => onChange({ done, results }), [done, results, onChange]);
+  return view;
+}
+
+const pictureLabel = (alt: string | undefined) => (alt ? `Picture: ${alt}` : "Picture");
+
+/** A question's text in the preview; a picture shows as a box with its description. */
+function PreviewText({ text, pictures, className }: { text: string; pictures?: ImportQuestion["pictures"]; className: string }) {
+  const parts = textParts(text);
+  if (!parts.some((p) => p.kind === "picture")) return <span className={`block whitespace-pre-wrap ${className}`}>{text}</span>;
+  return (
+    <span className={`block space-y-1 ${className}`}>
+      {parts.map((p, i) =>
+        p.kind === "text" ? (
+          <span key={i} className="block whitespace-pre-wrap">
+            {p.text}
+          </span>
+        ) : (
+          <span
+            key={i}
+            data-testid="import-preview-picture"
+            className="block w-fit rounded border border-dashed border-slate-300 bg-slate-50 px-2 py-1 text-xs text-slate-600"
+          >
+            {pictureLabel(pictures?.find((x) => x.id === p.id)?.alt)}
+          </span>
+        ),
+      )}
+    </span>
   );
 }
 

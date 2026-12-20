@@ -9,6 +9,7 @@ import { RELOAD } from "@/lib/db-errors";
 import { IMPORT_BATCH_SIZE, LIMITS } from "@/lib/import-limits";
 import { decOf, decText, type NumberAnswer, type NumberSpec } from "@/lib/number-answer";
 import { loadNumberSpecs } from "@/lib/question-bank";
+import { plainText, questionPictureIds } from "@/lib/question-pictures";
 import { allRows, rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 
@@ -32,7 +33,14 @@ export type ImportItem = {
   correctSet?: number[];
   /** Fill in the blanks (K4): each blank's key, as create_blanks_question takes it. No choices; correctIndex is 0. */
   blanks?: BlankPayload[];
+  /**
+   * Its pictures, already uploaded by the browser (lib/canvas-course/import-pictures.ts),
+   * as set_question_pictures takes them: one for each [[picture:<id>]] line in its texts.
+   */
+  pictures?: ImportItemPicture[];
 };
+
+export type ImportItemPicture = { id: string; path: string; width: number; height: number; alt: string };
 
 export type ImportBatchResult =
   | {
@@ -88,9 +96,40 @@ function validBlanks(b: unknown): b is BlankPayload[] {
   );
 }
 
-function validItem(item: unknown): item is ImportItem {
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+
+/**
+ * Its pictures: each a file in the teacher's own folder, and exactly one for
+ * each picture line in its texts. The database checks the files again
+ * (set_question_pictures).
+ */
+function validPictures(q: Record<string, unknown>, teacherId: string): boolean {
+  const texts = [q.prompt, ...(Array.isArray(q.choices) ? q.choices : []), q.explanation].map((t) => (typeof t === "string" ? t : ""));
+  const lines = questionPictureIds(texts);
+  const list = q.pictures ?? [];
+  if (!Array.isArray(list) || list.length > 20 || list.length !== lines.length || new Set(lines).size !== lines.length) return false;
+  const path = new RegExp(`^${teacherId}/${UUID}\\.(webp|jpg)$`);
+  const size = (v: unknown) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 4000;
+  return list.every((p) => {
+    if (typeof p !== "object" || p === null) return false;
+    const x = p as Record<string, unknown>;
+    return (
+      typeof x.id === "string" &&
+      lines.includes(x.id) &&
+      typeof x.path === "string" &&
+      path.test(x.path) &&
+      size(x.width) &&
+      size(x.height) &&
+      typeof x.alt === "string" &&
+      x.alt.length <= 300
+    );
+  });
+}
+
+function validItem(item: unknown, teacherId: string): item is ImportItem {
   if (typeof item !== "object" || item === null) return false;
   const q = item as Record<string, unknown>;
+  if (!validPictures(q, teacherId)) return false;
   if (q.blanks !== undefined) {
     return (
       isText(q.prompt, LIMITS.prompt) &&
@@ -174,11 +213,11 @@ export async function importQuestionBatch(
   activate: boolean,
   items: ImportItem[],
 ): Promise<ImportBatchResult> {
-  await requireTeacher();
+  const user = await requireTeacher();
   if (!Array.isArray(items) || items.length === 0 || items.length > IMPORT_BATCH_SIZE) {
     return { ok: false, error: RELOAD };
   }
-  if (!items.every(validItem)) {
+  if (!items.every((item) => validItem(item, user.id))) {
     return { ok: false, error: "Some questions in this file couldn't be read. Try exporting it again." };
   }
 
@@ -280,7 +319,7 @@ export async function importQuestionBatch(
         ? numberFingerprint(prompt, item.number)
         : fingerprint(prompt, choices, item.correctIndex, item.correctSet);
     if (known.has(key)) {
-      duplicates.push(prompt.slice(0, 140));
+      duplicates.push(plainText(prompt).slice(0, 140));
       continue;
     }
 
@@ -317,7 +356,7 @@ export async function importQuestionBatch(
         });
     if (error || typeof id !== "string") {
       failed.push({
-        prompt: prompt.slice(0, 140),
+        prompt: plainText(prompt).slice(0, 140),
         reason: error?.message.includes("objective is archived")
           ? "The skill is archived"
           : error?.code === "42501"
@@ -333,13 +372,38 @@ export async function importQuestionBatch(
       if (error?.code === "42501" || error?.message.includes("objective is archived")) break;
       continue;
     }
+
+    // Its pictures, while it's still a draft. If they can't be attached, the
+    // question isn't kept: it would show picture lines with nothing in them.
+    if (item.pictures?.length) {
+      const { error: pictureError } = await supabase.rpc("set_question_pictures", {
+        p_question_id: id,
+        p_pictures: item.pictures.map(({ id, path, width, height, alt }) => ({ id, path, width, height, alt })),
+      });
+      if (pictureError) {
+        const { error: undoError } = await supabase.rpc("delete_question", { p_question_id: id });
+        failed.push({
+          prompt: plainText(prompt).slice(0, 140),
+          reason: undoError
+            ? "Imported as a draft without its pictures; open it and add them"
+            : pictureError.message.includes("objective is archived")
+              ? "The skill is archived"
+              : "Its picture couldn't be used",
+        });
+        if (undoError) {
+          known.add(key);
+          imported += 1;
+        }
+        continue;
+      }
+    }
     known.add(key);
     imported += 1;
 
     if (activate) {
       const { error: activateError } = await supabase.rpc("activate_question", { p_question_id: id });
       if (activateError) {
-        failed.push({ prompt: prompt.slice(0, 140), reason: "Imported as a draft; it couldn't be activated" });
+        failed.push({ prompt: plainText(prompt).slice(0, 140), reason: "Imported as a draft; it couldn't be activated" });
       }
     }
   }
