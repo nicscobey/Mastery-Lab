@@ -138,6 +138,26 @@ G2. **What the student sees, and download with comments** — branch
     the PDF with marks (read only); "Download with comments" (marks baked
     into a copy); "Download all (zip)" for a period; phone layout.
 
+Rich text everywhere, Resources and importing Canvas pages
+(`docs/resources-design.md`):
+
+R1. **The full editor** — branch `full-editor` (from `main`). A maintained
+    editor library (Tiptap/ProseMirror) with everything in design §1;
+    `lib/rich-text.ts` allowlist per level (Full, Question, Short); embeds
+    (§2); old rich text renders unchanged.
+R1b. **Rich text everywhere teachers write for students** — branch
+    `rich-text-everywhere` (from R1, with `canvas-question-pictures` merged
+    in). Design §1a's whole inventory; question pictures as picture nodes.
+R2. **Files, pictures and uploads** — branch `content-files` (from R1b).
+    Design §3, reusing P1's upload and storage-limit code.
+R3. **Resources in units** — branch `resources` (from R2). Design §4.
+R4. **Pinned class resources and the Syllabus tab** — branch `syllabus`
+    (from R3). Design §4.
+R5. **Import Canvas pages, files and media** — branch `canvas-pages`
+    (from R4). Design §6; never a link back to Canvas.
+R6. **Videos stored in STEMwise** — branch `video-uploads`. **Blocked:
+    video hosting decision (design §5).**
+
 ## Done
 
 - **GS2. Stars, the teacher side and the period race**: branch

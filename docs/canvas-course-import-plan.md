@@ -163,6 +163,10 @@ Every proposed skill shows its question count and whether it reaches the
 | 3 | Connect Canvas (API export, no file); sections → periods; offer due-day planning after import | Canvas admin key or tokens; LTI work |
 | 4 | Studio video quizzes | Video checkpoints feature |
 
+Phase 2's pages and files part is designed in `docs/resources-design.md`
+§6 (queued as R5). Nic's rule: students won't use Canvas at all, so nothing
+imported may link back to Canvas.
+
 ### 7.1 Phase 1 as built (2026-12-17)
 
 - **Less is uploaded.** The browser picks the questions and settings out of

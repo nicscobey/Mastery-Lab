@@ -174,6 +174,35 @@ for the list before the next density batch.
 
 ## New ideas (2026-12-18)
 
+### Molecule building lab
+
+A lab for covalent compounds: students build molecules, see the electrons
+in each bond, see the molecular geometry, and rotate the molecule in 3D.
+Meets the titration lab bar (3D room, Salty, shared lab shell). Related:
+Lewis structure builder and 3D molecular shape builder under Earlier ideas.
+
+### Rich text everywhere
+
+The base standard: everywhere a teacher writes something students read,
+they get the rich editor at the right level (Full, Question, Short).
+Designed: `docs/resources-design.md` §1a; queued as R1 and R1b.
+
+### Leaving Canvas: what's still missing
+
+What a teacher still needs from Canvas once STEMwise replaces it:
+
+- Module headers and website links: the Units page redesign's Heading,
+  Link and File items.
+- Assignment groups and weights: gradebook categories.
+- Typed essays, graded in the grader.
+- Hot spot, matching, dropdowns, ordering and categorizing questions.
+- Rubrics (and outcomes seeding skills).
+- Discussions and announcements (to decide).
+- LTI apps, as links only.
+- Locking modules in order.
+- **Blockers:** grades to the school's SIS, and video hosting; rosters and
+  school sign-in; parent access, email reminders and messaging.
+
 ### 1. Grader for other item kinds (labs, typed answers)
 
 The hand-in grader (`docs/hand-in-grader-calendar-design.md`, Part 2) used
@@ -205,6 +234,9 @@ Queued as batches V1–V3 in `docs/queue.md`.
 
 Upload video files to a unit video (needs storage + a streaming copy +
 captions; links only for now).
+
+**Designed:** `docs/resources-design.md` §5, queued as R6. Waiting on the
+video hosting decision.
 
 ## New ideas (added 2026-12-17): Canvas import
 
@@ -483,6 +515,8 @@ teacher" for students. Design notes: `docs/review/message-students.md`.
 
 ### 7. Resources (like Canvas Pages, but next to the work)
 
+**Designed:** `docs/resources-design.md` (§4), queued as R3.
+
 - **Principle:** information lives where it's used, not in a separate
   "Pages" area students never find.
 - **A Resource is a kind of item in a unit**, next to Skills, Practice,
@@ -511,6 +545,8 @@ teacher" for students. Design notes: `docs/review/message-students.md`.
   embedded item buttons.
 
 ### 8. Syllabus tab for each class
+
+**Designed:** `docs/resources-design.md` (§4), queued as R4.
 
 - A **Syllabus** tab on every class, next to its other tabs, so students
   always know where to find it.
