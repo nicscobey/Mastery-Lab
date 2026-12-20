@@ -124,9 +124,11 @@ function unitGroups(course: StudentCourse): UnitGroup[] {
   );
 }
 
-export function UnitWork({ course }: { course: StudentCourse }) {
+export function UnitWork({ course, openUnit = null }: { course: StudentCourse; openUnit?: string | null }) {
   const groups = unitGroups(course);
-  const openId = openUnitId(
+  // "‹ Unit" on an item page comes back with that unit open (U4).
+  const asked = openUnit && groups.some((g) => g.id === openUnit) ? openUnit : null;
+  const openId = asked ?? openUnitId(
     groups.map((g) => ({ id: g.id, open: g.assignments.filter((a) => a.state === "open") })),
     course.currentUnitId,
   ) ?? groups[0]?.id;
@@ -164,6 +166,7 @@ export function UnitWork({ course }: { course: StudentCourse }) {
         return (
           <details
             key={g.id}
+            id={`unit-${g.id}`}
             open={g.id === openId}
             className="group overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs"
             data-testid="student-unit"

@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { LinkedResourceLine } from "@/app/ui/linked-resources";
 import { StudentVideo } from "@/app/ui/video/student-video";
+import { ItemSteps, UnitBackLink } from "@/app/ui/student-item-steps";
 import { requireUser } from "@/lib/auth";
 import { videoPath } from "@/lib/paths";
 import { resourcesBeside } from "@/lib/resources-data";
@@ -39,10 +40,11 @@ async function Video({ periodVideoId }: { periodVideoId: string }) {
   }
   return (
     <div className="space-y-4">
-      <nav aria-label="Breadcrumb" className="text-sm text-slate-600">
+      <nav aria-label="Breadcrumb" className="flex flex-wrap gap-x-4 text-sm text-slate-600">
         <Link href="/" className="font-medium hover:text-slate-900">
           Home
         </Link>
+        <UnitBackLink here={{ kind: "video", id: periodVideoId }} />
       </nav>
       <StudentVideo video={video} questions={video.source === "drive" ? null : await getMyVideoQuestions(periodVideoId)} now={new Date().getTime()} />
       <LinkedResourceLine
@@ -50,6 +52,7 @@ async function Video({ periodVideoId }: { periodVideoId: string }) {
         resources={await resourcesBeside(await createClient(), "id", video.activityId)}
         className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700"
       />
+      <ItemSteps here={{ kind: "video", id: periodVideoId }} />
     </div>
   );
 }

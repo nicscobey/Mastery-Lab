@@ -3,7 +3,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { MarkOpened } from "@/app/ui/mark-opened";
 import { PrintNow } from "@/app/ui/print-now";
+import { ItemSteps, UnitBackLink } from "@/app/ui/student-item-steps";
 import { requireUser } from "@/lib/auth";
 import { renderMath } from "@/lib/katex-math";
 import { resourcePath } from "@/lib/paths";
@@ -32,7 +34,8 @@ export default function ReadResourcePage({ params }: PageProps<"/resources/[reso
 
 async function Read({ resourceId }: { resourceId: string }) {
   const user = await requireUser();
-  const r = await getResourceToRead(resourceId, user.id);
+  const userId = user.id;
+  const r = await getResourceToRead(resourceId, userId);
   if (!r) notFound();
   const rendered = withHeadingIds(renderRich(r.html, "full", renderMath, { files: r.files }));
   const printed = renderRich(r.html, "full", renderMath, { files: r.files, print: true });
@@ -48,6 +51,8 @@ async function Read({ resourceId }: { resourceId: string }) {
           </Link>
         </div>
       )}
+      {!r.isTeacher && <MarkOpened resourceId={r.id} />}
+      {!r.isTeacher && <UnitBackLink here={{ kind: "resource", id: r.id }} />}
       <header className="space-y-1">
         <nav aria-label="Breadcrumb" className="text-sm text-slate-600 print:hidden">
           <Link href="/" className="font-medium hover:text-slate-900">
@@ -103,6 +108,7 @@ async function Read({ resourceId }: { resourceId: string }) {
           Nothing here yet.
         </p>
       )}
+      {!r.isTeacher && <ItemSteps here={{ kind: "resource", id: r.id }} />}
     </article>
   );
 }

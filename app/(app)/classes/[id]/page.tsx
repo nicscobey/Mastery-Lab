@@ -51,14 +51,14 @@ export default function ClassPage({ params, searchParams }: PageProps<"/classes/
     <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
       <Suspense fallback={<ClassSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id }, query]) => (
-          <ClassOrPeriod id={id} period={typeof query.period === "string" ? query.period : null} />
+          <ClassOrPeriod id={id} period={typeof query.period === "string" ? query.period : null} unit={typeof query.unit === "string" ? query.unit : null} />
         ))}
       </Suspense>
     </main>
   );
 }
 
-async function ClassOrPeriod({ id, period }: { id: string; period: string | null }) {
+async function ClassOrPeriod({ id, period, unit }: { id: string; period: string | null; unit: string | null }) {
   const user = await requireUser();
   if (user.isTeacher) {
     const found = await findTeacherClass(user.id, id);
@@ -66,7 +66,7 @@ async function ClassOrPeriod({ id, period }: { id: string; period: string | null
     if (found?.kind === "course") return <Overview teacherId={user.id} courseId={id} periodId={period} />;
   }
   // A teacher can also be enrolled as a student in someone else's class.
-  return <StudentClassDetail userId={user.id} id={id} />;
+  return <StudentClassDetail userId={user.id} id={id} unit={unit} />;
 }
 
 async function Overview({ teacherId, courseId, periodId }: { teacherId: string; courseId: string; periodId: string | null }) {
@@ -343,7 +343,7 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
 
 // A student's class page, tab Unit work (docs/redesign-phase-6-plan.md §2). An
 // old link with one of their periods' ids goes to the class.
-async function StudentClassDetail({ userId, id }: { userId: string; id: string }) {
+async function StudentClassDetail({ userId, id, unit }: { userId: string; id: string; unit: string | null }) {
   const found = await resolveStudentClass(userId, id);
   if (!found) notFound();
   if (found.kind === "period") redirect(`/classes/${found.courseId}`);
@@ -353,7 +353,7 @@ async function StudentClassDetail({ userId, id }: { userId: string; id: string }
   return (
     <>
       <StudentClassHeader course={course} tab="work" />
-      <UnitWork course={course} />
+      <UnitWork course={course} openUnit={unit} />
     </>
   );
 }

@@ -11,6 +11,7 @@ import { StatusBadge } from "@/app/ui/student-class-list";
 import { LabPicture } from "@/app/ui/labs/lab-catalog";
 import { AttemptStatus, scoreText } from "@/app/ui/labs/labs-home";
 import { LabStartPanel, type InProgress } from "@/app/ui/labs/lab-start-panel";
+import { ItemSteps } from "@/app/ui/student-item-steps";
 import { requireUser } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { formatScore } from "@/lib/lab-grades";
@@ -252,6 +253,7 @@ async function LabDetail({ labId, assignmentParam }: { labId: string; assignment
           )}
         </Card>
       )}
+      {assignment && <ItemSteps here={{ kind: "lab", id: assignment.id }} />}
     </>
   );
 }

@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
 import { AnswerList, TestRules, TestTaker } from "@/app/ui/test-sitting";
+import { ItemSteps, UnitBackLink } from "@/app/ui/student-item-steps";
 import { requireUser } from "@/lib/auth";
 import { getMyResult, getMyTest, getShowsAnswers, getTestStartInfo, resumeAttempt } from "@/lib/student-tests";
 import { attemptOf, countsSentence, nextStep, releaseSentence } from "@/lib/test-sitting";
@@ -28,7 +29,11 @@ export default function StudentTestPage({ params, searchParams }: PageProps<"/te
     <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
       <Suspense fallback={<div className="h-96 rounded-xl border border-slate-200 bg-white" aria-busy="true" />}>
         {Promise.all([params, searchParams]).then(([{ periodTestId }, query]) => (
-          <StudentTest periodTestId={periodTestId} wants={query.attempt === "next" || query.attempt === "practice" ? query.attempt : null} />
+          <>
+            <UnitBackLink here={{ kind: "test", id: periodTestId }} />
+            <StudentTest periodTestId={periodTestId} wants={query.attempt === "next" || query.attempt === "practice" ? query.attempt : null} />
+            <ItemSteps here={{ kind: "test", id: periodTestId }} />
+          </>
         ))}
       </Suspense>
     </main>
