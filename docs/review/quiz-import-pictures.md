@@ -116,9 +116,16 @@ and the bucket's rules). **Can the database go first?** Nothing to push.
   explanation; same ids on a second reading; loose file names; missing and
   outside pictures; two pictures in a choice; number question with a
   picture; equation as text; skip wording).
-- Build: see below.
-- DB tests (full suite): see below. No database change.
-- Browser: specs 61 (both browsers), 59 and 74, see below.
+- Build: clean.
+- DB tests, full suite: 543 passed. No database change, so no new DB tests.
+- Browser, changed specs only:
+  - `61-canvas-question-pictures` (Chromium and WebKit): 15 passed, with
+    the two new single-quiz tests. Its first run failed both new tests on
+    a test mistake: the made-up quiz was built twice, and the made-up
+    questions get new Canvas ids each time, so the second file wasn't "the
+    same file". Fixed by building it once; then it passed.
+  - `59-canvas-number-import` and `74-canvas-blanks-import` (single-quiz
+    import, now on the shared reader): passed.
 - Full browser suite: run by the main session.
 
 ## Hand test
