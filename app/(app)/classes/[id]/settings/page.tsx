@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { unitView } from "@/lib/unit-weeks";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
@@ -32,12 +33,13 @@ async function Settings({ courseId }: { courseId: string }) {
   const user = await requireTeacher();
   const content = await getClassContent(user.id, courseId);
   if (!content) notFound();
-  const [settings, latePolicy, game, tutorials, storage] = await Promise.all([
+  const [settings, latePolicy, game, tutorials, storage, unitViewRow] = await Promise.all([
     getGradebookSettings(courseId),
     getLatePolicy(courseId),
     getGameSettings(courseId),
     getCompletedTutorials(),
     createClient().then((supabase) => getMyStorage(supabase)),
+    createClient().then((supabase) => supabase.from("courses").select("student_unit_view").eq("id", courseId).maybeSingle()),
   ]);
   return (
     <div className="space-y-6">
@@ -49,6 +51,7 @@ async function Settings({ courseId }: { courseId: string }) {
         showTip={!tutorials.has("autosave_tip")}
         latePolicy={latePolicy}
         game={game}
+        unitView={unitView(unitViewRow.data?.student_unit_view)}
       />
       <StorageMeter storage={storage} />
     </div>

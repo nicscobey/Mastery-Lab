@@ -5,6 +5,7 @@ import { useId, useRef, useState } from "react";
 import { Card } from "@/app/ui/card";
 import { CodeLockControl } from "@/app/ui/code-lock-control";
 import { GameModeSettings } from "@/app/ui/game-mode-settings";
+import { UnitViewSetting } from "@/app/ui/unit-view-setting";
 import { LatePolicyCard } from "@/app/ui/late-policy-card";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { OneTimeTip } from "@/app/ui/one-time-tip";
@@ -34,6 +35,7 @@ import { applyDefaultsToDrafts, saveCategories, saveCourseDefaults, type SavedCa
 import type { GameSettings } from "@/lib/game-settings";
 import type { GradebookSettings } from "@/lib/gradebook-data";
 import type { LatePolicyState } from "@/lib/late-policy";
+import type { UnitView } from "@/lib/unit-weeks";
 import { courseImportPath, managePeriodsPath } from "@/lib/paths";
 import { CREDIT_LABELS, TRIES_CHOICES, triesFromValue, triesValue } from "@/lib/video-questions";
 import { SPEEDS } from "@/lib/videos";
@@ -52,6 +54,7 @@ export function ClassSettings({
   showTip,
   latePolicy,
   game,
+  unitView = "list",
 }: {
   courseId: string;
   settings: GradebookSettings;
@@ -59,6 +62,8 @@ export function ClassSettings({
   showTip: boolean;
   latePolicy: LatePolicyState;
   game: GameSettings;
+  /** "Students see units as" (U5). */
+  unitView?: UnitView;
 }) {
   // The saved categories, for the defaults' category menus.
   const [saved, setSaved] = useState<SavedCategory[]>(() => settings.categories.map(({ id, name, weight }) => ({ id, name, weight })));
@@ -86,6 +91,7 @@ export function ClassSettings({
             <Categories courseId={courseId} settings={settings} onSaved={setSaved} />
             <LatePolicyCard courseId={courseId} initial={latePolicy} />
             <Defaults courseId={courseId} defaults={settings.defaults} drafts={settings.drafts} categories={saved} sheets={sheets} />
+            <UnitViewSetting courseId={courseId} initial={unitView} />
             <GameModeSettings courseId={courseId} initial={game} />
           </fieldset>
           <Card title="More settings for this class">
