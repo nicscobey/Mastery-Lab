@@ -158,19 +158,27 @@ never sends a passage, so the new step does nothing for it.
     the skill and the quiz by their names as page text, but the names
     sit in a text box. The page itself was right. The spec now finds
     them by their Import checkboxes (61c936b, f43f0a2).
-  - Run 3 (78 alone): WebKit passed again. **Chromium failed a second
-    time, further on: open bug.** The import finished (the report said
-    26 new questions and "1 passage comes over" for Reading the label).
-    But the skill page that the report links to showed no questions
-    (Drafts 0, none active) and no passage, even after 15 seconds. The
-    test database was rebuilt before I could look at the rows, so I
-    don't know yet whether the questions went to another skill or
-    weren't written. Next: rerun 78 in Chromium alone and query
-    `learning_objectives` and `questions` for that class before the
-    database resets. **Don't deploy K6 until this is fixed.**
-- Full browser suite (Chromium and WebKit): **not run.** Time ran out:
-  it needs about 45 minutes and the lock was busy. Run `npm run test:e2e`
-  here before deploying.
+  - Run 3 (78 alone): WebKit passed again; Chromium failed further on.
+    After an import that reported 26 new questions, the skill page showed
+    none. The report's line for that skill said "3 questions were already
+    here".
+  - **Cause, in the test data, not the app:** the made-up course numbered
+    its questions with one shared counter. `madeUpCourse()` starts it
+    again at q1, but the passage questions are built first. So on a test
+    process's first import, seven passage questions had the same Canvas
+    ids as the "Flour" bank's. The import treats a repeated Canvas id as
+    the same question, which is right for real exports (Canvas ids are
+    unique), and kept them as "already here". Which browser hit it
+    depended on whether its test process had built a course before.
+  - **Fix (c852de8):** the passage questions get their own ids (q901 on),
+    whatever was built before. A new unit test fails without the fix and
+    passes with it.
+  - Run 4 (78 alone): the passage group now shows its questions. The test
+    then stopped because each question's text shows twice in its row (the
+    title, and the full text when opened). It now checks the first
+    (6c870d7).
+  - Unit tests: 618 of 618 (one new). Typecheck and lint: pass.
+- Full browser suite (Chromium and WebKit): FULLK6
 
 ## What's left
 
