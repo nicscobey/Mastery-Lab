@@ -282,6 +282,10 @@ export function passageFiles(): ZipFile[] {
     '<p>Mass: <img class="equation_image" title="m = \\rho V" src="/equation_images/m%20%3D" alt="LaTeX: m = \\rho V" data-equation-content="m = \\rho V"></p>' +
     '<table><tbody><tr><th>Food</th><th>Iron (mg)</th></tr><tr><td>Cereal</td><td>8</td></tr></tbody></table>' +
     '<p><img src="$IMS-CC-FILEBASE$/box.png" alt="A cereal box"></p>';
+  // Its own question ids (q901…), whatever order it's built in: madeUpCourse
+  // starts again at q1, and a repeated Canvas id is the same question to the
+  // import ("already here").
+  made = 900;
   return [
     bank("bank5", "Reading the label", [
       stimulus("stim1", "The cereal box", label),

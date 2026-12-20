@@ -553,3 +553,15 @@ test("K6: passage HTML is cleaned to the Question level", () => {
   for (const href of ["$CANVAS_OBJECT_REFERENCE$/quizzes/1", "%24WIKI_REFERENCE%24/pages/x", "/courses/1/files/2", "pages/x", "https://school.instructure.com/courses/1"]) assert.ok(isCanvasLink(href), href);
   for (const href of ["https://example.com", "mailto:a@example.com", "#top"]) assert.ok(!isCanvasLink(href), href);
 });
+
+test("the made-up course with passages never repeats a question id, whatever was built before it", () => {
+  // A repeated Canvas id is the same question to the import, so a clash
+  // would leave the passage questions behind as "already here".
+  const ids = (files: ZipFile[]) => files.flatMap((f) => [...String(f.data).matchAll(/<item ident="([^"]+)"/g)].map((m) => m[1]));
+  const first = ids(passageFiles());
+  madeUpCourse();
+  item("<p>One more question built first</p>");
+  assert.deepEqual(ids(passageFiles()), first, "the same ids each time");
+  const all = ids(madeUpCourse({ extra: passageFiles() }));
+  assert.equal(new Set(all).size, all.length);
+});
