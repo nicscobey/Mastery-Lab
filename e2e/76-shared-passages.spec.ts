@@ -73,7 +73,7 @@ test("1. the teacher writes a passage, goes on to a question about it, and sees 
   // A title alone isn't enough.
   await page.getByLabel("Title").fill("Balloon in the freezer");
   await page.getByRole("button", { name: "Save passage" }).click();
-  await expect(page.getByRole("alert")).toHaveText("Write the passage first: it needs some text.");
+  await expect(page.getByRole("alert").filter({ hasText: "Write the passage" })).toHaveText("Write the passage first: it needs some text.");
 
   await page.getByTestId("passage-editor-box").click();
   await page.keyboard.type("A balloon was filled at 25 °C and then put in a freezer at −18 °C for an hour.");
