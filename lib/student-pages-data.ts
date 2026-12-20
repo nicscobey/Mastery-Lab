@@ -1,4 +1,5 @@
 import { io } from "next/cache";
+import { unitView, type UnitView } from "@/lib/unit-weeks";
 import { cache } from "react";
 import { isUuid } from "@/lib/classes";
 import { scorePending, type MyLabStatus } from "@/lib/lab-grades";
@@ -192,6 +193,8 @@ export type StudentCourse = {
   hasSyllabus?: boolean;
   /** Practice and labs that open later (U4), in unit order with the other items. */
   upcoming?: StudentUpcomingItem[];
+  /** How the class page shows units at first (U5): the teacher's "Students see units as". */
+  unitView?: UnitView;
 };
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -256,7 +259,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
   const periodIds = periods.map((p) => p.periodId);
 
   const [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, labAttempts, myTests, myVideos] = await Promise.all([
-    supabase.from("courses").select("id, name, color, current_unit_id").in("id", courseIds),
+    supabase.from("courses").select("id, name, color, current_unit_id, student_unit_view").in("id", courseIds),
     supabase.from("units").select("id, course_id, title, position, overview_html").in("course_id", courseIds).order("position"),
     supabase.from("activities").select("id, kind, course_id, review_id, resource_id, note_id, unit_id, position").in("course_id", courseIds),
     supabase.from("my_assignments").select("*").in("class_id", periodIds),
@@ -607,6 +610,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
         color: (c.color as string | null) ?? "blue",
         periodLabel: period.section,
         currentUnitId: (c.current_unit_id as string | null) ?? null,
+        unitView: unitView(c.student_unit_view),
         units: unitOrder(
           (units.data ?? [])
             .filter((u) => u.course_id === courseId)

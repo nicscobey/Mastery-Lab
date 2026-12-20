@@ -12,6 +12,7 @@ import { statusWord, upNext } from "@/lib/student-unit-page";
 import { fileKindText, fileSizeText } from "@/lib/rich-render";
 import { siteName, unitFilePath } from "@/lib/unit-links";
 import { headingDates } from "@/lib/unit-notes";
+import { leadRowLabel, WEEK_COLUMNS, weekRows, type UnitView } from "@/lib/unit-weeks";
 
 // A student's class page and its tabs ("Student — Class page" and "Student —
 // My skills", docs/redesign-phase-6-plan.md §2, §3).
@@ -126,7 +127,7 @@ function unitGroups(course: StudentCourse): UnitGroup[] {
   );
 }
 
-export function UnitWork({ course, openUnit = null }: { course: StudentCourse; openUnit?: string | null }) {
+export function UnitWork({ course, openUnit = null, view = "list" }: { course: StudentCourse; openUnit?: string | null; view?: UnitView }) {
   const groups = unitGroups(course);
   // "‹ Unit" on an item page comes back with that unit open (U4).
   const asked = openUnit && groups.some((g) => g.id === openUnit) ? openUnit : null;
@@ -154,6 +155,7 @@ export function UnitWork({ course, openUnit = null }: { course: StudentCourse; o
           </ul>
         </section>
       )}
+      {groups.length > 0 && <ViewSwitch courseId={course.id} view={view} />}
       {groups.length === 0 && (
         <Card>
           <p className="px-5 py-6 text-sm text-slate-500">
@@ -213,6 +215,9 @@ export function UnitWork({ course, openUnit = null }: { course: StudentCourse; o
                   </div>
                 </div>
               )}
+              {view === "week" ? (
+                <StudentWeek g={g} />
+              ) : (
               <ul className="divide-y divide-slate-100 border-t border-slate-100">
                 {[
                   ...g.assignments.map((a) => ({ position: a.position, key: `a:${a.id}`, row: <AssignmentRow key={`a:${a.id}`} a={a} showClass={false} /> })),
@@ -223,6 +228,7 @@ export function UnitWork({ course, openUnit = null }: { course: StudentCourse; o
                   .sort((x, y) => x.position - y.position)
                   .map((x) => x.row)}
               </ul>
+              )}
             </div>
           </details>
         );
@@ -238,6 +244,182 @@ export function UnitWork({ course, openUnit = null }: { course: StudentCourse; o
         </div>
       </Card>
     </div>
+  );
+}
+
+/**
+ * List or Week by week (U5). The class setting picks where a student starts;
+ * switching keeps their choice in the address (?view=week), so Back and a
+ * refresh keep it too.
+ */
+function ViewSwitch({ courseId, view }: { courseId: string; view: UnitView }) {
+  const options: { id: UnitView; label: string }[] = [
+    { id: "list", label: "List" },
+    { id: "week", label: "Week by week" },
+  ];
+  return (
+    <nav aria-label="View" className="flex items-center gap-2 text-sm" data-testid="unit-view-switch">
+      <span className="text-slate-600">View:</span>
+      <span className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
+        {options.map((o) => (
+          <Link
+            key={o.id}
+            href={`/classes/${courseId}?view=${o.id}`}
+            replace
+            scroll={false}
+            aria-current={view === o.id ? "page" : undefined}
+            className={`rounded-md px-3 py-1 font-medium ${view === o.id ? "bg-brand-600 text-white" : "text-slate-700 hover:bg-slate-100"}`}
+          >
+            {o.label}
+          </Link>
+        ))}
+      </span>
+    </nav>
+  );
+}
+
+type WeekThing =
+  | { kind: "assignment"; position: number; a: StudentAssignment }
+  | { kind: "resource"; position: number; r: StudentResourceItem }
+  | { kind: "upcoming"; position: number; u: StudentUpcomingItem }
+  | { kind: "note"; position: number; n: StudentNoteItem };
+
+const thingKey = (t: WeekThing) =>
+  `${t.kind}:${t.kind === "assignment" ? t.a.id : t.kind === "resource" ? t.r.id : t.kind === "upcoming" ? t.u.id : t.n.id}`;
+
+/** A unit as days (U5): each heading starts a row; its work, reading and class notes sit side by side. Only what the student is shown is here. */
+function StudentWeek({ g }: { g: UnitGroup }) {
+  const things: WeekThing[] = [
+    ...g.assignments.map((a) => ({ kind: "assignment" as const, position: a.position, a })),
+    ...g.resources.map((r) => ({ kind: "resource" as const, position: r.position, r })),
+    ...g.upcoming.map((u) => ({ kind: "upcoming" as const, position: u.position, u })),
+    ...g.notes.map((n) => ({ kind: "note" as const, position: n.position, n })),
+  ].sort((x, y) => x.position - y.position);
+  const rows = weekRows(
+    things.map((t) => ({
+      t,
+      kind: t.kind === "assignment" ? t.a.kind : t.kind === "note" ? t.n.kind : t.kind === "upcoming" ? t.u.kind : "resource",
+      ungraded: t.kind === "assignment" && t.a.kind === "video" && (t.a.video?.questionsTotal ?? 0) === 0,
+    })),
+  );
+  if (rows.length === 0) return <p className="border-t border-slate-100 px-5 py-4 text-sm text-slate-500">Nothing here yet.</p>;
+  return (
+    <div className="border-t border-slate-100" data-testid="student-week">
+      <div className="hidden grid-cols-[10rem_repeat(3,minmax(0,1fr))] gap-3 bg-slate-50 px-5 py-2 text-xs font-semibold tracking-wide text-slate-500 uppercase sm:grid">
+        <span>Day</span>
+        {WEEK_COLUMNS.map((c) => (
+          <span key={c.id}>{c.label}</span>
+        ))}
+      </div>
+      <ol>
+        {rows.map((row, i) => {
+          const h = row.heading?.t.kind === "note" ? row.heading.t.n : null;
+          const dates = h ? headingDates(h.startsOn, h.endsOn) : "";
+          return (
+            <li
+              key={h?.id ?? `lead-${i}`}
+              className="grid gap-3 border-t border-slate-100 px-5 py-3 text-sm sm:grid-cols-[10rem_repeat(3,minmax(0,1fr))]"
+              data-testid="student-week-row"
+            >
+              <div>
+                <h3 className="font-semibold text-slate-900" data-testid="student-week-day">
+                  {h ? h.title : leadRowLabel(rows)}
+                </h3>
+                {dates && <span className="block text-xs text-slate-600">{dates}</span>}
+              </div>
+              {WEEK_COLUMNS.map((c) => (
+                <div key={c.id} className="min-w-0" data-testid={`student-week-${c.id}`}>
+                  <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase sm:hidden">{c.label}</span>
+                  {row[c.id].length === 0 ? (
+                    <span className="block text-slate-400" aria-label="Nothing">
+                      —
+                    </span>
+                  ) : (
+                    <ul className="space-y-2">
+                      {row[c.id].map(({ t }) => (
+                        <WeekCell key={thingKey(t)} t={t} />
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ))}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
+/** One thing in a day's column: its title (one tap opens it) and one short line. */
+function WeekCell({ t }: { t: WeekThing }) {
+  const box = "relative rounded-lg border border-slate-200 px-2.5 py-1.5 hover:bg-slate-50";
+  if (t.kind === "note" && t.n.kind === "text") {
+    return (
+      <li data-testid="student-week-item">
+        <RichContent html={t.n.html} level="short" className="text-sm text-slate-700" />
+      </li>
+    );
+  }
+  if (t.kind === "note") {
+    const n = t.n;
+    return (
+      <li className={box} data-testid="student-week-item">
+        {n.kind === "link" ? (
+          <a href={n.url ?? "#"} target="_blank" rel="noopener noreferrer" className={ROW_LINK}>
+            {n.title}
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        ) : (
+          <Link href={unitFilePath(n.id)} className={ROW_LINK}>
+            {n.title}
+          </Link>
+        )}
+        <span className="block text-xs text-slate-500">
+          {n.kind === "link" ? `Link · ${siteName(n.url ?? "")}` : n.file ? `${fileKindText(n.file.mime)} · ${fileSizeText(n.file.bytes)}` : "File"}
+        </span>
+      </li>
+    );
+  }
+  if (t.kind === "resource") {
+    return (
+      <li className={box} data-testid="student-week-item">
+        <Link href={studentResourcePath(t.r.id)} className={ROW_LINK}>
+          {t.r.title}
+        </Link>
+        <span className="block text-xs text-slate-500">{t.r.opened ? "Read · ✓ Opened" : "Read"}</span>
+      </li>
+    );
+  }
+  if (t.kind === "upcoming") {
+    return (
+      <li className="rounded-lg border border-dashed border-slate-200 px-2.5 py-1.5 text-slate-500" data-testid="student-week-item">
+        <span className="block truncate font-medium">{t.u.title}</span>
+        <span className="block text-xs">
+          Opens <LocalTime value={t.u.opensAt} weekday />
+        </span>
+      </li>
+    );
+  }
+  const a = t.a;
+  const action = assignmentAction(a);
+  const word = statusWord(a);
+  return (
+    <li className={box} data-testid="student-week-item">
+      <Link href={action.page} className={ROW_LINK}>
+        {a.title}
+      </Link>
+      <span className="block text-xs text-slate-500">
+        {a.kind === "practice" ? "Practice" : a.kind === "lab" ? "Lab" : a.kind === "video" ? "Video" : a.test?.kind === "quiz" ? "Quiz" : "Test"}
+        {a.dueAt && (
+          <>
+            {" · due "}
+            <LocalTime value={a.dueAt} monthDay />
+          </>
+        )}
+        {word && <span className={word === "Done" ? "text-accent-700" : word === "Missing" || word === "Late" ? "text-amber-700" : ""}> · {word}</span>}
+      </span>
+    </li>
   );
 }
 
