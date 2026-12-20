@@ -69,6 +69,8 @@ test("1. Up next shows what's due tomorrow at a glance; the unit lists its items
   await expect(rows.nth(3)).toContainText(name(browserName, "no date"));
 
   // The whole row is the link: a tap away from the title still opens it.
+  // (Scrolled into view first: the click is at a fixed point in the window.)
+  await rows.nth(0).scrollIntoViewIfNeeded();
   const box = (await rows.nth(0).boundingBox())!;
   await page.mouse.click(box.x + box.width * 0.55, box.y + box.height - 4);
   await expect(page).toHaveURL(/\/assignments\/[0-9a-f-]{36}$/);
