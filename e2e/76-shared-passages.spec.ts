@@ -97,7 +97,7 @@ test("1. the teacher writes a passage, goes on to a question about it, and sees 
 
   // Editing the question keeps its passage chosen.
   await group.locator("li", { hasText: "balloon's volume" }).first().locator("summary").click();
-  await group.getByRole("link", { name: "Edit" }).first().click();
+  await group.getByRole("link", { name: "Edit", exact: true }).first().click();
   await expect(page).toHaveURL(/\/edit$/);
   await expect(page.getByTestId("question-passage").locator("option:checked")).toHaveText("Balloon in the freezer");
 
