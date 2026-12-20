@@ -23,6 +23,8 @@ export type ImportItem = {
   banks: string[];
   /** Before the import: a quiz's own questions that can come over. In a practice they become a skill. */
   own: number;
+  /** Before the import: the export files its own questions' pictures come from (P2). */
+  pictures: string[];
   status: "waiting" | "imported" | "skipped" | "failed";
   resultId: string | null;
   resultKind: "unit" | "skill" | "practice" | "assessment" | null;
@@ -60,6 +62,25 @@ const TYPE_NAMES: Record<string, string> = {
   categorization_question: "Sort into groups",
   text_only_question: "Text with no question",
 };
+/**
+ * What happened to one picture file during review (P2), by its place in the
+ * export: uploaded (its stored file and size), or why it can't be used.
+ */
+export type ImportPicture = { path: string; width: number; height: number } | { problem: "missing" | "unusable" };
+
+/**
+ * The picture files the import needs: those of the items it brings over,
+ * and of the banks their quizzes draw from (a bank's skill comes along).
+ */
+export function neededPictures(items: Pick<ImportItem, "kind" | "sourceId" | "include" | "banks" | "pictures">[]): string[] {
+  const banks = new Set(items.filter((i) => i.kind === "quiz" && i.include).flatMap((i) => i.banks));
+  const files = new Set<string>();
+  for (const i of items) {
+    if (i.include || (i.kind === "skill" && banks.has(i.sourceId))) i.pictures.forEach((f) => files.add(f));
+  }
+  return [...files].sort();
+}
+
 export const typeName = (type: string) => TYPE_NAMES[type] ?? "Another kind of question";
 
 /** Why a question stays behind: the group it's listed under. */
@@ -68,7 +89,7 @@ export function skipGroup(s: { type: string; reason: SkipReason }): string {
     case "type":
       return `${typeName(s.type)}: STEMwise doesn't have this kind of question yet`;
     case "picture":
-      return "Has a picture: pictures can't come over yet";
+      return "Has a video, sound or picture file STEMwise can't show";
     case "formula":
       return "Has a formula STEMwise couldn't turn into text";
     case "passage":
@@ -83,6 +104,14 @@ export function skipGroup(s: { type: string; reason: SkipReason }): string {
       return "Has too many or too few answer choices (STEMwise takes 2 to 6)";
     case "answer":
       return "Doesn't have exactly one right answer marked in Canvas";
+    case "number-answer":
+      return "Number answer: its right answer couldn't be read";
+    case "picture-missing":
+      return "Its picture isn't in the export";
+    case "too-many-pictures":
+      return "Has more than 20 pictures";
+    case "choice-pictures":
+      return "Has an answer choice with more than one picture";
   }
 }
 
@@ -126,6 +155,10 @@ export function noteText(note: Note): { text: string; attention: boolean } | nul
       return quiet(`${countOf(n, "passage or text block", "passages or text blocks")} can't come over yet.`);
     case "access-code":
       return quiet("Its Canvas access code isn't copied. Set a new one in STEMwise if you want one.");
+    case "picture-missing":
+      return look(`${countOf(n, "question")} stayed behind: ${n === 1 ? "its picture isn't" : "their pictures aren't"} in the export.`);
+    case "picture-unusable":
+      return look(`${countOf(n, "question")} stayed behind: ${n === 1 ? "its picture" : "their pictures"} couldn't be used.`);
     case "instructions-changed":
       return quiet("Pictures or files in its instructions were left out.");
     case "instructions-too-long":

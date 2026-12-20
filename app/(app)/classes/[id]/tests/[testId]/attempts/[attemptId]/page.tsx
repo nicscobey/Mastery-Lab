@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { QuestionText } from "@/app/ui/question-text";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -9,6 +10,7 @@ import { ScoreOverrideForm } from "@/app/ui/test-student-controls";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
 import { classPath, testPaperPath, testPath } from "@/lib/paths";
+import { showNumber } from "@/lib/number-answer";
 import { getTestPaper } from "@/lib/test-results";
 import { durationLabel, eventText, percentLabel, scoreLabel } from "@/lib/test-rules";
 
@@ -87,12 +89,14 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
         ) : (
         <ol className="space-y-3" data-testid="paper-answers">
           {paper.questions.map((q) => {
-            const right = q.choiceId !== null && q.choiceId === q.correctChoiceId;
+            const number = q.answerType === "number";
+            const answered = number ? q.typedAnswer !== null : q.choiceId !== null;
+            const right = number ? q.correct === true : q.choiceId !== null && q.choiceId === q.correctChoiceId;
             return (
               <li key={q.position} className="rounded-xl border border-slate-200 bg-white p-5">
                 <p className="text-sm font-semibold text-slate-500">
                   Question {q.position} · {q.points} {q.points === 1 ? "point" : "points"} ·{" "}
-                  {q.choiceId === null ? (
+                  {!answered ? (
                     <span className="text-slate-600">Not answered</span>
                   ) : right ? (
                     <span className="text-accent-700">Right</span>
@@ -101,7 +105,19 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
                   )}
                   {q.flagged && <span className="ml-2 text-amber-700">Flagged</span>}
                 </p>
-                <p className="mt-2 whitespace-pre-wrap text-slate-900">{q.prompt}</p>
+                <div className="mt-2">
+                  <QuestionText text={q.prompt} pictures={q.pictures} />
+                </div>
+                {number ? (
+                  <div className="mt-3 space-y-1 text-sm" data-testid="paper-number-answer">
+                    <p className={right ? "text-accent-800" : answered ? "text-red-800" : "text-slate-600"}>
+                      Their answer: {q.typedAnswer ? `${showNumber(q.typedAnswer)}${q.typedUnit ? ` ${q.typedUnit}` : ""}` : "none"}
+                      {answered && !right && q.offPart === "sig_figs" && " · the number is right; the significant figures are off"}
+                      {answered && !right && q.offPart === "units" && " · the number is right; the units are off"}
+                    </p>
+                    {q.numberKey && <p className="text-slate-600">{q.numberKey}</p>}
+                  </div>
+                ) : (
                 <ul className="mt-3 space-y-1.5">
                   {q.choices.map((c, i) => {
                     const mine = c.id === q.choiceId;
@@ -112,13 +128,16 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
                         className={`flex gap-2 rounded-md px-3 py-1.5 text-sm ${correct ? "bg-accent-50 text-accent-900" : mine ? "bg-red-50 text-red-900" : "text-slate-700"}`}
                       >
                         <span className="w-4 shrink-0 font-medium text-slate-500">{LETTERS[i]}</span>
-                        <span className="min-w-0 flex-1 whitespace-pre-wrap">{c.body}</span>
+                        <span className="min-w-0 flex-1">
+                          <QuestionText as="span" text={c.body} pictures={q.pictures} className="whitespace-pre-wrap" label="Picture in the choice" />
+                        </span>
                         {correct && <span className="shrink-0 font-medium">Correct answer</span>}
                         {mine && !correct && <span className="shrink-0 font-medium">Their answer</span>}
                       </li>
                     );
                   })}
                 </ul>
+                )}
               </li>
             );
           })}

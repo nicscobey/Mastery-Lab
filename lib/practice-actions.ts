@@ -4,7 +4,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
+import type { OffPart, ShownAnswer } from "@/lib/number-answer";
 import { parseStarAward, parseStarsInfo, type StarAward, type StarsInfo } from "@/lib/quest";
+import type { PictureMap } from "@/lib/question-pictures";
+import { cardPictures } from "@/lib/question-pictures-data";
 import { createClient } from "@/lib/supabase/server";
 
 // Practice writes. Grading, mastery and question selection all happen in the
@@ -13,8 +16,15 @@ import { createClient } from "@/lib/supabase/server";
 
 export type AnswerFeedback = {
   isCorrect: boolean;
-  correctChoiceId: string;
+  /** Null for a number question. */
+  correctChoiceId: string | null;
   explanation: string | null;
+  /** The explanation's pictures, by picture id; absent when it has none. */
+  explanationPictures?: PictureMap;
+  /** A number answer that's wrong: the first part that's off (the hint). */
+  offPart: OffPart | null;
+  /** A number question: the answer to show ("The answer: 0.250 M"). */
+  numberAnswer: ShownAnswer | null;
   objective: {
     objectiveId: string;
     distinctAnswered: number;
@@ -38,6 +48,11 @@ export type Card = {
   objectiveId: string;
   prompt: string;
   choices: { id: string; body: string }[];
+  answerType: "choice" | "number";
+  /** A number question that asks for units. */
+  asksUnit: boolean;
+  /** The card's pictures, by picture id. */
+  pictures?: PictureMap;
 };
 
 export type ActionResult<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -71,10 +86,24 @@ export async function nextCard(
     item_id: string;
     objective_id: string;
     prompt: string;
-    choices: { id: string; body: string }[];
+    choices: { id: string; body: string }[] | null;
+    answer_type?: "choice" | "number";
+    asks_unit?: boolean;
   };
   if (c.session_ended) return { ok: true, value: { sessionEnded: true } };
-  return { ok: true, value: { itemId: c.item_id, objectiveId: c.objective_id, prompt: c.prompt, choices: c.choices } };
+  const pictures = await cardPictures(supabase, [{ itemId: c.item_id, texts: [c.prompt, ...(c.choices ?? []).map((x) => x.body)] }]);
+  return {
+    ok: true,
+    value: {
+      itemId: c.item_id,
+      objectiveId: c.objective_id,
+      prompt: c.prompt,
+      choices: c.choices ?? [],
+      answerType: c.answer_type === "number" ? "number" : "choice",
+      asksUnit: c.asks_unit === true,
+      ...(pictures[c.item_id] ? { pictures: pictures[c.item_id] } : {}),
+    },
+  };
 }
 
 export async function submitAnswer(
@@ -89,9 +118,40 @@ export async function submitAnswer(
     p_choice_id: choiceId,
   });
   if (error || !data) return { ok: false, error: error ? explain(error) : TRY_AGAIN };
+  return feedbackFrom(supabase, assignmentId, itemId, data);
+}
+
+/** A number answer: the plain form ("2.5e-1") and the unit as typed (or null). Never counted if it can't be read. */
+export async function submitNumberAnswer(
+  assignmentId: string,
+  itemId: string,
+  plain: string,
+  unit: string | null,
+): Promise<ActionResult<AnswerFeedback>> {
+  if (!isUuid(assignmentId) || !isUuid(itemId) || typeof plain !== "string" || (unit !== null && typeof unit !== "string")) {
+    return { ok: false, error: RELOAD };
+  }
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("submit_number_response", {
+    p_attempt_item_id: itemId,
+    p_typed: plain,
+    p_unit: unit,
+  });
+  if (error || !data) return { ok: false, error: error ? explain(error) : TRY_AGAIN };
+  return feedbackFrom(supabase, assignmentId, itemId, data);
+}
+
+async function feedbackFrom(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  assignmentId: string,
+  itemId: string,
+  data: unknown,
+): Promise<ActionResult<AnswerFeedback>> {
   const r = data as {
     is_correct: boolean;
-    correct_choice_id: string;
+    correct_choice_id: string | null;
+    off_part?: OffPart | null;
+    number_answer?: ShownAnswer | null;
     explanation: string | null;
     objective: {
       objective_id: string;
@@ -115,12 +175,17 @@ export async function submitAnswer(
         .eq("objective_id", r.objective.objective_id)
         .order("recency", { ascending: true })
     : null;
+  // Answered now: the explanation's pictures are the student's to see.
+  const pictures = await cardPictures(supabase, [{ itemId, texts: [r.explanation] }]);
   return {
     ok: true,
     value: {
       isCorrect: r.is_correct,
-      correctChoiceId: r.correct_choice_id,
+      correctChoiceId: r.correct_choice_id ?? null,
       explanation: r.explanation,
+      ...(pictures[itemId] ? { explanationPictures: pictures[itemId] } : {}),
+      offPart: r.off_part ?? null,
+      numberAnswer: r.number_answer ?? null,
       objective: r.objective && {
         objectiveId: r.objective.objective_id,
         distinctAnswered: r.objective.distinct_answered,

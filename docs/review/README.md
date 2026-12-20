@@ -47,6 +47,76 @@ Each has a recommended answer in the place named.
   picker and moving every other text box over are R1b. Review:
   `docs/review/full-editor.md`.
 
+# Number answers and pictures in questions (Dec 19, 2026)
+
+From `docs/number-and-picture-questions-design.md` (queue N1–N4, P1–P2).
+Branches in order, each from the one before. Not deployed.
+
+- **`number-answers`** (N1, from `main`): **number answers in the question
+  bank and practice.** In the question editor, Answer type: Multiple
+  choice | Number. A number question has a right answer, "how close
+  counts" (exactly, ± an amount, a %, or between two numbers) with the
+  real window shown ("accepts 0.2475 to 0.2525"), other right answers,
+  optional sig figs and units (with other spellings), and Try it. In
+  practice, students type the number (and the unit when asked), see
+  "You entered: …" first, and get one hint: the number, the sig figs or
+  the units. Checked in the database, never the browser. One migration;
+  the database can go first. **Goes live with N2**, which brings number
+  questions to quizzes and tests. Review: `docs/review/number-answers.md`.
+- **`number-answers-2`** (N2, from `number-answers`): **number answers in
+  quizzes and tests.** Write a number question in the test builder or draw
+  one from a skill; students type the answer (and unit), saved as they
+  type; graded in the database with the same check as practice. The
+  attempt page, results ("Most common wrong answer" by value, for practice
+  too), the review once answers are shown, print and its answer key, the
+  student preview, and Duplicate all know them. Choice questions grade and
+  read exactly as before. Also fixes dates nudging the Overview on phones
+  in the evening. One migration; the database can go first. Review:
+  `docs/review/number-answers-2.md`.
+- **`canvas-number-answers`** (N3, from `number-answers-2`): **Canvas
+  number questions come over.** Both the Canvas course import and the
+  single-quiz import read Canvas's "Numerical" answers (exact, ± a margin,
+  precision, a range) into number questions, with sig figs and units off.
+  From the real course, 238 of its 284 number questions now come over. The
+  other 46 have a picture or go with a passage. None was unreadable. 1,902
+  questions come over in all (1,664 before). Also fixes a file chosen too
+  early on the single-quiz page being lost. One migration; the database can
+  go first. Review: `docs/review/canvas-number-answers.md`.
+- **`question-pictures`** (P1, from `canvas-number-answers`): **pictures
+  in questions.** In the question editor: Add picture (or paste or drag)
+  in the question and the explanation, and a Picture button on each
+  choice; Describe it ("No description yet" until then), Replace, Remove,
+  Move. Pictures are shrunk in the browser and kept in a private storage
+  space; each teacher has 1 GB. Students see them in practice, quizzes and
+  tests, at their own shape, larger on a tap; an explanation's picture
+  only after answering. Also in the bank list, the student preview, one
+  student's attempt, and print (at most half the page wide). Pictures
+  freeze with an issued question, and copies use the same files. One
+  migration; the database can go first. Review:
+  `docs/review/question-pictures.md`.
+- **`canvas-question-pictures`** (P2, from `question-pictures`): **Canvas
+  pictures come over.** In the Canvas course import, pictures in questions,
+  answer choices and explanations come with their questions. During review
+  the browser takes just those pictures out of your export (it stays on
+  your computer), shrinks and uploads them: "Pictures: N of M ready".
+  Import waits for them; after a reload it asks for the same file. From
+  the real course, 2,115 questions come over now (1,902 before), 213 of
+  them with pictures. 10 stay behind for a picture: 9 point to a website
+  instead of a file, 1 has two pictures in one choice. One migration; the
+  database can go first (after P1's). Review:
+  `docs/review/canvas-question-pictures.md`.
+- **`video-number-answers`** (N4, from `canvas-question-pictures`):
+  **number answers in unit videos.** A video question can be Number, with
+  the question bank's fields and "Try it". Students get the same number
+  boxes, "You entered: …" and hints (number, sig figs, units); tries,
+  rewatch, later-try credit and scores work as for multiple choice. Results
+  show the most common wrong answer by value ("0.25 M (3)"). Number
+  questions now go from the bank to a video and back. Once students have
+  answered one, its right answer can't change (decision 1). Bank questions
+  with pictures can't go on a video yet (pictures in videos are on the
+  roadmap). One migration; the database can go first. Review:
+  `docs/review/video-number-answers.md`.
+
 # Game mode, steps 2 to 4 (Dec 18, 2026)
 
 Built from Nic's answers in `docs/game-mode-design.md`. Branches in order,

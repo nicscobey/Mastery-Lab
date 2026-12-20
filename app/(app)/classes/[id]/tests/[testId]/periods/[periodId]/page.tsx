@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { plainText } from "@/lib/question-pictures";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -162,13 +163,13 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
                 <li key={i.questionId} className="flex flex-col gap-1 px-5 py-3 text-sm sm:flex-row sm:items-start sm:gap-4" data-testid="test-item-stat">
                   <span className="w-16 shrink-0 text-lg font-semibold text-slate-900 tabular-nums">{percentLabel(i.shareRight)}</span>
                   <div className="min-w-0 flex-1">
-                    <p className="line-clamp-2 text-slate-900">{i.prompt}</p>
+                    <p className="line-clamp-2 text-slate-900">{plainText(i.prompt)}</p>
                     <p className="mt-0.5 text-xs text-slate-500">
                       {i.skill} · {i.right} of {i.onPaper} right · answered by {i.answered}
                     </p>
                     {i.topWrong && (
                       <p className="mt-0.5 text-xs text-red-800">
-                        Most-picked wrong answer: {i.topWrong} ({i.topWrongCount})
+                        {i.typed ? "Most common wrong answer" : "Most-picked wrong answer"}: {i.topWrong} ({i.topWrongCount})
                       </p>
                     )}
                   </div>

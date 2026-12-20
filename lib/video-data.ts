@@ -4,6 +4,7 @@ import { isUuid } from "@/lib/classes";
 import { getStudentEmails } from "@/lib/student-emails";
 import { createClient } from "@/lib/supabase/server";
 import type { VideoAnswer } from "@/lib/video-results";
+import type { NumberAnswer, NumberSpec } from "@/lib/number-answer";
 import type { LaterTryCredit, TeacherQuestion } from "@/lib/video-questions";
 import type { SkipMode, VideoSource } from "@/lib/videos";
 
@@ -40,7 +41,7 @@ export type TeacherVideo = {
 };
 
 /** A class skill with its active bank questions, for "Pick from question bank" and the skill tag. */
-export type VideoSkill = { id: string; title: string; questions: { id: string; prompt: string }[] };
+export type VideoSkill = { id: string; title: string; questions: { id: string; prompt: string; number?: boolean }[] };
 
 export type VideoPeriodRow = {
   id: string;
@@ -126,7 +127,7 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
   ]);
   if (video.error || assignments.error) throw new Error("Could not load this video.");
   const skillIds = content.skills.filter((sk) => !sk.archived).map((sk) => sk.id);
-  const [qRows, choiceRows, keyRows, answerRows, activity, categories, bank, defaults] = await Promise.all([
+  const [qRows, choiceRows, keyRows, answerRows, activity, categories, bank, defaults, numberKeyRows] = await Promise.all([
     supabase
       .from("video_questions")
       .select("id, at_seconds, kind, graded, prompt, points, objective_id, rewatch_from, feedback, bank_question_id, created_at, pending")
@@ -137,18 +138,19 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
     supabase.from("video_question_keys").select("question_id, correct_choice_id, video_questions!inner(video_id)").eq("video_questions.video_id", videoId),
     supabase
       .from("video_answers")
-      .select("assignment_id, question_id, student_id, try_number, choice_id, text_answer, correct, answered_at, video_questions!inner(video_id)")
+      .select("assignment_id, question_id, student_id, try_number, choice_id, text_answer, typed_unit, correct, answered_at, video_questions!inner(video_id)")
       .eq("video_questions.video_id", videoId)
       .order("answered_at")
       .limit(50000),
     supabase.from("activities").select("category_id").eq("id", placed.activityId).maybeSingle(),
     supabase.from("gradebook_categories").select("id, name, position").eq("course_id", content.course.id).order("position"),
     skillIds.length
-      ? supabase.from("questions").select("id, objective_id, prompt").in("objective_id", skillIds).eq("status", "active").order("created_at").limit(5000)
+      ? supabase.from("questions").select("id, objective_id, prompt, answer_type").in("objective_id", skillIds).eq("status", "active").order("created_at").limit(5000)
       : empty(),
     supabase.rpc("course_defaults_of", { p_course_id: content.course.id }),
+    supabase.from("video_question_number_keys").select("question_id, spec, video_questions!inner(video_id)").eq("video_questions.video_id", videoId),
   ]);
-  if (qRows.error || choiceRows.error || keyRows.error || answerRows.error || activity.error || categories.error || bank.error) {
+  if (qRows.error || choiceRows.error || keyRows.error || answerRows.error || activity.error || categories.error || bank.error || numberKeyRows.error) {
     throw new Error("Could not load this video's questions.");
   }
   const v = video.data;
@@ -206,6 +208,7 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
     choicesFor.set(c.question_id as string, list);
   }
   const keyFor = new Map((keyRows.data ?? []).map((k) => [k.question_id as string, k.correct_choice_id as string]));
+  const numberFor = new Map((numberKeyRows.data ?? []).map((k) => [k.question_id as string, numberSpecOf(k.spec)]));
   const answeredBy = new Map<string, Set<string>>();
   for (const a of answerRows.data ?? []) {
     const set = answeredBy.get(a.question_id as string) ?? new Set<string>();
@@ -228,6 +231,7 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
       feedback: (q.feedback as string | null) ?? "",
       choices,
       correctIndex: at >= 0 ? at : null,
+      number: numberFor.get(q.id as string) ?? null,
       bankQuestionId: (q.bank_question_id as string | null) ?? null,
       answered: answeredBy.get(q.id as string)?.size ?? 0,
       pending: pendingOf(q.pending as Record<string, unknown> | null),
@@ -320,7 +324,7 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
       .map((sk) => ({
         id: sk.id,
         title: sk.title,
-        questions: (bank.data ?? []).filter((q) => q.objective_id === sk.id).map((q) => ({ id: q.id as string, prompt: q.prompt as string })),
+        questions: (bank.data ?? []).filter((q) => q.objective_id === sk.id).map((q) => ({ id: q.id as string, prompt: q.prompt as string, number: q.answer_type === "number" })),
       })),
     categories: (categories.data ?? []).map((c) => ({ id: c.id as string, name: c.name as string })),
     defaultCategoryId: ((defaults.data as Record<string, Record<string, unknown>> | null)?.video?.category_id as string | null | undefined) ?? null,
@@ -331,6 +335,7 @@ export async function getVideoPage(content: ClassContent, videoId: string): Prom
       try: a.try_number as number,
       choiceId: (a.choice_id as string | null) ?? null,
       text: (a.text_answer as string | null) ?? null,
+      unit: (a.typed_unit as string | null) ?? null,
       correctThen: a.correct === true,
       at: a.answered_at as string,
     })),
@@ -351,3 +356,24 @@ function pendingOf(raw: Record<string, unknown> | null): TeacherQuestion["pendin
 }
 
 const empty = () => Promise.resolve({ data: [] as never[], error: null });
+
+/** A stored number key (video_question_number_keys.spec) as the editor's NumberSpec. */
+function numberSpecOf(raw: unknown): NumberSpec | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (!Array.isArray(r.answers)) return null;
+  const str = (v: unknown) => (typeof v === "string" ? v : v === null || v === undefined ? "" : String(v));
+  const answers: NumberAnswer[] = (r.answers as Record<string, unknown>[]).map((a) =>
+    a.kind === "range"
+      ? { kind: "range", low: str(a.low), high: str(a.high) }
+      : a.kind === "exact"
+        ? { kind: "exact", written: str(a.written) }
+        : { kind: a.kind === "absolute" ? "absolute" : "percent", written: str(a.written), tolerance: str(a.tolerance) },
+  );
+  return {
+    answers,
+    sig_figs: typeof r.sig_figs === "number" ? r.sig_figs : null,
+    unit: typeof r.unit === "string" ? r.unit : null,
+    unit_aliases: Array.isArray(r.unit_aliases) ? r.unit_aliases.filter((x): x is string => typeof x === "string") : [],
+  };
+}

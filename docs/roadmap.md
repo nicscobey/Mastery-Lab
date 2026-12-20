@@ -185,6 +185,29 @@ that goes with a shared passage brings the whole passage group with it.
 Canvas-style module prerequisites and requirements: a unit setting so
 students must finish its items in order. Decided later (Nic, 2026-12-19).
 
+## New ideas (2026-12-19): pictures in questions
+
+Left for later when pictures in questions were built
+(`docs/review/question-pictures.md`):
+
+- **A bank filter "Pictures without a description"**, so a teacher can
+  find the pictures students using screen readers can't hear.
+- **Clean up abandoned pictures:** a picture uploaded in the editor and
+  never saved stays in storage and counts toward the teacher's 1 GB.
+  Remove such files after a day or so.
+- **Pictures in the test builder's quick "Write new" form** (today they're
+  added in the question bank editor).
+- **Pictures in the single-quiz Canvas import** (Skills › Import from
+  Canvas). The course import brings them (P2); the single-quiz import still
+  leaves questions with pictures behind.
+- **Pictures in unit-video questions.** Video questions have no pictures
+  yet, so a bank question with pictures can't be added to a video
+  (`docs/review/video-number-answers.md`, decision 7). Add the question
+  editor's picture tools to the video's question editor, and let students
+  of the period see them.
+- **Clean up pictures from canceled Canvas imports** (same clean-up as
+  abandoned uploads).
+
 ## New ideas (2026-12-18)
 
 ### Molecule building lab
@@ -235,6 +258,22 @@ Students review each other's hand-ins.
 
 Teachers share their saved grader comments with others in their
 department.
+
+### 5. Partial credit for sig figs and units in number answers
+
+A number answer with the right number but the wrong significant figures or
+units earns part of the credit (today it's simply wrong, with a hint). See
+`docs/number-and-picture-questions-design.md`.
+
+### 6. Formula questions with changing numbers
+
+Number questions whose numbers change for each student (Canvas "formula"
+questions), with the answer worked out from a formula.
+
+### 7. Hot spot questions (needs pictures first)
+
+Students click the right spot on a picture (74 such questions in the Canvas
+export). Builds on pictures in questions.
 
 ## New ideas (2026-12-17)
 

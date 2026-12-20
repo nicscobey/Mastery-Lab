@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { Card } from "@/app/ui/card";
 import { StaysInCanvas } from "@/app/ui/course-import-left";
+import { useImportPictures } from "@/app/ui/course-import-pictures";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { useInBrowser } from "@/app/ui/local-time";
 import { SaveStatusPill, SaveStatusProvider, SavedCheck, useAutosave } from "@/app/ui/save-status";
@@ -13,6 +14,7 @@ import {
   countOf,
   countsSentence,
   importCounts,
+  neededPictures,
   noteText,
   PRACTICE_MINIMUM,
   quizSkills,
@@ -20,6 +22,7 @@ import {
   smallSkillGroups,
   type CourseContents,
   type ImportItem,
+  type ImportPicture,
 } from "@/lib/canvas-course/report";
 import { beginCourseImport, cancelCourseImport, saveImportChoices, type ImportChoice } from "@/lib/course-import-actions";
 
@@ -36,6 +39,9 @@ type Props = {
   /** What the class already has. */
   units: { id: string; title: string }[];
   skills: { id: string; title: string }[];
+  /** P2: the teacher's own folder for pictures, and the pictures already got ready. */
+  teacherId: string;
+  pictures: Record<string, ImportPicture>;
 };
 
 const NO_UNIT = "";
@@ -79,7 +85,7 @@ function applied(items: ImportItem[], { ids, set }: ImportChoice): ImportItem[] 
   });
 }
 
-function Review({ courseId, importId, courseTitle, initial, contents, units, skills }: Props) {
+function Review({ courseId, importId, courseTitle, initial, contents, units, skills, teacherId, pictures: savedPictures }: Props) {
   const router = useRouter();
   const toast = useToast();
   const ready = useInBrowser();
@@ -153,6 +159,9 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
     });
   };
 
+  const needed = useMemo(() => neededPictures(items), [items]);
+  const pictures = useImportPictures({ importId, teacherId, needed, saved: savedPictures });
+
   const unsaved = save.state === "saving" || save.state === "error" || save.state === "failed";
   const nothing = !items.some((i) => i.include);
   const blank = items.some((i) => i.title.trim() === "");
@@ -167,13 +176,14 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
             <p className="text-slate-600" data-testid="import-counts">
               {countsSentence(counts)}
             </p>
+            {pictures.view}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <SaveStatusPill audience="Only you can see this" ready={ready} />
             <button
               type="button"
               className={primaryButtonClass}
-              disabled={unsaved || nothing || blank}
+              disabled={unsaved || nothing || blank || !pictures.done}
               onClick={async () => {
                 setBusy("import");
                 setError(null);
@@ -187,7 +197,7 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
                 router.refresh();
               }}
             >
-              {busy === "import" ? "Starting…" : "Import"}
+              {busy === "import" ? "Starting…" : pictures.done ? "Import" : "Getting pictures ready…"}
             </button>
           </div>
         </div>

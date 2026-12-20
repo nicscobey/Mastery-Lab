@@ -1,7 +1,8 @@
 "use client";
 
+import { QuestionText } from "@/app/ui/question-text";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { useInBrowser } from "@/app/ui/local-time";
 import { StudentTools } from "@/app/ui/student-tools/student-tools";
@@ -24,7 +25,9 @@ import {
   type AttemptState,
   type PaperQuestion,
 } from "@/lib/test-sitting";
-import { reachQuestion, saveTestAnswer, startTestAttempt, submitTestAttempt, testHeartbeat } from "@/lib/test-sitting-actions";
+import { reachQuestion, saveTestAnswer, saveTestNumberAnswer, startTestAttempt, submitTestAttempt, testHeartbeat } from "@/lib/test-sitting-actions";
+import { EMPTY_ANSWER, NumberAnswerInput, readAnswer, type TypedAnswer } from "@/app/ui/number-answer-input";
+import { checkNumber, hintFor, readNumber, showNumber, shownAnswerText, type NumberSpec } from "@/lib/number-answer";
 
 // The student's sitting (docs/redesign-phase-8-plan.md, 8a): the rules, then
 // full screen, all questions on one page with a navigator, a timer from the
@@ -37,8 +40,13 @@ import { reachQuestion, saveTestAnswer, startTestAttempt, submitTestAttempt, tes
 // and Submit for student ends the sitting.
 
 type Phase = "rules" | "gate" | "paper" | "done";
-type Answer = { choice: string | null; flagged: boolean };
-type Preview = { keys: Record<string, string>; minutes: number };
+/** A choice, or (a number question) what's in the boxes; never both. */
+type Answer = { choice: string | null; typed: TypedAnswer | null; flagged: boolean };
+type Preview = { keys: Record<string, string | NumberSpec>; minutes: number };
+
+/** The boxes as saved: the plain form, or null (empty, or it can't be read). */
+const typedPlain = (a: Answer | undefined) => (a?.typed && a.typed.number.trim() ? (readNumber(a.typed.number, a.typed.exponent)?.plain ?? null) : null);
+const isAnswered = (a: Answer | undefined) => Boolean(a && (a.choice !== null || typedPlain(a) !== null));
 
 type EventKind =
   | "left"
@@ -209,7 +217,16 @@ export function TestTaker({
 }
 
 function answersOf(state: AttemptState | null): Record<string, Answer> {
-  return Object.fromEntries((state?.paper ?? []).map((q) => [q.question_id, { choice: q.choice_id, flagged: q.flagged }]));
+  return Object.fromEntries(
+    (state?.paper ?? []).map((q) => [
+      q.question_id,
+      {
+        choice: q.choice_id,
+        typed: q.answer_type === "number" ? (q.typed_answer ? { number: q.typed_answer, exponent: "", unit: q.typed_unit ?? "" } : EMPTY_ANSWER) : null,
+        flagged: q.flagged,
+      },
+    ]),
+  );
 }
 
 
@@ -272,6 +289,12 @@ function Sitting({
   const awayRef = useRef(false);
   const copyLogged = useRef(new Set<string>());
   const queue = useRef(new Map<string, Answer>());
+  const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Number questions (and whether they ask for a unit): they save as typed numbers.
+  const numberQuestions = useMemo(
+    () => new Map((state.paper ?? []).filter((q) => q.answer_type === "number").map((q) => [q.question_id, Boolean(q.asks_unit)])),
+    [state.paper],
+  );
   const flushing = useRef<Promise<void> | null>(null);
   const submittedRef = useRef(false);
   const unsupportedRef = useRef(false);
@@ -299,7 +322,13 @@ function Sitting({
   const left = sittingLeftMs(deadlineAt, pausedAt, now, clockOffsetMs);
   const paused = pausedAt !== null;
   const warning = timeWarning(left);
-  const counts = paperCounts(paper.map((q) => ({ choice_id: answers[q.question_id]?.choice ?? null, flagged: answers[q.question_id]?.flagged ?? false })));
+  const counts = paperCounts(
+    paper.map((q) => ({
+      choice_id: answers[q.question_id]?.choice ?? null,
+      typed_answer: typedPlain(answers[q.question_id]),
+      flagged: answers[q.question_id]?.flagged ?? false,
+    })),
+  );
   const event = useCallback(
     (kind: EventKind, detail: Record<string, unknown> = {}, keepalive = false) => {
       if (!live) return;
@@ -383,7 +412,12 @@ function Sitting({
       setSaving(true);
       while (queue.current.size > 0) {
         const [questionId, value] = queue.current.entries().next().value as [string, Answer];
-        const r = await saveTestAnswer(attemptId, questionId, value.choice, value.flagged, new Date().toISOString());
+        const asked = numberQuestions.get(questionId);
+        const reading = value.typed ? readAnswer(value.typed, asked ?? false) : null;
+        const r =
+          asked === undefined
+            ? await saveTestAnswer(attemptId, questionId, value.choice, value.flagged, new Date().toISOString())
+            : await saveTestNumberAnswer(attemptId, questionId, reading?.plain ?? null, reading?.unit ?? null, value.flagged, new Date().toISOString());
         if (r.ok) {
           setFailingSince(null);
           if (!r.value.saved && r.value.status === "in_progress" && r.value.paused_at) {
@@ -407,7 +441,7 @@ function Sitting({
     })();
     flushing.current = run;
     return run;
-  }, [live, attemptId]);
+  }, [live, attemptId, numberQuestions]);
 
   // Resumed: send what waited.
   useEffect(() => {
@@ -415,8 +449,21 @@ function Sitting({
   }, [paused, flush]);
 
   function change(questionId: string, next: Answer) {
+    const before = answers[questionId];
     setAnswers((a) => ({ ...a, [questionId]: next }));
     queue.current.set(questionId, next);
+    // Typing saves a moment after the last key (the queue keeps the latest);
+    // a choice or a flag saves at once.
+    if (next.typed && before?.typed && next.typed !== before.typed && next.flagged === before.flagged) {
+      if (typingTimer.current) clearTimeout(typingTimer.current);
+      // Not saved yet: say so until it is.
+      if (live) setSaving(true);
+      typingTimer.current = setTimeout(() => {
+        typingTimer.current = null;
+        void flush();
+      }, 600);
+      return;
+    }
     void flush();
   }
 
@@ -744,7 +791,7 @@ function Sitting({
                           key={q.question_id}
                           number={position}
                           question={q}
-                          answer={answers[q.question_id] ?? { choice: null, flagged: false }}
+                          answer={answers[q.question_id] ?? { choice: null, typed: null, flagged: false }}
                           onChange={(next) => change(q.question_id, next)}
                           disabled={submitting || paused}
                         />
@@ -789,7 +836,7 @@ function Sitting({
                       key={q.question_id}
                       number={i + 1}
                       question={q}
-                      answer={answers[q.question_id] ?? { choice: null, flagged: false }}
+                      answer={answers[q.question_id] ?? { choice: null, typed: null, flagged: false }}
                       onChange={(next) => change(q.question_id, next)}
                       disabled={submitting || paused}
                     />
@@ -803,9 +850,9 @@ function Sitting({
                       {paper.map((q, i) => {
                         const a = answers[q.question_id];
                         const mapClass = `flex h-8 w-full items-center justify-center rounded-md border text-xs font-semibold ${
-                          a?.choice ? "border-brand-600 bg-brand-600 text-white" : "border-slate-300 text-slate-700"
+                          isAnswered(a) ? "border-brand-600 bg-brand-600 text-white" : "border-slate-300 text-slate-700"
                         } ${a?.flagged ? "ring-2 ring-amber-400" : ""} ${oneAtATime && i + 1 === position ? "outline-2 outline-offset-2 outline-slate-900" : ""}`;
-                        const name = `Question ${i + 1}${a?.choice ? ", answered" : ""}${a?.flagged ? ", flagged" : ""}`;
+                        const name = `Question ${i + 1}${isAnswered(a) ? ", answered" : ""}${a?.flagged ? ", flagged" : ""}`;
                         if (oneAtATime) {
                           // Reached questions only; without "go back", none behind this one.
                           const open = i + 1 <= furthest && (canGoBack || i + 1 >= position);
@@ -828,9 +875,9 @@ function Sitting({
                           <li key={q.question_id}>
                             <a
                               href={`#question-${i + 1}`}
-                              aria-label={`Question ${i + 1}${a?.choice ? ", answered" : ""}${a?.flagged ? ", flagged" : ""}`}
+                              aria-label={`Question ${i + 1}${isAnswered(a) ? ", answered" : ""}${a?.flagged ? ", flagged" : ""}`}
                               className={`flex h-8 items-center justify-center rounded-md border text-xs font-semibold ${
-                                a?.choice ? "border-brand-600 bg-brand-600 text-white" : "border-slate-300 text-slate-700"
+                                isAnswered(a) ? "border-brand-600 bg-brand-600 text-white" : "border-slate-300 text-slate-700"
                               } ${a?.flagged ? "ring-2 ring-amber-400" : ""}`}
                             >
                               {i + 1}
@@ -1006,7 +1053,30 @@ function QuestionCard({
           Flag for review
         </label>
       </div>
-      <p className="mt-2 whitespace-pre-wrap text-slate-900">{q.prompt}</p>
+      <div className="mt-2">
+        <QuestionText text={q.prompt} pictures={q.pictures} />
+      </div>
+      {q.answer_type === "number" ? (
+        <div className="mt-3">
+          <NumberAnswerInput
+            value={answer.typed ?? EMPTY_ANSWER}
+            onChange={(typed) => onChange({ ...answer, typed })}
+            asksUnit={Boolean(q.asks_unit)}
+            disabled={disabled}
+          />
+          {answer.typed && (answer.typed.number || answer.typed.exponent || answer.typed.unit) && (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => onChange({ ...answer, typed: EMPTY_ANSWER })}
+              className="mt-2 text-xs font-medium text-slate-500 hover:text-slate-800"
+            >
+              Clear answer
+            </button>
+          )}
+        </div>
+      ) : (
+      <>
       <fieldset className="mt-3 space-y-2" disabled={disabled}>
         <legend className="sr-only">Answer for question {number}</legend>
         {q.choices.map((c, i) => (
@@ -1024,7 +1094,9 @@ function QuestionCard({
               className="mt-0.5 accent-brand-600"
             />
             <span className="w-4 shrink-0 font-semibold text-slate-500">{LETTERS[i]}</span>
-            <span className="min-w-0 flex-1 whitespace-pre-wrap text-slate-900">{c.body}</span>
+            <span className="min-w-0 flex-1">
+              <QuestionText as="span" text={c.body} pictures={q.pictures} className="whitespace-pre-wrap text-slate-900" label="Picture in the choice" />
+            </span>
           </label>
         ))}
       </fieldset>
@@ -1038,8 +1110,18 @@ function QuestionCard({
           Clear answer
         </button>
       )}
+      </>
+      )}
     </li>
   );
+}
+
+/** The teacher's preview: right by the key passed in (a choice's id, or a number key, checked as the database would). */
+function previewRight(q: PaperQuestion, a: Answer | undefined, key: string | NumberSpec | undefined): boolean {
+  if (!a || key === undefined) return false;
+  if (typeof key === "string") return a.choice === key;
+  const reading = a.typed ? readAnswer(a.typed, Boolean(q.asks_unit)) : null;
+  return reading ? checkNumber(key, reading.plain, reading.unit).isCorrect : false;
 }
 
 function Done({
@@ -1079,7 +1161,7 @@ function Done({
       (acc, q) => {
         const pts = Number(q.points);
         return {
-          earned: acc.earned + (answers[q.question_id]?.choice === preview.keys[q.question_id] ? pts : 0),
+          earned: acc.earned + (previewRight(q, answers[q.question_id], preview.keys[q.question_id]) ? pts : 0),
           possible: acc.possible + pts,
         };
       },
@@ -1121,7 +1203,19 @@ export function AnswerList({ answers }: { answers: NonNullable<MyResult["answers
           <p className="text-sm font-semibold text-slate-500">
             Question {a.position} · {a.correct ? <span className="text-accent-700">Right</span> : <span className="text-red-700">Wrong</span>}
           </p>
-          <p className="mt-2 whitespace-pre-wrap text-slate-900">{a.prompt}</p>
+          <div className="mt-2">
+            <QuestionText text={a.prompt} pictures={a.pictures} />
+          </div>
+          {a.answerType === "number" ? (
+            <div className="mt-3 space-y-1 text-sm" data-testid="test-answer-number">
+              <p className={a.correct ? "text-accent-800" : "text-slate-800"}>
+                Your answer: {a.typedAnswer ? `${showNumber(a.typedAnswer)}${a.typedUnit ? ` ${a.typedUnit}` : ""}` : "Not answered"}
+              </p>
+              {!a.correct && a.typedAnswer && a.offPart !== "number" && <p className="text-red-700">{hintFor(a.offPart)}</p>}
+              {a.numberAnswer && <p className="font-medium text-accent-800">The answer: {shownAnswerText(a.numberAnswer)}</p>}
+            </div>
+          ) : (
+          <>
           <ul className="mt-3 space-y-1.5">
             {a.choices.map((c, i) => {
               const mine = c.id === a.choiceId;
@@ -1132,7 +1226,9 @@ export function AnswerList({ answers }: { answers: NonNullable<MyResult["answers
                   className={`flex gap-2 rounded-md px-3 py-1.5 text-sm ${right ? "bg-accent-50 text-accent-900" : mine ? "bg-red-50 text-red-900" : "text-slate-700"}`}
                 >
                   <span className="w-4 shrink-0 font-medium text-slate-500">{LETTERS[i]}</span>
-                  <span className="min-w-0 flex-1 whitespace-pre-wrap">{c.body}</span>
+                  <span className="min-w-0 flex-1">
+                    <QuestionText as="span" text={c.body} pictures={a.pictures} className="whitespace-pre-wrap" label="Picture in the choice" />
+                  </span>
                   {right && <span className="shrink-0 font-medium">Correct answer</span>}
                   {mine && !right && <span className="shrink-0 font-medium">Your answer</span>}
                 </li>
@@ -1140,6 +1236,8 @@ export function AnswerList({ answers }: { answers: NonNullable<MyResult["answers
             })}
           </ul>
           {!a.choiceId && <p className="mt-2 text-xs text-slate-500">Not answered</p>}
+          </>
+          )}
         </li>
       ))}
     </ol>

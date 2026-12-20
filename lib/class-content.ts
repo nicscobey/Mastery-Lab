@@ -411,7 +411,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
               archived: x.archived_at !== null,
             })),
           questions: (videoQuestions.data ?? []).filter((q) => q.video_id === v.id).length,
-          gradedQuestions: (videoQuestions.data ?? []).filter((q) => q.video_id === v.id && q.kind === "choice" && q.graded).length,
+          gradedQuestions: (videoQuestions.data ?? []).filter((q) => q.video_id === v.id && q.kind !== "reflection" && q.graded).length,
         };
       }),
     activities: (activities.data ?? [])
@@ -483,6 +483,9 @@ export type SkillQuestionStat = {
   correct: number;
   topWrongChoiceId: string | null;
   topWrongPicks: number;
+  /** A number question: the most common wrong answer, by value (the plain form), and how many gave it. */
+  topWrongValue: string | null;
+  topWrongValuePicks: number;
 };
 
 export type ClassSkillDetail = {
@@ -513,7 +516,7 @@ export async function getClassSkill(
     allRows(() =>
       supabase
         .from("skill_question_stats")
-        .select("question_id, class_id, answers, correct, top_wrong_choice_id, top_wrong_picks")
+        .select("question_id, class_id, answers, correct, top_wrong_choice_id, top_wrong_picks, top_wrong_value, top_wrong_value_picks")
         .eq("course_id", content.course.id)
         .eq("objective_id", skillId)
         .order("question_id")
@@ -538,6 +541,8 @@ export async function getClassSkill(
       correct: r.correct,
       topWrongChoiceId: r.top_wrong_choice_id,
       topWrongPicks: r.top_wrong_picks,
+      topWrongValue: (r.top_wrong_value as string | null) ?? null,
+      topWrongValuePicks: (r.top_wrong_value_picks as number | null) ?? 0,
     })),
     proficiency: proficiency.map(({ periodId, active, proficient }) => ({ periodId, active, proficient })),
     held: (held.data ?? []).map((h) => ({

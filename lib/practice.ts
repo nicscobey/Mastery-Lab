@@ -1,3 +1,5 @@
+import type { PictureMap } from "@/lib/question-pictures";
+import { cardPictures } from "@/lib/question-pictures-data";
 import { io } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
@@ -6,6 +8,7 @@ import { plainToRichText } from "@/lib/rich-text";
 import { parseRace, parseStarsInfo, type QuestInfo } from "@/lib/quest";
 import { createClient } from "@/lib/supabase/server";
 import { getCompletedTutorials } from "@/lib/tutorials";
+import type { OffPart, ShownAnswer } from "@/lib/number-answer";
 
 // Student-side reads. RLS limits everything to the signed-in student's own
 // rows (design §9); question content and answers only ever come from the
@@ -73,6 +76,10 @@ export type AttemptItem = {
   objectiveId: string;
   prompt: string | null;
   choices: { id: string; body: string }[];
+  /** "number": the student types a number (no choices). */
+  answerType: "choice" | "number";
+  /** A number question that asks for units. */
+  asksUnit: boolean;
   answered: boolean;
   voided: boolean;
   selectedChoiceId?: string;
@@ -80,6 +87,13 @@ export type AttemptItem = {
   correctChoiceId?: string;
   explanation?: string | null;
   responseMs?: number | null;
+  /** A number answer: what was typed (plain form), its unit, the part that was off, and the answer shown. */
+  typedAnswer?: string | null;
+  typedUnit?: string | null;
+  offPart?: OffPart | null;
+  numberAnswer?: ShownAnswer | null;
+  /** The card's pictures, by picture id (explanation pictures once answered). */
+  pictures?: PictureMap;
 };
 
 export type AttemptView = {
@@ -278,6 +292,12 @@ type PayloadItem = {
   voided: boolean;
   prompt?: string;
   choices?: { id: string; body: string }[] | null;
+  answer_type?: "choice" | "number";
+  asks_unit?: boolean;
+  typed_answer?: string | null;
+  typed_unit?: string | null;
+  off_part?: OffPart | null;
+  number_answer?: ShownAnswer | null;
   selected_choice_id?: string;
   is_correct?: boolean;
   correct_choice_id?: string;
@@ -304,6 +324,8 @@ export function toAttemptItem(i: PayloadItem): AttemptItem {
     objectiveId: i.objective_id,
     prompt: i.prompt ?? null,
     choices: i.choices ?? [],
+    answerType: i.answer_type === "number" ? "number" : "choice",
+    asksUnit: i.asks_unit === true,
     answered: i.answered,
     voided: i.voided,
     selectedChoiceId: i.selected_choice_id,
@@ -311,6 +333,10 @@ export function toAttemptItem(i: PayloadItem): AttemptItem {
     correctChoiceId: i.correct_choice_id,
     explanation: i.explanation,
     responseMs: i.response_ms ?? null,
+    typedAnswer: i.typed_answer ?? null,
+    typedUnit: i.typed_unit ?? null,
+    offPart: i.off_part ?? null,
+    numberAnswer: i.number_answer ?? null,
   };
 }
 
@@ -343,6 +369,12 @@ export async function getAttempt(attemptId: string): Promise<AttemptView | null>
     ? await supabase.from("learning_objectives").select("id, title").in("id", ids)
     : { data: [] };
   const titleFor = new Map((titles ?? []).map((t) => [t.id, t.title]));
+  const items = p.items.map(toAttemptItem);
+  const pictures = await cardPictures(
+    supabase,
+    items.map((i) => ({ itemId: i.itemId, texts: [i.prompt, ...i.choices.map((c) => c.body), i.explanation] })),
+  );
+  for (const i of items) if (pictures[i.itemId]) i.pictures = pictures[i.itemId];
 
   return {
     attemptId: p.attempt_id,
@@ -355,7 +387,7 @@ export async function getAttempt(attemptId: string): Promise<AttemptView | null>
     currentItemId: p.current_item_id,
     reviewTitle: history.data?.review_title ?? "Practice",
     objectives: ids.map((id) => ({ id, title: titleFor.get(id) ?? "Objective" })),
-    items: p.items.map(toAttemptItem),
+    items,
     // Optional extras: if they can't be read, practice goes on without them.
     marks: recent.error ? null : marks,
     referenceSheets: allowedSheets(sheets.data?.reference_sheet_ids),

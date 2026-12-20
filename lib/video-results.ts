@@ -3,6 +3,7 @@
 // needs attention. Pure: the page loads the rows (lib/video-data.ts), these
 // turn them into what's on screen. Tested in lib/test/video-results.test.ts.
 
+import { decOf, decText, showNumber } from "@/lib/number-answer";
 import type { TeacherQuestion } from "@/lib/video-questions";
 import { formatTime } from "@/lib/videos";
 
@@ -13,7 +14,10 @@ export type VideoAnswer = {
   studentId: string;
   try: number;
   choiceId: string | null;
+  /** A written answer, or a number try's number (the plain form). */
   text: string | null;
+  /** A number try's unit. */
+  unit?: string | null;
   correctThen: boolean;
   at: string;
 };
@@ -76,6 +80,33 @@ export function questionResult(q: Pick<TeacherQuestion, "id" | "choices" | "corr
     tried: firsts.length,
     rightFirstPct: firsts.length ? (100 * firsts.filter((a) => a.choiceId === key).length) / firsts.length : null,
     commonWrong: top && body !== undefined ? { body, count: top.count } : null,
+  };
+}
+
+/**
+ * One number question's results. Its key can't change once answered, so a
+ * try is right as it was checked. Wrong answers group by value with their
+ * unit: 0.25 and 0.250 are one answer, 0.25 M and 0.25 mL two.
+ */
+export function numberQuestionResult(q: Pick<TeacherQuestion, "id">, answers: VideoAnswer[]): QuestionResult {
+  const mine = answers.filter((a) => a.questionId === q.id && a.text !== null);
+  const firsts = mine.filter((a) => a.try === 1);
+  const wrong = new Map<string, { body: string; count: number }>();
+  for (const a of mine) {
+    if (a.correctThen) continue;
+    const d = decOf(a.text!);
+    const unit = a.unit?.trim() || "";
+    const key = `${d ? decText(d) : a.text}|${unit}`;
+    const seen = wrong.get(key);
+    if (seen) seen.count += 1;
+    else wrong.set(key, { body: `${showNumber(a.text!)}${unit ? ` ${unit}` : ""}`, count: 1 });
+  }
+  let top: { body: string; count: number } | null = null;
+  for (const w of wrong.values()) if (!top || w.count > top.count) top = w;
+  return {
+    tried: firsts.length,
+    rightFirstPct: firsts.length ? (100 * firsts.filter((a) => a.correctThen).length) / firsts.length : null,
+    commonWrong: top,
   };
 }
 

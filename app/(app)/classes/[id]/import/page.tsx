@@ -83,6 +83,8 @@ async function CourseImport({ courseId, report }: { courseId: string; report: st
             courseTitle={current.courseTitle ?? current.fileName}
             initial={items}
             contents={current.contents}
+            teacherId={user.id}
+            pictures={current.pictures}
             units={content.units.map((u) => ({ id: u.id, title: u.title }))}
             skills={content.skills
               .filter((s) => !s.archived)

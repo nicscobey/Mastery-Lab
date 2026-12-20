@@ -2,10 +2,13 @@ import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import type { ClassContent, ClassTest } from "@/lib/class-content";
 import { toAttemptCounts, type AttemptCounts } from "@/lib/gradebook";
+import type { NumberSpec } from "@/lib/number-answer";
+import { loadNumberSpecs } from "@/lib/question-bank";
 import { allRows, rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
 import { stillTakingCount, type BuilderItem, type ReleaseRule, type TestKind, type TestStudentStatus } from "@/lib/test-rules";
+import type { PaperQuestion } from "@/lib/test-sitting";
 
 // Read-only queries for the test builder (docs/redesign-phase-8-plan.md, 8a).
 // They run as the signed-in teacher, so RLS returns only their own rows. Call
@@ -253,8 +256,9 @@ const empty = () => Promise.resolve({ data: [] as never[], error: null });
  * can score itself. Nothing is written.
  */
 export async function getTestPreview(builder: TestBuilder): Promise<{
-  paper: { position: number; question_id: string; prompt: string; points: number; choices: { id: string; body: string }[]; choice_id: null; flagged: false }[];
-  keys: Record<string, string>;
+  paper: PaperQuestion[];
+  /** The right choice's id, or a number question's key. */
+  keys: Record<string, string | NumberSpec>;
 }> {
   await io();
   const picked: { questionId: string; points: number }[] = [];
@@ -275,11 +279,14 @@ export async function getTestPreview(builder: TestBuilder): Promise<{
   if (ids.length === 0) return { paper: [], keys: {} };
   const supabase = await createClient();
   const [questions, choices, keys] = await Promise.all([
-    supabase.from("questions").select("id, prompt").in("id", ids),
+    supabase.from("questions").select("id, prompt, answer_type").in("id", ids),
     supabase.from("question_choices").select("id, question_id, body, position").in("question_id", ids).order("position"),
     supabase.from("question_answer_keys").select("question_id, correct_choice_id").in("question_id", ids),
   ]);
   if (questions.error || choices.error || keys.error) throw new Error("Could not build the preview.");
+  const numberIds = (questions.data ?? []).filter((q) => q.answer_type === "number").map((q) => q.id as string);
+  const numbers = await loadNumberSpecs(supabase, numberIds);
+  if (!numbers) throw new Error("Could not build the preview.");
   const prompt = new Map((questions.data ?? []).map((q) => [q.id as string, q.prompt as string]));
   const paper = order.map((p, i) => {
     const own = (choices.data ?? []).filter((c) => c.question_id === p.questionId).map((c) => ({ id: c.id as string, body: c.body as string }));
@@ -290,13 +297,17 @@ export async function getTestPreview(builder: TestBuilder): Promise<{
       points: p.points,
       choices: builder.test.shuffleChoices ? shuffle(own) : own,
       choice_id: null,
-      flagged: false as const,
+      flagged: false,
+      answer_type: numbers.has(p.questionId) ? ("number" as const) : ("choice" as const),
+      asks_unit: Boolean(numbers.get(p.questionId)?.unit),
+      typed_answer: null,
+      typed_unit: null,
     };
   });
-  return {
-    paper,
-    keys: Object.fromEntries((keys.data ?? []).map((k) => [k.question_id as string, k.correct_choice_id as string])),
-  };
+  const keyOf: Record<string, string | NumberSpec> = {};
+  for (const k of keys.data ?? []) if (k.correct_choice_id) keyOf[k.question_id as string] = k.correct_choice_id as string;
+  for (const [id, spec] of numbers) keyOf[id] = spec;
+  return { paper, keys: keyOf };
 }
 
 function shuffle<T>(list: T[]): T[] {

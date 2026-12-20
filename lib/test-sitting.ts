@@ -3,6 +3,8 @@
 // lib/test/test-sitting.test.ts.
 
 /** The paper and attempt as start_assessment_attempt returns them. */
+import type { PictureMap } from "@/lib/question-pictures";
+
 export type PaperQuestion = {
   position: number;
   question_id: string;
@@ -11,6 +13,14 @@ export type PaperQuestion = {
   choices: { id: string; body: string }[];
   choice_id: string | null;
   flagged: boolean;
+  /** "number": the student types a number (no choices); asks_unit: and its unit. */
+  answer_type?: "choice" | "number";
+  asks_unit?: boolean;
+  /** A number answer as saved: the plain form and the unit. */
+  typed_answer?: string | null;
+  typed_unit?: string | null;
+  /** The question's pictures, by picture id (added on the server). */
+  pictures?: PictureMap;
 };
 
 export type AttemptState = {
@@ -149,10 +159,11 @@ export function releaseSentence(rule: "after_close" | "on_submit" | "manual"): s
 }
 
 /** Answered and flagged counts for the navigator and the submit check. */
-export function paperCounts(paper: { choice_id: string | null; flagged: boolean }[]) {
+export function paperCounts(paper: { choice_id: string | null; typed_answer?: string | null; flagged: boolean }[]) {
+  const answered = (q: { choice_id: string | null; typed_answer?: string | null }) => q.choice_id !== null || (q.typed_answer ?? null) !== null;
   return {
-    answered: paper.filter((q) => q.choice_id !== null).length,
-    unanswered: paper.filter((q) => q.choice_id === null).length,
+    answered: paper.filter(answered).length,
+    unanswered: paper.filter((q) => !answered(q)).length,
     flagged: paper.filter((q) => q.flagged).length,
   };
 }

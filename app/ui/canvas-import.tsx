@@ -4,11 +4,13 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Card } from "@/app/ui/card";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { useInBrowser } from "@/app/ui/local-time";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
 import { parseCanvasExport, type ImportBank } from "@/lib/canvas-qti";
 import { importQuestionBatch, type ImportTarget } from "@/lib/import-actions";
 import { IMPORT_BATCH_SIZE } from "@/lib/import-limits";
+import { numberKeySummary } from "@/lib/number-answer";
 import { classUnitsPath, skillPath } from "@/lib/paths";
 
 type Objective = { id: string; label: string };
@@ -65,6 +67,8 @@ function CanvasImportSteps({
   const [importError, setImportError] = useState<string | null>(null);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [pending, startTransition] = useTransition();
+  // A file chosen before the page wakes up would be lost: the box waits.
+  const inBrowser = useInBrowser();
   const [dragging, setDragging] = useState(false);
   // dragenter/dragleave fire for every child element; count them so the
   // highlight doesn't flicker while the file moves across the drop zone.
@@ -137,6 +141,7 @@ function CanvasImportSteps({
         choices: q.choices,
         correctIndex: q.correctIndex,
         explanation: q.explanation,
+        ...(q.number ? { number: q.number } : {}),
       }));
       let target: ImportTarget =
         destination === "new"
@@ -223,7 +228,7 @@ function CanvasImportSteps({
             name="file"
             type="file"
             accept=".zip,application/zip"
-            disabled={pending}
+            disabled={pending || !inBrowser}
             onChange={(e) => {
               void onFile(e.target.files?.[0]);
               // Allow choosing the same file again later.
@@ -320,7 +325,15 @@ function CanvasImportSteps({
                         Question {n + 1}
                       </p>
                       <p className="mt-1 whitespace-pre-wrap text-slate-900">{q.prompt}</p>
-                      <ul className="mt-3 space-y-1.5">
+                      {q.number && (
+                        <p
+                          className="mt-3 rounded-md border border-accent-300 bg-accent-50 px-3 py-1.5 text-accent-900"
+                          data-testid="import-preview-number"
+                        >
+                          Number answer. {numberKeySummary(q.number)}
+                        </p>
+                      )}
+                      <ul className={q.number ? "hidden" : "mt-3 space-y-1.5"}>
                         {q.choices.map((c, i) => {
                           const correct = i + 1 === q.correctIndex;
                           return (
@@ -524,7 +537,7 @@ function ImportSummary({ courseId, summary, error }: { courseId: string; summary
         )}
         {summary.skipped > 0 && (
           <li>
-            <strong>{summary.skipped}</strong> skipped (not multiple choice, or not supported yet)
+            <strong>{summary.skipped}</strong> skipped (a kind STEMwise doesn&rsquo;t have yet, or one it couldn&rsquo;t read)
           </li>
         )}
       </ul>

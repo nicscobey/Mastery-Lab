@@ -25,6 +25,8 @@ function utcText(d: Date, monthDay: boolean, dateOnly: boolean): string {
  * viewer's zone, so the server render leaves a blank space the width of the
  * date, and the browser fills in the local time after hydration (no mismatch,
  * and no line that wraps only once the date is in: docs/review/lost-clicks.md).
+ * Digits are all one width, so the UTC stand-in ("Dec 20") takes the same
+ * space as the local date ("Dec 19") on the evening the two differ.
  */
 export function LocalTime({
   value,

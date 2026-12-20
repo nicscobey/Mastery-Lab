@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PrintNow } from "@/app/ui/print-now";
+import { QuestionText } from "@/app/ui/question-text";
+import { hasPictures, plainText } from "@/lib/question-pictures";
 import { SHEET_VIEWS } from "@/app/ui/reference-sheets/sheets";
 import { RichContent } from "@/app/ui/rich-content";
 import { requireTeacher } from "@/lib/auth";
@@ -142,17 +144,39 @@ function Copy({ set, version }: { set: PrintSet; version: number }) {
 function Question({ q, n, points, workSpace }: { q: PrintedQuestion; n: number; points: boolean; workSpace: boolean }) {
   return (
     <li className="break-inside-avoid" data-testid="print-question">
-      <p className="text-sm whitespace-pre-wrap">
-        <span className="font-semibold">{n}.</span> {q.prompt}
-        {points && <span className="text-slate-600"> ({pointsLabel(q.points)})</span>}
-      </p>
+      {!hasPictures(q.prompt) ? (
+        <p className="text-sm whitespace-pre-wrap">
+          <span className="font-semibold">{n}.</span> {q.prompt}
+          {points && <span className="text-slate-600"> ({pointsLabel(q.points)})</span>}
+        </p>
+      ) : (
+      <div className="flex gap-1 text-sm">
+        <span className="font-semibold">{n}.</span>
+        <div className="min-w-0 flex-1">
+          <QuestionText text={q.prompt} pictures={q.pictures} print className="whitespace-pre-wrap" />
+          {points && <p className="text-slate-600">({pointsLabel(q.points)})</p>}
+        </div>
+      </div>
+      )}
+      {q.number ? (
+        <p className="mt-3 pl-6 text-sm" data-testid="print-number-line">
+          Answer: <span className="inline-block w-40 border-b border-slate-500" aria-hidden />
+          {q.number.asksUnit && (
+            <>
+              {" "}Units: <span className="inline-block w-16 border-b border-slate-500" aria-hidden />
+            </>
+          )}
+        </p>
+      ) : (
       <ol className="mt-2 space-y-1 pl-6 text-sm">
         {q.choices.map((c, j) => (
-          <li key={c.id} className="whitespace-pre-wrap">
-            {letter(j)}. {c.body}
+          <li key={c.id} className="flex gap-1">
+            <span>{letter(j)}.</span>
+            <QuestionText text={c.body} pictures={q.pictures} print as="span" className="whitespace-pre-wrap" label="Picture in this choice" />
           </li>
         ))}
       </ol>
+      )}
       {workSpace && <div className="mt-2 h-24 rounded border border-dashed border-slate-400" aria-hidden />}
     </li>
   );
@@ -175,12 +199,13 @@ function Key({ set, version }: { set: PrintSet; version: number }) {
                 {questions.map((q, i) => (
                   <li key={q.questionId} className="break-inside-avoid" data-testid="print-key-answer">
                     <span className="font-semibold">
-                      {i + 1}. {q.correct === null ? "?" : letter(q.correct)}
+                      {i + 1}. {q.number ? q.number.short : q.correct === null ? "?" : letter(q.correct)}
                     </span>
-                    {q.correct !== null && <span>: {q.choices[q.correct].body}</span>}
+                    {q.number && <span className="block text-xs text-slate-700">{q.number.full}</span>}
+                    {!q.number && q.correct !== null && <span>: {q.choices[q.correct].body}</span>}
                     <span className="text-slate-600"> ({pointsLabel(q.points)})</span>
-                    <p className="text-xs text-slate-600">{q.prompt.length > 120 ? `${q.prompt.slice(0, 120)}…` : q.prompt}</p>
-                    {q.explanation && <p className="text-xs text-slate-600">Why: {q.explanation}</p>}
+                    <p className="text-xs text-slate-600">{shortText(plainText(q.prompt), 120)}</p>
+                    {q.explanation && <p className="text-xs text-slate-600">Why: {shortText(plainText(q.explanation), 240)}</p>}
                   </li>
                 ))}
               </ol>
@@ -224,3 +249,5 @@ function SummaryGrid({ set }: { set: PrintSet }) {
     </section>
   );
 }
+
+const shortText = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);

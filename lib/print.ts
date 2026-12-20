@@ -3,6 +3,8 @@
 // Pure: unit-tested in lib/test/print.test.ts. The papers themselves are
 // drawn and saved by the database (create_print_set).
 
+import type { PictureMap } from "@/lib/question-pictures";
+
 export type PrintMode = "same" | "versions";
 export type PrintKeys = "one" | "per_version";
 export type PrintOptions = {
@@ -98,11 +100,19 @@ export type PrintedQuestion = {
   /** Index of the right choice in print order; null if the question has no key. */
   correct: number | null;
   explanation: string | null;
+  /**
+   * A number question (no choices): whether it asks for units, the answer
+   * for the summary grid ("0.250 M") and the key line (every accepted
+   * answer, its window, sig figs and units).
+   */
+  number?: { asksUnit: boolean; short: string; full: string } | null;
+  /** Its pictures (the teacher's own question), by picture id. */
+  pictures?: PictureMap;
 };
 
-/** One version's answers as letters ("?" where a question has no key). */
+/** One version's answers as letters ("?" where a question has no key; a number question's answer as written). */
 export function answerLetters(questions: PrintedQuestion[]): string[] {
-  return questions.map((q) => (q.correct === null ? "?" : letter(q.correct)));
+  return questions.map((q) => (q.number ? q.number.short : q.correct === null ? "?" : letter(q.correct)));
 }
 
 /** The summary grid: a row per version, a column per question number. */

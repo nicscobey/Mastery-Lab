@@ -5,6 +5,13 @@
 
 import { latexToText } from "./latex";
 
+/**
+ * Takes an ordinary picture found in the HTML (its src and alt as Canvas
+ * wrote them) and gives the id of its marker line, or null to treat it as
+ * media the text can't carry.
+ */
+export type PictureSink = (src: string, alt: string) => string | null;
+
 export type PlainText = {
   text: string;
   /** A picture, video or other media was in it: the text alone may not make sense. */
@@ -72,7 +79,7 @@ function equationOf(attrs: string): string | null {
 /** Far more than any question needs; more would only keep the server busy. */
 export const HTML_MAX = 100_000;
 
-export function htmlToText(html: string): PlainText {
+export function htmlToText(html: string, pictures?: PictureSink): PlainText {
   // Longer than every limit, so the question is listed as too long.
   if (html.length > HTML_MAX) return { text: "…".repeat(HTML_MAX), media: false, formula: false, warnings: [] };
   const warnings = new Set<string>();
@@ -150,8 +157,16 @@ export function htmlToText(html: string): PlainText {
 
     if (!closing && tag === "img") {
       const latex = equationOf(attrs);
-      if (latex === null) media = true;
-      else {
+      if (latex === null) {
+        // A picture on a line of its own (lib/question-pictures.ts), unless
+        // it sits inside raised or lowered text, where a line can't go.
+        const id = pictures && levels.length === 1 ? pictures(attribute(attrs, "src") ?? "", attribute(attrs, "alt") ?? "") : null;
+        if (id) {
+          newline(1);
+          top().out += `[[picture:${id}]]`;
+          newline(1);
+        } else media = true;
+      } else {
         const plain = latex ? latexToText(latex) : null;
         if (plain === null) formula = true;
         else {

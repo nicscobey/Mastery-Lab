@@ -2,9 +2,13 @@
 // pure rules shared by the teacher's editor, the student's question panel
 // and the tests (lib/test/video-questions.test.ts). No server or browser APIs.
 
+import type { NumberSpec, OffPart, ShownAnswer } from "@/lib/number-answer";
 import { formatTime } from "@/lib/videos";
 
-export type QuestionKind = "choice" | "reflection";
+export type QuestionKind = "choice" | "reflection" | "number";
+
+/** Multiple choice and number questions are scored; written ones never are. */
+export const isScored = (kind: QuestionKind) => kind !== "reflection";
 export type LaterTryCredit = "full" | "half" | "none";
 
 /** A question as the teacher edits it (the right answer included). */
@@ -20,8 +24,10 @@ export type TeacherQuestion = {
   rewatchFrom: number | null;
   feedback: string;
   choices: { id: string; body: string }[];
-  /** 0-based; null for a reflection. */
+  /** 0-based; null for a reflection or a number question. */
   correctIndex: number | null;
+  /** A number question's key; null otherwise. */
+  number: NumberSpec | null;
   bankQuestionId: string | null;
   /** How many students have answered it (score-changing edits then wait as "not applied yet"). */
   answered: number;
@@ -29,8 +35,21 @@ export type TeacherQuestion = {
   pending: { points?: number; graded?: boolean; correctIndex?: number } | null;
 };
 
+/** What a student sends for one try. A number is the plain form the page read. */
+export type VideoAnswerInput = { choiceId: string } | { text: string } | { number: string; unit: string | null };
+
 /** One try, as the student sees it. */
-export type StudentTry = { try: number; choiceId: string | null; text: string | null; correct: boolean | null; at: string };
+export type StudentTry = {
+  try: number;
+  choiceId: string | null;
+  /** A written answer, or a number try's number (the plain form). */
+  text: string | null;
+  /** A number try: the unit typed, and which part was off. */
+  unit: string | null;
+  offPart: OffPart | null;
+  correct: boolean | null;
+  at: string;
+};
 
 /** A question as the student sees it (my_video_questions): never the key before it may be shown. */
 export type StudentQuestion = {
@@ -48,6 +67,9 @@ export type StudentQuestion = {
   done: boolean;
   feedback: string | null;
   rightChoiceId: string | null;
+  /** A number question: whether it asks for units, and the right answer once it may be shown. */
+  asksUnit: boolean;
+  rightNumber: ShownAnswer | null;
 };
 
 export type StudentQuestions = {
@@ -69,7 +91,7 @@ export function toStudentQuestion(raw: Record<string, unknown>): StudentQuestion
   return {
     id: String(raw.id),
     at: Number(raw.at),
-    kind: raw.kind === "reflection" ? "reflection" : "choice",
+    kind: raw.kind === "reflection" || raw.kind === "number" ? raw.kind : "choice",
     graded: raw.graded === true,
     points: Number(raw.points ?? 0),
     prompt: String(raw.prompt ?? ""),
@@ -80,13 +102,25 @@ export function toStudentQuestion(raw: Record<string, unknown>): StudentQuestion
       try: Number(t.try),
       choiceId: (t.choiceId as string | null) ?? null,
       text: (t.text as string | null) ?? null,
+      unit: (t.unit as string | null) ?? null,
+      offPart: t.offPart === "number" || t.offPart === "sig_figs" || t.offPart === "units" ? t.offPart : null,
       correct: t.correct === null || t.correct === undefined ? null : t.correct === true,
       at: String(t.at ?? ""),
     })),
     done: raw.done === true,
     feedback: (raw.feedback as string | null) ?? null,
     rightChoiceId: (raw.rightChoiceId as string | null) ?? null,
+    asksUnit: raw.asksUnit === true,
+    rightNumber: shownOfRaw(raw.rightNumber),
   };
+}
+
+function shownOfRaw(v: unknown): ShownAnswer | null {
+  if (!v || typeof v !== "object") return null;
+  const r = v as Record<string, unknown>;
+  const str = (x: unknown) => (typeof x === "string" ? x : null);
+  const kind = (["exact", "absolute", "percent", "range"] as const).find((k) => k === r.kind);
+  return kind ? { written: str(r.written), kind, low: str(r.low), high: str(r.high), unit: str(r.unit) } : null;
 }
 
 export function toStudentQuestions(raw: Record<string, unknown>): StudentQuestions {
@@ -224,7 +258,7 @@ export function triesLeftText(q: Pick<StudentQuestion, "triesAllowed" | "tries">
 
 /** What a question earned, for the receipt. */
 export function questionEarned(q: StudentQuestion, credit: LaterTryCredit): number {
-  if (q.kind !== "choice" || !q.graded) return 0;
+  if (!isScored(q.kind) || !q.graded) return 0;
   const right = q.tries.find((t) => t.correct);
   if (!right) return 0;
   if (right.try === 1 || credit === "full") return q.points;
@@ -244,9 +278,22 @@ export const scoreText = (earned: number, possible: number) =>
   possible > 0 ? `${pointsText(earned)} of ${pointsLabel(possible)}` : "Not graded";
 
 /** Checks the teacher's question before it's sent; a plain sentence, or null. */
-export function questionProblem(q: { kind: QuestionKind; prompt: string; choices: string[]; correctIndex: number | null; points: number }): string | null {
+export function questionProblem(q: {
+  kind: QuestionKind;
+  prompt: string;
+  choices: string[];
+  correctIndex: number | null;
+  points: number;
+  /** A number question's key, null until it's complete. */
+  number?: NumberSpec | null;
+}): string | null {
   if (q.prompt.trim() === "") return "Write the question.";
   if (q.kind === "reflection") return null;
+  if (q.kind === "number") {
+    if (!q.number) return "Finish the number answer: type the right answer and how close counts.";
+    if (!(q.points > 0) || q.points > 100) return "Points are more than 0, up to 100.";
+    return null;
+  }
   const filled = q.choices.map((c) => c.trim());
   if (filled.length < 2) return "Add at least 2 choices.";
   if (filled.some((c) => c === "")) return "Fill in every choice, or remove the empty one.";

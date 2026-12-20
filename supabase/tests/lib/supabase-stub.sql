@@ -100,9 +100,10 @@ $$;
 alter function realtime.send(jsonb, text, text, boolean) owner to postgres;
 grant execute on function realtime.topic() to anon, authenticated, service_role;
 
--- Storage (Canvas course import): the two tables and one helper the migrations
--- use, with Supabase's grants and row security on. On Supabase the tables
--- belong to supabase_storage_admin, and postgres may still add policies.
+-- Storage (Canvas course import, question pictures): the two tables and one
+-- helper the migrations use, with Supabase's grants and row security on. On
+-- Supabase the tables belong to supabase_storage_admin, and postgres may
+-- still add policies. `metadata` holds the file's size, as Supabase's does.
 create schema storage authorization postgres;
 create table storage.buckets (
   id                  text primary key,
@@ -115,6 +116,7 @@ create table storage.objects (
   id         uuid primary key default gen_random_uuid(),
   bucket_id  text references storage.buckets (id),
   name       text,
+  metadata   jsonb,
   unique (bucket_id, name)
 );
 alter table storage.buckets owner to postgres;

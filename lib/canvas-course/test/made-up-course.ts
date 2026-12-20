@@ -1,7 +1,7 @@
 // A small, made-up Canvas course export ("Kitchen Science") for tests: laid out
 // as Canvas lays out a real one, with none of anyone's content in it.
 
-import { crc32, deflateRawSync } from "node:zlib";
+import { crc32, deflateRawSync, deflateSync } from "node:zlib";
 
 export type ZipFile = { name: string; data: string | Uint8Array; /** Claims this size instead of the real one. */ claim?: number };
 
@@ -49,27 +49,80 @@ export function zip(files: ZipFile[]): Uint8Array<ArrayBuffer> {
   return new Uint8Array(Buffer.concat([...parts, ...directory, end]));
 }
 
+/** A real one-colour PNG, made here so no picture file is checked in. */
+export function png(width: number, height: number, rgb: [number, number, number] = [40, 120, 200]): Uint8Array {
+  const chunk = (type: string, data: Uint8Array) => {
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const out = Buffer.alloc(12 + data.length);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), 8 + data.length);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = 2;
+  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: width }, () => rgb).flat())]);
+  const raw = Buffer.concat(Array.from({ length: height }, () => row));
+  return new Uint8Array(
+    Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", header), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]),
+  );
+}
+
 export const xml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const head = '<?xml version="1.0" encoding="UTF-8"?>\n';
 const html = (text: string) => `<material><mattext texttype="text/html">${xml(text)}</mattext></material>`;
 const field = (label: string, entry: string) => `<qtimetadatafield><fieldlabel>${label}</fieldlabel><fieldentry>${xml(entry)}</fieldentry></qtimetadatafield>`;
 
-type Made = { type?: string; choices?: string[]; right?: number | number[]; why?: string; points?: number; passage?: boolean };
+type Made = {
+  type?: string;
+  choices?: string[];
+  right?: number | number[];
+  why?: string;
+  points?: number;
+  passage?: boolean;
+  /** A Numerical question's right-answer rules: what goes inside each <conditionvar> (see `numberRule`). */
+  rules?: string[];
+};
 let made = 0;
 
 /** One Canvas question, as HTML. Multiple choice unless `type` says otherwise; the first choice is right. */
-export function item(prompt: string, { type = "multiple_choice_question", choices = ["Right", "Wrong A", "Wrong B", "Wrong C"], right = 0, why = "", points = 1, passage = false }: Made = {}) {
+export function item(prompt: string, { type = "multiple_choice_question", choices = ["Right", "Wrong A", "Wrong B", "Wrong C"], right = 0, why = "", points = 1, passage = false, rules }: Made = {}) {
   made += 1;
   const id = `q${made}`;
   return `<item ident="${id}" title="Question"><itemmetadata><qtimetadata>${field("question_type", type)}${field("points_possible", String(points))}${field("assessment_question_identifierref", `a${id}`)}${
     passage ? field("parent_stimulus_item_ident", "passage1") : ""
-  }</qtimetadata></itemmetadata><presentation>${html(prompt)}<response_lid ident="response1"><render_choice>${choices
-    .map((c, i) => `<response_label ident="${id}c${i}">${html(c)}</response_label>`)
-    .join("")}</render_choice></response_lid></presentation><resprocessing>${[right]
-    .flat()
-    .map((r) => `<respcondition continue="No"><conditionvar><varequal respident="response1">${id}c${r}</varequal></conditionvar><setvar action="Set" varname="SCORE">100</setvar></respcondition>`)
+  }</qtimetadata></itemmetadata><presentation>${html(prompt)}${
+    rules
+      ? `<response_str ident="response1" rcardinality="Single"><render_fib fibtype="Decimal"><response_label ident="answer1"/></render_fib></response_str>`
+      : `<response_lid ident="response1"><render_choice>${choices.map((c, i) => `<response_label ident="${id}c${i}">${html(c)}</response_label>`).join("")}</render_choice></response_lid>`
+  }</presentation><resprocessing><outcomes><decvar maxvalue="100" minvalue="0" varname="SCORE" vartype="Decimal"/></outcomes>${(
+    rules ?? [right].flat().map((r) => `<varequal respident="response1">${id}c${r}</varequal>`)
+  )
+    .map((r) => `<respcondition continue="No"><conditionvar>${r}</conditionvar><setvar action="Set" varname="SCORE">100</setvar></respcondition>`)
     .join("")}</resprocessing>${why ? `<itemfeedback ident="general_fb"><flow_mat>${html(why)}</flow_mat></itemfeedback>` : ""}</item>`;
 }
+/**
+ * A Canvas Numerical answer rule, as Canvas writes each form (made up, in the
+ * shapes the real export uses):
+ *   exact (margin 0)  or( varequal V, and( vargte V, varlte V ) )
+ *   margin ± m        or( varequal V, and( vargte V−m, varlte V+m ) )
+ *   precision         or( varequal V, and( vargt V−½, varlte V+½ ) )
+ *   range             and( vargte L, varlte H )
+ */
+export const numberRule = {
+  exact: (v: string) => numberRule.margin(v, v, v),
+  margin: (v: string, low: string, high: string) =>
+    `<or><varequal respident="response1">${v}</varequal><and><vargte respident="response1">${low}</vargte><varlte respident="response1">${high}</varlte></and></or>`,
+  precision: (v: string, low: string, high: string) =>
+    `<or><varequal respident="response1">${v}</varequal><and><vargt respident="response1">${low}</vargt><varlte respident="response1">${high}</varlte></and></or>`,
+  range: (low: string, high: string) => `<and><vargte respident="response1">${low}</vargte><varlte respident="response1">${high}</varlte></and>`,
+};
+/** A Canvas Numerical question with these right-answer rules. */
+export const numerical = (prompt: string, rules: string[], extra: Made = {}) => item(prompt, { type: "numerical_question", choices: [], rules, ...extra });
+
 export const trueFalse = (prompt: string, right = true) => item(prompt, { type: "true_false_question", choices: ["True", "False"], right: right ? 0 : 1 });
 
 const bank = (id: string, title: string, items: string[]): ZipFile => ({

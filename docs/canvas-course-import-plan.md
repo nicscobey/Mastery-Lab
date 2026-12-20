@@ -185,7 +185,12 @@ imported may link back to Canvas.
 
 ### 7.2 What phase 2 should bring first
 
-From the real course, by how many questions each would add:
+From the real course, by how many questions each would add. Re-run on
+2026-12-19 after number answers (N3, branch `canvas-number-answers`): 1,902
+questions came over (1,664 before), 238 of them number questions. Re-run
+again after pictures (P2, branch `canvas-question-pictures`): **2,115**
+questions come over, 271 of them number questions. 213 of them have
+pictures (392 picture files, all in the export, all PNG or JPEG).
 
 | What | Questions left behind today |
 |---|---|
@@ -194,6 +199,12 @@ From the real course, by how many questions each would add:
 | Fill in the blank (designed: `docs/canvas-import-phase-2-design.md`) | 85 |
 | Hot spot (click the picture) | 74 |
 | Shared passage with multiple choice or true/false (designed: `docs/canvas-import-phase-2-design.md`) | 40 |
+
+| ~~Number answers~~ **Done (N3).** All 284 were read; 271 come over now. The other 13: 9 have a picture that isn't in the export (counted in the next row), and 4 go with a passage. | 0 |
+| ~~Pictures in multiple choice, true/false and number questions~~ **Done (P2).** 213 of the 223 come over. 9 have a picture that isn't a file in the export (a link to another website or to Canvas); 1 has two pictures in one choice. | 10 |
+| Fill in the blank | 85 |
+| Hot spot (click the picture) | 74 |
+| Shared passage with multiple choice, true/false or a number question | 44 |
 | Essay | 37 |
 | Matching | 27 |
 | Multiple answers (designed: `docs/canvas-import-phase-2-design.md`) | 17 |
