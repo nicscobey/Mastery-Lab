@@ -6,6 +6,8 @@
 //
 // Pure: runs on the server and in the browser (unit tests: lib/test/blanks-answer.test.ts).
 
+import { RELOAD } from "@/lib/db-errors";
+
 export const MAX_BLANKS = 20;
 export const MAX_BLANK_ANSWERS = 10;
 export const MAX_BLANK_OPTIONS = 20;
@@ -176,4 +178,26 @@ export function blankKeyLine(k: BlankKey): string {
   const also = rest.length ? ` (or ${rest.join(", ")})` : "";
   if (k.kind === "number") return `Blank ${k.position}: ${first}${also} · Checked as a number`;
   return `Blank ${k.position}: ${first}${also} · ${RULE_LABEL[k.rule]}${k.match_case ? " · Capitals must match" : ""}`;
+}
+
+/** Saving a question of another type with blanks still in it. */
+export const BLANKS_LEFT = "The question has blanks in it. Choose Fill in the blanks, or take the blanks out of the question.";
+
+/** The blanks a form posted (JSON, in order), or null if they can't be read. */
+export function readBlanks(formData: FormData): unknown[] | null {
+  try {
+    const list = JSON.parse(String(formData.get("blanks") ?? ""));
+    return Array.isArray(list) ? list : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A plain message for the blanks before anything is sent, or null. */
+export function blanksProblem(prompt: string, blanks: unknown[] | null): string | null {
+  if (!blanks) return RELOAD;
+  const numbers = blankNumbers(prompt);
+  if (numbers.length === 0) return "Add a blank to the question: put the cursor where the student fills something in and choose Add a blank.";
+  if (numbers.length !== blanks.length) return RELOAD;
+  return null;
 }

@@ -4,6 +4,7 @@
 
 /** The paper and attempt as start_assessment_attempt returns them. */
 import type { PictureMap } from "@/lib/question-pictures";
+import type { BlankLayout } from "@/lib/blanks-answer";
 
 export type PaperQuestion = {
   position: number;
@@ -16,7 +17,10 @@ export type PaperQuestion = {
   choice_id: string | null;
   flagged: boolean;
   /** "number": the student types a number (no choices); asks_unit: and its unit. */
-  answer_type?: "choice" | "choices" | "number";
+  answer_type?: "choice" | "choices" | "number" | "blanks";
+  /** Fill in the blanks: the boxes (kind, width, dropdown options), and what was written in them as saved. */
+  blanks?: BlankLayout[] | null;
+  blank_answers?: string[] | null;
   asks_unit?: boolean;
   /** All that apply: the boxes ticked as saved (null when none). */
   choice_ids?: string[] | null;
@@ -163,9 +167,11 @@ export function releaseSentence(rule: "after_close" | "on_submit" | "manual"): s
 }
 
 /** Answered and flagged counts for the navigator and the submit check. */
-export function paperCounts(paper: { choice_id: string | null; typed_answer?: string | null; choice_ids?: string[] | null; flagged: boolean }[]) {
-  const answered = (q: { choice_id: string | null; typed_answer?: string | null; choice_ids?: string[] | null }) =>
-    q.choice_id !== null || (q.typed_answer ?? null) !== null || (q.choice_ids?.length ?? 0) > 0;
+export function paperCounts(
+  paper: { choice_id: string | null; typed_answer?: string | null; choice_ids?: string[] | null; blank_answers?: string[] | null; flagged: boolean }[],
+) {
+  const answered = (q: { choice_id: string | null; typed_answer?: string | null; choice_ids?: string[] | null; blank_answers?: string[] | null }) =>
+    q.choice_id !== null || (q.typed_answer ?? null) !== null || (q.choice_ids?.length ?? 0) > 0 || (q.blank_answers ?? []).some((b) => b.trim() !== "");
   return {
     answered: paper.filter(answered).length,
     unanswered: paper.filter((q) => !answered(q)).length,

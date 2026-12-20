@@ -1,5 +1,6 @@
 "use server";
 
+import { BLANKS_LEFT, blankNumbers, blanksProblem, readBlanks } from "@/lib/blanks-answer";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
@@ -64,6 +65,9 @@ export async function writeTestQuestion(courseId: string, testId: string, _previ
   const saveTo = String(formData.get("saveTo") ?? "test");
   const isNumber = formData.get("answerType") === "number";
   const isMulti = formData.get("answerType") === "choices";
+  // Fill in the blanks (K3): the blanks come as JSON in "blanks", in order.
+  const isBlanks = formData.get("answerType") === "blanks";
+  const blanks = isBlanks ? readBlanks(formData) : null;
   const correctSet = [...new Set(String(formData.get("correctSet") ?? "").split(",").map((x) => Number(x.trim())))]
     .filter((n) => Number.isInteger(n) && n >= 1 && n <= MAX_CHOICES)
     .sort((a, b) => a - b);
@@ -79,7 +83,12 @@ export async function writeTestQuestion(courseId: string, testId: string, _previ
 
   if (!prompt) return { error: "Enter the question." };
   if (prompt.length > 5000) return { error: "Keep the question to 5,000 characters or fewer." };
-  if (isNumber) {
+  if (isBlanks) {
+    const problem = blanksProblem(prompt, blanks);
+    if (problem) return { error: problem };
+  } else if (blankNumbers(prompt).length) {
+    return { error: BLANKS_LEFT };
+  } else if (isNumber) {
     if (!spec || typeof spec !== "object") return { error: "Finish the number answer: the line under it says what's missing." };
   } else {
     if (choices.length < MIN_CHOICES || choices.length > MAX_CHOICES) return { error: `A question needs ${MIN_CHOICES} to ${MAX_CHOICES} answer choices.` };
@@ -118,7 +127,16 @@ export async function writeTestQuestion(courseId: string, testId: string, _previ
     return invalid;
   }
 
-  const { data: questionId, error } = isNumber
+  const { data: questionId, error } = isBlanks
+    ? await rpc("create_test_blanks_question", {
+        p_assessment_id: testId,
+        p_objective_id: objectiveId,
+        p_prompt: prompt,
+        p_blanks: blanks,
+        p_explanation: explanation,
+        p_points: points,
+      })
+    : isNumber
     ? await rpc("create_test_number_question", {
         p_assessment_id: testId,
         p_objective_id: objectiveId,
@@ -157,7 +175,7 @@ export async function writeTestQuestion(courseId: string, testId: string, _previ
       p_question_id: questionId,
       p_prompt_html: rich.promptHtml,
       p_explanation_html: rich.explanationHtml,
-      p_choices_html: isNumber ? null : rich.choicesHtml,
+      p_choices_html: isNumber || isBlanks ? null : rich.choicesHtml,
     });
     if (saved.error) {
       refresh(courseId);

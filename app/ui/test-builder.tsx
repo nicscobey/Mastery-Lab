@@ -2,9 +2,11 @@
 
 import { plainText } from "@/lib/question-pictures";
 import Link from "next/link";
-import { useActionState, useId, useRef, useState, useTransition } from "react";
+import { useActionState, useCallback, useId, useRef, useState, useTransition } from "react";
 import { inputClass, primaryButtonClass } from "@/app/ui/form-styles";
 import { NumberAnswerFields } from "@/app/ui/number-answer-fields";
+import { BlankFields } from "@/app/ui/blank-fields";
+import type { BlankSpec } from "@/lib/blanks-answer";
 import { FullEditor } from "@/app/ui/editor/full-editor";
 import { QuestionRichField } from "@/app/ui/question-rich-field";
 import { correctLabel } from "@/lib/class-units";
@@ -568,15 +570,21 @@ function WriteFields({
   const [choices, setChoices] = useState(() => [0, 1, 2, 3].map((key) => ({ key, body: "" })));
   const [correct, setCorrect] = useState<number | null>(null);
   const [saveTo, setSaveTo] = useState<"test" | "existing" | "new">("test");
-  const [answerType, setAnswerType] = useState<"choice" | "choices" | "number">("choice");
+  const [answerType, setAnswerType] = useState<"choice" | "choices" | "number" | "blanks">("choice");
+  // Fill in the blanks (K3): the blanks in the question, in order, and each one's answer.
+  const [prompt, setPrompt] = useState({ plain: "", html: "" });
+  const [blankKeys, setBlankKeys] = useState<string[]>([]);
+  const [blankSpecs, setBlankSpecs] = useState<Record<string, BlankSpec>>({});
+  const onBlankKeys = useCallback((keys: string[]) => setBlankKeys((old) => (old.join() === keys.join() ? old : keys)), []);
   // All that apply: the right choices, by key.
   const [rightKeys, setRightKeys] = useState<number[]>([]);
   const multi = answerType === "choices";
 
-  function chooseType(next: "choice" | "choices" | "number") {
+  function chooseType(next: "choice" | "choices" | "number" | "blanks") {
     if (next === answerType) return;
     const filled = choices.filter((c) => c.body.trim()).length;
-    if (next === "number" && filled > 0 && !window.confirm(`Switch to a number answer? Saving removes the ${filled} ${filled === 1 ? "choice" : "choices"}.`)) return;
+    if (next === "blanks" && filled > 0 && answerType !== "number" && !window.confirm(`Switch to fill in the blanks? Saving removes the ${filled} ${filled === 1 ? "choice" : "choices"}.`)) return;
+    if (next === "number" && answerType !== "blanks" && filled > 0 && !window.confirm(`Switch to a number answer? Saving removes the ${filled} ${filled === 1 ? "choice" : "choices"}.`)) return;
     // One answer <-> All that apply keeps what is marked right.
     if (next === "choices" && answerType === "choice" && correct !== null && rightKeys.length === 0 && choices[correct]) setRightKeys([choices[correct].key]);
     if (next === "choice" && answerType === "choices") {
@@ -591,9 +599,17 @@ function WriteFields({
       <input type="hidden" name="correct" value={correct === null ? "" : correct + 1} />
       <input type="hidden" name="answerType" value={answerType} />
       <input type="hidden" name="correctSet" value={choices.flatMap((c, i) => (rightKeys.includes(c.key) ? [i + 1] : [])).join(",")} />
-      <QuestionRichField name="prompt" label="Question" initialText="" where="question" testId="write-prompt" />
-      <div role="radiogroup" aria-label="Answer type" className="inline-flex rounded-lg border border-slate-300 p-0.5" data-testid="answer-type">
-        {(["choice", "choices", "number"] as const).map((t) => (
+      <QuestionRichField
+        name="prompt"
+        label="Question"
+        initialText=""
+        where="question"
+        testId="write-prompt"
+        onChange={(plain, html) => setPrompt({ plain, html })}
+        blanks={{ onKeys: onBlankKeys, canAdd: answerType === "blanks", count: blankKeys.length }}
+      />
+      <div role="radiogroup" aria-label="Answer type" className="inline-flex flex-wrap rounded-lg border border-slate-300 p-0.5" data-testid="answer-type">
+        {(["choice", "choices", "number", "blanks"] as const).map((t) => (
           <button
             key={t}
             type="button"
@@ -603,11 +619,19 @@ function WriteFields({
             className={`rounded-md px-3 py-1.5 text-sm font-medium ${answerType === t ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-100"}`}
             data-testid={`answer-type-${t}`}
           >
-            {t === "choice" ? "One answer" : t === "choices" ? "All that apply" : "Number"}
+            {t === "choice" ? "One answer" : t === "choices" ? "All that apply" : t === "number" ? "Number" : "Fill in the blanks"}
           </button>
         ))}
       </div>
-      {answerType === "number" ? (
+      {answerType === "blanks" ? (
+        <BlankFields
+          keys={blankKeys}
+          specs={blankSpecs}
+          onSpec={(key, spec) => setBlankSpecs((all) => ({ ...all, [key]: spec }))}
+          promptHtml={prompt.html}
+          promptText={prompt.plain}
+        />
+      ) : answerType === "number" ? (
         <NumberAnswerFields initial={null} />
       ) : (
       <fieldset>

@@ -1,4 +1,5 @@
 import { io } from "next/cache";
+import type { BlankLayout } from "@/lib/blanks-answer";
 import type { PictureMap } from "@/lib/question-pictures";
 import { resultPictures, withPaperPictures } from "@/lib/question-pictures-data";
 import { isUuid } from "@/lib/classes";
@@ -184,7 +185,12 @@ export type MyResult = {
         /** Null for a number question. */
         correctChoiceId: string | null;
         correct: boolean;
-        answerType: "choice" | "choices" | "number";
+        answerType: "choice" | "choices" | "number" | "blanks";
+        /** Fill in the blanks: the boxes, what was written, each blank right or wrong, the right answers. */
+        blanks?: BlankLayout[];
+        blankAnswers?: string[] | null;
+        blankResults?: boolean[] | null;
+        blanksShown?: string[] | null;
         /** All that apply: the boxes ticked, the right ones, and the points this answer earned (part points). */
         choiceIds?: string[] | null;
         correctChoiceIds?: string[] | null;
@@ -247,6 +253,15 @@ export function toResult(r: Row): MyResult {
           typedUnit: (a.typed_unit as string | null) ?? null,
           offPart: a.off_part === "number" || a.off_part === "sig_figs" || a.off_part === "units" ? a.off_part : null,
           numberAnswer: (a.number_answer as ShownAnswer | null) ?? null,
+          ...(a.answer_type === "blanks"
+            ? {
+                answerType: "blanks" as const,
+                blanks: (a.blanks as BlankLayout[] | null) ?? [],
+                blankAnswers: (a.blank_answers as string[] | null) ?? null,
+                blankResults: (a.blank_results as boolean[] | null) ?? null,
+                blanksShown: (a.blanks_shown as string[] | null) ?? null,
+              }
+            : {}),
         }))
       : null,
   };

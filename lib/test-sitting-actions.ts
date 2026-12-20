@@ -111,6 +111,38 @@ export async function saveTestChoicesAnswer(
   return { ok: true, value: data as SaveReply };
 }
 
+/** Fill in the blanks: what's in each blank, in order (all empty clears the answer), and flag. */
+export async function saveTestBlanksAnswer(
+  attemptId: string,
+  questionId: string,
+  blanks: string[],
+  flagged: boolean,
+  clientAt: string,
+): Promise<Result<SaveReply>> {
+  if (
+    !isUuid(attemptId) ||
+    !isUuid(questionId) ||
+    !Array.isArray(blanks) ||
+    blanks.length < 1 ||
+    blanks.length > 20 ||
+    !blanks.every((b) => typeof b === "string" && b.length <= 500) ||
+    typeof flagged !== "boolean"
+  ) {
+    return { ok: false, error: RELOAD };
+  }
+  const at = Number.isNaN(Date.parse(clientAt)) ? null : clientAt;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("save_assessment_blanks_answer", {
+    p_attempt_id: attemptId,
+    p_question_id: questionId,
+    p_blanks: blanks,
+    p_flagged: flagged,
+    p_client_at: at,
+  });
+  if (error || !data) return { ok: false, error: error ? explain(error) : TRY_AGAIN };
+  return { ok: true, value: data as SaveReply };
+}
+
 /** The plain form the database reads (lib/number-answer.ts writes it). */
 const PLAIN = /^-?[0-9]+(?:\.[0-9]*)?(?:e[+-]?[0-9]{1,3})?$/;
 

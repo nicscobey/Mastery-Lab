@@ -9,7 +9,7 @@ import { QUESTION_PICTURES_BUCKET } from "@/lib/question-pictures-data";
 import { readRichQuestion, type RichQuestion } from "@/lib/question-rich";
 import { createClient } from "@/lib/supabase/server";
 import { MAX_CHOICES, MIN_CHOICES } from "@/lib/choice-letters";
-import { blankNumbers } from "@/lib/blanks-answer";
+import { BLANKS_LEFT, blankNumbers, blanksProblem, readBlanks } from "@/lib/blanks-answer";
 
 // Every write goes through a database RPC, which checks ownership, question
 // state (issued questions are frozen) and the pool rules. These actions
@@ -264,27 +264,6 @@ function readCorrectSet(formData: FormData): number[] {
   return [...new Set(all)].sort((a, b) => a - b);
 }
 
-const BLANKS_LEFT = "The question has blanks in it. Choose Fill in the blanks, or take the blanks out of the question.";
-
-/** The blanks a form posted (JSON, in order), or null if they can't be read. */
-function readBlanks(formData: FormData): unknown[] | null {
-  try {
-    const list = JSON.parse(String(formData.get("blanks") ?? ""));
-    return Array.isArray(list) ? list : null;
-  } catch {
-    return null;
-  }
-}
-
-/** A plain message for the blanks before anything is sent, or null. */
-async function blanksProblem(prompt: string, blanks: unknown[] | null): Promise<string | null> {
-  if (!blanks) return RELOAD;
-  const numbers = blankNumbers(prompt);
-  if (numbers.length === 0) return "Add a blank to the question: put the cursor where the student fills something in and choose Add a blank.";
-  if (numbers.length !== blanks.length) return RELOAD;
-  return null;
-}
-
 /** The Fill in the blanks half of saveQuestion (K3): the blanks come as JSON in "blanks", in order. */
 async function saveBlanksQuestion(
   questionId: string | null,
@@ -292,7 +271,7 @@ async function saveBlanksQuestion(
   formData: FormData,
 ): Promise<FormState> {
   const blanks = readBlanks(formData);
-  const problem = await blanksProblem(v.prompt, blanks);
+  const problem = blanksProblem(v.prompt, blanks);
   if (problem) return { error: problem };
   const supabase = await createClient();
   let id = questionId;

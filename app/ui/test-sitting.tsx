@@ -25,7 +25,9 @@ import {
   type AttemptState,
   type PaperQuestion,
 } from "@/lib/test-sitting";
-import { reachQuestion, saveTestAnswer, saveTestChoicesAnswer, saveTestNumberAnswer, startTestAttempt, submitTestAttempt, testHeartbeat } from "@/lib/test-sitting-actions";
+import { BlanksText } from "@/app/ui/blanks-text";
+import { blanksPoints, checkBlanks, type BlankSpec } from "@/lib/blanks-answer";
+import { reachQuestion, saveTestAnswer, saveTestBlanksAnswer, saveTestChoicesAnswer, saveTestNumberAnswer, startTestAttempt, submitTestAttempt, testHeartbeat } from "@/lib/test-sitting-actions";
 import { EMPTY_ANSWER, NumberAnswerInput, readAnswer, type TypedAnswer } from "@/app/ui/number-answer-input";
 import { checkNumber, hintFor, readNumber, showNumber, shownAnswerText, type NumberSpec } from "@/lib/number-answer";
 import { CHOICE_LETTERS } from "@/lib/choice-letters";
@@ -44,12 +46,15 @@ import { answersLine, partPoints, rightLetters, SELECT_ALL, tickCounts } from "@
 type Phase = "rules" | "gate" | "paper" | "done";
 /** A choice, or (a number question) what's in the boxes; never both. */
 /** `ticks`: All that apply's ticked boxes (null for other questions). */
-type Answer = { choice: string | null; typed: TypedAnswer | null; flagged: boolean; ticks?: string[] | null };
-type Preview = { keys: Record<string, string | string[] | NumberSpec>; minutes: number };
+/** fills: Fill in the blanks, what's in each blank (all empty: no answer). */
+type Answer = { choice: string | null; typed: TypedAnswer | null; flagged: boolean; ticks?: string[] | null; fills?: string[] | null };
+type PreviewKey = string | string[] | NumberSpec | BlankSpec[];
+type Preview = { keys: Record<string, PreviewKey>; minutes: number };
 
 /** The boxes as saved: the plain form, or null (empty, or it can't be read). */
 const typedPlain = (a: Answer | undefined) => (a?.typed && a.typed.number.trim() ? (readNumber(a.typed.number, a.typed.exponent)?.plain ?? null) : null);
-const isAnswered = (a: Answer | undefined) => Boolean(a && (a.choice !== null || typedPlain(a) !== null || (a.ticks?.length ?? 0) > 0));
+const filledIn = (a: Answer | undefined) => (a?.fills ?? []).some((b) => b.trim() !== "");
+const isAnswered = (a: Answer | undefined) => Boolean(a && (a.choice !== null || typedPlain(a) !== null || (a.ticks?.length ?? 0) > 0 || filledIn(a)));
 
 type EventKind =
   | "left"
@@ -227,6 +232,7 @@ function answersOf(state: AttemptState | null): Record<string, Answer> {
         choice: q.choice_id,
         typed: q.answer_type === "number" ? (q.typed_answer ? { number: q.typed_answer, exponent: "", unit: q.typed_unit ?? "" } : EMPTY_ANSWER) : null,
         ticks: q.answer_type === "choices" ? (q.choice_ids ?? []) : null,
+        fills: q.answer_type === "blanks" ? (q.blanks ?? []).map((_, i) => q.blank_answers?.[i] ?? "") : null,
         flagged: q.flagged,
       },
     ]),
@@ -331,6 +337,7 @@ function Sitting({
       choice_id: answers[q.question_id]?.choice ?? null,
       typed_answer: typedPlain(answers[q.question_id]),
       choice_ids: answers[q.question_id]?.ticks ?? null,
+      blank_answers: answers[q.question_id]?.fills ?? null,
       flagged: answers[q.question_id]?.flagged ?? false,
     })),
   );
@@ -419,7 +426,9 @@ function Sitting({
         const [questionId, value] = queue.current.entries().next().value as [string, Answer];
         const asked = numberQuestions.get(questionId);
         const reading = value.typed ? readAnswer(value.typed, asked ?? false) : null;
-        const r = value.ticks
+        const r = value.fills
+          ? await saveTestBlanksAnswer(attemptId, questionId, value.fills, value.flagged, new Date().toISOString())
+          : value.ticks
           ? await saveTestChoicesAnswer(attemptId, questionId, value.ticks, value.flagged, new Date().toISOString())
           : asked === undefined
             ? await saveTestAnswer(attemptId, questionId, value.choice, value.flagged, new Date().toISOString())
@@ -454,13 +463,23 @@ function Sitting({
     if (!paused && queue.current.size > 0) void flush();
   }, [paused, flush]);
 
+  /** A typed blank changed (a dropdown alone saves at once). */
+  function typedChange(questionId: string, before: string[], next: string[]) {
+    const layout = paper.find((q) => q.question_id === questionId)?.blanks ?? [];
+    return next.some((v, i) => v !== before[i] && layout[i]?.kind !== "dropdown");
+  }
+
   function change(questionId: string, next: Answer) {
     const before = answers[questionId];
     setAnswers((a) => ({ ...a, [questionId]: next }));
     queue.current.set(questionId, next);
     // Typing saves a moment after the last key (the queue keeps the latest);
     // a choice or a flag saves at once.
-    if (next.typed && before?.typed && next.typed !== before.typed && next.flagged === before.flagged) {
+    const typing =
+      (next.typed && before?.typed && next.typed !== before.typed) ||
+      // A typed blank: a dropdown saves at once.
+      (next.fills && before?.fills && next.fills !== before.fills && typedChange(questionId, before.fills, next.fills));
+    if (typing && next.flagged === before?.flagged) {
       if (typingTimer.current) clearTimeout(typingTimer.current);
       // Not saved yet: say so until it is.
       if (live) setSaving(true);
@@ -1059,10 +1078,38 @@ function QuestionCard({
           Flag for review
         </label>
       </div>
+      {q.answer_type === "blanks" ? (
+        <div className="mt-2">
+          <BlanksText
+            html={q.prompt_html}
+            text={q.prompt}
+            pictures={q.pictures}
+            layout={q.blanks ?? []}
+            values={answer.fills ?? []}
+            onChange={(i, v) => {
+              const fills = (q.blanks ?? []).map((_, j) => (j === i ? v : (answer.fills?.[j] ?? "")));
+              onChange({ ...answer, fills });
+            }}
+            disabled={disabled}
+            testId={`test-blanks-${number}`}
+          />
+          {filledIn(answer) && (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => onChange({ ...answer, fills: (q.blanks ?? []).map(() => "") })}
+              className="mt-2 text-xs font-medium text-slate-500 hover:text-slate-800"
+            >
+              Clear answer
+            </button>
+          )}
+        </div>
+      ) : (
       <div className="mt-2">
         <QuestionText text={q.prompt} html={q.prompt_html} pictures={q.pictures} />
       </div>
-      {q.answer_type === "number" ? (
+      )}
+      {q.answer_type === "blanks" ? null : q.answer_type === "number" ? (
         <div className="mt-3">
           <NumberAnswerInput
             value={answer.typed ?? EMPTY_ANSWER}
@@ -1147,10 +1194,16 @@ function QuestionCard({
 }
 
 /** The teacher's preview: right by the key passed in (a choice's id, or a number key, checked as the database would). */
-function previewPoints(q: PaperQuestion, a: Answer | undefined, key: string | string[] | NumberSpec | undefined): number {
+function previewPoints(q: PaperQuestion, a: Answer | undefined, key: PreviewKey | undefined): number {
   const pts = Number(q.points);
+  // Fill in the blanks: right blanks / blanks of the points, as the database gives them.
+  if (q.answer_type === "blanks") {
+    if (!Array.isArray(key) || !filledIn(a)) return 0;
+    const c = checkBlanks(key as BlankSpec[], a?.fills ?? []);
+    return blanksPoints(pts, c.right, c.total);
+  }
   // All that apply: part points, as the database gives them.
-  if (Array.isArray(key)) return a?.ticks?.length ? partPoints(pts, tickCounts(a.ticks, key), q.choices.length) : 0;
+  if (Array.isArray(key)) return a?.ticks?.length ? partPoints(pts, tickCounts(a.ticks, key as string[]), q.choices.length) : 0;
   return previewRight(q, a, key) ? pts : 0;
 }
 
@@ -1241,7 +1294,7 @@ export function AnswerList({ answers }: { answers: NonNullable<MyResult["answers
             Question {a.position} ·{" "}
             {a.correct ? (
               <span className="text-accent-700">Right</span>
-            ) : a.answerType === "choices" && (a.earned ?? 0) > 0 ? (
+            ) : (a.answerType === "choices" || a.answerType === "blanks") && (a.earned ?? 0) > 0 ? (
               <span className="text-amber-800" data-testid="part-points">
                 Partly right: {a.earned} of {a.points} {a.points === 1 ? "point" : "points"}
               </span>
@@ -1249,10 +1302,27 @@ export function AnswerList({ answers }: { answers: NonNullable<MyResult["answers
               <span className="text-red-700">Wrong</span>
             )}
           </p>
+          {a.answerType === "blanks" ? (
+            <div className="mt-2">
+              <BlanksText
+                html={a.promptHtml}
+                text={a.prompt}
+                pictures={a.pictures}
+                layout={a.blanks ?? []}
+                values={a.blankAnswers ?? []}
+                disabled
+                results={a.blankAnswers ? a.blankResults : (a.blanks ?? []).map(() => false)}
+                shown={a.blanksShown}
+                testId={`result-blanks-${a.position}`}
+              />
+              {!a.blankAnswers && <p className="mt-2 text-xs text-slate-500">Not answered</p>}
+            </div>
+          ) : (
           <div className="mt-2">
             <QuestionText text={a.prompt} html={a.promptHtml} pictures={a.pictures} />
           </div>
-          {a.answerType === "number" ? (
+          )}
+          {a.answerType === "blanks" ? null : a.answerType === "number" ? (
             <div className="mt-3 space-y-1 text-sm" data-testid="test-answer-number">
               <p className={a.correct ? "text-accent-800" : "text-slate-800"}>
                 Your answer: {a.typedAnswer ? `${showNumber(a.typedAnswer)}${a.typedUnit ? ` ${a.typedUnit}` : ""}` : "Not answered"}

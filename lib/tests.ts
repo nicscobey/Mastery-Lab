@@ -1,4 +1,5 @@
 import { io } from "next/cache";
+import { layoutOf, specFromKey, type BlankKey, type BlankSpec } from "@/lib/blanks-answer";
 import { isUuid } from "@/lib/classes";
 import type { ClassContent, ClassTest } from "@/lib/class-content";
 import { toAttemptCounts, type AttemptCounts } from "@/lib/gradebook";
@@ -258,7 +259,7 @@ const empty = () => Promise.resolve({ data: [] as never[], error: null });
 export async function getTestPreview(builder: TestBuilder): Promise<{
   paper: PaperQuestion[];
   /** The right choice's id, All that apply's right ids, or a number question's key. */
-  keys: Record<string, string | string[] | NumberSpec>;
+  keys: Record<string, string | string[] | NumberSpec | BlankSpec[]>;
 }> {
   await io();
   const picked: { questionId: string; points: number }[] = [];
@@ -278,18 +279,29 @@ export async function getTestPreview(builder: TestBuilder): Promise<{
   const ids = order.map((p) => p.questionId);
   if (ids.length === 0) return { paper: [], keys: {} };
   const supabase = await createClient();
-  const [questions, choices, keys, choiceKeys] = await Promise.all([
+  const [questions, choices, keys, choiceKeys, blankKeys] = await Promise.all([
     supabase.from("questions").select("id, prompt, answer_type").in("id", ids),
     supabase.from("question_choices").select("id, question_id, body, position").in("question_id", ids).order("position"),
     supabase.from("question_answer_keys").select("question_id, correct_choice_id").in("question_id", ids),
     supabase.from("question_choice_keys").select("question_id, choice_id").in("question_id", ids),
+    supabase
+      .from("question_blank_keys")
+      .select("question_id, position, kind, answers, correct_option, rule, match_case, shuffle")
+      .in("question_id", ids)
+      .order("position"),
   ]);
-  if (questions.error || choices.error || keys.error || choiceKeys.error) throw new Error("Could not build the preview.");
+  if (questions.error || choices.error || keys.error || choiceKeys.error || blankKeys.error) throw new Error("Could not build the preview.");
   const numberIds = (questions.data ?? []).filter((q) => q.answer_type === "number").map((q) => q.id as string);
   const numbers = await loadNumberSpecs(supabase, numberIds);
   if (!numbers) throw new Error("Could not build the preview.");
   const prompt = new Map((questions.data ?? []).map((q) => [q.id as string, q.prompt as string]));
   const multi = new Set((questions.data ?? []).filter((q) => q.answer_type === "choices").map((q) => q.id as string));
+  // Fill in the blanks: each question's blanks, as the teacher wrote them.
+  const blanksOf = new Map<string, BlankSpec[]>();
+  for (const q of questions.data ?? []) {
+    if (q.answer_type !== "blanks") continue;
+    blanksOf.set(q.id as string, ((blankKeys.data ?? []) as (BlankKey & { question_id: string })[]).filter((k) => k.question_id === q.id).map(specFromKey));
+  }
   const paper = order.map((p, i) => {
     const own = (choices.data ?? []).filter((c) => c.question_id === p.questionId).map((c) => ({ id: c.id as string, body: c.body as string }));
     return {
@@ -300,14 +312,24 @@ export async function getTestPreview(builder: TestBuilder): Promise<{
       choices: builder.test.shuffleChoices ? shuffle(own) : own,
       choice_id: null,
       flagged: false,
-      answer_type: numbers.has(p.questionId) ? ("number" as const) : multi.has(p.questionId) ? ("choices" as const) : ("choice" as const),
+      answer_type: blanksOf.has(p.questionId)
+        ? ("blanks" as const)
+        : numbers.has(p.questionId)
+          ? ("number" as const)
+          : multi.has(p.questionId)
+            ? ("choices" as const)
+            : ("choice" as const),
+      blanks: blanksOf.has(p.questionId)
+        ? layoutOf(blanksOf.get(p.questionId)!).map((l, j) => (l.options && blanksOf.get(p.questionId)![j].shuffle ? { ...l, options: shuffle(l.options) } : l))
+        : null,
+      blank_answers: null,
       choice_ids: null,
       asks_unit: Boolean(numbers.get(p.questionId)?.unit),
       typed_answer: null,
       typed_unit: null,
     };
   });
-  const keyOf: Record<string, string | string[] | NumberSpec> = {};
+  const keyOf: Record<string, string | string[] | NumberSpec | BlankSpec[]> = {};
   for (const k of keys.data ?? []) if (k.correct_choice_id) keyOf[k.question_id as string] = k.correct_choice_id as string;
   for (const k of choiceKeys.data ?? []) {
     const id = k.question_id as string;
@@ -315,6 +337,7 @@ export async function getTestPreview(builder: TestBuilder): Promise<{
     keyOf[id] = [...list, k.choice_id as string];
   }
   for (const [id, spec] of numbers) keyOf[id] = spec;
+  for (const [id, specs] of blanksOf) keyOf[id] = specs;
   return { paper, keys: keyOf };
 }
 
