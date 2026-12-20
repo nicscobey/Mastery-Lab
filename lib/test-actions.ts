@@ -101,6 +101,18 @@ export async function writeTestQuestion(courseId: string, testId: string, _previ
   }
   if (explanation.length > 5000) return { error: "Keep the explanation to 5,000 characters or fewer." };
   if (rich?.problem) return { error: rich.problem };
+  // Pictures (as the bank's editor posts them), read before anything is made.
+  const picturesRaw = formData.get("pictures");
+  let pictures: unknown = null;
+  if (picturesRaw !== null) {
+    try {
+      pictures = JSON.parse(String(picturesRaw)) as unknown;
+    } catch {
+      return invalid;
+    }
+    if (!Array.isArray(pictures)) return invalid;
+    if (pictures.length > 20) return { error: "A question can have up to 20 pictures." };
+  }
   const pointsError = pointsProblem(points);
   if (pointsError) return { error: pointsError };
 
@@ -169,6 +181,14 @@ export async function writeTestQuestion(courseId: string, testId: string, _previ
   if (error) {
     refresh(courseId);
     return { error: saveTo === "new" ? `The new skill was made, but the question wasn't saved: ${error}` : error };
+  }
+  // Its pictures first: the formatted text points at them.
+  if (pictures && typeof questionId === "string") {
+    const placed = await rpc("set_question_pictures", { p_question_id: questionId, p_pictures: pictures });
+    if (placed.error) {
+      refresh(courseId);
+      return { error: `The question was added, but not its pictures: ${placed.error} Edit the question to add them again.` };
+    }
   }
   if (rich && typeof questionId === "string") {
     const saved = await rpc("set_question_rich_text", {

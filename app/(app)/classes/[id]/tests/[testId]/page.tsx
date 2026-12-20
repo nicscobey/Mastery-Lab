@@ -218,6 +218,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
         questions: (
           <TestQuestions
             courseId={courseId}
+            teacherId={user.id}
             testId={test.id}
             ownSkillId={test.ownSkillId}
             items={items}
