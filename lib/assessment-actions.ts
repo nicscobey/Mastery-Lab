@@ -9,7 +9,8 @@ import { RELOAD, TRY_AGAIN, saveError } from "@/lib/db-errors";
 import { toAttemptCounts, toAttemptsAllowed, toAttemptWait, type AttemptCounts, type AttemptWait } from "@/lib/gradebook";
 import { testPath } from "@/lib/paths";
 import { isSheetId } from "@/lib/reference-sheets/registry";
-import { RICH_TEXT_MAX_LENGTH, richTextToPlain, sanitizeRichText } from "@/lib/rich-text";
+import { INSTRUCTIONS_MAX_LENGTH, instructionsHasContent } from "@/lib/instructions";
+import { sanitizeRich } from "@/lib/rich-text-levels";
 import { isDate, meetingOn, nextDate, shortDate, zonesOf, type Meeting } from "@/lib/school-meetings";
 import { todayIn } from "@/lib/school-calendar";
 import { createClient } from "@/lib/supabase/server";
@@ -58,9 +59,9 @@ export async function saveAssessmentSettings(courseId: string, testId: string, s
       clean.title = title;
     } else if (key === "instructions_html") {
       if (typeof value !== "string") return invalid;
-      const html = sanitizeRichText(value);
-      if (html.length > RICH_TEXT_MAX_LENGTH) return { error: "Keep the instructions shorter.", retry: false };
-      clean.instructions_html = richTextToPlain(html) || /<img /.test(html) ? html : "";
+      const html = sanitizeRich(value, "full");
+      if (html.length > INSTRUCTIONS_MAX_LENGTH) return { error: "These instructions are too long to save. Shorten them, or put the long part in a resource.", retry: false };
+      clean.instructions_html = instructionsHasContent(html) ? html : "";
     } else if (key === "time_limit_minutes") {
       if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 300) return { error: "1 to 300 minutes.", retry: false };
       clean[key] = value;

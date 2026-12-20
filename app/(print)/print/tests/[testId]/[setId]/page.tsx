@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PrintNow } from "@/app/ui/print-now";
 import { SHEET_VIEWS } from "@/app/ui/reference-sheets/sheets";
-import { RichText } from "@/app/ui/rich-text";
+import { RichContent } from "@/app/ui/rich-content";
 import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { copyVersions, keyVersions, letter, pointsLabel, summaryGrid, totalPoints, type PrintedQuestion } from "@/lib/print";
@@ -108,7 +108,7 @@ function Copy({ set, version }: { set: PrintSet; version: number }) {
                   ))}
                 </div>
               )}
-              {o.instructions && set.instructionsHtml && <RichText html={set.instructionsHtml} className="mt-4" />}
+              {o.instructions && set.instructionsHtml && <RichContent html={set.instructionsHtml} className="mt-4" />}
               {o.points && <p className="mt-3 text-sm">Total: {pointsLabel(totalPoints(questions))}</p>}
               <ol className="mt-6 space-y-6">
                 {questions.map((q, i) => (

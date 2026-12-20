@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { useInBrowser } from "@/app/ui/local-time";
 import { StudentTools } from "@/app/ui/student-tools/student-tools";
-import { RichText } from "@/app/ui/rich-text";
+import { RichContent } from "@/app/ui/rich-content";
 import { createClient } from "@/lib/supabase/client";
 import { createFullscreenGrace } from "@/lib/fullscreen-grace";
 import { allowedSheets, SHEETS } from "@/lib/reference-sheets/registry";
@@ -1191,7 +1191,7 @@ export function TestRules({
       <p className="mt-1 text-slate-600" data-testid="test-size">
         {questions} {questions === 1 ? "question" : "questions"} · {minutes} {minutes === 1 ? "minute" : "minutes"}
       </p>
-      {instructionsHtml && <RichText html={instructionsHtml} className="mt-3 text-slate-700" testId="test-instructions" />}
+      {instructionsHtml && <RichContent html={instructionsHtml} className="mt-3 text-slate-700" testId="test-instructions" />}
       <ul className="mt-4 list-disc space-y-1.5 pl-5 text-slate-700">
         <li data-testid="test-minutes">
           You&rsquo;ll have {minutes} {minutes === 1 ? "minute" : "minutes"}

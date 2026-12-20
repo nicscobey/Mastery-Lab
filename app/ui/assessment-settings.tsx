@@ -7,7 +7,7 @@ import { useLiveSettings, useSetTabStatus } from "@/app/ui/assessment-shell";
 import { Card } from "@/app/ui/card";
 import { CodeLockControl } from "@/app/ui/code-lock-control";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
-import { RichTextEditor } from "@/app/ui/rich-text-editor";
+import { FullEditor } from "@/app/ui/editor/full-editor";
 import { SavedCheck, useAutosave, type SaveResult } from "@/app/ui/save-status";
 import { useToast } from "@/app/ui/toast";
 import {
@@ -418,7 +418,8 @@ function InstructionsField({ courseId, testId, initial, disabled }: { courseId: 
       {disabled ? (
         <p className="text-sm text-slate-500">Instructions can&rsquo;t change while it&rsquo;s archived.</p>
       ) : (
-        <RichTextEditor
+        <FullEditor
+          level="full"
           label="Instructions (optional)"
           value={initial}
           onChange={(html) => save.schedule(html)}

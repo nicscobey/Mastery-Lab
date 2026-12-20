@@ -8,7 +8,7 @@ import { CategoryField, ChoiceField, NotDefault, SheetsField } from "@/app/ui/as
 import { Card } from "@/app/ui/card";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { usePracticeCategory } from "@/app/ui/practice-shell";
-import { RichTextEditor } from "@/app/ui/rich-text-editor";
+import { FullEditor } from "@/app/ui/editor/full-editor";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
 import { useToast } from "@/app/ui/toast";
 import { CALCULATOR_CHOICES, defaultsBarText, type Calculator } from "@/lib/assessment-page";
@@ -206,7 +206,8 @@ function InstructionsField({ courseId, reviewId, initial, disabled }: { courseId
       {disabled ? (
         <p className="text-sm text-slate-500">Instructions can&rsquo;t change while it&rsquo;s archived.</p>
       ) : (
-        <RichTextEditor
+        <FullEditor
+          level="full"
           label="Instructions (optional)"
           value={initial}
           onChange={(html) => save.schedule(html)}

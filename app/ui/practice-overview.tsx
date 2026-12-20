@@ -4,7 +4,7 @@ import { LocalTime } from "@/app/ui/local-time";
 import { PracticeButton } from "@/app/ui/practice-button";
 import { ProgressBar } from "@/app/ui/progress-bar";
 import { ModeBadge } from "@/app/ui/review-status";
-import { RichText } from "@/app/ui/rich-text";
+import { RichContent } from "@/app/ui/rich-content";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { MASTERY_RULE } from "@/lib/mastery-rule";
 import type { ObjectiveProgress, PracticeOverview as Overview } from "@/lib/practice";
@@ -92,7 +92,7 @@ export function PracticeOverview({ overview: a }: { overview: Overview }) {
       )}
       {a.instructionsHtml && (
         <div className="mt-4 max-w-3xl rounded-xl border border-slate-200 bg-white px-5 py-4" data-testid="practice-instructions">
-          <RichText html={a.instructionsHtml} />
+          <RichContent html={a.instructionsHtml} />
         </div>
       )}
 
