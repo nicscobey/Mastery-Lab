@@ -2,11 +2,13 @@ import Link from "next/link";
 import { classSyllabusPath, studentResourcePath } from "@/lib/paths";
 import { Card } from "@/app/ui/card";
 import { RichContent } from "@/app/ui/rich-content";
-import { secondaryButtonClass } from "@/app/ui/form-styles";
+import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { StatusBadge } from "@/app/ui/student-class-list";
-import { AssignmentRow, ResourceRow, SkillChip, studentSkillsPath } from "@/app/ui/student-work";
+import { LocalTime } from "@/app/ui/local-time";
+import { AssignmentRow, KindLabel, ROW_LINK, ResourceRow, SkillChip, assignmentAction, studentSkillsPath, workLine } from "@/app/ui/student-work";
 import { openUnitId, skillsWord } from "@/lib/student-pages";
-import type { StudentAssignment, StudentCourse, StudentNoteItem, StudentResourceItem, StudentSkill } from "@/lib/student-pages-data";
+import type { StudentAssignment, StudentCourse, StudentNoteItem, StudentResourceItem, StudentSkill, StudentUpcomingItem } from "@/lib/student-pages-data";
+import { statusWord, upNext } from "@/lib/student-unit-page";
 import { headingDates } from "@/lib/unit-notes";
 
 // A student's class page and its tabs ("Student — Class page" and "Student —
@@ -81,6 +83,8 @@ type UnitGroup = {
   resources: StudentResourceItem[];
   /** Shown headings and text (U2), placed among the work by position. */
   notes: StudentNoteItem[];
+  /** Practice and labs that open later (U4): "Opens Mon, Jan 12". */
+  upcoming: StudentUpcomingItem[];
   /** The unit's overview (U2); "" if none. */
   overviewHtml: string;
 };
@@ -98,6 +102,7 @@ function unitGroups(course: StudentCourse): UnitGroup[] {
     skills: course.skills.filter((s) => s.unitId === u.id),
     resources: (course.resources ?? []).filter((r) => r.unitId === u.id),
     notes: (course.notes ?? []).filter((n) => n.unitId === u.id),
+    upcoming: (course.upcoming ?? []).filter((x) => x.unitId === u.id),
     overviewHtml: u.overviewHtml ?? "",
   }));
   const known = new Set(course.units.map((u) => u.id));
@@ -111,9 +116,12 @@ function unitGroups(course: StudentCourse): UnitGroup[] {
     skills: course.skills.filter((s) => s.unitId === null || !known.has(s.unitId)),
     resources: (course.resources ?? []).filter((r) => r.unitId === null || !known.has(r.unitId)),
     notes: (course.notes ?? []).filter((n) => n.unitId === null || !known.has(n.unitId)),
+    upcoming: (course.upcoming ?? []).filter((x) => x.unitId === null || !known.has(x.unitId)),
     overviewHtml: "",
   });
-  return groups.filter((g) => g.assignments.length > 0 || g.resources.length > 0 || g.notes.length > 0 || g.overviewHtml !== "");
+  return groups.filter(
+    (g) => g.assignments.length > 0 || g.resources.length > 0 || g.notes.length > 0 || g.upcoming.length > 0 || g.overviewHtml !== "",
+  );
 }
 
 export function UnitWork({ course }: { course: StudentCourse }) {
@@ -125,6 +133,7 @@ export function UnitWork({ course }: { course: StudentCourse }) {
 
   return (
     <div className="mt-8 space-y-4">
+      <UpNext course={course} />
       {(course.pinned?.length ?? 0) > 0 && (
         <section aria-labelledby="pinned-title" className="rounded-xl border border-violet-200 bg-violet-50/60 px-5 py-4" data-testid="pinned-resources">
           <h2 id="pinned-title" className="text-sm font-semibold text-slate-900">
@@ -167,7 +176,9 @@ export function UnitWork({ course }: { course: StudentCourse }) {
               <span className="text-sm text-slate-500">
                 {g.skills.length > 0 && `Proficient in ${proficient} of ${g.skills.length} ${skillsWord(g.skills.length)} · `}
                 {g.assignments.length > 0
-                  ? `${done} of ${g.assignments.length} done`
+                  ? done === g.assignments.length
+                    ? `All ${done} done`
+                    : `${done} of ${g.assignments.length} done`
                   : g.resources.length > 0
                     ? `${g.resources.length} to read`
                     : "Nothing to do yet"}
@@ -178,8 +189,9 @@ export function UnitWork({ course }: { course: StudentCourse }) {
                 <RichContent html={g.overviewHtml} level="full" className="px-5 pt-4 text-sm text-slate-700" testId="unit-overview" />
               )}
               {g.skills.length > 0 && (
-                <div className="px-5 py-4">
-                  <p className="text-sm text-slate-700">
+                <div className="px-5 py-4" data-testid="my-skills-here">
+                  <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">My skills here</h3>
+                  <p className="mt-1 text-sm text-slate-700">
                     You&rsquo;re proficient in{" "}
                     <strong>
                       {proficient} of {g.skills.length} {skillsWord(g.skills.length)}
@@ -201,6 +213,7 @@ export function UnitWork({ course }: { course: StudentCourse }) {
                   ...g.assignments.map((a) => ({ position: a.position, key: `a:${a.id}`, row: <AssignmentRow key={`a:${a.id}`} a={a} showClass={false} /> })),
                   ...g.resources.map((r) => ({ position: r.position, key: `r:${r.id}`, row: <ResourceRow key={`r:${r.id}`} r={r} /> })),
                   ...g.notes.map((n) => ({ position: n.position, key: `n:${n.id}`, row: <NoteRow key={`n:${n.id}`} n={n} /> })),
+                  ...g.upcoming.map((u) => ({ position: u.position, key: `u:${u.id}`, row: <UpcomingRow key={`u:${u.id}`} u={u} /> })),
                 ]
                   .sort((x, y) => x.position - y.position)
                   .map((x) => x.row)}
@@ -239,6 +252,76 @@ function NoteRow({ n }: { n: StudentNoteItem }) {
   return (
     <li className="px-5 py-3" data-testid="student-text">
       <RichContent html={n.html} level="short" className="text-sm text-slate-700" />
+    </li>
+  );
+}
+
+/** Practice or a lab that opens later (U4, decision 2): its title and the day, so students can plan. Not a link yet. */
+function UpcomingRow({ u }: { u: StudentUpcomingItem }) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 text-slate-500" data-testid="student-upcoming">
+      <KindLabel kind={u.kind} />
+      <span className="min-w-0 flex-1 basis-48 truncate font-medium">{u.title}</span>
+      <span className="text-sm">
+        Opens <LocalTime value={u.opensAt} weekday />
+      </span>
+    </li>
+  );
+}
+
+/**
+ * Up next (U4): the 3 nearest things to do, each with when it's due, how it
+ * stands and one button. Comes first on the class page, so "what's due
+ * tomorrow?" takes a glance.
+ */
+function UpNext({ course }: { course: StudentCourse }) {
+  const items = upNext(course.assignments, new Date());
+  return (
+    <section aria-labelledby="up-next-title" className="rounded-xl border border-brand-200 bg-brand-50/50 px-5 py-4" data-testid="up-next">
+      <h2 id="up-next-title" className="text-base font-semibold text-slate-900">
+        Up next
+      </h2>
+      {items.length === 0 ? (
+        <p className="mt-1 text-sm text-slate-600">Nothing due right now.</p>
+      ) : (
+        <ul className="mt-2 divide-y divide-brand-100">
+          {items.map((a) => (
+            <UpNextRow key={`${a.kind}:${a.id}`} a={a} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function UpNextRow({ a }: { a: StudentAssignment }) {
+  const action = assignmentAction(a);
+  const word = statusWord(a);
+  const late = word === "Missing" || word === "Late";
+  return (
+    <li className="relative flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5" data-testid="up-next-item">
+      <KindLabel kind={a.kind} testKind={a.test?.kind} />
+      <div className="min-w-0 flex-1 basis-48">
+        <Link href={action.page} className={ROW_LINK}>
+          {a.title}
+        </Link>
+        <p className="mt-0.5 text-sm text-slate-600">
+          {a.dueAt ? (
+            <>
+              Due <LocalTime value={a.dueAt} />
+            </>
+          ) : (
+            "No due date"
+          )}
+          {" · "}
+          <span className={late ? "font-medium text-amber-700" : undefined} data-testid="up-next-status">
+            {word ?? workLine(a)}
+          </span>
+        </p>
+      </div>
+      <Link href={action.href} className={`relative z-10 ${primaryButtonClass}`}>
+        {action.label === "Practice" || action.label === "Resume" ? "Keep going" : action.label}
+      </Link>
     </li>
   );
 }
