@@ -308,7 +308,12 @@ export function FullEditor({
       },
       // "/" on an empty line opens the insert menu (the "/" isn't typed).
       // Pictures pasted or dropped into question text are uploaded like "Picture".
-      handlePaste: (_view, event) => addPictureFiles(event.clipboardData?.files) || addStoredFiles(event.clipboardData?.files),
+      handlePaste: (_view, event) => {
+        if (addPictureFiles(event.clipboardData?.files) || addStoredFiles(event.clipboardData?.files)) return true;
+        // Pictures pasted from another site: copied into STEMwise once the paste is in.
+        if (files && /<img[^>]+src="https?:/i.test(event.clipboardData?.getData("text/html") ?? "")) setTimeout(() => void keepPastedPictures(), 0);
+        return false;
+      },
       handleDrop: (_view, event) => addPictureFiles((event as DragEvent).dataTransfer?.files) || addStoredFiles((event as DragEvent).dataTransfer?.files),
       handleKeyDown: (view, event) => {
         if (singleLine && event.key === "Enter") return true;
@@ -381,6 +386,51 @@ export function FullEditor({
       });
     }
     return true;
+  }
+  /**
+   * Pictures pasted from other sites are copied into STEMwise, so they don't
+   * vanish when the site changes. A site that doesn't allow it keeps its
+   * link, and the page says so.
+   */
+  async function keepPastedPictures() {
+    const e = editorNow.current;
+    if (!files || !e) return;
+    const found: { src: string; alt: string }[] = [];
+    e.state.doc.descendants((node) => {
+      if (node.type.name === "image" && /^https?:/.test(String(node.attrs.src))) found.push({ src: String(node.attrs.src), alt: String(node.attrs.alt ?? "") });
+    });
+    let kept = 0;
+    for (const { src, alt } of found) {
+      let blob: Blob | null = null;
+      try {
+        const r = await fetch(src, { mode: "cors", credentials: "omit" });
+        if (r.ok) blob = await r.blob();
+      } catch {
+        blob = null;
+      }
+      if (!blob || !blob.type.startsWith("image/")) continue;
+      const name = (new URL(src).pathname.split("/").pop() || "picture").slice(0, 100);
+      const r = await files.upload(new File([blob], name, { type: blob.type }));
+      if ("problem" in r) continue;
+      const now = editorNow.current;
+      if (!now) return;
+      const tr = now.state.tr;
+      now.state.doc.descendants((node, pos) => {
+        if (node.type.name === "image" && node.attrs.src === src) {
+          tr.replaceWith(
+            tr.mapping.map(pos),
+            tr.mapping.map(pos + node.nodeSize),
+            now.schema.nodes.filePicture.create({ id: r.file.id, alt, caption: "", size: "full", width: r.file.width ? String(r.file.width) : null, height: r.file.height ? String(r.file.height) : null }),
+          );
+        }
+      });
+      now.view.dispatch(tr);
+      kept += 1;
+    }
+    const left = found.length - kept;
+    setPictureProblemText(
+      left > 0 ? `${left === 1 ? "1 pasted picture stays" : `${left} pasted pictures stay`} linked to the site it came from (that site doesn't allow copying). Download it and add it with Picture to keep a copy.` : null,
+    );
   }
   const chooseStored = (accept: string) => {
     setFileAccept(accept);
