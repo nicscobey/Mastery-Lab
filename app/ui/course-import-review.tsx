@@ -71,6 +71,7 @@ function applied(items: ImportItem[], { ids, set }: ImportChoice): ImportItem[] 
       if (set.include !== undefined) next.include = set.include;
       if (set.title !== undefined) next.title = set.title;
       if (set.target !== undefined) next.target = set.target;
+      if (set.unit_source_id !== undefined) next.unitSourceId = set.unit_source_id;
       if (set.merge_into !== undefined) {
         next.mergeInto = set.merge_into;
         next.existingId = null;
@@ -369,7 +370,7 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
                   {s.pages.length > 0 && (
                     <Rows title="Pages and assignments">
                       {s.pages.map((p) => (
-                        <PageRow key={p.id} page={p} change={change} />
+                        <PageRow key={p.id} page={p} change={change} units={unitItems} />
                       ))}
                     </Rows>
                   )}
@@ -435,8 +436,9 @@ const ROLE_NAMES: Record<string, string> = {
   files: "Files",
 };
 
-function PageRow({ page, change }: { page: ImportItem; change: Change }) {
+function PageRow({ page, change, units = [] }: { page: ImportItem; change: Change; units?: ImportItem[] }) {
   const role = page.role ?? "page";
+  const movable = (role === "page" || role === "assignment") && units.length > 0;
   return (
     <li className="px-3 py-3" data-testid="import-page">
       <div className="flex items-start gap-3">
@@ -451,7 +453,26 @@ function PageRow({ page, change }: { page: ImportItem; change: Change }) {
           {role === "syllabus" ? (
             <p className="text-sm font-medium text-slate-900">Syllabus</p>
           ) : (
-            <NameBox item={page} label={`${ROLE_NAMES[role]} name`} max={200} onChange={(title) => change([{ ids: [page.id], set: { title } }], true)} />
+            <div className={movable ? "grid gap-3 sm:grid-cols-[1fr_14rem]" : undefined}>
+              <NameBox item={page} label={`${ROLE_NAMES[role]} name`} max={200} onChange={(title) => change([{ ids: [page.id], set: { title } }], true)} />
+              {movable && (
+                <label className="text-sm text-slate-700">
+                  Put in unit
+                  <select
+                    className={inputClass}
+                    value={page.unitSourceId ?? ""}
+                    onChange={(e) => change([{ ids: [page.id], set: { unit_source_id: e.target.value || null } }])}
+                  >
+                    <option value="">No unit</option>
+                    {units.map((u) => (
+                      <option key={u.id} value={u.sourceId}>
+                        {u.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
           )}
           <Notes item={page}>
             <p>

@@ -62,9 +62,10 @@ export const cancelCourseImport = async (courseId: string, importId: string) => 
 
 export type ImportChoice = {
   ids: string[];
-  set: Partial<{ include: boolean; title: string; target: "practice" | "assessment"; merge_into: string | null; existing_id: string | null }>;
+  set: Partial<{ include: boolean; title: string; target: "practice" | "assessment"; merge_into: string | null; existing_id: string | null; unit_source_id: string | null }>;
 };
-const KEYS = new Set(["include", "title", "target", "merge_into", "existing_id"]);
+// unit_source_id: R5's "Put in unit" for pages.
+const KEYS = new Set(["include", "title", "target", "merge_into", "existing_id", "unit_source_id"]);
 
 /** Changes made on the review page, in the order they were made. */
 export async function saveImportChoices(importId: string, changes: ImportChoice[]): Promise<Failure | { ok: true }> {

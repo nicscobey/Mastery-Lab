@@ -45,6 +45,11 @@ test("pages, the front page, the syllabus and files come over as drafts, their f
   await expect(loose.getByRole("checkbox", { name: "Import A page on its own" })).not.toBeChecked();
   await expect(loose.getByRole("checkbox", { name: "Import Bake a loaf" })).not.toBeChecked();
   await expect(loose).toContainText("In Canvas, students hand something in for this.");
+  // One goes into a unit after all, so Mixing's link to it will work.
+  const alone = loose.getByTestId("import-page").filter({ has: page.getByRole("checkbox", { name: "Import A page on its own" }) });
+  await alone.getByRole("checkbox").check();
+  await alone.getByLabel("Put in unit").selectOption({ label: "Week 2: Eggs" });
+  await expect(loose.getByRole("checkbox", { name: "Import A page on its own" })).toHaveCount(0);
 
   // Saved with the import: a reload doesn't ask for the file again.
   await expect(page.getByTestId("save-status")).toContainText("Saved automatically");
@@ -54,9 +59,9 @@ test("pages, the front page, the syllabus and files come over as drafts, their f
 
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await expect(page.getByTestId("import-report")).toBeVisible({ timeout: 60_000 });
-  // Bread notes, Mixing, Handouts' Files, Start here, Class files.
-  await expect(total(page, "Resources")).toHaveText("5");
-  await page.getByTestId("import-report").getByText("5 resources", { exact: true }).click();
+  // Bread notes, Mixing, A page on its own, Handouts' Files, Start here, Class files.
+  await expect(total(page, "Resources")).toHaveText("6");
+  await page.getByTestId("import-report").getByText("6 resources", { exact: true }).click();
 
   // Mixing: its picture, its PDF's card, its link to a practice; Canvas's link only words.
   await page.getByTestId("import-report").getByRole("link", { name: "Mixing" }).click();
@@ -65,6 +70,7 @@ test("pages, the front page, the syllabus and files come over as drafts, their f
   await expect(body.locator("img").first()).toBeVisible();
   await expect(body.getByTestId("editor-file-card")).toContainText("recipe.pdf");
   await expect(body.locator('a[href^="/go/practice/"]')).toHaveText("Egg practice");
+  await expect(body.locator('a[href^="/go/resource/"]')).toHaveText("the page on its own");
   await expect(body).toContainText("Canvas grades");
   await expect(body.locator('a[href*="school.example.com"]')).toHaveCount(0);
   await expect(body.locator('a[href="https://example.org/mixing"]')).toHaveCount(1);
