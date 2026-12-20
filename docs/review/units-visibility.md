@@ -141,7 +141,8 @@ Units board; each now reads the eye's words:
 - `e2e/15-test-builder.spec.ts` (Units tab row): "Not assigned yet" →
   "Hidden from students".
 - `e2e/45-course-import.both.spec.ts`: 3 "Draft" tags in the imported
-  unit → 3 hidden eyes.
+  unit → 4 hidden eyes. The imported page (a resource) now counts too:
+  everything imported starts hidden.
 
 ## Waiting for you
 
