@@ -484,3 +484,50 @@ test('All that apply (K2): banks and quizzes make All that apply questions with 
   const [{ points }] = await s.owner('select points::float8 as points from public.assessment_items where assessment_id = $1', [made.t.result_id]);
   assert.equal(points, 4);
 });
+
+test('Fill in the blanks (K4): banks and quizzes make Fill in the blanks questions with each blank\'s key; blanks that don\'t match fail their item', async () => {
+  const course = await newCourse();
+  const blanks = [
+    { kind: 'typed', answers: ['hydroxide'], rule: 'exact', match_case: true },
+    { kind: 'dropdown', options: ['ionic', 'covalent'], correct: 1, shuffle: true },
+    { kind: 'typed', answers: ['4'], rule: 'exact', match_case: false },
+  ];
+  const fill = (id, extra = {}) => question(id, { prompt: `Question ${id}: iron(II) [blank 1], [blank 2], [blank 3]`, choices: [], correct: 0, shuffle: false, blanks, ...extra });
+  const items = [
+    unit('m1', 'Unit 1'),
+    bank('f', 2, { content: { questions: [fill('f-1'), question('f-2')] } }),
+    quiz('t', 'assessment', [{ kind: 'question', question: fill('in-t', { points: 3 }) }]),
+  ];
+  const made = await run(await staged(course, items));
+  assert.equal(made.f.status, 'imported');
+  assert.equal(made.t.status, 'imported');
+  const keys = async (where, args) => s.owner(
+    `select q.prompt, q.answer_type,
+            (select json_agg(json_build_array(k.kind, k.answers, k.correct_option, k.rule, k.match_case) order by k.position)
+               from public.question_blank_keys k where k.question_id = q.id) as key
+       from public.questions q where ${where} order by q.prompt`, args);
+  const expected = [
+    ['typed', ['hydroxide'], null, 'exact', true],
+    ['dropdown', ['ionic', 'covalent'], 1, 'exact', true],
+    ['number', ['4'], null, 'exact', false],
+  ];
+  assert.deepEqual(await keys('q.objective_id = $1', [made.f.result_id]), [
+    { prompt: 'Question f-1: iron(II) [blank 1], [blank 2], [blank 3]', answer_type: 'blanks', key: expected },
+    { prompt: 'Question f-2', answer_type: 'choice', key: null },
+  ]);
+  const [onTest] = await keys('q.id in (select question_id from public.assessment_items where assessment_id = $1)', [made.t.result_id]);
+  assert.deepEqual(onTest, { prompt: 'Question in-t: iron(II) [blank 1], [blank 2], [blank 3]', answer_type: 'blanks', key: expected });
+  const [{ points }] = await s.owner('select points::float8 as points from public.assessment_items where assessment_id = $1', [made.t.result_id]);
+  assert.equal(points, 3);
+
+  // The database checks the blanks again: a text whose blanks don't match its
+  // key is refused, so the job marks that item failed and nothing of it stays.
+  const other = await newCourse(teacher, 'Chemistry again');
+  const id = await staged(other, [unit('m1', 'Unit 1'), bank('bad', 1, { content: { questions: [fill('bad-1', { prompt: 'Question bad-1: only [blank 1]' })] } })]);
+  await s.as(teacher, 'select public.begin_course_import($1)', [id]);
+  const { token } = await claim(id);
+  const bad = (await rows(id)).find((r) => r.source_id === 'bad');
+  await rejects(s.as(teacher, 'select public.import_course_item($1, $2, $3)', [id, token, bad.id]), '22023');
+  const [{ n }] = await s.owner("select count(*)::int as n from public.questions where prompt like 'Question bad-1%'");
+  assert.equal(n, 0);
+});
