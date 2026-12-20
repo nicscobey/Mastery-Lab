@@ -55,6 +55,9 @@ export function useFileUploads(initial: FileMap = {}): FileUploads {
         contentType = s.type;
         size = { width: s.width, height: s.height };
       }
+      // Storage takes the type from the file itself, and a file taken out
+      // of a zip (the Canvas import) has none: give it the one worked out.
+      if (body.type !== contentType) body = new Blob([body], { type: contentType });
       const hash = await sha256Hex(await body.arrayBuffer());
       const supabase = createClient();
       const { data: auth } = await supabase.auth.getUser();
