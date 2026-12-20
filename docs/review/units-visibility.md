@@ -153,32 +153,24 @@ Units board; each now reads the eye's words:
 
 ## Checks
 
-- **Typecheck:** passes.
-- **Lint:** 2 errors, 2 warnings, all in `app/ui/course-import-files.tsx`
-  and `app/ui/course-import-pictures.tsx` (setState in an effect), from R5
-  (`canvas-pages`, commit 1f8c074). U1 doesn't touch those files; they
-  need fixing on `canvas-pages`. Every U1 file lints clean.
-- **Build:** passes. (This worktree has no `.env.local`, so the build ran
-  with placeholder local Supabase values. The browser runs below build
-  too.)
-- **Unit tests:** 623 tests, 622 pass. The 1 failure is from before U1:
-  `lib/test/student-text.test.ts` says `course_syllabi.body_html` (R4) is
-  missing from `lib/student-text.ts`. Needs fixing on `syllabus` /
-  `canvas-pages`. New: `lib/test/visibility.test.ts` (5 tests).
-- **DB suite:** 495 tests, 493 pass. The 2 failures were both in
-  `question-pictures.test.mjs` (the order two pictures came back in) and
-  happened once, under load. That file passed twice on its own. New:
-  `units-visibility.test.mjs` (10 tests, run as the student in the period,
-  a student in another period, and one in another class), plus the two
-  new functions in `catalog.test.mjs`.
-- **Browser (targeted):** spec 70 passes in Chromium and WebKit. 02, 12,
-  15–22 and 45 pass. In one run, 02's "14b. Move to…" failed once: the
-  select's change landed before the page finished loading, so it sent an
-  empty unit. It passed on the rerun, in the same order. 65 (tests 1 and 2)
-  and 66 (test 1) fail exactly as they did in R3's and R4's full runs
-  before U1: 65 reads the student's "Read →" link inside the closed "Other
-  assignments" group. Those are left for the R branches.
-- **Full browser suite:** pending (run by the main session).
+Final run, with `canvas-pages` (R5) merged in:
+
+- **Typecheck, lint, build:** pass. (The lint errors and the unit failure
+  first seen here were R4's and R5's, and were fixed there.)
+- **Unit tests:** 623 pass. New: `lib/test/visibility.test.ts` (5 tests).
+- **DB suite:** 494 of 495 passed. The 1 failure was in
+  `question-pictures.test.mjs` (P1's test, not U1's): it could pick a
+  question with only one picture. Fixed on `fill-in-blanks` and copied to
+  `more-choices` and `canvas-pages`, then merged here: 5 runs in a row
+  pass. New: `units-visibility.test.mjs` (10 tests, run as the student in
+  the period, a student in another period, and one in another class), plus
+  the two new functions in `catalog.test.mjs`.
+- **Full browser suite (Chromium and WebKit):** 434 passed, 0 failed, 0
+  flaky, 18 skipped.
+- **Fixed along the way:** 02's "14b. Move to…" failed in two separate
+  runs under load. After a reload, a pick in "Move to…" before the page was
+  ready did nothing. ↑, ↓ and Move to… are now off until the page is ready
+  (4215345). That fix is in the full run above.
 
 ## Hand test
 
