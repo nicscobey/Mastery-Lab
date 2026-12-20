@@ -59,6 +59,8 @@ const RPCS = [
   'begin_course_import', 'cancel_course_import', 'claim_course_import', 'course_import_uploaded', 'fail_course_import',
   'fail_course_item', 'finish_course_import', 'import_course_item', 'save_course_import_choices', 'stage_course_import',
   'start_course_import',
+  // Canvas import of pictures (P2).
+  'save_course_import_pictures',
   // Unit videos (docs/unit-videos-design.md, V1).
   'assign_video', 'duplicate_video', 'mark_video_watched', 'new_video', 'remove_video', 'replace_video_link', 'save_video_progress',
   'save_video_settings', 'set_video_archived', 'set_video_assignment_archived', 'set_video_duration',
@@ -201,7 +203,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 224 RPCs, 40 RLS helpers and 16 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 225 RPCs, 40 RLS helpers and 16 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

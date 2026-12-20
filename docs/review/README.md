@@ -75,6 +75,17 @@ Branches in order, each from the one before. Not deployed.
   freeze with an issued question, and copies use the same files. One
   migration; the database can go first. Review:
   `docs/review/question-pictures.md`.
+- **`canvas-question-pictures`** (P2, from `question-pictures`): **Canvas
+  pictures come over.** In the Canvas course import, pictures in questions,
+  answer choices and explanations come with their questions. During review
+  the browser takes just those pictures out of your export (it stays on
+  your computer), shrinks and uploads them: "Pictures: N of M ready".
+  Import waits for them; after a reload it asks for the same file. From
+  the real course, 2,115 questions come over now (1,902 before), 213 of
+  them with pictures. 10 stay behind for a picture: 9 point to a website
+  instead of a file, 1 has two pictures in one choice. One migration; the
+  database can go first (after P1's). Review:
+  `docs/review/canvas-question-pictures.md`.
 
 # Game mode, steps 2 to 4 (Dec 18, 2026)
 

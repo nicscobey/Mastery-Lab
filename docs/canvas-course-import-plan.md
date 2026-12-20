@@ -182,12 +182,15 @@ Every proposed skill shows its question count and whether it reaches the
 
 From the real course, by how many questions each would add. Re-run on
 2026-12-19 after number answers (N3, branch `canvas-number-answers`): 1,902
-questions now come over (1,664 before), 238 of them number questions.
+questions came over (1,664 before), 238 of them number questions. Re-run
+again after pictures (P2, branch `canvas-question-pictures`): **2,115**
+questions come over, 271 of them number questions. 213 of them have
+pictures (392 picture files, all in the export, all PNG or JPEG).
 
 | What | Questions left behind today |
 |---|---|
-| ~~Number answers~~ **Done (N3).** All 284 were read; 238 come over. The other 46 wait for pictures (42) or passages (4), counted below. | 0 |
-| Pictures in multiple choice, true/false and number questions (design: `docs/number-and-picture-questions-design.md`, Part 2) | 223 |
+| ~~Number answers~~ **Done (N3).** All 284 were read; 271 come over now. The other 13: 9 have a picture that isn't in the export (counted in the next row), and 4 go with a passage. | 0 |
+| ~~Pictures in multiple choice, true/false and number questions~~ **Done (P2).** 213 of the 223 come over. 9 have a picture that isn't a file in the export (a link to another website or to Canvas); 1 has two pictures in one choice. | 10 |
 | Fill in the blank | 85 |
 | Hot spot (click the picture) | 74 |
 | Shared passage with multiple choice, true/false or a number question | 44 |

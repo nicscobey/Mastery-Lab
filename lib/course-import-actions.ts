@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireTeacher } from "@/lib/auth";
 import { uploadPath } from "@/lib/canvas-course/job";
+import type { ImportPicture } from "@/lib/canvas-course/report";
 import { isUuid } from "@/lib/classes";
 import { createClient } from "@/lib/supabase/server";
 
@@ -77,5 +78,21 @@ export async function saveImportChoices(importId: string, changes: ImportChoice[
     const { error } = await supabase.rpc("save_course_import_choices", { p_import_id: importId, p_item_ids: c.ids, p_set: c.set });
     if (error) return explainImport(error);
   }
+  return { ok: true };
+}
+
+/** Where each picture file of the review went (P2), a batch at a time. */
+export async function saveImportPictures(importId: string, pictures: Record<string, ImportPicture>): Promise<Failure | { ok: true }> {
+  const entries = pictures && typeof pictures === "object" ? Object.entries(pictures) : [];
+  const valid =
+    isUuid(importId) && entries.length >= 1 && entries.length <= 200 &&
+    entries.every(([file, p]) =>
+      typeof file === "string" && file.startsWith("web_resources/") && file.length <= 1000 && p !== null && typeof p === "object" &&
+      ("problem" in p ? p.problem === "missing" || p.problem === "unusable" : typeof p.path === "string" && Number.isInteger(p.width) && Number.isInteger(p.height)));
+  if (!valid) return invalid;
+  await requireTeacher();
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("save_course_import_pictures", { p_import_id: importId, p_pictures: pictures });
+  if (error) return explainImport(error);
   return { ok: true };
 }

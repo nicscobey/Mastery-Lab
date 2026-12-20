@@ -31,7 +31,8 @@ export type PlannedItem = {
   include: boolean;
   target: "practice" | "assessment" | null;
   questions: number;
-  content: { questions?: CourseQuestion[]; blocks?: QuizBlock[]; settings?: QuizSettings };
+  /** `pictures`: the export files its own questions show (P2), fetched by the browser during review. */
+  content: { questions?: CourseQuestion[]; blocks?: QuizBlock[]; settings?: QuizSettings; pictures?: string[] };
   notes: Note[];
   skipped: SkippedQuestion[];
 };
@@ -42,6 +43,11 @@ export type PlannedItem = {
  * code-locked tests that can be retaken. The teacher can switch any of them.
  */
 export const looksLikePractice = (q: CourseQuiz) => q.attempts === null && q.minutes === null && !q.hasAccessCode;
+
+/** The export files these questions' pictures come from, each once. */
+export function pictureFiles(questions: CourseQuestion[]): string[] {
+  return [...new Set(questions.flatMap((q) => (q.pictures ?? []).flatMap((p) => (p.file ? [p.file] : []))))];
+}
 
 export function planCourse(course: CourseExport): PlannedItem[] {
   const units: PlannedItem[] = [];
@@ -82,7 +88,7 @@ export function planCourse(course: CourseExport): PlannedItem[] {
     items.push({
       kind: "skill", source_id: b.id, title: b.title, unit_source_id: bankUnit.get(b.id) ?? null,
       include: b.questions.length > 0, target: null, questions: b.questions.length,
-      content: { questions: b.questions }, notes, skipped: b.skipped,
+      content: { questions: b.questions, pictures: pictureFiles(b.questions) }, notes, skipped: b.skipped,
     });
   }
 
@@ -127,6 +133,7 @@ export function planCourse(course: CourseExport): PlannedItem[] {
       include: usable > 0, target: looksLikePractice(q) ? "practice" : "assessment", questions,
       content: {
         blocks,
+        pictures: pictureFiles(blocks.flatMap((b) => (b.kind === "question" ? [b.question] : []))),
         settings: {
           instructions: q.descriptionHtml,
           minutes: q.minutes === null ? null : Math.min(300, q.minutes),

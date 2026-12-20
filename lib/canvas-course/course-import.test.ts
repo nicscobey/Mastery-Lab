@@ -6,10 +6,12 @@ import { HTML_MAX, htmlToText } from "@/lib/canvas-course/html-text";
 import { cleanInstructions } from "@/lib/canvas-course/job";
 import { latexToText } from "@/lib/canvas-course/latex";
 import { COURSE_LIMITS, CourseImportError } from "@/lib/canvas-course/limits";
-import { looksLikePractice, planCourse, type PlannedItem } from "@/lib/canvas-course/plan";
-import { isSkipped, readQuestion } from "@/lib/canvas-course/question";
+import { preparePictures } from "@/lib/canvas-course/import-pictures";
+import { looksLikePractice, pictureFiles, planCourse, type PlannedItem } from "@/lib/canvas-course/plan";
+import { exportFile, isSkipped, pictureId, readQuestion } from "@/lib/canvas-course/question";
+import { hasPictures } from "@/lib/question-pictures";
 import { readCourse } from "@/lib/canvas-course/read-course";
-import { attentionGroups, importCounts, noteText, quizSkills, skillSizes, skipGroup, skippedGroups, smallSkillGroups, type ImportItem } from "@/lib/canvas-course/report";
+import { attentionGroups, importCounts, neededPictures, noteText, quizSkills, skillSizes, skipGroup, skippedGroups, smallSkillGroups, type ImportItem } from "@/lib/canvas-course/report";
 import { slimCourseExport } from "@/lib/canvas-course/slim";
 import { canvasNumberSpec } from "@/lib/canvas-number";
 import { item, madeUpCourse, numberRule, numerical, zip, type ZipFile } from "@/lib/canvas-course/test/made-up-course";
@@ -113,8 +115,11 @@ test("a question that can't come over says why, and is never half brought over",
     return isSkipped(q) ? q.reason : "came over";
   };
   assert.equal(why(item("<p>Explain</p>", { type: "essay_question", choices: [] })), "type");
-  assert.equal(why(item('<p>See</p><img src="a.png">')), "picture");
-  assert.equal(why(item("<p>Pick</p>", { choices: ["a", '<img src="b.png">'] })), "picture");
+  assert.equal(why(item('<p>See</p><img src="a.png">')), "picture-missing");
+  assert.equal(why(item("<p>Pick</p>", { choices: ["a", '<img src="https://example.com/b.png">'] })), "picture-missing");
+  assert.equal(why(item('<p>See</p><video src="a.mp4"></video>')), "picture");
+  assert.equal(why(item("<p>Pick</p>", { choices: ['<img src="$IMS-CC-FILEBASE$/a.png"><img src="$IMS-CC-FILEBASE$/b.png">', "b"] })), "choice-pictures");
+  assert.equal(why(item(`<p>Many</p>${'<img src="$IMS-CC-FILEBASE$/a.png">'.repeat(21)}`)), "too-many-pictures");
   assert.equal(why(item('<p>x</p><img class="equation_image" data-equation-content="\\begin{matrix}a\\end{matrix}">')), "formula");
   assert.equal(why(item("<p>About it</p>", { passage: true })), "passage");
   assert.equal(why(item("<p> </p>")), "no-text");
@@ -125,7 +130,7 @@ test("a question that can't come over says why, and is never half brought over",
   assert.equal(why(item("<p>x</p>", { choices: [..."abcdefg"] })), "choices");
   assert.equal(why(item("<p>x</p>", { right: [0, 1] })), "answer");
   assert.equal(why(item("<p>x</p>", { right: [] })), "answer");
-  for (const reason of ["type", "picture", "formula", "passage", "no-text", "too-long", "blank-choice", "choices", "answer", "number-answer"] as const) {
+  for (const reason of ["type", "picture", "formula", "passage", "no-text", "too-long", "blank-choice", "choices", "answer", "number-answer", "picture-missing", "too-many-pictures", "choice-pictures"] as const) {
     assert.ok(skipGroup({ type: "essay_question", reason }).length > 10);
   }
 });
@@ -174,11 +179,46 @@ test("number answers: one that can't be read stays behind and says why", () => {
   assert.match(skipGroup({ type: "numerical_question", reason: "number-answer" }), /right answer couldn't be read/);
 });
 
-test("an explanation with a picture is left out, and the question still comes", () => {
-  const q = one(item("<p>x</p>", { why: '<p>See</p><img src="a.png">' }));
+test("pictures come over as marker lines: in the question, a choice and the explanation", () => {
+  const q = one(
+    item('<p>Which flask?</p><p><img src="$IMS-CC-FILEBASE$/Uploaded%20Media/flasks.png?canvas_=1" alt="Three  flasks"></p><p>Look closely.</p>', {
+      choices: ['<img src="%24IMS-CC-FILEBASE%24/Uploaded Media/a.png">', "B"],
+      why: '<p>See</p><img src="$IMS-CC-FILEBASE$/why.png">',
+    }),
+  );
+  assert.ok(!isSkipped(q));
+  const [prompt, choice, why] = q.pictures!;
+  assert.deepEqual(
+    q.pictures!.map((p) => [p.file, p.alt]),
+    [["web_resources/Uploaded Media/flasks.png", "Three flasks"], ["web_resources/Uploaded Media/a.png", ""], ["web_resources/why.png", ""]],
+  );
+  assert.equal(q.prompt, `Which flask?\n\n[[picture:${prompt.id}]]\n\nLook closely.`);
+  assert.equal(q.choices[0], `[[picture:${choice.id}]]`);
+  assert.equal(q.explanation, `See\n\n[[picture:${why.id}]]`);
+  // The same question read again: the same ids.
+  const again = item('<p>Which flask?</p><img src="$IMS-CC-FILEBASE$/flasks.png">');
+  assert.deepEqual(one(again), one(again));
+  assert.notEqual(pictureId("aq1", 1), pictureId("aq1", 2));
+  assert.notEqual(pictureId("aq1", 1), pictureId("aq2", 1));
+  assert.ok(q.pictures!.every((p) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(p.id)));
+  assert.equal(hasPictures(q.prompt), true);
+});
+
+test("an explanation with a video or formula is left out, its pictures too, and the question still comes", () => {
+  const q = one(item("<p>x</p>", { why: '<p>See</p><img src="$IMS-CC-FILEBASE$/a.png"><video src="v.mp4"></video>' }));
   assert.ok(!isSkipped(q));
   assert.equal(q.explanation, "");
+  assert.equal(q.pictures, undefined);
   assert.match(q.warnings.join(), /explanation/);
+});
+
+test("a picture's place in the export: Canvas's file base only, never outside it", () => {
+  assert.equal(exportFile("$IMS-CC-FILEBASE$/Uploaded Media/x.png"), "web_resources/Uploaded Media/x.png");
+  assert.equal(exportFile("%24IMS-CC-FILEBASE%24/a%20b.jpg#top"), "web_resources/a b.jpg");
+  assert.equal(exportFile("$IMS-CC-FILEBASE$/../secret.png"), null);
+  assert.equal(exportFile("$IMS-CC-FILEBASE$/%E0%A4%A.png"), null);
+  assert.equal(exportFile("https://example.com/a.png"), null);
+  assert.equal(exportFile("$CANVAS_COURSE_REFERENCE$/files/1"), null);
 });
 
 test("no HTML survives in a question: scripts, handlers and frames are gone", () => {
@@ -204,7 +244,7 @@ test("modules, banks and quizzes are read in Canvas's order", async () => {
   assert.equal(course.url, "https://school.example.com/courses/42");
   assert.deepEqual(course.modules.map((m) => m.title), ["Week 1: Bread & butter", "Handouts", "Week 2: Eggs"]);
   assert.deepEqual(course.quizzes.map((q) => q.title), ["Yeast practice", "Flour practice", "Week 1 test", "Egg practice", "Essay day", "Lost quiz"]);
-  assert.deepEqual(course.banks.map((b) => [b.title, b.questions.length, b.skipped.length]), [["Flour", 4, 5], ["Pictures only", 0, 1], ["Sugar", 3, 0], ["Yeast", 12, 0]]);
+  assert.deepEqual(course.banks.map((b) => [b.title, b.questions.length, b.skipped.length]), [["Flour", 5, 4], ["Pictures only", 0, 1], ["Sugar", 3, 0], ["Yeast", 12, 0]]);
   assert.deepEqual(course.pages.map((p) => [p.title, p.moduleTitle]), [["A page on its own", null], ["Bread notes", "Week 1: Bread & butter"]]);
   assert.deepEqual(course.assignments, [{ title: "Bake a loaf", kind: "online_upload" }]);
   assert.deepEqual([course.counts.files, course.counts.links, course.counts.headings], [1, 1, 1]);
@@ -275,6 +315,7 @@ const asItems = (items: PlannedItem[]): ImportItem[] =>
     id: `i${i}`, kind: p.kind, sourceId: p.source_id, title: p.title, canvasTitle: p.title, unitSourceId: p.unit_source_id, include: p.include, target: p.target,
     mergeInto: null, existingId: null, questions: p.questions, notes: p.notes, skipped: p.skipped, status: "waiting", own: (p.content.blocks ?? []).filter((b) => b.kind === "question").length, resultId: null, resultKind: null, imported: 0,
     banks: [...new Set((p.content.blocks ?? []).flatMap((b) => (b.kind === "random" ? [b.bankId] : [])))],
+    pictures: p.content.pictures ?? [],
   })) as ImportItem[];
 
 test("the review counts what will be made and which practices are short of questions", async () => {
@@ -284,7 +325,8 @@ test("the review counts what will be made and which practices are short of quest
   const sizes = skillSizes(items);
   const yeast = quizSkills(items.find((i) => i.title === "Yeast practice")!, items, sizes);
   assert.equal(yeast.ids.length, 2);
-  assert.deepEqual([yeast.short.length, yeast.ready, yeast.total], [1, false, 16]);
+  // Flour's oven picture comes over now (P2): 5 questions, not 4.
+  assert.deepEqual([yeast.short.length, yeast.ready, yeast.total], [1, false, 17]);
   const egg = quizSkills(items.find((i) => i.title === "Egg practice")!, items, sizes);
   assert.deepEqual([egg.ids.length, egg.ready, egg.total], [0, false, 2]);
   assert.equal(smallSkillGroups(items).length, 0); // one small bank in the unit: nothing to combine it with
@@ -292,9 +334,10 @@ test("the review counts what will be made and which practices are short of quest
 
 test("what can't come over is grouped by why, biggest group first", async () => {
   const groups = skippedGroups(asItems(await planned()));
-  assert.equal(groups.reduce((n, g) => n + g.questions.length, 0), 8);
+  // Flour's oven picture comes over now (P2); "Pictures only" points outside the export.
+  assert.equal(groups.reduce((n, g) => n + g.questions.length, 0), 7);
   assert.ok(groups.every((g, i) => i === 0 || groups[i - 1].questions.length >= g.questions.length));
-  assert.equal(groups.find((g) => /picture/i.test(g.why))?.questions.length, 2);
+  assert.equal(groups.find((g) => /picture/i.test(g.why))?.questions.length, 1);
 });
 
 test("what's left to do is grouped, each thing once in its group", async () => {
@@ -321,4 +364,92 @@ test("every note reads as a sentence, and none says a word STEMwise doesn't use"
     }
   }
   assert.equal(noteText({ code: "new-skill" }), null);
+});
+
+// ---- Pictures during review (P2) ----------------------------------------------------
+
+test("the review's pictures: read out of the export, shrunk, uploaded; missing and unusable ones say so", async () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
+  const exported = new Blob([
+    zip([
+      { name: "imsmanifest.xml", data: "<manifest/>" },
+      { name: "web_resources/Uploaded Media/flask.png", data: png },
+      { name: "web_resources/notes.pdf", data: "pdf" },
+      { name: "web_resources/Café.PNG", data: png },
+    ]),
+  ]);
+  const shrunk: string[] = [];
+  const uploads: string[] = [];
+  const results: Record<string, unknown> = {};
+  let n = 0;
+  await preparePictures({
+    zip: exported,
+    files: ["web_resources/Uploaded Media/flask.png", "web_resources/gone.png", "web_resources/notes.pdf", "web_resources/café.png", "web_resources/broken.png"],
+    teacherId: "t1",
+    together: 2,
+    newId: () => `id${(n += 1)}`,
+    shrink: async (file) => {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      assert.deepEqual([...bytes], [...png]);
+      shrunk.push(`${file.name} ${file.type}`);
+      return { blob: new Blob([bytes]), type: "image/webp", ext: "webp", width: 40, height: 30 };
+    },
+    upload: async (path) => {
+      uploads.push(path);
+      return true;
+    },
+    done: (file, result) => {
+      results[file] = result;
+    },
+  });
+  assert.deepEqual(results["web_resources/Uploaded Media/flask.png"], { path: "t1/id1.webp", width: 40, height: 30 });
+  assert.deepEqual(results["web_resources/gone.png"], { problem: "missing" });
+  assert.deepEqual(results["web_resources/notes.pdf"], { problem: "unusable" });
+  // Another spelling of the same name still finds it.
+  assert.ok("path" in (results["web_resources/café.png"] as object));
+  assert.deepEqual(results["web_resources/broken.png"], { problem: "missing" });
+  assert.deepEqual(shrunk.sort(), ["café.png image/png", "flask.png image/png"]);
+  assert.equal(uploads.length, 2);
+});
+
+test("a picture that won't shrink can't be used; an upload that didn't arrive can be tried again", async () => {
+  const exported = new Blob([zip([{ name: "web_resources/a.png", data: "not really a png" }])]);
+  const one = async (shrinks: boolean, arrives: boolean) => {
+    let out: unknown = "never";
+    await preparePictures({
+      zip: exported,
+      files: ["web_resources/a.png"],
+      teacherId: "t1",
+      shrink: async () => {
+        if (!shrinks) throw new Error("can't decode");
+        return { blob: new Blob(["x"]), type: "image/jpeg", ext: "jpg", width: 1, height: 1 };
+      },
+      upload: async () => arrives,
+      done: (_, result) => {
+        out = result;
+      },
+    });
+    return out;
+  };
+  assert.deepEqual(await one(false, true), { problem: "unusable" });
+  assert.equal(await one(true, false), null);
+  assert.match(JSON.stringify(await one(true, true)), /"path":"t1\/[0-9a-f-]{36}\.jpg"/);
+});
+
+test("the import needs the pictures of what it brings over, and of the banks its quizzes draw from", () => {
+  const base = { kind: "skill" as const, include: false, banks: [] as string[], pictures: [] as string[] };
+  const items = [
+    { ...base, sourceId: "b1", pictures: ["web_resources/1.png"] },
+    { ...base, sourceId: "b2", pictures: ["web_resources/2.png"] },
+    { ...base, sourceId: "b3", include: true, pictures: ["web_resources/3.png", "web_resources/1.png"] },
+    { ...base, kind: "quiz" as const, sourceId: "q1", include: true, banks: ["b1"], pictures: ["web_resources/4.png"] },
+    { ...base, kind: "quiz" as const, sourceId: "q2", include: false, banks: ["b2"], pictures: ["web_resources/5.png"] },
+  ];
+  assert.deepEqual(neededPictures(items), ["web_resources/1.png", "web_resources/3.png", "web_resources/4.png"]);
+});
+
+test("a planned item lists its pictures' files once each", () => {
+  const src = (f: string) => `<img src="$IMS-CC-FILEBASE$/${f}">`;
+  const qs = [one(item(`<p>a</p>${src("x.png")}`)), one(item(`<p>b</p>${src("x.png")}${src("y.png")}`)), one(item("<p>c</p>"))];
+  assert.deepEqual(pictureFiles(qs.flatMap((q) => (isSkipped(q) ? [] : [q]))), ["web_resources/x.png", "web_resources/y.png"]);
 });

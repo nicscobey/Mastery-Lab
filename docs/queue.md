@@ -159,7 +159,7 @@ P1. **Pictures in questions** — *done: `question-pictures`, 2026-12-19* — br
     Private bucket, `question_pictures`, `[[picture:<id>]]` markers; editor
     (add, paste, drag, alt text, replace, move); every student, teacher and
     print view; freeze; storage tests as the student.
-P2. **Canvas import: pictures** — branch `canvas-question-pictures` (from
+P2. **Canvas import: pictures** — *done: `canvas-question-pictures`, 2026-12-19* — branch `canvas-question-pictures` (from
     P1). Pictures taken from the export in the browser during review,
     shrunk and uploaded; "Pictures: N of M ready"; re-run the real file.
 N4. **Number answers in unit videos** — branch `video-number-answers`

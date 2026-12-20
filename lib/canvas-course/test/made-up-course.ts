@@ -1,7 +1,7 @@
 // A small, made-up Canvas course export ("Kitchen Science") for tests: laid out
 // as Canvas lays out a real one, with none of anyone's content in it.
 
-import { crc32, deflateRawSync } from "node:zlib";
+import { crc32, deflateRawSync, deflateSync } from "node:zlib";
 
 export type ZipFile = { name: string; data: string | Uint8Array; /** Claims this size instead of the real one. */ claim?: number };
 
@@ -47,6 +47,28 @@ export function zip(files: ZipFile[]): Uint8Array<ArrayBuffer> {
   e.setUint32(12, directory.reduce((n, d) => n + d.byteLength, 0), true);
   e.setUint32(16, at, true);
   return new Uint8Array(Buffer.concat([...parts, ...directory, end]));
+}
+
+/** A real one-colour PNG, made here so no picture file is checked in. */
+export function png(width: number, height: number, rgb: [number, number, number] = [40, 120, 200]): Uint8Array {
+  const chunk = (type: string, data: Uint8Array) => {
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const out = Buffer.alloc(12 + data.length);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), 8 + data.length);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = 2;
+  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: width }, () => rgb).flat())]);
+  const raw = Buffer.concat(Array.from({ length: height }, () => row));
+  return new Uint8Array(
+    Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", header), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]),
+  );
 }
 
 export const xml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

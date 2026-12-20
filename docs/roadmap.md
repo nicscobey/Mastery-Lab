@@ -184,6 +184,11 @@ Left for later when pictures in questions were built
   Remove such files after a day or so.
 - **Pictures in the test builder's quick "Write new" form** (today they're
   added in the question bank editor).
+- **Pictures in the single-quiz Canvas import** (Skills › Import from
+  Canvas). The course import brings them (P2); the single-quiz import still
+  leaves questions with pictures behind.
+- **Clean up pictures from canceled Canvas imports** (same clean-up as
+  abandoned uploads).
 
 ## New ideas (2026-12-18)
 

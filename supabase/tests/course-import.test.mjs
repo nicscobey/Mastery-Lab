@@ -366,3 +366,96 @@ test('a new import sets an unfinished one aside; canceling clears what was read'
   const states = await s.as(teacher, 'select status from public.course_imports where id = any ($1)', [[one, two]]);
   assert.deepEqual(states.map((r) => r.status), ['canceled', 'canceled']);
 });
+
+// ---- Pictures (P2) ------------------------------------------------------------------
+
+const marker = (id) => `[[picture:${id}]]`;
+const putPicture = (uid, name) =>
+  s.as(uid, `insert into storage.objects (bucket_id, name, metadata) values ('question-pictures', $1, '{"size": 1200}'::jsonb)`, [name]);
+const savePictures = (id, pictures, uid = teacher) =>
+  s.as(uid, 'select public.save_course_import_pictures($1, $2)', [id, JSON.stringify(pictures)]);
+
+test('pictures (P2): questions in banks, practice and quizzes get the files uploaded during review; missing or unusable ones stay behind', async () => {
+  const course = await newCourse();
+  const [a, b, c, d, e] = [newId(), newId(), newId(), newId(), newId()];
+  const pictured = (id, file, alt = '') => question(id, {
+    prompt: `Question ${id}\n${marker(a)}`, pictures: [{ id: a, file, alt }],
+  });
+  const items = [
+    unit('m1', 'Unit 1'),
+    bank('p', 3, { content: {
+      questions: [
+        pictured('p-1', 'web_resources/flask.png', 'A flask'),
+        question('p-2', { choices: [marker(b), 'Wrong', 'Also wrong'], explanation: `See\n${marker(c)}`,
+          pictures: [{ id: b, file: 'web_resources/flask.png', alt: '' }, { id: c, file: 'web_resources/why.png', alt: '' }] }),
+        pictured('p-3', 'web_resources/gone.png'),
+        pictured('p-4', 'web_resources/bad.gif'),
+        question('p-5'),
+      ],
+      pictures: ['web_resources/flask.png', 'web_resources/why.png', 'web_resources/gone.png', 'web_resources/bad.gif'],
+    } }),
+    quiz('t', 'assessment', [
+      { kind: 'question', question: question('in-t', { prompt: `Look\n${marker(d)}`, pictures: [{ id: d, file: 'web_resources/flask.png', alt: '' }] }) },
+      { kind: 'question', question: question('in-t2', { prompt: `Look\n${marker(e)}`, pictures: [{ id: e, file: 'web_resources/never.png', alt: '' }] }) },
+    ]),
+  ];
+  const id = await staged(course, items);
+  const flask = `${teacher}/${newId()}.webp`;
+  const why = `${teacher}/${newId()}.webp`;
+  await putPicture(teacher, flask);
+  await putPicture(teacher, why);
+  await savePictures(id, {
+    'web_resources/flask.png': { path: flask, width: 800, height: 600 },
+    'web_resources/gone.png': { problem: 'missing' },
+  });
+  // Saved in parts, as the browser does.
+  await savePictures(id, { 'web_resources/why.png': { path: why, width: 400, height: 300 }, 'web_resources/bad.gif': { problem: 'unusable' } });
+  const [{ pictures }] = await s.as(teacher, 'select pictures from public.course_imports where id = $1', [id]);
+  assert.equal(Object.keys(pictures).length, 4);
+
+  const made = await run(id);
+  assert.ok(Object.values(made).every((r) => r.status === 'imported'), JSON.stringify(Object.values(made).map((r) => [r.status, r.notes])));
+  const bankQs = await s.owner(
+    `select q.prompt, (select json_agg(json_build_array(p.place, p.path, p.width, p.alt_text) order by p.place) from public.question_pictures p where p.question_id = q.id) as pictures
+       from public.questions q where q.objective_id = $1 order by q.prompt`, [made.p.result_id]);
+  assert.deepEqual(bankQs.map((q) => [q.prompt.split('\n')[0], q.pictures]), [
+    ['Question p-1', [['prompt', flask, 800, 'A flask']]],
+    ['Question p-2', [['choice', flask, 800, ''], ['explanation', why, 400, '']]],
+    ['Question p-5', null],
+  ]);
+  assert.deepEqual(made.p.notes.filter((n) => n.code.startsWith('picture')), [{ code: 'picture-missing', count: 1 }, { code: 'picture-unusable', count: 1 }]);
+  assert.equal(made.p.imported, 3);
+
+  // A quiz's own question: its picture comes; one whose file was never got ready stays behind.
+  const testQs = await s.owner(
+    `select q.prompt, (select count(*)::int from public.question_pictures p where p.question_id = q.id) as pictures
+       from public.assessment_items i join public.questions q on q.id = i.question_id where i.assessment_id = $1 order by i.position`, [made.t.result_id]);
+  assert.deepEqual(testQs, [{ prompt: `Look\n${marker(d)}`, pictures: 1 }]);
+  assert.deepEqual(made.t.notes.filter((n) => n.code.startsWith('picture')), [{ code: 'picture-unusable', count: 1 }]);
+});
+
+test("pictures (P2): only the import's teacher, during review, with their own uploaded files", async () => {
+  const course = await newCourse();
+  const id = await staged(course, [unit('m1', 'Unit 1'), bank('x', 1)]);
+  const mine = `${teacher}/${newId()}.webp`;
+  const theirs = `${other}/${newId()}.webp`;
+  await putPicture(teacher, mine);
+  await putPicture(other, theirs);
+  const ok = { 'web_resources/a.png': { path: mine, width: 10, height: 10 } };
+  await rejects(savePictures(id, ok, other), '42501');
+  await rejects(savePictures(id, ok, student), '42501');
+  await rejects(savePictures(id, { 'web_resources/a.png': { path: theirs, width: 10, height: 10 } }), '22023');
+  await rejects(savePictures(id, { 'web_resources/a.png': { path: `${teacher}/not-uploaded.webp`, width: 10, height: 10 } }), '22023');
+  await rejects(savePictures(id, { '../a.png': { path: mine, width: 10, height: 10 } }), '22023');
+  await rejects(savePictures(id, { 'web_resources/a.png': { path: mine, width: 0, height: 10 } }), '22023');
+  await rejects(savePictures(id, { 'web_resources/a.png': { path: mine, width: 10.5, height: 10 } }), '22023');
+  await rejects(savePictures(id, { 'web_resources/a.png': { path: mine, width: 10, height: 10, extra: 1 } }), '22023');
+  await rejects(savePictures(id, { 'web_resources/a.png': { problem: 'lost' } }), '22023');
+  await rejects(savePictures(id, []), '22023');
+  await savePictures(id, ok);
+  // Not once the import has started.
+  await s.as(teacher, 'select public.begin_course_import($1)', [id]);
+  await rejects(savePictures(id, ok), '55000');
+  // A student can't read the import's pictures.
+  assert.equal((await s.as(student, 'select pictures from public.course_imports where id = $1', [id])).length, 0);
+});
