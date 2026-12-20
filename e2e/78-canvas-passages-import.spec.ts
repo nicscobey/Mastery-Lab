@@ -55,7 +55,7 @@ test("a Canvas stimulus comes over as a passage with its questions, and again ma
   await expect(label.getByText("1 passage had links into Canvas", { exact: false })).toBeVisible();
   await expect(label.getByText("1 passage had pictures or videos", { exact: false })).toBeVisible();
   await expect(label.getByText("Text without a question isn't brought over yet (1 block of text).")).toBeVisible();
-  const test1 = page.getByTestId("import-quiz").filter({ hasText: "Label test" });
+  const test1 = page.getByTestId("import-quiz").filter({ has: page.getByRole("checkbox", { name: "Import Label test" }) });
   await expect(test1.getByText("1 passage comes over with its questions.")).toBeVisible();
 
   await page.getByRole("button", { name: "Import", exact: true }).click();
