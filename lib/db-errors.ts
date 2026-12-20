@@ -138,6 +138,10 @@ export function describe(error: DbError): string | null {
   if (error.message.includes("students have answered questions about this passage")) {
     return "Students have answered questions about this passage, so it stays. Move the questions you haven't given yet out of it instead.";
   }
+  if (error.message.includes("has been given to students and is frozen")) {
+    return "Students have just been given this passage, so its text can't change here. Reload the page and save again: your change will go into a new version.";
+  }
+  if (error.message.includes("a passage stays in its skill")) return "A passage stays in its skill. Make a new passage in the other skill instead.";
   if (error.message.includes("keeps its passage")) {
     return "Students have already seen this question with its passage, so it stays with it. Duplicate the question to use another passage.";
   }
