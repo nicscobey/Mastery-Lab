@@ -127,7 +127,7 @@ select count(*) from public.video_answers where off_part is not null; -- 0
 - Browser, while building: specs 62, 45, 46 and 57, 30 passed in Chromium and WebKit.
 - Full browser suite (`npm run test:e2e`, with `main` and P2 merged in):
   "Full suite: 398 passed, 0 failed, 0 flaky, 18 skipped, 0 didn't run, in 1649 s."
-  The 18 skipped are the suite's own browser-only skips, as on `main`.
+  The 18 skipped are specs marked to run in one browser only.
   Spec 41 (lab speed), which failed on the P1 and P2 runs at about 25 frames
   a second, passed this time.
 
