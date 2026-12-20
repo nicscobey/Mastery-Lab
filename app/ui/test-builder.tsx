@@ -1,6 +1,6 @@
 "use client";
 
-import { plainText } from "@/lib/question-pictures";
+import { pictureIds, plainText } from "@/lib/question-pictures";
 import Link from "next/link";
 import { useActionState, useCallback, useId, useRef, useState, useTransition } from "react";
 import { inputClass, primaryButtonClass } from "@/app/ui/form-styles";
@@ -9,6 +9,7 @@ import { BlankFields } from "@/app/ui/blank-fields";
 import type { BlankSpec } from "@/lib/blanks-answer";
 import { FullEditor } from "@/app/ui/editor/full-editor";
 import { QuestionRichField } from "@/app/ui/question-rich-field";
+import { usePictureUploads } from "@/app/ui/use-picture-uploads";
 import { correctLabel } from "@/lib/class-units";
 import { skillPath } from "@/lib/paths";
 import { saveTestItems, writeTestQuestion, type TestFormState } from "@/lib/test-actions";
@@ -47,6 +48,7 @@ type Units = { id: string; title: string }[];
 
 export function TestQuestions({
   courseId,
+  teacherId,
   testId,
   ownSkillId,
   items: savedItems,
@@ -57,6 +59,8 @@ export function TestQuestions({
   locked,
 }: {
   courseId: string;
+  /** The teacher's own folder for new pictures ("Write new"). */
+  teacherId: string;
   testId: string;
   ownSkillId: string;
   items: BuilderItem[];
@@ -159,6 +163,7 @@ export function TestQuestions({
       ) : (
         <AddQuestions
           courseId={courseId}
+          teacherId={teacherId}
           testId={testId}
           skills={skills}
           units={units}
@@ -287,6 +292,7 @@ type AddTab = "pick" | "random" | "write";
 
 function AddQuestions({
   courseId,
+  teacherId,
   testId,
   skills,
   units,
@@ -296,6 +302,7 @@ function AddQuestions({
   onAdd,
 }: {
   courseId: string;
+  teacherId: string;
   testId: string;
   skills: BuilderSkill[];
   units: Units;
@@ -337,7 +344,7 @@ function AddQuestions({
       <div className="px-5 py-4">
         {tab === "pick" && <PickQuestions courseId={courseId} skills={skills} picked={picked} onAdd={onAdd} />}
         {tab === "random" && <RandomBlock skills={skills} blocks={blocks} pool={pool} onAdd={onAdd} />}
-        {tab === "write" && <WriteQuestion courseId={courseId} testId={testId} skills={skills} units={units} />}
+        {tab === "write" && <WriteQuestion courseId={courseId} teacherId={teacherId} testId={testId} skills={skills} units={units} />}
       </div>
     </section>
   );
@@ -544,20 +551,22 @@ function RandomBlock({
 
 const letters = CHOICE_LETTERS;
 
-function WriteQuestion({ courseId, testId, skills, units }: { courseId: string; testId: string; skills: BuilderSkill[]; units: Units }) {
+function WriteQuestion({ courseId, teacherId, testId, skills, units }: { courseId: string; teacherId: string; testId: string; skills: BuilderSkill[]; units: Units }) {
   // A new form after each save.
   const [generation, setGeneration] = useState(0);
-  return <WriteFields key={generation} courseId={courseId} testId={testId} skills={skills} units={units} onSaved={() => setGeneration((g) => g + 1)} />;
+  return <WriteFields key={generation} courseId={courseId} teacherId={teacherId} testId={testId} skills={skills} units={units} onSaved={() => setGeneration((g) => g + 1)} />;
 }
 
 function WriteFields({
   courseId,
+  teacherId,
   testId,
   skills,
   units,
   onSaved,
 }: {
   courseId: string;
+  teacherId: string;
   testId: string;
   skills: BuilderSkill[];
   units: Units;
@@ -582,6 +591,13 @@ function WriteFields({
   // All that apply: the right choices, by key.
   const [rightKeys, setRightKeys] = useState<number[]>([]);
   const multi = answerType === "choices";
+  // Pictures in the question and the explanation (as in the bank's editor);
+  // the form posts those in use, and waits while one is uploading.
+  const pictures = usePictureUploads([], teacherId);
+  const [explanation, setExplanation] = useState("");
+  const inUse = [...pictureIds(prompt.plain), ...pictureIds(explanation)];
+  const uploading = pictures.busy(inUse);
+  const pictureFailed = pictures.failed(inUse);
 
   function chooseType(next: "choice" | "choices" | "number" | "blanks") {
     if (next === answerType) return;
@@ -599,6 +615,7 @@ function WriteFields({
 
   return (
     <form action={action} className="space-y-4" data-testid="write-question">
+      {inUse.length > 0 && <input type="hidden" name="pictures" value={JSON.stringify(pictures.saved(inUse))} />}
       <input type="hidden" name="correct" value={correct === null ? "" : correct + 1} />
       <input type="hidden" name="answerType" value={answerType} />
       <input type="hidden" name="correctSet" value={choices.flatMap((c, i) => (rightKeys.includes(c.key) ? [i + 1] : [])).join(",")} />
@@ -609,6 +626,7 @@ function WriteFields({
         where="question"
         testId="write-prompt"
         onChange={(plain, html) => setPrompt({ plain, html })}
+        pictures={pictures}
         blanks={{ onKeys: onBlankKeys, canAdd: answerType === "blanks", count: blankKeys.length }}
       />
       <div role="radiogroup" aria-label="Answer type" className="inline-flex flex-wrap rounded-lg border border-slate-300 p-0.5" data-testid="answer-type">
@@ -715,7 +733,15 @@ function WriteFields({
         )}
       </fieldset>
       )}
-      <QuestionRichField name="explanation" label="Explanation (optional, shown with answers)" initialText="" where="explanation" testId="write-explanation" />
+      <QuestionRichField
+        name="explanation"
+        label="Explanation (optional, shown with answers)"
+        initialText=""
+        where="explanation"
+        testId="write-explanation"
+        onChange={(plain) => setExplanation(plain)}
+        pictures={pictures}
+      />
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <label className="flex items-center gap-2 text-sm text-slate-700">
           Points
@@ -789,7 +815,12 @@ function WriteFields({
         )}
       </fieldset>
       {state?.error && <Alert>{state.error}</Alert>}
-      <button type="submit" disabled={pending} className={primaryButtonClass}>
+      {(uploading || pictureFailed) && (
+        <p className="text-sm text-slate-600" data-testid="picture-save-state" aria-live="polite">
+          {uploading ? "Not saved yet: a picture is still uploading…" : "Not saved yet: a picture didn't upload. Retry it or remove it."}
+        </p>
+      )}
+      <button type="submit" disabled={pending || uploading || pictureFailed} className={primaryButtonClass}>
         {pending ? "Saving…" : "Save and add to test"}
       </button>
     </form>

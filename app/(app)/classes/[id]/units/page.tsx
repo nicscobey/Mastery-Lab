@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
+import { UndescribedPictures } from "@/app/ui/undescribed-pictures";
 import { UnitsBoard, type BoardFilter, type BoardSection } from "@/app/ui/units-board";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent, type ClassActivity, type ClassContent, type ClassLab, type ClassNote, type ClassResource, type ClassTest, type ClassVideo } from "@/lib/class-content";
@@ -47,6 +48,7 @@ async function Units({ courseId, show, view }: { courseId: string; show: BoardFi
   return (
     <div className="space-y-6">
       <ClassHeader content={content} tab="units" />
+      <UndescribedPictures courseId={courseId} skills={content.skills} />
       <UnitsBoard
         courseId={courseId}
         sections={boardSections(content, new Date())}

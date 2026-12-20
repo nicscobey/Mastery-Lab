@@ -170,3 +170,83 @@ test("2. a student sees the question's and the choice's pictures, opens one larg
   await expect(page.getByTestId("question-picture")).toHaveCount(3);
   await expectDrawn(page.getByRole("button", { name: "Picture in the explanation (open larger)" }));
 });
+
+// Roadmap, pictures in questions: "Pictures without a description". Each of
+// the 10 questions above has one (its explanation's picture).
+test("3. the teacher finds the pictures with no description: from Units, then filtered on the skill", async ({ page }) => {
+  await signIn(page, c.teacherEmail);
+  await page.goto(`/classes/${c.courseId}/units`);
+  await closeTour(page);
+  const notice = page.getByTestId("undescribed-pictures").filter({ visible: true });
+  await expect(notice.locator("summary")).toHaveText("10 pictures in 1 skill have no description");
+  await notice.locator("summary").click();
+  await expect(notice).toContainText("Students using a screen reader hear nothing for these pictures.");
+  await notice.getByRole("link").click();
+  await expect(page).toHaveURL(new RegExp(`/skills/${c.otherSkillId}\\?pictures=undescribed$`));
+
+  const filter = page.getByTestId("undescribed-filter").filter({ visible: true });
+  await expect(filter).toHaveText("✕ Pictures without a description (10)");
+  await expect(filter).toHaveAttribute("aria-current", "true");
+  await expect(page.getByTestId("undescribed-note").filter({ visible: true })).toContainText("Open a question to describe its pictures.");
+  await expect(page.locator("li[id^='q-']").filter({ visible: true })).toHaveCount(10);
+
+  // Drafts keeps the filter: there are none.
+  await page.getByRole("link", { name: /^Drafts \(/ }).click();
+  await expect(page).toHaveURL(/\?status=draft&pictures=undescribed$/);
+  await expect(page.getByTestId("undescribed-note").filter({ visible: true })).toHaveText("Every picture in these questions has a description.");
+
+  // Off again: back to every active question.
+  await page.getByRole("link", { name: /^Active \(/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/skills/${c.otherSkillId}\\?pictures=undescribed$`));
+  await page.getByTestId("undescribed-filter").filter({ visible: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/skills/${c.otherSkillId}$`));
+  await expect(page.getByTestId("undescribed-filter").filter({ visible: true })).toHaveText("Pictures without a description (10)");
+});
+
+// Roadmap, pictures in questions: the assessment's quick "Write new" form
+// takes pictures too, as the bank's editor does.
+test("4. Write new on an assessment: a picture in the question, described, saved with it", async ({ page }) => {
+  test.setTimeout(90_000);
+  const local = localSupabase();
+  process.env.DATABASE_URL = local.dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  const s = await Session.open(`e2e-write-pictures-${Math.random().toString(36).slice(2, 7)}`);
+  let testId = "";
+  try {
+    const [{ id: teacherId }] = await s.owner("select id from auth.users where email = $1", [c.teacherEmail]);
+    [{ id: testId }] = await s.as(teacherId, "select public.new_assessment($1, null) as id", [c.courseId]);
+  } finally {
+    await s.close();
+  }
+
+  await signIn(page, c.teacherEmail);
+  await page.goto(`/classes/${c.courseId}/tests/${testId}`);
+  await closeTour(page);
+  await page.getByRole("tab", { name: "Write new" }).click();
+  const form = page.getByTestId("write-question");
+  await form.getByLabel("Question", { exact: true }).fill("Which beaker is fullest?");
+  await choose(page, () => form.getByTestId("add-picture-prompt").click(), file("beakers.png", 600, 300, [90, 90, 200]));
+  const picture = form.getByRole("group", { name: "Picture 1 in the question" });
+  await expect(picture.getByTestId("no-description")).toHaveText("No description yet");
+  await picture.getByLabel("Describe picture 1 in the question").fill("Three beakers, the middle one fullest");
+  for (const [i, letter] of ["A", "B", "C", "D"].entries()) {
+    await form.getByLabel(`Choice ${letter}`, { exact: true }).fill(["Left", "Middle", "Right", "All the same"][i]);
+  }
+  await form.getByLabel("Choice B is correct").check();
+  await expect(form.getByTestId("picture-uploading")).toHaveCount(0, { timeout: 20_000 });
+  await expect(form.getByTestId("picture-save-state")).toHaveCount(0);
+  await form.getByRole("button", { name: "Save and add to test" }).click();
+  await expect(page.getByTestId("test-item").filter({ hasText: "Which beaker is fullest?" })).toBeVisible();
+  // A fresh form, and the question kept its picture and description.
+  await expect(form.getByRole("group", { name: "Picture 1 in the question" })).toHaveCount(0);
+  const s2 = await Session.open(`e2e-write-pictures-check-${Math.random().toString(36).slice(2, 7)}`);
+  try {
+    const rows = await s2.owner(
+      `select p.place, p.alt_text from public.question_pictures p join public.questions q on q.id = p.question_id
+        where q.prompt like 'Which beaker is fullest?%'`,
+    );
+    expect(rows).toEqual([{ place: "prompt", alt_text: "Three beakers, the middle one fullest" }]);
+  } finally {
+    await s2.close();
+  }
+});

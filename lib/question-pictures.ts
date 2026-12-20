@@ -56,3 +56,6 @@ export function plainText(text: string): string {
 
 /** Every picture id in a question's texts (prompt, choices, explanation). */
 export const questionPictureIds = (texts: (string | null | undefined)[]) => texts.flatMap((t) => pictureIds(t));
+
+/** How many of a question's pictures have no description (students using a screen reader hear nothing for them). */
+export const undescribedCount = (pictures: PictureMap): number => Object.values(pictures).filter((p) => !p.alt.trim()).length;

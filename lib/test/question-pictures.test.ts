@@ -2,7 +2,7 @@
 // browser shrinker's checks and sizes (lib/picture-shrink.ts).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hasPictures, pictureIds, pictureMarker, plainText, questionPictureIds, textParts } from "../question-pictures";
+import { hasPictures, pictureIds, pictureMarker, plainText, questionPictureIds, textParts, undescribedCount } from "../question-pictures";
 import { fitSize, pictureFileProblem } from "../picture-shrink";
 
 const A = "11111111-2222-4333-8444-555555555555";
@@ -64,4 +64,11 @@ test("the longest side shrinks to 1600 and small pictures stay their size", () =
   assert.deepEqual(fitSize(1000, 5000), { width: 320, height: 1600 });
   assert.deepEqual(fitSize(640, 480), { width: 640, height: 480 });
   assert.deepEqual(fitSize(10000, 2), { width: 1600, height: 1 });
+});
+
+test("undescribedCount: a picture with no description, or only spaces, counts; described ones don't", () => {
+  const pic = (alt: string) => ({ url: null, width: 10, height: 10, alt });
+  assert.equal(undescribedCount({}), 0);
+  assert.equal(undescribedCount({ a: pic("A beaker"), b: pic(""), c: pic("   ") }), 2);
+  assert.equal(undescribedCount({ a: pic("A beaker") }), 0);
 });
