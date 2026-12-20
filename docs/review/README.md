@@ -41,6 +41,27 @@ Each has a recommended answer in the place named.
    has started. Recommended: allow it only then. For now the eye says why
    it can't be hidden, and nothing changes.
 
+# Units: headings and text (U2, Dec 20, 2026)
+
+- **`unit-headings`** (U2, from `units-visibility`): headings (with
+  optional dates) and short text notes typed right in a unit's list,
+  moved and shown with the eye like any item; "+ Add to unit" in three
+  groups and a "+" between rows; a unit overview in the full editor.
+  Students see shown ones in order; hidden ones never reach them. One
+  migration; the database can go first. Review:
+  `docs/review/unit-headings.md`.
+
+# Units: show and hide from the list (U1, Dec 20, 2026)
+
+- **`units-visibility`** (U1, from `canvas-pages`): an eye on every item
+  and unit (hidden, shown, or shows on a date), a small panel to show
+  graded work to all or some periods with a Due, "can't show yet" reasons
+  with a link to the fix, Select for several at once, and "See as a
+  student" for any period. Nothing in a hidden unit reaches students. The
+  "Draft" tag and "Not assigned yet" column are gone. One migration; the
+  database can go first. **Waiting for you:** item 6 above. Review:
+  `docs/review/units-visibility.md`.
+
 # All that apply (K2, Dec 20, 2026)
 
 - **`all-that-apply`** (K2, from `more-choices`): a question can have

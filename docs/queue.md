@@ -187,10 +187,10 @@ K6. **Canvas import: passages and text blocks** — branch `canvas-passages`
 
 Units page redesign (`docs/units-page-design.md`):
 
-U1. **Show/hide from the list, clearer rows, Select** — branch
+U1. **Show/hide from the list, clearer rows, Select** — *done: `units-visibility`, 2026-12-20* — branch
     `units-visibility`. The eye button, unit visibility, Select mode, "See
     as a student"; new items start hidden.
-U2. **Headings and Text** — branch `unit-headings` (from U1). Needs R1/R1b
+U2. **Headings and Text** — *done: `unit-headings`, 2026-12-20* — branch `unit-headings` (from U1). Needs R1/R1b
     (shared editor).
 U3. **Link and File items** — branch `unit-links-files` (from U2). Needs R2
     (file storage).
