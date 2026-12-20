@@ -125,7 +125,8 @@ last runs.
 - Browser, both browsers: spec 73 (new) and 72: 13 passed. Specs 02, 10,
   12, 65, 70 (Units board, student pages, labs in units, resources,
   visibility): 53 passed. After the last merge (a small Units board change from U1), these are covered by the full suite below.
-- Full browser suite: pending (run by the main session).
+- Full browser suite (Chromium and WebKit, with `unit-headings` and U1's
+  last change merged in): 442 passed, 0 failed, 0 flaky, 18 skipped.
 
 ## Hand test
 
