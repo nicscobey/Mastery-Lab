@@ -176,7 +176,7 @@ K1. **Up to 20 choices** — *done: `more-choices`, 2026-12-20* — branch `more
 K2. **All that apply** — *done: `all-that-apply`, 2026-12-20* — branch `all-that-apply` (from K1). A new answer
     type with a key of several right choices; part points on tests; the
     Canvas import brings multiple-answers questions.
-K3. **Fill in the blanks** — branch `fill-in-blanks` (from K2). Blanks as
+K3. **Fill in the blanks** — *done: `fill-in-blanks`, 2026-12-20* — branch `fill-in-blanks` (from K2). Blanks as
     editor nodes; typed, dropdown and number blanks; part points on tests.
 K4. **Canvas import: fill in the blanks** — branch `canvas-fill-in-blanks`
     (from K3). Every form Canvas writes; made-up fixtures.

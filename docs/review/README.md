@@ -41,6 +41,17 @@ Each has a recommended answer in the place named.
    has started. Recommended: allow it only then. For now the eye says why
    it can't be hidden, and nothing changes.
 
+# Fill in the blanks (K3, Dec 20, 2026)
+
+- **`fill-in-blanks`** (K3, from `all-that-apply`): blanks inside a
+  question's sentence: typed (exact, one typo allowed, or contains;
+  capitals can matter), dropdown, or number. "Add a blank" or type `__`.
+  Practice says which blanks are right and needs all of them; tests give
+  part points (right blanks out of blanks). Review, the teacher's paper,
+  results (each blank's most common wrong answer), print and the answer key
+  all show them. One migration (turns on `fuzzystrmatch`, which Supabase
+  offers); the database can go first. Review: `docs/review/fill-in-blanks.md`.
+
 # Units: headings and text (U2, Dec 20, 2026)
 
 - **`unit-headings`** (U2, from `units-visibility`): headings (with
