@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { classSyllabusPath, studentResourcePath } from "@/lib/paths";
 import { Card } from "@/app/ui/card";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { StatusBadge } from "@/app/ui/student-class-list";
@@ -9,12 +10,13 @@ import type { StudentAssignment, StudentCourse, StudentResourceItem, StudentSkil
 // A student's class page and its tabs ("Student — Class page" and "Student —
 // My skills", docs/redesign-phase-6-plan.md §2, §3).
 
-export function StudentClassHeader({ course, tab }: { course: StudentCourse; tab: "work" | "skills" }) {
+export function StudentClassHeader({ course, tab }: { course: StudentCourse; tab: "work" | "skills" | "syllabus" }) {
   const current = course.units.find((u) => u.id === course.currentUnitId);
   const tabs = [
     { id: "work", label: "Unit work", href: `/classes/${course.id}` },
     { id: "skills", label: "My skills", href: studentSkillsPath(course.id) },
-  ] as const;
+    ...(course.hasSyllabus || tab === "syllabus" ? [{ id: "syllabus", label: "Syllabus", href: classSyllabusPath(course.id) }] : []),
+  ];
   return (
     <header className="space-y-4">
       <Link href="/classes" className="text-sm font-medium text-slate-600 hover:text-slate-900">
@@ -26,7 +28,7 @@ export function StudentClassHeader({ course, tab }: { course: StudentCourse; tab
           {[course.periodLabel, current && `Now: ${current.title}`].filter(Boolean).join(" · ")}
         </p>
       </div>
-      <nav aria-label="Class" className="flex gap-7 border-b border-slate-200">
+      <nav aria-label="Class" className="flex gap-7 overflow-x-auto border-b border-slate-200">
         {tabs.map((t) => (
           <Link
             key={t.id}
@@ -113,6 +115,22 @@ export function UnitWork({ course }: { course: StudentCourse }) {
 
   return (
     <div className="mt-8 space-y-4">
+      {(course.pinned?.length ?? 0) > 0 && (
+        <section aria-labelledby="pinned-title" className="rounded-xl border border-violet-200 bg-violet-50/60 px-5 py-4" data-testid="pinned-resources">
+          <h2 id="pinned-title" className="text-sm font-semibold text-slate-900">
+            Class resources
+          </h2>
+          <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
+            {course.pinned!.map((r) => (
+              <li key={r.id}>
+                <Link href={studentResourcePath(r.id)} className="font-medium text-brand-700 underline-offset-2 hover:underline">
+                  {r.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {groups.length === 0 && (
         <Card>
           <p className="px-5 py-6 text-sm text-slate-500">

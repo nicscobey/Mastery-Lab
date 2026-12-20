@@ -2,7 +2,7 @@ import Link from "next/link";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import type { ClassContent } from "@/lib/class-content";
 import { periodsSentence } from "@/lib/class-units";
-import { classGradesPath, classPath, classSettingsPath, classStudentsPath, classUnitsPath } from "@/lib/paths";
+import { classGradesPath, classPath, classSettingsPath, classStudentsPath, classSyllabusPath, classUnitsPath } from "@/lib/paths";
 import { formatSchoolYear, subjectLabel } from "@/lib/school-year";
 
 /** The top of a class's pages: name, periods and students, the current unit, and the tabs. */
@@ -12,7 +12,7 @@ export function ClassHeader({
   aside,
 }: {
   content: ClassContent;
-  tab: "overview" | "units" | "students" | "grades" | "settings";
+  tab: "overview" | "units" | "students" | "grades" | "syllabus" | "settings";
   aside?: React.ReactNode;
 }) {
   const { course, periods, units } = content;
@@ -30,6 +30,7 @@ export function ClassHeader({
     { id: "units", label: "Units", href: classUnitsPath(course.id) },
     { id: "students", label: "Students", href: classStudentsPath(course.id) },
     { id: "grades", label: "Grades", href: classGradesPath(course.id) },
+    { id: "syllabus", label: "Syllabus", href: classSyllabusPath(course.id) },
     { id: "settings", label: "Settings", href: classSettingsPath(course.id) },
   ] as const;
 

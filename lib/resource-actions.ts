@@ -85,6 +85,17 @@ export async function setResourceVisible(courseId: string, resourceId: string, v
   return { ok: true };
 }
 
+/** "Pin to the top of the class page" (R4). */
+export async function setResourcePinned(courseId: string, resourceId: string, pinned: boolean): Promise<ResourceResult> {
+  await requireTeacher();
+  if (!isUuid(courseId) || !isUuid(resourceId) || typeof pinned !== "boolean") return { error: OUT_OF_DATE, retry: false };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_resource_pinned", { p_resource_id: resourceId, p_pinned: pinned });
+  if (error) return plain(error);
+  refresh(courseId);
+  return { ok: true };
+}
+
 /** "Show it with": the items (activity ids) it shows beside, in order. */
 export async function setResourceLinks(courseId: string, resourceId: string, activityIds: string[]): Promise<ResourceResult> {
   await requireTeacher();

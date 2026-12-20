@@ -50,6 +50,7 @@ async function Resource({ courseId, resourceId, isNew }: { courseId: string; res
       items={page.items}
       units={content.units.map((u) => ({ id: u.id, title: u.title }))}
       isNew={isNew}
+      pinned={resource.pinnedAt !== null}
       previewHref={studentResourcePath(resource.resourceId)}
       breadcrumb={
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">

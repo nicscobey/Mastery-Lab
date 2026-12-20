@@ -22,6 +22,7 @@ import { getCoursePeriodRace } from "@/lib/game-data";
 import {
   classPath,
   classStudentsPath,
+  resourcePath,
   classUnitsPath,
   labActivityPath,
   practicePath,
@@ -192,6 +193,27 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
   return (
     <div className="space-y-6">
       <ClassHeader content={content} tab="overview" aside={periodFilter} />
+
+      {content.resources.some((r) => r.pinnedAt) && (
+        <section aria-labelledby="pinned-title" className="rounded-xl border border-violet-200 bg-violet-50/60 px-5 py-4" data-testid="pinned-resources">
+          <h2 id="pinned-title" className="text-sm font-semibold text-slate-900">
+            Pinned for the class
+          </h2>
+          <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
+            {content.resources
+              .filter((r) => r.pinnedAt)
+              .sort((x, y) => x.pinnedAt!.localeCompare(y.pinnedAt!))
+              .map((r) => (
+                <li key={r.resourceId} className="flex items-center gap-2">
+                  <Link href={resourcePath(content.course.id, r.resourceId)} className="font-medium text-brand-700 underline-offset-2 hover:underline">
+                    {r.title}
+                  </Link>
+                  {!r.visible && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700">Draft</span>}
+                </li>
+              ))}
+          </ul>
+        </section>
+      )}
 
       <div className="grid items-start gap-6 md:grid-cols-2">
         <div id="needs-attention" className="scroll-mt-4">

@@ -141,6 +141,10 @@ export type StudentCourse = {
   skills: StudentSkill[];
   /** Visible resources, in unit order with the other items (none: an empty list). */
   resources?: StudentResourceItem[];
+  /** Visible resources pinned to the top of the class page (R4), first pinned first. */
+  pinned?: { id: string; title: string }[];
+  /** The teacher has shown a syllabus (R4). */
+  hasSyllabus?: boolean;
 };
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -471,13 +475,16 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
   // drafts), and those shown beside each item. Never stops the page: without
   // them, the work still shows.
   const resourceActs = (activities.data ?? []).filter((a) => a.kind === "resource" && a.resource_id);
-  const [resourceRows, linked] = await Promise.all([
+  const [resourceRows, linked, syllabi] = await Promise.all([
     resourceActs.length
-      ? supabase.from("resources").select("id, title").in("id", resourceActs.map((a) => a.resource_id as string)).eq("visible", true)
-      : Promise.resolve({ data: [] as { id: string; title: string }[] }),
+      ? supabase.from("resources").select("id, title, pinned_at").in("id", resourceActs.map((a) => a.resource_id as string)).eq("visible", true)
+      : Promise.resolve({ data: [] as { id: string; title: string; pinned_at: string | null }[] }),
     linkedResources(supabase, assignments.map((a) => a.activityId ?? "").filter(Boolean)),
+    supabase.from("course_syllabi").select("course_id").in("course_id", courseIds).eq("visible", true),
   ]);
   const resourceTitle = new Map((resourceRows.data ?? []).map((r) => [r.id as string, r.title as string]));
+  const pinnedAt = new Map((resourceRows.data ?? []).filter((r) => r.pinned_at).map((r) => [r.id as string, r.pinned_at as string]));
+  const withSyllabus = new Set((syllabi.data ?? []).map((r) => r.course_id as string));
   for (const a of assignments) a.resources = a.activityId ? (linked.get(a.activityId) ?? []) : [];
 
   const sorted = (courses.data ?? [])
@@ -536,6 +543,11 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
             unitId: (a.unit_id as string | null) ?? null,
             position: a.position as number,
           })),
+        pinned: resourceActs
+          .filter((a) => a.course_id === courseId && pinnedAt.has(a.resource_id as string))
+          .sort((x, y) => pinnedAt.get(x.resource_id as string)!.localeCompare(pinnedAt.get(y.resource_id as string)!))
+          .map((a) => ({ id: a.resource_id as string, title: resourceTitle.get(a.resource_id as string)! })),
+        hasSyllabus: withSyllabus.has(courseId),
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));

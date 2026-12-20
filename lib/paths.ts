@@ -40,6 +40,8 @@ export const studentPath = (
 ) => withQuery(`/classes/${courseId}/students/${studentId}`, { period: options.period, unit: options.unit });
 /** Class settings: gradebook categories and course defaults. */
 export const classSettingsPath = (courseId: string) => `/classes/${courseId}/settings`;
+/** The Syllabus tab (R4): the teacher's editor, or the student's reading page. */
+export const classSyllabusPath = (courseId: string) => `/classes/${courseId}/syllabus`;
 /** Manage periods: add, rename, archive and reopen. */
 export const managePeriodsPath = (courseId: string) => `/classes/${courseId}/periods`;
 

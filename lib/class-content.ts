@@ -66,6 +66,8 @@ export type ClassResource = {
   text: string;
   /** The items it shows beside (activity ids). */
   linkedTo: string[];
+  /** Pinned to the top of the class page (R4): when; null if not. */
+  pinnedAt: string | null;
 };
 
 /** A video placed in this class (an `activities` row of kind video; docs/unit-videos-design.md). */
@@ -255,7 +257,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
     rowsFor(videoIds, (ids) =>
       supabase.from("video_questions").select("id, video_id, kind, graded").in("video_id", ids).order("id"),
     ),
-    rowsFor(resourceIds, (ids) => supabase.from("resources").select("id, title, visible, body_text").in("id", ids).order("id")),
+    rowsFor(resourceIds, (ids) => supabase.from("resources").select("id, title, visible, body_text, pinned_at").in("id", ids).order("id")),
     rowsFor(resourceIds, (ids) =>
       supabase.from("resource_links").select("resource_id, activity_id, position").in("resource_id", ids).order("resource_id").order("position"),
     ),
@@ -452,6 +454,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
           position: a.position as number,
           text: String(r.body_text ?? "").slice(0, 20000),
           linkedTo: (resourceLinks.data ?? []).filter((l) => l.resource_id === r.id).map((l) => l.activity_id as string),
+          pinnedAt: (r.pinned_at as string | null) ?? null,
         };
       }),
     activities: (activities.data ?? [])

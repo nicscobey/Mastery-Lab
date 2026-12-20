@@ -6,7 +6,7 @@ import { FullEditor } from "@/app/ui/editor/full-editor";
 import { SaveStatusPill, SaveStatusProvider, SavedCheck, useAutosave } from "@/app/ui/save-status";
 import { useFileUploads } from "@/app/ui/use-file-uploads";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
-import { saveResource, setResourceLinks, setResourceVisible } from "@/lib/resource-actions";
+import { saveResource, setResourceLinks, setResourcePinned, setResourceVisible } from "@/lib/resource-actions";
 import type { FileMap } from "@/lib/rich-render";
 import type { LinkableItem } from "@/lib/resources-data";
 
@@ -31,8 +31,11 @@ export function ResourceEditor({
   previewHref,
   more,
   isNew = false,
+  pinned = false,
 }: {
   isNew?: boolean;
+  /** Pinned to the top of the class page (R4). */
+  pinned?: boolean;
   courseId: string;
   resourceId: string;
   title: string;
@@ -62,6 +65,7 @@ export function ResourceEditor({
         previewHref={previewHref}
         more={more}
         isNew={isNew}
+        pinned={pinned}
       />
     </SaveStatusProvider>
   );
@@ -166,8 +170,41 @@ function Inner(props: Parameters<typeof ResourceEditor>[0]) {
         </div>
       </section>
 
+      <PinField courseId={courseId} resourceId={resourceId} initial={props.pinned ?? false} />
+
       <ShowWith courseId={courseId} resourceId={resourceId} initial={props.linkedTo} items={props.items} units={props.units} />
     </div>
+  );
+}
+
+/** "Pin to the top of the class page": for class-wide resources (a supply list, a safety contract). */
+function PinField({ courseId, resourceId, initial }: { courseId: string; resourceId: string; initial: boolean }) {
+  const [pinned, setPinned] = useState(initial);
+  const save = useAutosave((v: boolean) => setResourcePinned(courseId, resourceId, v), { delay: 0 });
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white px-5 py-4" data-testid="pin-field">
+      <label className="flex min-h-11 cursor-pointer items-start gap-3">
+        <input
+          type="checkbox"
+          className="mt-1 size-4"
+          checked={pinned}
+          onChange={(e) => {
+            setPinned(e.target.checked);
+            save.schedule(e.target.checked);
+          }}
+          data-testid="resource-pinned"
+        />
+        <span>
+          <span className="font-medium text-slate-900">Pin to the top of the class page</span>
+          <span className="block text-sm text-slate-600">
+            For something the whole class needs all year, like a supply list or a safety contract. Students see it there once it&rsquo;s visible.
+          </span>
+        </span>
+      </label>
+      <div className="min-h-5">
+        <SavedCheck state={save.state} error={save.error} />
+      </div>
+    </section>
   );
 }
 
