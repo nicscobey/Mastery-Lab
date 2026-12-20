@@ -18,20 +18,27 @@ export type CourseImport = {
   pictures: Record<string, ImportPicture>;
   /** R5: the files pages use, uploaded during review. */
   files: Record<string, ImportFile>;
+  /** U6: "Keep what was published in Canvas", and the days a table's dates move by. */
+  keepPublished: boolean;
+  dateShift: number;
 };
 
-const COLUMNS = "id, status, file_name, source_title, error, created_at, finished_at, contents, pictures, files";
+const COLUMNS = "id, status, file_name, source_title, error, created_at, finished_at, contents, pictures, files, keep_published, date_shift_days";
 type Row = {
   id: string; status: ImportStatus; file_name: string; source_title: string | null; error: string | null;
   created_at: string; finished_at: string | null; contents: CourseContents | Record<string, never>;
   pictures: Record<string, ImportPicture> | null;
   files: Record<string, ImportFile> | null;
+  keep_published: boolean | null;
+  date_shift_days: number | null;
 };
 const toImport = (r: Row): CourseImport => ({
   id: r.id, status: r.status, fileName: r.file_name, courseTitle: r.source_title, error: r.error,
   createdAt: r.created_at, finishedAt: r.finished_at, contents: "counts" in r.contents ? (r.contents as CourseContents) : null,
   pictures: r.pictures ?? {},
   files: r.files ?? {},
+  keepPublished: r.keep_published ?? false,
+  dateShift: r.date_shift_days ?? 0,
 });
 
 /** The class's imports worth showing, newest first. */
@@ -52,7 +59,7 @@ export async function getCourseImportItems(importId: string): Promise<ImportItem
   for (let from = 0; ; from += 1000) {
     const { data, error } = await supabase
       .from("course_import_items")
-      .select("id, kind, source_id, title, source_title, unit_source_id, include, target, merge_into, existing_id, questions, notes, skipped, status, result_id, result_kind, imported, blocks:content->blocks, pictures:content->pictures, role:content->>role, files:content->files")
+      .select("id, kind, source_id, title, source_title, unit_source_id, include, target, merge_into, existing_id, questions, notes, skipped, status, result_id, result_kind, imported, blocks:content->blocks, pictures:content->pictures, role:content->>role, files:content->files, note:content->>note, url:content->>url, table:content->table")
       .eq("import_id", importId).order("position").range(from, from + 999);
     if (error) throw new Error("course import items");
     for (const r of data) {
@@ -66,6 +73,9 @@ export async function getCourseImportItems(importId: string): Promise<ImportItem
         pictures: Array.isArray(r.pictures) ? (r.pictures as string[]) : [],
         role: (r.role as ImportItem["role"]) ?? null,
         files: Array.isArray(r.files) ? (r.files as ImportItem["files"]) : [],
+        note: (r.note as ImportItem["note"]) ?? null,
+        url: typeof r.url === "string" ? r.url : null,
+        table: r.table && typeof r.table === "object" ? (r.table as ImportItem["table"]) : null,
       });
     }
     if (data.length < 1000) return items;

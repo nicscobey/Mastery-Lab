@@ -4,11 +4,12 @@
 import type { Note, PageFile, PageRole } from "./plan";
 import { MAX_CHOICES, MIN_CHOICES } from "@/lib/choice-letters";
 import type { SkipReason } from "./question";
+import type { TablePlan } from "./table-choice";
 
 export type ImportStatus = "uploading" | "reading" | "review" | "importing" | "done" | "failed" | "canceled";
 export type ImportItem = {
   id: string;
-  kind: "unit" | "skill" | "quiz" | "page";
+  kind: "unit" | "skill" | "quiz" | "page" | "note";
   sourceId: string;
   title: string;
   canvasTitle: string;
@@ -31,8 +32,13 @@ export type ImportItem = {
   files: PageFile[];
   status: "waiting" | "imported" | "skipped" | "failed";
   resultId: string | null;
-  resultKind: "unit" | "skill" | "practice" | "assessment" | "resource" | "syllabus" | null;
+  resultKind: "unit" | "skill" | "practice" | "assessment" | "resource" | "syllabus" | "note" | null;
   imported: number;
+  /** U6: a heading, text or link, and a link's address (before the import). */
+  note: "heading" | "text" | "link" | null;
+  url: string | null;
+  /** U6: the front page's tables, when they can become units (before the import). */
+  table: TablePlan | null;
 };
 /** The rest of the course: listed in the report, not imported. */
 export type CourseContents = {
@@ -41,6 +47,9 @@ export type CourseContents = {
   assignments: { title: string; kind: string }[];
   counts: { files: number; links: number; tools: number; discussions: number; announcements: number; headings: number; rubrics: number; outcomes: number; assignmentGroups: number };
   hasSyllabus: boolean;
+  /** U6: the school year the course's dates are from, and the days the review offers to move them by. */
+  schoolYear?: number | null;
+  dateShift?: number;
 };
 
 /** Questions a skill needs before it can be practiced. */
@@ -223,6 +232,27 @@ export function noteText(note: Note): { text: string; attention: boolean } | nul
       return quiet("Your class already has a syllabus, so it was left as it is.");
     case "page-text-failed":
       return look("Its text couldn't be saved, so it came over empty. Copy the text from Canvas.");
+    // U6: headings, links and home-page tables.
+    case "needs-sharing":
+      return look("It opens a Google Doc or another site that needs sharing. Check students can open it without Canvas.");
+    case "canvas-links-dropped":
+      return quiet(`${countOf(n, "link")} into Canvas ${n === 1 ? "was" : "were"} left out.`);
+    case "link-left-out":
+      return quiet("It went into Canvas, so it was left out.");
+    case "unit-left-out":
+      return null;
+    case "note-already-here":
+      return quiet("It was already here from an earlier import, so it was left as it is.");
+    case "table-unused":
+      return quiet(`${countOf(n, "table")} on this page ${n === 1 ? "links" : "link"} to nothing in the course, so ${n === 1 ? "it stays" : "they stay"} on the page.`);
+    case "rows-not-understood":
+      return quiet(`${countOf(n, "row")} of its table had nothing to read (a picture, say), so ${n === 1 ? "it stays" : "they stay"} on the page.`);
+    case "table-other-words":
+      return quiet("It has more than its table, so it's kept as a page too.");
+    case "table-canvas-links":
+      return quiet(`${countOf(n, "link")} in its table went into Canvas, so ${n === 1 ? "it was" : "they were"} left out. The words stay.`);
+    case "published-in-canvas":
+      return look("It was published in Canvas. Show it from Units when you've picked periods and a due date.");
     case "failed":
       return look("It couldn't be imported. Import the course again to try it once more; what's already here won't be copied twice.");
     default:
@@ -256,6 +286,12 @@ export function attentionGroups(items: ImportItem[]) {
       } else if (note.code === "added-as-drafts") {
         add("drafts", (c) => `${countOf(c, "skill")} you already had got new questions`,
           "They came in as drafts, so nothing students practice changed. Turn them on from the skill's page.", item, countOf(n, "draft"));
+      } else if (note.code === "needs-sharing") {
+        add("sharing", (c) => `${countOf(c, "link")} to Google Docs or similar sites`,
+          "Students open these from STEMwise, not Canvas. Check each one is shared so they can open it.", item, null);
+      } else if (note.code === "published-in-canvas") {
+        add("published", (c) => `${countOf(c, "practice or assessment", "practices and assessments")} published in Canvas`,
+          "They arrived hidden, like everything graded. Show each one from Units when you've picked periods and a due date.", item, null);
       } else if (note.code === "needs-hand-in") {
         add("hand-in", (c) => `${countOf(c, "assignment")} had students hand something in`,
           "They came over as resources to read. Set up the hand-in in STEMwise where you still want one.", item, null);
@@ -267,7 +303,7 @@ export function attentionGroups(items: ImportItem[]) {
       }
     }
   }
-  const order = ["short", "fewer", "time", "drafts", "hand-in", "other"];
+  const order = ["short", "fewer", "time", "drafts", "published", "sharing", "hand-in", "other"];
   return [...groups].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([key, g]) => ({ key, title: g.title(g.rows.length), help: g.help, rows: g.rows }));
 }
 

@@ -326,6 +326,7 @@ const asItems = (items: PlannedItem[]): ImportItem[] =>
   items.map((p, i) => ({
     id: `i${i}`, kind: p.kind, sourceId: p.source_id, title: p.title, canvasTitle: p.title, unitSourceId: p.unit_source_id, include: p.include, target: p.target,
     mergeInto: null, existingId: null, questions: p.questions, notes: p.notes, skipped: p.skipped, status: "waiting", own: (p.content.blocks ?? []).filter((b) => b.kind === "question").length, resultId: null, resultKind: null, imported: 0, role: p.content.role ?? null, files: p.content.files ?? [],
+    note: p.content.note ?? null, url: p.content.url ?? null, table: p.content.table ?? null,
     banks: [...new Set((p.content.blocks ?? []).flatMap((b) => (b.kind === "random" ? [b.bankId] : [])))],
     pictures: p.content.pictures ?? [],
   })) as ImportItem[];
