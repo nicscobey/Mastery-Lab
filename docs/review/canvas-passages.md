@@ -147,17 +147,30 @@ never sends a passage, so the new step does nothing for it.
     joins the old one; a student can't call the private step;
   - a passage the database refuses fails its item, and nothing is half
     made.
-  **The full DB suite is still to run.** It was queued behind other
-  sessions' full runs and hadn't started by this batch's stop time.
+- Full DB suite: **490 of 490 pass** (after merging `shared-passages`).
 - Browser: new spec 78 (lane c), import with passages. It checks the
   review notes, that the skill page groups the questions under the
   passage, and that importing again makes no second passage.
   - Its first run failed on the test itself: the bank and quiz aren't
     in a module, and their group starts folded. The spec now opens it.
-  - **The rerun (78 with 45, the course import spec) is still to run.**
-    It was queued like the DB suite.
-- Full browser suite (Chromium and WebKit): **pending (run by the main
-  session).**
+  - Run 2 (78 with 45): spec 45 passed in both browsers, and so did
+    spec 78 in WebKit. Spec 78 failed in Chromium: the test looked for
+    the skill and the quiz by their names as page text, but the names
+    sit in a text box. The page itself was right. The spec now finds
+    them by their Import checkboxes (61c936b, f43f0a2).
+  - Run 3 (78 alone): WebKit passed again. **Chromium failed a second
+    time, further on: open bug.** The import finished (the report said
+    26 new questions and "1 passage comes over" for Reading the label).
+    But the skill page that the report links to showed no questions
+    (Drafts 0, none active) and no passage, even after 15 seconds. The
+    test database was rebuilt before I could look at the rows, so I
+    don't know yet whether the questions went to another skill or
+    weren't written. Next: rerun 78 in Chromium alone and query
+    `learning_objectives` and `questions` for that class before the
+    database resets. **Don't deploy K6 until this is fixed.**
+- Full browser suite (Chromium and WebKit): **not run.** Time ran out:
+  it needs about 45 minutes and the lock was busy. Run `npm run test:e2e`
+  here before deploying.
 
 ## What's left
 
