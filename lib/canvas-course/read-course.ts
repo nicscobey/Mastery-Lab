@@ -15,7 +15,13 @@ import { isSkipped, metadata, readQuestion, type CourseQuestion, type SkippedQue
 import { below, child, childrenNamed, parseXml, textOf, type XmlNode } from "./xml";
 import { SIZES_FILE } from "./zip-directory";
 
-export type CourseModule = { id: string; title: string; items: { type: string; ref: string | null; title: string }[] };
+/**
+ * A module item. U6: text headers (ContextModuleSubHeader) and web links
+ * (ExternalUrl, with their `url`) come over too; `published` is Canvas's
+ * cloud icon. Indents are read and dropped.
+ */
+export type ModuleItem = { id: string; type: string; ref: string | null; title: string; url: string | null; published: boolean };
+export type CourseModule = { id: string; title: string; published: boolean; items: ModuleItem[] };
 export type CourseBank = { id: string; title: string; questions: CourseQuestion[]; skipped: SkippedQuestion[] };
 export type QuizPart =
   | { kind: "question"; question: CourseQuestion | SkippedQuestion }
@@ -56,6 +62,8 @@ export type CourseDoc = {
   submission?: string;
   /** A page's address name in Canvas (links between pages use it). */
   slug?: string;
+  /** Published in Canvas (U6): its module item's state, else its own. */
+  published: boolean;
 };
 /** A file in the export (web_resources). */
 export type CourseFile = { id: string; path: string; name: string; bytes: number; moduleId: string | null };
@@ -72,6 +80,8 @@ export type CourseExport = {
   assignments: { title: string; kind: string }[];
   counts: { files: number; links: number; tools: number; discussions: number; announcements: number; headings: number; rubrics: number; outcomes: number; assignmentGroups: number };
   hasSyllabus: boolean;
+  /** The school year the course's own dates fall in (by the year it starts), or null when it has none (U6). */
+  schoolYear: number | null;
   /** Pages, assignments and the syllabus, in module order, then the rest by title (R5). */
   docs: CourseDoc[];
   /** Every file in the export, by path (R5). */
@@ -259,10 +269,18 @@ export function readCourse(files: Map<string, Uint8Array>): CourseExport {
     .map(({ m, i }) => ({
       id: clip(m.attrs.identifier || `module-${i + 1}`, 100),
       title: clip(textOf(m, "title"), 120) || `Unit ${i + 1}`,
+      published: textOf(m, "workflow_state") !== "unpublished",
       items: childrenNamed(child(m, "items"), "item")
-        .map((item, j) => ({ item, position: Number(textOf(item, "position")) || j + 1 }))
-        .sort((a, b) => a.position - b.position)
-        .map(({ item }) => ({ type: textOf(item, "content_type"), ref: textOf(item, "identifierref") || null, title: clip(textOf(item, "title"), 200) })),
+        .map((item, j) => ({ item, j, position: Number(textOf(item, "position")) || j + 1 }))
+        .sort((a, b) => a.position - b.position || a.j - b.j)
+        .map(({ item, j }) => ({
+          id: clip(item.attrs.identifier || `${m.attrs.identifier || `module-${i + 1}`}-${j + 1}`, 100),
+          type: textOf(item, "content_type"),
+          ref: textOf(item, "identifierref") || null,
+          title: clip(textOf(item, "title"), 200),
+          url: textOf(item, "url").trim().slice(0, 2000) || null,
+          published: textOf(item, "workflow_state") !== "unpublished",
+        })),
     }));
   if (modules.length > COURSE_LIMITS.modules) throw new CourseImportError("That course has too many modules to import at once.");
   const inModule = new Map<string, { title: string; moduleTitle: string }>();
@@ -312,6 +330,9 @@ export function readCourse(files: Map<string, Uint8Array>): CourseExport {
   // ---- Pages, assignments, the syllabus and files (R5) --------------------
   const moduleOf = new Map<string, string>();
   for (const m of modules) for (const i of m.items) if (i.ref && !moduleOf.has(i.ref)) moduleOf.set(i.ref, m.id);
+  // Published in Canvas: the module item's cloud, where it has one.
+  const shown = new Map<string, boolean>();
+  for (const m of modules) for (const i of m.items) if (i.ref && !shown.has(i.ref)) shown.set(i.ref, i.published && m.published);
   const text = (name: string) => {
     const bytes = files.get(name);
     return bytes ? utf8.decode(bytes) : null;
@@ -347,6 +368,7 @@ export function readCourse(files: Map<string, Uint8Array>): CourseExport {
         html: bodyOf(raw).slice(0, DOC_MAX),
         moduleId: moduleOf.get(id) ?? null,
         slug: slug.slice(0, 200),
+        published: shown.get(id) ?? (metaOf(raw, "workflow_state") ?? "active") !== "unpublished",
       });
     } else if (href.startsWith("web_resources/")) {
       let path = href;
@@ -379,11 +401,12 @@ export function readCourse(files: Map<string, Uint8Array>): CourseExport {
       html: bodyOf(raw).slice(0, DOC_MAX),
       moduleId: moduleOf.get(id) ?? null,
       submission: clip(kind, 200),
+      published: shown.get(id) ?? textOf(a, "workflow_state") === "published",
     });
   }
   const syllabusHtml = text("course_settings/syllabus.html");
   if (syllabusHtml !== null && bodyOf(syllabusHtml).replace(/<[^>]+>|&nbsp;|\s/g, "") !== "") {
-    docs.push({ id: "syllabus", role: "syllabus", title: "Syllabus", html: bodyOf(syllabusHtml).slice(0, DOC_MAX), moduleId: null });
+    docs.push({ id: "syllabus", role: "syllabus", title: "Syllabus", html: bodyOf(syllabusHtml).slice(0, DOC_MAX), moduleId: null, published: false });
   }
   const docOrder = (d: CourseDoc) => order.get(d.id) ?? Infinity;
   docs.sort((a, b) => docOrder(a) - docOrder(b) || a.title.localeCompare(b.title, "en", { numeric: true }));
@@ -397,9 +420,26 @@ export function readCourse(files: Map<string, Uint8Array>): CourseExport {
   }
   assignments.sort((a, b) => a.title.localeCompare(b.title, "en", { numeric: true }));
 
+  // The school year the course ran in, from its own dates (U6): start, due and unlock dates.
+  const years = new Map<number, number>();
+  const note = (iso: string) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso.trim());
+    if (!m) return;
+    const y = Number(m[2]) >= 8 ? Number(m[1]) : Number(m[1]) - 1;
+    years.set(y, (years.get(y) ?? 0) + 1);
+  };
+  note(textOf(settings, "start_at"));
+  for (const m of childrenNamed(open("course_settings/module_meta.xml"), "module")) note(textOf(m, "unlock_at"));
+  for (const name of files.keys()) {
+    if (!/^[^/]+\/(assignment_settings|assessment_meta)\.xml$/.test(name)) continue;
+    const a = open(name)!;
+    for (const key of ["due_at", "unlock_at", "lock_at"]) note(textOf(a, key));
+  }
+  const schoolYear = [...years].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? null;
+
   return {
     id: clip(canvasId || settings.attrs.identifier || "", 100),
     title: clip(textOf(settings, "title") || textOf(context, "course_name"), 200) || "Canvas course",
-    url, modules, banks, quizzes, pages, assignments, counts, hasSyllabus, docs, files: fileList,
+    url, modules, banks, quizzes, pages, assignments, counts, hasSyllabus, schoolYear, docs, files: fileList,
   };
 }

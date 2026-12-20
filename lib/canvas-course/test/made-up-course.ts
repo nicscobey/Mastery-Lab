@@ -414,3 +414,146 @@ export function madeUpCourse({ title = "Kitchen Science", tag = "", extra = [], 
     ...extra,
   ];
 }
+
+// ---------------------------------------------------------------------------
+// U6: modules' headings and links, and home pages that are tables. All made
+// up, in the shapes Canvas writes, for teachers who lay their course out in
+// different ways.
+// ---------------------------------------------------------------------------
+
+/** A module item with U6's extras: its address (ExternalUrl), its cloud (published), its indent. */
+export type ModuleEntry = { type: string; ref?: string; title: string; url?: string; published?: boolean; indent?: number };
+const moduleXml6 = (id: string, position: number, title: string, entries: ModuleEntry[], published = true) =>
+  `<module identifier="${id}"><title>${xml(title)}</title><workflow_state>${published ? "active" : "unpublished"}</workflow_state><position>${position}</position><items>${entries
+    .map(
+      (e, i) =>
+        `<item identifier="${id}e${i}"><content_type>${e.type}</content_type><workflow_state>${e.published === false ? "unpublished" : "active"}</workflow_state><title>${xml(e.title)}</title>${
+          e.ref ? `<identifierref>${e.ref}</identifierref>` : ""
+        }${e.url ? `<url>${xml(e.url)}</url>` : ""}<position>${i + 1}</position><indent>${e.indent ?? 0}</indent></item>`,
+    )
+    .join("")}</items></module>`;
+
+/** Links a front page writes to the table course's items. */
+export const TABLE_LINKS = {
+  day1: '<a href="$WIKI_REFERENCE$/pages/day-1-dough">Dough notes</a>',
+  day2: '<a href="$WIKI_REFERENCE$/pages/day-2-rising">Rising notes</a>',
+  day3: '<a href="$WIKI_REFERENCE$/pages/day-3-icing">Icing notes</a>',
+  day4: '<a href="$WIKI_REFERENCE$/pages/day-4-layers">Layer notes</a>',
+  lab: '<a href="$CANVAS_OBJECT_REFERENCE$/assignments/as-lab">Lab report</a>',
+  quiz: '<a href="$CANVAS_OBJECT_REFERENCE$/quizzes/quiz-ci">Check-in</a>',
+  doc: '<a href="https://docs.google.com/document/d/made-up/edit">Worksheet</a>',
+  site: '<a href="https://example.org/ovens">Oven facts</a>',
+  canvas: '<a href="https://school.example.com/courses/42/grades">Grades</a>',
+  modules: '<a href="$CANVAS_COURSE_REFERENCE$/modules">Modules</a>',
+  file: '<a href="$IMS-CC-FILEBASE$/Handouts/rubric.pdf">Rubric</a>',
+};
+const L = TABLE_LINKS;
+
+/** Front pages laid out as tables (and one that's only links to modules), each made up. */
+export const TABLE_FRONTS = {
+  /** Date | Topic | Homework, with a header row. */
+  basic:
+    "<h2>Kitchen Science calendar</h2><table><thead><tr><th>Date</th><th>Topic</th><th>Homework</th></tr></thead><tbody>" +
+    `<tr><td>Mon 1/5</td><td>Dough ${L.day1}</td><td>Read ${L.day2} ${L.doc}</td></tr>` +
+    `<tr><td>Tue 1/6</td><td>Rising</td><td>${L.quiz} ${L.canvas}</td></tr>` +
+    `<tr><td>Wed 1/7</td><td>Icing ${L.day3}</td><td>${L.lab} ${L.site}</td></tr>` +
+    `<tr><td>Thu 1/8</td><td>Layers ${L.day4}</td><td>None</td></tr>` +
+    "</tbody></table>",
+  /** The same days, columns in another order, and no header row. */
+  otherOrder:
+    "<table><tbody>" +
+    `<tr><td>Read ${L.day2} ${L.doc}</td><td>Dough ${L.day1}</td><td>January 5</td></tr>` +
+    `<tr><td>${L.quiz}</td><td>Rising</td><td>January 6</td></tr>` +
+    `<tr><td>${L.lab}</td><td>Icing ${L.day3}</td><td>January 7</td></tr>` +
+    `<tr><td>None</td><td>Layers ${L.day4}</td><td>January 8</td></tr>` +
+    "</tbody></table>",
+  /** A row a week: "Week 1" and its days. */
+  weeks:
+    "<table><tr><th>Week</th><th>Dates</th><th>What we do</th></tr>" +
+    `<tr><td>Week 1</td><td>Jan 5–9</td><td>Bread: ${L.day1} ${L.day2} ${L.quiz}</td></tr>` +
+    `<tr><td>Week 2</td><td>1/12 - 1/16</td><td>Cake: ${L.day3} ${L.day4}</td></tr>` +
+    `<tr><td>Week 3</td><td>Week of Jan 19</td><td>Lab week: ${L.lab}</td></tr>` +
+    "</table>",
+  /** Merged cells: a full-width row names each unit; a date covers two rows. */
+  merged:
+    "<table><tr><th>Day</th><th>Plan</th><th>Links</th></tr>" +
+    '<tr><td colspan="3"><strong>Unit 1: Bread</strong></td></tr>' +
+    `<tr><td rowspan="2">Mon 1/5</td><td>Dough</td><td>${L.day1}</td></tr>` +
+    `<tr><td>Rising</td><td>${L.day2}</td></tr>` +
+    '<tr><td colspan="3"><strong>Unit 2: Cake</strong></td></tr>' +
+    `<tr><td>Tue 1/13</td><td>Icing</td><td>${L.day3} ${L.quiz}</td></tr>` +
+    `<tr><td>Wed 1/14</td><td>Layers</td><td>${L.day4}</td></tr>` +
+    '<tr><td colspan="3"><img src="$IMS-CC-FILEBASE$/divider.png" alt=""></td></tr>' +
+    "</table>",
+  /** Two tables with a heading each, and a third that links to nothing in the course. */
+  several:
+    "<p>Welcome back! Everything for the term is below.</p>" +
+    `<h3>Bread</h3><table><tr><td>1/5</td><td>Dough ${L.day1}</td></tr><tr><td>1/6</td><td>Rising ${L.day2}</td></tr></table>` +
+    `<h3>Cake</h3><table><tr><td>1/12</td><td>Icing ${L.day3}</td></tr><tr><td>1/13</td><td>Layers ${L.day4} ${L.file}</td></tr></table>` +
+    "<h3>Supplies</h3><table><tr><td>Apron</td><td>Every lab</td></tr><tr><td>Goggles</td><td>Lab days</td></tr></table>",
+  /** A table with no links at all. */
+  noLinks: "<table><tr><th>Date</th><th>Topic</th></tr><tr><td>1/5</td><td>Dough</td></tr><tr><td>1/6</td><td>Rising</td></tr></table>",
+  /** Only links to the modules. */
+  onlyModules: `<p>${L.modules}</p>`,
+};
+
+/**
+ * A course for U6: a front page (one of TABLE_FRONTS, or your own HTML), four
+ * pages (day-1-dough … day-4-layers), an assignment "Lab report" and a quiz
+ * "Check-in". With `modules`, two modules hold them, with a text header and
+ * web links (one a Google Doc, one into Canvas, one indented), "Cake unit"
+ * unpublished. `startAt`: the course's start date, which says its school year.
+ */
+export function tableCourse({ front, modules = false, startAt = "2025-08-20T00:00:00Z", frontPublished = true }: { front: string; modules?: boolean; startAt?: string | null; frontPublished?: boolean }): ZipFile[] {
+  made = 500;
+  const pages = ["day-1-dough", "day-2-rising", "day-3-icing", "day-4-layers"];
+  const res = (id: string, href: string) => `<resource identifier="${id}" type="webcontent" href="${href}"><file href="${href}"/></resource>`;
+  const moduleFile = modules
+    ? moduleXml6("tm1", 1, "Bread unit", [
+        { type: "ContextModuleSubHeader", title: "Monday" },
+        { type: "WikiPage", ref: "tp1", title: "Dough notes" },
+        { type: "ExternalUrl", title: "Bread video", url: "https://example.org/bread-video", indent: 1 },
+        { type: "ContextModuleSubHeader", title: "Tuesday" },
+        { type: "WikiPage", ref: "tp2", title: "Rising notes", published: false },
+        { type: "Quizzes::Quiz", ref: "quiz-ci", title: "Check-in" },
+        { type: "ExternalUrl", title: "Class notes", url: "https://docs.google.com/document/d/made-up-notes/edit" },
+        { type: "ExternalUrl", title: "Grades", url: "https://school.example.com/courses/42/grades" },
+      ]) +
+      moduleXml6(
+        "tm2",
+        2,
+        "Cake unit",
+        [
+          { type: "WikiPage", ref: "tp3", title: "Icing notes" },
+          { type: "WikiPage", ref: "tp4", title: "Layer notes" },
+          { type: "Assignment", ref: "as-lab", title: "Lab report" },
+        ],
+        false,
+      )
+    : "";
+  return [
+    {
+      name: "imsmanifest.xml",
+      data: `${head}<manifest identifier="tm" xmlns="http://www.imsglobal.org/xsd/imsccv1p1/imscp_v1p1"><resources>${[
+        res("tp0", "wiki_content/home.html"),
+        ...pages.map((p, i) => res(`tp${i + 1}`, `wiki_content/${p}.html`)),
+        res("as-lab", "as-lab/lab-report.html"),
+      ].join("")}</resources></manifest>`,
+    },
+    {
+      name: "course_settings/course_settings.xml",
+      data: `${head}<course identifier="tc1"><title>Kitchen Science by the day</title>${startAt ? `<start_at>${startAt}</start_at>` : ""}</course>`,
+    },
+    { name: "course_settings/context.xml", data: `${head}<context_info><course_id>42</course_id><canvas_domain>school.example.com</canvas_domain></context_info>` },
+    { name: "course_settings/module_meta.xml", data: `${head}<modules>${moduleFile}</modules>` },
+    {
+      name: "wiki_content/home.html",
+      data: `<html><head><title>Home</title><meta name="workflow_state" content="${frontPublished ? "active" : "unpublished"}"><meta name="front_page" content="true"></head><body>${front}</body></html>`,
+    },
+    ...pages.map((p, i) => ({ name: `wiki_content/${p}.html`, data: `<html><head><title>Day ${i + 1}</title></head><body><p>Notes for day ${i + 1}.</p></body></html>` })),
+    { name: "as-lab/assignment_settings.xml", data: `${head}<assignment identifier="as-lab"><title>Lab report</title><submission_types>on_paper</submission_types><workflow_state>published</workflow_state></assignment>` },
+    { name: "as-lab/lab-report.html", data: "<html><body><p>Write up the lab.</p></body></html>" },
+    bank("tbank", "Check-in questions", numbered(3, "Check-in")),
+    ...quiz("quiz-ci", "Check-in", [pickFrom("tbank", 2)], { attempts: -1 }),
+  ];
+}

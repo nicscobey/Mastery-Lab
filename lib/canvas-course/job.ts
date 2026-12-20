@@ -13,7 +13,7 @@ import { getSupabaseEnv } from "@/lib/supabase/env";
 import { openCourseExport } from "./archive";
 import { CourseImportError } from "./limits";
 import { convertCanvasPage, type ImportedFile } from "./page-html";
-import { planCourse, type PlannedItem } from "./plan";
+import { planCourse, suggestedShift, type PlannedItem } from "./plan";
 import { readCourse, type CourseExport } from "./read-course";
 
 const BUCKET = "course-imports";
@@ -48,10 +48,11 @@ async function readStep(db: SupabaseClient, teacherId: string, importId: string,
     if (file.error) throw new CourseImportError("The upload didn't arrive. Choose the file again.");
     const course = readCourse(await openCourseExport(new Uint8Array(await file.data.arrayBuffer())));
     const items = planCourse(course).map(cleanInstructions);
+    const shift = suggestedShift(course.schoolYear);
     if (items.length === 0) {
       throw new CourseImportError("That export has no modules, pages, question banks or quizzes. In Canvas, export the whole course (Course), not only part of it.");
     }
-    await stage(db, importId, token, items, course);
+    await stage(db, importId, token, items, course, shift);
   } catch (error) {
     if (error instanceof CourseImportError) message = error.message;
     else {
@@ -81,7 +82,7 @@ export function cleanInstructions(item: PlannedItem): PlannedItem {
   return { ...item, notes, content: { ...item.content, settings: { ...settings, instructions: html } } };
 }
 
-async function stage(db: SupabaseClient, importId: string, token: string, items: PlannedItem[], course: CourseExport) {
+async function stage(db: SupabaseClient, importId: string, token: string, items: PlannedItem[], course: CourseExport, shift: number) {
   const batches: PlannedItem[][] = [[]];
   let size = 0;
   for (const item of items) {
@@ -95,21 +96,26 @@ async function stage(db: SupabaseClient, importId: string, token: string, items:
       size += bytes;
     }
   }
-  const contents = { url: course.url, pages: course.pages, assignments: course.assignments, counts: course.counts, hasSyllabus: course.hasSyllabus };
+  // U6: the school year the course's dates are from, and the move to this one the review offers.
+  const contents = {
+    url: course.url, pages: course.pages, assignments: course.assignments, counts: course.counts, hasSyllabus: course.hasSyllabus,
+    schoolYear: course.schoolYear, dateShift: shift,
+  };
   for (const [i, batch] of batches.entries()) {
     const last = i === batches.length - 1;
     const { error } = await db.rpc("stage_course_import", {
       p_import_id: importId, p_token: token, p_items: batch, p_first: i === 0, p_last: last,
-      p_course: last ? { id: course.id, title: course.title, contents } : null,
+      p_course: last ? { id: course.id, title: course.title, contents, date_shift_days: shift } : null,
     });
     if (error?.code === "54000") throw new CourseImportError("That course has too many question banks and quizzes to import at once.");
     if (error) throw new Error(`stage ${error.code ?? "network"}`);
   }
 }
 
-type Waiting = { id: string; kind: "unit" | "skill" | "quiz" | "page"; merge_into: string | null };
-/** Units, then skills, then the ones combined into them, then what uses them, then pages (which link to all of it). */
+type Waiting = { id: string; kind: "unit" | "skill" | "quiz" | "page" | "note"; merge_into: string | null };
+/** Units, then skills, then the ones combined into them, then what uses them, then pages (which link to all of it) and headings and links. */
 const turn = (i: Waiting) => (i.kind === "unit" ? 0 : i.kind === "skill" ? (i.merge_into ? 2 : 1) : i.kind === "quiz" ? 3 : 4);
+const step = (kind: Waiting["kind"]) => (kind === "page" ? "import_course_page" : kind === "note" ? "import_course_note" : "import_course_item");
 
 async function importStep(db: SupabaseClient, importId: string, token: string, stopAt: number) {
   const items: Waiting[] = [];
@@ -130,7 +136,7 @@ async function importStep(db: SupabaseClient, importId: string, token: string, s
   for (const item of items) {
     if (Date.now() > stopAt) return;
     for (let attempt = 1; ; attempt += 1) {
-      const { error } = await db.rpc(item.kind === "page" ? "import_course_page" : "import_course_item", { p_import_id: importId, p_token: token, p_item_id: item.id });
+      const { error } = await db.rpc(step(item.kind), { p_import_id: importId, p_token: token, p_item_id: item.id });
       if (!error) break;
       // Another job has it now.
       if (error.code === "55000" || error.code === "42501") return;
