@@ -52,7 +52,19 @@ of choices.
 
 ## Checks
 
-Pending.
+- Typecheck, lint, build: pass.
+- Unit tests: 587 pass.
+- DB suite: 466 pass.
+- Full browser suite (Chromium and WebKit): 407 passed, 0 failed, 0
+  flaky, 18 skipped.
+- Fixed before that run:
+  - Spec 68 looked for its new question on the Active tab; a question
+    saved as a draft is under Drafts.
+  - `question-pictures.test.mjs` (from P1) sometimes failed. Its loop meant
+    to skip the one question with an earlier test's picture read a field
+    the dealt card doesn't have, so it never skipped. It now looks the
+    question up and picks one nobody has been dealt for the edit test.
+    6 runs in a row pass. The read rule it tests was right all along.
 
 ## Hand test
 
