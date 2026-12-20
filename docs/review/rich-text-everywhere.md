@@ -128,7 +128,19 @@ number-answer units, class and item titles (stay plain). Recorded in
 
 ## Checks
 
-(filled in after the full run.)
+- Typecheck, lint, build: pass.
+- Unit tests: 587 passed. Database tests: 465 passed.
+- While building, the changed specs (`--changed` and named runs) found
+  four real problems, all fixed: the formatting toolbar had the same name as
+  its box (screen readers heard "Question" twice), a crash in the choice
+  editor (Short level has no tables), the choice toolbar pushed the page
+  down when it appeared, and a picture in rich text wasn't a button.
+- Full browser suite (Chromium and WebKit): **405 passed, 1 failed**, 18
+  skipped. The failure is spec 41 (titration draws 30+ frames a second):
+  24 frames a second while the machine was busy. Rerun once on its own:
+  24 again, but a typecheck of the next batch was running at the same
+  time, so it wasn't a quiet run. This batch doesn't touch the labs.
+  **Spec 41 needs a quiet rerun** (also noted for G2).
 
 ## Hand test
 
