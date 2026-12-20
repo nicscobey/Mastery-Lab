@@ -66,8 +66,8 @@ test("a Canvas stimulus comes over as a passage with its questions, and again ma
   await page.goto(skill);
   const group = page.getByRole("region", { name: "Passage: The cereal box" });
   await expect(group).toBeVisible();
-  await expect(group.getByText("How much iron is in the cereal?")).toBeVisible();
-  await expect(group.getByText("Which food has more iron?")).toBeVisible();
+  await expect(group.getByText("How much iron is in the cereal?").first()).toBeVisible();
+  await expect(group.getByText("Which food has more iron?").first()).toBeVisible();
   await expect(group.getByText("A question with no passage")).toHaveCount(0);
 
   // The same file again: nothing is copied twice.
