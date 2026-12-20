@@ -17,10 +17,10 @@ import { authFile, seed } from "./seed-data";
 //    module stays hidden). The report asks to check the Google Doc and says
 //    the practice was published in Canvas.
 
-test.use({ storageState: authFile("oneTeacher") });
+test.use({ storageState: authFile("teacher") });
 
 const newClass = (name: string) =>
-  execFileSync("node", ["e2e/course-fixture.mjs", seed.oneTeacher.email, name], { encoding: "utf8" }).trim();
+  execFileSync("node", ["e2e/course-fixture.mjs", seed.teacher.email, name], { encoding: "utf8" }).trim();
 const file = (modules: boolean) => ({
   name: "kitchen-by-the-day.imscc",
   mimeType: "application/octet-stream",
@@ -58,7 +58,7 @@ const listOf = (page: Page, name: string) =>
         const heading = r.querySelector<HTMLInputElement>('[data-testid="heading-title"]');
         const linkText = r.querySelector('[data-testid="link-item"], a')?.textContent ?? "";
         const words = heading ? heading.value : kind === "text" ? (r.querySelector('[data-testid="note-text"]')?.textContent ?? "") : linkText;
-        return `${kind}:${words.replace(/\s+/g, " ").trim()}`;
+        return `${kind}:${words.replace("↗ (opens in a new tab)", "").replace(/\s+/g, " ").trim()}`;
       }),
     );
 

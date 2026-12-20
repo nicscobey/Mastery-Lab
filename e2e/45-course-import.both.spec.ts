@@ -81,13 +81,16 @@ test("from Units: choose the file, review, import, and the report matches the cl
   await expect(report.getByText("Egg practice questions")).toBeVisible();
   await expect(report.getByText("1 practice can't be assigned yet")).toBeVisible();
 
-  // In the class: two units, everything a draft, the combined skill full.
+  // In the class: two units, everything hidden, the combined skill full.
   await report.getByRole("link", { name: "Go to Units" }).click();
   const made = page.getByRole("region", { name: "Bread", exact: true });
   await expect(made.locator('a[href*="/practice/"]:not([href*="/new"])')).toHaveText(["Yeast practice", "Flour practice"]);
   // U1: the two practices, the test and the Bread notes page (a resource
-  // since R5), each with a hidden eye.
-  await expect(made.getByTestId("eye").and(made.locator('[data-state="hidden"]'))).toHaveCount(4);
+  // since R5), each with a hidden eye; U6: so do the unit itself and its
+  // module's "Read first" heading.
+  await expect(made.getByTestId("eye").and(made.locator('[data-state="hidden"]'))).toHaveCount(6);
+  await expect(made.getByRole("button", { name: "Unit hidden from students. Click to show." })).toBeVisible();
+  await expect(made.getByRole("textbox", { name: "Heading" })).toHaveValue("Read first");
   await expect(made.getByRole("link", { name: "Bread notes" })).toBeVisible();
   await expect(made.getByText("16 questions")).toBeVisible();
   await made.getByRole("link", { name: "Week 1 test" }).click();
