@@ -187,8 +187,7 @@ export function ShowPanel({
 function Shell({ title, onCancel, children }: { title: string; onCancel: () => void; children: React.ReactNode }) {
   const id = useId();
   return (
-    <div
-      role="group"
+    <section
       aria-labelledby={id}
       className="space-y-3 border-t border-brand-100 bg-brand-50/40 px-5 py-4"
       data-testid="show-panel"
@@ -205,7 +204,7 @@ function Shell({ title, onCancel, children }: { title: string; onCancel: () => v
         </button>
       </div>
       {children}
-    </div>
+    </section>
   );
 }
 

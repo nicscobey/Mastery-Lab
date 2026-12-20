@@ -27,6 +27,16 @@ const notesName = (browserName: string) => `Visibility notes ${browserName}`;
 const row = (page: Page, browserName: string, name: string) =>
   unit(page, unitName(browserName)).getByTestId("unit-row").filter({ has: page.getByRole("link", { name, exact: true }) });
 
+/** The test's unit, opened (a unit after the current one starts closed). */
+async function openHere(page: Page, browserName: string) {
+  const here = unit(page, unitName(browserName));
+  const toggle = here.getByRole("button", { name: unitName(browserName), exact: true });
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  return here;
+}
+
 async function asStudent(page: Page) {
   const context = await page.context().browser()!.newContext({ storageState: authFile("student") });
   return { student: await context.newPage(), context };
@@ -51,6 +61,7 @@ test("1. new items start hidden; a resource's eye shows it at once, with Undo", 
   await page.getByTestId("resource-title").fill(notesName(browserName));
   await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
   await page.goto(units);
+  await openHere(page, browserName);
 
   const notes = row(page, browserName, notesName(browserName));
   await expect(notes).toContainText("Hidden from students");
@@ -72,7 +83,7 @@ test("1. new items start hidden; a resource's eye shows it at once, with Undo", 
 test("2. graded work: the panel shows it to all periods, or only some; hiding asks nothing when nobody started", async ({ page, browserName }) => {
   await page.goto(units);
   await closeTour(page);
-  const here = unit(page, unitName(browserName));
+  const here = await openHere(page, browserName);
   await here.getByText("+ Add to unit").click();
   await page.getByRole("button", { name: /^Lab here/ }).click();
   const picker = page.getByTestId("lab-picker");
@@ -116,9 +127,10 @@ test("3. an assessment with no questions can't be shown yet: the panel says why 
   await here.getByTestId("new-assessment").click();
   await expect(page).toHaveURL(/\/tests\/[0-9a-f-]{36}/);
   await page.goto(units);
-  const test = unit(page, unitName(browserName)).getByTestId("unit-row").filter({ hasText: "Assessment" });
-  await expect(test).toContainText("Hidden from students");
-  await test.getByRole("button", { name: "Hidden from students. Click to show." }).click();
+  await openHere(page, browserName);
+  const quiz = unit(page, unitName(browserName)).getByTestId("unit-row").filter({ hasText: "Assessment" });
+  await expect(quiz).toContainText("Hidden from students");
+  await quiz.getByRole("button", { name: "Hidden from students. Click to show." }).click();
   const panel = page.getByTestId("show-panel");
   await expect(panel.getByTestId("cant-show")).toContainText("It has no questions yet.");
   await expect(panel.getByRole("link", { name: "Add questions" })).toHaveAttribute("href", /\/tests\/[0-9a-f-]{36}/);
@@ -169,6 +181,7 @@ test("4. the unit's eye: hidden, the student sees none of it; shown, they see wh
 test("5. Select: Space on a row, shift-click a range, Hide them; the unit ⋯ shows everything again", async ({ page, browserName }) => {
   await page.goto(units);
   await closeTour(page);
+  await openHere(page, browserName);
   const notes = row(page, browserName, notesName(browserName));
   const lab = row(page, browserName, LAB);
   await notes.focus();
