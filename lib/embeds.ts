@@ -178,15 +178,20 @@ export function readEmbed(input: string): EmbedReading {
   if (!text) return { kind: "none", error: "Paste a link, or the embed code a site gives you." };
   const title = titleIn(text);
   const address = addressIn(text).trim();
+  const notALink: EmbedReading = { kind: "none", error: "That doesn't look like a link. Copy the page's address from your browser and paste it here." };
+  // Browsers differ on odd addresses (Chrome takes "not a link" as a host), so
+  // check the shape first: no spaces, and a real host name with a dot.
+  if (/\s/.test(address)) return notALink;
   let url: URL;
   try {
     url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(address) ? address : `https://${address}`);
   } catch {
-    return { kind: "none", error: "That doesn't look like a link. Copy the page's address from your browser and paste it here." };
+    return notALink;
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") {
     return { kind: "none", error: "Only web addresses (starting with https://) can be added." };
   }
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+\.?$/i.test(url.hostname)) return notALink;
   // user@host tricks and odd ports never count as an allowlisted site.
   const plainHost = !url.username && !url.password && (url.port === "" || url.port === "443");
   const host = url.hostname.toLowerCase().replace(/\.$/, "");

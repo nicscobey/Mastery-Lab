@@ -237,6 +237,8 @@ main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ * {
 .rich-text details { border: 1px solid #cbd5e1; border-radius: 0.375rem; padding: 0.5rem 0.75rem; }
 .rich-text summary { cursor: pointer; font-weight: 600; }
 .rich-text .math-block, .rich-text .rich-math-block { margin: 0.5rem 0; overflow-x: auto; text-align: center; }
+.rich-text .rich-math { display: inline-block; cursor: pointer; border-radius: 0.25rem; }
+.rich-text .rich-math.ProseMirror-selectednode, .rich-text .rich-math-block.ProseMirror-selectednode { outline: 2px solid #0284c7; outline-offset: 1px; }
 .rich-text .rich-math-broken { color: #b91c1c; font-family: var(--font-mono); }
 .rich-text .rich-embed-card { border: 1px dashed #94a3b8; border-radius: 0.375rem; padding: 1.5rem 0.75rem; text-align: center; color: #334155; background: #f8fafc; }
 .rich-text .embed { margin: 0.75rem 0; }

@@ -92,3 +92,59 @@ test("3. an item link that doesn't open for you says so", async ({ page }) => {
   await page.goto("/go/nothing/abc");
   await expect(page.getByRole("heading", { name: "This link doesn't open for you" })).toBeVisible();
 });
+
+test("4. the / menu inserts blocks by keyboard; a picture needs a description; math changes in place", async ({ page }) => {
+  await page.goto(`${practiceUrl}?tab=settings`);
+  const field = page.getByTestId("instructions-field");
+  const box = page.getByTestId("instructions-editor-box");
+  await expect(box).toBeEditable();
+  await expect(box.locator(".katex")).toHaveCount(1);
+
+  // "/" on an empty line opens the menu; arrows and Enter pick; the "/" isn't typed.
+  await box.locator("p").last().click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/");
+  const menu = field.getByTestId("editor-slash-menu");
+  await expect(menu.getByRole("listbox")).toBeFocused();
+  await expect(menu.getByRole("option", { selected: true })).toHaveText("Heading");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(menu).toHaveCount(0);
+  await page.keyboard.type("Before you start");
+  await expect(box.locator("h3")).toHaveText("Before you start");
+  await expect(box).not.toContainText("/");
+
+  // Escape closes the menu and leaves the line as it was.
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/");
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+
+  // A picture: refused without a description.
+  await field.getByRole("button", { name: "Picture" }).click();
+  const pic = field.getByTestId("editor-panel-picture");
+  await pic.getByLabel("Picture address").fill("https://upload.wikimedia.org/wikipedia/commons/x.png");
+  await pic.getByRole("button", { name: "Insert" }).click();
+  await expect(pic.getByRole("alert")).toHaveText("Describe the picture for students who can't see it.");
+  await pic.getByLabel(/Describe it/).fill("A balance with a beaker");
+  await pic.getByRole("button", { name: "Insert" }).click();
+  await expect(box.locator('img[alt="A balance with a beaker"]')).toHaveCount(1);
+
+  // Click the math, then Math: it opens with its LaTeX, and Apply changes it.
+  await box.locator(".rich-math").click();
+  await field.getByRole("button", { name: "Math" }).click();
+  const math = field.getByTestId("editor-panel-math");
+  await expect(math.getByLabel("Math (LaTeX)")).toHaveValue("n = \\frac{m}{M}");
+  await math.getByLabel("Math (LaTeX)").fill("m = n M");
+  await math.getByRole("button", { name: "Apply" }).click();
+  await expect(box.locator(".katex")).toHaveCount(1);
+  await expect(box.locator(".rich-math")).toHaveAttribute("aria-label", "Math: m = n M");
+
+  await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
+  await page.reload();
+  await expect(box.locator("h3")).toHaveText("Before you start");
+  await expect(box.locator('img[alt="A balance with a beaker"]')).toHaveCount(1);
+  await expect(box.locator(".rich-math")).toHaveAttribute("aria-label", "Math: m = n M");
+});

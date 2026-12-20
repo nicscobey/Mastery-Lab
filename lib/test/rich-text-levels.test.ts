@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { sanitizeRichText } from "../rich-text";
 import { richToPlain, sanitizeRich, type RichLevel } from "../rich-text-levels";
 
-const full = (h: string) => sanitizeRich(h, "full");
+const full = (h: string | null) => sanitizeRich(h, "full");
 const question = (h: string) => sanitizeRich(h, "question");
 const short = (h: string) => sanitizeRich(h, "short");
 const LEVELS: RichLevel[] = ["short", "question", "full"];

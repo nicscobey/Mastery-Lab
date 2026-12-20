@@ -153,6 +153,7 @@ function mathView(display: boolean) {
     dom.className = display ? "rich-math-block" : "rich-math";
     dom.setAttribute("role", "img");
     dom.setAttribute("aria-label", `Math: ${tex}`);
+    dom.title = "Click it, then Math, to change it";
     dom.contentEditable = "false";
     if (html) dom.innerHTML = html;
     else {

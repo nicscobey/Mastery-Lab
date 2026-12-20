@@ -141,3 +141,11 @@ test("times, the 'open in a new tab' page and the sandbox", () => {
   assert.doesNotMatch(embedSandbox(yt.embed), /allow-top-navigation/);
   assert.match(embedSandbox({ provider: "forms" }), /allow-forms/);
 });
+
+test("text that isn't an address is refused the same way in every browser", () => {
+  for (const t of ["not a link", "https://not a link", "youtube watch", "https://localhost/x", "https://%20/"]) {
+    const r = readEmbed(t);
+    assert.equal(r.kind, "none", t);
+  }
+  assert.equal(readEmbed("example.com/page").kind, "link");
+});
