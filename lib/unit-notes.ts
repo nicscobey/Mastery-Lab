@@ -20,3 +20,7 @@ export function headingDates(startsOn: string | null, endsOn: string | null): st
   if (endsOn) return `Until ${day(endsOn)}`;
   return "";
 }
+
+/** The kinds kept in `unit_notes`: headings and text (U2), links and files (U3). */
+export const isNoteKind = (kind: string): kind is "heading" | "text" | "link" | "file" =>
+  kind === "heading" || kind === "text" || kind === "link" || kind === "file";

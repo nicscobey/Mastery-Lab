@@ -98,6 +98,8 @@ const RPCS = [
   'set_unit_visibility',
   // U2: headings, text and unit overviews.
   'new_unit_note', 'remove_unit_note', 'save_unit_note', 'save_unit_overview', 'set_unit_note_visible',
+  // U3: link and file items.
+  'new_unit_file', 'new_unit_link', 'save_unit_link',
   // U4: the student's class page (scheduled work, "✓ Opened").
   'mark_resource_opened', 'my_upcoming_work',
 ].sort();
@@ -232,7 +234,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 246 RPCs, 47 RLS helpers and 16 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 249 RPCs, 47 RLS helpers and 16 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

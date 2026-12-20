@@ -3,14 +3,15 @@ import { assignmentAction } from "@/app/ui/student-work";
 import { requireUser } from "@/lib/auth";
 import { studentResourcePath } from "@/lib/paths";
 import { getStudentCourses, type StudentCourse } from "@/lib/student-pages-data";
+import { unitFilePath } from "@/lib/unit-links";
 import { classStops, neighbors, type Stop } from "@/lib/student-unit-page";
 
 // Next / Previous at the bottom of every item a student opens, in the
-// teacher's order (crossing units, skipping headings and text), and "‹ Unit"
+// teacher's order (crossing units, skipping headings, text and links), and "‹ Unit"
 // at the top back to the list (U4, docs/units-page-design.md §4).
 
 /** Which item this page shows: its kind and the id its own page uses. */
-export type ItemKey = { kind: "practice" | "lab" | "test" | "video" | "resource"; id: string };
+export type ItemKey = { kind: "practice" | "lab" | "test" | "video" | "resource" | "file"; id: string };
 
 const KIND_WORDS = { practice: "Practice", lab: "Lab", test: "Test", video: "Video", resource: "Resource" } as const;
 const keyOf = (k: ItemKey) => `${k.kind}:${k.id}`;
@@ -33,6 +34,11 @@ function stopsOf(course: StudentCourse): Stop[] {
       unitId: r.unitId,
       position: r.position,
     })),
+    // File items (U3) have a page here; links open another site in a new
+    // tab, so they stay on the class page and aren't stops.
+    ...(course.notes ?? [])
+      .filter((n) => n.kind === "file")
+      .map((n) => ({ key: `file:${n.id}`, title: n.title, kind: "File", href: unitFilePath(n.id), unitId: n.unitId, position: n.position })),
   ]);
 }
 

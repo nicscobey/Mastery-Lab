@@ -5,6 +5,7 @@ import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { richToPlain, sanitizeRich } from "@/lib/rich-text-levels";
 import { createClient } from "@/lib/supabase/server";
+import { cleanLinkUrl, LINK_TITLE_MAX } from "@/lib/unit-links";
 import { checkNoteDates, NOTE_TEXT_MAX_LENGTH, OVERVIEW_MAX_LENGTH } from "@/lib/unit-notes";
 
 // Headings and Text in a unit's list, and a unit's overview (U2,
@@ -163,6 +164,63 @@ export async function saveUnitOverview(courseId: string, unitId: string, html: s
     p_html: clean,
     p_text: richToPlain(clean, "full").slice(0, 100_000),
   });
+  if (error) return plain(error);
+  refresh(courseId);
+  return { ok: true };
+}
+
+function cleanItemTitle(title: unknown): { title: string } | { error: string } {
+  if (typeof title !== "string") return { error: OUT_OF_DATE };
+  const t = title.trim();
+  if (!t) return { error: "Give it a title." };
+  if (t.length > LINK_TITLE_MAX) return { error: `Keep the title to ${LINK_TITLE_MAX} letters or fewer.` };
+  return { title: t };
+}
+
+/** "+ Add → Link" (U3): a title and a web address, added hidden at the spot chosen. */
+export async function newUnitLink(courseId: string, unitId: string | null, position: number | null, title: string, url: string): Promise<NoteResult> {
+  await requireTeacher();
+  if (!isUuid(courseId) || (unitId !== null && !isUuid(unitId)) || typeof url !== "string") return { error: OUT_OF_DATE };
+  if (position !== null && (!Number.isInteger(position) || position < 1 || position > 10_000)) return { error: OUT_OF_DATE };
+  const t = cleanItemTitle(title);
+  if ("error" in t) return t;
+  const u = cleanLinkUrl(url);
+  if ("error" in u) return u;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("new_unit_link", { p_course_id: courseId, p_unit_id: unitId, p_position: position, p_title: t.title, p_url: u.url });
+  if (error || typeof data !== "string") return error ? plain(error) : { error: "Couldn't add it. Try again.", retry: true };
+  refresh(courseId);
+  return { ok: true, id: data };
+}
+
+/** "+ Add → File" (U3): one file the teacher has just uploaded, added hidden at the spot chosen. */
+export async function newUnitFile(courseId: string, unitId: string | null, position: number | null, fileId: string, title: string): Promise<NoteResult> {
+  await requireTeacher();
+  if (!isUuid(courseId) || (unitId !== null && !isUuid(unitId)) || !isUuid(fileId)) return { error: OUT_OF_DATE };
+  if (position !== null && (!Number.isInteger(position) || position < 1 || position > 10_000)) return { error: OUT_OF_DATE };
+  const t = cleanItemTitle(title);
+  if ("error" in t) return t;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("new_unit_file", { p_course_id: courseId, p_unit_id: unitId, p_position: position, p_file_id: fileId, p_title: t.title });
+  if (error || typeof data !== "string") return error ? plain(error) : { error: "Couldn't add it. Try again.", retry: true };
+  refresh(courseId);
+  return { ok: true, id: data };
+}
+
+/** A link's title and address, or a file's title (U3). */
+export async function saveUnitLink(courseId: string, noteId: string, change: { title: string; url?: string }): Promise<NoteResult> {
+  await requireTeacher();
+  if (!isUuid(courseId) || !isUuid(noteId) || !change || typeof change !== "object") return { error: OUT_OF_DATE, retry: false };
+  const t = cleanItemTitle(change.title);
+  if ("error" in t) return { ...t, retry: false };
+  let url: string | null = null;
+  if (change.url !== undefined) {
+    const u = cleanLinkUrl(String(change.url));
+    if ("error" in u) return { ...u, retry: false };
+    url = u.url;
+  }
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("save_unit_link", { p_note_id: noteId, p_title: t.title, p_url: url });
   if (error) return plain(error);
   refresh(courseId);
   return { ok: true };

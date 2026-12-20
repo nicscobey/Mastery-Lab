@@ -3,7 +3,7 @@
 // the class, with nobody's work in it (everything Not started). The same
 // rules as the students' own page: a unit that's hidden or not yet at its date
 // shows nothing; an item shows once its period row is open (an assessment a
-// week before); a resource, heading or text once shown. No student account is used.
+// week before); a resource, heading, text, link or file once shown. No student account is used.
 import type { ClassContent } from "@/lib/class-content";
 import { getLab } from "@/lib/labs/registry";
 import type { StudentAssignment, StudentCourse } from "@/lib/student-pages-data";
@@ -157,6 +157,17 @@ export function previewCourse(content: ClassContent, periodId: string, now: Date
       .map((r) => ({ id: r.resourceId, title: r.title })),
     notes: (content.notes ?? [])
       .filter((n) => n.visible && inShownUnit(n.unitId))
-      .map((n) => ({ id: n.noteId, kind: n.kind, title: n.title, html: n.html, startsOn: n.startsOn, endsOn: n.endsOn, unitId: n.unitId, position: n.position })),
+      .map((n) => ({
+        id: n.noteId,
+        kind: n.kind,
+        title: n.title,
+        html: n.html,
+        startsOn: n.startsOn,
+        endsOn: n.endsOn,
+        url: n.url,
+        file: n.file ? { mime: n.file.mime, bytes: n.file.bytes } : null,
+        unitId: n.unitId,
+        position: n.position,
+      })),
   };
 }

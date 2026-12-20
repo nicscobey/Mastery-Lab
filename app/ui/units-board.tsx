@@ -9,6 +9,7 @@ import { addAssessment } from "@/lib/assessment-actions";
 import { newResource } from "@/lib/resource-actions";
 import { LocalTime, localInputToIso, useInBrowser } from "@/app/ui/local-time";
 import { EyeButton, ShowPanel, type Blocked } from "@/app/ui/show-panel";
+import { AddFileItem, AddLinkItem, EditLinkItem } from "@/app/ui/unit-links";
 import { AddNote, HeadingDates, HeadingTitle, NoteText, UnitOverview } from "@/app/ui/unit-notes";
 import { removeUnitNote } from "@/lib/unit-note-actions";
 import { headingDates } from "@/lib/unit-notes";
@@ -36,7 +37,7 @@ import {
 
 export type BoardActivity = {
   activityId: string;
-  kind: "practice" | "lab" | "test" | "video" | "resource" | "heading" | "text";
+  kind: "practice" | "lab" | "test" | "video" | "resource" | "heading" | "text" | "link" | "file";
   /** A test's type, for its tag. */
   testKind?: "quiz" | "test";
   href: string;
@@ -59,14 +60,19 @@ export type BoardActivity = {
   closes?: boolean;
   /** More words "Search this class" looks in (a resource's text). */
   searchText?: string;
-  /** A heading or text (U2): typed in place in the list. */
-  note?: { noteId: string; html: string; startsOn: string | null; endsOn: string | null };
+  /** A heading or text (U2), typed in place in the list; or a link or file (U3). */
+  note?: { noteId: string; html: string; startsOn: string | null; endsOn: string | null; url?: string | null };
 };
+
+/** What "+ Add" can put in place in the list: headings and text (U2), links and files (U3). */
+type AddKind = "heading" | "text" | "link" | "file";
 
 /** Headings and text (U2): parts of the list, not work. */
 const isNote = (a: { kind: BoardActivity["kind"] }) => a.kind === "heading" || a.kind === "text";
-/** Shown by a flag, to the whole class, at once: resources, headings and text. */
-const isFlagged = (a: { kind: BoardActivity["kind"] }) => a.kind === "resource" || isNote(a);
+/** Links and files (U3): a row that opens something, kept with the notes. */
+const isLinkOrFile = (a: { kind: BoardActivity["kind"] }) => a.kind === "link" || a.kind === "file";
+/** Shown by a flag, to the whole class, at once: resources, headings, text, links and files. */
+const isFlagged = (a: { kind: BoardActivity["kind"] }) => a.kind === "resource" || isNote(a) || isLinkOrFile(a);
 
 export type BoardSkill = {
   id: string;
@@ -195,7 +201,8 @@ export function UnitsBoard({
     (filter === "labs" && a.kind === "lab") ||
     (filter === "tests" && a.kind === "test") ||
     (filter === "videos" && a.kind === "video") ||
-    (filter === "resources" && a.kind === "resource");
+    // Links and files (U3) are things to read too.
+    (filter === "resources" && (a.kind === "resource" || isLinkOrFile(a)));
   const visible = (s: BoardSection) => ({
     activities: filter === "skills" ? [] : listed(s.activities.filter(kindShown)),
     skills: filter === "all" || filter === "skills" ? listed(s.skills) : [],
@@ -822,7 +829,7 @@ function UnitSection(props: SectionProps) {
   const headingId = useId();
   const [renaming, setRenaming] = useState(false);
   // U2: a heading or text being added (at a position, or the end), and the overview being written.
-  const [adding, setAdding] = useState<{ kind: "heading" | "text"; position: number | null } | null>(null);
+  const [adding, setAdding] = useState<{ kind: AddKind; position: number | null } | null>(null);
   const [writingOverview, setWritingOverview] = useState(false);
   const done = section.state === "done";
   const inBrowser = useInBrowser();
@@ -967,7 +974,7 @@ function UnitSection(props: SectionProps) {
                     insertForm={
                       adding && adding.position === at ? (
                         <li className="list-none">
-                          <AddNote courseId={props.courseId} unitId={section.id} position={at} kind={adding.kind} onDone={() => setAdding(null)} />
+                          <AddForm courseId={props.courseId} unitId={section.id} position={at} kind={adding.kind} onDone={() => setAdding(null)} />
                         </li>
                       ) : null
                     }
@@ -977,7 +984,7 @@ function UnitSection(props: SectionProps) {
             </ol>
           )}
           {adding && (adding.position === null || shown.activities.length === 0) && (
-            <AddNote courseId={props.courseId} unitId={section.id} position={null} kind={adding.kind} onDone={() => setAdding(null)} />
+            <AddForm courseId={props.courseId} unitId={section.id} position={null} kind={adding.kind} onDone={() => setAdding(null)} />
           )}
           {shown.skills.length > 0 && (
             <div className="rounded-b-xl border-t border-slate-200 bg-slate-50 px-5 py-3">
@@ -1014,6 +1021,9 @@ function ActivityRow(
 ) {
   const { activity: a, shownList, section, destinations, dragged, setDragged, over, setOver, onMove, kit, onInsert, insertForm } = props;
   const note = isNote(a) ? a.note : undefined;
+  // A link or file (U3): its own Edit, and Remove.
+  const item = isLinkOrFile(a) ? a.note : undefined;
+  const [editingLink, setEditingLink] = useState(false);
   // A heading or text being edited in place: the row isn't a drag source while typing.
   const [editingText, setEditingText] = useState(false);
   const [editingDates, setEditingDates] = useState(false);
@@ -1021,11 +1031,14 @@ function ActivityRow(
   const [removing, startRemoving] = useTransition();
   const [removeError, setRemoveError] = useState<string | null>(null);
   const remove = () => {
-    if (!note) return;
-    const what = a.kind === "heading" ? `the heading “${a.title}”` : "this text";
-    if (!window.confirm(`Remove ${what}? Students won't see it any more.`)) return;
+    const entry = note ?? item;
+    if (!entry) return;
+    const what =
+      a.kind === "heading" ? `the heading “${a.title}”` : a.kind === "link" ? `the link “${a.title}”` : a.kind === "file" ? `the file “${a.title}”` : "this text";
+    const after = a.kind === "file" ? " The file stays in your storage until you remove it there." : "";
+    if (!window.confirm(`Remove ${what}? Students won't see it any more.${after}`)) return;
     startRemoving(async () => {
-      const r = await removeUnitNote(props.courseId, note.noteId);
+      const r = await removeUnitNote(props.courseId, entry.noteId);
       setRemoveError(r.error ?? null);
     });
   };
@@ -1043,7 +1056,7 @@ function ActivityRow(
   return (
     <>
       <li
-        draggable={!typing && !editingText}
+        draggable={!typing && !editingText && !editingLink}
         tabIndex={0}
         data-testid="unit-row"
         data-kind={a.kind}
@@ -1106,6 +1119,20 @@ function ActivityRow(
             <span className={`block ${v.hidden ? "opacity-60" : ""}`}>
               <NoteText courseId={props.courseId} noteId={note.noteId} html={note.html} editing={editingText} onDone={() => setEditingText(false)} />
             </span>
+          ) : a.kind === "link" ? (
+            <a
+              href={a.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`text-[17px] leading-snug font-semibold hover:text-brand-700 ${v.hidden ? "text-slate-500" : "text-slate-900"}`}
+              data-testid="link-item"
+            >
+              {a.title}
+              <span aria-hidden className="ml-1 text-sm font-normal text-slate-400">
+                ↗
+              </span>
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
           ) : (
             <Link href={a.href} className={`text-[17px] leading-snug font-semibold hover:text-brand-700 ${v.hidden ? "text-slate-500" : "text-slate-900"}`}>
               {a.title}
@@ -1145,7 +1172,12 @@ function ActivityRow(
             activity={a}
             kit={kit}
             noteActions={
-              note
+              item
+                ? [
+                    { label: a.kind === "link" ? "Edit link" : "Rename file", onClick: () => setEditingLink(true) },
+                    { label: a.kind === "link" ? "Remove link" : "Remove file", onClick: remove, danger: true },
+                  ]
+                : note
                 ? [
                     a.kind === "heading"
                       ? { label: note.startsOn || note.endsOn ? "Change dates" : "Add dates", onClick: () => setEditingDates(true) }
@@ -1175,6 +1207,16 @@ function ActivityRow(
           destinations={destinations.filter((d) => d.id !== section.id)}
           onMoveTo={(unitId) => onMove("activity", a.activityId, unitId, null)}
         />
+        {item && editingLink && (
+          <EditLinkItem
+            courseId={props.courseId}
+            noteId={item.noteId}
+            kind={a.kind as "link" | "file"}
+            title={a.title}
+            url={item.url ?? null}
+            onDone={() => setEditingLink(false)}
+          />
+        )}
         {note && a.kind === "heading" && editingDates && (
           <HeadingDates courseId={props.courseId} noteId={note.noteId} startsOn={note.startsOn} endsOn={note.endsOn} onDone={() => setEditingDates(false)} />
         )}
@@ -1360,9 +1402,11 @@ export function KindTag({ kind }: { kind: BoardActivity["kind"]; testKind?: "qui
       </span>
     );
   }
-  if (kind === "resource") {
+  if (kind === "resource" || kind === "link" || kind === "file") {
     return (
-      <span className="inline-block w-24 rounded-md bg-violet-50 px-2 py-0.5 text-center text-xs font-semibold text-violet-800">Resource</span>
+      <span className="inline-block w-24 rounded-md bg-violet-50 px-2 py-0.5 text-center text-xs font-semibold text-violet-800">
+        {kind === "resource" ? "Resource" : kind === "link" ? "Link" : "File"}
+      </span>
     );
   }
   if (kind === "video") {
@@ -1457,12 +1501,12 @@ function MoveControls({
 // ---------------------------------------------------------------------------
 
 /** "+ Add to unit": new practice, a lab or a skill here, or move something here from elsewhere in the class. */
-function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, onMove, onAddLab, onAddVideo, onAddNote }: SectionProps & { onAddNote: (kind: "heading" | "text") => void }) {
+function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, onMove, onAddLab, onAddVideo, onAddNote }: SectionProps & { onAddNote: (kind: AddKind) => void }) {
   const ref = useRef<HTMLDetailsElement>(null);
   const elsewhere = others.flatMap((o) => [
     ...o.activities.map((a) => ({
       value: `activity:${a.activityId}`,
-      label: `${{ lab: "Lab", test: "Assessment", practice: "Practice", video: "Video", resource: "Resource", heading: "Heading", text: "Text" }[a.kind]} · ${a.title} (${o.title})`,
+      label: `${{ lab: "Lab", test: "Assessment", practice: "Practice", video: "Video", resource: "Resource", heading: "Heading", text: "Text", link: "Link", file: "File" }[a.kind]} · ${a.title} (${o.title})`,
     })),
     ...o.skills.map((k) => ({ value: `skill:${k.id}`, label: `Skill · ${k.title} (${o.title})` })),
   ]);
@@ -1493,6 +1537,8 @@ function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, o
         {button("Text", "a short note in the list", () => onAddNote("text"), "add-text-here")}
         {group("Things to read or watch")}
         <NewResourceItem courseId={courseId} unitId={section.id} label="New resource here" hint="notes, a study guide, a how-to" />
+        {button("File", "a PDF, slides, a picture… students open", () => onAddNote("file"), "add-file-here")}
+        {button("Link", "a web page, opened in a new tab", () => onAddNote("link"), "add-link-here")}
         {button("Video here", "a YouTube, Vimeo or video link", onAddVideo)}
         {group("Work students do")}
         <MenuLink href={newPracticeHref} label="New practice here" />
@@ -1743,4 +1789,11 @@ function UnitShowPanel({
       )}
     </form>
   );
+}
+
+/** The form "+ Add" opens in place: a heading or text (U2), a link or a file (U3). */
+function AddForm(props: { courseId: string; unitId: string | null; position: number | null; kind: AddKind; onDone: () => void }) {
+  if (props.kind === "link") return <AddLinkItem {...props} />;
+  if (props.kind === "file") return <AddFileItem {...props} />;
+  return <AddNote {...props} kind={props.kind} />;
 }

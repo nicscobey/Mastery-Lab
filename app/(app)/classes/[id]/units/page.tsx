@@ -8,6 +8,8 @@ import { getClassContent, type ClassActivity, type ClassContent, type ClassLab, 
 import { dueSummary, periodsLabel, readiness, sharedWithLabel, unitStates, unitSummary } from "@/lib/class-units";
 import { getLab, LABS, labSourceLine } from "@/lib/labs/registry";
 import { labActivityPath, newPracticePath, resourcePath, newSkillPath, practicePath, skillPath, testPath, videoPath } from "@/lib/paths";
+import { fileKindText, fileSizeText } from "@/lib/rich-render";
+import { siteName, unitFilePath } from "@/lib/unit-links";
 import { lengthLabel, SOURCE_LABELS } from "@/lib/videos";
 import { HIDDEN, itemVisibility, SHOWN, unitVisibility } from "@/lib/visibility";
 
@@ -187,23 +189,31 @@ function boardSections(content: ClassContent, now: Date): BoardSection[] {
     searchText: r.text,
   });
 
-  // Headings and text (U2): shown by their own flag, to the whole class, at once.
+  // Headings, text (U2), links and files (U3): shown by their own flag, to the whole class, at once.
+  const noteDetail = (n: ClassNote) =>
+    n.kind === "link"
+      ? siteName(n.url ?? "")
+      : n.kind === "file"
+        ? n.file
+          ? `${fileKindText(n.file.mime)} · ${fileSizeText(n.file.bytes)}`
+          : "The file can't be read. Remove this and add it again."
+        : "";
   const toNote = (n: ClassNote) => ({
     activityId: n.activityId,
     kind: n.kind,
     position: n.position,
-    href: "",
-    title: n.kind === "heading" ? n.title : n.text.slice(0, 80) || "Text",
+    href: n.kind === "link" ? (n.url ?? "") : n.kind === "file" ? unitFilePath(n.noteId) : "",
+    title: n.kind === "text" ? n.text.slice(0, 80) || "Text" : n.title,
     archived: false,
     badge: null,
-    detail: "",
+    detail: noteDetail(n),
     visibility: n.visible ? SHOWN : HIDDEN,
     shownTo: [],
     immediate: true,
     blocked: [],
     due: null,
-    searchText: n.kind === "text" ? n.text : undefined,
-    note: { noteId: n.noteId, html: n.html, startsOn: n.startsOn, endsOn: n.endsOn },
+    searchText: n.kind === "text" ? n.text : n.kind === "link" ? (n.url ?? undefined) : n.kind === "file" ? n.file?.name : undefined,
+    note: { noteId: n.noteId, html: n.html, startsOn: n.startsOn, endsOn: n.endsOn, url: n.url },
   });
 
   const section = (id: string | null, title: string): BoardSection => {
