@@ -20,7 +20,7 @@
 const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => String(from + i).padStart(2, '0'));
 export const LANES = [
   { name: 'a', prefixes: [...range(0, 14), '32'] },
-  { name: 'b', prefixes: range(15, 22) },
+  { name: 'b', prefixes: [...range(15, 22), '65'] },
   { name: 'c', prefixes: [...range(23, 29), '31', '44', '45', '46', '47', '48', '49', '57', '58', '59', '60', '61', '62', '63', '64'] },
   { name: 'labs', prefixes: ['30', '33', '34', '35', '36', '37', '38', '39', '40'] },
 ];
