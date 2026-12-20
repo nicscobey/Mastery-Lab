@@ -151,8 +151,16 @@ live).
   Spec 76 needed three test fixes on the way (an alert selector, entering
   full screen) and found one real bug, now fixed: a refused passage save
   cleared the title the teacher had typed.
-- Full browser suite (Chromium and WebKit): **pending (run by the main
-  session).**
+- Full browser suite (Chromium and WebKit): 415 passed, 2 failed, 18
+  skipped.
+  - 15 (test builder, Periods & dates): ran past its 60 s limit under full
+    load, the first time it failed anywhere. Rerun: passed.
+  - 45 "a wrong file says what to do": its second failure (also in R4's
+    run), so a real bug. When the server refused a file before the page's
+    refresh, the upload box kept its old, empty message and said nothing.
+    The import page now starts the box afresh when the import or its status
+    changes (c7b0f9c; also copied to `student-unit-page`). Rerun of 15 and
+    45: 35 passed, 0 failed.
 
 ### DB tests as the student
 
