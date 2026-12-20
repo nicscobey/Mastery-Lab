@@ -534,7 +534,7 @@ test("K6: a question whose passage is missing or empty stays behind, saying why;
   // The made-up Flour bank has a question about a passage that isn't in the file.
   const flour = find(items, "Flour");
   assert.ok(flour.skipped.some((s) => s.reason === "passage" && s.preview === "About the passage"));
-  assert.equal(skipGroup({ type: "multiple_choice_question", reason: "passage" }), "Its passage couldn't be read");
+  assert.equal(skipGroup({ type: "multiple_choice_question", reason: "passage" }), "Its passage couldn't come over (it's only a video, or too long)");
   // The course without passages plans as before, apart from the bank and quiz added.
   const before = await planned();
   assert.deepEqual(items.filter((i) => i.title !== "Reading the label" && i.title !== "Label test"), before);
