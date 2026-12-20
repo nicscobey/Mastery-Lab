@@ -109,7 +109,23 @@ code never reads the new kinds. Nothing touches scores, grades or attempts.
 
 ## Checks
 
-CHECKS
+Run Dec 20 in the worktree; `unit-headings` merged in again before the
+last runs.
+
+- Typecheck (`next typegen` + `tsc`): pass (after the last merge).
+- Lint (`eslint app lib e2e`): pass (after the last merge).
+- Build: pass.
+- Unit tests: 628 pass, 0 fail.
+- DB suite (full): 510 pass, 0 fail. New: `unit-links-files.test.mjs` (7
+  tests, run as the student, the other period and an outsider: a hidden
+  link or file, its file row and its stored object never reach them; a
+  shown one does, and only through the item; only the class's teacher
+  writes; the file must be the teacher's own; bad addresses refused by the
+  database).
+- Browser, both browsers: spec 73 (new) and 72: 13 passed. Specs 02, 10,
+  12, 65, 70 (Units board, student pages, labs in units, resources,
+  visibility): 53 passed. After the last merge: 73 and 02 again: RERUN.
+- Full browser suite: pending (run by the main session).
 
 ## Hand test
 
