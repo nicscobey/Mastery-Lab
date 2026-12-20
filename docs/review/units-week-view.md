@@ -94,8 +94,8 @@ Run in this worktree, heavy jobs one at a time through the shared lock.
     Fixed (25a6fa2: `history.replaceState(null, …)`, as Next's docs say,
     so the router takes the new address) and the spec now checks the
     address just before the reload. Test 2 (students) didn't run (serial).
-  - run 2 (after the fix): **pending**, queued behind the lock
-    (`$S/u5-e2e2.log`). Not yet seen passing: test 2 (student side).
+  - run 2 (after the fix): **9 passed, 0 failed** (both tests, Chromium and
+    WebKit, with setup).
 - Full browser suite: **pending (run by the main session)**.
 
 ### Noticed, not changed
