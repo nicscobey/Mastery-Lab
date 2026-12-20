@@ -54,6 +54,15 @@ Branches in order, each from the one before. Not deployed.
   read exactly as before. Also fixes dates nudging the Overview on phones
   in the evening. One migration; the database can go first. Review:
   `docs/review/number-answers-2.md`.
+- **`canvas-number-answers`** (N3, from `number-answers-2`): **Canvas
+  number questions come over.** Both the Canvas course import and the
+  single-quiz import read Canvas's "Numerical" answers (exact, ± a margin,
+  precision, a range) into number questions, with sig figs and units off.
+  From the real course, 238 of its 284 number questions now come over. The
+  other 46 have a picture or go with a passage. None was unreadable. 1,902
+  questions come over in all (1,664 before). Also fixes a file chosen too
+  early on the single-quiz page being lost. One migration; the database can
+  go first. Review: `docs/review/canvas-number-answers.md`.
 
 # Game mode, steps 2 to 4 (Dec 18, 2026)
 

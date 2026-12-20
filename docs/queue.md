@@ -151,7 +151,7 @@ N2. **Number answers everywhere else** — *done: `number-answers-2`, 2026-12-19
     N1). Assessments (answer, save, grading, review, attempt detail, most
     common wrong answer by value); print and answer key; reviews, the QTI
     and CSV importers; copy to next year and duplicate.
-N3. **Canvas import: number answers** — branch `canvas-number-answers`
+N3. **Canvas import: number answers** — *done: `canvas-number-answers`, 2026-12-19* — branch `canvas-number-answers`
     (from N2). Tally the real export's number questions by form; map each
     form per the design; fixtures for classic and New Quizzes; re-run the
     real file and update the plan's §7.2 counts.
