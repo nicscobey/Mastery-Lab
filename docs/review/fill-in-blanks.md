@@ -155,7 +155,11 @@ All run after the last code change, with `all-that-apply` (8a0e7da) merged in.
   screen this branch changed: 07, 15, 17, 31, 32, 57, 58, 69, 71 (and the
   specs they build on: 16, 23, 26): 95 passed, 0 failed, 0 flaky.
 - Spec 69 now expects the fourth answer type, "Fill in the blanks".
-- Full browser suite: **pending (run by the main session)**.
+- Full browser suite (Chromium and WebKit, with `all-that-apply` and its
+  picture-test fixes merged in): 413 passed, 0 failed, 0 flaky, 18
+  skipped.
+- The picture test fix (537bda4) was also copied to `more-choices` and
+  `canvas-pages`; there it passed 10 and 5 runs in a row.
 
 ### DB tests as the student
 
