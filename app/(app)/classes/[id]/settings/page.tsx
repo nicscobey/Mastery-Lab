@@ -9,6 +9,9 @@ import { getGameSettings } from "@/lib/game-data";
 import { getGradebookSettings, getLatePolicy } from "@/lib/gradebook-data";
 import { SHEETS } from "@/lib/reference-sheets/registry";
 import { getCompletedTutorials } from "@/lib/tutorials";
+import { StorageMeter } from "@/app/ui/storage-meter";
+import { getMyStorage } from "@/lib/content-files-data";
+import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
   title: "Class settings",
@@ -29,11 +32,12 @@ async function Settings({ courseId }: { courseId: string }) {
   const user = await requireTeacher();
   const content = await getClassContent(user.id, courseId);
   if (!content) notFound();
-  const [settings, latePolicy, game, tutorials] = await Promise.all([
+  const [settings, latePolicy, game, tutorials, storage] = await Promise.all([
     getGradebookSettings(courseId),
     getLatePolicy(courseId),
     getGameSettings(courseId),
     getCompletedTutorials(),
+    createClient().then((supabase) => getMyStorage(supabase)),
   ]);
   return (
     <div className="space-y-6">
@@ -46,6 +50,7 @@ async function Settings({ courseId }: { courseId: string }) {
         latePolicy={latePolicy}
         game={game}
       />
+      <StorageMeter storage={storage} />
     </div>
   );
 }

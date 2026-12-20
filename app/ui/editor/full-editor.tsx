@@ -39,6 +39,8 @@ import {
 } from "@/app/ui/form-styles";
 import { pictureProblem, type PictureActions, type PictureState } from "@/app/ui/picture-text-field";
 import { PicturesContext, QuestionPictureNode } from "@/app/ui/editor/question-picture-node";
+import { FileCardNode, FilePictureNode, FilesContext, type StoredFile } from "@/app/ui/editor/file-nodes";
+import type { FileUploads } from "@/app/ui/use-file-uploads";
 import { PROVIDER_LABELS, readEmbed } from "@/lib/embeds";
 import { renderRich } from "@/lib/rich-render";
 import { mathProblem, renderMath } from "@/lib/katex-math";
@@ -121,7 +123,8 @@ function extensionsFor(level: RichLevel, placeholder: string | undefined, questi
     Box,
   ];
   if (level === "question") return question;
-  return [...question, Columns, Column, Collapsible, CollapsibleSummary];
+  // Files stored in STEMwise (R2): always known at Full, so saved ones survive opening the editor.
+  return [...question, Columns, Column, Collapsible, CollapsibleSummary, FilePictureNode, FileCardNode];
 }
 
 const NOT_READY = {
@@ -145,11 +148,12 @@ const NOT_READY = {
 };
 
 /** What's saved, drawn the way the editor will show it (embeds as cards), until the editor arrives. */
-function notReadyHtml(html: string, pictures?: Record<string, PictureState>): string {
+function notReadyHtml(html: string, pictures?: Record<string, PictureState>, files?: Record<string, StoredFile>): string {
   const shown = pictures
     ? Object.fromEntries(Object.entries(pictures).map(([id, p]) => [id, { url: p.url, width: p.width, height: p.height, alt: p.alt }]))
     : undefined;
-  return renderRich(html, "full", renderMath, { pictures: shown }).replace(
+  const fileMap = files ? Object.fromEntries(Object.entries(files).map(([id, f]) => [id, { url: f.url, downloadUrl: null, name: f.name, bytes: f.bytes, mime: f.mime }])) : undefined;
+  return renderRich(html, "full", renderMath, { pictures: shown, files: fileMap }).replace(
     /<figure class="embed" data-provider="([a-z]+)">[\s\S]*?<\/figure>/g,
     (_m, p: string) => {
       const label =
@@ -250,6 +254,7 @@ export function FullEditor({
   hideLabel = false,
   maxLength,
   editorRef,
+  files,
 }: {
   label: string;
   /** The starting HTML; later changes from the parent are not applied. */
@@ -272,14 +277,18 @@ export function FullEditor({
   maxLength?: number;
   /** The editor, once it's ready (for a picture card's Remove and Replace). */
   editorRef?: (editor: Editor | null) => void;
+  /** Full level (R2): pictures and files uploaded to STEMwise, and the saved ones' links. */
+  files?: FileUploads;
 }) {
   const id = useId();
   const [panel, setPanel] = useState<Panel>(null);
   const [tooLong, setTooLong] = useState(false);
   const [slash, setSlash] = useState(false);
   const [initialHtml] = useState(() =>
-    notReadyHtml(sanitizeRich(value, level), pictures?.pictures),
+    notReadyHtml(sanitizeRich(value, level), pictures?.pictures, files?.files),
   );
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [fileAccept, setFileAccept] = useState("");
   const pictureInput = useRef<HTMLInputElement>(null);
   const [pictureProblemText, setPictureProblemText] = useState<string | null>(null);
   const limit = maxLength ?? RICH_LEVEL_MAX_LENGTH[level];
@@ -299,8 +308,8 @@ export function FullEditor({
       },
       // "/" on an empty line opens the insert menu (the "/" isn't typed).
       // Pictures pasted or dropped into question text are uploaded like "Picture".
-      handlePaste: (_view, event) => addPictureFiles(event.clipboardData?.files),
-      handleDrop: (_view, event) => addPictureFiles((event as DragEvent).dataTransfer?.files),
+      handlePaste: (_view, event) => addPictureFiles(event.clipboardData?.files) || addStoredFiles(event.clipboardData?.files),
+      handleDrop: (_view, event) => addPictureFiles((event as DragEvent).dataTransfer?.files) || addStoredFiles((event as DragEvent).dataTransfer?.files),
       handleKeyDown: (view, event) => {
         if (singleLine && event.key === "Enter") return true;
         if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey)
@@ -349,7 +358,37 @@ export function FullEditor({
     }
     return true;
   }
-  const choosePicture = pictures ? () => pictureInput.current?.click() : undefined;
+  /** Full level: uploads files to STEMwise and puts each where the cursor is (a picture, or a file's card); true if there were any. */
+  function addStoredFiles(list: FileList | null | undefined): boolean {
+    if (!files || !list || list.length === 0) return false;
+    for (const file of [...list]) {
+      void files.upload(file).then((r) => {
+        if ("problem" in r) {
+          setPictureProblemText(r.problem);
+          return;
+        }
+        setPictureProblemText(null);
+        const f = r.file;
+        editorNow.current
+          ?.chain()
+          .focus()
+          .insertContent(
+            r.picture
+              ? { type: "filePicture", attrs: { id: f.id, alt: "", caption: "", size: "full", width: f.width ? String(f.width) : null, height: f.height ? String(f.height) : null } }
+              : { type: "fileCard", attrs: { id: f.id, name: f.name, bytes: String(f.bytes), mime: f.mime } },
+          )
+          .run();
+      });
+    }
+    return true;
+  }
+  const chooseStored = (accept: string) => {
+    setFileAccept(accept);
+    // The accept list changes first, then the chooser opens.
+    setTimeout(() => fileInput.current?.click(), 0);
+  };
+  const choosePicture = pictures ? () => pictureInput.current?.click() : files ? () => chooseStored("image/png,image/jpeg,image/gif,image/webp") : undefined;
+  const chooseFile = files ? () => chooseStored("") : undefined;
 
   return (
     <div className="space-y-1" data-testid={testId}>
@@ -373,6 +412,7 @@ export function FullEditor({
             labelId={`${id}-label`}
             name={`${label}: formatting`}
             onPicture={choosePicture}
+            onFile={chooseFile}
           />
         </div>
         {editor && panel ? (
@@ -399,7 +439,9 @@ export function FullEditor({
         ) : null}
         {editor ? (
           <PicturesContext.Provider value={pictures?.pictures ?? {}}>
-            <EditorContent editor={editor} />
+            <FilesContext.Provider value={files?.files ?? {}}>
+              <EditorContent editor={editor} />
+            </FilesContext.Provider>
           </PicturesContext.Provider>
         ) : (
           <div
@@ -426,6 +468,27 @@ export function FullEditor({
             e.target.value = "";
           }}
         />
+      ) : null}
+      {files ? (
+        <input
+          ref={fileInput}
+          type="file"
+          accept={fileAccept || undefined}
+          multiple
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
+          data-testid={testId ? `${testId}-file-input` : undefined}
+          onChange={(e) => {
+            addStoredFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
+      ) : null}
+      {files && files.uploading.length > 0 ? (
+        <p role="status" className="text-sm text-slate-600" data-testid={testId ? `${testId}-uploading` : undefined}>
+          {files.uploading.map((u) => `Uploading ${u.name}… ${u.percent}%`).join(" · ")}
+        </p>
       ) : null}
       {pictureProblemText ? (
         <p role="alert" className="text-sm text-red-700">
@@ -480,6 +543,7 @@ function Toolbar({
   labelId,
   name,
   onPicture,
+  onFile,
 }: {
   editor: Editor | null;
   level: RichLevel;
@@ -490,6 +554,8 @@ function Toolbar({
   name: string;
   /** Question text: "Picture" uploads a file (instead of asking for an address). */
   onPicture?: () => void;
+  /** Full level with uploads (R2): "File" attaches a file. */
+  onFile?: () => void;
 }) {
   // Before the page wakes up the same toolbar is drawn, switched off, so
   // nothing below it moves when the editor arrives.
@@ -727,6 +793,11 @@ function Toolbar({
             >
               Picture
             </ToolButton>
+            {onFile ? (
+              <ToolButton label="Attach a file" onClick={onFile}>
+                File
+              </ToolButton>
+            ) : null}
             <ToolButton
               label="Quote"
               active={state.quote}

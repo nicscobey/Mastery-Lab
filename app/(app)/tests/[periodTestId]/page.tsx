@@ -122,6 +122,7 @@ async function StudentTest({ periodTestId, wants }: { periodTestId: string; want
           sheetIds={test.sheets}
           release={test.release}
           instructionsHtml={start.instructionsHtml}
+          instructionsFiles={start.instructionsFiles}
           oneAtATime={start.oneAtATime ? { allowBack: start.allowBack } : null}
         />
         </>

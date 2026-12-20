@@ -110,7 +110,7 @@ function Copy({ set, version }: { set: PrintSet; version: number }) {
                   ))}
                 </div>
               )}
-              {o.instructions && set.instructionsHtml && <RichContent html={set.instructionsHtml} className="mt-4" />}
+              {o.instructions && set.instructionsHtml && <RichContent html={set.instructionsHtml} files={set.instructionsFiles} print className="mt-4" />}
               {o.points && <p className="mt-3 text-sm">Total: {pointsLabel(totalPoints(questions))}</p>}
               <ol className="mt-6 space-y-6">
                 {questions.map((q, i) => (

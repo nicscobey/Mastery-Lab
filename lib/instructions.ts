@@ -7,7 +7,7 @@ import { richToPlain } from "@/lib/rich-text-levels";
 
 export const INSTRUCTIONS_MAX_LENGTH = 20_000;
 
-/** Whether saved instructions show anything (text, a picture, math or an embed). */
+/** Whether saved instructions show anything (text, a picture, math, an embed or a file). */
 export function instructionsHasContent(html: string): boolean {
-  return richToPlain(html, "full").trim() !== "" || /<img |data-math|data-embed/.test(html);
+  return richToPlain(html, "full").trim() !== "" || /<img |data-math|data-embed|data-file/.test(html);
 }

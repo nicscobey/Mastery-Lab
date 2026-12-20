@@ -54,6 +54,8 @@ const allows = {
   blockMath: (l: Level) => l !== "short",
   collapsible: (l: Level) => l === "full",
   columns: (l: Level) => l === "full",
+  /** Files stored in STEMwise (R2): pictures and attachment cards. Question text uses question pictures instead. */
+  files: (l: Level) => l === "full",
   embed: (l: Level, e: Pick<Embed, "provider">) => l === "full" || (l === "question" && ["youtube", "vimeo", "loom", "drive"].includes(e.provider)),
 };
 
@@ -172,6 +174,12 @@ const isEmbed = (el: El) => el.attrs.has("data-embed");
 /** A question picture: the id of its question_pictures row, never a URL (design §1a, "one format"). */
 const isQuestionPicture = (el: El) => el.attrs.has("data-picture");
 const PICTURE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** A stored file (R2), by its content_files id: a picture, or an attachment card. Never a link. */
+const isFilePicture = (el: El) => el.attrs.has("data-file-picture");
+const isFileCard = (el: El) => el.attrs.has("data-file");
+export const FILE_PICTURE_SIZES = ["small", "medium", "full"] as const;
+const oneLine = (t: string | undefined, max: number) => (t ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+const whole = (t: string | undefined, max: number) => (/^[0-9]{1,10}$/.test(t ?? "") && Number(t) >= 1 && Number(t) <= max ? String(Number(t)) : null);
 
 /** LaTeX as stored in a math node: no control characters, a sane length. */
 function cleanLatex(raw: string | undefined): string | null {
@@ -244,6 +252,27 @@ class Writer {
       return allows.blockMath(L) ? `<div data-math-block="${escapeAttr(tex)}"></div>` : `<p><span data-math="${escapeAttr(tex)}"></span></p>`;
     }
     if (isEmbed(el)) return this.embed(el);
+    if (isFilePicture(el)) {
+      const id = (el.attrs.get("data-file-picture") ?? "").toLowerCase();
+      if (!PICTURE_ID.test(id)) return "";
+      const caption = oneLine(el.attrs.get("data-caption"), 300);
+      if (!allows.files(L)) return caption ? `<p>${escapeText(caption)}</p>` : "";
+      const size = FILE_PICTURE_SIZES.find((x) => x === el.attrs.get("data-size")) ?? "full";
+      const w = whole(el.attrs.get("data-width"), 10000);
+      const h = whole(el.attrs.get("data-height"), 10000);
+      return `<div data-file-picture="${id}" data-alt="${escapeAttr(oneLine(el.attrs.get("data-alt"), 300))}" data-caption="${escapeAttr(caption)}" data-size="${size}"${
+        w && h ? ` data-width="${w}" data-height="${h}"` : ""
+      }></div>`;
+    }
+    if (isFileCard(el)) {
+      const id = (el.attrs.get("data-file") ?? "").toLowerCase();
+      if (!PICTURE_ID.test(id)) return "";
+      const name = oneLine(el.attrs.get("data-name"), 200) || "File";
+      if (!allows.files(L)) return `<p>${escapeText(name)}</p>`;
+      const bytes = whole(el.attrs.get("data-bytes"), 104857600) ?? "1";
+      const mime = /^[a-z0-9.+-]{1,60}\/[a-z0-9.+-]{1,60}$/.test(el.attrs.get("data-mime") ?? "") ? el.attrs.get("data-mime")! : "application/octet-stream";
+      return `<div data-file="${id}" data-name="${escapeAttr(name)}" data-bytes="${bytes}" data-mime="${mime}"></div>`;
+    }
     if (isQuestionPicture(el)) {
       const id = (el.attrs.get("data-picture") ?? "").toLowerCase();
       return PICTURE_ID.test(id) ? `<div data-picture="${id}"></div>` : "";
@@ -611,6 +640,8 @@ export function richToPlain(html: string | null | undefined, level: RichLevel = 
       .replace(/<div data-math-block="([^"]*)"><\/div>/g, (_, t: string) => `\n${t}\n`)
       .replace(/<div data-embed="[^"]*"[^>]*data-title="([^"]*)"[^>]*><\/div>/g, "\n$1\n")
       .replace(/<div data-picture="([^"]*)"><\/div>/g, "\n[[picture:$1]]\n")
+      .replace(/<div data-file-picture="[^"]*" data-alt="([^"]*)" data-caption="([^"]*)"[^>]*><\/div>/g, (_, alt: string, cap: string) => `\n${cap || alt}\n`)
+      .replace(/<div data-file="[^"]*" data-name="([^"]*)"[^>]*><\/div>/g, "\n$1\n")
       .replace(/<img [^>]*alt="([^"]*)"[^>]*>/g, " $1 ")
       .replace(/<\/p><\/(td|th)>/g, "</$1>")
       .replace(/<\/(td|th)>/g, " | ")

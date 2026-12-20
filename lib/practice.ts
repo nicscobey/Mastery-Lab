@@ -7,6 +7,8 @@ import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
 import { plainToRichText } from "@/lib/rich-text";
 import { parseRace, parseStarsInfo, type QuestInfo } from "@/lib/quest";
 import { createClient } from "@/lib/supabase/server";
+import { filesFor } from "@/lib/content-files-data";
+import type { FileMap } from "@/lib/rich-render";
 import { getCompletedTutorials } from "@/lib/tutorials";
 import type { OffPart, ShownAnswer } from "@/lib/number-answer";
 
@@ -67,6 +69,8 @@ export type PracticeOverview = MyAssignment & {
   grade: { finalPct: number; adjustedPct: number | null; note: string | null } | null;
   /** The teacher's instructions (rich text, sanitized when shown); "" for none. */
   instructionsHtml: string;
+  /** Links to the files and pictures in the instructions (R2). */
+  instructionsFiles: FileMap;
 };
 
 /** A dealt card. Content is absent for voided cards. */
@@ -246,6 +250,7 @@ export async function getPracticeOverview(studentId: string, assignmentId: strin
   const { data: from } = carried.data
     ? await supabase.from("assignments").select("classes!assignments_class_fk(name, section)").eq("id", carried.data.from_assignment_id).maybeSingle()
     : { data: null };
+  const instructionsFiles = await filesFor(supabase, review?.instructions_html as string | null);
   const oldPeriod = from?.classes as unknown as { name: string; section: string | null } | null | undefined;
   const progressFor = new Map((progress.data ?? []).map((p) => [p.objective_id, p]));
   const fluencyFor = new Map((fluency.data ?? []).map((f) => [f.objective_id, f]));
@@ -284,6 +289,7 @@ export async function getPracticeOverview(studentId: string, assignmentId: strin
     })),
     carriedFrom: oldPeriod ? (oldPeriod.section ?? oldPeriod.name) : null,
     instructionsHtml: (review?.instructions_html as string | null) ?? plainToRichText(review?.description as string | null),
+    instructionsFiles,
   };
 }
 

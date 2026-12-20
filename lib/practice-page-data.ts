@@ -1,5 +1,7 @@
 import { io } from "next/cache";
 import { isCalculator, type AfterLock, type Calculator, type DueRule } from "@/lib/assessment-page";
+import { filesFor } from "@/lib/content-files-data";
+import type { FileMap } from "@/lib/rich-render";
 import { linksOf, schoolDaysAhead, type PagePeriod, type SchoolDays } from "@/lib/assessment-data";
 import type { ClassContent } from "@/lib/class-content";
 import { classLabel } from "@/lib/paths";
@@ -20,6 +22,8 @@ import { createClient } from "@/lib/supabase/server";
 export type PracticeSettings = {
   title: string;
   instructionsHtml: string;
+  /** Links to the stored files and pictures in the instructions (R2). */
+  instructionsFiles: FileMap;
   calculator: Calculator;
   sheets: string[];
   categoryId: string | null;
@@ -135,6 +139,7 @@ export async function getPracticePage(teacherId: string, content: ClassContent, 
     settings: {
       title: review.title,
       instructionsHtml: (r.data.instructions_html as string | null) ?? plainToRichText(r.data.description as string | null),
+      instructionsFiles: await filesFor(supabase, r.data.instructions_html as string | null),
       calculator: isCalculator(r.data.calculator) ? r.data.calculator : "off",
       sheets: allowedSheets(r.data.reference_sheet_ids),
       categoryId: (activity.data.category_id as string | null) ?? null,

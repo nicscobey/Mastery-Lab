@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useFileUploads } from "@/app/ui/use-file-uploads";
+import type { FileMap } from "@/lib/rich-render";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { useLiveSettings, useSetTabStatus } from "@/app/ui/assessment-shell";
@@ -122,7 +124,7 @@ export function AssessmentSettingsTab({
 
       <Card title="Before they start">
         <div className="divide-y divide-slate-100 px-5">
-          <InstructionsField courseId={courseId} testId={testId} initial={initial.instructionsHtml} disabled={archived} />
+          <InstructionsField courseId={courseId} testId={testId} initial={initial.instructionsHtml} files={initial.instructionsFiles} disabled={archived} />
           <AccessCodeField courseId={courseId} testId={testId} initial={initial.accessCode} disabled={archived} />
           <CodeLockField
             value={values.codeLockAfter}
@@ -411,7 +413,8 @@ export function Row({ label, htmlFor, hint, tag, saved, children }: { label: str
   );
 }
 
-function InstructionsField({ courseId, testId, initial, disabled }: { courseId: string; testId: string; initial: string; disabled: boolean }) {
+function InstructionsField({ courseId, testId, initial, files, disabled }: { courseId: string; testId: string; initial: string; files: FileMap; disabled: boolean }) {
+  const uploads = useFileUploads(files);
   const save = useAutosave((html: string) => saveAssessmentSettings(courseId, testId, { instructions_html: html }), { delay: 1000 });
   return (
     <div className="py-4" data-testid="instructions-field">
@@ -426,6 +429,7 @@ function InstructionsField({ courseId, testId, initial, disabled }: { courseId: 
           onBlur={() => save.saveNow()}
           placeholder="What students read before they start"
           testId="instructions-editor"
+          files={uploads}
         />
       )}
       <div className="mt-1 min-h-5">

@@ -1,4 +1,6 @@
 import { io } from "next/cache";
+import { filesFor } from "@/lib/content-files-data";
+import type { FileMap } from "@/lib/rich-render";
 import { hasPictures } from "@/lib/question-pictures";
 import { picturesFor } from "@/lib/question-pictures-data";
 import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
@@ -53,6 +55,8 @@ export type PrintSet = PrintSetSummary & {
   title: string;
   kind: "quiz" | "test";
   instructionsHtml: string | null;
+  /** The stored files and pictures in the instructions (R2): pictures print; files print as their names. */
+  instructionsFiles: FileMap;
   sheets: SheetId[];
   versions: { number: number; questions: PrintedQuestion[] }[];
 };
@@ -113,6 +117,7 @@ export async function getPrintSet(testId: string, setId: string): Promise<PrintS
     title: test.data.title,
     kind: test.data.kind === "test" ? "test" : "quiz",
     instructionsHtml: test.data.instructions_html ?? null,
+    instructionsFiles: await filesFor(supabase, test.data.instructions_html as string | null),
     sheets: allowedSheets(test.data.reference_sheet_ids),
     versions: papers.map((p) => ({
       number: p.number,

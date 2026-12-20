@@ -92,7 +92,7 @@ export function PracticeOverview({ overview: a }: { overview: Overview }) {
       )}
       {a.instructionsHtml && (
         <div className="mt-4 max-w-3xl rounded-xl border border-slate-200 bg-white px-5 py-4" data-testid="practice-instructions">
-          <RichContent html={a.instructionsHtml} />
+          <RichContent html={a.instructionsHtml} files={a.instructionsFiles} />
         </div>
       )}
 

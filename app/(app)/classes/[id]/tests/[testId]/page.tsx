@@ -33,6 +33,7 @@ import {
   totalPoints,
 } from "@/lib/test-rules";
 import { getCompletedTutorials } from "@/lib/tutorials";
+import { instructionsHasContent } from "@/lib/instructions";
 
 export const metadata: Metadata = {
   title: "Assessment",
@@ -152,7 +153,7 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
       hasRandomBlocks={printing.hasRandomBlocks}
       questionCount={printing.questionCount}
       draftCount={printing.draftCount}
-      hasInstructions={settings.instructionsHtml.replace(/<[^>]*>/g, "").trim() !== ""}
+      hasInstructions={instructionsHasContent(settings.instructionsHtml)}
       sheetCount={settings.sheets.length}
       sample={sampleQuestion ? { prompt: sampleQuestion.prompt, choices: [] } : null}
       sets={printing.sets}

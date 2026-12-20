@@ -7,6 +7,7 @@ import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/f
 import { useInBrowser } from "@/app/ui/local-time";
 import { StudentTools } from "@/app/ui/student-tools/student-tools";
 import { RichContent } from "@/app/ui/rich-content";
+import type { FileMap } from "@/lib/rich-render";
 import { createClient } from "@/lib/supabase/client";
 import { createFullscreenGrace } from "@/lib/fullscreen-grace";
 import { allowedSheets, SHEETS } from "@/lib/reference-sheets/registry";
@@ -1256,6 +1257,7 @@ export function TestRules({
   sheetIds,
   release,
   instructionsHtml,
+  instructionsFiles,
   oneAtATime = null,
 }: {
   title: string;
@@ -1273,6 +1275,8 @@ export function TestRules({
   release: "after_close" | "on_submit" | "manual";
   /** The teacher's instructions (sanitized rich text). */
   instructionsHtml: string | null;
+  /** Links to the files and pictures in the instructions (R2). */
+  instructionsFiles?: FileMap;
   /** One question at a time, and whether students can go back. */
   oneAtATime?: { allowBack: boolean } | null;
 }) {
@@ -1289,7 +1293,7 @@ export function TestRules({
       <p className="mt-1 text-slate-600" data-testid="test-size">
         {questions} {questions === 1 ? "question" : "questions"} · {minutes} {minutes === 1 ? "minute" : "minutes"}
       </p>
-      {instructionsHtml && <RichContent html={instructionsHtml} className="mt-3 text-slate-700" testId="test-instructions" />}
+      {instructionsHtml && <RichContent html={instructionsHtml} files={instructionsFiles} className="mt-3 text-slate-700" testId="test-instructions" />}
       <ul className="mt-4 list-disc space-y-1.5 pl-5 text-slate-700">
         <li data-testid="test-minutes">
           You&rsquo;ll have {minutes} {minutes === 1 ? "minute" : "minutes"}
