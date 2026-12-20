@@ -36,6 +36,16 @@ Each has a recommended answer in the place named.
 5. **R6 (videos stored in STEMwise)** waits on your video hosting choice
    (`docs/resources-design.md` §5).
 
+# Pinned resources and the Syllabus tab (R4, Dec 20, 2026)
+
+- **`syllabus`** (R4, from `resources`): a **Syllabus** tab in each class.
+  The teacher writes it in the full editor. Below the text, STEMwise fills
+  in how grades work, the late policy and (optionally) the units. It stays
+  a draft until "Show to students"; then students get the tab and can
+  print it. A resource can be **pinned** to the top of the class page.
+  One migration; the database can go first. Fixed during checks: the
+  editor restarted after its first save. Review: `docs/review/syllabus.md`.
+
 # Resources in units (R3, Dec 20, 2026)
 
 - **`resources`** (R3, from `content-files`): **Resources**: a page the
