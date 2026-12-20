@@ -64,7 +64,17 @@ function drawMath(tex: string, display: boolean, math: MathRenderer | undefined)
 }
 
 /** Question pictures (design §1a): signed links made on the server, by picture id. */
-export type PictureOptions = { pictures?: PictureMap; print?: boolean; label?: string };
+export type PictureOptions = {
+  pictures?: PictureMap;
+  print?: boolean;
+  label?: string;
+  /** How a blank (K3) is drawn, by its number; a line to write on otherwise. */
+  blank?: (n: number) => string;
+};
+
+/** A blank where nothing fills it in: a line, and a slot a page can put a box or menu in. */
+export const blankSlot = (n: number) =>
+  `<span class="blank-slot" data-blank-slot="${n}"><span class="blank-line" aria-label="Blank ${n}">\u2002\u2002\u2002\u2002\u2002\u2002</span></span>`;
 
 /**
  * A question picture: its stored shape while it loads (nothing jumps), at most
@@ -99,5 +109,6 @@ export function renderRich(html: string | null | undefined, level: RichLevel, ma
       return e ? drawEmbed(e) : "";
     })
     .replace(/<div data-math-block="([^"]*)"><\/div>/g, (_, tex: string) => drawMath(unescape(tex), true, math))
-    .replace(/<span data-math="([^"]*)"><\/span>/g, (_, tex: string) => drawMath(unescape(tex), false, math));
+    .replace(/<span data-math="([^"]*)"><\/span>/g, (_, tex: string) => drawMath(unescape(tex), false, math))
+    .replace(/<span data-blank="(\d+)"><\/span>/g, (_, n: string) => (pictures?.blank ?? blankSlot)(Number(n)));
 }
