@@ -73,13 +73,38 @@ and nothing old reads it.
 
 ## Checks
 
-- Typecheck: pass. Lint: (see below).
+Run in this worktree, heavy jobs one at a time through the shared lock.
+
+- Typecheck: pass (also after merging `student-unit-page` at 6d05300).
+- Lint (whole repo): pass.
+- Build: pass.
 - Unit tests (full, `lib/*.test.ts`): 636 pass, 0 fail (4 new in
   `lib/test/unit-weeks.test.ts`).
-- DB tests: `units-week-view.test.mjs` (3 new) + catalog: 15 pass.
-  Full DB suite: (see below).
-- Browser: spec 77 (new, lane b) in Chromium and WebKit: (see below).
+- DB tests, full suite: **517 pass, 0 fail**. New in
+  `units-week-view.test.mjs` (4): List by default and readable by the
+  class's students only; the teacher sets Week by week and back, anything
+  else refused; a student, an outsider or another teacher refused, and no
+  direct updates; with the class set to Week by week, a hidden day and the
+  text under it still never reach the student. Catalog updated.
+- Browser, spec 77 (new, lane b), Chromium and WebKit:
+  - run 1: test 1 passed every step in both browsers (the two views, the
+    whole-unit row, columns, eyes, **drag to another day in both
+    browsers**, + Add a day) up to the reload, where the view came back as
+    List: a refresh after a save dropped `?view=week` from the address.
+    Fixed (25a6fa2: `history.replaceState(null, …)`, as Next's docs say,
+    so the router takes the new address) and the spec now checks the
+    address just before the reload. Test 2 (students) didn't run (serial).
+  - run 2 (after the fix): **pending**, queued behind the lock
+    (`$S/u5-e2e2.log`). Not yet seen passing: test 2 (student side).
 - Full browser suite: **pending (run by the main session)**.
+
+### Noticed, not changed
+
+Students can read the `activities` rows of a shown unit even for hidden
+headings and text: ids, kinds and order only, never titles or words
+(`activities_select`, U1). Nothing new reaches the page: the week view
+takes every title and word from the filtered lists. Worth a look if the
+count of hidden items should be private too.
 
 ## Hand test
 
