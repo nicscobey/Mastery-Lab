@@ -101,7 +101,7 @@ export function VideoBuilder({
   const live = periods.filter((p) => !p.archived);
   const watched = students.filter((s) => s.status === "watched").length;
   const finished = students.filter((s) => s.finishedAt !== null).length;
-  const graded = questions.filter((q) => q.kind === "choice" && q.graded).length;
+  const graded = questions.filter((q) => q.kind !== "reflection" && q.graded).length;
   const statuses: Record<VideoTab, TabStatus> = {
     video: {
       tone: "done",
@@ -472,7 +472,7 @@ function SettingsPanel({
   const tries = useAutosave((v: number | null) => saveVideoSettings(courseId, video.id, { tries_per_question: v }));
   const cat = useAutosave((v: string | null) => setVideoCategory(courseId, activityId, v));
   const disabled = video.archived;
-  const graded = questions.filter((q) => q.kind === "choice" && q.graded).length;
+  const graded = questions.filter((q) => q.kind !== "reflection" && q.graded).length;
   const hasQuestions = questions.length > 0 && video.source !== "drive";
   return (
     <div className="divide-y divide-slate-100">

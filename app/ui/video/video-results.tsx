@@ -11,10 +11,12 @@ import { WaiveLate } from "@/app/ui/waive-late";
 import { setVideoStudentDue } from "@/lib/video-actions";
 import type { TeacherVideo, VideoPeriodRow, VideoStudentRow } from "@/lib/video-data";
 import { setVideoStudentExcused, setVideoStudentExtraTries } from "@/lib/video-question-actions";
-import { byTime, pointsText, scoreText, type TeacherQuestion } from "@/lib/video-questions";
+import { showNumber } from "@/lib/number-answer";
+import { byTime, isScored, pointsText, scoreText, type TeacherQuestion } from "@/lib/video-questions";
 import {
   heatStrip,
   notStartedNearDue,
+  numberQuestionResult,
   questionResult,
   reflectionAnswers,
   resultTiles,
@@ -287,7 +289,7 @@ function QuestionRow({ q, number, answers, names }: { q: TeacherQuestion; number
       </li>
     );
   }
-  const r = questionResult(q, answers);
+  const r = q.kind === "number" ? numberQuestionResult(q, answers) : questionResult(q, answers);
   return (
     <li className="space-y-1 px-3 py-2" data-testid="video-question-result">
       {head}
@@ -303,7 +305,7 @@ function QuestionRow({ q, number, answers, names }: { q: TeacherQuestion; number
             {r.commonWrong && (
               <>
                 {" "}
-                · most common wrong answer: <span className="font-medium text-slate-800">{r.commonWrong.body}</span> ({r.commonWrong.count})
+                · most common wrong answer: <span className="font-medium text-slate-800" data-testid="video-question-common-wrong">{r.commonWrong.body}</span> ({r.commonWrong.count})
               </>
             )}
           </>
@@ -393,8 +395,11 @@ function StudentDetail({
                   <ul className="text-xs text-slate-700">
                     {tries.map((t) => (
                       <li key={t.try}>
-                        Try {t.try}: {q.choices.find((c) => c.id === t.choiceId)?.body ?? "—"}{" "}
-                        {t.choiceId === key ? <span className="font-medium text-emerald-700">✓ right</span> : <span className="text-amber-800">not right</span>}
+                        Try {t.try}:{" "}
+                        {q.kind === "number"
+                          ? `${t.text ? showNumber(t.text) : "—"}${t.unit ? ` ${t.unit}` : ""}`
+                          : (q.choices.find((c) => c.id === t.choiceId)?.body ?? "—")}{" "}
+                        {(q.kind === "number" ? t.correctThen : t.choiceId === key) ? <span className="font-medium text-emerald-700">✓ right</span> : <span className="text-amber-800">not right</span>}
                       </li>
                     ))}
                   </ul>
@@ -405,7 +410,7 @@ function StudentDetail({
         </ol>
       )}
       <div className="flex flex-wrap items-end gap-3">
-        {questions.some((q) => q.kind === "choice") && video.triesPerQuestion !== null && (
+        {questions.some((q) => isScored(q.kind)) && video.triesPerQuestion !== null && (
           <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
             <span data-testid="video-student-tries">
               {video.triesPerQuestion + student.extraTries} {video.triesPerQuestion + student.extraTries === 1 ? "try" : "tries"} per question

@@ -411,7 +411,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
               archived: x.archived_at !== null,
             })),
           questions: (videoQuestions.data ?? []).filter((q) => q.video_id === v.id).length,
-          gradedQuestions: (videoQuestions.data ?? []).filter((q) => q.video_id === v.id && q.kind === "choice" && q.graded).length,
+          gradedQuestions: (videoQuestions.data ?? []).filter((q) => q.video_id === v.id && q.kind !== "reflection" && q.graded).length,
         };
       }),
     activities: (activities.data ?? [])

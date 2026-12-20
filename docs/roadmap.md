@@ -187,6 +187,11 @@ Left for later when pictures in questions were built
 - **Pictures in the single-quiz Canvas import** (Skills › Import from
   Canvas). The course import brings them (P2); the single-quiz import still
   leaves questions with pictures behind.
+- **Pictures in unit-video questions.** Video questions have no pictures
+  yet, so a bank question with pictures can't be added to a video
+  (`docs/review/video-number-answers.md`, decision 7). Add the question
+  editor's picture tools to the video's question editor, and let students
+  of the period see them.
 - **Clean up pictures from canceled Canvas imports** (same clean-up as
   abandoned uploads).
 

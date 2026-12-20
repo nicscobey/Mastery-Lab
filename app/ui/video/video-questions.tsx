@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState, useTransition } from "react";
+import { useCallback, useId, useRef, useState, useTransition } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { NumberAnswerFields } from "@/app/ui/number-answer-fields";
 import { useAutosave } from "@/app/ui/save-status";
 import { useToast } from "@/app/ui/toast";
 import type { VideoSkill } from "@/lib/video-data";
@@ -15,7 +16,8 @@ import {
   updateVideoQuestion,
   type QuestionFields,
 } from "@/lib/video-question-actions";
-import { byTime, clampAt, defaultRewatchFrom, pointsLabel, questionProblem, type QuestionKind, type TeacherQuestion } from "@/lib/video-questions";
+import { numberKeySummary, type NumberSpec } from "@/lib/number-answer";
+import { byTime, clampAt, defaultRewatchFrom, isScored, pointsLabel, questionProblem, type QuestionKind, type TeacherQuestion } from "@/lib/video-questions";
 import { formatTime, parseTime } from "@/lib/videos";
 
 // "Video & questions" (docs/unit-videos-design.md, Teacher 2): the questions
@@ -168,6 +170,7 @@ export function QuestionList({
             </span>
             <span className="shrink-0 text-xs text-slate-500">
               {q.pending && <span className="mr-2 font-medium text-amber-800">Not applied yet</span>}
+              {q.kind === "number" && "Number · "}
               {q.kind === "reflection" ? "Written · not graded" : q.graded ? pointsLabel(q.points) : "Not graded"}
             </span>
           </button>
@@ -194,6 +197,9 @@ type Draft = {
   prompt: string;
   choices: string[];
   correctIndex: number | null;
+  /** A number question's key (null until it's complete), and whether it changed here. */
+  number: NumberSpec | null;
+  numberChanged: boolean;
   points: string;
   graded: boolean;
   objectiveId: string;
@@ -208,6 +214,8 @@ const draftOf = (q: TeacherQuestion): Draft => ({
   choices: q.choices.map((c) => c.body),
   // Changes waiting to be applied show as the question will be.
   correctIndex: q.pending?.correctIndex ?? q.correctIndex,
+  number: q.number,
+  numberChanged: false,
   points: String(q.pending?.points ?? q.points),
   graded: q.pending?.graded ?? q.graded,
   objectiveId: q.objectiveId ?? "",
@@ -257,6 +265,8 @@ export function QuestionEditor({
           prompt: "",
           choices: ["", "", "", ""],
           correctIndex: null,
+          number: null,
+          numberChanged: false,
           points: "1",
           graded: true,
           objectiveId: "",
@@ -280,6 +290,11 @@ export function QuestionEditor({
     setD((x) => ({ ...x, at: formatTime(question.at) }));
   }
 
+  const onNumber = useCallback((number: NumberSpec | null) => {
+    setD((x) => ({ ...x, number, numberChanged: true }));
+    setSaved(false);
+  }, []);
+
   const at = parseTime(d.at);
   const others = all.filter((q) => q.id !== question?.id);
   const defaultFrom = defaultRewatchFrom([...others, { id: "me", at: at ?? newAt }], "me", range.start);
@@ -289,7 +304,14 @@ export function QuestionEditor({
     if (atSec === null) return setError("Use a time like 4:05.");
     if (atSec < range.start || (range.end !== null && atSec > range.end)) return setError("Put the question inside the part students watch.");
     const points = Number(d.points);
-    const problem = questionProblem({ kind: d.kind, prompt: d.prompt, choices: d.choices, correctIndex: d.correctIndex, points: d.kind === "choice" ? points : 1 });
+    const problem = questionProblem({
+      kind: d.kind,
+      prompt: d.prompt,
+      choices: d.choices,
+      correctIndex: d.correctIndex,
+      number: d.number,
+      points: isScored(d.kind) ? points : 1,
+    });
     if (problem) return setError(problem);
     const from = d.rewatchFrom.trim() === "" ? null : parseTime(d.rewatchFrom);
     if (d.rewatchFrom.trim() !== "" && from === null) return setError("Use a time like 3:10 for the rewatch.");
@@ -304,6 +326,11 @@ export function QuestionEditor({
     if (d.kind === "choice") {
       fields.choices = d.choices.map((c) => c.trim());
       fields.correctIndex = d.correctIndex!;
+      fields.points = points;
+      fields.graded = d.graded;
+    }
+    if (d.kind === "number") {
+      if (!question || d.numberChanged) fields.number = d.number!;
       fields.points = points;
       fields.graded = d.graded;
     }
@@ -342,7 +369,10 @@ export function QuestionEditor({
       {locked && (
         <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="question-answered-note">
           {question!.answered} {question!.answered === 1 ? "student has" : "students have"} answered this. Wording and time change at once and never change
-          a score. A new right answer, points or &ldquo;counts toward the grade&rdquo; waits until you apply it at the top of the page.
+          a score.{" "}
+          {question!.kind === "number"
+            ? "New points or “counts toward the grade” wait until you apply them at the top of the page."
+            : "A new right answer, points or “counts toward the grade” waits until you apply it at the top of the page."}
         </p>
       )}
       {question?.pending && (
@@ -357,6 +387,7 @@ export function QuestionEditor({
             {(
               [
                 ["choice", "Multiple choice"],
+                ["number", "Number"],
                 ["reflection", "Written answer (not graded)"],
               ] as const
             ).map(([k, label]) => (
@@ -424,7 +455,17 @@ export function QuestionEditor({
           )}
         </fieldset>
       )}
-      {d.kind === "choice" && (
+      {d.kind === "number" &&
+        (locked ? (
+          <div className="space-y-1 text-sm" data-testid="question-number-locked">
+            <p className="font-medium text-slate-700">Number answer</p>
+            <p className="text-slate-800">{question!.number ? numberKeySummary(question!.number) : "No right answer saved."}</p>
+            <p className="text-xs text-slate-500">Students have answered, so the right answer stays. To change it, add a new question.</p>
+          </div>
+        ) : (
+          <NumberAnswerFields initial={question?.number ?? null} onChange={onNumber} />
+        ))}
+      {isScored(d.kind) && (
         <div className="flex flex-wrap items-end gap-4">
           <label className="block text-sm font-medium text-slate-700">
             Points
@@ -456,7 +497,7 @@ export function QuestionEditor({
           ))}
         </select>
       </label>
-      {d.kind === "choice" && (
+      {isScored(d.kind) && (
         <>
           <label className="block text-sm font-medium text-slate-700">
             If they get it wrong: rewatch from
@@ -506,7 +547,7 @@ function QuestionExtras({ courseId, question, skillId, onRemoved }: { courseId: 
   return (
     <div className="space-y-2 border-t border-slate-100 pt-3">
       <div className="flex flex-wrap gap-2">
-        {question.kind === "choice" &&
+        {isScored(question.kind) &&
           (question.bankQuestionId ? (
             <span className="text-sm text-slate-600">✓ In the question bank</span>
           ) : (
@@ -627,7 +668,10 @@ export function PickFromBank({
                       checked={ticked.includes(q.id)}
                       onChange={(e) => setTicked((t) => (e.target.checked ? [...t, q.id] : t.filter((x) => x !== q.id)))}
                     />
-                    <span className="text-slate-800">{q.prompt}</span>
+                    <span className="text-slate-800">
+                      {q.prompt}
+                      {q.number && <span className="ml-1 text-xs text-slate-500">(Number)</span>}
+                    </span>
                   </label>
                 </li>
               ))}

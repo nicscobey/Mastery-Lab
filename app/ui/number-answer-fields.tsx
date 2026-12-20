@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { inputClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import {
   CANT_READ,
@@ -67,7 +67,14 @@ function answerOf(r: Row, n: number): { answer: NumberAnswer } | { problem: stri
   return { answer: { kind: r.kind, written, tolerance } };
 }
 
-export function NumberAnswerFields({ initial }: { initial: NumberSpec | null }) {
+export function NumberAnswerFields({
+  initial,
+  onChange,
+}: {
+  initial: NumberSpec | null;
+  /** Editors that keep their own state (a video's questions) hear each change: the key, or null until it's complete. */
+  onChange?: (spec: NumberSpec | null) => void;
+}) {
   const id = useId();
   const nextKey = useRef(MAX_ANSWERS);
   const [rows, setRows] = useState<Row[]>(() => rowsFor(initial));
@@ -102,6 +109,16 @@ export function NumberAnswerFields({ initial }: { initial: NumberSpec | null }) 
         }
       : null;
 
+  const specJson = spec ? JSON.stringify(spec) : "";
+  const told = useRef<string | null>(null);
+  useEffect(() => {
+    if (!onChange || told.current === specJson) return;
+    // The first report is the key it opened with: nothing changed yet.
+    const first = told.current === null;
+    told.current = specJson;
+    if (!first) onChange(specJson ? (JSON.parse(specJson) as NumberSpec) : null);
+  }, [specJson, onChange]);
+
   const set = (i: number, patch: Partial<Row>) => setRows((all) => all.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const firstPlain = rows[0] && rows[0].kind !== "range" ? plainOf(rows[0].written) : null;
 
@@ -119,7 +136,7 @@ export function NumberAnswerFields({ initial }: { initial: NumberSpec | null }) 
   return (
     <fieldset className="space-y-4" data-testid="number-fields">
       <legend className="text-sm font-medium text-slate-700">Number answer</legend>
-      <input type="hidden" name="number" value={spec ? JSON.stringify(spec) : ""} />
+      <input type="hidden" name="number" value={specJson} />
 
       <ol className="space-y-3">
         {rows.map((r, i) => {

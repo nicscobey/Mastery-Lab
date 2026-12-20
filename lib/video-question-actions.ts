@@ -5,6 +5,7 @@ import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { createClient } from "@/lib/supabase/server";
 import type { VideoResult } from "@/lib/video-actions";
+import type { NumberSpec } from "@/lib/number-answer";
 import type { QuestionKind } from "@/lib/video-questions";
 
 // Questions on a video's timeline (docs/unit-videos-design.md, V2). Every
@@ -33,6 +34,8 @@ export type QuestionFields = {
   choices?: string[];
   /** 0-based here; the database counts from 1. */
   correctIndex?: number;
+  /** A number question's key (checked again by the database). */
+  number?: NumberSpec;
   points?: number;
   graded?: boolean;
   objectiveId?: string | null;
@@ -41,6 +44,22 @@ export type QuestionFields = {
 };
 
 const isSecond = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 86400;
+
+/** The key's shape (the database checks the numbers themselves). */
+function isNumberSpec(v: unknown): v is NumberSpec {
+  if (!v || typeof v !== "object") return false;
+  const n = v as Record<string, unknown>;
+  const text = (x: unknown) => x === undefined || x === null || (typeof x === "string" && x.length <= 100);
+  return (
+    Array.isArray(n.answers) &&
+    n.answers.length >= 1 &&
+    n.answers.length <= 10 &&
+    n.answers.every((a) => a && typeof a === "object" && typeof (a as Record<string, unknown>).kind === "string" && ["written", "tolerance", "low", "high"].every((k) => text((a as Record<string, unknown>)[k]))) &&
+    (n.sig_figs === null || n.sig_figs === undefined || (Number.isInteger(n.sig_figs) && (n.sig_figs as number) >= 1 && (n.sig_figs as number) <= 15)) &&
+    text(n.unit) &&
+    (n.unit_aliases === undefined || (Array.isArray(n.unit_aliases) && n.unit_aliases.length <= 10 && n.unit_aliases.every((x) => typeof x === "string" && x.length <= 30)))
+  );
+}
 
 /** Checks and renames the fields for the RPC; null when something isn't right. */
 function toRpc(f: QuestionFields): Record<string, unknown> | null {
@@ -57,6 +76,10 @@ function toRpc(f: QuestionFields): Record<string, unknown> | null {
   if (f.correctIndex !== undefined) {
     if (!Number.isInteger(f.correctIndex) || f.correctIndex < 0 || f.correctIndex > 5) return null;
     out.correct_index = f.correctIndex + 1;
+  }
+  if (f.number !== undefined) {
+    if (!isNumberSpec(f.number)) return null;
+    out.number = f.number;
   }
   if (f.points !== undefined) {
     if (typeof f.points !== "number" || !Number.isFinite(f.points)) return null;
@@ -91,7 +114,7 @@ export async function addVideoQuestion(
 ): Promise<VideoResult & { id?: string }> {
   await requireTeacher();
   const rpc = toRpc(fields);
-  if (!isUuid(courseId) || !isUuid(videoId) || (kind !== "choice" && kind !== "reflection") || !isSecond(at) || !rpc) return invalid;
+  if (!isUuid(courseId) || !isUuid(videoId) || (kind !== "choice" && kind !== "reflection" && kind !== "number") || !isSecond(at) || !rpc) return invalid;
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("add_video_question", { p_video_id: videoId, p_kind: kind, p_at: at, p_fields: rpc });
   if (error) return plain(error);

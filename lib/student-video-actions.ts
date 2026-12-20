@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import { createClient } from "@/lib/supabase/server";
-import { toStudentQuestion, type StudentQuestion } from "@/lib/video-questions";
+import { toStudentQuestion, type StudentQuestion, type VideoAnswerInput } from "@/lib/video-questions";
 
 // A student's own actions on a unit video (watching progress itself goes
 // through app/api/video-progress so it can be sent as a page closes).
@@ -55,23 +55,40 @@ export type AnswerResult =
 export async function answerVideoQuestion(
   periodVideoId: string,
   questionId: string,
-  answer: { choiceId: string } | { text: string },
+  answer: VideoAnswerInput,
 ): Promise<AnswerResult> {
   if (!isUuid(periodVideoId) || !isUuid(questionId) || !answer || typeof answer !== "object") {
     return { ok: false, error: "This page is out of date. Reload it and try again.", retry: false };
+  }
+  const supabase = await createClient();
+  if ("number" in answer) {
+    // A number try: the plain form the page read, and the units box.
+    if (typeof answer.number !== "string" || answer.number.length > 100 || (answer.unit !== null && (typeof answer.unit !== "string" || answer.unit.length > 30))) {
+      return { ok: false, error: "This page is out of date. Reload it and try again.", retry: false };
+    }
+    const { data, error } = await supabase.rpc("answer_video_number_question", {
+      p_assignment_id: periodVideoId,
+      p_question_id: questionId,
+      p_typed: answer.number,
+      p_unit: answer.unit,
+    });
+    return answered(data, error);
   }
   const choiceId = "choiceId" in answer ? answer.choiceId : null;
   const text = "text" in answer ? answer.text : null;
   if ((choiceId !== null && !isUuid(choiceId)) || (text !== null && (typeof text !== "string" || text.length > 5000))) {
     return { ok: false, error: "This page is out of date. Reload it and try again.", retry: false };
   }
-  const supabase = await createClient();
   const { data, error } = await supabase.rpc("answer_video_question", {
     p_assignment_id: periodVideoId,
     p_question_id: questionId,
     p_choice_id: choiceId,
     p_text: text,
   });
+  return answered(data, error);
+}
+
+function answered(data: unknown, error: { code?: string; message: string } | null): AnswerResult {
   if (error) {
     if (error.code === "42501") {
       return { ok: false, error: "This video isn't open for you any more. Go back to Home to see what's due.", retry: false, closed: true };
