@@ -132,7 +132,15 @@ test('as the student: a picture once the question is dealt; an explanation pictu
 });
 
 test('an issued question\'s pictures are frozen; a revised copy has the same pictures and files', async () => {
-  const [{ q }] = await s.owner(`select ai.question_id as q from public.attempt_items ai where ai.student_id = $1 limit 1`, [student]);
+  // The question dealt with both its pictures (not the first question, which
+  // the student may also have answered, with its one picture).
+  const [{ q }] = await s.owner(
+    `select ai.question_id as q from public.attempt_items ai
+      where ai.student_id = $1
+        and (select count(*) from public.question_pictures p where p.question_id = ai.question_id) = 2
+      limit 1`,
+    [student],
+  );
   const rows = await s.owner('select id, path, width, height, alt_text as alt from public.question_pictures where question_id = $1 order by id', [q]);
   assert.equal(rows.length, 2);
   const same = rows.map((r) => ({ id: r.id, path: r.path, width: r.width, height: r.height, alt: r.alt }));
