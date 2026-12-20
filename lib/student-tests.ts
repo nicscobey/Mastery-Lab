@@ -1,4 +1,6 @@
 import { io } from "next/cache";
+import type { PictureMap } from "@/lib/question-pictures";
+import { resultPictures, withPaperPictures } from "@/lib/question-pictures-data";
 import { isUuid } from "@/lib/classes";
 import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
 import { plainToRichText } from "@/lib/rich-text";
@@ -157,7 +159,9 @@ export async function resumeAttempt(periodTestId: string): Promise<AttemptState 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("start_assessment_attempt", { p_assignment_id: periodTestId });
   if (error) return null;
-  return data as AttemptState;
+  const state = data as AttemptState;
+  await withPaperPictures(supabase, state?.paper);
+  return state;
 }
 
 export type MyResult = {
@@ -185,6 +189,8 @@ export type MyResult = {
         typedUnit: string | null;
         offPart: OffPart | null;
         numberAnswer: ShownAnswer | null;
+        /** The question's pictures, by picture id. */
+        pictures?: PictureMap;
       }[]
     | null;
 };
@@ -196,7 +202,15 @@ export async function getMyResult(attemptId: string): Promise<MyResult | null> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("get_assessment_result", { p_attempt_id: attemptId });
   if (error || !data) return null;
-  return toResult(data as Row);
+  return withResultPictures(supabase, attemptId, toResult(data as Row));
+}
+
+/** Adds each answer's pictures (when the result shows answers and they have any). */
+export async function withResultPictures(supabase: Awaited<ReturnType<typeof createClient>>, attemptId: string, result: MyResult): Promise<MyResult> {
+  if (!result.answers) return result;
+  const pictures = await resultPictures(supabase, attemptId, result.answers);
+  for (const a of result.answers) if (pictures[a.position]) a.pictures = pictures[a.position];
+  return result;
 }
 
 export function toResult(r: Row): MyResult {

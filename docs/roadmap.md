@@ -172,6 +172,19 @@ the curve at eye level.
 Nic noticed more problems in this hand test but didn't list them yet. Ask
 for the list before the next density batch.
 
+## New ideas (2026-12-19): pictures in questions
+
+Left for later when pictures in questions were built
+(`docs/review/question-pictures.md`):
+
+- **A bank filter "Pictures without a description"**, so a teacher can
+  find the pictures students using screen readers can't hear.
+- **Clean up abandoned pictures:** a picture uploaded in the editor and
+  never saved stays in storage and counts toward the teacher's 1 GB.
+  Remove such files after a day or so.
+- **Pictures in the test builder's quick "Write new" form** (today they're
+  added in the question bank editor).
+
 ## New ideas (2026-12-18)
 
 ### 1. Grader for other item kinds (labs, typed answers)

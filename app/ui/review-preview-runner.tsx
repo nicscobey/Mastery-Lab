@@ -1,5 +1,6 @@
 "use client";
 
+import { QuestionText } from "@/app/ui/question-text";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { Card } from "@/app/ui/card";
@@ -178,9 +179,9 @@ export function ReviewPreviewRunner({
           <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">
             {objectives.find((o) => o.id === card.objectiveId)?.title}
           </p>
-          <p className="mt-2 text-lg whitespace-pre-wrap text-slate-900" data-testid="preview-prompt">
-            {card.question.prompt}
-          </p>
+          <div className="mt-2 text-lg text-slate-900" data-testid="preview-prompt">
+            <QuestionText text={card.question.prompt} pictures={card.question.pictures} className="whitespace-pre-wrap" />
+          </div>
           {card.question.number ? (
             <div className="mt-5">
               <NumberAnswerInput value={typed} onChange={setTyped} asksUnit={Boolean(card.question.number.unit)} disabled={checked} onEnter={check} />
@@ -221,7 +222,9 @@ export function ReviewPreviewRunner({
                     >
                       {LETTERS[i]}
                     </span>
-                    <span className="min-w-0 flex-1 whitespace-pre-wrap text-slate-900">{c.body}</span>
+                    <span className="min-w-0 flex-1">
+                      <QuestionText as="span" text={c.body} pictures={card.question.pictures} className="whitespace-pre-wrap text-slate-900" label="Picture in the choice" />
+                    </span>
                     {checked && isCorrect && <span className="text-sm font-medium text-accent-700">Correct answer</span>}
                     {checked && isSelected && !isCorrect && (
                       <span className="text-sm font-medium text-red-700">Your answer</span>
@@ -264,9 +267,9 @@ export function ReviewPreviewRunner({
               </p>
               )}
               {card.question.explanation && (
-                <p className="rounded-lg bg-slate-50 px-4 py-3 text-sm whitespace-pre-wrap text-slate-700">
-                  {card.question.explanation}
-                </p>
+                <div className="rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-700">
+                  <QuestionText text={card.question.explanation} pictures={card.question.pictures} className="whitespace-pre-wrap" label="Picture in the explanation" />
+                </div>
               )}
               <div className="max-w-sm">
                 <p className="text-sm text-slate-600">

@@ -1,8 +1,9 @@
 "use server";
 
+import { withPaperPictures } from "@/lib/question-pictures-data";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
-import { toResult, type MyResult } from "@/lib/student-tests";
+import { toResult, withResultPictures, type MyResult } from "@/lib/student-tests";
 import { createClient } from "@/lib/supabase/server";
 import type { AttemptState } from "@/lib/test-sitting";
 
@@ -39,7 +40,9 @@ export async function startTestAttempt(
   if ((data as { attempt_wait_until?: unknown }).attempt_wait_until) {
     return { ok: false, error: "Your next attempt can't start yet. Your result page says when." };
   }
-  return { ok: true, value: data as AttemptState };
+  const state = data as AttemptState;
+  await withPaperPictures(supabase, state.paper);
+  return { ok: true, value: state };
 }
 
 /** One question at a time: the student moved on to `position` (1-based). Returns the furthest reached. */
@@ -120,7 +123,7 @@ export async function submitTestAttempt(attemptId: string): Promise<Result<MyRes
   if (error) return { ok: false, error: explain(error) };
   const { data, error: readError } = await supabase.rpc("get_assessment_result", { p_attempt_id: attemptId });
   if (readError || !data) return { ok: false, error: readError ? explain(readError) : TRY_AGAIN };
-  return { ok: true, value: toResult(data as Record<string, unknown>) };
+  return { ok: true, value: await withResultPictures(supabase, attemptId, toResult(data as Record<string, unknown>)) };
 }
 
 export type HeartbeatReply = { status: AttemptState["status"]; server_now: string; deadline_at: string; paused_at?: string | null };

@@ -1,4 +1,5 @@
 import { io } from "next/cache";
+import { plainText } from "@/lib/question-pictures";
 import { isUuid } from "@/lib/classes";
 import { createClient } from "@/lib/supabase/server";
 
@@ -84,7 +85,7 @@ export async function getActivityLog(assignmentId: string, studentId: string): P
   const { data: questions } = questionIds.length
     ? await supabase.from("questions").select("id, prompt").in("id", questionIds)
     : { data: [] };
-  const promptFor = new Map((questions ?? []).map((q) => [q.id, q.prompt.split("\n")[0].slice(0, 160)]));
+  const promptFor = new Map((questions ?? []).map((q) => [q.id, plainText(q.prompt).split("\n")[0].slice(0, 160)]));
   const questionFor = new Map((items.data ?? []).map((i) => [i.id, promptFor.get(i.question_id) ?? null]));
 
   const now = Date.now();

@@ -1,3 +1,5 @@
+import type { PictureMap } from "@/lib/question-pictures";
+import { cardPictures } from "@/lib/question-pictures-data";
 import { io } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
@@ -90,6 +92,8 @@ export type AttemptItem = {
   typedUnit?: string | null;
   offPart?: OffPart | null;
   numberAnswer?: ShownAnswer | null;
+  /** The card's pictures, by picture id (explanation pictures once answered). */
+  pictures?: PictureMap;
 };
 
 export type AttemptView = {
@@ -365,6 +369,12 @@ export async function getAttempt(attemptId: string): Promise<AttemptView | null>
     ? await supabase.from("learning_objectives").select("id, title").in("id", ids)
     : { data: [] };
   const titleFor = new Map((titles ?? []).map((t) => [t.id, t.title]));
+  const items = p.items.map(toAttemptItem);
+  const pictures = await cardPictures(
+    supabase,
+    items.map((i) => ({ itemId: i.itemId, texts: [i.prompt, ...i.choices.map((c) => c.body), i.explanation] })),
+  );
+  for (const i of items) if (pictures[i.itemId]) i.pictures = pictures[i.itemId];
 
   return {
     attemptId: p.attempt_id,
@@ -377,7 +387,7 @@ export async function getAttempt(attemptId: string): Promise<AttemptView | null>
     currentItemId: p.current_item_id,
     reviewTitle: history.data?.review_title ?? "Practice",
     objectives: ids.map((id) => ({ id, title: titleFor.get(id) ?? "Objective" })),
-    items: p.items.map(toAttemptItem),
+    items,
     // Optional extras: if they can't be read, practice goes on without them.
     marks: recent.error ? null : marks,
     referenceSheets: allowedSheets(sheets.data?.reference_sheet_ids),

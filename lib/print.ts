@@ -3,6 +3,8 @@
 // Pure: unit-tested in lib/test/print.test.ts. The papers themselves are
 // drawn and saved by the database (create_print_set).
 
+import type { PictureMap } from "@/lib/question-pictures";
+
 export type PrintMode = "same" | "versions";
 export type PrintKeys = "one" | "per_version";
 export type PrintOptions = {
@@ -104,6 +106,8 @@ export type PrintedQuestion = {
    * answer, its window, sig figs and units).
    */
   number?: { asksUnit: boolean; short: string; full: string } | null;
+  /** Its pictures (the teacher's own question), by picture id. */
+  pictures?: PictureMap;
 };
 
 /** One version's answers as letters ("?" where a question has no key; a number question's answer as written). */

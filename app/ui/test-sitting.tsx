@@ -1,5 +1,6 @@
 "use client";
 
+import { QuestionText } from "@/app/ui/question-text";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
@@ -1052,7 +1053,9 @@ function QuestionCard({
           Flag for review
         </label>
       </div>
-      <p className="mt-2 whitespace-pre-wrap text-slate-900">{q.prompt}</p>
+      <div className="mt-2">
+        <QuestionText text={q.prompt} pictures={q.pictures} />
+      </div>
       {q.answer_type === "number" ? (
         <div className="mt-3">
           <NumberAnswerInput
@@ -1091,7 +1094,9 @@ function QuestionCard({
               className="mt-0.5 accent-brand-600"
             />
             <span className="w-4 shrink-0 font-semibold text-slate-500">{LETTERS[i]}</span>
-            <span className="min-w-0 flex-1 whitespace-pre-wrap text-slate-900">{c.body}</span>
+            <span className="min-w-0 flex-1">
+              <QuestionText as="span" text={c.body} pictures={q.pictures} className="whitespace-pre-wrap text-slate-900" label="Picture in the choice" />
+            </span>
           </label>
         ))}
       </fieldset>
@@ -1198,7 +1203,9 @@ export function AnswerList({ answers }: { answers: NonNullable<MyResult["answers
           <p className="text-sm font-semibold text-slate-500">
             Question {a.position} · {a.correct ? <span className="text-accent-700">Right</span> : <span className="text-red-700">Wrong</span>}
           </p>
-          <p className="mt-2 whitespace-pre-wrap text-slate-900">{a.prompt}</p>
+          <div className="mt-2">
+            <QuestionText text={a.prompt} pictures={a.pictures} />
+          </div>
           {a.answerType === "number" ? (
             <div className="mt-3 space-y-1 text-sm" data-testid="test-answer-number">
               <p className={a.correct ? "text-accent-800" : "text-slate-800"}>
@@ -1219,7 +1226,9 @@ export function AnswerList({ answers }: { answers: NonNullable<MyResult["answers
                   className={`flex gap-2 rounded-md px-3 py-1.5 text-sm ${right ? "bg-accent-50 text-accent-900" : mine ? "bg-red-50 text-red-900" : "text-slate-700"}`}
                 >
                   <span className="w-4 shrink-0 font-medium text-slate-500">{LETTERS[i]}</span>
-                  <span className="min-w-0 flex-1 whitespace-pre-wrap">{c.body}</span>
+                  <span className="min-w-0 flex-1">
+                    <QuestionText as="span" text={c.body} pictures={a.pictures} className="whitespace-pre-wrap" label="Picture in the choice" />
+                  </span>
                   {right && <span className="shrink-0 font-medium">Correct answer</span>}
                   {mine && !right && <span className="shrink-0 font-medium">Your answer</span>}
                 </li>

@@ -63,6 +63,18 @@ Branches in order, each from the one before. Not deployed.
   questions come over in all (1,664 before). Also fixes a file chosen too
   early on the single-quiz page being lost. One migration; the database can
   go first. Review: `docs/review/canvas-number-answers.md`.
+- **`question-pictures`** (P1, from `canvas-number-answers`): **pictures
+  in questions.** In the question editor: Add picture (or paste or drag)
+  in the question and the explanation, and a Picture button on each
+  choice; Describe it ("No description yet" until then), Replace, Remove,
+  Move. Pictures are shrunk in the browser and kept in a private storage
+  space; each teacher has 1 GB. Students see them in practice, quizzes and
+  tests, at their own shape, larger on a tap; an explanation's picture
+  only after answering. Also in the bank list, the student preview, one
+  student's attempt, and print (at most half the page wide). Pictures
+  freeze with an issued question, and copies use the same files. One
+  migration; the database can go first. Review:
+  `docs/review/question-pictures.md`.
 
 # Game mode, steps 2 to 4 (Dec 18, 2026)
 

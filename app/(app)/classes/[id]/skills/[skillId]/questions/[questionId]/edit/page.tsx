@@ -11,26 +11,43 @@ import { getClassContent, homeClassOfSkill } from "@/lib/class-content";
 import { questionEditPath, skillPath } from "@/lib/paths";
 import { getQuestion } from "@/lib/question-bank";
 import { questionAction } from "@/lib/question-bank-actions";
+import { editorPictures } from "@/lib/question-pictures-data";
+import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
   title: "Edit question",
 };
 
-export default function EditQuestionPage({ params }: PageProps<"/classes/[id]/skills/[skillId]/questions/[questionId]/edit">) {
+export default function EditQuestionPage({ params, searchParams }: PageProps<"/classes/[id]/skills/[skillId]/questions/[questionId]/edit">) {
   return (
     <main className="mx-auto max-w-2xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
       <Suspense fallback={<div className="h-96 rounded-xl border border-slate-200 bg-white" />}>
-        {params.then(({ id, skillId, questionId }) => (
-          <EditQuestion courseId={id} skillId={skillId} questionId={questionId} />
+        {Promise.all([params, searchParams]).then(([{ id, skillId, questionId }, search]) => (
+          <EditQuestion courseId={id} skillId={skillId} questionId={questionId} picturesFailed={search.pictures === "failed"} />
         ))}
       </Suspense>
     </main>
   );
 }
 
-async function EditQuestion({ courseId, skillId, questionId }: { courseId: string; skillId: string; questionId: string }) {
+async function EditQuestion({
+  courseId,
+  skillId,
+  questionId,
+  picturesFailed,
+}: {
+  courseId: string;
+  skillId: string;
+  questionId: string;
+  picturesFailed: boolean;
+}) {
   const user = await requireTeacher();
-  const [question, content] = await Promise.all([getQuestion(user.id, questionId), getClassContent(user.id, courseId)]);
+  const supabase = await createClient();
+  const [question, content, pictures] = await Promise.all([
+    getQuestion(user.id, questionId),
+    getClassContent(user.id, courseId),
+    editorPictures(supabase, questionId),
+  ]);
   if (!question || !content || question.objectiveId !== skillId) notFound();
   // The skill is in this class (its home, or shared here); otherwise its home class.
   const skill = content.skills.find((s) => s.id === skillId);
@@ -89,6 +106,9 @@ async function EditQuestion({ courseId, skillId, questionId }: { courseId: strin
           objectiveId={skillId}
           objectives={skills}
           status={question.status}
+          teacherId={user.id}
+          initialPictures={pictures}
+          picturesFailed={picturesFailed}
           initial={{
             prompt: question.prompt,
             choices: question.choices.map((c) => c.body),

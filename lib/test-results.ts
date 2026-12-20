@@ -1,4 +1,6 @@
 import { io } from "next/cache";
+import { hasPictures, type PictureMap } from "@/lib/question-pictures";
+import { picturesFor } from "@/lib/question-pictures-data";
 import { isUuid } from "@/lib/classes";
 import type { ClassContent, ClassTest } from "@/lib/class-content";
 import { attemptLabel, countedNote, countingIds, type CountedAttempt } from "@/lib/attempt-counting";
@@ -318,6 +320,8 @@ export type PaperView = {
     correct: boolean | null;
     offPart: OffPart | null;
     numberKey: string | null;
+    /** Its pictures (the teacher's own question), by picture id. */
+    pictures: PictureMap;
   }[];
   /**
    * excused: shown greyed, not counted: a "left" the database excused
@@ -404,6 +408,10 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
   const choice = new Map((choices.data ?? []).map((c) => [c.id as string, c.body as string]));
   const key = new Map((keys.data ?? []).map((k) => [k.question_id as string, k.correct_choice_id as string]));
   const answer = new Map((answers.data ?? []).map((a) => [a.question_id as string, a]));
+  const pictured = (items.data ?? [])
+    .filter((i) => hasPictures(prompt.get(i.question_id as string)) || (i.choice_order as string[]).some((id) => hasPictures(choice.get(id))))
+    .map((i) => i.question_id as string);
+  const pictures = await picturesFor(supabase, pictured);
   const multiplier = Number(at.time_multiplier);
   return {
     attemptId,
@@ -447,6 +455,7 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
         typedUnit: (a?.typed_unit as string | null | undefined) ?? null,
         ...numberVerdict(graded.get(i.question_id as string), numbers.get(i.question_id as string), a),
         numberKey: numbers.has(i.question_id as string) ? numberKeySummary(numbers.get(i.question_id as string)!) : null,
+        pictures: pictures[i.question_id as string] ?? {},
       };
     }),
     events: (() => {

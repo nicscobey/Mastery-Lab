@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { QuestionText } from "@/app/ui/question-text";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -104,7 +105,9 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
                   )}
                   {q.flagged && <span className="ml-2 text-amber-700">Flagged</span>}
                 </p>
-                <p className="mt-2 whitespace-pre-wrap text-slate-900">{q.prompt}</p>
+                <div className="mt-2">
+                  <QuestionText text={q.prompt} pictures={q.pictures} />
+                </div>
                 {number ? (
                   <div className="mt-3 space-y-1 text-sm" data-testid="paper-number-answer">
                     <p className={right ? "text-accent-800" : answered ? "text-red-800" : "text-slate-600"}>
@@ -125,7 +128,9 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
                         className={`flex gap-2 rounded-md px-3 py-1.5 text-sm ${correct ? "bg-accent-50 text-accent-900" : mine ? "bg-red-50 text-red-900" : "text-slate-700"}`}
                       >
                         <span className="w-4 shrink-0 font-medium text-slate-500">{LETTERS[i]}</span>
-                        <span className="min-w-0 flex-1 whitespace-pre-wrap">{c.body}</span>
+                        <span className="min-w-0 flex-1">
+                          <QuestionText as="span" text={c.body} pictures={q.pictures} className="whitespace-pre-wrap" label="Picture in the choice" />
+                        </span>
                         {correct && <span className="shrink-0 font-medium">Correct answer</span>}
                         {mine && !correct && <span className="shrink-0 font-medium">Their answer</span>}
                       </li>

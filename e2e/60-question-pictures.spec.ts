@@ -1,0 +1,205 @@
+import { deflateSync } from "node:zlib";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { closeTour } from "./helpers";
+import { localSupabase } from "./local-supabase.mjs";
+import { seedNumberClass, type NumberClass } from "./number-seed";
+import { seed } from "./seed-data";
+
+// Pictures in questions, P1 (docs/number-and-picture-questions-design.md,
+// Part 2; docs/review/question-pictures.md): the teacher adds a picture to
+// the question, one to a choice and one to the explanation, describes two of
+// them (the third shows "No description yet"), saves, and sees all three in
+// the bank. A student practicing that skill (the question and 9 copies of
+// it, as a practice needs 10) sees the question's and the choice's
+// pictures, opens one larger, and sees the explanation's picture only after
+// answering. Chromium, like the other practice specs.
+
+test.describe.configure({ mode: "serial" });
+
+let c: NumberClass;
+let pictureAssignmentId: string;
+test.beforeAll(async () => {
+  test.setTimeout(120_000);
+  c = await seedNumberClass("p60");
+});
+
+/** A plain PNG, one colour, made here so no picture file is checked in. */
+function png(width: number, height: number, rgb: [number, number, number]): Buffer {
+  const table = Array.from({ length: 256 }, (_, n) => {
+    let v = n;
+    for (let k = 0; k < 8; k += 1) v = v & 1 ? 0xedb88320 ^ (v >>> 1) : v >>> 1;
+    return v >>> 0;
+  });
+  const crc = (buf: Buffer) => {
+    let v = 0xffffffff;
+    for (const b of buf) v = table[(v ^ b) & 0xff] ^ (v >>> 8);
+    return (v ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type: string, data: Buffer) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const sum = Buffer.alloc(4);
+    sum.writeUInt32BE(crc(body));
+    return Buffer.concat([len, body, sum]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8; // bit depth
+  header[9] = 2; // RGB
+  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: width }, () => rgb).flat())]);
+  const raw = Buffer.concat(Array.from({ length: height }, () => row));
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+const file = (name: string, w: number, h: number, rgb: [number, number, number]) => ({ name, mimeType: "image/png", buffer: png(w, h, rgb) });
+
+async function signIn(page: Page, email: string) {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(seed.password);
+  await page.locator('form button[type="submit"]').click();
+  await expect(page).not.toHaveURL(/\/login/);
+}
+
+async function choose(page: Page, open: () => Promise<void>, f: ReturnType<typeof file>) {
+  const chooser = page.waitForEvent("filechooser");
+  await open();
+  await (await chooser).setFiles(f);
+}
+
+/** The picture really drew (its file came back), not just its box. */
+async function expectDrawn(picture: Locator) {
+  await expect(picture).toBeVisible();
+  await expect.poll(() => picture.locator("img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+}
+
+const PROMPT = "Which flask holds the most liquid?";
+
+test("1. the teacher adds pictures to the question, a choice and the explanation, and sees them in the bank", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, c.teacherEmail);
+  await page.goto(`/classes/${c.courseId}/skills/${c.otherSkillId}/questions/new`);
+  await closeTour(page);
+
+  await page.getByLabel("Question", { exact: true }).fill(PROMPT);
+  await choose(page, () => page.getByTestId("add-picture-prompt").click(), file("flasks.png", 800, 400, [40, 120, 200]));
+  const promptPicture = page.getByRole("group", { name: "Picture 1 in the question" });
+  await expect(promptPicture.getByTestId("no-description")).toHaveText("No description yet");
+  await promptPicture.getByLabel("Describe picture 1 in the question").fill("Three flasks: A, B and C");
+  await expect(promptPicture.getByTestId("no-description")).toHaveCount(0);
+  await page.getByLabel("Question, continued").fill("Look at the liquid levels.");
+
+  await page.getByLabel("Choice A", { exact: true }).fill("Flask A");
+  await page.getByLabel("Choice B", { exact: true }).fill("Flask B");
+  await page.getByLabel("Choice C", { exact: true }).fill("Flask C");
+  await page.getByLabel("Choice D", { exact: true }).fill("They hold the same");
+  await choose(page, () => page.getByRole("button", { name: "Add a picture to choice A" }).click(), file("flask-a.png", 300, 300, [200, 60, 60]));
+  const choicePicture = page.getByRole("group", { name: "Picture in choice A" });
+  await choicePicture.getByLabel("Describe picture in choice a").fill("A tall flask");
+
+  await page.getByLabel("Explanation (optional)", { exact: true }).fill("Flask A's level is highest.");
+  await choose(page, () => page.getByTestId("add-picture-explanation").click(), file("levels.png", 600, 300, [60, 160, 90]));
+  await expect(page.getByRole("group", { name: "Picture 1 in the explanation" }).getByTestId("no-description")).toBeVisible();
+
+  // Saving waits for the uploads.
+  await expect(page.getByTestId("picture-uploading")).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.getByTestId("picture-save-state")).toHaveCount(0);
+  await page.getByRole("button", { name: "Save and activate" }).click();
+  await expect(page).toHaveURL(new RegExp(`/skills/${c.otherSkillId}(#q-.*)?$`));
+
+  const row = page.locator("li", { hasText: PROMPT }).first();
+  await row.locator("summary").click();
+  const pictures = row.getByTestId("question-picture");
+  await expect(pictures).toHaveCount(3);
+  for (let i = 0; i < 3; i += 1) await expectDrawn(pictures.nth(i));
+  await expect(row.getByText("[[picture:")).toHaveCount(0);
+  await expect(row.getByRole("img", { name: "Three flasks: A, B and C" })).toBeVisible();
+
+  // A practice of that skill: it needs 10 active questions, so 9 copies
+  // (made as STEMwise copies a question: the copies' pictures are the same
+  // files), each dealt with its pictures.
+  const local = localSupabase();
+  process.env.DATABASE_URL = local.dbUrl;
+  const { Session } = await import("../supabase/tests/lib/db.mjs");
+  // Plain JavaScript helpers: their defaults (courseId = null) aren't types.
+  const { createAssignment, createPublishedReview } = (await import("../supabase/tests/lib/fixtures.mjs")) as unknown as Record<
+    "createAssignment" | "createPublishedReview",
+    (...args: unknown[]) => Promise<string>
+  >;
+  const s = await Session.open(`e2e-pictures-${Math.random().toString(36).slice(2, 7)}`);
+  try {
+    await s.owner(
+      `do $$
+       declare
+         v_q public.questions;
+         v_new uuid;
+         v_key public.question_answer_keys;
+       begin
+         select * into v_q from public.questions where objective_id = '${c.otherSkillId}' and prompt like '${PROMPT}%';
+         select * into v_key from public.question_answer_keys where question_id = v_q.id;
+         for i in 1..9 loop
+           insert into public.questions (teacher_id, objective_id, prompt, status, copied_from_id, shuffle_choices, answer_type)
+           values (v_q.teacher_id, v_q.objective_id, v_q.prompt, 'active', v_q.id, v_q.shuffle_choices, 'choice')
+           returning id into v_new;
+           insert into public.question_choices (id, question_id, body, position)
+             select gen_random_uuid(), v_new, body, position from public.question_choices where question_id = v_q.id;
+           insert into public.question_answer_keys (question_id, correct_choice_id, explanation)
+             select v_new, c.id, v_key.explanation from public.question_choices c
+              where c.question_id = v_new
+                and c.position = (select position from public.question_choices where id = v_key.correct_choice_id);
+         end loop;
+       end $$`,
+    );
+    const [{ teacher_id: teacherId, class_id: classId }] = await s.owner(
+      "select q.teacher_id, a.class_id from public.questions q, public.assignments a where q.objective_id = $1 and a.id = $2 limit 1",
+      [c.otherSkillId, c.assignmentId],
+    );
+    const [{ n }] = await s.owner("select count(*)::int as n from public.question_pictures p join public.questions q on q.id = p.question_id where q.objective_id = $1", [c.otherSkillId]);
+    expect(n).toBe(30);
+    const reviewId = await createPublishedReview(s, teacherId, [c.otherSkillId], "Flask practice", c.courseId);
+    pictureAssignmentId = await createAssignment(s, teacherId, { reviewId, classId });
+  } finally {
+    await s.close();
+  }
+});
+
+test("2. a student sees the question's and the choice's pictures, opens one larger, and the explanation's only after answering", async ({ page }) => {
+  await signIn(page, c.studentEmail);
+  await page.goto(`/assignments/${pictureAssignmentId}`);
+  await page.getByRole("button", { name: /^(Start|Continue) practice$/ }).click();
+  await expect(page).toHaveURL(/\/attempts\//);
+  await closeTour(page);
+  const run = page.getByRole("button", { name: "Start run" });
+  if (await run.isVisible().catch(() => false)) await run.click();
+
+  const prompt = page.getByTestId("prompt");
+  await expect(prompt).toContainText(PROMPT);
+  await expect(prompt).toContainText("Look at the liquid levels.");
+  await expect(prompt).not.toContainText("[[picture:");
+  await expectDrawn(prompt.getByTestId("question-picture"));
+  const tall = page.getByRole("img", { name: "A tall flask" });
+  await expect(tall).toBeVisible();
+  await expect(page.getByTestId("question-picture")).toHaveCount(2);
+
+  // Larger on a click; Esc closes it, and it didn't pick the choice.
+  await prompt.getByTestId("question-picture").click();
+  const dialog = page.getByRole("dialog", { name: "Three flasks: A, B and C" });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId("check-answer")).toBeDisabled();
+
+  await page.locator("label", { hasText: "Flask A" }).click();
+  await page.getByTestId("check-answer").click();
+  await expect(page.getByTestId("answer-result")).toHaveText("Correct!");
+  await expect(page.getByText("Flask A's level is highest.")).toBeVisible();
+  await expect(page.getByTestId("question-picture")).toHaveCount(3);
+  await expectDrawn(page.getByRole("button", { name: "Picture in the explanation (open larger)" }));
+});

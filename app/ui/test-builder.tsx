@@ -1,5 +1,6 @@
 "use client";
 
+import { plainText } from "@/lib/question-pictures";
 import Link from "next/link";
 import { useActionState, useId, useRef, useState, useTransition } from "react";
 import { inputClass, primaryButtonClass } from "@/app/ui/form-styles";
@@ -419,7 +420,7 @@ function PickQuestions({
                         className="mt-0.5"
                       />
                       <span className="min-w-0">
-                        <span className="line-clamp-2 text-slate-900">{q.prompt}</span>
+                        <span className="line-clamp-2 text-slate-900">{plainText(q.prompt)}</span>
                         <span className="block text-xs text-slate-500">
                           {already
                             ? "On this assessment"

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { questionEditPath, skillPath } from "@/lib/paths";
+import { QUESTION_PICTURES_BUCKET } from "@/lib/question-pictures-data";
 import { createClient } from "@/lib/supabase/server";
 
 // Every write goes through a database RPC, which checks ownership, question
@@ -158,6 +159,7 @@ export async function saveQuestion(
     });
     if (error || typeof data !== "string") return { error: error ? explain(error) : TRY_AGAIN };
     id = data;
+    await picturesOrEdit(supabase, id, { courseId, objectiveId }, formData);
   } else {
     const { data: before } = await supabase
       .from("questions")
@@ -178,6 +180,11 @@ export async function saveQuestion(
       p_shuffle_choices: shuffle,
     });
     if (error) return { error: explain(error) };
+    const problem = await savePictures(supabase, id, formData);
+    if (problem) {
+      refresh();
+      return { error: `Saved, but not its pictures: ${problem}` };
+    }
   }
 
   if (activate) {
@@ -220,6 +227,7 @@ async function saveNumberQuestion(
     });
     if (error || typeof data !== "string") return { error: error ? explain(error) : TRY_AGAIN };
     id = data;
+    await picturesOrEdit(supabase, id, v, formData);
   } else {
     const { data: before } = await supabase.from("questions").select("objective_id").eq("id", id).maybeSingle();
     if (before && before.objective_id !== v.objectiveId && !(await skillInClass(supabase, v.courseId, v.objectiveId))) {
@@ -233,6 +241,11 @@ async function saveNumberQuestion(
       p_explanation: v.explanation,
     });
     if (error) return { error: explain(error) };
+    const problem = await savePictures(supabase, id, formData);
+    if (problem) {
+      refresh();
+      return { error: `Saved, but not its pictures: ${problem}` };
+    }
   }
   if (v.activate) {
     const { data: current } = await supabase.from("questions").select("status").eq("id", id).maybeSingle();
@@ -246,6 +259,42 @@ async function saveNumberQuestion(
   }
   refresh();
   redirect(`${skillPath(v.courseId, v.objectiveId)}#q-${id}`);
+}
+
+/**
+ * Sets the question's pictures to those the editor posted in "pictures"
+ * (JSON: [{id, path, width, height, alt}]), then removes the files nothing
+ * uses any more. A form without picture tools posts no "pictures": nothing
+ * changes. The problem in words, or null.
+ */
+async function savePictures(supabase: Awaited<ReturnType<typeof createClient>>, id: string, formData: FormData): Promise<string | null> {
+  const raw = formData.get("pictures");
+  if (raw === null) return null;
+  let list: unknown;
+  try {
+    list = JSON.parse(String(raw));
+  } catch {
+    return RELOAD;
+  }
+  if (!Array.isArray(list) || list.length > 20) return "A question can have up to 20 pictures.";
+  const { data, error } = await supabase.rpc("set_question_pictures", { p_question_id: id, p_pictures: list });
+  if (error) return explain(error);
+  const unused = Array.isArray(data) ? (data as string[]) : [];
+  // Best effort: a file left behind only takes up room.
+  if (unused.length) await supabase.storage.from(QUESTION_PICTURES_BUCKET).remove(unused);
+  return null;
+}
+
+/** A new question saved without its pictures opens in the editor saying so, so saving again doesn't make a second copy. */
+async function picturesOrEdit(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  id: string,
+  v: { courseId: string; objectiveId: string },
+  formData: FormData,
+) {
+  if (!(await savePictures(supabase, id, formData))) return;
+  refresh();
+  redirect(`${questionEditPath(v.courseId, v.objectiveId, id)}?pictures=failed`);
 }
 
 type QuestionOp = "activate" | "archive" | "reactivate" | "delete" | "duplicate";

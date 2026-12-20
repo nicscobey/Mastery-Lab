@@ -7,13 +7,27 @@ import { skillPath } from "@/lib/paths";
 import { saveQuestion } from "@/lib/question-bank-actions";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { NumberAnswerFields } from "@/app/ui/number-answer-fields";
+import { PictureCard, PictureTextField } from "@/app/ui/picture-text-field";
+import { usePictureUploads } from "@/app/ui/use-picture-uploads";
 import type { NumberSpec } from "@/lib/number-answer";
+import { pictureIds, pictureMarker, textParts, type EditorPicture } from "@/lib/question-pictures";
 
 const MIN_CHOICES = 2;
 const MAX_CHOICES = 6;
 const letters = "ABCDEF";
 
-type Choice = { key: number; body: string };
+/** A choice's words, and its picture (shown above the words) if it has one. */
+type Choice = { key: number; body: string; picture: string | null };
+
+/** A saved choice as the editor holds it: "[[picture:…]]\nwords" → its picture and its words. */
+function choiceOf(key: number, saved: string): Choice {
+  const parts = textParts(saved);
+  const picture = parts.find((p) => p.kind === "picture");
+  const words = parts.flatMap((p) => (p.kind === "text" ? [p.text] : [])).join("\n");
+  return { key, body: picture ? words : saved, picture: picture?.kind === "picture" ? picture.id : null };
+}
+
+const choiceText = (c: Choice) => (c.picture ? [pictureMarker(c.picture), c.body.trim()].filter(Boolean).join("\n") : c.body);
 
 type EditorProps = {
   questionId: string | null;
@@ -32,6 +46,12 @@ type EditorProps = {
     number?: NumberSpec | null;
   };
   status: "draft" | "active" | "archived" | null;
+  /** The teacher's own folder for new pictures. */
+  teacherId: string;
+  /** The question's pictures, with links (editing). */
+  initialPictures?: EditorPicture[];
+  /** Opened after the question saved but its pictures didn't. */
+  picturesFailed?: boolean;
 };
 
 export function QuestionEditor(props: EditorProps) {
@@ -46,9 +66,15 @@ function EditorFields({
   objectives,
   initial,
   status,
+  teacherId,
+  initialPictures = [],
+  picturesFailed = false,
   onSubmit,
 }: EditorProps & { onSubmit: () => void }) {
   const id = useId();
+  const pictures = usePictureUploads(initialPictures, teacherId);
+  const choicePictureInput = useRef<HTMLInputElement>(null);
+  const choiceForPicture = useRef<number | null>(null);
   const [state, action, pending] = useActionState(
     saveQuestion.bind(null, questionId),
     undefined,
@@ -60,7 +86,7 @@ function EditorFields({
   const [explanation, setExplanation] = useState(initial?.explanation ?? "");
   const [targetObjective, setTargetObjective] = useState(objectiveId);
   const [choices, setChoices] = useState<Choice[]>(() =>
-    (initial?.choices.length ? initial.choices : ["", "", "", ""]).map((body, key) => ({ key, body })),
+    (initial?.choices.length ? initial.choices : ["", "", "", ""]).map((body, key) => choiceOf(key, body)),
   );
   const [shuffle, setShuffle] = useState(initial?.shuffleChoices ?? true);
   const [answerType, setAnswerType] = useState<"choice" | "number">(initial?.answerType ?? "choice");
@@ -82,15 +108,38 @@ function EditorFields({
     setChoices((all) => all.map((c, i) => (i === index ? { ...c, body } : c)));
   }
 
+  function setChoicePicture(index: number, picture: string | null) {
+    const old = choices[index]?.picture;
+    if (old && old !== picture) pictures.forget(old);
+    setChoices((all) => all.map((c, i) => (i === index ? { ...c, picture } : c)));
+  }
+
   function removeChoice(index: number) {
+    const old = choices[index]?.picture;
+    if (old) pictures.forget(old);
     setChoices((all) => all.filter((_, i) => i !== index));
     setCorrect((current) =>
       current === null || current === index ? null : current > index ? current - 1 : current,
     );
   }
 
+  // The pictures in use, wherever they are; the form posts them with the question.
+  const inUse = [
+    ...pictureIds(prompt),
+    ...(answerType === "choice" ? choices.flatMap((c) => (c.picture ? [c.picture] : [])) : []),
+    ...pictureIds(explanation),
+  ];
+  const uploading = pictures.busy(inUse);
+  const pictureFailed = pictures.failed(inUse);
+
   return (
     <form action={action} onSubmit={onSubmit} className="space-y-6">
+      <input type="hidden" name="pictures" value={JSON.stringify(pictures.saved(inUse))} />
+      {picturesFailed && (
+        <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          The question was saved, but its pictures weren&rsquo;t. Check them below and save again.
+        </p>
+      )}
       <input type="hidden" name="objectiveId" value={targetObjective} />
       <input type="hidden" name="course" value={courseId} />
       <input type="hidden" name="correct" value={correct === null ? "" : correct + 1} />
@@ -120,15 +169,17 @@ function EditorFields({
         <label htmlFor={`${id}-prompt`} className="block text-sm font-medium text-slate-700">
           Question
         </label>
-        <textarea
+        <PictureTextField
           id={`${id}-prompt`}
           name="prompt"
+          label="Question"
+          initial={initial?.prompt ?? ""}
           rows={4}
           required
           maxLength={5000}
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          className={inputClass}
+          onChange={setPrompt}
+          pictures={pictures}
+          pictureLabel="question"
         />
       </div>
 
@@ -161,7 +212,9 @@ function EditorFields({
         </p>
         <ol className="mt-3 space-y-2">
           {choices.map((choice, index) => (
-            <li key={choice.key} className="flex items-center gap-3">
+            <li key={choice.key} className="space-y-2">
+              <div className="flex items-center gap-3">
+              <input type="hidden" name="choice" value={choiceText(choice)} />
               <input
                 type="radio"
                 name="correct-choice"
@@ -173,14 +226,27 @@ function EditorFields({
               <span className="w-4 shrink-0 text-sm font-medium text-slate-500">{letters[index]}</span>
               <input
                 type="text"
-                name="choice"
                 aria-label={`Choice ${letters[index]}`}
-                required
-                maxLength={1000}
+                required={!choice.picture}
+                placeholder={choice.picture ? "Words with the picture (optional)" : undefined}
+                maxLength={900}
                 value={choice.body}
                 onChange={(e) => updateChoice(index, e.target.value)}
                 className={`${inputClass} mt-0 ${correct === index ? "border-accent-500" : ""}`}
               />
+              {!choice.picture && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    choiceForPicture.current = index;
+                    choicePictureInput.current?.click();
+                  }}
+                  aria-label={`Add a picture to choice ${letters[index]}`}
+                  className="shrink-0 rounded-md px-2 py-1 text-sm text-slate-500 hover:bg-slate-100"
+                >
+                  Picture
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => removeChoice(index)}
@@ -190,15 +256,60 @@ function EditorFields({
               >
                 Remove
               </button>
+              </div>
+              {choice.picture && (
+                <div className="ml-11">
+                  <PictureCard
+                    n={0}
+                    where={`choice ${letters[index]}`}
+                    picture={pictures.pictures[choice.picture]}
+                    first
+                    last
+                    onAlt={(alt) => pictures.setAlt(choice.picture!, alt)}
+                    onRetry={() => pictures.retry(choice.picture!)}
+                    onReplace={() => {
+                      choiceForPicture.current = index;
+                      choicePictureInput.current?.click();
+                    }}
+                    onRemove={() => setChoicePicture(index, null)}
+                  />
+                </div>
+              )}
             </li>
           ))}
         </ol>
+        <input
+          ref={choicePictureInput}
+          type="file"
+          accept="image/png,image/jpeg,image/gif,image/webp"
+          className="sr-only"
+          tabIndex={-1}
+          aria-label="Picture file for a choice"
+          data-testid="picture-file-choice"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            const index = choiceForPicture.current;
+            if (!file || index === null) return;
+            const added = pictures.add(file);
+            if (!added) {
+              window.alert("That picture can't be used. Use a PNG, JPEG, GIF or WebP file under 10 MB.");
+              return;
+            }
+            const old = choices[index]?.picture;
+            if (old) {
+              const alt = pictures.pictures[old]?.alt;
+              if (alt) pictures.setAlt(added, alt);
+            }
+            setChoicePicture(index, added);
+          }}
+        />
         {choices.length < MAX_CHOICES && (
           <button
             type="button"
             onClick={() => {
               const key = nextKey.current++;
-              setChoices((all) => [...all, { key, body: "" }]);
+              setChoices((all) => [...all, { key, body: "", picture: null }]);
             }}
             className={`${secondaryButtonClass} mt-3`}
           >
@@ -228,14 +339,16 @@ function EditorFields({
           Explanation <span className="font-normal text-slate-400">(optional)</span>
         </label>
         <p className="mt-0.5 text-sm text-slate-500">Shown to students after they answer.</p>
-        <textarea
+        <PictureTextField
           id={`${id}-explanation`}
           name="explanation"
+          label="Explanation"
+          initial={initial?.explanation ?? ""}
           rows={3}
           maxLength={5000}
-          value={explanation}
-          onChange={(e) => setExplanation(e.target.value)}
-          className={inputClass}
+          onChange={setExplanation}
+          pictures={pictures}
+          pictureLabel="explanation"
         />
       </div>
 
@@ -244,19 +357,24 @@ function EditorFields({
           {state.error}
         </p>
       )}
+      {(uploading || pictureFailed) && (
+        <p className="text-sm text-slate-600" data-testid="picture-save-state" aria-live="polite">
+          {uploading ? "Not saved yet: a picture is still uploading…" : "Not saved yet: a picture didn't upload. Retry it or remove it."}
+        </p>
+      )}
 
       <div className="flex flex-wrap items-center gap-3">
         {status === null || status === "draft" ? (
           <>
-            <button type="submit" name="intent" value="activate" disabled={pending} className={primaryButtonClass}>
+            <button type="submit" name="intent" value="activate" disabled={pending || uploading || pictureFailed} className={primaryButtonClass}>
               {pending ? "Saving…" : "Save and activate"}
             </button>
-            <button type="submit" name="intent" value="draft" disabled={pending} className={secondaryButtonClass}>
+            <button type="submit" name="intent" value="draft" disabled={pending || uploading || pictureFailed} className={secondaryButtonClass}>
               Save as draft
             </button>
           </>
         ) : (
-          <button type="submit" name="intent" value="draft" disabled={pending} className={primaryButtonClass}>
+          <button type="submit" name="intent" value="draft" disabled={pending || uploading || pictureFailed} className={primaryButtonClass}>
             {pending ? "Saving…" : "Save changes"}
           </button>
         )}

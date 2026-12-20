@@ -1,4 +1,6 @@
 import { io } from "next/cache";
+import { hasPictures } from "@/lib/question-pictures";
+import { picturesFor } from "@/lib/question-pictures-data";
 import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
 import { rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
@@ -94,6 +96,12 @@ export async function getPrintSet(testId: string, setId: string): Promise<PrintS
   const choice = new Map((choices.data ?? []).map((c) => [c.id, c]));
   const key = new Map((keys.data ?? []).map((k) => [k.question_id, k.correct_choice_id as string | null]));
   const why = new Map((keys.data ?? []).map((k) => [k.question_id, k.explanation as string | null]));
+  const pictured = [
+    ...(questions.data ?? []).filter((q) => hasPictures(q.prompt)).map((q) => q.id as string),
+    ...(choices.data ?? []).filter((c) => hasPictures(c.body)).map((c) => c.question_id as string),
+    ...(keys.data ?? []).filter((k) => hasPictures(k.explanation)).map((k) => k.question_id as string),
+  ];
+  const pictures = await picturesFor(supabase, pictured, { explanations: true });
 
   return {
     id: set.data.id,
@@ -119,6 +127,7 @@ export async function getPrintSet(testId: string, setId: string): Promise<PrintS
           correct: at >= 0 ? at : null,
           explanation: why.get(e.question_id) ?? null,
           number: numberOf(e.question_id),
+          pictures: pictures[e.question_id] ?? {},
         };
       }),
     })),

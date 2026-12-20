@@ -3,6 +3,8 @@
 // lib/test/test-sitting.test.ts.
 
 /** The paper and attempt as start_assessment_attempt returns them. */
+import type { PictureMap } from "@/lib/question-pictures";
+
 export type PaperQuestion = {
   position: number;
   question_id: string;
@@ -17,6 +19,8 @@ export type PaperQuestion = {
   /** A number answer as saved: the plain form and the unit. */
   typed_answer?: string | null;
   typed_unit?: string | null;
+  /** The question's pictures, by picture id (added on the server). */
+  pictures?: PictureMap;
 };
 
 export type AttemptState = {

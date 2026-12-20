@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ActionButton } from "@/app/ui/action-button";
+import { QuestionText } from "@/app/ui/question-text";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { correctLabel, shortPeriod } from "@/lib/class-units";
 import { questionEditPath } from "@/lib/paths";
@@ -8,6 +9,7 @@ import { questionAction } from "@/lib/question-bank-actions";
 import { releaseHeldQuestion } from "@/lib/test-actions";
 import { heldNote } from "@/lib/test-rules";
 import { numberKeySummary, showNumber } from "@/lib/number-answer";
+import { plainText } from "@/lib/question-pictures";
 
 /** This class's answers to one question: all periods together, and each period. */
 export type QuestionStats = {
@@ -65,7 +67,7 @@ export function QuestionRow({
             <span aria-hidden className="mr-1.5 inline-block w-3 text-slate-400 group-open:rotate-90">
               ▸
             </span>
-            {q.prompt}
+            {plainText(q.prompt)}
             {q.answerType === "number" && (
               <span className="ml-2 rounded bg-sky-50 px-1.5 py-0.5 text-xs font-medium text-sky-800" data-testid="number-tag">
                 Number
@@ -94,7 +96,7 @@ export function QuestionRow({
             {q.revisedFromId && <StatusBadge tone="slate">Revised copy</StatusBadge>}
             {!q.shuffleChoices && q.answerType === "choice" && <StatusBadge tone="slate">Fixed order</StatusBadge>}
           </div>
-          <p className="whitespace-pre-wrap text-slate-900">{q.prompt}</p>
+          <QuestionText text={q.prompt} pictures={q.pictures} />
           {q.answerType === "number" && q.number && (
             <p className="rounded-md bg-accent-50 px-3 py-1.5 text-sm text-accent-900" data-testid="number-key">
               {numberKeySummary(q.number)}
@@ -117,7 +119,9 @@ export function QuestionRow({
                   }`}
                 >
                   <span className="w-4 shrink-0 font-medium text-slate-500">{LETTERS[c.position - 1]}</span>
-                  <span className="min-w-0 flex-1 whitespace-pre-wrap">{c.body}</span>
+                  <span className="min-w-0 flex-1">
+                    <QuestionText as="span" text={c.body} pictures={q.pictures} className="whitespace-pre-wrap" label="Picture in the choice" />
+                  </span>
                   {isCorrect && <span className="shrink-0 font-medium text-accent-700">Correct</span>}
                   {topWrong && <span className="shrink-0 font-medium text-amber-800">{wrongShare}% chose this</span>}
                 </li>
@@ -125,7 +129,9 @@ export function QuestionRow({
             })}
           </ul>
           {q.explanation && (
-            <p className="border-l-2 border-slate-200 pl-3 text-sm whitespace-pre-wrap text-slate-600">{q.explanation}</p>
+            <div className="border-l-2 border-slate-200 pl-3 text-sm">
+              <QuestionText text={q.explanation} pictures={q.pictures} className="whitespace-pre-wrap text-slate-600" label="Picture in the explanation" />
+            </div>
           )}
 
           {stats.byPeriod.length > 0 && (

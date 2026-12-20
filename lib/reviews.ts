@@ -1,4 +1,5 @@
 import { io } from "next/cache";
+import type { PictureMap } from "@/lib/question-pictures";
 import { isUuid } from "@/lib/classes";
 import { allRows } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
@@ -466,6 +467,8 @@ export type PreviewQuestion = {
   correctChoiceId: string | null;
   number: NumberSpec | null;
   explanation: string | null;
+  /** Its pictures (the teacher's own question), by picture id. */
+  pictures: PictureMap;
 };
 
 export type ReviewPreview = {
@@ -511,6 +514,7 @@ export async function getReviewPreview(teacherId: string, reviewId: string): Pro
           correctChoiceId: q.correctChoiceId,
           number: q.answerType === "number" ? q.number : null,
           explanation: q.explanation,
+          pictures: q.pictures,
         })),
     })),
   };

@@ -1,3 +1,5 @@
+import { hasPictures, type PictureMap } from "@/lib/question-pictures";
+import { picturesFor } from "@/lib/question-pictures-data";
 import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import { allRows, rowsFor } from "@/lib/supabase/rows";
@@ -38,6 +40,8 @@ export type BankQuestion = {
   choices: { id: string; body: string; position: number }[];
   correctChoiceId: string | null;
   explanation: string | null;
+  /** Its pictures, every place (the teacher's own question), by picture id. */
+  pictures: PictureMap;
 };
 
 export type ObjectiveDetail = ObjectiveSummary & { questions: BankQuestion[] };
@@ -178,6 +182,13 @@ async function loadQuestions(
   ]);
   if (choices.error || keys.error || revisions.error || !numbers) throw new Error("Could not load questions.");
   const numberFor = (id: string): NumberSpec | null => numbers.get(id) ?? null;
+  // Pictures only for the questions whose text points at one.
+  const pictured = new Set([
+    ...rows.filter((q) => hasPictures(q.prompt)).map((q) => q.id),
+    ...(choices.data ?? []).filter((c) => hasPictures(c.body)).map((c) => c.question_id),
+    ...(keys.data ?? []).filter((k) => hasPictures(k.explanation)).map((k) => k.question_id),
+  ]);
+  const pictures = await picturesFor(supabase, [...pictured], { explanations: true });
 
   const revised = new Set((revisions.data ?? []).map((r) => r.revised_from_id));
   const keyFor = new Map((keys.data ?? []).map((k) => [k.question_id, k]));
@@ -197,6 +208,7 @@ async function loadQuestions(
       .map((c) => ({ id: c.id, body: c.body, position: c.position })),
     correctChoiceId: keyFor.get(q.id)?.correct_choice_id ?? null,
     explanation: keyFor.get(q.id)?.explanation ?? null,
+    pictures: pictures[q.id] ?? {},
   }));
 }
 
