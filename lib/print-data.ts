@@ -1,6 +1,7 @@
 import { io } from "next/cache";
 import { hasPictures } from "@/lib/question-pictures";
 import { picturesFor } from "@/lib/question-pictures-data";
+import { passagesFor } from "@/lib/passages";
 import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
 import { rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
@@ -124,7 +125,7 @@ export async function getPrintSet(testId: string, setId: string): Promise<PrintS
     ...(choices.data ?? []).filter((c) => hasPictures(c.body)).map((c) => c.question_id as string),
     ...(keys.data ?? []).filter((k) => hasPictures(k.explanation)).map((k) => k.question_id as string),
   ];
-  const pictures = await picturesFor(supabase, pictured, { explanations: true });
+  const [pictures, passages] = await Promise.all([picturesFor(supabase, pictured, { explanations: true }), passagesFor(supabase, ids)]);
 
   return {
     id: set.data.id,
@@ -158,6 +159,7 @@ export async function getPrintSet(testId: string, setId: string): Promise<PrintS
           number: numberOf(e.question_id),
           blanks: blanksOf(e.question_id),
           pictures: pictures[e.question_id] ?? {},
+          ...(passages.has(e.question_id) ? { passage: passages.get(e.question_id) } : {}),
         };
       }),
     })),

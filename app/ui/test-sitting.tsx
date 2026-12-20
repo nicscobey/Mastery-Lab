@@ -282,10 +282,10 @@ function Sitting({
   // database refuses them too), and the map only shows where they are.
   const oneAtATime = Boolean(state.one_at_a_time) && paper.length > 0;
   // Shared passages (K5): each shown once, before its run of questions.
-  const breaks = useMemo(
-    () => passageBreaks(paper.map((q) => q.question_id), Object.fromEntries(paper.map((q) => [q.question_id, q.passage]))),
-    [paper],
-  );
+  const breaks = useMemo(() => {
+    const all = state.paper ?? [];
+    return passageBreaks(all.map((q) => q.question_id), Object.fromEntries(all.map((q) => [q.question_id, q.passage])));
+  }, [state.paper]);
   const canGoBack = state.allow_back !== false;
   const [furthest, setFurthest] = useState(() => Math.min(Math.max(1, state.furthest_position ?? 1), Math.max(1, paper.length)));
   const [position, setPosition] = useState(furthest);
@@ -1313,8 +1313,14 @@ function Done({
 export function AnswerList({ answers }: { answers: NonNullable<MyResult["answers"]> }) {
   return (
     <ol className="space-y-3" data-testid="test-answers">
-      {answers.map((a) => (
-        <li key={a.position} className="rounded-xl border border-slate-200 bg-white p-5">
+      {answers.map((a, i) => (
+        <Fragment key={a.position}>
+        {a.passage && a.passage.id !== answers[i - 1]?.passage?.id && (
+          <li className="list-none">
+            <PassageView html={a.passage.html} fold />
+          </li>
+        )}
+        <li className="rounded-xl border border-slate-200 bg-white p-5">
           <p className="text-sm font-semibold text-slate-500">
             Question {a.position} ·{" "}
             {a.correct ? (
@@ -1385,6 +1391,7 @@ export function AnswerList({ answers }: { answers: NonNullable<MyResult["answers
           </>
           )}
         </li>
+        </Fragment>
       ))}
     </ol>
   );

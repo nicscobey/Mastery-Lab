@@ -1,4 +1,4 @@
-import { withPaperPassages } from "@/lib/passages";
+import { resultPassages, withPaperPassages, type ShownPassage } from "@/lib/passages";
 import { io } from "next/cache";
 import type { BlankLayout } from "@/lib/blanks-answer";
 import type { PictureMap } from "@/lib/question-pictures";
@@ -203,6 +203,8 @@ export type MyResult = {
         numberAnswer: ShownAnswer | null;
         /** The question's pictures, by picture id. */
         pictures?: PictureMap;
+        /** Its shared passage (K5), as the student saw it. */
+        passage?: ShownPassage;
       }[]
     | null;
 };
@@ -220,8 +222,14 @@ export async function getMyResult(attemptId: string): Promise<MyResult | null> {
 /** Adds each answer's pictures (when the result shows answers and they have any). */
 export async function withResultPictures(supabase: Awaited<ReturnType<typeof createClient>>, attemptId: string, result: MyResult): Promise<MyResult> {
   if (!result.answers) return result;
-  const pictures = await resultPictures(supabase, attemptId, result.answers);
-  for (const a of result.answers) if (pictures[a.position]) a.pictures = pictures[a.position];
+  const [pictures, passages] = await Promise.all([
+    resultPictures(supabase, attemptId, result.answers),
+    resultPassages(supabase, attemptId),
+  ]);
+  for (const a of result.answers) {
+    if (pictures[a.position]) a.pictures = pictures[a.position];
+    if (passages[a.position]) a.passage = passages[a.position];
+  }
   return result;
 }
 

@@ -116,6 +116,8 @@ export type PrintedQuestion = {
   blanks?: { options: (string[] | null)[]; answers: string[]; key: string[] } | null;
   /** Its pictures (the teacher's own question), by picture id. */
   pictures?: PictureMap;
+  /** Its shared passage (K5), printed once before its run of questions. */
+  passage?: { id: string; html: string };
 };
 
 /** One version's answers as letters ("?" where a question has no key; a number question's answer as written). */

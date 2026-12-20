@@ -129,3 +129,16 @@ export async function withPaperPassages<T extends { question_id: string; passage
     if (p) q.passage = p;
   }
 }
+
+/** A test result's passages, by question position (the result lists positions, not question ids). */
+export async function resultPassages(supabase: Supabase, attemptId: string): Promise<Record<number, ShownPassage>> {
+  const { data, error } = await supabase.from("assessment_attempt_items").select("position, question_id").eq("attempt_id", attemptId);
+  if (error || !data?.length) return {};
+  const byQuestion = await passagesFor(supabase, data.map((r) => r.question_id as string));
+  const out: Record<number, ShownPassage> = {};
+  for (const r of data) {
+    const p = byQuestion.get(r.question_id as string);
+    if (p) out[r.position as number] = p;
+  }
+  return out;
+}

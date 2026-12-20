@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
+import { PassageView } from "@/app/ui/passage-view";
 import { PrintNow } from "@/app/ui/print-now";
 import { QuestionText } from "@/app/ui/question-text";
 import { hasPictures, plainText } from "@/lib/question-pictures";
@@ -116,7 +117,14 @@ function Copy({ set, version }: { set: PrintSet; version: number }) {
               {o.points && <p className="mt-3 text-sm">Total: {pointsLabel(totalPoints(questions))}</p>}
               <ol className="mt-6 space-y-6">
                 {questions.map((q, i) => (
-                  <Question key={q.questionId} q={q} n={i + 1} points={o.points} workSpace={o.work_space} />
+                  <Fragment key={q.questionId}>
+                    {q.passage && q.passage.id !== questions[i - 1]?.passage?.id && (
+                      <li className="list-none" data-testid="print-passage">
+                        <PassageView html={q.passage.html} print />
+                      </li>
+                    )}
+                    <Question q={q} n={i + 1} points={o.points} workSpace={o.work_space} />
+                  </Fragment>
                 ))}
               </ol>
             </td>
