@@ -30,7 +30,7 @@ test("1. a new resource: title, headings, shown with Moles practice; a draft stu
   await page.goto(`/classes/${chem.id}/units`);
   await closeTour(page);
   await page.locator("summary", { hasText: "+ New" }).click();
-  await page.getByTestId("new-resource").first().click();
+  await page.getByTestId("new-resource").filter({ visible: true }).click();
   await expect(page).toHaveURL(/\/classes\/[^/]+\/resources\/[0-9a-f-]{36}\?new=1$/);
   resourceUrl = page.url().replace(/\?new=1$/, "");
 
