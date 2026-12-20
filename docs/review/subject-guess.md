@@ -38,7 +38,7 @@ live, so it can go live on its own.
 - Unit tests: `lib/test/subject-guess.test.ts`, 3 tests (24 names, 6 that
   make no guess, and the order rule): pass.
 - No DB change.
-- Browser, spec 04 (new test, nothing saved): RESULT04
+- Browser, spec 04 (new test, nothing saved): **11 of 11 pass** in Chromium and WebKit.
 - Full browser suite: FULLR4
 
 ## Hand test
