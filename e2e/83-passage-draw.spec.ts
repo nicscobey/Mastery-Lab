@@ -23,7 +23,10 @@ test.beforeAll(async () => {
   const local = localSupabase();
   process.env.DATABASE_URL = local.dbUrl;
   const { Session } = await import("../supabase/tests/lib/db.mjs");
-  const { createObjective } = await import("../supabase/tests/lib/fixtures.mjs");
+  // The fixture is plain JavaScript (its course defaults to null), so give it a type here.
+  const { createObjective } = (await import("../supabase/tests/lib/fixtures.mjs")) as unknown as {
+    createObjective: (s: unknown, teacherId: string, count: number, title: string, courseId: string) => Promise<{ objectiveId: string; questionIds: string[] }>;
+  };
   const s = await Session.open(`e2e-passage-draw-${Math.random().toString(36).slice(2, 7)}`);
   try {
     const [{ id: teacherId }] = await s.owner("select id from auth.users where email = $1", [c.teacherEmail]);
