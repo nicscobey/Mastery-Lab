@@ -100,9 +100,6 @@ Game mode, steps 2 to 4 (design: `docs/game-mode-design.md`, "Steps 2 to
 never change a score, a skill level or Proficient. Practice only. No
 ranking of students.
 
-GS3. **Extra credit for stars** — *waiting for Nic* — branch `game-stars-extra-credit` (from
-    GS2). **Ask first:** writes a new gradebook item. The plan waits under
-    "Waiting for you" in `docs/review/README.md` until Nic says "go GS3".
 GP1. **Power-ups** — *blocked on step 5* (a card answered with help counts
     as Easy). Class switch (off); 50/50, Ask Salty (the question's hint),
     Come back later; earned by habits (a comeback, practicing on a new
@@ -232,6 +229,9 @@ N4. **Number answers in unit videos** — *done: `video-number-answers`, 2026-12
 
 ## Done
 
+- **GS3. Extra credit for stars**: branch `game-stars-extra-credit` (from
+  `game-stars-teacher`, with `main` merged in), 2026-12-19. Review:
+  `docs/review/game-stars-extra-credit.md`.
 - **GS2. Stars, the teacher side and the period race**: branch
   `game-stars-teacher` (from `game-stars`), 2026-12-19. Review:
   `docs/review/game-stars-teacher.md`.

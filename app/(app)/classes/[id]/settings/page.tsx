@@ -4,9 +4,11 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
 import { ClassSettings } from "@/app/ui/class-settings";
+import { StarExtraCredit } from "@/app/ui/star-extra-credit";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
 import { getGameSettings } from "@/lib/game-data";
+import { getStarExtraCredit } from "@/lib/star-extra-credit-data";
 import { getGradebookSettings, getLatePolicy } from "@/lib/gradebook-data";
 import { SHEETS } from "@/lib/reference-sheets/registry";
 import { getCompletedTutorials } from "@/lib/tutorials";
@@ -33,13 +35,14 @@ async function Settings({ courseId }: { courseId: string }) {
   const user = await requireTeacher();
   const content = await getClassContent(user.id, courseId);
   if (!content) notFound();
-  const [settings, latePolicy, game, tutorials, storage, unitViewRow] = await Promise.all([
+  const [settings, latePolicy, game, tutorials, storage, unitViewRow, extraCredit] = await Promise.all([
     getGradebookSettings(courseId),
     getLatePolicy(courseId),
     getGameSettings(courseId),
     getCompletedTutorials(),
     createClient().then((supabase) => getMyStorage(supabase)),
     createClient().then((supabase) => supabase.from("courses").select("student_unit_view").eq("id", courseId).maybeSingle()),
+    getStarExtraCredit(courseId),
   ]);
   return (
     <div className="space-y-6">
@@ -52,6 +55,15 @@ async function Settings({ courseId }: { courseId: string }) {
         latePolicy={latePolicy}
         game={game}
         unitView={unitView(unitViewRow.data?.student_unit_view)}
+      />
+      <StarExtraCredit
+        courseId={courseId}
+        initial={extraCredit}
+        units={content.units.map((u) => ({ id: u.id, title: u.title }))}
+        practices={content.activities
+          .filter((a) => a.status === "published" && !a.archived)
+          .map((a) => ({ id: a.reviewId, title: a.title }))}
+        categories={settings.categories.map((c) => ({ id: c.id, title: c.name, name: c.name }))}
       />
       <StorageMeter storage={storage} />
     </div>

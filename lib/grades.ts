@@ -205,8 +205,10 @@ export function columnDue(assignments: { mode: "formative" | "graded"; dueAt: st
 
 export type CsvInput = {
   columns: { title: string }[];
-  rows: { name: string; period: string; cells: (GradeCell | null)[] }[];
+  rows: { name: string; period: string; cells: (GradeCell | null)[]; extra?: number[] }[];
   averageLabel: string;
+  /** Extra credit for stars (GS3): their own columns, after the counts; never in the average. */
+  extraColumns?: { title: string }[];
 };
 
 /**
@@ -216,8 +218,16 @@ export type CsvInput = {
  * whose score is pending), the average
  * (past-due work only), and counts of Missing and Late.
  */
-export function gradesCsv({ columns, rows, averageLabel }: CsvInput): string {
-  const header = ["Student", "Period", ...columns.map((c) => c.title), averageLabel, "Missing", "Late"];
+export function gradesCsv({ columns, rows, averageLabel, extraColumns = [] }: CsvInput): string {
+  const header = [
+    "Student",
+    "Period",
+    ...columns.map((c) => c.title),
+    averageLabel,
+    "Missing",
+    "Late",
+    ...extraColumns.map((c) => `Extra credit: ${c.title}`),
+  ];
   const lines = [header];
   for (const r of rows) {
     // A lab whose score is pending has no number yet.
@@ -237,6 +247,7 @@ export function gradesCsv({ columns, rows, averageLabel }: CsvInput): string {
       avg === null ? "" : number(avg),
       String(r.cells.filter((c) => c?.status === "missing").length),
       String(r.cells.filter((c) => c?.latePct != null || c?.status === "late" || c?.status === "late_score_pending").length),
+      ...extraColumns.map((_, i) => number(r.extra?.[i] ?? 0)),
     ]);
   }
   return lines.map((line) => line.map(csvField).join(",")).join("\r\n") + "\r\n";

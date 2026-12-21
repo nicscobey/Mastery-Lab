@@ -16,6 +16,7 @@ import {
 import { getLab } from "@/lib/labs/registry";
 import { schoolYearFor } from "@/lib/school-year";
 import { allRows, rowsFor } from "@/lib/supabase/rows";
+import { getStarExtraCredit, getStarExtraCreditGrades } from "@/lib/star-extra-credit-data";
 import { createClient } from "@/lib/supabase/server";
 
 // The Grades tab and its CSV (docs/redesign-phase-5-plan.md §1–2; labs:
@@ -64,6 +65,8 @@ export type GradesRow = {
   periodLabel: string;
   cells: (GradeCell | null)[];
   average: number | null;
+  /** Extra credit for stars (GS3), one per extraCredit column: points earned (0 when none). */
+  extra: number[];
 };
 
 export type GradesAverageRow = {
@@ -89,6 +92,11 @@ export type ClassGrades = {
   /** Practice and labs in this unit, before "Only what counts" is applied. */
   practiceInUnit: number;
   columns: GradesColumn[];
+  /**
+   * Extra credit for stars (GS3), after the columns: its own items, never in
+   * a column's grade or the average (Grades doesn't compute categories yet).
+   */
+  extraCredit: { id: string; title: string; categoryName: string; possible: number }[];
   /** Grouped by period, by name within each. */
   groups: { period: ClassPeriod; rows: GradesRow[] }[];
   averages: GradesAverageRow[];
@@ -281,7 +289,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     pastYear,
     practiceInUnit: inUnit.length,
   };
-  if (pastYear || shown.length === 0) return { ...base, columns: [], groups: [], averages: [] };
+  if (pastYear || shown.length === 0) return { ...base, columns: [], extraCredit: [], groups: [], averages: [] };
 
   const supabase = await createClient();
   const [cellsRes, labCellsRes, testCellsRes, videoCellsRes, enrollmentsRes, modesRes] = await Promise.all([
@@ -465,6 +473,27 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     byKey.set(key, list);
   }
 
+  // Extra credit for stars in what's shown: a unit's item with that unit, a
+  // practice's item with the practice's unit.
+  const [starItems, extraPoints, categories] = await Promise.all([
+    getStarExtraCredit(courseId),
+    getStarExtraCreditGrades(courseId),
+    supabase.from("gradebook_categories").select("id, name").eq("course_id", courseId),
+  ]);
+  const unitOfReview = new Map(content.activities.map((a) => [a.reviewId, a.unitId]));
+  const categoryName = new Map((categories.data ?? []).map((c) => [c.id as string, c.name as string]));
+  const inShownUnit = (u: string | null) => unit === "all" || (unit === "none" ? u === null : u === unit);
+  const extraCredit = starItems
+    .filter((i) => i.enabled && (i.unitId ? inShownUnit(i.unitId) : inShownUnit(unitOfReview.get(i.reviewId ?? "") ?? null)))
+    .map((i) => ({
+      id: i.id,
+      title: i.unitId
+        ? `${content.units.find((u) => u.id === i.unitId)?.title ?? "Unit"} stars`
+        : `${content.activities.find((a) => a.reviewId === i.reviewId)?.title ?? "Practice"} stars`,
+      categoryName: categoryName.get(i.categoryId) ?? "Extra credit",
+      possible: i.points,
+    }));
+
   const enrolled = (enrollmentsRes.data ?? []) as { class_id: string; student_id: string }[];
   const names = await displayNames(supabase, [...new Set(enrolled.map((e) => e.student_id))]);
   const groups = shown
@@ -481,6 +510,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
             periodLabel: period.label,
             cells,
             average: studentAverage(cells),
+            extra: extraCredit.map((x) => extraPoints.get(x.id)?.get(e.student_id)?.points ?? 0),
           };
         })
         .sort((a, b) => a.name.localeCompare(b.name)),
@@ -505,7 +535,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
   const averages = groups.map((g) => averageRow(g.period.label, g.rows));
   if (!selected && groups.length > 1) averages.push(averageRow("All periods", groups.flatMap((g) => g.rows)));
 
-  return { ...base, columns, groups, averages };
+  return { ...base, columns, extraCredit, groups, averages };
 }
 
 async function displayNames(supabase: Awaited<ReturnType<typeof createClient>>, ids: string[]) {

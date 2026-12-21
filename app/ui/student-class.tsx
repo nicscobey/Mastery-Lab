@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { classSyllabusPath, studentResourcePath } from "@/lib/paths";
+import { extraCreditText } from "@/lib/star-extra-credit";
+import type { MyExtraCredit } from "@/lib/star-extra-credit-data";
 import { Card } from "@/app/ui/card";
 import { RichContent } from "@/app/ui/rich-content";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
@@ -127,7 +129,17 @@ function unitGroups(course: StudentCourse): UnitGroup[] {
   );
 }
 
-export function UnitWork({ course, openUnit = null, view = "list" }: { course: StudentCourse; openUnit?: string | null; view?: UnitView }) {
+export function UnitWork({
+  course,
+  openUnit = null,
+  view = "list",
+  extraCredit = [],
+}: {
+  course: StudentCourse;
+  openUnit?: string | null;
+  view?: UnitView;
+  extraCredit?: MyExtraCredit[];
+}) {
   const groups = unitGroups(course);
   // "‹ Unit" on an item page comes back with that unit open (U4).
   const asked = openUnit && groups.some((g) => g.id === openUnit) ? openUnit : null;
@@ -229,6 +241,21 @@ export function UnitWork({ course, openUnit = null, view = "list" }: { course: S
                   .map((x) => x.row)}
               </ul>
               )}
+              {/* Extra credit for stars (GS3), only what the teacher lets students see. */}
+              {extraCredit
+                .filter((x) => (x.unitId ? x.unitId === g.id : g.assignments.some((a) => a.kind === "practice" && a.reviewId === x.reviewId)))
+                .map((x) => (
+                  <p key={x.id} className="border-t border-slate-100 px-5 py-3 text-sm text-slate-700" data-testid="student-extra-credit">
+                    <span className="font-semibold text-amber-900">Extra credit:</span> {x.title} stars ·{" "}
+                    <strong className="tabular-nums">{extraCreditText(x.points, x.possible)}</strong> points
+                    {x.starTarget !== null && (
+                      <span className="text-slate-500">
+                        {" "}
+                        · {x.stars} of {x.starTarget} stars
+                      </span>
+                    )}
+                  </p>
+                ))}
             </div>
           </details>
         );
