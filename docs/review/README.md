@@ -68,6 +68,13 @@ alternatives: `docs/ui-polish-dec21.md`.
 - All checks pass (load failures passed on rerun; the frame-rate test
   passes with the screen awake). No migration.
 
+# Stoichiometry lab: the pure core (Dec 21, 2026)
+
+Branch `stoichiometry-lab` (from `ui-polish`), not pushed. Review:
+`docs/review/stoichiometry-lab.md`. The model, Salty's steps and scoring
+for the percent-yield lab, with tests. No screen yet, not on the catalog;
+the 3D bench is the next batch. Nothing to hand test yet.
+
 # Prod fixes: grader saving, unit files, preview pictures (Dec 21, 2026)
 
 Branch `prod-fixes-dec21` (from `main`), not pushed. Review:
