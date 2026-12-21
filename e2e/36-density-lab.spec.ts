@@ -174,6 +174,34 @@ test("the balance: Tare is marked when it's next, the reading shows large beside
   await expect.poll(() => picks(page, "label", "boat")).toBe("Put sample 1 in the cylinder");
 });
 
+test("picking up a sample: guided, only the balance glows until it is weighed; free play, both", async ({ page }) => {
+  test.setTimeout(240_000);
+  const places = () =>
+    page.evaluate(() => {
+      const p = (window as unknown as { __labPicks: { isPlace(id: string): boolean; activate(id: string): void } }).__labPicks;
+      return { balance: p.isPlace("balance"), cylinder: p.isPlace("cylinder") };
+    });
+  await openLab(page, "guided");
+  expect(await act(page, { type: "goggles" })).toBeNull();
+  await picks(page, "activate", "sample-1");
+  expect(await places()).toEqual({ balance: true, cylinder: false });
+
+  // Weighed, it goes straight on to the cylinder (no choice to make).
+  await page.evaluate(() => (window as unknown as { __labPicks: { putDown(): void } }).__labPicks.putDown());
+  await act(page, { type: "boat", on: true });
+  await expect.poll(async () => (await state(page)).balance.steady).toBe(true);
+  await act(page, { type: "tare" });
+  await act(page, { type: "to_balance", sample: 0 });
+  await expect.poll(async () => (await state(page)).balance.steady).toBe(true);
+  await record(page, "balance", (await state(page)).balance.showing.toFixed(2));
+  await expect.poll(() => picks(page, "label", "sample-1")).toBe("Put sample 1 in the cylinder");
+
+  await openLab(page, "free");
+  await act(page, { type: "goggles" });
+  await picks(page, "activate", "sample-1");
+  expect(await places()).toEqual({ balance: true, cylinder: true });
+});
+
 test("a sample dropped in, guided: Salty's splash warning shows and stays until Next", async ({ page }) => {
   test.setTimeout(240_000);
   await openLab(page, "guided");
