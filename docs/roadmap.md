@@ -176,7 +176,7 @@ for the list before the next density batch.
 
 ## New ideas (2026-12-21)
 
-### Hand-in instructions in the one editor
+### Hand-in instructions in the one editor — built (branch `hand-in-editor`, Dec 21; see `docs/review/hand-in-editor.md`)
 
 A hand-in's instructions are still a plain text box. Students read them,
 so they should use the one rich-text editor like every other instruction

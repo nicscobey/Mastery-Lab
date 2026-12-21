@@ -4,6 +4,9 @@ import { isUuid } from "@/lib/classes";
 import type { RubricRow, Sharpness, SharpnessChoice } from "@/lib/hand-in/settings";
 import { BUCKET } from "@/lib/hand-in/stitch-run";
 import { LINK_SECONDS } from "@/lib/student-hand-ins";
+import { filesFor } from "@/lib/content-files-data";
+import type { FileMap } from "@/lib/rich-render";
+import { plainToRichText } from "@/lib/rich-text";
 import { createClient } from "@/lib/supabase/server";
 
 // The teacher's page for one hand-in (docs/hand-in-grader-calendar-design.md):
@@ -14,7 +17,9 @@ import { createClient } from "@/lib/supabase/server";
 export type TeacherHandIn = {
   id: string;
   title: string;
-  instructions: string;
+  /** The instructions as rich text (the old plain text turned into paragraphs if never edited in the editor). */
+  instructionsHtml: string;
+  instructionsFiles: FileMap;
   points: number;
   rubric: RubricRow[];
   sharpness: SharpnessChoice;
@@ -84,7 +89,7 @@ export async function getHandInPage(content: ClassContent, handInId: string): Pr
   const periodIds = placed.assignments.map((a) => a.periodId);
   const assignmentIds = placed.assignments.map((a) => a.id);
   const [item, course, cells, own, anyPage, scores, released, defaults] = await Promise.all([
-    supabase.from("hand_ins").select("id, title, instructions, points, rubric, photo_sharpness, results_release, archived_at").eq("id", handInId).maybeSingle(),
+    supabase.from("hand_ins").select("id, title, instructions, instructions_html, points, rubric, photo_sharpness, results_release, archived_at").eq("id", handInId).maybeSingle(),
     supabase.from("courses").select("photo_sharpness").eq("id", content.course.id).maybeSingle(),
     assignmentIds.length
       ? supabase
@@ -182,7 +187,8 @@ export async function getHandInPage(content: ClassContent, handInId: string): Pr
     handIn: {
       id: item.data.id as string,
       title: item.data.title as string,
-      instructions: (item.data.instructions as string) ?? "",
+      instructionsHtml: (item.data.instructions_html as string | null) ?? plainToRichText(item.data.instructions as string | null),
+      instructionsFiles: await filesFor(supabase, item.data.instructions_html as string | null),
       points: Number(item.data.points),
       rubric: (item.data.rubric as RubricRow[]) ?? [],
       sharpness: ((item.data.photo_sharpness as Sharpness | null) ?? "class") as SharpnessChoice,

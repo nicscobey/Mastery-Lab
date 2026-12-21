@@ -7,6 +7,8 @@ import { isUuid } from "@/lib/classes";
 import { plainError, type HandInResult } from "@/lib/hand-in/errors";
 import { cleanRubric, type RubricRow } from "@/lib/hand-in/settings";
 import { classUnitsPath, handInPath } from "@/lib/paths";
+import { INSTRUCTIONS_MAX_LENGTH, instructionsHasContent } from "@/lib/instructions";
+import { sanitizeRich } from "@/lib/rich-text-levels";
 import { createClient } from "@/lib/supabase/server";
 
 // Hand-ins, the teacher's side (docs/hand-in-grader-calendar-design.md,
@@ -41,6 +43,8 @@ export async function addHandIn(courseId: string, unitId: string | null): Promis
 export type HandInSettings = {
   title?: string;
   instructions?: string;
+  /** The one editor (Full level); saving it clears the old plain text. */
+  instructions_html?: string;
   points?: number;
   rubric?: RubricRow[];
   photo_sharpness?: "class" | "normal" | "relaxed" | "off";
@@ -61,6 +65,11 @@ export async function saveHandIn(courseId: string, handInId: string, settings: H
       if (typeof value !== "string") return invalid;
       if (value.length > 10000) return { error: "Keep the instructions to 10,000 characters or fewer.", retry: false };
       clean.instructions = value;
+    } else if (key === "instructions_html") {
+      if (typeof value !== "string") return invalid;
+      const html = sanitizeRich(value, "full");
+      if (html.length > INSTRUCTIONS_MAX_LENGTH) return { error: "These instructions are too long to save. Shorten them, or put the long part in a resource.", retry: false };
+      clean.instructions_html = instructionsHasContent(html) ? html : "";
     } else if (key === "points") {
       if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > 1000 || Math.round(value * 100) !== value * 100) {
         return { error: "Use a number of points from 0.01 to 1000.", retry: false };

@@ -8,6 +8,8 @@ import { PdfPages } from "@/app/ui/hand-in/pdf-pages";
 import { claimPhonePages, dropPhonePage, PhonePanel, type PhonePage } from "@/app/ui/hand-in/phone-panel";
 import { Webcam } from "@/app/ui/hand-in/webcam";
 import { LocalTime } from "@/app/ui/local-time";
+import { RichContent } from "@/app/ui/rich-content";
+import { instructionsHasContent } from "@/lib/instructions";
 import { HEIC_MESSAGE, isImageFile, isPdfFile, PageFileError, prepareImage, preparePdf } from "@/lib/hand-in/image";
 import { MAX_FILE_BYTES, MAX_PAGES, pointsText } from "@/lib/hand-in/settings";
 import { pageProblem, problemText, RETAKE_TIP, type PageProblem } from "@/lib/hand-in/sharpness";
@@ -97,10 +99,10 @@ export function StudentHandIn({ handIn, studentId, now }: { handIn: MyHandIn; st
         )}
       </header>
 
-      {handIn.instructions && (
-        <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm whitespace-pre-wrap text-slate-800" data-testid="hand-in-instructions">
+      {instructionsHasContent(handIn.instructionsHtml) && (
+        <div className="rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm text-slate-800" data-testid="hand-in-instructions">
           <p className="mb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">From your teacher</p>
-          {handIn.instructions}
+          <RichContent html={handIn.instructionsHtml} files={handIn.instructionsFiles} />
         </div>
       )}
 

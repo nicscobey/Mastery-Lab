@@ -129,7 +129,10 @@ export function QuestionRichField({
             type="button"
             className={`${secondaryButtonClass} mt-0`}
             disabled={blanks.count >= MAX_BLANKS}
-            // The blank goes where the cursor was.
+            // The blank goes where the cursor was. A mouse press keeps the
+            // focus in the question, so typing right after the click (even
+            // on a busy computer) lands in the text, not on this button.
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => editor.current?.chain().focus().insertContent({ type: "blank", attrs: { key: newBlankKey() } }).run()}
             data-testid="add-blank"
           >

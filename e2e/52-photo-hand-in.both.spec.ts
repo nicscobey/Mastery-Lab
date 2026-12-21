@@ -48,8 +48,13 @@ test("1. the teacher makes a hand-in in a unit and assigns it", async ({ browser
   await name.press("Tab");
   await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
 
-  await page.getByTestId("hand-in-instructions").fill("Do problems 1 to 6. Hand in a photo of each page.");
-  await page.getByTestId("hand-in-instructions").blur();
+  // The one editor (Full): a paragraph and a bulleted list.
+  const editor = page.getByTestId("hand-in-instructions").locator("[contenteditable]");
+  await editor.click();
+  await page.keyboard.type("Do problems 1 to 6.");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("- Hand in a photo of each page.");
+  await page.getByTestId("handin-name").focus();
   await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
 
   // Settings: 10 points to start; the photo check follows the class.
@@ -95,6 +100,7 @@ test("2. the student adds pages; blurry and dark ones keep Hand in off until rem
   await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
   studentUrl = new URL(page.url()).pathname;
   await expect(page.getByTestId("hand-in-instructions")).toContainText("Do problems 1 to 6.");
+  await expect(page.getByTestId("hand-in-instructions").getByRole("listitem")).toHaveText("Hand in a photo of each page.");
   await expect(page.getByText("Take a photo of each page of your work.")).toBeVisible();
   await expect(page.getByTestId("hand-in-submit")).toBeDisabled();
 

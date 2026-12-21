@@ -46,6 +46,15 @@ sample not yet weighed; the cylinder's water has a curved meniscus. Density
 stays Coming soon; your list of "other errors" (roadmap item 3) is still
 needed. No migration.
 
+# Hand-in instructions in the one editor (Dec 21, 2026)
+
+Branch `hand-in-editor` (from `ui-polish`), not pushed. Review and hand
+test: `docs/review/hand-in-editor.md`. Hand-in instructions now use the
+rich-text editor (lists, links, pictures, files); students see them
+formatted. One migration (new column; database can go first). Also fixes
+"Add a blank" losing the cursor. The lab speed test needs a rerun with the
+screen awake.
+
 # UI/UX polish for teachers and students (Dec 21, 2026)
 
 Branch `ui-polish` (from `prod-fixes-dec21`, which it includes), not

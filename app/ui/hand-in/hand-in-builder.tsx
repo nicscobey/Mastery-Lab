@@ -8,6 +8,9 @@ import { BuilderShell } from "@/app/ui/builder-shell";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
+import { FullEditor } from "@/app/ui/editor/full-editor";
+import { useFileUploads } from "@/app/ui/use-file-uploads";
+import { instructionsHasContent } from "@/lib/instructions";
 import { useToast } from "@/app/ui/toast";
 import type { TabStatus } from "@/lib/assessment-page";
 import { assignHandIn, releaseHandInResults, saveHandIn, saveHandInPeriod, saveHandInResultsRelease, setHandInStudentDue } from "@/lib/hand-in-actions";
@@ -68,7 +71,7 @@ export function HandInBuilder({
   const live = periods.filter((p) => !p.archived);
   const handedIn = students.filter((s) => s.version !== null).length;
   const statuses: Record<HandInTab, TabStatus> = {
-    instructions: handIn.instructions.trim() ? { tone: "done", text: "Written" } : { tone: "todo", text: "No instructions yet" },
+    instructions: instructionsHasContent(handIn.instructionsHtml) ? { tone: "done", text: "Written" } : { tone: "todo", text: "No instructions yet" },
     settings: { tone: "done", text: settingsSummary(points, rubric, sharpness, handIn.classSharpness) },
     periods: assigned === 0 ? { tone: "todo", text: "Not assigned yet" } : { tone: "done", text: handInStatusTag(live.length) },
     results: assigned === 0 ? { tone: "todo", text: "Opens once assigned" } : { tone: "done", text: `${handedIn} of ${students.length} handed in` },
@@ -116,33 +119,29 @@ export function HandInBuilder({
 // Instructions
 
 function InstructionsPanel({ courseId, handIn }: { courseId: string; handIn: TeacherHandIn }) {
-  const id = useId();
-  const [text, setText] = useState(handIn.instructions);
-  const save = useAutosave((v: string) => saveHandIn(courseId, handIn.id, { instructions: v }), { delay: 1000 });
+  const uploads = useFileUploads(handIn.instructionsFiles);
+  const save = useAutosave((html: string) => saveHandIn(courseId, handIn.id, { instructions_html: html }), { delay: 1000 });
   return (
-    <div className="max-w-3xl space-y-2">
+    <div className="max-w-3xl space-y-2" data-testid="hand-in-instructions-field">
       <div className="flex items-center gap-2">
-        <label htmlFor={id} className="text-sm font-semibold text-slate-900">
-          Instructions for students
-        </label>
+        <p className="text-sm font-semibold text-slate-900">Instructions for students</p>
         <SavedCheck state={save.state} error={save.error} />
       </div>
       <p className="text-xs text-slate-600">Students see this above the place to add their photos. Say what to do on paper and which pages to hand in.</p>
-      <textarea
-        id={id}
-        value={text}
-        disabled={handIn.archived}
-        maxLength={10000}
-        rows={8}
-        onChange={(e) => {
-          setText(e.target.value);
-          save.schedule(e.target.value);
-        }}
-        onBlur={() => save.saveNow(text)}
-        placeholder="Do problems 1–6 on page 212. Show your work. Hand in a photo of each page."
-        className={inputClass}
-        data-testid="hand-in-instructions"
-      />
+      {handIn.archived ? (
+        <p className="text-sm text-slate-500">Instructions can&rsquo;t change while it&rsquo;s archived.</p>
+      ) : (
+        <FullEditor
+          level="full"
+          label="Instructions for students"
+          value={handIn.instructionsHtml}
+          onChange={(html) => save.schedule(html)}
+          onBlur={() => save.saveNow()}
+          placeholder="Do problems 1–6 on page 212. Show your work. Hand in a photo of each page."
+          testId="hand-in-instructions"
+          files={uploads}
+        />
+      )}
     </div>
   );
 }
