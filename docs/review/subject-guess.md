@@ -39,7 +39,18 @@ live, so it can go live on its own.
   make no guess, and the order rule): pass.
 - No DB change.
 - Browser, spec 04 (new test, nothing saved): **11 of 11 pass** in Chromium and WebKit.
-- Full browser suite: FULLR4
+- Full browser suite (Chromium and WebKit), run once on `roadmap-dec20`
+  (U6 with all four roadmap branches merged in): 467 passed, 4 failed,
+  0 flaky, 18 skipped (the usual ones), in 2,686 s. None of the four is
+  about this work:
+  - Spec 18 (the live view) and spec 21 after it: the known "spec 18 under
+    heavy load" flake. The database saved Lena's return to full screen at
+    once, but the message to the teacher's live view came late, so her row
+    still said "Away" after 5 seconds (the page's 20-second refresh catches
+    up). Spec 21 needs her to have submitted in spec 18.
+  - Spec 41 (lab speed), both labs at 20 frames a second instead of 30:
+    the computer was busy (load average 35).
+  - Rerun once (specs 18, 21 and 41): 40 passed, 0 failed.
 
 ## Hand test
 
