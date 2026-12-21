@@ -19,7 +19,7 @@ export default function NewSkillPage({ params, searchParams }: PageProps<"/class
       <p className="mt-2 text-slate-600">
         Something students should become proficient in. Proficiency is tracked separately for each skill.
       </p>
-      <Suspense fallback={<div className="mt-6 h-80 rounded-xl border border-slate-200 bg-white" />}>
+      <Suspense fallback={<div className="mt-6 h-80 rounded-xl border border-slate-300 bg-white" />}>
         {Promise.all([params, searchParams]).then(([{ id }, query]) => (
           <TeacherForm courseId={id} unitId={typeof query.unit === "string" ? query.unit : null} />
         ))}

@@ -51,7 +51,7 @@ function DashboardSkeleton() {
       <div className="mt-3 h-4 w-96 max-w-full rounded bg-slate-200/70" />
       <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {[0, 1, 2].map((i) => (
-          <div key={i} className="h-32 rounded-xl border border-slate-200 bg-white" />
+          <div key={i} className="h-32 rounded-xl border border-slate-300 bg-white" />
         ))}
       </div>
     </div>

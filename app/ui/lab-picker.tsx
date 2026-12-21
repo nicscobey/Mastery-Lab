@@ -67,7 +67,7 @@ export function LabPicker({
     <form
       onSubmit={add}
       aria-labelledby="lab-picker-title"
-      className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
+      className="rounded-xl border border-slate-300 bg-white p-5 shadow-xs"
       data-testid="lab-picker"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">

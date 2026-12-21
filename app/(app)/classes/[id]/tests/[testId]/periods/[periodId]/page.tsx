@@ -41,7 +41,7 @@ export const metadata: Metadata = {
 // the score is the attempt that counts, marked when the teacher set it.
 export default function TestResultsPage({ params }: PageProps<"/classes/[id]/tests/[testId]/periods/[periodId]">) {
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
       <Suspense fallback={<ClassSkeleton />}>
         {params.then(({ id, testId, periodId }) => (
           <Results courseId={id} testId={testId} periodId={periodId} />
@@ -207,7 +207,7 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+    <div className="rounded-xl border border-slate-300 bg-white px-4 py-3">
       <dt className="text-xs font-medium text-slate-500">{label}</dt>
       <dd className="mt-1 text-xl font-semibold text-slate-900 tabular-nums">{value}</dd>
     </div>

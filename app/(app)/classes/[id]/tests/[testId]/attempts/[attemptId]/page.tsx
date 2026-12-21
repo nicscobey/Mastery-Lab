@@ -31,7 +31,7 @@ const LETTERS = CHOICE_LETTERS;
 // own score with a note.
 export default function TestPaperPage({ params }: PageProps<"/classes/[id]/tests/[testId]/attempts/[attemptId]">) {
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
       <Suspense fallback={<ClassSkeleton />}>
         {params.then(({ id, testId, attemptId }) => (
           <Paper courseId={id} testId={testId} attemptId={attemptId} />
@@ -88,7 +88,7 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
         {paper.paper && paper.questions.length === 0 ? (
-          <p className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600" data-testid="paper-on-paper">
+          <p className="rounded-xl border border-slate-300 bg-white p-5 text-sm text-slate-600" data-testid="paper-on-paper">
             This attempt was done on a printed copy, so its answers aren&rsquo;t online: only the score you typed in.
           </p>
         ) : (
@@ -122,7 +122,7 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
                   <PassageView html={q.passage.html} fold />
                 </li>
               )}
-              <li className="rounded-xl border border-slate-200 bg-white p-5">
+              <li className="rounded-xl border border-slate-300 bg-white p-5">
                 <p className="text-sm font-semibold text-slate-500">
                   Question {q.position} · {q.points} {q.points === 1 ? "point" : "points"} ·{" "}
                   {!answered ? (

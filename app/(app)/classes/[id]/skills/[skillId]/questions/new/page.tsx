@@ -19,8 +19,8 @@ export const metadata: Metadata = {
 
 export default function NewQuestionPage({ params, searchParams }: PageProps<"/classes/[id]/skills/[skillId]/questions/new">) {
   return (
-    <main className="mx-auto max-w-2xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Suspense fallback={<div className="h-96 rounded-xl border border-slate-200 bg-white" />}>
+    <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+      <Suspense fallback={<div className="h-96 rounded-xl border border-slate-300 bg-white" />}>
         {Promise.all([params, searchParams]).then(([{ id, skillId }, search]) => (
           <NewQuestion courseId={id} skillId={skillId} passageId={typeof search.passage === "string" && isUuid(search.passage) ? search.passage : null} />
         ))}

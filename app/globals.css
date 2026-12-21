@@ -140,6 +140,24 @@ body {
     transform: scale(1.02);
   }
 }
+/* Salty in practice (app/ui/quest.tsx SaltySays): his face pops in with each
+   new line and the bubble slides in after it. motion-safe: only. */
+@keyframes salty-in {
+  from {
+    transform: scale(0.8) rotate(-6deg);
+    opacity: 0.4;
+  }
+  60% {
+    transform: scale(1.06) rotate(2deg);
+    opacity: 1;
+  }
+}
+@keyframes bubble-in {
+  from {
+    transform: translateX(-8px);
+    opacity: 0;
+  }
+}
 @keyframes quest-shake {
   20%,
   60% {

@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 // work is recorded. ?period= picks the period (the first one by default).
 export default function PreviewPage({ params, searchParams }: PageProps<"/classes/[id]/preview">) {
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
       <Suspense fallback={<ClassSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id }, query]) => (
           <Preview courseId={id} periodId={typeof query.period === "string" ? query.period : null} />

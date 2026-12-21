@@ -92,14 +92,14 @@ export function PracticeOverview({ overview: a }: { overview: Overview }) {
         </p>
       )}
       {a.instructionsHtml && (
-        <div className="mt-4 max-w-3xl rounded-xl border border-slate-200 bg-white px-5 py-4" data-testid="practice-instructions">
+        <div className="mt-4 max-w-3xl rounded-xl border border-slate-300 bg-white px-5 py-4" data-testid="practice-instructions">
           <RichContent html={a.instructionsHtml} files={a.instructionsFiles} />
         </div>
       )}
       <LinkedResourceLine
         kind="practice"
         resources={a.resources}
-        className="mt-4 max-w-3xl rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm text-slate-700"
+        className="mt-4 max-w-3xl rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm text-slate-700"
       />
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_18rem]">

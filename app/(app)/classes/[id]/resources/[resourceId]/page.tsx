@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 // editor across it, Show to students, and the items it shows beside.
 export default function ResourcePage({ params, searchParams }: PageProps<"/classes/[id]/resources/[resourceId]">) {
   return (
-    <main className="mx-auto max-w-5xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+    <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <Suspense fallback={<ResourceSkeleton />}>{Promise.all([params, searchParams]).then(([{ id, resourceId }, query]) => (
           <Resource courseId={id} resourceId={resourceId} isNew={query.new === "1"} />
         ))}</Suspense>

@@ -1,5 +1,6 @@
 "use client";
 
+import { DetailsCaret } from "@/app/ui/caret";
 import Link from "next/link";
 import { useActionState, useId, useRef, useState, useTransition } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
@@ -647,9 +648,11 @@ function NewMenu({
   const ref = useRef<HTMLDetailsElement>(null);
   const close = () => ref.current?.removeAttribute("open");
   return (
-    <details ref={ref} className="relative">
-      <summary className={`${primaryButtonClass} cursor-pointer list-none`}>+ New</summary>
-      <div role="menu" className="absolute right-0 z-10 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+    <details ref={ref} className="group relative">
+      <summary className={`${primaryButtonClass} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>
+        + New <DetailsCaret />
+      </summary>
+      <div role="menu" className="absolute right-0 z-10 mt-2 w-64 rounded-xl border border-slate-300 bg-white p-1.5 shadow-lg">
         <MenuLink href={practiceHref} label="Practice" hint="until proficient" />
         <button
           type="button"
@@ -808,7 +811,7 @@ function NewUnitForm({ courseId, onDone }: { courseId: string; onDone: () => voi
     return result;
   }, undefined);
   return (
-    <form action={action} className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4">
+    <form action={action} className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-300 bg-white p-4">
       <div className="min-w-64 flex-1">
         <label htmlFor={`${id}-title`} className="block text-sm font-medium text-slate-700">
           New unit
@@ -1161,7 +1164,7 @@ function ActivityRow(
           if (dragged.id !== a.activityId) onMove("activity", dragged.id, section.id, all.indexOf(a.activityId) + 1);
           setDragged(null);
         }}
-        className={`grid cursor-grab grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t border-slate-100 px-5 py-3 text-sm first:border-t-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 active:cursor-grabbing sm:grid-cols-[auto_minmax(0,1fr)_9rem_auto_auto] ${
+        className={`grid cursor-grab grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t border-slate-200 px-5 py-3 text-sm first:border-t-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 active:cursor-grabbing sm:grid-cols-[auto_minmax(0,1fr)_9rem_auto_auto] ${
           over === `row:${a.activityId}` ? "shadow-[inset_0_3px_0_0_var(--color-brand-500)]" : ""
         } ${ticked ? "bg-brand-50/60" : ""}`}
       >
@@ -1358,7 +1361,7 @@ function WeekTable(props: SectionProps & { onAddDay: () => void }) {
                 e.stopPropagation();
                 dropOnDay(i);
               }}
-              className={`grid gap-3 border-t border-slate-100 px-5 py-3 text-sm first:border-t-0 sm:grid-cols-[11rem_repeat(3,minmax(0,1fr))] ${
+              className={`grid gap-3 border-t border-slate-200 px-5 py-3 text-sm first:border-t-0 sm:grid-cols-[11rem_repeat(3,minmax(0,1fr))] ${
                 over === target ? "bg-brand-50/70 shadow-[inset_0_0_0_2px_var(--color-brand-400)]" : ""
               }`}
             >
@@ -1531,7 +1534,7 @@ function InsertHere({ label, onInsert }: { label: string; onInsert: (kind: "head
         >
           +
         </summary>
-        <div role="menu" className="absolute left-1/2 mt-1 w-40 -translate-x-1/2 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+        <div role="menu" className="absolute left-1/2 mt-1 w-40 -translate-x-1/2 rounded-xl border border-slate-300 bg-white p-1.5 shadow-lg">
           <button type="button" role="menuitem" onClick={() => pick("heading")} className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50">
             Heading here
           </button>
@@ -1583,7 +1586,7 @@ function RowMenu({
       >
         ⋯
       </summary>
-      <div role="menu" className="absolute right-0 z-10 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+      <div role="menu" className="absolute right-0 z-10 mt-2 w-56 rounded-xl border border-slate-300 bg-white p-1.5 shadow-lg">
         {!a.archived && (a.visibility.hidden ? item("Show to students…", () => kit.onEye(a)) : item("Hide from students", () => kit.onEye(a)))}
         {!a.archived && !a.visibility.hidden && a.visibility.only && !isFlagged(a) &&
           item("Show to other periods…", () => kit.onShowMore(a))}
@@ -1671,42 +1674,93 @@ function SkillRow({
  * kind column says: docs/one-page-builder-design.md §17), the same width so
  * titles line up.
  */
+/**
+ * How an item's kind is shown (docs/ui-polish-dec21.md §5). "quiet": a small
+ * gray icon and the kind's word, no colored pill (the default since Dec 21:
+ * with ten kinds, the colored pills were noisy). "pill": the old colored
+ * pills. One constant, so it's easy to switch back.
+ */
+const KIND_LOOK: "quiet" | "pill" = "quiet";
+
+const KIND_WORD: Record<BoardActivity["kind"], string> = {
+  practice: "Practice",
+  lab: "Lab",
+  test: "Assessment",
+  handin: "Hand-in",
+  video: "Video",
+  resource: "Resource",
+  link: "Link",
+  file: "File",
+  heading: "Heading",
+  text: "Text",
+};
+
+const PILL: Record<BoardActivity["kind"], string> = {
+  practice: "bg-accent-50 text-accent-700",
+  lab: "bg-brand-50 text-brand-700",
+  test: "bg-amber-50 text-amber-800",
+  handin: "bg-fuchsia-50 text-fuchsia-800",
+  video: "bg-sky-50 text-sky-800",
+  resource: "bg-violet-50 text-violet-800",
+  link: "bg-violet-50 text-violet-800",
+  file: "bg-violet-50 text-violet-800",
+  heading: "bg-slate-100 text-slate-700",
+  text: "bg-slate-100 text-slate-700",
+};
+
+/** 16 px line icons, one per kind (stroke only, in the text's color). */
+const KIND_ICON: Record<BoardActivity["kind"], React.ReactNode> = {
+  // A target: practice until proficient.
+  practice: (
+    <>
+      <circle cx="8" cy="8" r="6" />
+      <circle cx="8" cy="8" r="2.5" />
+    </>
+  ),
+  // A flask.
+  lab: <path d="M6 2h4M6.5 2v4L3 13a1 1 0 0 0 .9 1.5h8.2A1 1 0 0 0 13 13L9.5 6V2" />,
+  // A checklist.
+  test: <path d="M3 4.5l1.2 1.2L6.5 3.5M3 10.5l1.2 1.2 2.3-2.2M9 5h4M9 11h4" />,
+  // A page going into a tray.
+  handin: <path d="M8 2v7M5.5 6.5 8 9l2.5-2.5M2.5 10v3a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-3" />,
+  // A play button.
+  video: (
+    <>
+      <rect x="2" y="3" width="12" height="10" rx="2" />
+      <path d="M7 6v4l3-2z" />
+    </>
+  ),
+  // An open book.
+  resource: <path d="M8 4.5C6.5 3.3 4.5 3 2.5 3v9.5c2 0 4 .3 5.5 1.5 1.5-1.2 3.5-1.5 5.5-1.5V3c-2 0-4 .3-5.5 1.5zM8 4.5V14" />,
+  // A chain link.
+  link: <path d="M7 9a2.5 2.5 0 0 0 3.5 0l2-2A2.5 2.5 0 0 0 9 3.5l-.6.6M9 7a2.5 2.5 0 0 0-3.5 0l-2 2A2.5 2.5 0 0 0 7 12.5l.6-.6" />,
+  // A page with a folded corner.
+  file: <path d="M9 2H4.5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V5.5zM9 2v3.5h3.5" />,
+  heading: <path d="M4 3v10M12 3v10M4 8h8" />,
+  text: <path d="M3 4h10M3 8h10M3 12h6" />,
+};
+
 export function KindTag({ kind }: { kind: BoardActivity["kind"]; testKind?: "quiz" | "test" }) {
-  if (kind === "handin") {
-    return (
-      <span className="inline-block w-24 rounded-md bg-fuchsia-50 px-2 py-0.5 text-center text-xs font-semibold text-fuchsia-800">Hand-in</span>
-    );
+  const word = KIND_WORD[kind];
+  if (KIND_LOOK === "pill") {
+    return <span className={`inline-block w-24 rounded-md px-2 py-0.5 text-center text-xs font-semibold ${PILL[kind]}`}>{word}</span>;
   }
-  if (kind === "heading" || kind === "text") {
-    return (
-      <span className="inline-block w-24 rounded-md bg-slate-100 px-2 py-0.5 text-center text-xs font-semibold text-slate-700">
-        {kind === "heading" ? "Heading" : "Text"}
-      </span>
-    );
-  }
-  if (kind === "resource" || kind === "link" || kind === "file") {
-    return (
-      <span className="inline-block w-24 rounded-md bg-violet-50 px-2 py-0.5 text-center text-xs font-semibold text-violet-800">
-        {kind === "resource" ? "Resource" : kind === "link" ? "Link" : "File"}
-      </span>
-    );
-  }
-  if (kind === "video") {
-    return (
-      <span className="inline-block w-24 rounded-md bg-sky-50 px-2 py-0.5 text-center text-xs font-semibold text-sky-800">Video</span>
-    );
-  }
-  if (kind === "test") {
-    return (
-      <span className="inline-block w-24 rounded-md bg-amber-50 px-2 py-0.5 text-center text-xs font-semibold text-amber-800">
-        Assessment
-      </span>
-    );
-  }
-  return kind === "lab" ? (
-    <span className="inline-block w-24 rounded-md bg-brand-50 px-2 py-0.5 text-center text-xs font-semibold text-brand-700">Lab</span>
-  ) : (
-    <span className="inline-block w-24 rounded-md bg-accent-50 px-2 py-0.5 text-center text-xs font-semibold text-accent-700">Practice</span>
+  return (
+    <span className="inline-flex w-24 items-center gap-1.5 text-xs font-medium text-slate-600" data-kind-tag={kind}>
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 16 16"
+        className="size-4 shrink-0 text-slate-500"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        {KIND_ICON[kind]}
+      </svg>
+      {word}
+    </span>
   );
 }
 
@@ -1809,11 +1863,11 @@ function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, o
   );
   const group = (title: string) => <p className="px-3 pt-2 pb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">{title}</p>;
   return (
-    <details ref={ref} className="relative">
-      <summary className="cursor-pointer list-none rounded-md px-2 py-1 text-sm font-medium text-brand-700 hover:bg-brand-50">
-        + Add to unit
+    <details ref={ref} className="group/add relative">
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-brand-700 hover:bg-brand-50 [&::-webkit-details-marker]:hidden">
+        + Add to unit <DetailsCaret className="group-open/add:rotate-180" />
       </summary>
-      <div className="absolute right-0 z-10 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+      <div className="absolute right-0 z-10 mt-2 w-72 rounded-xl border border-slate-300 bg-white p-1.5 shadow-lg">
         {group("Organize")}
         {button("Heading", "a title for part of the unit", () => onAddNote("heading"), "add-heading-here")}
         {button("Text", "a short note in the list", () => onAddNote("text"), "add-text-here")}
@@ -1884,7 +1938,7 @@ function UnitMenu(props: SectionProps & { onRename: () => void; onOverview: () =
       >
         ⋯
       </summary>
-      <div role="menu" className="absolute right-0 z-10 mt-2 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+      <div role="menu" className="absolute right-0 z-10 mt-2 w-56 rounded-xl border border-slate-300 bg-white p-1.5 shadow-lg">
         {item("Rename", onRename)}
         {item(section.overviewHtml ? "Edit overview" : "Write an overview", onOverview)}
         {item("Show the unit and everything in it", () => props.kit.onUnitShowAll(section))}

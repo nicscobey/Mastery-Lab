@@ -182,7 +182,7 @@ function PinField({ courseId, resourceId, initial }: { courseId: string; resourc
   const [pinned, setPinned] = useState(initial);
   const save = useAutosave((v: boolean) => setResourcePinned(courseId, resourceId, v), { delay: 0 });
   return (
-    <section className="rounded-xl border border-slate-200 bg-white px-5 py-4" data-testid="pin-field">
+    <section className="rounded-xl border border-slate-300 bg-white px-5 py-4" data-testid="pin-field">
       <label className="flex min-h-11 cursor-pointer items-start gap-3">
         <input
           type="checkbox"
@@ -230,7 +230,7 @@ function ShowWith({
     .filter((g) => g.items.length > 0);
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white" aria-labelledby="show-with-title" data-testid="show-with">
+    <section className="rounded-xl border border-slate-300 bg-white" aria-labelledby="show-with-title" data-testid="show-with">
       <div className="border-b border-slate-100 px-5 py-4">
         <h2 id="show-with-title" className="font-semibold text-slate-900">
           Show it with

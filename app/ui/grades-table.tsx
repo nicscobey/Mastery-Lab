@@ -21,7 +21,7 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
   const span = columns.length + extraCredit.length + 2;
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">
+    <div className="overflow-x-auto rounded-xl border border-slate-300 bg-white shadow-xs">
       <table className="min-w-full border-collapse text-sm">
         <thead>
           <tr className="border-b border-slate-200 bg-slate-50 text-left align-bottom">

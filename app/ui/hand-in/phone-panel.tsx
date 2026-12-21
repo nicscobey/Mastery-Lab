@@ -114,7 +114,7 @@ export function PhonePanel({ assignmentId, onPage, onClose }: { assignmentId: st
   }, [phone, assignmentId]);
 
   return (
-    <section aria-labelledby="phone-heading" className="space-y-3 rounded-xl border border-slate-200 bg-white p-4" data-testid="phone-panel">
+    <section aria-labelledby="phone-heading" className="space-y-3 rounded-xl border border-slate-300 bg-white p-4" data-testid="phone-panel">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id="phone-heading" className="text-sm font-semibold text-slate-900">
           Take the photos with your phone

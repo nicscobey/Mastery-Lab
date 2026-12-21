@@ -353,7 +353,7 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
           const on = inside.filter((i) => i.include);
           const summary = countsSentence({ units: 0, ...pick(importCounts(on)) });
           return (
-            <section key={s.key || "none"} className="rounded-xl border border-slate-200 bg-white shadow-xs" aria-label={name} data-testid="import-unit">
+            <section key={s.key || "none"} className="rounded-xl border border-slate-300 bg-white shadow-xs" aria-label={name} data-testid="import-unit">
               <div className="flex items-center gap-3 px-4 py-3">
                 {s.unit && (
                   <input

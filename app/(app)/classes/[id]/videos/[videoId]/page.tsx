@@ -23,7 +23,7 @@ export const metadata: Metadata = {
 // open it" lands here with ?new=1 (the name selected); ?tab= keeps the tab.
 export default function VideoPage({ params, searchParams }: PageProps<"/classes/[id]/videos/[videoId]">) {
   return (
-    <main className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+    <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <Suspense fallback={<VideoBuilderSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id, videoId }, query]) => (
           <Video courseId={id} videoId={videoId} tab={query.tab} isNew={query.new === "1"} />

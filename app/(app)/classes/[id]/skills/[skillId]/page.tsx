@@ -44,7 +44,7 @@ const filters: { status: QuestionStatus; label: string; empty: string }[] = [
 // A skill as seen from one class (docs/navigation-redesign-tech.md §3.3).
 export default function SkillPage({ params, searchParams }: PageProps<"/classes/[id]/skills/[skillId]">) {
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
       <Suspense fallback={<ClassSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id, skillId }, query]) => (
           <Skill

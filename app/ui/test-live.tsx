@@ -411,7 +411,7 @@ export function LiveView({
 
   if (live.length === 0) {
     return (
-      <div className="mt-6 rounded-xl border border-slate-200 bg-white p-6 text-slate-700" data-testid="live-none">
+      <div className="mt-6 rounded-xl border border-slate-300 bg-white p-6 text-slate-700" data-testid="live-none">
         No period is taking this {kindWord} right now. The live view works while a period&rsquo;s window is open.
       </div>
     );
@@ -518,7 +518,7 @@ export function LiveView({
             <Summary label="Need a look" value={counts.needsLook} tone={counts.needsLook ? "red" : undefined} />
           </dl>
 
-          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+          <div className="overflow-x-auto rounded-xl border border-slate-300 bg-white">
             <table className="w-full text-left text-sm" data-testid="live-students">
               <thead className="bg-slate-50 text-xs text-slate-500">
                 <tr>
@@ -550,7 +550,7 @@ export function LiveView({
           </div>
         </div>
 
-        <section className="h-fit rounded-xl border border-slate-200 bg-white" aria-labelledby="live-log" data-testid="live-log">
+        <section className="h-fit rounded-xl border border-slate-300 bg-white" aria-labelledby="live-log" data-testid="live-log">
           <h2 id="live-log" className="border-b border-slate-100 px-5 py-3 font-semibold text-slate-900">
             What&rsquo;s happened
           </h2>

@@ -76,7 +76,7 @@ export function scoreText(a: LabAttemptRow): string {
 function ContinueCard({ attempt }: { attempt: LabAttemptRow }) {
   const lab = getLab(attempt.labId)!;
   return (
-    <section className="mt-8 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs sm:flex" aria-labelledby="continue-title" data-testid="continue-card">
+    <section className="mt-8 overflow-hidden rounded-xl border border-slate-300 bg-white shadow-xs sm:flex" aria-labelledby="continue-title" data-testid="continue-card">
       <LabPicture lab={lab} className="h-28 sm:h-auto sm:w-48" />
       <div className="flex flex-1 flex-col gap-3 p-5">
         <div>

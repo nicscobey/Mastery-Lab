@@ -30,7 +30,7 @@ export const metadata: Metadata = {
 // activity, since the same lab can be in a class twice (decision 8).
 export default function ClassLabPage({ params, searchParams }: PageProps<"/classes/[id]/labs/[activityId]">) {
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
       <Suspense fallback={<ClassSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id, activityId }, query]) => (
           <ClassLab courseId={id} activityId={activityId} periodId={typeof query.period === "string" ? query.period : null} />

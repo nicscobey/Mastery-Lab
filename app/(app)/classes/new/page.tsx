@@ -17,7 +17,7 @@ export default function NewClassPage() {
         A class is one course, like Honors Chemistry. Add a period for each group
         of students you teach it to; each period gets its own join code.
       </p>
-      <Suspense fallback={<div className="mt-6 h-72 rounded-xl border border-slate-200 bg-white" />}>
+      <Suspense fallback={<div className="mt-6 h-72 rounded-xl border border-slate-300 bg-white" />}>
         <TeacherForm />
       </Suspense>
     </main>

@@ -86,6 +86,34 @@ export function reactionLine(r: { isCorrect: boolean; comeback: boolean; reached
     : "Not quite. Look at the right answer, then try the next one.";
 }
 
+/**
+ * Salty's face in practice (docs/ui-polish-dec21.md, "Salty in practice").
+ * Each mood is a still from his lab model, without goggles:
+ * public/practice/salty-<mood>.webp (scripts/salty-portraits.mjs).
+ */
+export type SaltyMood = "happy" | "confident" | "excited" | "focused" | "worried" | "thinking";
+export const SALTY_MOODS: SaltyMood[] = ["happy", "confident", "excited", "focused", "worried", "thinking"];
+
+/** His face on the start screen: ready to go, or delighted when everything is already Proficient. */
+export function startMood(skills: QuestSkill[]): SaltyMood {
+  return skills.length > 0 && skills.every((s) => s.status === "proficient") ? "happy" : "confident";
+}
+
+/** His face for an answer: thrilled at Proficient or a comeback, pleased when right, thoughtful when not. */
+export function reactionMood(r: { isCorrect: boolean; comeback: boolean; reached: boolean; goal?: boolean }): SaltyMood {
+  if (r.reached || r.goal || (r.isCorrect && r.comeback)) return "excited";
+  if (r.isCorrect) return "happy";
+  // Never "worried" at the student: a miss is something to think through.
+  return "thinking";
+}
+
+/** His face on the results screen. */
+export function resultsMood(r: { answered: number; correct: number; reached: string[] }): SaltyMood {
+  if (r.reached.length > 0 || (r.answered > 0 && r.correct === r.answered)) return "excited";
+  if (r.answered === 0) return "confident";
+  return "happy";
+}
+
 /** Salty's line on the results screen. */
 export function resultsLine(r: { answered: number; correct: number; reached: string[] }) {
   if (r.reached.length > 0) return `${r.reached.join(" and ")}: Proficient! That's a great run.`;

@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 export default function ImportPage({ params, searchParams }: PageProps<"/classes/[id]/skills/import">) {
   return (
     <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Suspense fallback={<div className="h-40 rounded-xl border border-slate-200 bg-white" />}>
+      <Suspense fallback={<div className="h-40 rounded-xl border border-slate-300 bg-white" />}>
         {Promise.all([params, searchParams]).then(([{ id }, query]) => (
           <Importer courseId={id} skillId={typeof query.skill === "string" ? query.skill : null} />
         ))}

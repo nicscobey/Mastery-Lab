@@ -16,7 +16,7 @@ export default function ProfilePage() {
   return (
     <main className="mx-auto max-w-2xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
       <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Profile</h1>
-      <Suspense fallback={<div className="mt-6 h-64 rounded-xl border border-slate-200 bg-white" />}>
+      <Suspense fallback={<div className="mt-6 h-64 rounded-xl border border-slate-300 bg-white" />}>
         <Profile />
       </Suspense>
     </main>

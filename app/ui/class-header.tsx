@@ -78,7 +78,7 @@ export function ClassSkeleton() {
       <div className="h-4 w-24 rounded bg-slate-200/70" />
       <div className="mt-4 h-8 w-64 rounded bg-slate-200/70" />
       <div className="mt-6 h-10 w-full rounded bg-slate-100" />
-      <div className="mt-6 h-64 rounded-xl border border-slate-200 bg-white" />
+      <div className="mt-6 h-64 rounded-xl border border-slate-300 bg-white" />
     </div>
   );
 }

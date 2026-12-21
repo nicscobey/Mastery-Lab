@@ -27,7 +27,7 @@ export const metadata: Metadata = {
 export default function StudentTestPage({ params, searchParams }: PageProps<"/tests/[periodTestId]">) {
   return (
     <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Suspense fallback={<div className="h-96 rounded-xl border border-slate-200 bg-white" aria-busy="true" />}>
+      <Suspense fallback={<div className="h-96 rounded-xl border border-slate-300 bg-white" aria-busy="true" />}>
         {Promise.all([params, searchParams]).then(([{ periodTestId }, query]) => (
           <>
             <UnitBackLink here={{ kind: "test", id: periodTestId }} />
@@ -68,7 +68,7 @@ async function StudentTest({ periodTestId, wants }: { periodTestId: string; want
 
   if (test.status === "upcoming" || test.status === "closed") {
     return (
-      <div className="rounded-xl border border-slate-200 bg-white p-6" data-testid="test-not-open">
+      <div className="rounded-xl border border-slate-300 bg-white p-6" data-testid="test-not-open">
         <h1 className="text-2xl font-semibold text-slate-900">{test.title}</h1>
         <p className="mt-3 text-slate-700">
           {test.status === "upcoming" ? (
@@ -156,7 +156,7 @@ async function Result({ test, kindWord, now }: { test: NonNullable<Awaited<Retur
   const page = studentTestPath(test.periodTestId);
   return (
     <div className="space-y-5" data-testid="test-result">
-      <div className="rounded-xl border border-slate-200 bg-white p-6">
+      <div className="rounded-xl border border-slate-300 bg-white p-6">
         <h1 className="text-2xl font-semibold text-slate-900">{test.title}</h1>
         <p className="mt-1 text-sm text-slate-600">
           {result?.status === "submitted_by_timer"
@@ -223,7 +223,7 @@ async function Result({ test, kindWord, now }: { test: NonNullable<Awaited<Retur
       </div>
       {result?.answers && <AnswerList answers={result.answers} />}
       {practice && (
-        <div className="rounded-xl border border-slate-200 bg-white p-6" data-testid="test-practice-result">
+        <div className="rounded-xl border border-slate-300 bg-white p-6" data-testid="test-practice-result">
           <h2 className="text-lg font-semibold text-slate-900">Your practice retake</h2>
           <p className="mt-1 text-sm text-slate-600">It doesn&rsquo;t change your grade.</p>
           {practice.released && (

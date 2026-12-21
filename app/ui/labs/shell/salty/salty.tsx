@@ -78,6 +78,8 @@ export type SaltyProps = {
   /** His head, for the portrait camera. */
   /** Filled in with his head and the portrait's own pose (see PortraitPose). */
   headRef: React.RefObject<PortraitPose | null>;
+  /** His splash goggles (on in the lab; off for practice's portraits, which aren't in a lab). */
+  goggles?: boolean;
 };
 
 // ---------------------------------------------------------------- expressions
@@ -819,11 +821,15 @@ function SaltyModel(props: SaltyProps & { geo: SaltyGeometry }) {
               </group>
             ))}
             {/* Splash goggles, over his eyes like the student's. */}
-            <mesh geometry={geo.goggles.lens} material={mats.lens} renderOrder={3} />
-            {geo.splash.frame.map((g, i) => (
-              <mesh key={i} geometry={g} material={mats.rubber} castShadow />
-            ))}
-            <mesh geometry={geo.splash.strap} material={mats.strap} castShadow />
+            {props.goggles !== false && (
+              <>
+                <mesh geometry={geo.goggles.lens} material={mats.lens} renderOrder={3} />
+                {geo.splash.frame.map((g, i) => (
+                  <mesh key={i} geometry={g} material={mats.rubber} castShadow />
+                ))}
+                <mesh geometry={geo.splash.strap} material={mats.strap} castShadow />
+              </>
+            )}
             {sides.map((s, i) => (
               <group key={s} ref={slot(rig.ears, i)} position={[s * 0.049, 0.06, -0.03]} scale={1.15}>
                 <FurMesh geometry={geo.ear} fur={fur} />

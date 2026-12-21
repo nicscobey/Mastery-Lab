@@ -97,7 +97,7 @@ function Inner(props: Parameters<typeof SyllabusEditor>[0]) {
         </div>
       </section>
 
-      <section className="rounded-xl border border-slate-200 bg-white" aria-labelledby="blocks-title" data-testid="syllabus-blocks">
+      <section className="rounded-xl border border-slate-300 bg-white" aria-labelledby="blocks-title" data-testid="syllabus-blocks">
         <div className="border-b border-slate-100 px-5 py-4">
           <h2 id="blocks-title" className="font-semibold text-slate-900">
             Filled in by STEMwise

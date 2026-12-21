@@ -111,7 +111,7 @@ export function TestQuestions({
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]" aria-busy={pending}>
-      <section aria-labelledby="test-questions" className="min-w-0 rounded-xl border border-slate-200 bg-white">
+      <section aria-labelledby="test-questions" className="min-w-0 rounded-xl border border-slate-300 bg-white">
         <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-100 px-5 py-4">
           <h2 id="test-questions" className="font-semibold text-slate-900">
             Questions
@@ -323,7 +323,7 @@ function AddQuestions({
 }) {
   const [tab, setTab] = useState<AddTab>("pick");
   return (
-    <section aria-labelledby="add-questions" className="rounded-xl border border-slate-200 bg-white">
+    <section aria-labelledby="add-questions" className="rounded-xl border border-slate-300 bg-white">
       <div className="border-b border-slate-100 px-5 py-4">
         <h2 id="add-questions" className="font-semibold text-slate-900">
           Add questions

@@ -45,7 +45,7 @@ export const metadata: Metadata = {
 // ?new=1 (the name selected); ?tab= keeps the open tab.
 export default function AssessmentPage({ params, searchParams }: PageProps<"/classes/[id]/tests/[testId]">) {
   return (
-    <main className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+    <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <Suspense fallback={<ClassSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id, testId }, query]) => (
           <AssessmentBuilder courseId={id} testId={testId} tab={query.tab} isNew={query.new === "1"} />

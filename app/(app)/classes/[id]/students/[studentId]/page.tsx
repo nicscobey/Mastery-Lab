@@ -30,7 +30,7 @@ export const metadata: Metadata = {
 // Previous / Next within the period picked on the Students tab.
 export default function StudentPage({ params, searchParams }: PageProps<"/classes/[id]/students/[studentId]">) {
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
       <Suspense fallback={<ClassSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id, studentId }, query]) => (
           <Student
@@ -160,7 +160,7 @@ async function Student({
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="space-y-6">
-          <section aria-labelledby="work" className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+          <section aria-labelledby="work" className="overflow-hidden rounded-xl border border-slate-300 bg-white shadow-xs">
             <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
               <h2 id="work" className="text-base font-semibold text-slate-900">
                 Work
@@ -324,7 +324,7 @@ function SkillsTable({
     ? groups.map((g) => ({ title: g.title, rows: skills.filter((s) => s.unitId === g.id) })).filter((g) => g.rows.length > 0)
     : [{ title: null, rows: skills }];
   return (
-    <section aria-labelledby="skills" className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+    <section aria-labelledby="skills" className="overflow-hidden rounded-xl border border-slate-300 bg-white shadow-xs">
       <h2 id="skills" className="px-5 py-3 text-base font-semibold text-slate-900">
         {title}
       </h2>

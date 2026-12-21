@@ -43,7 +43,7 @@ export function StudentsRoster({
   const shownRemoved = q ? removed.filter((r) => r.name.toLowerCase().includes(q)) : removed;
 
   return (
-    <section aria-labelledby="roster" className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+    <section aria-labelledby="roster" className="overflow-hidden rounded-xl border border-slate-300 bg-white shadow-xs">
       <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
         <h2 id="roster" className="text-base font-semibold text-slate-900">
           Students

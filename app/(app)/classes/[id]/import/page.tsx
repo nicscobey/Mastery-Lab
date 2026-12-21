@@ -23,8 +23,8 @@ export const metadata: Metadata = {
 // earlier import's report.
 export default function CourseImportPage({ params, searchParams }: PageProps<"/classes/[id]/import">) {
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Suspense fallback={<div aria-busy="true" aria-label="Loading" className="h-64 rounded-xl border border-slate-200 bg-white" />}>
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+      <Suspense fallback={<div aria-busy="true" aria-label="Loading" className="h-64 rounded-xl border border-slate-300 bg-white" />}>
         {Promise.all([params, searchParams]).then(([{ id }, query]) => (
           <CourseImport courseId={id} report={typeof query.report === "string" ? query.report : null} />
         ))}

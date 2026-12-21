@@ -21,7 +21,7 @@ export const metadata: Metadata = {
 // practice, labs and tests that aren't graded too.
 export default function GradesPage({ params, searchParams }: PageProps<"/classes/[id]/grades">) {
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
       <Suspense fallback={<ClassSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id }, query]) => (
           <Grades courseId={id} query={readGradesQuery(query)} />
@@ -61,7 +61,7 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
       />
 
       {grades.pastYear ? (
-        <p className="rounded-xl border border-slate-200 bg-white px-5 py-6 text-sm text-slate-600">
+        <p className="rounded-xl border border-slate-300 bg-white px-5 py-6 text-sm text-slate-600">
           Grades show the current school year only. This class is from {formatSchoolYear(content.course.schoolYear)}.
         </p>
       ) : (

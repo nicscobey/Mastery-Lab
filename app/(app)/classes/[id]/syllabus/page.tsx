@@ -26,7 +26,7 @@ export const metadata: Metadata = {
 // and print, once shown. ?preview=1 shows the teacher the student's page.
 export default function SyllabusPage({ params, searchParams }: PageProps<"/classes/[id]/syllabus">) {
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10 print:max-w-none print:p-0">
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10 print:max-w-none print:p-0">
       <Suspense fallback={<ClassSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id }, query]) => (
           <SyllabusTab id={id} preview={query.preview === "1"} />

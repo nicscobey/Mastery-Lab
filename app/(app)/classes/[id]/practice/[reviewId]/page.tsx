@@ -33,7 +33,7 @@ export const metadata: Metadata = {
 // keeps the open tab.
 export default function PracticePage({ params, searchParams }: PageProps<"/classes/[id]/practice/[reviewId]">) {
   return (
-    <main className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+    <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <Suspense fallback={<ClassSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id, reviewId }, query]) => (
           <Practice courseId={id} reviewId={reviewId} tab={query.tab} isNew={query.new === "1"} />

@@ -722,7 +722,7 @@ function Sitting({
                 scrolled. Nothing position: fixed goes in here: the header's
                 backdrop blur would trap it. */}
             <div className="sticky top-0 z-20 space-y-2" data-testid="test-top">
-            <header className="-mx-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white/95 px-4 py-3 shadow-xs backdrop-blur">
+            <header className="-mx-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-300 bg-white/95 px-4 py-3 shadow-xs backdrop-blur">
               <div className="min-w-0">
                 <p className="truncate font-semibold text-slate-900">
                   {state.title}
@@ -804,7 +804,7 @@ function Sitting({
             </div>
 
             {phase === "gate" ? (
-              <div className="rounded-xl border border-slate-200 bg-white p-6 text-center">
+              <div className="rounded-xl border border-slate-300 bg-white p-6 text-center">
                 <h2 className="text-lg font-semibold text-slate-900">The {kindWord} opens in full screen</h2>
                 <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">
                   The clock is running. Stay on this screen until you submit: leaving full screen, switching tabs or
@@ -888,7 +888,7 @@ function Sitting({
                 </ol>
                 )}
                 <nav aria-label="Questions" className="order-first lg:order-none">
-                  <div className="sticky top-24 rounded-xl border border-slate-200 bg-white p-3">
+                  <div className="sticky top-24 rounded-xl border border-slate-300 bg-white p-3">
                     <p className="text-xs font-medium text-slate-500">Questions</p>
                     <ol className="mt-2 grid grid-cols-6 gap-1.5 lg:grid-cols-4">
                       {paper.map((q, i) => {
@@ -1099,7 +1099,7 @@ function QuestionCard({
 }) {
   const points = Number(q.points);
   return (
-    <li id={`question-${number}`} className="scroll-mt-28 rounded-xl border border-slate-200 bg-white p-5" data-testid="test-question">
+    <li id={`question-${number}`} className="scroll-mt-28 rounded-xl border border-slate-300 bg-white p-5" data-testid="test-question">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-sm font-semibold text-slate-500">
           Question {number} · {points} {points === 1 ? "point" : "points"}
@@ -1301,7 +1301,7 @@ function Done({
     );
   return (
     <div className="space-y-5" data-testid="test-done">
-      <div className="rounded-xl border border-slate-200 bg-white p-6">
+      <div className="rounded-xl border border-slate-300 bg-white p-6">
         <h1 ref={headingRef} tabIndex={-1} className="text-xl font-semibold text-slate-900 outline-none">
           {doneHeading(status, byTimer)}
         </h1>
@@ -1337,7 +1337,7 @@ export function AnswerList({ answers }: { answers: NonNullable<MyResult["answers
             <PassageView html={a.passage.html} fold />
           </li>
         )}
-        <li className="rounded-xl border border-slate-200 bg-white p-5">
+        <li className="rounded-xl border border-slate-300 bg-white p-5">
           <p className="text-sm font-semibold text-slate-500">
             Question {a.position} ·{" "}
             {a.correct ? (
@@ -1456,7 +1456,7 @@ export function TestRules({
     closesAt && inBrowser ? new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(new Date(closesAt)) : "…";
   const late = closesAt ? lateStartNote(kindWord, closesAt, minutes, now, closeLabel) : null;
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-6" data-testid="test-rules">
+    <div className="rounded-xl border border-slate-300 bg-white p-6" data-testid="test-rules">
       <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">{kind === "test" ? "Test" : "Quiz"}</p>
       <h1 className="mt-1 text-2xl font-semibold text-slate-900">{title}</h1>
       <p className="mt-1 text-slate-600" data-testid="test-size">

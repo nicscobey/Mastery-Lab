@@ -13,7 +13,7 @@ export function StarWeeks({
 }) {
   const top = Math.max(1, ...(weeks ?? []).map((w) => w.stars));
   return (
-    <section aria-labelledby="star-weeks" className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs" data-testid="star-weeks">
+    <section aria-labelledby="star-weeks" className="overflow-hidden rounded-xl border border-slate-300 bg-white shadow-xs" data-testid="star-weeks">
       <header className="px-5 py-3">
         <h2 id="star-weeks" className="text-base font-semibold text-slate-900">
           Practice, last 4 weeks

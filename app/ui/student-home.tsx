@@ -91,7 +91,7 @@ function ClassCard({ course }: { course: StudentCourse }) {
   return (
     <Link
       href={`/classes/${course.id}`}
-      className="block rounded-xl border border-slate-200 bg-white p-5 shadow-xs hover:border-brand-300"
+      className="block rounded-xl border border-slate-300 bg-white p-5 shadow-xs hover:border-brand-300"
       data-testid="student-class-card"
     >
       <p className="flex items-center gap-2 font-semibold text-slate-900">

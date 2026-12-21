@@ -184,7 +184,7 @@ export function UnitWork({
             key={g.id}
             id={`unit-${g.id}`}
             open={g.id === openId}
-            className="group overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs"
+            className="group overflow-hidden rounded-xl border border-slate-300 bg-white shadow-xs"
             data-testid="student-unit"
           >
             <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-5 py-4 hover:bg-slate-50">

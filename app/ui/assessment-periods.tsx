@@ -1,5 +1,6 @@
 "use client";
 
+import { Caret } from "@/app/ui/caret";
 import Link from "next/link";
 import { useId, useMemo, useState } from "react";
 import { GoToTab, useLiveSettings } from "@/app/ui/assessment-shell";
@@ -125,7 +126,7 @@ export function AssessmentPeriodsTab({
   const timeLimit = live?.timeLimit ?? pageTimeLimit;
   const item = live?.item ?? pageItem;
   const sheetTitle = (id: string) => sheets.find((s) => s.id === id)?.title ?? id;
-  if (!inBrowser) return <div className="h-64 rounded-xl border border-slate-200 bg-white" aria-busy="true" data-drawing="" />;
+  if (!inBrowser) return <div className="h-64 rounded-xl border border-slate-300 bg-white" aria-busy="true" data-drawing="" />;
   return (
     <div className="space-y-6" data-testid="periods-tab">
       {blockers.length > 0 && !archived && (
@@ -142,7 +143,7 @@ export function AssessmentPeriodsTab({
       )}
 
       {assigned.length > 0 && (
-        <section aria-labelledby="assigned-heading" className="rounded-xl border border-slate-200 bg-white">
+        <section aria-labelledby="assigned-heading" className="rounded-xl border border-slate-300 bg-white">
           <h2 id="assigned-heading" className="border-b border-slate-100 px-5 py-3 text-base font-semibold text-slate-900">
             Dates and settings by period
           </h2>
@@ -341,7 +342,7 @@ function AssignPlanner({
         : null;
 
   return (
-    <section id="assign-planner" aria-labelledby={`${id}-heading`} className="scroll-mt-24 space-y-5 rounded-xl border border-slate-200 bg-white p-5" data-testid="assign-planner">
+    <section id="assign-planner" aria-labelledby={`${id}-heading`} className="scroll-mt-24 space-y-5 rounded-xl border border-slate-300 bg-white p-5" data-testid="assign-planner">
       <h2 id={`${id}-heading`} className="text-base font-semibold text-slate-900">
         {more ? "Assign to more periods" : "Assign"}
       </h2>
@@ -392,7 +393,7 @@ function AssignPlanner({
               disabled={busy !== null || rows.length === 0 || !schoolDays}
               onClick={() => setPicking((v) => !v)}
             >
-              {QUICK_FILL_LABELS.on_day} ▾
+              {QUICK_FILL_LABELS.on_day} <Caret open={picking} />
             </button>
             <button type="button" className={secondaryButtonClass} disabled={busy !== null || rows.length === 0} onClick={() => void runFill("take_home")}>
               {busy === "take_home" ? "Filling…" : QUICK_FILL_LABELS.take_home}
@@ -654,7 +655,7 @@ export function MonthPicker({ days, busy, onPick, onClose }: { days: SchoolDays;
   if (!month) return null;
   return (
     <div
-      className="mt-3 w-full max-w-sm rounded-xl border border-slate-200 bg-white p-3 shadow-sm"
+      className="mt-3 w-full max-w-sm rounded-xl border border-slate-300 bg-white p-3 shadow-sm"
       data-testid="month-picker"
       onKeyDown={(e) => {
         if (e.key === "Escape") onClose();

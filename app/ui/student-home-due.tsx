@@ -34,7 +34,7 @@ export function StudentHomeDue({ data, children }: { data: StudentHomeData; chil
     return (
       <div aria-busy="true" data-drawing="" className="space-y-8">
         <p className="mt-2 h-5 w-64 rounded bg-slate-100" />
-        <div className="h-48 rounded-xl border border-slate-200 bg-white" />
+        <div className="h-48 rounded-xl border border-slate-300 bg-white" />
       </div>
     );
   }
@@ -129,7 +129,7 @@ function Due({ data, children }: { data: StudentHomeData; children?: React.React
 
       {soon.length > 0 && <TestsCard soon={soon} after={after} now={now} />}
 
-      <section className="mt-8 rounded-xl border border-slate-200 bg-white shadow-xs" data-tour="my-assignments" data-testid="homework">
+      <section className="mt-8 rounded-xl border border-slate-300 bg-white shadow-xs" data-tour="my-assignments" data-testid="homework">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
           <h2 className="text-base font-semibold text-slate-900">My work</h2>
           <div role="group" aria-label="Show my work as" className="inline-flex rounded-lg border border-slate-300 p-0.5">

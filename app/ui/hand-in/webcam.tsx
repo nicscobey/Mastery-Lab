@@ -154,7 +154,7 @@ export function Webcam({
 
   const canTake = state.kind === "live" && problem === null && room > 0;
   return (
-    <section aria-labelledby="webcam-heading" className="space-y-3 rounded-xl border border-slate-200 bg-white p-4" data-testid="webcam">
+    <section aria-labelledby="webcam-heading" className="space-y-3 rounded-xl border border-slate-300 bg-white p-4" data-testid="webcam">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id="webcam-heading" className="text-sm font-semibold text-slate-900">
           This computer&rsquo;s camera

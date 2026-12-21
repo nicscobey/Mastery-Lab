@@ -20,8 +20,8 @@ export default function ActivityPage({
   params,
 }: PageProps<"/classes/[id]/practice/[reviewId]/periods/[periodId]/students/[studentId]">) {
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Suspense fallback={<div className="h-64 rounded-xl border border-slate-200 bg-white" />}>
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+      <Suspense fallback={<div className="h-64 rounded-xl border border-slate-300 bg-white" />}>
         {params.then(({ id, reviewId, periodId, studentId }) => (
           <Activity courseId={id} reviewId={reviewId} classId={periodId} studentId={studentId} />
         ))}

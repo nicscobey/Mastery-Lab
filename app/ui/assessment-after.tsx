@@ -1,5 +1,6 @@
 "use client";
 
+import { DetailsCaret } from "@/app/ui/caret";
 import { useState, useTransition } from "react";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { shiftAssessmentDates } from "@/lib/assessment-actions";
@@ -10,9 +11,9 @@ import { shiftAssessmentDates } from "@/lib/assessment-actions";
 /** More ▾: a small menu of less frequent actions (Duplicate, Archive). */
 export function MoreMenu({ children }: { children: React.ReactNode }) {
   return (
-    <details className="relative" data-testid="more-menu">
+    <details className="group relative" data-testid="more-menu">
       <summary className={`${secondaryButtonClass} cursor-pointer list-none [&::-webkit-details-marker]:hidden`} aria-label="More actions">
-        More <span aria-hidden>▾</span>
+        More <DetailsCaret />
       </summary>
       <div className="absolute right-0 z-40 mt-1 flex min-w-44 flex-col items-stretch gap-1 rounded-lg border border-slate-200 bg-white p-2 shadow-lg">
         {children}

@@ -17,7 +17,7 @@ import { STUDENT_PRACTICE_TOUR } from "@/app/ui/tutorial-steps";
 import { createFullscreenGrace } from "@/lib/fullscreen-grace";
 import { MASTERY_RULE } from "@/lib/mastery-rule";
 import type { AttemptItem, AttemptView } from "@/lib/practice";
-import { afterAward, goalLine, reactionLine, resultsLine, type StarsInfo } from "@/lib/quest";
+import { afterAward, goalLine, reactionLine, reactionMood, resultsLine, resultsMood, type StarsInfo } from "@/lib/quest";
 import { goalText, meetsRule, moreRightNeeded } from "@/lib/student-pages";
 import {
   finishAttempt,
@@ -528,7 +528,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   );
 
   if (phase === "loading") {
-    return <div className="h-96 rounded-xl border border-slate-200 bg-white" aria-busy="true" />;
+    return <div className="h-96 rounded-xl border border-slate-300 bg-white" aria-busy="true" />;
   }
 
   if (phase === "device") {
@@ -582,6 +582,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           voided={counts.voided}
           reached={reachedRun}
           line={resultsLine({ answered: counts.answered, correct: counts.correct, reached: reachedRun })}
+          mood={resultsMood({ answered: counts.answered, correct: counts.correct, reached: reachedRun })}
           stars={
             showStars && starInfo ? (
               <>
@@ -912,6 +913,12 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
                     <>
                       <SaltySays
                         size={48}
+                        mood={reactionMood({
+                          isCorrect: shown.feedback.isCorrect,
+                          comeback: shown.comeback ?? false,
+                          reached: shown.reached ?? false,
+                          goal: Boolean(showStars && shown.feedback.stars?.goalReachedNow),
+                        })}
                         line={
                           // Reaching Proficient comes first; then the day's goal.
                           showStars && shown.feedback.stars?.goalReachedNow && !shown.reached

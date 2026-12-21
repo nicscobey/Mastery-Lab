@@ -75,7 +75,7 @@ export function StudentQuestionPanel({
   return (
     <section
       aria-labelledby={`${id}-h`}
-      className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-xs"
+      className="space-y-4 rounded-xl border border-slate-300 bg-white p-4 shadow-xs"
       data-testid="video-question"
       data-question-id={question.id}
     >

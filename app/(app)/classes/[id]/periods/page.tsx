@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 // reopen a class's periods in one place.
 export default function ManagePeriodsPage({ params }: PageProps<"/classes/[id]/periods">) {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
       <Suspense fallback={<ClassSkeleton />}>{params.then(({ id }) => <ManagePeriods courseId={id} />)}</Suspense>
     </main>
   );
