@@ -47,8 +47,20 @@ No migration.
 - Browser, spec 60 (Chromium): two new tests. Test 3: the Units notice,
   its link, the filtered skill (10 questions), Drafts keeping the filter,
   and turning it off. Test 4: Write new with a described picture; the
-  stored picture is checked in the database. RESULT60
-- Full browser suite: FULLR1
+  stored picture is checked in the database. Spec 60: 9 of 9 pass (rerun after
+  fixing a race in test 3: it now waits for the address after Active).
+- Full browser suite (Chromium and WebKit), run once on `roadmap-dec20`
+  (U6 with all four roadmap branches merged in): 467 passed, 4 failed,
+  0 flaky, 18 skipped (the usual ones), in 2,686 s. None of the four is
+  about this work:
+  - Spec 18 (the live view) and spec 21 after it: the known "spec 18 under
+    heavy load" flake. The database saved Lena's return to full screen at
+    once, but the message to the teacher's live view came late, so her row
+    still said "Away" after 5 seconds (the page's 20-second refresh catches
+    up). Spec 21 needs her to have submitted in spec 18.
+  - Spec 41 (lab speed), both labs at 20 frames a second instead of 30:
+    the computer was busy (load average 35).
+  - Rerun once (specs 18, 21 and 41): 40 passed, 0 failed.
 
 ## Hand test
 
