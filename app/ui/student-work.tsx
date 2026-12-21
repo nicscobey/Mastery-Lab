@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { KindTag } from "@/app/ui/kind-tag";
 import { LinkedResourceLine } from "@/app/ui/linked-resources";
 import { LocalTime } from "@/app/ui/local-time";
 import { ProgressBar } from "@/app/ui/progress-bar";
@@ -18,43 +19,17 @@ export const assignmentPath = (id: string) => `/assignments/${id}`;
 export const attemptPath = (id: string) => `/attempts/${id}`;
 export const studentSkillsPath = (courseId: string) => `/classes/${courseId}/skills`;
 
-/** "Practice", "Lab", "Quiz", "Test" or "Video". */
+/**
+ * "Practice", "Lab", "Quiz", "Test", "Video", "Hand-in" or "Read", in the
+ * same quiet look as the teacher's units page (app/ui/kind-tag.tsx).
+ */
 export function KindLabel({ kind = "practice", testKind }: { kind?: "practice" | "lab" | "test" | "video" | "handin" | "resource"; testKind?: "quiz" | "test" }) {
-  if (kind === "handin") {
-    return (
-      <span className="inline-flex w-16 shrink-0 justify-center rounded-md bg-fuchsia-50 px-2 py-0.5 text-xs font-semibold text-fuchsia-800">Hand-in</span>
-    );
-  }
-  if (kind === "resource") {
-    return (
-      <span className="inline-flex w-16 shrink-0 justify-center rounded-md bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-800">Read</span>
-    );
-  }
-  if (kind === "video") {
-    return (
-      <span className="inline-flex w-16 shrink-0 justify-center rounded-md bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-800">Video</span>
-    );
-  }
-  if (kind === "test") {
-    return (
-      <span className="inline-flex w-16 shrink-0 justify-center rounded-md bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">
-        {testKind === "quiz" ? "Quiz" : "Test"}
-      </span>
-    );
-  }
-  return kind === "lab" ? (
-    <span className="inline-flex w-16 shrink-0 justify-center rounded-md bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">
-      Lab
-    </span>
-  ) : (
-    <span className="inline-flex w-16 shrink-0 justify-center rounded-md bg-accent-50 px-2 py-0.5 text-xs font-semibold text-accent-700">
-      Practice
-    </span>
-  );
+  const word = kind === "test" ? (testKind === "quiz" ? "Quiz" : "Test") : kind === "resource" ? "Read" : undefined;
+  return <KindTag kind={kind} word={word} width="sm:w-20" />;
 }
 
 function LinkedResources({ a }: { a: StudentAssignment }) {
-  return <LinkedResourceLine kind={a.kind} resources={a.resources} className="relative z-10 basis-full text-sm text-slate-600 sm:pl-20" />;
+  return <LinkedResourceLine kind={a.kind} resources={a.resources} className="relative z-10 basis-full text-sm text-slate-600 sm:pl-24" />;
 }
 
 /**

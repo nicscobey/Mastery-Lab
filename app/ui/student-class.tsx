@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { KindTag } from "@/app/ui/kind-tag";
 import { classSyllabusPath, studentResourcePath } from "@/lib/paths";
 import { extraCreditText } from "@/lib/star-extra-credit";
 import type { MyExtraCredit } from "@/lib/star-extra-credit-data";
@@ -458,11 +459,7 @@ function NoteRow({ n }: { n: StudentNoteItem }) {
   if (n.kind === "link" || n.kind === "file") {
     // Like a resource's row (R3): a word tag, the title, and one action.
     const detail = n.kind === "link" ? siteName(n.url ?? "") : n.file ? `${fileKindText(n.file.mime)} · ${fileSizeText(n.file.bytes)}` : "";
-    const tag = (
-      <span className="inline-flex w-16 shrink-0 justify-center rounded-md bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-800">
-        {n.kind === "link" ? "Link" : "File"}
-      </span>
-    );
+    const tag = <KindTag kind={n.kind} width="sm:w-20" />;
     const titleClass = ROW_LINK;
     const actionClass = "relative z-10 w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800";
     return (

@@ -2,7 +2,7 @@
 
 import { Environment } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useRef } from "react";
 import * as THREE from "three";
 import type { Mood } from "@/lib/labs/core/guide";
 import { SALTY_LAYER } from "../stage/layers";
@@ -11,20 +11,14 @@ import { Salty, type PortraitPose } from "./salty";
 
 // Development only (app/dev-salty): Salty's lab portrait, drawn the way the
 // lab draws it, in the mood given by ?mood=, with or without goggles
-// (?goggles=1). scripts/salty-portraits.mjs photographs the square.
+// (?goggles=1), passed in by the page. scripts/salty-portraits.mjs photographs the square.
 
 const LIGHTING = ["/labs/room/lighting/room.webp", "/labs/room/lighting/room-gain.webp", "/labs/room/lighting/room.json"];
 const MOODS: Mood[] = ["happy", "confident", "excited", "focused", "worried", "thinking"];
 
-export function SaltyPortraitCapture() {
-  const [mood, setMood] = useState<Mood>("happy");
-  const [goggles, setGoggles] = useState(false);
-  useEffect(() => {
-    const q = new URLSearchParams(window.location.search);
-    const m = q.get("mood") as Mood | null;
-    if (m && MOODS.includes(m)) setMood(m);
-    setGoggles(q.get("goggles") === "1");
-  }, []);
+export function SaltyPortraitCapture(props: { mood?: string; goggles: boolean }) {
+  const mood: Mood = MOODS.includes(props.mood as Mood) ? (props.mood as Mood) : "happy";
+  const goggles = props.goggles;
   const slot = useRef<HTMLDivElement>(null);
   const head = useRef<PortraitPose | null>(null);
   const voice = useRef(0);

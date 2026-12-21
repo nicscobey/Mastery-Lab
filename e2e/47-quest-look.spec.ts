@@ -36,6 +36,11 @@ test("a run: today's skills, Start run, the mission's steps, Salty's reaction, a
   expect(await skills.count()).toBeGreaterThan(0);
   for (const text of await skills.allTextContents()) expect(text).toMatch(/(Not started|Developing( · \d+ more right)?|Proficient)$/);
   await expect(page.getByTestId("salty-says-line")).not.toBeEmpty();
+  // His face matches the moment, and it's his practice picture (no lab goggles), drawn.
+  await expect(page.getByTestId("salty-says")).toHaveAttribute("data-mood", /^(confident|happy)$/);
+  const face = page.getByTestId("salty-says-face");
+  await expect(face).toHaveAttribute("src", /\/practice\/salty-(confident|happy)\.webp$/);
+  await expect.poll(() => face.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(192);
   await expect(page.locator("body")).not.toContainText(/master|points/i);
 
   await page.getByRole("button", { name: "Start run" }).click();
@@ -52,6 +57,9 @@ test("a run: today's skills, Start run, the mission's steps, Salty's reaction, a
   await expect(page.getByTestId("salty-says-line")).toHaveText(
     /^Salty: (That's right\. Nice work!|Nice comeback!.*|You reached Proficient in .+!|Not quite\..*)$/,
   );
+  // Right: pleased or thrilled; wrong: thinking it through (never worried).
+  const line = await page.getByTestId("salty-says-line").textContent();
+  await expect(page.getByTestId("salty-says")).toHaveAttribute("data-mood", line?.includes("Not quite") ? "thinking" : /^(happy|excited)$/);
   await page.getByRole("button", { name: "End session" }).click();
   const results = page.getByTestId("quest-results");
   await expect(results.getByRole("heading", { name: "Run complete!" })).toBeVisible();

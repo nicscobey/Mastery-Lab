@@ -51,7 +51,7 @@ async function OpenFile({ noteId }: { noteId: string }) {
         {f.isTeacher ? (
           <nav aria-label="Breadcrumb" className="text-sm text-slate-600">
             <Link href={back} className="font-medium hover:text-slate-900">
-              ‹ {f.courseName ?? "Back to the class"}
+              ← {f.courseName ?? "Back to the class"}
             </Link>
             {f.unitTitle && (
               <>

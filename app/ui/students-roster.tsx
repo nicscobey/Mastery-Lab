@@ -87,12 +87,12 @@ export function StudentsRoster({
                 return (
                   <tr key={`${r.studentId}:${r.periodId}`} className={`border-t border-slate-100 ${flagged ? "bg-amber-50/60" : ""}`}>
                     {/* Named by the student alone (their email is below it, for reading and search). */}
-                    <th scope="row" aria-label={r.name} className="px-5 py-3 font-semibold">
+                    <th scope="row" aria-label={r.name} className="min-w-56 px-5 py-3 font-semibold">
                       <Link href={studentHref[r.studentId]} className="text-slate-900 hover:text-brand-700">
                         {r.name}
                       </Link>
                       {r.email && (
-                        <span className="block text-xs font-normal break-all text-slate-500" data-testid="roster-email">
+                        <span className="block text-xs font-normal wrap-anywhere text-slate-500" data-testid="roster-email">
                           {r.email}
                         </span>
                       )}

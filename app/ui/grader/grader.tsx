@@ -844,7 +844,7 @@ function TopLinks({ resultsHref, title }: { resultsHref: string; title: string }
   return (
     <div className="flex min-w-0 items-center gap-2">
       <Link href={resultsHref} className="text-sm font-medium text-brand-700 hover:underline" data-testid="grader-back">
-        ‹ Results
+        ← Results
       </Link>
       <h1 className="truncate text-base font-semibold text-slate-900">{title}</h1>
     </div>

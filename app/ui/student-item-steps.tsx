@@ -56,14 +56,14 @@ async function placeOf(here: ItemKey) {
   return null;
 }
 
-/** "‹ Unit 4: Moles": back to the class page with that unit open. */
+/** "← Unit 4: Moles": back to the class page with that unit open. */
 export async function UnitBackLink({ here }: { here: ItemKey }) {
   const place = await placeOf(here);
   if (!place) return null;
   const href = place.unit ? `/classes/${place.course.id}?unit=${place.unit.id}#unit-${place.unit.id}` : `/classes/${place.course.id}`;
   return (
     <Link href={href} className="text-sm font-medium text-slate-600 hover:text-slate-900 print:hidden" data-testid="item-unit-link">
-      &lsaquo; {place.unit?.title ?? place.course.name}
+      &larr; {place.unit?.title ?? place.course.name}
     </Link>
   );
 }

@@ -66,13 +66,24 @@ const KIND_ICON: Record<BoardActivity["kind"], React.ReactNode> = {
   text: <path d="M3 4h10M3 8h10M3 12h6" />,
 };
 
-export function KindTag({ kind, width = "w-24" }: { kind: BoardActivity["kind"]; testKind?: "quiz" | "test"; width?: string }) {
-  const word = KIND_WORD[kind];
+export function KindTag({
+  kind,
+  width = "sm:w-24",
+  word: own,
+}: {
+  kind: BoardActivity["kind"];
+  testKind?: "quiz" | "test";
+  width?: string;
+  /** Another word for the kind (students see "Quiz" or "Test", not "Assessment"). */
+  word?: string;
+}) {
+  const word = own ?? KIND_WORD[kind];
   if (KIND_LOOK === "pill") {
-    return <span className={`inline-block ${width} rounded-md px-2 py-0.5 text-center text-xs font-semibold ${PILL[kind]}`}>{word}</span>;
+    return <span className={`inline-block w-24 rounded-md px-2 py-0.5 text-center text-xs font-semibold ${PILL[kind]}`}>{word}</span>;
   }
   return (
-    <span className={`inline-flex ${width} shrink-0 items-center gap-1.5 text-xs font-medium text-slate-600`} data-kind-tag={kind}>
+    <span className={`inline-flex ${width} shrink-0 items-center gap-1.5 text-xs font-medium text-slate-600`}
+      title={word} data-kind-tag={kind}>
       <svg
         aria-hidden="true"
         viewBox="0 0 16 16"
@@ -85,7 +96,8 @@ export function KindTag({ kind, width = "w-24" }: { kind: BoardActivity["kind"];
       >
         {KIND_ICON[kind]}
       </svg>
-      {word}
+      {/* At phone width only the icon shows, so the title has room; the word is still read out. */}
+      <span className="sr-only sm:not-sr-only">{word}</span>
     </span>
   );
 }

@@ -416,7 +416,7 @@ function HomeworkRow({
   const period = h.period ? ` (${h.period})` : "";
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-5 py-3" data-testid="student-assignment" data-kind={h.kind}>
-      <KindTag kind={h.kind} width="w-20" />
+      <KindTag kind={h.kind} width="sm:w-20" />
       <div className="min-w-0 flex-1 basis-56">
         <Link href={h.page} className="block truncate font-medium text-slate-900 hover:text-brand-700">
           {h.title}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  afterAward, awardText, goalLine, howStarsWork, parseRace, missionSteps, missionTitle, reactionLine, resultsLine, startLine, statusWords, stepsText, weekText,
+  afterAward, awardText, goalLine, howStarsWork, parseRace, missionSteps, missionTitle, reactionLine, reactionMood, resultsLine, resultsMood, startLine, startMood, statusWords, stepsText, weekText,
   type QuestSkill, type StarAward, type StarsInfo,
 } from "../quest";
 
@@ -114,4 +114,21 @@ test("the period race: read as given, never with names; fewer than 2 periods is 
     parseRace({ unit_title: "Moles", periods: [{ label: "P1", pct: 40, mine: true }, { label: "P2", pct: 120 }] }),
     { unitTitle: "Moles", periods: [{ label: "P1", pct: 40, mine: true }, { label: "P2", pct: 100, mine: false }] },
   );
+});
+
+test("Salty's face follows the moment, and a wrong answer is never 'worried'", () => {
+  assert.equal(startMood([skill({ status: "developing" })]), "confident");
+  assert.equal(startMood([skill({ status: "proficient" })]), "happy");
+  assert.equal(startMood([]), "confident");
+  const r = { isCorrect: true, comeback: false, reached: false };
+  assert.equal(reactionMood(r), "happy");
+  assert.equal(reactionMood({ ...r, comeback: true }), "excited");
+  assert.equal(reactionMood({ ...r, reached: true }), "excited");
+  assert.equal(reactionMood({ ...r, goal: true }), "excited");
+  assert.equal(reactionMood({ ...r, isCorrect: false }), "thinking");
+  assert.equal(reactionMood({ ...r, isCorrect: false, goal: true }), "excited");
+  assert.equal(resultsMood({ answered: 5, correct: 5, reached: [] }), "excited");
+  assert.equal(resultsMood({ answered: 5, correct: 3, reached: ["Molar mass"] }), "excited");
+  assert.equal(resultsMood({ answered: 5, correct: 3, reached: [] }), "happy");
+  assert.equal(resultsMood({ answered: 0, correct: 0, reached: [] }), "confident");
 });

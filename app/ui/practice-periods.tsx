@@ -481,7 +481,8 @@ function AssignPlanner({
 
       <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-slate-600" data-testid="assign-summary">
-          {blockedReason && !blocked && problems.length > 0 ? blockedReason : practiceAssignSummary(rows.map((p) => ({ label: p.label, dueAt: plans[p.id].dueAt })), fill, zone)}
+          {/* The reason Assign is off shows once, under the button (assign-blocked). */}
+          {practiceAssignSummary(rows.map((p) => ({ label: p.label, dueAt: plans[p.id].dueAt })), fill, zone)}
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <GoToTab tab="settings" className={secondaryButtonClass}>
