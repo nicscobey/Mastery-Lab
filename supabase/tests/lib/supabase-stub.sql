@@ -117,6 +117,7 @@ create table storage.objects (
   bucket_id  text references storage.buckets (id),
   name       text,
   metadata   jsonb,
+  created_at timestamptz default now(),
   unique (bucket_id, name)
 );
 alter table storage.buckets owner to postgres;

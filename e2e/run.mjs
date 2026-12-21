@@ -22,7 +22,7 @@
 // 6. Merges the results into one report (npx playwright show-report) and
 //    e2e/.run/results.json, prints a summary, and exits 1 if any test failed.
 import { spawn, execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { copyFileSync, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, loadavg } from 'node:os';
 import path from 'node:path';
@@ -138,6 +138,10 @@ async function prepareDatabase() {
     log('test database ready: empty, with every migration.');
   }
   process.env.E2E_SUPABASE_STATUS = statusText; // for the seed, the fixtures and Playwright
+  // The daily jobs' secrets, for this run only (spec 84 calls the picture
+  // cleanup and adds the key's hash to the test database itself).
+  process.env.E2E_CRON_SECRET = randomBytes(32).toString('hex');
+  process.env.E2E_JOB_KEY = randomBytes(32).toString('base64url');
   const { localSupabase } = await import('./local-supabase.mjs');
   const supabase = localSupabase(); // throws unless every address is on this machine
   return {
@@ -149,6 +153,8 @@ async function prepareDatabase() {
     STEMWISE_ICAL_FIXTURES_DIR: path.join(E2E, '.ical'),
     STEMWISE_DEV_PAGES: '1',
     STEMWISE_E2E_BUILD: '1',
+    CRON_SECRET: process.env.E2E_CRON_SECRET,
+    CALENDAR_SYNC_KEY: process.env.E2E_JOB_KEY,
     NEXT_TELEMETRY_DISABLED: '1',
   };
 }
