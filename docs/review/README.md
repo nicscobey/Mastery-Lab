@@ -25,6 +25,20 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Prod fixes: grader saving, unit files, preview pictures (Dec 21, 2026)
+
+Branch `prod-fixes-dec21` (from `main`), not pushed. Review:
+`docs/review/prod-fixes-dec21.md`.
+
+- The grader and "Add a file" now save through the server, which also fixes
+  "You've been signed out" right after signing in. Real teachers were
+  likely hitting this too.
+- Pictures show in an assessment's "Preview as student"; "Save and add a
+  question" keeps the passage; the Text row's eye and ⋯ stay on the row.
+- Checks pass except the lab frame-rate test, which fails the same on
+  `main` tonight (screen asleep). Rerun it with the Mac awake, then it's
+  ready for "deploy prod-fixes-dec21". No migration.
+
 # Production hand test (the Dec 21, 2026 deploy)
 
 Everything below went live together. These are only the things automated
