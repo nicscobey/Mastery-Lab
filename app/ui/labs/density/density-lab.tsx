@@ -379,15 +379,14 @@ export default function DensityLab({ access }: { access: LabAccess }) {
     bench.samples.forEach((s, i) => {
       const id = `sample-${i + 1}`;
       if (s.wet) items[id] = { label: `Dry ${sampleName(i)} on the paper towel`, activate: () => withHand("dry", { type: "dry", sample: i }) };
-      else if (s.at === "dish" || s.at === "towel")
-        items[id] = {
-          label: `Pick up ${sampleName(i)}`,
-          activate: () =>
-            picks.pickUp(id, sampleName(i), {
-              balance: { label: `Put ${sampleName(i)} on the balance`, activate: () => withHand("to_balance", { type: "to_balance", sample: i }, i) },
-              cylinder: { label: `Put ${sampleName(i)} in the cylinder`, activate: () => offerCylinder(i) },
-            }),
-        };
+      else if (s.at === "dish" || s.at === "towel") {
+        const toBalance = { label: `Put ${sampleName(i)} on the balance`, activate: () => withHand("to_balance", { type: "to_balance", sample: i }, i) };
+        const toCylinder = { label: `Put ${sampleName(i)} in the cylinder`, activate: () => offerCylinder(i) };
+        // Guided: only the right place glows (weigh first, then the cylinder). Free play: either.
+        const weighed = bench.rows[i].massG !== null;
+        const places: Record<string, PickItem> = !guided ? { balance: toBalance, cylinder: toCylinder } : weighed ? { cylinder: toCylinder } : { balance: toBalance };
+        items[id] = { label: `Pick up ${sampleName(i)}`, activate: () => picks.pickUp(id, sampleName(i), places) };
+      }
       else if (s.at === "balance" || s.at === "carried") items[id] = { label: `Put ${sampleName(i)} in the cylinder`, activate: () => offerCylinder(i) };
       else if (s.at === "cylinder") items[id] = cylinderItem;
     });

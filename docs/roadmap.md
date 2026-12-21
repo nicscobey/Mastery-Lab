@@ -153,6 +153,8 @@ free; repeats cost points. Update the "Scoring rubric" section of
 
 Found in Nic's hand test of `density-balance`. Parked: Nic wants to get back
 to the course side first. Density stays Coming soon until these are done.
+**Items 1 and 2 built 2026-12-21** on branch `density-fixes`, not live
+(`docs/review/density-fixes.md`); item 3 still needs Nic's list.
 
 ### 1. The cylinder glows too early
 

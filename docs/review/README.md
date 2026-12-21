@@ -38,6 +38,14 @@ and hand test: `docs/review/roles.md`; design: `docs/roles-design.md`.
 - Two migrations, new things only; the database can go first. Full
   browser suite: 539 passed, 0 failed.
 
+# Density lab: two hand-test fixes (Dec 21, 2026)
+
+Branch `density-fixes` (from `ui-polish`), not pushed. Review and hand
+test: `docs/review/density-fixes.md`. Guided: only the balance glows for a
+sample not yet weighed; the cylinder's water has a curved meniscus. Density
+stays Coming soon; your list of "other errors" (roadmap item 3) is still
+needed. No migration.
+
 # UI/UX polish for teachers and students (Dec 21, 2026)
 
 Branch `ui-polish` (from `prod-fixes-dec21`, which it includes), not
