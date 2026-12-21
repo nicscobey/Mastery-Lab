@@ -235,6 +235,9 @@ export function describe(error: DbError): string | null {
   if (error.message.includes("a random block asks for more questions than its skill has")) {
     return "A random block asks for more questions than its skill has. Lower its number, or add questions to the skill.";
   }
+  if (error.message.includes("a random block can't be made from whole passage groups")) {
+    return "A random block can't be made from whole passage groups. Change how many it draws, or add questions that don't use a passage to its skill.";
+  }
   if (/students have started this (test|assessment), so its questions/.test(error.message)) {
     return "Students have started this assessment, so its questions, time limit and shuffles can't change.";
   }
