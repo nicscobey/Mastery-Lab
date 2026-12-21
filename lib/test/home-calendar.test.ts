@@ -124,3 +124,21 @@ test("arrow keys move between days; Page Up/Down by month; other keys do nothing
   assert.equal(dayKey(moveDay(d, "PageUp")!), "2026-11-17");
   assert.equal(moveDay(d, "a"), null);
 });
+
+test("a hand-in is homework on the calendar: on its due day, Late when handed in late (release-dec20)", () => {
+  const items = calendarItems(
+    [
+      hw({ kind: "handin", id: "h1", title: "Lab photos", dueAt: iso(2026, 12, 16, 22), finished: true, late: true, page: "/hand-ins/h1" }),
+      hw({ kind: "handin", id: "h2", title: "Worksheet", dueAt: iso(2026, 12, 18, 15), page: "/hand-ins/h2" }),
+    ],
+    [],
+    NOW,
+  );
+  assert.deepEqual(
+    items.map((i) => [i.key, i.kind, i.href, i.status.word, dayKey(new Date(i.at))]),
+    [
+      ["handin:h1", "handin", "/hand-ins/h1", "Late", "2026-12-16"],
+      ["handin:h2", "handin", "/hand-ins/h2", "3:00 PM", "2026-12-18"],
+    ],
+  );
+});
