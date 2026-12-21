@@ -191,20 +191,24 @@ Left for later when pictures in questions were built
 (`docs/review/question-pictures.md`):
 
 - **A bank filter "Pictures without a description"**, so a teacher can
-  find the pictures students using screen readers can't hear.
+  find the pictures students using screen readers can't hear. **Built
+  2026-12-20, not live yet:** `docs/review/pictures-no-description.md`.
 - **Clean up abandoned pictures:** a picture uploaded in the editor and
   never saved stays in storage and counts toward the teacher's 1 GB.
   Remove such files after a day or so.
 - **Pictures in the test builder's quick "Write new" form** (today they're
-  added in the question bank editor).
+  added in the question bank editor). **Built 2026-12-20, not live yet:**
+  `docs/review/pictures-no-description.md`.
 - **Pictures in the single-quiz Canvas import** (Skills › Import from
   Canvas). The course import brings them (P2); the single-quiz import still
-  leaves questions with pictures behind.
+  leaves questions with pictures behind. **Built 2026-12-20, not live
+  yet:** `docs/review/quiz-import-pictures.md`.
 - **Pictures in unit-video questions.** Video questions have no pictures
   yet, so a bank question with pictures can't be added to a video
   (`docs/review/video-number-answers.md`, decision 7). Add the question
   editor's picture tools to the video's question editor, and let students
-  of the period see them.
+  of the period see them. **Built 2026-12-20, not live yet:**
+  `docs/review/video-question-pictures.md`.
 - **Clean up pictures from canceled Canvas imports** (same clean-up as
   abandoned uploads).
 
@@ -744,6 +748,8 @@ at a time. Ideas for a better flow:
   `docs/carry-progress-design.md`.
 
 ### 3. Guess the subject from the class name
+
+**Built 2026-12-20, not live yet:** `docs/review/subject-guess.md`.
 
 - When making a new class, the **Subject** dropdown doesn't default to
   Chemistry. It starts empty and waits for the class name.

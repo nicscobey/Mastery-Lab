@@ -35,6 +35,246 @@ Each has a recommended answer in the place named.
    in `docs/resources-design.md` §1a either way).
 5. **R6 (videos stored in STEMwise)** waits on your video hosting choice
    (`docs/resources-design.md` §5).
+6. *(Answered Dec 20: built on `units-hiding-rules`.)* Graded practice
+   nobody has started can now be hidden before its due date.
+7. *(Answered Dec 20: built on `units-hiding-rules`.)* Hidden headings and
+   text no longer leave a trace for students.
+
+8. **A random draw that meets a passage (roadmap, "Random N from a
+   skill, pulling a whole passage group").** Today a random block of N
+   draws N single questions. A question about a passage shows with its
+   passage, but its sister questions may not come. Bringing the whole
+   group changes what's on each student's paper, so it waits for you:
+   - **A (recommended):** a passage's questions come together and count
+     as that many of the N. Whole groups are drawn while they fit, and
+     single questions fill the rest, so every student still gets exactly
+     N questions and the same points. If a skill is only passages and N
+     can't be made exactly, the builder says so before you assign.
+   - **B:** a passage counts as one draw. Students may get different
+     numbers of questions (and points).
+   - **C:** keep today's way.
+   Say "A", "B" or "C".
+
+9. **Cleaning up unused picture files (roadmap, pictures in questions).**
+   A picture uploaded in an editor but never saved, or brought in by a
+   Canvas import that was then cancelled, stays in storage and counts
+   toward your 1 GB. Removing them deletes files, so it waits for you.
+   Recommended: once a day, remove only files that no question, choice,
+   explanation, passage or import points at and that are more than 2 days
+   old, and list what was removed in a log you can read. Say "clean up"
+   and I'll build it.
+
+# Roadmap: pictures and the subject guess (Dec 20, 2026)
+
+Four roadmap items, each on its own branch, all tested together on
+`roadmap-dec20` (U6 plus all four merged in). Checks on the combination:
+typecheck, lint, unit 703 of 703, DB 553 of 553; full browser suite 467
+passed, 4 failed (specs 18 and 21: the known live-view flake, Lena's
+return was saved but reached the teacher late; spec 41: the computer was
+busy), rerun once 40 of 40.
+
+- **Pictures without a description + pictures in "Write new"**
+  (`pictures-no-description`, from U6): a folded notice above Units counts
+  pictures with no description and links to the skill, filtered to them
+  (an amber "Pictures without a description" chip). The test builder's
+  "Write new" form now takes pictures, like the bank editor. No migration.
+  Spec 60: 9 of 9. Review: `docs/review/pictures-no-description.md`.
+- **Pictures in the single-quiz Canvas import** (`quiz-import-pictures`,
+  from U6): your export now brings 215 more questions (10 still stay
+  behind). **Look at:** this import now uses the course import's reader,
+  so equations become text, too-long explanations are dropped (not the
+  question), and an explanation with a video is left out whole. No
+  migration. Review: `docs/review/quiz-import-pictures.md`.
+- **Pictures in unit-video questions** (`video-question-pictures`, from
+  U6): the video's question editor gets the picture tools; bank questions
+  with pictures can now be added to a video; students see the pictures
+  while watching (feedback pictures only after a wrong try). One
+  migration (a new table, read-only to students); push the database and
+  code together. Review: `docs/review/video-question-pictures.md`.
+- **Guess the subject from the class name** (`subject-guess`, from main):
+  the Subject list starts empty and fills in from names like "AP Bio" or
+  "Honors Chem"; once you pick one, typing doesn't change it; it must be
+  chosen before saving. No migration. Review: `docs/review/subject-guess.md`.
+
+# Canvas import: headings, links and home-page tables (U6, Dec 20, 2026)
+
+- **`canvas-units-import`** (U6, from `units-hiding-rules`, with K6
+  merged in: the first branch with both lines of work together). A Canvas
+  module's text headers become Headings and its outside links become Link
+  items, in Canvas's order (indents dropped). A front page holding a table
+  of dated rows can become units ("Turn it into units", "Keep it as a
+  page" or "Both"), with dates moved to this school year. New choice:
+  "Everything starts hidden" (default) or "Keep what was published in
+  Canvas". Links to Google Docs and the like are flagged; links into
+  Canvas are never kept. Your course: 80 headers → 80 headings, 8 links (5
+  flagged), no front-page table (yours is links only). **Look at:**
+  imported units now start hidden (before, they showed); "Keep what was
+  published" never shows practice or assessments, since the import
+  assigns nothing; dates move by whole weeks, so a Monday stays a Monday.
+  One migration; the database can go first, after K6's and U5's. Checks:
+  unit 684, DB 547, build, import specs 41 of 41; full browser suite 458 passed, 2 failed (specs 18 and 21, a one-off: rerun 33 of 33). Review:
+  `docs/review/canvas-units-import.md`.
+
+# Hiding rules (your answers to items 6 and 7, Dec 20, 2026)
+
+- **`units-hiding-rules`** (from `units-week-view`): graded practice
+  nobody has started can be hidden before its due date. Once any student
+  has done anything in it, it waits for its due date as before, and the
+  message now says students have started it. A hidden heading or text no
+  longer leaves a trace for students (its place in the list isn't sent to
+  them). Stored scores and attempts aren't touched. One migration; the
+  database can go first. Checks: unit 636, DB 518 (new tests run as the
+  student, and fail without the migration), specs 70, 72, 75, 77: 29 of
+  29; full browser suite 452 passed, 0 failed. Review:
+  `docs/review/units-hiding-rules.md`.
+
+# Week by week (U5, Dec 20, 2026)
+
+- **`units-week-view`** (U5, from `student-unit-page`): a second view of
+  the Units tab, "View: List | Week by week". Each heading starts a row
+  of days with three columns: In class, Homework and work due, and Read,
+  watch, use. It has the same eyes, ⋯ menu and Select as List, plus drag
+  to another day and "+ Add a day". Class settings › Units chooses which
+  view students start in, and students can switch. **Look at:** typing
+  (a Text's words, a heading's title) stays in List; in the week view,
+  moving is by drag only, and the keyboard moves are in List; a dropped
+  item goes last in its day; a student's switch isn't saved between
+  visits. Fixed
+  during checks: a save dropped `?view=week`, so a reload went back to
+  List. One migration (adds a column, default List); the database can go
+  first. Checks: unit 636, DB 517, spec 77 9 of 9 in both browsers; full browser suite 446 passed, 2 failed: spec 75 (U4's), whose fixed-point click landed below the window once U5's view switch moved the row down. Fixed the test; spec 75 rerun 11 of 11. Review: `docs/review/units-week-view.md`.
+
+# Canvas passages come over (K6, Dec 20, 2026; part of it)
+
+- **`canvas-passages`** (K6, from `shared-passages`): a Canvas reading
+  passage (a New Quizzes "stimulus") comes over as a K5 passage, with
+  its questions grouped under it, in banks and quizzes. Your course: 10
+  passages and 31 questions in them come over. Questions that come over:
+  2,226 before, 2,257 after. 14 questions stay behind, because their
+  passage is only a video. **Look at:** a question never comes over
+  without its passage; the same passage used in two skills becomes two
+  passages; the one-quiz import doesn't bring passages yet; 6 blocks of
+  text with no questions stay behind until K5's text blocks are built.
+  One migration; the database can go first (after K5's). Checks: DB 490
+  of 490; unit 618; full browser suite 420 passed, 0 failed. Fixed
+  during checks: spec 78 failed twice in Chrome because the test's
+  made-up course gave seven passage questions the same Canvas ids as
+  another bank's, so the import rightly kept them as "already here". The
+  test data now gives them their own ids; the app is unchanged. Review:
+  `docs/review/canvas-passages.md`.
+
+# Shared passages (K5, Dec 20, 2026; part of it)
+
+- **`shared-passages`** (K5, from `canvas-fill-in-blanks`): a reading
+  passage in a skill with its questions grouped under it. Students see it
+  above the card in practice, once before its questions on a test (with
+  "Back to the passage"), and shuffling keeps a passage's questions
+  together. Review, the teacher's paper and print show it. Changing a
+  passage students have seen makes a new version. **Not built yet** (in
+  the review doc): text blocks on tests, pictures in passages, and a side
+  column on wide screens. Fixed during checks: a refused Canvas file could
+  show no message. One migration; the database can go first. Review:
+  `docs/review/shared-passages.md`.
+
+# Canvas fill-in questions come over (K4, Dec 20, 2026)
+
+- **`canvas-fill-in-blanks`** (K4, from `fill-in-blanks`): Canvas
+  fill-in-the-blank, dropdown and Short answer questions (New Quizzes and
+  classic) come over as Fill in the blanks, in the course import and the
+  one-quiz import. Your course: 84 of its 85 fill-in questions (194
+  blanks, 36 of them menus); the last one belongs to a reading passage
+  (K6). Questions that come over: 2,142 before, 2,226 after. **Look at:**
+  more than one typo allowed in Canvas becomes one; answers that are only
+  numbers become number blanks; Canvas's "regular expression" rule stays
+  behind. One migration; the database can go first (after K3's). Review:
+  `docs/review/canvas-fill-in-blanks.md`.
+
+# Fill in the blanks (K3, Dec 20, 2026)
+
+- **`fill-in-blanks`** (K3, from `all-that-apply`): blanks inside a
+  question's sentence: typed (exact, one typo allowed, or contains;
+  capitals can matter), dropdown, or number. "Add a blank" or type `__`.
+  Practice says which blanks are right and needs all of them; tests give
+  part points (right blanks out of blanks). Review, the teacher's paper,
+  results (each blank's most common wrong answer), print and the answer key
+  all show them. One migration (turns on `fuzzystrmatch`, which Supabase
+  offers); the database can go first. Review: `docs/review/fill-in-blanks.md`.
+
+# The student's class page (U4, Dec 20, 2026)
+
+- **`student-unit-page`** (U4, from `unit-links-files`): students get an
+  "Up next" strip, the units laid out as the teacher has them, whole rows
+  that open with status words (Not started, Keep going, Late, Missing),
+  "Opens …" for scheduled work, "My skills here", ✓ Opened on resources,
+  and Next / Previous plus "‹ Unit" on every item page. Finding what's due
+  tomorrow took under 0.6 s. Fixed during checks: late-policy ticks made
+  before the page was ready were lost. One migration; the database can go
+  first. Review: `docs/review/student-unit-page.md`.
+
+# Units: links and files (U3, Dec 20, 2026)
+
+- **`unit-links-files`** (U3, from `unit-headings`): a **Link** (title,
+  address, opens in a new tab; never a Canvas address) and a **File** (one
+  uploaded file that opens on its own STEMwise page in the browser's
+  viewer) as items in a unit, with the same eye, order and Remove as
+  headings. Hidden ones never reach students; a file opens only through
+  its item. One migration; the database can go first. Review:
+  `docs/review/unit-links-files.md`.
+
+# Units: headings and text (U2, Dec 20, 2026)
+
+- **`unit-headings`** (U2, from `units-visibility`): headings (with
+  optional dates) and short text notes typed right in a unit's list,
+  moved and shown with the eye like any item; "+ Add to unit" in three
+  groups and a "+" between rows; a unit overview in the full editor.
+  Students see shown ones in order; hidden ones never reach them. One
+  migration; the database can go first. Review:
+  `docs/review/unit-headings.md`.
+
+# Units: show and hide from the list (U1, Dec 20, 2026)
+
+- **`units-visibility`** (U1, from `canvas-pages`): an eye on every item
+  and unit (hidden, shown, or shows on a date), a small panel to show
+  graded work to all or some periods with a Due, "can't show yet" reasons
+  with a link to the fix, Select for several at once, and "See as a
+  student" for any period. Nothing in a hidden unit reaches students. The
+  "Draft" tag and "Not assigned yet" column are gone. One migration; the
+  database can go first. **Waiting for you:** item 6 above. Review:
+  `docs/review/units-visibility.md`.
+
+# All that apply (K2, Dec 20, 2026)
+
+- **`all-that-apply`** (K2, from `more-choices`): a question can have
+  several right choices ("Select all that apply."). Practice counts it right
+  only when every box is right and says how far off ("You found 2 of the
+  3…"); tests give part points. Shown in review, the teacher's paper,
+  results and print (square boxes). Canvas "Multiple answers" questions now
+  come over. **Look at:** ticking every box on a test earns 0, even where
+  the part-points formula would give something (decision 1). One
+  migration; the database can go first. Review:
+  `docs/review/all-that-apply.md`.
+
+# Up to 20 choices (K1, Dec 20, 2026)
+
+- **`more-choices`** (K1, from `rich-text-everywhere`): a question can have
+  2 to 20 choices, lettered A to T everywhere (practice, tests, print,
+  review), with a quiet note past 10. The Canvas import now brings over
+  questions with 7 to 20 choices (+10 from your course). Existing questions
+  read exactly as before. One migration; the database can go first.
+  Review: `docs/review/more-choices.md`.
+
+# Canvas pages, files and the syllabus come over (R5, Dec 20, 2026)
+
+- **`canvas-pages`** (R5, from `syllabus`): the Canvas import now brings
+  pages as draft resources in their units, the front page and the
+  syllabus (into the Syllabus tab, as a draft), and the files pages use
+  (uploaded from your computer during review). Pictures, PDFs and links
+  between pages keep working; links back to Canvas keep only their words.
+  Files no page uses stay behind unless you untick "Leave out". Assignments
+  say "set up the hand-in". Your course: 172 page items, 15 files used by
+  pages (10 MB), 473 unused files (128 MB). Fixed during checks: files from
+  the export uploaded without a type and were refused. One migration; the
+  database can go first. Review: `docs/review/canvas-pages.md`.
 
 # Pinned resources and the Syllabus tab (R4, Dec 20, 2026)
 
