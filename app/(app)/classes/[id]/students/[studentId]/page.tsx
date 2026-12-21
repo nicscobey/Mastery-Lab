@@ -12,7 +12,7 @@ import { StarWeeks } from "@/app/ui/star-weeks";
 import { StudentSettings, UnitPicker } from "@/app/ui/student-settings";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { requireTeacher } from "@/lib/auth";
-import { KindTag } from "@/app/ui/units-board";
+import { KindTag } from "@/app/ui/kind-tag";
 import { AcceptLateWork } from "@/app/ui/lab-assignment-forms";
 import { formatScore, labStatusText } from "@/lib/lab-grades";
 import { reportHref } from "@/lib/labs/registry";

@@ -1,5 +1,6 @@
 "use client";
 
+import { KindTag } from "@/app/ui/kind-tag";
 import { LinkedResourceLine } from "@/app/ui/linked-resources";
 import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
@@ -415,19 +416,7 @@ function HomeworkRow({
   const period = h.period ? ` (${h.period})` : "";
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-5 py-3" data-testid="student-assignment" data-kind={h.kind}>
-      <span
-        className={`inline-flex w-16 shrink-0 justify-center rounded-md px-2 py-0.5 text-xs font-semibold ${
-          h.kind === "lab"
-            ? "bg-brand-50 text-brand-700"
-            : h.kind === "video"
-              ? "bg-sky-50 text-sky-700"
-              : h.kind === "handin"
-                ? "bg-violet-50 text-violet-800"
-                : "bg-accent-50 text-accent-700"
-        }`}
-      >
-        {h.kind === "lab" ? "Lab" : h.kind === "video" ? "Video" : h.kind === "handin" ? "Hand-in" : "Practice"}
-      </span>
+      <KindTag kind={h.kind} width="w-20" />
       <div className="min-w-0 flex-1 basis-56">
         <Link href={h.page} className="block truncate font-medium text-slate-900 hover:text-brand-700">
           {h.title}

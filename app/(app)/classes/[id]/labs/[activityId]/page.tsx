@@ -11,7 +11,7 @@ import { WaiveLate } from "@/app/ui/waive-late";
 import { deductionLabel } from "@/lib/late-policy";
 import { LocalTime } from "@/app/ui/local-time";
 import { StatusBadge } from "@/app/ui/student-class-list";
-import { KindTag } from "@/app/ui/units-board";
+import { KindTag } from "@/app/ui/kind-tag";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
 import { getClassLab, type ClassLabDetail, type LabPeriodRow, type LabResultRow } from "@/lib/class-labs";

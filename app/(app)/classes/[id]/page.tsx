@@ -16,7 +16,7 @@ import { requireUser } from "@/lib/auth";
 import { findTeacherClass, getClassContent, getClassProficiency } from "@/lib/class-content";
 import { periodsLabel, proficientLabel, shortPeriod } from "@/lib/class-units";
 import { getLab } from "@/lib/labs/registry";
-import { KindTag } from "@/app/ui/units-board";
+import { KindTag } from "@/app/ui/kind-tag";
 import { getWatchList } from "@/lib/dashboard";
 import { getCoursePeriodRace } from "@/lib/game-data";
 import { getMyStarExtraCredit } from "@/lib/star-extra-credit-data";

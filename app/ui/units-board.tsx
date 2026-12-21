@@ -1,5 +1,6 @@
 "use client";
 
+import { KindTag } from "@/app/ui/kind-tag";
 import { DetailsCaret } from "@/app/ui/caret";
 import Link from "next/link";
 import { useActionState, useId, useRef, useState, useTransition } from "react";
@@ -1674,96 +1675,6 @@ function SkillRow({
  * kind column says: docs/one-page-builder-design.md §17), the same width so
  * titles line up.
  */
-/**
- * How an item's kind is shown (docs/ui-polish-dec21.md §5). "quiet": a small
- * gray icon and the kind's word, no colored pill (the default since Dec 21:
- * with ten kinds, the colored pills were noisy). "pill": the old colored
- * pills. One constant, so it's easy to switch back.
- */
-const KIND_LOOK: "quiet" | "pill" = "quiet";
-
-const KIND_WORD: Record<BoardActivity["kind"], string> = {
-  practice: "Practice",
-  lab: "Lab",
-  test: "Assessment",
-  handin: "Hand-in",
-  video: "Video",
-  resource: "Resource",
-  link: "Link",
-  file: "File",
-  heading: "Heading",
-  text: "Text",
-};
-
-const PILL: Record<BoardActivity["kind"], string> = {
-  practice: "bg-accent-50 text-accent-700",
-  lab: "bg-brand-50 text-brand-700",
-  test: "bg-amber-50 text-amber-800",
-  handin: "bg-fuchsia-50 text-fuchsia-800",
-  video: "bg-sky-50 text-sky-800",
-  resource: "bg-violet-50 text-violet-800",
-  link: "bg-violet-50 text-violet-800",
-  file: "bg-violet-50 text-violet-800",
-  heading: "bg-slate-100 text-slate-700",
-  text: "bg-slate-100 text-slate-700",
-};
-
-/** 16 px line icons, one per kind (stroke only, in the text's color). */
-const KIND_ICON: Record<BoardActivity["kind"], React.ReactNode> = {
-  // A target: practice until proficient.
-  practice: (
-    <>
-      <circle cx="8" cy="8" r="6" />
-      <circle cx="8" cy="8" r="2.5" />
-    </>
-  ),
-  // A flask.
-  lab: <path d="M6 2h4M6.5 2v4L3 13a1 1 0 0 0 .9 1.5h8.2A1 1 0 0 0 13 13L9.5 6V2" />,
-  // A checklist.
-  test: <path d="M3 4.5l1.2 1.2L6.5 3.5M3 10.5l1.2 1.2 2.3-2.2M9 5h4M9 11h4" />,
-  // A page going into a tray.
-  handin: <path d="M8 2v7M5.5 6.5 8 9l2.5-2.5M2.5 10v3a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-3" />,
-  // A play button.
-  video: (
-    <>
-      <rect x="2" y="3" width="12" height="10" rx="2" />
-      <path d="M7 6v4l3-2z" />
-    </>
-  ),
-  // An open book.
-  resource: <path d="M8 4.5C6.5 3.3 4.5 3 2.5 3v9.5c2 0 4 .3 5.5 1.5 1.5-1.2 3.5-1.5 5.5-1.5V3c-2 0-4 .3-5.5 1.5zM8 4.5V14" />,
-  // A chain link.
-  link: <path d="M7 9a2.5 2.5 0 0 0 3.5 0l2-2A2.5 2.5 0 0 0 9 3.5l-.6.6M9 7a2.5 2.5 0 0 0-3.5 0l-2 2A2.5 2.5 0 0 0 7 12.5l.6-.6" />,
-  // A page with a folded corner.
-  file: <path d="M9 2H4.5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V5.5zM9 2v3.5h3.5" />,
-  heading: <path d="M4 3v10M12 3v10M4 8h8" />,
-  text: <path d="M3 4h10M3 8h10M3 12h6" />,
-};
-
-export function KindTag({ kind }: { kind: BoardActivity["kind"]; testKind?: "quiz" | "test" }) {
-  const word = KIND_WORD[kind];
-  if (KIND_LOOK === "pill") {
-    return <span className={`inline-block w-24 rounded-md px-2 py-0.5 text-center text-xs font-semibold ${PILL[kind]}`}>{word}</span>;
-  }
-  return (
-    <span className="inline-flex w-24 items-center gap-1.5 text-xs font-medium text-slate-600" data-kind-tag={kind}>
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 16 16"
-        className="size-4 shrink-0 text-slate-500"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        {KIND_ICON[kind]}
-      </svg>
-      {word}
-    </span>
-  );
-}
-
 /** Shows that the row or unit can be dragged (the whole row is the drag source). */
 function DragHandle() {
   return (

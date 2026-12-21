@@ -7,7 +7,7 @@ import { extraCreditText } from "@/lib/star-extra-credit";
 import type { ClassGrades } from "@/lib/grades-data";
 import { reportHref } from "@/lib/labs/registry";
 import { graderPath, labActivityPath, practiceStudentPath, studentPath, testPaperPath, testResultsPath, videoPath } from "@/lib/paths";
-import { KindTag } from "@/app/ui/units-board";
+import { KindTag } from "@/app/ui/kind-tag";
 import { AcceptLateWork } from "@/app/ui/lab-assignment-forms";
 
 /**
