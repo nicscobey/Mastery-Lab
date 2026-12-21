@@ -112,7 +112,7 @@ export function studyLabel(proficient: number, total: number): string {
 // Homework -----------------------------------------------------------------------
 
 export type HomeHomework = {
-  kind: "practice" | "lab" | "video";
+  kind: "practice" | "lab" | "video" | "handin";
   id: string;
   title: string;
   courseId: string;
@@ -242,7 +242,7 @@ export function distinctClassColors<T extends { color: string }>(classes: T[]): 
 // The calendar feed ----------------------------------------------------------------
 
 export type FeedEvent = {
-  kind: "quiz" | "test" | "practice" | "lab" | "video";
+  kind: "quiz" | "test" | "practice" | "lab" | "video" | "handin";
   id: string;
   title: string;
   className: string;

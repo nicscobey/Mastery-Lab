@@ -395,6 +395,51 @@ Not deployed.
   read-only database function (the prompt said none: students couldn't
   read the school calendar otherwise). Review: `docs/review/home-calendar.md`.
 
+# Photo hand-in, grader and calendar (Dec 19, 2026)
+
+From `docs/hand-in-grader-calendar-design.md` (queue C1, H1, H2, G1, G2).
+Not deployed. C1 is on its own branch, `home-calendar`.
+
+- **`grader-student-view`** (G2, from `grader`): **what the student sees.**
+  Once scores are released, the student's page shows the score, the rubric
+  rows, the note and the numbered comments next to their work with the
+  marks drawn on it; earlier versions keep their own score and comments.
+  "Download with comments" (student and teacher) makes a PDF copy with the
+  marks drawn in and a comments page; "Download all (zip)" on the hand-in
+  gives one such PDF per student in a period. No migration. Spec 41's
+  titration speed test is to rerun on a quiet computer before deploying.
+  Review: `docs/review/grader-student-view.md`.
+- **School-year dashes (asked for again): nothing to build.** It was fixed
+  and went live on Dec 18 (`school-year-dash`); every dash spelling is
+  accepted.
+- **`grader`** (G1, from `hand-in-camera`): **the grader.** From Results
+  (or a Grades cell, or "Handed in late"), one screen per student: the
+  PDF page by page with thumbnails; comment pins (with saved comments to
+  reuse), highlight, draw, text, box, ✓ and ✕, in three colors, with
+  Undo; rubric buttons and number keys, a note; J/K for the next student
+  (it opens at once: the next one is loaded ahead); Hide names. Everything
+  saves as you go. Scores go into Grades with the late policy (and
+  waivers). "When do students see scores?" per hand-in (as soon as it's
+  graded, after the last time to hand in, or when you show them). Spec 41's
+  density speed test is to rerun on a quiet computer before deploying.
+  One migration; the database can go first, after H2's. Review:
+  `docs/review/grader.md`.
+- **`hand-in-camera`** (H2, from `photo-hand-in`): **hand in from a
+  computer.** "Use this computer's camera" (a live sharpness meter; takes
+  the picture by itself when the page is steady) and "Use your phone" (a QR
+  code or a short code; the phone needs no sign-in and sees only the first
+  name and title; its photos appear on the computer). Each page says where
+  it came from. One migration; the database can go first, after H1's.
+  Review: `docs/review/hand-in-camera.md`.
+- **`photo-hand-in`** (H1, from `main`): **photo hand-in.** A new item kind,
+  Hand-in, on the Units tab: instructions, points, an optional rubric, dates
+  and the late policy. Students add photos or PDFs (from the phone's camera
+  or files); blurry and dark photos are flagged and must be retaken; the
+  draft is saved; "Hand in N pages" makes one PDF that the student and the
+  teacher both see; "Hand in again" keeps the earlier versions. Teacher
+  Results and Needs attention. One migration (new tables, a private storage
+  bucket); the database can go first. Review: `docs/review/photo-hand-in.md`.
+
 # Game mode, steps 2 to 4 (Dec 18, 2026)
 
 Built from Nic's answers in `docs/game-mode-design.md`. Branches in order,

@@ -25,6 +25,8 @@ import {
   classStudentsPath,
   resourcePath,
   classUnitsPath,
+  graderPath,
+  handInPath,
   labActivityPath,
   practicePath,
   practiceStudentPath,
@@ -120,7 +122,9 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
                 ? f.paused
                   ? "Their time has closed; a day after, it's submitted automatically"
                   : "Graded test"
-                : "Graded practice"
+                : f.work.kind === "handin"
+                  ? "Hand-in"
+                  : "Graded practice"
             : "Work is open in their period",
         reasons: <AttentionNote note={{ text: flagText(f), dueAt: f.kind === "missing" ? f.dueAt : null }} />,
         viewHref:
@@ -131,7 +135,11 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
                 ? f.paused
                   ? testLivePath(courseId, f.work.testId, f.periodId)
                   : testResultsPath(courseId, f.work.testId, f.periodId)
-                : practiceStudentPath(courseId, f.work.reviewId, f.periodId, f.studentId)
+                : f.work.kind === "handin"
+                  ? f.late
+                    ? graderPath(courseId, f.work.handInId, f.periodId, f.studentId)
+                    : handInPath(courseId, f.work.handInId, "results")
+                  : practiceStudentPath(courseId, f.work.reviewId, f.periodId, f.studentId)
             : studentPath(courseId, f.studentId),
         // A paused test goes once resumed or submitted, not by Mark as helped.
         dismiss: f.kind === "missing" && f.paused ? null : dismissFlag.bind(null, f.studentId, targetOf(f)),

@@ -22,7 +22,8 @@ export type AttentionFlag =
       work:
         | { kind: "practice"; assignmentId: string; reviewId: string }
         | { kind: "lab"; labAssignmentId: string; activityId: string; labId: string }
-        | { kind: "test"; periodTestId: string; testId: string };
+        | { kind: "test"; periodTestId: string; testId: string }
+        | { kind: "handin"; handInAssignmentId: string; handInId: string };
       /** The practice's title or the lab's name. */
       title: string;
       /** The student's own deadline. */
@@ -54,6 +55,7 @@ export type AttentionTarget =
   | { kind: "missing"; assignmentId: string }
   | { kind: "missing_lab"; labAssignmentId: string }
   | { kind: "missing_test"; periodTestId: string }
+  | { kind: "missing_handin"; handInAssignmentId: string }
   | { kind: "inactive"; periodId: string };
 
 export const targetOf = (flag: AttentionFlag): AttentionTarget =>
@@ -63,7 +65,9 @@ export const targetOf = (flag: AttentionFlag): AttentionTarget =>
       ? { kind: "missing_lab", labAssignmentId: flag.work.labAssignmentId }
       : flag.work.kind === "test"
         ? { kind: "missing_test", periodTestId: flag.work.periodTestId }
-        : { kind: "missing", assignmentId: flag.work.assignmentId };
+        : flag.work.kind === "handin"
+          ? { kind: "missing_handin", handInAssignmentId: flag.work.handInAssignmentId }
+          : { kind: "missing", assignmentId: flag.work.assignmentId };
 
 /**
  * "Missing: Moles practice" (the due date is shown next to it, in the viewer's time zone);
@@ -71,6 +75,7 @@ export const targetOf = (flag: AttentionFlag): AttentionTarget =>
  */
 export function flagText(flag: AttentionFlag): string {
   if (flag.kind === "missing" && flag.paused) return `Paused: resume or submit ${flag.title}`;
+  if (flag.kind === "missing" && flag.work.kind === "handin") return flag.late ? `Handed in late: ${flag.title}` : `Missing: ${flag.title}`;
   if (flag.kind === "missing") return flag.late ? `Late: review grade for ${flag.title}` : `Missing: ${flag.title}`;
   return `Inactive: no work in ${flag.quietDays} ${flag.quietDays === 1 ? "day" : "days"}`;
 }
@@ -82,7 +87,7 @@ export async function getAttentionFlags(teacherId: string, courseId?: string): P
   const missingQuery = () => {
     const rows = supabase
       .from("student_missing_work")
-      .select("kind, assignment_id, lab_assignment_id, assessment_assignment_id, activity_id, class_id, course_id, student_id, review_id, effective_due_at, late, paused")
+      .select("kind, assignment_id, lab_assignment_id, assessment_assignment_id, hand_in_assignment_id, activity_id, class_id, course_id, student_id, review_id, effective_due_at, late, paused")
       .eq("teacher_id", teacherId);
     return (courseId ? rows.eq("course_id", courseId) : rows).order("activity_id").order("class_id").order("student_id");
   };
@@ -100,15 +105,27 @@ export async function getAttentionFlags(teacherId: string, courseId?: string): P
   const reviewIds = [...new Set((missing.data ?? []).filter((r) => r.review_id).map((r) => r.review_id as string))];
   const labActivityIds = [...new Set((missing.data ?? []).filter((r) => r.kind === "lab").map((r) => r.activity_id as string))];
   const testActivityIds = [...new Set((missing.data ?? []).filter((r) => r.kind === "test").map((r) => r.activity_id as string))];
-  const [profiles, reviews, labActivities, testActivities] = await Promise.all([
+  const handInActivityIds = [...new Set((missing.data ?? []).filter((r) => r.kind === "handin").map((r) => r.activity_id as string))];
+  const [profiles, reviews, labActivities, testActivities, handInActivities] = await Promise.all([
     rowsFor(studentIds, (ids) => supabase.from("profiles").select("id, display_name").in("id", ids).order("id")),
     rowsFor(reviewIds, (ids) => supabase.from("reviews").select("id, title").in("id", ids).order("id")),
     labActivityIds.length ? supabase.from("activities").select("id, lab_id").in("id", labActivityIds) : none(),
     testActivityIds.length
       ? supabase.from("activities").select("id, assessment_id, assessments(title)").in("id", testActivityIds)
       : none(),
+    handInActivityIds.length
+      ? supabase.from("activities").select("id, hand_in_id, hand_ins(title)").in("id", handInActivityIds)
+      : none(),
   ]);
-  if (profiles.error || reviews.error || labActivities.error || testActivities.error) throw new Error("Could not load who needs attention.");
+  if (profiles.error || reviews.error || labActivities.error || testActivities.error || handInActivities.error) {
+    throw new Error("Could not load who needs attention.");
+  }
+  const handInOf = new Map(
+    ((handInActivities.data ?? []) as { id: string; hand_in_id: string; hand_ins: { title: string } | { title: string }[] | null }[]).map((a) => [
+      a.id,
+      { handInId: a.hand_in_id, title: (Array.isArray(a.hand_ins) ? a.hand_ins[0]?.title : a.hand_ins?.title) ?? "Hand-in" },
+    ]),
+  );
   const testOf = new Map(
     ((testActivities.data ?? []) as { id: string; assessment_id: string; assessments: { title: string } | { title: string }[] | null }[]).map((a) => [
       a.id,
@@ -140,6 +157,15 @@ export async function getAttentionFlags(teacherId: string, courseId?: string): P
             key: `${r.paused ? "paused-test" : "missing-test"}:${r.assessment_assignment_id}:${r.student_id}`,
             work: { kind: "test", periodTestId: r.assessment_assignment_id, testId: t?.testId ?? "" },
             title: t?.title ?? "Test",
+          };
+        }
+        if (r.kind === "handin") {
+          const h = handInOf.get(r.activity_id);
+          return {
+            ...base,
+            key: `missing-handin:${r.hand_in_assignment_id}:${r.student_id}`,
+            work: { kind: "handin", handInAssignmentId: r.hand_in_assignment_id, handInId: h?.handInId ?? "" },
+            title: h?.title ?? "Hand-in",
           };
         }
         if (r.kind === "lab") {

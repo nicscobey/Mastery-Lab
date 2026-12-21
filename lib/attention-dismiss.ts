@@ -12,6 +12,7 @@ export function validTarget(target: AttentionTarget): boolean {
   if (target.kind === "missing") return isUuid(target.assignmentId);
   if (target.kind === "missing_lab") return isUuid(target.labAssignmentId);
   if (target.kind === "missing_test") return isUuid(target.periodTestId);
+  if (target.kind === "missing_handin") return isUuid(target.handInAssignmentId);
   if (target.kind === "inactive") return isUuid(target.periodId);
   return false;
 }
@@ -29,6 +30,9 @@ export async function dismissTarget(supabase: Awaited<ReturnType<typeof createCl
       p_class_id: null,
       p_lab_assignment_id: target.labAssignmentId,
     });
+  }
+  if (target.kind === "missing_handin") {
+    return supabase.rpc("dismiss_hand_in_attention", { p_student_id: studentId, p_hand_in_assignment_id: target.handInAssignmentId });
   }
   if (target.kind === "missing_test") {
     return supabase.rpc("dismiss_attention", {

@@ -27,9 +27,9 @@ export type CellStatus =
   | "submitted"
   | "excused";
 
-/** One student's work on one practice, lab, test or video in one period (a gradebook_cells, lab_gradebook_cells, test_gradebook_cells or video_gradebook_cells row). */
+/** One student's work on one practice, lab, test, video or hand-in in one period (a gradebook_cells, lab_gradebook_cells, test_gradebook_cells, video_gradebook_cells or hand_in_gradebook_cells row). */
 export type GradeCell = {
-  kind: "practice" | "lab" | "test" | "video";
+  kind: "practice" | "lab" | "test" | "video" | "handin";
   /** The practice's or the lab's assignment in that period. */
   assignmentId: string;
   periodId: string;
@@ -60,6 +60,8 @@ export type GradeCell = {
   lateDeduction?: number;
   /** Videos: every question answered. */
   finished?: boolean;
+  /** Hand-ins: a newer version waits to be graded (the score shown is the earlier one's). */
+  toGrade?: boolean;
   /** The class has a late and missing policy applied: late work counts (reduced) and Missing has its grade. */
   policyOn?: boolean;
 };
@@ -98,9 +100,9 @@ export function cellText(cell: GradeCell | null): { main: string; late: string |
     case "handed_in":
       return { main: percent(cell.currentPct), late: null };
     case "score_pending":
-      return { main: "Handed in · score pending", late: null };
+      return { main: cell.kind === "handin" ? "To grade" : "Handed in · score pending", late: null };
     case "late_score_pending":
-      return { main: "Handed in late · score pending", late: null };
+      return { main: cell.kind === "handin" ? "To grade · late" : "Handed in late · score pending", late: null };
     case "in_progress":
       if (cell.kind !== "practice") return { main: "In progress", late: null };
       return {
@@ -169,6 +171,12 @@ export const labHandedIn = (cell: GradeCell | null) =>
     cell.status === "graded" ||
     cell.status === "complete" ||
     cell.status === "late");
+
+/** A hand-in handed in (for "12 of 29 handed in"). */
+export const handInHandedIn = (cell: GradeCell | null) =>
+  !!cell &&
+  cell.kind === "handin" &&
+  (cell.status === "score_pending" || cell.status === "late_score_pending" || cell.status === "graded" || cell.status === "late");
 
 /** A video with every question answered (for "12 of 29 finished"). Status "late" is finished only after the due time. */
 export const videoFinished = (cell: GradeCell | null) =>

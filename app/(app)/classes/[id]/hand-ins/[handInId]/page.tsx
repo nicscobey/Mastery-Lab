@@ -1,0 +1,114 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { ActionButton } from "@/app/ui/action-button";
+import { MoreMenu } from "@/app/ui/assessment-after";
+import { HandInBuilder } from "@/app/ui/hand-in/hand-in-builder";
+import { VideoBuilderSkeleton } from "@/app/ui/video/video-builder-skeleton";
+import { requireTeacher } from "@/lib/auth";
+import { getClassContent } from "@/lib/class-content";
+import { removeHandIn, setHandInArchived, setHandInPeriodArchived } from "@/lib/hand-in-actions";
+import { getHandInPage } from "@/lib/hand-in-data";
+import { parseHandInTab } from "@/lib/hand-in/settings";
+import { classPath, classUnitsPath } from "@/lib/paths";
+import { getCompletedTutorials } from "@/lib/tutorials";
+
+export const metadata: Metadata = {
+  title: "Hand-in",
+};
+
+// A hand-in in its class (docs/hand-in-grader-calendar-design.md, Part 1):
+// one page with Instructions · Settings · Periods & dates · Results.
+// "+ Add → Hand-in" lands here with ?new=1 (the name selected); ?tab= keeps the tab.
+export default function HandInPage({ params, searchParams }: PageProps<"/classes/[id]/hand-ins/[handInId]">) {
+  return (
+    <main className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+      <Suspense fallback={<VideoBuilderSkeleton />}>
+        {Promise.all([params, searchParams]).then(([{ id, handInId }, query]) => (
+          <HandIn courseId={id} handInId={handInId} tab={query.tab} isNew={query.new === "1"} />
+        ))}
+      </Suspense>
+    </main>
+  );
+}
+
+async function HandIn({ courseId, handInId, tab, isNew }: { courseId: string; handInId: string; tab: unknown; isNew: boolean }) {
+  const user = await requireTeacher();
+  const [content, tutorials] = await Promise.all([getClassContent(user.id, courseId), getCompletedTutorials()]);
+  if (!content) notFound();
+  const page = await getHandInPage(content, handInId);
+  if (!page) notFound();
+  const { handIn, periods, students, started } = page;
+  const unit = content.units.find((u) => u.id === page.unitId);
+  const taken = new Set(periods.map((p) => p.periodId));
+  const unassigned = content.periods.filter((p) => !p.archived && !taken.has(p.id)).map((p) => ({ id: p.id, label: p.label }));
+
+  const more = handIn.archived ? (
+    <ActionButton action={setHandInArchived.bind(null, courseId, handIn.id, false)} label="Unarchive" pendingLabel="Unarchiving…" />
+  ) : (
+    <MoreMenu>
+      {started ? (
+        <ActionButton
+          action={setHandInArchived.bind(null, courseId, handIn.id, true)}
+          label="Archive"
+          pendingLabel="Archiving…"
+          confirmMessage={`Archive ${handIn.title}? Students stop seeing it; what they handed in stays.`}
+        />
+      ) : (
+        <ActionButton
+          action={removeHandIn.bind(null, courseId, handIn.id)}
+          label="Remove from class"
+          pendingLabel="Removing…"
+          tone="danger"
+          confirmMessage={`Remove ${handIn.title} from this class? Nobody has added a page yet, so nothing is lost.`}
+        />
+      )}
+    </MoreMenu>
+  );
+  const rowActions = Object.fromEntries(
+    periods.map((p) => [
+      p.id,
+      p.archived ? (
+        <ActionButton key={p.id} action={setHandInPeriodArchived.bind(null, courseId, p.id, false)} label="Restore" pendingLabel="Restoring…" />
+      ) : (
+        <ActionButton
+          key={p.id}
+          action={setHandInPeriodArchived.bind(null, courseId, p.id, true)}
+          label="Archive"
+          pendingLabel="Archiving…"
+          confirmMessage={`Archive ${handIn.title} in ${p.label}? Students there stop seeing it; what they handed in stays.`}
+        />
+      ),
+    ]),
+  );
+
+  return (
+    <HandInBuilder
+      key={periods.map((p) => `${p.id}:${p.archived}`).join()}
+      courseId={courseId}
+      breadcrumb={
+        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
+          <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
+            {content.course.name}
+          </Link>
+          <span aria-hidden>/</span>
+          <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
+            {unit?.title ?? "No unit"}
+          </Link>
+          <span aria-hidden>/</span>
+          <span className="text-slate-900">Hand-in</span>
+        </nav>
+      }
+      handIn={handIn}
+      periods={periods}
+      unassigned={unassigned}
+      students={students}
+      initialTab={parseHandInTab(tab, periods.length > 0)}
+      isNew={isNew}
+      showTip={!tutorials.has("autosave_tip")}
+      more={more}
+      rowActions={rowActions}
+    />
+  );
+}

@@ -20,7 +20,7 @@
 const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => String(from + i).padStart(2, '0'));
 export const LANES = [
   { name: 'a', prefixes: [...range(0, 14), '32'] },
-  { name: 'b', prefixes: [...range(15, 22), '65', '66', '70', '72', '73', '75', '77'] },
+  { name: 'b', prefixes: [...range(15, 22), '52', '53', '54', '56', '65', '66', '70', '72', '73', '75', '77'] },
   { name: 'c', prefixes: [...range(23, 29), '31', '44', '45', '46', '47', '48', '49', '50', '51', '57', '58', '59', '60', '61', '62', '63', '64', '67', '68', '69', '71', '74', '76', '78', '79'] },
   { name: 'labs', prefixes: ['30', '33', '34', '35', '36', '37', '38', '39', '40'] },
 ];
@@ -28,7 +28,7 @@ export const LANES = [
 // These measure speed or timing (frames a second, a slowed processor, the
 // first moments of a page), so they run last, alone, on a calm machine, as
 // they were written to: the "quiet" lane, after every other lane is done.
-export const QUIET = ['41', '42', '43'];
+export const QUIET = ['41', '42', '43', '55'];
 
 export const laneOf = (file) => {
   const prefix = file.replace(/^.*\//, '').slice(0, 2);

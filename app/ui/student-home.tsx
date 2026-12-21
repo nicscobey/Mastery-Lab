@@ -41,7 +41,7 @@ export async function StudentHome({ userId, displayName }: { userId: string; dis
               <p className="text-xs font-semibold tracking-wide text-brand-700 uppercase">Continue</p>
               <p className="mt-1 font-semibold text-slate-900">Pick up where you left off: {resume.title}</p>
               <p className="mt-0.5 text-sm text-slate-600">
-                {resume.className} · {resume.kind === "lab" ? "Lab · " : resume.kind === "video" ? "Video · " : ""}
+                {resume.className} · {resume.kind === "lab" ? "Lab · " : resume.kind === "video" ? "Video · " : resume.kind === "handin" ? "Hand-in · " : ""}
                 {workLine(resume)}
                 {resume.dueAt && (
                   <>

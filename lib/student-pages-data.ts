@@ -77,10 +77,24 @@ export type StudentVideoInfo = {
   excused: boolean;
 };
 
+/** A hand-in in the student's period (docs/hand-in-grader-calendar-design.md). */
+export type StudentHandInInfo = {
+  status: "not_started" | "draft" | "handed_in";
+  /** Pages in the draft not handed in yet. */
+  draftPages: number;
+  /** The latest version's pages, and whether it was late. */
+  pageCount: number | null;
+  late: boolean;
+  /** The last time to hand in (null: any time). */
+  closeAt: string | null;
+};
+
 export type StudentAssignment = {
   /** Practice: the assignment id. Lab: the lab assignment id. Test: the test in the period. Video: the video in the period. */
   id: string;
-  kind: "practice" | "lab" | "test" | "video";
+  kind: "practice" | "lab" | "test" | "video" | "handin";
+  /** Hand-ins only. */
+  handIn?: StudentHandInInfo | null;
   /** Videos only. */
   video?: StudentVideoInfo | null;
   /** Labs only. */
@@ -258,7 +272,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
   if (courseIds.length === 0) return [];
   const periodIds = periods.map((p) => p.periodId);
 
-  const [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, labAttempts, myTests, myVideos] = await Promise.all([
+  const [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, labAttempts, myTests, myVideos, myHandIns] = await Promise.all([
     supabase.from("courses").select("id, name, color, current_unit_id, student_unit_view").in("id", courseIds),
     supabase.from("units").select("id, course_id, title, position, overview_html").in("course_id", courseIds).order("position"),
     supabase.from("activities").select("id, kind, course_id, review_id, resource_id, note_id, unit_id, position").in("course_id", courseIds),
@@ -291,8 +305,12 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       .from("my_video_assignments")
       .select("video_assignment_id, activity_id, class_id, course_id, unit_id, activity_position, title, duration_seconds, start_seconds, end_seconds, effective_due_at, position_seconds, status, questions_total, questions_done, points_earned, points_possible, finished_at, graded, excused")
       .in("class_id", periodIds),
+    supabase
+      .from("my_hand_ins")
+      .select("hand_in_assignment_id, class_id, course_id, unit_id, activity_position, title, effective_due_at, close_at, status, draft_pages, page_count, late")
+      .in("class_id", periodIds),
   ]);
-  for (const r of [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, myTests, myVideos]) {
+  for (const r of [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, myTests, myVideos, myHandIns]) {
     if (r.error) throw new Error("Could not load your classes.");
   }
 
@@ -471,6 +489,43 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       unitId: (row.unit_id as string | null) ?? null,
       position: (row.activity_position as number | null) ?? Number.MAX_SAFE_INTEGER,
       activityId: (row.activity_id as string | null) ?? null,
+    });
+  }
+
+  // Hand-ins: done once handed in (a new draft after that doesn't undo it).
+  for (const row of myHandIns.data ?? []) {
+    const status = row.status as StudentHandInInfo["status"];
+    const dueAt = (row.effective_due_at as string | null) ?? null;
+    const period = coursePeriod.get(row.class_id as string);
+    const handedIn = status === "handed_in";
+    assignments.push({
+      id: row.hand_in_assignment_id as string,
+      kind: "handin",
+      handIn: {
+        status,
+        draftPages: Number(row.draft_pages ?? 0),
+        pageCount: row.page_count === null ? null : Number(row.page_count),
+        late: row.late === true,
+        closeAt: (row.close_at as string | null) ?? null,
+      },
+      lab: null,
+      reviewId: "",
+      periodId: row.class_id as string,
+      courseId: row.course_id as string,
+      title: row.title as string,
+      className: periodName.get(row.class_id as string) ?? period?.name ?? "",
+      mode: "graded",
+      dueAt,
+      skillsTotal: 0,
+      skillsProficient: 0,
+      currentPct: 0,
+      finalized: handedIn,
+      gradePct: null,
+      inProgressAttemptId: null,
+      answered: status !== "not_started",
+      state: handedIn ? "done" : dueAt !== null && Date.parse(dueAt) < now.getTime() ? "past_due" : "open",
+      unitId: (row.unit_id as string | null) ?? null,
+      position: (row.activity_position as number | null) ?? Number.MAX_SAFE_INTEGER,
     });
   }
 

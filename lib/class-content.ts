@@ -124,6 +124,19 @@ export type ClassVideo = {
   gradedQuestions: number;
 };
 
+/** A hand-in placed in this class (an `activities` row of kind handin; docs/hand-in-grader-calendar-design.md). */
+export type ClassHandIn = {
+  activityId: string;
+  handInId: string;
+  title: string;
+  points: number;
+  archived: boolean;
+  unitId: string | null;
+  position: number;
+  /** One per period it's assigned to. */
+  assignments: { id: string; periodId: string; opensAt: string; dueAt: string | null; closesAt: string | null; archived: boolean }[];
+};
+
 /** A skill in this class: its home class, or shared with it. */
 export type ClassSkill = {
   id: string;
@@ -168,6 +181,8 @@ export type ClassContent = {
   resources: ClassResource[];
   /** Headings and text (U2), in the same per-unit order as the other items. */
   notes: ClassNote[];
+  /** Hand-ins, in the same per-unit order as the other items. */
+  handIns: ClassHandIn[];
   skills: ClassSkill[];
   /** The teacher's other classes (for Share and Copy). */
   otherClasses: OtherClass[];
@@ -208,7 +223,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
     allRows(() =>
       supabase
         .from("activities")
-        .select("id, kind, review_id, lab_id, assessment_id, video_id, resource_id, note_id, unit_id, position, archived_at")
+        .select("id, kind, review_id, lab_id, assessment_id, video_id, hand_in_id, resource_id, note_id, unit_id, position, archived_at")
         .eq("course_id", courseId)
         .order("position")
         .order("id"),
@@ -237,11 +252,12 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
   const testIds = (activities.data ?? []).filter((a) => a.kind === "test").map((a) => a.assessment_id as string);
   const videoIds = (activities.data ?? []).filter((a) => a.kind === "video").map((a) => a.video_id as string);
   const resourceIds = (activities.data ?? []).filter((a) => a.kind === "resource").map((a) => a.resource_id as string);
+  const handInIds = (activities.data ?? []).filter((a) => a.kind === "handin").map((a) => a.hand_in_id as string);
   const sharedIds = (sharedIn.data ?? []).map((s) => s.objective_id);
   const homeIds = (homeSkills.data ?? []).map((s) => s.id);
   const skillIds = [...homeIds, ...sharedIds];
 
-  const [reviews, reviewSkills, assignments, sharedSkills, shares, questions, labAssignments, tests, testAssignments, held, videos, videoAssignments, videoQuestions, resources, testItems, resourceLinks] = await Promise.all([
+  const [reviews, reviewSkills, assignments, sharedSkills, shares, questions, labAssignments, tests, testAssignments, held, videos, videoAssignments, videoQuestions, resources, testItems, resourceLinks, handIns, handInAssignments] = await Promise.all([
     rowsFor(reviewIds, (ids) => supabase.from("reviews").select("id, title, status, archived_at").in("id", ids).order("id")),
     rowsFor(reviewIds, (ids) =>
       supabase.from("review_objectives").select("review_id, objective_id").in("review_id", ids).order("review_id").order("objective_id"),
@@ -301,6 +317,14 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
     rowsFor(resourceIds, (ids) =>
       supabase.from("resource_links").select("resource_id, activity_id, position").in("resource_id", ids).order("resource_id").order("position"),
     ),
+    rowsFor(handInIds, (ids) => supabase.from("hand_ins").select("id, title, points, archived_at").in("id", ids).order("id")),
+    rowsFor(handInIds, (ids) =>
+      supabase
+        .from("hand_in_assignments")
+        .select("id, hand_in_id, class_id, opens_at, due_at, closes_at, archived_at")
+        .in("hand_in_id", ids)
+        .order("id"),
+    ),
   ]);
   if (
     reviews.error ||
@@ -318,7 +342,9 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
     videoQuestions.error ||
     resources.error ||
     testItems.error ||
-    resourceLinks.error
+    resourceLinks.error ||
+    handIns.error ||
+    handInAssignments.error
   ) {
     throw new Error("Could not load this class.");
   }
@@ -342,6 +368,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
   const testFor = new Map((tests.data ?? []).map((t) => [t.id as string, t]));
   const videoFor = new Map((videos.data ?? []).map((v) => [v.id as string, v]));
   const resourceFor = new Map((resources.data ?? []).map((r) => [r.id as string, r]));
+  const handInFor = new Map((handIns.data ?? []).map((h) => [h.id as string, h]));
   const skillCount = countBy((reviewSkills.data ?? []).map((r) => r.review_id));
   const heldIds = new Set((held.data ?? []).map((h) => h.question_id as string));
   const activeCount = countBy((questions.data ?? []).filter((q) => !heldIds.has(q.id)).map((q) => q.objective_id));
@@ -534,6 +561,30 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
           text: String(r.body_text ?? "").slice(0, 20000),
           linkedTo: (resourceLinks.data ?? []).filter((l) => l.resource_id === r.id).map((l) => l.activity_id as string),
           pinnedAt: (r.pinned_at as string | null) ?? null,
+        };
+      }),
+    handIns: (activities.data ?? [])
+      .filter((a) => a.kind === "handin" && handInFor.has(a.hand_in_id as string))
+      .map((a) => {
+        const h = handInFor.get(a.hand_in_id as string)!;
+        return {
+          activityId: a.id as string,
+          handInId: h.id as string,
+          title: h.title as string,
+          points: Number(h.points),
+          archived: h.archived_at !== null,
+          unitId: a.unit_id as string | null,
+          position: a.position as number,
+          assignments: (handInAssignments.data ?? [])
+            .filter((x) => x.hand_in_id === h.id)
+            .map((x) => ({
+              id: x.id as string,
+              periodId: x.class_id as string,
+              opensAt: x.opens_at as string,
+              dueAt: (x.due_at as string | null) ?? null,
+              closesAt: (x.closes_at as string | null) ?? null,
+              archived: x.archived_at !== null,
+            })),
         };
       }),
     activities: (activities.data ?? [])

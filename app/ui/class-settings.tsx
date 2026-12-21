@@ -6,6 +6,8 @@ import { Card } from "@/app/ui/card";
 import { CodeLockControl } from "@/app/ui/code-lock-control";
 import { GameModeSettings } from "@/app/ui/game-mode-settings";
 import { UnitViewSetting } from "@/app/ui/unit-view-setting";
+import { PhotoCheckSettings } from "@/app/ui/photo-check-settings";
+import type { Sharpness } from "@/lib/hand-in/settings";
 import { LatePolicyCard } from "@/app/ui/late-policy-card";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { OneTimeTip } from "@/app/ui/one-time-tip";
@@ -55,6 +57,7 @@ export function ClassSettings({
   latePolicy,
   game,
   unitView = "list",
+  photoCheck,
 }: {
   courseId: string;
   settings: GradebookSettings;
@@ -64,6 +67,8 @@ export function ClassSettings({
   game: GameSettings;
   /** "Students see units as" (U5). */
   unitView?: UnitView;
+  /** The class's photo check for hand-ins. */
+  photoCheck: Sharpness;
 }) {
   // The saved categories, for the defaults' category menus.
   const [saved, setSaved] = useState<SavedCategory[]>(() => settings.categories.map(({ id, name, weight }) => ({ id, name, weight })));
@@ -93,6 +98,7 @@ export function ClassSettings({
             <Defaults courseId={courseId} defaults={settings.defaults} drafts={settings.drafts} categories={saved} sheets={sheets} />
             <UnitViewSetting courseId={courseId} initial={unitView} />
             <GameModeSettings courseId={courseId} initial={game} />
+            <PhotoCheckSettings courseId={courseId} initial={photoCheck} />
           </fieldset>
           <Card title="More settings for this class">
             <ul className="divide-y divide-slate-100 text-sm">

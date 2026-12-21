@@ -117,7 +117,7 @@ C1. **Calendar view on student Home** — *done: `home-calendar`, 2026-12-20* �
     (aria-pressed, "N of M shown"); "Add to my phone's calendar" opens the
     feed; Week with days listed below on a phone; arrow keys between days;
     same data as the List.
-H1. **Photo hand-in: the item, the student flow, the PDF** — branch
+H1. **Photo hand-in: the item, the student flow, the PDF** — *done: `photo-hand-in`, 2026-12-19* — branch
     `photo-hand-in` (from `main`). Item kind Hand-in (instructions, 10
     points, optional rubric, dates, late policy, copy to next year); private
     bucket `hand-ins`; pages shrunk and checked for sharpness in the browser
@@ -125,16 +125,16 @@ H1. **Photo hand-in: the item, the student flow, the PDF** — branch
     drafts; "Hand in N pages" stitches one PDF with pdf-lib (under 2 s for
     10 pages) and a page-1 preview; receipt and "Hand in again"; teacher
     Results table; Needs attention; DB and storage tests as the student.
-H2. **Hand-in from a computer: webcam and phone handoff** — branch
+H2. **Hand-in from a computer: webcam and phone handoff** — *done: `hand-in-camera`, 2026-12-19* — branch
     `hand-in-camera` (from H1). Webcam with a live sharpness meter and
     auto-capture; QR or short code for a phone (hashed, one student and
     item, 15 minutes, rate-limited), pages appear on the computer; each page
     says where it came from.
-G1. **The grader** — branch `grader` (from H2). One screen per student:
+G1. **The grader** — *done: `grader`, 2026-12-19* — branch `grader` (from H2). One screen per student:
     thumbnails, the PDF (PDF.js), score panel; markup layer saved as you
     go; saved comments; J/K and number keys; preloading the next student;
     score into the gradebook with the late policy and score release.
-G2. **What the student sees, and download with comments** — branch
+G2. **What the student sees, and download with comments** — *done: `grader-student-view`, 2026-12-19* — branch
     `grader-student-view` (from G1). Score, note, comments linked to pins,
     the PDF with marks (read only); "Download with comments" (marks baked
     into a copy); "Download all (zip)" for a period; phone layout.

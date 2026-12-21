@@ -9,17 +9,17 @@ import { createClient } from "@/lib/supabase/server";
 // the private calendar link. The RPCs check the role, that each item is the
 // student's own and past due, and keep only the link's hash.
 
-type Kind = "practice" | "lab" | "video";
+type Kind = "practice" | "lab" | "video" | "handin";
 export type HomeActionResult = { error?: string; ok?: boolean };
 
-const isKind = (k: unknown): k is Kind => k === "practice" || k === "lab" || k === "video";
+const isKind = (k: unknown): k is Kind => k === "practice" || k === "lab" || k === "video" || k === "handin";
 
 /** Hide, or Hide all: items that aren't past due any more are skipped. */
 export async function hidePastDue(items: { kind: Kind; id: string }[]): Promise<HomeActionResult> {
   if (!Array.isArray(items) || items.length === 0 || items.length > 200) return { error: RELOAD };
   if (!items.every((i) => isKind(i?.kind) && isUuid(i?.id))) return { error: RELOAD };
   const supabase = await createClient();
-  for (const kind of ["practice", "lab", "video"] as const) {
+  for (const kind of ["practice", "lab", "video", "handin"] as const) {
     const ids = items.filter((i) => i.kind === kind).map((i) => i.id);
     if (ids.length === 0) continue;
     const { error } = await supabase.rpc("hide_past_due_items", { p_kind: kind, p_item_ids: ids });

@@ -43,8 +43,8 @@ export function StudentHomeDue({ data, children }: { data: StudentHomeData; chil
 
 const VIEW_KEY = "stemwise.home.view";
 
-type Key = `${"practice" | "lab" | "video"}:${string}`;
-const keyOf = (i: { kind: "practice" | "lab" | "video"; id: string }): Key => `${i.kind}:${i.id}`;
+type Key = `${"practice" | "lab" | "video" | "handin"}:${string}`;
+const keyOf = (i: { kind: "practice" | "lab" | "video" | "handin"; id: string }): Key => `${i.kind}:${i.id}`;
 
 function Due({ data, children }: { data: StudentHomeData; children?: React.ReactNode }) {
   // The browser's clock when Home was drawn (a reload brings it up to date).
@@ -421,10 +421,12 @@ function HomeworkRow({
             ? "bg-brand-50 text-brand-700"
             : h.kind === "video"
               ? "bg-sky-50 text-sky-700"
-              : "bg-accent-50 text-accent-700"
+              : h.kind === "handin"
+                ? "bg-violet-50 text-violet-800"
+                : "bg-accent-50 text-accent-700"
         }`}
       >
-        {h.kind === "lab" ? "Lab" : h.kind === "video" ? "Video" : "Practice"}
+        {h.kind === "lab" ? "Lab" : h.kind === "video" ? "Video" : h.kind === "handin" ? "Hand-in" : "Practice"}
       </span>
       <div className="min-w-0 flex-1 basis-56">
         <Link href={h.page} className="block truncate font-medium text-slate-900 hover:text-brand-700">

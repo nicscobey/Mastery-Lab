@@ -15,7 +15,7 @@ const withQuery = (path: string, query: Record<string, string | null | undefined
 // A class and its tabs.
 export const classPath = (courseId: string) => `/classes/${courseId}`;
 /** The Units tab; `show` opens it on one filter (the old Reviews and Question Bank lists land here). */
-export const classUnitsPath = (courseId: string, show?: "practice" | "labs" | "tests" | "videos" | "resources" | "skills") =>
+export const classUnitsPath = (courseId: string, show?: "practice" | "labs" | "tests" | "videos" | "handins" | "resources" | "skills") =>
   withQuery(`/classes/${courseId}/units`, { show });
 /** "See as a student" (U1): the class page as a period's students see it, read-only. */
 export const classPreviewPath = (courseId: string, periodId?: string) => withQuery(`/classes/${courseId}/preview`, { period: periodId });
@@ -81,6 +81,14 @@ export const studentVideoPath = (periodVideoId: string) => `/videos/${periodVide
 export const resourcePath = (courseId: string, resourceId: string) => `/classes/${courseId}/resources/${resourceId}`;
 /** The student's page for a resource (any period of its class). */
 export const studentResourcePath = (resourceId: string) => `/resources/${resourceId}`;
+// Hand-ins (a `hand_ins` row, placed in a class as an activity: docs/hand-in-grader-calendar-design.md).
+export const handInPath = (courseId: string, handInId: string, tab?: "instructions" | "settings" | "periods" | "results") =>
+  withQuery(`/classes/${courseId}/hand-ins/${handInId}`, { tab });
+/** The student's page for a hand-in in their period (a `hand_in_assignments` row). */
+export const studentHandInPath = (periodHandInId: string) => `/hand-ins/${periodHandInId}`;
+/** The grader: one student's hand-in in one period (docs/review/grader.md). Without a student: the first to grade. */
+export const graderPath = (courseId: string, handInId: string, periodId: string, studentId?: string) =>
+  `/classes/${courseId}/hand-ins/${handInId}/grade?period=${periodId}${studentId ? `&student=${studentId}` : ""}`;
 
 // Skills (a `learning_objectives` row: its home class, or shared with this one).
 export const skillPath = (courseId: string, skillId: string) => `/classes/${courseId}/skills/${skillId}`;
