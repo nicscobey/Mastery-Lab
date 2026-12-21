@@ -153,7 +153,14 @@ Nothing.
   - 79 imports as the main test teacher, not `oneTeacher`. Every other
     import spec uses `oneTeacher`, and with 79 too they went past the
     30-imports-a-day limit, so 67 failed in WebKit on that limit.
-- Full browser suite: run by the main session.
+- Full browser suite (Chromium and WebKit): 458 passed, 2 failed, 0 flaky,
+  18 skipped (the usual ones), in 2,134 s. Both failures were in Chromium
+  lane b and have nothing to do with units: spec 18 (a student row showed
+  "Away: left full screen" for a moment instead of "Working") and spec 21
+  (a result row still "In progress" when "Submitted" was expected). Both
+  have failed the same way under load before.
+  - Rerun once: specs 18 and 21 (the whole lane b set, 33 tests), 33
+    passed, 0 failed. A one-off.
 
 ## Your real course (counts only)
 
