@@ -7,7 +7,7 @@ import { authFile, seed } from "./seed-data";
 // 1. A new hand-in starts hidden on the Units board, with the Hand-in tag; its
 //    eye shows it to every period, and the Hand-ins filter finds it.
 // 2. The student (Period 2) finds it in its unit on the class page, opens it
-//    and sees "‹ <unit>" back to it.
+//    and sees "← <unit>" back to it.
 // 3. The unit's eye hides the unit: the student no longer sees the hand-in,
 //    nor opens it by its link. Shown again, it's back.
 // Lane b.

@@ -139,8 +139,8 @@ test("2. shown with their eyes, the student opens the link and the file; hidden 
   await expect(student.getByTestId("unit-file-note")).toHaveCount(0);
   await expect(student.getByTestId("unit-file-pdf")).toBeVisible();
   await expect(student.getByTestId("unit-file-download")).toBeVisible();
-  // U4: "‹ Unit" at the top; links aren't stops in Next / Previous (they open another site).
-  await expect(student.getByTestId("item-unit-link").filter({ visible: true })).toHaveText(`‹ ${unitName(browserName)}`);
+  // U4: "← Unit" at the top; links aren't stops in Next / Previous (they open another site).
+  await expect(student.getByTestId("item-unit-link").filter({ visible: true })).toHaveText(`← ${unitName(browserName)}`);
   await expect(student.getByTestId("item-steps").filter({ visible: true })).not.toContainText("PhET gas properties");
   const fileUrl = student.url();
 

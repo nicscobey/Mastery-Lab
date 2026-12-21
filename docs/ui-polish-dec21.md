@@ -71,7 +71,7 @@ looked like confetti and the color didn't help find anything.
    inside a unit, which is the order students see.
 4. Keep pills but in one gray. Still a box on every row.
 
-**How to switch.** `KIND_LOOK` at the top of `app/ui/units-board.tsx`:
+**How to switch.** `KIND_LOOK` at the top of `app/ui/kind-tag.tsx` (one shared tag for every page that names an item type):
 `"quiet"` (now) or `"pill"` (the old colored pills, kept as they were).
 
 ## 5. Salty in practice
