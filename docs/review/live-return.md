@@ -105,9 +105,28 @@ None. The database can go live before or after the code (nothing to push).
 
 ## Checks
 
-See the report for exact counts; filled in below after the runs.
-
-CHECKS_PLACEHOLDER
+- Typecheck (`next typegen` + `tsc --noEmit`): clean. Lint: clean.
+- Build: passed.
+- Unit: 706 passed, 0 failed (12 in `test-live.test.ts`, 3 new).
+- DB suite (full): 553 passed, 0 failed (no database change).
+- Proof: spec 18 with the quick refresh turned off fails at the new
+  "dropped return" check (row still "Away: left full screen" after 5 s).
+- Specs 18 + 21 (with the specs they need), 4 runs in a row through the
+  lock: 33 passed, 0 failed each time.
+- **Full browser suite** (Chromium + WebKit): "Full suite: 471 passed,
+  5 failed, 0 flaky, 18 skipped, 3 didn't run". Rerun once
+  (`npm run test:e2e -- 15 21 39 41`: 51 passed, 2 failed):
+  - 15-test-builder "Periods & dates without a school calendar…" (60 s
+    test timeout under load): **passed on rerun** (one-off).
+  - 21-tests-controls "a reload isn't leaving…" (60 s test timeout while
+    opening the Results page *after* the live-view part, which took about
+    1 s): **passed on rerun** (one-off).
+  - 39-every-lab titration "start card, Salty…" (two "Acid–base
+    titration" headings): **passed on rerun** (one-off).
+  - 41-lab-speed titration and density "30+ frames a second": failed both
+    times at about 20 frames a second (machine load 4–8, other sessions'
+    runs). This branch doesn't touch labs; it needs the quiet-machine rerun
+    already planned for spec 41.
 
 ## Hand test
 
