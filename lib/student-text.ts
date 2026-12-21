@@ -14,6 +14,7 @@ export type StudentText =
 export const STUDENT_TEXT: readonly StudentText[] = [
   { table: "assessments", column: "instructions_html", rich: "full", where: "Assessment settings: Instructions" },
   { table: "reviews", column: "instructions_html", rich: "full", where: "Practice settings: Instructions" },
+  { table: "hand_ins", column: "instructions_html", rich: "full", where: "Hand-in: Instructions" },
   { table: "resources", column: "body_html", rich: "full", where: "Resource page: the resource itself" },
   { table: "course_syllabi", column: "body_html", rich: "full", where: "Syllabus page: the syllabus itself" },
   { table: "unit_notes", column: "body_html", rich: "short", where: "Units list: a Text entry (a short note in the list)" },
