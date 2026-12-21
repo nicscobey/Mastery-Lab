@@ -64,6 +64,38 @@ Each has a recommended answer in the place named.
    old, and list what was removed in a log you can read. Say "clean up"
    and I'll build it.
 
+# Roadmap: pictures and the subject guess (Dec 20, 2026)
+
+Four roadmap items, each on its own branch, all tested together on
+`roadmap-dec20` (U6 plus all four merged in). Checks on the combination:
+typecheck, lint, unit 703 of 703, DB 553 of 553; full browser suite 467
+passed, 4 failed (specs 18 and 21: the known live-view flake, Lena's
+return was saved but reached the teacher late; spec 41: the computer was
+busy), rerun once 40 of 40.
+
+- **Pictures without a description + pictures in "Write new"**
+  (`pictures-no-description`, from U6): a folded notice above Units counts
+  pictures with no description and links to the skill, filtered to them
+  (an amber "Pictures without a description" chip). The test builder's
+  "Write new" form now takes pictures, like the bank editor. No migration.
+  Spec 60: 9 of 9. Review: `docs/review/pictures-no-description.md`.
+- **Pictures in the single-quiz Canvas import** (`quiz-import-pictures`,
+  from U6): your export now brings 215 more questions (10 still stay
+  behind). **Look at:** this import now uses the course import's reader,
+  so equations become text, too-long explanations are dropped (not the
+  question), and an explanation with a video is left out whole. No
+  migration. Review: `docs/review/quiz-import-pictures.md`.
+- **Pictures in unit-video questions** (`video-question-pictures`, from
+  U6): the video's question editor gets the picture tools; bank questions
+  with pictures can now be added to a video; students see the pictures
+  while watching (feedback pictures only after a wrong try). One
+  migration (a new table, read-only to students); push the database and
+  code together. Review: `docs/review/video-question-pictures.md`.
+- **Guess the subject from the class name** (`subject-guess`, from main):
+  the Subject list starts empty and fills in from names like "AP Bio" or
+  "Honors Chem"; once you pick one, typing doesn't change it; it must be
+  chosen before saving. No migration. Review: `docs/review/subject-guess.md`.
+
 # Canvas import: headings, links and home-page tables (U6, Dec 20, 2026)
 
 - **`canvas-units-import`** (U6, from `units-hiding-rules`, with K6
