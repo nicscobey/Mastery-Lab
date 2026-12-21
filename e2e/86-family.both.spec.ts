@@ -45,7 +45,7 @@ test("2. a new account enters the code, and Home becomes their Family page", asy
   // A wrong code first: a plain message.
   await page.getByLabel("Family code").fill("ZZZZZZ");
   await page.getByRole("button", { name: "Link student" }).click();
-  await expect(page.getByRole("alert")).toContainText("That code didn't work");
+  await expect(page.getByRole("alert").filter({ hasText: "That code didn't work" })).toBeVisible();
   await page.getByLabel("Family code").fill(code.toLowerCase());
   await page.getByRole("button", { name: "Link student" }).click();
   await expect(page.getByTestId("family-student")).toContainText("Kim Park");
@@ -86,10 +86,10 @@ test("3. the student sees who is linked; a used code doesn't work again; a stran
   await page.goto("/family");
   await page.getByLabel("Family code").fill(code);
   await page.getByRole("button", { name: "Link student" }).click();
-  await expect(page.getByRole("alert")).toContainText("That code didn't work");
+  await expect(page.getByRole("alert").filter({ hasText: "That code didn't work" })).toBeVisible();
   await page.goto(`/family/${f.student.id}`);
   await expect(page.getByTestId("family-student-page")).toHaveCount(0);
-  await expect(page.getByText(/not found|couldn.t find|doesn.t exist/i).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "This page could not be found" })).toBeVisible();
 });
 
 test("4. an admin sees the teachers, invites one and cancels it; others can't open Admin", async ({ page, browserName }) => {
