@@ -1,4 +1,5 @@
 import { passagesFor } from "@/lib/passages";
+import { drawExactly, drawGroups } from "@/lib/passage-draw";
 import { io } from "next/cache";
 import { layoutOf, specFromKey, type BlankKey, type BlankSpec } from "@/lib/blanks-answer";
 import { isUuid } from "@/lib/classes";
@@ -23,6 +24,8 @@ export type BuilderQuestion = {
   status: "draft" | "active" | "archived";
   /** Its shared passage's title (K5): students see the passage with it. */
   passage?: string | null;
+  /** Its shared passage (K5): a random block draws a passage's questions together. */
+  passageId?: string | null;
 };
 
 export type BuilderSkill = {
@@ -184,6 +187,7 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
     prompt: q.prompt,
     status: q.status as BuilderQuestion["status"],
     passage: q.passage_id ? (passageTitle.get(q.passage_id) ?? null) : null,
+    passageId: q.passage_id ?? null,
   });
   const questions = new Map<string, BuilderQuestion>();
   for (const q of [...(own.data ?? []), ...(picked.data ?? [])]) questions.set(q.id, toQuestion(q));
@@ -278,8 +282,13 @@ export async function getTestPreview(builder: TestBuilder): Promise<{
       picked.push({ questionId: item.questionId, points: item.points });
       continue;
     }
-    const pool = shuffle((builder.skills.find((s) => s.id === item.objectiveId)?.questions ?? []).filter((q) => !used.has(q.id)));
-    for (const q of pool.slice(0, item.count)) {
+    // As on a real paper (private.random_draw): a passage's questions come
+    // together, in the skill's order, and count as that many of the N.
+    const pool = (builder.skills.find((s) => s.id === item.objectiveId)?.questions ?? []).filter((q) => !q.held && !used.has(q.id));
+    const groups = drawGroups(pool, (q) => q.passageId ?? null);
+    // N that can't be made exactly (the builder says so): whole groups while they fit.
+    const drawn = drawExactly(groups, item.count) ?? fitWhole(shuffle(groups), item.count);
+    for (const q of drawn) {
       used.add(q.id);
       picked.push({ questionId: q.id, points: item.points });
     }
@@ -351,6 +360,13 @@ export async function getTestPreview(builder: TestBuilder): Promise<{
   for (const [id, spec] of numbers) keyOf[id] = spec;
   for (const [id, specs] of blanksOf) keyOf[id] = specs;
   return { paper, keys: keyOf };
+}
+
+/** Whole groups, in the given order, while they fit in `count`. */
+function fitWhole<T>(groups: T[][], count: number): T[] {
+  const out: T[] = [];
+  for (const g of groups) if (out.length + g.length <= count) out.push(...g);
+  return out;
 }
 
 /** Shuffles groups (items sharing a key) as one, keeping each group's own order; items without a key are groups of one. */

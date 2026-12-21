@@ -15,6 +15,7 @@ import { TestAlertsSetup } from "@/app/ui/test-alerts";
 import { TestQuestions } from "@/app/ui/test-builder";
 import { getAssessmentPage, type AssignedRow } from "@/lib/assessment-data";
 import { duplicateAssessment } from "@/lib/assessment-actions";
+import { drawGroups } from "@/lib/passage-draw";
 import { assignBlocker, headerPrimary, parseTab, periodStage, settingsSummary, statusTag, type AssessmentTab, type TabStatus } from "@/lib/assessment-page";
 import { getAttentionFlags } from "@/lib/attention";
 import { requireTeacher } from "@/lib/auth";
@@ -73,8 +74,12 @@ async function AssessmentBuilder({ courseId, testId, tab: tabParam, isNew }: { c
   // Questions tab: what it has, and what stops assigning.
   const picked = new Set(items.flatMap((i) => (i.kind === "question" ? [i.questionId] : [])));
   const heldHere = new Set(builder.heldHere);
+  // Each passage group's size: a passage's questions are drawn together (passage-draw).
   const pools = new Map(
-    builder.skills.map((s) => [s.id, s.questions.filter((q) => !picked.has(q.id) && (!q.held || heldHere.has(q.id))).length]),
+    builder.skills.map((s) => [
+      s.id,
+      drawGroups(s.questions.filter((q) => !picked.has(q.id) && (!q.held || heldHere.has(q.id))), (q) => q.passageId ?? null).map((g) => g.length),
+    ]),
   );
   const drafts = new Set(builder.questions.filter((q) => q.status === "draft").map((q) => q.id));
   const blocker = assignBlocker(items, pools, drafts);

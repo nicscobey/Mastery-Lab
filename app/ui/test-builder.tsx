@@ -26,6 +26,7 @@ import {
   type BuilderItem,
 } from "@/lib/test-rules";
 import type { BuilderQuestion, BuilderSkill } from "@/lib/tests";
+import { canDraw, drawGroups, poolSize } from "@/lib/passage-draw";
 import { CHOICE_LETTERS, LONG_CHOICE_LIST, MAX_CHOICES } from "@/lib/choice-letters";
 import { NO_FORM } from "@/lib/choices-answer";
 
@@ -101,8 +102,11 @@ export function TestQuestions({
   const held = new Set(heldHere);
   const picked = new Set(items.filter((i) => i.kind === "question").map((i) => i.questionId));
   const blocks = new Set(items.filter((i) => i.kind === "random").map((i) => i.objectiveId));
-  const pool = (skillId: string) =>
-    skills.find((s) => s.id === skillId)?.questions.filter((q) => !q.held && !picked.has(q.id)).length ?? 0;
+  // Each group's size: a passage's questions are drawn together (passage-draw).
+  const pool = (skillId: string): number[] =>
+    drawGroups(skills.find((s) => s.id === skillId)?.questions.filter((q) => !q.held && !picked.has(q.id)) ?? [], (q) => q.passageId ?? null).map(
+      (g) => g.length,
+    );
   const groups = groupBySkill(items, (questionId) => questionFor.get(questionId)?.objectiveId ?? "");
 
   return (
@@ -138,7 +142,7 @@ export function TestQuestions({
                       item={item}
                       question={item.kind === "question" ? questionFor.get(item.questionId) : undefined}
                       skillTitle={skillTitle.get(item.kind === "random" ? item.objectiveId : "") ?? ""}
-                      pool={item.kind === "random" ? pool(item.objectiveId) : 0}
+                      pool={item.kind === "random" ? pool(item.objectiveId) : []}
                       held={item.kind === "question" && held.has(item.questionId)}
                       locked={locked}
                       first={index === 0}
@@ -193,8 +197,8 @@ function ItemRow({
   item: BuilderItem;
   question?: BuilderQuestion;
   skillTitle: string;
-  /** For a random block: the skill's questions it can draw from. */
-  pool: number;
+  /** For a random block: the skill's questions it can draw from, as each passage group's size. */
+  pool: number[];
   held: boolean;
   locked: boolean;
   first: boolean;
@@ -211,7 +215,7 @@ function ItemRow({
         <span className="line-clamp-2 text-slate-900">{label}</span>
         <span className="block text-xs text-slate-500">
           {item.kind === "random"
-            ? `Each student gets ${questionsLabel(item.count)} drawn from ${questionsLabel(pool)}.`
+            ? `Each student gets ${questionsLabel(item.count)} drawn from ${questionsLabel(poolSize(pool))}.`
             : question?.status === "draft"
               ? "Draft: activate it on its skill page before publishing"
               : held
@@ -219,7 +223,13 @@ function ItemRow({
                 : question?.passage
                   ? `With its passage: ${question.passage}`
                   : null}
+          {item.kind === "random" && pool.some((g) => g > 1) && " A passage’s questions come together."}
         </span>
+        {item.kind === "random" && !locked && (item.count > poolSize(pool) || !canDraw(pool, item.count)) && (
+          <span className="mt-1 block text-xs font-medium text-amber-800" data-testid="random-block-problem">
+            {randomBlockProblem(item.count, pool)}
+          </span>
+        )}
       </span>
       <PointsInput item={item} disabled={locked} onChange={onChange} />
       {!locked && (
@@ -308,7 +318,7 @@ function AddQuestions({
   units: Units;
   picked: Set<string>;
   blocks: Set<string>;
-  pool: (skillId: string) => number;
+  pool: (skillId: string) => number[];
   onAdd: (items: BuilderItem[]) => void;
 }) {
   const [tab, setTab] = useState<AddTab>("pick");
@@ -480,7 +490,7 @@ function RandomBlock({
 }: {
   skills: BuilderSkill[];
   blocks: Set<string>;
-  pool: (skillId: string) => number;
+  pool: (skillId: string) => number[];
   onAdd: (items: BuilderItem[]) => void;
 }) {
   const id = useId();
@@ -491,8 +501,9 @@ function RandomBlock({
   if (choices.length === 0) {
     return <p className="text-sm text-slate-500">Every skill in this class already has a random block on this assessment.</p>;
   }
-  const size = skillId ? pool(skillId) : 0;
-  const problem = skillId ? (randomBlockProblem(Number(count), size) ?? pointsProblem(Number(points))) : null;
+  const groups = skillId ? pool(skillId) : [];
+  const size = poolSize(groups);
+  const problem = skillId ? (randomBlockProblem(Number(count), groups) ?? pointsProblem(Number(points))) : null;
   return (
     <div className="space-y-3">
       <p className="text-sm text-slate-600">
@@ -532,7 +543,12 @@ function RandomBlock({
           />
         </div>
       </div>
-      {skillId && <p className="text-sm text-slate-600">{questionsLabel(size)} to draw from.</p>}
+      {skillId && (
+        <p className="text-sm text-slate-600">
+          {questionsLabel(size)} to draw from.
+          {groups.some((g) => g > 1) && " A passage’s questions come together and count toward the number."}
+        </p>
+      )}
       {problem && <Alert>{problem}</Alert>}
       <button
         type="button"
