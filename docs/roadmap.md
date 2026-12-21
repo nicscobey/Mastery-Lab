@@ -172,9 +172,21 @@ the curve at eye level.
 Nic noticed more problems in this hand test but didn't list them yet. Ask
 for the list before the next density batch.
 
+## New ideas (2026-12-21)
+
+### Hand-in instructions in the one editor
+
+A hand-in's instructions are still a plain text box. Students read them,
+so they should use the one rich-text editor like every other instruction
+(bold, lists, links, pictures). Needs a new column and the editor's file
+rules. Found during the Dec 21 release merge
+(`docs/review/release-dec20.md`).
+
 ## New ideas (2026-12-19)
 
 ### Random N from a skill, pulling a whole passage group
+
+**Built 2026-12-21 (option A):** `docs/review/passage-draw.md`.
 
 When a test draws a random number of questions from a skill, a question
 that goes with a shared passage brings the whole passage group with it.
@@ -193,7 +205,8 @@ Left for later when pictures in questions were built
 - **A bank filter "Pictures without a description"**, so a teacher can
   find the pictures students using screen readers can't hear. **Built
   2026-12-20, not live yet:** `docs/review/pictures-no-description.md`.
-- **Clean up abandoned pictures:** a picture uploaded in the editor and
+- **Clean up abandoned pictures** (**built 2026-12-21:**
+  `docs/review/picture-cleanup.md`): a picture uploaded in the editor and
   never saved stays in storage and counts toward the teacher's 1 GB.
   Remove such files after a day or so.
 - **Pictures in the test builder's quick "Write new" form** (today they're
@@ -209,7 +222,8 @@ Left for later when pictures in questions were built
   editor's picture tools to the video's question editor, and let students
   of the period see them. **Built 2026-12-20, not live yet:**
   `docs/review/video-question-pictures.md`.
-- **Clean up pictures from canceled Canvas imports** (same clean-up as
+- **Clean up pictures from canceled Canvas imports** (**built 2026-12-21**,
+  same batch) (same clean-up as
   abandoned uploads).
 
 ## New ideas (2026-12-18)

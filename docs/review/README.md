@@ -20,29 +20,117 @@ Each has a recommended answer in the place named.
 7. *(Answered Dec 20: built on `units-hiding-rules`.)* Hidden headings and
    text no longer leave a trace for students.
 
-8. **A random draw that meets a passage (roadmap, "Random N from a
-   skill, pulling a whole passage group").** Today a random block of N
-   draws N single questions. A question about a passage shows with its
-   passage, but its sister questions may not come. Bringing the whole
-   group changes what's on each student's paper, so it waits for you:
-   - **A (recommended):** a passage's questions come together and count
-     as that many of the N. Whole groups are drawn while they fit, and
-     single questions fill the rest, so every student still gets exactly
-     N questions and the same points. If a skill is only passages and N
-     can't be made exactly, the builder says so before you assign.
-   - **B:** a passage counts as one draw. Students may get different
-     numbers of questions (and points).
-   - **C:** keep today's way.
-   Say "A", "B" or "C".
+8. ~~Random draw meeting a passage~~ **Answered Dec 20: option A.** Built
+   on `passage-draw` (below).
+9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
+   Built on `picture-cleanup` (below).
 
-9. **Cleaning up unused picture files (roadmap, pictures in questions).**
-   A picture uploaded in an editor but never saved, or brought in by a
-   Canvas import that was then cancelled, stays in storage and counts
-   toward your 1 GB. Removing them deletes files, so it waits for you.
-   Recommended: once a day, remove only files that no question, choice,
-   explanation, passage or import points at and that are more than 2 days
-   old, and list what was removed in a log you can read. Say "clean up"
-   and I'll build it.
+# Production hand test (the Dec 21, 2026 deploy)
+
+Everything below went live together. These are only the things automated
+tests can't judge, or that only the real site has (real phones, real
+storage, Vercel's daily jobs). Each feature's own review doc has a longer
+hand test. Use a teacher account and a student account in one of its
+periods, plus a phone.
+
+**Questions: number answers, pictures, more choices, all that apply,
+fill in the blanks, passages**
+1. Skill › New question: add a picture (paste one), describe it, save.
+   As the student in practice, the picture shows and opens larger.
+2. Make an "All that apply" and a "Fill in the blanks" question, and a
+   number question with units. Answer each as the student: right, then
+   wrong. Is the feedback clear?
+3. Make a passage with three questions. On an assessment with a random
+   block that draws from that skill, the builder's Random tab says a
+   passage's questions come together. Preview as student: the passage
+   shows once, with its questions right after it.
+4. Units: the notice "Pictures without a description" (if any): its link
+   opens the skill filtered to them.
+
+**Rich text, resources, files, syllabus**
+5. Write instructions with bold, a list, a link and an equation; the
+   student sees them the same way.
+6. Add a resource and a file to a unit; open both as the student. Class
+   settings › Storage shows the meter, and after a day or two a line like
+   "Removed 2 unused pictures …" (only if there were unused files).
+7. The Syllabus tab: fill it in; the student sees it.
+
+**Units (the new board)**
+8. Add a heading, a text note and a link to a unit. Hide a unit with its
+   eye, then show it on a date: the student sees nothing until then.
+   Week by week: items sit on the right weeks.
+9. The student's class page: Up next, "‹ Unit" at the top of an item, and
+   Previous / Next at the bottom.
+
+**Canvas import (your real export)**
+10. Import a single quiz with pictures: the pictures come over.
+11. Import the course: headings, links and pages come over, units start
+    hidden. Delete the imported test class afterwards if you don't want it.
+
+**Videos**
+12. A video question with a picture and a number answer; watch as the
+    student, answer wrong, then right.
+
+**Photo hand-ins and the grader (all new on the real site)**
+13. "+ Add to unit" › Hand-in. As the student on an iPhone: take a good
+    photo and a blurry one (refused, with the tip). Hand in; the PDF reads
+    well on the phone.
+14. On a laptop: **Use your phone**, scan the QR code with a phone (no
+    sign-in), take a photo, and see it arrive on the laptop.
+15. Teacher: Results › **Grade**: rubric points, a comment, a box and a ✓;
+    J/K between students. Show scores; as the student, the marks sit
+    where you put them, and **Download with comments** reads clearly.
+
+**Game mode extra credit, Home calendar, class subject**
+16. Class settings › Extra credit for stars: turn it on for a unit; Grades
+    shows its own column. Students see nothing unless you tick it.
+17. As the student: Home › My work › **Calendar**: items on their days,
+    no-school days clear, and the phone shows a week.
+18. New class: type "AP Bio": Subject fills in as Biology.
+
+**Live view during a quiz**
+19. Open an assessment's live view while a student takes it on a laptop.
+    Have them leave full screen and come back: "Away" then "Working"
+    within a few seconds, every time.
+
+**After one day**
+20. Vercel › the project › Cron Jobs: the picture clean-up (11:30 UTC)
+    and the calendar sync both ran without errors.
+
+# Dec 21 release: everything together, plus items 8, 9 and the live view
+
+- **`release-dec20`**: every finished branch in one line: the roadmap
+  chain (Canvas, units, pictures), GS3, the Home calendar, photo hand-in,
+  hand-in from a computer, and the grader. The two lines were built
+  without each other, so the later migrations would have quietly undone
+  hand-ins. A reconcile migration puts both back together (hand-in kind,
+  calendar feed, hand-ins in hidden units, a hidden unit's extra credit).
+  Two bugs on the hand-in branch itself were fixed (test files never
+  committed; a racy test step). **Look at:** hand-in instructions are
+  still a plain text box, not the editor (added to the roadmap). Review:
+  `docs/review/release-dec20.md`.
+- **`passage-draw`** (item 8, option A): a random block takes a passage's
+  questions together, counting each toward N; every student still gets N
+  questions and the same points. The builder says so when N can't be made.
+  Also fixed: shuffled print versions could split a passage. Review:
+  `docs/review/passage-draw.md`.
+- **`picture-cleanup`** (item 9): once a day, pictures and files nothing
+  uses and older than 2 days are removed, with a line under Storage.
+  **Look at:** it reuses the calendar's job key; removal runs with the
+  public key, so for the second or two a run takes, someone who guessed a
+  file's exact name could read that one unused file. Review:
+  `docs/review/picture-cleanup.md`.
+- **`live-return`** (spec 18): the cause was an older refresh of the live
+  view finishing after the student's "returned" message and putting
+  "Away" back. Now newer events can't be undone by older ones, the view
+  refreshes every 2.5 s while anyone is away, and refreshes no longer
+  queue behind the teacher's buttons. Review: `docs/review/live-return.md`.
+
+Checks on the final `release-dec20` (all four merged): typecheck, lint,
+build, unit 749 of 749, DB 596 of 596, full browser suite 524 passed,
+1 failed (spec 66 test 1, a one-off: the "Saved" pill can lag one render
+behind a click, and the test reloaded in that moment). Rerun once with
+spec 41 on a quiet machine: 18 of 18 (lab speed 37 frames a second).
 
 # Roadmap: pictures and the subject guess (Dec 20, 2026)
 
@@ -1104,7 +1192,7 @@ The branch is in the worktree `/private/tmp/claude-502/s/673731204950/scratchpad
 - **Build (fixed).** The old New test page's redirect read `params` outside `<Suspense>`.
 - **Stale values between tabs (fixed).** Periods & dates kept the page-load time limit and settings after Settings changed them. The short-class warning was wrong as a result.
 - **Phone width (fixed).** A hidden table label escaped its scroll box and made the page 500 px too wide.
-- **Spec 18 is flaky under heavy load (not fixed).** Twice, Lena's full screen dropped before her row said "Working", and spec 21 failed after it. Both times specs 15–21 passed on rerun, and the final full run passed.
+- **Spec 18 is flaky under heavy load (fixed Dec 21, `live-return`).** Twice, Lena's full screen dropped before her row said "Working", and spec 21 failed after it. Both times specs 15–21 passed on rerun, and the final full run passed.
 
 ## Needs you
 
