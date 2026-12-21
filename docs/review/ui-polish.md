@@ -58,9 +58,21 @@ Nothing stored changes, and nothing reads stored data differently.
 ## Checks
 
 - Typecheck, lint, build: pass.
-- Unit tests: pass (the quest mood test is new).
-- DB suite: not affected (no migration); passes on this branch.
-- Browser suite: see "Checks run" below.
+- Unit tests: 750 pass (the quest mood test is new).
+- DB suite: 596 pass (no migration on this branch).
+- **Full browser suite** (Chromium and WebKit, Dec 21 ~3:00–3:37 AM, load
+  up to 53): 510 passed, 12 failed. Five specs failed because they still
+  expected the old back arrow "‹" where the audit made every back link "←"
+  (73, 75, and a comment in 80): I updated those expectations to the new
+  arrow; that's the intended change, not a loosened test. The others
+  (22, 33, 44, 45, 47, 65) hit "Could not load…" from the database under
+  load (9 such errors in the server log).
+- **Rerun once** of 22, 33, 44, 45, 47, 65, 73, 75, 80: **62 passed, 0
+  failed.**
+- 41-lab-speed (frames a second) failed in the full run as it did on
+  `main` tonight with the screen asleep. Rerun with the display kept awake
+  (`caffeinate -u -d`): **7 passed** (density 37 fps, longest freeze 262
+  ms). This branch has `prod-fixes-dec21` merged, so the same holds there.
 
 ## Hand test
 
