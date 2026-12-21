@@ -129,11 +129,16 @@ const RPCS = [
   // G1: the grader (scores, marks, saved comments, when students see scores).
   'save_hand_in_grade', 'save_hand_in_mark', 'remove_hand_in_mark', 'save_teacher_comment', 'remove_teacher_comment',
   'save_hand_in_results_release', 'release_hand_in_results', 'my_hand_in_feedback',
+  // Cleaning up unused pictures and files: the teacher's log.
+  'my_file_cleanups',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 // The hand-in phone (H2) has no session either: each refuses without a live code.
+// The daily cleanup of unused pictures and files likewise (claim and finish need the
+// key; file_cleanup_may_remove is the bucket's rule for Storage's removal as anon).
 const ANON_RPCS = [
-  'add_hand_in_phone_page', 'calendar_feed', 'calendars_to_sync', 'hand_in_phone_info', 'keep_alive',
+  'add_hand_in_phone_page', 'calendar_feed', 'calendars_to_sync', 'claim_unused_files', 'file_cleanup_may_remove',
+  'finish_file_cleanup', 'hand_in_phone_info', 'keep_alive',
   'record_school_calendar_sync_error_by_key', 'redeem_hand_in_phone_code', 'sync_school_calendar_by_key',
 ];
 const RLS_HELPERS = [
@@ -218,10 +223,10 @@ after(async () => {
   await s.close();
 });
 
-test('116 tables, all with RLS enabled', async () => {
+test('117 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 116);
+  assert.equal(rows.length, 117);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -236,10 +241,10 @@ test('RLS policies are SELECT-only and cover every table except the two wrong-co
   assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts', 'hand_in_code_guesses']);
 });
 
-test('authenticated: SELECT on 110 tables (not calendar_feeds) + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 111 tables (not calendar_feeds) + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 110);
+  assert.equal(full.length, 111);
   assert.ok(!full.some((r) => ['calendar_feeds', 'enrollment_code_attempts', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'

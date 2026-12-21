@@ -289,10 +289,15 @@ test('privileges: anon may call the feed and nothing new besides', async () => {
   );
   // The school calendar's daily sync (school-calendar.test.mjs) adds three, each needing its key.
   // The hand-in phone page (hand-in-phone.test.mjs) adds three, each needing a live phone code.
+  // The daily picture cleanup (picture-cleanup.test.mjs) adds three, two needing the key and
+  // the bucket's rule for Storage's removal.
   assert.deepEqual(anonFns.map((r) => r.proname), [
     'add_hand_in_phone_page',
     'calendar_feed',
     'calendars_to_sync',
+    'claim_unused_files',
+    'file_cleanup_may_remove',
+    'finish_file_cleanup',
     'hand_in_phone_info',
     'keep_alive',
     'record_school_calendar_sync_error_by_key',

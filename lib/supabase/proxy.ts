@@ -50,12 +50,13 @@ export async function updateSession(request: NextRequest) {
   // immediately bounce.
   const path = request.nextUrl.pathname;
   const isAuthPage = path === "/login" || path === "/signup";
-  // /api/keep-alive and /api/school-calendar-sync: daily Vercel Cron jobs are never signed in.
+  // /api/keep-alive, /api/school-calendar-sync and /api/picture-cleanup: daily Vercel Cron jobs are never signed in.
   const isPublic =
     isAuthPage ||
     path.startsWith("/auth/") ||
     path === "/api/keep-alive" ||
     path === "/api/school-calendar-sync" ||
+    path === "/api/picture-cleanup" ||
     path.startsWith("/cal/") ||
     // A phone adding pages to a hand-in, with the code from the computer (no sign-in).
     path === "/h" ||

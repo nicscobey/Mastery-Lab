@@ -1,4 +1,5 @@
 import type { FileMap } from "@/lib/rich-render";
+import { parseCleanupDays, type CleanupDay } from "@/lib/file-cleanup";
 import type { createClient } from "@/lib/supabase/server";
 
 // Files and pictures stored in STEMwise (docs/resources-design.md §3, R2),
@@ -56,4 +57,11 @@ export async function getMyStorage(supabase: Supabase): Promise<{ used: number; 
   if (error || !data) return null;
   const d = data as { used: number | string; limit: number | string };
   return { used: Number(d.used), limit: Number(d.limit) };
+}
+
+/** The last days STEMwise removed the teacher's unused pictures and files (newest first); null if it can't be read. */
+export async function getMyFileCleanups(supabase: Supabase): Promise<CleanupDay[] | null> {
+  const { data, error } = await supabase.rpc("my_file_cleanups");
+  if (error) return null;
+  return parseCleanupDays(data);
 }

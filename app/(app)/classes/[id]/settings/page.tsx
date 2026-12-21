@@ -14,7 +14,7 @@ import { SHEETS } from "@/lib/reference-sheets/registry";
 import { createClient } from "@/lib/supabase/server";
 import { getCompletedTutorials } from "@/lib/tutorials";
 import { StorageMeter } from "@/app/ui/storage-meter";
-import { getMyStorage } from "@/lib/content-files-data";
+import { getMyFileCleanups, getMyStorage } from "@/lib/content-files-data";
 import type { Sharpness } from "@/lib/hand-in/settings";
 
 export const metadata: Metadata = {
@@ -37,7 +37,7 @@ async function Settings({ courseId }: { courseId: string }) {
   const content = await getClassContent(user.id, courseId);
   if (!content) notFound();
   const supabase = await createClient();
-  const [settings, latePolicy, game, tutorials, storage, unitViewRow, extraCredit, photo] = await Promise.all([
+  const [settings, latePolicy, game, tutorials, storage, unitViewRow, extraCredit, photo, cleanups] = await Promise.all([
     getGradebookSettings(courseId),
     getLatePolicy(courseId),
     getGameSettings(courseId),
@@ -46,6 +46,7 @@ async function Settings({ courseId }: { courseId: string }) {
     supabase.from("courses").select("student_unit_view").eq("id", courseId).maybeSingle(),
     getStarExtraCredit(courseId),
     supabase.from("courses").select("photo_sharpness").eq("id", courseId).maybeSingle(),
+    getMyFileCleanups(supabase),
   ]);
   if (photo.error) throw new Error("Could not load this class's settings.");
   return (
@@ -70,7 +71,7 @@ async function Settings({ courseId }: { courseId: string }) {
           .map((a) => ({ id: a.reviewId, title: a.title }))}
         categories={settings.categories.map((c) => ({ id: c.id, title: c.name, name: c.name }))}
       />
-      <StorageMeter storage={storage} />
+      <StorageMeter storage={storage} cleanups={cleanups} />
     </div>
   );
 }
