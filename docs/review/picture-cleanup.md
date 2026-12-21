@@ -127,7 +127,11 @@ select split_part(o.name, '/', 1) as teacher, count(*), pg_size_pretty(sum((o.me
   both already in Vercel for the school calendar sync (and the key's hash
   already in the hosted database). If either is missing the job answers
   401 or 503 and removes nothing.
-- `vercel.json` adds a third daily cron. Vercel's Hobby plan allows daily
+- `vercel.json` adds a third daily cron, and `lib/supabase/proxy.ts` lets
+  `/api/picture-cleanup` past the sign-in redirect, like the other two jobs
+  (the browser test caught this: without it the cron would have landed on
+  the sign-in page).
+- The cron line: Vercel's Hobby plan allows daily
   crons; if Vercel ever refused the deploy over it, that line is the one
   to look at.
 
