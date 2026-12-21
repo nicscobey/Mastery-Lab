@@ -64,7 +64,7 @@ export async function bakeFromUrl(url: string, marks: Mark[], info: BakeInfo): P
 /** The plain message for a download that didn't work. */
 export const DOWNLOAD_FAILED = "The download didn't work. Check your connection, then try again.";
 
-type GradeRow = { version_id: string; rubric_points: unknown; total: number | string | null; note: string | null };
+export type GradeRow = { version_id: string; rubric_points: unknown; total: number | string | null; note: string | null };
 
 function scoreOf(grade: GradeRow | undefined, points: number, rubric: RubricRow[]): BakeInfo["score"] {
   if (!grade || grade.total === null) return null;
@@ -94,18 +94,25 @@ function toMark(m: Record<string, unknown>): Mark {
   };
 }
 
-/** The teacher's copy of one version, from what's saved. */
-export async function teacherCopy(
-  supabase: SupabaseClient,
-  a: { versionId: string; version: number; pdfUrl: string; title: string; points: number; rubric: RubricRow[]; studentName: string | null },
-): Promise<Uint8Array> {
+/** What the teacher's copy of one version needs: the saved score and marks. Loads on the server (lib/grader-actions.ts). */
+export type CopyData = { grade: GradeRow | null; marks: Mark[] };
+
+export async function teacherCopyData(supabase: SupabaseClient, versionId: string): Promise<CopyData> {
   const [grade, marks] = await Promise.all([
-    supabase.from("hand_in_grades").select("version_id, rubric_points, total, note").eq("version_id", a.versionId).maybeSingle(),
-    supabase.from("hand_in_marks").select(MARK_COLUMNS).eq("version_id", a.versionId).order("created_at"),
+    supabase.from("hand_in_grades").select("version_id, rubric_points, total, note").eq("version_id", versionId).maybeSingle(),
+    supabase.from("hand_in_marks").select(MARK_COLUMNS).eq("version_id", versionId).order("created_at"),
   ]);
   if (grade.error || marks.error) throw new Error("load");
-  const g = (grade.data as GradeRow | null) ?? undefined;
-  return bakeFromUrl(a.pdfUrl, (marks.data ?? []).map(toMark), {
+  return { grade: (grade.data as GradeRow | null) ?? null, marks: (marks.data ?? []).map(toMark) };
+}
+
+/** The teacher's copy of one version, from what's saved. */
+export async function teacherCopy(
+  data: CopyData,
+  a: { version: number; pdfUrl: string; title: string; points: number; rubric: RubricRow[]; studentName: string | null },
+): Promise<Uint8Array> {
+  const g = data.grade ?? undefined;
+  return bakeFromUrl(a.pdfUrl, data.marks, {
     title: a.title,
     studentName: a.studentName,
     version: a.version,
@@ -122,21 +129,21 @@ export type ZipResult = { bytes: Uint8Array; files: number; skipped: string[] };
  * those who haven't handed in, or whose PDF isn't made yet, are left out
  * (skipped lists the second kind by name).
  */
-export async function periodZip(
-  supabase: SupabaseClient,
-  a: { assignmentId: string; title: string; points: number; rubric: RubricRow[] },
-  onProgress?: (done: number, total: number) => void,
-): Promise<ZipResult> {
+/** One handed-in student of a period, for the zip: newest version, its link (null: PDF not made yet), score and marks. */
+export type ZipRow = { name: string; version: number; link: string | null; grade: GradeRow | null; marks: Mark[] };
+
+/** Everything the period's zip needs, loaded as the signed-in teacher (on the server: lib/grader-actions.ts). */
+export async function periodZipData(supabase: SupabaseClient, assignmentId: string): Promise<ZipRow[]> {
   const { data: cells, error } = await supabase
     .from("hand_in_gradebook_cells")
     .select("student_id, enrollment_status, version_id")
-    .eq("hand_in_assignment_id", a.assignmentId)
+    .eq("hand_in_assignment_id", assignmentId)
     .limit(2000);
   if (error) throw new Error("load");
   const handedIn = (cells ?? []).filter((c) => c.enrollment_status === "active" && c.version_id);
   const versionIds = handedIn.map((c) => c.version_id as string);
   const studentIds = handedIn.map((c) => c.student_id as string);
-  if (versionIds.length === 0) return { bytes: new Uint8Array(), files: 0, skipped: [] };
+  if (versionIds.length === 0) return [];
 
   const [versions, grades, marks, names] = await Promise.all([
     supabase.from("hand_in_versions").select("id, version, pdf_path").in("id", versionIds),
@@ -154,23 +161,38 @@ export async function periodZip(
     list.push(toMark(m));
     marksOf.set(m.version_id as string, list);
   }
-
-  const rows = handedIn
-    .map((c) => ({ studentId: c.student_id as string, name: nameOf.get(c.student_id as string) ?? "A student", version: versionOf.get(c.version_id as string) }))
-    .sort((x, y) => x.name.localeCompare(y.name));
-  const paths = rows.map((r) => r.version?.pdf_path as string | null).filter((p): p is string => !!p);
+  const paths = (versions.data ?? []).map((v) => v.pdf_path as string | null).filter((p): p is string => !!p);
   const links = new Map<string, string>();
   if (paths.length) {
     const { data, error: e } = await supabase.storage.from(BUCKET).createSignedUrls(paths, 600);
     if (e) throw new Error("load");
     for (const d of data ?? []) if (d.path && d.signedUrl) links.set(d.path, d.signedUrl);
   }
+  return handedIn
+    .map((c) => {
+      const v = versionOf.get(c.version_id as string);
+      const path = (v?.pdf_path as string | null) ?? null;
+      return {
+        name: nameOf.get(c.student_id as string) ?? "A student",
+        version: (v?.version as number) ?? 1,
+        link: path ? (links.get(path) ?? null) : null,
+        grade: gradeOf.get(c.version_id as string) ?? null,
+        marks: marksOf.get(c.version_id as string) ?? [],
+      };
+    })
+    .sort((x, y) => x.name.localeCompare(y.name));
+}
 
+export async function periodZip(
+  rows: ZipRow[],
+  a: { title: string; points: number; rubric: RubricRow[] },
+  onProgress?: (done: number, total: number) => void,
+): Promise<ZipResult> {
+  if (rows.length === 0) return { bytes: new Uint8Array(), files: 0, skipped: [] };
   const skipped: string[] = [];
   const ready = rows.filter((r) => {
-    const ok = !!r.version?.pdf_path && links.has(r.version.pdf_path as string);
-    if (!ok) skipped.push(r.name);
-    return ok;
+    if (!r.link) skipped.push(r.name);
+    return !!r.link;
   });
   const fileNames = uniqueNames(ready.map((r) => `${safeFileName(`${r.name} - ${a.title}`)}.pdf`));
   const baked: Uint8Array[] = [];
@@ -180,12 +202,11 @@ export async function periodZip(
   const queue = ready.map((r, i) => ({ r, i }));
   const worker = async () => {
     for (let job = queue.shift(); job; job = queue.shift()) {
-      const v = job.r.version!;
-      const g = gradeOf.get(v.id as string);
-      baked[job.i] = await bakeFromUrl(links.get(v.pdf_path as string)!, marksOf.get(v.id as string) ?? [], {
+      const g = job.r.grade ?? undefined;
+      baked[job.i] = await bakeFromUrl(job.r.link!, job.r.marks, {
         title: a.title,
         studentName: job.r.name,
-        version: v.version as number,
+        version: job.r.version,
         score: scoreOf(g, a.points, a.rubric),
         note: g?.note ?? "",
       });

@@ -140,7 +140,11 @@ function drawPicture(id: string, o: PictureOptions): string {
   const width = p?.width ?? 4;
   const height = p?.height ?? 3;
   const alt = escapeAttr(p?.alt.trim() || o.label || "Picture in the question");
-  const box = `aspect-ratio: ${width} / ${height}; max-width: min(${o.print ? "50%" : "100%"}, ${width}px)`;
+  // Without its stored size (nothing was found for it), the message still gets
+  // a readable box instead of one 4 pixels wide.
+  const box = p
+    ? `aspect-ratio: ${width} / ${height}; max-width: min(${o.print ? "50%" : "100%"}, ${width}px)`
+    : `aspect-ratio: 4 / 3; width: min(${o.print ? "50%" : "100%"}, 16rem)`;
   if (!p?.url) {
     return `<div role="img" aria-label="${alt}" class="q-picture q-picture-missing" style="${box}" data-testid="question-picture-failed">${
       o.print ? "Picture missing. Reload the page before printing." : "This picture didn't load. Reload the page."

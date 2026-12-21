@@ -48,7 +48,7 @@ async function NewQuestion({ courseId, skillId, passageId }: { courseId: string;
       <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900">New question</h1>
       <SharedSkillNote teacherId={user.id} skillId={objective.id} courseId={courseId} />
       <Card className="mt-6 p-6">
-        <QuestionEditor questionId={null} courseId={courseId} objectiveId={objective.id} objectives={[]}
+        <QuestionEditor key={passageId ?? "none"} questionId={null} courseId={courseId} objectiveId={objective.id} objectives={[]}
           status={null}
           teacherId={user.id}
           passages={passages.filter((p) => !p.earlier).map((p) => ({ id: p.id, title: p.title }))}

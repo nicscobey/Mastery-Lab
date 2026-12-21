@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { GraderPage } from "@/app/ui/grader/grader-page";
@@ -31,11 +31,19 @@ import {
   type RubricRow,
   type Tool,
 } from "@/lib/grader";
-import { loadGraderStudent, type GraderSetup, type GraderStudent, type SavedComment } from "@/lib/grader-data";
+import { type GraderSetup, type GraderStudent, type SavedComment } from "@/lib/grader-data";
+import {
+  loadGraderStudentAction,
+  removeHandInMark,
+  removeTeacherComment,
+  saveHandInGrade,
+  saveHandInMark,
+  saveTeacherComment,
+  teacherCopyDataAction,
+} from "@/lib/grader-actions";
 import { drawPage, firstPage, openPdf } from "@/lib/grader-pdf";
 import { setLateWaiver } from "@/lib/late-policy-actions";
 import { DOWNLOAD_FAILED, safeFileName, saveFile, teacherCopy } from "@/lib/hand-in/download";
-import { createClient } from "@/lib/supabase/client";
 
 // The grader (docs/hand-in-grader-calendar-design.md, Part 2;
 // docs/review/grader.md): one student at a time, the pages in the middle,
@@ -48,12 +56,6 @@ const ZOOMS = [1, 1.25, 1.5, 2];
 type Rotation = 0 | 90 | 180 | 270;
 type Undo = { before: Mark | null; after: Mark | null };
 
-const plain = (e: unknown) => {
-  const m = e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : "";
-  const own = /^mastery_lab: (.+)$/.exec(m);
-  if (own) return own[1].charAt(0).toUpperCase() + own[1].slice(1) + ".";
-  return "Couldn't save. Check your connection; trying again.";
-};
 
 export function Grader({
   courseId,
@@ -70,7 +72,6 @@ export function Grader({
   savedComments: SavedComment[];
   hideNamesDefault: boolean;
 }) {
-  const supabase = useMemo(() => createClient(), []);
   const { handIn, assignmentId } = setup;
   const [roster, setRoster] = useState<RosterStudent[]>(setup.roster);
   const [work, setWork] = useState<GraderStudent | null>(first);
@@ -144,12 +145,12 @@ export function Grader({
       const key = versionId ? `${studentId}:${versionId}` : studentId;
       const had = cache.current.get(key);
       if (had && Date.now() - had.at < 45 * 60_000) return had.p;
-      const p = loadGraderStudent(supabase, assignmentId, studentId, versionId);
+      const p = loadGraderStudentAction(assignmentId, studentId, versionId);
       p.catch(() => cache.current.delete(key));
       cache.current.set(key, { at: Date.now(), p });
       return p;
     },
-    [supabase, assignmentId],
+    [assignmentId],
   );
 
   // Preload the next student: their work, their PDF and page 1 at this width.
@@ -235,31 +236,22 @@ export function Grader({
       saver.save(
         `mark:${m.id}`,
         async () => {
-          const { error } = await supabase.rpc("save_hand_in_mark", {
-            p_version_id: vid,
-            p_id: m.id,
-            p_page: m.page,
-            p_kind: m.kind,
-            p_color: m.color,
-            p_shape: m.shape,
-            p_body: m.body,
-            p_number: m.number,
-          });
-          if (error) throw new Error(plain(error));
+          const r = await saveHandInMark(vid, { id: m.id, page: m.page, kind: m.kind, color: m.color, shape: m.shape, body: m.body, number: m.number });
+          if (!r.ok) throw new Error(r.error);
         },
         m.kind === "comment" || m.kind === "text" ? 400 : 0,
       );
     },
-    [saver, supabase, versionId],
+    [saver, versionId],
   );
   const dropMark = useCallback(
     (id: string) => {
       saver.save(`mark:${id}`, async () => {
-        const { error } = await supabase.rpc("remove_hand_in_mark", { p_id: id });
-        if (error) throw new Error(plain(error));
+        const r = await removeHandInMark(id);
+        if (!r.ok) throw new Error(r.error);
       });
     },
-    [saver, supabase],
+    [saver],
   );
 
   const apply = useCallback(
@@ -329,14 +321,9 @@ export function Grader({
     saver.save(
       `grade:${vid}`,
       async () => {
-        const { data, error } = await supabase.rpc("save_hand_in_grade", {
-          p_version_id: vid,
-          p_rubric_points: handIn.rubric.length ? next.points : [],
-          p_total: next.total,
-          p_note: next.note,
-        });
-        if (error) throw new Error(plain(error));
-        const gradedAt = (data as { graded_at: string | null }).graded_at;
+        const r = await saveHandInGrade(vid, handIn.rubric.length ? next.points : [], next.total, next.note);
+        if (!r.ok) throw new Error(r.error);
+        const gradedAt = r.value.gradedAt;
         if (newest) setRoster((r) => r.map((s) => (s.studentId === student ? { ...s, graded: gradedAt !== null } : s)));
       },
       delay,
@@ -352,18 +339,18 @@ export function Grader({
     startComment(async () => {
       const text = body.trim();
       if (!text) return;
-      const { data, error } = await supabase.rpc("save_teacher_comment", { p_body: text });
-      if (error) {
-        setCommentError(plain(error));
+      const r = await saveTeacherComment(text);
+      if (!r.ok) {
+        setCommentError(r.error);
         return;
       }
       setCommentError(null);
-      setComments((cs) => (cs.some((c) => c.id === data) ? cs : [...cs, { id: data as string, body: text }]));
+      setComments((cs) => (cs.some((c) => c.id === r.value) ? cs : [...cs, { id: r.value, body: text }]));
     });
   const forgetComment = (id: string) =>
     startComment(async () => {
-      const { error } = await supabase.rpc("remove_teacher_comment", { p_id: id });
-      if (error) setCommentError(plain(error));
+      const r = await removeTeacherComment(id);
+      if (!r.ok) setCommentError(r.error);
       else setComments((cs) => cs.filter((c) => c.id !== id));
     });
   const addSavedComment = (body: string) => {
@@ -782,8 +769,9 @@ export function Grader({
               run={async () => {
                 if (!(await saver.settled())) throw new Error("unsaved");
                 const real = roster.find((s) => s.studentId === work.studentId)?.name ?? null;
-                const bytes = await teacherCopy(supabase, {
-                  versionId: work.version.id,
+                const data = await teacherCopyDataAction(work.version.id);
+                if (!data) throw new Error("load");
+                const bytes = await teacherCopy(data, {
                   version: work.version.version,
                   pdfUrl: work.pdfUrl!,
                   title: setup.handIn.title,

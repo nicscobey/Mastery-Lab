@@ -118,6 +118,14 @@ function EditorFields({
   const [explanation, setExplanation] = useState(initial?.explanation ?? "");
   const [targetObjective, setTargetObjective] = useState(objectiveId);
   const [passage, setPassage] = useState(passageId && passages.some((p) => p.id === passageId) ? passageId : "");
+  // "Save and add a question" on a new passage: the page can first draw with
+  // the skill's passages from before it was saved, then again with it. Pick it
+  // once it's there, unless the teacher has already chosen.
+  const [passagePicked, setPassagePicked] = useState(passage !== "");
+  if (!passagePicked && passageId && passages.some((p) => p.id === passageId)) {
+    setPassagePicked(true);
+    setPassage(passageId);
+  }
   const [choices, setChoices] = useState<Choice[]>(() =>
     (initial?.choices.length ? initial.choices : ["", "", "", ""]).map((body, key) => choiceOf(key, body, initial?.choicesHtml?.[key] ?? null)),
   );
@@ -230,7 +238,10 @@ function EditorFields({
               id={`${id}-passage`}
               name="passage"
               value={passage}
-              onChange={(e) => setPassage(e.target.value)}
+              onChange={(e) => {
+                setPassagePicked(true);
+                setPassage(e.target.value);
+              }}
               className={inputClass}
               data-testid="question-passage"
             >

@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import { Upload } from "tus-js-client";
 import type { StoredFile } from "@/app/ui/editor/file-nodes";
+import { prepareFileUpload, registerContentFile } from "@/lib/content-file-actions";
 import { fileUploadProblem, isPictureType, sha256Hex, storedType } from "@/lib/content-files";
 import { PictureError, shrinkPicture } from "@/lib/picture-shrink";
 import type { FileMap } from "@/lib/rich-render";
@@ -61,27 +62,20 @@ export function useFileUploads(initial: FileMap = {}): FileUploads {
       }
       const hash = await sha256Hex(await body.arrayBuffer());
       const supabase = createClient();
-      const { data: auth } = await supabase.auth.getUser();
-      const me = auth.user?.id;
-      if (!me) return { problem: "You've been signed out. Sign in again, then add the file." };
-      const path = `${me}/${hash}`;
+      // Who's adding it, and whether it's stored already, from the server (the session cookie).
+      const ready = await prepareFileUpload(hash);
+      if (!ready.ok) return { problem: ready.problem };
+      const path = `${ready.teacherId}/${hash}`;
       // Stored before (by hash): no upload.
-      const known = await supabase.from("content_files").select("id").eq("teacher_id", me).eq("sha256", hash).maybeSingle();
-      if (!known.data) {
+      if (!ready.known) {
         const sent = body.size > RESUMABLE_FROM ? await resumable(supabase, path, body, contentType, progress) : await whole(supabase, path, body, contentType);
         if (sent) return { problem: sent };
       }
       progress(100);
       const name = picture ? file.name.replace(/\.[a-z0-9]{1,5}$/i, contentType === "image/webp" ? ".webp" : ".jpg") : file.name;
-      const { data: id, error } = await supabase.rpc("register_content_file", {
-        p_sha256: hash,
-        p_name: name,
-        p_width: size?.width ?? null,
-        p_height: size?.height ?? null,
-      });
-      if (error || !id) return { problem: "The file uploaded, but STEMwise couldn't record it. Try again." };
-      const signed = await supabase.storage.from(BUCKET).createSignedUrl(path, 4 * 60 * 60);
-      const stored: StoredFile = { id: id as string, url: signed.data?.signedUrl ?? null, name, bytes: body.size, mime: contentType, width: size?.width, height: size?.height };
+      const recorded = await registerContentFile(hash, name, size?.width ?? null, size?.height ?? null);
+      if (!recorded.ok) return { problem: recorded.problem };
+      const stored: StoredFile = { id: recorded.id, url: recorded.url, name, bytes: body.size, mime: contentType, width: size?.width, height: size?.height };
       setFiles((all) => ({ ...all, [stored.id]: stored }));
       return { file: stored, picture };
     } catch (e) {

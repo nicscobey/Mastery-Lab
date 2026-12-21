@@ -87,6 +87,11 @@ test("1. a heading typed in place, its dates, a Text, a heading between rows, an
   await expect(text).toHaveAttribute("data-kind", "text");
   await expect(text.getByTestId("note-text").locator("strong")).toHaveText("calculator");
   await expect(text).toContainText("Hidden from students");
+  // Its eye and ⋯ sit on the row's first line, not on a line of their own
+  // below "Edit" (Dec 21 hand test, bug 4).
+  const tag = (await text.locator("span").first().boundingBox())!;
+  const menu = (await text.locator("summary", { hasText: "⋯" }).first().boundingBox())!;
+  expect(Math.abs(menu.y + menu.height / 2 - (tag.y + tag.height / 2))).toBeLessThan(16);
 
   // The "+" after Week 1: a heading between them.
   await page.getByLabel("Add a heading or text after Week 1").click();

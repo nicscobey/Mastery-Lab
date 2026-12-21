@@ -1,4 +1,5 @@
 import { passagesFor } from "@/lib/passages";
+import { withPaperPictures } from "@/lib/question-pictures-data";
 import { drawExactly, drawGroups } from "@/lib/passage-draw";
 import { io } from "next/cache";
 import { layoutOf, specFromKey, type BlankKey, type BlankSpec } from "@/lib/blanks-answer";
@@ -300,8 +301,8 @@ export async function getTestPreview(builder: TestBuilder): Promise<{
   const order = builder.test.shuffleQuestions ? shuffleInGroups(picked, (p) => passages.get(p.questionId)?.id ?? null) : picked;
   const ids = order.map((p) => p.questionId);
   const [questions, choices, keys, choiceKeys, blankKeys] = await Promise.all([
-    supabase.from("questions").select("id, prompt, answer_type").in("id", ids),
-    supabase.from("question_choices").select("id, question_id, body, position").in("question_id", ids).order("position"),
+    supabase.from("questions").select("id, prompt, prompt_html, answer_type").in("id", ids),
+    supabase.from("question_choices").select("id, question_id, body, body_html, position").in("question_id", ids).order("position"),
     supabase.from("question_answer_keys").select("question_id, correct_choice_id").in("question_id", ids),
     supabase.from("question_choice_keys").select("question_id, choice_id").in("question_id", ids),
     supabase
@@ -315,6 +316,7 @@ export async function getTestPreview(builder: TestBuilder): Promise<{
   const numbers = await loadNumberSpecs(supabase, numberIds);
   if (!numbers) throw new Error("Could not build the preview.");
   const prompt = new Map((questions.data ?? []).map((q) => [q.id as string, q.prompt as string]));
+  const promptHtml = new Map((questions.data ?? []).map((q) => [q.id as string, (q.prompt_html as string | null) ?? null]));
   const multi = new Set((questions.data ?? []).filter((q) => q.answer_type === "choices").map((q) => q.id as string));
   // Fill in the blanks: each question's blanks, as the teacher wrote them.
   const blanksOf = new Map<string, BlankSpec[]>();
@@ -323,11 +325,12 @@ export async function getTestPreview(builder: TestBuilder): Promise<{
     blanksOf.set(q.id as string, ((blankKeys.data ?? []) as (BlankKey & { question_id: string })[]).filter((k) => k.question_id === q.id).map(specFromKey));
   }
   const paper = order.map((p, i) => {
-    const own = (choices.data ?? []).filter((c) => c.question_id === p.questionId).map((c) => ({ id: c.id as string, body: c.body as string }));
+    const own = (choices.data ?? []).filter((c) => c.question_id === p.questionId).map((c) => ({ id: c.id as string, body: c.body as string, body_html: (c.body_html as string | null) ?? null }));
     return {
       position: i + 1,
       question_id: p.questionId,
       prompt: prompt.get(p.questionId) ?? "",
+      prompt_html: promptHtml.get(p.questionId) ?? null,
       points: p.points,
       choices: builder.test.shuffleChoices ? shuffle(own) : own,
       choice_id: null,
@@ -359,6 +362,8 @@ export async function getTestPreview(builder: TestBuilder): Promise<{
   }
   for (const [id, spec] of numbers) keyOf[id] = spec;
   for (const [id, specs] of blanksOf) keyOf[id] = specs;
+  // Pictures, with links made for the teacher, as a student's paper gets them.
+  await withPaperPictures(supabase, paper as PaperQuestion[]);
   return { paper, keys: keyOf };
 }
 

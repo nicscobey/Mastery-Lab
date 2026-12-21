@@ -5,7 +5,6 @@ import QRCode from "qrcode";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { fromByteaHex } from "@/lib/hand-in/bytes";
 import { startHandInPhone, stopHandInPhone, type PhoneCode } from "@/lib/hand-in-phone-actions";
-import { createClient } from "@/lib/supabase/client";
 
 // "Use your phone" on the computer (docs/hand-in-grader-calendar-design.md):
 // a QR code and a short code for 15 minutes. Photos the phone sends are
@@ -23,10 +22,21 @@ export type PhonePage = {
 
 const POLL_MS = 2500;
 
+/** One call to the phone handoff's route (app/api/hand-in-phone); null when it didn't work (the next poll tries again). */
+async function phoneCall(body: Record<string, string>): Promise<unknown> {
+  try {
+    const res = await fetch("/api/hand-in-phone", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    if (!res.ok || !res.headers.get("content-type")?.includes("application/json")) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
 /** Photos the phone sent that aren't in the draft yet (up to 4 at a time). */
 export async function claimPhonePages(assignmentId: string): Promise<PhonePage[]> {
-  const { data, error } = await createClient().rpc("claim_hand_in_phone_pages", { p_assignment_id: assignmentId });
-  if (error || !Array.isArray(data)) return [];
+  const data = await phoneCall({ action: "claim", assignmentId });
+  if (!Array.isArray(data)) return [];
   return (data as Record<string, unknown>[]).flatMap((r) => {
     try {
       return [
@@ -47,7 +57,7 @@ export async function claimPhonePages(assignmentId: string): Promise<PhonePage[]
 }
 
 export async function dropPhonePage(id: string): Promise<void> {
-  await createClient().rpc("drop_hand_in_phone_page", { p_id: id });
+  await phoneCall({ action: "drop", id });
 }
 
 export function PhonePanel({ assignmentId, onPage, onClose }: { assignmentId: string; onPage: (page: PhonePage) => void; onClose: () => void }) {
@@ -93,7 +103,7 @@ export function PhonePanel({ assignmentId, onPage, onClose }: { assignmentId: st
       if (stopped) return;
       pages.forEach((p) => onPageRef.current(p));
       if (pages.length) setReceived((n) => n + pages.length);
-      const { data } = await createClient().rpc("hand_in_phone_state", { p_assignment_id: assignmentId });
+      const data = await phoneCall({ action: "state", assignmentId });
       if (!stopped && data && (data as { live: boolean; waiting: number }).live === false && (data as { waiting: number }).waiting === 0) setLive(false);
     };
     const timer = setInterval(() => void tick(), POLL_MS);

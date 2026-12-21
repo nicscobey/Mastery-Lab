@@ -14,7 +14,7 @@ import { assignHandIn, releaseHandInResults, saveHandIn, saveHandInPeriod, saveH
 import type { HandInPeriodRow, HandInRelease, HandInStudentRow, ResultsReleaseChoice, TeacherHandIn } from "@/lib/hand-in-data";
 import { num } from "@/lib/grader";
 import { DOWNLOAD_FAILED, periodZip, safeFileName, saveFile } from "@/lib/hand-in/download";
-import { createClient } from "@/lib/supabase/client";
+import { periodZipDataAction } from "@/lib/grader-actions";
 import { graderPath } from "@/lib/paths";
 import {
   HAND_IN_TAB_LABELS,
@@ -626,9 +626,12 @@ function DownloadAll({ handIn, period, many }: { handIn: TeacherHandIn; period: 
         onClick={() => {
           setMessage(null);
           setProgress({ done: 0, total: 0 });
-          periodZip(createClient(), { assignmentId: period.id, title: handIn.title, points: handIn.points, rubric: handIn.rubric }, (done, total) =>
-            setProgress({ done, total }),
-          ).then(
+          periodZipDataAction(period.id)
+            .then((rows) => {
+              if (!rows) throw new Error("load");
+              return periodZip(rows, { title: handIn.title, points: handIn.points, rubric: handIn.rubric }, (done, total) => setProgress({ done, total }));
+            })
+            .then(
             (r) => {
               setProgress(null);
               if (r.files === 0) {

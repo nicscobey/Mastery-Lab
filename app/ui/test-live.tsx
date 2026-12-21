@@ -148,13 +148,17 @@ export function LiveView({
     const mine = ++loads.current.started;
     const from = receivedCount.current;
     loads.current.inFlight++;
-    // Read straight from the database (the teacher's own session), not through
-    // a Server Action: those run one at a time per page, so a load would wait
-    // behind (and hold up) the teacher's controls.
+    // From a Route Handler (app/api/assessment-live), not a Server Action:
+    // those run one at a time per page, so a load would wait behind (and hold
+    // up) the teacher's controls.
     let r: Record<string, unknown> | null = null;
     try {
-      const { data, error } = await createClient().rpc("get_assessment_live", { p_assessment_id: stateRef.current.test.id });
-      if (!error && data) r = data as Record<string, unknown>;
+      const res = await fetch("/api/assessment-live", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ assessmentId: stateRef.current.test.id }),
+      });
+      if (res.ok && res.headers.get("content-type")?.includes("application/json")) r = (await res.json()) as Record<string, unknown>;
     } catch {
       // Offline for a moment: the next refresh tries again.
     } finally {

@@ -1228,7 +1228,9 @@ function ActivityRow(
               ))}
           </span>
         </span>
-        <span className="flex items-center justify-end gap-0.5 sm:order-last">
+        {/* Placed on the first line, last column: "order-last" put it after a
+            text row's Edit link, on a line of its own. */}
+        <span className="flex items-center justify-end gap-0.5 sm:col-start-5 sm:row-start-1">
           {!a.archived && (
             <EyeButton
               state={state}
