@@ -181,7 +181,63 @@ select split_part(o.name, '/', 1) as teacher, count(*), pg_size_pretty(sum((o.me
 
 ## Checks
 
-CHECKS_PLACEHOLDER
+All on this branch's last code change (`lib/supabase/proxy.ts`); the
+catalog inventory change after it is DB-test only and the full DB suite
+was rerun after it.
+
+- **Typecheck** (`next typegen` + `tsc --noEmit`): passed.
+- **Lint** (`eslint`): passed, no warnings.
+- **Build** (production): passed.
+- **Unit tests:** 708 passed, 0 failed (5 new in
+  `lib/test/file-cleanup.test.ts`: only the two buckets are ever removed
+  from, even if the database listed `hand-in-photos` or `course-imports`;
+  batches of 100; a failed batch still finishes; a refused or odd claim
+  removes nothing; the log line's wording).
+- **DB tests, full suite:** 558 passed, 0 failed (5 new in
+  `supabase/tests/picture-cleanup.test.mjs`, run as anon the way the job
+  runs, with Storage's removal done as anon under the bucket rules):
+  - the job refuses without the key, with a wrong key, and as a signed-in
+    teacher; nothing is claimed or removed;
+  - question pictures: a file used by a question picture, a choice
+    picture, an explanation picture, a marker in a choice with no picture
+    row, a passage's text, a video question's picture, and an import under
+    review is never chosen; an unused one older than 2 days and one from a
+    cancelled import are; an unused new one isn't; a name STEMwise doesn't
+    make and a folder that isn't an account are never chosen; the storage
+    meter goes down by exactly the removed bytes;
+  - files: used by instructions, a unit File item, a resource, a passage's
+    text (no use row) and an import under review are kept; an unused one,
+    an orphan (uploaded, never recorded), a cancelled import's and one
+    taken out of its item are removed with their records; one added again
+    today is kept; the log names and sizes them;
+  - Storage removes only a claimed file that is still unused (a picture row
+    added after the claim, or the same file added again, and Storage
+    refuses; a claim older than 10 minutes is refused); another bucket's
+    file is never claimed or removable, and a claim for another bucket
+    can't even be written;
+  - the log: each teacher reads only their own (by day, Pacific time);
+    another teacher, a student and a signed-out visitor read nothing.
+  - The catalog's inventories (`catalog.test.mjs`, `student-home.test.mjs`)
+    now name the new table (105 tables, 102 readable by teachers), the
+    three anon functions and `my_file_cleanups`.
+- **Browser tests, full suite** (`npm run test:e2e`, Chromium and WebKit):
+  "Full suite: 478 passed, 2 failed, 0 flaky, 18 skipped". The 2 failures
+  are `41-lab-speed` (titration and density, "draws 30+ frames a second":
+  19.95 and 19.84). Rerun once on its own: density passed, titration
+  failed again (20.55 frames a second). This branch changes nothing in the
+  labs; the same titration failure shows in the earlier runs of `main` on
+  this machine (`e2e-speedmain.log`), so it is the machine's speed, for
+  the quiet-machine rerun of spec 41 that's already planned.
+  - New `e2e/84-picture-cleanup.spec.ts` (Chromium), with the real local
+    Storage: the job answers 401 without the secret and with a wrong one;
+    with it, `{claimed: 2, removed: 2, kept: 0, bytes: 8000}`; the unused
+    picture and PDF can no longer be downloaded, the used picture can; a
+    second run finds nothing; Class settings shows "Removed 1 unused
+    picture and 1 unused file (8 KB) on <today>." and nothing runs off the
+    side at 390 px wide. (Its first run caught the sign-in redirect, fixed
+    in `lib/supabase/proxy.ts`.)
+  - `e2e/run.mjs` gives the app a `CRON_SECRET` and job key made for each
+    run; the spec adds the key's hash to the test database itself.
 
 ## Hand test
 
