@@ -109,7 +109,7 @@ GP1. **Power-ups** — *blocked on step 5* (a card answered with help counts
 Photo hand-in, the grader and the calendar view (design:
 `docs/hand-in-grader-calendar-design.md`, approved by Nic 2026-12-18).
 
-C1. **Calendar view on student Home** — branch `home-calendar` (from
+C1. **Calendar view on student Home** — *done: `home-calendar`, 2026-12-20* — branch `home-calendar` (from
     `main`). No migration. "My work" gets List | Calendar (List the
     default, remembered on the device); Month and Week, ‹ › and Today; every
     dated item in its class color with a word status; quizzes and tests in

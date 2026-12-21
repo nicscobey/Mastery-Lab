@@ -24,6 +24,8 @@ export type HomeItem = HomeHomework & {
   result: string;
   /** Resources shown beside it (R3). */
   resources?: LinkedResource[];
+  /** A lab handed in after its deadline (the calendar's "Late"). */
+  late: boolean;
 };
 
 export type HomeTestItem = HomeTest & { period: string | null; href: string; studyHref: string; resources?: LinkedResource[] };
@@ -32,6 +34,8 @@ export type HomeTestItem = HomeTest & { period: string | null; href: string; stu
 export type NewResult = { id: string; title: string; kind: "quiz" | "test"; className: string; color: string; href: string };
 
 export type StudentHomeData = {
+  /** The student's classes in Home's order and colors (the calendar's class switches). */
+  classes: { id: string; name: string; color: string }[];
   tests: HomeTestItem[];
   newResults: NewResult[];
   homework: HomeItem[];
@@ -82,6 +86,7 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
           graded: a.mode === "graded",
           result: resultText(a),
           resources: a.resources ?? [],
+          late: a.kind === "lab" && (a.lab?.status === "late" || a.lab?.status === "late_score_pending"),
         };
       }),
   );
@@ -94,7 +99,6 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
           .from("my_tests")
           .select("assessment_assignment_id, class_id, course_id, title, kind, time_limit_minutes, my_time_limit_minutes, opens_at, my_close_at, status")
           .in("course_id", courses.map((c) => c.id))
-          .in("status", ["upcoming", "open", "in_progress"])
       : Promise.resolve({ data: [], error: null }),
     courses.length ? supabase.rpc("my_new_results") : Promise.resolve({ data: [], error: null }),
   ]);
@@ -117,8 +121,12 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
   const hiddenKeys = new Set((hidden.data ?? []).map((h) => `${h.item_kind}:${h.item_id}`));
   for (const h of homework) h.hidden = hiddenKeys.has(`${h.kind}:${h.id}`);
 
+  // Every quiz and test (the calendar shows past ones too); "Study N skills"
+  // is only for the ones still to take (the List's card).
   const rows = (myTests.data ?? []).filter((r) => byCourse.has(r.course_id as string));
+  const toTake = new Set(["upcoming", "open", "in_progress"]);
   const testIds = rows
+    .filter((r) => toTake.has(r.status as string))
     .sort((a, b) => String(a.opens_at).localeCompare(String(b.opens_at)))
     .slice(0, 100)
     .map((r) => r.assessment_assignment_id as string);
@@ -148,7 +156,6 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
   );
 
   const tests: HomeTestItem[] = rows
-    .filter((r) => testIds.includes(r.assessment_assignment_id as string))
     .map((r) => {
       const id = r.assessment_assignment_id as string;
       const course = byCourse.get(r.course_id as string)!;
@@ -177,6 +184,7 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
 
   const f = (feed.data ?? {}) as { on?: boolean; created_at?: string | null; last_fetched_at?: string | null };
   return {
+    classes: courses.map((c) => ({ id: c.id, name: c.name, color: c.color })),
     tests,
     newResults,
     homework,

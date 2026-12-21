@@ -383,6 +383,18 @@ Branches in order, each from the one before. Not deployed.
   roadmap). One migration; the database can go first. Review:
   `docs/review/video-number-answers.md`.
 
+# Photo hand-in, grader and calendar (Dec 20, 2026)
+
+From `docs/hand-in-grader-calendar-design.md` (queue C1, H1, H2, G1, G2).
+Not deployed.
+
+- **`home-calendar`** (C1, from `main`): **a calendar view on student
+  Home.** "My work" gets List | Calendar (List stays the default); Month
+  and Week, class colors, word statuses, quizzes and tests in bold,
+  no-school days shaded, class switches, arrow keys, a phone layout. One
+  read-only database function (the prompt said none: students couldn't
+  read the school calendar otherwise). Review: `docs/review/home-calendar.md`.
+
 # Game mode, steps 2 to 4 (Dec 18, 2026)
 
 Built from Nic's answers in `docs/game-mode-design.md`. Branches in order,
