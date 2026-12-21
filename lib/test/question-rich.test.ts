@@ -47,7 +47,8 @@ test("pictures are drawn from signed links, with their shape; a missing link say
   assert.match(out, /data-testid="question-picture-failed">This picture didn't load\. Reload the page\./);
   const paper = renderRich(html, "question", undefined, { print: true, pictures: {} });
   assert.match(paper, /Picture missing\. Reload the page before printing\./);
-  assert.match(paper, /max-width: min\(50%, 4px\)/);
+  // With no stored size, the message gets a readable box (Dec 21 hand test: it was 4 px wide).
+  assert.match(paper, /aspect-ratio: 4 \/ 3; width: min\(50%, 16rem\)/);
 });
 
 test("whether rich text says anything", () => {
