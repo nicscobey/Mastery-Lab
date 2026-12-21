@@ -174,6 +174,118 @@ the curve at eye level.
 Nic noticed more problems in this hand test but didn't list them yet. Ask
 for the list before the next density batch.
 
+## Canvas course features, done better (agreed with Nic 2026-12-21)
+
+Nic said yes to all of these (Claude Doc "Canvas course features STEMwise
+is missing", https://claude.ai/artifact/9rUsiswDw8N5YYyGnudabm). Each gets
+its own design doc before any code. Build in this order:
+
+### 1. Overall grade, letter grades and quarters (first: the rest needs it)
+
+- Overall grade per student, weighted by the class's categories, on Grades
+  and on the student's Grades page. A category with nothing graded yet
+  doesn't count against anyone. (Today Grades shows a unit average and
+  doesn't use categories.)
+- Letter grades: a scale in Class settings, default 90/80/70/60 with no
+  plus/minus, editable.
+- Quarters or semesters filled in from the school calendar, never typed
+  twice. Grades opens on the current one. A closed quarter's grade locks.
+- Drop the lowest N in a category, told to the student in words.
+
+### 2. Student Grades tab with "What do I need?" (replaces Canvas What-if)
+
+- A Grades tab for students on each class: overall grade and letter,
+  categories with weights, items newest first with status in words.
+- "What do I need?": student picks a goal (A, B, 85%) and sees what it
+  takes on the work still to come, or the best possible grade.
+- Fastest wins first: "2 more skills to Proficient in Moles practice:
+  +3% overall", with a Practice button.
+- Try a score: pretend scores on any item, live overall grade, "Pretend
+  scores, not saved" bar, Reset. Never stored; unreleased scores stay out.
+
+### 3. Test student and Student view (one feature)
+
+- Every class has one Test student, made automatically. "See as a
+  student" switches the teacher into it, with a bar on every page:
+  "You're seeing Period 3 as Test student · Switch period · Reset · Exit".
+- Everything works and saves for real (Home, units, practice, tests,
+  labs, videos, Grades). Replaces today's read-only Units preview.
+- The Test student never counts: not in averages, Needs attention,
+  roster, period races, class goals, CSV or grade export.
+- Reset asks first and says what it clears. Later: "Pretend it's…" a date.
+
+### 4. Change any grade from the Grades tab, and Grades view options
+
+- Click any cell: a panel right there with Change grade (reason only the
+  teacher sees, note to the student), Excuse, Extend due date, Open work,
+  and the cell's history in words. Same for every kind of item.
+- Type scores down a column like a spreadsheet (paper work); arrow keys
+  move, Enter opens the panel.
+- Overall grade override per student, with a reason.
+- Small extras: curve a test (Not applied yet / Apply to N grades / Undo),
+  set a default grade for a column.
+- One View menu, remembered per teacher: sort (last name, first name,
+  grade), show (everything / only Missing and Late / below a grade),
+  columns by (unit order, category, due date), scores as (percent, points,
+  words), compact rows, names and header stay put while scrolling.
+- Column header: Message students who are missing it or scored under X%
+  (the Gmail flow).
+- The grader says "Scores hidden from students · 22 of 28 graded ·
+  Release 22 scores". Labs and videos keep showing scores right away (no
+  new setting).
+
+### 5. Class news (announcements done better)
+
+- Post to class from Overview, in the one editor (Full level); periods
+  (all by default), when it appears, and when it stops (default 7 days).
+- Students see the newest unread post as a card on Home and the class
+  page, with Got it; older ones under "Class news (N)".
+- Teacher sees "24 of 30 have seen it" and can message the rest.
+- No comments on posts. Copied to next year as unscheduled drafts. Email
+  option later, once email sending exists.
+
+### 6. Accommodations once per student, co-teachers, private notes
+
+- Accommodations per student, class-wide: extra time (today per test),
+  calculator always on, reference sheet always on, read-aloud. New tests
+  pick them up; the roster shows an "Accommodations" tag.
+- Class settings › Teachers: invite a Co-teacher (everything) or a Helper
+  (see and grade, can't change settings or delete).
+- A private note per student on their page, teachers only.
+
+### 7. "Ask about this", then a Class question item (discussions done better)
+
+- "Ask about this" on a practice question, video, resource or test
+  review: the question is pinned to that spot, lands in Needs attention,
+  and the teacher can Show answer to everyone.
+- Class question, a new kind of unit item: post before seeing others',
+  pictures and equations (Question level), graded on completion by
+  default, Star good answers, Show on board (names hidden). Period-only,
+  teacher can hide posts, students can report, no student-to-student
+  messages.
+
+### 8. Skills grading (a class option)
+
+Nic: needed (Dec 21). Class setting "How are grades worked out?": Points
+and percents (default) or By skill. Each skill gets a level from all its
+evidence (practice, tagged test questions, lab objectives), newest
+counting most. Grades gets an Items | Skills switch; a pre-filled table
+turns skill levels into the report-card grade. Never "mastery" on screen.
+
+### Also agreed (smaller)
+
+- Give work to only some students (make-up tests, other versions):
+  "Who gets it: Everyone in the period / Only these students".
+- "Practice what you missed" after a test: automatic practice on the
+  skills each student got wrong, off by default, never changes the test
+  grade.
+- Student groups (lab tables), with one hand-in or lab per group.
+- Accessibility check in the one editor ("2 things to fix").
+- The planned feedback button, built with the student Grades tab.
+
+Skipped on purpose: Canvas Inbox, Attendance, Conferences, Collaborations,
+separate Pages/Files/Outcomes areas, Blueprint courses, analytics charts.
+
 ## New ideas (2026-12-21)
 
 ### Hand-in instructions in the one editor — built (branch `hand-in-editor`, Dec 21; see `docs/review/hand-in-editor.md`)
