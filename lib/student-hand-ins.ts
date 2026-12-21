@@ -3,6 +3,9 @@ import { isUuid } from "@/lib/classes";
 import { feedbackByVersion, type Feedback } from "@/lib/hand-in/feedback";
 import type { RubricRow, Sharpness } from "@/lib/hand-in/settings";
 import { BUCKET } from "@/lib/hand-in/stitch-run";
+import { filesFor } from "@/lib/content-files-data";
+import type { FileMap } from "@/lib/rich-render";
+import { plainToRichText } from "@/lib/rich-text";
 import { createClient } from "@/lib/supabase/server";
 
 // A student's hand-in page (docs/hand-in-grader-calendar-design.md, Part 1):
@@ -48,7 +51,8 @@ export type MyHandIn = {
   courseId: string;
   className: string;
   title: string;
-  instructions: string;
+  instructionsHtml: string;
+  instructionsFiles: FileMap;
   points: number;
   rubric: RubricRow[];
   sharpness: Sharpness;
@@ -79,7 +83,7 @@ export async function getMyHandIn(assignmentId: string): Promise<MyHandIn | null
   const supabase = await createClient();
   const { data: row, error } = await supabase
     .from("my_hand_ins")
-    .select("hand_in_assignment_id, course_id, title, instructions, points, rubric, photo_sharpness, opens_at, effective_due_at, close_at, status")
+    .select("hand_in_assignment_id, course_id, title, instructions, instructions_html, points, rubric, photo_sharpness, opens_at, effective_due_at, close_at, status")
     .eq("hand_in_assignment_id", assignmentId)
     .maybeSingle();
   if (error) throw new Error("Could not load this hand-in.");
@@ -120,7 +124,8 @@ export async function getMyHandIn(assignmentId: string): Promise<MyHandIn | null
     courseId: row.course_id as string,
     className: (course.data?.name as string | undefined) ?? "",
     title: row.title as string,
-    instructions: (row.instructions as string) ?? "",
+    instructionsHtml: (row.instructions_html as string | null) ?? plainToRichText(row.instructions as string | null),
+    instructionsFiles: await filesFor(supabase, row.instructions_html as string | null),
     points: Number(row.points),
     rubric: (row.rubric as RubricRow[]) ?? [],
     sharpness: row.photo_sharpness as Sharpness,

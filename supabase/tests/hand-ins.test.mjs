@@ -59,7 +59,7 @@ test('the teacher makes a hand-in: 10 points, a rubric sets the points, bad sett
     JSON.stringify({ instructions: 'Show your work.', rubric: [{ title: 'Setup', points: 4 }, { title: ' Answer ', points: 6.5 }], photo_sharpness: 'relaxed' }),
   ])).r;
   assert.deepEqual(saved, {
-    title: 'Lab write-up', instructions: 'Show your work.', points: 10.5,
+    title: 'Lab write-up', instructions: 'Show your work.', instructions_html: null, points: 10.5,
     rubric: [{ title: 'Setup', points: 4 }, { title: 'Answer', points: 6.5 }], photo_sharpness: 'relaxed',
   });
   for (const bad of [{ points: 0 }, { points: 1001 }, { points: 1.234 }, { rubric: [{ title: '', points: 2 }] }, { rubric: [{ title: 'A', points: -1 }] },
@@ -255,4 +255,43 @@ test('copy for next school year: the item and its settings, never students\' pag
   const copy = await one(x.t, 'select title, instructions, points, rubric from public.hand_ins where id = $1', [id]);
   assert.deepEqual({ ...copy, points: Number(copy.points) }, { title: 'Lab write-up', instructions: 'Neat.', points: 5, rubric: [{ title: 'All', points: 5 }] });
   assert.equal((await s.owner('select count(*)::int as n from public.hand_in_assignments where hand_in_id = $1', [id]))[0].n, 0);
+});
+
+test('instructions in the one editor: saved as rich text, the plain text cleared, copied; a file in them opens only for students who can see the hand-in', async () => {
+  const x = await setup();
+  await s.as(x.t, 'select public.save_hand_in($1, $2::jsonb)', [x.item, JSON.stringify({ instructions: 'Old plain text.' })]);
+  // Before the teacher edits in the editor, students still get the old plain text and no rich text.
+  const before = await one(x.a, 'select instructions, instructions_html from public.my_hand_ins where hand_in_assignment_id = $1', [x.aid]);
+  assert.deepEqual(before, { instructions: 'Old plain text.', instructions_html: null });
+
+  // A file the teacher uploaded, used in the instructions.
+  const sha = crypto.randomBytes(32).toString('hex');
+  const path = `${x.t}/${sha}`;
+  await s.as(x.t, `insert into storage.objects (bucket_id, name, metadata) values ('content-files', $1, '{"size": 1000, "mimetype": "application/pdf"}')`, [path]);
+  const { id: file } = await one(x.t, 'select public.register_content_file($1, $2, null, null) as id', [sha, 'Lab sheet.pdf']);
+  const html = `<p>Do problems 1–6.</p><ul><li>Show your work.</li></ul><div data-file="${file}" data-name="Lab sheet.pdf" data-bytes="1000" data-mime="application/pdf"></div>`;
+  const saved = await one(x.t, 'select public.save_hand_in($1, $2::jsonb) as r', [x.item, JSON.stringify({ instructions_html: html })]);
+  assert.equal(saved.r.instructions_html, html);
+  assert.equal(saved.r.instructions, '', 'the plain text is cleared once rich text is saved');
+
+  const row = await one(x.a, 'select instructions, instructions_html from public.my_hand_ins where hand_in_assignment_id = $1', [x.aid]);
+  assert.deepEqual(row, { instructions: '', instructions_html: html });
+  const uses = await s.owner('select item_kind, item_id from public.content_file_uses where file_id = $1', [file]);
+  assert.deepEqual(uses, [{ item_kind: 'hand_in', item_id: x.item }]);
+  const canRead = async (uid) => (await s.as(uid, `select name from storage.objects where bucket_id = 'content-files' and name = $1`, [path])).length === 1;
+  assert.equal(await canRead(x.a), true, 'a student with the hand-in open');
+  assert.equal(await canRead(x.other), false, 'a student in a period without it');
+
+  // Too long: refused with a plain message; empty clears it.
+  await rejects(s.as(x.t, 'select public.save_hand_in($1, $2::jsonb)', [x.item, JSON.stringify({ instructions_html: 'x'.repeat(20001) })]), '22023');
+  await rejects(s.as(x.a, 'select public.save_hand_in($1, $2::jsonb)', [x.item, JSON.stringify({ instructions_html: '<p>Mine now</p>' })]), '42501');
+
+  // Copy for next school year keeps the rich text.
+  const next = await createCourse(s, x.t, 'Chemistry', ['Period 1'], '2027-28');
+  const [{ id }] = await s.owner('select private.copy_hand_in($1, $2, null, null, null) as id', [x.item, next.courseId]);
+  assert.equal((await one(x.t, 'select instructions_html from public.hand_ins where id = $1', [id])).instructions_html, html);
+
+  await s.as(x.t, 'select public.save_hand_in($1, $2::jsonb)', [x.item, JSON.stringify({ instructions_html: '' })]);
+  assert.equal((await one(x.t, 'select instructions_html from public.hand_ins where id = $1', [x.item])).instructions_html, null);
+  assert.deepEqual(await s.owner('select item_kind from public.content_file_uses where file_id = $1 and item_id = $2', [file, x.item]), []);
 });
