@@ -20,6 +20,7 @@ import { classPath, classStudentsPath, labActivityPath, practiceStudentPath, stu
 import { markHelped } from "@/lib/student-actions";
 import { SKILL_STATUS_LABEL, lastAnswersLabel, neighbors } from "@/lib/student-labels";
 import { getClassStudent, getClassStudents, type StudentSkillRow, type StudentWorkItem } from "@/lib/students";
+import { getStudentParents } from "@/lib/family";
 
 export const metadata: Metadata = {
   title: "Student",
@@ -57,7 +58,11 @@ async function Student({
   period: string | null;
 }) {
   const user = await requireTeacher();
-  const [student, roster] = await Promise.all([getClassStudent(user.id, courseId, studentId), getClassStudents(user.id, courseId)]);
+  const [student, roster, parents] = await Promise.all([
+    getClassStudent(user.id, courseId, studentId),
+    getClassStudents(user.id, courseId),
+    getStudentParents(studentId),
+  ]);
   if (!student || !roster) notFound();
   const { content } = student;
 
@@ -108,6 +113,12 @@ async function Student({
             {student.activePeriods.length > 0 ? student.activePeriods.map((p) => p.label).join(" and ") : "Not in a period"}
             {" · last active "}
             <RelativeDay value={student.lastActiveAt} lowercase />
+            {parents && parents.length > 0 && (
+              <span data-testid="student-family">
+                {" · family: "}
+                {parents.map((p) => p.name).join(", ")}
+              </span>
+            )}
           </p>
         </div>
         <div className="flex gap-2">

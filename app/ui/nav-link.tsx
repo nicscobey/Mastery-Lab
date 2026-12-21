@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { usePathname } from "next/navigation";
-import { ClassesIcon, DashboardIcon, LabsIcon, ReportsIcon } from "@/app/ui/icons";
+import { ClassesIcon, DashboardIcon, FamilyIcon, LabsIcon, ReportsIcon } from "@/app/ui/icons";
 
 type NavItem = {
   label: string;
@@ -25,6 +25,12 @@ const navItems: NavItem[] = [
   { label: "Labs", href: "/labs", icon: LabsIcon, studentOnly: true },
   { label: "Reports", icon: ReportsIcon, teacherOnly: true },
 ];
+
+// For a student who is also a parent (docs/roles-design.md §3). A parent in no
+// class of their own sees only Home, which is their Family page.
+const familyItem: NavItem = { label: "Family", href: "/family", icon: FamilyIcon };
+// For admins: the school's teachers and invitations (docs/roles-design.md §2).
+const adminItem: NavItem = { label: "Admin", href: "/admin", icon: ReportsIcon };
 
 /** Listed under My Classes: a teacher's open classes this school year, or a student's current classes. */
 export type NavClass = { id: string; name: string };
@@ -113,15 +119,26 @@ function NavItems({
   pathname,
   teacher,
   classes,
+  family = false,
+  parentOnly = false,
+  admin = false,
 }: {
   compact: boolean;
   pathname: string | null;
   teacher: boolean;
   classes: NavClass[];
+  family?: boolean;
+  parentOnly?: boolean;
+  admin?: boolean;
 }) {
+  const items = [
+    ...(parentOnly ? [navItems[0]] : navItems.filter((item) => (teacher ? !item.studentOnly : !item.teacherOnly))),
+    ...(family && !parentOnly ? [familyItem] : []),
+    ...(admin ? [adminItem] : []),
+  ];
   return (
     <>
-      {navItems.filter((item) => (teacher ? !item.studentOnly : !item.teacherOnly)).map((item) => (
+      {items.map((item) => (
         <div key={item.label} className={compact ? "contents" : undefined}>
           <NavLink item={item} compact={compact} pathname={pathname} teacher={teacher} />
           {!compact && item.href === "/classes" && classes.length > 0 && (
@@ -133,8 +150,10 @@ function NavItems({
   );
 }
 
-function CurrentNavItems({ compact, teacher, classes }: { compact: boolean; teacher: boolean; classes: NavClass[] }) {
-  return <NavItems compact={compact} pathname={usePathname()} teacher={teacher} classes={classes} />;
+type ItemsProps = { compact: boolean; teacher: boolean; classes: NavClass[]; family: boolean; parentOnly: boolean; admin: boolean };
+
+function CurrentNavItems(props: ItemsProps) {
+  return <NavItems {...props} pathname={usePathname()} />;
 }
 
 /**
@@ -174,14 +193,24 @@ export function NavLinks({
   compact = false,
   teacher = false,
   classes = [],
+  family = false,
+  parentOnly = false,
+  admin = false,
 }: {
   compact?: boolean;
   teacher?: boolean;
   classes?: NavClass[];
+  /** Adds Admin. */
+  admin?: boolean;
+  /** Adds Family (a student who is also a parent). */
+  family?: boolean;
+  /** Only Home (a parent in no class of their own). */
+  parentOnly?: boolean;
 }) {
+  const props = { compact, teacher, classes, family, parentOnly, admin };
   return (
-    <Suspense fallback={<NavItems compact={compact} pathname={null} teacher={teacher} classes={classes} />}>
-      <CurrentNavItems compact={compact} teacher={teacher} classes={classes} />
+    <Suspense fallback={<NavItems {...props} pathname={null} />}>
+      <CurrentNavItems {...props} />
     </Suspense>
   );
 }

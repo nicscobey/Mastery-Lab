@@ -15,7 +15,8 @@ export default function SignupPage() {
       </h1>
       <p className="mt-1 text-sm text-slate-500">
         New accounts start as student accounts. Teachers redeem an invitation
-        after signing in.
+        after signing in. Parents and guardians enter their student&apos;s
+        family code after signing in.
       </p>
       <div className="mt-6">
         <AuthForm mode="signup" />

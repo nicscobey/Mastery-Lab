@@ -93,6 +93,7 @@ const SAY: [part: string, text: string][] = [
   ["a finished attempt cannot change", "This practice session has ended. Start a new one from the practice's page."],
   // Invitations.
   ["already a teacher", "Your account already has teacher access."],
+  ["that family link is already gone", "That family link was already removed. Reload the page."],
   ["invitation not found or no longer open", "That invitation isn't open anymore. Reload the page."],
 ];
 

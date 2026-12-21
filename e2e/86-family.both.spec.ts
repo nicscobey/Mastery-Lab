@@ -1,0 +1,116 @@
+import { expect, test, type Page } from "@playwright/test";
+import { seedFamily, type Family } from "./family-seed";
+import { closeTour } from "./helpers";
+import { seed } from "./seed-data";
+
+// Roles (docs/roles-design.md): a student makes a family code in their
+// Profile, a parent enters it, and sees the student's classes, what's due and
+// skill levels, read-only; nobody else can open that student's page. An
+// admin invites teachers on the Admin page; nobody else can open it.
+
+test.describe.configure({ mode: "serial" });
+
+let f: Family;
+let code = "";
+test.beforeAll(async ({ browserName }) => {
+  test.setTimeout(90_000);
+  f = await seedFamily(`f86-${browserName}`);
+});
+
+async function signIn(page: Page, email: string) {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(seed.password);
+  await page.locator('form button[type="submit"]').click();
+  await expect(page).not.toHaveURL(/\/login/);
+}
+
+test("1. a student makes a family code in their Profile", async ({ page }) => {
+  await signIn(page, f.student.email);
+  await page.goto("/profile");
+  const box = page.getByTestId("family-access");
+  await expect(box).toContainText("No one is linked yet");
+  await box.getByTestId("make-family-code").click();
+  code = (await box.getByTestId("family-code").innerText()).trim();
+  expect(code).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
+  await expect(box).toContainText("This is the only time you'll see it");
+  await expect(box.getByTestId("make-family-code")).toHaveText("Make a new code");
+});
+
+test("2. a new account enters the code, and Home becomes their Family page", async ({ page }) => {
+  await signIn(page, f.parent.email);
+  await closeTour(page);
+  await page.getByTestId("parent-way-in").click();
+  await expect(page).toHaveURL(/\/family$/);
+  // A wrong code first: a plain message.
+  await page.getByLabel("Family code").fill("ZZZZZZ");
+  await page.getByRole("button", { name: "Link student" }).click();
+  await expect(page.getByRole("alert")).toContainText("That code didn't work");
+  await page.getByLabel("Family code").fill(code.toLowerCase());
+  await page.getByRole("button", { name: "Link student" }).click();
+  await expect(page.getByTestId("family-student")).toContainText("Kim Park");
+
+  await page.goto("/");
+  const home = page.getByTestId("parent-home");
+  await expect(home).toBeVisible();
+  const kim = home.getByTestId("family-student");
+  await expect(kim.getByTestId("family-due")).toContainText("Moles practice");
+  await expect(kim).toContainText(f.courseName);
+  await expect(kim).toContainText("Ms. Rivera");
+  await expect(kim).toContainText(/Proficient in 0 of 1/);
+  // Nothing to do but look: no Classes or Labs in the navigation.
+  const nav = page.getByRole("navigation", { name: "Main" }).last();
+  await expect(nav.getByRole("link", { name: "Labs" })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Classes" })).toHaveCount(0);
+
+  await kim.getByRole("link", { name: /See everything for Kim Park/ }).click();
+  const detail = page.getByTestId("family-student-page");
+  await expect(detail.getByRole("heading", { name: "Kim Park" })).toBeVisible();
+  await expect(detail.getByTestId("family-class")).toContainText("Counting moles");
+  await expect(detail.getByTestId("family-class")).toContainText("Developing");
+  // Never the word "master".
+  expect(await page.locator("body").innerText()).not.toMatch(/master/i);
+  // Phone width: nothing runs off the side.
+  await page.setViewportSize({ width: 375, height: 800 });
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test("3. the student sees who is linked; a used code doesn't work again; a stranger can't open the student's page", async ({ page }) => {
+  await signIn(page, f.student.email);
+  await page.goto("/profile");
+  await expect(page.getByTestId("family-parents")).toContainText("Jordan Park");
+
+  await page.context().clearCookies();
+  await signIn(page, f.stranger.email);
+  await page.goto("/family");
+  await page.getByLabel("Family code").fill(code);
+  await page.getByRole("button", { name: "Link student" }).click();
+  await expect(page.getByRole("alert")).toContainText("That code didn't work");
+  await page.goto(`/family/${f.student.id}`);
+  await expect(page.getByTestId("family-student-page")).toHaveCount(0);
+  await expect(page.getByText(/not found|couldn.t find|doesn.t exist/i).first()).toBeVisible();
+});
+
+test("4. an admin sees the teachers, invites one and cancels it; others can't open Admin", async ({ page, browserName }) => {
+  await signIn(page, f.admin.email);
+  await closeTour(page);
+  await page.getByRole("navigation", { name: "Main" }).last().getByRole("link", { name: "Admin" }).first().click();
+  const admin = page.getByTestId("admin-page");
+  await expect(admin.getByTestId("admin-teachers")).toContainText("Ms. Rivera");
+  await expect(admin.getByTestId("admin-teachers")).toContainText(f.teacherEmail);
+  const email = `new-${browserName}-${Date.now()}@school.test`;
+  await page.getByLabel("Teacher's email").fill(email);
+  await page.getByRole("button", { name: "Invite teacher" }).click();
+  await expect(page.getByTestId("invite-code")).toHaveText(/^[0-9a-f]{32}$/);
+  const row = page.getByTestId("waiting-invites").getByRole("listitem").filter({ hasText: email });
+  await expect(row).toBeVisible();
+  await row.getByRole("button", { name: "Cancel invitation" }).click();
+  await expect(row).toHaveCount(0);
+
+  await page.context().clearCookies();
+  await signIn(page, f.parent.email);
+  await page.goto("/admin");
+  await expect(page).not.toHaveURL(/\/admin/);
+  await expect(page.getByTestId("admin-page")).toHaveCount(0);
+});

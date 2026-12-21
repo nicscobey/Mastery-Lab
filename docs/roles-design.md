@@ -64,8 +64,9 @@ private notes. **A parent can't:** start practice, take an assessment,
 hand in, message, or change a setting.
 
 **Linking (as Canvas pairing codes):** the student opens **Profile ›
-Family access › Make a pairing code** (6 characters, works once, for 7
-days). The parent signs up at `/parent` (or signs in), enters the code,
+Family access › Make a family code** (6 characters, works once, for 7
+days; making a new one stops the old one). On screen it's a "family code",
+plainer than Canvas's "pairing code". The parent signs up at `/parent` (or signs in), enters the code,
 and the student appears. A student sees who is linked and can't remove a
 parent themselves (Canvas: only admins unlink); the **teacher** of any of
 the student's periods sees "Family: 1 parent linked" on the student's page,
@@ -74,10 +75,12 @@ and an **admin** can remove a link. A parent can link several students
 
 ## 4. How it's kept safe
 
-- New role `parent`; new table `parent_links (parent_id, student_id,
-  created_at, created_via)`, and `parent_pairing_codes (code, student_id,
-  expires_at, used_at)`. RLS on both: a parent reads only their own links; a
-  student reads only their own codes and links.
+- New role `parent`; new tables `parent_links (parent_id, student_id,
+  created_at)` and `parent_family_codes (student_id, code_hash, expires_at,
+  used_at, used_by)`, built in migrations `20270215120000` (enum values) and
+  `20270215120100`. RLS on both: a parent or student reads only links they
+  are in; nobody reads the codes table (only a hash is kept, like class
+  join codes and teacher invites).
 - **Parents never get table access to students' data.** Everything a
   parent sees comes from security definer functions that start with
   "is this caller a parent linked to this student?" and return only the
@@ -87,8 +90,11 @@ and an **admin** can remove a link. A parent can link several students
   not linked, a hidden item, an unreleased score, an archived class, a
   student removed from a period (the parent no longer sees that period),
   an expired or used code, a code guessed for someone else.
-- Pairing codes: 6 characters from 31 unambiguous letters and digits (887
-  million), one use, 7 days, at most 10 tries a parent per hour.
+- Family codes: 6 characters from 32 letters and digits without look-alikes
+  (about a billion), one use, 7 days, and the same guessing limit as class
+  codes (5 wrong in 15 minutes, 20 a day), counted in the same log.
+- A parent's role is added when their first code works; signing up as a
+  parent is just signing up, then entering the code.
 
 ## 5. Build order
 

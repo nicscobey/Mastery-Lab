@@ -76,6 +76,15 @@ export async function StudentHome({ userId, displayName }: { userId: string; dis
             <Link href="/invite" className="font-medium text-brand-700 hover:text-brand-800">
               Redeem a teacher invitation
             </Link>
+            {courses.length === 0 && (
+              <>
+                {" "}
+                · A parent or guardian?{" "}
+                <Link href="/family" className="font-medium text-brand-700 hover:text-brand-800" data-testid="parent-way-in">
+                  Enter a family code
+                </Link>
+              </>
+            )}
           </p>
         </section>
       </div>
