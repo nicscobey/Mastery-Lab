@@ -25,6 +25,19 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# UI/UX polish for teachers and students (Dec 21, 2026)
+
+Branch `ui-polish` (from `prod-fixes-dec21`, which it includes), not
+pushed. Review and hand test: `docs/review/ui-polish.md`; choices with
+alternatives: `docs/ui-polish-dec21.md`.
+
+- Buttons one height per group, teacher pages use the window, menu arrows
+  right after the word, quiet icon-and-word item types instead of colored
+  pills, stronger borders, and Salty in practice with six faces and no
+  goggles that change with the moment.
+- All checks pass (load failures passed on rerun; the frame-rate test
+  passes with the screen awake). No migration.
+
 # Prod fixes: grader saving, unit files, preview pictures (Dec 21, 2026)
 
 Branch `prod-fixes-dec21` (from `main`), not pushed. Review:
