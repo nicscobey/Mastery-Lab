@@ -21,6 +21,14 @@ const unitName = (browserName: string) => `Hand-ins and the eye ${browserName}`;
 const title = (browserName: string) => `Titration photos ${browserName} ${seed.tag}`;
 let studentUrl = "";
 
+/** The test's unit, opened (a unit after the current one starts closed). */
+async function openHere(page: Page, browserName: string) {
+  const toggle = unit(page, unitName(browserName)).getByRole("button", { name: unitName(browserName), exact: true });
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+}
+
 async function asStudent(page: Page) {
   const context = await page.context().browser()!.newContext({ storageState: authFile("student") });
   return { student: await context.newPage(), context };
@@ -38,12 +46,14 @@ test("1. a new hand-in starts hidden; its eye shows it to every period; the Hand
 
   await here.locator("summary", { hasText: "+ Add to unit" }).click();
   await here.getByRole("menuitem", { name: /^Hand-in here/ }).click();
-  await expect(page).toHaveURL(/\/classes\/[^/]+\/hand-ins\/[^/?]+\?new=1/);
+  // The page drops ?new=1 once it has selected the name (builder-shell), so either address is right here.
+  await expect(page).toHaveURL(/\/classes\/[^/]+\/hand-ins\/[0-9a-f-]{36}(\?new=1)?$/);
   await page.getByTestId("handin-name").fill(title(browserName));
   await page.getByTestId("handin-name").press("Tab");
   await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
 
   await page.goto(units);
+  await openHere(page, browserName);
   const row = unit(page, unitName(browserName)).getByTestId("unit-row").filter({ has: page.getByRole("link", { name: title(browserName), exact: true }) });
   await expect(row).toContainText("Hand-in");
   await expect(row).toContainText("Hidden from students");
@@ -64,7 +74,11 @@ test("2. the student finds it in its unit and gets back to the unit from it", as
   const { student, context } = await asStudent(page);
   await student.goto(`/classes/${chem.id}`);
   await closeTour(student);
-  await student.getByText(unitName(browserName), { exact: true }).click();
+  // Its unit, opened (it may open on its own: it has open work).
+  const group = student.locator("details").filter({ has: student.locator("summary", { hasText: unitName(browserName) }) });
+  await expect(group).toHaveCount(1);
+  if ((await group.getAttribute("open")) === null) await group.locator("summary").click();
+  await expect(group).toHaveAttribute("open", "");
   const link = student.getByRole("link", { name: title(browserName) }).filter({ visible: true }).first();
   await expect(link).toBeVisible();
   await link.click();

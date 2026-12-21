@@ -40,7 +40,8 @@ test("1. the teacher makes a hand-in in a unit and assigns it", async ({ browser
   await moles.locator("summary", { hasText: "+ Add to unit" }).click();
   await moles.getByRole("menuitem", { name: /^Hand-in here/ }).click();
 
-  await expect(page).toHaveURL(/\/classes\/[^/]+\/hand-ins\/[^/?]+\?new=1/);
+  // The page drops ?new=1 once it has selected the name (builder-shell), so either address is right here.
+  await expect(page).toHaveURL(/\/classes\/[^/]+\/hand-ins\/[0-9a-f-]{36}(\?new=1)?$/);
   const name = page.getByTestId("handin-name");
   await expect(name).toBeFocused();
   await name.fill(title);
