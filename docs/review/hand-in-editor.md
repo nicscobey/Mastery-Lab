@@ -58,6 +58,11 @@ No stored scores, grades, attempts or pages change.
    save) so the change can be undone and older code keeps working during
    a deploy. It can be dropped later.
 
+## Also fixed
+
+- "Add a blank" in the question editor keeps the cursor in the question
+  when clicked (see Checks, 71). Nothing else about blanks changes.
+
 ## Security self-review
 
 - No new table or function exposed; `save_hand_in` still requires the
@@ -76,7 +81,20 @@ No stored scores, grades, attempts or pages change.
 - Browser `52-photo-hand-in` (Chromium and WebKit): 15 passed; it now
   types a paragraph and a bulleted list in the editor and checks the
   student sees the list.
-- Full checks: see below.
+- Build: pass. Unit tests: 750 pass (the list of rich-text columns,
+  `lib/student-text.ts`, now includes `hand_ins.instructions_html`; the
+  first run caught that it was missing). DB suite: 597 pass.
+- **Full browser suite:** 517 passed, 7 failed, 7 didn't run. Rerun once:
+  15, 47, 52 and 55 passed. Two kept failing:
+  - **71 Fill in the blanks** failed the same way on `ui-polish`, so it
+    was already there: on a busy computer, typing right after clicking
+    "Add a blank" went to the button (the space pressed it again).
+    **Fixed** here: the button no longer takes the focus on a mouse
+    press. 70, 71, 72 now pass (27 passed).
+  - **41 lab speed** (titration 7 fps): this Mac's screen is locked
+    overnight, so the browser slows its drawing. Not caused by this
+    branch (no lab code changed). It needs a rerun with the screen
+    awake before a deploy.
 
 ## Hand test
 
