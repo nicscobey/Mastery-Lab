@@ -120,7 +120,32 @@ select p.proname, pg_get_function_identity_arguments(p.oid)
 
 ## Checks
 
-(filled in below)
+- Typecheck (`next typegen` + `tsc`): clean. Lint: clean. Build: passes
+  (the first build caught a type error in spec 83's fixture import; fixed).
+- Unit tests: 708 of 708 pass. New `lib/test/passage-draw.test.ts` (5
+  tests: groups, exact-N check, nearest numbers, 2,400 seeded draws each
+  checked for exactly N and whole groups in order, the builder's and
+  blocker's messages).
+- DB tests: full suite 561 of 561 pass. New `passage-draw.test.mjs` (8
+  tests, run as the students): exactly N with whole groups in order at
+  the block's points over 10 students, and resuming keeps the same paper;
+  shuffled papers keep groups together; only-passage skills (N not
+  makeable, every group bigger than N, more than the pool) refused at
+  assigning and printing, N exactly filled by groups works; draft and
+  archived questions stay out and the rest of their passage still comes
+  together; another attempt draws a fresh exact paper and the first stays
+  as dealt; a skill changed after assigning refuses the start with the
+  passage message (fail closed); print versions and "same version"; the
+  new functions can't be called by a teacher.
+- Browser, the specs for what changed (83 new, 15 test builder, 76 shared
+  passages, 32 printing): 31 of 31 pass.
+- Full browser suite (Chromium and WebKit): 479 passed, 2 failed, 18
+  skipped. Both failures are spec 41 (lab frames a second, titration and
+  density: 20 frames a second against a floor of 30). Rerun once: 41 failed
+  the same way again (5 passed, 2 failed). This batch changes no lab code;
+  the machine was busy with other sessions' full suites (load average 15.7
+  over the last 15 minutes at the rerun). It needs the quiet-machine rerun
+  planned for the release.
 
 ## Hand test
 
