@@ -8,6 +8,12 @@ export const LOST_AFTER_MS = 45_000;
 export const EXCUSE_HOLD_MS = 5_500;
 /** The full refresh, also run on reconnect and when the tab is visible again. */
 export const REFRESH_MS = 20_000;
+/**
+ * While a student on screen is away, the full refresh also runs this often,
+ * so a return shows within a few seconds even if its live message never
+ * arrives (docs/review/live-return.md).
+ */
+export const AWAY_REFRESH_MS = 2_500;
 
 export type LiveStudent = {
   studentId: string;
@@ -32,6 +38,12 @@ export type LiveStudent = {
   attemptsAllowed: number;
   /** Locked out by wrong access codes until the teacher lets them try again. */
   codeLocked: boolean;
+  /**
+   * The newest event whose effect on "away" and "lost" this row already
+   * shows: a live message about an older event is stale and must not undo it
+   * (a late "left" after a "returned", or a refresh read before her return).
+   */
+  awayAsOf: number;
 };
 
 export type LiveEvent = {
@@ -77,6 +89,13 @@ const str = (v: unknown) => (v === null || v === undefined ? null : String(v));
 /** get_assessment_live's JSON, typed. */
 export function toLiveState(raw: Raw): LiveState {
   const test = raw.test as Raw;
+  // The snapshot shows every event up to its newest one for each student.
+  const newest = new Map<string, number>();
+  for (const e of (raw.events as Raw[]) ?? []) {
+    const id = Number(e.id);
+    const who = String(e.student_id);
+    if (id > (newest.get(who) ?? 0)) newest.set(who, id);
+  }
   return {
     serverNow: String(raw.server_now),
     test: {
@@ -114,6 +133,7 @@ export function toLiveState(raw: Raw): LiveState {
         attemptNumber: s.attempt_number === null || s.attempt_number === undefined ? null : Number(s.attempt_number),
         attemptsAllowed: Number(s.attempts_allowed ?? 1),
         codeLocked: Boolean(s.code_locked),
+        awayAsOf: newest.get(String(s.student_id)) ?? 0,
       };
     }),
     events: ((raw.events as Raw[]) ?? []).filter((e) => !hiddenByReload(e)).map((e) => ({
@@ -129,6 +149,101 @@ export function toLiveState(raw: Raw): LiveState {
       minutes: e.minutes === null || e.minutes === undefined ? null : Number(e.minutes),
     })),
   };
+}
+
+/** A live message on a period's channel (record_assessment_event and friends). */
+export type LiveMessage = {
+  kind: string;
+  event_id?: number;
+  attempt_id: string | null;
+  student_id: string;
+  reason?: string | null;
+  may_be_excused?: boolean;
+  excuses_event_id?: number | null;
+  by?: string | null;
+  at: string;
+};
+
+/** Kinds shown in "What's happened". */
+export const LOGGED_KINDS = new Set([
+  "started",
+  "resumed",
+  "reloaded",
+  "left",
+  "returned",
+  "connection_lost",
+  "submitted",
+  "reference_opened",
+  "copy_blocked",
+  "page_modified",
+  "fullscreen_unavailable",
+  "time_added",
+  "paused",
+  "unpaused",
+  "code_wrong",
+  "code_unlocked",
+]);
+
+/** Kinds that change whether a student is away or lost. */
+const AWAY_KINDS = new Set(["left", "returned", "reloaded", "connection_lost"]);
+
+function patchStudent(s: LiveState, studentId: string, changes: Partial<LiveStudent>): LiveState {
+  return { ...s, students: s.students.map((x) => (x.studentId === studentId ? { ...x, ...changes } : x)) };
+}
+
+/**
+ * One live message applied to the state (pure; alerts are the caller's).
+ * A message about an event older than what the row already shows (awayAsOf)
+ * still goes in the log but never changes away or lost: messages can arrive
+ * out of order, and a refresh can carry a newer state than a late message.
+ */
+export function applyMessage(s: LiveState, m: LiveMessage): LiveState {
+  if (m.kind === "seen") return patchStudent(s, m.student_id, { lastSeenAt: m.at, lostAt: null });
+  const before = s.students.find((x) => x.studentId === m.student_id);
+  const stale = AWAY_KINDS.has(m.kind) && !!m.event_id && !!before && m.event_id <= before.awayAsOf;
+  let next = patchStudent(s, m.student_id, m.kind === "connection_lost" || m.kind === "code_wrong" || m.kind === "code_unlocked" ? {} : { lastSeenAt: m.at });
+  if (m.event_id && LOGGED_KINDS.has(m.kind)) {
+    const e: LiveEvent = {
+      id: m.event_id,
+      attemptId: m.attempt_id,
+      studentId: m.student_id,
+      periodTestId: before?.periodTestId ?? "",
+      kind: m.kind,
+      reason: m.reason ?? null,
+      excused: m.kind === "reloaded",
+      at: m.at,
+      by: m.by ?? null,
+      minutes: null,
+    };
+    // Kept newest first, whatever order the messages came in.
+    next = { ...next, events: [e, ...next.events.filter((x) => x.id !== e.id)].sort((a, b) => b.id - a.id).slice(0, 200) };
+  }
+  if (m.kind === "returned" && m.excuses_event_id) {
+    next = { ...next, events: next.events.map((x) => (x.id === m.excuses_event_id ? { ...x, excused: true } : x)) };
+  }
+  // A reload: the "left" it excuses leaves the log (the "reloaded" stands for it).
+  if (m.kind === "reloaded" && m.excuses_event_id) next = { ...next, events: next.events.filter((x) => x.id !== m.excuses_event_id) };
+  if (m.kind === "code_wrong" && m.reason === "locked") next = patchStudent(next, m.student_id, { codeLocked: true });
+  if (m.kind === "code_unlocked") next = patchStudent(next, m.student_id, { codeLocked: false });
+  if (stale || !AWAY_KINDS.has(m.kind)) return next;
+  const asOf = m.event_id ? { awayAsOf: m.event_id } : {};
+  if (m.kind === "left") return patchStudent(next, m.student_id, { away: { since: m.at, reason: m.reason ?? null }, ...asOf });
+  if (m.kind === "connection_lost") return patchStudent(next, m.student_id, { lostAt: m.at, ...asOf });
+  return patchStudent(next, m.student_id, { away: null, lostAt: null, ...asOf });
+}
+
+/**
+ * A full refresh's state with the live messages that came while it was
+ * loading applied on top: a refresh read before a student's return must not
+ * put her back to "Away" (stale ones are skipped by applyMessage).
+ */
+export function withMessagesSince(snapshot: LiveState, messages: LiveMessage[]): LiveState {
+  return messages.reduce(applyMessage, snapshot);
+}
+
+/** Someone on screen is away right now: refresh often until they're back. */
+export function anyoneAway(students: LiveStudent[]): boolean {
+  return students.some((s) => s.status === "in_progress" && !s.pausedAt && s.away !== null);
 }
 
 /**

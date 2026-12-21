@@ -26,6 +26,12 @@ import {
   addMinutesProblem,
   minutesText,
   timeLeftMs,
+  anyoneAway,
+  applyMessage,
+  toLiveState,
+  withMessagesSince,
+  type LiveMessage,
+  type LiveState,
   type LiveStudent,
 } from "@/lib/test-live";
 
@@ -54,6 +60,7 @@ function student(name: string, over: Partial<LiveStudent> = {}): LiveStudent {
     attemptNumber: 1,
     attemptsAllowed: 1,
     codeLocked: false,
+    awayAsOf: 0,
     ...over,
   };
 }
@@ -214,4 +221,102 @@ test("a reload: the excused page_left \"left\" is hidden, the \"reloaded\" is gr
   assert.equal(hiddenByReload({ kind: "reloaded", reason: null, excused: false }), false);
   assert.equal(logText({ kind: "reloaded", reason: null, excused: true }, "quiz"), "reloaded the page (not counted)");
   assert.equal(logText({ kind: "left", reason: "page_left", excused: false }, "quiz"), "left: closed the page");
+});
+
+// A student's return reaches the live view right away (docs/review/live-return.md).
+function liveState(...students: LiveStudent[]): LiveState {
+  return {
+    serverNow: ago(0),
+    test: { id: "t", title: "Moles check-in", kind: "quiz", timeLimitMinutes: 45 },
+    periods: [],
+    students,
+    events: [],
+  };
+}
+const msg = (kind: string, eventId: number | undefined, over: Partial<LiveMessage> = {}): LiveMessage => ({
+  kind,
+  event_id: eventId,
+  attempt_id: "a",
+  student_id: "Lena",
+  reason: kind === "left" ? "fullscreen_exit" : null,
+  at: ago(0),
+  ...over,
+});
+const lena = (s: LiveState) => s.students.find((x) => x.studentId === "Lena")!;
+
+test("live messages: left then returned; a late \"left\" arriving after her \"returned\" never puts her back to Away", () => {
+  let s = liveState(student("Lena"), student("Avery"));
+  s = applyMessage(s, msg("left", 10));
+  assert.deepEqual(lena(s).away, { since: ago(0), reason: "fullscreen_exit" });
+  assert.equal(lena(s).awayAsOf, 10);
+  assert.equal(anyoneAway(s.students), true);
+  s = applyMessage(s, msg("returned", 11, { excuses_event_id: null }));
+  assert.equal(lena(s).away, null);
+  assert.equal(anyoneAway(s.students), false);
+  // Out of order: her return (12) first, then the "left" (11) it followed.
+  let o = liveState(student("Lena"));
+  o = applyMessage(o, msg("returned", 12));
+  o = applyMessage(o, msg("left", 11));
+  assert.equal(lena(o).away, null);
+  assert.equal(lena(o).awayAsOf, 12);
+  // Both still in the log, newest first.
+  assert.deepEqual(o.events.map((e) => [e.id, e.kind]), [[12, "returned"], [11, "left"]]);
+  // A stale "connection_lost" doesn't mark her lost either; a newer one does.
+  o = applyMessage(o, msg("connection_lost", 9));
+  assert.equal(lena(o).lostAt, null);
+  o = applyMessage(o, msg("connection_lost", 13));
+  assert.equal(lena(o).lostAt, ago(0));
+  // Other kinds never move awayAsOf, so a delayed "returned" after an "answered" still counts.
+  let a = applyMessage(liveState(student("Lena"), student("Avery")), msg("left", 20));
+  a = applyMessage(a, msg("answered", 22));
+  a = applyMessage(a, msg("returned", 21));
+  assert.equal(lena(a).away, null);
+  // Another student's messages leave her alone; a heartbeat clears "lost".
+  a = applyMessage(a, msg("left", 30, { student_id: "Avery" }));
+  assert.equal(lena(a).away, null);
+  assert.notEqual(a.students.find((x) => x.studentId === "Avery")!.away, null);
+  const lost = applyMessage(liveState(student("Lena", { lostAt: ago(60) })), msg("seen", undefined));
+  assert.equal(lena(lost).lostAt, null);
+  // A paused student who is away doesn't need the quick refresh.
+  assert.equal(anyoneAway([student("P", { away: { since: ago(5), reason: null }, pausedAt: ago(2) })]), false);
+  assert.equal(anyoneAway([student("S", { away: { since: ago(5), reason: null }, status: "submitted" })]), false);
+});
+
+test("live messages: a reload's \"reloaded\" clears Away and drops the excused \"left\" from the log; a return marks it excused", () => {
+  let s = applyMessage(liveState(student("Lena")), msg("left", 40, { reason: "page_left", may_be_excused: true }));
+  s = applyMessage(s, msg("reloaded", 41, { excuses_event_id: 40 }));
+  assert.equal(lena(s).away, null);
+  assert.deepEqual(s.events.map((e) => e.id), [41]);
+  let r = applyMessage(liveState(student("Lena")), msg("left", 50, { reason: "reference_opened", may_be_excused: true }));
+  r = applyMessage(r, msg("returned", 51, { excuses_event_id: 50 }));
+  assert.equal(r.events.find((e) => e.id === 50)!.excused, true);
+});
+
+test("a refresh read before her return doesn't undo it: messages since it started go on top; stale ones are skipped", () => {
+  const raw = (away: boolean, eventIds: number[]) => ({
+    server_now: ago(0),
+    test: { id: "t", title: "Moles check-in", kind: "quiz", time_limit_minutes: 45 },
+    periods: [],
+    students: [
+      { student_id: "Lena", name: "Lena", assignment_id: "p", class_id: "P3", attempt_id: "a", status: "in_progress", away: away ? { since: ago(3), reason: "fullscreen_exit" } : null },
+      { student_id: "Avery", name: "Avery", assignment_id: "p", class_id: "P3", attempt_id: null, status: "not_started", away: null },
+    ],
+    events: eventIds.map((id) => ({ id, student_id: "Lena", assignment_id: "p", attempt_id: "a", kind: id % 2 ? "returned" : "left", at: ago(3) })),
+  });
+  // The snapshot knows her events up to its newest one; nobody else's.
+  const before = toLiveState(raw(true, [10]));
+  assert.equal(lena(before).awayAsOf, 10);
+  assert.equal(before.students.find((x) => x.studentId === "Avery")!.awayAsOf, 0);
+  // Read before her return (11), which arrived while it loaded: she shows Working.
+  const shown = withMessagesSince(before, [msg("returned", 11)]);
+  assert.equal(lena(shown).away, null);
+  assert.equal(anyoneAway(shown.students), false);
+  // Read after her return: the "left" that arrived while it loaded is older, and skipped.
+  const after = withMessagesSince(toLiveState(raw(false, [11, 10])), [msg("left", 10)]);
+  assert.equal(lena(after).away, null);
+  assert.deepEqual(after.events.map((e) => e.id), [11, 10]);
+  // Nothing arrived: the snapshot as it is.
+  assert.deepEqual(withMessagesSince(before, []), before);
+  // An empty snapshot (no students yet) takes messages without failing.
+  assert.deepEqual(withMessagesSince(liveState(), [msg("returned", 5)]).students, []);
 });
