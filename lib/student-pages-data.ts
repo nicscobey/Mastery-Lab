@@ -307,7 +307,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       .in("class_id", periodIds),
     supabase
       .from("my_hand_ins")
-      .select("hand_in_assignment_id, class_id, course_id, unit_id, activity_position, title, effective_due_at, close_at, status, draft_pages, page_count, late")
+      .select("hand_in_assignment_id, activity_id, class_id, course_id, unit_id, activity_position, title, effective_due_at, close_at, status, draft_pages, page_count, late")
       .in("class_id", periodIds),
   ]);
   for (const r of [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, myTests, myVideos, myHandIns]) {
@@ -526,6 +526,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       state: handedIn ? "done" : dueAt !== null && Date.parse(dueAt) < now.getTime() ? "past_due" : "open",
       unitId: (row.unit_id as string | null) ?? null,
       position: (row.activity_position as number | null) ?? Number.MAX_SAFE_INTEGER,
+      activityId: (row.activity_id as string | null) ?? null,
     });
   }
 

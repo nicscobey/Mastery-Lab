@@ -87,6 +87,7 @@ function content(): ClassContent {
       practice("no-unit", null, [live("p1")]),
     ],
     labs: [],
+    handIns: [],
     tests: [
       {
         activityId: "t",

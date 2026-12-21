@@ -38,10 +38,11 @@ const out = { error: RELOAD };
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 type Item = {
   id: string;
-  kind: "practice" | "lab" | "test" | "video" | "resource" | "heading" | "text" | "link" | "file";
+  kind: "practice" | "lab" | "test" | "video" | "handin" | "resource" | "heading" | "text" | "link" | "file";
   reviewId: string | null;
   assessmentId: string | null;
   videoId: string | null;
+  handInId: string | null;
   resourceId: string | null;
   /** A heading or text (U2), a link or a file (U3). */
   noteId: string | null;
@@ -76,7 +77,7 @@ function say(error: DbError): string {
 async function loadItems(supabase: Supabase, courseId: string, activityIds: string[]): Promise<Item[] | null> {
   const { data, error } = await supabase
     .from("activities")
-    .select("id, kind, review_id, assessment_id, video_id, resource_id, note_id")
+    .select("id, kind, review_id, assessment_id, video_id, hand_in_id, resource_id, note_id")
     .eq("course_id", courseId)
     .in("id", activityIds);
   if (error || !data || data.length !== activityIds.length) return null;
@@ -86,6 +87,7 @@ async function loadItems(supabase: Supabase, courseId: string, activityIds: stri
     reviewId: (a.review_id as string | null) ?? null,
     assessmentId: (a.assessment_id as string | null) ?? null,
     videoId: (a.video_id as string | null) ?? null,
+    handInId: (a.hand_in_id as string | null) ?? null,
     resourceId: (a.resource_id as string | null) ?? null,
     noteId: (a.note_id as string | null) ?? null,
   }));
@@ -102,7 +104,9 @@ async function rowsOf(supabase: Supabase, item: Item): Promise<{ id: string; per
           ? supabase.from("lab_assignments").select("id, class_id, archived_at").eq("activity_id", item.id)
           : item.kind === "video"
             ? supabase.from("video_assignments").select("id, class_id, archived_at").eq("video_id", item.videoId!)
-            : null;
+            : item.kind === "handin"
+              ? supabase.from("hand_in_assignments").select("id, class_id, archived_at").eq("hand_in_id", item.handInId!)
+              : null;
   if (!query) return [];
   const { data, error } = await query;
   if (error) return null;
@@ -135,7 +139,9 @@ async function showOne(supabase: Supabase, item: Item, input: ShowInput): Promis
             ? await supabase.rpc("set_test_period_archived", { p_assignment_id: row.id, p_archived: false })
             : item.kind === "lab"
               ? await supabase.rpc("set_lab_assignment_archived", { p_lab_assignment_id: row.id, p_archived: false })
-              : await supabase.rpc("set_video_assignment_archived", { p_assignment_id: row.id, p_archived: false }));
+              : item.kind === "handin"
+                ? await supabase.rpc("set_hand_in_assignment_archived", { p_assignment_id: row.id, p_archived: false })
+                : await supabase.rpc("set_video_assignment_archived", { p_assignment_id: row.id, p_archived: false }));
     } else if (item.kind === "practice") {
       ({ error } = await supabase.rpc("create_assignment", {
         p_review_id: item.reviewId,
@@ -166,6 +172,14 @@ async function showOne(supabase: Supabase, item: Item, input: ShowInput): Promis
         p_graded: input.dueAt !== null,
         p_completion: false,
       }));
+    } else if (item.kind === "handin") {
+      ({ error } = await supabase.rpc("assign_hand_in", {
+        p_hand_in_id: item.handInId,
+        p_class_id: periodId,
+        p_opens_at: opensAt,
+        p_due_at: input.dueAt,
+        p_closes_at: null,
+      }));
     } else {
       ({ error } = await supabase.rpc("assign_video", {
         p_video_id: item.videoId,
@@ -183,7 +197,15 @@ async function showOne(supabase: Supabase, item: Item, input: ShowInput): Promis
 async function startedCount(supabase: Supabase, item: Item, liveIds: string[]): Promise<number | null> {
   if (liveIds.length === 0 || flagged(item.kind)) return 0;
   const table =
-    item.kind === "practice" ? "practice_attempts" : item.kind === "test" ? "assessment_attempts" : item.kind === "lab" ? "lab_attempts" : "video_progress";
+    item.kind === "practice"
+      ? "practice_attempts"
+      : item.kind === "test"
+        ? "assessment_attempts"
+        : item.kind === "lab"
+          ? "lab_attempts"
+          : item.kind === "handin"
+            ? "hand_in_pages"
+            : "video_progress";
   const { data, error } = await supabase.from(table).select("student_id").in("assignment_id", liveIds);
   if (error) return null;
   return new Set((data ?? []).map((r) => r.student_id as string)).size;
@@ -201,7 +223,9 @@ async function hideOne(supabase: Supabase, item: Item): Promise<string | null> {
           ? await supabase.rpc("set_test_period_archived", { p_assignment_id: row.id, p_archived: true })
           : item.kind === "lab"
             ? await supabase.rpc("set_lab_assignment_archived", { p_lab_assignment_id: row.id, p_archived: true })
-            : await supabase.rpc("set_video_assignment_archived", { p_assignment_id: row.id, p_archived: true });
+            : item.kind === "handin"
+              ? await supabase.rpc("set_hand_in_assignment_archived", { p_assignment_id: row.id, p_archived: true })
+              : await supabase.rpc("set_video_assignment_archived", { p_assignment_id: row.id, p_archived: true });
     if (error) return say(error);
   }
   return null;

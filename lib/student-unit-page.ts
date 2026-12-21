@@ -5,7 +5,7 @@
 /** What these helpers need of a piece of work. */
 export type WorkLike = {
   id: string;
-  kind: "practice" | "lab" | "test" | "video";
+  kind: "practice" | "lab" | "test" | "video" | "handin";
   title: string;
   dueAt: string | null;
   state: "open" | "done" | "past_due";

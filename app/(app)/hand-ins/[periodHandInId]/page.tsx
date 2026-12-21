@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { StudentHandIn } from "@/app/ui/hand-in/student-hand-in";
+import { ItemSteps, UnitBackLink } from "@/app/ui/student-item-steps";
 import { requireUser } from "@/lib/auth";
 import { handInPath } from "@/lib/paths";
 import { getMyHandIn, teacherHandInFor } from "@/lib/student-hand-ins";
@@ -35,12 +36,14 @@ async function HandIn({ periodHandInId }: { periodHandInId: string }) {
   }
   return (
     <div className="space-y-4">
-      <nav aria-label="Breadcrumb" className="text-sm text-slate-600">
+      <nav aria-label="Breadcrumb" className="flex flex-wrap gap-x-4 text-sm text-slate-600">
         <Link href="/" className="font-medium hover:text-slate-900">
           Home
         </Link>
+        <UnitBackLink here={{ kind: "handin", id: periodHandInId }} />
       </nav>
       <StudentHandIn handIn={handIn} studentId={user.id} now={new Date().getTime()} />
+      <ItemSteps here={{ kind: "handin", id: periodHandInId }} />
     </div>
   );
 }

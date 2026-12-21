@@ -11,9 +11,9 @@ import { classStops, neighbors, type Stop } from "@/lib/student-unit-page";
 // at the top back to the list (U4, docs/units-page-design.md §4).
 
 /** Which item this page shows: its kind and the id its own page uses. */
-export type ItemKey = { kind: "practice" | "lab" | "test" | "video" | "resource" | "file"; id: string };
+export type ItemKey = { kind: "practice" | "lab" | "test" | "video" | "handin" | "resource" | "file"; id: string };
 
-const KIND_WORDS = { practice: "Practice", lab: "Lab", test: "Test", video: "Video", resource: "Resource" } as const;
+const KIND_WORDS = { practice: "Practice", lab: "Lab", test: "Test", video: "Video", handin: "Hand-in", resource: "Resource" } as const;
 const keyOf = (k: ItemKey) => `${k.kind}:${k.id}`;
 
 function stopsOf(course: StudentCourse): Stop[] {

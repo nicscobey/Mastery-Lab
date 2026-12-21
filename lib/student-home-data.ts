@@ -87,7 +87,9 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
           graded: a.mode === "graded",
           result: resultText(a),
           resources: a.resources ?? [],
-          late: a.kind === "lab" && (a.lab?.status === "late" || a.lab?.status === "late_score_pending"),
+          late:
+            (a.kind === "lab" && (a.lab?.status === "late" || a.lab?.status === "late_score_pending")) ||
+            (a.kind === "handin" && a.handIn?.status === "handed_in" && a.handIn.late),
         };
       }),
   );

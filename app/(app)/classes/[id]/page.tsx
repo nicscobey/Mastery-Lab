@@ -150,7 +150,7 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
   const now = new Date().getTime();
   const horizon = now + COMING_UP_DAYS * 24 * 60 * 60 * 1000;
   const labelFor = new Map(content.periods.map((p) => [p.id, p.label]));
-  // Practice and labs due soon (phase 7: labs too); tests closing soon (phase 8).
+  // Practice, labs, videos and hand-ins due soon (phase 7: labs too); tests closing soon (phase 8).
   const dueSoon = (assignments: { archived: boolean; periodId: string; dueAt: string | null }[]) =>
     assignments.filter(
       (x) => !x.archived && inView.has(x.periodId) && x.dueAt && Date.parse(x.dueAt) >= now && Date.parse(x.dueAt) <= horizon,
@@ -176,6 +176,13 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
       title: v.title,
       href: videoPath(courseId, v.videoId),
       due: dueSoon(v.assignments),
+    })),
+    ...content.handIns.filter((h) => !h.archived).map((h) => ({
+      key: h.activityId,
+      kind: "handin" as const,
+      title: h.title,
+      href: handInPath(courseId, h.handInId),
+      due: dueSoon(h.assignments),
     })),
     ...content.tests
       .filter((t) => !t.archived && t.status === "published")

@@ -12,7 +12,7 @@ export type CalendarStatus = {
 
 export type CalendarItem = {
   key: string;
-  kind: "practice" | "lab" | "video" | "quiz" | "test";
+  kind: "practice" | "lab" | "video" | "handin" | "quiz" | "test";
   title: string;
   courseId: string;
   className: string;
@@ -26,7 +26,7 @@ export type CalendarItem = {
 };
 
 type HomeworkRow = {
-  kind: "practice" | "lab" | "video";
+  kind: "practice" | "lab" | "video" | "handin";
   id: string;
   title: string;
   courseId: string;

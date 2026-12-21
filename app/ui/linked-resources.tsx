@@ -4,7 +4,7 @@ import { studentResourcePath } from "@/lib/paths";
 // Resources a teacher shows beside an item (R3, docs/resources-design.md §4),
 // as one line under the item's row. Server or browser.
 
-type ItemKind = "practice" | "lab" | "test" | "video";
+type ItemKind = "practice" | "lab" | "test" | "video" | "handin";
 
 /** "Stuck? Review: …" (practice), "Study first: …" (assessment), "See also: …" (others): resources the teacher shows beside an item (R3). */
 export function linkedLead(kind: ItemKind): string {

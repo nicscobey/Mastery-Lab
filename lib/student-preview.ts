@@ -2,7 +2,7 @@
 // page as one period's students see it, built from the teacher's own view of
 // the class, with nobody's work in it (everything Not started). The same
 // rules as the students' own page: a unit that's hidden or not yet at its date
-// shows nothing; an item shows once its period row is open (an assessment a
+// shows nothing; an item (practice, lab, video, hand-in) shows once its period row is open (an assessment a
 // week before); a resource, heading, text, link or file once shown. No student account is used.
 import type { ClassContent } from "@/lib/class-content";
 import { getLab } from "@/lib/labs/registry";
@@ -137,6 +137,25 @@ export function previewCourse(content: ClassContent, periodId: string, now: Date
       unitId: v.unitId,
       position: v.position,
       activityId: v.activityId,
+    });
+  }
+
+  for (const h of content.handIns) {
+    if (h.archived || !inShownUnit(h.unitId)) continue;
+    const row = h.assignments.find((x) => x.periodId === periodId && !x.archived && open(x.opensAt));
+    if (!row) continue;
+    assignments.push({
+      ...base,
+      id: row.id,
+      kind: "handin",
+      title: h.title,
+      mode: "graded",
+      dueAt: row.dueAt,
+      handIn: { status: "not_started", draftPages: 0, pageCount: null, late: false, closeAt: row.closesAt },
+      state: row.dueAt && past(row.dueAt) ? "past_due" : "open",
+      unitId: h.unitId,
+      position: h.position,
+      activityId: h.activityId,
     });
   }
 
