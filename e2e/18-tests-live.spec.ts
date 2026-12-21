@@ -105,8 +105,23 @@ test("Open live view from the test; alerts are only offered, never asked on load
   expect(await page.evaluate(() => (window as unknown as { __asked: number }).__asked)).toBe(0);
 });
 
-test("a student leaves: row, toast, log and count within seconds; her own desktop alert while away, replaced by her next; red title; click focuses and highlights her row", async ({ page, browser }) => {
+test("a student leaves: row, toast, log and count within seconds; her own desktop alert while away, replaced by her next; red title; click focuses and highlights her row; her return shows even if its live message is lost", async ({ page, browser }) => {
   await stubBrowser(page, "granted", true);
+  // The teacher's live connection, passed through; "returned" messages can be dropped on purpose.
+  let dropReturned = false;
+  let dropped = 0;
+  await page.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) => {
+    const server = ws.connectToServer();
+    ws.onMessage((m) => server.send(m));
+    server.onMessage((m) => {
+      const text = typeof m === "string" ? m : m.toString("utf8");
+      if (dropReturned && /"kind":\s*"returned"/.test(text)) {
+        dropped++;
+        return;
+      }
+      ws.send(m);
+    });
+  });
   await page.goto(livePath);
   await expect(page.getByTestId("live-connection")).toHaveText("Live");
   await expect(page.getByTestId("test-alerts-live")).toHaveCount(0);
@@ -178,8 +193,17 @@ test("a student leaves: row, toast, log and count within seconds; her own deskto
     expect(second).toMatchObject({ tag: first.tag, renotify: true });
     expect(second.title).toContain(`${seed.students.lena.name} left the quiz`);
     await setAway(page, false);
+    await expect(row).toContainText("Away: left full screen");
 
+    // Her return's live message is lost on the way: the live view still shows her back within seconds.
+    dropReturned = true;
     await main.getByRole("button", { name: "Return to full screen" }).click();
+    await expect.poll(() => fullscreenId(sp)).toBe("test-area");
+    await expect(row).toContainText("Working", { timeout: 5_000 });
+    await expect(page.getByTestId("live-needs-look")).toHaveText("Nobody needs a look");
+    expect(dropped).toBeGreaterThan(0);
+    dropReturned = false;
+
     await main.getByRole("button", { name: "Submit", exact: true }).click();
     await main.getByRole("button", { name: "Submit now" }).click();
     await expect(main.getByTestId("test-done")).toBeVisible();
