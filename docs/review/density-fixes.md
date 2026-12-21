@@ -32,7 +32,13 @@ still needs your list.
 
 - Typecheck, lint: pass. New browser test in `36-density-lab` (guided:
   only the balance; free play: both); the density spec passes.
-- Full checks: see below.
+- Build: pass. Unit tests: 750 pass. DB suite: not affected (no
+  migration).
+- **Full browser suite:** 501 passed, 7 failed, 24 didn't run (the
+  quiz-and-test chain 15–21 stops after one failure, plus 28 and 53), at
+  high load while another run's build overlapped. **Rerun once** of 15,
+  16, 17, 18, 21, 28 and 53: **49 passed, 0 failed.** None of them touch
+  the density lab.
 
 ## Hand test
 
