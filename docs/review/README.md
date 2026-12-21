@@ -25,6 +25,19 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Roles: parents and the Admin page (Dec 21, 2026)
+
+Branch `roles` (from `ui-polish`, which it includes), not pushed. Review
+and hand test: `docs/review/roles.md`; design: `docs/roles-design.md`.
+
+- Parents, as Canvas observers: a student makes a family code in Profile;
+  a parent enters it and sees that student's classes, what's due and skill
+  levels, read-only. Teachers see who is linked; only admins remove a link.
+- An Admin page: teachers, invite a teacher, invitations waiting, family
+  links.
+- Two migrations, new things only; the database can go first. Full
+  browser suite: 539 passed, 0 failed.
+
 # UI/UX polish for teachers and students (Dec 21, 2026)
 
 Branch `ui-polish` (from `prod-fixes-dec21`, which it includes), not

@@ -106,7 +106,13 @@ databases, so both are tested.
 
 ## Checks
 
-See "Checks run" below.
+All on this branch, with `ui-polish` merged in:
+
+- Typecheck, lint, build: pass. Unit tests: 752 pass (2 new).
+- DB suite: 604 pass (8 new parent tests, catalog updated).
+- New browser spec `86-family` (Chromium and WebKit): 13 pass.
+- **Full browser suite** (`npm run test:e2e`, screen kept awake): **539
+  passed, 0 failed**, 18 skipped, in 33 minutes.
 
 ## Hand test
 
