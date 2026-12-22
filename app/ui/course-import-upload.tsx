@@ -168,8 +168,7 @@ export function CourseImportUpload({
           </p>
         )}
         <p className="text-slate-600">
-          You&rsquo;ll see everything before it goes into {className}, and students see none of it until you assign it. Pictures, videos and
-          documents stay on your computer: STEMwise can&rsquo;t bring those over yet. No grades or student work are in the file.
+          You&rsquo;ll see everything before it goes into {className}, and students see none of it until you assign it. No grades or student work are in the file.
         </p>
       </div>
     </Card>

@@ -1076,7 +1076,7 @@ function PanelFor({
       : panel === "math"
         ? "For example: x^2 + \\frac{1}{2} or \\ce{H2O}."
         : panel === "picture"
-          ? "A picture's web address, starting with https://. Uploading comes later."
+          ? "A picture's web address, starting with https://."
           : "Paste a link from YouTube, Google Drive, Docs, Slides, PhET, Desmos and more.";
 
   const apply = () => {

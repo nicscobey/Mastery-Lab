@@ -77,3 +77,32 @@ test("2. the student sees the picture and opens the PDF from a link made for the
   expect(download).toContain("download=");
   await context.close();
 });
+
+// Dec 21 hand test: a picture added with the cursor in a bulleted list said
+// Saved, then was gone after a reload. Runs last: it replaces the instructions.
+test("3. a picture added inside a bulleted list are still there after a reload, and the student sees it", async ({ page, browser, browserName }) => {
+  await page.goto(`${practiceUrl}?tab=settings`);
+  const box = page.getByTestId("instructions-editor-box");
+  await expect(box).toBeEditable();
+  await box.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("- Look at the flask.");
+  await expect(box.locator("li")).toContainText("Look at the flask.");
+  const input = page.getByTestId("instructions-editor-file-input");
+  await input.setInputFiles({ name: "listed.png", mimeType: "image/png", buffer: png(320, 240, browserName === "webkit" ? [20, 160, 90] : [160, 20, 90]) });
+  await expect(box.locator("li").getByTestId("editor-file-picture").locator("img")).toBeVisible();
+  await box.locator("li").getByTestId("file-picture-alt").fill("A flask in a list");
+  await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
+  await page.reload();
+  await expect(box.locator("li").getByTestId("file-picture-alt")).toHaveValue("A flask in a list");
+  await expect(box.locator("li").first()).toContainText("Look at the flask.");
+
+  const context = await browser.newContext({ storageState: authFile("student") });
+  const student = await context.newPage();
+  await student.goto(`/assignments/${chem.assignments.molesP2}`);
+  const img = student.getByTestId("practice-instructions").getByRole("listitem").getByRole("img", { name: "A flask in a list" });
+  await expect(img).toBeVisible();
+  await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+  await context.close();
+});

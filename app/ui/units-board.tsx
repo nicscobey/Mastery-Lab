@@ -1684,7 +1684,11 @@ function DragHandle() {
   );
 }
 
-/** ↑, ↓ and a "Move to…" menu: the keyboard way to do what dragging does. */
+/**
+ * ↑, ↓ and a "Move to…" menu: the keyboard way to do what dragging does. The
+ * menu's units are filled in when the pointer or focus reaches it: a class
+ * with 37 units and 1,200 rows would otherwise draw 44,000 options at once.
+ */
 function MoveControls({
   label,
   index,
@@ -1702,6 +1706,8 @@ function MoveControls({
 }) {
   // Until the page is ready a click or a pick would do nothing: say so by being off.
   const ready = useInBrowser();
+  const [filled, setFilled] = useState(false);
+  const fill = () => setFilled(true);
   return (
     <span className="col-span-full flex items-center justify-end gap-1 sm:col-span-1">
       <button
@@ -1727,6 +1733,9 @@ function MoveControls({
           aria-label={`Move ${label} to another unit`}
           disabled={!ready}
           value=""
+          onPointerEnter={fill}
+          onPointerDown={fill}
+          onFocus={fill}
           onChange={(e) => onMoveTo(e.target.value === NO_UNIT ? null : e.target.value)}
           // A long unit name would otherwise stretch the menu over the rest of the row.
           className="w-24 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-xs text-slate-600"
@@ -1734,7 +1743,7 @@ function MoveControls({
           <option value="" disabled>
             Move to…
           </option>
-          {destinations.map((d) => (
+          {filled && destinations.map((d) => (
             <option key={keyOf(d.id)} value={keyOf(d.id)}>
               {d.title}
             </option>
@@ -1750,7 +1759,11 @@ function MoveControls({
 /** "+ Add to unit": new practice, a lab or a skill here, or move something here from elsewhere in the class. */
 function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, onMove, onAddLab, onAddVideo, onAddNote }: SectionProps & { onAddNote: (kind: AddKind) => void }) {
   const ref = useRef<HTMLDetailsElement>(null);
-  const elsewhere = others.flatMap((o) => [
+  // Every item in the class is listed here, in every unit's menu, so the list
+  // is only made while the menu is open (a big imported class froze otherwise).
+  const [open, setOpen] = useState(false);
+  const anyElsewhere = others.some((o) => o.activities.length > 0 || o.skills.length > 0);
+  const elsewhere = !open ? [] : others.flatMap((o) => [
     ...o.activities.map((a) => ({
       value: `activity:${a.activityId}`,
       label: `${{ lab: "Lab", test: "Assessment", practice: "Practice", video: "Video", handin: "Hand-in", resource: "Resource", heading: "Heading", text: "Text", link: "Link", file: "File" }[a.kind]} · ${a.title} (${o.title})`,
@@ -1774,7 +1787,7 @@ function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, o
   );
   const group = (title: string) => <p className="px-3 pt-2 pb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">{title}</p>;
   return (
-    <details ref={ref} className="group/add relative">
+    <details ref={ref} onToggle={(e) => setOpen(e.currentTarget.open)} className="group/add relative">
       <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-brand-700 hover:bg-brand-50 [&::-webkit-details-marker]:hidden">
         + Add to unit <DetailsCaret className="group-open/add:rotate-180" />
       </summary>
@@ -1795,7 +1808,7 @@ function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, o
         <div className="mt-1 border-t border-slate-100 pt-1">
           <MenuLink href={newSkillHref} label="New skill here" />
         </div>
-        {elsewhere.length > 0 && (
+        {open && anyElsewhere && (
           <label className="block border-t border-slate-100 px-3 py-2 text-sm text-slate-700">
             Move here from elsewhere
             <select

@@ -25,6 +25,12 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Two fixes from the Dec 21 hand test (Dec 21, 2026)
+
+Branch `hand-test-fixes` (from `main`), not pushed. Review and hand test:
+`docs/review/hand-test-fixes.md`. A picture added inside a bulleted list is
+kept, and the Units page no longer freezes on a big class. No migration.
+
 # Roles: parents and the Admin page (Dec 21, 2026)
 
 Branch `roles` (from `ui-polish`, which it includes), not pushed. Review
