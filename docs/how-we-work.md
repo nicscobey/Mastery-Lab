@@ -27,10 +27,15 @@ so finish whole batches without asking for each step.
    (`gh run watch` / `gh run list --branch <branch>`): every job green, and
    the "Browser suite (all lanes)" job prints "Full suite (cloud…): …
    0 failed".
-   **The 3D lab specs run on the Mac, not in the cloud** (the labs lane
-   and spec 41: a cloud computer is too slow to draw the labs). Run them
-   locally with `npm run test:e2e -- --mac-only` when the branch touches
-   labs (`--changed` picks lab specs) and always before a deploy.
+   **Some tests run on the Mac, not in the cloud:** the 3D lab specs (the
+   labs lane and spec 41: a cloud computer is too slow to draw the labs)
+   and the WebKit runs of the photo hand-in specs 52, 53 and 56 (the
+   cloud's WebKit handles photos and file names differently from Safari;
+   their Chromium runs stay in the cloud). `e2e/lanes.mjs` lists them
+   (`MAC_ONLY`, `WEBKIT_ON_MAC`). Run them with
+   `npm run test:e2e -- --mac-only` when the branch touches labs or hand-ins
+   (`--changed` picks those specs), and always before a deploy. They are
+   never dropped: a deploy needs them green on the Mac.
    On a failure, download its traces (`gh run download <run id>`), fix,
    push again. Rerun a one-off timeout once (`gh run rerun <run id>
    --failed`) and say which. A test that fails twice is a bug to fix, not
@@ -94,7 +99,8 @@ so finish whole batches without asking for each step.
    checks passed on its latest commit (`gh run list --branch <branch>`:
    every job green, "Full suite (cloud…): … 0 failed"), and
    `npm run test:e2e -- --mac-only` passed locally on the latest commit
-   ("Mac-only 3D lab specs: … 0 failed"). A `--changed` or single-file run
+   ("Mac-only tests: … 0 failed": the 3D labs, and specs 52, 53, 56 in
+   WebKit). A `--changed` or single-file run
    doesn't count. If not, run them first. (A full local `npm run
    test:e2e`, nothing after it, counts for both.)
 2. Dry run: `npx supabase db push --remote --dry-run`. It needs the user's

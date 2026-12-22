@@ -14,7 +14,7 @@ const sent = new Set(readdirSync(blobs).map((f) => /^lane-([^-]+)-/.exec(f)?.[1]
 const missing = lanes.filter((l) => !sent.has(l));
 const s = summarize(results);
 console.log(
-  `Full suite (cloud, without the Mac-only 3D lab specs): ${s.passed} passed, ${s.failed} failed, ${s.flaky} flaky, ${s.skipped} skipped, ${s.didNotRun} didn't run.`,
+  `Full suite (cloud, without the Mac-only tests): ${s.passed} passed, ${s.failed} failed, ${s.flaky} flaky, ${s.skipped} skipped, ${s.didNotRun} didn't run.`,
 );
 for (const f of s.failures) console.log(`  FAILED  ${f}`);
 if (missing.length) console.log(`No report from lane(s) ${missing.join(', ')}: those tests didn't run.`);

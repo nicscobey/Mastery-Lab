@@ -8,7 +8,7 @@ npm run test:e2e                        # the full suite, 2 lanes at a time (the
 npm run test:e2e -- --changed           # only the specs for this branch's changes (while building)
 npm run test:e2e -- e2e/02 e2e/31       # these files (plus any earlier files they build on)
 npm run test:e2e -- --one-lane          # the full suite one file at a time, the old way
-npm run test:e2e -- --mac-only          # only the 3D lab specs, which the cloud can't run
+npm run test:e2e -- --mac-only          # only what the cloud can't run: 3D labs, and 52, 53, 56 in WebKit
 npm run test:e2e -- --lane=labs         # one lane only (how the cloud checks split the suite)
 npm run test:e2e -- --lanes-at-once=4   # more lanes side by side (default 2; or E2E_LANES_AT_ONCE)
 npm run test:e2e -- --in-turn           # the full suite, one lane after another: for a busy or hot Mac
@@ -22,7 +22,11 @@ npx playwright show-report              # the last run's report
   (cloud…): …" line (`e2e/ci-summary.mjs`). The 3D lab specs (the labs
   lane and 41, `MAC_ONLY` in `e2e/lanes.mjs`) are left out there: a cloud
   computer (2 cores, no graphics card) takes over 90 s to load a lab and
-  they time out. Run them on the Mac: `npm run test:e2e -- --mac-only`. It uses only databases made for the run, no
+  they time out. So are the WebKit runs of the photo hand-in specs 52, 53
+  and 56 (`WEBKIT_ON_MAC`): the cloud's WebKit reads photos and names
+  downloads differently from Safari. Their Chromium runs stay in the cloud.
+  Run the Mac's part with `npm run test:e2e -- --mac-only`; it must pass
+  before a deploy. It uses only databases made for the run, no
   secrets. Reports, traces and logs are kept as the run's artifacts.
 - **How a run works** (`e2e/run.mjs`): it waits its turn (one browser test
   run at a time on this computer, across sessions and worktrees), empties

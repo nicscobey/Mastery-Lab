@@ -37,6 +37,12 @@ page (Artifacts).
    branch touches labs and before every deploy. The list is `MAC_ONLY` in
    `e2e/lanes.mjs`. Bigger GitHub computers cost extra and need a paid
    organization plan.
+1b. **The photo hand-in specs (52, 53, 56) run in WebKit on the Mac
+   only** (Dec 22; the coordinator's call while you were away, easy to
+   change back). In the cloud's WebKit they failed every time: it named
+   "Cell diagram.zip" "Cell_diagram.zip", and blurry or dark photos weren't
+   flagged. They pass on the Mac. Their Chromium runs stay in the cloud,
+   and `--mac-only` runs their WebKit part, which a deploy still needs.
 2. **Pushing branches is now part of every batch** (`docs/how-we-work.md`).
    The repository is private and nothing deploys from a branch. Merging,
    pushing `main` and the hosted database still wait for "deploy".

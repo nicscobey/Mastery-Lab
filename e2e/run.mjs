@@ -7,7 +7,8 @@
 //   npm run test:e2e -- e2e/12 e2e/31    only these files (a file that builds on an earlier one needs it too: e2e/lanes.mjs)
 //   npm run test:e2e -- --one-lane       the full suite in one lane, one file at a time (the old way)
 //   npm run test:e2e -- --lane=labs      one lane only (the cloud checks run each lane on its own computer)
-//   npm run test:e2e -- --mac-only       only the 3D lab specs, which the cloud can't run (e2e/lanes.mjs, MAC_ONLY)
+//   npm run test:e2e -- --mac-only       only what the cloud can't run: the 3D lab specs, and the photo
+//                                        hand-in specs in WebKit (e2e/lanes.mjs, MAC_ONLY, WEBKIT_ON_MAC)
 //   npm run test:e2e -- --cloud          everything but those (what the cloud checks run, lane by lane)
 //   npm run test:e2e -- --lanes-at-once=3  run up to 3 lanes side by side (default 2; E2E_LANES_AT_ONCE too)
 //   npm run test:e2e -- --in-turn        every lane, one after another (a busy or hot Mac)
@@ -32,7 +33,7 @@ import { copyFileSync, createWriteStream, existsSync, mkdirSync, readdirSync, re
 import { cpus, loadavg } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CHAINS, LANES, isMacOnly, laneOf, withPrerequisites } from './lanes.mjs';
+import { CHAINS, LANES, isMacOnly, isWebkitOnMac, laneOf, withPrerequisites } from './lanes.mjs';
 import { specsForChanges } from './areas.mjs';
 import { acquireLock } from './lock.mjs';
 import { summarize } from './summary.mjs';
@@ -128,7 +129,9 @@ if (onlyLane) {
     process.exit(0);
   }
 }
-if (macOnly) specs = specs.filter(isMacOnly);
+// The Mac's part: the 3D lab specs, and the WebKit runs of WEBKIT_ON_MAC
+// (e2e/lanes.mjs; E2E_SPLIT tells playwright.config.ts which browser).
+if (macOnly) specs = specs.filter((f) => isMacOnly(f) || isWebkitOnMac(f));
 if (cloud) specs = specs.filter((f) => !isMacOnly(f));
 if (specs.length === 0) {
   log('no spec file left to run.');
@@ -298,6 +301,7 @@ try {
       const r = await run('npx', ['playwright', 'test', ...lane.files, '--reporter=blob,line', ...passThrough], {
         env: {
           E2E_LANE: lane.name,
+          E2E_SPLIT: macOnly ? 'mac' : cloud ? 'cloud' : '',
           E2E_BASE_URL: BASE_URL,
           E2E_SEED_FILE: path.join(dir, 'seed.json'),
           E2E_AUTH_DIR: path.join(dir, 'auth'),
@@ -351,7 +355,7 @@ try {
   exitCode = results.every((r) => r.code === 0) && summary.failed === 0 ? 0 : 1;
   console.log('');
   console.log(
-    `${isFull ? 'Full suite' : macOnly && !onlyLane ? 'Mac-only 3D lab specs' : onlyLane ? `Lane ${onlyLane}` : 'Browser tests'}: ${summary.passed} passed, ${summary.failed} failed, ${summary.flaky} flaky, ${summary.skipped} skipped, ${summary.didNotRun} didn't run, in ${secs()}.`,
+    `${isFull ? 'Full suite' : macOnly && !onlyLane ? 'Mac-only tests' : onlyLane ? `Lane ${onlyLane}` : 'Browser tests'}: ${summary.passed} passed, ${summary.failed} failed, ${summary.flaky} flaky, ${summary.skipped} skipped, ${summary.didNotRun} didn't run, in ${secs()}.`,
   );
   for (const f of summary.failures) console.log(`  FAILED  ${f}`);
   if (summary.failed || summary.flaky) console.log('Details: npx playwright show-report; each lane\'s log is in e2e/.run/.');
