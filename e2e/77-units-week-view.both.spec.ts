@@ -12,10 +12,11 @@ import { authFile, seed } from "./seed-data";
 //    moves it there; "+ Add a day" adds a heading. The view stays after a
 //    reload (it's in the address).
 // 2. "Students see units as: Week by week" in Class settings: the student
-//    starts in Week by week and sees the shown day with its dates, its text
-//    and its link; the hidden day never reaches them. They can switch to
-//    List and back. At phone width each column says what it is. The setting
-//    goes back to List (the default) and the student starts in List again.
+//    gets Week by week with no way to switch (not from the address either)
+//    and sees the shown day with its dates, its text and its link; the
+//    hidden day never reaches them. At phone width each column says what it
+//    is. With "Let students switch views" on, they can switch to List and
+//    back. Both settings go back to the defaults: only List.
 // Lane b, after 75.
 const { chem } = seed;
 const units = `/classes/${chem.id}/units`;
@@ -145,13 +146,16 @@ test("1. the teacher's Week by week: rows from headings, three columns, eye, dra
   await expect(page).not.toHaveURL(/view=week/);
 });
 
-test("2. Students see units as Week by week: the student starts there, sees only what's shown, can switch; back to List", async ({ page, browserName }) => {
+test("2. Students see units as Week by week: the student gets it, sees only what's shown, switches only if allowed; back to List", async ({ page, browserName }) => {
   await page.goto(`/classes/${chem.id}/settings`);
   await closeTour(page);
   const setting = page.getByTestId("unit-view-setting");
   await expect(setting.getByRole("radio", { name: "List" })).toBeChecked();
+  await expect(setting.getByRole("checkbox", { name: "Let students switch views" })).not.toBeChecked();
+  await expect(setting).toContainText("Students only see List.");
   await setting.getByRole("radio", { name: "Week by week" }).check();
-  await expect(setting.getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
+  await expect(setting.getByTestId("saved-check").first()).toHaveAttribute("data-visible", "true");
+  await expect(setting).toContainText("Students only see Week by week.");
   await expect(async () => {
     await page.reload();
     await expect(page.getByTestId("unit-view-setting").getByRole("radio", { name: "Week by week" })).toBeChecked({ timeout: 2_000 });
@@ -160,10 +164,10 @@ test("2. Students see units as Week by week: the student starts there, sees only
   const context = await page.context().browser()!.newContext({ storageState: authFile("student") });
   const student = await context.newPage();
   try {
-    await student.goto(`/classes/${chem.id}`);
+    // No switch, and asking for List in the address changes nothing.
+    await student.goto(`/classes/${chem.id}?view=list`);
     await closeTour(student);
     const switcher = student.getByTestId("unit-view-switch");
-    await expect(switcher.getByRole("link", { name: "Week by week" })).toHaveAttribute("aria-current", "page");
     const group = student.getByTestId("student-unit").filter({ hasText: unitName(browserName) });
     if ((await group.getAttribute("open")) === null) await group.locator("summary").click();
     const rows = group.getByTestId("student-week-row");
@@ -182,7 +186,19 @@ test("2. Students see units as Week by week: the student starts there, sees only
     await expect(rows.getByTestId("student-week-work").getByText("Homework and work due")).toBeVisible();
     await student.setViewportSize({ width: 1280, height: 800 });
 
-    // Switch to List and back.
+    await expect(switcher).toHaveCount(0);
+
+    // The teacher lets students switch: to List and back.
+    const allow = page.getByTestId("unit-view-setting").getByRole("checkbox", { name: "Let students switch views" });
+    await allow.check();
+    await expect(page.getByTestId("unit-view-setting").getByTestId("saved-check").last()).toHaveAttribute("data-visible", "true");
+    await expect(page.getByTestId("unit-view-setting")).toContainText("Students start in Week by week and can change to List.");
+    await expect(async () => {
+      await page.reload();
+      await expect(allow).toBeChecked({ timeout: 2_000 });
+    }).toPass();
+    await student.goto(`/classes/${chem.id}`);
+    await expect(switcher.getByRole("link", { name: "Week by week" })).toHaveAttribute("aria-current", "page");
     await switcher.getByRole("link", { name: "List" }).click();
     await expect(student).toHaveURL(/view=list/);
     const listed = student.getByTestId("student-unit").filter({ hasText: unitName(browserName) }).filter({ visible: true });
@@ -193,15 +209,19 @@ test("2. Students see units as Week by week: the student starts there, sees only
     await expect(student).toHaveURL(/view=week/);
     await expect(student.getByTestId("student-unit").filter({ visible: true }).filter({ hasText: unitName(browserName) }).getByTestId("student-week-row")).toHaveCount(1);
 
-    // Back to List (the default): the student starts in List.
+    // Back to the defaults: only List, even at an old Week by week address.
     await page.getByTestId("unit-view-setting").getByRole("radio", { name: "List" }).check();
-    await expect(page.getByTestId("unit-view-setting").getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
+    await expect(page.getByTestId("unit-view-setting").getByTestId("saved-check").first()).toHaveAttribute("data-visible", "true");
+    await allow.uncheck();
+    await expect(page.getByTestId("unit-view-setting").getByTestId("saved-check").last()).toHaveAttribute("data-visible", "true");
     await expect(async () => {
       await page.reload();
       await expect(page.getByTestId("unit-view-setting").getByRole("radio", { name: "List" })).toBeChecked({ timeout: 2_000 });
+      await expect(allow).not.toBeChecked({ timeout: 2_000 });
     }).toPass();
-    await student.goto(`/classes/${chem.id}`);
-    await expect(student.getByTestId("unit-view-switch").filter({ visible: true }).getByRole("link", { name: "List" })).toHaveAttribute("aria-current", "page");
+    await student.goto(`/classes/${chem.id}?view=week`);
+    await expect(student.getByTestId("student-unit").filter({ visible: true }).filter({ hasText: unitName(browserName) })).toHaveCount(1);
+    await expect(student.getByTestId("unit-view-switch")).toHaveCount(0);
     await expect(student.getByTestId("student-week")).toHaveCount(0);
   } finally {
     await context.close();

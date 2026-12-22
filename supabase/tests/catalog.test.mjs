@@ -104,6 +104,8 @@ const RPCS = [
   'mark_resource_opened', 'my_upcoming_work',
   // U5: where a class's students start (List or Week by week).
   'set_student_unit_view',
+  // Whether a class's students may switch between the two.
+  'set_student_unit_view_switch',
   // U6: the Canvas import's headings, links and home-page tables, and its two choices.
   'import_course_note', 'save_course_import_options',
   // All that apply (K2).

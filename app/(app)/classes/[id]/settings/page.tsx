@@ -43,12 +43,12 @@ async function Settings({ courseId }: { courseId: string }) {
     getGameSettings(courseId),
     getCompletedTutorials(),
     getMyStorage(supabase),
-    supabase.from("courses").select("student_unit_view").eq("id", courseId).maybeSingle(),
+    supabase.from("courses").select("student_unit_view, student_unit_view_switch").eq("id", courseId).maybeSingle(),
     getStarExtraCredit(courseId),
     supabase.from("courses").select("photo_sharpness").eq("id", courseId).maybeSingle(),
     getMyFileCleanups(supabase),
   ]);
-  if (photo.error) throw new Error("Could not load this class's settings.");
+  if (photo.error || unitViewRow.error) throw new Error("Could not load this class's settings.");
   return (
     <div className="space-y-6">
       <ClassHeader content={content} tab="settings" />
@@ -60,6 +60,7 @@ async function Settings({ courseId }: { courseId: string }) {
         latePolicy={latePolicy}
         game={game}
         unitView={unitView(unitViewRow.data?.student_unit_view)}
+        unitViewSwitch={unitViewRow.data?.student_unit_view_switch === true}
         photoCheck={((photo.data?.photo_sharpness as Sharpness | undefined) ?? "normal") as Sharpness}
       />
       <StarExtraCredit

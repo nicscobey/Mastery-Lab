@@ -25,6 +25,13 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Units view set by the teacher (Dec 22, 2026)
+
+Branch `claude/project-thread-8dsdh4`, from `main`. Students see units in
+the view their teacher picked, List or Week by week, and can't switch unless
+the class allows it (new class setting, off). One migration; the database
+must go first. Review: [`units-view-choice.md`](units-view-choice.md).
+
 # faster-my-tests (Dec 22, 2026)
 
 Branch `faster-my-tests`, from `main`. A student's list of assessments

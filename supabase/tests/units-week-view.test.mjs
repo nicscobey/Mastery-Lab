@@ -22,6 +22,9 @@ after(async () => {
 
 const rejects = (promise, code) => assert.rejects(promise, (e) => (assert.equal(e.code, code, e.message), true));
 const SET = 'select public.set_student_unit_view($1, $2) as v';
+const SET_SWITCH = 'select public.set_student_unit_view_switch($1, $2) as v';
+const switchOf = async (uid, courseId) =>
+  (await s.as(uid, 'select student_unit_view_switch as v from public.courses where id = $1', [courseId])).map((r) => r.v);
 const viewOf = async (uid, courseId) =>
   (await s.as(uid, 'select student_unit_view as v from public.courses where id = $1', [courseId])).map((r) => r.v);
 
@@ -61,6 +64,25 @@ test('as the student, another teacher or an outsider: refused, and nothing chang
   await assert.rejects(s.as(x.student, 'update public.courses set student_unit_view = $2 where id = $1', [x.c.courseId, 'week']));
   await assert.rejects(s.as(x.t, 'update public.courses set student_unit_view = $2 where id = $1', [x.c.courseId, 'week']));
   assert.deepEqual(await s.owner('select student_unit_view as v from public.courses where id = $1', [x.c.courseId]), [{ v: 'list' }]);
+});
+
+test('students can\'t switch views until the class\'s teacher allows it, and only that teacher can', async () => {
+  const x = await setup();
+  assert.deepEqual(await switchOf(x.student, x.c.courseId), [false], 'off for a new class');
+  assert.deepEqual(await switchOf(x.outsider, x.c.courseId), []);
+  await rejects(s.as(x.student, SET_SWITCH, [x.c.courseId, true]), '42501');
+  await rejects(s.as(x.outsider, SET_SWITCH, [x.c.courseId, true]), '42501');
+  await assert.rejects(s.as(x.t2, SET_SWITCH, [x.c.courseId, true]));
+  await rejects(s.as(x.t, SET_SWITCH, [x.c.courseId, null]), '22023');
+  for (const uid of [x.student, x.t]) {
+    await assert.rejects(s.as(uid, 'update public.courses set student_unit_view_switch = true where id = $1', [x.c.courseId]));
+  }
+  assert.deepEqual(await switchOf(x.t, x.c.courseId), [false], 'nothing changed');
+  assert.equal((await s.as(x.t, SET_SWITCH, [x.c.courseId, true]))[0].v, true);
+  assert.deepEqual(await switchOf(x.student, x.c.courseId), [true]);
+  assert.deepEqual(await viewOf(x.student, x.c.courseId), ['list'], 'the view itself stays');
+  assert.equal((await s.as(x.t, SET_SWITCH, [x.c.courseId, false]))[0].v, false);
+  assert.deepEqual(await switchOf(x.student, x.c.courseId), [false]);
 });
 
 test('Week by week shows students nothing more: a hidden day and what is hidden under it never reach them', async () => {

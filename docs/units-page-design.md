@@ -115,7 +115,9 @@ Coloured pills were too loud for teachers.
 - Units with no dated headings show one row per heading, or one row for
   the unit, so nothing disappears.
 - Class settings: "Students see units as: List / Week by week" (default
-  List). Students can switch.
+  List). **The teacher's choice is the only view students get** (Nic,
+  Dec 22), unless the class turns on "Let students switch views" (default
+  off). The teacher's own Units tab keeps both views.
 
 ## 4. Students
 
