@@ -1,5 +1,6 @@
 import { toDrop } from "@/lib/drop-lowest";
 import { letterFor, oneDecimal, type Letters } from "@/lib/letters";
+import type { Term } from "@/lib/semesters";
 import { countedGrade, mean, pickCell, type CellStatus, type GradeCell } from "@/lib/grades";
 
 // The class grade (docs/class-grade-design.md): one calculation, for the
@@ -18,7 +19,7 @@ export type GradeSetup = {
 /** One item: its category, what it's worth, and its grade once it counts (null: it doesn't count yet). `id` says which was dropped. */
 export type CountedItem = { id?: string; categoryId: string | null; points: number; grade: number | null };
 /** Extra credit for stars that counts now: points earned in its category, on top of what's possible. */
-export type CountedExtra = { categoryId: string; points: number };
+export type CountedExtra = { categoryId: string; points: number; term?: Term | null };
 
 export type CategoryGrade = GradeCategory & {
   /** Points earned out of points possible, as a percent; null with nothing graded yet. */
@@ -135,6 +136,8 @@ export type ClassGradeItem = {
   lateDeduction: number;
   /** The student can see its score. */
   released: boolean;
+  /** The semester it counts in; null when the class has none. */
+  term: Term | null;
 };
 
 /**

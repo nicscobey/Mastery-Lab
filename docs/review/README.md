@@ -25,6 +25,14 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Semester dates (Dec 22, 2026)
+
+Branch `claude/project-thread-1px87w`. Review and hand test:
+`docs/review/semesters.md`; step 4 of 6. One migration, database first.
+
+- Each semester gets its own class grade once an admin presses Use these
+  dates. Until then, nothing changes.
+
 # Drop the lowest (Dec 22, 2026)
 
 Branch `claude/project-thread-1px87w`. Review and hand test:

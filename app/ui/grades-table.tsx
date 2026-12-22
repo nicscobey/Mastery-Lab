@@ -33,7 +33,7 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
               Student
             </th>
             <th scope="col" className="min-w-32 border-r border-slate-200 px-3 py-3 font-normal" data-testid="class-grade-column">
-              <span className="block font-semibold text-slate-900">Class grade</span>
+              <span className="block font-semibold text-slate-900">{grades.semester ? `Semester ${grades.semester} grade` : "Class grade"}</span>
               <span className="block text-xs text-slate-500">All units, scores you&rsquo;ve shared.</span>
             </th>
             {columns.map((c) => (
@@ -104,7 +104,7 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                   </th>
                   <td className="border-r border-slate-200 px-1.5 py-1" data-testid="class-grade">
                     <Link
-                      href={`${studentPath(courseId, r.studentId, { period: selected?.id })}#class-grade`}
+                      href={`${studentPath(courseId, r.studentId, { period: selected?.id, semester: grades.semester })}#class-grade`}
                       aria-label={`${r.name}: class grade ${r.classGrade === null ? "not yet" : `${gradeText(r.classGrade)}${r.letter ? `, ${r.letter}` : ""}`}, how it's worked out`}
                       className="block rounded-md px-1.5 py-1.5 font-semibold tabular-nums text-slate-900 hover:ring-1 hover:ring-brand-300"
                     >
@@ -278,6 +278,7 @@ function Cell({
       {cell.toGrade && (cell.status === "graded" || cell.status === "late") && (
         <span className="block text-xs font-medium text-brand-700">New version to grade</span>
       )}
+      {cell.otherSemester && <span className="block text-xs font-normal text-slate-600">Counts in Semester {cell.otherSemester}</span>}
       {cell.dropped && <span className="block text-xs font-normal text-slate-600">Dropped</span>}
     </Link>
   );

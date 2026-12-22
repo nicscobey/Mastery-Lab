@@ -22,7 +22,8 @@ import { labRunHref, labSourceLine, reportHref } from "@/lib/labs/registry";
 import { classPath, classUnitsPath, labActivityPath, studentPath } from "@/lib/paths";
 import { getItemGrading } from "@/lib/class-grade-data";
 import { getCourseDefaults } from "@/lib/gradebook-data";
-import { GradeCategoryRow, PointsRow } from "@/app/ui/item-grading";
+import { getItemSemester } from "@/lib/semester-data";
+import { GradeCategoryRow, PointsRow, SemesterRow } from "@/app/ui/item-grading";
 
 export const metadata: Metadata = {
   title: "Lab",
@@ -51,7 +52,7 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
   if (!detail) notFound();
   const { lab, info, unit, periods, selected } = detail;
   const name = info?.name ?? lab.labId;
-  const grading = await getItemGrading(courseId, lab.activityId);
+  const [grading, semester] = await Promise.all([getItemGrading(courseId, lab.activityId), getItemSemester(lab.activityId)]);
   const needsCategory = grading.categories.length > 0 && grading.categoryId === null;
   const unassigned = periods.filter((p) => !p.assignment && !p.period.archived);
 
@@ -131,6 +132,7 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
                 disabled={lab.archived}
               />
             )}
+            <SemesterRow courseId={courseId} activityId={lab.activityId} semester={semester} disabled={lab.archived} />
           </div>
         </Card>
         <Card title="Periods" description="Each period has its own dates. Students do an assigned lab in Guided mode.">

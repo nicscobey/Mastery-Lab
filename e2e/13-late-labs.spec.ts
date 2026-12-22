@@ -82,7 +82,7 @@ test("Accept late work: confirm, then Complete; the flag is gone", async ({ page
   await settled(page);
   await shot(page, "31-accept-late-work");
   await laneCell.getByTestId("accept-late-yes").click();
-  await expect(laneCell).toHaveText("Complete");
+  await expect(laneCell.getByTestId("grades-cell-text")).toHaveText("Complete");
 
   await page.goto(cls);
   await settled(page);

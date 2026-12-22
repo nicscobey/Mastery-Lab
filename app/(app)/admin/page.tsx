@@ -8,9 +8,11 @@ import {
   WaitingInvites,
 } from "@/app/ui/admin-teachers";
 import { AdminGradingSection } from "@/app/ui/admin-grading";
+import { AdminSemestersSection } from "@/app/ui/admin-semesters";
 import { LocalTime } from "@/app/ui/local-time";
 import { getAdminPage } from "@/lib/admin";
 import { getAdminGrading } from "@/lib/letters-data";
+import { getAdminTerms } from "@/lib/semester-data";
 import { requireUser } from "@/lib/auth";
 
 export const metadata: Metadata = {
@@ -48,13 +50,14 @@ export default function AdminPage() {
 async function Admin() {
   const user = await requireUser();
   if (!user.isAdmin) redirect("/");
-  const [{ teachers, waiting, links }, grading] = await Promise.all([getAdminPage(), getAdminGrading()]);
+  const [{ teachers, waiting, links }, grading, terms] = await Promise.all([getAdminPage(), getAdminGrading(), getAdminTerms()]);
   return (
     <div
       className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]"
       data-testid="admin-page"
     >
       <div className="min-w-0 space-y-6">
+        <AdminSemestersSection terms={terms} classes={grading.classes} />
         <AdminGradingSection grading={grading} />
         <Card title={`Teachers (${teachers.length})`}>
           {teachers.length === 0 ? (

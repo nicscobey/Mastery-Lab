@@ -9,6 +9,7 @@ import { GradeFilterBar } from "@/app/ui/grade-filter-bar";
 import { GroupByPeriod } from "@/app/ui/grade-view-controls";
 import { GradesFilters } from "@/app/ui/grades-filters";
 import { GradesTable } from "@/app/ui/grades-table";
+import { SemesterChips } from "@/app/ui/semester-chips";
 import { PeriodChips } from "@/app/ui/period-chips";
 import { StudentClassGone, StudentClassHeader } from "@/app/ui/student-class";
 import { ToastProvider } from "@/app/ui/toast";
@@ -17,6 +18,7 @@ import { requireUser } from "@/lib/auth";
 import { getMyClassGrade } from "@/lib/class-grade-data";
 import { filterCount, NO_FILTERS, type GradeFilters } from "@/lib/grade-filters";
 import { dropLines } from "@/lib/drop-lowest";
+import { termName, type Term } from "@/lib/semesters";
 import { scaleText } from "@/lib/letters";
 import { getClassGrades, readGradesQuery, type GradesQuery } from "@/lib/grades-data";
 import { classGradesCsvPath, classGradesPath, classSettingsPath } from "@/lib/paths";
@@ -46,7 +48,7 @@ export default function GradesPage({ params, searchParams }: PageProps<"/classes
 
 async function Grades({ courseId, query }: { courseId: string; query: GradesQuery }) {
   const user = await requireUser();
-  if (!user.isTeacher) return <StudentGrades studentId={user.id} id={courseId} />;
+  if (!user.isTeacher) return <StudentGrades studentId={user.id} id={courseId} semester={query.semester ?? null} />;
   const grades = await getClassGrades(user.id, courseId, query);
   if (!grades) notFound();
   const { content, periods, selected, unit, onlyGraded } = grades;
@@ -54,7 +56,7 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
   // Every link keeps the other filters.
   const { filters, options } = grades;
   const filtered = filterCount(filters) > 0;
-  const view = { period: selected?.id ?? null, unit, all: !onlyGraded };
+  const view = { period: selected?.id ?? null, unit, all: !onlyGraded, semester: grades.semester };
   const href = (change: Partial<typeof view> & { filters?: GradeFilters }) => classGradesPath(courseId, { ...view, filters, ...change });
   const unitHref = Object.fromEntries(
     [...content.units.map((u) => u.id), "none", "all"].map((id) => [id, href({ unit: id, filters: { ...filters, items: [] } })]),
@@ -88,6 +90,12 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              {grades.semester && (
+                <SemesterChips
+                  selected={grades.semester}
+                  hrefFor={(t) => href({ semester: t, unit: "all", filters: { ...filters, items: [] } })}
+                />
+              )}
               <GradesFilters
                 key={String(onlyGraded)}
                 units={content.units}
@@ -115,7 +123,7 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
             </Empty>
           ) : !anyItems ? (
             <Empty>
-              Nothing in {grades.unitTitle} counts for a grade yet.{" "}
+              Nothing in {grades.unitTitle} counts {grades.semester ? `in ${termName(grades.semester)}` : "for a grade"} yet.{" "}
               <Link href={href({ all: true })} className="font-medium text-brand-700 hover:text-brand-800">
                 Show everything
               </Link>
@@ -128,7 +136,7 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
             <>
               <UncategorizedItems courseId={courseId} items={grades.uncategorized} categories={grades.setup.categories} />
               <p className="text-sm text-slate-600" data-testid="class-grade-rule">
-                <span className="font-medium text-slate-900">Class grade:</span>{" "}
+                <span className="font-medium text-slate-900">{grades.semester ? `${termName(grades.semester)} grade` : "Class grade"}:</span>{" "}
                 {grades.setup.categories.length === 0
                   ? "points earned out of points possible."
                   : grades.setup.weighted
@@ -175,18 +183,18 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
 }
 
 /** The student's own grades in this class. */
-async function StudentGrades({ studentId, id }: { studentId: string; id: string }) {
+async function StudentGrades({ studentId, id, semester }: { studentId: string; id: string; semester: Term | null }) {
   const found = await resolveStudentClass(studentId, id);
   if (!found) notFound();
   if (found.kind === "period") redirect(classGradesPath(found.courseId));
   if (found.status !== "active") return <StudentClassGone name={found.name} archived={found.status === "archived"} />;
-  const [courses, grade] = await Promise.all([getStudentCourses(studentId), getMyClassGrade(id)]);
+  const [courses, grade] = await Promise.all([getStudentCourses(studentId), getMyClassGrade(id, semester)]);
   const course = courses.find((c) => c.id === id);
   if (!course) notFound();
   return (
     <div className="space-y-6">
       <StudentClassHeader course={course} tab="grades" />
-      <MyGrades g={grade} />
+      <MyGrades g={grade} courseId={id} />
     </div>
   );
 }

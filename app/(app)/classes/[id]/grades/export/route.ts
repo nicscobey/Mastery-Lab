@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { csvFileName, gradesCsv } from "@/lib/grades";
+import { termName } from "@/lib/semesters";
 import { getClassGrades, readGradesQuery } from "@/lib/grades-data";
 
 // Export CSV for the Grades tab (docs/redesign-phase-5-plan.md §2): what's on
@@ -24,7 +25,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/classes/[id]
     extraColumns: grades.extraCredit.map((x) => ({ title: `${x.title} (${x.categoryName})` })),
   });
   const name = csvFileName(
-    [grades.content.course.name, grades.selected?.label ?? "All periods", grades.unitTitle],
+    [grades.content.course.name, grades.selected?.label ?? "All periods", ...(grades.semester ? [termName(grades.semester)] : []), grades.unitTitle],
     new Date().toISOString().slice(0, 10),
   );
   const ascii = name.replace(/[^\x20-\x7e]/g, "_").replace(/"/g, "'");

@@ -10,6 +10,7 @@ import {
   type GradeSetup,
 } from "@/lib/class-grade";
 import { toLetters } from "@/lib/letters";
+import { toTerm, toTerms, type Term, type Terms } from "@/lib/semesters";
 import { getLab } from "@/lib/labs/registry";
 import { createClient } from "@/lib/supabase/server";
 
@@ -21,6 +22,12 @@ export type StudentClassGrade = {
   /** False for a class from another school year: grades show the current one only. */
   currentYear: boolean;
   setup: GradeSetup;
+  /** The class's semesters; null when it has one grade for the year. */
+  terms: Terms | null;
+  /** The semester this is for; null without them. */
+  term: Term | null;
+  /** Graded items in the other semester. */
+  elsewhere: number;
   /** From only the scores shared with the student: the same number for them and their teacher. */
   grade: ClassGrade;
   /** Graded items, newest first, one per item. */
@@ -51,15 +58,17 @@ type RawItem = {
   possible: number | null;
   late_deduction: number | null;
   released: boolean;
+  term: number | null;
 };
 type Raw = {
   current_year: boolean;
+  terms: unknown;
   weighted: boolean;
   letters: unknown;
   categories: { id: string; name: string; weight: number; drop?: number }[];
   periods: string[];
   items: RawItem[];
-  extra: { id: string; category_id: string; title: string; points: number; possible: number }[];
+  extra: { id: string; category_id: string; title: string; points: number; possible: number; term: number | null }[];
 };
 
 const num = (n: number | null) => (n === null ? null : Number(n));
@@ -69,9 +78,11 @@ const toSetup = (r: Pick<Raw, "weighted" | "letters" | "categories">): GradeSetu
   categories: r.categories.map((c) => ({ id: c.id, name: c.name, weight: Number(c.weight), drop: Number(c.drop ?? 0) })),
 });
 
-function toStudentClassGrade(raw: Raw): StudentClassGrade {
+function toStudentClassGrade(raw: Raw, asked: Term | null): StudentClassGrade {
   const setup = toSetup(raw);
-  const items = newestFirst(
+  const terms = toTerms(raw.terms);
+  const term = terms ? (asked ?? terms.current) : null;
+  const all = newestFirst(
     onePerActivity(
       raw.items.map((r) => ({
         kind: r.kind,
@@ -93,11 +104,13 @@ function toStudentClassGrade(raw: Raw): StudentClassGrade {
         possible: num(r.possible),
         lateDeduction: Number(r.late_deduction ?? 0),
         released: r.released,
+        term: toTerm(r.term),
       })),
       raw.periods[0] ?? "",
     ),
   ).filter((i) => i.graded);
-  const extra = raw.extra.map((x) => ({
+  const items = all.filter((i) => term === null || i.term === term);
+  const extra = raw.extra.filter((x) => term === null || toTerm(x.term) === term).map((x) => ({
     id: x.id,
     title: `${x.title} stars`,
     categoryId: x.category_id,
@@ -107,6 +120,9 @@ function toStudentClassGrade(raw: Raw): StudentClassGrade {
   return {
     currentYear: raw.current_year,
     setup,
+    terms,
+    term,
+    elsewhere: all.length - items.length,
     grade: classGrade(
       setup,
       items.filter((i) => i.released).map((i) => ({ id: i.activityId, categoryId: i.categoryId, points: i.points, grade: itemGrade(i) })),
@@ -119,24 +135,28 @@ function toStudentClassGrade(raw: Raw): StudentClassGrade {
 }
 
 /** The signed-in student's own class grade. Call after requireUser(), inside <Suspense>. */
-export async function getMyClassGrade(courseId: string): Promise<StudentClassGrade> {
+export async function getMyClassGrade(courseId: string, term: Term | null = null): Promise<StudentClassGrade> {
   await io();
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("my_class_grade", { p_course_id: courseId });
   if (error || !data) throw new Error("Could not load your grades.");
-  return toStudentClassGrade(data as Raw);
+  return toStudentClassGrade(data as Raw, term);
 }
 
 /** One student's class grade, for the class's teacher. Call after requireTeacher(). */
-export async function getStudentClassGrade(courseId: string, studentId: string): Promise<StudentClassGrade> {
+export async function getStudentClassGrade(courseId: string, studentId: string, term: Term | null = null): Promise<StudentClassGrade> {
   await io();
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("student_class_grade", { p_course_id: courseId, p_student_id: studentId });
   if (error || !data) throw new Error("Could not load this student's class grade.");
-  return toStudentClassGrade(data as Raw);
+  return toStudentClassGrade(data as Raw, term);
 }
 
 export type ClassGradeTableSetup = GradeSetup & {
+  /** The class's semesters; null when it has one grade for the year. */
+  terms: Terms | null;
+  /** Which semester each period's item (its assignment) counts in. */
+  termOf: Map<string, Term>;
   /** Each class item's category. */
   categoryOf: Map<string, string>;
   /** What each class item is worth. */
@@ -156,15 +176,19 @@ export async function getClassGradeSetup(courseId: string): Promise<ClassGradeTa
   const raw = data as Pick<Raw, "weighted" | "letters" | "categories"> & {
     item_categories: Record<string, string>;
     item_points: Record<string, number>;
-    extra: { student_id: string; category_id: string; points: number }[];
+    terms: unknown;
+    item_terms: Record<string, number>;
+    extra: { student_id: string; category_id: string; points: number; term: number | null }[];
     hidden: string[];
   };
   const extraOf = new Map<string, CountedExtra[]>();
   for (const x of raw.extra) {
-    extraOf.set(x.student_id, [...(extraOf.get(x.student_id) ?? []), { categoryId: x.category_id, points: Number(x.points) }]);
+    extraOf.set(x.student_id, [...(extraOf.get(x.student_id) ?? []), { categoryId: x.category_id, points: Number(x.points), term: toTerm(x.term) }]);
   }
   return {
     ...toSetup(raw),
+    terms: toTerms(raw.terms),
+    termOf: new Map(Object.entries(raw.item_terms).map(([id, t]) => [id, toTerm(t) ?? 1])),
     categoryOf: new Map(Object.entries(raw.item_categories)),
     pointsOf: new Map(Object.entries(raw.item_points).map(([id, points]) => [id, Number(points)])),
     extraOf,

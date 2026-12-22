@@ -72,6 +72,8 @@ export type GradeCell = {
   unshared?: boolean;
   /** Left out of the class grade by "drop the lowest". */
   dropped?: boolean;
+  /** Counts in this semester, not the one shown. */
+  otherSemester?: 1 | 2;
 };
 
 /** How a cell's score is written: percent, or points out of what the item is worth. */

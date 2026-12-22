@@ -2,11 +2,13 @@ import Link from "next/link";
 import { Card } from "@/app/ui/card";
 import { LocalTime } from "@/app/ui/local-time";
 import { LetterScale } from "@/app/ui/letter-scale";
+import { SemesterChips } from "@/app/ui/semester-chips";
 import { ProgressBar } from "@/app/ui/progress-bar";
 import { assignmentPath, KindLabel, ROW_LINK } from "@/app/ui/student-work";
 import { gradeText, itemGrade, itemWords, type CategoryGrade, type ClassGradeItem } from "@/lib/class-grade";
 import { dropLines } from "@/lib/drop-lowest";
 import type { StudentClassGrade } from "@/lib/class-grade-data";
+import { dayText, hasStarted, termName, type Term } from "@/lib/semesters";
 import { labPageHref } from "@/lib/labs/registry";
 import { classGradesPath, classSettingsPath, studentHandInPath, studentTestPath, studentVideoPath } from "@/lib/paths";
 
@@ -63,6 +65,7 @@ function HowItWorks({ g }: { g: StudentClassGrade }) {
       ? ["A category with nothing graded yet is left out, and the others share its part until something is graded."]
       : []),
     ...dropLines(categories).map((l) => `${l} STEMwise leaves out what hurts the category most, and that can change as new scores come in.`),
+    ...(g.terms ? [`Each semester has its own grade. Work counts in the semester it’s due in, even if you get extra days. Semester 1 ends ${dayText(g.terms.s1EndsOn)}.`] : []),
     "Missing work counts as shown beside it until you hand it in and it’s graded.",
     "A score your teacher hasn’t shared yet isn’t in the grade you see, so your grade can change when it is.",
   ];
@@ -133,9 +136,21 @@ function ItemRow({ item, g }: { item: ClassGradeItem; g: StudentClassGrade }) {
 }
 
 /** The student's Grades page, under the class header. */
-export function MyGrades({ g }: { g: StudentClassGrade }) {
+export function MyGrades({ g, courseId }: { g: StudentClassGrade; courseId: string }) {
   if (!g.currentYear) {
     return <Empty>Grades show the current school year only. This class is from an earlier year.</Empty>;
+  }
+  // The other semester is one tap away, once there's something in it.
+  const chips = g.term && (g.elsewhere > 0 || g.term !== g.terms!.current) && (
+    <SemesterChips selected={g.term} hrefFor={(t) => classGradesPath(courseId, { semester: t })} />
+  );
+  if (g.items.length === 0 && g.term && g.elsewhere > 0) {
+    return (
+      <div className="space-y-4">
+        {chips}
+        <Empty>Nothing in {termName(g.term)} counts for a grade yet.</Empty>
+      </div>
+    );
   }
   if (g.items.length === 0) {
     return <Empty>No graded work yet. Your grades will show here once your teacher assigns something that counts.</Empty>;
@@ -144,13 +159,13 @@ export function MyGrades({ g }: { g: StudentClassGrade }) {
   const missing = g.items.filter((i) => i.status === "missing");
   const rest = g.items.filter((i) => i.status !== "missing");
   const waiting = g.items.filter((i) => i.status === "score_hidden" || i.status === "score_pending" || i.status === "late_score_pending").length;
-  return (
+  const grid = (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
       {/* On a phone: the grade, Missing work, then the categories and the rest. */}
       <div className="contents lg:block lg:space-y-6">
         <section aria-labelledby="class-grade" className="order-1 rounded-xl border border-slate-300 bg-white px-5 py-5 shadow-sm" data-testid="my-class-grade">
           <h2 id="class-grade" className="text-sm font-medium text-slate-600">
-            Class grade so far
+            {g.term ? `${termName(g.term)} grade so far` : "Class grade so far"}
           </h2>
           <p className={`mt-1 font-semibold tracking-tight tabular-nums text-slate-900 ${overall === null ? "text-2xl" : "text-5xl"}`}>
             <span data-testid="class-grade-number">{overall === null ? "No grade yet" : gradeText(overall)}</span>
@@ -162,6 +177,7 @@ export function MyGrades({ g }: { g: StudentClassGrade }) {
           </p>
           <p className="mt-2 text-sm text-slate-600">
             {overall === null ? "Your grade starts as soon as your first score is in and your teacher has shared it." : `From ${plural(counted, "graded item")}.`}
+            {g.term && !hasStarted(g.terms!, g.term) && ` ${termName(g.term)} hasn’t started: this work counts there, not in ${termName(g.terms!.current)}.`}
             {waiting > 0 && ` ${waiting === 1 ? "1 item you handed in isn’t" : `${waiting} items you handed in aren’t`} in it yet.`}
           </p>
         </section>
@@ -194,6 +210,14 @@ export function MyGrades({ g }: { g: StudentClassGrade }) {
       </div>
     </div>
   );
+  return chips ? (
+    <div className="space-y-4">
+      {chips}
+      {grid}
+    </div>
+  ) : (
+    grid
+  );
 }
 
 function Empty({ children }: { children: React.ReactNode }) {
@@ -205,7 +229,7 @@ function Empty({ children }: { children: React.ReactNode }) {
 }
 
 /** One student's class grade, for the teacher: the number the student sees too, and the categories. */
-export function StudentGradeSummary({ g, courseId }: { g: StudentClassGrade; courseId: string }) {
+export function StudentGradeSummary({ g, courseId, semesterHref }: { g: StudentClassGrade; courseId: string; semesterHref: (t: Term) => string }) {
   if (!g.currentYear) return null;
   const { overall, letter, counted, categories } = g.grade;
   const notShared = g.items.filter((i) => !i.released && itemGrade(i) !== null).length;
@@ -219,7 +243,7 @@ export function StudentGradeSummary({ g, courseId }: { g: StudentClassGrade; cou
       <header className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
         <div>
           <h2 id="class-grade" className="text-base font-semibold text-slate-900">
-            Class grade
+            {g.term ? `${termName(g.term)} grade` : "Class grade"}
           </h2>
           <p className="mt-0.5 text-sm text-slate-600">
             {overall === null ? "Nothing is graded and shared yet." : `All units, from ${plural(counted, "graded item")}.`}
@@ -238,6 +262,7 @@ export function StudentGradeSummary({ g, courseId }: { g: StudentClassGrade; cou
             </p>
           )}
         </div>
+        {g.term && <SemesterChips selected={g.term} hrefFor={semesterHref} />}
         <p className="text-3xl font-semibold tabular-nums text-slate-900">{overall === null ? "—" : gradeText(overall)}
           {letter && <span className="ml-3" data-testid="letter">{letter}</span>}
         </p>

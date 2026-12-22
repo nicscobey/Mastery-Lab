@@ -77,7 +77,7 @@ test("the number: one decimal, dropped when it's zero", () => {
 const base: ClassGradeItem = {
   kind: "practice", itemId: "i", activityId: "a", periodId: "p1", categoryId: "p", title: "Moles", testKind: null, labId: null, graded: true, points: 10,
   opensAt: "2026-12-01T08:00:00Z", dueAt: "2026-12-05T08:00:00Z", status: "graded", gradePct: 92, scorePct: 92, earned: null, possible: null,
-  lateDeduction: 0, released: true,
+  lateDeduction: 0, released: true, term: null,
 };
 const words = (over: Partial<ClassGradeItem>, inCategory = true) => {
   const { main, note } = itemWords({ ...base, ...over }, inCategory);
