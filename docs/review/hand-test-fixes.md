@@ -87,7 +87,11 @@ unit would have caused the same freeze again. (`app/ui/units-board.tsx`)
     `55-grader-speed` (first page 1.13 s, limit 1 s). Those two files, rerun
     once on a quieter computer: 8 of 8 passed. This branch changes neither
     the labs nor the grader.
-  - Run 3 (the one that decides the deploy): RUN3
+  - Run 3: stopped after 8 minutes; another branch's database tests were
+    running and a page load timed out (`15-test-builder`, which passed in
+    run 2).
+  - So this branch has had no full run with 0 failures of its own. It goes
+    live in the shared release branch, whose full run must have 0 failures.
 
 ## Hand test
 
