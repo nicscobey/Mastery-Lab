@@ -12,15 +12,19 @@ before(async () => {
   s = await Session.open('quarters');
   admin = await createAdmin(s);
 });
-after(async () => {
-  await s.close();
-});
-beforeEach(async () => {
+// The school's dates and settings are everyone's: leave none behind for the next file.
+const reset = async () => {
   await s.owner('delete from public.semester_closings where course_id is not null');
   await s.owner('delete from public.semester_items where course_id is not null');
   await s.owner('delete from public.semester_grades where id is not null');
   await s.owner('delete from public.semester_grade_requests where id is not null');
   await s.owner('delete from public.term_dates where id is not null');
+  await s.owner("update public.school_grading set semesters = '{}', semesters_draft = null where only_row");
+};
+beforeEach(reset);
+after(async () => {
+  await reset();
+  await s.close();
 });
 
 const rejects = (promise, code, message) =>
@@ -80,7 +84,6 @@ const use = async (rules, c = null) => {
 const quarters = (c = null) => s.as(admin, 'select public.save_quarter_dates($1, $2, $3)', [c, day(-10), day(2)]);
 const setupOf = async (x) => (await one(x.t, 'select public.class_grade_setup($1) as r', [x.courseId])).r;
 beforeEach(async () => {
-  await s.owner("update public.school_grading set semesters = '{}', semesters_draft = null where only_row");
   await s.owner('delete from public.course_grading where course_id is not null');
 });
 

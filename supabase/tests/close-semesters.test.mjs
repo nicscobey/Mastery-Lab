@@ -12,15 +12,18 @@ before(async () => {
   s = await Session.open('close-semesters');
   admin = await createAdmin(s);
 });
-after(async () => {
-  await s.close();
-});
-beforeEach(async () => {
+// The school's dates and settings are everyone's: leave none behind for the next file.
+const reset = async () => {
   await s.owner('delete from public.semester_closings where course_id is not null');
   await s.owner('delete from public.semester_items where course_id is not null');
   await s.owner('delete from public.semester_grades where id is not null');
   await s.owner('delete from public.semester_grade_requests where id is not null');
   await s.owner('delete from public.term_dates where id is not null');
+};
+beforeEach(reset);
+after(async () => {
+  await reset();
+  await s.close();
 });
 
 const rejects = (promise, code, message) =>
