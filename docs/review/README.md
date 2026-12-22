@@ -25,6 +25,14 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# faster-my-tests (Dec 22, 2026)
+
+Branch `faster-my-tests`, from `main`. A student's list of assessments
+loads about 12 times faster (27.3 s → 2.3 s for a student with 240
+assessments; one assessment 257 ms → 40 ms). Nothing on screen changes.
+One migration; the database can go first. Review:
+[`faster-my-tests.md`](faster-my-tests.md).
+
 # Release Dec 21c: the next four entries together (Dec 22, 2026)
 
 Branch `release-dec21c`: photo hand-ins, two bug fixes, the class grade and a
