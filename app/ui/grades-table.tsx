@@ -251,7 +251,7 @@ function Cell({
   if (!cell || !href) {
     return (
       <td className="px-3 py-2.5 text-slate-400" title="Not assigned, or not in the period then" data-testid="grades-cell">
-        —
+        <span data-testid="grades-cell-text">—</span>
       </td>
     );
   }
@@ -266,14 +266,18 @@ function Cell({
           ? "text-accent-700"
           : "text-slate-600";
   const link = (
-      <Link href={href} className={`block rounded-md px-1.5 py-1.5 tabular-nums hover:ring-1 hover:ring-brand-300 ${tone}`}>
-        {main}
-        {late && <span className="block text-xs font-medium text-amber-800">{late}</span>}
-        {cell.unshared && cell.status !== "excused" && <span className="block text-xs font-normal text-slate-500">Not shared yet</span>}
-        {cell.toGrade && (cell.status === "graded" || cell.status === "late") && (
-          <span className="block text-xs font-medium text-brand-700">New version to grade</span>
-        )}
-      </Link>
+    <Link
+      href={href}
+      className={`block rounded-md px-1.5 py-1.5 tabular-nums hover:ring-1 hover:ring-brand-300 ${tone}`}
+      data-testid="grades-cell-text"
+    >
+      {main}
+      {late && <span className="block text-xs font-medium text-amber-800">{late}</span>}
+      {cell.unshared && cell.status !== "excused" && <span className="block text-xs font-normal text-slate-500">Not shared yet</span>}
+      {cell.toGrade && (cell.status === "graded" || cell.status === "late") && (
+        <span className="block text-xs font-medium text-brand-700">New version to grade</span>
+      )}
+    </Link>
   );
   return (
     <td className="px-1.5 py-1" data-testid="grades-cell">

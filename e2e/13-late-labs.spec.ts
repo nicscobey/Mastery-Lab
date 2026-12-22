@@ -39,7 +39,7 @@ test("the lab's results: graded on completion; Complete, and Late with Accept la
 
 test("Grades: Complete and Late; Needs attention: Late: review grade; Home counts it as late", async ({ page }) => {
   await page.goto(`${cls}/grades?period=${zoo.period.id}&unit=all`);
-  await expect(gradesRow(page, cy.name).getByTestId("grades-cell").first()).toHaveText("Complete");
+  await expect(gradesRow(page, cy.name).getByTestId("grades-cell-text").first()).toHaveText("Complete");
   const laneCell = gradesRow(page, lane.name).getByTestId("grades-cell").first();
   await expect(laneCell).toContainText("Late");
   await expect(laneCell.getByTestId("accept-late-button")).toBeVisible();
