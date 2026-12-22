@@ -58,7 +58,12 @@ one optional setting, `held`, used only by that script.
 
 ## Checks
 
-CHECKS_PENDING
+- Browser spec `47-quest-look` (Chromium): all passed, before the last two
+  small changes (clean frame switches, and a slow pinch adding up).
+- Typecheck: clean, before those same two changes.
+- Unit tests for the zoom sizes: 4 pass, on the final code.
+- The full checks (typecheck, lint, build, all unit tests, DB suite, full
+  browser suite) run once on the shared release branch for Dec 21, not here.
 
 ## Hand test
 
