@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { TERMS, termName, type Term } from "@/lib/semesters";
+import { termName, type Term } from "@/lib/semesters";
 
-/** "Semester 1 · Semester 2" as links; the one shown is marked as the current page. */
-export function SemesterChips({ selected, hrefFor }: { selected: Term; hrefFor: (t: Term) => string }) {
+/** "Semester 1 · Semester 2" as links, with a class's quarters and year if it has them; the one shown is marked as the current page. */
+export function SemesterChips({ terms, selected, hrefFor }: { terms: Term[]; selected: Term; hrefFor: (t: Term) => string }) {
   return (
     <div role="group" aria-label="Show semester" className="flex flex-wrap gap-1.5" data-testid="semester-chips">
-      {TERMS.map((t) => (
+      {terms.map((t) => (
         <Link
           key={t}
           href={hrefFor(t)}

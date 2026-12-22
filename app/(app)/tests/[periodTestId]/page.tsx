@@ -4,7 +4,8 @@ import { LinkedResourceLine } from "@/app/ui/linked-resources";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
-import { ExcusedNote } from "@/app/ui/excused-note";
+import { ExcusedNote, LateClosedNote } from "@/app/ui/excused-note";
+import { isLateClosed } from "@/lib/semester-close-data";
 import { LocalTime } from "@/app/ui/local-time";
 import { AnswerList, TestRules, TestTaker } from "@/app/ui/test-sitting";
 import { ItemSteps, UnitBackLink } from "@/app/ui/student-item-steps";
@@ -65,6 +66,18 @@ async function StudentTest({ periodTestId, wants }: { periodTestId: string; want
   const practice = test.status === "submitted" && wants === "practice" && next?.kind === "practice";
   if (test.status === "submitted" && !(wants === "next" && next?.kind === "start") && !practice) {
     return <Result test={test} kindWord={kindWord} now={now} />;
+  }
+
+  if (!practice && (await isLateClosed(periodTestId))) {
+    return (
+      <div className="rounded-xl border border-slate-300 bg-white p-6">
+        <h1 className="text-2xl font-semibold text-slate-900">{test.title}</h1>
+        <LateClosedNote what={`take this ${kindWord}`} className="mt-3" />
+        <Link href="/" className={`${secondaryButtonClass} mt-5`}>
+          Back to Home
+        </Link>
+      </div>
+    );
   }
 
   if (test.excused && !practice) {

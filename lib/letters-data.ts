@@ -1,5 +1,6 @@
 import { io } from "next/cache";
 import { DEFAULT_LETTERS, toLetters, toOwnLetters, type Letters, type OwnLetters } from "@/lib/letters";
+import { rulesText, toRules } from "@/lib/semesters";
 import { createClient } from "@/lib/supabase/server";
 
 export type GradingClass = {
@@ -40,7 +41,7 @@ export async function getAdminGrading(): Promise<AdminGrading> {
   };
 }
 
-export type CourseGrading = Letters & { show: boolean; own: boolean };
+export type CourseGrading = Letters & { show: boolean; own: boolean; /** How its semesters work, in words; empty without semesters. */ semesters: string[] };
 
 /** What a class uses, for its teacher's Class settings. */
 export async function getCourseGrading(courseId: string): Promise<CourseGrading> {
@@ -48,6 +49,6 @@ export async function getCourseGrading(courseId: string): Promise<CourseGrading>
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("course_grading_view", { p_course_id: courseId });
   if (error || !data) throw new Error("Could not load this class's letter grades.");
-  const raw = data as { show_letters: boolean; own: boolean };
-  return { ...(toLetters(data) ?? DEFAULT_LETTERS), show: raw.show_letters !== false, own: raw.own === true };
+  const raw = data as { show_letters: boolean; own: boolean; semesters: unknown; terms: unknown };
+  return { ...(toLetters(data) ?? DEFAULT_LETTERS), show: raw.show_letters !== false, own: raw.own === true, semesters: raw.terms ? rulesText(toRules(raw.semesters)) : [] };
 }

@@ -22,6 +22,15 @@ export async function getClosedUnits(courseId: string): Promise<Record<string, T
   return Object.fromEntries(Object.entries(data as Record<string, unknown>).map(([id, t]) => [id, toTerm(t) ?? 1]));
 }
 
+/** The student can't hand this in any more: its semester is closed, and their school takes no late work after that. */
+export async function isLateClosed(itemId: string): Promise<boolean> {
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("late_work_closed", { p_item_id: itemId });
+  if (error) throw new Error("Could not load this work.");
+  return data === true;
+}
+
 /** The Admin page: which classes are ready, as counts, and grades teachers ask to update. The database refuses anyone else. */
 export async function getAdminClosing(): Promise<AdminClosing> {
   await io();

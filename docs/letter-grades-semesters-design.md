@@ -1,8 +1,9 @@
 # Letter grades, semesters and drop the lowest
 
-Status: approved Dec 22, 2026, built in the order at the end. **Step 1, excused
-work, is built** (branch `claude/project-thread-1px87w`,
-`docs/review/excused-work.md`). The rest isn't built yet.
+Status: approved Dec 22, 2026. **All six steps are built, none is live yet**
+(branch `claude/project-thread-1px87w`). Reviews: `docs/review/excused-work.md`,
+`letter-grades.md`, `drop-lowest.md`, `semesters.md`, `close-semesters.md` and
+`quarters.md`.
 
 Admins set how grading works for the whole school, with defaults that need no changes, and can set any course differently. A course runs all year in STEMwise, with one grade per semester that locks when the semester is closed.
 

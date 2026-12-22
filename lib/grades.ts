@@ -1,3 +1,4 @@
+import type { Place } from "@/lib/semesters";
 // The Grades tab's rules in one place (docs/redesign-phase-5-plan.md; labs:
 // docs/redesign-phase-7-plan.md): what a cell says, what counts in an
 // average, and the CSV. Pure functions, safe in client components; the data
@@ -73,7 +74,7 @@ export type GradeCell = {
   /** Left out of the class grade by "drop the lowest". */
   dropped?: boolean;
   /** Counts in this semester, not the one shown. */
-  otherSemester?: 1 | 2;
+  otherSemester?: Place;
 };
 
 /** How a cell's score is written: percent, or points out of what the item is worth. */

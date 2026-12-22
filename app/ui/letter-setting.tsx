@@ -41,6 +41,16 @@ export function LetterSetting({ courseId, initial }: { courseId: string; initial
           </p>
           <LetterScale letters={initial} />
         </div>
+        {initial.semesters.length > 0 && (
+          <div data-testid="semester-rules-text">
+            <p className="mb-1 text-sm font-medium text-slate-900">Semesters, set by your school{initial.own && " for this class"}</p>
+            <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">
+              {initial.semesters.map((l) => (
+                <li key={l}>{l}</li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
     </Card>
   );

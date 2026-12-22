@@ -6,14 +6,14 @@ import { primaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-sty
 import { useInBrowser } from "@/app/ui/local-time";
 import { leftText, savedText, type AdminClosing } from "@/lib/semester-close";
 import { closeSemester, decideUpdate, reopenSemester } from "@/lib/semester-close-actions";
-import { TERMS, termName, type Term } from "@/lib/semesters";
+import { CLOSABLE, termName, type Term } from "@/lib/semesters";
 
 // Admin › Close a semester (docs/letter-grades-semesters-design.md, step 5):
 // which classes are ready, as counts, and the closed grades teachers ask to
 // update. Nothing shows until a semester has ended.
 
 export function AdminClosingSection({ closing }: { closing: AdminClosing }) {
-  const ended = TERMS.filter((t) => closing.classes.some((c) => c.term === t));
+  const ended = CLOSABLE.filter((t) => closing.classes.some((c) => c.term === t));
   if (ended.length === 0) return null;
   return (
     <>

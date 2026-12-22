@@ -7,7 +7,7 @@ import { toTerm, type Term } from "@/lib/semesters";
 // client components. The grade itself is worked out in lib/class-grade.ts.
 
 /** What's kept beside the percent and letter: the categories, and what was dropped (activity ids). */
-type Detail = { counted: number; dropped: string[]; categories: ClassGrade["categories"] };
+type Detail = Pick<ClassGrade, "counted" | "dropped" | "categories" | "parts">;
 /** One student's grade, as mark_semester_ready and request_semester_update take it. */
 export type SavedGrade = { student_id: string; percent: number | null; letter: string | null; detail: Detail; hidden: string[] };
 
@@ -16,7 +16,7 @@ export const toSaved = (studentId: string, g: ClassGrade, hidden: string[]): Sav
   student_id: studentId,
   percent: g.overall,
   letter: g.letter,
-  detail: { counted: g.counted, dropped: g.dropped, categories: g.categories },
+  detail: { counted: g.counted, dropped: g.dropped, categories: g.categories, ...(g.parts ? { parts: g.parts } : {}) },
   hidden,
 });
 
@@ -29,6 +29,7 @@ export function fromSaved(raw: { percent: unknown; letter: unknown; detail: unkn
     counted: d.counted ?? 0,
     dropped: d.dropped ?? [],
     categories: d.categories ?? [],
+    ...(d.parts ? { parts: d.parts } : {}),
   };
 }
 

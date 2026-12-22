@@ -5,10 +5,11 @@ import { LetterScale } from "@/app/ui/letter-scale";
 import { SemesterChips } from "@/app/ui/semester-chips";
 import { ProgressBar } from "@/app/ui/progress-bar";
 import { assignmentPath, KindLabel, ROW_LINK } from "@/app/ui/student-work";
-import { gradeText, itemGrade, itemWords, type CategoryGrade, type ClassGradeItem } from "@/lib/class-grade";
+import { gradeText, itemGrade, itemWords, type CategoryGrade, type ClassGrade, type ClassGradeItem } from "@/lib/class-grade";
 import { dropLines } from "@/lib/drop-lowest";
 import type { StudentClassGrade } from "@/lib/class-grade-data";
-import { dayText, hasStarted, termName, type Term } from "@/lib/semesters";
+import { savedText } from "@/lib/semester-close";
+import { dayText, hasStarted, rulesText, termName, termsOf, type Term } from "@/lib/semesters";
 import { labPageHref } from "@/lib/labs/registry";
 import { classGradesPath, classSettingsPath, studentHandInPath, studentTestPath, studentVideoPath } from "@/lib/paths";
 
@@ -65,7 +66,10 @@ function HowItWorks({ g }: { g: StudentClassGrade }) {
       ? ["A category with nothing graded yet is left out, and the others share its part until something is graded."]
       : []),
     ...dropLines(categories).map((l) => `${l} STEMwise leaves out what hurts the category most, and that can change as new scores come in.`),
-    ...(g.term && g.terms ? [`Each semester has its own grade. Work counts in the semester it’s due in, even if you get extra days. Semester 1 ends ${dayText(g.terms.s1EndsOn)}.`] : []),
+    ...(g.term && g.terms ? [
+          `${g.terms.quarters ? "Each quarter and semester" : "Each semester"} has its own grade. Work counts in the ${g.terms.quarters ? "quarter" : "semester"} it’s due in, even if you get extra days. Semester 1 ends ${dayText(g.terms.s1EndsOn)}.`,
+          ...rulesText(g.terms.rules).slice(1),
+        ] : []),
     "Missing work counts as shown beside it until you hand it in and it’s graded.",
     "A score your teacher hasn’t shared yet isn’t in the grade you see, so your grade can change when it is.",
   ];
@@ -135,10 +139,35 @@ function ItemRow({ item, g }: { item: ClassGradeItem; g: StudentClassGrade }) {
   );
 }
 
+/** "Semester 1: 88% B so far." beside a quarter's grade. */
+function besideText(g: StudentClassGrade): string {
+  const { term, grade } = g.beside!;
+  return `${termName(term)}: ${savedText(grade)}.`;
+}
+
+/** The grades a semester's (or year's) is put together from. */
+function Parts({ parts }: { parts: NonNullable<ClassGrade["parts"]> }) {
+  return (
+    <>
+      <ul className="divide-y divide-slate-100 text-sm" data-testid="grade-parts">
+        {parts.map((p) => (
+          <li key={p.name} className="flex flex-wrap items-baseline justify-between gap-x-4 px-5 py-2.5">
+            <span className="font-medium text-slate-900">
+              {p.name} <span className="font-normal text-slate-600">· {p.share}%</span>
+            </span>
+            <span className="tabular-nums text-slate-900">{p.overall === null ? <span className="text-slate-600">No grade yet</span> : gradeText(p.overall)}</span>
+          </li>
+        ))}
+      </ul>
+      {parts.some((p) => p.overall === null) && <p className="border-t border-slate-100 px-5 py-2.5 text-sm text-slate-600">One with no grade yet is left out, and the others share its part.</p>}
+    </>
+  );
+}
+
 const CLOSED_TEXT = {
-  saved: "Your final grade for the semester. Work graded after it closed doesn’t change it.",
+  saved: "This is your final grade. Work graded after it closed doesn’t change it.",
   waiting: "Your teacher hasn’t shared this yet: a score in your final grade isn’t shared.",
-  none: "This semester closed before you had a grade in it.",
+  none: "It closed before you had a grade in it.",
 };
 
 /** The student's Grades page, under the class header. */
@@ -148,7 +177,7 @@ export function MyGrades({ g, courseId }: { g: StudentClassGrade; courseId: stri
   }
   // The other semester is one tap away, once there's something in it.
   const chips = g.term && (g.elsewhere > 0 || g.term !== g.terms!.current) && (
-    <SemesterChips selected={g.term} hrefFor={(t) => classGradesPath(courseId, { semester: t })} />
+    <SemesterChips terms={termsOf(g.terms)} selected={g.term} hrefFor={(t) => classGradesPath(courseId, { semester: t })} />
   );
   if (g.items.length === 0 && g.term && g.elsewhere > 0) {
     return (
@@ -184,12 +213,18 @@ export function MyGrades({ g, courseId }: { g: StudentClassGrade; courseId: stri
           <p className="mt-2 text-sm text-slate-600">
             {g.closed ? CLOSED_TEXT[g.closed] : overall === null ? "Your grade starts as soon as your first score is in and your teacher has shared it." : `From ${plural(counted, "graded item")}.`}
             {g.term && !hasStarted(g.terms!, g.term) && ` ${termName(g.term)} hasn’t started: this work counts there, not in ${termName(g.terms!.current)}.`}
+            {g.beside && ` ${besideText(g)}`}
             {!g.closed && waiting > 0 && ` ${waiting === 1 ? "1 item you handed in isn’t" : `${waiting} items you handed in aren’t`} in it yet.`}
           </p>
         </section>
         {categories.length > 0 && !(g.closed && g.closed !== "saved") && (
           <Card title="Categories" className="order-3">
             <Categories categories={categories} weighted={g.setup.weighted} />
+          </Card>
+        )}
+        {g.grade.parts && g.closed !== "waiting" && (
+          <Card title="What it’s made of" className="order-3">
+            <Parts parts={g.grade.parts} />
           </Card>
         )}
         <HowItWorks g={g} />
@@ -270,11 +305,17 @@ export function StudentGradeSummary({ g, courseId, semesterHref }: { g: StudentC
             </p>
           )}
         </div>
-        {g.term && <SemesterChips selected={g.term} hrefFor={semesterHref} />}
+        {g.term && <SemesterChips terms={termsOf(g.terms)} selected={g.term} hrefFor={semesterHref} />}
         <p className="text-3xl font-semibold tabular-nums text-slate-900">{overall === null ? "—" : gradeText(overall)}
           {letter && <span className="ml-3" data-testid="letter">{letter}</span>}
         </p>
       </header>
+      {g.beside && <p className="border-t border-slate-100 px-5 py-3 text-sm text-slate-700">{besideText(g)}</p>}
+      {g.grade.parts && (
+        <div className="border-t border-slate-100">
+          <Parts parts={g.grade.parts} />
+        </div>
+      )}
       {categories.length > 0 && (
         <div className="border-t border-slate-100">
           <Categories categories={categories} weighted={g.setup.weighted} />

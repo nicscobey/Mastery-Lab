@@ -7,7 +7,7 @@ import { SavedCheck, useAutosave } from "@/app/ui/save-status";
 import { saveItemCategory, saveItemPoints } from "@/lib/class-grade-actions";
 import { saveItemTerm } from "@/lib/semester-actions";
 import type { ItemSemester } from "@/lib/semester-data";
-import { TERMS, termName, toTerm, type Term } from "@/lib/semesters";
+import { termName, toPlace, type Place } from "@/lib/semesters";
 
 // An item's place in the class grade (docs/class-grade-design.md): its
 // gradebook category and, for practice and labs, how many points it's worth.
@@ -135,9 +135,9 @@ export function PointsRow({ courseId, activityId, value, disabled = false }: { c
 /** "Counts in": by its date unless the teacher picks a semester. Nothing when the class has no semesters. */
 export function SemesterRow({ courseId, activityId, semester, disabled = false }: { courseId: string; activityId: string; semester: ItemSemester | null; disabled?: boolean }) {
   const id = useId();
-  const [picked, setPicked] = useState<Term | null>(semester?.countsIn ?? null);
+  const [picked, setPicked] = useState<Place | null>(semester?.countsIn ?? null);
   const saved = useRef(picked);
-  const save = useAutosave(async (term: Term | null) => {
+  const save = useAutosave(async (term: Place | null) => {
     const r = await saveItemTerm(courseId, activityId, term);
     if (!r.error) saved.current = term;
     else if (r.retry === false) setPicked(saved.current);
@@ -146,7 +146,7 @@ export function SemesterRow({ courseId, activityId, semester, disabled = false }
   if (!semester) return null;
   const from = semester.hasDue ? "from its due date" : "from the day it opens";
   const byDate =
-    semester.byDate.length === 0 ? "The semester it’s due in" : semester.byDate.length === 1 ? `${termName(semester.byDate[0])} (${from})` : `Each period’s own (${from})`;
+    semester.byDate.length === 0 ? (semester.choices.length > 2 ? "The quarter it’s due in" : "The semester it’s due in") : semester.byDate.length === 1 ? `${termName(semester.byDate[0])} (${from})` : `Each period’s own (${from})`;
   return (
     <Row label="Counts in" htmlFor={id} hint={semester.closed ? `${termName(semester.closed)} is closed, so this can’t change.` : "Extra days for one student don’t move it."} saved={<SavedCheck state={save.state} error={save.error} />}>
       <select
@@ -154,7 +154,7 @@ export function SemesterRow({ courseId, activityId, semester, disabled = false }
         value={semester.closed ?? picked ?? ""}
         disabled={disabled || semester.closed !== null}
         onChange={(e) => {
-          const term = toTerm(e.target.value);
+          const term = toPlace(e.target.value);
           setPicked(term);
           save.saveNow(term);
         }}
@@ -162,7 +162,7 @@ export function SemesterRow({ courseId, activityId, semester, disabled = false }
         data-testid="counts-in"
       >
         <option value="">{byDate}</option>
-        {TERMS.map((t) => (
+        {semester.choices.map((t) => (
           <option key={t} value={t}>
             {termName(t)}
           </option>

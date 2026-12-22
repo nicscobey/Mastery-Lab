@@ -37,7 +37,7 @@ export function SemesterClosing({ courseId, closing: c }: { courseId: string; cl
       ) : c.readyAt ? (
         <>
           <p>
-            <span className="font-semibold text-slate-900">You said your {name} grades are ready.</span> They were saved <LocalTime value={c.readyAt} />. An admin closes the semester next.
+            <span className="font-semibold text-slate-900">You said your {name} grades are ready.</span> They were saved <LocalTime value={c.readyAt} />. An admin closes it next.
           </p>
           {n > 0 && <p data-testid="changed-since">{n === 1 ? "1 grade has changed" : `${n} grades have changed`} since you saved them.</p>}
           <div className="flex flex-wrap gap-3">

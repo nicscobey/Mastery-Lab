@@ -13,7 +13,7 @@ import { openUnitId, skillsWord } from "@/lib/student-pages";
 import type { StudentAssignment, StudentCourse, StudentNoteItem, StudentResourceItem, StudentSkill, StudentUpcomingItem } from "@/lib/student-pages-data";
 import { statusWord, upNext } from "@/lib/student-unit-page";
 import { fileKindText, fileSizeText } from "@/lib/rich-render";
-import { TERMS, termName, type Term } from "@/lib/semesters";
+import { CLOSABLE, termName, type Term } from "@/lib/semesters";
 import { siteName, unitFilePath } from "@/lib/unit-links";
 import { headingDates } from "@/lib/unit-notes";
 import { leadRowLabel, WEEK_COLUMNS, weekRows, type UnitView } from "@/lib/unit-weeks";
@@ -269,7 +269,7 @@ export function UnitWork({
         </Card>
       )}
       {active.map(unit)}
-      {TERMS.map((t) => {
+      {CLOSABLE.map((t) => {
         const closed = groups.filter((g) => closedUnits[g.id] === t);
         return (
           closed.length > 0 && (

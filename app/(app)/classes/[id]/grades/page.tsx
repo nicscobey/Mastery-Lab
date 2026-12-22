@@ -93,6 +93,7 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
               {grades.semester && (
                 <SemesterChips
+                  terms={grades.semesters}
                   selected={grades.semester}
                   hrefFor={(t) => href({ semester: t, unit: "all", filters: { ...filters, items: [] } })}
                 />

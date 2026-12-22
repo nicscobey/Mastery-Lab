@@ -61,7 +61,7 @@ async function Admin() {
       <div className="min-w-0 space-y-6">
         <AdminClosingSection closing={closing} />
         <AdminSemestersSection terms={terms} classes={grading.classes} />
-        <AdminGradingSection grading={grading} />
+        <AdminGradingSection grading={grading} rules={terms.rules} />
         <Card title={`Teachers (${teachers.length})`}>
           {teachers.length === 0 ? (
             <p className="px-5 py-4 text-sm text-slate-600">

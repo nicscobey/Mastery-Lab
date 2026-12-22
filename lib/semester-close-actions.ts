@@ -6,14 +6,14 @@ import { isUuid } from "@/lib/classes";
 import { RELOAD, saveError } from "@/lib/db-errors";
 import { NO_FILTERS } from "@/lib/grade-filters";
 import { getClassGrades } from "@/lib/grades-data";
+import { CLOSABLE, type Term } from "@/lib/semesters";
 import { createClient } from "@/lib/supabase/server";
 
 // Closing a semester: the teacher says their grades are ready (each student's
 // is worked out here, now, and saved), and an admin closes or reopens it.
 
 type Result = { error?: string; retry?: boolean };
-type Term = 1 | 2;
-const isTerm = (t: unknown): t is Term => t === 1 || t === 2;
+const isTerm = (t: unknown): t is Term => CLOSABLE.includes(t as Term);
 
 async function call(name: string, args: Record<string, unknown>): Promise<Result> {
   const supabase = await createClient();

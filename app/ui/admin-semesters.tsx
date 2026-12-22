@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { Card } from "@/app/ui/card";
 import { inputClass, primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { useInBrowser } from "@/app/ui/local-time";
+import { QuarterDatesForm, RulesForm } from "@/app/ui/admin-semester-rules";
 import type { GradingClass } from "@/lib/letters-data";
 import { formatSchoolYear } from "@/lib/school-year";
 import { clearTermDates, saveTermDates } from "@/lib/semester-actions";
@@ -31,12 +32,23 @@ export function AdminSemestersSection({ terms, classes }: { terms: AdminTerms; c
   const [adding, setAdding] = useState("");
   const ready = useInBrowser();
   const pickId = useId();
+  const { rules } = terms;
+  const usesQuarters = (id: string) => (rules.classes[id]?.settings.terms ?? rules.settings.terms) === "quarters";
+  const quartersFor = (id: string, inUse: Terms | null, uses: boolean) =>
+    uses && inUse && terms.quarters[id] && <QuarterDatesForm key={JSON.stringify([inUse, terms.quarters[id]])} courseId={id || null} dates={inUse} quarters={terms.quarters[id]} />;
   const added = following.find((c) => c.id === adding);
   const reach = `${plural(following.reduce((n, c) => n + c.students, 0), "student")} in ${plural(following.length, "class", "classes")}`;
   return (
     <Card title={`Semesters, ${formatSchoolYear(terms.schoolYear)}`} description="Each semester gets its own class grade. Work counts in the semester it’s due in.">
       <div className="space-y-6 px-5 py-4" data-testid="admin-semesters">
         <DatesForm key={JSON.stringify(terms.dates)} courseId={null} inUse={terms.dates} start={terms.dates ?? terms.guess} guess={terms.dates ? null : terms.guess} reach={reach} />
+        {quartersFor("", terms.dates, following.some((c) => usesQuarters(c.id)) || rules.settings.terms === "quarters")}
+        <section aria-labelledby={`${pickId}-r`} className="border-t border-slate-200 pt-5">
+          <h3 id={`${pickId}-r`} className="mb-3 text-sm font-semibold text-slate-900">
+            How semester grades work
+          </h3>
+          <RulesForm key={JSON.stringify([rules.settings, rules.draft === null])} courseId={null} school={rules.settings} applied={rules.settings} draft={rules.draft} reach={`${plural(classes.reduce((n, c) => n + c.students, 0), "student")} in ${plural(classes.length, "class", "classes")}`} />
+        </section>
         <section aria-labelledby={`${pickId}-h`} className="border-t border-slate-200 pt-5">
           <h3 id={`${pickId}-h`} className="text-sm font-semibold text-slate-900">
             Classes with different dates
@@ -47,6 +59,7 @@ export function AdminSemestersSection({ terms, classes }: { terms: AdminTerms; c
               <li key={c.id} className="rounded-lg border border-slate-300 px-4 py-4" data-testid="own-semesters">
                 <ClassName cls={c} />
                 <DatesForm key={JSON.stringify(terms.own[c.id])} courseId={c.id} inUse={terms.own[c.id]} start={terms.own[c.id]} guess={null} reach={plural(c.students, "student")} />
+                {quartersFor(c.id, terms.own[c.id], usesQuarters(c.id))}
               </li>
             ))}
           </ul>

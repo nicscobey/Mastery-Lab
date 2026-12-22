@@ -7,3 +7,12 @@ export function ExcusedNote({ what, still, className = "" }: { what: string; /**
     </p>
   );
 }
+
+/** For work a student can't hand in any more, because its semester is closed (step 6). */
+export function LateClosedNote({ what, className = "" }: { what: string; className?: string }) {
+  return (
+    <p className={`rounded-lg border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-800 ${className}`} role="status" data-testid="late-closed">
+      <span className="font-semibold">The semester this counted in is closed.</span> You can&rsquo;t {what} any more. Talk to your teacher if you think that&rsquo;s a mistake.
+    </p>
+  );
+}

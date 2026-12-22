@@ -25,6 +25,14 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Quarters and the other semester choices (Dec 22, 2026)
+
+Branch `claude/project-thread-1px87w`. Review and hand test:
+`docs/review/quarters.md`; step 6, the last. One migration, database first.
+
+- An admin can choose quarters, grades that carry on, exam shares, a year grade
+  and no late work after closing. Nothing changes until one is applied.
+
 # Closing a semester (Dec 22, 2026)
 
 Branch `claude/project-thread-1px87w`. Review and hand test:

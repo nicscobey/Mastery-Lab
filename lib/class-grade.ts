@@ -1,6 +1,6 @@
 import { toDrop } from "@/lib/drop-lowest";
 import { letterFor, oneDecimal, type Letters } from "@/lib/letters";
-import type { Term } from "@/lib/semesters";
+import { partsOf, termName, type Place, type Term, type Terms } from "@/lib/semesters";
 import { countedGrade, mean, pickCell, type CellStatus, type GradeCell } from "@/lib/grades";
 
 // The class grade (docs/class-grade-design.md): one calculation, for the
@@ -19,7 +19,7 @@ export type GradeSetup = {
 /** One item: its category, what it's worth, and its grade once it counts (null: it doesn't count yet). `id` says which was dropped. */
 export type CountedItem = { id?: string; categoryId: string | null; points: number; grade: number | null };
 /** Extra credit for stars that counts now: points earned in its category, on top of what's possible. */
-export type CountedExtra = { categoryId: string; points: number; term?: Term | null };
+export type CountedExtra = { categoryId: string; points: number; term?: Place | null; part?: Place | null };
 
 export type CategoryGrade = GradeCategory & {
   /** Points earned out of points possible, as a percent; null with nothing graded yet. */
@@ -45,6 +45,8 @@ export type ClassGrade = {
   /** The ids of the items left out by "drop the lowest". */
   dropped: string[];
   categories: CategoryGrade[];
+  /** When it's put together from other grades (quarters and an exam, or the semesters): each, and its share out of 100. */
+  parts?: { name: string; share: number; overall: number | null }[];
 };
 
 type Total = Pick<CategoryGrade, "earned" | "possible">;
@@ -105,6 +107,32 @@ export function classGrade(setup: GradeSetup, items: CountedItem[], extra: Count
   return withLetter({ overall: weights > 0 ? sum / weights : null, counted, dropped, categories });
 }
 
+/**
+ * A quarter's, semester's or year's grade. Usually its work all together
+ * (`plain`); a school can instead put a semester's together from its quarters
+ * and exam, and a year's from its semesters. One with no grade yet is left
+ * out, and the others share its part. `saved`: a closed one's saved grade.
+ */
+export function termGrade(
+  letters: Letters | null | undefined, terms: Terms | null, view: Term | null, plain: (v: Place | null) => ClassGrade, saved: (t: Term) => ClassGrade | null | undefined,
+): ClassGrade {
+  const from = partsOf(terms, view);
+  if (!from) return plain(view);
+  const parts = from.map(({ term, share }) => ({
+    term, share, grade: term > 20 ? plain(term) : (saved(term as Term) ?? termGrade(letters, terms, term as Term, plain, saved)),
+  }));
+  const got = parts.filter((p) => p.grade.overall !== null);
+  const shares = got.reduce((n, p) => n + p.share, 0);
+  const overall = shares > 0 ? got.reduce((n, p) => n + p.share * p.grade.overall!, 0) / shares : null;
+  return {
+    overall, letter: letterFor(overall, letters ?? null),
+    counted: parts.reduce((n, p) => n + p.grade.counted, 0),
+    dropped: parts.flatMap((p) => p.grade.dropped),
+    categories: [],
+    parts: parts.map((p) => ({ name: termName(p.term), share: p.share, overall: p.grade.overall })),
+  };
+}
+
 /** "89.6%", "90%": one decimal place, dropped when it's zero. */
 export const gradeText = (n: number) => `${oneDecimal(n)}%`;
 
@@ -136,8 +164,9 @@ export type ClassGradeItem = {
   lateDeduction: number;
   /** The student can see its score. */
   released: boolean;
-  /** The semester it counts in; null when the class has none. */
-  term: Term | null;
+  /** The semester it counts in, and its quarter or exam; null when the class has none. */
+  term: Place | null;
+  part: Place | null;
 };
 
 /**

@@ -3,6 +3,7 @@
 import { useId, useRef, useState } from "react";
 import { Card } from "@/app/ui/card";
 import { inputClass, primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
+import { RulesForm } from "@/app/ui/admin-semester-rules";
 import { useInBrowser } from "@/app/ui/local-time";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
 import {
@@ -10,6 +11,7 @@ import {
 } from "@/lib/letters";
 import { applyGrading, clearCourseGrading, saveGradingDraft, undoGradingDraft } from "@/lib/letters-actions";
 import type { AdminGrading, GradingClass } from "@/lib/letters-data";
+import type { AdminRules } from "@/lib/semester-data";
 
 // Admin › Grading (docs/letter-grades-semesters-design.md): the school's letter
 // scale and rounding, and classes with different ones. A change is saved as
@@ -17,7 +19,7 @@ import type { AdminGrading, GradingClass } from "@/lib/letters-data";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-export function AdminGradingSection({ grading }: { grading: AdminGrading }) {
+export function AdminGradingSection({ grading, rules }: { grading: AdminGrading; rules: AdminRules }) {
   const own = grading.classes.filter((c) => c.own);
   const following = grading.classes.filter((c) => !c.own);
   const [adding, setAdding] = useState("");
@@ -45,7 +47,7 @@ export function AdminGradingSection({ grading }: { grading: AdminGrading }) {
           {own.length === 0 && <p className="mt-1 text-sm text-slate-600">None. Every class follows the school.</p>}
           <ul className="mt-3 space-y-4">
             {own.map((c) => (
-              <OwnClass key={c.id} cls={c} school={grading.settings} />
+              <OwnClass key={c.id} cls={c} school={grading.settings} rules={rules} />
             ))}
           </ul>
           {following.length > 0 && (
@@ -90,7 +92,8 @@ export function AdminGradingSection({ grading }: { grading: AdminGrading }) {
   );
 }
 
-function OwnClass({ cls, school }: { cls: GradingClass; school: Letters }) {
+function OwnClass({ cls, school, rules }: { cls: GradingClass; school: Letters; rules: AdminRules }) {
+  const own = rules.classes[cls.id] ?? { settings: {}, draft: null };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
@@ -127,6 +130,15 @@ function OwnClass({ cls, school }: { cls: GradingClass; school: Letters }) {
         applied={cls.settings}
         draft={cls.draft}
         reach={cls.letters ? plural(cls.students, "student") : "nobody until letters are on"}
+      />
+      <h4 className="mt-5 mb-3 border-t border-slate-200 pt-4 text-sm font-semibold text-slate-900">How semester grades work</h4>
+      <RulesForm
+        key={JSON.stringify([own.settings, own.draft === null, rules.settings])}
+        courseId={cls.id}
+        school={rules.settings}
+        applied={own.settings}
+        draft={own.draft}
+        reach={plural(cls.students, "student")}
       />
     </li>
   );

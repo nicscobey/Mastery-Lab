@@ -1,3 +1,5 @@
+import { savedText } from "@/lib/semester-close";
+import { termName } from "@/lib/semesters";
 import Link from "next/link";
 import { Fragment } from "react";
 import { LocalTime } from "@/app/ui/local-time";
@@ -33,7 +35,7 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
               Student
             </th>
             <th scope="col" className="min-w-32 border-r border-slate-200 px-3 py-3 font-normal" data-testid="class-grade-column">
-              <span className="block font-semibold text-slate-900">{grades.semester ? `Semester ${grades.semester} grade` : "Class grade"}</span>
+              <span className="block font-semibold text-slate-900">{grades.semester ? `${termName(grades.semester)} grade` : "Class grade"}</span>
               <span className="block text-xs text-slate-500">All units, scores you&rsquo;ve shared.</span>
             </th>
             {columns.map((c) => (
@@ -110,6 +112,11 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                     >
                       {r.classGrade === null ? <span className="font-normal text-slate-500">None yet</span> : gradeText(r.classGrade)}
                       {r.letter && <span className="ml-2" data-testid="letter">{r.letter}</span>}
+                      {r.beside && (
+                        <span className="block text-xs font-normal text-slate-600" data-testid="beside">
+                          {termName(r.beside.term)}: {savedText(r.beside)}
+                        </span>
+                      )}
                       {r.notShared > 0 && (
                         <span className="block text-xs font-normal text-slate-500">
                           {r.notShared === 1 ? "1 score not shared" : `${r.notShared} scores not shared`}
@@ -278,7 +285,7 @@ function Cell({
       {cell.toGrade && (cell.status === "graded" || cell.status === "late") && (
         <span className="block text-xs font-medium text-brand-700">New version to grade</span>
       )}
-      {cell.otherSemester && <span className="block text-xs font-normal text-slate-600">Counts in Semester {cell.otherSemester}</span>}
+      {cell.otherSemester && <span className="block text-xs font-normal text-slate-600">Counts in {termName(cell.otherSemester)}</span>}
       {cell.dropped && <span className="block text-xs font-normal text-slate-600">Dropped</span>}
     </Link>
   );

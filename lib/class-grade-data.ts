@@ -1,6 +1,7 @@
 import { io } from "next/cache";
 import {
   classGrade,
+  termGrade,
   itemGrade,
   newestFirst,
   onePerActivity,
@@ -10,7 +11,7 @@ import {
   type GradeSetup,
 } from "@/lib/class-grade";
 import { toLetters } from "@/lib/letters";
-import { shownTerm, toTerm, toTerms, type Term, type Terms } from "@/lib/semesters";
+import { countsIn, semesterOf, shownTerm, toPlace, toTerm, toTerms, type Place, type Term, type Terms } from "@/lib/semesters";
 import { fromSaved } from "@/lib/semester-close";
 import { getSemesterState } from "@/lib/semester-close-data";
 import { getLab } from "@/lib/labs/registry";
@@ -34,6 +35,8 @@ export type StudentClassGrade = {
   elsewhere: number;
   /** From only the scores shared with the student: the same number for them and their teacher. */
   grade: ClassGrade;
+  /** With a quarter's grade: its semester's. */
+  beside: { term: Term; grade: ClassGrade } | null;
   /** Graded items, newest first, one per item. */
   items: ClassGradeItem[];
   /** The student's open periods: an item from an old one can't be opened. */
@@ -63,6 +66,7 @@ type RawItem = {
   late_deduction: number | null;
   released: boolean;
   term: number | null;
+  part: number | null;
 };
 type Raw = {
   current_year: boolean;
@@ -72,7 +76,7 @@ type Raw = {
   categories: { id: string; name: string; weight: number; drop?: number }[];
   periods: string[];
   items: RawItem[];
-  extra: { id: string; category_id: string; title: string; points: number; possible: number; term: number | null }[];
+  extra: { id: string; category_id: string; title: string; points: number; possible: number; term: number | null; part: number | null }[];
 };
 
 const num = (n: number | null) => (n === null ? null : Number(n));
@@ -111,19 +115,33 @@ function toStudentClassGrade(raw: Raw, asked: Term | null, closed: Closed[]): St
         possible: num(r.possible),
         lateDeduction: Number(r.late_deduction ?? 0),
         released: r.released,
-        term: toTerm(r.term),
+        term: toPlace(r.term),
+        part: toPlace(r.part),
       })),
       raw.periods[0] ?? "",
     ),
   ).filter((i) => i.graded);
-  const items = all.filter((i) => term === null || i.term === term);
-  const extra = raw.extra.filter((x) => term === null || toTerm(x.term) === term).map((x) => ({
+  const inIt = (v: Place | null, x: { term: Place | null; part: Place | null }) => (v !== null && v > 20 ? x.part === v : countsIn(terms, v as Term | null, x.term, x.part));
+  const items = all.filter((i) => inIt(term, i));
+  const extraIn = (v: Place | null) => raw.extra.filter((x) => inIt(v, { term: toPlace(x.term), part: toPlace(x.part) })).map((x) => ({
     id: x.id,
     title: `${x.title} stars`,
     categoryId: x.category_id,
     points: Number(x.points),
     possible: Number(x.possible),
   }));
+  const plain = (v: Place | null) =>
+    classGrade(
+      setup,
+      all.filter((i) => i.released && inIt(v, i)).map((i) => ({ id: i.activityId, categoryId: i.categoryId, points: i.points, grade: itemGrade(i) })),
+      extraIn(v),
+    );
+  // A closed one the student can't see yet is worked out from what they can.
+  const saved = (t: Term) => closed.find((c) => c.term === t && !c.waiting)?.grade;
+  const gradeOf = (t: Term | null) => termGrade(setup.letters, terms, t, plain, saved);
+  // Beside a quarter's grade, its semester's.
+  const beside = term !== null && term > 10 && term < 20 ? semesterOf(term) : null;
+  const wasBeside = closed.find((c) => c.term === beside);
   return {
     currentYear: raw.current_year,
     setup,
@@ -131,14 +149,11 @@ function toStudentClassGrade(raw: Raw, asked: Term | null, closed: Closed[]): St
     term,
     closed: was ? (was.waiting ? "waiting" : was.grade?.overall == null ? "none" : "saved") : null,
     elsewhere: all.length - items.length,
-    grade: was ? (was.grade ?? classGrade(setup, [])) : classGrade(
-      setup,
-      items.filter((i) => i.released).map((i) => ({ id: i.activityId, categoryId: i.categoryId, points: i.points, grade: itemGrade(i) })),
-      extra,
-    ),
+    grade: was ? (was.grade ?? classGrade(setup, [])) : gradeOf(term),
+    beside: beside && !wasBeside?.waiting ? { term: beside, grade: wasBeside ? (wasBeside.grade ?? classGrade(setup, [])) : gradeOf(beside) } : null,
     items,
     periodIds: raw.periods,
-    extra,
+    extra: extraIn(term),
   };
 }
 
@@ -173,8 +188,8 @@ export async function getStudentClassGrade(courseId: string, studentId: string, 
 export type ClassGradeTableSetup = GradeSetup & {
   /** The class's semesters; null when it has one grade for the year. */
   terms: Terms | null;
-  /** Which semester each period's item (its assignment) counts in. */
-  termOf: Map<string, Term>;
+  /** Which semester, and quarter or exam, each period's item (its assignment) counts in. */
+  termOf: Map<string, { term: Place; part: Place | null }>;
   /** Each class item's category. */
   categoryOf: Map<string, string>;
   /** What each class item is worth. */
@@ -196,17 +211,18 @@ export async function getClassGradeSetup(courseId: string): Promise<ClassGradeTa
     item_points: Record<string, number>;
     terms: unknown;
     item_terms: Record<string, number>;
-    extra: { student_id: string; category_id: string; points: number; term: number | null }[];
+    item_parts: Record<string, number>;
+    extra: { student_id: string; category_id: string; points: number; term: number | null; part: number | null }[];
     hidden: string[];
   };
   const extraOf = new Map<string, CountedExtra[]>();
   for (const x of raw.extra) {
-    extraOf.set(x.student_id, [...(extraOf.get(x.student_id) ?? []), { categoryId: x.category_id, points: Number(x.points), term: toTerm(x.term) }]);
+    extraOf.set(x.student_id, [...(extraOf.get(x.student_id) ?? []), { categoryId: x.category_id, points: Number(x.points), term: toPlace(x.term), part: toPlace(x.part) }]);
   }
   return {
     ...toSetup(raw),
     terms: toTerms(raw.terms),
-    termOf: new Map(Object.entries(raw.item_terms).map(([id, t]) => [id, toTerm(t) ?? 1])),
+    termOf: new Map(Object.entries(raw.item_terms).map(([id, t]) => [id, { term: toPlace(t) ?? 1, part: toPlace(raw.item_parts[id]) }])),
     categoryOf: new Map(Object.entries(raw.item_categories)),
     pointsOf: new Map(Object.entries(raw.item_points).map(([id, points]) => [id, Number(points)])),
     extraOf,
