@@ -60,7 +60,7 @@ unit would have caused the same freeze again. (`app/ui/units-board.tsx`)
 
 ## Tests
 
-- Unit: `lib/test/content-files.test.ts` (6 new tests): each kind of block in
+- Unit: `lib/test/content-files.test.ts` (5 new tests): each kind of block in
   bulleted, numbered, checklist and deeply nested items; saving twice changes
   nothing; what lower levels show instead.
 - Browser `64-content-files` (Chromium and WebKit): a picture added in a
@@ -72,7 +72,22 @@ unit would have caused the same freeze again. (`app/ui/units-board.tsx`)
 
 ## Checks
 
-CHECKS
+- Typecheck, lint: pass. Unit tests: 770 pass.
+- DB suite: 604 of 605 passed; one gradebook test ("a student who joined
+  after the deadline has no row") got a score of 0 instead of 100 while the
+  computer was heavily loaded. Rerun once: its whole file passes (14 of 14).
+  This branch changes nothing in the database.
+- Full browser suite (Chromium and WebKit), run more than once because the
+  computer was overloaded by other work:
+  - Run 1: stopped part way. Tests timed out while three other branches'
+    checks ran at the same time.
+  - Run 2: 540 passed, 3 failed, 18 skipped. The three were speed tests just
+    over their limits: `41-lab-speed` titration (longest freeze 1.8 s, limit
+    1.5 s) and density (29.5 frames a second, limit 30), and
+    `55-grader-speed` (first page 1.13 s, limit 1 s). Those two files, rerun
+    once on a quieter computer: 8 of 8 passed. This branch changes neither
+    the labs nor the grader.
+  - Run 3 (the one that decides the deploy): RUN3
 
 ## Hand test
 
