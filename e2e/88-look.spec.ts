@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { seedChoicesClass } from "./choices-seed";
@@ -104,9 +104,21 @@ async function check(page: Page, name: string, url?: string) {
       await cdp!.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
       await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
     }
+    // A button that has just woken up is still changing color: let it finish.
+    await page.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+          .map((a) => a.finished.catch(() => null)),
+      ).then(() => null),
+    );
     if (process.env.LOOK_SHOTS) {
       mkdirSync(path.join(screenshotDir, "look"), { recursive: true });
-      await page.screenshot({ path: path.join(screenshotDir, "look", `${name}-${size}.png`), fullPage: Boolean(url) && size !== "sideways" });
+      const file = path.join(screenshotDir, "look", `${name}-${size}.png`);
+      // page.screenshot would put the page back to its last viewport size.
+      if (cdp) writeFileSync(file, Buffer.from((await cdp.send("Page.captureScreenshot")).data, "base64"));
+      else await page.screenshot({ path: file, fullPage: size !== "sideways" });
     }
     expect.soft(await problems(page), `${name}, ${size}`).toEqual([]);
   }
@@ -151,6 +163,28 @@ test.describe("teacher", () => {
     test(`${name}: easy to see at every size`, async ({ page }) => {
       await check(page, name, url);
     });
+
+  // Sizes and grays on paper stay as they were before the look, so they aren't measured here.
+  test("printing a page: black words on white, no menu and no blue bar", async ({ page }) => {
+    await page.goto(`/classes/${earth.id}/grades`);
+    await settled(page);
+    await page.emulateMedia({ media: "print" });
+    const top = page.getByTestId("page-top");
+    await expect(top).toHaveCSS("color", "rgb(0, 0, 0)");
+    await expect(top).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(top).toHaveCSS("border-image-source", "none");
+    await expect(page.locator(".app-nav").first()).toBeHidden();
+    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null))).then(() => null));
+    if (process.env.LOOK_SHOTS) await page.screenshot({ path: path.join(screenshotDir, "look", "grades-printed.png"), fullPage: true });
+    // Paper has no background colors, so white words would vanish; nothing covers a row.
+    const lost = await page.getByRole("main").evaluate((main) =>
+      [...main.querySelectorAll("a, button, th, td, h1, h2, p, span")]
+        .filter((e) => e.textContent!.trim() && e.checkVisibility() && getComputedStyle(e).color === "rgb(255, 255, 255)" && !e.closest(".sr-only"))
+        .map((e) => e.textContent!.trim().slice(0, 40)),
+    );
+    expect(lost).toEqual([]);
+    await expect(page.locator(".grades-table tfoot th").first()).toHaveCSS("position", "static");
+  });
 
   test("Cancel in the site's own pop-up changes nothing; so does Escape", async ({ page }) => {
     await page.goto(`${c}/units`);
@@ -230,6 +264,7 @@ test("menus, a pop-up, practice and an assessment, while they're open: easy to s
 
   const main = page.getByRole("main");
   await page.goto(`/tests/${k.periodQuizId}`);
+  await expect(main.getByTestId("start-test")).toBeEnabled();
   await check(page, "sitting-start");
   await main.getByTestId("start-test").click();
   await main.getByTestId("enter-fullscreen").click();

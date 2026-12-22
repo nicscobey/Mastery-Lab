@@ -25,12 +25,33 @@ None. The code can go live by itself; the dry run should list nothing.
 2. **Status words are never color alone:** Late, Missing and Proficient keep
    their words, and right and wrong answers have a word and a mark.
 3. **Colors a teacher picks** (text color, highlight, class colors) are
-   unchanged. **Printing** stays black on white, and the **3D labs** keep
+   unchanged. **Printing** is black on white, with nothing
+   pinned over a row, and the **3D labs** keep
    their scenes; only their buttons, pop-ups and menus changed.
+4. **Every build now starts from scratch.** While testing, a build reused a
+   saved, older copy of the site's colors, so pages came out unstyled. The
+   live site saves the same kind of copy between deploys, so `next.config.ts`
+   turns it off. A deploy may take a little longer.
+5. **On a tablet or small laptop**, a unit's rows show the picture for the
+   kind of work without the word beside it, so names aren't squeezed. The
+   word is still read out, and shows when you point at the picture.
 
 ## Checks
 
-(to fill in)
+- **Real pages looked at** at 1440, 1024 and 390 wide, and on a phone held
+  sideways: 19 teacher pages, 7 student pages, sign-in, the family page
+  before a student is linked, a practice question right through to a wrong
+  answer, a quiz up to Submit, the + New menu, a class of 62, and a printed
+  Grades page.
+- **`e2e/88-look.spec.ts`** measures those pages on every run: words stand
+  out (4.5 to 1, or 3 to 1 when large), none smaller than 13 px, and nothing
+  slides sideways. It also checks that Cancel and Escape change nothing.
+- **Not looked at by eye:** the 3D labs' own screens, the grader, an archived
+  item and an empty class. The first two have their own browser tests.
+- **GitHub, all lanes:** every job green on the commit before the last fixes
+  (https://github.com/nicscobey/Mastery-Lab/actions/runs/51185060796). The
+  final commit's run and the Mac-only tests must be green before the deploy.
+- **Database:** no migrations.
 
 ## Hand test: the new look, the gradebook and the Units view together
 

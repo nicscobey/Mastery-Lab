@@ -434,7 +434,7 @@
   }
   .page-top {
     background: none;
-    border-image: none;
+    border-image-source: none; /* "border-image: none" comes out empty from the build */
   }
 }
 
@@ -995,7 +995,7 @@ details[open] > .unit-summary .unit-current {
   padding: 0.625rem 1rem;
   color: var(--color-ink);
 }
-.answer:hover {
+.answer:hover:not(.answer-right, .answer-wrong) {
   background: var(--color-paleblue);
 }
 .answer-letter {
@@ -1384,5 +1384,25 @@ body:has([data-focus-page]) .app-nav {
   .panel,
   .overflow-x-auto {
     position: relative;
+  }
+}
+
+/* On paper: browsers leave out background colors, so white words on a color would vanish. Black on white
+   instead, and nothing stays pinned over the rows below it. */
+@media print {
+  .grades-table :is(th, td) {
+    position: static !important;
+    background: none !important;
+    color: #000 !important;
+  }
+  .grades-table .grades-bar :is(th, td, .grades-note) {
+    font-weight: 700;
+    color: #000 !important;
+  }
+  :is(.page-top, .bar, .on-dark) :is(.chip, .page-tab, .btn, a, summary),
+  :is(.segment, .chip, .btn-main, .btn-danger, .answer-letter, .grades-missing, .text-white):not(.lab-scene *) {
+    border-color: #000 !important;
+    background: none !important;
+    color: #000 !important;
   }
 }
