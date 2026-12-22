@@ -60,3 +60,34 @@ select p.proname,
   other teachers and removed students are refused; work in a hidden unit or
   not open yet isn't named; late joiner, moved student, extra credit.
 
+## Checks
+
+- Typecheck and lint pass. Unit tests: 776 pass (11 new).
+- Database suite: 614 pass (9 new; the permissions list updated).
+- New browser spec `87-class-grade` (Chromium and WebKit): 11 pass.
+- **Full browser suite:** FULL_RESULT
+- Changed on purpose in `09-grades` and `05-student`: the new column, the new
+  export column, the missing All units average, and the new student tab.
+
+## Hand test
+
+Use a class with students, gradebook categories and some past-due work. Two
+windows help: one as you, one as a test student.
+
+1. As you, open the class's **Grades**. Each student has a **Class grade**
+   right after their name. Does the line above the table explain it clearly?
+2. Pick a student and check the number against what you'd expect from your
+   category weights.
+3. If a yellow note says some graded items aren't in the class grade, open it.
+   Is it clear what to do? Pick a category for one: the grades change, and the
+   message at the bottom offers **Undo**.
+4. Click a student's class grade. Their page shows each category with its
+   average. Is anything you'd want to know missing?
+5. As the student, open the class and the new **Grades** tab. Can you tell in a
+   few seconds what your grade is and what to work on?
+6. Open **How your grade is worked out**. Would a ninth grader understand it?
+7. Find an assessment whose scores you haven't released. The student's page
+   says "Your teacher hasn't shared this score yet", with no number. Your
+   Grades says "Student sees ..." under that student's grade.
+8. Look at the student's Grades page on a phone. Missing work should come
+   right after the grade.

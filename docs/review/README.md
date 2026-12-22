@@ -25,6 +25,17 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Class grade (Dec 21, 2026)
+
+Branch `class-grade` (from `main`), not pushed. Review and hand test:
+`docs/review/class-grade.md`; design: `docs/class-grade-design.md`.
+
+- A Class grade column in Grades and its export, weighted by the class's
+  categories, with the breakdown on each student's page.
+- A Grades tab for students on each class. Scores you haven't shared stay
+  hidden.
+- One migration, new functions only; the database goes first.
+
 # Roles: parents and the Admin page (Dec 21, 2026)
 
 Branch `roles` (from `ui-polish`, which it includes), not pushed. Review
