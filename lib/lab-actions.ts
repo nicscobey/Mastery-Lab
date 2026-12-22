@@ -134,10 +134,20 @@ export async function addLabToUnit(courseId: string, unitId: string | null, form
   if (lab.status !== "available") return { error: `${lab.name} isn't available yet.` };
   const schedule = formData.get("assign") === "1" ? readSchedule(formData) : null;
   if (schedule && "error" in schedule) return schedule;
+  const categoryId = String(formData.get("categoryId") ?? "");
+  if (categoryId !== "" && !isUuid(categoryId)) return invalid;
   const { data, error } = await rpc("add_lab_activity", { p_course_id: courseId, p_unit_id: unitId, p_lab_id: lab.id });
   if (error || typeof data !== "string") {
     refresh(courseId);
     return { error: error ?? TRY_AGAIN };
+  }
+  // The category picked for it, before it's graded anywhere.
+  if (schedule?.graded && categoryId) {
+    const picked = await rpc("set_item_category", { p_activity_id: data, p_category_id: categoryId });
+    if (picked.error) {
+      refresh(courseId);
+      return { saved: true, error: `${lab.name} was added, but not assigned. ${picked.error}` };
+    }
   }
   const problem = schedule ? await assignToPeriods(data, schedule) : null;
   refresh(courseId);

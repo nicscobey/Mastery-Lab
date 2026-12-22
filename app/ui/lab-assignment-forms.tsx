@@ -3,6 +3,7 @@
 import { useActionState, useId, useState } from "react";
 import { BrowserOnly, DateTimeField, ErrorText } from "@/app/ui/assignment-forms";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { PICK_CATEGORY } from "@/app/ui/item-grading";
 import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
 import { acceptLateLabWork, createLabAssignments, setLabStudentDeadline, updateLabAssignment } from "@/lib/lab-actions";
 
@@ -57,6 +58,14 @@ export function LabGradingChoice({ grading, onChange, locked = false }: { gradin
   );
 }
 
+function CategoryFirst() {
+  return (
+    <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="category-first">
+      Graded work needs a category. Pick one above, under In the class grade, or choose Not graded.
+    </p>
+  );
+}
+
 /** Assign the lab to one or more periods that don't have it yet, with the same settings. */
 /** `defaultGrading`: the class's course default for labs (Class settings › Course defaults). */
 export function LabAssignForm(props: {
@@ -64,6 +73,8 @@ export function LabAssignForm(props: {
   activityId: string;
   periods: { id: string; label: string }[];
   defaultGrading?: "score" | "completion";
+  /** The class has gradebook categories and the lab isn't in one: it can't be graded yet. */
+  needsCategory?: boolean;
 }) {
   const { generation, markSubmitted } = useFreshAfterSubmit();
   return (
@@ -78,12 +89,14 @@ function LabAssignFields({
   activityId,
   periods,
   defaultGrading,
+  needsCategory = false,
   onSubmit,
 }: {
   courseId: string;
   activityId: string;
   periods: { id: string; label: string }[];
   defaultGrading?: "score" | "completion";
+  needsCategory?: boolean;
   onSubmit: () => void;
 }) {
   const id = useId();
@@ -140,13 +153,16 @@ function LabAssignFields({
       <DateTimeField name="dueAt" label={graded ? "Due" : "Due (optional)"} required={graded} />
 
       <p className="text-sm text-slate-500">Students do an assigned lab in Guided mode. Free play stays open to them and never counts.</p>
+      {graded && needsCategory && <CategoryFirst />}
       <ErrorText state={state} />
-      <button type="submit" disabled={pending || chosen.length === 0} className={primaryButtonClass}>
+      <button type="submit" disabled={pending || chosen.length === 0 || (graded && needsCategory)} className={primaryButtonClass}>
         {pending
           ? "Assigning…"
           : chosen.length === 0
             ? "Choose a period"
-            : `Assign to ${chosen.length} ${chosen.length === 1 ? "period" : "periods"}`}
+            : graded && needsCategory
+              ? PICK_CATEGORY
+              : `Assign to ${chosen.length} ${chosen.length === 1 ? "period" : "periods"}`}
       </button>
     </form>
   );
@@ -161,6 +177,7 @@ export function LabAssignmentEditForm({
   graded: initialGraded,
   completion: initialCompletion,
   started,
+  needsCategory = false,
 }: {
   courseId: string;
   labAssignmentId: string;
@@ -169,10 +186,13 @@ export function LabAssignmentEditForm({
   graded: boolean;
   completion: boolean;
   started: boolean;
+  needsCategory?: boolean;
 }) {
   const [state, action, pending] = useActionState(updateLabAssignment.bind(null, courseId, labAssignmentId), undefined);
   const [grading, setGrading] = useState<LabGrading>(() => gradingOf(initialGraded, initialCompletion));
   const graded = grading !== "none";
+  // Already graded with no category: its dates can still change (Grades asks for one).
+  const blocked = needsCategory && graded && !initialGraded;
   return (
     <BrowserOnly>
       <form action={action} className="space-y-4" data-testid="lab-edit-form">
@@ -181,8 +201,9 @@ export function LabAssignmentEditForm({
           <DateTimeField name="opensAt" label="Opens" initial={opensAt} required />
           <DateTimeField name="dueAt" label={graded ? "Due" : "Due (optional)"} initial={dueAt} required={graded} />
         </div>
+        {blocked && <CategoryFirst />}
         <ErrorText state={state} />
-        <button type="submit" disabled={pending} className={secondaryButtonClass}>
+        <button type="submit" disabled={pending || blocked} className={secondaryButtonClass}>
           {pending ? "Saving…" : "Save"}
         </button>
       </form>

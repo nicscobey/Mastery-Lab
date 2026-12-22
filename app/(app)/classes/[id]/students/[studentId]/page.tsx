@@ -4,6 +4,7 @@ import { AttentionNote } from "@/app/ui/attention-notes";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActionButton } from "@/app/ui/action-button";
+import { StudentGradeSummary } from "@/app/ui/class-grade";
 import { ClassSkeleton } from "@/app/ui/class-header";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
@@ -15,6 +16,7 @@ import { requireTeacher } from "@/lib/auth";
 import { KindTag } from "@/app/ui/kind-tag";
 import { AcceptLateWork } from "@/app/ui/lab-assignment-forms";
 import { formatScore, labStatusText } from "@/lib/lab-grades";
+import { getStudentClassGrade } from "@/lib/class-grade-data";
 import { reportHref } from "@/lib/labs/registry";
 import { classPath, classStudentsPath, labActivityPath, practiceStudentPath, studentPath } from "@/lib/paths";
 import { markHelped } from "@/lib/student-actions";
@@ -58,12 +60,15 @@ async function Student({
   period: string | null;
 }) {
   const user = await requireTeacher();
-  const [student, roster, parents] = await Promise.all([
-    getClassStudent(user.id, courseId, studentId),
+  // First: the class grade is only for a student of this teacher's class.
+  const student = await getClassStudent(user.id, courseId, studentId);
+  if (!student) notFound();
+  const [grade, roster, parents] = await Promise.all([
+    getStudentClassGrade(courseId, studentId),
     getClassStudents(user.id, courseId),
     getStudentParents(studentId),
   ]);
-  if (!student || !roster) notFound();
+  if (!roster) notFound();
   const { content } = student;
 
   // Which unit: the one asked for, else the current unit, else all units.
@@ -171,6 +176,7 @@ async function Student({
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="space-y-6">
+          <StudentGradeSummary g={grade} courseId={courseId} name={student.name} />
           <section aria-labelledby="work" className="overflow-hidden rounded-xl border border-slate-300 bg-white shadow-xs">
             <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
               <h2 id="work" className="text-base font-semibold text-slate-900">

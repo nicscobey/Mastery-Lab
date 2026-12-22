@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useFileUploads } from "@/app/ui/use-file-uploads";
 import type { FileMap } from "@/lib/rich-render";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useLiveSettings, useSetTabStatus } from "@/app/ui/assessment-shell";
 import { Card } from "@/app/ui/card";
 import { CodeLockControl } from "@/app/ui/code-lock-control";
@@ -794,7 +794,18 @@ export function CategoryField({
   tag: React.ReactNode;
 }) {
   const id = useId();
-  const save = useAutosave(saveValue);
+  // A change that's refused (graded work keeps a category) goes back to what's saved.
+  const saved = useRef(value);
+  const change = useRef(onChange);
+  useEffect(() => {
+    change.current = onChange;
+  }, [onChange]);
+  const save = useAutosave(async (v: string | null) => {
+    const r = await saveValue(v);
+    if (!r?.error) saved.current = v;
+    else if (r.retry === false) change.current(saved.current);
+    return r;
+  });
   if (categories.length === 0) {
     return (
       <Row label="Gradebook category">

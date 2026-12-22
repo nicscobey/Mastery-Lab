@@ -75,6 +75,7 @@ test.describe("teacher", () => {
     await expect(average).toHaveCount(1);
     await expect(average.getByRole("rowheader")).toHaveText("P1 average");
     await expect(average.getByRole("cell")).toHaveText([
+      "46.3%",
       "46%2 of 4 proficient",
       "Not due yet1 of 4 proficient",
       "46%",
@@ -94,8 +95,8 @@ test.describe("teacher", () => {
       .locator("tbody tr, tfoot tr")
       .evaluateAll((rows) => rows.map((r) => r.querySelector("th")?.textContent?.trim() ?? ""));
     expect(order).toEqual([e1.label, ada.name, gia.name, lee.name, mo.name, "P1 average", e4.label, quinn.name, "P4 average", "All periods"]);
-    await expect(averages.nth(1).getByRole("cell").first()).toHaveText("Not due yet0 of 1 proficient");
-    await expect(averages.nth(2).getByRole("cell").first()).toHaveText("46%2 of 5 proficient");
+    await expect(averages.nth(1).getByRole("cell").nth(1)).toHaveText("Not due yet0 of 1 proficient");
+    await expect(averages.nth(2).getByRole("cell").nth(1)).toHaveText("46%2 of 5 proficient");
   });
 
   test("Only what counts off shows formative practice as No grade; the unit picker changes the columns", async ({ page }) => {
@@ -112,7 +113,9 @@ test.describe("teacher", () => {
 
     await page.getByRole("combobox", { name: "Unit" }).selectOption("all");
     await expect(page).toHaveURL(/unit=all/);
-    await expect(page.getByRole("columnheader", { name: /^Average/ })).toBeVisible();
+    // All units: the class grade is the one number.
+    await expect(page.getByRole("columnheader", { name: /^Class grade/ })).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: /average/i })).toHaveCount(0);
     await page.getByRole("combobox", { name: "Unit" }).selectOption({ label: "Unit 2: Water" });
     await expect(page.getByText("No practice, labs or tests in Unit 2: Water are assigned to Period 1 yet.")).toBeVisible();
     await expect(page.getByRole("link", { name: "Export CSV" })).toHaveCount(0);
@@ -136,11 +139,11 @@ test.describe("teacher", () => {
     const text = readFileSync(await download.path(), "utf8").replace(/^﻿/, "");
     const lines = text.trim().split("\r\n");
     expect(lines).toEqual([
-      "Student,Period,Rocks practice,Minerals practice,Unit average,Missing,Late",
-      `${ada.name},Period 1,85,0,85,0,0`,
-      `${gia.name},Period 1,100,100,100,0,0`,
-      `${lee.name},Period 1,0,0,0,0,1`,
-      `${mo.name},Period 1,0,0,0,1,0`,
+      "Student,Period,Class grade,Rocks practice,Minerals practice,Unit average,Missing,Late",
+      `${ada.name},Period 1,85,85,0,85,0,0`,
+      `${gia.name},Period 1,100,100,100,100,0,0`,
+      `${lee.name},Period 1,0,0,0,0,0,1`,
+      `${mo.name},Period 1,0,0,0,0,1,0`,
     ]);
   });
 

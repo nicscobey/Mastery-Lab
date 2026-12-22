@@ -229,7 +229,9 @@ function Categories({
           <span>
             <span className="font-medium">Weight the categories</span>
             <span className="block text-slate-500">
-              {weighted ? "Each category counts for a share of the grade." : "Grades are total points; categories only group items."}
+              {weighted
+                ? "Each category counts for a share of the grade. In each, it’s points earned out of points possible."
+                : "The grade is points earned out of points possible; categories only group the items."}
             </span>
           </span>
         </label>
@@ -238,7 +240,7 @@ function Categories({
           <div className="rounded-lg border border-dashed border-slate-300 px-4 py-5 text-sm text-slate-600" data-testid="categories-empty">
             <p className="font-medium text-slate-900">Set up your gradebook categories</p>
             <p className="mt-1">
-              Until you do, everything in this class is Not graded by category. Start from a common set and change it, or add your own.
+              Until you do, the class grade is points earned out of points possible. Start from a common set and change it, or add your own.
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               <button

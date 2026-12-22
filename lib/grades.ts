@@ -140,7 +140,7 @@ function policyCellText(cell: GradeCell): { main: string; late: string | null } 
 }
 
 /** What a cell adds to an average (decision 5): only work that's past due, Missing as its grade (0 without a policy); null when it doesn't count. */
-export function countedGrade(cell: GradeCell | null): number | null {
+export function countedGrade(cell: Pick<GradeCell, "status" | "gradePct"> | null): number | null {
   if (!cell) return null;
   if (cell.status === "missing") return cell.gradePct ?? 0;
   if (cell.status === "graded" || cell.status === "late") return cell.gradePct ?? 0;
@@ -190,7 +190,7 @@ export const testSubmitted = (cell: GradeCell | null) => !!cell && cell.kind ===
  * periods can have one per period: the one in the period they're in now,
  * else the most recently opened.
  */
-export function pickCell(rows: GradeCell[], currentPeriodId: string): GradeCell | null {
+export function pickCell<T extends { periodId: string; opensAt: string }>(rows: T[], currentPeriodId: string): T | null {
   if (rows.length === 0) return null;
   return rows.find((r) => r.periodId === currentPeriodId) ?? [...rows].sort((a, b) => b.opensAt.localeCompare(a.opensAt))[0];
 }
@@ -213,8 +213,11 @@ export function columnDue(assignments: { mode: "formative" | "graded"; dueAt: st
 
 export type CsvInput = {
   columns: { title: string }[];
-  rows: { name: string; period: string; cells: (GradeCell | null)[]; extra?: number[] }[];
-  averageLabel: string;
+  rows: { name: string; period: string; cells: (GradeCell | null)[]; extra?: number[]; classGrade?: number | null }[];
+  /** The average of the columns shown; null leaves it out (All units: the class grade says it). */
+  averageLabel: string | null;
+  /** Adds a Class grade column after Period (docs/class-grade-design.md). */
+  withClassGrade?: boolean;
   /** Extra credit for stars (GS3): their own columns, after the counts; never in the average. */
   extraColumns?: { title: string }[];
 };
@@ -226,12 +229,13 @@ export type CsvInput = {
  * whose score is pending), the average
  * (past-due work only), and counts of Missing and Late.
  */
-export function gradesCsv({ columns, rows, averageLabel, extraColumns = [] }: CsvInput): string {
+export function gradesCsv({ columns, rows, averageLabel, withClassGrade = false, extraColumns = [] }: CsvInput): string {
   const header = [
     "Student",
     "Period",
+    ...(withClassGrade ? ["Class grade"] : []),
     ...columns.map((c) => c.title),
-    averageLabel,
+    ...(averageLabel === null ? [] : [averageLabel]),
     "Missing",
     "Late",
     ...extraColumns.map((c) => `Extra credit: ${c.title}`),
@@ -251,8 +255,9 @@ export function gradesCsv({ columns, rows, averageLabel, extraColumns = [] }: Cs
     lines.push([
       r.name,
       r.period,
+      ...(withClassGrade ? [r.classGrade == null ? "" : number(r.classGrade)] : []),
       ...values,
-      avg === null ? "" : number(avg),
+      ...(averageLabel === null ? [] : [avg === null ? "" : number(avg)]),
       String(r.cells.filter((c) => c?.status === "missing").length),
       String(r.cells.filter((c) => c?.latePct != null || c?.status === "late" || c?.status === "late_score_pending").length),
       ...extraColumns.map((_, i) => number(r.extra?.[i] ?? 0)),

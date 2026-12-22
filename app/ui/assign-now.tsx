@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { inputClass } from "@/app/ui/form-styles";
 import { DateTimeField } from "@/app/ui/assignment-forms";
 import { LabGradingChoice, type LabGrading } from "@/app/ui/lab-assignment-forms";
 
@@ -30,6 +31,8 @@ export function AssignNow({
   assign,
   onAssignChange,
   onCountChange,
+  categories = [],
+  defaultCategoryId = null,
 }: {
   kind: "lab" | "practice";
   /** The periods that can have it (live ones that don't yet). */
@@ -38,6 +41,9 @@ export function AssignNow({
   onAssignChange: (assign: boolean) => void;
   /** How many periods are ticked, for the button's words. */
   onCountChange?: (count: number) => void;
+  /** Labs: the class's gradebook categories, and the one a new lab starts in. */
+  categories?: { id: string; name: string }[];
+  defaultCategoryId?: string | null;
 }) {
   const id = useId();
   const [chosen, setChosen] = useState<string[]>(() => periods.map((p) => p.id));
@@ -100,7 +106,22 @@ export function AssignNow({
           </fieldset>
 
           {kind === "lab" ? (
-            <LabGradingChoice grading={grading} onChange={setGrading} />
+            <>
+              <LabGradingChoice grading={grading} onChange={setGrading} />
+              {graded && categories.length > 0 && (
+                <label className="block text-sm font-medium text-slate-700">
+                  Grade category
+                  <select name="categoryId" required defaultValue={defaultCategoryId ?? ""} className={`${inputClass} w-56`} data-testid="assign-now-category">
+                    <option value="">Choose a category</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </>
           ) : (
           <fieldset>
             <legend className="text-sm font-medium text-slate-700">Grade</legend>

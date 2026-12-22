@@ -19,7 +19,9 @@ import { formatScore, labCountsText, labPeriodCounts, labStatusText, scorePendin
 import { removeLabActivity, setLabActivityArchived, setLabAssignmentArchived } from "@/lib/lab-actions";
 import { labRunHref, labSourceLine, reportHref } from "@/lib/labs/registry";
 import { classPath, classUnitsPath, labActivityPath, studentPath } from "@/lib/paths";
+import { getItemGrading } from "@/lib/class-grade-data";
 import { getCourseDefaults } from "@/lib/gradebook-data";
+import { GradeCategoryRow, PointsRow } from "@/app/ui/item-grading";
 
 export const metadata: Metadata = {
   title: "Lab",
@@ -48,6 +50,8 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
   if (!detail) notFound();
   const { lab, info, unit, periods, selected } = detail;
   const name = info?.name ?? lab.labId;
+  const grading = await getItemGrading(courseId, lab.activityId);
+  const needsCategory = grading.categories.length > 0 && grading.categoryId === null;
   const unassigned = periods.filter((p) => !p.assignment && !p.period.archived);
 
   return (
@@ -114,10 +118,24 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
       )}
 
       <div className="mt-8 space-y-6">
+        <Card title="In the class grade" description="The same for every period where it’s graded.">
+          <div className="divide-y divide-slate-100 px-5" data-testid="lab-item-grading">
+            <PointsRow courseId={courseId} activityId={lab.activityId} value={grading.points} disabled={lab.archived} />
+            {grading.categories.length > 0 && (
+              <GradeCategoryRow
+                courseId={courseId}
+                activityId={lab.activityId}
+                categories={grading.categories}
+                value={grading.categoryId}
+                disabled={lab.archived}
+              />
+            )}
+          </div>
+        </Card>
         <Card title="Periods" description="Each period has its own dates. Students do an assigned lab in Guided mode.">
           <ul className="divide-y divide-slate-100">
             {periods.map((row) => (
-              <PeriodRow key={row.period.id} courseId={courseId} detail={detail} row={row} selected={selected?.period.id === row.period.id} />
+              <PeriodRow key={row.period.id} courseId={courseId} detail={detail} row={row} selected={selected?.period.id === row.period.id} needsCategory={needsCategory} />
             ))}
           </ul>
           {!lab.archived && unassigned.length > 0 && info?.status === "available" && (
@@ -131,6 +149,7 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
                   activityId={lab.activityId}
                   periods={unassigned.map((p) => ({ id: p.period.id, label: p.period.label }))}
                   defaultGrading={defaults?.lab.lab_grading}
+                  needsCategory={needsCategory}
                 />
               </div>
             </div>
@@ -143,7 +162,19 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
   );
 }
 
-function PeriodRow({ courseId, detail, row, selected }: { courseId: string; detail: ClassLabDetail; row: LabPeriodRow; selected: boolean }) {
+function PeriodRow({
+  courseId,
+  detail,
+  row,
+  selected,
+  needsCategory,
+}: {
+  courseId: string;
+  detail: ClassLabDetail;
+  row: LabPeriodRow;
+  selected: boolean;
+  needsCategory: boolean;
+}) {
   const a = row.assignment;
   return (
     <li className="px-5 py-4 text-sm" data-testid="lab-period-row">
@@ -203,6 +234,7 @@ function PeriodRow({ courseId, detail, row, selected }: { courseId: string; deta
               graded={a.graded}
               completion={a.completion}
               started={detail.lab.started}
+              needsCategory={needsCategory}
             />
           </div>
         </details>

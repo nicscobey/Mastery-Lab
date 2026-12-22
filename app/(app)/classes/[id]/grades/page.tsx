@@ -1,16 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
+import { MyGrades } from "@/app/ui/class-grade";
 import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { GradesFilters } from "@/app/ui/grades-filters";
 import { GradesTable } from "@/app/ui/grades-table";
 import { PeriodChips } from "@/app/ui/period-chips";
-import { requireTeacher } from "@/lib/auth";
+import { StudentClassGone, StudentClassHeader } from "@/app/ui/student-class";
+import { UncategorizedItems } from "@/app/ui/uncategorized-items";
+import { requireUser } from "@/lib/auth";
+import { getMyClassGrade } from "@/lib/class-grade-data";
 import { getClassGrades, readGradesQuery, type GradesQuery } from "@/lib/grades-data";
-import { classGradesCsvPath, classGradesPath } from "@/lib/paths";
+import { classGradesCsvPath, classGradesPath, classSettingsPath } from "@/lib/paths";
 import { formatSchoolYear } from "@/lib/school-year";
+import { getStudentCourses, resolveStudentClass } from "@/lib/student-pages-data";
 
 export const metadata: Metadata = {
   title: "Grades",
@@ -18,7 +23,8 @@ export const metadata: Metadata = {
 
 // A class's Grades tab (docs/redesign-phase-5-plan.md §1). Filters live in
 // the address: ?period=, ?unit= (a unit id, "none" or "all"), ?all=1 to show
-// practice, labs and tests that aren't graded too.
+// practice, labs and tests that aren't graded too. A student gets their own
+// grades here (docs/class-grade-design.md).
 export default function GradesPage({ params, searchParams }: PageProps<"/classes/[id]/grades">) {
   return (
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
@@ -32,7 +38,8 @@ export default function GradesPage({ params, searchParams }: PageProps<"/classes
 }
 
 async function Grades({ courseId, query }: { courseId: string; query: GradesQuery }) {
-  const user = await requireTeacher();
+  const user = await requireUser();
+  if (!user.isTeacher) return <StudentGrades studentId={user.id} id={courseId} />;
   const grades = await getClassGrades(user.id, courseId, query);
   if (!grades) notFound();
   const { content, periods, selected, unit, onlyGraded } = grades;
@@ -102,6 +109,18 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
             </Empty>
           ) : (
             <>
+              <UncategorizedItems courseId={courseId} items={grades.uncategorized} categories={grades.setup.categories} />
+              <p className="text-sm text-slate-600" data-testid="class-grade-rule">
+                <span className="font-medium text-slate-900">Class grade:</span>{" "}
+                {grades.setup.categories.length === 0
+                  ? "points earned out of points possible."
+                  : grades.setup.weighted
+                    ? `${grades.setup.categories.map((c) => `${c.name} ${c.weight}%`).join(" · ")}. In each, points earned out of points possible.`
+                    : "points earned out of points possible; categories only group the items."}{" "}
+                <Link href={classSettingsPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
+                  Change in Settings
+                </Link>
+              </p>
               <GradesTable grades={grades} courseId={courseId} />
               <p className="text-xs text-slate-500">
                 Click a cell to open that student&rsquo;s work. &ldquo;—&rdquo; means not assigned or not in the period
@@ -111,6 +130,23 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
           )}
         </>
       )}
+    </div>
+  );
+}
+
+/** The student's own grades in this class. */
+async function StudentGrades({ studentId, id }: { studentId: string; id: string }) {
+  const found = await resolveStudentClass(studentId, id);
+  if (!found) notFound();
+  if (found.kind === "period") redirect(classGradesPath(found.courseId));
+  if (found.status !== "active") return <StudentClassGone name={found.name} archived={found.status === "archived"} />;
+  const [courses, grade] = await Promise.all([getStudentCourses(studentId), getMyClassGrade(id)]);
+  const course = courses.find((c) => c.id === id);
+  if (!course) notFound();
+  return (
+    <div className="space-y-6">
+      <StudentClassHeader course={course} tab="grades" />
+      <MyGrades g={grade} />
     </div>
   );
 }

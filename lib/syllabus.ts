@@ -45,9 +45,9 @@ const pct = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1).replace(/\.
 
 /** How the grade is worked out, in plain words for students and families. */
 export function gradingLines(s: Pick<Syllabus, "weighted" | "categories">): string[] {
-  if (s.categories.length === 0) return ["Every graded item counts the same: your grade is the average of your scores."];
+  if (s.categories.length === 0) return ["Your grade is the points you earn out of the points possible, so bigger items count more."];
   if (!s.weighted) {
-    return [`Graded work is grouped as ${listWords(s.categories.map((c) => c.name))}. Every graded item counts the same.`];
+    return [`Graded work is grouped as ${listWords(s.categories.map((c) => c.name))}. Your grade is the points you earn out of the points possible, so bigger items count more.`];
   }
   return ["Your grade is made of these parts:"];
 }

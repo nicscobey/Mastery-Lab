@@ -64,6 +64,13 @@ try {
   const [{ id: review }] = await s.as(teacher, 'select public.create_review($1, $2, $3, null) as id', [courseId, unit, 'Moles practice']);
   await s.as(teacher, 'select public.set_review_objectives($1, $2::uuid[])', [review, [skill]]);
   await s.as(teacher, 'select public.publish_review($1)', [review]);
+  // Graded work needs a category.
+  await s.as(
+    teacher,
+    `select public.set_item_category(a.id, g.id) from public.activities a join public.gradebook_categories g on g.course_id = a.course_id
+      where a.review_id = $1 and g.name = 'Practice'`,
+    [review],
+  );
   const practiceP1 = await createAssignment(s, teacher, { reviewId: review, classId: p1.id });
   await createAssignment(s, teacher, { reviewId: review, classId: p2.id });
 

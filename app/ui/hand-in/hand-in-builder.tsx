@@ -1,5 +1,6 @@
 "use client";
 
+import { GradeCategoryRow, PICK_CATEGORY, type CategoryChoice } from "@/app/ui/item-grading";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { DateTimeInput } from "@/app/ui/assessment-periods";
@@ -44,6 +45,9 @@ export function HandInBuilder({
   periods,
   unassigned,
   students,
+  activityId,
+  categories,
+  categoryId: savedCategoryId,
   initialTab,
   isNew,
   showTip,
@@ -57,6 +61,10 @@ export function HandInBuilder({
   /** The class's live periods it isn't assigned to yet. */
   unassigned: { id: string; label: string }[];
   students: HandInStudentRow[];
+  activityId: string;
+  /** The class's gradebook categories (none: it just counts), and the hand-in's. */
+  categories: CategoryChoice[];
+  categoryId: string | null;
   initialTab: HandInTab;
   isNew: boolean;
   showTip: boolean;
@@ -67,12 +75,17 @@ export function HandInBuilder({
   const [points, setPoints] = useState(handIn.points);
   const [rubric, setRubric] = useState<RubricRow[]>(handIn.rubric);
   const [sharpness, setSharpness] = useState<SharpnessChoice>(handIn.sharpness);
+  const [categoryId, setCategoryId] = useState(savedCategoryId);
+  const needsCategory = categories.length > 0 && categoryId === null;
+  const category = { courseId, activityId, categories, value: categoryId, onSaved: setCategoryId };
   const assigned = periods.length;
   const live = periods.filter((p) => !p.archived);
   const handedIn = students.filter((s) => s.version !== null).length;
   const statuses: Record<HandInTab, TabStatus> = {
     instructions: instructionsHasContent(handIn.instructionsHtml) ? { tone: "done", text: "Written" } : { tone: "todo", text: "No instructions yet" },
-    settings: { tone: "done", text: settingsSummary(points, rubric, sharpness, handIn.classSharpness) },
+    settings: needsCategory
+      ? { tone: "todo", text: "Pick a grade category" }
+      : { tone: "done", text: settingsSummary(points, rubric, sharpness, handIn.classSharpness) },
     periods: assigned === 0 ? { tone: "todo", text: "Not assigned yet" } : { tone: "done", text: handInStatusTag(live.length) },
     results: assigned === 0 ? { tone: "todo", text: "Opens once assigned" } : { tone: "done", text: `${handedIn} of ${students.length} handed in` },
   };
@@ -106,14 +119,26 @@ export function HandInBuilder({
             setRubric={setRubric}
             sharpness={sharpness}
             setSharpness={setSharpness}
+            category={category}
           />
         ),
-        periods: <PeriodsPanel courseId={courseId} handIn={handIn} periods={periods} unassigned={unassigned} rowActions={rowActions} />,
+        periods: (
+          <PeriodsPanel courseId={courseId} handIn={handIn} periods={periods} unassigned={unassigned} rowActions={rowActions} category={category} />
+        ),
         results: <ResultsPanel courseId={courseId} handIn={handIn} periods={periods} students={students} />,
       }}
     />
   );
 }
+
+/** Its place in the gradebook, shared by Settings and the assign step. */
+type Category = {
+  courseId: string;
+  activityId: string;
+  categories: CategoryChoice[];
+  value: string | null;
+  onSaved: (categoryId: string) => void;
+};
 
 // ---------------------------------------------------------------------------
 // Instructions
@@ -158,6 +183,7 @@ function SettingsPanel({
   setRubric,
   sharpness,
   setSharpness,
+  category,
 }: {
   courseId: string;
   handIn: TeacherHandIn;
@@ -167,6 +193,7 @@ function SettingsPanel({
   setRubric: (r: RubricRow[]) => void;
   sharpness: SharpnessChoice;
   setSharpness: (v: SharpnessChoice) => void;
+  category: Category;
 }) {
   const pointsId = useId();
   const [pointsText_, setPointsText] = useState(String(points));
@@ -228,6 +255,7 @@ function SettingsPanel({
           </>
         )}
       </Row>
+      {category.categories.length > 0 && <GradeCategoryRow {...category} disabled={disabled} />}
       <RubricEditor
         courseId={courseId}
         handInId={handIn.id}
@@ -401,7 +429,9 @@ function PeriodsPanel({
   periods,
   unassigned,
   rowActions,
+  category,
 }: {
+  category: Category;
   courseId: string;
   handIn: TeacherHandIn;
   periods: HandInPeriodRow[];
@@ -448,7 +478,7 @@ function PeriodsPanel({
           </p>
         </section>
       )}
-      {!handIn.archived && unassigned.length > 0 && <AssignPlanner courseId={courseId} handInId={handIn.id} unassigned={unassigned} first={periods.length === 0} />}
+      {!handIn.archived && unassigned.length > 0 && <AssignPlanner courseId={courseId} handInId={handIn.id} unassigned={unassigned} first={periods.length === 0} category={category} />}
       {!handIn.archived && unassigned.length === 0 && periods.length > 0 && <p className="text-sm text-slate-600">Assigned to every period of this class.</p>}
       {!handIn.archived && unassigned.length === 0 && periods.length === 0 && (
         <p className="text-sm text-slate-600">This class has no periods yet. Add one on the Students tab, then come back to assign the hand-in.</p>
@@ -522,7 +552,22 @@ function AssignedRow({ courseId, row, disabled, actions }: { courseId: string; r
   );
 }
 
-function AssignPlanner({ courseId, handInId, unassigned, first }: { courseId: string; handInId: string; unassigned: { id: string; label: string }[]; first: boolean }) {
+function AssignPlanner({
+  courseId,
+  handInId,
+  unassigned,
+  first,
+  category,
+}: {
+  courseId: string;
+  handInId: string;
+  unassigned: { id: string; label: string }[];
+  first: boolean;
+  category: Category;
+}) {
+  const needsCategory = category.categories.length > 0 && category.value === null;
+  // Asked for here when it had none; it stays so the pick can be seen and changed.
+  const [askCategory] = useState(needsCategory);
   const router = useRouter();
   const toast = useToast();
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(first ? unassigned.map((p) => p.id) : []));
@@ -532,7 +577,7 @@ function AssignPlanner({ courseId, handInId, unassigned, first }: { courseId: st
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const n = chosen.size;
-  const label = n === 0 ? "Choose periods" : `Assign to ${n} ${n === 1 ? "period" : "periods"}`;
+  const label = n === 0 ? "Choose periods" : needsCategory ? PICK_CATEGORY : `Assign to ${n} ${n === 1 ? "period" : "periods"}`;
   const submit = () => {
     if (n === 0) return;
     const opens = opensAt ?? new Date().toISOString();
@@ -597,12 +642,13 @@ function AssignPlanner({ courseId, handInId, unassigned, first }: { courseId: st
           <DateTimeInput label="Last time to hand in" value={closesAt} onChange={setClosesAt} placeholder="Any time" testId="hand-in-assign-closes" />
         </div>
       </div>
+      {askCategory && <GradeCategoryRow {...category} />}
       {error && (
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
           {error}
         </p>
       )}
-      <button type="button" className={primaryButtonClass} disabled={n === 0 || pending} onClick={submit} data-testid="hand-in-assign-submit">
+      <button type="button" className={primaryButtonClass} disabled={n === 0 || needsCategory || pending} onClick={submit} data-testid="hand-in-assign-submit">
         {pending ? "Assigning…" : label}
       </button>
     </section>

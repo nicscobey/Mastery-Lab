@@ -139,6 +139,7 @@ test('extra credit for stars: a student sees no line for a hidden unit, or for a
   const review = (await one(t, 'select public.create_review($1, $2, $3, null) as id', [c.courseId, unit, 'Moles practice'])).id;
   await s.as(t, 'select public.set_review_objectives($1, $2::uuid[])', [review, [skill]]);
   await s.as(t, 'select public.publish_review($1)', [review]);
+  await s.as(t, 'select public.set_item_category((select id from public.activities where review_id = $1), $2)', [review, cat.id]);
   const practice = await createAssignment(s, t, { reviewId: review, classId: p1.id, dueInSeconds: 86400 });
   const a = await enrollStudent(s, p1.code, 'a');
   const save = (settings) => one(t, 'select public.save_star_extra_credit($1, null, $2::jsonb) as id', [c.courseId, JSON.stringify(settings)]);

@@ -37,6 +37,20 @@ page. No migration.
 Branch `hand-test-fixes` (from `main`), not pushed. Review and hand test:
 `docs/review/hand-test-fixes.md`. A picture added inside a bulleted list is
 kept, and the Units page no longer freezes on a big class. No migration.
+# Class grade (Dec 21, 2026)
+
+Branch `class-grade` (from `main`), not pushed. Review and hand test:
+`docs/review/class-grade.md`; design: `docs/class-grade-design.md`.
+
+- A Class grade column in Grades and its export, weighted by the class's
+  categories, with the breakdown on each student's page.
+- A Grades tab for students on each class. Scores you haven't shared stay
+  hidden.
+- Bigger items count more, by points, as Canvas does. Practice and labs have
+  a new Points setting, 10 to start.
+- Once a class has categories, graded work can't be assigned without one.
+- Students see their grade as soon as the first score is graded and shared.
+- Two migrations, one new column; the database goes first.
 
 # Roles: parents and the Admin page (Dec 21, 2026)
 

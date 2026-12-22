@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { KindTag } from "@/app/ui/kind-tag";
-import { classSyllabusPath, studentResourcePath } from "@/lib/paths";
+import { classGradesPath, classSyllabusPath, studentResourcePath } from "@/lib/paths";
 import { extraCreditText } from "@/lib/star-extra-credit";
 import type { MyExtraCredit } from "@/lib/star-extra-credit-data";
 import { Card } from "@/app/ui/card";
@@ -20,11 +20,12 @@ import { leadRowLabel, WEEK_COLUMNS, weekRows, type UnitView } from "@/lib/unit-
 // A student's class page and its tabs ("Student — Class page" and "Student —
 // My skills", docs/redesign-phase-6-plan.md §2, §3).
 
-export function StudentClassHeader({ course, tab }: { course: StudentCourse; tab: "work" | "skills" | "syllabus" }) {
+export function StudentClassHeader({ course, tab }: { course: StudentCourse; tab: "work" | "skills" | "grades" | "syllabus" }) {
   const current = course.units.find((u) => u.id === course.currentUnitId);
   const tabs = [
     { id: "work", label: "Unit work", href: `/classes/${course.id}` },
     { id: "skills", label: "My skills", href: studentSkillsPath(course.id) },
+    { id: "grades", label: "Grades", href: classGradesPath(course.id) },
     ...(course.hasSyllabus || tab === "syllabus" ? [{ id: "syllabus", label: "Syllabus", href: classSyllabusPath(course.id) }] : []),
   ];
   return (

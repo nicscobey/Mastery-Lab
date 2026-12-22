@@ -1,0 +1,186 @@
+import { countedGrade, pickCell, type CellStatus } from "@/lib/grades";
+
+// The class grade (docs/class-grade-design.md): one calculation, for the
+// teacher's Grades table, a student's page and the student's own Grades page.
+// Pure functions, safe in client components; nothing here is stored.
+
+export type GradeCategory = { id: string; name: string; weight: number };
+export type GradeSetup = { weighted: boolean; categories: GradeCategory[] };
+
+/** One item: its category, what it's worth, and its grade once it counts (null: it doesn't count yet). */
+export type CountedItem = { categoryId: string | null; points: number; grade: number | null };
+/** Extra credit for stars that counts now: points earned in its category, on top of what's possible. */
+export type CountedExtra = { categoryId: string; points: number };
+
+export type CategoryGrade = GradeCategory & {
+  /** Points earned out of points possible, as a percent; null with nothing graded yet. */
+  average: number | null;
+  /** Points earned, extra credit included, and possible, in items that count now. */
+  earned: number;
+  possible: number;
+  /** Items that count now. */
+  counted: number;
+  /** Extra credit points in it (0 until something is graded). */
+  extra: number;
+};
+
+export type ClassGrade = {
+  /** Null until something counts. */
+  overall: number | null;
+  /** Items in it. */
+  counted: number;
+  categories: CategoryGrade[];
+};
+
+type Total = Pick<CategoryGrade, "earned" | "possible">;
+const percentOf = ({ earned, possible }: Total) => (possible > 0 ? (earned / possible) * 100 : null);
+
+function add(items: CountedItem[]): Total & { counted: number } {
+  let earned = 0;
+  let possible = 0;
+  let counted = 0;
+  for (const i of items) {
+    if (i.grade === null || i.points <= 0) continue;
+    earned += (i.grade * i.points) / 100;
+    possible += i.points;
+    counted += 1;
+  }
+  return { earned, possible, counted };
+}
+
+/**
+ * Points earned out of points possible, as in Canvas, so a bigger item counts
+ * more. Weighted: that percent for each category, then the categories by
+ * weight, leaving out one with nothing graded yet. Not weighted, or with no
+ * categories: all the points together. Extra credit adds points earned, never
+ * points possible, once its category has something graded. An item in no
+ * category doesn't count once the class has them.
+ */
+export function classGrade(setup: GradeSetup, items: CountedItem[], extra: CountedExtra[] = []): ClassGrade {
+  if (setup.categories.length === 0) {
+    const all = add(items);
+    return { overall: percentOf(all), counted: all.counted, categories: [] };
+  }
+  const categories = setup.categories.map((c): CategoryGrade => {
+    const { earned, possible, counted } = add(items.filter((i) => i.categoryId === c.id));
+    const bonus = possible > 0 ? extra.filter((x) => x.categoryId === c.id).reduce((n, x) => n + x.points, 0) : 0;
+    const total = { earned: earned + bonus, possible };
+    return { ...c, ...total, average: percentOf(total), counted, extra: bonus };
+  });
+  const counted = categories.reduce((n, c) => n + c.counted, 0);
+  if (!setup.weighted) {
+    const total = { earned: categories.reduce((n, c) => n + c.earned, 0), possible: categories.reduce((n, c) => n + c.possible, 0) };
+    return { overall: percentOf(total), counted, categories };
+  }
+  let sum = 0;
+  let weights = 0;
+  for (const c of categories) {
+    if (c.average === null) continue;
+    sum += c.weight * c.average;
+    weights += c.weight;
+  }
+  return { overall: weights > 0 ? sum / weights : null, counted, categories };
+}
+
+/** "89.6%", "90%": one decimal place, dropped when it's zero. */
+export const gradeText = (n: number) => `${Math.round(n * 10) / 10}%`;
+
+// ---------------------------------------------------------------------------
+// One student's items (my_class_grade, student_class_grade)
+
+export type ClassGradeItem = {
+  kind: "practice" | "lab" | "test" | "video" | "handin";
+  /** The practice, lab, test, video or hand-in in the student's period. */
+  itemId: string;
+  activityId: string;
+  periodId: string;
+  categoryId: string | null;
+  title: string;
+  testKind: "quiz" | "test" | null;
+  labId: string | null;
+  graded: boolean;
+  /** What it's worth in the class grade. */
+  points: number;
+  opensAt: string;
+  dueAt: string | null;
+  /** "score_hidden": handed in, and the teacher hasn't shared the score. */
+  status: CellStatus | "score_hidden";
+  gradePct: number | null;
+  /** The score so far, before it counts. */
+  scorePct: number | null;
+  earned: number | null;
+  possible: number | null;
+  lateDeduction: number;
+  /** The student can see its score. */
+  released: boolean;
+};
+
+/**
+ * What an item adds to the class grade now; null when it doesn't count. As
+ * the Grades table's averages, and work that already has its score counts
+ * without waiting for its due date: an assessment, lab or video that's handed
+ * in, and practice that's proficient in every skill. Practice under way waits.
+ */
+export function itemGrade(i: Pick<ClassGradeItem, "graded" | "status" | "gradePct" | "scorePct">): number | null {
+  if (!i.graded || i.status === "score_hidden") return null;
+  const due = countedGrade({ status: i.status, gradePct: i.gradePct });
+  if (due !== null) return due;
+  if (i.status === "submitted" || i.status === "handed_in") return i.scorePct;
+  if (i.status === "complete" || i.status === "proficient") return 100;
+  return null;
+}
+
+/** One row per item: a moved student's current period's, else the latest opened. */
+export function onePerActivity(items: ClassGradeItem[], currentPeriodId: string): ClassGradeItem[] {
+  const by = new Map<string, ClassGradeItem[]>();
+  for (const i of items) by.set(i.activityId, [...(by.get(i.activityId) ?? []), i]);
+  return [...by.values()].map((rows) => pickCell(rows, currentPeriodId)!);
+}
+
+/** Newest first: by due date, and work with none by when it opened. */
+export const newestFirst = (items: ClassGradeItem[]) =>
+  [...items].sort((a, b) => Date.parse(b.dueAt ?? b.opensAt) - Date.parse(a.dueAt ?? a.opensAt) || a.title.localeCompare(b.title));
+
+export type ItemWords = {
+  /** The grade, or what stands in for it: "92%", "Missing", "Not graded yet". */
+  main: string;
+  /** Why it is or isn't in the grade, when that isn't plain. */
+  note: string | null;
+  tone: "grade" | "missing" | "late" | "waiting";
+};
+
+/** An item on the student's Grades page, in words. `inCategory`: false when the class has categories and it's in none. */
+export function itemWords(i: ClassGradeItem, inCategory = true): ItemWords {
+  const words = countedWords(i);
+  const counts = itemGrade(i) !== null;
+  return !inCategory && counts ? { ...words, note: "Doesn’t count toward your class grade" } : words;
+}
+
+function countedWords(i: ClassGradeItem): ItemWords {
+  const grade = itemGrade(i);
+  if (i.status === "missing") {
+    return { main: "Missing", note: `Counts as ${gradeText(grade ?? 0)}`, tone: "missing" };
+  }
+  if (grade !== null) {
+    const off = i.lateDeduction > 0 ? `Late: ${gradeText(i.lateDeduction).replace("%", "")} points off` : null;
+    if (i.status === "late" || off) return { main: gradeText(grade), note: off ?? "Late", tone: "late" };
+    return { main: gradeText(grade), note: null, tone: "grade" };
+  }
+  switch (i.status) {
+    case "excused":
+      return { main: "Excused", note: "Doesn’t count for or against you", tone: "waiting" };
+    case "score_hidden":
+      return { main: "Handed in", note: "Your teacher hasn’t shared this score yet", tone: "waiting" };
+    case "score_pending":
+      return { main: "Handed in", note: "Not graded yet", tone: "waiting" };
+    case "late_score_pending":
+      return { main: "Handed in late", note: "Not graded yet", tone: "waiting" };
+    case "not_started":
+      return { main: "Not started", note: i.dueAt ? "Not due yet" : null, tone: "waiting" };
+    default:
+      // Under way, and not due yet.
+      return i.scorePct !== null
+        ? { main: `${gradeText(i.scorePct)} so far`, note: i.dueAt ? "Counts after it’s due" : null, tone: "waiting" }
+        : { main: i.status === "in_progress" ? "In progress" : "Handed in", note: i.dueAt ? "Counts after it’s due" : null, tone: "waiting" };
+  }
+}
