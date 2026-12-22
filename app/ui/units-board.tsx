@@ -402,9 +402,9 @@ export function UnitsBoard({
 
   return (
     <div className="space-y-4" aria-busy={pending}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="block w-60">
+      <div className="flex flex-wrap items-center justify-between gap-3 sideways:gap-2">
+        <div className="flex flex-wrap items-center gap-3 sideways:contents">
+          <label className="block w-60 sideways:w-40">
             <span className="sr-only">Search this class</span>
             <input
               type="search"
@@ -427,7 +427,7 @@ export function UnitsBoard({
               </button>
             ))}
           </div>
-          <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
+          <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5 sideways:order-last sideways:w-full sideways:flex-nowrap sideways:overflow-x-auto sideways:p-1">
             {(["all", "practice", "labs", "tests", "videos", "handins", "resources", "skills"] as const).map((f) => (
               <button
                 key={f}
@@ -1190,7 +1190,7 @@ function ActivityRow(
           if (dragged.id !== a.activityId) onMove("activity", dragged.id, section.id, all.indexOf(a.activityId) + 1);
           setDragged(null);
         }}
-        className={`${a.kind === "heading" ? "unit-heading" : "unit-item"} grid cursor-grab grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm active:cursor-grabbing sm:grid-cols-[auto_minmax(0,1fr)_9rem_auto_auto] ${
+        className={`${a.kind === "heading" ? "unit-heading" : "unit-item"} grid cursor-grab grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm active:cursor-grabbing sm:grid-cols-[auto_minmax(0,1fr)_9rem_auto_auto] lg:max-xl:grid-cols-[auto_minmax(0,1fr)_7rem_auto_auto] lg:max-xl:gap-x-2 ${
           over === `row:${a.activityId}` ? "shadow-[0_-4px_0_0_var(--color-gold)]" : ""
         } ${ticked ? "unit-ticked" : ""} ${v.hidden ? "border-dashed" : ""}`}
       >

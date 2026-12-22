@@ -114,7 +114,7 @@ export function ResultsPanel({
         <>
           {video.source !== "drive" && (
             <section aria-labelledby="video-results-questions" className="space-y-3">
-              <h2 id="video-results-questions" className="text-sm font-semibold text-slate-900">
+              <h2 id="video-results-questions" className="text-xl font-bold text-slate-900">
                 Questions
               </h2>
               {list.length === 0 ? (
@@ -321,7 +321,7 @@ function RewatchStrip({ watchCounts, range }: { watchCounts: number[][]; range: 
   const strip = heatStrip(watchCounts, range);
   return (
     <section aria-labelledby="video-rewatch-strip" className="space-y-2">
-      <h2 id="video-rewatch-strip" className="text-sm font-semibold text-slate-900">
+      <h2 id="video-rewatch-strip" className="text-xl font-bold text-slate-900">
         Parts students rewatched
       </h2>
       {strip.most === 0 ? (

@@ -411,9 +411,9 @@ export function QuestionEditor({
   };
 
   return (
-    <section aria-labelledby={`${id}-h`} className="space-y-4 rounded-lg border border-brand-200 bg-white p-4" data-testid="question-editor">
-      <div className="flex items-start justify-between gap-2">
-        <h2 id={`${id}-h`} className="text-sm font-semibold text-slate-900">
+    <section aria-labelledby={`${id}-h`} className="space-y-4 panel p-5" data-testid="question-editor">
+      <div className="panel-title flex items-center justify-between gap-2">
+        <h2 id={`${id}-h`}>
           {question ? `Question at ${formatTime(question.at)}` : "New question"}
         </h2>
         <button type="button" className="btn btn-plain" onClick={onDone}>
@@ -767,9 +767,9 @@ export function PickFromBank({
   const [pending, start] = useTransition();
   const skill = skills.find((s) => s.id === skillId);
   return (
-    <section aria-labelledby={`${id}-h`} className="space-y-3 rounded-lg border border-brand-200 bg-white p-4" data-testid="pick-from-bank">
-      <div className="flex items-start justify-between gap-2">
-        <h2 id={`${id}-h`} className="text-sm font-semibold text-slate-900">
+    <section aria-labelledby={`${id}-h`} className="space-y-3 panel p-5" data-testid="pick-from-bank">
+      <div className="panel-title flex items-center justify-between gap-2">
+        <h2 id={`${id}-h`}>
           From the question bank, at {formatTime(at)}
         </h2>
         <button type="button" className="btn btn-plain" onClick={onDone}>

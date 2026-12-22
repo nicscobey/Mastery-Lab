@@ -343,7 +343,7 @@ function AssignPlanner({
 
   return (
     <section id="assign-planner" aria-labelledby={`${id}-heading`} className="scroll-mt-24 space-y-5 panel p-5" data-testid="assign-planner">
-      <h2 id={`${id}-heading`} className="text-base font-semibold text-slate-900">
+      <h2 id={`${id}-heading`} className="panel-title">
         {more ? "Assign to more periods" : "Assign"}
       </h2>
 

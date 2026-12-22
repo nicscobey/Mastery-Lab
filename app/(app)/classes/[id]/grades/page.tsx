@@ -63,7 +63,7 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
   const anyStudents = options.students.length > 0;
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-6 sideways:gap-3">
       <ClassHeader
         content={content}
         tab="grades"
@@ -83,8 +83,8 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
         </p>
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 sideways:flex-nowrap">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 sideways:flex-nowrap sideways:gap-x-3">
               <GradesFilters
                 key={String(onlyGraded)}
                 units={content.units}
@@ -124,7 +124,7 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
           ) : (
             <>
               <UncategorizedItems courseId={courseId} items={grades.uncategorized} categories={grades.setup.categories} />
-              <p className="text-sm text-slate-600" data-testid="class-grade-rule">
+              <p className="text-sm text-slate-600 sideways:order-last" data-testid="class-grade-rule">
                 <span className="font-medium text-slate-900">Class grade:</span>{" "}
                 {grades.setup.categories.length === 0
                   ? "points earned out of points possible."

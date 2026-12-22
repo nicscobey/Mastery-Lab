@@ -64,7 +64,7 @@ export async function StudentHome({ userId, displayName, note }: { userId: strin
 
       <div className="mt-8 space-y-8">
         <section data-tour="my-classes">
-          <h2 className="text-base font-semibold text-slate-900">My classes</h2>
+          <h2 className="text-xl font-bold text-slate-900">My classes</h2>
           <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {courses.map((c) => (
               <ClassCard key={c.id} course={c} />

@@ -39,7 +39,7 @@ export function MySkills({ course }: { course: StudentCourse }) {
           {developing.length} developing · {notStarted.length} not started
         </p>
         <div
-          className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-slate-100"
+          className="mt-3 h-2.5 w-full overflow-hidden rounded-full border border-box bg-white"
           role="img"
           aria-label={`${proficient.length} of ${skills.length} ${skillsWord(skills.length)} proficient`}
           data-testid="skills-bar"
@@ -149,7 +149,7 @@ function PracticeNextRow({ skill, unit }: { skill: StudentSkill; unit: string | 
         <Marks marks={skill.marks} />
       </div>
       <div className="flex items-center justify-between gap-4 lg:justify-end">
-        <p className="text-sm whitespace-nowrap text-slate-700" data-testid="how-close">
+        <p className="text-sm sm:whitespace-nowrap text-slate-700" data-testid="how-close">
           <span className="font-semibold tabular-nums">{rightOfText(skill.marks)}</span>{" "}
           · {howCloseText(skill.needed)}
         </p>

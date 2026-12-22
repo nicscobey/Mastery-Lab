@@ -103,7 +103,7 @@ export function PeriodsResults({
                     )}
                   </td>
                   <td className="px-2 py-3">
-                    <div className="flex h-2 overflow-hidden rounded-full bg-slate-200" aria-hidden>
+                    <div className="flex h-2 overflow-hidden rounded-full border border-box bg-white" aria-hidden>
                       <span className="bg-emerald-600" style={{ width: `${bar.submitted}%` }} />
                       <span className="bg-brand-400" style={{ width: `${bar.inProgress}%` }} />
                     </div>

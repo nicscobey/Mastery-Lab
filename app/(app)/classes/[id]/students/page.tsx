@@ -64,7 +64,7 @@ async function Students({ courseId, periodId }: { courseId: string; periodId: st
 
       <section aria-labelledby="periods" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="periods" className="text-base font-semibold text-slate-900">
+          <h2 id="periods" className="text-xl font-bold text-slate-900">
             {selected ? "Period" : "Periods"}
           </h2>
           <Link href={managePeriodsPath(courseId)} className={secondaryButtonClass}>

@@ -268,7 +268,7 @@ async function ClassReview({ courseId, reviewId, classId }: { courseId: string; 
         <div className="space-y-6">
           {a.live && (
             <Card className="p-5">
-              <h2 className="text-base font-semibold text-slate-900">Period settings</h2>
+              <h2 className="panel-title">Period settings</h2>
               {a.hasAttempts ? (
                 <p className="mt-2 text-sm text-slate-600">
                   Students have started practicing, so the opening time is locked.
@@ -287,14 +287,14 @@ async function ClassReview({ courseId, reviewId, classId }: { courseId: string; 
 
           {a.live && (
             <Card className="p-5">
-              <h2 className="mb-4 text-base font-semibold text-slate-900">Reference sheets</h2>
+              <h2 className="panel-title">Reference sheets</h2>
               <ReferenceSheetsForm assignmentId={a.id} allowed={a.referenceSheets} />
             </Card>
           )}
 
           {a.live && a.mode === "formative" && (
             <Card className="p-5">
-              <h2 className="mb-4 text-base font-semibold text-slate-900">Due date</h2>
+              <h2 className="panel-title">Due date</h2>
               <PracticeDueForm assignmentId={a.id} dueAt={a.dueAt} />
             </Card>
           )}
@@ -302,7 +302,7 @@ async function ClassReview({ courseId, reviewId, classId }: { courseId: string; 
           {/* Class-wide extensions stop once any grade is finalized (design §4.4). */}
           {a.live && a.mode === "graded" && a.dueAt && !gradebook?.firstFinalizedAt && (
             <Card className="p-5">
-              <h2 className="text-base font-semibold text-slate-900">Extend the deadline</h2>
+              <h2 className="panel-title">Extend the deadline</h2>
               <p className="mt-1 mb-4 text-sm text-slate-600">
                 For the whole period. To extend for one student, use Extend in the Grades table.
               </p>
@@ -311,7 +311,7 @@ async function ClassReview({ courseId, reviewId, classId }: { courseId: string; 
           )}
 
           <Card className="space-y-3 p-5">
-            <h2 className="text-base font-semibold text-slate-900">Close or remove</h2>
+            <h2 className="panel-title">Close or remove</h2>
             {a.archived ? (
               <ActionButton action={act("unarchive")} label="Reopen" pendingLabel="Reopening…" tone="primary" />
             ) : (

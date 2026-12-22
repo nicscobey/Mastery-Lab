@@ -181,8 +181,8 @@ async function Student({
         <div className="space-y-6">
           <StudentGradeSummary g={grade} courseId={courseId} />
           <section aria-labelledby="work" className="overflow-hidden panel">
-            <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
-              <h2 id="work" className="text-base font-semibold text-slate-900">
+            <header className="bar flex flex-wrap items-center justify-between gap-3 px-5 py-2">
+              <h2 id="work" className="text-xl font-bold">
                 Work
               </h2>
               <UnitPicker units={content.units} value={chosen} hrefFor={unitHref} />
@@ -345,7 +345,7 @@ function SkillsTable({
     : [{ title: null, rows: skills }];
   return (
     <section aria-labelledby="skills" className="overflow-hidden panel">
-      <h2 id="skills" className="px-5 py-3 text-base font-semibold text-slate-900">
+      <h2 id="skills" className="bar px-5 py-3 text-xl font-bold">
         {title}
       </h2>
       {skills.length === 0 ? (

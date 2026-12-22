@@ -44,8 +44,8 @@ export function StudentsRoster({
 
   return (
     <section aria-labelledby="roster" className="overflow-hidden panel">
-      <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
-        <h2 id="roster" className="text-base font-semibold text-slate-900">
+      <header className="bar flex flex-wrap items-center justify-between gap-3 px-5 py-2">
+        <h2 id="roster" className="text-xl font-bold">
           Students
         </h2>
         <label className="block w-60">

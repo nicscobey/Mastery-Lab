@@ -256,7 +256,7 @@ export function UnitWork({
       })}
 
       <Card className="p-5">
-        <h2 className="text-base font-semibold text-slate-900">Practice on your own</h2>
+        <h2 className="panel-title">Practice on your own</h2>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-slate-600">Try a lab in free play. It doesn&rsquo;t count for a grade.</p>
           <Link href="/labs" className={secondaryButtonClass}>

@@ -241,7 +241,7 @@ export function Webcam({
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(meter * 100)}
-              className="h-2 w-full overflow-hidden rounded-full bg-slate-200"
+              className="h-2 w-full overflow-hidden rounded-full border border-box bg-white"
               data-testid="webcam-meter"
             >
               <div className={`h-full ${good ? "bg-emerald-500" : "bg-amber-500"}`} style={{ width: `${Math.round(meter * 100)}%` }} />

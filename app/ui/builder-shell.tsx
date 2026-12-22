@@ -151,7 +151,7 @@ export function BuilderShell({
           {/* Until the page can save, everything on it waits, and the pill says so: a click then would do nothing. Links still work. */}
           <fieldset disabled={!ready} aria-busy={!ready} data-testid="builder-controls" className={`min-w-0 ${ready ? "" : "cursor-progress"}`}>
             <legend className="sr-only">{{ assessment: "This assessment", practice: "This practice", video: "This video", handin: "This hand-in" }[kind]}</legend>
-            <header className="page-top sticky top-0 z-30 pt-3 pb-3 sideways:relative" data-testid={`${kind}-header`}>
+            <header className="page-top sticky top-0 z-[26] pt-3 pb-3 sideways:relative" data-testid={`${kind}-header`}>
               {breadcrumb}
               <div className="mt-2 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">

@@ -1,6 +1,9 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { seedChoicesClass } from "./choices-seed";
+import { seedFamily } from "./family-seed";
+import { seedGraderClass } from "./grader-seed";
 import { cancelConfirm, closeTour, settled, unit, unitMenu } from "./helpers";
 import { authFile, screenshotDir, seed } from "./seed-data";
 
@@ -44,8 +47,7 @@ const problems = (page: Page) =>
       for (let e: Element | null = el; e; e = e.parentElement) {
         const s = getComputedStyle(e);
         if (s.backgroundImage !== "none" && e.tagName !== "SELECT") return null;
-        // The blue behind a page's top is drawn by its ::before.
-        const bg = rgba(e.classList.contains("page-top") ? getComputedStyle(e, "::before").backgroundColor : s.backgroundColor);
+        const bg = rgba(s.backgroundColor);
         if (bg[3] > 0) layers.push(bg);
         if (bg[3] === 1) break;
       }
@@ -56,7 +58,7 @@ const problems = (page: Page) =>
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
       const words = n.textContent!.trim();
       const el = n.parentElement!;
-      if (!words || el.closest("script, style, option, svg, .rich-text, .sr-only, [disabled], [aria-disabled=true]")) continue;
+      if (!words || el.closest("script, style, option, svg, .rich-text, sup, sub, .sr-only, [disabled], [aria-disabled=true]")) continue;
       if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
       const range = document.createRange();
       range.selectNodeContents(n);
@@ -75,27 +77,40 @@ const problems = (page: Page) =>
       // Off the side, unless it's in something that scrolls or cuts long words short.
       if (box.right > innerWidth + 1) {
         let scrolls = false;
-        for (let e: Element | null = el; e && !e.classList.contains("app-content"); e = e.parentElement)
-          if (/auto|scroll|hidden/.test(getComputedStyle(e).overflowX)) scrolls = true;
+        for (let e: Element | null = el; e && !e.classList.contains("app-content"); e = e.parentElement) {
+          const o = getComputedStyle(e);
+          if (/auto|scroll/.test(o.overflowX) || o.textOverflow === "ellipsis") scrolls = true;
+        }
         if (!scrolls) found.add(`${name} runs off the side`);
       }
     }
+    const wide = document.documentElement.scrollWidth - innerWidth;
+    if (wide > 1) found.add(`the page slides ${wide}px sideways`);
     return [...found];
   });
 
-async function check(page: Page, name: string, url: string) {
+/** Checks the page at four sizes. Without an address: the page as it stands, with whatever is open. */
+async function check(page: Page, name: string, url?: string) {
+  const cdp = url ? null : await page.context().newCDPSession(page);
   for (const [size, [width, height]] of Object.entries(SIZES)) {
-    await page.setViewportSize({ width, height });
-    await page.goto(url);
-    await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-    await settled(page);
-    await page.waitForLoadState("networkidle");
+    if (url) {
+      await page.setViewportSize({ width, height });
+      await page.goto(url);
+      await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+      await settled(page);
+      await page.waitForLoadState("networkidle");
+    } else {
+      // setViewportSize refuses while the page is full screen; this only changes the page's own size.
+      await cdp!.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+    }
     if (process.env.LOOK_SHOTS) {
       mkdirSync(path.join(screenshotDir, "look"), { recursive: true });
-      await page.screenshot({ path: path.join(screenshotDir, "look", `${name}-${size}.png`), fullPage: size !== "sideways" });
+      await page.screenshot({ path: path.join(screenshotDir, "look", `${name}-${size}.png`), fullPage: Boolean(url) && size !== "sideways" });
     }
     expect.soft(await problems(page), `${name}, ${size}`).toEqual([]);
   }
+  await cdp?.detach();
 }
 
 const c = `/classes/${chem.id}`;
@@ -166,4 +181,78 @@ test.describe("student", () => {
 test("signing in: easy to see at every size", async ({ page }) => {
   await check(page, "login", "/login");
   await check(page, "signup", "/signup");
+});
+
+async function signIn(page: Page, email: string) {
+  await page.context().clearCookies();
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(seed.password);
+  await page.locator('form button[type="submit"]').click();
+  await expect(page).not.toHaveURL(/\/login/);
+}
+
+test("menus, a pop-up, practice and an assessment, while they're open: easy to see at every size", async ({ page, browserName }) => {
+  test.setTimeout(240_000);
+  const k = await seedChoicesClass(`k88-${browserName}`);
+  const cls = `/classes/${k.courseId}`;
+  await signIn(page, k.teacherEmail);
+  await page.goto("/");
+  await closeTour(page);
+  await check(page, "question", `${cls}/skills/${k.otherSkillId}/questions/new`);
+  await check(page, "assessment", `${cls}/tests/${k.quizId}`);
+  await check(page, "assessment-settings", `${cls}/tests/${k.quizId}?tab=settings`);
+  await check(page, "assessment-results", `${cls}/tests/${k.quizId}?tab=results`);
+  await check(page, "class-grades", `${cls}/grades?unit=all`);
+  await page.goto(`${cls}/units`);
+  await settled(page);
+  await page.locator("summary", { hasText: "+ New" }).click();
+  await check(page, "new-menu");
+
+  await signIn(page, k.studentEmail);
+  await page.goto(`/assignments/${k.assignmentId}`);
+  await page.getByRole("button", { name: /^(Start|Continue) practice$/ }).click();
+  await expect(page).toHaveURL(/\/attempts\//);
+  await closeTour(page);
+  const run = page.getByRole("button", { name: "Start run" });
+  await expect(run.or(page.getByTestId("prompt")).first()).toBeVisible();
+  if (await run.isVisible()) {
+    await check(page, "practice-start");
+    await run.click();
+  }
+  await expect(page.getByTestId("prompt")).toBeVisible();
+  await check(page, "practice-question");
+  await page.locator("label", { hasText: "Iron" }).getByRole("checkbox").check({ force: true });
+  await page.locator("label", { hasText: "Neon" }).getByRole("checkbox").check({ force: true });
+  await page.getByTestId("check-answer").click();
+  await expect(page.getByTestId("answer-result")).toBeVisible();
+  await check(page, "practice-wrong");
+
+  const main = page.getByRole("main");
+  await page.goto(`/tests/${k.periodQuizId}`);
+  await check(page, "sitting-start");
+  await main.getByTestId("start-test").click();
+  await main.getByTestId("enter-fullscreen").click();
+  await expect(main.getByTestId("test-question").first()).toBeVisible();
+  await check(page, "sitting");
+  await main.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(main.getByTestId("submit-confirm")).toBeVisible();
+  await check(page, "sitting-submit");
+});
+
+test("a parent's pages and a class with hand-ins: easy to see at every size", async ({ page, browserName }) => {
+  test.setTimeout(300_000);
+  const f = await seedFamily(`k88f-${browserName}`);
+  await signIn(page, f.parent.email);
+  await closeTour(page);
+  await check(page, "family", "/family");
+  // Pictures are of a big class (62 students); the everyday run needs only two.
+  const g = await seedGraderClass({ students: process.env.LOOK_SHOTS ? 62 : 2, pages: 1, label: `k88g-${browserName}` });
+  await signIn(page, g.teacherEmail);
+  await page.goto("/");
+  await closeTour(page);
+  await check(page, "big-grades", `/classes/${g.courseId}/grades?unit=all`);
+  await check(page, "big-students", `/classes/${g.courseId}/students`);
+  await check(page, "hand-in", `/classes/${g.courseId}/hand-ins/${g.handInId}`);
+  await check(page, "hand-in-results", `/classes/${g.courseId}/hand-ins/${g.handInId}?tab=results`);
 });

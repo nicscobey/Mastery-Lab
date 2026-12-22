@@ -152,7 +152,7 @@ function ProgressTable({ courseId, reviewId, rows, now, archived }: { courseId: 
               </div>
               <div className="min-w-0">
                 <div
-                  className="flex h-2.5 overflow-hidden rounded-full bg-slate-200"
+                  className="flex h-2.5 overflow-hidden rounded-full border border-box bg-white"
                   role="img"
                   aria-label={bar.text}
                 >
@@ -357,7 +357,7 @@ function AssignPlanner({
 
   return (
     <section id="assign-planner" aria-labelledby={`${id}-heading`} className="scroll-mt-24 space-y-5 panel p-5" data-testid="assign-planner">
-      <h2 id={`${id}-heading`} className="text-base font-semibold text-slate-900">
+      <h2 id={`${id}-heading`} className="panel-title">
         {more ? "Assign to more periods" : "Assign"}
       </h2>
 

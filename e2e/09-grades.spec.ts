@@ -46,7 +46,7 @@ test.describe("teacher", () => {
     await expect(page.getByRole("columnheader", { name: /Unit average/ })).toContainText("Scores you’ve shared, due or not.");
 
     // Grouped by period, by name within each.
-    await expect(page.getByRole("rowheader", { name: e1.label, exact: true })).toBeVisible();
+    await expect(page.getByRole("rowheader", { name: e1.label })).toBeVisible();
     await expect(page.getByRole("rowheader", { name: e4.label })).toBeVisible();
     const names = await page.getByTestId("grades-row").getByRole("rowheader").allTextContents();
     expect(names).toEqual([ada.name, gia.name, lee.name, mo.name, quinn.name]);

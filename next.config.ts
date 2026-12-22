@@ -23,6 +23,10 @@ const nextConfig: NextConfig = {
   // checks types as usual.
   ...(process.env.STEMWISE_E2E_BUILD === "1" ? { typescript: { ignoreBuildErrors: true } } : {}),
   cacheComponents: true,
+  // Always build from scratch. The saved build cache kept an old copy of
+  // app/globals.css after the file changed (Dec 22, 2026), so the site was
+  // built without its new styles. Vercel restores that cache between deploys.
+  experimental: { turbopackFileSystemCacheForBuild: false },
   // The 3D titration lab's old address (before the Labs pages). The query
   // (?dev=1, ?preview=1) is passed on.
   async redirects() {

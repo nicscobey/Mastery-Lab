@@ -157,7 +157,7 @@ function GettingStarted({ setup, onlyClass }: { setup: TeacherDashboardData["set
   if (steps.every((s) => s.done)) return null;
   return (
     <Card className="mt-8 p-5">
-      <h2 className="text-base font-semibold text-slate-900">Getting started</h2>
+      <h2 className="panel-title">Getting started</h2>
       <ol className="mt-3 space-y-2">
         {steps.map((s, i) => (
           <li key={s.label} className="flex items-center gap-3 text-sm">

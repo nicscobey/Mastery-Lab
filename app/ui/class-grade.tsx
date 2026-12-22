@@ -207,9 +207,9 @@ export function StudentGradeSummary({ g, courseId }: { g: StudentClassGrade; cou
       className="scroll-mt-6 overflow-hidden panel"
       data-testid="student-class-grade"
     >
-      <header className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
+      <header className="bar flex flex-wrap items-start justify-between gap-3 px-5 py-3">
         <div>
-          <h2 id="class-grade" className="text-base font-semibold text-slate-900">
+          <h2 id="class-grade" className="text-xl font-bold">
             Class grade
           </h2>
           <p className="mt-0.5 text-sm text-slate-600">

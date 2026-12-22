@@ -250,7 +250,7 @@ function VideoTabPanel({
         </p>
         <section aria-labelledby="video-questions" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="video-questions" className="text-sm font-semibold text-slate-900">
+            <h2 id="video-questions" className="text-xl font-bold text-slate-900">
               Questions{questions.length ? ` (${questions.length})` : ""}
             </h2>
             {video.source !== "drive" && !disabled && (
@@ -672,10 +672,10 @@ function PeriodsPanel({
     <div className="space-y-6">
       {periods.length > 0 && (
         <section aria-labelledby="video-assigned">
-          <h2 id="video-assigned" className="text-sm font-semibold text-slate-900">
+          <h2 id="video-assigned" className="text-xl font-bold text-slate-900">
             Assigned
           </h2>
-          <div className="mt-2 overflow-x-auto rounded-lg border border-slate-200">
+          <div className="mt-2 overflow-x-auto panel">
             <table className="min-w-full text-sm">
               <thead className="bg-slate-50 text-left text-xs text-slate-600">
                 <tr>
@@ -823,8 +823,8 @@ function AssignPlanner({
     });
   };
   return (
-    <section aria-labelledby="video-assign" className="space-y-4 rounded-lg border border-slate-200 bg-white p-4" data-testid="video-assign">
-      <h2 id="video-assign" className="text-sm font-semibold text-slate-900">
+    <section aria-labelledby="video-assign" className="space-y-4 panel p-5" data-testid="video-assign">
+      <h2 id="video-assign" className="panel-title">
         {first ? "Assign to periods" : "Assign to more periods"}
       </h2>
       <fieldset>

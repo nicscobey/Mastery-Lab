@@ -14,8 +14,8 @@ export function StarWeeks({
   const top = Math.max(1, ...(weeks ?? []).map((w) => w.stars));
   return (
     <section aria-labelledby="star-weeks" className="overflow-hidden panel" data-testid="star-weeks">
-      <header className="px-5 py-3">
-        <h2 id="star-weeks" className="text-base font-semibold text-slate-900">
+      <header className="bar px-5 py-3">
+        <h2 id="star-weeks" className="text-xl font-bold">
           Practice, last 4 weeks
         </h2>
         <p className="text-sm text-slate-600">Days with practice and stars earned each week. Stars only change grades through extra credit you add in Settings.</p>
@@ -43,7 +43,7 @@ export function StarWeeks({
                 <td className="px-3 py-2 tabular-nums text-slate-700">{w.practiceDays} of 7</td>
                 <td className="px-5 py-2">
                   <div className="flex items-center gap-2">
-                    <span className="h-2.5 w-28 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+                    <span className="h-2.5 w-28 overflow-hidden rounded-full border border-box bg-white" aria-hidden="true">
                       <span className="block h-full rounded-full bg-amber-400" style={{ width: `${Math.round((w.stars / top) * 100)}%` }} />
                     </span>
                     <span className="tabular-nums text-slate-800">{w.stars}</span>

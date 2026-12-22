@@ -443,10 +443,10 @@ function PeriodsPanel({
     <div className="space-y-6">
       {periods.length > 0 && (
         <section aria-labelledby="hand-in-assigned">
-          <h2 id="hand-in-assigned" className="text-sm font-semibold text-slate-900">
+          <h2 id="hand-in-assigned" className="text-xl font-bold text-slate-900">
             Assigned
           </h2>
-          <div className="mt-2 overflow-x-auto rounded-lg border border-slate-200">
+          <div className="mt-2 overflow-x-auto panel">
             <table className="min-w-full text-sm">
               <thead className="bg-slate-50 text-left text-xs text-slate-600">
                 <tr>
@@ -602,8 +602,8 @@ function AssignPlanner({
     });
   };
   return (
-    <section aria-labelledby="hand-in-assign" className="space-y-4 rounded-lg border border-slate-200 bg-white p-4" data-testid="hand-in-assign">
-      <h2 id="hand-in-assign" className="text-sm font-semibold text-slate-900">
+    <section aria-labelledby="hand-in-assign" className="space-y-4 panel p-5" data-testid="hand-in-assign">
+      <h2 id="hand-in-assign" className="panel-title">
         {first ? "Assign to periods" : "Assign to more periods"}
       </h2>
       <fieldset>

@@ -360,7 +360,7 @@ function Sharing({ content, detail }: { content: ClassContent; detail: ClassSkil
 
   return (
     <Card className="space-y-5 p-5">
-      <h2 className="text-base font-semibold text-slate-900">Other classes</h2>
+      <h2 className="panel-title">Other classes</h2>
       {skill.home ? (
         sharedWith.length > 0 && (
           <ul className="space-y-1.5 text-sm">

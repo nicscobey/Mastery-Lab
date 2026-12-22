@@ -158,7 +158,7 @@ export function PracticeOverview({ overview: a, back }: { overview: Overview; ba
 
         <div className="space-y-6">
           <Card className="p-5">
-            <h2 className="text-base font-semibold text-slate-900">Practice</h2>
+            <h2 className="panel-title">Practice</h2>
             <p className="mt-1 mb-4 text-sm text-slate-600">
               Cards keep coming until you end the session, mixing your skills. Questions come back so you can
               show you&rsquo;ve got them, and get faster.

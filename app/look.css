@@ -418,13 +418,11 @@
   z-index: 25;
   color: #fff;
 }
-/* The blue runs from the menu to the right edge, however narrow the page's own column is (.app-content clips it). */
-.page-top::before {
-  content: "";
-  position: absolute;
-  inset: 0 -100vw;
-  z-index: -1;
+/* The blue runs from the menu to the right edge, however narrow the page's own column is (.app-content clips it).
+   A border image paints outside its box without adding anything to scroll to. */
+.page-top {
   background: var(--color-topblue);
+  border-image: linear-gradient(var(--color-topblue), var(--color-topblue)) fill 0 / 0 / 0 100vw;
 }
 .app-content {
   overflow-x: clip;
@@ -434,8 +432,9 @@
     color: #000;
     margin-bottom: 1rem;
   }
-  .page-top::before {
-    display: none;
+  .page-top {
+    background: none;
+    border-image: none;
   }
 }
 
@@ -540,6 +539,23 @@
 .bar {
   background: var(--color-navy);
   color: #fff;
+}
+/* A title at the top of a panel that has its own space around it (p-5, or p-4 and p-6). */
+.panel-title {
+  margin: -1.25rem -1.25rem 1rem !important; /* over the panel's own space-y */
+  border-radius: 8.5px 8.5px 0 0;
+  padding: 0.75rem 1.25rem;
+  background: var(--color-navy);
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  font-weight: 700;
+  color: #fff;
+}
+@media print {
+  .panel-title {
+    background: none;
+    color: #000;
+  }
 }
 .panel > .bar:first-child {
   border-radius: 8.5px 8.5px 0 0;
@@ -1314,6 +1330,20 @@ p[class*="rounded"]:is([class*="bg-amber-50"], [class*="bg-red-50"]):not(.messag
 
 }
 
+/* Chips on blue: white edges; the chosen one is white. */
+:is(.page-top, .bar) .chip:not(.paper *) {
+  border-color: #fff;
+  background: transparent;
+  color: #fff;
+}
+:is(.page-top, .bar) .chip:not(.paper *):hover {
+  background: rgb(255 255 255 / 0.16);
+}
+:is(.page-top, .bar) .chip:is([aria-current="page"], [aria-pressed="true"]):not(.paper *) {
+  background: #fff;
+  color: var(--color-navy);
+}
+
 /* ---- Focus: gold, with a navy ring inside it so it shows on white too ---- */
 :is(a, button, input, select, textarea, summary, [tabindex="0"]:not([role="tabpanel"])):focus-visible:not(.lab-scene :not(.paper *)) {
   outline: 3px solid var(--color-gold);
@@ -1332,5 +1362,27 @@ body:has([data-focus-page]) .app-nav {
 @media (min-width: 1024px) {
   body:has([data-focus-page]) .app-content {
     padding-left: 0;
+  }
+}
+
+/* Unit rows on a narrow computer or tablet: the picture says the kind, so the name has room. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .unit-item[draggable] [data-kind-tag] {
+    width: auto;
+  }
+  .unit-item[draggable] [data-kind-tag] > span:last-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* Labels only read aloud are placed absolutely: kept inside their box, they can't widen the whole page on a phone. */
+@layer components {
+  .panel,
+  .overflow-x-auto {
+    position: relative;
   }
 }

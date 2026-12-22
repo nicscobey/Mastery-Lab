@@ -248,7 +248,7 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
             <ul className="divide-y divide-slate-100">
               {attention.slice(0, ATTENTION_SHOWN).map((item) => (
                 <li key={item.key} className="flex flex-wrap items-start gap-x-3 gap-y-1 px-5 py-3 text-sm">
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 basis-52">
                     <p>
                       <Link
                         href={studentPath(courseId, item.studentId)}

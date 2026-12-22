@@ -254,7 +254,7 @@ function Categories({
             <div className="mt-3 flex flex-wrap gap-2">
               <button
                 type="button"
-                className={primaryButtonClass}
+                className={`${primaryButtonClass} max-w-full whitespace-normal`}
                 onClick={() => {
                   const next = STARTING_CATEGORIES.map((c) => ({ key: nextKey.current++, id: null, name: c.name, weight: String(c.weight), items: 0 }));
                   commit(next, weighted, true);
