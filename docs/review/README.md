@@ -32,11 +32,13 @@ Branch `hand-in-scan` (from `main`), not pushed. Review and hand test:
 from a wrong setting on the live site, now corrected. The computer's camera
 now takes a picture only when it sees a page, once per page, cropped to the
 page. No migration.
+
 # Two fixes from the Dec 21 hand test (Dec 21, 2026)
 
 Branch `hand-test-fixes` (from `main`), not pushed. Review and hand test:
 `docs/review/hand-test-fixes.md`. A picture added inside a bulleted list is
 kept, and the Units page no longer freezes on a big class. No migration.
+
 # Class grade (Dec 21, 2026)
 
 Branch `class-grade` (from `main`), not pushed. Review and hand test:
@@ -51,6 +53,7 @@ Branch `class-grade` (from `main`), not pushed. Review and hand test:
 - Once a class has categories, graded work can't be assigned without one.
 - Students see their grade as soon as the first score is graded and shared.
 - Two migrations, one new column; the database goes first.
+
 # A bigger, livelier Salty and bigger practice questions (Dec 21, 2026)
 
 Branch `bigger-salty`. Review and hand test: `docs/review/bigger-salty.md`.
@@ -968,6 +971,7 @@ Nothing pushed or deployed. Branches in order: `date-proof-tests` →
   "Preview: nothing is saved." no longer covers "← Back to bench"; it
   sits beside the Menu. No migrations. Review:
   `docs/review/lab-preview-note.md`.
+
 # Queue, Dec 12, 2026
 
 Working through `docs/queue.md`. Nothing pushed or deployed.
