@@ -25,6 +25,12 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Release Dec 21c: the next four entries together (Dec 22, 2026)
+
+Branch `release-dec21c`: photo hand-ins, two bug fixes, the class grade and a
+bigger Salty. Two migrations, database first. Details and checks:
+`docs/review/release-dec21c.md`.
+
 # The QR code error, and the computer camera waits for a page (Dec 21, 2026)
 
 Branch `hand-in-scan` (from `main`), not pushed. Review and hand test:
