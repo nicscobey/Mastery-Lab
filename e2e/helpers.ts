@@ -57,6 +57,7 @@ export const resultsRow = (page: Page, label: string) => page.getByTestId("resul
 /** Picks from a row's "Move to…" menu, whose units are filled in when it gets the focus (units-board.tsx). */
 export async function moveTo(page: Page, menu: string, unitTitle: string) {
   const select = page.getByLabel(menu);
+  await expect(select).toBeEnabled(); // off until the page is ready, and what's off can't take the focus
   await select.focus();
   await select.selectOption({ label: unitTitle });
 }
