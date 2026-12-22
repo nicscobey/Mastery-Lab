@@ -12,11 +12,11 @@ Every push to a branch other than `main` (and every pull request) runs
 |---|---|---|
 | Typecheck, lint, unit tests, build | as before | about 1.5 min |
 | Database suite | its own throwaway PostgreSQL, as `cd supabase/tests && npm test` | about 4.5 min |
-| Browser lanes a, b, c, quiet | each on its own computer: its own local Supabase in Docker, the test build, Chromium and WebKit | 4.5 to 13 min |
+| Browser lanes a, b, c, quiet | each on its own computer: its own local Supabase in Docker, the test build, Chromium and WebKit | 5 to 25 min |
 | Browser suite (all lanes) | merges the lanes into one report and prints "Full suite (cloud…): …" | under 1 min |
 
-**Whole run: about 14 minutes** from push to green (lane c is the
-longest). The repository is public now (Dec 22), so GitHub's checks are
+**Whole run: about 27 minutes** from push to green (lane c is the
+longest; it was 14 minutes before main gained about 170 more tests on Dec 21). The repository is public now (Dec 22), so GitHub's checks are
 free with no monthly limit; while it was private a run used about 45 of
 the 2,000 free minutes a month. A newer push to the same
 branch cancels the run still going.
