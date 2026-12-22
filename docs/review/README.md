@@ -32,6 +32,11 @@ Branch `hand-in-scan` (from `main`), not pushed. Review and hand test:
 from a wrong setting on the live site, now corrected. The computer's camera
 now takes a picture only when it sees a page, once per page, cropped to the
 page. No migration.
+# Two fixes from the Dec 21 hand test (Dec 21, 2026)
+
+Branch `hand-test-fixes` (from `main`), not pushed. Review and hand test:
+`docs/review/hand-test-fixes.md`. A picture added inside a bulleted list is
+kept, and the Units page no longer freezes on a big class. No migration.
 
 # Roles: parents and the Admin page (Dec 21, 2026)
 

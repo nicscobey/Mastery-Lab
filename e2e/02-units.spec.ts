@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { acceptConfirm, practiceIn, settled, skillsIn, unit, unitMenu } from "./helpers";
+import { acceptConfirm, moveTo, practiceIn, settled, skillsIn, unit, unitMenu } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // Browser test list items 10-18: the Units tab. Runs in order: each test
@@ -71,7 +71,7 @@ test("14a. ↑ and ↓ reorder skills and practice, and the order survives a rel
 });
 
 test("14b. Move to… another unit", async ({ page }) => {
-  await page.getByLabel("Move Moles quiz to another unit").selectOption({ label: "Unit 3: Gases" });
+  await moveTo(page, "Move Moles quiz to another unit", "Unit 3: Gases");
   await expect(practiceIn(page, "Unit 2: Moles")).toHaveText(["Moles practice"]);
   await expect(unit(page, "Unit 3: Gases")).toContainText("1 practice · 1 lab · 1 skill · not started");
   await unit(page, "Unit 3: Gases").getByRole("button", { name: "Unit 3: Gases" }).click();
@@ -167,9 +167,9 @@ test("10 + 13. a class with no units: Create your first unit; No unit goes when 
   await page.getByRole("button", { name: "Add unit" }).click();
   await expect(unit(page, "Unit 1: Motion")).toBeVisible();
   await expect(page.getByRole("button", { name: "Create your first unit" })).toHaveCount(0);
-  await page.getByLabel("Move Vectors practice to another unit").selectOption({ label: "Unit 1: Motion" });
+  await moveTo(page, "Move Vectors practice to another unit", "Unit 1: Motion");
   await expect(practiceIn(page, "Unit 1: Motion")).toHaveText(["Vectors practice"]);
-  await page.getByLabel("Move Vectors to another unit").selectOption({ label: "Unit 1: Motion" });
+  await moveTo(page, "Move Vectors to another unit", "Unit 1: Motion");
   await expect(skillsIn(page, "Unit 1: Motion")).toHaveText(["Vectors"]);
   await expect(unit(page, "No unit")).toHaveCount(0);
 });

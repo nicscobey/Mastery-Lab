@@ -180,6 +180,9 @@ const PICTURE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 const isFilePicture = (el: El) => el.attrs.has("data-file-picture");
 const isFileCard = (el: El) => el.attrs.has("data-file");
 export const FILE_PICTURE_SIZES = ["small", "medium", "full"] as const;
+/** Blocks that are their attributes, not their text: flattening one to its words would lose it. */
+const isWhole = (el: El) => isBlockMath(el) || isEmbed(el) || isFilePicture(el) || isFileCard(el) || isQuestionPicture(el);
+const holdsWhole = (n: Node): boolean => typeof n !== "string" && (isWhole(n) || n.kids.some(holdsWhole));
 const oneLine = (t: string | undefined, max: number) => (t ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 const whole = (t: string | undefined, max: number) => (/^[0-9]{1,10}$/.test(t ?? "") && Number(t) >= 1 && Number(t) <= max ? String(Number(t)) : null);
 
@@ -362,8 +365,11 @@ class Writer {
       if (k.tag === "li") items.push(this.item(k, depth, nesting, task));
       else if ((k.tag === "ul" || k.tag === "ol") && items.length) {
         // A list straight inside a list belongs to the item before it.
-        const nested = nesting < 4 ? this.list(k, depth + 1, nesting + 1) : this.flatItems(k);
-        items[items.length - 1] = items[items.length - 1].replace(/<\/li>$/, `${nested}</li>`);
+        const nested = nesting < 4 ? this.list(k, depth + 1, nesting + 1) : this.flatItems(k, depth + 1);
+        items[items.length - 1] = items[items.length - 1].replace(/<\/li>$/, () => `${nested}</li>`);
+      } else if (holdsWhole(k)) {
+        // A picture or file between two items: an item of its own.
+        items.push(this.item({ tag: "li", attrs: new Map(), kids: [k] }, depth, nesting, task));
       } else {
         const inner = this.inline([k], new Set());
         if (inner) items.push(`<li>${inner}</li>`);
@@ -374,45 +380,83 @@ class Writer {
     return body ? `<${tag}${task ? ' data-type="taskList"' : ""}>${body}</${tag}>` : "";
   }
 
-  /** Items of a list nested too deep, as plain items. */
-  private flatItems(el: El): string {
+  /** Items of a list nested too deep, as plain items (with their pictures and files). */
+  private flatItems(el: El, depth: number): string {
     return el.kids
       .filter((k): k is El => typeof k !== "string" && k.tag === "li")
-      .map((li) => this.inline(li.kids, new Set()))
+      .map((li) => this.inline(li.kids, new Set()) + this.wholes(li.kids, depth))
       .filter(Boolean)
       .map((t) => `<li>${t}</li>`)
       .join("");
   }
 
+  /** The pictures, files, videos and math blocks anywhere inside, in order. */
+  private wholes(kids: Node[], depth: number): string {
+    return kids.map((k) => (typeof k === "string" ? "" : isWhole(k) ? this.block(k, depth + 1) : this.wholes(k.kids, depth))).join("");
+  }
+
+  /** Blocks an item keeps as they are, where the level allows them; other blocks become lines of the item. */
+  private keepsShape(el: El): boolean {
+    const L = this.level;
+    const c = classes(el);
+    if (el.tag === "table") return allows.tables(L);
+    if (el.tag === "blockquote") return allows.quote(L);
+    if (el.tag === "details") return allows.collapsible(L);
+    if (el.tag === "hr") return allows.divider(L);
+    if (el.tag !== "div") return false;
+    return (c.has("cols") && allows.columns(L)) || (c.has("box") && BOX_KINDS.some((k) => c.has(`box-${k}`)) && allows.boxes(L));
+  }
+
   private item(li: El, depth: number, nesting: number, task: boolean): string {
-    // Inline text, paragraphs inside the item (joined with line breaks), and nested lists.
-    const parts: string[] = [];
-    const lists: string[] = [];
+    // Inline text, paragraphs inside the item (joined with line breaks), nested
+    // lists, and what stays whole (pictures, files, videos, math, tables, boxes…),
+    // in the order they come.
+    let out = "";
+    let afterText = false;
+    const addText = (t: string) => {
+      if (!t.trim()) return;
+      out += afterText ? `<br>${t}` : t;
+      afterText = true;
+    };
+    const addBlock = (html: string) => {
+      if (!html) return;
+      out += html;
+      afterText = false;
+    };
     const walk = (kids: Node[]) => {
       let run: Node[] = [];
       const flush = () => {
-        const t = this.inline(run, new Set());
-        if (t) parts.push(t);
+        addText(this.inline(run, new Set()));
         run = [];
       };
       for (const k of kids) {
-        if (typeof k !== "string" && (k.tag === "ul" || k.tag === "ol")) {
+        if (typeof k === "string") run.push(k);
+        else if (k.tag === "ul" || k.tag === "ol") {
           flush();
-          lists.push(nesting < 4 ? this.list(k, depth + 1, nesting + 1) : this.flatItems(k));
-        } else if (typeof k !== "string" && isBlock(k)) {
+          addBlock(nesting < 4 ? this.list(k, depth + 1, nesting + 1) : this.flatItems(k, depth + 1));
+        } else if (isWhole(k)) {
+          flush();
+          const html = this.block(k, depth + 1);
+          // What this level shows as words instead (a link, a caption) is a line of the item.
+          const words = /^<p>([\s\S]*)<\/p>$/.exec(html);
+          if (words) addText(words[1]);
+          else addBlock(html);
+        } else if (this.keepsShape(k)) {
+          flush();
+          addBlock(this.block(k, depth + 1));
+        } else if (isBlock(k) || holdsWhole(k)) {
           flush();
           walk(k.kids);
-        } else if (typeof k !== "string" && (k.tag === "label" || k.tag === "input")) {
+        } else if (k.tag === "label" || k.tag === "input") {
           // A checklist's checkbox: the item's data-checked says it.
         } else run.push(k);
       }
       flush();
     };
     walk(li.kids);
-    const text = parts.join("<br>");
-    if (!text && !lists.join("")) return "";
+    if (!out) return "";
     const checked = task ? ` data-checked="${li.attrs.get("data-checked") === "true" ? "true" : "false"}"` : "";
-    return `<li${checked}>${text}${lists.join("")}</li>`;
+    return `<li${checked}>${out}</li>`;
   }
 
   private table(el: El, depth: number): string {
@@ -657,6 +701,8 @@ export function richToPlain(html: string | null | undefined, level: RichLevel = 
       .replace(/<div data-file-picture="[^"]*" data-alt="([^"]*)" data-caption="([^"]*)"[^>]*><\/div>/g, (_, alt: string, cap: string) => `\n${cap || alt}\n`)
       .replace(/<div data-file="[^"]*" data-name="([^"]*)"[^>]*><\/div>/g, "\n$1\n")
       .replace(/<img [^>]*alt="([^"]*)"[^>]*>/g, " $1 ")
+      // In a list item, a table or box can come straight after its words.
+      .replace(/([^>\n])<(table|blockquote|details|hr|div class)\b/g, "$1\n<$2")
       .replace(/<\/p><\/(td|th)>/g, "</$1>")
       .replace(/<\/(td|th)>/g, " | ")
       .replace(/<br>|<hr>|<\/(p|li|h[2-4]|tr|summary|blockquote|div)>/g, "\n")

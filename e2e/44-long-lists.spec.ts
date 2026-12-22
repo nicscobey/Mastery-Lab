@@ -44,6 +44,43 @@ test("the class opens with 240 skills, each with its real number of questions", 
   await expect(counts.filter({ hasText: "10 questions" }).filter({ hasNotText: "needed" })).toHaveCount(1);
 });
 
+// Dec 21 hand test: an imported class with 37 units froze its Units page for
+// 12 seconds. Every unit's menu listed every item in the class, open or not.
+test("the Units page fills its long menus only when they're used, and they still move things", async ({ page }) => {
+  await page.goto(`/classes/${big.courseId}/units`);
+  const rowMenu = page.getByLabel("Move Skill 001 to another unit");
+  await expect(rowMenu).toBeEnabled();
+  await page.locator("summary", { hasText: "+ New" }).click();
+  await page.getByRole("menuitem", { name: "Unit", exact: true }).click();
+  await page.getByLabel("New unit").fill("Unit 2: Empty");
+  await page.getByRole("button", { name: "Add unit", exact: true }).click();
+  const empty = page.getByRole("region", { name: "Unit 2: Empty", exact: true });
+  await expect(empty).toBeVisible();
+  await page.reload();
+  await expect(rowMenu).toBeEnabled();
+  // 248 rows and 2 units: before, over 500 options; now only each menu's own first line.
+  const filled = page.locator("main option:not([disabled])").filter({ hasText: /Skill \d{3}|Practice \d|Unit \d/ });
+  await expect(filled).toHaveCount(0);
+
+  // The unit's menu lists everything once it's open, moves one, and empties again.
+  await empty.locator("summary", { hasText: "+ Add to unit" }).click();
+  const elsewhere = empty.getByLabel("Move here from elsewhere");
+  await expect(elsewhere.locator("option:not([disabled])")).toHaveCount(248);
+  await elsewhere.selectOption({ label: "Skill · Skill 002 (Unit 1: Everything)" });
+  await expect(page.getByLabel("Move Skill 002 to another unit")).toHaveCount(0);
+  await expect(empty).toContainText("1 skill");
+  await expect(filled).toHaveCount(0);
+
+  // A row's menu, by keyboard focus and by pointer.
+  await rowMenu.focus();
+  await expect(rowMenu.locator("option", { hasText: "Unit 2: Empty" })).toHaveCount(1);
+  await rowMenu.selectOption({ label: "Unit 2: Empty" });
+  await expect(empty).toContainText("2 skills");
+  const third = page.getByLabel("Move Skill 003 to another unit");
+  await third.hover();
+  await expect(third.locator("option", { hasText: "Unit 2: Empty" })).toHaveCount(1);
+});
+
 test("the class's other pages open too", async ({ page }) => {
   for (const path of ["", "/students", `/skills/${big.lastSkill}`]) {
     await page.goto(`/classes/${big.courseId}${path}`);

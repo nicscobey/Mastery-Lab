@@ -53,3 +53,11 @@ export async function settled(page: Page) {
 
 /** A period's row in an assessment's "Periods & results" table (shown once it's assigned). */
 export const resultsRow = (page: Page, label: string) => page.getByTestId("results-row").filter({ hasText: label });
+
+/** Picks from a row's "Move to…" menu, whose units are filled in when it gets the focus (units-board.tsx). */
+export async function moveTo(page: Page, menu: string, unitTitle: string) {
+  const select = page.getByLabel(menu);
+  await expect(select).toBeEnabled(); // off until the page is ready, and what's off can't take the focus
+  await select.focus();
+  await select.selectOption({ label: unitTitle });
+}

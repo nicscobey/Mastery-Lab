@@ -82,3 +82,60 @@ test("a Word file is a download only: browsers can't show it", () => {
   assert.match(out, /<span class="file-kind">Document<\/span>/);
   assert.match(out, /file-download/);
 });
+
+// Dec 21 hand test: a picture added while the cursor was in a bulleted list
+// said Saved, then was gone after a reload.
+const pic = `<div data-file-picture="${ID}" data-alt="A flask" data-caption="" data-size="full" data-width="640" data-height="480"></div>`;
+const card = `<div data-file="${ID2}" data-name="Lab.pdf" data-bytes="2048" data-mime="application/pdf"></div>`;
+const embed = '<div data-embed="youtube" data-id="dQw4w9WgXcQ" data-title="Moles" data-aspect="16:9"></div>';
+const mathBlock = '<div data-math-block="n = m/M"></div>';
+const full = (html: string) => sanitizeRich(html, "full");
+const keeps = (html: string, want: string, level: "short" | "question" | "full" = "full") => {
+  const once = sanitizeRich(html, level);
+  assert.equal(once, want);
+  assert.equal(sanitizeRich(once, level), want, "saving it again changes nothing");
+};
+
+test("a picture, file, video or math block in a list item is kept, in its place", () => {
+  // As the editor writes it: words in a paragraph, then the block.
+  for (const x of [pic, card, embed, mathBlock]) {
+    keeps(`<ul><li><p>Look</p>${x}</li><li><p>Next</p></li></ul>`, `<ul><li>Look${x}</li><li>Next</li></ul>`);
+    keeps(`<ol><li><p>Look</p>${x}<p>then write</p></li></ol>`, `<ol><li>Look${x}then write</li></ol>`);
+  }
+  // Nothing else in the item, two in a row, and one before a nested list.
+  keeps(`<ul><li><p></p>${pic}</li></ul>`, `<ul><li>${pic}</li></ul>`);
+  keeps(`<ul><li><p>Both</p>${pic}${card}</li></ul>`, `<ul><li>Both${pic}${card}</li></ul>`);
+  keeps(`<ul><li><p>a</p>${pic}<ul><li><p>b</p>${card}</li></ul></li></ul>`, `<ul><li>a${pic}<ul><li>b${card}</li></ul></li></ul>`);
+});
+
+test("a picture in a checklist item, between items, inside bold, or nested too deep is kept", () => {
+  keeps(
+    `<ul data-type="taskList"><li data-checked="true"><label><input type="checkbox" checked><span></span></label><div><p>Goggles</p>${pic}</div></li></ul>`,
+    `<ul data-type="taskList"><li data-checked="true">Goggles${pic}</li></ul>`,
+  );
+  keeps(`<ul><li>a</li>${pic}<li>b</li></ul>`, `<ul><li>a</li><li>${pic}</li><li>b</li></ul>`);
+  assert.ok(full(`<ul><li><b>${pic}</b></li></ul>`).includes(pic));
+  const deep = "<ul><li>x".repeat(7) + pic + "</li></ul>".repeat(7);
+  assert.equal(full(deep).split(pic).length, 2, "there once");
+});
+
+test("a table, box, quote or collapsible in a list item keeps its shape at Full; below, its words", () => {
+  const table = "<table><tbody><tr><td><p>a</p></td><td><p>b</p></td></tr></tbody></table>";
+  const box = '<div class="box box-tip"><p>tip</p></div>';
+  const details = "<details><summary>Show</summary><p>hidden</p></details>";
+  for (const x of [table, box, details, "<blockquote><p>said</p></blockquote>"]) keeps(`<ul><li><p>See</p>${x}</li></ul>`, `<ul><li>See${x}</li></ul>`);
+  assert.equal(sanitizeRich(`<ul><li><p>See</p>${table}</li></ul>`, "short"), "<ul><li>See<br>a<br>b</li></ul>");
+  assert.equal(richToPlain(`<ul><li>See${table}</li></ul>`), "See\na | b");
+});
+
+test("below Full, a stored file in a list item keeps its words, and a video is a link", () => {
+  assert.equal(sanitizeRich(`<ul><li>See${card}</li></ul>`, "question"), "<ul><li>See<br>Lab.pdf</li></ul>");
+  assert.match(sanitizeRich(`<ul><li>See${embed}</li></ul>`, "short"), /^<ul><li>See<br><a href="https:[^"]*"[^>]*>Moles<\/a><\/li><\/ul>$/);
+});
+
+test("a picture in a list item is drawn, and counts as used (so clean-up never removes it)", () => {
+  const html = `<ul><li>Look${pic}</li></ul>`;
+  const files = { [ID]: { url: "https://x.example/p", downloadUrl: null, name: "p.png", bytes: 10, mime: "image/png" } };
+  assert.match(renderRich(html, "full", undefined, { files }), /<li>Look<figure class="file-picture size-full"><img src="https:\/\/x\.example\/p" alt="A flask"/);
+  assert.deepEqual(contentFileIds(html), [ID]);
+});

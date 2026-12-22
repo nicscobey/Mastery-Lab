@@ -286,6 +286,24 @@ turns skill levels into the report-card grade. Never "mastery" on screen.
 Skipped on purpose: Canvas Inbox, Attendance, Conferences, Collaborations,
 separate Pages/Files/Outcomes areas, Blueprint courses, analytics charts.
 
+## New ideas (2026-12-21): small things seen in the hand test
+
+None of these stops anyone; found while testing the live site.
+
+- **Grader:** "/ 5" beside Total wraps onto a second line.
+- **Units:** after "+ Add to unit → File", the form opens at the bottom of
+  the unit, often off screen. Scroll to it.
+- **Practice preview:** "Saved · 0 of 17 answered" shows next to "nothing is
+  saved".
+- **Hand-in, just assigned:** the name is selected, so typing renames it.
+- **Assigned items** still show "Students see nothing until you Assign".
+- **Periods & dates:** the "Last time to hand in" box sits a little higher
+  than the others.
+- **Picture panel** stays open after a picture is added.
+- **Density lab:** the tooltip says "Put the sample 3 back".
+- **Student hand-in and video pages** show the type as a colored pill, not
+  the gray icon and word used elsewhere.
+
 ## New ideas (2026-12-21)
 
 ### Hand-in instructions in the one editor — built (branch `hand-in-editor`, Dec 21; see `docs/review/hand-in-editor.md`)
