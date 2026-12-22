@@ -5,8 +5,9 @@ import { closeTour, settled, unit } from "./helpers";
 
 // Webcam and phone handoff, H2 (docs/hand-in-grader-calendar-design.md,
 // Part 1; docs/review/hand-in-camera.md): the student takes pages with the
-// computer's camera (a fake camera that films printed lines: the meter says
-// sharp, Take picture turns on, and it takes one by itself when steady), a
+// computer's camera (a fake camera that films a person, then a page held up:
+// nothing is taken with no page in view, then one picture per page, cropped to
+// the page), a
 // refused camera gives a plain message, and a phone that types the short code
 // at /h (no sign-in) sees only the first name and the title, sends a photo
 // that shows up on the computer "from phone", and is refused once the work is
@@ -22,21 +23,46 @@ let studentUrl = "";
 
 const cards = (page: Page) => page.getByTestId("draft-page");
 
-/** A fake camera: black lines of "writing" on white paper, redrawn every frame. */
-async function fakeCamera(page: Page, mode: "sharp" | "denied") {
+/** A fake camera: someone in a room, who holds up a page of writing when `window.holdPage` is true. */
+async function fakeCamera(page: Page, mode: "live" | "denied") {
   await page.addInitScript((m) => {
     const fake = async () => {
       if (m === "denied") throw new DOMException("Permission denied", "NotAllowedError");
       const canvas = document.createElement("canvas");
-      canvas.width = 640;
-      canvas.height = 480;
+      canvas.width = 1280;
+      canvas.height = 720;
       const ctx = canvas.getContext("2d")!;
+      const oval = (x: number, y: number, rx: number, ry: number, color: string) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      };
       const draw = () => {
+        ctx.fillStyle = "#8a8378";
+        ctx.fillRect(0, 0, 1280, 720);
+        // A poster with sharp print behind them: the whole picture is "sharp" with no page in it.
+        ctx.fillStyle = "#3a5a7a";
+        ctx.fillRect(40, 60, 260, 330);
         ctx.fillStyle = "#fff";
-        ctx.fillRect(0, 0, 640, 480);
-        ctx.fillStyle = "#000";
-        ctx.font = "22px sans-serif";
-        for (let y = 40; y < 470; y += 30) ctx.fillText("2 H2 + O2 -> 2 H2O   n = m / M = 4.0 g / 2.0 g/mol", 20, y);
+        ctx.font = "26px sans-serif";
+        for (let y = 100; y < 380; y += 32) ctx.fillText("PERIODIC TABLE", 55, y);
+        oval(640, 760, 380, 270, "#e8e8e8"); // a white shirt
+        oval(640, 250, 160, 200, "#32261e");
+        oval(640, 300, 125, 170, "#d6a082");
+        oval(590, 270, 18, 10, "#1e1919");
+        oval(690, 270, 18, 10, "#1e1919");
+        if ((window as unknown as { holdPage?: boolean }).holdPage) {
+          ctx.save();
+          ctx.translate(640, 370);
+          ctx.rotate(0.05);
+          ctx.fillStyle = "#f4f2ea";
+          ctx.fillRect(-240, -310, 480, 620);
+          ctx.fillStyle = "#1d2a55";
+          ctx.font = "22px sans-serif";
+          for (let y = -260; y < 290; y += 34) ctx.fillText("2 H2 + O2 -> 2 H2O   n = m / M = 2.0 mol", -215, y);
+          ctx.restore();
+        }
         requestAnimationFrame(draw);
       };
       draw();
@@ -45,6 +71,8 @@ async function fakeCamera(page: Page, mode: "sharp" | "denied") {
     Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: fake } });
   }, mode);
 }
+
+const holdPage = (page: Page, held: boolean) => page.evaluate((on) => void ((window as unknown as { holdPage: boolean }).holdPage = on), held);
 
 test("1. the teacher assigns a hand-in to Period 2", async ({ browser, browserName }) => {
   title = `Lab photos (${browserName} ${seed.tag})`;
@@ -75,10 +103,10 @@ test("1. the teacher assigns a hand-in to Period 2", async ({ browser, browserNa
   await ctx.close();
 });
 
-test("2. the computer's camera: sharp lines turn Take picture on, and it takes one by itself", async ({ browser }) => {
+test("2. the computer's camera: nothing is taken with no page in view, then one picture per page, cropped to it", async ({ browser }) => {
   const ctx = await browser.newContext({ storageState: authFile("student") });
   const page = await ctx.newPage();
-  await fakeCamera(page, "sharp");
+  await fakeCamera(page, "live");
   await page.goto("/");
   await closeTour(page);
   await settled(page);
@@ -88,18 +116,52 @@ test("2. the computer's camera: sharp lines turn Take picture on, and it takes o
 
   await page.getByTestId("use-webcam").click();
   await expect(page.getByTestId("webcam-video")).toBeVisible();
-  await expect(page.getByTestId("webcam-status")).toHaveAttribute("data-problem", "", { timeout: 15_000 });
-  await expect(page.getByTestId("webcam-take")).toBeEnabled();
-  await page.getByTestId("webcam-take").click();
-  await expect(page.locator('[data-testid="draft-page"][data-state="saved"]')).toHaveCount(1, { timeout: 30_000 });
+  const status = page.getByTestId("webcam-status");
+  const saved = page.locator('[data-testid="draft-page"][data-state="saved"]');
+
+  // Someone at the computer, with a sharp poster behind them, and no page: no picture by itself.
+  await expect(page.getByTestId("webcam-auto")).toBeChecked();
+  await expect(status).toContainText("Looking for a page", { timeout: 15_000 });
+  await expect(page.getByTestId("webcam-take")).toHaveText("Take the whole picture anyway");
+  await page.waitForTimeout(5000);
+  await expect(page.getByTestId("webcam-taken")).toHaveCount(0);
+  await expect(page.getByTestId("webcam-page")).toHaveCount(0);
+  await expect(cards(page)).toHaveCount(0);
+
+  // A page held up: found, outlined, and taken once however long it's held there.
+  await holdPage(page, true);
+  await expect(page.getByTestId("webcam-page")).toBeVisible({ timeout: 15_000 });
+  await expect(saved).toHaveCount(1, { timeout: 30_000 });
+  await expect(status).toHaveAttribute("data-view", "taken");
+  await page.waitForTimeout(5000);
+  await expect(page.getByTestId("webcam-taken")).toHaveText("1 picture taken");
   await expect(cards(page).nth(0)).toContainText("from this camera");
   await expect(cards(page).nth(0)).toHaveAttribute("data-problem", "");
 
-  // Taken by itself after a steady second.
-  await page.getByTestId("webcam-auto").check();
-  await expect(page.locator('[data-testid="draft-page"][data-state="saved"]')).toHaveCount(2, { timeout: 30_000 });
+  // Only the page was kept: its shape (480 × 620, not the camera's 1280 × 720), and paper in every corner.
+  const kept = await cards(page).nth(0).locator("img").first().evaluate(async (img: HTMLImageElement) => {
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    const ctx = c.getContext("2d")!;
+    ctx.drawImage(img, 0, 0);
+    const at = (x: number, y: number) => Math.min(...ctx.getImageData(Math.round(x * c.width), Math.round(y * c.height), 1, 1).data.slice(0, 3));
+    return { shape: c.width / c.height, corners: [at(0.04, 0.03), at(0.96, 0.03), at(0.96, 0.97), at(0.04, 0.97)] };
+  });
+  expect(kept.shape).toBeGreaterThan(0.7);
+  expect(kept.shape).toBeLessThan(0.86);
+  for (const c of kept.corners) expect(c).toBeGreaterThan(190);
+
+  // Taken away, and the next page held up: with "by itself" off, the button takes it.
+  await holdPage(page, false);
+  await expect(status).toHaveAttribute("data-view", "no-page");
   await page.getByTestId("webcam-auto").uncheck();
-  await expect(page.getByTestId("webcam-taken")).toContainText("pictures taken");
+  await holdPage(page, true);
+  await expect(status).toHaveAttribute("data-view", "ready");
+  await page.getByTestId("webcam-take").click();
+  await expect(saved).toHaveCount(2, { timeout: 30_000 });
+  await expect(page.getByTestId("webcam-taken")).toHaveText("2 pictures taken");
 
   // Closing stops the camera; the pages stay in the draft after a reload.
   await page.getByTestId("webcam-close").click();
@@ -134,6 +196,9 @@ test("4. the phone: a short code, only the first name and title, a photo that sh
   // The phone: no sign-in.
   const phoneCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
   const phone = await phoneCtx.newPage();
+  // A link that was never a code: the database answered (no sign-in), and says so.
+  await phone.goto(`/h/${"A".repeat(43)}`);
+  await expect(phone.getByTestId("phone-dead")).toBeVisible();
   await phone.goto("/h");
   await phone.getByTestId("phone-code").fill("ZZZ 999");
   await phone.getByTestId("phone-code-submit").click();

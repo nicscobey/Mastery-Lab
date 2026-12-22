@@ -72,11 +72,17 @@ export function problemText(problem: Exclude<PageProblem, null>, pageNumber: num
 
 export const RETAKE_TIP = "Hold still, tap the page to focus, use good light.";
 
-/** The live camera's plain status line (H2). */
-export function liveStatus(problem: PageProblem): string {
-  if (problem === "dark") return "Too dark. Turn toward the light or move somewhere brighter.";
-  if (problem === "blurry") return "Too blurry. Hold the page still and closer to the light.";
-  return "Sharp. Ready to take the picture.";
+/** What the computer's camera sees right now. "taken": this page's picture is done, waiting for the next. */
+export type LiveView = "no-page" | "far" | "dark" | "blurry" | "ready" | "taken";
+
+/** The live camera's plain status line. */
+export function liveStatus(view: LiveView): string {
+  if (view === "no-page") return "Looking for a page. Hold up one sheet so all four corners show.";
+  if (view === "far") return "Hold the page closer to the camera.";
+  if (view === "dark") return "Too dark. Turn toward the light or move somewhere brighter.";
+  if (view === "blurry") return "Too blurry. Hold the page still and closer to the light.";
+  if (view === "taken") return "Got it. For another page, take this one away and hold up the next.";
+  return "Page found. Hold still.";
 }
 
 /** 0 to 1 for a meter: where the sharpness sits against this level's bar (1 = at twice the bar or more). */

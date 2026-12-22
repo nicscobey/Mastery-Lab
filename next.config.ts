@@ -1,4 +1,9 @@
 import type { NextConfig } from "next";
+import { publicKeyProblem } from "./lib/supabase/public-key";
+
+// Never build a site that publishes a secret key.
+const keyProblem = publicKeyProblem(process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
+if (keyProblem) throw new Error(keyProblem);
 
 const nextConfig: NextConfig = {
   /* config options here */

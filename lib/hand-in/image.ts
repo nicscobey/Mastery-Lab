@@ -5,7 +5,8 @@
 // sharpness and brightness measured on a 640 px grayscale copy. A chosen PDF
 // is split into one-page PDFs, each with a thumbnail. Browser only.
 
-import { analysisSize, measure, toGray, type PageMetrics } from "@/lib/hand-in/sharpness";
+import { FIND_LONG_SIDE, findPage, flatten, pageSize, withMargin, type Found, type Quad } from "@/lib/hand-in/page-finder";
+import { ANALYSIS_LONG_SIDE, analysisSize, measure, toGray, type PageMetrics } from "@/lib/hand-in/sharpness";
 
 /** The long side of the photo that's uploaded. */
 export const LONG_SIDE = 2000;
@@ -76,6 +77,35 @@ export function metricsOf(source: CanvasImageSource, width: number, height: numb
   const { ctx } = draw(source, size.width, size.height, true);
   const data = ctx.getImageData(0, 0, size.width, size.height).data;
   return measure(toGray(data, size.width, size.height), size.width, size.height);
+}
+
+/** Where the sheet of paper is in a camera's picture, if there is one. */
+export function findPageIn(source: CanvasImageSource, width: number, height: number): Found {
+  const size = fit(width, height, FIND_LONG_SIDE);
+  const { ctx } = draw(source, size.width, size.height, true);
+  return findPage(ctx.getImageData(0, 0, size.width, size.height).data, size.width, size.height);
+}
+
+/** Just the page, cut out along its corners and flattened, at most `longSide` pixels long. */
+export function cropToPage(source: CanvasImageSource, width: number, height: number, quad: Quad, longSide = LONG_SIDE): HTMLCanvasElement {
+  const corners = withMargin(quad);
+  const page = pageSize(corners, width, height, longSide);
+  // The browser shrinks the picture first when the page is bigger than asked, so fine writing isn't skipped over.
+  const full = pageSize(corners, width, height, Infinity);
+  const scale = Math.min(1, page.height / full.height);
+  const [w, h] = [Math.max(2, Math.round(width * scale)), Math.max(2, Math.round(height * scale))];
+  const pixels = draw(source, w, h, true).ctx.getImageData(0, 0, w, h).data;
+  const out = canvas(page.width, page.height);
+  const ctx = out.getContext("2d", { willReadFrequently: true });
+  if (!ctx) throw new PageFileError("This browser can't prepare photos. Try another browser.");
+  ctx.putImageData(new ImageData(flatten(pixels, w, h, corners, page.width, page.height), page.width, page.height), 0, 0);
+  return out;
+}
+
+/** The sharpness and brightness of the page alone (not the room behind it), in a live picture. */
+export function pageMetricsIn(source: CanvasImageSource, width: number, height: number, quad: Quad): PageMetrics {
+  const c = cropToPage(source, width, height, quad, ANALYSIS_LONG_SIDE);
+  return metricsOf(c, c.width, c.height);
 }
 
 async function decode(file: Blob, name = ""): Promise<ImageBitmap> {

@@ -25,7 +25,14 @@ export default function PhoneHandInPage({ params }: PageProps<"/h/[token]">) {
 async function Phone({ token }: { token: string }) {
   const r = isPhoneToken(token) ? await phoneClient().rpc("hand_in_phone_info", { p_token: token }) : { data: null, error: null };
   if (r.error) {
-    return <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Couldn&rsquo;t check this code. Check your connection, then reload the page.</p>;
+    // The phone reached this page, so its connection works: the trouble is
+    // between this server and the database. Logged (never the token).
+    console.error("hand_in_phone_info failed", r.error.code, r.error.message);
+    return (
+      <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="phone-info-error">
+        STEMwise couldn&rsquo;t check this code just now. Reload the page. If it happens again, go back to your computer and use its camera or choose files instead.
+      </p>
+    );
   }
   const info = toPhoneInfo(r.data as Record<string, unknown> | null);
   if (!info) {

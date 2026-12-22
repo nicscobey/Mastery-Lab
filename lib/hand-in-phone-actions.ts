@@ -46,8 +46,9 @@ export async function redeemHandInPhoneCode(_prev: CodeFormState, form: FormData
   if (code.length !== 6) return { error: "Type the 6 letters and numbers shown on your computer, like KX4 29P.", code: typed };
   const { data, error } = await phoneClient().rpc("redeem_hand_in_phone_code", { p_code: code });
   if (error) {
+    if (error.code !== "55000") console.error("redeem_hand_in_phone_code failed", error.code, error.message);
     return {
-      error: error.code === "55000" ? "Too many tries. Wait a few minutes, or scan the QR code on your computer instead." : "Couldn't check the code. Check your connection and try again.",
+      error: error.code === "55000" ? "Too many tries. Wait a few minutes, or scan the QR code on your computer instead." : "STEMwise couldn't check the code just now. Try again. If it happens again, use your computer's camera or choose files there instead.",
       code: typed,
     };
   }

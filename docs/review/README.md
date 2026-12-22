@@ -25,6 +25,14 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# The QR code error, and the computer camera waits for a page (Dec 21, 2026)
+
+Branch `hand-in-scan` (from `main`), not pushed. Review and hand test:
+`docs/review/hand-in-scan.md`. The QR code error came
+from a wrong setting on the live site, now corrected. The computer's camera
+now takes a picture only when it sees a page, once per page, cropped to the
+page. No migration.
+
 # Roles: parents and the Admin page (Dec 21, 2026)
 
 Branch `roles` (from `ui-polish`, which it includes), not pushed. Review
