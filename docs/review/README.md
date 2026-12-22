@@ -634,6 +634,15 @@ Not deployed. C1 is on its own branch, `home-calendar`.
   Results and Needs attention. One migration (new tables, a private storage
   bucket); the database can go first. Review: `docs/review/photo-hand-in.md`.
 
+# Cloud checks on GitHub (Dec 19, 2026)
+
+Branch `github-ci` (`docs/review/github-ci.md`). Every pushed branch now
+gets the full checks on GitHub in about 14 minutes, instead of the Mac
+running the whole browser suite. The 3D lab specs still run on the Mac
+(`npm run test:e2e -- --mac-only`): the cloud computers are too slow for
+them. Local browser runs use 2 lanes at most. One fix the cloud found:
+Rewatch could leave a video paused in WebKit.
+
 # Game mode, steps 2 to 4 (Dec 18, 2026)
 
 Built from Nic's answers in `docs/game-mode-design.md`. Branches in order,

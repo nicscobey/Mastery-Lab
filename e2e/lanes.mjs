@@ -37,6 +37,31 @@ export const laneOf = (file) => {
   return LANES.find((l) => l.prefixes.includes(prefix))?.name ?? null;
 };
 
+// The 3D lab specs (the whole labs lane, and the lab speed check 41) run on
+// the Mac only. A cloud computer has 2 cores and no graphics card, so a 3D
+// lab drawn in software takes over 90 seconds to load there and they time
+// out (Dec 19, 2026). Every other spec runs in the cloud checks
+// (.github/workflows/checks.yml). Locally:
+//   npm run test:e2e -- --mac-only     just these
+//   npm run test:e2e                   everything, as before
+export const MAC_ONLY = [...LANES.find((l) => l.name === 'labs').prefixes, '41'];
+export const isMacOnly = (file) => MAC_ONLY.includes(file.replace(/^.*\//, '').slice(0, 2));
+
+// The photo hand-in specs' WebKit runs also stay on the Mac (their Chromium
+// runs are in the cloud). The cloud's WebKit (Linux) reads photos and names
+// downloads differently from Safari ("Cell diagram.zip" became
+// "Cell_diagram.zip"), so they failed there every time but pass on the Mac
+// (Dec 22, 2026). `--mac-only` runs them in WebKit; `--cloud` in Chromium.
+// Both must pass before a deploy (docs/how-we-work.md).
+export const WEBKIT_ON_MAC = ['52', '53', '56'];
+export const isWebkitOnMac = (file) => WEBKIT_ON_MAC.includes(file.replace(/^.*\//, '').slice(0, 2));
+/** Matches the WEBKIT_ON_MAC spec files (for playwright.config.ts). */
+export const webkitOnMacPattern = new RegExp(`(^|/)(${WEBKIT_ON_MAC.join('|')})-[^/]*\\.spec\\.ts$`);
+
+/** The cloud checks' shards: each lane on its own computer, except a lane that is all Mac-only. */
+export const cloudLanes = () =>
+  [...LANES.map((l) => l.name), 'quiet'].filter((name) => name === 'quiet' || !LANES.find((l) => l.name === name).prefixes.every((p) => MAC_ONLY.includes(p)));
+
 // Files that build on earlier ones. Running a later file on its own (a
 // partial run) brings the earlier ones of its chain along, in order.
 export const CHAINS = [

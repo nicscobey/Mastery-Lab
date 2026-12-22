@@ -1,0 +1,204 @@
+# The full checks, in the cloud: typecheck, lint, unit tests, build, the
+# database suite, and the browser suite in Chromium and WebKit, one lane per
+# computer (e2e/lanes.mjs). The 3D lab specs are the exception: a cloud
+# computer is too slow for them, so they run on the Mac
+# (npm run test:e2e -- --mac-only; e2e/lanes.mjs, MAC_ONLY). See
+# docs/how-we-work.md.
+#
+# No secrets: everything runs against throwaway databases made for the run
+# (the database suite's own PostgreSQL, and the browser tests' own local
+# Supabase). Nothing here can reach the hosted Supabase or deploy anything.
+name: Checks
+
+# Pushes only: a pull request shows its branch's push runs, so running on
+# pull_request too would pay for every run twice.
+on:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+
+# A newer push to the same branch cancels the run still going.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "26"
+  NEXT_TELEMETRY_DISABLED: "1"
+  # `npx supabase` (e2e/stack.mjs) may fetch the CLI without asking.
+  npm_config_yes: "true"
+
+jobs:
+  quick:
+    name: Typecheck, lint, unit tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: next-build-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+          restore-keys: next-build-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+      - name: Typecheck
+        run: npx next typegen && npx tsc --noEmit
+      - name: Lint
+        run: npm run lint
+      - name: Unit tests
+        run: node --import ./lib/labs/titration/test/register.mjs --test $(git ls-files 'lib/*.test.ts')
+      - name: Build
+        run: npm run build
+        env:
+          # Placeholders: the build bakes these in but never calls them.
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ci-placeholder
+
+  database:
+    name: Database suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: supabase/tests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            supabase/tests/package-lock.json
+      # Some database tests use the app's own code (lib/), and its packages.
+      - run: npm ci
+        working-directory: .
+      - run: npm ci
+      # Its own throwaway PostgreSQL 17 (supabase/tests/README.md, option A).
+      - run: npm test
+
+  lanes:
+    name: List browser test lanes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      lanes: ${{ steps.lanes.outputs.lanes }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - id: lanes
+        run: echo "lanes=$(node e2e/ci-lanes.mjs)" >> "$GITHUB_OUTPUT"
+
+  browser:
+    name: Browser lane ${{ matrix.lane }}
+    needs: lanes
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: ${{ fromJSON(needs.lanes.outputs.lanes) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            supabase/tests/package-lock.json
+      - run: npm ci
+      # The seed and fixtures use the database suite's helpers (and its pg).
+      - run: npm ci
+        working-directory: supabase/tests
+      - name: Cache the test browsers
+        id: browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install Chromium and WebKit
+        if: steps.browsers.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium webkit
+      - name: Install the browsers' system libraries
+        if: steps.browsers.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium webkit
+      - name: Cache the test build
+        uses: actions/cache@v4
+        with:
+          path: .next-e2e/cache
+          key: next-e2e-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+          restore-keys: next-e2e-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+      # The test Supabase listens on ports 55320-55329 (e2e/stack.mjs), which
+      # are inside Linux's range for outgoing connections: a download could
+      # hold one just as a container wants it ("address already in use").
+      # Move that range above them.
+      - name: Keep the test ports free
+        run: sudo sysctl -w net.ipv4.ip_local_port_range="60000 65000"
+      # Starts the browser tests' own local Supabase (e2e/stack.mjs), builds
+      # the app, and runs this one lane in both browsers.
+      - name: Browser tests, lane ${{ matrix.lane }}
+        run: npm run test:e2e -- --cloud --lane=${{ matrix.lane }}
+      - name: Keep this lane's report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blob-${{ matrix.lane }}
+          path: e2e/.run/blobs/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Keep traces, screenshots and logs
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failures-${{ matrix.lane }}
+          path: |
+            test-results/
+            e2e/.run/*.log
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
+  browser-report:
+    name: Browser suite (all lanes)
+    needs: browser
+    if: always() && needs.browser.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: blob-*
+          path: all-blobs
+          merge-multiple: true
+      - name: Merge the lanes' reports
+        run: npx playwright merge-reports --reporter=html,json all-blobs
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: results.json
+          PLAYWRIGHT_HTML_OPEN: never
+      - name: Full suite
+        run: node e2e/ci-summary.mjs all-blobs results.json
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-report
+          path: playwright-report/
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,6 +1,7 @@
 import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 import { localSupabase } from "./e2e/local-supabase.mjs";
+import { webkitOnMacPattern } from "./e2e/lanes.mjs";
 
 // Browser tests for the class pages. They run ONLY against a local app and the
 // local Supabase: localSupabase() throws unless `supabase status` reports
@@ -19,6 +20,9 @@ const ICAL_FIXTURES_DIR = path.join(__dirname, "e2e", ".ical");
 const runnerURL = process.env.E2E_BASE_URL;
 const baseURL = runnerURL ?? `http://127.0.0.1:${PORT}`;
 const lane = process.env.E2E_LANE;
+// e2e/run.mjs --cloud / --mac-only: the photo hand-in specs run in Chromium
+// in the cloud and in WebKit on the Mac (e2e/lanes.mjs, WEBKIT_ON_MAC).
+const split = process.env.E2E_SPLIT;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -38,10 +42,21 @@ export default defineConfig({
   },
   projects: [
     { name: "setup", testMatch: /auth\.setup\.ts/ },
-    { name: "chromium", use: { ...devices["Desktop Chrome"] }, dependencies: ["setup"], testIgnore: /\.webkit\.spec\.ts/ },
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"] },
+      dependencies: ["setup"],
+      testIgnore: split === "mac" ? [/\.webkit\.spec\.ts/, webkitOnMacPattern] : /\.webkit\.spec\.ts/,
+    },
     // Safari's own behavior where it differs: Playwright's WebKit build runs *.webkit.spec.ts
     // (WebKit only) and *.both.spec.ts (also run in Chromium).
-    { name: "webkit", use: { ...devices["Desktop Safari"] }, dependencies: ["setup"], testMatch: /\.(webkit|both)\.spec\.ts/ },
+    {
+      name: "webkit",
+      use: { ...devices["Desktop Safari"] },
+      dependencies: ["setup"],
+      testMatch: /\.(webkit|both)\.spec\.ts/,
+      ...(split === "cloud" ? { testIgnore: webkitOnMacPattern } : {}),
+    },
   ],
   webServer: runnerURL ? undefined : {
     command: `npx next dev --port ${PORT} --hostname 127.0.0.1`,

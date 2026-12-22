@@ -85,8 +85,18 @@ export async function freshStack(root, log) {
     log('starting the browser tests\' own local Supabase (first run: about a minute)…');
     try {
       sb(root, ['start', '-x', SKIP]);
-    } catch (err) {
-      throw new Error(`Could not start the browser tests' Supabase:\n${err.stderr ?? err.message}`);
+    } catch (first) {
+      // Once more after a clean stop: a container can fail to start for a
+      // passing reason (a port not yet free on a cloud computer).
+      log(`starting it failed; stopping it and trying once more:\n${String(first.stderr ?? first.message).slice(-500)}`);
+      try {
+        sb(root, ['stop', '--no-backup']);
+      } catch {}
+      try {
+        sb(root, ['start', '-x', SKIP]);
+      } catch (err) {
+        throw new Error(`Could not start the browser tests' Supabase:\n${err.stderr ?? err.message}`);
+      }
     }
     st = status(root);
     if (!st?.DB_URL) throw new Error('The browser tests\' Supabase did not report its addresses after starting.');

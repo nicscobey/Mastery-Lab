@@ -74,9 +74,28 @@ export function html5Adapter(video: HTMLVideoElement, events: AdapterEvents): Pl
   // say so instead of loading forever. After a tick, once the caller has
   // this adapter.
   const failedEarly = video.error ? window.setTimeout(onError, 0) : null;
+  let pendingPlay: (() => void) | null = null;
   return {
-    play: () => void video.play().catch(() => events.onPlayingChange(false)),
-    pause: () => video.pause(),
+    // Play right after a seek ("Rewatch"): wait until the seek is done.
+    // WebKit on Linux (the cloud checks) could drop a play() asked for
+    // mid-seek and leave the video paused at the rewatch point.
+    play: () => {
+      if (pendingPlay) video.removeEventListener("seeked", pendingPlay);
+      pendingPlay = null;
+      const go = () => {
+        pendingPlay = null;
+        void video.play().catch(() => events.onPlayingChange(false));
+      };
+      if (video.seeking) {
+        pendingPlay = go;
+        video.addEventListener("seeked", go, { once: true });
+      } else go();
+    },
+    pause: () => {
+      if (pendingPlay) video.removeEventListener("seeked", pendingPlay);
+      pendingPlay = null;
+      video.pause();
+    },
     seek: (s) => {
       video.currentTime = s;
     },
@@ -99,6 +118,7 @@ export function html5Adapter(video: HTMLVideoElement, events: AdapterEvents): Pl
       video.removeEventListener("ended", onEnded);
       video.removeEventListener("error", onError);
       if (failedEarly !== null) window.clearTimeout(failedEarly);
+      if (pendingPlay) video.removeEventListener("seeked", pendingPlay);
       video.pause();
     },
   };
