@@ -1,7 +1,7 @@
 # Review: a bigger, livelier Salty and bigger practice questions (Dec 21, 2026)
 
 Branch `bigger-salty`, from `main` (`90e5971`). **No migration**, so nothing
-to push to the database. Not pushed: waits for "deploy".
+to push to the database. Nic said to deploy it once its checks pass (Dec 21).
 
 From Nic's hand test: Salty's face changed, but he was so small nobody could
 tell; he should be much larger and slightly animated; students should be able
@@ -44,6 +44,9 @@ to zoom in on a practice question; questions feel a little small.
 - Still pictures moved with CSS, not the live 3D Salty, which is megabytes and
   slow on Chromebooks.
 
+- **He blinks and talks in clean switches, not fades.** A fade showed two
+  faces through each other for a moment.
+
 ## Stored data
 
 Nothing stored changes. Zooming never counts as leaving a question.
@@ -52,3 +55,24 @@ Nothing stored changes. Zooming never counts as leaving a question.
 
 `scripts/salty-portraits.mjs` (its first lines say how). The lab's Salty got
 one optional setting, `held`, used only by that script.
+
+## Checks
+
+CHECKS_PENDING
+
+## Hand test
+
+On a computer with a trackpad, as the TEST student, in any practice.
+
+1. Open a practice. Salty is large beside his speech bubble, and one line
+   near the bottom says how to make a question bigger.
+2. Click **Start run**. He sits left of the question, only blinking. Is he
+   the right size, and is the question easy to read?
+3. Answer one right. He nods, his mouth moves, and his words appear under him.
+4. Answer one wrong. He tilts his head. Does it feel kind rather than silly?
+5. Pinch on the trackpad over the question. It grows and the words wrap; you
+   never have to scroll sideways. The run stays in full screen.
+6. Click **A−**, **A+**, then the percentage. It goes back to 100%.
+7. Set 140%, end the session, and start again. It's still 140%.
+8. Tick **Plain look**. Salty goes; the bigger text and zoom stay.
+9. On a phone, answer a question. Salty comes with the answer, beside his words.

@@ -55,10 +55,10 @@ export function SaltyFace({
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={src(mood)} alt="" decoding="sync" className={`${layer} object-left`} />
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={src(mood)} alt="" decoding="sync" className={`${layer} object-center opacity-0 motion-safe:animate-[salty-blink_5.5s_linear_1.8s_infinite]`} data-frame="blink" />
+          <img src={src(mood)} alt="" decoding="sync" className={`${layer} object-center opacity-0 motion-safe:animate-[salty-blink_5.5s_step-end_1.8s_infinite]`} data-frame="blink" />
           {line && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={src(mood)} alt="" decoding="sync" className={`${layer} object-right opacity-0 motion-safe:animate-[salty-talk_1.5s_linear_150ms]`} data-frame="talk" />
+            <img src={src(mood)} alt="" decoding="sync" className={`${layer} object-right opacity-0 motion-safe:animate-[salty-talk_1.5s_step-end_150ms]`} data-frame="talk" />
           )}
         </div>
       </div>

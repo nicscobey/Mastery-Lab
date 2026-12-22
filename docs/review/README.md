@@ -25,6 +25,13 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# A bigger, livelier Salty and bigger practice questions (Dec 21, 2026)
+
+Branch `bigger-salty`. Review and hand test: `docs/review/bigger-salty.md`.
+Salty sits beside the question about five times wider, blinks, and reacts to
+each answer. Question text is bigger, and students can zoom by pinching or
+with A− / A+. No migration.
+
 # Roles: parents and the Admin page (Dec 21, 2026)
 
 Branch `roles` (from `ui-polish`, which it includes), not pushed. Review

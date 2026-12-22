@@ -143,36 +143,29 @@ body {
 /* Salty in practice (app/ui/salty-face.tsx): while a question waits he only
    blinks; when he speaks he reacts once (nod, hop or tilt), his mouth moves,
    he sways slowly, and the bubble slides in. motion-safe: only. */
+/* Blink and talk switch frames at once (step-end): a fade would show two faces
+   through each other. */
 @keyframes salty-blink {
   0%,
-  96.5%,
-  100% {
+  99.5% {
     opacity: 0;
   }
-  97%,
-  99.5% {
+  97% {
     opacity: 1;
   }
 }
 @keyframes salty-talk {
   0%,
-  12%,
-  26%,
-  38%,
-  54%,
-  66%,
-  82%,
-  100% {
+  11%,
+  37%,
+  65%,
+  92% {
     opacity: 0;
   }
-  4%,
-  9%,
-  30%,
-  35%,
-  58%,
-  63%,
-  72%,
-  78% {
+  3%,
+  28%,
+  56%,
+  84% {
     opacity: 1;
   }
 }
