@@ -22,9 +22,10 @@
 --                                   as before, and a closed semester keeps its items
 -- =============================================================================
 
+-- `term`: 1 and 2 are the semesters; 11 to 14, the quarters of a school that has them.
 create table public.semester_closings (
   course_id  uuid not null references public.courses (id) on delete cascade,
-  term       smallint not null check (term in (1, 2)),
+  term       smallint not null check (term in (1, 2, 11, 12, 13, 14)),
   ready_at   timestamptz,
   closed_at  timestamptz,
   closed_by  uuid references public.profiles (id) on delete set null,
@@ -35,7 +36,7 @@ create table public.semester_closings (
 create table public.semester_grades (
   id          uuid primary key default gen_random_uuid(),
   course_id   uuid not null references public.courses (id) on delete cascade,
-  term        smallint not null check (term in (1, 2)),
+  term        smallint not null check (term in (1, 2, 11, 12, 13, 14)),
   student_id  uuid not null references public.profiles (id) on delete cascade,
   -- Null: nothing counted.
   percent     numeric check (percent between 0 and 100000),
@@ -53,14 +54,16 @@ create table public.semester_items (
   course_id uuid not null references public.courses (id) on delete cascade,
   -- The practice, lab, assessment, video or hand-in in one period.
   item_id   uuid not null,
-  term      smallint not null check (term in (1, 2)),
-  primary key (course_id, item_id)
+  term      smallint not null check (term in (1, 2, 11, 12, 13, 14)),
+  -- The quarter (11 to 14) or semester exam (21, 22) it counted in, with quarters.
+  part      smallint check (part in (11, 12, 13, 14, 21, 22)),
+  primary key (course_id, item_id, term)
 );
 
 create table public.semester_grade_requests (
   id         uuid primary key default gen_random_uuid(),
   course_id  uuid not null references public.courses (id) on delete cascade,
-  term       smallint not null check (term in (1, 2)),
+  term       smallint not null check (term in (1, 2, 11, 12, 13, 14)),
   student_id uuid not null references public.profiles (id) on delete cascade,
   percent    numeric check (percent between 0 and 100000),
   letter     text check (char_length(letter) <= 4),
@@ -97,16 +100,37 @@ grant select on public.semester_closings, public.semester_grades, public.semeste
 -- -----------------------------------------------------------------------------
 
 -- As before, and an item a closed semester counted stays in it.
-create or replace function private.item_terms(p_course_id uuid, p_terms public.term_dates)
-returns table (item_id uuid, class_id uuid, activity_id uuid, term integer)
+-- `part` is for quarters: null without them.
+drop function private.item_terms(uuid, public.term_dates);
+create function private.semester_of(p_term integer)
+returns integer
+language sql
+immutable
+set search_path = ''
+as $$ select case when p_term in (1, 11, 12, 21) then 1 when p_term in (2, 13, 14, 22) then 2 end; $$;
+
+-- What a class can close, in order.
+create function private.class_terms(p_course_id uuid, p_terms public.term_dates)
+returns setof integer
+language sql
+stable
+set search_path = ''
+as $$
+  select n.t from generate_series(1, 2) n(t) join public.courses co on co.id = p_course_id
+   where (p_terms).id is not null and (co.runs = 'year' or co.runs = 's' || n.t) order by n.t;
+$$;
+
+create function private.item_terms(p_course_id uuid, p_terms public.term_dates)
+returns table (item_id uuid, class_id uuid, activity_id uuid, term integer, part integer)
 language sql
 stable
 set search_path = ''
 as $$
   select x.id, x.class_id, a.id,
-         coalesce(si.term::integer,
+         coalesce(si.term,
            case co.runs when 's1' then 1 when 's2' then 2
-             else coalesce(a.counts_in::integer, private.term_on(coalesce(x.due_at, x.opens_at), p_terms)) end)
+             else coalesce(a.counts_in::integer, private.term_on(coalesce(x.due_at, x.opens_at), p_terms)) end),
+         null::integer
     from public.activities a
     join public.courses co on co.id = a.course_id
     join lateral (
@@ -121,7 +145,8 @@ as $$
       select s.id, s.class_id, s.due_at, s.opens_at from public.hand_in_assignments s where s.hand_in_id = a.hand_in_id
     ) x on true
     join public.classes c on c.id = x.class_id and c.course_id = p_course_id
-    left join public.semester_items si on si.course_id = p_course_id and si.item_id = x.id
+    left join lateral (select private.semester_of(i.term) as term from public.semester_items i
+                        where i.course_id = p_course_id and i.item_id = x.id order by i.term limit 1) si on true
    where a.course_id = p_course_id;
 $$;
 
@@ -147,7 +172,7 @@ as $$
       from private.item_terms(p_course_id, p_terms) it
       join public.classes c on c.id = it.class_id and c.archived_at is null
       join public.class_enrollments e on e.class_id = it.class_id and e.status = 'active'
-     where it.term = p_term
+     where p_term in (it.term, it.part)
        and not exists (select 1 from public.excused_work ew where ew.activity_id = it.activity_id and ew.student_id = e.student_id)
   ), hand_ins as (
     select distinct on (v.assignment_id, v.student_id) v.id, g.total
@@ -216,7 +241,6 @@ as $$
 declare
   v_uid   uuid := private.require_course_teacher(p_course_id);
   v_terms public.term_dates := private.terms_of(p_course_id);
-  v_runs  text := (select co.runs from public.courses co where co.id = p_course_id);
 begin
   if v_terms.id is null then
     return null;
@@ -226,9 +250,8 @@ begin
                                                   'ready_at', k.ready_at, 'closed_at', k.closed_at)
                                || case when private.term_ended(v_terms, n.t) and k.closed_at is null
                                        then private.term_left(p_course_id, v_terms, n.t) else '{}'::jsonb end order by n.t)
-                from generate_series(1, 2) n(t)
-                left join public.semester_closings k on k.course_id = p_course_id and k.term = n.t
-               where v_runs = 'year' or v_runs = 's' || n.t),
+                from private.class_terms(p_course_id, v_terms) n(t)
+                left join public.semester_closings k on k.course_id = p_course_id and k.term = n.t),
     'grades', (select coalesce(jsonb_agg(jsonb_build_object(
                         'term', g.term, 'student_id', g.student_id, 'name', p.display_name, 'percent', g.percent, 'letter', g.letter, 'detail', g.detail,
                         'here', exists (select 1 from public.class_enrollments e join public.classes c on c.id = e.class_id
@@ -260,8 +283,7 @@ declare
 begin
   perform private.lock_own_course(p_course_id, v_uid);
   v_terms := private.terms_of(p_course_id);
-  if v_terms.id is null or p_term is null or p_term not in (1, 2)
-     or not exists (select 1 from public.courses co where co.id = p_course_id and co.runs in ('year', 's' || p_term)) then
+  if p_term is null or p_term not in (select private.class_terms(p_course_id, v_terms)) then
     perform private.deny();
   end if;
   if not private.term_ended(v_terms, p_term) then
@@ -356,11 +378,11 @@ begin
                          || case when k.ready_at is null then private.term_left(co.id, d.t, n.t) else '{}'::jsonb end as v
                     from public.courses co
                     join public.profiles p on p.id = co.teacher_id
-                    cross join generate_series(1, 2) n(t)
                     cross join lateral (select private.terms_of(co.id) as t) d
+                    cross join lateral private.class_terms(co.id, d.t) n(t)
                     left join public.semester_closings k on k.course_id = co.id and k.term = n.t
                    where co.school_year = v_year and co.archived_at is null and (d.t).id is not null
-                     and (co.runs = 'year' or co.runs = 's' || n.t) and private.term_ended(d.t, n.t)) x),
+                     and private.term_ended(d.t, n.t)) x),
     'requests', (select coalesce(jsonb_agg(jsonb_build_object(
                           'id', r.id, 'class', co.name, 'teacher', t.display_name, 'student', p.display_name, 'term', r.term,
                           'percent', r.percent, 'letter', r.letter, 'old_percent', g.percent, 'old_letter', g.letter) order by r.created_at), '[]'::jsonb)
@@ -391,9 +413,9 @@ begin
        and co.school_year = private.current_school_year() and (p_course_id is null or k.course_id = p_course_id)
      order by k.course_id for update of k
   loop
-    insert into public.semester_items (course_id, item_id, term)
-    select v_course, it.item_id, it.term from private.item_terms(v_course, private.terms_of(v_course)) it where it.term = p_term
-    on conflict (course_id, item_id) do nothing;
+    insert into public.semester_items (course_id, item_id, term, part)
+    select v_course, it.item_id, p_term, it.part from private.item_terms(v_course, private.terms_of(v_course)) it where p_term in (it.term, it.part)
+    on conflict (course_id, item_id, term) do nothing;
     update public.semester_closings k set closed_at = now(), closed_by = v_uid where k.course_id = v_course and k.term = p_term;
     v_n := v_n + 1;
   end loop;
@@ -657,7 +679,7 @@ begin
               where a.id = p_activity_id and a.teacher_id = v_uid
                 and (k.term = p_term
                      or exists (select 1 from private.item_terms(a.course_id, private.terms_of(a.course_id)) it
-                                 where it.activity_id = a.id and it.term = k.term))) then
+                                 where it.activity_id = a.id and k.term in (it.term, it.part)))) then
     raise exception 'mastery_lab: that semester is closed, so what counts in it can''t change' using errcode = '55000';
   end if;
   update public.activities a set counts_in = p_term where a.id = p_activity_id and a.teacher_id = v_uid;
@@ -714,6 +736,7 @@ end;
 $$;
 
 revoke all on function
+  private.semester_of(integer), private.class_terms(uuid, public.term_dates),
   private.item_terms(uuid, public.term_dates), private.term_ended(public.term_dates, integer), private.term_left(uuid, public.term_dates, integer),
   private.is_closed(uuid, integer), private.check_semester_grade(uuid, jsonb), private.dates_can_change(uuid[]), private.courses_on_dates(uuid),
   public.semester_state(uuid), public.mark_semester_ready(uuid, integer, jsonb), public.undo_semester_ready(uuid, integer),
