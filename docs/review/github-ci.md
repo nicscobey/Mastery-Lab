@@ -16,8 +16,9 @@ Every push to a branch other than `main` (and every pull request) runs
 | Browser suite (all lanes) | merges the lanes into one report and prints "Full suite (cloud…): …" | under 1 min |
 
 **Whole run: about 14 minutes** from push to green (lane c is the
-longest). It uses about **45 billed minutes** of the 2,000 free a month,
-so about 44 runs a month before any charge. A newer push to the same
+longest). The repository is public now (Dec 22), so GitHub's checks are
+free with no monthly limit; while it was private a run used about 45 of
+the 2,000 free minutes a month. A newer push to the same
 branch cancels the run still going.
 
 No secrets: the database suite and browser tests use databases made for
