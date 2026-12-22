@@ -59,8 +59,8 @@ export function ClassSettings({
   latePolicy,
   game,
   unitView = "list",
-  gradeView,
   unitViewSwitch = false,
+  gradeView,
   photoCheck,
 }: {
   courseId: string;
@@ -71,10 +71,10 @@ export function ClassSettings({
   game: GameSettings;
   /** "Students see units as" (U5). */
   unitView?: UnitView;
-  /** How the Grades page writes scores. */
-  gradeView: CourseGradeView;
   /** "Let students switch views". */
   unitViewSwitch?: boolean;
+  /** How the Grades page writes scores. */
+  gradeView: CourseGradeView;
   /** The class's photo check for hand-ins. */
   photoCheck: Sharpness;
 }) {

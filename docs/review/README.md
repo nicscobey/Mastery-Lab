@@ -36,6 +36,13 @@ migrations.
 - The site's own "Are you sure?" pop-ups instead of the browser's.
 - Phones: a menu button, and one slim bar when held sideways.
 
+# Units view set by the teacher (Dec 22, 2026)
+
+Branch `claude/project-thread-8dsdh4`, from `main`. Students see units in
+the view their teacher picked, List or Week by week, and can't switch unless
+the class allows it (new class setting, off). One migration; the database
+must go first. Review: [`units-view-choice.md`](units-view-choice.md).
+
 # Gradebook feedback (Dec 22, 2026)
 
 Branch `claude/project-thread-g6ai23` (from `main`). Review and hand test:
@@ -48,13 +55,6 @@ Two migrations, database first.
 - Group by period can be turned off, for one list by name.
 - Period names stay visible when scrolling right; item names are links.
 - Dropdown arrows have room, everywhere in the app.
-
-# Units view set by the teacher (Dec 22, 2026)
-
-Branch `claude/project-thread-8dsdh4`, from `main`. Students see units in
-the view their teacher picked, List or Week by week, and can't switch unless
-the class allows it (new class setting, off). One migration; the database
-must go first. Review: [`units-view-choice.md`](units-view-choice.md).
 
 # faster-my-tests (Dec 22, 2026)
 

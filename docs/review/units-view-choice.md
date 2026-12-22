@@ -30,14 +30,15 @@ only available view for students."
 **The database must go live before the code** (the new pages read the
 column), and can: nothing old reads it.
 
-The gradebook branch's migrations (20270219…) are numbered before this one.
-Neither needs the other. If this branch goes live first, `db push` will ask
-for `--include-all` when the gradebook ones follow.
+The gradebook branch (merged into this one) goes live first. Its migrations
+(20270219…) are numbered before this one, and neither needs the other.
 
-The migration is **not yet on this Mac's local (hand-test) database**: the
-gradebook branch hasn't applied its own there, and one unknown migration
-would stop its `supabase migration up`. Before a hand test on this Mac, run
-`npx supabase migration up --local` from this branch.
+Spot-check after the push; expect `false | <number of classes>` and nothing
+else:
+
+```sql
+select student_unit_view_switch, count(*) from public.courses group by 1;
+```
 
 ## Decisions (please look)
 
