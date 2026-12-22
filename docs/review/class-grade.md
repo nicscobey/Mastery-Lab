@@ -62,10 +62,18 @@ select p.proname,
 
 ## Checks
 
-- Typecheck and lint pass. Unit tests: 776 pass (11 new).
+- Typecheck, lint and the production build pass. Unit tests: 776 pass (11 new).
 - Database suite: 614 pass (9 new; the permissions list updated).
 - New browser spec `87-class-grade` (Chromium and WebKit): 11 pass.
-- **Full browser suite:** FULL_RESULT
+- **Full browser suite:** 544 passed, **2 failed**, 18 skipped, in 48
+  minutes, with other work running on the same Mac. Both passed when rerun
+  once on the same build:
+  - `28-late-policy` (turning the policy off): the save took 8 seconds and the
+    page said "STEMwise is busy right now".
+  - `41-lab-speed` (density): 29.7 frames a second, needs 30; 34 on the rerun.
+
+  Neither is code this branch changes. A deploy still needs one full run with
+  0 failed.
 - Changed on purpose in `09-grades` and `05-student`: the new column, the new
   export column, the missing All units average, and the new student tab.
 
