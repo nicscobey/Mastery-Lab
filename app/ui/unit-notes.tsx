@@ -27,7 +27,7 @@ function SaveWords({ state, error }: { state: string; error: string | null }) {
 }
 
 /** A heading's title, typed in place: saves on Enter, on leaving the box, or a moment after typing stops. */
-export function HeadingTitle({ courseId, noteId, title, hidden }: { courseId: string; noteId: string; title: string; hidden: boolean }) {
+export function HeadingTitle({ courseId, noteId, title }: { courseId: string; noteId: string; title: string }) {
   const [value, setValue] = useState(title);
   const [problem, setProblem] = useState<string | null>(null);
   const save = useAutosave((t: string) => saveHeading(courseId, noteId, { title: t }), { delay: 1000 });

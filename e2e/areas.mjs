@@ -70,6 +70,7 @@ export const SPEC_PAGES = {
   '44-long-lists': ['classes/*/grades/**', 'classes/*/units/**', 'classes/*', 'login'],
   '45-course-import.both': ['classes/*/import/**', 'classes/*/units/**', 'api/course-imports/**'],
   '87-class-grade.both': ['login', 'classes/*', 'classes/*/grades/**', 'classes/*/students/*/**'],
+  '88-look': ['', 'login', 'signup', 'classes', 'classes/*/**', 'assignments/*', 'labs', 'profile/**'],
   '46-change-period.both': ['assignments/*/**', 'classes/*/grades/**', 'classes/*/students/**', 'login'],
 };
 
@@ -79,7 +80,7 @@ const FULL = [
   /^app\/\([a-z]+\)\/layout\.tsx$/,
   /^app\/(error|global-error|not-found)\.tsx$/,
   /^app\/\([a-z]+\)\/(error|not-found)\.tsx$/,
-  /^app\/globals\.css$/,
+  /^app\/(globals|look)\.css$/,
   /^proxy\.ts$/,
   /^next\.config\.ts$/,
   /^package(-lock)?\.json$/,

@@ -145,6 +145,32 @@ defaults, and never leave anyone wondering whether something worked.**
 - New features say in their design doc what happens to them when a class is
   copied.
 
+## 11. One look, easy to see
+
+The look since Dec 2026 ("look 15"). Colors and shared shapes live in
+`app/look.css`; use the pieces below, never one-off colors.
+
+- **Three blues, three jobs.** Navy: the menu, a panel's title bar, the main
+  button. Medium blue: the top of every page (`PageTop`), with the way back,
+  the page's name, its main button and its tabs. Pale blue: strips inside a
+  panel, what's chosen, every other table row.
+- **Panels** are white with a navy line and a navy title bar (`Card`, or
+  `panel` and `bar`). No shadows, except on what floats: menus and pop-ups.
+- **Sizes:** normal text 15 px, never under 13; page names 30 (24 on a
+  phone); text in boxes 16. Buttons 44 px high; 28 to 36 in dense places on a
+  computer.
+- **Contrast:** words at least 4.5 to 1, borders and icons that carry meaning
+  at least 3 to 1. Color is never the only sign: add a word or an icon.
+- **Focus** shows a gold ring with a dark edge, everywhere.
+- **Pop-ups** use `PopUp`; "Are you sure?" uses `askConfirm`, never the
+  browser's own box. The button says what it does ("Delete unit").
+- **Messages** use `Message`: an icon, a heading and what to do next.
+- **Practice and assessments** have no menu at the side: one blue bar, one
+  panel, big answers.
+- **A phone held sideways** gets one slim bar, and the page's list behind a
+  button. Nothing locks the way a phone is held.
+- **Printing** is black on white. The 3D labs keep their own scene colors.
+
 ---
 
 ## Checklist before shipping a feature
@@ -156,7 +182,8 @@ defaults, and never leave anyone wondering whether something worked.**
 - [ ] Saved state, receipts and errors are visible
 - [ ] Empty, loading and error states designed
 - [ ] Works with keyboard only and with a screen reader
-- [ ] Works at phone width and on a Chromebook
+- [ ] Works at phone width, with the phone sideways, and on a Chromebook
+- [ ] Uses the shared look (§11): no one-off colors, no browser confirm boxes
 - [ ] Tested with at least one real student or teacher, without helping
 - [ ] Says what happens when the class is copied to next year
 

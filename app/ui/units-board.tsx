@@ -1212,7 +1212,7 @@ function ActivityRow(
         </span>
         <span className="min-w-0">
           {note && a.kind === "heading" ? (
-            <HeadingTitle courseId={props.courseId} noteId={note.noteId} title={a.title} hidden={v.hidden} />
+            <HeadingTitle courseId={props.courseId} noteId={note.noteId} title={a.title} />
           ) : note ? (
             <span className="block">
               <NoteText courseId={props.courseId} noteId={note.noteId} html={note.html} editing={editingText} onDone={() => setEditingText(false)} />

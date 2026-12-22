@@ -289,7 +289,9 @@ separate Pages/Files/Outcomes areas, Blueprint courses, analytics charts.
 
 ## New ideas (2026-12-22): more contrast on Grades and Units
 
-From Nic's gradebook feedback. Flagged for later: needs a design first.
+**Done (Dec 2026):** the new look for the whole site ("look 15"), on
+`claude/project-thread-gg6uio`; see `docs/ux-principles.md` §11 and
+`docs/review/new-look.md`. From Nic's gradebook feedback:
 
 - **Grades:** rows, period groups, averages and the header are all nearly the
   same white and gray, so it's hard to tell them apart. Period rows, average

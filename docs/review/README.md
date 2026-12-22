@@ -25,6 +25,17 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# The new look (Dec 22, 2026)
+
+Branch `claude/project-thread-gg6uio` (on the gradebook and the Units view).
+Review and one hand test for all three: `docs/review/new-look.md`. No
+migrations.
+
+- Navy menu, medium-blue page tops, white panels with navy title bars, on
+  every page. Appearance only.
+- The site's own "Are you sure?" pop-ups instead of the browser's.
+- Phones: a menu button, and one slim bar when held sideways.
+
 # Gradebook feedback (Dec 22, 2026)
 
 Branch `claude/project-thread-g6ai23` (from `main`). Review and hand test:
