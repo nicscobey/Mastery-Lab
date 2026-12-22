@@ -6,6 +6,7 @@
 //   npm run test:e2e -- --changed        only the specs for what this branch changed (e2e/areas.mjs)
 //   npm run test:e2e -- e2e/12 e2e/31    only these files (a file that builds on an earlier one needs it too: e2e/lanes.mjs)
 //   npm run test:e2e -- --one-lane       the full suite in one lane, one file at a time (the old way)
+//   npm run test:e2e -- --in-turn        every lane, one after another (a busy or hot Mac)
 //   npm run test:e2e -- --dev            against `next dev` instead of a production build
 //   npm run test:e2e -- ... -- -g "Lena" anything after a second -- goes to Playwright
 //
@@ -47,6 +48,7 @@ const passThrough = dd === -1 ? [] : argv.slice(dd + 1);
 const flag = (f) => ours.includes(f);
 const filters = ours.filter((a) => !a.startsWith('--'));
 const oneLane = flag('--one-lane');
+const inTurn = flag('--in-turn');
 const useDev = flag('--dev');
 const changed = flag('--changed');
 
@@ -279,7 +281,11 @@ try {
       return { lane: lane.name, code: r.code };
   };
   // The lanes side by side; then the quiet lane alone (e2e/lanes.mjs, QUIET).
-  const results = await Promise.all(lanes.filter((l) => l.name !== 'quiet').map(runLane));
+  // With --in-turn, one after another, each still on its own accounts.
+  const first = lanes.filter((l) => l.name !== 'quiet');
+  const results = [];
+  if (inTurn) for (const lane of first) results.push(await runLane(lane));
+  else results.push(...(await Promise.all(first.map(runLane))));
   const quiet = lanes.find((l) => l.name === 'quiet');
   if (quiet) {
     log(`the other lanes are done; now the timing specs, alone: ${quiet.files.join(', ')}`);

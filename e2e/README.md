@@ -8,6 +8,7 @@ npm run test:e2e                        # the full suite (required before every 
 npm run test:e2e -- --changed           # only the specs for this branch's changes (while building)
 npm run test:e2e -- e2e/02 e2e/31       # these files (plus any earlier files they build on)
 npm run test:e2e -- --one-lane          # the full suite one file at a time, the old way
+npm run test:e2e -- --in-turn           # the full suite, one lane after another: for a busy or hot Mac
 npx playwright show-report              # the last run's report
 ```
 
