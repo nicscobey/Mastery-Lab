@@ -14,6 +14,9 @@ Branch `claude/project-thread-g6ai23`, from `main` (`6712b54d`, with `1fb682b` m
 - **Item names** at the top link to the item's page.
 - **Dropdown arrows:** every dropdown in the app uses one arrow with room
   around it. An earlier polish pass fixed only buttons that open menus.
+- **Also fixed, found by the checks:** in the hand-in grader, a score typed the
+  moment the page opened could vanish without saving. The boxes now wait until
+  the page is ready. It was there before this branch.
 - **More contrast** on Grades and Units is in `docs/roadmap.md` for later.
 
 ## Migrations
@@ -71,7 +74,8 @@ select p.proname,
   https://github.com/nicscobey/Mastery-Lab/actions?query=branch%3Aclaude%2Fproject-thread-g6ai23
 - **New tests:** averages and filters (unit), the three new functions as teacher,
   student and another teacher (database), and filters, points or percent,
-  grouping, scrolling and links (spec 09).
+  grouping, scrolling and links (spec 09), and the grader's boxes while the page
+  is still loading (spec 85).
 - **Not run yet:** the Mac-only tests (3D labs, photo hand-ins in WebKit). They
   run before a deploy.
 

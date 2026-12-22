@@ -6,7 +6,7 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { GraderPage } from "@/app/ui/grader/grader-page";
 import { useSaver, type SaveState } from "@/app/ui/grader/use-saver";
-import { LocalTime } from "@/app/ui/local-time";
+import { LocalTime, useInBrowser } from "@/app/ui/local-time";
 import {
   COLOR_HEX,
   COLOR_LABELS,
@@ -951,6 +951,8 @@ function ScorePanel({
   );
   const [note, setNote] = useState(work.grade?.note ?? "");
   const [error, setError] = useState<string | null>(null);
+  // Off until the page is ready: anything typed before that would vanish, unsaved.
+  const ready = useInBrowser();
 
   const typedTotal = (): number | null => {
     const r = parseScore(totalText, outOf);
@@ -997,6 +999,7 @@ function ScorePanel({
   });
 
   return (
+    <fieldset disabled={!ready} className="min-w-0">
     <section className="space-y-3" aria-labelledby="score-heading">
       <div className="flex items-baseline justify-between">
         <h2 id="score-heading" className="text-base font-semibold text-slate-900">
@@ -1095,6 +1098,7 @@ function ScorePanel({
         <textarea id="grader-note" value={note} onChange={(e) => typeNote(e.target.value)} rows={3} maxLength={5000} className={inputClass} data-testid="grader-note" />
       </div>
     </section>
+    </fieldset>
   );
 }
 
