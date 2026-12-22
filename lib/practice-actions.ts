@@ -1,10 +1,15 @@
 "use server";
 
+import type { BlankLayout } from "@/lib/blanks-answer";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
+import type { OffPart, ShownAnswer } from "@/lib/number-answer";
 import { parseStarAward, parseStarsInfo, type StarAward, type StarsInfo } from "@/lib/quest";
+import type { PictureMap } from "@/lib/question-pictures";
+import { cardPassages, type ShownPassage } from "@/lib/passages";
+import { cardPictures } from "@/lib/question-pictures-data";
 import { createClient } from "@/lib/supabase/server";
 
 // Practice writes. Grading, mastery and question selection all happen in the
@@ -13,8 +18,20 @@ import { createClient } from "@/lib/supabase/server";
 
 export type AnswerFeedback = {
   isCorrect: boolean;
-  correctChoiceId: string;
+  /** Null for a number question. */
+  correctChoiceId: string | null;
   explanation: string | null;
+  explanationHtml?: string | null;
+  /** The explanation's pictures, by picture id; absent when it has none. */
+  explanationPictures?: PictureMap;
+  /** A number answer that's wrong: the first part that's off (the hint). */
+  offPart: OffPart | null;
+  /** A number question: the answer to show ("The answer: 0.250 M"). */
+  numberAnswer: ShownAnswer | null;
+  /** All that apply: the right boxes, and how many the student got right and wrong. */
+  choices?: ChoicesFeedback | null;
+  /** Fill in the blanks: each blank right or wrong, and the right answers. */
+  blanks?: { results: boolean[]; shown: string[] } | null;
   objective: {
     objectiveId: string;
     distinctAnswered: number;
@@ -33,11 +50,28 @@ export type AnswerFeedback = {
   stars: StarAward | null;
 };
 
+export type ChoicesFeedback = {
+  correctChoiceIds: string[];
+  rightTicked: number;
+  wrongTicked: number;
+  rightTotal: number;
+};
+
 export type Card = {
   itemId: string;
   objectiveId: string;
   prompt: string;
-  choices: { id: string; body: string }[];
+  promptHtml?: string | null;
+  choices: { id: string; body: string; body_html?: string | null }[];
+  answerType: "choice" | "choices" | "number" | "blanks";
+  /** Fill in the blanks: how to draw each blank (never its answers). */
+  blanks?: BlankLayout[] | null;
+  /** A number question that asks for units. */
+  asksUnit: boolean;
+  /** The card's pictures, by picture id. */
+  pictures?: PictureMap;
+  /** Its shared passage (K5), shown above the question. */
+  passage?: ShownPassage;
 };
 
 export type ActionResult<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -71,10 +105,32 @@ export async function nextCard(
     item_id: string;
     objective_id: string;
     prompt: string;
-    choices: { id: string; body: string }[];
+    prompt_html?: string | null;
+    choices: { id: string; body: string; body_html?: string | null }[] | null;
+    answer_type?: "choice" | "choices" | "number" | "blanks";
+    asks_unit?: boolean;
+    blanks?: BlankLayout[] | null;
   };
   if (c.session_ended) return { ok: true, value: { sessionEnded: true } };
-  return { ok: true, value: { itemId: c.item_id, objectiveId: c.objective_id, prompt: c.prompt, choices: c.choices } };
+  const [pictures, passages] = await Promise.all([
+    cardPictures(supabase, [{ itemId: c.item_id, texts: [c.prompt, ...(c.choices ?? []).map((x) => x.body)] }]),
+    cardPassages(supabase, [c.item_id]),
+  ]);
+  return {
+    ok: true,
+    value: {
+      itemId: c.item_id,
+      objectiveId: c.objective_id,
+      prompt: c.prompt,
+      promptHtml: c.prompt_html ?? null,
+      choices: c.choices ?? [],
+      answerType: c.answer_type === "number" ? "number" : c.answer_type === "choices" ? "choices" : c.answer_type === "blanks" ? "blanks" : "choice",
+      blanks: c.blanks ?? null,
+      asksUnit: c.asks_unit === true,
+      ...(pictures[c.item_id] ? { pictures: pictures[c.item_id] } : {}),
+      ...(passages[c.item_id] ? { passage: passages[c.item_id] } : {}),
+    },
+  };
 }
 
 export async function submitAnswer(
@@ -89,10 +145,83 @@ export async function submitAnswer(
     p_choice_id: choiceId,
   });
   if (error || !data) return { ok: false, error: error ? explain(error) : TRY_AGAIN };
+  return feedbackFrom(supabase, assignmentId, itemId, data);
+}
+
+/** All that apply: the ticked boxes (at least one). */
+export async function submitChoicesAnswer(
+  assignmentId: string,
+  itemId: string,
+  choiceIds: string[],
+): Promise<ActionResult<AnswerFeedback>> {
+  if (!isUuid(assignmentId) || !isUuid(itemId) || !Array.isArray(choiceIds) || choiceIds.length > 20 || !choiceIds.every((c) => isUuid(c))) {
+    return { ok: false, error: RELOAD };
+  }
+  if (choiceIds.length === 0) return { ok: false, error: "Tick at least one box, then check your answer." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("submit_choices_response", {
+    p_attempt_item_id: itemId,
+    p_choice_ids: choiceIds,
+  });
+  if (error || !data) return { ok: false, error: error ? explain(error) : TRY_AGAIN };
+  return feedbackFrom(supabase, assignmentId, itemId, data);
+}
+
+/** Fill in the blanks: one text per blank, every one filled in. */
+export async function submitBlanksAnswer(
+  assignmentId: string,
+  itemId: string,
+  blanks: string[],
+): Promise<ActionResult<AnswerFeedback>> {
+  if (!isUuid(assignmentId) || !isUuid(itemId) || !Array.isArray(blanks) || blanks.length === 0 || blanks.length > 20 || !blanks.every((b) => typeof b === "string" && b.length <= 500)) {
+    return { ok: false, error: RELOAD };
+  }
+  if (blanks.some((b) => !b.trim())) return { ok: false, error: "Fill in every blank, then check your answer." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("submit_blanks_response", { p_attempt_item_id: itemId, p_blanks: blanks });
+  if (error || !data) return { ok: false, error: error ? explain(error) : TRY_AGAIN };
+  return feedbackFrom(supabase, assignmentId, itemId, data);
+}
+
+/** A number answer: the plain form ("2.5e-1") and the unit as typed (or null). Never counted if it can't be read. */
+export async function submitNumberAnswer(
+  assignmentId: string,
+  itemId: string,
+  plain: string,
+  unit: string | null,
+): Promise<ActionResult<AnswerFeedback>> {
+  if (!isUuid(assignmentId) || !isUuid(itemId) || typeof plain !== "string" || (unit !== null && typeof unit !== "string")) {
+    return { ok: false, error: RELOAD };
+  }
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("submit_number_response", {
+    p_attempt_item_id: itemId,
+    p_typed: plain,
+    p_unit: unit,
+  });
+  if (error || !data) return { ok: false, error: error ? explain(error) : TRY_AGAIN };
+  return feedbackFrom(supabase, assignmentId, itemId, data);
+}
+
+async function feedbackFrom(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  assignmentId: string,
+  itemId: string,
+  data: unknown,
+): Promise<ActionResult<AnswerFeedback>> {
   const r = data as {
     is_correct: boolean;
-    correct_choice_id: string;
+    correct_choice_id: string | null;
+    off_part?: OffPart | null;
+    number_answer?: ShownAnswer | null;
+    correct_choice_ids?: string[] | null;
+    right_ticked?: number | null;
+    wrong_ticked?: number | null;
+    right_total?: number | null;
+    blank_results?: boolean[] | null;
+    blanks_shown?: string[] | null;
     explanation: string | null;
+    explanation_html?: string | null;
     objective: {
       objective_id: string;
       distinct_answered: number;
@@ -115,12 +244,27 @@ export async function submitAnswer(
         .eq("objective_id", r.objective.objective_id)
         .order("recency", { ascending: true })
     : null;
+  // Answered now: the explanation's pictures are the student's to see.
+  const pictures = await cardPictures(supabase, [{ itemId, texts: [r.explanation] }]);
   return {
     ok: true,
     value: {
       isCorrect: r.is_correct,
-      correctChoiceId: r.correct_choice_id,
+      correctChoiceId: r.correct_choice_id ?? null,
       explanation: r.explanation,
+      explanationHtml: r.explanation_html ?? null,
+      ...(pictures[itemId] ? { explanationPictures: pictures[itemId] } : {}),
+      offPart: r.off_part ?? null,
+      numberAnswer: r.number_answer ?? null,
+      blanks: r.blank_results ? { results: r.blank_results, shown: r.blanks_shown ?? [] } : null,
+      choices: r.correct_choice_ids
+        ? {
+            correctChoiceIds: r.correct_choice_ids,
+            rightTicked: Number(r.right_ticked ?? 0),
+            wrongTicked: Number(r.wrong_ticked ?? 0),
+            rightTotal: Number(r.right_total ?? r.correct_choice_ids.length),
+          }
+        : null,
       objective: r.objective && {
         objectiveId: r.objective.objective_id,
         distinctAnswered: r.objective.distinct_answered,

@@ -36,8 +36,10 @@ test("from Units: choose the file, review, import, and the report matches the cl
   page.on("request", (r) => r.url().includes("/storage/v1/") && r.method() === "PUT" && uploads.push(r.postDataBuffer()?.byteLength ?? 0));
   await pick(page, fileOf(madeUpCourse()));
 
-  // Review: the suggestions, ready to import.
-  await expect(counts(page)).toHaveText("2 units, 4 skills, 3 practices and 1 assessment", { timeout: 40_000 });
+  // Review: the suggestions, ready to import. The made-up oven picture isn't a real picture (P2).
+  await expect(counts(page)).toHaveText("2 units, 4 skills, 3 practices, 1 assessment and 1 resource", { timeout: 40_000 });
+  await expect(page.getByTestId("import-pictures-ready")).toHaveText("Pictures: 0 of 1 ready");
+  await expect(page.getByTestId("import-pictures-unusable")).toHaveText("1 picture couldn’t be used, so its questions stay behind.");
   if (browserName === "chromium") expect(uploads.reduce((a, b) => a + b, 0)).toBeLessThan(40_000);
   await expect(page.getByRole("heading", { name: "3 practices can't be assigned yet" })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "Import Handouts" })).not.toBeChecked();
@@ -51,18 +53,21 @@ test("from Units: choose the file, review, import, and the report matches the cl
   await bread.getByLabel("Unit name").fill("Bread");
   bread = unit(page, "Bread");
   await saved(page);
-  // Flour is small: its 4 join Yeast's 12.
-  await bread.getByTestId("import-skill").filter({ hasText: "4 questions" }).getByLabel("Goes in").selectOption({ label: "Yeast" });
-  await expect(counts(page)).toHaveText("2 units, 3 skills, 3 practices and 1 assessment");
+  // Flour is small: its 5 join Yeast's 12 (its oven picture can't be used, so 4 come; P2).
+  await bread.getByTestId("import-skill").filter({ hasText: "5 questions" }).getByLabel("Goes in").selectOption({ label: "Yeast" });
+  await expect(counts(page)).toHaveText("2 units, 3 skills, 3 practices, 1 assessment and 1 resource");
   await saved(page);
   await page.reload();
-  await expect(counts(page)).toHaveText("2 units, 3 skills, 3 practices and 1 assessment");
+  await expect(counts(page)).toHaveText("2 units, 3 skills, 3 practices, 1 assessment and 1 resource");
   await expect(unit(page, "Bread")).toBeVisible();
 
-  // What stays behind is listed, with a way back to Canvas.
-  await expect(page.getByRole("heading", { name: "8 questions" })).toBeVisible();
-  await page.getByText(/2 pages/).click();
-  await expect(page.getByRole("link", { name: /Bread notes/ })).toHaveAttribute("href", "https://school.example.com/courses/42/pages/bread-notes");
+  // What stays behind is listed. Pages come over now (R5): the one in a
+  // module ticked, the one in none not.
+  await expect(page.getByRole("heading", { name: "7 questions" })).toBeVisible();
+  await page.getByRole("button", { name: /Not in a module/ }).click();
+  await expect(page.getByRole("checkbox", { name: "Import A page on its own" })).not.toBeChecked();
+  await unit(page, "Bread").getByRole("button", { name: /Bread/ }).click();
+  await expect(unit(page, "Bread").getByRole("checkbox", { name: "Import Bread notes" })).toBeChecked();
 
   await page.getByRole("button", { name: "Import", exact: true }).click();
   const report = page.getByTestId("import-report");
@@ -76,11 +81,17 @@ test("from Units: choose the file, review, import, and the report matches the cl
   await expect(report.getByText("Egg practice questions")).toBeVisible();
   await expect(report.getByText("1 practice can't be assigned yet")).toBeVisible();
 
-  // In the class: two units, everything a draft, the combined skill full.
+  // In the class: two units, everything hidden, the combined skill full.
   await report.getByRole("link", { name: "Go to Units" }).click();
   const made = page.getByRole("region", { name: "Bread", exact: true });
   await expect(made.locator('a[href*="/practice/"]:not([href*="/new"])')).toHaveText(["Yeast practice", "Flour practice"]);
-  await expect(made.getByText("Draft", { exact: true })).toHaveCount(3);
+  // U1: the two practices, the test and the Bread notes page (a resource
+  // since R5), each with a hidden eye; U6: so do the unit itself and its
+  // module's "Read first" heading.
+  await expect(made.getByTestId("eye").and(made.locator('[data-state="hidden"]'))).toHaveCount(6);
+  await expect(made.getByRole("button", { name: "Unit hidden from students. Click to show." })).toBeVisible();
+  await expect(made.getByRole("textbox", { name: "Heading" })).toHaveValue("Read first");
+  await expect(made.getByRole("link", { name: "Bread notes" })).toBeVisible();
   await expect(made.getByText("16 questions")).toBeVisible();
   await made.getByRole("link", { name: "Week 1 test" }).click();
   await expect(page.getByText("Own question 1").first()).toBeVisible();

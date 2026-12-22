@@ -8,6 +8,10 @@
     {
       "path": "/api/school-calendar-sync",
       "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/picture-cleanup",
+      "schedule": "30 11 * * *"
     }
   ]
 }

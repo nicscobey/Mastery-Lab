@@ -107,7 +107,7 @@ function LabCard({ lab, audience, status }: { lab: LabInfo; audience: "student" 
       </div>
     </>
   );
-  const frame = `flex h-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs`;
+  const frame = `flex h-full flex-col overflow-hidden rounded-xl border border-slate-300 bg-white shadow-xs`;
   if (audience === "student") {
     return (
       <Link href={labPageHref(lab.id)} className={`${frame} transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500`} data-testid={`lab-card-${lab.id}`}>

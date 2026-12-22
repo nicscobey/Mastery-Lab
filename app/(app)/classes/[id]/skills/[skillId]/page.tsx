@@ -16,14 +16,19 @@ import { proficientLabel, readiness, sharedEditNote, sharedWithLabel, shortPerio
 import {
   classPath,
   classUnitsPath,
+  newPassagePath,
   newQuestionPath,
+  passageEditPath,
   practicePath,
   skillEditPath,
   skillImportPath,
   skillPath,
 } from "@/lib/paths";
+import { skillPassages, type BankPassage } from "@/lib/passages";
 import { MIN_ACTIVE_QUESTIONS, getObjective, type ObjectiveDetail, type QuestionStatus } from "@/lib/question-bank";
+import { undescribedCount } from "@/lib/question-pictures";
 import { setObjectiveArchived } from "@/lib/question-bank-actions";
+import { createClient } from "@/lib/supabase/server";
 import { unshareSkill } from "@/lib/unit-actions";
 
 export const metadata: Metadata = {
@@ -39,13 +44,14 @@ const filters: { status: QuestionStatus; label: string; empty: string }[] = [
 // A skill as seen from one class (docs/navigation-redesign-tech.md §3.3).
 export default function SkillPage({ params, searchParams }: PageProps<"/classes/[id]/skills/[skillId]">) {
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
       <Suspense fallback={<ClassSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id, skillId }, query]) => (
           <Skill
             courseId={id}
             skillId={skillId}
             status={filters.find((f) => f.status === query.status)?.status ?? "active"}
+            undescribed={query.pictures === "undescribed"}
           />
         ))}
       </Suspense>
@@ -53,11 +59,16 @@ export default function SkillPage({ params, searchParams }: PageProps<"/classes/
   );
 }
 
-async function Skill({ courseId, skillId, status }: { courseId: string; skillId: string; status: QuestionStatus }) {
+async function Skill({ courseId, skillId, status, undescribed }: { courseId: string; skillId: string; status: QuestionStatus; undescribed: boolean }) {
   const user = await requireTeacher();
   const content = await getClassContent(user.id, courseId);
   if (!content) notFound();
-  const [detail, objective] = await Promise.all([getClassSkill(content, skillId), getObjective(user.id, skillId)]);
+  const supabase = await createClient();
+  const [detail, objective, passages] = await Promise.all([
+    getClassSkill(content, skillId),
+    getObjective(user.id, skillId),
+    skillPassages(supabase, user.id, skillId).catch((): BankPassage[] => []),
+  ]);
   if (!detail || !objective) notFound();
   const { skill, unit } = detail;
   const others = skill.otherClasses.map((c) => c.name);
@@ -66,6 +77,41 @@ async function Skill({ courseId, skillId, status }: { courseId: string; skillId:
   const questions = objective.questions.filter((q) => q.status === status);
   const filter = filters.find((f) => f.status === status)!;
   const base = skillPath(courseId, skillId);
+  // Shared passages (K5): each passage's questions together under it; earlier
+  // versions only while one of their questions is in this list.
+  const groups = passages
+    .filter((p) => !p.earlier || questions.some((q) => q.passageId === p.id))
+    .map((p) => ({ passage: p, questions: questions.filter((q) => q.passageId === p.id) }));
+  const grouped = new Set(groups.flatMap((g) => g.questions.map((q) => q.id)));
+  const loose = questions.filter((q) => !grouped.has(q.id));
+  // Numbers run on through the groups, then the questions on their own.
+  const starts: number[] = [];
+  let looseStart = 0;
+  for (const g of groups) {
+    starts.push(looseStart);
+    looseStart += g.questions.length;
+  }
+  // "Pictures without a description": only those questions, numbered as in
+  // the whole list, so a question keeps its number.
+  const missing = questions.filter((q) => undescribedCount(q.pictures) > 0);
+  const shown = (list: typeof questions) => (undescribed ? list.filter((q) => undescribedCount(q.pictures) > 0) : list);
+  const statusHref = (st: QuestionStatus, pics = undescribed) => {
+    const q = [st === "active" ? "" : `status=${st}`, pics ? "pictures=undescribed" : ""].filter(Boolean).join("&");
+    return q ? `${base}?${q}` : base;
+  };
+  const picturesHref = statusHref(status, !undescribed);
+  const row = (q: (typeof questions)[number], number: number) => (
+    <QuestionRow
+      key={q.id}
+      question={q}
+      number={number}
+      courseId={courseId}
+      objectiveId={skillId}
+      archivedSkill={skill.archived}
+      stats={questionStats(detail, content, q.id)}
+      held={detail.held.find((h) => h.questionId === q.id) ?? null}
+    />
+  );
 
   return (
     <div className="space-y-6">
@@ -129,7 +175,7 @@ async function Skill({ courseId, skillId, status }: { courseId: string; skillId:
               {filters.map((f) => (
                 <Link
                   key={f.status}
-                  href={f.status === "active" ? base : `${base}?status=${f.status}`}
+                  href={statusHref(f.status)}
                   aria-current={f.status === status ? "page" : undefined}
                   scroll={false}
                   className={`inline-flex h-7 items-center rounded-full border px-3 text-xs font-medium ${
@@ -142,11 +188,28 @@ async function Skill({ courseId, skillId, status }: { courseId: string; skillId:
                 </Link>
               ))}
             </div>
+            {(missing.length > 0 || undescribed) && (
+              <Link
+                href={picturesHref}
+                aria-current={undescribed ? "true" : undefined}
+                scroll={false}
+                data-testid="undescribed-filter"
+                className={`inline-flex h-7 items-center rounded-full border px-3 text-xs font-medium ${
+                  undescribed ? "border-amber-600 bg-amber-600 text-white" : "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+                }`}
+              >
+                {undescribed ? "✕ " : ""}Pictures without a description ({missing.length})
+              </Link>
+            )}
           </div>
           {!skill.archived && (
             <div className="flex flex-wrap gap-2">
               <Link href={skillImportPath(courseId, skillId)} className={secondaryButtonClass}>
                 Import
+              </Link>
+              <Link href={newPassagePath(courseId, skillId)} className={secondaryButtonClass}>
+                <PlusIcon className="size-4" />
+                New passage
               </Link>
               <Link href={newQuestionPath(courseId, skillId)} className={primaryButtonClass}>
                 <PlusIcon className="size-4" />
@@ -161,23 +224,49 @@ async function Skill({ courseId, skillId, status }: { courseId: string; skillId:
           <span>Status</span>
           <span>Correct this year</span>
         </div>
+        {undescribed && (
+          <p className="border-b border-slate-100 bg-amber-50 px-5 py-2.5 text-sm text-amber-900" data-testid="undescribed-note">
+            {missing.length === 0
+              ? "Every picture in these questions has a description."
+              : "Students using a screen reader hear nothing for a picture with no description. Open a question to describe its pictures."}
+          </p>
+        )}
+        {groups.map((g, i) => (undescribed && shown(g.questions).length === 0 ? null : (
+          <section
+            key={g.passage.id}
+            id={`passage-${g.passage.id}`}
+            aria-label={`Passage: ${g.passage.title}`}
+            className="scroll-mt-6 border-b border-slate-100"
+            data-testid="passage-group"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-5 py-2.5">
+              <p className="min-w-0 text-sm text-slate-700">
+                <span className="font-medium text-slate-500">Passage:</span>{" "}
+                <span className="font-semibold text-slate-900">{g.passage.title}</span>
+                {g.passage.earlier && <span className="text-slate-500"> (earlier version, kept for answers students gave)</span>}
+              </p>
+              <div className="flex flex-wrap gap-3 text-sm font-medium">
+                <Link href={passageEditPath(courseId, skillId, g.passage.id)} className="text-brand-700 hover:underline">
+                  {skill.archived ? "View passage" : "Edit passage"}
+                </Link>
+                {!skill.archived && !g.passage.earlier && (
+                  <Link href={`${newQuestionPath(courseId, skillId)}?passage=${g.passage.id}`} className="text-brand-700 hover:underline">
+                    + Add a question about it
+                  </Link>
+                )}
+              </div>
+            </div>
+            {g.questions.length === 0 ? (
+              <p className="px-5 py-3 text-sm text-slate-500 sm:pl-10">No {status} questions about this passage.</p>
+            ) : (
+              <ol className="sm:pl-5">{g.questions.map((q, j) => (shown([q]).length ? row(q, starts[i] + j + 1) : null))}</ol>
+            )}
+          </section>
+        )))}
         {questions.length === 0 ? (
           <p className="px-5 py-4 text-sm text-slate-500">{filter.empty}</p>
         ) : (
-          <ol>
-            {questions.map((q, i) => (
-              <QuestionRow
-                key={q.id}
-                question={q}
-                number={i + 1}
-                courseId={courseId}
-                objectiveId={skillId}
-                archivedSkill={skill.archived}
-                stats={questionStats(detail, content, q.id)}
-                held={detail.held.find((h) => h.questionId === q.id) ?? null}
-              />
-            ))}
-          </ol>
+          loose.length > 0 && <ol>{loose.map((q, j) => (shown([q]).length ? row(q, looseStart + j + 1) : null))}</ol>
         )}
       </Card>
       <p className="text-sm text-slate-500">

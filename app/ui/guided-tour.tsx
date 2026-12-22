@@ -128,7 +128,7 @@ export function GuidedTour({ tourKey, steps, show }: { tourKey: TutorialKey; ste
         role="dialog"
         aria-labelledby={titleId}
         data-testid="tour-popup"
-        className="fixed z-50 rounded-xl border border-slate-200 bg-white p-4 shadow-xl"
+        className="fixed z-50 rounded-xl border border-slate-300 bg-white p-4 shadow-xl"
         style={{ ...position, width }}
       >
         <p className="text-xs font-medium text-slate-500">

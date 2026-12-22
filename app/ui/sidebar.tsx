@@ -8,9 +8,10 @@ import { getStudentCourses } from "@/lib/student-pages-data";
 import { schoolYearFor } from "@/lib/school-year";
 import { SignOutButton } from "@/app/ui/sign-out-button";
 
-function roleLabel(user: { isAdmin: boolean; isTeacher: boolean }) {
+function roleLabel(user: { isAdmin: boolean; isTeacher: boolean; isParent: boolean }) {
   if (user.isTeacher) return "Teacher";
   if (user.isAdmin) return "Admin";
+  if (user.isParent) return "Parent";
   return "Student";
 }
 
@@ -71,18 +72,20 @@ async function RoleNav({ compact = false }: { compact?: boolean }) {
   const user = await getCurrentUser();
   if (!user) return <NavLinks compact={compact} />;
   if (!user.isTeacher) {
-    if (compact) return <NavLinks compact />;
     const courses = await getStudentCourses(user.id);
-    return <NavLinks classes={courses.map((c) => ({ id: c.id, name: c.name }))} />;
+    // A parent in no class of their own: Home is their Family page; a student who is also a parent gets Family.
+    if (user.isParent && courses.length === 0 && !user.isAdmin) return <NavLinks compact={compact} parentOnly />;
+    if (compact) return <NavLinks compact family={user.isParent} admin={user.isAdmin} />;
+    return <NavLinks classes={courses.map((c) => ({ id: c.id, name: c.name }))} family={user.isParent} admin={user.isAdmin} />;
   }
-  if (compact) return <NavLinks compact teacher />;
+  if (compact) return <NavLinks compact teacher admin={user.isAdmin} family={user.isParent} />;
   const open = await getClassChoices(user.id);
   const thisYear = schoolYearFor(new Date());
   const classes = open
     .filter((c) => c.schoolYear === thisYear)
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((c) => ({ id: c.id, name: c.name }));
-  return <NavLinks teacher classes={classes} />;
+  return <NavLinks teacher classes={classes} admin={user.isAdmin} family={user.isParent} />;
 }
 
 function UserCardSkeleton() {
@@ -104,7 +107,7 @@ export function Sidebar() {
   return (
     <>
       {/* Small screens: top bar */}
-      <header className="border-b border-slate-200 bg-white lg:hidden">
+      <header className="border-b border-slate-200 bg-white lg:hidden print:hidden">
         <div className="flex h-14 items-center justify-between px-4 sm:px-6">
           <Logo />
           <Suspense fallback={null}>
@@ -122,7 +125,7 @@ export function Sidebar() {
       </header>
 
       {/* Large screens: fixed sidebar */}
-      <aside className="hidden lg:fixed lg:inset-y-0 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-slate-200 lg:bg-white">
+      <aside className="hidden lg:fixed lg:inset-y-0 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-slate-200 lg:bg-white print:hidden">
         <div className="flex h-16 items-center px-6">
           <Logo />
         </div>

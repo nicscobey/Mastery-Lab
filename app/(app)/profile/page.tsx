@@ -3,9 +3,11 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Card } from "@/app/ui/card";
 import { ProfileForm } from "@/app/ui/profile-form";
+import { FamilyAccess } from "@/app/ui/family-access";
 import { ReplayTutorialsButton } from "@/app/ui/replay-tutorials-button";
 import { TestAlertsSetup } from "@/app/ui/test-alerts";
 import { requireUser } from "@/lib/auth";
+import { getMyFamily } from "@/lib/family";
 import { schoolYearOf } from "@/lib/school-calendar";
 
 export const metadata: Metadata = {
@@ -16,7 +18,7 @@ export default function ProfilePage() {
   return (
     <main className="mx-auto max-w-2xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
       <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Profile</h1>
-      <Suspense fallback={<div className="mt-6 h-64 rounded-xl border border-slate-200 bg-white" />}>
+      <Suspense fallback={<div className="mt-6 h-64 rounded-xl border border-slate-300 bg-white" />}>
         <Profile />
       </Suspense>
     </main>
@@ -25,7 +27,9 @@ export default function ProfilePage() {
 
 async function Profile() {
   const user = await requireUser();
-  const roles = [user.isTeacher && "Teacher", user.isAdmin && "Admin", "Student"].filter(Boolean).join(", ");
+  const roles = [user.isTeacher && "Teacher", user.isAdmin && "Admin", user.isParent && "Parent", "Student"].filter(Boolean).join(", ");
+  // Teachers' accounts are student accounts too, but family codes are for students.
+  const family = user.isTeacher ? null : await getMyFamily();
   return (
     <div className="mt-6 space-y-6">
       <Card className="p-6">
@@ -55,6 +59,11 @@ async function Profile() {
       {user.isTeacher && (
         <Card title="Test alerts" description="A desktop alert when a student leaves a quiz or test, even while you're in another tab or app.">
           <TestAlertsSetup variant="settings" />
+        </Card>
+      )}
+      {family && (
+        <Card title="Family access" description="Let a parent or guardian see how you're doing.">
+          <FamilyAccess family={family} />
         </Card>
       )}
       <Card title="Tutorials" description="The guided popups that explain where things are.">

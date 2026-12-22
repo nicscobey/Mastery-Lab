@@ -1,8 +1,15 @@
 "use client";
 
+import { pictureIds, plainText } from "@/lib/question-pictures";
 import Link from "next/link";
-import { useActionState, useId, useRef, useState, useTransition } from "react";
+import { useActionState, useCallback, useId, useRef, useState, useTransition } from "react";
 import { inputClass, primaryButtonClass } from "@/app/ui/form-styles";
+import { NumberAnswerFields } from "@/app/ui/number-answer-fields";
+import { BlankFields } from "@/app/ui/blank-fields";
+import type { BlankSpec } from "@/lib/blanks-answer";
+import { FullEditor } from "@/app/ui/editor/full-editor";
+import { QuestionRichField } from "@/app/ui/question-rich-field";
+import { usePictureUploads } from "@/app/ui/use-picture-uploads";
 import { correctLabel } from "@/lib/class-units";
 import { skillPath } from "@/lib/paths";
 import { saveTestItems, writeTestQuestion, type TestFormState } from "@/lib/test-actions";
@@ -19,6 +26,9 @@ import {
   type BuilderItem,
 } from "@/lib/test-rules";
 import type { BuilderQuestion, BuilderSkill } from "@/lib/tests";
+import { canDraw, drawGroups, poolSize } from "@/lib/passage-draw";
+import { CHOICE_LETTERS, LONG_CHOICE_LIST, MAX_CHOICES } from "@/lib/choice-letters";
+import { NO_FORM } from "@/lib/choices-answer";
 
 // The test builder (docs/redesign-phase-8-plan.md, 8a): settings on top, the
 // test's questions grouped by skill on the left, and Add questions on the
@@ -39,6 +49,7 @@ type Units = { id: string; title: string }[];
 
 export function TestQuestions({
   courseId,
+  teacherId,
   testId,
   ownSkillId,
   items: savedItems,
@@ -49,6 +60,8 @@ export function TestQuestions({
   locked,
 }: {
   courseId: string;
+  /** The teacher's own folder for new pictures ("Write new"). */
+  teacherId: string;
   testId: string;
   ownSkillId: string;
   items: BuilderItem[];
@@ -89,13 +102,16 @@ export function TestQuestions({
   const held = new Set(heldHere);
   const picked = new Set(items.filter((i) => i.kind === "question").map((i) => i.questionId));
   const blocks = new Set(items.filter((i) => i.kind === "random").map((i) => i.objectiveId));
-  const pool = (skillId: string) =>
-    skills.find((s) => s.id === skillId)?.questions.filter((q) => !q.held && !picked.has(q.id)).length ?? 0;
+  // Each group's size: a passage's questions are drawn together (passage-draw).
+  const pool = (skillId: string): number[] =>
+    drawGroups(skills.find((s) => s.id === skillId)?.questions.filter((q) => !q.held && !picked.has(q.id)) ?? [], (q) => q.passageId ?? null).map(
+      (g) => g.length,
+    );
   const groups = groupBySkill(items, (questionId) => questionFor.get(questionId)?.objectiveId ?? "");
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]" aria-busy={pending}>
-      <section aria-labelledby="test-questions" className="min-w-0 rounded-xl border border-slate-200 bg-white">
+      <section aria-labelledby="test-questions" className="min-w-0 rounded-xl border border-slate-300 bg-white">
         <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-100 px-5 py-4">
           <h2 id="test-questions" className="font-semibold text-slate-900">
             Questions
@@ -126,7 +142,7 @@ export function TestQuestions({
                       item={item}
                       question={item.kind === "question" ? questionFor.get(item.questionId) : undefined}
                       skillTitle={skillTitle.get(item.kind === "random" ? item.objectiveId : "") ?? ""}
-                      pool={item.kind === "random" ? pool(item.objectiveId) : 0}
+                      pool={item.kind === "random" ? pool(item.objectiveId) : []}
                       held={item.kind === "question" && held.has(item.questionId)}
                       locked={locked}
                       first={index === 0}
@@ -151,6 +167,7 @@ export function TestQuestions({
       ) : (
         <AddQuestions
           courseId={courseId}
+          teacherId={teacherId}
           testId={testId}
           skills={skills}
           units={units}
@@ -180,8 +197,8 @@ function ItemRow({
   item: BuilderItem;
   question?: BuilderQuestion;
   skillTitle: string;
-  /** For a random block: the skill's questions it can draw from. */
-  pool: number;
+  /** For a random block: the skill's questions it can draw from, as each passage group's size. */
+  pool: number[];
   held: boolean;
   locked: boolean;
   first: boolean;
@@ -198,13 +215,21 @@ function ItemRow({
         <span className="line-clamp-2 text-slate-900">{label}</span>
         <span className="block text-xs text-slate-500">
           {item.kind === "random"
-            ? `Each student gets ${questionsLabel(item.count)} drawn from ${questionsLabel(pool)}.`
+            ? `Each student gets ${questionsLabel(item.count)} drawn from ${questionsLabel(poolSize(pool))}.`
             : question?.status === "draft"
               ? "Draft: activate it on its skill page before publishing"
               : held
                 ? "Held out of practice until this assessment closes"
-                : null}
+                : question?.passage
+                  ? `With its passage: ${question.passage}`
+                  : null}
+          {item.kind === "random" && pool.some((g) => g > 1) && " A passage’s questions come together."}
         </span>
+        {item.kind === "random" && !locked && (item.count > poolSize(pool) || !canDraw(pool, item.count)) && (
+          <span className="mt-1 block text-xs font-medium text-amber-800" data-testid="random-block-problem">
+            {randomBlockProblem(item.count, pool)}
+          </span>
+        )}
       </span>
       <PointsInput item={item} disabled={locked} onChange={onChange} />
       {!locked && (
@@ -277,6 +302,7 @@ type AddTab = "pick" | "random" | "write";
 
 function AddQuestions({
   courseId,
+  teacherId,
   testId,
   skills,
   units,
@@ -286,17 +312,18 @@ function AddQuestions({
   onAdd,
 }: {
   courseId: string;
+  teacherId: string;
   testId: string;
   skills: BuilderSkill[];
   units: Units;
   picked: Set<string>;
   blocks: Set<string>;
-  pool: (skillId: string) => number;
+  pool: (skillId: string) => number[];
   onAdd: (items: BuilderItem[]) => void;
 }) {
   const [tab, setTab] = useState<AddTab>("pick");
   return (
-    <section aria-labelledby="add-questions" className="rounded-xl border border-slate-200 bg-white">
+    <section aria-labelledby="add-questions" className="rounded-xl border border-slate-300 bg-white">
       <div className="border-b border-slate-100 px-5 py-4">
         <h2 id="add-questions" className="font-semibold text-slate-900">
           Add questions
@@ -327,7 +354,7 @@ function AddQuestions({
       <div className="px-5 py-4">
         {tab === "pick" && <PickQuestions courseId={courseId} skills={skills} picked={picked} onAdd={onAdd} />}
         {tab === "random" && <RandomBlock skills={skills} blocks={blocks} pool={pool} onAdd={onAdd} />}
-        {tab === "write" && <WriteQuestion courseId={courseId} testId={testId} skills={skills} units={units} />}
+        {tab === "write" && <WriteQuestion courseId={courseId} teacherId={teacherId} testId={testId} skills={skills} units={units} />}
       </div>
     </section>
   );
@@ -418,7 +445,7 @@ function PickQuestions({
                         className="mt-0.5"
                       />
                       <span className="min-w-0">
-                        <span className="line-clamp-2 text-slate-900">{q.prompt}</span>
+                        <span className="line-clamp-2 text-slate-900">{plainText(q.prompt)}</span>
                         <span className="block text-xs text-slate-500">
                           {already
                             ? "On this assessment"
@@ -426,6 +453,7 @@ function PickQuestions({
                                 `Correct in practice: ${correct.text}`,
                                 q.topWrong && `most picked wrong: “${q.topWrong}”`,
                                 q.held && "held for another test",
+                                q.passage && `with its passage: ${q.passage}`,
                               ]
                                 .filter(Boolean)
                                 .join(" · ")}
@@ -462,7 +490,7 @@ function RandomBlock({
 }: {
   skills: BuilderSkill[];
   blocks: Set<string>;
-  pool: (skillId: string) => number;
+  pool: (skillId: string) => number[];
   onAdd: (items: BuilderItem[]) => void;
 }) {
   const id = useId();
@@ -473,8 +501,9 @@ function RandomBlock({
   if (choices.length === 0) {
     return <p className="text-sm text-slate-500">Every skill in this class already has a random block on this assessment.</p>;
   }
-  const size = skillId ? pool(skillId) : 0;
-  const problem = skillId ? (randomBlockProblem(Number(count), size) ?? pointsProblem(Number(points))) : null;
+  const groups = skillId ? pool(skillId) : [];
+  const size = poolSize(groups);
+  const problem = skillId ? (randomBlockProblem(Number(count), groups) ?? pointsProblem(Number(points))) : null;
   return (
     <div className="space-y-3">
       <p className="text-sm text-slate-600">
@@ -514,7 +543,12 @@ function RandomBlock({
           />
         </div>
       </div>
-      {skillId && <p className="text-sm text-slate-600">{questionsLabel(size)} to draw from.</p>}
+      {skillId && (
+        <p className="text-sm text-slate-600">
+          {questionsLabel(size)} to draw from.
+          {groups.some((g) => g > 1) && " A passage’s questions come together and count toward the number."}
+        </p>
+      )}
       {problem && <Alert>{problem}</Alert>}
       <button
         type="button"
@@ -531,23 +565,24 @@ function RandomBlock({
   );
 }
 
-const MAX_CHOICES = 6;
-const letters = "ABCDEF";
+const letters = CHOICE_LETTERS;
 
-function WriteQuestion({ courseId, testId, skills, units }: { courseId: string; testId: string; skills: BuilderSkill[]; units: Units }) {
+function WriteQuestion({ courseId, teacherId, testId, skills, units }: { courseId: string; teacherId: string; testId: string; skills: BuilderSkill[]; units: Units }) {
   // A new form after each save.
   const [generation, setGeneration] = useState(0);
-  return <WriteFields key={generation} courseId={courseId} testId={testId} skills={skills} units={units} onSaved={() => setGeneration((g) => g + 1)} />;
+  return <WriteFields key={generation} courseId={courseId} teacherId={teacherId} testId={testId} skills={skills} units={units} onSaved={() => setGeneration((g) => g + 1)} />;
 }
 
 function WriteFields({
   courseId,
+  teacherId,
   testId,
   skills,
   units,
   onSaved,
 }: {
   courseId: string;
+  teacherId: string;
   testId: string;
   skills: BuilderSkill[];
   units: Units;
@@ -563,43 +598,130 @@ function WriteFields({
   const [choices, setChoices] = useState(() => [0, 1, 2, 3].map((key) => ({ key, body: "" })));
   const [correct, setCorrect] = useState<number | null>(null);
   const [saveTo, setSaveTo] = useState<"test" | "existing" | "new">("test");
+  const [answerType, setAnswerType] = useState<"choice" | "choices" | "number" | "blanks">("choice");
+  // Fill in the blanks (K3): the blanks in the question, in order, and each one's answer.
+  const [prompt, setPrompt] = useState({ plain: "", html: "" });
+  const [blankKeys, setBlankKeys] = useState<string[]>([]);
+  const [blankSpecs, setBlankSpecs] = useState<Record<string, BlankSpec>>({});
+  const onBlankKeys = useCallback((keys: string[]) => setBlankKeys((old) => (old.join() === keys.join() ? old : keys)), []);
+  // All that apply: the right choices, by key.
+  const [rightKeys, setRightKeys] = useState<number[]>([]);
+  const multi = answerType === "choices";
+  // Pictures in the question and the explanation (as in the bank's editor);
+  // the form posts those in use, and waits while one is uploading.
+  const pictures = usePictureUploads([], teacherId);
+  const [explanation, setExplanation] = useState("");
+  const inUse = [...pictureIds(prompt.plain), ...pictureIds(explanation)];
+  const uploading = pictures.busy(inUse);
+  const pictureFailed = pictures.failed(inUse);
+
+  function chooseType(next: "choice" | "choices" | "number" | "blanks") {
+    if (next === answerType) return;
+    const filled = choices.filter((c) => c.body.trim()).length;
+    if (next === "blanks" && filled > 0 && answerType !== "number" && !window.confirm(`Switch to fill in the blanks? Saving removes the ${filled} ${filled === 1 ? "choice" : "choices"}.`)) return;
+    if (next === "number" && answerType !== "blanks" && filled > 0 && !window.confirm(`Switch to a number answer? Saving removes the ${filled} ${filled === 1 ? "choice" : "choices"}.`)) return;
+    // One answer <-> All that apply keeps what is marked right.
+    if (next === "choices" && answerType === "choice" && correct !== null && rightKeys.length === 0 && choices[correct]) setRightKeys([choices[correct].key]);
+    if (next === "choice" && answerType === "choices") {
+      const first = choices.findIndex((c) => rightKeys.includes(c.key));
+      setCorrect(first < 0 ? null : first);
+    }
+    setAnswerType(next);
+  }
 
   return (
     <form action={action} className="space-y-4" data-testid="write-question">
+      {inUse.length > 0 && <input type="hidden" name="pictures" value={JSON.stringify(pictures.saved(inUse))} />}
       <input type="hidden" name="correct" value={correct === null ? "" : correct + 1} />
-      <div>
-        <label htmlFor={`${id}-prompt`} className="block text-sm font-medium text-slate-700">
-          Question
-        </label>
-        <textarea id={`${id}-prompt`} name="prompt" required rows={3} maxLength={5000} className={inputClass} />
+      <input type="hidden" name="answerType" value={answerType} />
+      <input type="hidden" name="correctSet" value={choices.flatMap((c, i) => (rightKeys.includes(c.key) ? [i + 1] : [])).join(",")} />
+      <QuestionRichField
+        name="prompt"
+        label="Question"
+        initialText=""
+        where="question"
+        testId="write-prompt"
+        onChange={(plain, html) => setPrompt({ plain, html })}
+        pictures={pictures}
+        blanks={{ onKeys: onBlankKeys, canAdd: answerType === "blanks", count: blankKeys.length }}
+      />
+      <div role="radiogroup" aria-label="Answer type" className="inline-flex flex-wrap rounded-lg border border-slate-300 p-0.5" data-testid="answer-type">
+        {(["choice", "choices", "number", "blanks"] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="radio"
+            aria-checked={answerType === t}
+            onClick={() => chooseType(t)}
+            className={`rounded-md px-3 py-1.5 text-sm font-medium ${answerType === t ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-100"}`}
+            data-testid={`answer-type-${t}`}
+          >
+            {t === "choice" ? "One answer" : t === "choices" ? "All that apply" : t === "number" ? "Number" : "Fill in the blanks"}
+          </button>
+        ))}
       </div>
+      {answerType === "blanks" ? (
+        <BlankFields
+          keys={blankKeys}
+          specs={blankSpecs}
+          onSpec={(key, spec) => setBlankSpecs((all) => ({ ...all, [key]: spec }))}
+          promptHtml={prompt.html}
+          promptText={prompt.plain}
+        />
+      ) : answerType === "number" ? (
+        <NumberAnswerFields initial={null} />
+      ) : (
       <fieldset>
-        <legend className="block text-sm font-medium text-slate-700">Answer choices (mark the correct one)</legend>
+        <legend className="block text-sm font-medium text-slate-700">
+          {multi ? "Answer choices (tick every right one; students see \u201cSelect all that apply.\u201d)" : "Answer choices (mark the correct one)"}
+        </legend>
         <ol className="mt-1 space-y-2">
           {choices.map((c, i) => (
             <li key={c.key} className="flex items-center gap-2">
+              {multi ? (
+                <input
+                  type="checkbox"
+                  // Out of the form's reset (see NO_FORM): "correctSet" posts the ticks.
+                  form={NO_FORM}
+                  checked={rightKeys.includes(c.key)}
+                  onChange={(e) => {
+                    const on = e.target.checked;
+                    setRightKeys((all) => (on ? [...all, c.key] : all.filter((k) => k !== c.key)));
+                  }}
+                  aria-label={`Choice ${letters[i]} is right`}
+                  data-testid={`write-right-${letters[i]}`}
+                />
+              ) : (
               <input
                 type="radio"
                 name={`${id}-correct`}
+                form={NO_FORM}
                 checked={correct === i}
                 onChange={() => setCorrect(i)}
                 aria-label={`Choice ${letters[i]} is correct`}
               />
+              )}
               <span className="w-4 text-sm font-semibold text-slate-500">{letters[i]}</span>
-              <input
-                name="choice"
-                required
-                maxLength={1000}
-                value={c.body}
-                onChange={(e) => setChoices((all) => all.map((x) => (x.key === c.key ? { ...x, body: e.target.value } : x)))}
-                aria-label={`Choice ${letters[i]}`}
-                className={`${inputClass} mt-0`}
-              />
+              <input type="hidden" name="choice_html" value={c.body} />
+              <div className="min-w-0 flex-1">
+                <FullEditor
+                  label={`Choice ${letters[i]}`}
+                  hideLabel
+                  level="short"
+                  singleLine
+                  compact
+                  maxLength={5000}
+                  value=""
+                  onChange={(html) => setChoices((all) => all.map((x) => (x.key === c.key ? { ...x, body: html } : x)))}
+                  testId={`write-choice-${letters[i]}`}
+                />
+              </div>
               {choices.length > 2 && (
                 <button
                   type="button"
                   onClick={() => {
                     setChoices((all) => all.filter((x) => x.key !== c.key));
+                    setRightKeys((all) => all.filter((k) => k !== c.key));
                     setCorrect((k) => (k === null || k === i ? null : k > i ? k - 1 : k));
                   }}
                   aria-label={`Remove choice ${letters[i]}`}
@@ -620,13 +742,22 @@ function WriteFields({
             + Add a choice
           </button>
         )}
+        {choices.length > LONG_CHOICE_LIST && (
+          <p className="mt-2 text-xs text-slate-500" data-testid="long-choice-list">
+            Long lists are harder to read; most questions use 4 or 5.
+          </p>
+        )}
       </fieldset>
-      <div>
-        <label htmlFor={`${id}-explanation`} className="block text-sm font-medium text-slate-700">
-          Explanation <span className="font-normal text-slate-500">(optional, shown with answers)</span>
-        </label>
-        <textarea id={`${id}-explanation`} name="explanation" rows={2} maxLength={5000} className={inputClass} />
-      </div>
+      )}
+      <QuestionRichField
+        name="explanation"
+        label="Explanation (optional, shown with answers)"
+        initialText=""
+        where="explanation"
+        testId="write-explanation"
+        onChange={(plain) => setExplanation(plain)}
+        pictures={pictures}
+      />
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <label className="flex items-center gap-2 text-sm text-slate-700">
           Points
@@ -700,7 +831,12 @@ function WriteFields({
         )}
       </fieldset>
       {state?.error && <Alert>{state.error}</Alert>}
-      <button type="submit" disabled={pending} className={primaryButtonClass}>
+      {(uploading || pictureFailed) && (
+        <p className="text-sm text-slate-600" data-testid="picture-save-state" aria-live="polite">
+          {uploading ? "Not saved yet: a picture is still uploading…" : "Not saved yet: a picture didn't upload. Retry it or remove it."}
+        </p>
+      )}
+      <button type="submit" disabled={pending || uploading || pictureFailed} className={primaryButtonClass}>
         {pending ? "Saving…" : "Save and add to test"}
       </button>
     </form>

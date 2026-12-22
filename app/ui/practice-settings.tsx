@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useFileUploads } from "@/app/ui/use-file-uploads";
+import type { FileMap } from "@/lib/rich-render";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useSetTabStatus } from "@/app/ui/builder-shell";
@@ -8,11 +10,12 @@ import { CategoryField, ChoiceField, NotDefault, SheetsField } from "@/app/ui/as
 import { Card } from "@/app/ui/card";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { usePracticeCategory } from "@/app/ui/practice-shell";
-import { RichTextEditor } from "@/app/ui/rich-text-editor";
+import { FullEditor } from "@/app/ui/editor/full-editor";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
 import { useToast } from "@/app/ui/toast";
 import { CALCULATOR_CHOICES, defaultsBarText, type Calculator } from "@/lib/assessment-page";
 import { classSettingsPath } from "@/lib/paths";
+import { PointsRow } from "@/app/ui/item-grading";
 import { savePracticeCategory, savePracticeSettings } from "@/lib/practice-page-actions";
 import type { PracticeDefaults, PracticeSettings } from "@/lib/practice-page-data";
 import { GRADING_RULE, practiceSettingsSummary } from "@/lib/practice-page";
@@ -78,7 +81,7 @@ export function PracticeSettingsTab({
 
       <Card title="Before they start">
         <div className="px-5">
-          <InstructionsField courseId={courseId} reviewId={reviewId} initial={initial.instructionsHtml} disabled={archived} />
+          <InstructionsField courseId={courseId} reviewId={reviewId} initial={initial.instructionsHtml} files={initial.instructionsFiles} disabled={archived} />
         </div>
       </Card>
 
@@ -93,6 +96,9 @@ export function PracticeSettingsTab({
             disabled={archived}
             tag={tag("categoryId")}
           />
+          {(categories.length === 0 || values.categoryId !== null) && (
+            <PointsRow courseId={courseId} activityId={initial.activityId} value={initial.points} disabled={archived} />
+          )}
           <p className="py-4 text-sm text-slate-600" data-testid="grading-rule">
             {GRADING_RULE}
             {assigned > 0 && categories.length > 0 && " Periods already assigned keep whether they're graded."}
@@ -199,20 +205,23 @@ function DefaultsBar({
   );
 }
 
-function InstructionsField({ courseId, reviewId, initial, disabled }: { courseId: string; reviewId: string; initial: string; disabled: boolean }) {
+function InstructionsField({ courseId, reviewId, initial, files, disabled }: { courseId: string; reviewId: string; initial: string; files: FileMap; disabled: boolean }) {
+  const uploads = useFileUploads(files);
   const save = useAutosave((html: string) => savePracticeSettings(courseId, reviewId, { instructions_html: html }), { delay: 1000 });
   return (
     <div className="py-4" data-testid="instructions-field">
       {disabled ? (
         <p className="text-sm text-slate-500">Instructions can&rsquo;t change while it&rsquo;s archived.</p>
       ) : (
-        <RichTextEditor
+        <FullEditor
+          level="full"
           label="Instructions (optional)"
           value={initial}
           onChange={(html) => save.schedule(html)}
           onBlur={() => save.saveNow()}
           placeholder="What students read before they start"
           testId="instructions-editor"
+          files={uploads}
         />
       )}
       <div className="mt-1 min-h-5">

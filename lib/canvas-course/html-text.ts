@@ -1,9 +1,16 @@
 // Canvas question HTML → the plain text STEMwise questions use. The result is
 // text, never HTML, so nothing in a question can run or load anything.
-// (The single-quiz importer, lib/canvas-qti.ts, does the same in the browser
-// with DOMParser, which doesn't exist on the server.)
+// The single-quiz import (lib/canvas-qti.ts) reads questions with this too,
+// in the browser.
 
 import { latexToText } from "./latex";
+
+/**
+ * Takes an ordinary picture found in the HTML (its src and alt as Canvas
+ * wrote them) and gives the id of its marker line, or null to treat it as
+ * media the text can't carry.
+ */
+export type PictureSink = (src: string, alt: string) => string | null;
 
 export type PlainText = {
   text: string;
@@ -56,13 +63,13 @@ export function decodeEntities(text: string): string {
   });
 }
 
-function attribute(source: string, name: string): string | null {
+export function attribute(source: string, name: string): string | null {
   const m = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, "i").exec(source);
   return m ? decodeEntities(m[1] ?? m[2] ?? m[3] ?? "") : null;
 }
 
 /** A Canvas equation picture's LaTeX, or null for an ordinary picture. */
-function equationOf(attrs: string): string | null {
+export function equationOf(attrs: string): string | null {
   const isEquation = /\bequation_image\b/.test(attribute(attrs, "class") ?? "") || /\/equation_images\//.test(attribute(attrs, "src") ?? "");
   if (!isEquation) return null;
   const written = attribute(attrs, "data-equation-content") ?? attribute(attrs, "title") ?? attribute(attrs, "alt")?.replace(/^\s*LaTeX:\s*/i, "");
@@ -72,7 +79,7 @@ function equationOf(attrs: string): string | null {
 /** Far more than any question needs; more would only keep the server busy. */
 export const HTML_MAX = 100_000;
 
-export function htmlToText(html: string): PlainText {
+export function htmlToText(html: string, pictures?: PictureSink): PlainText {
   // Longer than every limit, so the question is listed as too long.
   if (html.length > HTML_MAX) return { text: "…".repeat(HTML_MAX), media: false, formula: false, warnings: [] };
   const warnings = new Set<string>();
@@ -150,8 +157,16 @@ export function htmlToText(html: string): PlainText {
 
     if (!closing && tag === "img") {
       const latex = equationOf(attrs);
-      if (latex === null) media = true;
-      else {
+      if (latex === null) {
+        // A picture on a line of its own (lib/question-pictures.ts), unless
+        // it sits inside raised or lowered text, where a line can't go.
+        const id = pictures && levels.length === 1 ? pictures(attribute(attrs, "src") ?? "", attribute(attrs, "alt") ?? "") : null;
+        if (id) {
+          newline(1);
+          top().out += `[[picture:${id}]]`;
+          newline(1);
+        } else media = true;
+      } else {
         const plain = latex ? latexToText(latex) : null;
         if (plain === null) formula = true;
         else {

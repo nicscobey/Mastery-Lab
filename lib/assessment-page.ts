@@ -5,6 +5,8 @@
 // lib/test/assessment-page.test.ts. The database checks the same rules
 // (migration 20261222120000); these let the page say what's wrong first.
 
+import { canDraw, poolSize, type DrawPool } from "@/lib/passage-draw";
+import { PASSAGE_GROUPS_PROBLEM } from "@/lib/test-rules";
 import { attemptsLabel, toAttemptCounts, toAttemptsAllowed, toAttemptWait, type AssessmentDefaults, type AttemptCounts, type AttemptWait, type ResultsRelease } from "@/lib/gradebook";
 
 // Tabs (§3.2) --------------------------------------------------------------------
@@ -273,16 +275,20 @@ type BlockItem = { kind: "question"; questionId: string } | { kind: "random"; ob
 /**
  * What stops assigning, as the Periods & dates tab says it (null = nothing).
  * `pools`: each random block's skill → questions it can draw (active, not
- * held, not picked here); `drafts`: picked questions that are drafts. The
- * database checks the same (private.test_items_problem).
+ * held, not picked here), as a count or each passage group's size;
+ * `drafts`: picked questions that are drafts. The database checks the same
+ * (private.test_items_problem).
  */
-export function assignBlocker(items: BlockItem[], pools: Map<string, number>, drafts: Set<string>): string | null {
+export function assignBlocker(items: BlockItem[], pools: Map<string, DrawPool>, drafts: Set<string>): string | null {
   if (items.length === 0) return "Add at least one question before you can assign it.";
   if (items.some((i) => i.kind === "question" && drafts.has(i.questionId))) {
     return "A draft question is on it. Activate it on its skill page, or take it off.";
   }
-  if (items.some((i) => i.kind === "random" && i.count > (pools.get(i.objectiveId) ?? 0))) {
+  if (items.some((i) => i.kind === "random" && i.count > poolSize(pools.get(i.objectiveId) ?? 0))) {
     return "A random block asks for more questions than its skill has.";
+  }
+  if (items.some((i) => i.kind === "random" && !canDraw(pools.get(i.objectiveId) ?? 0, i.count))) {
+    return PASSAGE_GROUPS_PROBLEM;
   }
   return null;
 }

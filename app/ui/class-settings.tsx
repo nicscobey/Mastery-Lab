@@ -5,6 +5,9 @@ import { useId, useRef, useState } from "react";
 import { Card } from "@/app/ui/card";
 import { CodeLockControl } from "@/app/ui/code-lock-control";
 import { GameModeSettings } from "@/app/ui/game-mode-settings";
+import { UnitViewSetting } from "@/app/ui/unit-view-setting";
+import { PhotoCheckSettings } from "@/app/ui/photo-check-settings";
+import type { Sharpness } from "@/lib/hand-in/settings";
 import { LatePolicyCard } from "@/app/ui/late-policy-card";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { OneTimeTip } from "@/app/ui/one-time-tip";
@@ -34,6 +37,7 @@ import { applyDefaultsToDrafts, saveCategories, saveCourseDefaults, type SavedCa
 import type { GameSettings } from "@/lib/game-settings";
 import type { GradebookSettings } from "@/lib/gradebook-data";
 import type { LatePolicyState } from "@/lib/late-policy";
+import type { UnitView } from "@/lib/unit-weeks";
 import { courseImportPath, managePeriodsPath } from "@/lib/paths";
 import { CREDIT_LABELS, TRIES_CHOICES, triesFromValue, triesValue } from "@/lib/video-questions";
 import { SPEEDS } from "@/lib/videos";
@@ -52,6 +56,8 @@ export function ClassSettings({
   showTip,
   latePolicy,
   game,
+  unitView = "list",
+  photoCheck,
 }: {
   courseId: string;
   settings: GradebookSettings;
@@ -59,6 +65,10 @@ export function ClassSettings({
   showTip: boolean;
   latePolicy: LatePolicyState;
   game: GameSettings;
+  /** "Students see units as" (U5). */
+  unitView?: UnitView;
+  /** The class's photo check for hand-ins. */
+  photoCheck: Sharpness;
 }) {
   // The saved categories, for the defaults' category menus.
   const [saved, setSaved] = useState<SavedCategory[]>(() => settings.categories.map(({ id, name, weight }) => ({ id, name, weight })));
@@ -86,7 +96,9 @@ export function ClassSettings({
             <Categories courseId={courseId} settings={settings} onSaved={setSaved} />
             <LatePolicyCard courseId={courseId} initial={latePolicy} />
             <Defaults courseId={courseId} defaults={settings.defaults} drafts={settings.drafts} categories={saved} sheets={sheets} />
+            <UnitViewSetting courseId={courseId} initial={unitView} />
             <GameModeSettings courseId={courseId} initial={game} />
+            <PhotoCheckSettings courseId={courseId} initial={photoCheck} />
           </fieldset>
           <Card title="More settings for this class">
             <ul className="divide-y divide-slate-100 text-sm">
@@ -217,7 +229,9 @@ function Categories({
           <span>
             <span className="font-medium">Weight the categories</span>
             <span className="block text-slate-500">
-              {weighted ? "Each category counts for a share of the grade." : "Grades are total points; categories only group items."}
+              {weighted
+                ? "Each category counts for a share of the grade. In each, it’s points earned out of points possible."
+                : "The grade is points earned out of points possible; categories only group the items."}
             </span>
           </span>
         </label>
@@ -226,7 +240,7 @@ function Categories({
           <div className="rounded-lg border border-dashed border-slate-300 px-4 py-5 text-sm text-slate-600" data-testid="categories-empty">
             <p className="font-medium text-slate-900">Set up your gradebook categories</p>
             <p className="mt-1">
-              Until you do, everything in this class is Not graded by category. Start from a common set and change it, or add your own.
+              Until you do, the class grade is points earned out of points possible. Start from a common set and change it, or add your own.
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               <button

@@ -37,8 +37,8 @@ export const metadata: Metadata = {
 // Students practice at /assignments/[id]; teachers never see that word.
 export default function PracticePeriodPage({ params }: PageProps<"/classes/[id]/practice/[reviewId]/periods/[periodId]">) {
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Suspense fallback={<div className="h-64 rounded-xl border border-slate-200 bg-white" />}>
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+      <Suspense fallback={<div className="h-64 rounded-xl border border-slate-300 bg-white" />}>
         {params.then(({ id, reviewId, periodId }) => (
           <ClassReview courseId={id} reviewId={reviewId} classId={periodId} />
         ))}

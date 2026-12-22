@@ -12,7 +12,6 @@ import { closeTestPeriodNow } from "@/lib/test-actions";
 import { canCloseNow, closeNowConfirmText } from "@/lib/test-rules";
 import {
   addStudentTime,
-  loadLiveState,
   pauseStudent,
   recordConnectionLost,
   resumeStudent,
@@ -21,6 +20,9 @@ import {
 import {
   addMinutesProblem,
   alertText,
+  anyoneAway,
+  applyMessage,
+  AWAY_REFRESH_MS,
   EXCUSE_HOLD_MS,
   extraTimeText,
   LOST_AFTER_MS,
@@ -37,9 +39,10 @@ import {
   shouldNotify,
   timeLeftMs,
   toLiveState,
+  withMessagesSince,
   type AlertedDeparture,
   type AttemptClock,
-  type LiveEvent,
+  type LiveMessage,
   type LivePeriod,
   type LiveState,
   type LiveStudent,
@@ -58,40 +61,12 @@ import { formatClock } from "@/lib/test-sitting";
 // The teacher's controls (§8c) on each student working: Add time,
 // Pause/Resume and Submit for student.
 
-type Message = {
-  kind: string;
-  event_id?: number;
-  attempt_id: string | null;
-  student_id: string;
-  reason?: string | null;
-  may_be_excused?: boolean;
-  excuses_event_id?: number | null;
-  by?: string | null;
-  at: string;
-};
+type Message = LiveMessage;
 
 type Toast = { id: number; text: string };
 type Pending = { studentId: string; reason: string | null; heldSince: number };
 
 const SOUND_KEY = "stemwise.liveSound";
-const LOGGED = new Set([
-  "started",
-  "resumed",
-  "reloaded",
-  "left",
-  "returned",
-  "connection_lost",
-  "submitted",
-  "reference_opened",
-  "copy_blocked",
-  "page_modified",
-  "fullscreen_unavailable",
-  "time_added",
-  "paused",
-  "unpaused",
-  "code_wrong",
-  "code_unlocked",
-]);
 
 declare global {
   interface Window {
@@ -160,12 +135,40 @@ export function LiveView({
   const serverNow = now + offset;
   const kindWord = state.test.kind === "test" ? "test" : "quiz";
 
-  // The full state: first load, every 20 seconds, on reconnect and when the tab is visible again.
+  // The full state: first load, every 20 seconds (every few seconds while
+  // someone is away), on reconnect and when the tab is visible again. Live
+  // messages that arrive while it loads are applied on top of it, so a state
+  // read before a student's return never puts her back to "Away"; an older
+  // load finishing after a newer one is dropped.
+  const received = useRef<{ n: number; m: Message }[]>([]);
+  const receivedCount = useRef(0);
+  const loads = useRef({ started: 0, applied: 0, inFlight: 0 });
   const refresh = useCallback(async () => {
     const sentAt = Date.now();
-    const r = await loadLiveState(stateRef.current.test.id);
-    if (!r.ok) return;
-    const next = toLiveState(r.value);
+    const mine = ++loads.current.started;
+    const from = receivedCount.current;
+    loads.current.inFlight++;
+    // From a Route Handler (app/api/assessment-live), not a Server Action:
+    // those run one at a time per page, so a load would wait behind (and hold
+    // up) the teacher's controls.
+    let r: Record<string, unknown> | null = null;
+    try {
+      const res = await fetch("/api/assessment-live", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ assessmentId: stateRef.current.test.id }),
+      });
+      if (res.ok && res.headers.get("content-type")?.includes("application/json")) r = (await res.json()) as Record<string, unknown>;
+    } catch {
+      // Offline for a moment: the next refresh tries again.
+    } finally {
+      loads.current.inFlight--;
+    }
+    if (!r || mine < loads.current.applied) return;
+    loads.current.applied = mine;
+    const since = received.current.filter((x) => x.n > from).map((x) => x.m);
+    if (loads.current.inFlight === 0) received.current = [];
+    const next = withMessagesSince(toLiveState(r), since);
     setOffset(Date.parse(next.serverNow) - (sentAt + Date.now()) / 2);
     setState(next);
   }, []);
@@ -261,46 +264,13 @@ export function LiveView({
 
   const onMessage = useCallback(
     (m: Message) => {
+      setState((s) => applyMessage(s, m));
+      // Kept while a refresh is loading, to apply on top of what it brings.
+      if (loads.current.inFlight > 0) received.current.push({ n: ++receivedCount.current, m });
       if (m.kind === "seen") {
-        setState((s) => patch(s, m.student_id, { lastSeenAt: m.at, lostAt: null }));
         check();
         return;
       }
-      setState((s) => {
-        let next = patch(s, m.student_id, m.kind === "connection_lost" || m.kind === "code_wrong" || m.kind === "code_unlocked" ? {} : { lastSeenAt: m.at });
-        if (m.event_id && LOGGED.has(m.kind)) {
-          const st = next.students.find((x) => x.studentId === m.student_id);
-          const e: LiveEvent = {
-            id: m.event_id,
-            attemptId: m.attempt_id,
-            studentId: m.student_id,
-            periodTestId: st?.periodTestId ?? "",
-            kind: m.kind,
-            reason: m.reason ?? null,
-            excused: m.kind === "reloaded",
-            at: m.at,
-            by: m.by ?? null,
-            minutes: null,
-          };
-          next = { ...next, events: [e, ...next.events.filter((x) => x.id !== e.id)].slice(0, 200) };
-        }
-        if (m.kind === "left") next = patch(next, m.student_id, { away: { since: m.at, reason: m.reason ?? null } });
-        if (m.kind === "returned") {
-          next = patch(next, m.student_id, { away: null, lostAt: null });
-          if (m.excuses_event_id) {
-            next = { ...next, events: next.events.map((x) => (x.id === m.excuses_event_id ? { ...x, excused: true } : x)) };
-          }
-        }
-        // A reload: the "left" it excuses leaves the log (the "reloaded" stands for it).
-        if (m.kind === "reloaded") {
-          next = patch(next, m.student_id, { away: null, lostAt: null });
-          if (m.excuses_event_id) next = { ...next, events: next.events.filter((x) => x.id !== m.excuses_event_id) };
-        }
-        if (m.kind === "connection_lost") next = patch(next, m.student_id, { lostAt: m.at });
-        if (m.kind === "code_wrong" && m.reason === "locked") next = patch(next, m.student_id, { codeLocked: true });
-        if (m.kind === "code_unlocked") next = patch(next, m.student_id, { codeLocked: false });
-        return next;
-      });
       if (m.kind === "left" && m.event_id) {
         if (m.may_be_excused) {
           pending.current.set(m.event_id, { studentId: m.student_id, reason: m.reason ?? null, heldSince: Date.now() });
@@ -368,6 +338,18 @@ export function LiveView({
     };
   }, [check, refresh]);
 
+  // Someone away: refresh every few seconds until they're back, so a return
+  // shows quickly even if its live message is lost. Skipped while a load is
+  // already on its way.
+  const someoneAway = anyoneAway(state.students);
+  useEffect(() => {
+    if (!someoneAway) return;
+    const fast = setInterval(() => {
+      if (loads.current.inFlight === 0) void refresh();
+    }, AWAY_REFRESH_MS);
+    return () => clearInterval(fast);
+  }, [someoneAway, refresh]);
+
   // Back in view: clear the count, restore the title and icon, refresh.
   useEffect(() => {
     const seen = () => {
@@ -429,7 +411,7 @@ export function LiveView({
 
   if (live.length === 0) {
     return (
-      <div className="mt-6 rounded-xl border border-slate-200 bg-white p-6 text-slate-700" data-testid="live-none">
+      <div className="mt-6 rounded-xl border border-slate-300 bg-white p-6 text-slate-700" data-testid="live-none">
         No period is taking this {kindWord} right now. The live view works while a period&rsquo;s window is open.
       </div>
     );
@@ -536,7 +518,7 @@ export function LiveView({
             <Summary label="Need a look" value={counts.needsLook} tone={counts.needsLook ? "red" : undefined} />
           </dl>
 
-          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+          <div className="overflow-x-auto rounded-xl border border-slate-300 bg-white">
             <table className="w-full text-left text-sm" data-testid="live-students">
               <thead className="bg-slate-50 text-xs text-slate-500">
                 <tr>
@@ -568,7 +550,7 @@ export function LiveView({
           </div>
         </div>
 
-        <section className="h-fit rounded-xl border border-slate-200 bg-white" aria-labelledby="live-log" data-testid="live-log">
+        <section className="h-fit rounded-xl border border-slate-300 bg-white" aria-labelledby="live-log" data-testid="live-log">
           <h2 id="live-log" className="border-b border-slate-100 px-5 py-3 font-semibold text-slate-900">
             What&rsquo;s happened
           </h2>

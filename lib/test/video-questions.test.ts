@@ -33,6 +33,7 @@ const q = (over: Partial<StudentQuestion> = {}): StudentQuestion => ({
   graded: true,
   points: 2,
   prompt: "Which?",
+  promptHtml: null,
   rewatchFrom: 0,
   choices: [
     { id: "a", body: "A" },
@@ -44,10 +45,13 @@ const q = (over: Partial<StudentQuestion> = {}): StudentQuestion => ({
   tries: [],
   done: false,
   feedback: null,
+  feedbackHtml: null,
   rightChoiceId: null,
+  asksUnit: false,
+  rightNumber: null,
   ...over,
 });
-const tryOf = (n: number, correct: boolean) => ({ try: n, choiceId: "a", text: null, correct, at: "2026-12-17T10:00:00Z" });
+const tryOf = (n: number, correct: boolean) => ({ try: n, choiceId: "a", text: null, unit: null, offPart: null, correct, at: "2026-12-17T10:00:00Z" });
 
 test("rewatch starts at the previous question, or the start of the part students watch", () => {
   const qs = [

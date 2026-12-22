@@ -7,26 +7,632 @@ Each has a recommended answer in the place named.
    `hard-cards-rule`). Question 6 is answered. The rule stays off.
 2. **A grading view:** questions 1 to 7 in `docs/grader-design.md`, on the
    held branch `grader-design`.
-3. **Extra credit for stars (GS3): say "go GS3" to build it.** It adds a
-   gradebook item, so it waits for you. The plan, from your answers of
-   Dec 18 (branch `game-stars-extra-credit`, from `game-stars-teacher`):
-   - **Off by default.** The teacher turns it on for a unit or for one
-     practice, and sets the **points** and the **gradebook category** it
-     goes in.
-   - **A star target** (for example 100). Partial stars give partial
-     credit: 50 of 100 stars gives half the points. Never more than the
-     points set. The daily goal already limits stars from answers.
-   - **Only stars earned by the due date count**, unless the teacher ticks
-     "count stars after the due date too".
-   - In Grades it's **its own extra-credit item**, and its own column in the
-     export. It **never changes the practice's own score.**
-   - **Students aren't told it exists:** nothing on the practice card. The
-     item is hidden from students until the due date (the teacher can
-     change that), and the teacher chooses whether students see the star
-     target.
-   - Recommended where you didn't say: for a unit, all stars earned in that
-     unit's practices count toward one target; points are rounded to one
-     decimal; a student removed before the due date keeps what they earned.
+
+4. **The rich-text rule in `docs/ux-principles.md`:** the Resources plan
+   (R1) asks me to add "any text a teacher writes for students uses the
+   editor" to `docs/ux-principles.md`, but an earlier instruction said not
+   to edit that file. I haven't. Say "add the rule" and I will (it's also
+   in `docs/resources-design.md` §1a either way).
+5. **R6 (videos stored in STEMwise)** waits on your video hosting choice
+   (`docs/resources-design.md` §5).
+6. *(Answered Dec 20: built on `units-hiding-rules`.)* Graded practice
+   nobody has started can now be hidden before its due date.
+7. *(Answered Dec 20: built on `units-hiding-rules`.)* Hidden headings and
+   text no longer leave a trace for students.
+
+8. ~~Random draw meeting a passage~~ **Answered Dec 20: option A.** Built
+   on `passage-draw` (below).
+9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
+   Built on `picture-cleanup` (below).
+
+# Release Dec 21c: the next four entries together (Dec 22, 2026)
+
+Branch `release-dec21c`: photo hand-ins, two bug fixes, the class grade and a
+bigger Salty. Two migrations, database first. Details and checks:
+`docs/review/release-dec21c.md`.
+
+# The QR code error, and the computer camera waits for a page (Dec 21, 2026)
+
+Branch `hand-in-scan` (from `main`), not pushed. Review and hand test:
+`docs/review/hand-in-scan.md`. The QR code error came
+from a wrong setting on the live site, now corrected. The computer's camera
+now takes a picture only when it sees a page, once per page, cropped to the
+page. No migration.
+
+# Two fixes from the Dec 21 hand test (Dec 21, 2026)
+
+Branch `hand-test-fixes` (from `main`), not pushed. Review and hand test:
+`docs/review/hand-test-fixes.md`. A picture added inside a bulleted list is
+kept, and the Units page no longer freezes on a big class. No migration.
+
+# Class grade (Dec 21, 2026)
+
+Branch `class-grade` (from `main`), not pushed. Review and hand test:
+`docs/review/class-grade.md`; design: `docs/class-grade-design.md`.
+
+- A Class grade column in Grades and its export, weighted by the class's
+  categories, with the breakdown on each student's page.
+- A Grades tab for students on each class. Scores you haven't shared stay
+  hidden.
+- Bigger items count more, by points, as Canvas does. Practice and labs have
+  a new Points setting, 10 to start.
+- Once a class has categories, graded work can't be assigned without one.
+- Students see their grade as soon as the first score is graded and shared.
+- Two migrations, one new column; the database goes first.
+
+# A bigger, livelier Salty and bigger practice questions (Dec 21, 2026)
+
+Branch `bigger-salty`. Review and hand test: `docs/review/bigger-salty.md`.
+Salty sits beside the question about five times wider, blinks, and reacts to
+each answer. Question text is bigger, and students can zoom by pinching or
+with A− / A+. No migration.
+
+# Roles: parents and the Admin page (Dec 21, 2026)
+
+Branch `roles` (from `ui-polish`, which it includes), not pushed. Review
+and hand test: `docs/review/roles.md`; design: `docs/roles-design.md`.
+
+- Parents, as Canvas observers: a student makes a family code in Profile;
+  a parent enters it and sees that student's classes, what's due and skill
+  levels, read-only. Teachers see who is linked; only admins remove a link.
+- An Admin page: teachers, invite a teacher, invitations waiting, family
+  links.
+- Two migrations, new things only; the database can go first. Full
+  browser suite: 539 passed, 0 failed.
+
+# Density lab: two hand-test fixes (Dec 21, 2026)
+
+Branch `density-fixes` (from `ui-polish`), not pushed. Review and hand
+test: `docs/review/density-fixes.md`. Guided: only the balance glows for a
+sample not yet weighed; the cylinder's water has a curved meniscus. Density
+stays Coming soon; your list of "other errors" (roadmap item 3) is still
+needed. No migration.
+
+# Hand-in instructions in the one editor (Dec 21, 2026)
+
+Branch `hand-in-editor` (from `ui-polish`), not pushed. Review and hand
+test: `docs/review/hand-in-editor.md`. Hand-in instructions now use the
+rich-text editor (lists, links, pictures, files); students see them
+formatted. One migration (new column; database can go first). Also fixes
+"Add a blank" losing the cursor. The lab speed test needs a rerun with the
+screen awake.
+
+# UI/UX polish for teachers and students (Dec 21, 2026)
+
+Branch `ui-polish` (from `prod-fixes-dec21`, which it includes), not
+pushed. Review and hand test: `docs/review/ui-polish.md`; choices with
+alternatives: `docs/ui-polish-dec21.md`.
+
+- Buttons one height per group, teacher pages use the window, menu arrows
+  right after the word, quiet icon-and-word item types instead of colored
+  pills, stronger borders, and Salty in practice with six faces and no
+  goggles that change with the moment.
+- All checks pass (load failures passed on rerun; the frame-rate test
+  passes with the screen awake). No migration.
+
+# Stoichiometry lab: the pure core (Dec 21, 2026)
+
+Branch `stoichiometry-lab` (from `ui-polish`), not pushed. Review:
+`docs/review/stoichiometry-lab.md`. The model, Salty's steps and scoring
+for the percent-yield lab, with tests. No screen yet, not on the catalog;
+the 3D bench is the next batch. Nothing to hand test yet.
+
+# Prod fixes: grader saving, unit files, preview pictures (Dec 21, 2026)
+
+Branch `prod-fixes-dec21` (from `main`), not pushed. Review:
+`docs/review/prod-fixes-dec21.md`.
+
+- The grader and "Add a file" now save through the server, which also fixes
+  "You've been signed out" right after signing in. Real teachers were
+  likely hitting this too.
+- Pictures show in an assessment's "Preview as student"; "Save and add a
+  question" keeps the passage; the Text row's eye and ⋯ stay on the row.
+- Checks pass except the lab frame-rate test, which fails the same on
+  `main` tonight (screen asleep). Rerun it with the Mac awake, then it's
+  ready for "deploy prod-fixes-dec21". No migration.
+
+# Production hand test (the Dec 21, 2026 deploy)
+
+Everything below went live together. These are only the things automated
+tests can't judge, or that only the real site has (real phones, real
+storage, Vercel's daily jobs). Each feature's own review doc has a longer
+hand test. Use a teacher account and a student account in one of its
+periods, plus a phone.
+
+**Questions: number answers, pictures, more choices, all that apply,
+fill in the blanks, passages**
+1. Skill › New question: add a picture (paste one), describe it, save.
+   As the student in practice, the picture shows and opens larger.
+2. Make an "All that apply" and a "Fill in the blanks" question, and a
+   number question with units. Answer each as the student: right, then
+   wrong. Is the feedback clear?
+3. Make a passage with three questions. On an assessment with a random
+   block that draws from that skill, the builder's Random tab says a
+   passage's questions come together. Preview as student: the passage
+   shows once, with its questions right after it.
+4. Units: the notice "Pictures without a description" (if any): its link
+   opens the skill filtered to them.
+
+**Rich text, resources, files, syllabus**
+5. Write instructions with bold, a list, a link and an equation; the
+   student sees them the same way.
+6. Add a resource and a file to a unit; open both as the student. Class
+   settings › Storage shows the meter, and after a day or two a line like
+   "Removed 2 unused pictures …" (only if there were unused files).
+7. The Syllabus tab: fill it in; the student sees it.
+
+**Units (the new board)**
+8. Add a heading, a text note and a link to a unit. Hide a unit with its
+   eye, then show it on a date: the student sees nothing until then.
+   Week by week: items sit on the right weeks.
+9. The student's class page: Up next, "‹ Unit" at the top of an item, and
+   Previous / Next at the bottom.
+
+**Canvas import (your real export)**
+10. Import a single quiz with pictures: the pictures come over.
+11. Import the course: headings, links and pages come over, units start
+    hidden. Delete the imported test class afterwards if you don't want it.
+
+**Videos**
+12. A video question with a picture and a number answer; watch as the
+    student, answer wrong, then right.
+
+**Photo hand-ins and the grader (all new on the real site)**
+13. "+ Add to unit" › Hand-in. As the student on an iPhone: take a good
+    photo and a blurry one (refused, with the tip). Hand in; the PDF reads
+    well on the phone.
+14. On a laptop: **Use your phone**, scan the QR code with a phone (no
+    sign-in), take a photo, and see it arrive on the laptop.
+15. Teacher: Results › **Grade**: rubric points, a comment, a box and a ✓;
+    J/K between students. Show scores; as the student, the marks sit
+    where you put them, and **Download with comments** reads clearly.
+
+**Game mode extra credit, Home calendar, class subject**
+16. Class settings › Extra credit for stars: turn it on for a unit; Grades
+    shows its own column. Students see nothing unless you tick it.
+17. As the student: Home › My work › **Calendar**: items on their days,
+    no-school days clear, and the phone shows a week.
+18. New class: type "AP Bio": Subject fills in as Biology.
+
+**Live view during a quiz**
+19. Open an assessment's live view while a student takes it on a laptop.
+    Have them leave full screen and come back: "Away" then "Working"
+    within a few seconds, every time.
+
+**After one day**
+20. Vercel › the project › Cron Jobs: the picture clean-up (11:30 UTC)
+    and the calendar sync both ran without errors.
+
+# Dec 21 release: everything together, plus items 8, 9 and the live view
+
+- **`release-dec20`**: every finished branch in one line: the roadmap
+  chain (Canvas, units, pictures), GS3, the Home calendar, photo hand-in,
+  hand-in from a computer, and the grader. The two lines were built
+  without each other, so the later migrations would have quietly undone
+  hand-ins. A reconcile migration puts both back together (hand-in kind,
+  calendar feed, hand-ins in hidden units, a hidden unit's extra credit).
+  Two bugs on the hand-in branch itself were fixed (test files never
+  committed; a racy test step). **Look at:** hand-in instructions are
+  still a plain text box, not the editor (added to the roadmap). Review:
+  `docs/review/release-dec20.md`.
+- **`passage-draw`** (item 8, option A): a random block takes a passage's
+  questions together, counting each toward N; every student still gets N
+  questions and the same points. The builder says so when N can't be made.
+  Also fixed: shuffled print versions could split a passage. Review:
+  `docs/review/passage-draw.md`.
+- **`picture-cleanup`** (item 9): once a day, pictures and files nothing
+  uses and older than 2 days are removed, with a line under Storage.
+  **Look at:** it reuses the calendar's job key; removal runs with the
+  public key, so for the second or two a run takes, someone who guessed a
+  file's exact name could read that one unused file. Review:
+  `docs/review/picture-cleanup.md`.
+- **`live-return`** (spec 18): the cause was an older refresh of the live
+  view finishing after the student's "returned" message and putting
+  "Away" back. Now newer events can't be undone by older ones, the view
+  refreshes every 2.5 s while anyone is away, and refreshes no longer
+  queue behind the teacher's buttons. Review: `docs/review/live-return.md`.
+
+Checks on the final `release-dec20` (all four merged): typecheck, lint,
+build, unit 749 of 749, DB 596 of 596, full browser suite 524 passed,
+1 failed (spec 66 test 1, a one-off: the "Saved" pill can lag one render
+behind a click, and the test reloaded in that moment). Rerun once with
+spec 41 on a quiet machine: 18 of 18 (lab speed 37 frames a second).
+
+# Roadmap: pictures and the subject guess (Dec 20, 2026)
+
+Four roadmap items, each on its own branch, all tested together on
+`roadmap-dec20` (U6 plus all four merged in). Checks on the combination:
+typecheck, lint, unit 703 of 703, DB 553 of 553; full browser suite 467
+passed, 4 failed (specs 18 and 21: the known live-view flake, Lena's
+return was saved but reached the teacher late; spec 41: the computer was
+busy), rerun once 40 of 40.
+
+- **Pictures without a description + pictures in "Write new"**
+  (`pictures-no-description`, from U6): a folded notice above Units counts
+  pictures with no description and links to the skill, filtered to them
+  (an amber "Pictures without a description" chip). The test builder's
+  "Write new" form now takes pictures, like the bank editor. No migration.
+  Spec 60: 9 of 9. Review: `docs/review/pictures-no-description.md`.
+- **Pictures in the single-quiz Canvas import** (`quiz-import-pictures`,
+  from U6): your export now brings 215 more questions (10 still stay
+  behind). **Look at:** this import now uses the course import's reader,
+  so equations become text, too-long explanations are dropped (not the
+  question), and an explanation with a video is left out whole. No
+  migration. Review: `docs/review/quiz-import-pictures.md`.
+- **Pictures in unit-video questions** (`video-question-pictures`, from
+  U6): the video's question editor gets the picture tools; bank questions
+  with pictures can now be added to a video; students see the pictures
+  while watching (feedback pictures only after a wrong try). One
+  migration (a new table, read-only to students); push the database and
+  code together. Review: `docs/review/video-question-pictures.md`.
+- **Guess the subject from the class name** (`subject-guess`, from main):
+  the Subject list starts empty and fills in from names like "AP Bio" or
+  "Honors Chem"; once you pick one, typing doesn't change it; it must be
+  chosen before saving. No migration. Review: `docs/review/subject-guess.md`.
+
+# Canvas import: headings, links and home-page tables (U6, Dec 20, 2026)
+
+- **`canvas-units-import`** (U6, from `units-hiding-rules`, with K6
+  merged in: the first branch with both lines of work together). A Canvas
+  module's text headers become Headings and its outside links become Link
+  items, in Canvas's order (indents dropped). A front page holding a table
+  of dated rows can become units ("Turn it into units", "Keep it as a
+  page" or "Both"), with dates moved to this school year. New choice:
+  "Everything starts hidden" (default) or "Keep what was published in
+  Canvas". Links to Google Docs and the like are flagged; links into
+  Canvas are never kept. Your course: 80 headers → 80 headings, 8 links (5
+  flagged), no front-page table (yours is links only). **Look at:**
+  imported units now start hidden (before, they showed); "Keep what was
+  published" never shows practice or assessments, since the import
+  assigns nothing; dates move by whole weeks, so a Monday stays a Monday.
+  One migration; the database can go first, after K6's and U5's. Checks:
+  unit 684, DB 547, build, import specs 41 of 41; full browser suite 458 passed, 2 failed (specs 18 and 21, a one-off: rerun 33 of 33). Review:
+  `docs/review/canvas-units-import.md`.
+
+# Hiding rules (your answers to items 6 and 7, Dec 20, 2026)
+
+- **`units-hiding-rules`** (from `units-week-view`): graded practice
+  nobody has started can be hidden before its due date. Once any student
+  has done anything in it, it waits for its due date as before, and the
+  message now says students have started it. A hidden heading or text no
+  longer leaves a trace for students (its place in the list isn't sent to
+  them). Stored scores and attempts aren't touched. One migration; the
+  database can go first. Checks: unit 636, DB 518 (new tests run as the
+  student, and fail without the migration), specs 70, 72, 75, 77: 29 of
+  29; full browser suite 452 passed, 0 failed. Review:
+  `docs/review/units-hiding-rules.md`.
+
+# Week by week (U5, Dec 20, 2026)
+
+- **`units-week-view`** (U5, from `student-unit-page`): a second view of
+  the Units tab, "View: List | Week by week". Each heading starts a row
+  of days with three columns: In class, Homework and work due, and Read,
+  watch, use. It has the same eyes, ⋯ menu and Select as List, plus drag
+  to another day and "+ Add a day". Class settings › Units chooses which
+  view students start in, and students can switch. **Look at:** typing
+  (a Text's words, a heading's title) stays in List; in the week view,
+  moving is by drag only, and the keyboard moves are in List; a dropped
+  item goes last in its day; a student's switch isn't saved between
+  visits. Fixed
+  during checks: a save dropped `?view=week`, so a reload went back to
+  List. One migration (adds a column, default List); the database can go
+  first. Checks: unit 636, DB 517, spec 77 9 of 9 in both browsers; full browser suite 446 passed, 2 failed: spec 75 (U4's), whose fixed-point click landed below the window once U5's view switch moved the row down. Fixed the test; spec 75 rerun 11 of 11. Review: `docs/review/units-week-view.md`.
+
+# Canvas passages come over (K6, Dec 20, 2026; part of it)
+
+- **`canvas-passages`** (K6, from `shared-passages`): a Canvas reading
+  passage (a New Quizzes "stimulus") comes over as a K5 passage, with
+  its questions grouped under it, in banks and quizzes. Your course: 10
+  passages and 31 questions in them come over. Questions that come over:
+  2,226 before, 2,257 after. 14 questions stay behind, because their
+  passage is only a video. **Look at:** a question never comes over
+  without its passage; the same passage used in two skills becomes two
+  passages; the one-quiz import doesn't bring passages yet; 6 blocks of
+  text with no questions stay behind until K5's text blocks are built.
+  One migration; the database can go first (after K5's). Checks: DB 490
+  of 490; unit 618; full browser suite 420 passed, 0 failed. Fixed
+  during checks: spec 78 failed twice in Chrome because the test's
+  made-up course gave seven passage questions the same Canvas ids as
+  another bank's, so the import rightly kept them as "already here". The
+  test data now gives them their own ids; the app is unchanged. Review:
+  `docs/review/canvas-passages.md`.
+
+# Shared passages (K5, Dec 20, 2026; part of it)
+
+- **`shared-passages`** (K5, from `canvas-fill-in-blanks`): a reading
+  passage in a skill with its questions grouped under it. Students see it
+  above the card in practice, once before its questions on a test (with
+  "Back to the passage"), and shuffling keeps a passage's questions
+  together. Review, the teacher's paper and print show it. Changing a
+  passage students have seen makes a new version. **Not built yet** (in
+  the review doc): text blocks on tests, pictures in passages, and a side
+  column on wide screens. Fixed during checks: a refused Canvas file could
+  show no message. One migration; the database can go first. Review:
+  `docs/review/shared-passages.md`.
+
+# Canvas fill-in questions come over (K4, Dec 20, 2026)
+
+- **`canvas-fill-in-blanks`** (K4, from `fill-in-blanks`): Canvas
+  fill-in-the-blank, dropdown and Short answer questions (New Quizzes and
+  classic) come over as Fill in the blanks, in the course import and the
+  one-quiz import. Your course: 84 of its 85 fill-in questions (194
+  blanks, 36 of them menus); the last one belongs to a reading passage
+  (K6). Questions that come over: 2,142 before, 2,226 after. **Look at:**
+  more than one typo allowed in Canvas becomes one; answers that are only
+  numbers become number blanks; Canvas's "regular expression" rule stays
+  behind. One migration; the database can go first (after K3's). Review:
+  `docs/review/canvas-fill-in-blanks.md`.
+
+# Fill in the blanks (K3, Dec 20, 2026)
+
+- **`fill-in-blanks`** (K3, from `all-that-apply`): blanks inside a
+  question's sentence: typed (exact, one typo allowed, or contains;
+  capitals can matter), dropdown, or number. "Add a blank" or type `__`.
+  Practice says which blanks are right and needs all of them; tests give
+  part points (right blanks out of blanks). Review, the teacher's paper,
+  results (each blank's most common wrong answer), print and the answer key
+  all show them. One migration (turns on `fuzzystrmatch`, which Supabase
+  offers); the database can go first. Review: `docs/review/fill-in-blanks.md`.
+
+# The student's class page (U4, Dec 20, 2026)
+
+- **`student-unit-page`** (U4, from `unit-links-files`): students get an
+  "Up next" strip, the units laid out as the teacher has them, whole rows
+  that open with status words (Not started, Keep going, Late, Missing),
+  "Opens …" for scheduled work, "My skills here", ✓ Opened on resources,
+  and Next / Previous plus "‹ Unit" on every item page. Finding what's due
+  tomorrow took under 0.6 s. Fixed during checks: late-policy ticks made
+  before the page was ready were lost. One migration; the database can go
+  first. Review: `docs/review/student-unit-page.md`.
+
+# Units: links and files (U3, Dec 20, 2026)
+
+- **`unit-links-files`** (U3, from `unit-headings`): a **Link** (title,
+  address, opens in a new tab; never a Canvas address) and a **File** (one
+  uploaded file that opens on its own STEMwise page in the browser's
+  viewer) as items in a unit, with the same eye, order and Remove as
+  headings. Hidden ones never reach students; a file opens only through
+  its item. One migration; the database can go first. Review:
+  `docs/review/unit-links-files.md`.
+
+# Units: headings and text (U2, Dec 20, 2026)
+
+- **`unit-headings`** (U2, from `units-visibility`): headings (with
+  optional dates) and short text notes typed right in a unit's list,
+  moved and shown with the eye like any item; "+ Add to unit" in three
+  groups and a "+" between rows; a unit overview in the full editor.
+  Students see shown ones in order; hidden ones never reach them. One
+  migration; the database can go first. Review:
+  `docs/review/unit-headings.md`.
+
+# Units: show and hide from the list (U1, Dec 20, 2026)
+
+- **`units-visibility`** (U1, from `canvas-pages`): an eye on every item
+  and unit (hidden, shown, or shows on a date), a small panel to show
+  graded work to all or some periods with a Due, "can't show yet" reasons
+  with a link to the fix, Select for several at once, and "See as a
+  student" for any period. Nothing in a hidden unit reaches students. The
+  "Draft" tag and "Not assigned yet" column are gone. One migration; the
+  database can go first. **Waiting for you:** item 6 above. Review:
+  `docs/review/units-visibility.md`.
+
+# All that apply (K2, Dec 20, 2026)
+
+- **`all-that-apply`** (K2, from `more-choices`): a question can have
+  several right choices ("Select all that apply."). Practice counts it right
+  only when every box is right and says how far off ("You found 2 of the
+  3…"); tests give part points. Shown in review, the teacher's paper,
+  results and print (square boxes). Canvas "Multiple answers" questions now
+  come over. **Look at:** ticking every box on a test earns 0, even where
+  the part-points formula would give something (decision 1). One
+  migration; the database can go first. Review:
+  `docs/review/all-that-apply.md`.
+
+# Up to 20 choices (K1, Dec 20, 2026)
+
+- **`more-choices`** (K1, from `rich-text-everywhere`): a question can have
+  2 to 20 choices, lettered A to T everywhere (practice, tests, print,
+  review), with a quiet note past 10. The Canvas import now brings over
+  questions with 7 to 20 choices (+10 from your course). Existing questions
+  read exactly as before. One migration; the database can go first.
+  Review: `docs/review/more-choices.md`.
+
+# Canvas pages, files and the syllabus come over (R5, Dec 20, 2026)
+
+- **`canvas-pages`** (R5, from `syllabus`): the Canvas import now brings
+  pages as draft resources in their units, the front page and the
+  syllabus (into the Syllabus tab, as a draft), and the files pages use
+  (uploaded from your computer during review). Pictures, PDFs and links
+  between pages keep working; links back to Canvas keep only their words.
+  Files no page uses stay behind unless you untick "Leave out". Assignments
+  say "set up the hand-in". Your course: 172 page items, 15 files used by
+  pages (10 MB), 473 unused files (128 MB). Fixed during checks: files from
+  the export uploaded without a type and were refused. One migration; the
+  database can go first. Review: `docs/review/canvas-pages.md`.
+
+# Pinned resources and the Syllabus tab (R4, Dec 20, 2026)
+
+- **`syllabus`** (R4, from `resources`): a **Syllabus** tab in each class.
+  The teacher writes it in the full editor. Below the text, STEMwise fills
+  in how grades work, the late policy and (optionally) the units. It stays
+  a draft until "Show to students"; then students get the tab and can
+  print it. A resource can be **pinned** to the top of the class page.
+  One migration; the database can go first. Fixed during checks: the
+  editor restarted after its first save. Review: `docs/review/syllabus.md`.
+
+# Resources in units (R3, Dec 20, 2026)
+
+- **`resources`** (R3, from `content-files`): **Resources**: a page the
+  teacher writes in the full editor (headings make a table of contents),
+  placed in a unit like any item, a draft until shown. It can be shown
+  beside a practice, assessment, lab or video ("Stuck? Review: …"), found
+  by search, filtered, duplicated, removed and printed. Students read it
+  from the class page, Home and the item it's beside. One migration; the
+  database can go first. Review: `docs/review/resources.md`.
+
+# Files in rich text (R2, Dec 20, 2026)
+
+- **`content-files`** (R2, from `rich-text-everywhere`): **files and
+  pictures in the full editor.** Attach PDFs, Office files, audio, video
+  and pictures (from the computer, by drag and drop, or pasted from the
+  web, which is copied in); each shows as a card or a picture with a
+  description and size. Big files upload in resumable pieces. A storage
+  meter counts what a teacher has stored. One migration; the database can
+  go first. Spec 41 needs a quiet rerun. Review:
+  `docs/review/content-files.md`.
+
+# Rich text everywhere (R1b, Dec 20, 2026)
+
+- **`rich-text-everywhere`** (R1b, from `full-editor` with
+  `video-number-answers` merged in): **questions in the editor.** Question
+  text, explanations and choices in the question bank and test builder,
+  and unit-video questions, choices and feedback, use the new editor (math,
+  sub/superscript, tables, boxes…). P1's pictures are now pictures in the
+  text, with the same cards. Students see it everywhere questions show:
+  practice, tests (secure mode too), results, print and keys, the video
+  player. Nothing stored is rewritten: older questions look the same until
+  edited. Scores never read the rich text. One migration; the database can
+  go first. The grader line's text (hand-in instructions, comments, grade
+  notes) is R1c, after both lines are live. Review:
+  `docs/review/rich-text-everywhere.md`.
+
+# The full editor (R1, Dec 19, 2026)
+
+- **`full-editor`** (R1, from `main`; no database changes): **the new
+  editor, at three levels.** Practice and assessment instructions now have
+  headings, colors, boxes, tables, math (KaTeX, chemistry too), pictures by
+  address, embeds (YouTube, Drive, Docs, Slides, PhET, Desmos and more, in
+  sandboxed frames), a "/" menu, and item links that open the right page
+  for teacher or student. Old instructions look the same. The item-link
+  picker and moving every other text box over are R1b. Review:
+  `docs/review/full-editor.md`.
+
+# Number answers and pictures in questions (Dec 19, 2026)
+
+From `docs/number-and-picture-questions-design.md` (queue N1–N4, P1–P2).
+Branches in order, each from the one before. Not deployed.
+
+- **`number-answers`** (N1, from `main`): **number answers in the question
+  bank and practice.** In the question editor, Answer type: Multiple
+  choice | Number. A number question has a right answer, "how close
+  counts" (exactly, ± an amount, a %, or between two numbers) with the
+  real window shown ("accepts 0.2475 to 0.2525"), other right answers,
+  optional sig figs and units (with other spellings), and Try it. In
+  practice, students type the number (and the unit when asked), see
+  "You entered: …" first, and get one hint: the number, the sig figs or
+  the units. Checked in the database, never the browser. One migration;
+  the database can go first. **Goes live with N2**, which brings number
+  questions to quizzes and tests. Review: `docs/review/number-answers.md`.
+- **`number-answers-2`** (N2, from `number-answers`): **number answers in
+  quizzes and tests.** Write a number question in the test builder or draw
+  one from a skill; students type the answer (and unit), saved as they
+  type; graded in the database with the same check as practice. The
+  attempt page, results ("Most common wrong answer" by value, for practice
+  too), the review once answers are shown, print and its answer key, the
+  student preview, and Duplicate all know them. Choice questions grade and
+  read exactly as before. Also fixes dates nudging the Overview on phones
+  in the evening. One migration; the database can go first. Review:
+  `docs/review/number-answers-2.md`.
+- **`canvas-number-answers`** (N3, from `number-answers-2`): **Canvas
+  number questions come over.** Both the Canvas course import and the
+  single-quiz import read Canvas's "Numerical" answers (exact, ± a margin,
+  precision, a range) into number questions, with sig figs and units off.
+  From the real course, 238 of its 284 number questions now come over. The
+  other 46 have a picture or go with a passage. None was unreadable. 1,902
+  questions come over in all (1,664 before). Also fixes a file chosen too
+  early on the single-quiz page being lost. One migration; the database can
+  go first. Review: `docs/review/canvas-number-answers.md`.
+- **`question-pictures`** (P1, from `canvas-number-answers`): **pictures
+  in questions.** In the question editor: Add picture (or paste or drag)
+  in the question and the explanation, and a Picture button on each
+  choice; Describe it ("No description yet" until then), Replace, Remove,
+  Move. Pictures are shrunk in the browser and kept in a private storage
+  space; each teacher has 1 GB. Students see them in practice, quizzes and
+  tests, at their own shape, larger on a tap; an explanation's picture
+  only after answering. Also in the bank list, the student preview, one
+  student's attempt, and print (at most half the page wide). Pictures
+  freeze with an issued question, and copies use the same files. One
+  migration; the database can go first. Review:
+  `docs/review/question-pictures.md`.
+- **`canvas-question-pictures`** (P2, from `question-pictures`): **Canvas
+  pictures come over.** In the Canvas course import, pictures in questions,
+  answer choices and explanations come with their questions. During review
+  the browser takes just those pictures out of your export (it stays on
+  your computer), shrinks and uploads them: "Pictures: N of M ready".
+  Import waits for them; after a reload it asks for the same file. From
+  the real course, 2,115 questions come over now (1,902 before), 213 of
+  them with pictures. 10 stay behind for a picture: 9 point to a website
+  instead of a file, 1 has two pictures in one choice. One migration; the
+  database can go first (after P1's). Review:
+  `docs/review/canvas-question-pictures.md`.
+- **`video-number-answers`** (N4, from `canvas-question-pictures`):
+  **number answers in unit videos.** A video question can be Number, with
+  the question bank's fields and "Try it". Students get the same number
+  boxes, "You entered: …" and hints (number, sig figs, units); tries,
+  rewatch, later-try credit and scores work as for multiple choice. Results
+  show the most common wrong answer by value ("0.25 M (3)"). Number
+  questions now go from the bank to a video and back. Once students have
+  answered one, its right answer can't change (decision 1). Bank questions
+  with pictures can't go on a video yet (pictures in videos are on the
+  roadmap). One migration; the database can go first. Review:
+  `docs/review/video-number-answers.md`.
+
+# Photo hand-in, grader and calendar (Dec 20, 2026)
+
+From `docs/hand-in-grader-calendar-design.md` (queue C1, H1, H2, G1, G2).
+Not deployed.
+
+- **`home-calendar`** (C1, from `main`): **a calendar view on student
+  Home.** "My work" gets List | Calendar (List stays the default); Month
+  and Week, class colors, word statuses, quizzes and tests in bold,
+  no-school days shaded, class switches, arrow keys, a phone layout. One
+  read-only database function (the prompt said none: students couldn't
+  read the school calendar otherwise). Review: `docs/review/home-calendar.md`.
+
+# Photo hand-in, grader and calendar (Dec 19, 2026)
+
+From `docs/hand-in-grader-calendar-design.md` (queue C1, H1, H2, G1, G2).
+Not deployed. C1 is on its own branch, `home-calendar`.
+
+- **`grader-student-view`** (G2, from `grader`): **what the student sees.**
+  Once scores are released, the student's page shows the score, the rubric
+  rows, the note and the numbered comments next to their work with the
+  marks drawn on it; earlier versions keep their own score and comments.
+  "Download with comments" (student and teacher) makes a PDF copy with the
+  marks drawn in and a comments page; "Download all (zip)" on the hand-in
+  gives one such PDF per student in a period. No migration. Spec 41's
+  titration speed test is to rerun on a quiet computer before deploying.
+  Review: `docs/review/grader-student-view.md`.
+- **School-year dashes (asked for again): nothing to build.** It was fixed
+  and went live on Dec 18 (`school-year-dash`); every dash spelling is
+  accepted.
+- **`grader`** (G1, from `hand-in-camera`): **the grader.** From Results
+  (or a Grades cell, or "Handed in late"), one screen per student: the
+  PDF page by page with thumbnails; comment pins (with saved comments to
+  reuse), highlight, draw, text, box, ✓ and ✕, in three colors, with
+  Undo; rubric buttons and number keys, a note; J/K for the next student
+  (it opens at once: the next one is loaded ahead); Hide names. Everything
+  saves as you go. Scores go into Grades with the late policy (and
+  waivers). "When do students see scores?" per hand-in (as soon as it's
+  graded, after the last time to hand in, or when you show them). Spec 41's
+  density speed test is to rerun on a quiet computer before deploying.
+  One migration; the database can go first, after H2's. Review:
+  `docs/review/grader.md`.
+- **`hand-in-camera`** (H2, from `photo-hand-in`): **hand in from a
+  computer.** "Use this computer's camera" (a live sharpness meter; takes
+  the picture by itself when the page is steady) and "Use your phone" (a QR
+  code or a short code; the phone needs no sign-in and sees only the first
+  name and title; its photos appear on the computer). Each page says where
+  it came from. One migration; the database can go first, after H1's.
+  Review: `docs/review/hand-in-camera.md`.
+- **`photo-hand-in`** (H1, from `main`): **photo hand-in.** A new item kind,
+  Hand-in, on the Units tab: instructions, points, an optional rubric, dates
+  and the late policy. Students add photos or PDFs (from the phone's camera
+  or files); blurry and dark photos are flagged and must be retaken; the
+  draft is saved; "Hand in N pages" makes one PDF that the student and the
+  teacher both see; "Hand in again" keeps the earlier versions. Teacher
+  Results and Needs attention. One migration (new tables, a private storage
+  bucket); the database can go first. Review: `docs/review/photo-hand-in.md`.
 
 # Cloud checks on GitHub (Dec 19, 2026)
 
@@ -40,7 +646,7 @@ Rewatch could leave a video paused in WebKit.
 # Game mode, steps 2 to 4 (Dec 18, 2026)
 
 Built from Nic's answers in `docs/game-mode-design.md`. Branches in order,
-each from the one before. Not deployed.
+each from the one before. GQ1, GS1 and GS2 are live (Dec 19); GS3 isn't.
 
 - **`game-quest`** (GQ1, from `main`): **the Quest look for practice.** On
   by default for every class (Class settings › Game mode); each student can
@@ -60,7 +666,15 @@ each from the one before. Not deployed.
   (7) and Stars (7) on Students; a 4-week chart on a student's page; the
   period race (each period's share of the unit at Proficient, no names) on
   practice and the class page. Review: `docs/review/game-stars-teacher.md`.
-- **GS3, extra credit for stars:** waiting for you (above).
+- **`game-stars-extra-credit`** (GS3, from `game-stars-teacher`, `main`
+  merged in): **extra credit for stars.** Off unless the teacher adds it in
+  Class settings › Extra credit for stars, for a unit or one practice, with
+  points, a star target and a gradebook category. Partial credit, stars by
+  the due date only (unless ticked), hidden from students until the due
+  date (unless ticked). Its own column in Grades and the export; **not in
+  the average yet**, because Grades doesn't work out category grades yet
+  (check this). One new table. Can go live on its own. Review:
+  `docs/review/game-stars-extra-credit.md`.
 - **GP1, power-ups:** waits for step 5 (Choose your path).
 
 # New, Dec 18, 2026
@@ -103,6 +717,9 @@ video line) and then `game-stars-teacher` (with `game-quest` and
    `game-stars-teacher` (one deploy of the last one carries all three).
    Database changes `20270109120000` to `20270111120000`. They're dated
    after the video line's, so they go after it.
+
+5. **Extra credit for stars:** `game-stars-extra-credit`, after Nic's hand
+   test. Database change `20270112120000`.
 
 **Held:** `drop-ab-columns` (deletes two unused calendar columns; can't be
 undone) and `grader-design` (a design, no code). When `drop-ab-columns` goes
@@ -369,6 +986,7 @@ Nothing pushed or deployed. Branches in order: `date-proof-tests` →
   "Preview: nothing is saved." no longer covers "← Back to bench"; it
   sits beside the Menu. No migrations. Review:
   `docs/review/lab-preview-note.md`.
+
 # Queue, Dec 12, 2026
 
 Working through `docs/queue.md`. Nothing pushed or deployed.
@@ -690,7 +1308,7 @@ The branch is in the worktree `/private/tmp/claude-502/s/673731204950/scratchpad
 - **Build (fixed).** The old New test page's redirect read `params` outside `<Suspense>`.
 - **Stale values between tabs (fixed).** Periods & dates kept the page-load time limit and settings after Settings changed them. The short-class warning was wrong as a result.
 - **Phone width (fixed).** A hidden table label escaped its scroll box and made the page 500 px too wide.
-- **Spec 18 is flaky under heavy load (not fixed).** Twice, Lena's full screen dropped before her row said "Working", and spec 21 failed after it. Both times specs 15–21 passed on rerun, and the final full run passed.
+- **Spec 18 is flaky under heavy load (fixed Dec 21, `live-return`).** Twice, Lena's full screen dropped before her row said "Working", and spec 21 failed after it. Both times specs 15–21 passed on rerun, and the final full run passed.
 
 ## Needs you
 

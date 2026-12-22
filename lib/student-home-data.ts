@@ -1,5 +1,6 @@
 import { io } from "next/cache";
-import { assignmentAction, videoLine, workLine } from "@/app/ui/student-work";
+import type { LinkedResource } from "@/lib/resources-data";
+import { assignmentAction, handInLine, videoLine, workLine } from "@/app/ui/student-work";
 import { myLabAction } from "@/lib/lab-grades";
 import { studentTestPath } from "@/lib/paths";
 import type { HomeHomework, HomeTest } from "@/lib/student-home";
@@ -21,14 +22,20 @@ export type HomeItem = HomeHomework & {
   graded: boolean;
   /** Done this week: "Done · 85%", "Handed in late". */
   result: string;
+  /** Resources shown beside it (R3). */
+  resources?: LinkedResource[];
+  /** A lab handed in after its deadline (the calendar's "Late"). */
+  late: boolean;
 };
 
-export type HomeTestItem = HomeTest & { period: string | null; href: string; studyHref: string };
+export type HomeTestItem = HomeTest & { period: string | null; href: string; studyHref: string; resources?: LinkedResource[] };
 
 /** "New results": a quiz or test whose result reached the student in the last 3 days. */
 export type NewResult = { id: string; title: string; kind: "quiz" | "test"; className: string; color: string; href: string };
 
 export type StudentHomeData = {
+  /** The student's classes in Home's order and colors (the calendar's class switches). */
+  classes: { id: string; name: string; color: string }[];
   tests: HomeTestItem[];
   newResults: NewResult[];
   homework: HomeItem[];
@@ -37,7 +44,7 @@ export type StudentHomeData = {
 
 /** Practice is finished when every skill is Proficient (or it closed at 100%); a lab once handed in. */
 export function homeworkFinished(a: StudentAssignment): boolean {
-  if (a.kind === "lab" || a.kind === "video") return a.state === "done";
+  if (a.kind === "lab" || a.kind === "video" || a.kind === "handin") return a.state === "done";
   if (a.skillsTotal > 0 && a.skillsProficient >= a.skillsTotal) return true;
   return a.finalized && a.gradePct !== null && a.gradePct >= 100;
 }
@@ -45,6 +52,7 @@ export function homeworkFinished(a: StudentAssignment): boolean {
 function resultText(a: StudentAssignment): string {
   if (a.kind === "lab" && a.lab) return myLabAction(a.lab).text;
   if (a.kind === "video") return a.video && (a.video.questionsTotal > 0 || a.video.excused) ? videoLine(a) : "Watched";
+  if (a.kind === "handin") return handInLine(a);
   return a.mode === "graded" && a.gradePct !== null ? `Done · ${Math.round(a.gradePct)}%` : "Done";
 }
 
@@ -58,12 +66,12 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
 
   const homework: HomeItem[] = courses.flatMap((c) =>
     c.assignments
-      .filter((a) => a.kind === "practice" || a.kind === "lab" || a.kind === "video")
+      .filter((a) => a.kind === "practice" || a.kind === "lab" || a.kind === "video" || a.kind === "handin")
       .map((a) => {
         const action = assignmentAction(a);
         const progress = a.kind === "practice" && !a.answered ? "Not started" : workLine(a);
         return {
-          kind: a.kind as "practice" | "lab" | "video",
+          kind: a.kind as "practice" | "lab" | "video" | "handin",
           id: a.id,
           title: a.title,
           courseId: c.id,
@@ -78,6 +86,10 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
           page: action.page,
           graded: a.mode === "graded",
           result: resultText(a),
+          resources: a.resources ?? [],
+          late:
+            (a.kind === "lab" && (a.lab?.status === "late" || a.lab?.status === "late_score_pending")) ||
+            (a.kind === "handin" && a.handIn?.status === "handed_in" && a.handIn.late),
         };
       }),
   );
@@ -90,7 +102,6 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
           .from("my_tests")
           .select("assessment_assignment_id, class_id, course_id, title, kind, time_limit_minutes, my_time_limit_minutes, opens_at, my_close_at, status")
           .in("course_id", courses.map((c) => c.id))
-          .in("status", ["upcoming", "open", "in_progress"])
       : Promise.resolve({ data: [], error: null }),
     courses.length ? supabase.rpc("my_new_results") : Promise.resolve({ data: [], error: null }),
   ]);
@@ -113,8 +124,12 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
   const hiddenKeys = new Set((hidden.data ?? []).map((h) => `${h.item_kind}:${h.item_id}`));
   for (const h of homework) h.hidden = hiddenKeys.has(`${h.kind}:${h.id}`);
 
+  // Every quiz and test (the calendar shows past ones too); "Study N skills"
+  // is only for the ones still to take (the List's card).
   const rows = (myTests.data ?? []).filter((r) => byCourse.has(r.course_id as string));
+  const toTake = new Set(["upcoming", "open", "in_progress"]);
   const testIds = rows
+    .filter((r) => toTake.has(r.status as string))
     .sort((a, b) => String(a.opens_at).localeCompare(String(b.opens_at)))
     .slice(0, 100)
     .map((r) => r.assessment_assignment_id as string);
@@ -144,7 +159,6 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
   );
 
   const tests: HomeTestItem[] = rows
-    .filter((r) => testIds.includes(r.assessment_assignment_id as string))
     .map((r) => {
       const id = r.assessment_assignment_id as string;
       const course = byCourse.get(r.course_id as string)!;
@@ -167,11 +181,13 @@ export async function getStudentHome(studentId: string, courses: StudentCourse[]
         skillsProficient: ids.filter((o) => proficient.has(`${course.id}:${o}`)).length,
         href: studentTestPath(id),
         studyHref: studySkillsPath(course.id, id),
+        resources: course.assignments.find((a) => a.kind === "test" && a.id === id)?.resources ?? [],
       };
     });
 
   const f = (feed.data ?? {}) as { on?: boolean; created_at?: string | null; last_fetched_at?: string | null };
   return {
+    classes: courses.map((c) => ({ id: c.id, name: c.name, color: c.color })),
     tests,
     newResults,
     homework,

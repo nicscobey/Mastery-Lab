@@ -92,7 +92,9 @@ test('questions: added at a time, with choices, the right answer, points, skill 
   await rejects(addQ(t, videoId, 400, choiceQ('Past the end')), '22023', /inside the part/);
   await rejects(addQ(t, videoId, 10, { prompt: 'No choices' }), '22023', /choices/);
   await rejects(addQ(t, videoId, 10, choiceQ('Bad key', { correct_index: 4 })), '22023');
-  await rejects(addQ(t, videoId, 10, choiceQ('One choice', { choices: ['Only'] })), '22023', /2 to 6/);
+  await rejects(addQ(t, videoId, 10, choiceQ('One choice', { choices: ['Only'] })), '22023', /2 to 20/);
+  // K1: up to 20 choices; 21 is too many.
+  await rejects(addQ(t, videoId, 10, choiceQ('Too many', { choices: Array.from({ length: 21 }, (_, i) => `C${i + 1}`) })), '22023', /2 to 20/);
   await rejects(addQ(t, videoId, 10, choiceQ('Blank', { choices: ['A', ' '] })), '22023');
   await rejects(addQ(t, videoId, 10, choiceQ('Zero', { points: 0 })), '22023');
   await rejects(addQ(t, videoId, 10, choiceQ('Late rewatch', { rewatch_from: 20 })), '22023', /rewatch/);

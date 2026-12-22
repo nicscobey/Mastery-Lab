@@ -1,0 +1,77 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { Suspense } from "react";
+import { ActionButton } from "@/app/ui/action-button";
+import { Card } from "@/app/ui/card";
+import { PassageEditor } from "@/app/ui/passage-editor";
+import { requireTeacher } from "@/lib/auth";
+import { skillPlace } from "@/lib/class-content";
+import { isUuid } from "@/lib/classes";
+import { deletePassage } from "@/lib/passage-actions";
+import { skillPassages } from "@/lib/passages";
+import { passageEditPath, skillPath } from "@/lib/paths";
+import { getObjective } from "@/lib/question-bank";
+import { createClient } from "@/lib/supabase/server";
+
+export const metadata: Metadata = {
+  title: "Edit passage",
+};
+
+export default function EditPassagePage({ params }: PageProps<"/classes/[id]/skills/[skillId]/passages/[passageId]">) {
+  return (
+    <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+      <Suspense fallback={<div className="h-96 rounded-xl border border-slate-300 bg-white" />}>
+        {params.then(({ id, skillId, passageId }) => (
+          <EditPassage courseId={id} skillId={skillId} passageId={passageId} />
+        ))}
+      </Suspense>
+    </main>
+  );
+}
+
+async function EditPassage({ courseId, skillId, passageId }: { courseId: string; skillId: string; passageId: string }) {
+  if (!isUuid(passageId)) notFound();
+  const user = await requireTeacher();
+  const supabase = await createClient();
+  const [place, objective, passages] = await Promise.all([
+    skillPlace(user.id, courseId, skillId),
+    getObjective(user.id, skillId),
+    skillPassages(supabase, user.id, skillId),
+  ]);
+  const passage = passages.find((p) => p.id === passageId);
+  if (!place || !objective || !passage) notFound();
+  if (place !== "here") redirect(passageEditPath(place.home, skillId, passageId));
+  const questions = objective.questions.filter((q) => q.passageId === passage.id).length;
+
+  return (
+    <>
+      <Link href={skillPath(courseId, objective.id)} className="text-sm font-medium text-slate-600 hover:text-slate-900">
+        &larr; {objective.title}
+      </Link>
+      <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900">Edit passage</h1>
+      <p className="mt-1 text-sm text-slate-600">
+        {questions === 1 ? "1 question is about this passage." : `${questions} questions are about this passage.`}
+        {passage.earlier && " This is an earlier version, kept for the answers students already gave."}
+      </p>
+      <Card className="mt-6 p-6">
+        {objective.archived ? (
+          <p className="text-sm text-slate-600">This skill is archived. Restore it to change its passages.</p>
+        ) : (
+          <PassageEditor courseId={courseId} objectiveId={objective.id} passage={passage} />
+        )}
+      </Card>
+      {!passage.frozen && !objective.archived && (
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <ActionButton
+            action={deletePassage.bind(null, courseId, objective.id, passage.id)}
+            label="Delete passage"
+            pendingLabel="Deleting…"
+            tone="danger"
+            confirmMessage="Delete this passage? Its questions stay in the skill, on their own."
+          />
+        </div>
+      )}
+    </>
+  );
+}

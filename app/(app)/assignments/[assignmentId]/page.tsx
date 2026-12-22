@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { PracticeOverview } from "@/app/ui/practice-overview";
+import { ItemSteps, UnitBackLink } from "@/app/ui/student-item-steps";
 import { requireUser } from "@/lib/auth";
 import { practicePeriodPath } from "@/lib/paths";
 import { getPracticeOverview } from "@/lib/practice";
@@ -18,7 +19,7 @@ export const metadata: Metadata = {
 export default function AssignmentPage({ params }: PageProps<"/assignments/[assignmentId]">) {
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Suspense fallback={<div className="h-64 rounded-xl border border-slate-200 bg-white" />}>
+      <Suspense fallback={<div className="h-64 rounded-xl border border-slate-300 bg-white" />}>
         {params.then(({ assignmentId }) => (
           <Assignment assignmentId={assignmentId} />
         ))}
@@ -33,5 +34,11 @@ async function Assignment({ assignmentId }: { assignmentId: string }) {
   if (mine) redirect(practicePeriodPath(mine.courseId, mine.reviewId, mine.classId));
   const overview = await getPracticeOverview(user.id, assignmentId);
   if (!overview) notFound();
-  return <PracticeOverview overview={overview} />;
+  return (
+    <>
+      <UnitBackLink here={{ kind: "practice", id: assignmentId }} />
+      <PracticeOverview overview={overview} />
+      <ItemSteps here={{ kind: "practice", id: assignmentId }} />
+    </>
+  );
 }

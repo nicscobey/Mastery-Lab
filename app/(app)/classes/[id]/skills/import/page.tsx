@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 export default function ImportPage({ params, searchParams }: PageProps<"/classes/[id]/skills/import">) {
   return (
     <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Suspense fallback={<div className="h-40 rounded-xl border border-slate-200 bg-white" />}>
+      <Suspense fallback={<div className="h-40 rounded-xl border border-slate-300 bg-white" />}>
         {Promise.all([params, searchParams]).then(([{ id }, query]) => (
           <Importer courseId={id} skillId={typeof query.skill === "string" ? query.skill : null} />
         ))}
@@ -40,12 +40,13 @@ async function Importer({ courseId, skillId }: { courseId: string; skillId: stri
       </Link>
       <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900">Import from Canvas</h1>
       <p className="mt-2 text-slate-600">
-        Bring in multiple-choice and true/false questions from a Canvas New Quizzes export. Other question types, and
-        questions with images or equations, are listed and skipped.
+        Bring in multiple-choice, true/false, all-that-apply, number and fill-in-the-blank questions, with their
+        pictures, from a Canvas New Quizzes export. Other kinds of question are listed and skipped.
       </p>
       <div className="mt-6">
         <CanvasImport
           courseId={courseId}
+          teacherId={user.id}
           className={content.course.name}
           objectives={skills}
           units={content.units.map((u) => ({ id: u.id, title: u.title }))}

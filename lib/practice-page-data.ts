@@ -1,5 +1,7 @@
 import { io } from "next/cache";
 import { isCalculator, type AfterLock, type Calculator, type DueRule } from "@/lib/assessment-page";
+import { filesFor } from "@/lib/content-files-data";
+import type { FileMap } from "@/lib/rich-render";
 import { linksOf, schoolDaysAhead, type PagePeriod, type SchoolDays } from "@/lib/assessment-data";
 import type { ClassContent } from "@/lib/class-content";
 import { classLabel } from "@/lib/paths";
@@ -20,9 +22,14 @@ import { createClient } from "@/lib/supabase/server";
 export type PracticeSettings = {
   title: string;
   instructionsHtml: string;
+  /** Links to the stored files and pictures in the instructions (R2). */
+  instructionsFiles: FileMap;
   calculator: Calculator;
   sheets: string[];
   categoryId: string | null;
+  /** Its place in the class, and what it's worth in the class grade. */
+  activityId: string;
+  points: number;
 };
 
 export type PracticeDefaults = { calculator: Calculator; sheets: string[]; categoryId: string | null; afterLock: AfterLock };
@@ -62,7 +69,7 @@ export async function getPracticePage(teacherId: string, content: ClassContent, 
   const assignmentIds = review.assignments.map((a) => a.id);
   const [r, activity, categories, defaults, rows, progress, enrollments, classes] = await Promise.all([
     supabase.from("reviews").select("instructions_html, description, calculator, reference_sheet_ids").eq("id", reviewId).single(),
-    supabase.from("activities").select("category_id").eq("review_id", reviewId).single(),
+    supabase.from("activities").select("id, category_id, points").eq("review_id", reviewId).single(),
     supabase.from("gradebook_categories").select("id, name, weight").eq("course_id", content.course.id).order("position"),
     supabase.rpc("course_defaults_of", { p_course_id: content.course.id }),
     assignmentIds.length
@@ -135,9 +142,12 @@ export async function getPracticePage(teacherId: string, content: ClassContent, 
     settings: {
       title: review.title,
       instructionsHtml: (r.data.instructions_html as string | null) ?? plainToRichText(r.data.description as string | null),
+      instructionsFiles: await filesFor(supabase, r.data.instructions_html as string | null),
       calculator: isCalculator(r.data.calculator) ? r.data.calculator : "off",
       sheets: allowedSheets(r.data.reference_sheet_ids),
       categoryId: (activity.data.category_id as string | null) ?? null,
+      activityId: activity.data.id as string,
+      points: Number(activity.data.points),
     },
     defaults: {
       calculator: isCalculator(d.calculator) ? d.calculator : "off",

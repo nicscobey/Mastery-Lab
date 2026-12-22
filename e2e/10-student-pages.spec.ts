@@ -95,7 +95,7 @@ test.describe("student", () => {
 
     const older = units.nth(1);
     await expect(older).not.toHaveAttribute("open", "");
-    await expect(older.locator("summary")).toContainText("Proficient in 2 of 2 skills · 1 of 1 done");
+    await expect(older.locator("summary")).toContainText("Proficient in 2 of 2 skills · All 1 done");
     await older.locator("summary").click();
     await expect(assignmentRow(page, "Linear equations review")).toContainText("Done");
     await expect(page.getByText("Unit 3: Quadratics")).toHaveCount(0);

@@ -9,7 +9,9 @@ export function AttentionNote({ note }: { note: { text: string; dueAt: string | 
       {note.dueAt && (
         <>
           {" "}
-          (due <LocalTime value={note.dueAt} monthDay />)
+          <span className="whitespace-nowrap">
+            (due <LocalTime value={note.dueAt} monthDay />)
+          </span>
         </>
       )}
     </>

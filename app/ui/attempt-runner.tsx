@@ -7,6 +7,9 @@ import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { GoalReached, NextGoal } from "@/app/ui/next-goal";
 import { useInBrowser } from "@/app/ui/local-time";
 import { ProgressBar } from "@/app/ui/progress-bar";
+import { QuestionSizeButtons, useQuestionSize } from "@/app/ui/question-size";
+import { PassageView } from "@/app/ui/passage-view";
+import { QuestionText } from "@/app/ui/question-text";
 import { GuidedTour } from "@/app/ui/guided-tour";
 import { PeriodRace } from "@/app/ui/period-race";
 import { HowStars, MissionHeader, PlainLookSwitch, QuestResults, QuestStart, SaltySays, StarAwardLine, StarChip, StarsSummary } from "@/app/ui/quest";
@@ -15,7 +18,7 @@ import { STUDENT_PRACTICE_TOUR } from "@/app/ui/tutorial-steps";
 import { createFullscreenGrace } from "@/lib/fullscreen-grace";
 import { MASTERY_RULE } from "@/lib/mastery-rule";
 import type { AttemptItem, AttemptView } from "@/lib/practice";
-import { afterAward, goalLine, reactionLine, resultsLine, type StarsInfo } from "@/lib/quest";
+import { afterAward, goalLine, reactionLine, reactionMood, resultsLine, resultsMood, type StarsInfo } from "@/lib/quest";
 import { goalText, meetsRule, moreRightNeeded } from "@/lib/student-pages";
 import {
   finishAttempt,
@@ -23,9 +26,18 @@ import {
   nextCard,
   startPractice,
   submitAnswer,
+  submitBlanksAnswer,
+  submitChoicesAnswer,
+  submitNumberAnswer,
   type AnswerFeedback,
   type Card,
 } from "@/lib/practice-actions";
+import { EMPTY_ANSWER, NumberAnswerInput, readAnswer, type TypedAnswer } from "@/app/ui/number-answer-input";
+import { hintFor, shownAnswerText, showNumber, type Reading } from "@/lib/number-answer";
+import { CHOICE_LETTERS } from "@/lib/choice-letters";
+import { BlanksText } from "@/app/ui/blanks-text";
+import { blanksLine } from "@/lib/blanks-answer";
+import { answersLine, notQuiteLine, rightLetters, SELECT_ALL, tickCounts } from "@/lib/choices-answer";
 
 // One practice session: a continuous loop of cards dealt by the server.
 // Integrity rules (docs/practice-integrity-design.md §4.5–4.8): full screen
@@ -33,7 +45,7 @@ import {
 // injected page elements are reported. Everything here is a deterrent: the
 // server decides what counts.
 
-const LETTERS = "ABCDEF";
+const LETTERS = CHOICE_LETTERS;
 
 type Phase =
   | "loading"
@@ -49,11 +61,23 @@ type Phase =
 type Shown = Card & {
   feedback?: AnswerFeedback;
   selected?: string;
+  /** All that apply: the boxes ticked, as sent. */
+  ticked?: string[];
+  /** Fill in the blanks: what was in each blank, as sent. */
+  filled?: string[];
+  /** A number answer as sent (plain form and unit). */
+  typed?: Reading;
   /** This answer made the skill proficient. */
   reached?: boolean;
   /** Right on a question answered wrong earlier in this sitting (the Quest look's comeback line). */
   comeback?: boolean;
 };
+
+/** Fill in the blanks: every blank has something in it (a dropdown chosen). */
+function blanksFilled(card: { blanks?: unknown[] | null }, fills: string[]) {
+  const n = card.blanks?.length ?? 0;
+  return n > 0 && Array.from({ length: n }, (_, i) => (fills[i] ?? "").trim() !== "").every(Boolean);
+}
 
 function formatSeconds(ms: number) {
   const s = Math.round(ms / 1000);
@@ -97,7 +121,18 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   );
   const [shown, setShown] = useState<Shown | null>(() =>
     startCard && startCard.prompt
-      ? { itemId: startCard.itemId, objectiveId: startCard.objectiveId, prompt: startCard.prompt, choices: startCard.choices }
+      ? {
+          itemId: startCard.itemId,
+          objectiveId: startCard.objectiveId,
+          prompt: startCard.prompt,
+          choices: startCard.choices,
+          answerType: startCard.answerType,
+          asksUnit: startCard.asksUnit,
+          pictures: startCard.pictures,
+          passage: startCard.passage,
+          // Fill in the blanks draws its blanks in the rich text.
+          ...(startCard.answerType === "blanks" ? { promptHtml: startCard.promptHtml, blanks: startCard.blanks } : {}),
+        }
       : null,
   );
   const [history, setHistory] = useState<AttemptItem[]>(() =>
@@ -112,6 +147,12 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   // Each skill's newest answers, for the next-goal meter (docs/game-mode-design.md).
   const [marks, setMarks] = useState<Record<string, boolean[] | null>>(attempt.marks ?? {});
   const [selected, setSelected] = useState<string | null>(null);
+  // All that apply: the ticked boxes, in the order shown.
+  const [ticked, setTicked] = useState<string[]>([]);
+  // Fill in the blanks: what's in each blank.
+  const [fills, setFills] = useState<string[]>([]);
+  // A number question's boxes (docs/number-and-picture-questions-design.md).
+  const [typed, setTyped] = useState<TypedAnswer>(EMPTY_ANSWER);
   const [error, setError] = useState<string | null>(null);
   // The Quest look (docs/game-mode-design.md, GQ1): the class's switch, unless
   // the student chose the plain look. If it couldn't be read, the page is plain.
@@ -134,6 +175,10 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   // with its top cut off). The area fills the screen and scrolls on its own,
   // with no sidebar.
   const areaRef = useRef<HTMLDivElement>(null);
+  // The question's card, drawn at the size the student picked.
+  const cardRef = useRef<HTMLDivElement>(null);
+  // Salty's column beside the question; 0 when there's no room for one.
+  const [saltyWidth, setSaltyWidth] = useState(0);
   const fullscreenTarget = () => areaRef.current ?? document.documentElement;
 
   // Until the first action, the screen depends on the device (browser only).
@@ -176,6 +221,9 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
         return;
       }
       setSelected(null);
+      setTicked([]);
+      setFills([]);
+      setTyped(EMPTY_ANSWER);
       setShown(r.value);
       setPhase(fullscreen() ? "card" : "gate");
     });
@@ -197,6 +245,8 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
             objectiveId: current.objectiveId,
             prompt: null,
             choices: [],
+            answerType: "choice" as const,
+            asksUnit: false,
             answered: false,
             voided: true,
           },
@@ -221,6 +271,19 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
 
   // Departure detection.
   const watching = phase === "gate" || phase === "card" || phase === "feedback" || phase === "voided";
+  const { size, change: setSize } = useQuestionSize({ area: areaRef, card: cardRef, active: phase === "card" || phase === "feedback" });
+  // Room for Salty beside the question? Measured, not guessed from the
+  // screen's width: the calculator and reference sheets can take a side of it.
+  useEffect(() => {
+    const area = areaRef.current;
+    if (!watching || !area) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const w = entry.contentRect.width;
+      setSaltyWidth(w >= 1000 ? 240 : w >= 860 ? 192 : w >= 700 ? 152 : 0);
+    });
+    observer.observe(area);
+    return () => observer.disconnect();
+  }, [watching]);
   useEffect(() => {
     if (!watching) return;
     // The one exception to voiding on leaving full screen: the reference panel
@@ -338,11 +401,29 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
 
   function check() {
     const card = shown;
-    const choice = selected;
-    if (!card || !choice) return;
+    if (!card) return;
+    const multi = card.answerType === "choices";
+    const choice = card.answerType === "choice" ? selected : null;
+    const reading = card.answerType === "number" ? readAnswer(typed, card.asksUnit) : null;
+    // The boxes in the order shown (what the student sees is what is sent).
+    const boxes = multi ? card.choices.flatMap((c) => (ticked.includes(c.id) ? [c.id] : [])) : null;
+    // Fill in the blanks: one text per blank, in order.
+    const blanks = card.answerType === "blanks" ? (card.blanks ?? []).map((_, i) => fills[i] ?? "") : null;
+    if (blanks) {
+      if (!blanksFilled(card, fills)) return;
+    } else if (card.answerType === "number" ? !reading : multi ? !boxes?.length : !choice) {
+      // Nothing chosen, or a number that can't be read: never sent, never counted.
+      return;
+    }
     setError(null);
     startTransition(async () => {
-      const result = await submitAnswer(attempt.assignmentId, card.itemId, choice);
+      const result = blanks
+        ? await submitBlanksAnswer(attempt.assignmentId, card.itemId, blanks)
+        : reading
+        ? await submitNumberAnswer(attempt.assignmentId, card.itemId, reading.plain, reading.unit)
+        : boxes
+          ? await submitChoicesAnswer(attempt.assignmentId, card.itemId, boxes)
+          : await submitAnswer(attempt.assignmentId, card.itemId, choice!);
       if (!result.ok) {
         setError(result.error);
         return;
@@ -358,7 +439,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
         const award = f.stars;
         setStarInfo((s) => (s ? afterAward(s, award) : s));
       }
-      setShown({ ...card, feedback: f, selected: choice, reached, comeback });
+      setShown({ ...card, feedback: f, selected: choice ?? undefined, ticked: boxes ?? undefined, filled: blanks ?? undefined, typed: reading ?? undefined, reached, comeback });
       if (reached) {
         const skill = titleFor.get(card.objectiveId) ?? "This skill";
         setReachedRun((r) => (r.includes(skill) ? r : [...r, skill]));
@@ -372,13 +453,28 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           objectiveId: card.objectiveId,
           prompt: card.prompt,
           choices: card.choices,
+          answerType: card.answerType,
+          asksUnit: card.asksUnit,
           answered: true,
           voided: false,
-          selectedChoiceId: choice,
+          selectedChoiceId: choice ?? undefined,
           isCorrect: f.isCorrect,
-          correctChoiceId: f.correctChoiceId,
+          correctChoiceId: f.correctChoiceId ?? undefined,
+          selectedChoiceIds: boxes,
+          correctChoiceIds: f.choices?.correctChoiceIds ?? null,
+          promptHtml: card.promptHtml,
+          blanks: card.blanks ?? null,
+          blankAnswers: blanks,
+          blankResults: f.blanks?.results ?? null,
+          blanksShown: f.blanks?.shown ?? null,
+          typedAnswer: reading?.plain ?? null,
+          typedUnit: reading?.unit ?? null,
+          offPart: f.offPart,
+          numberAnswer: f.numberAnswer,
           explanation: f.explanation,
           responseMs: f.responseMs,
+          pictures: { ...card.pictures, ...f.explanationPictures },
+          passage: card.passage,
         },
       ]);
       setCounts((c) => ({ ...c, answered: c.answered + 1, correct: c.correct + (f.isCorrect ? 1 : 0) }));
@@ -450,7 +546,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   );
 
   if (phase === "loading") {
-    return <div className="h-96 rounded-xl border border-slate-200 bg-white" aria-busy="true" />;
+    return <div className="h-96 rounded-xl border border-slate-300 bg-white" aria-busy="true" />;
   }
 
   if (phase === "device") {
@@ -479,6 +575,31 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
     );
   }
 
+  // Salty's line and face for the answer on screen; quiet and focused while a question waits.
+  const answered = shown?.feedback;
+  const saltyMood = answered
+    ? reactionMood({
+        isCorrect: answered.isCorrect,
+        comeback: shown.comeback ?? false,
+        reached: shown.reached ?? false,
+        goal: Boolean(showStars && answered.stars?.goalReachedNow),
+      })
+    : "focused";
+  const saltyLine = !answered
+    ? null
+    : // Reaching Proficient comes first; then the day's goal.
+      showStars && answered.stars?.goalReachedNow && !shown.reached
+      ? goalLine(answered.stars.goal)
+      : reactionLine({
+          isCorrect: answered.isCorrect,
+          comeback: shown.comeback ?? false,
+          reached: shown.reached ?? false,
+          skill: titleFor.get(shown.objectiveId) ?? "this skill",
+          explanation: Boolean(answered.explanation),
+        });
+  const onQuestion = phase === "card" || phase === "feedback";
+  const saltyBeside = quest && onQuestion && saltyWidth > 0;
+
   const againButtons = (
     <>
       <div className="flex flex-wrap gap-3">
@@ -504,6 +625,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           voided={counts.voided}
           reached={reachedRun}
           line={resultsLine({ answered: counts.answered, correct: counts.correct, reached: reachedRun })}
+          mood={resultsMood({ answered: counts.answered, correct: counts.correct, reached: reachedRun })}
           stars={
             showStars && starInfo ? (
               <>
@@ -574,7 +696,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
       onDragStart={handleBlocked}
       data-testid="practice-area"
     >
-     <div className="mx-auto max-w-3xl space-y-6">
+     <div className={`mx-auto space-y-6 ${saltyBeside ? "max-w-6xl" : onQuestion ? "max-w-4xl" : "max-w-3xl"}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         {back}
         <div className="flex flex-wrap gap-2">
@@ -588,6 +710,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
               panelOpenRef.current = open;
             }}
           />
+          {onQuestion && <QuestionSizeButtons size={size} onChange={setSize} />}
           {attempt.quest?.classOn && <PlainLookSwitch plain={plain} onChange={setPlain} />}
           <button
             type="button"
@@ -689,7 +812,20 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
         </Panel>
       )}
 
-      {(phase === "card" || phase === "feedback") && shown && (
+      <div className={saltyBeside ? "flex items-start gap-6" : ""}>
+      {saltyBeside && (
+        <div className="sticky top-0 shrink-0 p-1" style={{ width: saltyWidth }}>
+          <SaltySays layout="column" mood={saltyMood} line={saltyLine} />
+        </div>
+      )}
+      {onQuestion && shown && (
+        <div
+          ref={cardRef}
+          className="min-w-0 flex-1"
+          style={{ zoom: size, "--question-size": size } as React.CSSProperties}
+          data-question-card
+          data-testid="question-card"
+        >
         <Panel className="p-6">
           {quest ? (
             <MissionHeader skill={titleFor.get(shown.objectiveId) ?? "this skill"} marks={marks[shown.objectiveId] ?? null} />
@@ -697,16 +833,57 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
             <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">{titleFor.get(shown.objectiveId)}</p>
           )}
           <NextGoal marks={marks[shown.objectiveId] ?? null} />
-          <p className="mt-4 text-lg whitespace-pre-wrap text-slate-900" data-testid="prompt">
-            {shown.prompt}
-          </p>
+          {shown.passage && <PassageView key={shown.passage.id} html={shown.passage.html} fold className="mt-4" />}
+          {shown.answerType === "blanks" ? (
+            <div className="mt-4 text-xl leading-10 text-slate-900 sm:text-[1.375rem] sm:leading-10" data-testid="prompt">
+              <BlanksText
+                html={shown.promptHtml}
+                text={shown.prompt}
+                pictures={shown.pictures}
+                layout={shown.blanks ?? []}
+                values={phase === "feedback" ? (shown.filled ?? fills) : fills}
+                onChange={(i, v) => setFills((old) => {
+                  const next = [...old];
+                  next[i] = v;
+                  return next;
+                })}
+                onEnter={phase === "card" ? check : undefined}
+                disabled={phase === "feedback" || pending}
+                results={shown.feedback?.blanks?.results}
+                shown={shown.feedback?.blanks?.shown}
+                className="q-rich"
+              />
+            </div>
+          ) : (
+          <div className="mt-4 text-xl leading-normal text-slate-900 sm:text-[1.375rem] sm:leading-normal" data-testid="prompt">
+            <QuestionText text={shown.prompt} html={shown.promptHtml} pictures={shown.pictures} className="whitespace-pre-wrap" />
+          </div>
+          )}
+          {shown.answerType === "blanks" ? null : shown.answerType === "number" ? (
+            <div className="mt-5">
+              <NumberAnswerInput
+                value={typed}
+                onChange={setTyped}
+                asksUnit={shown.asksUnit}
+                disabled={phase === "feedback" || pending}
+                onEnter={phase === "card" ? check : undefined}
+              />
+            </div>
+          ) : (
           <fieldset className="mt-5" disabled={phase === "feedback" || pending}>
-            <legend className="sr-only">Choose an answer</legend>
+            {shown.answerType === "choices" ? (
+              <legend className="mb-2 text-sm text-slate-600" data-testid="select-all">
+                {SELECT_ALL}
+              </legend>
+            ) : (
+              <legend className="sr-only">Choose an answer</legend>
+            )}
             <div className="space-y-2">
               {shown.choices.map((c, i) => {
                 const f = shown.feedback;
-                const isSelected = (shown.selected ?? selected) === c.id;
-                const isCorrect = f?.correctChoiceId === c.id;
+                const multi = shown.answerType === "choices";
+                const isSelected = multi ? (shown.ticked ?? ticked).includes(c.id) : (shown.selected ?? selected) === c.id;
+                const isCorrect = multi ? Boolean(f?.choices?.correctChoiceIds.includes(c.id)) : f?.correctChoiceId === c.id;
                 // The Quest look's motion: a quick pop on a right answer, a gentle
                 // shake on a wrong one; none with reduced motion (the words stay).
                 const motion =
@@ -722,22 +899,37 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
                     : "border-slate-200 hover:border-slate-300 hover:bg-slate-50";
                 return (
                   <label key={c.id} className={`flex cursor-pointer items-start gap-3 rounded-lg border-2 px-4 py-3 transition-colors ${tone}${motion}`}>
-                    <input
-                      type="radio"
-                      name={`choice-${shown.itemId}`}
-                      value={c.id}
-                      checked={isSelected}
-                      onChange={() => setSelected(c.id)}
-                      className="sr-only"
-                    />
+                    {multi ? (
+                      <input
+                        type="checkbox"
+                        value={c.id}
+                        checked={isSelected}
+                        onChange={(e) => {
+                          const on = e.target.checked;
+                          setTicked((all) => (on ? [...all.filter((x) => x !== c.id), c.id] : all.filter((x) => x !== c.id)));
+                        }}
+                        className="sr-only"
+                      />
+                    ) : (
+                      <input
+                        type="radio"
+                        name={`choice-${shown.itemId}`}
+                        value={c.id}
+                        checked={isSelected}
+                        onChange={() => setSelected(c.id)}
+                        className="sr-only"
+                      />
+                    )}
                     <span
-                      className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                      className={`mt-0.5 flex size-6 shrink-0 items-center justify-center ${multi ? "rounded-md" : "rounded-full"} text-xs font-semibold ${
                         isSelected || isCorrect ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600"
                       }`}
                     >
                       {LETTERS[i]}
                     </span>
-                    <span className="min-w-0 flex-1 whitespace-pre-wrap text-slate-900">{c.body}</span>
+                    <span className="min-w-0 flex-1 text-lg leading-normal">
+                      <QuestionText as="span" text={c.body} html={c.body_html} pictures={shown.pictures} className="whitespace-pre-wrap text-slate-900" label="Picture in the choice" />
+                    </span>
                     {f && isCorrect && <span className="text-sm font-medium text-accent-700">Correct answer</span>}
                     {f && isSelected && !isCorrect && <span className="text-sm font-medium text-red-700">Your answer</span>}
                   </label>
@@ -745,11 +937,23 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
               })}
             </div>
           </fieldset>
+          )}
 
           {phase === "card" ? (
             <div className="mt-5 space-y-3">
               {errorBox}
-              <button type="button" onClick={check} disabled={!selected || pending} className={primaryButtonClass}>
+              <button
+                type="button"
+                onClick={check}
+                disabled={
+                  (shown.answerType === "blanks"
+                    ? !blanksFilled(shown, fills)
+                    : shown.answerType === "number" ? !readAnswer(typed, shown.asksUnit) : shown.answerType === "choices" ? ticked.length === 0 : !selected) ||
+                  pending
+                }
+                className={primaryButtonClass}
+                data-testid="check-answer"
+              >
                 {pending ? "Checking…" : "Check answer"}
               </button>
             </div>
@@ -764,21 +968,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
                 salty={
                   quest ? (
                     <>
-                      <SaltySays
-                        size={48}
-                        line={
-                          // Reaching Proficient comes first; then the day's goal.
-                          showStars && shown.feedback.stars?.goalReachedNow && !shown.reached
-                            ? goalLine(shown.feedback.stars.goal)
-                            : reactionLine({
-                                isCorrect: shown.feedback.isCorrect,
-                                comeback: shown.comeback ?? false,
-                                reached: shown.reached ?? false,
-                                skill: titleFor.get(shown.objectiveId) ?? "this skill",
-                                explanation: Boolean(shown.feedback.explanation),
-                              })
-                        }
-                      />
+                      {!saltyBeside && <SaltySays mood={saltyMood} line={saltyLine} />}
                       {showStars && shown.feedback.stars && <StarAwardLine award={shown.feedback.stars} />}
                     </>
                   ) : null
@@ -792,7 +982,9 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
             )
           )}
         </Panel>
+        </div>
       )}
+      </div>
      </div>
     </div>
   );
@@ -817,13 +1009,27 @@ function Feedback({
   children: React.ReactNode;
 }) {
   const letter = LETTERS[choices.findIndex((c) => c.id === f.correctChoiceId)];
+  const multi = f.choices ?? null;
   const o = f.objective;
   const speed = speedText(f);
   return (
     <div className="mt-5 space-y-4" role="status">
-      <p className={`text-base font-semibold ${f.isCorrect ? "text-accent-700" : "text-red-700"}`}>
-        {f.isCorrect ? "Correct!" : `Not quite. The answer is ${letter}.`}
+      <p className={`text-base font-semibold ${f.isCorrect ? "text-accent-700" : "text-red-700"}`} data-testid="answer-result">
+        {f.isCorrect
+          ? "Correct!"
+          : f.blanks
+            ? blanksLine(f.blanks.results.filter(Boolean).length, f.blanks.results.length)
+            : multi
+            ? notQuiteLine(multi)
+            : f.numberAnswer
+              ? `${hintFor(f.offPart)} The answer: ${shownAnswerText(f.numberAnswer)}.`
+              : `Not quite. The answer is ${letter}.`}
       </p>
+      {multi && !f.isCorrect && (
+        <p className="text-sm font-medium text-accent-800" data-testid="right-answers">
+          {answersLine(rightLetters(choices, multi.correctChoiceIds))}
+        </p>
+      )}
       {reached && <GoalReached skill={objectiveTitle} />}
       {salty}
       {speed && (
@@ -832,7 +1038,9 @@ function Feedback({
         </p>
       )}
       {f.explanation && (
-        <p className="rounded-lg bg-slate-50 px-4 py-3 text-sm whitespace-pre-wrap text-slate-700">{f.explanation}</p>
+        <div className="rounded-lg bg-slate-50 px-4 py-3 text-base">
+          <QuestionText text={f.explanation} html={f.explanationHtml} pictures={f.explanationPictures} className="whitespace-pre-wrap text-slate-700" label="Picture in the explanation" />
+        </div>
       )}
       {o && (
         <p className="text-sm text-slate-600" data-testid="objective-feedback">
@@ -879,24 +1087,65 @@ function AnswerReview({ items, titleFor }: { items: AttemptItem[]; titleFor: Map
                     {titleFor.get(it.objectiveId)}
                     {it.responseMs != null && <> · {formatSeconds(it.responseMs)}</>}
                   </p>
-                  <p className="whitespace-pre-wrap text-slate-900">{it.prompt}</p>
+                  {it.passage && <PassageView html={it.passage.html} fold className="my-2" />}
+                  {it.answerType === "blanks" ? (
+                    <BlanksText
+                      html={it.promptHtml}
+                      text={it.prompt ?? ""}
+                      pictures={it.pictures}
+                      layout={it.blanks ?? []}
+                      values={it.blankAnswers ?? []}
+                      disabled
+                      results={it.blankResults}
+                      shown={it.blanksShown}
+                      testId="review-blanks"
+                    />
+                  ) : (
+                    <QuestionText text={it.prompt ?? ""} html={it.promptHtml} pictures={it.pictures} />
+                  )}
+                  {it.answerType === "number" && (
+                    <p className="mt-2 text-sm text-slate-700">
+                      You answered {it.typedAnswer ? showNumber(it.typedAnswer) : "—"}
+                      {it.typedUnit ? ` ${it.typedUnit}` : ""}
+                      {!it.isCorrect && it.numberAnswer && (
+                        <>
+                          {" "}
+                          · <span className="font-medium text-accent-800">The answer: {shownAnswerText(it.numberAnswer)}</span>
+                          {it.offPart && it.offPart !== "number" && <span className="text-red-700"> ({it.offPart === "units" ? "check your units" : "check your significant figures"})</span>}
+                        </>
+                      )}
+                    </p>
+                  )}
+                  {it.answerType === "choices" && !it.isCorrect && it.correctChoiceIds && (
+                    <p className="mt-2 text-sm text-slate-700">
+                      {notQuiteLine(tickCounts(it.selectedChoiceIds ?? [], it.correctChoiceIds)).replace(/^Not quite\. /, "")}{" "}
+                      <span className="font-medium text-accent-800">{answersLine(rightLetters(it.choices, it.correctChoiceIds))}</span>
+                    </p>
+                  )}
                   <ul className="mt-2 space-y-1 text-sm">
                     {it.choices.map((c, i) => (
                       <li
                         key={c.id}
                         className={
-                          c.id === it.correctChoiceId
+                          (it.answerType === "choices" ? it.correctChoiceIds?.includes(c.id) : c.id === it.correctChoiceId)
                             ? "font-medium text-accent-800"
-                            : c.id === it.selectedChoiceId
+                            : (it.answerType === "choices" ? it.selectedChoiceIds?.includes(c.id) : c.id === it.selectedChoiceId)
                               ? "text-red-700 line-through"
                               : "text-slate-600"
                         }
                       >
-                        {LETTERS[i]}. {c.body}
+                        <span className="flex gap-1">
+                          <span>{LETTERS[i]}.</span>
+                          <QuestionText as="span" text={c.body} html={c.body_html} pictures={it.pictures} className="" label="Picture in the choice" />
+                        </span>
                       </li>
                     ))}
                   </ul>
-                  {it.explanation && <p className="mt-2 text-sm whitespace-pre-wrap text-slate-600">{it.explanation}</p>}
+                  {it.explanation && (
+                    <div className="mt-2 text-sm">
+                      <QuestionText text={it.explanation} html={it.explanationHtml} pictures={it.pictures} className="whitespace-pre-wrap text-slate-600" label="Picture in the explanation" />
+                    </div>
+                  )}
                 </div>
               </div>
             )}

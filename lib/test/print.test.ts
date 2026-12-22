@@ -72,6 +72,8 @@ test("which versions print and which get keys", () => {
 
 test("answer letters and the summary grid", () => {
   assert.deepEqual(answerLetters([q(0), q(3), q(null)]), ["A", "D", "?"]);
+  // All that apply: every right letter (K2).
+  assert.deepEqual(answerLetters([{ ...q(null), rightSet: [0, 2] }, { ...q(null), rightSet: [] }]), ["A, C", "?"]);
   const grid = summaryGrid([
     { number: 1, questions: [q(0), q(1)] },
     { number: 2, questions: [q(2), q(3), q(0)] },
@@ -86,4 +88,9 @@ test("answer letters and the summary grid", () => {
   assert.equal(pointsLabel(2.5), "2.5 points");
   assert.equal(paperNote(7), "Paper, version 7");
   assert.equal(paperNote(null), "Paper");
+});
+
+test("a number question's answer in the key and the grid is the answer as written", () => {
+  const n = { ...q(null), number: { asksUnit: true, short: "0.250 M", full: "Answer: 0.250 (accepts 0.2475 to 0.2525) · units: M" } };
+  assert.deepEqual(answerLetters([q(1), n]), ["B", "0.250 M"]);
 });

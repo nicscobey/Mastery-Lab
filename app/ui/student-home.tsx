@@ -41,7 +41,7 @@ export async function StudentHome({ userId, displayName }: { userId: string; dis
               <p className="text-xs font-semibold tracking-wide text-brand-700 uppercase">Continue</p>
               <p className="mt-1 font-semibold text-slate-900">Pick up where you left off: {resume.title}</p>
               <p className="mt-0.5 text-sm text-slate-600">
-                {resume.className} · {resume.kind === "lab" ? "Lab · " : resume.kind === "video" ? "Video · " : ""}
+                {resume.className} · {resume.kind === "lab" ? "Lab · " : resume.kind === "video" ? "Video · " : resume.kind === "handin" ? "Hand-in · " : ""}
                 {workLine(resume)}
                 {resume.dueAt && (
                   <>
@@ -76,6 +76,15 @@ export async function StudentHome({ userId, displayName }: { userId: string; dis
             <Link href="/invite" className="font-medium text-brand-700 hover:text-brand-800">
               Redeem a teacher invitation
             </Link>
+            {courses.length === 0 && (
+              <>
+                {" "}
+                · A parent or guardian?{" "}
+                <Link href="/family" className="font-medium text-brand-700 hover:text-brand-800" data-testid="parent-way-in">
+                  Enter a family code
+                </Link>
+              </>
+            )}
           </p>
         </section>
       </div>
@@ -91,7 +100,7 @@ function ClassCard({ course }: { course: StudentCourse }) {
   return (
     <Link
       href={`/classes/${course.id}`}
-      className="block rounded-xl border border-slate-200 bg-white p-5 shadow-xs hover:border-brand-300"
+      className="block rounded-xl border border-slate-300 bg-white p-5 shadow-xs hover:border-brand-300"
       data-testid="student-class-card"
     >
       <p className="flex items-center gap-2 font-semibold text-slate-900">

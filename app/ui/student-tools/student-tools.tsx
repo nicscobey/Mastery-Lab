@@ -1,5 +1,6 @@
 "use client";
 
+import { Caret } from "@/app/ui/caret";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
@@ -309,7 +310,7 @@ export function StudentTools({
             className={secondaryButtonClass}
             data-testid="reference-button"
           >
-            Reference{sheetIds.length > 1 ? " ▾" : ""}
+            Reference{sheetIds.length > 1 && <Caret open={menu !== null} />}
             {openSheets.length > 0 && sheetIds.length > 1 && (
               <span className="ml-1.5 rounded-full bg-slate-900 px-1.5 text-xs text-white">{openSheets.length}</span>
             )}
@@ -398,7 +399,7 @@ function SheetMenu({
       role="menu"
       aria-label="Reference sheets"
       style={{ position: "fixed", top: at.top, right: at.right }}
-      className="z-[130] w-60 rounded-xl border border-slate-200 bg-white p-1 shadow-lg"
+      className="z-[130] w-60 rounded-xl border border-slate-300 bg-white p-1 shadow-lg"
       data-testid="reference-menu"
       onKeyDown={(e) => {
         const items = [...(ref.current?.querySelectorAll<HTMLElement>("[role=menuitemcheckbox]") ?? [])];

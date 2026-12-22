@@ -1,13 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
+import { PassageView } from "@/app/ui/passage-view";
 import { PrintNow } from "@/app/ui/print-now";
+import { QuestionText } from "@/app/ui/question-text";
+import { hasPictures, plainText } from "@/lib/question-pictures";
 import { SHEET_VIEWS } from "@/app/ui/reference-sheets/sheets";
-import { RichText } from "@/app/ui/rich-text";
+import { RichContent } from "@/app/ui/rich-content";
 import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
-import { copyVersions, keyVersions, letter, pointsLabel, summaryGrid, totalPoints, type PrintedQuestion } from "@/lib/print";
+import { answerLetters, copyVersions, keyVersions, letter, pointsLabel, summaryGrid, totalPoints, type PrintedQuestion } from "@/lib/print";
+import { SELECT_ALL } from "@/lib/choices-answer";
+import { printedBlanks } from "@/lib/blanks-answer";
 import { getPrintSet, type PrintSet } from "@/lib/print-data";
 import { SHEETS } from "@/lib/reference-sheets/registry";
 
@@ -108,11 +113,18 @@ function Copy({ set, version }: { set: PrintSet; version: number }) {
                   ))}
                 </div>
               )}
-              {o.instructions && set.instructionsHtml && <RichText html={set.instructionsHtml} className="mt-4" />}
+              {o.instructions && set.instructionsHtml && <RichContent html={set.instructionsHtml} files={set.instructionsFiles} print className="mt-4" />}
               {o.points && <p className="mt-3 text-sm">Total: {pointsLabel(totalPoints(questions))}</p>}
               <ol className="mt-6 space-y-6">
                 {questions.map((q, i) => (
-                  <Question key={q.questionId} q={q} n={i + 1} points={o.points} workSpace={o.work_space} />
+                  <Fragment key={q.questionId}>
+                    {q.passage && q.passage.id !== questions[i - 1]?.passage?.id && (
+                      <li className="list-none" data-testid="print-passage">
+                        <PassageView html={q.passage.html} print />
+                      </li>
+                    )}
+                    <Question q={q} n={i + 1} points={o.points} workSpace={o.work_space} />
+                  </Fragment>
                 ))}
               </ol>
             </td>
@@ -142,17 +154,47 @@ function Copy({ set, version }: { set: PrintSet; version: number }) {
 function Question({ q, n, points, workSpace }: { q: PrintedQuestion; n: number; points: boolean; workSpace: boolean }) {
   return (
     <li className="break-inside-avoid" data-testid="print-question">
-      <p className="text-sm whitespace-pre-wrap">
-        <span className="font-semibold">{n}.</span> {q.prompt}
-        {points && <span className="text-slate-600"> ({pointsLabel(q.points)})</span>}
-      </p>
+      {!hasPictures(q.prompt) ? (
+        <p className="text-sm whitespace-pre-wrap">
+          <span className="font-semibold">{n}.</span> {q.blanks ? printedBlanks(q.prompt, q.blanks.options) : q.prompt}
+          {points && <span className="text-slate-600"> ({pointsLabel(q.points)})</span>}
+        </p>
+      ) : (
+      <div className="flex gap-1 text-sm">
+        <span className="font-semibold">{n}.</span>
+        <div className="min-w-0 flex-1">
+          <QuestionText text={q.prompt} html={q.promptHtml} pictures={q.pictures} print className="whitespace-pre-wrap" />
+          {points && <p className="text-slate-600">({pointsLabel(q.points)})</p>}
+        </div>
+      </div>
+      )}
+      {q.blanks ? null : q.number ? (
+        <p className="mt-3 pl-6 text-sm" data-testid="print-number-line">
+          Answer: <span className="inline-block w-40 border-b border-slate-500" aria-hidden />
+          {q.number.asksUnit && (
+            <>
+              {" "}Units: <span className="inline-block w-16 border-b border-slate-500" aria-hidden />
+            </>
+          )}
+        </p>
+      ) : (
+      <>
+      {q.rightSet && (
+        <p className="mt-1 pl-6 text-xs italic" data-testid="print-select-all">
+          {SELECT_ALL}
+        </p>
+      )}
       <ol className="mt-2 space-y-1 pl-6 text-sm">
         {q.choices.map((c, j) => (
-          <li key={c.id} className="whitespace-pre-wrap">
-            {letter(j)}. {c.body}
+          <li key={c.id} className="flex gap-1">
+            {q.rightSet && <span className="mt-0.5 inline-block size-3.5 shrink-0 border border-black" aria-hidden data-testid="print-box" />}
+            <span>{letter(j)}.</span>
+            <QuestionText text={c.body} html={c.body_html} pictures={q.pictures} print as="span" className="whitespace-pre-wrap" label="Picture in this choice" />
           </li>
         ))}
       </ol>
+      </>
+      )}
       {workSpace && <div className="mt-2 h-24 rounded border border-dashed border-slate-400" aria-hidden />}
     </li>
   );
@@ -175,12 +217,19 @@ function Key({ set, version }: { set: PrintSet; version: number }) {
                 {questions.map((q, i) => (
                   <li key={q.questionId} className="break-inside-avoid" data-testid="print-key-answer">
                     <span className="font-semibold">
-                      {i + 1}. {q.correct === null ? "?" : letter(q.correct)}
+                      {i + 1}. {answerLetters([q])[0]}
                     </span>
-                    {q.correct !== null && <span>: {q.choices[q.correct].body}</span>}
+                    {q.number && <span className="block text-xs text-slate-700">{q.number.full}</span>}
+                    {q.blanks?.key.map((line) => (
+                      <span key={line} className="block text-xs text-slate-700" data-testid="print-blank-key">
+                        {line}
+                      </span>
+                    ))}
+                    {q.rightSet && <span> (all that apply)</span>}
+                    {!q.number && !q.blanks && !q.rightSet && q.correct !== null && <span>: {q.choices[q.correct].body}</span>}
                     <span className="text-slate-600"> ({pointsLabel(q.points)})</span>
-                    <p className="text-xs text-slate-600">{q.prompt.length > 120 ? `${q.prompt.slice(0, 120)}…` : q.prompt}</p>
-                    {q.explanation && <p className="text-xs text-slate-600">Why: {q.explanation}</p>}
+                    <p className="text-xs text-slate-600">{shortText(plainText(q.prompt), 120)}</p>
+                    {q.explanation && <p className="text-xs text-slate-600">Why: {shortText(plainText(q.explanation), 240)}</p>}
                   </li>
                 ))}
               </ol>
@@ -224,3 +273,5 @@ function SummaryGrid({ set }: { set: PrintSet }) {
     </section>
   );
 }
+
+const shortText = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}…` : t);

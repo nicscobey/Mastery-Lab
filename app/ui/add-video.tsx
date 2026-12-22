@@ -81,7 +81,7 @@ export function AddVideoPanel({
     <form
       onSubmit={submit}
       aria-labelledby={`${id}-title`}
-      className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
+      className="space-y-4 rounded-xl border border-slate-300 bg-white p-5 shadow-xs"
       data-testid="add-video"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">

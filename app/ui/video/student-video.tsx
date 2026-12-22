@@ -17,7 +17,10 @@ import {
   questionsLabel,
   scoreText,
   type StudentQuestions,
+  type VideoAnswerInput,
 } from "@/lib/video-questions";
+import { shownAnswerText } from "@/lib/number-answer";
+import { QuestionText } from "@/app/ui/question-text";
 import { formatTime, lengthLabel, playRange, VIDEO_STATUS_LABELS, watchButtonLabel, watchLength } from "@/lib/videos";
 
 // The student's video page body (docs/unit-videos-design.md, Student 2–6):
@@ -82,7 +85,7 @@ export function StudentVideo({ video, questions, now }: { video: MyVideo; questi
     return hasQuestions && !finished && base.startsWith("Keep") ? `${base} · ${answeredCount} of ${list.length} answered` : base;
   })();
 
-  const answer = async (questionId: string, value: { choiceId: string } | { text: string }, attempt = 0) => {
+  const answer = async (questionId: string, value: VideoAnswerInput, attempt = 0) => {
     setAnswerError(null);
     setAnswerState(attempt === 0 ? "sending" : "retrying");
     // Their place first, so the server knows they reached the question.
@@ -356,14 +359,25 @@ function Receipt({ video, qs, showAnswers, onShowAnswers }: { video: MyVideo; qs
                 {i + 1}. {formatTime(q.at)}
               </span>{" "}
               · {questionResultText(q)}
-              {q.kind === "choice" && q.graded && <> · {pointsText(questionEarned(q, qs.laterTryCredit))} of {pointsText(q.points)}</>}
+              {q.kind !== "reflection" && q.graded && <> · {pointsText(questionEarned(q, qs.laterTryCredit))} of {pointsText(q.points)}</>}
               {showAnswers && (
                 <div className="mt-1 text-slate-800">
-                  <p className="whitespace-pre-wrap">{q.prompt}</p>
+                  <QuestionText text={q.prompt} html={q.promptHtml} pictures={q.pictures} className="whitespace-pre-wrap" />
                   {q.kind === "choice" ? (
                     right ? (
                       <p>
-                        Right answer: <span className="font-medium">{right.body}</span>
+                        Right answer:{" "}
+                        <span className="font-medium">
+                          <QuestionText as="span" text={right.body} html={right.body_html} pictures={q.pictures} className="whitespace-pre-wrap" label="Picture in the choice" />
+                        </span>
+                      </p>
+                    ) : (
+                      <p className="text-slate-600">Your teacher hasn&rsquo;t shared the right answer.</p>
+                    )
+                  ) : q.kind === "number" ? (
+                    q.rightNumber ? (
+                      <p>
+                        Right answer: <span className="font-medium">{shownAnswerText(q.rightNumber)}</span>
                       </p>
                     ) : (
                       <p className="text-slate-600">Your teacher hasn&rsquo;t shared the right answer.</p>
@@ -377,7 +391,7 @@ function Receipt({ video, qs, showAnswers, onShowAnswers }: { video: MyVideo; qs
           );
         })}
       </ol>
-      {!showAnswers && (qs.rewatchWithAnswers || list.some((q) => q.rightChoiceId)) && (
+      {!showAnswers && (qs.rewatchWithAnswers || list.some((q) => q.rightChoiceId || q.rightNumber)) && (
         <button type="button" className={secondaryButtonClass} onClick={onShowAnswers} data-testid="video-show-answers">
           Rewatch with answers
         </button>

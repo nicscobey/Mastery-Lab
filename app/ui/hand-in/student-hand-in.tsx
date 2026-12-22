@@ -1,0 +1,826 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { FeedbackView, scoreText } from "@/app/ui/hand-in/feedback";
+import { PdfPages } from "@/app/ui/hand-in/pdf-pages";
+import { claimPhonePages, dropPhonePage, PhonePanel, type PhonePage } from "@/app/ui/hand-in/phone-panel";
+import { Webcam } from "@/app/ui/hand-in/webcam";
+import { LocalTime } from "@/app/ui/local-time";
+import { RichContent } from "@/app/ui/rich-content";
+import { instructionsHasContent } from "@/lib/instructions";
+import { HEIC_MESSAGE, isImageFile, isPdfFile, PageFileError, prepareImage, preparePdf } from "@/lib/hand-in/image";
+import { MAX_FILE_BYTES, MAX_PAGES, pointsText } from "@/lib/hand-in/settings";
+import { pageProblem, problemText, RETAKE_TIP, type PageProblem } from "@/lib/hand-in/sharpness";
+import {
+  addHandInPage,
+  arrangeHandInPages,
+  discardHandInFiles,
+  handInWork,
+  removeHandInPage,
+  retryHandInStitch,
+  startHandInAgain,
+} from "@/lib/hand-in-student-actions";
+import type { HandedInVersion, MyHandIn } from "@/lib/student-hand-ins";
+import { createClient } from "@/lib/supabase/client";
+
+// A student's hand-in (docs/hand-in-grader-calendar-design.md, Part 1): the
+// teacher's instructions, then either the draft (take or choose a photo of
+// each page; each is checked, shrunk and uploaded as it's added, and saved
+// as a draft) or the receipt (exactly the PDF the teacher sees). Nothing is
+// handed in until "Hand in N pages".
+
+type Card = {
+  key: string;
+  /** The saved page's id (null while it's being prepared or uploaded). */
+  id: string | null;
+  state: "preparing" | "uploading" | "retrying" | "saved" | "error";
+  error?: string;
+  kind: "image" | "pdf";
+  source: "file" | "camera" | "phone";
+  rotation: number;
+  thumbUrl: string | null;
+  sharpness: number | null;
+  brightness: number | null;
+};
+
+const SOURCE_LABELS: Record<Card["source"], string> = { file: "chosen file", camera: "from this camera", phone: "from phone" };
+
+const ACCEPT = "image/jpeg,image/png,image/heic,image/heif,.heic,.heif,application/pdf";
+
+function uuid() {
+  return crypto.randomUUID();
+}
+
+/** Uploads with a few tries (a dropped connection shows "Retrying…"). */
+async function upload(path: string, blob: Blob, contentType: string, onRetry: () => void) {
+  const bucket = createClient().storage.from("hand-ins");
+  for (let attempt = 0; ; attempt++) {
+    const { error } = await bucket.upload(path, blob, { contentType, upsert: false });
+    if (!error) return;
+    // Already there from a try whose answer was lost: that's fine.
+    if (/exists|duplicate/i.test(error.message)) return;
+    if (attempt >= 4) throw new PageFileError("That page didn't upload. Check your connection, then add it again.");
+    onRetry();
+    await new Promise((r) => setTimeout(r, 800 * 2 ** attempt));
+  }
+}
+
+export function StudentHandIn({ handIn, studentId, now }: { handIn: MyHandIn; studentId: string; now: number }) {
+  const closed = handIn.closeAt !== null && Date.parse(handIn.closeAt) <= now;
+  const late = handIn.dueAt !== null && Date.parse(handIn.dueAt) < now;
+  const latest = handIn.versions[0] ?? null;
+  // The receipt shows once handed in, unless a new draft has been started.
+  const showReceipt = latest !== null && handIn.draft.length === 0;
+  return (
+    <article className="space-y-5" data-testid="student-hand-in">
+      <header className="space-y-1">
+        <h1 className="text-2xl font-semibold text-slate-900">{handIn.title}</h1>
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-700">
+          <span className="rounded-md bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-800">Hand-in</span>
+          {handIn.className && <span>{handIn.className}</span>}
+          <span aria-hidden>·</span>
+          {handIn.dueAt ? (
+            <span className={late && !latest ? "font-medium text-red-700" : undefined} data-testid="hand-in-due">
+              Due <LocalTime value={handIn.dueAt} />
+              {late && !latest && " · past due"}
+            </span>
+          ) : (
+            <span>No due date</span>
+          )}
+          <span aria-hidden>·</span>
+          <span>{pointsText(handIn.points)}</span>
+        </p>
+        {handIn.closeAt && !closed && late && (
+          <p className="text-sm text-slate-700">
+            You can still hand it in until <LocalTime value={handIn.closeAt} />. It will be marked late.
+          </p>
+        )}
+      </header>
+
+      {instructionsHasContent(handIn.instructionsHtml) && (
+        <div className="rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm text-slate-800" data-testid="hand-in-instructions">
+          <p className="mb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">From your teacher</p>
+          <RichContent html={handIn.instructionsHtml} files={handIn.instructionsFiles} />
+        </div>
+      )}
+
+      {handIn.rubric.length > 0 && (
+        <details className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800">
+          <summary className="cursor-pointer font-medium text-slate-900">How it&rsquo;s scored ({pointsText(handIn.points)})</summary>
+          <ul className="mt-2 space-y-1">
+            {handIn.rubric.map((r, i) => (
+              <li key={i} className="flex justify-between gap-4">
+                <span>{r.title}</span>
+                <span className="text-slate-600">{pointsText(r.points)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {showReceipt ? (
+        <Receipt handIn={handIn} version={latest} closed={closed} earlier={handIn.versions.slice(1)} />
+      ) : closed ? (
+        <p className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800" role="status" data-testid="hand-in-closed">
+          Hand-ins for this closed <LocalTime value={handIn.closeAt!} />. Talk to your teacher if you still need to hand it in.
+        </p>
+      ) : (
+        <Draft key={handIn.draft.map((p) => p.id).join()} handIn={handIn} studentId={studentId} handedInBefore={latest !== null} />
+      )}
+
+      {handIn.versions.length > (showReceipt ? 1 : 0) && <EarlierVersions handIn={handIn} versions={showReceipt ? handIn.versions.slice(1) : handIn.versions} />}
+    </article>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// The draft
+
+function fromSaved(handIn: MyHandIn): Card[] {
+  return handIn.draft.map((p) => ({
+    key: p.id,
+    id: p.id,
+    state: "saved",
+    kind: p.kind,
+    source: p.source,
+    rotation: p.rotation,
+    thumbUrl: p.thumbUrl,
+    sharpness: p.sharpness,
+    brightness: p.brightness,
+  }));
+}
+
+function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studentId: string; handedInBefore: boolean }) {
+  const router = useRouter();
+  const [cards, setCards] = useState<Card[]>(() => fromSaved(handIn));
+  const [note, setNote] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [handingIn, startHandIn] = useTransition();
+  const [handInError, setHandInError] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  // Moves, turns and removals still on their way to the database.
+  const [saving, setSaving] = useState(0);
+  // The computer's camera or the phone, when open.
+  const [tool, setTool] = useState<"webcam" | "phone" | null>(null);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const urls = useRef<string[]>([]);
+  const cameraInput = useRef<HTMLInputElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const statusId = useId();
+
+  useEffect(() => {
+    const made = urls.current;
+    return () => made.forEach((u) => URL.revokeObjectURL(u));
+  }, []);
+
+  const busy = cards.some((c) => c.state === "preparing" || c.state === "uploading" || c.state === "retrying");
+  const saved = cards.filter((c) => c.state === "saved");
+  const problems = cards.map((c) => (c.kind === "image" && c.sharpness !== null && c.brightness !== null ? pageProblem({ sharpness: c.sharpness, brightness: c.brightness }, handIn.sharpness) : null));
+  const blocking = problems.filter(Boolean).length;
+  const failed = cards.filter((c) => c.state === "error").length;
+  const count = saved.length;
+
+  // Warn before leaving while a page is still uploading or a change saving.
+  const unsaved = busy || saving > 0;
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
+
+  const update = (key: string, change: Partial<Card>) => setCards((cs) => cs.map((c) => (c.key === key ? { ...c, ...change } : c)));
+
+  // Photos a phone sent while this page was closed come in when it opens.
+  const addFromPhoneRef = useRef<(page: PhonePage) => void>(() => {});
+  useEffect(() => {
+    let live = true;
+    void claimPhonePages(handIn.assignmentId).then((pages) => {
+      if (live) pages.forEach((p) => addFromPhoneRef.current(p));
+    });
+    return () => {
+      live = false;
+    };
+  }, [handIn.assignmentId]);
+
+  /** One page: its files go up, then it joins the draft. In order, one at a time. */
+  const send = (
+    key: string,
+    kind: Card["kind"],
+    source: Card["source"],
+    files: { main: Blob; thumb: Blob },
+    meta: { width: number | null; height: number | null; sharpness: number | null; brightness: number | null },
+    after?: (saved: boolean) => void,
+  ) => {
+    queue.current = queue.current.then(async () => {
+      const id = uuid();
+      const folder = `${studentId}/${handIn.assignmentId}/draft/`;
+      const path = `${folder}${id}.${kind === "pdf" ? "pdf" : "jpg"}`;
+      const thumbPath = `${folder}${id}.thumb.jpg`;
+      update(key, { state: "uploading" });
+      try {
+        const retry = () => update(key, { state: "retrying" });
+        await upload(path, files.main, kind === "pdf" ? "application/pdf" : "image/jpeg", retry);
+        await upload(thumbPath, files.thumb, "image/jpeg", retry);
+        const r = await addHandInPage(handIn.assignmentId, { path, thumbPath, kind, source, ...meta, bytes: files.main.size });
+        if (!r.id) {
+          void discardHandInFiles([path, thumbPath]);
+          throw new PageFileError(r.error ?? "That page didn't save. Add it again.");
+        }
+        update(key, { id: r.id, state: "saved" });
+        setSaveError(null);
+        after?.(true);
+      } catch (e) {
+        update(key, { state: "error", error: e instanceof PageFileError ? e.message : "That page didn't upload. Check your connection, then add it again." });
+        after?.(false);
+      }
+    });
+  };
+
+  /** A picture from this computer's camera: the same steps as a chosen photo. */
+  const addCapture = async (blob: Blob) => {
+    if (cards.filter((c) => c.state !== "error").length >= MAX_PAGES) {
+      setNote(`A hand-in can have at most ${MAX_PAGES} pages.`);
+      return;
+    }
+    const key = uuid();
+    setCards((cs) => [...cs, { key, id: null, state: "preparing", kind: "image", source: "camera", rotation: 0, thumbUrl: null, sharpness: null, brightness: null }]);
+    try {
+      const p = await prepareImage(blob);
+      const url = URL.createObjectURL(p.thumb);
+      urls.current.push(url);
+      update(key, { thumbUrl: url, sharpness: p.sharpness, brightness: p.brightness });
+      send(key, "image", "camera", { main: p.photo, thumb: p.thumb }, { width: p.width, height: p.height, sharpness: p.sharpness, brightness: p.brightness });
+    } catch (e) {
+      update(key, { state: "error", error: e instanceof PageFileError ? e.message : "That picture couldn't be saved. Take it again." });
+    }
+  };
+
+  /** A page the phone sent (already shrunk and checked there): upload it as this student, then it leaves the phone's list. */
+  const addFromPhone = (page: PhonePage) => {
+    const key = uuid();
+    const thumb = new Blob([page.thumb.slice()], { type: "image/jpeg" });
+    const url = URL.createObjectURL(thumb);
+    urls.current.push(url);
+    setCards((cs) => [...cs, { key, id: null, state: "uploading", kind: "image", source: "phone", rotation: 0, thumbUrl: url, sharpness: page.sharpness, brightness: page.brightness }]);
+    send(
+      key,
+      "image",
+      "phone",
+      { main: new Blob([page.photo.slice()], { type: "image/jpeg" }), thumb },
+      { width: page.width, height: page.height, sharpness: page.sharpness, brightness: page.brightness },
+      (ok) => {
+        if (ok) void dropPhonePage(page.id);
+        // Not saved: it stays with the phone's pages and comes back in a moment.
+        else setCards((cs) => cs.filter((c) => c.key !== key));
+      },
+    );
+  };
+
+  const addFiles = async (list: FileList | File[] | null, source: Card["source"]) => {
+    const files = [...(list ?? [])];
+    if (files.length === 0) return;
+    setNote(null);
+    let room = MAX_PAGES - cards.filter((c) => c.state !== "error").length;
+    const skipped: string[] = [];
+    for (const file of files) {
+      if (room <= 0) {
+        skipped.push(`A hand-in can have at most ${MAX_PAGES} pages.`);
+        break;
+      }
+      if (!isImageFile(file) && !isPdfFile(file)) {
+        skipped.push(`${file.name} isn't a photo or PDF. Choose a JPG, PNG, HEIC or PDF.`);
+        continue;
+      }
+      if (file.size > MAX_FILE_BYTES * 4) {
+        skipped.push(`${file.name} is too big. Choose a smaller file.`);
+        continue;
+      }
+      if (isPdfFile(file)) {
+        const key = uuid();
+        setCards((cs) => [...cs, { key, id: null, state: "preparing", kind: "pdf", source, rotation: 0, thumbUrl: null, sharpness: null, brightness: null }]);
+        try {
+          const { pages, total } = await preparePdf(file, room);
+          if (pages.length === 0) throw new PageFileError(`${file.name} has no pages.`);
+          if (total > pages.length) skipped.push(`Only the first ${pages.length} pages of ${file.name} fit (at most ${MAX_PAGES} pages).`);
+          const keys = pages.map(() => uuid());
+          setCards((cs) =>
+            cs.flatMap((c) =>
+              c.key === key
+                ? pages.map((p, i) => {
+                    const url = URL.createObjectURL(p.thumb);
+                    urls.current.push(url);
+                    return { key: keys[i], id: null, state: "uploading" as const, kind: "pdf" as const, source, rotation: 0, thumbUrl: url, sharpness: null, brightness: null };
+                  })
+                : [c],
+            ),
+          );
+          pages.forEach((p, i) => send(keys[i], "pdf", source, { main: p.pdf, thumb: p.thumb }, { width: p.width, height: p.height, sharpness: null, brightness: null }));
+          room -= pages.length;
+        } catch (e) {
+          update(key, { state: "error", error: e instanceof PageFileError ? e.message : `${file.name} couldn't be opened. Choose it again.` });
+        }
+        continue;
+      }
+      const key = uuid();
+      room -= 1;
+      setCards((cs) => [...cs, { key, id: null, state: "preparing", kind: "image", source, rotation: 0, thumbUrl: null, sharpness: null, brightness: null }]);
+      try {
+        const p = await prepareImage(file);
+        const url = URL.createObjectURL(p.thumb);
+        urls.current.push(url);
+        update(key, { thumbUrl: url, sharpness: p.sharpness, brightness: p.brightness });
+        send(key, "image", source, { main: p.photo, thumb: p.thumb }, { width: p.width, height: p.height, sharpness: p.sharpness, brightness: p.brightness });
+      } catch (e) {
+        update(key, { state: "error", error: e instanceof PageFileError ? e.message : "That photo couldn't be opened. Take it again." });
+      }
+    }
+    if (skipped.length) setNote(skipped.join(" "));
+  };
+
+  useEffect(() => {
+    addFromPhoneRef.current = addFromPhone;
+  });
+
+  /** Saves the saved pages' order and turns (pages still uploading wait). */
+  const arrange = (next: Card[]) => {
+    setCards(next);
+    const list = next.filter((c) => c.state === "saved" && c.id).map((c) => ({ id: c.id!, rotation: c.rotation }));
+    setSaving((n) => n + 1);
+    void arrangeHandInPages(handIn.assignmentId, list)
+      .then((r) => {
+        if (r.error) {
+          setSaveError(r.error);
+          if (!r.retry) router.refresh();
+        } else setSaveError(null);
+      })
+      .catch(() => setSaveError("Couldn't save. Check your connection and try again."))
+      .finally(() => setSaving((n) => n - 1));
+  };
+
+  const move = (key: string, by: -1 | 1) => {
+    const i = cards.findIndex((c) => c.key === key);
+    const j = i + by;
+    if (i < 0 || j < 0 || j >= cards.length) return;
+    const next = [...cards];
+    [next[i], next[j]] = [next[j], next[i]];
+    arrange(next);
+    requestAnimationFrame(() => document.getElementById(`page-${key}-${by < 0 ? "up" : "down"}`)?.focus());
+  };
+
+  const rotate = (key: string) => arrange(cards.map((c) => (c.key === key ? { ...c, rotation: (c.rotation + 90) % 360 } : c)));
+
+  const remove = (card: Card) => {
+    setCards((cs) => cs.filter((c) => c.key !== card.key));
+    if (card.id) {
+      setSaving((n) => n + 1);
+      void removeHandInPage(card.id)
+        .then((r) => {
+          if (r.error) {
+            setSaveError(r.error);
+            router.refresh();
+          }
+        })
+        .catch(() => setSaveError("Couldn't save. Check your connection and try again."))
+        .finally(() => setSaving((n) => n - 1));
+    }
+  };
+
+  const handIn_ = () => {
+    setHandInError(null);
+    startHandIn(async () => {
+      const r = await handInWork(handIn.assignmentId);
+      if (r.error) {
+        setHandInError(r.error);
+        return;
+      }
+      router.refresh();
+    });
+  };
+
+  const canHandIn = count > 0 && !busy && saving === 0 && blocking === 0 && failed === 0 && !handingIn;
+  const why =
+    count === 0 && !busy
+      ? null
+      : busy
+        ? "Wait for every page to finish uploading."
+        : blocking > 0
+          ? `Retake or remove ${blocking === 1 ? "the page" : `the ${blocking} pages`} marked in red.`
+          : failed > 0
+            ? "Remove the pages that didn't upload, or add them again."
+            : null;
+
+  return (
+    <section aria-labelledby="draft-heading" className="space-y-4" data-testid="hand-in-draft">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="draft-heading" className="text-lg font-semibold text-slate-900">
+          {handedInBefore ? "Hand in again" : "Your pages"}
+        </h2>
+        <p id={statusId} role="status" className="text-sm text-slate-600" data-testid="draft-status">
+          {busy ? (
+            "Uploading…"
+          ) : saving > 0 ? (
+            "Saving…"
+          ) : saveError ? (
+            <span className="text-red-700">{saveError}</span>
+          ) : count > 0 ? (
+            <span className="text-emerald-700">✓ Saved as a draft</span>
+          ) : (
+            ""
+          )}
+        </p>
+      </div>
+      {handedInBefore && (
+        <p className="text-sm text-slate-700">Your earlier hand-in is kept. Your teacher grades the newest one you hand in.</p>
+      )}
+
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          void addFiles(e.dataTransfer.files, "file");
+        }}
+        className={`rounded-xl border-2 border-dashed p-4 sm:p-6 ${dragging ? "border-brand-500 bg-brand-50" : "border-slate-300 bg-white"}`}
+        data-testid="hand-in-drop"
+      >
+        {cards.length === 0 && <p className="mb-3 text-center text-sm text-slate-700">Take a photo of each page of your work.</p>}
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <button type="button" className={primaryButtonClass} onClick={() => cameraInput.current?.click()} data-testid="take-photo">
+            Take photo
+          </button>
+          <button type="button" className={secondaryButtonClass} onClick={() => fileInput.current?.click()} data-testid="choose-files">
+            Choose files
+          </button>
+          <span className="hidden text-sm text-slate-500 sm:inline">or drag them here</span>
+        </div>
+        {/* On a computer: its own camera, or a phone (a phone uses Take photo). */}
+        <div className="mt-3 hidden flex-wrap items-center justify-center gap-2 [@media(pointer:fine)]:flex">
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            aria-pressed={tool === "webcam"}
+            onClick={() => setTool((t) => (t === "webcam" ? null : "webcam"))}
+            data-testid="use-webcam"
+          >
+            Use this computer&rsquo;s camera
+          </button>
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            aria-pressed={tool === "phone"}
+            onClick={() => setTool((t) => (t === "phone" ? null : "phone"))}
+            data-testid="use-phone"
+          >
+            Use your phone
+          </button>
+        </div>
+        <p className="mt-2 text-center text-xs text-slate-500">JPG, PNG, HEIC or PDF · up to {MAX_PAGES} pages</p>
+        <input
+          ref={cameraInput}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden
+          onChange={(e) => {
+            void addFiles(e.target.files, "camera");
+            e.target.value = "";
+          }}
+          data-testid="camera-input"
+        />
+        <input
+          ref={fileInput}
+          type="file"
+          accept={ACCEPT}
+          multiple
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden
+          onChange={(e) => {
+            void addFiles(e.target.files, "file");
+            e.target.value = "";
+          }}
+          data-testid="file-input"
+        />
+      </div>
+
+      {tool === "webcam" && (
+        <Webcam
+          level={handIn.sharpness}
+          room={MAX_PAGES - cards.filter((c) => c.state !== "error").length}
+          onCapture={(blob) => void addCapture(blob)}
+          onClose={() => setTool(null)}
+        />
+      )}
+      {tool === "phone" && <PhonePanel assignmentId={handIn.assignmentId} onPage={addFromPhone} onClose={() => setTool(null)} />}
+
+      {note && (
+        <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          {note}
+        </p>
+      )}
+
+      {cards.length > 0 && (
+        <ol className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" aria-label="Pages" data-testid="draft-pages">
+          {cards.map((c, i) => (
+            <PageCard
+              key={c.key}
+              card={c}
+              number={i + 1}
+              total={cards.length}
+              problem={problems[i]}
+              locked={busy}
+              onMove={(by) => move(c.key, by)}
+              onRotate={() => rotate(c.key)}
+              onRemove={() => remove(c)}
+            />
+          ))}
+        </ol>
+      )}
+
+      {blocking > 0 && (
+        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800" data-testid="retake-tip">
+          {RETAKE_TIP}
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-4">
+        <button type="button" className={primaryButtonClass} disabled={!canHandIn} onClick={handIn_} aria-describedby={why ? `${statusId}-why` : undefined} data-testid="hand-in-submit">
+          {handingIn ? "Handing in…" : count === 0 ? "Hand in" : `Hand in ${count} ${count === 1 ? "page" : "pages"}`}
+        </button>
+        {why && (
+          <p id={`${statusId}-why`} className="text-sm text-slate-700" data-testid="hand-in-why">
+            {why}
+          </p>
+        )}
+        {!why && count > 0 && <p className="text-sm text-slate-600">Nothing is handed in until you press it.</p>}
+      </div>
+      {handInError && (
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          {handInError}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function PageCard({
+  card,
+  number,
+  total,
+  problem,
+  locked,
+  onMove,
+  onRotate,
+  onRemove,
+}: {
+  card: Card;
+  number: number;
+  total: number;
+  problem: PageProblem;
+  locked: boolean;
+  onMove: (by: -1 | 1) => void;
+  onRotate: () => void;
+  onRemove: () => void;
+}) {
+  const bad = problem !== null || card.state === "error";
+  const button = "rounded-md px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40";
+  return (
+    <li
+      className={`flex flex-col overflow-hidden rounded-lg border-2 bg-white ${bad ? "border-red-500" : "border-slate-200"}`}
+      data-testid="draft-page"
+      data-state={card.state}
+      data-problem={problem ?? ""}
+    >
+      <div className="relative flex aspect-square items-center justify-center overflow-hidden bg-slate-100">
+        {card.thumbUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element -- a signed or local link to the student's own photo
+          <img
+            src={card.thumbUrl}
+            alt={`Page ${number}`}
+            className="max-h-full max-w-full object-contain transition-transform"
+            style={{ transform: `rotate(${card.rotation}deg)` }}
+          />
+        ) : (
+          <span className="text-xs text-slate-500">{card.state === "error" ? "" : "Preparing…"}</span>
+        )}
+        {(card.state === "uploading" || card.state === "retrying" || card.state === "preparing") && (
+          <span className="absolute inset-x-0 bottom-0 bg-white/90 px-2 py-1 text-center text-xs text-slate-700">
+            {card.state === "retrying" ? "Retrying…" : card.state === "preparing" ? "Checking…" : "Uploading…"}
+          </span>
+        )}
+      </div>
+      <div className="space-y-1 px-2 py-2">
+        <p className="text-sm font-medium text-slate-900">
+          Page {number}
+          <span className="ml-1 text-xs font-normal text-slate-500">· {SOURCE_LABELS[card.source]}</span>
+        </p>
+        {problem && (
+          <p className="text-xs font-medium text-red-700" data-testid="page-problem">
+            {problemText(problem, number)}.
+          </p>
+        )}
+        {card.state === "error" && (
+          <p className="text-xs font-medium text-red-700" role="alert">
+            {card.error === HEIC_MESSAGE ? HEIC_MESSAGE : card.error}
+          </p>
+        )}
+        <div className="flex flex-wrap gap-1">
+          <button type="button" id={`page-${card.key}-up`} className={button} disabled={locked || number === 1 || card.state !== "saved"} onClick={() => onMove(-1)} aria-label={`Move page ${number} earlier`}>
+            ← Move
+          </button>
+          <button type="button" id={`page-${card.key}-down`} className={button} disabled={locked || number === total || card.state !== "saved"} onClick={() => onMove(1)} aria-label={`Move page ${number} later`}>
+            Move →
+          </button>
+          <button type="button" className={button} disabled={locked || card.state !== "saved"} onClick={onRotate} aria-label={`Turn page ${number}`} data-testid="page-rotate">
+            ⟳ Turn
+          </button>
+          <button
+            type="button"
+            className={`${button} text-red-700`}
+            disabled={card.state === "uploading" || card.state === "retrying" || card.state === "preparing"}
+            onClick={onRemove}
+            aria-label={`Remove page ${number}`}
+            data-testid="page-remove"
+          >
+            Remove
+          </button>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// The receipt
+
+function Receipt({ handIn, version, closed, earlier }: { handIn: MyHandIn; version: HandedInVersion; closed: boolean; earlier: HandedInVersion[] }) {
+  // Until this version is graded, the newest earlier score still counts.
+  const counting = version.feedback ? null : (earlier.find((v) => v.feedback) ?? null);
+  const router = useRouter();
+  const [again, startAgain] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const asked = useRef(false);
+  // The PDF wasn't made when it was handed in: try again once from here.
+  useEffect(() => {
+    if (version.stitch === "done" || version.stitchTries >= 5 || asked.current) return;
+    asked.current = true;
+    void retryHandInStitch(version.id).then((r) => {
+      if (r.done) router.refresh();
+    });
+  }, [version, router]);
+
+  return (
+    <section aria-labelledby="receipt-heading" className="space-y-4" data-testid="hand-in-receipt">
+      <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+        <h2 id="receipt-heading" className="text-lg font-semibold text-emerald-900">
+          ✓ Handed in
+        </h2>
+        <p className="text-sm text-emerald-900" data-testid="receipt-line">
+          Handed in <LocalTime value={version.handedInAt} /> · {version.pageCount} {version.pageCount === 1 ? "page" : "pages"} ·{" "}
+          {version.late ? <span className="font-semibold text-amber-800">Late</span> : "On time"}
+          {version.version > 1 && ` · version ${version.version}`}
+        </p>
+        {version.feedback ? (
+          <p className="mt-1 text-base font-semibold text-slate-900" data-testid="receipt-score">
+            Score: {scoreText(version.feedback)}
+          </p>
+        ) : (
+          <p className="mt-1 text-sm text-slate-700" data-testid="receipt-score">
+            {handIn.feedbackFailed
+              ? "Your score couldn’t be loaded just now. Reload the page to try again."
+              : "Not scored yet. You’ll see your score here when your teacher shares it."}
+            {counting?.feedback && (
+              <>
+                {" "}
+                Until then, your score from version {counting.version} counts: {scoreText(counting.feedback)}.
+              </>
+            )}
+          </p>
+        )}
+      </div>
+
+      {!closed && (
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            disabled={again}
+            onClick={() =>
+              startAgain(async () => {
+                setError(null);
+                const r = await startHandInAgain(handIn.assignmentId);
+                if (r.error) setError(r.error);
+                else router.refresh();
+              })
+            }
+            data-testid="hand-in-again"
+          >
+            {again ? "Starting…" : "Hand in again"}
+          </button>
+          <p className="text-sm text-slate-600">
+            {handIn.closeAt ? (
+              <>
+                Until <LocalTime value={handIn.closeAt} />.{" "}
+              </>
+            ) : null}
+            This one is kept; your teacher grades the newest.
+          </p>
+          {error && (
+            <p role="alert" className="w-full text-sm text-red-700">
+              {error}
+            </p>
+          )}
+        </div>
+      )}
+
+      {version.feedback ? (
+        <FeedbackView
+          feedback={version.feedback}
+          versionId={version.id}
+          version={version.version}
+          pdfUrl={version.pdfUrl}
+          pageCount={version.pageCount}
+          title={handIn.title}
+        />
+      ) : (
+      <section aria-labelledby="teacher-sees" className="space-y-2">
+        <h3 id="teacher-sees" className="text-sm font-semibold text-slate-900">
+          What your teacher sees
+        </h3>
+        {version.pdfUrl ? (
+          <div className="mx-auto max-w-2xl">
+            <PdfPages url={version.pdfUrl} pageCount={version.pageCount} label={`${handIn.title}, ${version.pageCount} pages`} />
+          </div>
+        ) : (
+          <div className="mx-auto max-w-2xl space-y-3" data-testid="receipt-photos">
+            <p className="text-sm text-slate-600">Your teacher can see these pages now. The PDF of them is still being made.</p>
+            {version.pages.map((p, i) =>
+              p.kind === "image" ? (
+                // eslint-disable-next-line @next/next/no-img-element -- a signed link to the student's own photo
+                <img key={i} src={p.url} alt={`Page ${i + 1}`} className="w-full rounded-md border border-slate-200" style={{ transform: `rotate(${p.rotation}deg)` }} />
+              ) : (
+                <PdfPages key={i} url={p.url} pageCount={1} label={`Page ${i + 1}`} />
+              ),
+            )}
+          </div>
+        )}
+      </section>
+      )}
+    </section>
+  );
+}
+
+function EarlierVersions({ handIn, versions }: { handIn: MyHandIn; versions: HandedInVersion[] }) {
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <section aria-labelledby="earlier-heading" className="space-y-2" data-testid="earlier-versions">
+      <h2 id="earlier-heading" className="text-sm font-semibold text-slate-900">
+        Handed in before
+      </h2>
+      <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white text-sm">
+        {versions.map((v) => (
+          <li key={v.id} className="space-y-3 px-3 py-2" data-testid="earlier-version">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                Version {v.version} · <LocalTime value={v.handedInAt} /> · {v.pageCount} {v.pageCount === 1 ? "page" : "pages"} · {v.late ? "Late" : "On time"}
+                {v.feedback && <span className="font-semibold text-slate-900"> · Score: {scoreText(v.feedback)}</span>}
+              </span>
+              <span className="flex flex-wrap items-center gap-3">
+                {v.feedback && (
+                  <button
+                    type="button"
+                    className="font-medium text-brand-700 hover:underline"
+                    aria-expanded={open === v.id}
+                    onClick={() => setOpen(open === v.id ? null : v.id)}
+                    data-testid="earlier-feedback-toggle"
+                  >
+                    {open === v.id ? "Hide comments" : `Comments (${v.feedback.marks.filter((m) => m.kind === "comment").length})`}
+                  </button>
+                )}
+                {v.pdfUrl ? (
+                  <a href={v.pdfUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-700 hover:underline">
+                    Open PDF
+                  </a>
+                ) : (
+                  <span className="text-slate-500">PDF not ready</span>
+                )}
+              </span>
+            </div>
+            {v.feedback && open === v.id && (
+              <FeedbackView feedback={v.feedback} versionId={v.id} version={v.version} pdfUrl={v.pdfUrl} pageCount={v.pageCount} title={handIn.title} />
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

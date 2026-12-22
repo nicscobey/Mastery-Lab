@@ -1,13 +1,15 @@
 // Plain words for what an import will do and what it did. Pure, so the review
 // page and the report say the same things.
 
-import type { Note } from "./plan";
+import type { Note, PageFile, PageRole } from "./plan";
+import { MAX_CHOICES, MIN_CHOICES } from "@/lib/choice-letters";
 import type { SkipReason } from "./question";
+import type { TablePlan } from "./table-choice";
 
 export type ImportStatus = "uploading" | "reading" | "review" | "importing" | "done" | "failed" | "canceled";
 export type ImportItem = {
   id: string;
-  kind: "unit" | "skill" | "quiz";
+  kind: "unit" | "skill" | "quiz" | "page" | "note";
   sourceId: string;
   title: string;
   canvasTitle: string;
@@ -23,10 +25,20 @@ export type ImportItem = {
   banks: string[];
   /** Before the import: a quiz's own questions that can come over. In a practice they become a skill. */
   own: number;
+  /** Before the import: the export files its own questions' pictures come from (P2). */
+  pictures: string[];
+  /** Pages (R5): what it becomes, and before the import, the export files it uses. */
+  role: PageRole | null;
+  files: PageFile[];
   status: "waiting" | "imported" | "skipped" | "failed";
   resultId: string | null;
-  resultKind: "unit" | "skill" | "practice" | "assessment" | null;
+  resultKind: "unit" | "skill" | "practice" | "assessment" | "resource" | "syllabus" | "note" | null;
   imported: number;
+  /** U6: a heading, text or link, and a link's address (before the import). */
+  note: "heading" | "text" | "link" | null;
+  url: string | null;
+  /** U6: the front page's tables, when they can become units (before the import). */
+  table: TablePlan | null;
 };
 /** The rest of the course: listed in the report, not imported. */
 export type CourseContents = {
@@ -35,6 +47,9 @@ export type CourseContents = {
   assignments: { title: string; kind: string }[];
   counts: { files: number; links: number; tools: number; discussions: number; announcements: number; headings: number; rubrics: number; outcomes: number; assignmentGroups: number };
   hasSyllabus: boolean;
+  /** U6: the school year the course's dates are from, and the days the review offers to move them by. */
+  schoolYear?: number | null;
+  dateShift?: number;
 };
 
 /** Questions a skill needs before it can be practiced. */
@@ -60,6 +75,27 @@ const TYPE_NAMES: Record<string, string> = {
   categorization_question: "Sort into groups",
   text_only_question: "Text with no question",
 };
+/**
+ * What happened to one picture file during review (P2), by its place in the
+ * export: uploaded (its stored file and size), or why it can't be used.
+ */
+/** What happened to one file a page uses, during review (R5): the stored file, or why not. */
+export type ImportFile = { id: string } | { problem: "missing" | "unusable" };
+export type ImportPicture = { path: string; width: number; height: number } | { problem: "missing" | "unusable" };
+
+/**
+ * The picture files the import needs: those of the items it brings over,
+ * and of the banks their quizzes draw from (a bank's skill comes along).
+ */
+export function neededPictures(items: Pick<ImportItem, "kind" | "sourceId" | "include" | "banks" | "pictures">[]): string[] {
+  const banks = new Set(items.filter((i) => i.kind === "quiz" && i.include).flatMap((i) => i.banks));
+  const files = new Set<string>();
+  for (const i of items) {
+    if (i.include || (i.kind === "skill" && banks.has(i.sourceId))) i.pictures.forEach((f) => files.add(f));
+  }
+  return [...files].sort();
+}
+
 export const typeName = (type: string) => TYPE_NAMES[type] ?? "Another kind of question";
 
 /** Why a question stays behind: the group it's listed under. */
@@ -68,11 +104,13 @@ export function skipGroup(s: { type: string; reason: SkipReason }): string {
     case "type":
       return `${typeName(s.type)}: STEMwise doesn't have this kind of question yet`;
     case "picture":
-      return "Has a picture: pictures can't come over yet";
+      return "Has a video, sound or picture file STEMwise can't show";
     case "formula":
       return "Has a formula STEMwise couldn't turn into text";
     case "passage":
-      return "Goes with a shared passage: passages can't come over yet";
+      return "Its passage couldn't come over (it's missing, only a video, or too long)";
+    case "text-block":
+      return "Text without a question isn't brought over yet";
     case "no-text":
       return "Has no question text";
     case "too-long":
@@ -80,9 +118,21 @@ export function skipGroup(s: { type: string; reason: SkipReason }): string {
     case "blank-choice":
       return "Has a blank answer choice";
     case "choices":
-      return "Has too many or too few answer choices (STEMwise takes 2 to 6)";
+      return `Has too many or too few answer choices (STEMwise takes ${MIN_CHOICES} to ${MAX_CHOICES})`;
     case "answer":
       return "Doesn't have exactly one right answer marked in Canvas";
+    case "answers":
+      return "Multiple answers: its right answers couldn't be read";
+    case "blanks":
+      return "Fill in the blanks: its blanks couldn't be read";
+    case "number-answer":
+      return "Number answer: its right answer couldn't be read";
+    case "picture-missing":
+      return "Its picture isn't in the export";
+    case "too-many-pictures":
+      return "Has more than 20 pictures";
+    case "choice-pictures":
+      return "Has an answer choice with more than one picture";
   }
 }
 
@@ -124,8 +174,22 @@ export function noteText(note: Note): { text: string; attention: boolean } | nul
       return look(`${countOf(n, "group")} of questions ${n === 1 ? "was" : "were"} left out, because nothing from ${n === 1 ? "its bank" : "their banks"} came over.`);
     case "passages":
       return quiet(`${countOf(n, "passage or text block", "passages or text blocks")} can't come over yet.`);
+    case "passages-come":
+      return quiet(`${countOf(n, "passage")} come${n === 1 ? "s" : ""} over with ${n === 1 ? "its" : "their"} questions.`);
+    case "passage-partial":
+      return quiet(`Passage “${note.text ?? "Passage"}”: ${n.toLocaleString("en-US")} of its ${countOf(note.total ?? n, "question")} came over.`);
+    case "passage-links":
+      return quiet(`${countOf(n, "passage")} had links into Canvas: they keep their words, without the link.`);
+    case "passage-pictures":
+      return quiet(`${countOf(n, "passage")} had pictures or videos: pictures show their description in words for now, and videos are left out.`);
+    case "text-blocks":
+      return quiet(`Text without a question isn't brought over yet (${countOf(n, "block")} of text).`);
     case "access-code":
       return quiet("Its Canvas access code isn't copied. Set a new one in STEMwise if you want one.");
+    case "picture-missing":
+      return look(`${countOf(n, "question")} stayed behind: ${n === 1 ? "its picture isn't" : "their pictures aren't"} in the export.`);
+    case "picture-unusable":
+      return look(`${countOf(n, "question")} stayed behind: ${n === 1 ? "its picture" : "their pictures"} couldn't be used.`);
     case "instructions-changed":
       return quiet("Pictures or files in its instructions were left out.");
     case "instructions-too-long":
@@ -148,6 +212,47 @@ export function noteText(note: Note): { text: string; attention: boolean } | nul
       return look("None of its questions could come over, so it wasn't made.");
     case "combined-missing":
       return look("The skill it was combined with couldn't be made, so this one wasn't either.");
+    case "needs-hand-in":
+      return look("In Canvas, students hand something in for this. It came over as a resource to read, so set up the hand-in in STEMwise if you still want one.");
+    case "front-only-links":
+      return quiet("It's only links to the modules, which are your units here, so it starts unticked.");
+    case "files-missing":
+      return look(`${countOf(n, "file")} it uses ${n === 1 ? "isn't" : "aren't"} in the export or didn't upload, so ${n === 1 ? "its link shows" : "their links show"} only the words.`);
+    case "links-to-missing":
+      return quiet(`${countOf(n, "link")} to Canvas items that didn't come over ${n === 1 ? "shows" : "show"} only ${n === 1 ? "its" : "their"} words.`);
+    case "canvas-links-removed":
+      return quiet(`${countOf(n, "link")} into Canvas ${n === 1 ? "was" : "were"} taken out. The words stay.`);
+    case "embeds-as-links":
+      return quiet(`${countOf(n, "embedded page")} from another site became ${n === 1 ? "a link" : "links"}.`);
+    case "video-needed":
+      return look(`${countOf(n, "video")} played in Canvas's own player, which STEMwise can't show. Add ${n === 1 ? "it" : "them"} where the page says “Video needed”.`);
+    case "page-already-here":
+      return quiet("It was already here from an earlier import, so it was left as it is.");
+    case "syllabus-already-written":
+      return quiet("Your class already has a syllabus, so it was left as it is.");
+    case "page-text-failed":
+      return look("Its text couldn't be saved, so it came over empty. Copy the text from Canvas.");
+    // U6: headings, links and home-page tables.
+    case "needs-sharing":
+      return look("It opens a Google Doc or another site that needs sharing. Check students can open it without Canvas.");
+    case "canvas-links-dropped":
+      return quiet(`${countOf(n, "link")} into Canvas ${n === 1 ? "was" : "were"} left out.`);
+    case "link-left-out":
+      return quiet("It went into Canvas, so it was left out.");
+    case "unit-left-out":
+      return null;
+    case "note-already-here":
+      return quiet("It was already here from an earlier import, so it was left as it is.");
+    case "table-unused":
+      return quiet(`${countOf(n, "table")} on this page ${n === 1 ? "links" : "link"} to nothing in the course, so ${n === 1 ? "it stays" : "they stay"} on the page.`);
+    case "rows-not-understood":
+      return quiet(`${countOf(n, "row")} of its table had nothing to read (a picture, say), so ${n === 1 ? "it stays" : "they stay"} on the page.`);
+    case "table-other-words":
+      return quiet("It has more than its table, so it's kept as a page too.");
+    case "table-canvas-links":
+      return quiet(`${countOf(n, "link")} in its table went into Canvas, so ${n === 1 ? "it was" : "they were"} left out. The words stay.`);
+    case "published-in-canvas":
+      return look("It was published in Canvas. Show it from Units when you've picked periods and a due date.");
     case "failed":
       return look("It couldn't be imported. Import the course again to try it once more; what's already here won't be copied twice.");
     default:
@@ -181,6 +286,15 @@ export function attentionGroups(items: ImportItem[]) {
       } else if (note.code === "added-as-drafts") {
         add("drafts", (c) => `${countOf(c, "skill")} you already had got new questions`,
           "They came in as drafts, so nothing students practice changed. Turn them on from the skill's page.", item, countOf(n, "draft"));
+      } else if (note.code === "needs-sharing") {
+        add("sharing", (c) => `${countOf(c, "link")} to Google Docs or similar sites`,
+          "Students open these from STEMwise, not Canvas. Check each one is shared so they can open it.", item, null);
+      } else if (note.code === "published-in-canvas") {
+        add("published", (c) => `${countOf(c, "practice or assessment", "practices and assessments")} published in Canvas`,
+          "They arrived hidden, like everything graded. Show each one from Units when you've picked periods and a due date.", item, null);
+      } else if (note.code === "needs-hand-in") {
+        add("hand-in", (c) => `${countOf(c, "assignment")} had students hand something in`,
+          "They came over as resources to read. Set up the hand-in in STEMwise where you still want one.", item, null);
       } else if (["fewer-questions", "bank-left-out", "bank-missing"].includes(note.code)) {
         add("fewer", (c) => `${countOf(c, "quiz", "quizzes")} came over with some questions missing`,
           "Some kinds of questions can't come over yet. Add your own to fill the gap, or leave it shorter.", item, said.text);
@@ -189,7 +303,7 @@ export function attentionGroups(items: ImportItem[]) {
       }
     }
   }
-  const order = ["short", "fewer", "time", "drafts", "other"];
+  const order = ["short", "fewer", "time", "drafts", "published", "sharing", "hand-in", "other"];
   return [...groups].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([key, g]) => ({ key, title: g.title(g.rows.length), help: g.help, rows: g.rows }));
 }
 
@@ -243,16 +357,20 @@ export function importCounts(items: ImportItem[]) {
     skills: on.filter((i) => (i.kind === "skill" && !i.mergeInto && !i.existingId) || (i.target === "practice" && i.own > 0)).length,
     practice: on.filter((i) => i.target === "practice").length,
     assessments: on.filter((i) => i.target === "assessment").length,
+    resources: on.filter((i) => i.kind === "page" && i.role !== "syllabus").length,
+    syllabus: on.some((i) => i.kind === "page" && i.role === "syllabus"),
   };
 }
 
 /** "38 units, 237 skills, 58 practices and 23 assessments". */
-export function countsSentence(c: { units: number; skills: number; practice: number; assessments: number }): string {
+export function countsSentence(c: { units: number; skills: number; practice: number; assessments: number; resources?: number; syllabus?: boolean }): string {
   const parts = [
     c.units && countOf(c.units, "unit"),
     c.skills && countOf(c.skills, "skill"),
     c.practice && countOf(c.practice, "practice", "practices"),
     c.assessments && countOf(c.assessments, "assessment"),
+    c.resources && countOf(c.resources, "resource"),
+    c.syllabus && "the syllabus",
   ].filter(Boolean) as string[];
   if (parts.length === 0) return "nothing";
   return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
@@ -277,4 +395,18 @@ export function smallSkillGroups(items: ImportItem[]): { unitSourceId: string; i
     groups.set(i.unitSourceId, g);
   }
   return [...groups.values()].filter((g) => g.ids.length > 1);
+}
+
+/** The export files the pages being imported use, each once, and their total size. */
+export function neededFiles(items: Pick<ImportItem, "kind" | "include" | "files">[]): { paths: string[]; bytes: number } {
+  const sizes = new Map<string, number>();
+  for (const i of items) if (i.kind === "page" && i.include) for (const f of i.files) sizes.set(f.path, f.bytes);
+  return { paths: [...sizes.keys()], bytes: [...sizes.values()].reduce((a, b) => a + b, 0) };
+}
+
+/** "1.4 GB", "820 MB", "12 KB". */
+export function sizeText(bytes: number): string {
+  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
+  if (bytes >= 1e6) return `${Math.round(bytes / 1e6)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1e3))} KB`;
 }

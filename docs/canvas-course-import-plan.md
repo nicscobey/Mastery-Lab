@@ -60,12 +60,13 @@ Notes from Canvas's own documentation (checked 2026-12-11):
 | Canvas type | STEMwise | Phase |
 |---|---|---|
 | Multiple choice, true/false | Multiple choice | 1 |
-| Multiple answers | Multiple choice (all that apply) — needs the type | 2 |
+| Multiple answers | All that apply: designed in `docs/canvas-import-phase-2-design.md` (K2) | 2 |
 | Numerical, formula (randomized numbers) | Numeric answer (planned first, assessments decision 7) | 2 |
 | Matching, ordering, categorization | Imported as "needs a new type" drafts, held out of practice | 2+ |
-| Fill in the blank, multiple dropdowns | Same | 2+ |
+| Fill in the blank, multiple dropdowns | Fill in the blanks: designed in `docs/canvas-import-phase-2-design.md` (K3, K4) | 2 |
 | Essay, file upload, hot spot | Not auto-graded in STEMwise; listed | — |
-| Stimulus (passage + questions) | Question group with shared text | 2 |
+| Stimulus (passage + questions) | Shared passage: designed in `docs/canvas-import-phase-2-design.md` (K5, K6) | 2 |
+| More than 6 choices | Up to 20 choices: designed in `docs/canvas-import-phase-2-design.md` (K1) | 2 |
 Feedback/explanations, images and LaTeX/MathML come over where present.
 
 ## 3. The teacher's experience
@@ -163,6 +164,10 @@ Every proposed skill shows its question count and whether it reaches the
 | 3 | Connect Canvas (API export, no file); sections → periods; offer due-day planning after import | Canvas admin key or tokens; LTI work |
 | 4 | Studio video quizzes | Video checkpoints feature |
 
+Phase 2's pages and files part is designed in `docs/resources-design.md`
+§6 (queued as R5). Nic's rule: students won't use Canvas at all, so nothing
+imported may link back to Canvas.
+
 ### 7.1 Phase 1 as built (2026-12-17)
 
 - **Less is uploaded.** The browser picks the questions and settings out of
@@ -180,19 +185,39 @@ Every proposed skill shows its question count and whether it reaches the
 
 ### 7.2 What phase 2 should bring first
 
-From the real course, by how many questions each would add:
+From the real course, by how many questions each would add. Re-run on
+2026-12-19 after number answers (N3, branch `canvas-number-answers`): 1,902
+questions came over (1,664 before), 238 of them number questions. Re-run
+again after pictures (P2, branch `canvas-question-pictures`): **2,115**
+questions come over, 271 of them number questions. 213 of them have
+pictures (392 picture files, all in the export, all PNG or JPEG).
+
+Re-run on 2026-12-20 after the K batches (K1–K4 more choices, All that
+apply and fill in the blanks; K6 passages, branch `canvas-passages`):
+**2,257** different questions come over: 2,115 after P2, 2,142 after K1
+and K2, 2,226 after K4, 2,257 after K6.
+K6 adds 31 questions in 10 passages. 8 of those passages have some
+questions left behind (mostly essays). 6 blocks of text without a question
+are counted and stay behind. Reading and planning the file took about
+1.3–1.8 s on this computer.
 
 | What | Questions left behind today |
 |---|---|
 | Number answers | 284 |
 | Pictures in multiple choice and true/false | 181 |
+| Fill in the blank (designed: `docs/canvas-import-phase-2-design.md`) | 85 |
+| Hot spot (click the picture) | 74 |
+| Shared passage with multiple choice or true/false (designed: `docs/canvas-import-phase-2-design.md`) | 40 |
+
+| ~~Number answers~~ **Done (N3).** All 284 were read; 271 come over now. The other 13: 9 have a picture that isn't in the export (counted in the next row), and 4 go with a passage. | 0 |
+| ~~Pictures in multiple choice, true/false and number questions~~ **Done (P2).** 213 of the 223 come over. 9 have a picture that isn't a file in the export (a link to another website or to Canvas); 1 has two pictures in one choice. | 10 |
 | Fill in the blank | 85 |
 | Hot spot (click the picture) | 74 |
-| Shared passage with multiple choice or true/false | 40 |
+| ~~Shared passage with multiple choice, true/false or a number question~~ **Done (K6).** 31 come over with their passages (10 passages). The other 14 go with a passage that is only a video, so they stay behind. | 14 |
 | Essay | 37 |
 | Matching | 27 |
-| Multiple answers | 17 |
-| More than 6 choices | 10 |
+| Multiple answers (designed: `docs/canvas-import-phase-2-design.md`) | 17 |
+| More than 6 choices (designed: `docs/canvas-import-phase-2-design.md`) | 10 |
 
 ## 8. Open questions
 
@@ -230,3 +255,10 @@ From the real course, by how many questions each would add:
    "Combine the small skills in each unit" it's 45. Recommended: keep it as a
    choice, as now. Combining is quick to do on the review page, but hard to
    undo once students have practiced, and results then show one broad skill.
+7. **Answered by Nic, 2026-12-19:**
+   - The import is for any teacher's course, so it handles every form
+     Canvas writes, not just one course's.
+   - Students don't use Canvas at all: nothing a student sees may link back
+     to Canvas.
+   - Tests give part points for multi-part questions; practice needs the
+     whole question right.

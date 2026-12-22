@@ -44,6 +44,17 @@ export function ClassesIcon(props: IconProps) {
   );
 }
 
+/** A house: Family (parents). */
+export function FamilyIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M3.5 11 12 4l8.5 7" />
+      <path d="M5.5 9.5v10h13v-10" />
+      <path d="M10 19.5v-5h4v5" />
+    </Svg>
+  );
+}
+
 export function ReviewsIcon(props: IconProps) {
   return (
     <Svg {...props}>

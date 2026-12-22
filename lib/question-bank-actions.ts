@@ -5,7 +5,11 @@ import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { questionEditPath, skillPath } from "@/lib/paths";
+import { QUESTION_PICTURES_BUCKET } from "@/lib/question-pictures-data";
+import { readRichQuestion, type RichQuestion } from "@/lib/question-rich";
 import { createClient } from "@/lib/supabase/server";
+import { MAX_CHOICES, MIN_CHOICES } from "@/lib/choice-letters";
+import { BLANKS_LEFT, blankNumbers, blanksProblem, readBlanks } from "@/lib/blanks-answer";
 
 // Every write goes through a database RPC, which checks ownership, question
 // state (issued questions are frozen) and the pool rules. These actions
@@ -111,10 +115,53 @@ export async function setObjectiveArchived(
 
 /**
  * Creates (questionId null) or updates a question. The form posts:
- * prompt, choice (2-6, in order), correct (1-based), explanation,
+ * prompt, choice (2-20, in order), correct (1-based), explanation,
  * objectiveId (the skill to save into), course (the class the teacher is
  * working in), shuffle ("on" when checked) and intent ("draft" or "activate").
  */
+/**
+ * Shared passages (K5): the form's "passage" (a passage id, or "" for none);
+ * undefined when the form has no such field, which leaves it as it is.
+ */
+function readPassage(formData: FormData): string | null | undefined {
+  const v = formData.get("passage");
+  if (v === null) return undefined;
+  return isUuid(String(v)) ? String(v) : null;
+}
+
+/** Before an edit: takes the question out of a passage it's leaving, so it can also move to another skill. */
+async function leavePassage(supabase: Awaited<ReturnType<typeof createClient>>, id: string, wanted: string | null | undefined): Promise<string | null> {
+  if (wanted === undefined) return null;
+  const { data } = await supabase.from("questions").select("passage_id").eq("id", id).maybeSingle();
+  if (!data?.passage_id || data.passage_id === wanted) return null;
+  const { error } = await supabase.rpc("set_question_passage", { p_question_id: id, p_passage_id: null });
+  return error ? explain(error) : null;
+}
+
+/** After a save: puts the question with its passage; a plain message if that fails. */
+async function joinPassage(supabase: Awaited<ReturnType<typeof createClient>>, id: string, wanted: string | null | undefined): Promise<string | null> {
+  if (!wanted) return null;
+  const { error } = await supabase.rpc("set_question_passage", { p_question_id: id, p_passage_id: wanted });
+  return error ? `Saved, but not with its passage: ${explain(error)}` : null;
+}
+
+/** Saves the rich versions beside the plain ones the question was just saved with; a plain message if that fails. */
+async function saveRichQuestion(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  id: string,
+  rich: RichQuestion | null,
+  withChoices: boolean,
+): Promise<string | null> {
+  if (!rich) return null;
+  const { error } = await supabase.rpc("set_question_rich_text", {
+    p_question_id: id,
+    p_prompt_html: rich.promptHtml,
+    p_explanation_html: rich.explanationHtml,
+    p_choices_html: withChoices ? rich.choicesHtml : null,
+  });
+  return error ? `Saved, but not its formatting (math, tables, bold…): ${explain(error)} Save again to add it.` : null;
+}
+
 export async function saveQuestion(
   questionId: string | null,
   _previous: FormState,
@@ -122,39 +169,63 @@ export async function saveQuestion(
 ): Promise<FormState> {
   const objectiveId = String(formData.get("objectiveId") ?? "");
   const courseId = readCourse(formData);
-  const prompt = String(formData.get("prompt") ?? "").trim();
-  const choices = formData.getAll("choice").map((c) => String(c).trim());
+  // The editor posts rich text (R1b) beside the plain; the plain is worked out
+  // again here from the rich, so the two always agree (pictures included).
+  const rich = readRichQuestion(formData);
+  const prompt = rich ? rich.prompt : String(formData.get("prompt") ?? "").trim();
+  const choices = rich?.choices ?? formData.getAll("choice").map((c) => String(c).trim());
   const correct = Number(formData.get("correct"));
-  const explanation = String(formData.get("explanation") ?? "").trim();
+  const explanation = rich ? rich.explanation : String(formData.get("explanation") ?? "").trim();
   const activate = formData.get("intent") === "activate";
   const shuffle = formData.get("shuffle") === "on";
+  const isNumber = formData.get("answerType") === "number";
+  const isMulti = formData.get("answerType") === "choices";
+  const correctSet = readCorrectSet(formData);
+  const passage = readPassage(formData);
 
   if (!isUuid(objectiveId) || !courseId || (questionId !== null && !isUuid(questionId))) {
     return { error: RELOAD };
   }
   if (!prompt) return { error: "Enter the question." };
   if (prompt.length > 5000) return { error: "Keep the question to 5,000 characters or fewer." };
-  if (choices.length < 2 || choices.length > 6) return { error: "A question needs 2 to 6 answer choices." };
+  if (explanation.length > 5000) return { error: "Keep the explanation to 5,000 characters or fewer." };
+  if (rich?.problem) return { error: rich.problem };
+  if (formData.get("answerType") === "blanks") return saveBlanksQuestion(questionId, { objectiveId, courseId, prompt, explanation, activate, rich }, formData);
+  if (blankNumbers(prompt).length) return { error: BLANKS_LEFT };
+  if (isNumber) return saveNumberQuestion(questionId, { objectiveId, courseId, prompt, explanation, activate, rich }, formData);
+  if (choices.length < MIN_CHOICES || choices.length > MAX_CHOICES) return { error: `A question needs ${MIN_CHOICES} to ${MAX_CHOICES} answer choices.` };
   if (choices.some((c) => !c)) return { error: "Fill in every answer choice, or remove the empty ones." };
   if (choices.some((c) => c.length > 1000)) return { error: "Keep each answer choice to 1,000 characters or fewer." };
-  if (!Number.isInteger(correct) || correct < 1 || correct > choices.length) {
+  if (isMulti) {
+    if (!correctSet.length) return { error: "Tick at least one right answer." };
+    if (correctSet.some((p) => p > choices.length)) return { error: RELOAD };
+  } else if (!Number.isInteger(correct) || correct < 1 || correct > choices.length) {
     return { error: "Mark the correct answer." };
   }
-  if (explanation.length > 5000) return { error: "Keep the explanation to 5,000 characters or fewer." };
 
   const supabase = await createClient();
   let id = questionId;
   if (id === null) {
-    const { data, error } = await supabase.rpc("create_question", {
-      p_objective_id: objectiveId,
-      p_prompt: prompt,
-      p_choices: choices,
-      p_correct_index: correct,
-      p_explanation: explanation,
-      p_shuffle_choices: shuffle,
-    });
+    const { data, error } = isMulti
+      ? await supabase.rpc("create_choices_question", {
+          p_objective_id: objectiveId,
+          p_prompt: prompt,
+          p_choices: choices,
+          p_correct: correctSet,
+          p_explanation: explanation,
+          p_shuffle_choices: shuffle,
+        })
+      : await supabase.rpc("create_question", {
+          p_objective_id: objectiveId,
+          p_prompt: prompt,
+          p_choices: choices,
+          p_correct_index: correct,
+          p_explanation: explanation,
+          p_shuffle_choices: shuffle,
+        });
     if (error || typeof data !== "string") return { error: error ? explain(error) : TRY_AGAIN };
     id = data;
+    await picturesOrEdit(supabase, id, { courseId, objectiveId }, formData);
   } else {
     const { data: before } = await supabase
       .from("questions")
@@ -165,16 +236,39 @@ export async function saveQuestion(
     if (before && before.objective_id !== objectiveId && !(await skillInClass(supabase, courseId, objectiveId))) {
       return { error: "A question can only move to another skill in this class." };
     }
-    const { error } = await supabase.rpc("update_question", {
-      p_question_id: id,
-      p_objective_id: objectiveId,
-      p_prompt: prompt,
-      p_choices: choices,
-      p_correct_index: correct,
-      p_explanation: explanation,
-      p_shuffle_choices: shuffle,
-    });
+    const leaving = await leavePassage(supabase, id, passage);
+    if (leaving) return { error: leaving };
+    const { error } = isMulti
+      ? await supabase.rpc("update_choices_question", {
+          p_question_id: id,
+          p_objective_id: objectiveId,
+          p_prompt: prompt,
+          p_choices: choices,
+          p_correct: correctSet,
+          p_explanation: explanation,
+          p_shuffle_choices: shuffle,
+        })
+      : await supabase.rpc("update_question", {
+          p_question_id: id,
+          p_objective_id: objectiveId,
+          p_prompt: prompt,
+          p_choices: choices,
+          p_correct_index: correct,
+          p_explanation: explanation,
+          p_shuffle_choices: shuffle,
+        });
     if (error) return { error: explain(error) };
+    const problem = await savePictures(supabase, id, formData);
+    if (problem) {
+      refresh();
+      return { error: `Saved, but not its pictures: ${problem}` };
+    }
+  }
+
+  const richProblem = (await saveRichQuestion(supabase, id, rich, !isNumber)) ?? (await joinPassage(supabase, id, passage));
+  if (richProblem) {
+    refresh();
+    return { error: richProblem };
   }
 
   if (activate) {
@@ -190,6 +284,176 @@ export async function saveQuestion(
 
   refresh();
   redirect(`${skillPath(courseId, objectiveId)}#q-${id}`);
+}
+
+/** All that apply: the right choices' positions (1-based), posted as "1,3,4"; anything unreadable is dropped. */
+function readCorrectSet(formData: FormData): number[] {
+  const raw = String(formData.get("correctSet") ?? "");
+  const all = raw.split(",").map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n >= 1 && n <= MAX_CHOICES);
+  return [...new Set(all)].sort((a, b) => a - b);
+}
+
+/** The Fill in the blanks half of saveQuestion (K3): the blanks come as JSON in "blanks", in order. */
+async function saveBlanksQuestion(
+  questionId: string | null,
+  v: { objectiveId: string; courseId: string; prompt: string; explanation: string; activate: boolean; rich: RichQuestion | null },
+  formData: FormData,
+): Promise<FormState> {
+  const blanks = readBlanks(formData);
+  const problem = blanksProblem(v.prompt, blanks);
+  if (problem) return { error: problem };
+  const supabase = await createClient();
+  let id = questionId;
+  if (id === null) {
+    const { data, error } = await supabase.rpc("create_blanks_question", {
+      p_objective_id: v.objectiveId,
+      p_prompt: v.prompt,
+      p_blanks: blanks,
+      p_explanation: v.explanation,
+    });
+    if (error || typeof data !== "string") return { error: error ? explain(error) : TRY_AGAIN };
+    id = data;
+    await picturesOrEdit(supabase, id, v, formData);
+  } else {
+    const { data: before } = await supabase.from("questions").select("objective_id").eq("id", id).maybeSingle();
+    if (before && before.objective_id !== v.objectiveId && !(await skillInClass(supabase, v.courseId, v.objectiveId))) {
+      return { error: "A question can only move to another skill in this class." };
+    }
+    const leaving = await leavePassage(supabase, id, readPassage(formData));
+    if (leaving) return { error: leaving };
+    const { error } = await supabase.rpc("update_blanks_question", {
+      p_question_id: id,
+      p_objective_id: v.objectiveId,
+      p_prompt: v.prompt,
+      p_blanks: blanks,
+      p_explanation: v.explanation,
+    });
+    if (error) return { error: explain(error) };
+    const pictureProblem = await savePictures(supabase, id, formData);
+    if (pictureProblem) {
+      refresh();
+      return { error: `Saved, but not its pictures: ${pictureProblem}` };
+    }
+  }
+  const richProblem = (await saveRichQuestion(supabase, id, v.rich, false)) ?? (await joinPassage(supabase, id, readPassage(formData)));
+  if (richProblem) {
+    refresh();
+    return { error: richProblem };
+  }
+  if (v.activate) {
+    const { data: current } = await supabase.from("questions").select("status").eq("id", id).maybeSingle();
+    if (current?.status === "draft") {
+      const { error } = await supabase.rpc("activate_question", { p_question_id: id });
+      if (error) {
+        refresh();
+        return { error: `Saved as a draft, but it couldn't be activated: ${explain(error)}` };
+      }
+    }
+  }
+  refresh();
+  redirect(`${skillPath(v.courseId, v.objectiveId)}#q-${id}`);
+}
+
+/** The Number half of saveQuestion: the key comes as JSON in "number" (empty until the editor's fields are complete). */
+async function saveNumberQuestion(
+  questionId: string | null,
+  v: { objectiveId: string; courseId: string; prompt: string; explanation: string; activate: boolean; rich: RichQuestion | null },
+  formData: FormData,
+): Promise<FormState> {
+  const raw = String(formData.get("number") ?? "");
+  let spec: unknown = null;
+  try {
+    spec = raw ? JSON.parse(raw) : null;
+  } catch {
+    spec = null;
+  }
+  if (!spec || typeof spec !== "object") return { error: "Finish the number answer: the line under it says what's missing." };
+  const supabase = await createClient();
+  let id = questionId;
+  if (id === null) {
+    const { data, error } = await supabase.rpc("create_number_question", {
+      p_objective_id: v.objectiveId,
+      p_prompt: v.prompt,
+      p_number: spec,
+      p_explanation: v.explanation,
+    });
+    if (error || typeof data !== "string") return { error: error ? explain(error) : TRY_AGAIN };
+    id = data;
+    await picturesOrEdit(supabase, id, v, formData);
+  } else {
+    const { data: before } = await supabase.from("questions").select("objective_id").eq("id", id).maybeSingle();
+    if (before && before.objective_id !== v.objectiveId && !(await skillInClass(supabase, v.courseId, v.objectiveId))) {
+      return { error: "A question can only move to another skill in this class." };
+    }
+    const leaving = await leavePassage(supabase, id, readPassage(formData));
+    if (leaving) return { error: leaving };
+    const { error } = await supabase.rpc("update_number_question", {
+      p_question_id: id,
+      p_objective_id: v.objectiveId,
+      p_prompt: v.prompt,
+      p_number: spec,
+      p_explanation: v.explanation,
+    });
+    if (error) return { error: explain(error) };
+    const problem = await savePictures(supabase, id, formData);
+    if (problem) {
+      refresh();
+      return { error: `Saved, but not its pictures: ${problem}` };
+    }
+  }
+  const richProblem = (await saveRichQuestion(supabase, id, v.rich, false)) ?? (await joinPassage(supabase, id, readPassage(formData)));
+  if (richProblem) {
+    refresh();
+    return { error: richProblem };
+  }
+  if (v.activate) {
+    const { data: current } = await supabase.from("questions").select("status").eq("id", id).maybeSingle();
+    if (current?.status === "draft") {
+      const { error } = await supabase.rpc("activate_question", { p_question_id: id });
+      if (error) {
+        refresh();
+        return { error: `Saved as a draft, but it couldn't be activated: ${explain(error)}` };
+      }
+    }
+  }
+  refresh();
+  redirect(`${skillPath(v.courseId, v.objectiveId)}#q-${id}`);
+}
+
+/**
+ * Sets the question's pictures to those the editor posted in "pictures"
+ * (JSON: [{id, path, width, height, alt}]), then removes the files nothing
+ * uses any more. A form without picture tools posts no "pictures": nothing
+ * changes. The problem in words, or null.
+ */
+async function savePictures(supabase: Awaited<ReturnType<typeof createClient>>, id: string, formData: FormData): Promise<string | null> {
+  const raw = formData.get("pictures");
+  if (raw === null) return null;
+  let list: unknown;
+  try {
+    list = JSON.parse(String(raw));
+  } catch {
+    return RELOAD;
+  }
+  if (!Array.isArray(list) || list.length > 20) return "A question can have up to 20 pictures.";
+  const { data, error } = await supabase.rpc("set_question_pictures", { p_question_id: id, p_pictures: list });
+  if (error) return explain(error);
+  const unused = Array.isArray(data) ? (data as string[]) : [];
+  // Best effort: a file left behind only takes up room.
+  if (unused.length) await supabase.storage.from(QUESTION_PICTURES_BUCKET).remove(unused);
+  return null;
+}
+
+/** A new question saved without its pictures opens in the editor saying so, so saving again doesn't make a second copy. */
+async function picturesOrEdit(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  id: string,
+  v: { courseId: string; objectiveId: string },
+  formData: FormData,
+) {
+  if (!(await savePictures(supabase, id, formData))) return;
+  refresh();
+  redirect(`${questionEditPath(v.courseId, v.objectiveId, id)}?pictures=failed`);
 }
 
 type QuestionOp = "activate" | "archive" | "reactivate" | "delete" | "duplicate";

@@ -4,6 +4,9 @@ import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { Card } from "@/app/ui/card";
 import { StaysInCanvas } from "@/app/ui/course-import-left";
+import { useImportFiles } from "@/app/ui/course-import-files";
+import { useImportPictures } from "@/app/ui/course-import-pictures";
+import { TableChoice } from "@/app/ui/course-import-table";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { useInBrowser } from "@/app/ui/local-time";
 import { SaveStatusPill, SaveStatusProvider, SavedCheck, useAutosave } from "@/app/ui/save-status";
@@ -13,6 +16,9 @@ import {
   countOf,
   countsSentence,
   importCounts,
+  neededFiles,
+  neededPictures,
+  sizeText,
   noteText,
   PRACTICE_MINIMUM,
   quizSkills,
@@ -20,8 +26,11 @@ import {
   smallSkillGroups,
   type CourseContents,
   type ImportItem,
+  type ImportFile,
+  type ImportPicture,
 } from "@/lib/canvas-course/report";
-import { beginCourseImport, cancelCourseImport, saveImportChoices, type ImportChoice } from "@/lib/course-import-actions";
+import { isTableUnit, rowOfNote } from "@/lib/canvas-course/table-choice";
+import { beginCourseImport, cancelCourseImport, saveImportChoices, saveImportOptions, type ImportChoice } from "@/lib/course-import-actions";
 
 // Step 2: what the import will make, unit by unit. The defaults are meant to
 // be right for most classes, so a teacher can read the top and click Import.
@@ -36,6 +45,14 @@ type Props = {
   /** What the class already has. */
   units: { id: string; title: string }[];
   skills: { id: string; title: string }[];
+  /** P2: the teacher's own folder for pictures, and the pictures already got ready. */
+  teacherId: string;
+  pictures: Record<string, ImportPicture>;
+  /** R5: the files pages use, already uploaded. */
+  files: Record<string, ImportFile>;
+  /** U6: "Keep what was published in Canvas", and the days a home-page table's dates move by. */
+  keepPublished: boolean;
+  dateShift: number;
 };
 
 const NO_UNIT = "";
@@ -59,6 +76,7 @@ function applied(items: ImportItem[], { ids, set }: ImportChoice): ImportItem[] 
       if (set.include !== undefined) next.include = set.include;
       if (set.title !== undefined) next.title = set.title;
       if (set.target !== undefined) next.target = set.target;
+      if (set.unit_source_id !== undefined) next.unitSourceId = set.unit_source_id;
       if (set.merge_into !== undefined) {
         next.mergeInto = set.merge_into;
         next.existingId = null;
@@ -79,7 +97,7 @@ function applied(items: ImportItem[], { ids, set }: ImportChoice): ImportItem[] 
   });
 }
 
-function Review({ courseId, importId, courseTitle, initial, contents, units, skills }: Props) {
+function Review({ courseId, importId, courseTitle, initial, contents, units, skills, teacherId, pictures: savedPictures, files: savedFiles, keepPublished, dateShift }: Props) {
   const router = useRouter();
   const toast = useToast();
   const ready = useInBrowser();
@@ -102,6 +120,13 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
       waiting.current.splice(0, batch.length);
     }
   });
+  // U6: the import's two choices, saved as they change.
+  const [keep, setKeep] = useState(keepPublished);
+  const [shift, setShift] = useState(dateShift);
+  const options = useAutosave<{ keepPublished?: boolean; dateShift?: number }>(async (v) => {
+    const result = await saveImportOptions(importId, v);
+    if ("error" in result) return result;
+  });
   const change = (choices: ImportChoice[], typing = false) => {
     const real = choices.filter((c) => c.ids.length > 0);
     if (real.length === 0) return;
@@ -121,7 +146,8 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
   const small = useMemo(() => smallSkillGroups(items), [items]);
   const practices = items.filter((i) => i.target === "practice" && i.include);
   const notReady = practices.filter((q) => !quizSkills(q, items, sizes).ready).length;
-  const unitItems = items.filter((i) => i.kind === "unit");
+  // A home-page table's units that no row starts aren't units.
+  const unitItems = items.filter((i) => i.kind === "unit" && (i.include || !isTableUnit(i.sourceId)));
   const sections = [
     ...unitItems.map((u) => ({ key: u.sourceId, unit: u as ImportItem | null })),
     { key: NO_UNIT, unit: null },
@@ -129,7 +155,14 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
     ...s,
     quizzes: items.filter((i) => i.kind === "quiz" && (i.unitSourceId ?? NO_UNIT) === s.key),
     skills: items.filter((i) => i.kind === "skill" && (i.unitSourceId ?? NO_UNIT) === s.key),
+    pages: items.filter((i) => i.kind === "page" && !forClass(i) && (i.unitSourceId ?? NO_UNIT) === s.key),
+    // U6: modules' headings and links (a table's rows are in its own box).
+    notes: items.filter((i) => i.kind === "note" && rowOfNote(i.sourceId) === null && (i.unitSourceId ?? NO_UNIT) === s.key),
   }));
+  const front = items.find((i) => i.kind === "page" && i.role === "front" && i.table);
+  const classPages = items.filter(forClass);
+  const spareFiles = classPages.filter((i) => i.role === "files");
+  const spareBytes = neededFiles(spareFiles.map((i) => ({ ...i, include: true }))).bytes;
   const unitTitle = new Map(unitItems.map((u) => [u.sourceId, u.title]));
 
   const combine = (groups: ReturnType<typeof smallSkillGroups>) => {
@@ -153,7 +186,12 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
     });
   };
 
-  const unsaved = save.state === "saving" || save.state === "error" || save.state === "failed";
+  const needed = useMemo(() => neededPictures(items), [items]);
+  const pictures = useImportPictures({ importId, teacherId, needed, saved: savedPictures });
+  const neededForPages = useMemo(() => neededFiles(items), [items]);
+  const files = useImportFiles({ importId, needed: neededForPages.paths, bytes: neededForPages.bytes, saved: savedFiles });
+
+  const unsaved = [save.state, options.state].some((state) => state === "saving" || state === "error" || state === "failed");
   const nothing = !items.some((i) => i.include);
   const blank = items.some((i) => i.title.trim() === "");
 
@@ -167,13 +205,15 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
             <p className="text-slate-600" data-testid="import-counts">
               {countsSentence(counts)}
             </p>
+            {pictures.view}
+            {files.view}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <SaveStatusPill audience="Only you can see this" ready={ready} />
             <button
               type="button"
               className={primaryButtonClass}
-              disabled={unsaved || nothing || blank}
+              disabled={unsaved || nothing || blank || !pictures.done || !files.done}
               onClick={async () => {
                 setBusy("import");
                 setError(null);
@@ -187,7 +227,7 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
                 router.refresh();
               }}
             >
-              {busy === "import" ? "Starting…" : "Import"}
+              {busy === "import" ? "Starting…" : !pictures.done ? "Getting pictures ready…" : !files.done ? "Getting files ready…" : "Import"}
             </button>
           </div>
         </div>
@@ -197,12 +237,61 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
           </p>
         )}
         {save.state === "failed" && <SavedCheck state={save.state} error={save.error} className="mt-2 block" />}
+        {options.state === "failed" && <SavedCheck state={options.state} error={options.error} className="mt-2 block" />}
       </div>
 
       <p className="text-sm text-slate-600">
-        This is what STEMwise suggests. Change anything, or just click Import. Everything arrives as a draft, so students see nothing until you
-        assign it.
+        This is what STEMwise suggests. Change anything, or just click Import.{" "}
+        {keep
+          ? "What students could see in Canvas is shown. Practice and assessments arrive hidden until you show them."
+          : "Everything arrives hidden, so students see nothing until you show it."}
       </p>
+
+      <Card title="Who sees it" description="You can show or hide anything later from Units.">
+        <fieldset className="space-y-2 px-5 py-4 text-sm text-slate-700" data-testid="import-visibility">
+          <legend className="sr-only">Who sees it</legend>
+          {[
+            { value: false, label: "Everything starts hidden (recommended)", help: "Students see nothing until you show it." },
+            {
+              value: true,
+              label: "Keep what was published in Canvas",
+              help: "Units, headings, links and pages students could see in Canvas are shown. Practice and assessments still arrive hidden: you pick periods and a due date when you show them.",
+            },
+          ].map((o) => (
+            <label key={String(o.value)} className="flex items-start gap-3">
+              <input
+                type="radio"
+                name="import-visibility"
+                checked={keep === o.value}
+                onChange={() => {
+                  setKeep(o.value);
+                  options.saveNow({ keepPublished: o.value, dateShift: shift });
+                }}
+                className="mt-0.5 size-4 shrink-0 accent-brand-600"
+              />
+              <span>
+                <span className="font-medium text-slate-900">{o.label}</span>
+                <span className="block text-xs text-slate-500">{o.help}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      </Card>
+
+      {front?.table && (
+        <TableChoice
+          items={items}
+          plan={front.table}
+          change={change}
+          dateShift={shift}
+          suggestedShift={contents?.dateShift ?? 0}
+          schoolYear={front.table.schoolYear}
+          onDateShift={(days) => {
+            setShift(days);
+            options.saveNow({ keepPublished: keep, dateShift: days });
+          }}
+        />
+      )}
 
       {notReady > 0 && (
         <Card title={`${countOf(notReady, "practice", "practices")} can't be assigned yet`}>
@@ -226,17 +315,45 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
         </Card>
       )}
 
+      {classPages.length > 0 && (
+        <Card title="For the whole class" description="Pinned to the top of the class page, or the Syllabus tab.">
+          <ul className="divide-y divide-slate-100" data-testid="import-class-pages">
+            {classPages.map((p) => (
+              <PageRow key={p.id} page={p} change={change} />
+            ))}
+          </ul>
+          {spareFiles.length > 0 && (
+            <label className="flex items-start gap-3 border-t border-slate-100 px-4 py-3 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                data-testid="import-leave-out-files"
+                checked={spareFiles.every((f) => !f.include)}
+                onChange={(e) => change([{ ids: spareFiles.map((f) => f.id), set: { include: !e.target.checked } }])}
+                className="mt-0.5 size-4 shrink-0 accent-brand-600"
+              />
+              <span>
+                Leave out files nothing uses
+                <span className="block text-xs text-slate-500">
+                  {countOf(spareFiles.reduce((n, f) => n + f.files.length, 0), "file")} ({sizeText(spareBytes)}) that no page links to. They count toward your
+                  storage.
+                </span>
+              </span>
+            </label>
+          )}
+        </Card>
+      )}
+
       <div className="space-y-3">
         {sections.map((s) => {
-          if (!s.unit && s.quizzes.length === 0 && s.skills.length === 0) return null;
+          if (!s.unit && s.quizzes.length === 0 && s.skills.length === 0 && s.pages.length === 0 && s.notes.length === 0) return null;
           const name = s.unit ? s.unit.title : unitItems.length ? "Not in a module" : "No unit";
           const isOpen = open[s.key] ?? false;
-          const inside = [...s.quizzes, ...s.skills];
+          const inside = [...s.quizzes, ...s.skills, ...s.pages, ...s.notes, ...items.filter((i) => i.kind === "note" && rowOfNote(i.sourceId) !== null && i.unitSourceId === s.key)];
           const group = small.find((g) => g.unitSourceId === s.key);
           const on = inside.filter((i) => i.include);
           const summary = countsSentence({ units: 0, ...pick(importCounts(on)) });
           return (
-            <section key={s.key || "none"} className="rounded-xl border border-slate-200 bg-white shadow-xs" aria-label={name} data-testid="import-unit">
+            <section key={s.key || "none"} className="rounded-xl border border-slate-300 bg-white shadow-xs" aria-label={name} data-testid="import-unit">
               <div className="flex items-center gap-3 px-4 py-3">
                 {s.unit && (
                   <input
@@ -315,7 +432,24 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
                       ))}
                     </Rows>
                   )}
-                  {inside.length === 0 && <p className="text-sm text-slate-500">No quizzes or question banks in this module.</p>}
+                  {s.pages.length > 0 && (
+                    <Rows title="Pages and assignments">
+                      {s.pages.map((p) => (
+                        <PageRow key={p.id} page={p} change={change} units={unitItems} />
+                      ))}
+                    </Rows>
+                  )}
+                  {s.notes.length > 0 && (
+                    <Rows title="Headings and links">
+                      {s.notes.map((n) => (
+                        <NoteRow key={n.id} note={n} change={change} />
+                      ))}
+                    </Rows>
+                  )}
+                  {s.unit && isTableUnit(s.unit.sourceId) && (
+                    <p className="text-sm text-slate-500">Made from your home page&rsquo;s table: its rows&rsquo; headings, words and links come too.</p>
+                  )}
+                  {inside.length === 0 && <p className="text-sm text-slate-500">Nothing in this module can come over.</p>}
                 </div>
               )}
             </section>
@@ -359,7 +493,106 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
   );
 }
 
-const pick = ({ skills, practice, assessments }: { skills: number; practice: number; assessments: number }) => ({ skills, practice, assessments });
+const pick = ({ skills, practice, assessments, resources }: { skills: number; practice: number; assessments: number; resources: number }) => ({
+  skills,
+  practice,
+  assessments,
+  resources,
+});
+
+/** The front page, the syllabus and the class's spare files: not in a unit. */
+const forClass = (i: ImportItem) => i.kind === "page" && (i.role === "front" || i.role === "syllabus" || i.sourceId === "files:class");
+
+const ROLE_NAMES: Record<string, string> = {
+  page: "Page",
+  front: "Front page",
+  assignment: "Assignment",
+  syllabus: "Syllabus",
+  files: "Files",
+};
+
+function PageRow({ page, change, units = [] }: { page: ImportItem; change: Change; units?: ImportItem[] }) {
+  const role = page.role ?? "page";
+  const movable = (role === "page" || role === "assignment") && units.length > 0;
+  return (
+    <li className="px-3 py-3" data-testid="import-page">
+      <div className="flex items-start gap-3">
+        <input
+          type="checkbox"
+          aria-label={`Import ${page.canvasTitle}`}
+          checked={page.include}
+          onChange={(e) => change([{ ids: [page.id], set: { include: e.target.checked } }])}
+          className={`${role === "syllabus" ? "mt-0.5" : "mt-8"} size-4 shrink-0 accent-brand-600`}
+        />
+        <div className="min-w-0 flex-1">
+          {role === "syllabus" ? (
+            <p className="text-sm font-medium text-slate-900">Syllabus</p>
+          ) : (
+            <div className={movable ? "grid gap-3 sm:grid-cols-[1fr_14rem]" : undefined}>
+              <NameBox item={page} label={`${ROLE_NAMES[role]} name`} max={200} onChange={(title) => change([{ ids: [page.id], set: { title } }], true)} />
+              {movable && (
+                <label className="text-sm text-slate-700">
+                  Put in unit
+                  <select
+                    className={inputClass}
+                    value={page.unitSourceId ?? ""}
+                    onChange={(e) => change([{ ids: [page.id], set: { unit_source_id: e.target.value || null } }])}
+                  >
+                    <option value="">No unit</option>
+                    {units.map((u) => (
+                      <option key={u.id} value={u.sourceId}>
+                        {u.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+          )}
+          <Notes item={page}>
+            <p>
+              {role === "syllabus"
+                ? "Goes in the class's Syllabus tab, as a draft."
+                : role === "files"
+                  ? `A resource listing ${countOf(page.files.length, "file")} (${sizeText(page.files.reduce((n, f) => n + f.bytes, 0))}).`
+                  : `Becomes a draft resource${page.files.length ? `, with ${countOf(page.files.length, "file")}` : ""}.`}
+            </p>
+          </Notes>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+const hostOf = (url: string | null) => {
+  try {
+    return url ? new URL(url).hostname.replace(/^www\./, "") : "";
+  } catch {
+    return "";
+  }
+};
+
+/** U6: a module's heading or link. */
+function NoteRow({ note, change }: { note: ImportItem; change: Change }) {
+  return (
+    <li className="px-3 py-2.5" data-testid="import-note">
+      <label className="flex items-start gap-3 text-sm">
+        <input
+          type="checkbox"
+          checked={note.include}
+          onChange={(e) => change([{ ids: [note.id], set: { include: e.target.checked } }])}
+          className="mt-0.5 size-4 shrink-0 accent-brand-600"
+        />
+        <span className="min-w-0">
+          <span className="mr-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-600">{note.note === "link" ? "Link" : note.note === "text" ? "Text" : "Heading"}</span>
+          <span className="font-medium text-slate-900">{note.title}</span>
+          {note.note === "link" && <span className="text-slate-500"> · {hostOf(note.url)}</span>}
+          <Notes item={note} />
+        </span>
+      </label>
+    </li>
+  );
+}
 
 function Rows({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (

@@ -348,7 +348,7 @@ Across objectives the selection is **round-robin, unmastered objectives first**
 
 | Action | Precondition | Effect |
 |---|---|---|
-| `archive_assignment` | Graded: every effective deadline has passed | In-progress attempts become `abandoned` (`assignment_archived`) |
+| `archive_assignment` | Graded: every effective deadline has passed, unless no student has started it (`private.assignment_started`, 20270208120000) | In-progress attempts become `abandoned` (`assignment_archived`) |
 | `unarchive_assignment` | Class not archived; every objective passes the pool check | — |
 | `archive_class` | Every live graded assignment in the class has passed every effective deadline | Attempts become `abandoned` (`class_archived`); join code disabled |
 | `unarchive_class` | Every assignment that would become live passes the pool check (all-or-nothing) | Join code stays disabled |

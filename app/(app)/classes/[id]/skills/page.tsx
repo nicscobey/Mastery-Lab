@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 // docs/redesign-phase-6-plan.md §3). Teachers see skills on the Units tab.
 export default function MySkillsPage({ params, searchParams }: PageProps<"/classes/[id]/skills">) {
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
       <Suspense fallback={<ClassSkeleton />}>{Promise.all([params, searchParams]).then(([{ id }, query]) => (
           <Skills id={id} test={typeof query.test === "string" ? query.test : null} />
         ))}</Suspense>

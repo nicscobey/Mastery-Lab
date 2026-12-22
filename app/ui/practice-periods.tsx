@@ -1,5 +1,6 @@
 "use client";
 
+import { Caret } from "@/app/ui/caret";
 import Link from "next/link";
 import { useId, useState } from "react";
 import { DateTimeInput, MonthPicker } from "@/app/ui/assessment-periods";
@@ -81,7 +82,7 @@ export function PracticePeriodsTab({
   const inBrowser = useInBrowser();
   const { categoryId } = usePracticeCategory();
   const graded = practiceGraded(categoryId, hasCategories);
-  if (!inBrowser) return <div className="h-64 rounded-xl border border-slate-200 bg-white" aria-busy="true" data-drawing="" />;
+  if (!inBrowser) return <div className="h-64 rounded-xl border border-slate-300 bg-white" aria-busy="true" data-drawing="" />;
   return (
     <div className="space-y-6" data-testid="periods-tab">
       {blockers.length > 0 && !archived && (
@@ -98,7 +99,7 @@ export function PracticePeriodsTab({
 
       {assigned.length > 0 && <ProgressTable courseId={courseId} reviewId={reviewId} rows={assigned} now={now} archived={archived} />}
       {assigned.length > 0 && datesEditor && (
-        <section id="period-dates" aria-labelledby="period-dates-h" className="scroll-mt-40 rounded-xl border border-slate-200 bg-white">
+        <section id="period-dates" aria-labelledby="period-dates-h" className="scroll-mt-40 rounded-xl border border-slate-300 bg-white">
           <h2 id="period-dates-h" className="border-b border-slate-100 px-5 py-3 text-base font-semibold text-slate-900">
             Dates and settings by period
           </h2>
@@ -133,7 +134,7 @@ export function PracticePeriodsTab({
 function ProgressTable({ courseId, reviewId, rows, now, archived }: { courseId: string; reviewId: string; rows: PracticeRow[]; now: number; archived: boolean }) {
   const id = useId();
   return (
-    <section aria-labelledby={`${id}-h`} className="rounded-xl border border-slate-200 bg-white" data-testid="progress-table">
+    <section aria-labelledby={`${id}-h`} className="rounded-xl border border-slate-300 bg-white" data-testid="progress-table">
       <h2 id={`${id}-h`} className="border-b border-slate-100 px-5 py-3 text-base font-semibold text-slate-900">
         Periods &amp; progress
       </h2>
@@ -355,7 +356,7 @@ function AssignPlanner({
   );
 
   return (
-    <section id="assign-planner" aria-labelledby={`${id}-heading`} className="scroll-mt-24 space-y-5 rounded-xl border border-slate-200 bg-white p-5" data-testid="assign-planner">
+    <section id="assign-planner" aria-labelledby={`${id}-heading`} className="scroll-mt-24 space-y-5 rounded-xl border border-slate-300 bg-white p-5" data-testid="assign-planner">
       <h2 id={`${id}-heading`} className="text-base font-semibold text-slate-900">
         {more ? "Assign to more periods" : "Assign"}
       </h2>
@@ -408,7 +409,7 @@ function AssignPlanner({
               disabled={busy !== null || rows.length === 0 || !schoolDays}
               onClick={() => setPicking((v) => !v)}
             >
-              {PRACTICE_FILL_LABELS.on_day} ▾
+              {PRACTICE_FILL_LABELS.on_day} <Caret open={picking} />
             </button>
           </div>
           {picking && schoolDays && <MonthPicker days={schoolDays} busy={busy === "on_day"} onPick={(day) => void runFill("on_day", day)} onClose={() => setPicking(false)} />}
@@ -480,7 +481,8 @@ function AssignPlanner({
 
       <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-slate-600" data-testid="assign-summary">
-          {blockedReason && !blocked && problems.length > 0 ? blockedReason : practiceAssignSummary(rows.map((p) => ({ label: p.label, dueAt: plans[p.id].dueAt })), fill, zone)}
+          {/* The reason Assign is off shows once, under the button (assign-blocked). */}
+          {practiceAssignSummary(rows.map((p) => ({ label: p.label, dueAt: plans[p.id].dueAt })), fill, zone)}
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <GoToTab tab="settings" className={secondaryButtonClass}>

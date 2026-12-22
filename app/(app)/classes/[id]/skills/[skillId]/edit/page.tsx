@@ -21,7 +21,7 @@ export default function EditSkillPage({ params }: PageProps<"/classes/[id]/skill
       <p className="mt-2 text-slate-600">
         These are labels only; changing them doesn&rsquo;t affect any progress or grades.
       </p>
-      <Suspense fallback={<div className="mt-6 h-80 rounded-xl border border-slate-200 bg-white" />}>
+      <Suspense fallback={<div className="mt-6 h-80 rounded-xl border border-slate-300 bg-white" />}>
         {params.then(({ id, skillId }) => (
           <EditForm courseId={id} skillId={skillId} />
         ))}

@@ -1,5 +1,7 @@
 import { io } from "next/cache";
 import { isCalculator, settingsFromDefaults, type AfterLock, type Calculator, type DueRule, type ItemSettings } from "@/lib/assessment-page";
+import { filesFor } from "@/lib/content-files-data";
+import type { FileMap } from "@/lib/rich-render";
 import type { ClassContent } from "@/lib/class-content";
 import { toAttemptsAllowed, toAttemptWait, type CourseDefaults, type ResultsRelease } from "@/lib/gradebook";
 import { allowedSheets } from "@/lib/reference-sheets/registry";
@@ -15,7 +17,7 @@ import { getTestBuilder, type TestBuilder, type TestPeriod } from "@/lib/tests";
 // on…". Runs as the signed-in teacher (RLS: their own rows). Call after
 // requireTeacher() and getClassContent(), inside <Suspense>.
 
-export type AssessmentSettings = ItemSettings & { title: string; instructionsHtml: string; accessCode: string | null };
+export type AssessmentSettings = ItemSettings & { title: string; instructionsHtml: string; instructionsFiles: FileMap; accessCode: string | null };
 
 /** An assigned period's row, with its dates, rule and settings (§5.2–§5.4). */
 export type AssignedRow = TestPeriod & {
@@ -86,6 +88,7 @@ export async function getAssessmentPage(content: ClassContent, testId: string): 
   const settings: AssessmentSettings = {
     title: t.title as string,
     instructionsHtml: (t.instructions_html as string | null) ?? plainToRichText(t.instructions as string | null),
+    instructionsFiles: await filesFor(supabase, t.instructions_html as string | null),
     accessCode: (code.data?.code as string | undefined) ?? null,
     timeLimitMinutes: builder.test.timeLimitMinutes,
     shuffleQuestions: builder.test.shuffleQuestions,

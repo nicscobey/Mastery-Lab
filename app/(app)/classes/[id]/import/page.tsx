@@ -23,8 +23,8 @@ export const metadata: Metadata = {
 // earlier import's report.
 export default function CourseImportPage({ params, searchParams }: PageProps<"/classes/[id]/import">) {
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Suspense fallback={<div aria-busy="true" aria-label="Loading" className="h-64 rounded-xl border border-slate-200 bg-white" />}>
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+      <Suspense fallback={<div aria-busy="true" aria-label="Loading" className="h-64 rounded-xl border border-slate-300 bg-white" />}>
         {Promise.all([params, searchParams]).then(([{ id }, query]) => (
           <CourseImport courseId={id} report={typeof query.report === "string" ? query.report : null} />
         ))}
@@ -71,7 +71,16 @@ async function CourseImport({ courseId, report }: { courseId: string; report: st
       )}
 
       <div className="mt-6">
-        {step === 0 && <CourseImportUpload courseId={courseId} className={content.course.name} problem={current?.error ?? null} />}
+        {step === 0 && (
+          // A new import or status starts it afresh, so a file the server
+          // refused quickly still shows why (its own state would keep the old).
+          <CourseImportUpload
+            key={current ? `${current.id}:${current.status}` : "none"}
+            courseId={courseId}
+            className={content.course.name}
+            problem={current?.error ?? null}
+          />
+        )}
         {current && (current.status === "reading" || current.status === "importing") && (
           <CourseImportProgress key={current.status} courseId={courseId} importId={current.id} status={current.status} />
         )}
@@ -83,6 +92,11 @@ async function CourseImport({ courseId, report }: { courseId: string; report: st
             courseTitle={current.courseTitle ?? current.fileName}
             initial={items}
             contents={current.contents}
+            teacherId={user.id}
+            pictures={current.pictures}
+            files={current.files}
+            keepPublished={current.keepPublished}
+            dateShift={current.dateShift}
             units={content.units.map((u) => ({ id: u.id, title: u.title }))}
             skills={content.skills
               .filter((s) => !s.archived)
@@ -91,7 +105,13 @@ async function CourseImport({ courseId, report }: { courseId: string; report: st
           />
         )}
         {current?.status === "done" && (
-          <CourseImportReport courseId={courseId} courseTitle={current.courseTitle ?? current.fileName} items={items} contents={current.contents} />
+          <CourseImportReport
+            courseId={courseId}
+            courseTitle={current.courseTitle ?? current.fileName}
+            items={items}
+            contents={current.contents}
+            keepPublished={current.keepPublished}
+          />
         )}
       </div>
 

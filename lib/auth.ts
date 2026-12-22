@@ -3,7 +3,7 @@ import { io } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
-export type AppRole = "student" | "teacher" | "admin";
+export type AppRole = "student" | "teacher" | "admin" | "parent";
 
 export type CurrentUser = {
   id: string;
@@ -14,6 +14,8 @@ export type CurrentUser = {
   roles: AppRole[];
   isTeacher: boolean;
   isAdmin: boolean;
+  /** Linked to at least one student with a family code (docs/roles-design.md §3). */
+  isParent: boolean;
 };
 
 /**
@@ -56,6 +58,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     roles: roleList,
     isTeacher: roleList.includes("teacher"),
     isAdmin: roleList.includes("admin"),
+    isParent: roleList.includes("parent"),
   };
 });
 

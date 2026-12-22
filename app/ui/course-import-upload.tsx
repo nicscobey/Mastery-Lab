@@ -6,6 +6,7 @@ import { Card } from "@/app/ui/card";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { useInBrowser } from "@/app/ui/local-time";
 import { CourseImportError } from "@/lib/canvas-course/limits";
+import { holdExport } from "@/lib/canvas-course/held-export";
 import { slimCourseExport } from "@/lib/canvas-course/slim";
 import { courseImportUploaded, startCourseImport } from "@/lib/course-import-actions";
 import { createClient } from "@/lib/supabase/client";
@@ -69,6 +70,8 @@ export function CourseImportUpload({
       setWorking("uploading");
       const started = await startCourseImport(courseId, files[0].name);
       if ("error" in started) throw new CourseImportError(started.error);
+      // The review step takes the questions' pictures from it (P2).
+      holdExport(started.importId, files[0]);
       const sent = await createClient()
         .storage.from("course-imports")
         .uploadToSignedUrl(started.path, started.token, small, { contentType: "application/zip" });
@@ -165,8 +168,7 @@ export function CourseImportUpload({
           </p>
         )}
         <p className="text-slate-600">
-          You&rsquo;ll see everything before it goes into {className}, and students see none of it until you assign it. Pictures, videos and
-          documents stay on your computer: STEMwise can&rsquo;t bring those over yet. No grades or student work are in the file.
+          You&rsquo;ll see everything before it goes into {className}, and students see none of it until you assign it. No grades or student work are in the file.
         </p>
       </div>
     </Card>

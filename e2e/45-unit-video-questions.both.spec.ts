@@ -31,14 +31,14 @@ async function addQuestion(
   await expect(editor.getByRole("heading", { name: "New question" })).toBeVisible();
   if (q.reflection) await editor.getByLabel("Written answer (not graded)").check();
   await editor.getByTestId("question-at").fill(q.at);
-  await editor.getByTestId("question-prompt").fill(q.prompt);
+  await editor.getByTestId("question-prompt-box").fill(q.prompt);
   if (q.choices) {
-    const inputs = editor.getByTestId("question-choice");
+    const inputs = editor.getByTestId("question-choice-box");
     for (const [i, c] of q.choices.entries()) await inputs.nth(i).fill(c);
     await editor.getByTestId("question-correct").nth(q.right ?? 0).check();
   }
   if (q.points) await editor.getByTestId("question-points").fill(q.points);
-  if (q.feedback) await editor.getByTestId("question-feedback").fill(q.feedback);
+  if (q.feedback) await editor.getByTestId("question-feedback-box").fill(q.feedback);
   await editor.getByTestId("question-save").click();
   await expect(editor.getByRole("heading", { name: `Question at ${q.at}` })).toBeVisible();
   await expect(editor.getByText("✓ Saved")).toBeVisible();
@@ -69,7 +69,7 @@ test("1. the teacher pins questions to times, sets retakes and assigns it", asyn
   await page.getByTestId("add-question").click();
   await expect(page.getByTestId("add-question")).toContainText("+ Add question at 0:00");
   const editor = page.getByTestId("question-editor");
-  await editor.getByTestId("question-prompt").fill("Half a question");
+  await editor.getByTestId("question-prompt-box").fill("Half a question");
   await editor.getByTestId("question-save").click();
   await expect(editor.getByTestId("question-error")).toHaveText("Fill in every choice, or remove the empty one.");
   await editor.getByRole("button", { name: "Close" }).click();

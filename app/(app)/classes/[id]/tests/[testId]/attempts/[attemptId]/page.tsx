@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { QuestionText } from "@/app/ui/question-text";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
+import { PassageView } from "@/app/ui/passage-view";
 import { Card } from "@/app/ui/card";
 import { ClassSkeleton } from "@/app/ui/class-header";
 import { LocalTime } from "@/app/ui/local-time";
@@ -9,14 +11,19 @@ import { ScoreOverrideForm } from "@/app/ui/test-student-controls";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
 import { classPath, testPaperPath, testPath } from "@/lib/paths";
+import { showNumber } from "@/lib/number-answer";
 import { getTestPaper } from "@/lib/test-results";
 import { durationLabel, eventText, percentLabel, scoreLabel } from "@/lib/test-rules";
+import { CHOICE_LETTERS } from "@/lib/choice-letters";
+import { partPoints, tickCounts } from "@/lib/choices-answer";
+import { BlanksText } from "@/app/ui/blanks-text";
+import { blanksPoints } from "@/lib/blanks-answer";
 
 export const metadata: Metadata = {
   title: "Paper",
 };
 
-const LETTERS = "ABCDEF";
+const LETTERS = CHOICE_LETTERS;
 
 // One student's paper (docs/redesign-phase-8-plan.md, 8a): each answer with
 // right and wrong, and the timeline of what happened during the sitting.
@@ -24,7 +31,7 @@ const LETTERS = "ABCDEF";
 // own score with a note.
 export default function TestPaperPage({ params }: PageProps<"/classes/[id]/tests/[testId]/attempts/[attemptId]">) {
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
       <Suspense fallback={<ClassSkeleton />}>
         {params.then(({ id, testId, attemptId }) => (
           <Paper courseId={id} testId={testId} attemptId={attemptId} />
@@ -81,45 +88,118 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
         {paper.paper && paper.questions.length === 0 ? (
-          <p className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600" data-testid="paper-on-paper">
+          <p className="rounded-xl border border-slate-300 bg-white p-5 text-sm text-slate-600" data-testid="paper-on-paper">
             This attempt was done on a printed copy, so its answers aren&rsquo;t online: only the score you typed in.
           </p>
         ) : (
         <ol className="space-y-3" data-testid="paper-answers">
-          {paper.questions.map((q) => {
-            const right = q.choiceId !== null && q.choiceId === q.correctChoiceId;
+          {paper.questions.map((q, qi) => {
+            const number = q.answerType === "number";
+            const multi = q.answerType === "choices";
+            const blanks = q.answerType === "blanks";
+            const rightBlanks = (q.blankResults ?? []).filter(Boolean).length;
+            const answered = blanks ? (q.blankAnswers ?? []).some((b) => b.trim() !== "") : number ? q.typedAnswer !== null : multi ? (q.choiceIds?.length ?? 0) > 0 : q.choiceId !== null;
+            const right = blanks
+              ? q.correct === true
+              : number
+              ? q.correct === true
+              : multi
+                ? answered && sameSet(q.choiceIds ?? [], q.correctChoiceIds ?? [])
+                : q.choiceId !== null && q.choiceId === q.correctChoiceId;
+            // All that apply: part points, as graded (before grading, worked out the same way).
+            // Fill in the blanks: right blanks / blanks of the points.
+            const part = blanks
+              ? answered && !right
+                ? (q.earned ?? blanksPoints(q.points, rightBlanks, q.blanks?.length ?? 0))
+                : null
+              : multi && answered && !right
+                ? (q.earned ?? partPoints(q.points, tickCounts(q.choiceIds ?? [], q.correctChoiceIds ?? []), q.choices.length))
+                : null;
             return (
-              <li key={q.position} className="rounded-xl border border-slate-200 bg-white p-5">
+              <Fragment key={q.position}>
+              {q.passage && q.passage.id !== paper.questions[qi - 1]?.passage?.id && (
+                <li className="list-none">
+                  <PassageView html={q.passage.html} fold />
+                </li>
+              )}
+              <li className="rounded-xl border border-slate-300 bg-white p-5">
                 <p className="text-sm font-semibold text-slate-500">
                   Question {q.position} · {q.points} {q.points === 1 ? "point" : "points"} ·{" "}
-                  {q.choiceId === null ? (
+                  {!answered ? (
                     <span className="text-slate-600">Not answered</span>
                   ) : right ? (
                     <span className="text-accent-700">Right</span>
+                  ) : part ? (
+                    <span className="text-amber-800" data-testid="paper-part-points">
+                      Partly right: {part} of {q.points} {q.points === 1 ? "point" : "points"}
+                    </span>
                   ) : (
                     <span className="text-red-700">Wrong</span>
                   )}
+                  {multi && <span className="ml-2 font-normal text-slate-500">All that apply</span>}
+                  {blanks && answered && !right && (
+                    <span className="ml-2 font-normal text-slate-500" data-testid="paper-blanks-right">
+                      {rightBlanks} of {q.blanks?.length ?? 0} blanks right
+                    </span>
+                  )}
                   {q.flagged && <span className="ml-2 text-amber-700">Flagged</span>}
                 </p>
-                <p className="mt-2 whitespace-pre-wrap text-slate-900">{q.prompt}</p>
+                {blanks ? (
+                  <div className="mt-2 space-y-2 text-sm" data-testid="paper-blanks">
+                    <BlanksText
+                      html={q.promptHtml}
+                      text={q.prompt}
+                      pictures={q.pictures}
+                      layout={q.blanks ?? []}
+                      values={q.blankAnswers ?? []}
+                      disabled
+                      results={q.blankAnswers ? q.blankResults : null}
+                      shown={q.blankAnswers ? q.blanksShown : null}
+                      testId={`paper-blanks-${q.position}`}
+                    />
+                    <ul className="text-slate-600" data-testid="paper-blank-key">
+                      {(q.blankKey ?? []).map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : (
+                <div className="mt-2">
+                  <QuestionText text={q.prompt} html={q.promptHtml} pictures={q.pictures} />
+                </div>
+                )}
+                {blanks ? null : number ? (
+                  <div className="mt-3 space-y-1 text-sm" data-testid="paper-number-answer">
+                    <p className={right ? "text-accent-800" : answered ? "text-red-800" : "text-slate-600"}>
+                      Their answer: {q.typedAnswer ? `${showNumber(q.typedAnswer)}${q.typedUnit ? ` ${q.typedUnit}` : ""}` : "none"}
+                      {answered && !right && q.offPart === "sig_figs" && " · the number is right; the significant figures are off"}
+                      {answered && !right && q.offPart === "units" && " · the number is right; the units are off"}
+                    </p>
+                    {q.numberKey && <p className="text-slate-600">{q.numberKey}</p>}
+                  </div>
+                ) : (
                 <ul className="mt-3 space-y-1.5">
                   {q.choices.map((c, i) => {
-                    const mine = c.id === q.choiceId;
-                    const correct = c.id === q.correctChoiceId;
+                    const mine = multi ? Boolean(q.choiceIds?.includes(c.id)) : c.id === q.choiceId;
+                    const correct = multi ? Boolean(q.correctChoiceIds?.includes(c.id)) : c.id === q.correctChoiceId;
                     return (
                       <li
                         key={c.id}
                         className={`flex gap-2 rounded-md px-3 py-1.5 text-sm ${correct ? "bg-accent-50 text-accent-900" : mine ? "bg-red-50 text-red-900" : "text-slate-700"}`}
                       >
                         <span className="w-4 shrink-0 font-medium text-slate-500">{LETTERS[i]}</span>
-                        <span className="min-w-0 flex-1 whitespace-pre-wrap">{c.body}</span>
-                        {correct && <span className="shrink-0 font-medium">Correct answer</span>}
-                        {mine && !correct && <span className="shrink-0 font-medium">Their answer</span>}
+                        <span className="min-w-0 flex-1">
+                          <QuestionText as="span" text={c.body} html={c.body_html} pictures={q.pictures} className="whitespace-pre-wrap" label="Picture in the choice" />
+                        </span>
+                        {correct && <span className="shrink-0 font-medium">{multi && mine ? "Correct answer · ticked" : "Correct answer"}</span>}
+                        {mine && !correct && <span className="shrink-0 font-medium">{multi ? "Ticked · not right" : "Their answer"}</span>}
                       </li>
                     );
                   })}
                 </ul>
+                )}
               </li>
+              </Fragment>
             );
           })}
         </ol>
@@ -186,4 +266,9 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
       </div>
     </>
   );
+}
+
+/** The same boxes, in any order. */
+function sameSet(a: string[], b: string[]) {
+  return a.length === b.length && a.every((x) => b.includes(x));
 }

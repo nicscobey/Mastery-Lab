@@ -26,7 +26,7 @@ const chooseNotes: Record<string, string> = {
 // ?choose=practice|skill|import: an old "new" link sent the teacher here to pick a class.
 export default function ClassesPage({ searchParams }: PageProps<"/classes">) {
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
       <Suspense fallback={<ListSkeleton />}>
         {searchParams.then((query) => (
           <Classes choose={typeof query.choose === "string" ? (chooseNotes[query.choose] ?? null) : null} />
@@ -187,7 +187,7 @@ function ListSkeleton() {
   return (
     <div aria-busy="true" aria-label="Loading classes">
       <div className="h-8 w-48 rounded bg-slate-200/70" />
-      <div className="mt-8 h-48 rounded-xl border border-slate-200 bg-white" />
+      <div className="mt-8 h-48 rounded-xl border border-slate-300 bg-white" />
     </div>
   );
 }

@@ -1,0 +1,217 @@
+import { io } from "next/cache";
+import type { ClassContent } from "@/lib/class-content";
+import { isUuid } from "@/lib/classes";
+import type { RubricRow, Sharpness, SharpnessChoice } from "@/lib/hand-in/settings";
+import { BUCKET } from "@/lib/hand-in/stitch-run";
+import { LINK_SECONDS } from "@/lib/student-hand-ins";
+import { filesFor } from "@/lib/content-files-data";
+import type { FileMap } from "@/lib/rich-render";
+import { plainToRichText } from "@/lib/rich-text";
+import { createClient } from "@/lib/supabase/server";
+
+// The teacher's page for one hand-in (docs/hand-in-grader-calendar-design.md):
+// the item, its periods, and each student's latest version. Runs as the
+// signed-in teacher, so row security returns only their own rows. Call after
+// requireTeacher().
+
+export type TeacherHandIn = {
+  id: string;
+  title: string;
+  /** The instructions as rich text (the old plain text turned into paragraphs if never edited in the editor). */
+  instructionsHtml: string;
+  instructionsFiles: FileMap;
+  points: number;
+  rubric: RubricRow[];
+  sharpness: SharpnessChoice;
+  /** The class's setting, for "Class setting (Normal)". */
+  classSharpness: Sharpness;
+  archived: boolean;
+  /** "When do students see scores?": "class" follows the class's setting for tests. */
+  resultsRelease: ResultsReleaseChoice;
+  /** The class's setting, for "Class setting (…)". */
+  classRelease: HandInRelease;
+};
+
+export type HandInRelease = "on_grade" | "after_close" | "manual";
+export type ResultsReleaseChoice = "class" | HandInRelease;
+
+export type HandInPeriodRow = {
+  id: string;
+  periodId: string;
+  label: string;
+  opensAt: string;
+  dueAt: string | null;
+  closesAt: string | null;
+  archived: boolean;
+  /** "Show scores now" was used for this period. */
+  resultsReleasedAt: string | null;
+};
+
+export type HandInStudentRow = {
+  studentId: string;
+  name: string;
+  periodId: string;
+  assignmentId: string;
+  /** Their own later due time, if the teacher gave one. */
+  ownDueAt: string | null;
+  effectiveDueAt: string | null;
+  status: "handed_in" | "late" | "missing" | "not_yet";
+  version: number | null;
+  pageCount: number | null;
+  handedInAt: string | null;
+  stitch: "pending" | "done" | "failed" | null;
+  versionId: string | null;
+  /** A signed link to the PDF (an hour), once it's made. */
+  pdfUrl: string | null;
+  /** Until then: links to the pages' photos, in order. */
+  pageUrls: string[];
+  /** The score that counts (the newest graded version's), and whether a newer version waits to be graded. */
+  score: number | null;
+  toGrade: boolean;
+};
+
+export type HandInPage = {
+  handIn: TeacherHandIn;
+  unitId: string | null;
+  activityId: string;
+  periods: HandInPeriodRow[];
+  students: HandInStudentRow[];
+  /** Someone has added a page: Remove gives way to Archive. */
+  started: boolean;
+};
+
+export async function getHandInPage(content: ClassContent, handInId: string): Promise<HandInPage | null> {
+  if (!isUuid(handInId)) return null;
+  const placed = content.handIns.find((h) => h.handInId === handInId);
+  if (!placed) return null;
+  await io();
+  const supabase = await createClient();
+  const periodIds = placed.assignments.map((a) => a.periodId);
+  const assignmentIds = placed.assignments.map((a) => a.id);
+  const [item, course, cells, own, anyPage, scores, released, defaults] = await Promise.all([
+    supabase.from("hand_ins").select("id, title, instructions, instructions_html, points, rubric, photo_sharpness, results_release, archived_at").eq("id", handInId).maybeSingle(),
+    supabase.from("courses").select("photo_sharpness").eq("id", content.course.id).maybeSingle(),
+    assignmentIds.length
+      ? supabase
+          .from("hand_in_cells")
+          .select("hand_in_assignment_id, class_id, student_id, enrollment_status, effective_due_at, version_id, version, handed_in_at, late, page_count, stitch_status, status")
+          .eq("hand_in_id", handInId)
+          .limit(20000)
+      : Promise.resolve({ data: [], error: null }),
+    assignmentIds.length
+      ? supabase.from("hand_in_student_settings").select("assignment_id, student_id, due_at").in("assignment_id", assignmentIds)
+      : Promise.resolve({ data: [], error: null }),
+    assignmentIds.length
+      ? supabase.from("hand_in_pages").select("id").in("assignment_id", assignmentIds).limit(1)
+      : Promise.resolve({ data: [], error: null }),
+    assignmentIds.length
+      ? supabase
+          .from("hand_in_gradebook_cells")
+          .select("hand_in_assignment_id, student_id, points_earned, to_grade")
+          .in("hand_in_assignment_id", assignmentIds)
+          .limit(20000)
+      : Promise.resolve({ data: [], error: null }),
+    assignmentIds.length
+      ? supabase.from("hand_in_assignments").select("id, results_released_at").in("id", assignmentIds)
+      : Promise.resolve({ data: [], error: null }),
+    supabase.rpc("course_defaults_of", { p_course_id: content.course.id }),
+  ]);
+  if (item.error || course.error || cells.error || own.error || anyPage.error || scores.error || released.error || defaults.error || !item.data) {
+    throw new Error("Could not load this hand-in.");
+  }
+  const scoreOf = new Map(
+    (scores.data ?? []).map((r) => [
+      `${r.hand_in_assignment_id}:${r.student_id}`,
+      { score: r.points_earned === null ? null : Number(r.points_earned), toGrade: r.to_grade === true },
+    ]),
+  );
+  const releasedAt = new Map((released.data ?? []).map((r) => [r.id as string, (r.results_released_at as string | null) ?? null]));
+  const testRelease = ((defaults.data as { assessment?: { results_release?: string } } | null)?.assessment?.results_release ?? "on_submit") as string;
+  const classRelease: HandInRelease = testRelease === "after_close" ? "after_close" : testRelease === "manual" ? "manual" : "on_grade";
+
+  const active = (cells.data ?? []).filter((c) => c.enrollment_status === "active" && periodIds.includes(c.class_id as string));
+  const ids = [...new Set(active.map((c) => c.student_id as string))];
+  const names = new Map<string, string>();
+  if (ids.length) {
+    const { data, error } = await supabase.from("profiles").select("id, display_name").in("id", ids);
+    if (error) throw new Error("Could not load student names.");
+    for (const p of data ?? []) names.set(p.id as string, (p.display_name as string) || "A student");
+  }
+
+  // The latest versions' files: the PDF once made, else the pages' photos.
+  const versionIds = active.map((c) => c.version_id as string | null).filter((v): v is string => !!v);
+  const [versions, pages] = await Promise.all([
+    versionIds.length ? supabase.from("hand_in_versions").select("id, pdf_path").in("id", versionIds) : Promise.resolve({ data: [], error: null }),
+    versionIds.length
+      ? supabase.from("hand_in_pages").select("version_id, path, position").in("version_id", versionIds).order("position")
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (versions.error || pages.error) throw new Error("Could not load this hand-in's files.");
+  const pdfFor = new Map((versions.data ?? []).filter((v) => v.pdf_path).map((v) => [v.id as string, v.pdf_path as string]));
+  const unstitched = new Set(versionIds.filter((v) => !pdfFor.has(v)));
+  const pageRows = (pages.data ?? []).filter((p) => unstitched.has(p.version_id as string));
+  const paths = [...pdfFor.values(), ...pageRows.map((p) => p.path as string)];
+  const urls = new Map<string, string>();
+  if (paths.length) {
+    const { data } = await supabase.storage.from(BUCKET).createSignedUrls(paths, LINK_SECONDS);
+    for (const d of data ?? []) if (d.path && d.signedUrl) urls.set(d.path, d.signedUrl);
+  }
+  const ownDue = new Map((own.data ?? []).map((o) => [`${o.assignment_id}:${o.student_id}`, (o.due_at as string | null) ?? null]));
+
+  const labelFor = new Map(content.periods.map((p) => [p.id, p.label]));
+  const students: HandInStudentRow[] = active
+    .map((c) => {
+      const vid = (c.version_id as string | null) ?? null;
+      return {
+        studentId: c.student_id as string,
+        name: names.get(c.student_id as string) ?? "A student",
+        periodId: c.class_id as string,
+        assignmentId: c.hand_in_assignment_id as string,
+        ownDueAt: ownDue.get(`${c.hand_in_assignment_id}:${c.student_id}`) ?? null,
+        effectiveDueAt: (c.effective_due_at as string | null) ?? null,
+        status: c.status as HandInStudentRow["status"],
+        version: (c.version as number | null) ?? null,
+        pageCount: (c.page_count as number | null) ?? null,
+        handedInAt: (c.handed_in_at as string | null) ?? null,
+        stitch: (c.stitch_status as HandInStudentRow["stitch"]) ?? null,
+        versionId: vid,
+        pdfUrl: vid && pdfFor.has(vid) ? (urls.get(pdfFor.get(vid)!) ?? null) : null,
+        pageUrls: vid ? pageRows.filter((p) => p.version_id === vid).map((p) => urls.get(p.path as string) ?? "").filter(Boolean) : [],
+        score: scoreOf.get(`${c.hand_in_assignment_id}:${c.student_id}`)?.score ?? null,
+        toGrade: scoreOf.get(`${c.hand_in_assignment_id}:${c.student_id}`)?.toGrade ?? false,
+      };
+    })
+    .sort((a, b) => (labelFor.get(a.periodId) ?? "").localeCompare(labelFor.get(b.periodId) ?? "", undefined, { numeric: true }) || a.name.localeCompare(b.name));
+
+  return {
+    handIn: {
+      id: item.data.id as string,
+      title: item.data.title as string,
+      instructionsHtml: (item.data.instructions_html as string | null) ?? plainToRichText(item.data.instructions as string | null),
+      instructionsFiles: await filesFor(supabase, item.data.instructions_html as string | null),
+      points: Number(item.data.points),
+      rubric: (item.data.rubric as RubricRow[]) ?? [],
+      sharpness: ((item.data.photo_sharpness as Sharpness | null) ?? "class") as SharpnessChoice,
+      classSharpness: ((course.data?.photo_sharpness as Sharpness | undefined) ?? "normal") as Sharpness,
+      archived: item.data.archived_at !== null,
+      resultsRelease: ((item.data.results_release as HandInRelease | null) ?? "class") as ResultsReleaseChoice,
+      classRelease,
+    },
+    unitId: placed.unitId,
+    activityId: placed.activityId,
+    periods: placed.assignments
+      .map((a) => ({
+        id: a.id,
+        periodId: a.periodId,
+        label: labelFor.get(a.periodId) ?? "",
+        opensAt: a.opensAt,
+        dueAt: a.dueAt,
+        closesAt: a.closesAt,
+        archived: a.archived,
+        resultsReleasedAt: releasedAt.get(a.id) ?? null,
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })),
+    students,
+    started: (anyPage.data ?? []).length > 0,
+  };
+}

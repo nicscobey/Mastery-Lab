@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useFileUploads } from "@/app/ui/use-file-uploads";
+import type { FileMap } from "@/lib/rich-render";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useLiveSettings, useSetTabStatus } from "@/app/ui/assessment-shell";
 import { Card } from "@/app/ui/card";
 import { CodeLockControl } from "@/app/ui/code-lock-control";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
-import { RichTextEditor } from "@/app/ui/rich-text-editor";
+import { FullEditor } from "@/app/ui/editor/full-editor";
 import { SavedCheck, useAutosave, type SaveResult } from "@/app/ui/save-status";
 import { useToast } from "@/app/ui/toast";
 import {
@@ -122,7 +124,7 @@ export function AssessmentSettingsTab({
 
       <Card title="Before they start">
         <div className="divide-y divide-slate-100 px-5">
-          <InstructionsField courseId={courseId} testId={testId} initial={initial.instructionsHtml} disabled={archived} />
+          <InstructionsField courseId={courseId} testId={testId} initial={initial.instructionsHtml} files={initial.instructionsFiles} disabled={archived} />
           <AccessCodeField courseId={courseId} testId={testId} initial={initial.accessCode} disabled={archived} />
           <CodeLockField
             value={values.codeLockAfter}
@@ -411,20 +413,23 @@ export function Row({ label, htmlFor, hint, tag, saved, children }: { label: str
   );
 }
 
-function InstructionsField({ courseId, testId, initial, disabled }: { courseId: string; testId: string; initial: string; disabled: boolean }) {
+function InstructionsField({ courseId, testId, initial, files, disabled }: { courseId: string; testId: string; initial: string; files: FileMap; disabled: boolean }) {
+  const uploads = useFileUploads(files);
   const save = useAutosave((html: string) => saveAssessmentSettings(courseId, testId, { instructions_html: html }), { delay: 1000 });
   return (
     <div className="py-4" data-testid="instructions-field">
       {disabled ? (
         <p className="text-sm text-slate-500">Instructions can&rsquo;t change while it&rsquo;s archived.</p>
       ) : (
-        <RichTextEditor
+        <FullEditor
+          level="full"
           label="Instructions (optional)"
           value={initial}
           onChange={(html) => save.schedule(html)}
           onBlur={() => save.saveNow()}
           placeholder="What students read before they start"
           testId="instructions-editor"
+          files={uploads}
         />
       )}
       <div className="mt-1 min-h-5">
@@ -789,7 +794,18 @@ export function CategoryField({
   tag: React.ReactNode;
 }) {
   const id = useId();
-  const save = useAutosave(saveValue);
+  // A change that's refused (graded work keeps a category) goes back to what's saved.
+  const saved = useRef(value);
+  const change = useRef(onChange);
+  useEffect(() => {
+    change.current = onChange;
+  }, [onChange]);
+  const save = useAutosave(async (v: string | null) => {
+    const r = await saveValue(v);
+    if (!r?.error) saved.current = v;
+    else if (r.retry === false) change.current(saved.current);
+    return r;
+  });
   if (categories.length === 0) {
     return (
       <Row label="Gradebook category">

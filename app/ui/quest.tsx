@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { primaryButtonClass } from "@/app/ui/form-styles";
+import { SaltyFace } from "@/app/ui/salty-face";
 import {
-  awardText, howStarsWork, missionSteps, missionTitle, stars as starWord, startLine, statusWords, stepsText, weekText,
-  type QuestSkill, type StarAward, type StarsInfo,
+  awardText, howStarsWork, missionSteps, missionTitle, stars as starWord, startLine, startMood, statusWords, stepsText, weekText,
+  type QuestSkill, type SaltyMood, type StarAward, type StarsInfo,
 } from "@/lib/quest";
 import { completeTutorial } from "@/lib/tutorial-actions";
 import { setPracticeLook } from "@/lib/practice-actions";
@@ -12,8 +13,8 @@ import { setPracticeLook } from "@/lib/practice-actions";
 // The Quest look for practice (docs/game-mode-design.md, step 2, GQ1): a
 // start screen, a mission header with step dots, Salty's one-line reactions
 // and a results screen. Only looks: the server still decides every answer.
-// Salty is a small still picture taken from the lab's portrait (8 KB), so
-// the practice page loads nothing heavy (no 3D).
+// Salty is a set of pictures from the lab model, moved with CSS, so the
+// practice page loads nothing heavy (no 3D).
 
 const STATUS_TONE: Record<QuestSkill["status"], string> = {
   proficient: "text-accent-700",
@@ -21,30 +22,41 @@ const STATUS_TONE: Record<QuestSkill["status"], string> = {
   not_started: "text-slate-600",
 };
 
-/** Salty's portrait and his one line. Read out politely as it changes. */
-export function SaltySays({ line, size = 56, testId = "salty-says" }: { line: string; size?: number; testId?: string }) {
+/**
+ * Salty's face (app/ui/salty-face.tsx) and his one line, read out politely as
+ * it changes. His mood follows the moment (lib/quest.ts: startMood,
+ * reactionMood, resultsMood). "row" puts the bubble beside him (the start and
+ * results screens, and under the answer on a narrow screen); "column" fills a
+ * column beside the question, with the bubble under him.
+ */
+export function SaltySays({
+  line,
+  mood = "happy",
+  layout = "row",
+  testId = "salty-says",
+}: {
+  /** Null while a question is waiting for its answer: he's there, but quiet. */
+  line: string | null;
+  mood?: SaltyMood;
+  layout?: "row" | "column";
+  testId?: string;
+}) {
+  const column = layout === "column";
   return (
-    <div className="flex items-start gap-3" data-testid={testId}>
-      {/* A plain img: the picture is already small (8 KB, 192 px), and next/image
-          would add about 6 KB of script (gzipped) to the practice page. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src="/practice/salty.jpg"
-        alt=""
-        width={size}
-        height={size}
-        decoding="async"
-        className="shrink-0 rounded-full bg-slate-200 ring-2 ring-white"
-        style={{ width: size, height: size }}
-      />
-      <p
-        className="min-w-0 rounded-2xl rounded-tl-sm border border-sky-200 bg-white px-4 py-2.5 text-sm leading-snug text-slate-800"
-        aria-live="polite"
-        data-testid={`${testId}-line`}
-      >
-        <span className="sr-only">Salty: </span>
-        {line}
-      </p>
+    <div className={column ? "space-y-4" : "flex items-center gap-4 sm:gap-5"} data-testid={testId} data-mood={mood}>
+      <SaltyFace mood={mood} line={line} className={column ? "w-full" : "w-28 sm:w-40"} testId={`${testId}-face`} />
+      <div aria-live="polite" className="min-w-0">
+        {line && (
+          <p
+            key={line}
+            className={`rounded-2xl border border-sky-200 bg-white px-4 py-3 text-base leading-snug text-slate-800 shadow-xs motion-safe:animate-[bubble-in_320ms_ease-out_80ms_both] ${column ? "rounded-t-md" : "rounded-l-md"}`}
+            data-testid={`${testId}-line`}
+          >
+            <span className="sr-only">Salty: </span>
+            {line}
+          </p>
+        )}
+      </div>
     </div>
   );
 }
@@ -114,10 +126,10 @@ export function QuestStart({
   return (
     <section className="space-y-5 rounded-xl border border-sky-200 bg-sky-50 p-6 shadow-xs" data-testid="quest-start">
       <h2 className="text-2xl font-extrabold text-slate-900">Today&rsquo;s run: {title}</h2>
-      <SaltySays line={startLine(skills)} />
+      <SaltySays line={startLine(skills)} mood={startMood(skills)} />
       {stars}
       {skills.length > 0 && (
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+        <div className="rounded-xl border border-slate-300 bg-white px-4 py-3">
           <h3 className="text-sm font-bold text-slate-900">Your skills in this practice</h3>
           <ul className="mt-2 space-y-1.5" data-testid="quest-skills">
             {skills.map((s) => (
@@ -132,6 +144,9 @@ export function QuestStart({
       <p className="text-sm text-slate-600">
         The run is in full screen. If you switch tabs, open another window or leave full screen while a question is
         showing, that question won&rsquo;t count, and your teacher will be notified.
+      </p>
+      <p className="text-sm text-slate-600">
+        Want a question bigger? Pinch on the trackpad, or use the A&minus; and A+ buttons at the top.
       </p>
       <div className="flex justify-end">
         <button type="button" onClick={onStart} disabled={pending} className={`${primaryButtonClass} px-6 text-base`} data-tour="enter-fullscreen">
@@ -151,6 +166,7 @@ export function QuestResults({
   voided,
   reached,
   line,
+  mood,
   stars,
   children,
 }: {
@@ -160,6 +176,7 @@ export function QuestResults({
   voided: number;
   reached: string[];
   line: string;
+  mood: SaltyMood;
   /** Stars this run and this week (GS1). */
   stars?: React.ReactNode;
   children: React.ReactNode;
@@ -177,11 +194,11 @@ export function QuestResults({
         </div>
       ))}
       <dl className="grid grid-cols-2 gap-3" data-testid="attempt-score">
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+        <div className="rounded-xl border border-slate-300 bg-white px-4 py-3">
           <dt className="text-xs text-slate-600">Answered</dt>
           <dd className="text-2xl font-extrabold text-slate-900">{answered}</dd>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3">
+        <div className="rounded-xl border border-slate-300 bg-white px-4 py-3">
           <dt className="text-xs text-slate-600">Right</dt>
           <dd className="text-2xl font-extrabold text-slate-900">{correct}</dd>
         </div>
@@ -192,7 +209,7 @@ export function QuestResults({
           {voided} {voided === 1 ? "question" : "questions"} didn&rsquo;t count because you left the run.
         </p>
       )}
-      <SaltySays line={line} />
+      <SaltySays line={line} mood={mood} />
       {children}
     </section>
   );

@@ -1,11 +1,18 @@
+import { passagesFor } from "@/lib/passages";
+import { withPaperPictures } from "@/lib/question-pictures-data";
+import { drawExactly, drawGroups } from "@/lib/passage-draw";
 import { io } from "next/cache";
+import { layoutOf, specFromKey, type BlankKey, type BlankSpec } from "@/lib/blanks-answer";
 import { isUuid } from "@/lib/classes";
 import type { ClassContent, ClassTest } from "@/lib/class-content";
 import { toAttemptCounts, type AttemptCounts } from "@/lib/gradebook";
+import type { NumberSpec } from "@/lib/number-answer";
+import { loadNumberSpecs } from "@/lib/question-bank";
 import { allRows, rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
 import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
 import { stillTakingCount, type BuilderItem, type ReleaseRule, type TestKind, type TestStudentStatus } from "@/lib/test-rules";
+import type { PaperQuestion } from "@/lib/test-sitting";
 
 // Read-only queries for the test builder (docs/redesign-phase-8-plan.md, 8a).
 // They run as the signed-in teacher, so RLS returns only their own rows. Call
@@ -16,6 +23,10 @@ export type BuilderQuestion = {
   objectiveId: string;
   prompt: string;
   status: "draft" | "active" | "archived";
+  /** Its shared passage's title (K5): students see the passage with it. */
+  passage?: string | null;
+  /** Its shared passage (K5): a random block draws a passage's questions together. */
+  passageId?: string | null;
 };
 
 export type BuilderSkill = {
@@ -112,14 +123,14 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
     rowsFor(skillIds, (ids) =>
       supabase
         .from("questions")
-        .select("id, objective_id, prompt, status, created_at")
+        .select("id, objective_id, prompt, status, passage_id, created_at")
         .in("objective_id", ids)
         .eq("status", "active")
         .order("created_at")
         .order("id"),
     ),
-    allRows(() => supabase.from("questions").select("id, objective_id, prompt, status").eq("objective_id", ownSkillId).order("id")),
-    rowsFor(pickedIds, (ids) => supabase.from("questions").select("id, objective_id, prompt, status").in("id", ids).order("id")),
+    allRows(() => supabase.from("questions").select("id, objective_id, prompt, status, passage_id").eq("objective_id", ownSkillId).order("id")),
+    rowsFor(pickedIds, (ids) => supabase.from("questions").select("id, objective_id, prompt, status, passage_id").in("id", ids).order("id")),
     allRows(() =>
       supabase
         .from("skill_question_stats")
@@ -166,11 +177,18 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
   const statFor = new Map((stats.data ?? []).map((r) => [r.question_id as string, r]));
   const heldIds = new Set((held.data ?? []).map((h) => h.question_id as string));
 
-  const toQuestion = (q: { id: string; objective_id: string; prompt: string; status: string }): BuilderQuestion => ({
+  const passageIds = [
+    ...new Set([...(bank.data ?? []), ...(own.data ?? []), ...(picked.data ?? [])].map((q) => q.passage_id as string | null).filter(Boolean)),
+  ] as string[];
+  const passageRows = await rowsFor(passageIds, (ids) => supabase.from("question_passages").select("id, title").in("id", ids).order("id"));
+  const passageTitle = new Map((passageRows.data ?? []).map((p) => [p.id as string, p.title as string]));
+  const toQuestion = (q: { id: string; objective_id: string; prompt: string; status: string; passage_id?: string | null }): BuilderQuestion => ({
     id: q.id,
     objectiveId: q.objective_id,
     prompt: q.prompt,
     status: q.status as BuilderQuestion["status"],
+    passage: q.passage_id ? (passageTitle.get(q.passage_id) ?? null) : null,
+    passageId: q.passage_id ?? null,
   });
   const questions = new Map<string, BuilderQuestion>();
   for (const q of [...(own.data ?? []), ...(picked.data ?? [])]) questions.set(q.id, toQuestion(q));
@@ -253,8 +271,9 @@ const empty = () => Promise.resolve({ data: [] as never[], error: null });
  * can score itself. Nothing is written.
  */
 export async function getTestPreview(builder: TestBuilder): Promise<{
-  paper: { position: number; question_id: string; prompt: string; points: number; choices: { id: string; body: string }[]; choice_id: null; flagged: false }[];
-  keys: Record<string, string>;
+  paper: PaperQuestion[];
+  /** The right choice's id, All that apply's right ids, or a number question's key. */
+  keys: Record<string, string | string[] | NumberSpec | BlankSpec[]>;
 }> {
   await io();
   const picked: { questionId: string; points: number }[] = [];
@@ -264,39 +283,105 @@ export async function getTestPreview(builder: TestBuilder): Promise<{
       picked.push({ questionId: item.questionId, points: item.points });
       continue;
     }
-    const pool = shuffle((builder.skills.find((s) => s.id === item.objectiveId)?.questions ?? []).filter((q) => !used.has(q.id)));
-    for (const q of pool.slice(0, item.count)) {
+    // As on a real paper (private.random_draw): a passage's questions come
+    // together, in the skill's order, and count as that many of the N.
+    const pool = (builder.skills.find((s) => s.id === item.objectiveId)?.questions ?? []).filter((q) => !q.held && !used.has(q.id));
+    const groups = drawGroups(pool, (q) => q.passageId ?? null);
+    // N that can't be made exactly (the builder says so): whole groups while they fit.
+    const drawn = drawExactly(groups, item.count) ?? fitWhole(shuffle(groups), item.count);
+    for (const q of drawn) {
       used.add(q.id);
       picked.push({ questionId: q.id, points: item.points });
     }
   }
-  const order = builder.test.shuffleQuestions ? shuffle(picked) : picked;
-  const ids = order.map((p) => p.questionId);
-  if (ids.length === 0) return { paper: [], keys: {} };
+  if (picked.length === 0) return { paper: [], keys: {} };
   const supabase = await createClient();
-  const [questions, choices, keys] = await Promise.all([
-    supabase.from("questions").select("id, prompt").in("id", ids),
-    supabase.from("question_choices").select("id, question_id, body, position").in("question_id", ids).order("position"),
+  // Shared passages (K5): a passage's questions shuffle as one group, in their own order, as on a real paper.
+  const passages = await passagesFor(supabase, picked.map((p) => p.questionId));
+  const order = builder.test.shuffleQuestions ? shuffleInGroups(picked, (p) => passages.get(p.questionId)?.id ?? null) : picked;
+  const ids = order.map((p) => p.questionId);
+  const [questions, choices, keys, choiceKeys, blankKeys] = await Promise.all([
+    supabase.from("questions").select("id, prompt, prompt_html, answer_type").in("id", ids),
+    supabase.from("question_choices").select("id, question_id, body, body_html, position").in("question_id", ids).order("position"),
     supabase.from("question_answer_keys").select("question_id, correct_choice_id").in("question_id", ids),
+    supabase.from("question_choice_keys").select("question_id, choice_id").in("question_id", ids),
+    supabase
+      .from("question_blank_keys")
+      .select("question_id, position, kind, answers, correct_option, rule, match_case, shuffle")
+      .in("question_id", ids)
+      .order("position"),
   ]);
-  if (questions.error || choices.error || keys.error) throw new Error("Could not build the preview.");
+  if (questions.error || choices.error || keys.error || choiceKeys.error || blankKeys.error) throw new Error("Could not build the preview.");
+  const numberIds = (questions.data ?? []).filter((q) => q.answer_type === "number").map((q) => q.id as string);
+  const numbers = await loadNumberSpecs(supabase, numberIds);
+  if (!numbers) throw new Error("Could not build the preview.");
   const prompt = new Map((questions.data ?? []).map((q) => [q.id as string, q.prompt as string]));
+  const promptHtml = new Map((questions.data ?? []).map((q) => [q.id as string, (q.prompt_html as string | null) ?? null]));
+  const multi = new Set((questions.data ?? []).filter((q) => q.answer_type === "choices").map((q) => q.id as string));
+  // Fill in the blanks: each question's blanks, as the teacher wrote them.
+  const blanksOf = new Map<string, BlankSpec[]>();
+  for (const q of questions.data ?? []) {
+    if (q.answer_type !== "blanks") continue;
+    blanksOf.set(q.id as string, ((blankKeys.data ?? []) as (BlankKey & { question_id: string })[]).filter((k) => k.question_id === q.id).map(specFromKey));
+  }
   const paper = order.map((p, i) => {
-    const own = (choices.data ?? []).filter((c) => c.question_id === p.questionId).map((c) => ({ id: c.id as string, body: c.body as string }));
+    const own = (choices.data ?? []).filter((c) => c.question_id === p.questionId).map((c) => ({ id: c.id as string, body: c.body as string, body_html: (c.body_html as string | null) ?? null }));
     return {
       position: i + 1,
       question_id: p.questionId,
       prompt: prompt.get(p.questionId) ?? "",
+      prompt_html: promptHtml.get(p.questionId) ?? null,
       points: p.points,
       choices: builder.test.shuffleChoices ? shuffle(own) : own,
       choice_id: null,
-      flagged: false as const,
+      flagged: false,
+      answer_type: blanksOf.has(p.questionId)
+        ? ("blanks" as const)
+        : numbers.has(p.questionId)
+          ? ("number" as const)
+          : multi.has(p.questionId)
+            ? ("choices" as const)
+            : ("choice" as const),
+      blanks: blanksOf.has(p.questionId)
+        ? layoutOf(blanksOf.get(p.questionId)!).map((l, j) => (l.options && blanksOf.get(p.questionId)![j].shuffle ? { ...l, options: shuffle(l.options) } : l))
+        : null,
+      blank_answers: null,
+      choice_ids: null,
+      asks_unit: Boolean(numbers.get(p.questionId)?.unit),
+      typed_answer: null,
+      typed_unit: null,
+      ...(passages.has(p.questionId) ? { passage: passages.get(p.questionId) } : {}),
     };
   });
-  return {
-    paper,
-    keys: Object.fromEntries((keys.data ?? []).map((k) => [k.question_id as string, k.correct_choice_id as string])),
-  };
+  const keyOf: Record<string, string | string[] | NumberSpec | BlankSpec[]> = {};
+  for (const k of keys.data ?? []) if (k.correct_choice_id) keyOf[k.question_id as string] = k.correct_choice_id as string;
+  for (const k of choiceKeys.data ?? []) {
+    const id = k.question_id as string;
+    const list = Array.isArray(keyOf[id]) ? (keyOf[id] as string[]) : [];
+    keyOf[id] = [...list, k.choice_id as string];
+  }
+  for (const [id, spec] of numbers) keyOf[id] = spec;
+  for (const [id, specs] of blanksOf) keyOf[id] = specs;
+  // Pictures, with links made for the teacher, as a student's paper gets them.
+  await withPaperPictures(supabase, paper as PaperQuestion[]);
+  return { paper, keys: keyOf };
+}
+
+/** Whole groups, in the given order, while they fit in `count`. */
+function fitWhole<T>(groups: T[][], count: number): T[] {
+  const out: T[] = [];
+  for (const g of groups) if (out.length + g.length <= count) out.push(...g);
+  return out;
+}
+
+/** Shuffles groups (items sharing a key) as one, keeping each group's own order; items without a key are groups of one. */
+function shuffleInGroups<T>(list: T[], keyOf: (item: T) => string | null): T[] {
+  const groups = new Map<string, T[]>();
+  list.forEach((item, i) => {
+    const key = keyOf(item) ?? `#${i}`;
+    groups.set(key, [...(groups.get(key) ?? []), item]);
+  });
+  return shuffle([...groups.values()]).flat();
 }
 
 function shuffle<T>(list: T[]): T[] {

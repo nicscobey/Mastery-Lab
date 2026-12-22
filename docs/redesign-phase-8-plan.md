@@ -395,7 +395,11 @@ handlers. So:
 - countdowns and "lost connection" (45 seconds without a heartbeat) are
   worked out from timestamps whenever the page draws, so a throttled timer
   only delays the redraw, not the facts; the 20-second full refresh also
-  runs on reconnect and when the tab becomes visible;
+  runs on reconnect and when the tab becomes visible, and every 2.5
+  seconds while a student on screen is away (so a return shows even if its
+  live message is lost); live messages that arrive while a refresh loads
+  are applied on top of it, and a message older than what a row already
+  shows never changes away or lost (`docs/review/live-return.md`);
 - checked by hand with the tab hidden for 10+ minutes on Mac and Windows
   (a browser test can't reproduce real throttling).
 

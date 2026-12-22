@@ -15,8 +15,10 @@ const withQuery = (path: string, query: Record<string, string | null | undefined
 // A class and its tabs.
 export const classPath = (courseId: string) => `/classes/${courseId}`;
 /** The Units tab; `show` opens it on one filter (the old Reviews and Question Bank lists land here). */
-export const classUnitsPath = (courseId: string, show?: "practice" | "labs" | "tests" | "videos" | "skills") =>
+export const classUnitsPath = (courseId: string, show?: "practice" | "labs" | "tests" | "videos" | "handins" | "resources" | "skills") =>
   withQuery(`/classes/${courseId}/units`, { show });
+/** "See as a student" (U1): the class page as a period's students see it, read-only. */
+export const classPreviewPath = (courseId: string, periodId?: string) => withQuery(`/classes/${courseId}/preview`, { period: periodId });
 /** The old period page; it redirects to the Students tab with that period selected (phase 4). */
 export const periodPath = (courseId: string, periodId: string) => `/classes/${courseId}/periods/${periodId}`;
 /** The Students tab; `period` selects one period. */
@@ -40,6 +42,8 @@ export const studentPath = (
 ) => withQuery(`/classes/${courseId}/students/${studentId}`, { period: options.period, unit: options.unit });
 /** Class settings: gradebook categories and course defaults. */
 export const classSettingsPath = (courseId: string) => `/classes/${courseId}/settings`;
+/** The Syllabus tab (R4): the teacher's editor, or the student's reading page. */
+export const classSyllabusPath = (courseId: string) => `/classes/${courseId}/syllabus`;
 /** Manage periods: add, rename, archive and reopen. */
 export const managePeriodsPath = (courseId: string) => `/classes/${courseId}/periods`;
 
@@ -73,6 +77,19 @@ export const videoPath = (courseId: string, videoId: string, tab?: "video" | "se
 /** The student's page for a video in their period (a `video_assignments` row). */
 export const studentVideoPath = (periodVideoId: string) => `/videos/${periodVideoId}`;
 
+// Resources (a `resources` row, placed in a class as an activity: docs/resources-design.md §4).
+export const resourcePath = (courseId: string, resourceId: string) => `/classes/${courseId}/resources/${resourceId}`;
+/** The student's page for a resource (any period of its class). */
+export const studentResourcePath = (resourceId: string) => `/resources/${resourceId}`;
+// Hand-ins (a `hand_ins` row, placed in a class as an activity: docs/hand-in-grader-calendar-design.md).
+export const handInPath = (courseId: string, handInId: string, tab?: "instructions" | "settings" | "periods" | "results") =>
+  withQuery(`/classes/${courseId}/hand-ins/${handInId}`, { tab });
+/** The student's page for a hand-in in their period (a `hand_in_assignments` row). */
+export const studentHandInPath = (periodHandInId: string) => `/hand-ins/${periodHandInId}`;
+/** The grader: one student's hand-in in one period (docs/review/grader.md). Without a student: the first to grade. */
+export const graderPath = (courseId: string, handInId: string, periodId: string, studentId?: string) =>
+  `/classes/${courseId}/hand-ins/${handInId}/grade?period=${periodId}${studentId ? `&student=${studentId}` : ""}`;
+
 // Skills (a `learning_objectives` row: its home class, or shared with this one).
 export const skillPath = (courseId: string, skillId: string) => `/classes/${courseId}/skills/${skillId}`;
 export const skillEditPath = (courseId: string, skillId: string) => `${skillPath(courseId, skillId)}/edit`;
@@ -81,6 +98,10 @@ export const newSkillPath = (courseId: string, unitId?: string | null) =>
 export const newQuestionPath = (courseId: string, skillId: string) => `${skillPath(courseId, skillId)}/questions/new`;
 export const questionEditPath = (courseId: string, skillId: string, questionId: string) =>
   `${skillPath(courseId, skillId)}/questions/${questionId}/edit`;
+/** Shared passages (K5): a new one in this skill, or one to edit. */
+export const newPassagePath = (courseId: string, skillId: string) => `${skillPath(courseId, skillId)}/passages/new`;
+export const passageEditPath = (courseId: string, skillId: string, passageId: string) =>
+  `${skillPath(courseId, skillId)}/passages/${passageId}`;
 /** Canvas import into this class; `skillId` preselects that skill as the destination. */
 export const skillImportPath = (courseId: string, skillId?: string) =>
   withQuery(`/classes/${courseId}/skills/import`, { skill: skillId });

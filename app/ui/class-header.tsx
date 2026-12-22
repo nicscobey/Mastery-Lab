@@ -2,7 +2,7 @@ import Link from "next/link";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import type { ClassContent } from "@/lib/class-content";
 import { periodsSentence } from "@/lib/class-units";
-import { classGradesPath, classPath, classSettingsPath, classStudentsPath, classUnitsPath } from "@/lib/paths";
+import { classGradesPath, classPath, classSettingsPath, classStudentsPath, classSyllabusPath, classUnitsPath } from "@/lib/paths";
 import { formatSchoolYear, subjectLabel } from "@/lib/school-year";
 
 /** The top of a class's pages: name, periods and students, the current unit, and the tabs. */
@@ -12,7 +12,7 @@ export function ClassHeader({
   aside,
 }: {
   content: ClassContent;
-  tab: "overview" | "units" | "students" | "grades" | "settings";
+  tab: "overview" | "units" | "students" | "grades" | "syllabus" | "settings";
   aside?: React.ReactNode;
 }) {
   const { course, periods, units } = content;
@@ -30,6 +30,7 @@ export function ClassHeader({
     { id: "units", label: "Units", href: classUnitsPath(course.id) },
     { id: "students", label: "Students", href: classStudentsPath(course.id) },
     { id: "grades", label: "Grades", href: classGradesPath(course.id) },
+    { id: "syllabus", label: "Syllabus", href: classSyllabusPath(course.id) },
     { id: "settings", label: "Settings", href: classSettingsPath(course.id) },
   ] as const;
 
@@ -77,7 +78,7 @@ export function ClassSkeleton() {
       <div className="h-4 w-24 rounded bg-slate-200/70" />
       <div className="mt-4 h-8 w-64 rounded bg-slate-200/70" />
       <div className="mt-6 h-10 w-full rounded bg-slate-100" />
-      <div className="mt-6 h-64 rounded-xl border border-slate-200 bg-white" />
+      <div className="mt-6 h-64 rounded-xl border border-slate-300 bg-white" />
     </div>
   );
 }

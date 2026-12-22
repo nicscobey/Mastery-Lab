@@ -4,6 +4,7 @@ import { AttentionNote } from "@/app/ui/attention-notes";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActionButton } from "@/app/ui/action-button";
+import { StudentGradeSummary } from "@/app/ui/class-grade";
 import { ClassSkeleton } from "@/app/ui/class-header";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
@@ -12,14 +13,16 @@ import { StarWeeks } from "@/app/ui/star-weeks";
 import { StudentSettings, UnitPicker } from "@/app/ui/student-settings";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { requireTeacher } from "@/lib/auth";
-import { KindTag } from "@/app/ui/units-board";
+import { KindTag } from "@/app/ui/kind-tag";
 import { AcceptLateWork } from "@/app/ui/lab-assignment-forms";
 import { formatScore, labStatusText } from "@/lib/lab-grades";
+import { getStudentClassGrade } from "@/lib/class-grade-data";
 import { reportHref } from "@/lib/labs/registry";
 import { classPath, classStudentsPath, labActivityPath, practiceStudentPath, studentPath } from "@/lib/paths";
 import { markHelped } from "@/lib/student-actions";
 import { SKILL_STATUS_LABEL, lastAnswersLabel, neighbors } from "@/lib/student-labels";
 import { getClassStudent, getClassStudents, type StudentSkillRow, type StudentWorkItem } from "@/lib/students";
+import { getStudentParents } from "@/lib/family";
 
 export const metadata: Metadata = {
   title: "Student",
@@ -30,7 +33,7 @@ export const metadata: Metadata = {
 // Previous / Next within the period picked on the Students tab.
 export default function StudentPage({ params, searchParams }: PageProps<"/classes/[id]/students/[studentId]">) {
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
       <Suspense fallback={<ClassSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id, studentId }, query]) => (
           <Student
@@ -57,8 +60,15 @@ async function Student({
   period: string | null;
 }) {
   const user = await requireTeacher();
-  const [student, roster] = await Promise.all([getClassStudent(user.id, courseId, studentId), getClassStudents(user.id, courseId)]);
-  if (!student || !roster) notFound();
+  // First: the class grade is only for a student of this teacher's class.
+  const student = await getClassStudent(user.id, courseId, studentId);
+  if (!student) notFound();
+  const [grade, roster, parents] = await Promise.all([
+    getStudentClassGrade(courseId, studentId),
+    getClassStudents(user.id, courseId),
+    getStudentParents(studentId),
+  ]);
+  if (!roster) notFound();
   const { content } = student;
 
   // Which unit: the one asked for, else the current unit, else all units.
@@ -108,6 +118,12 @@ async function Student({
             {student.activePeriods.length > 0 ? student.activePeriods.map((p) => p.label).join(" and ") : "Not in a period"}
             {" · last active "}
             <RelativeDay value={student.lastActiveAt} lowercase />
+            {parents && parents.length > 0 && (
+              <span data-testid="student-family">
+                {" · family: "}
+                {parents.map((p) => p.name).join(", ")}
+              </span>
+            )}
           </p>
         </div>
         <div className="flex gap-2">
@@ -160,7 +176,8 @@ async function Student({
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="space-y-6">
-          <section aria-labelledby="work" className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+          <StudentGradeSummary g={grade} courseId={courseId} name={student.name} />
+          <section aria-labelledby="work" className="overflow-hidden rounded-xl border border-slate-300 bg-white shadow-xs">
             <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
               <h2 id="work" className="text-base font-semibold text-slate-900">
                 Work
@@ -324,7 +341,7 @@ function SkillsTable({
     ? groups.map((g) => ({ title: g.title, rows: skills.filter((s) => s.unitId === g.id) })).filter((g) => g.rows.length > 0)
     : [{ title: null, rows: skills }];
   return (
-    <section aria-labelledby="skills" className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+    <section aria-labelledby="skills" className="overflow-hidden rounded-xl border border-slate-300 bg-white shadow-xs">
       <h2 id="skills" className="px-5 py-3 text-base font-semibold text-slate-900">
         {title}
       </h2>

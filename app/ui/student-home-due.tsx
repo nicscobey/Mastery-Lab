@@ -1,8 +1,12 @@
 "use client";
 
+import { KindTag } from "@/app/ui/kind-tag";
+import { LinkedResourceLine } from "@/app/ui/linked-resources";
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { CalendarFeed } from "@/app/ui/calendar-feed";
+import { HomeCalendar } from "@/app/ui/student-home-calendar";
+import { calendarItems } from "@/lib/home-calendar";
 import { useInBrowser } from "@/app/ui/local-time";
 import { hidePastDue, showOnHome } from "@/lib/student-home-actions";
 import type { HomeItem, HomeTestItem, StudentHomeData } from "@/lib/student-home-data";
@@ -31,15 +35,17 @@ export function StudentHomeDue({ data, children }: { data: StudentHomeData; chil
     return (
       <div aria-busy="true" data-drawing="" className="space-y-8">
         <p className="mt-2 h-5 w-64 rounded bg-slate-100" />
-        <div className="h-48 rounded-xl border border-slate-200 bg-white" />
+        <div className="h-48 rounded-xl border border-slate-300 bg-white" />
       </div>
     );
   }
   return <Due data={data}>{children}</Due>;
 }
 
-type Key = `${"practice" | "lab" | "video"}:${string}`;
-const keyOf = (i: { kind: "practice" | "lab" | "video"; id: string }): Key => `${i.kind}:${i.id}`;
+const VIEW_KEY = "stemwise.home.view";
+
+type Key = `${"practice" | "lab" | "video" | "handin"}:${string}`;
+const keyOf = (i: { kind: "practice" | "lab" | "video" | "handin"; id: string }): Key => `${i.kind}:${i.id}`;
 
 function Due({ data, children }: { data: StudentHomeData; children?: React.ReactNode }) {
   // The browser's clock when Home was drawn (a reload brings it up to date).
@@ -48,6 +54,23 @@ function Due({ data, children }: { data: StudentHomeData; children?: React.React
   const [changed, setChanged] = useState<Map<Key, boolean>>(new Map());
   const [message, setMessage] = useState<{ error?: string; text?: string } | null>(null);
   const [pending, startTransition] = useTransition();
+  // List (the default) or Calendar, remembered on this device.
+  const [view, setViewState] = useState<"list" | "calendar">(() => {
+    try {
+      return window.localStorage.getItem(VIEW_KEY) === "calendar" ? "calendar" : "list";
+    } catch {
+      return "list";
+    }
+  });
+  const setView = (v: "list" | "calendar") => {
+    setViewState(v);
+    try {
+      window.localStorage.setItem(VIEW_KEY, v);
+    } catch {
+      // Private browsing: not remembered.
+    }
+  };
+  const openFeed = useRef<(() => void) | null>(null);
 
   const homework = data.homework.map((h) => (changed.has(keyOf(h)) ? { ...h, hidden: changed.get(keyOf(h))! } : h));
   const lists = homeworkLists(homework, now);
@@ -88,7 +111,7 @@ function Due({ data, children }: { data: StudentHomeData; children?: React.React
         <p className="text-slate-600" data-testid="home-summary">
           <span className="font-medium text-slate-900">{longDate(now)}</span> · {dueSummary(dueNext, lists.tomorrowDate, now)}
         </p>
-        <CalendarFeed feed={data.feed} />
+        <CalendarFeed feed={data.feed} openRef={openFeed} />
       </div>
 
       {message && (
@@ -107,8 +130,34 @@ function Due({ data, children }: { data: StudentHomeData; children?: React.React
 
       {soon.length > 0 && <TestsCard soon={soon} after={after} now={now} />}
 
-      <section className="mt-8 rounded-xl border border-slate-200 bg-white shadow-xs" data-tour="my-assignments" data-testid="homework">
-        <h2 className="border-b border-slate-100 px-5 py-4 text-base font-semibold text-slate-900">Homework</h2>
+      <section className="mt-8 rounded-xl border border-slate-300 bg-white shadow-xs" data-tour="my-assignments" data-testid="homework">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
+          <h2 className="text-base font-semibold text-slate-900">My work</h2>
+          <div role="group" aria-label="Show my work as" className="inline-flex rounded-lg border border-slate-300 p-0.5">
+            {(["list", "calendar"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={view === v}
+                onClick={() => setView(v)}
+                className={`rounded-md px-3 py-1 text-sm font-medium ${view === v ? "bg-brand-600 text-white" : "text-slate-700 hover:bg-slate-100"}`}
+                data-testid={`my-work-${v}`}
+              >
+                {v === "list" ? "List" : "Calendar"}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {view === "calendar" ? (
+          <HomeCalendar
+            items={calendarItems(homework, data.tests, now)}
+            classes={data.classes}
+            now={now}
+            onAddToCalendar={() => openFeed.current?.()}
+          />
+        ) : (
+          <>
 
         {lists.pastDue.length > 0 && (
           <HomeworkSection
@@ -205,6 +254,8 @@ function Due({ data, children }: { data: StudentHomeData; children?: React.React
               </details>
             )}
           </div>
+        )}
+          </>
         )}
       </section>
     </>
@@ -308,6 +359,7 @@ function TestRow({ t, now }: { t: HomeTestItem; now: Date }) {
           </Link>
         )}
       </div>
+      <LinkedResourceLine kind="test" resources={t.resources} />
     </li>
   );
 }
@@ -364,17 +416,7 @@ function HomeworkRow({
   const period = h.period ? ` (${h.period})` : "";
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-5 py-3" data-testid="student-assignment" data-kind={h.kind}>
-      <span
-        className={`inline-flex w-16 shrink-0 justify-center rounded-md px-2 py-0.5 text-xs font-semibold ${
-          h.kind === "lab"
-            ? "bg-brand-50 text-brand-700"
-            : h.kind === "video"
-              ? "bg-sky-50 text-sky-700"
-              : "bg-accent-50 text-accent-700"
-        }`}
-      >
-        {h.kind === "lab" ? "Lab" : h.kind === "video" ? "Video" : "Practice"}
-      </span>
+      <KindTag kind={h.kind} width="sm:w-20" />
       <div className="min-w-0 flex-1 basis-56">
         <Link href={h.page} className="block truncate font-medium text-slate-900 hover:text-brand-700">
           {h.title}
@@ -397,6 +439,7 @@ function HomeworkRow({
         )}
         {children}
       </span>
+      <LinkedResourceLine kind={h.kind} resources={h.resources} />
     </li>
   );
 }

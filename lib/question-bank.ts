@@ -1,7 +1,11 @@
+import type { BlankKey } from "@/lib/blanks-answer";
+import { hasPictures, type PictureMap } from "@/lib/question-pictures";
+import { picturesFor } from "@/lib/question-pictures-data";
 import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import { allRows, rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
+import { numberAnswerOf, type NumberSpec } from "@/lib/number-answer";
 
 // Read-only question bank queries for the signed-in teacher. RLS limits every
 // table to the teacher's own rows (design §9). Call only after
@@ -23,17 +27,31 @@ export type ObjectiveSummary = {
 export type BankQuestion = {
   id: string;
   prompt: string;
+  /** The rich versions (R1b), when the teacher wrote them. */
+  promptHtml: string | null;
+  explanationHtml: string | null;
   status: QuestionStatus;
   /** Shown to a student at least once: frozen, can't be edited or deleted. */
   issued: boolean;
   /** Another question was duplicated from this one (blocks deletion). */
   hasRevisions: boolean;
   revisedFromId: string | null;
+  /** Its shared passage (K5), in the same skill, or null. */
+  passageId: string | null;
   /** False: students see the choices in the authored order. */
   shuffleChoices: boolean;
-  choices: { id: string; body: string; position: number }[];
+  /** "number": the student types a number; `number` holds its key. "choices": All that apply. */
+  answerType: "choice" | "choices" | "number" | "blanks";
+  number: NumberSpec | null;
+  /** Fill in the blanks (K3): each blank's key, in order (empty for other questions). */
+  blanks: BlankKey[];
+  choices: { id: string; body: string; body_html?: string | null; position: number }[];
   correctChoiceId: string | null;
+  /** All that apply: every right choice's id (empty for other questions). */
+  correctChoiceIds: string[];
   explanation: string | null;
+  /** Its pictures, every place (the teacher's own question), by picture id. */
+  pictures: PictureMap;
 };
 
 export type ObjectiveDetail = ObjectiveSummary & { questions: BankQuestion[] };
@@ -96,7 +114,7 @@ export async function getObjective(
     allRows(() =>
       supabase
         .from("questions")
-        .select("id, prompt, status, first_issued_at, revised_from_id, shuffle_choices, created_at")
+        .select("id, prompt, prompt_html, status, first_issued_at, revised_from_id, shuffle_choices, answer_type, passage_id, created_at")
         .eq("objective_id", objectiveId)
         .eq("teacher_id", teacherId)
         .order("created_at")
@@ -132,7 +150,7 @@ export async function getQuestion(
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("questions")
-    .select("id, objective_id, prompt, status, first_issued_at, revised_from_id, shuffle_choices, created_at")
+    .select("id, objective_id, prompt, prompt_html, status, first_issued_at, revised_from_id, shuffle_choices, answer_type, passage_id, created_at")
     .eq("id", questionId)
     .eq("teacher_id", teacherId)
     .maybeSingle();
@@ -145,10 +163,13 @@ export async function getQuestion(
 type QuestionRow = {
   id: string;
   prompt: string;
+  prompt_html?: string | null;
   status: string;
   first_issued_at: string | null;
   revised_from_id: string | null;
   shuffle_choices: boolean;
+  answer_type?: string | null;
+  passage_id?: string | null;
 };
 
 async function loadQuestions(
@@ -158,18 +179,41 @@ async function loadQuestions(
 ): Promise<BankQuestion[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((q) => q.id);
-  const [choices, keys, revisions] = await Promise.all([
+  const numberIds = rows.filter((q) => q.answer_type === "number").map((q) => q.id);
+  const multiIds = rows.filter((q) => q.answer_type === "choices").map((q) => q.id);
+  const blankIds = rows.filter((q) => q.answer_type === "blanks").map((q) => q.id);
+  const [choices, keys, revisions, numbers, choiceKeys, blankKeys] = await Promise.all([
     rowsFor(ids, (some) =>
-      supabase.from("question_choices").select("id, question_id, body, position").in("question_id", some).order("position").order("id"),
+      supabase.from("question_choices").select("id, question_id, body, body_html, position").in("question_id", some).order("position").order("id"),
     ),
     rowsFor(ids, (some) =>
-      supabase.from("question_answer_keys").select("question_id, correct_choice_id, explanation").in("question_id", some).order("question_id"),
+      supabase.from("question_answer_keys").select("question_id, correct_choice_id, explanation, explanation_html").in("question_id", some).order("question_id"),
     ),
     rowsFor(ids, (some) =>
       supabase.from("questions").select("revised_from_id").eq("teacher_id", teacherId).in("revised_from_id", some).order("id"),
     ),
+    loadNumberSpecs(supabase, numberIds),
+    rowsFor(multiIds, (some) =>
+      supabase.from("question_choice_keys").select("question_id, choice_id").in("question_id", some).order("question_id").order("choice_id"),
+    ),
+    rowsFor(blankIds, (some) =>
+      supabase
+        .from("question_blank_keys")
+        .select("question_id, position, kind, answers, correct_option, rule, match_case, shuffle")
+        .in("question_id", some)
+        .order("question_id")
+        .order("position"),
+    ),
   ]);
-  if (choices.error || keys.error || revisions.error) throw new Error("Could not load questions.");
+  if (choices.error || keys.error || revisions.error || !numbers || choiceKeys.error || blankKeys.error) throw new Error("Could not load questions.");
+  const numberFor = (id: string): NumberSpec | null => numbers.get(id) ?? null;
+  // Pictures only for the questions whose text points at one.
+  const pictured = new Set([
+    ...rows.filter((q) => hasPictures(q.prompt)).map((q) => q.id),
+    ...(choices.data ?? []).filter((c) => hasPictures(c.body)).map((c) => c.question_id),
+    ...(keys.data ?? []).filter((k) => hasPictures(k.explanation)).map((k) => k.question_id),
+  ]);
+  const pictures = await picturesFor(supabase, [...pictured], { explanations: true });
 
   const revised = new Set((revisions.data ?? []).map((r) => r.revised_from_id));
   const keyFor = new Map((keys.data ?? []).map((k) => [k.question_id, k]));
@@ -177,15 +221,56 @@ async function loadQuestions(
   return rows.map((q) => ({
     id: q.id,
     prompt: q.prompt,
+    promptHtml: q.prompt_html ?? null,
+    explanationHtml: keyFor.get(q.id)?.explanation_html ?? null,
     status: q.status as QuestionStatus,
     issued: q.first_issued_at !== null,
     hasRevisions: revised.has(q.id),
     revisedFromId: q.revised_from_id,
+    passageId: q.passage_id ?? null,
     shuffleChoices: q.shuffle_choices,
+    answerType: q.answer_type === "number" ? "number" : q.answer_type === "choices" ? "choices" : q.answer_type === "blanks" ? "blanks" : "choice",
+    number: q.answer_type === "number" ? numberFor(q.id) : null,
+    blanks: (blankKeys.data ?? []).filter((k) => k.question_id === q.id) as BlankKey[],
     choices: (choices.data ?? [])
       .filter((c) => c.question_id === q.id)
-      .map((c) => ({ id: c.id, body: c.body, position: c.position })),
+      .map((c) => ({ id: c.id, body: c.body, body_html: c.body_html ?? null, position: c.position })),
     correctChoiceId: keyFor.get(q.id)?.correct_choice_id ?? null,
+    correctChoiceIds: (choiceKeys.data ?? []).filter((k) => k.question_id === q.id).map((k) => k.choice_id as string),
     explanation: keyFor.get(q.id)?.explanation ?? null,
+    pictures: pictures[q.id] ?? {},
   }));
+}
+
+/**
+ * Number questions' keys (the teacher's own: RLS), by question id. Null if
+ * they couldn't be read. Questions that aren't number questions have none.
+ */
+export async function loadNumberSpecs(supabase: Supabase, ids: string[]): Promise<Map<string, NumberSpec> | null> {
+  const out = new Map<string, NumberSpec>();
+  if (ids.length === 0) return out;
+  const [numberKeys, numberRules] = await Promise.all([
+    rowsFor(ids, (some) =>
+      supabase
+        .from("question_number_keys")
+        .select("question_id, position, written, tolerance_kind, tolerance, low, high")
+        .in("question_id", some)
+        .order("question_id")
+        .order("position"),
+    ),
+    rowsFor(ids, (some) =>
+      supabase.from("question_number_rules").select("question_id, sig_figs, unit, unit_aliases").in("question_id", some).order("question_id"),
+    ),
+  ]);
+  if (numberKeys.error || numberRules.error) return null;
+  for (const rules of numberRules.data ?? []) {
+    const id = rules.question_id as string;
+    out.set(id, {
+      answers: (numberKeys.data ?? []).filter((k) => k.question_id === id).map((k) => numberAnswerOf(k)),
+      sig_figs: (rules.sig_figs as number | null) ?? null,
+      unit: (rules.unit as string | null) ?? null,
+      unit_aliases: (rules.unit_aliases as string[] | null) ?? [],
+    });
+  }
+  return out;
 }

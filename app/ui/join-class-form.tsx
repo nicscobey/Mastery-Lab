@@ -30,7 +30,7 @@ function JoinClassFormFields({ onSubmit }: { onSubmit: () => void }) {
           maxLength={20}
           required
           placeholder="e.g. K7MP3XQ9"
-          className={`${inputClass} font-mono uppercase tracking-widest`}
+          className={`${inputClass} font-mono uppercase tracking-widest placeholder:font-sans placeholder:normal-case placeholder:tracking-normal`}
         />
       </div>
       {state?.error && (

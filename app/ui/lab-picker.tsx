@@ -24,6 +24,7 @@ export function LabPicker({
   catalog,
   subject,
   periods,
+  gradeCategories,
   onDone,
 }: {
   courseId: string;
@@ -34,6 +35,7 @@ export function LabPicker({
   subject: string;
   /** The class's live periods, for Assign now. */
   periods: { id: string; label: string }[];
+  gradeCategories: { categories: { id: string; name: string }[]; labDefault: string | null };
   onDone: () => void;
 }) {
   const ofSubject = labsForPicker(subject, false, catalog);
@@ -67,7 +69,7 @@ export function LabPicker({
     <form
       onSubmit={add}
       aria-labelledby="lab-picker-title"
-      className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
+      className="rounded-xl border border-slate-300 bg-white p-5 shadow-xs"
       data-testid="lab-picker"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -98,7 +100,15 @@ export function LabPicker({
       </div>
 
       <div className="mt-4">
-        <AssignNow kind="lab" periods={periods} assign={assign} onAssignChange={setAssign} onCountChange={setCount} />
+        <AssignNow
+          kind="lab"
+          periods={periods}
+          assign={assign}
+          onAssignChange={setAssign}
+          onCountChange={setCount}
+          categories={gradeCategories.categories}
+          defaultCategoryId={gradeCategories.labDefault}
+        />
       </div>
 
       {error && (

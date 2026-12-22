@@ -16,13 +16,17 @@ import { requireUser } from "@/lib/auth";
 import { findTeacherClass, getClassContent, getClassProficiency } from "@/lib/class-content";
 import { periodsLabel, proficientLabel, shortPeriod } from "@/lib/class-units";
 import { getLab } from "@/lib/labs/registry";
-import { KindTag } from "@/app/ui/units-board";
+import { KindTag } from "@/app/ui/kind-tag";
 import { getWatchList } from "@/lib/dashboard";
 import { getCoursePeriodRace } from "@/lib/game-data";
+import { getMyStarExtraCredit } from "@/lib/star-extra-credit-data";
 import {
   classPath,
   classStudentsPath,
+  resourcePath,
   classUnitsPath,
+  graderPath,
+  handInPath,
   labActivityPath,
   practicePath,
   practiceStudentPath,
@@ -34,6 +38,7 @@ import {
   videoPath,
 } from "@/lib/paths";
 import { getStudentCourses, resolveStudentClass } from "@/lib/student-pages-data";
+import type { UnitView } from "@/lib/unit-weeks";
 import { dismissFlag, dismissWatch } from "@/lib/watch-actions";
 
 export const metadata: Metadata = {
@@ -47,17 +52,22 @@ const COMING_UP_DAYS = 14;
 // address. Students: Unit work (phase 6).
 export default function ClassPage({ params, searchParams }: PageProps<"/classes/[id]">) {
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
       <Suspense fallback={<ClassSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id }, query]) => (
-          <ClassOrPeriod id={id} period={typeof query.period === "string" ? query.period : null} />
+          <ClassOrPeriod
+            id={id}
+            period={typeof query.period === "string" ? query.period : null}
+            unit={typeof query.unit === "string" ? query.unit : null}
+            view={query.view === "list" || query.view === "week" ? query.view : null}
+          />
         ))}
       </Suspense>
     </main>
   );
 }
 
-async function ClassOrPeriod({ id, period }: { id: string; period: string | null }) {
+async function ClassOrPeriod({ id, period, unit, view }: { id: string; period: string | null; unit: string | null; view: UnitView | null }) {
   const user = await requireUser();
   if (user.isTeacher) {
     const found = await findTeacherClass(user.id, id);
@@ -65,7 +75,7 @@ async function ClassOrPeriod({ id, period }: { id: string; period: string | null
     if (found?.kind === "course") return <Overview teacherId={user.id} courseId={id} periodId={period} />;
   }
   // A teacher can also be enrolled as a student in someone else's class.
-  return <StudentClassDetail userId={user.id} id={id} />;
+  return <StudentClassDetail userId={user.id} id={id} unit={unit} view={view} />;
 }
 
 async function Overview({ teacherId, courseId, periodId }: { teacherId: string; courseId: string; periodId: string | null }) {
@@ -112,7 +122,9 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
                 ? f.paused
                   ? "Their time has closed; a day after, it's submitted automatically"
                   : "Graded test"
-                : "Graded practice"
+                : f.work.kind === "handin"
+                  ? "Hand-in"
+                  : "Graded practice"
             : "Work is open in their period",
         reasons: <AttentionNote note={{ text: flagText(f), dueAt: f.kind === "missing" ? f.dueAt : null }} />,
         viewHref:
@@ -123,7 +135,11 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
                 ? f.paused
                   ? testLivePath(courseId, f.work.testId, f.periodId)
                   : testResultsPath(courseId, f.work.testId, f.periodId)
-                : practiceStudentPath(courseId, f.work.reviewId, f.periodId, f.studentId)
+                : f.work.kind === "handin"
+                  ? f.late
+                    ? graderPath(courseId, f.work.handInId, f.periodId, f.studentId)
+                    : handInPath(courseId, f.work.handInId, "results")
+                  : practiceStudentPath(courseId, f.work.reviewId, f.periodId, f.studentId)
             : studentPath(courseId, f.studentId),
         // A paused test goes once resumed or submitted, not by Mark as helped.
         dismiss: f.kind === "missing" && f.paused ? null : dismissFlag.bind(null, f.studentId, targetOf(f)),
@@ -134,7 +150,7 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
   const now = new Date().getTime();
   const horizon = now + COMING_UP_DAYS * 24 * 60 * 60 * 1000;
   const labelFor = new Map(content.periods.map((p) => [p.id, p.label]));
-  // Practice and labs due soon (phase 7: labs too); tests closing soon (phase 8).
+  // Practice, labs, videos and hand-ins due soon (phase 7: labs too); tests closing soon (phase 8).
   const dueSoon = (assignments: { archived: boolean; periodId: string; dueAt: string | null }[]) =>
     assignments.filter(
       (x) => !x.archived && inView.has(x.periodId) && x.dueAt && Date.parse(x.dueAt) >= now && Date.parse(x.dueAt) <= horizon,
@@ -160,6 +176,13 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
       title: v.title,
       href: videoPath(courseId, v.videoId),
       due: dueSoon(v.assignments),
+    })),
+    ...content.handIns.filter((h) => !h.archived).map((h) => ({
+      key: h.activityId,
+      kind: "handin" as const,
+      title: h.title,
+      href: handInPath(courseId, h.handInId),
+      due: dueSoon(h.assignments),
     })),
     ...content.tests
       .filter((t) => !t.archived && t.status === "published")
@@ -192,6 +215,27 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
   return (
     <div className="space-y-6">
       <ClassHeader content={content} tab="overview" aside={periodFilter} />
+
+      {content.resources.some((r) => r.pinnedAt) && (
+        <section aria-labelledby="pinned-title" className="rounded-xl border border-violet-200 bg-violet-50/60 px-5 py-4" data-testid="pinned-resources">
+          <h2 id="pinned-title" className="text-sm font-semibold text-slate-900">
+            Pinned for the class
+          </h2>
+          <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
+            {content.resources
+              .filter((r) => r.pinnedAt)
+              .sort((x, y) => x.pinnedAt!.localeCompare(y.pinnedAt!))
+              .map((r) => (
+                <li key={r.resourceId} className="flex items-center gap-2">
+                  <Link href={resourcePath(content.course.id, r.resourceId)} className="font-medium text-brand-700 underline-offset-2 hover:underline">
+                    {r.title}
+                  </Link>
+                  {!r.visible && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-700">Draft</span>}
+                </li>
+              ))}
+          </ul>
+        </section>
+      )}
 
       <div className="grid items-start gap-6 md:grid-cols-2">
         <div id="needs-attention" className="scroll-mt-4">
@@ -321,17 +365,18 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
 
 // A student's class page, tab Unit work (docs/redesign-phase-6-plan.md §2). An
 // old link with one of their periods' ids goes to the class.
-async function StudentClassDetail({ userId, id }: { userId: string; id: string }) {
+async function StudentClassDetail({ userId, id, unit, view }: { userId: string; id: string; unit: string | null; view: UnitView | null }) {
   const found = await resolveStudentClass(userId, id);
   if (!found) notFound();
   if (found.kind === "period") redirect(`/classes/${found.courseId}`);
   if (found.status !== "active") return <StudentClassGone name={found.name} archived={found.status === "archived"} />;
-  const course = (await getStudentCourses(userId)).find((c) => c.id === id);
+  const [courses, extraCredit] = await Promise.all([getStudentCourses(userId), getMyStarExtraCredit(id)]);
+  const course = courses.find((c) => c.id === id);
   if (!course) notFound();
   return (
     <>
       <StudentClassHeader course={course} tab="work" />
-      <UnitWork course={course} />
+      <UnitWork course={course} openUnit={unit} view={view ?? course.unitView ?? "list"} extraCredit={extraCredit} />
     </>
   );
 }

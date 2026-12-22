@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 export default function PracticePreviewPage({ params, searchParams }: PageProps<"/classes/[id]/practice/[reviewId]/preview">) {
   return (
     <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Suspense fallback={<div className="h-96 rounded-xl border border-slate-200 bg-white" aria-busy="true" />}>
+      <Suspense fallback={<div className="h-96 rounded-xl border border-slate-300 bg-white" aria-busy="true" />}>
         {Promise.all([params, searchParams]).then(([{ id, reviewId }, query]) => (
           <Preview
             courseId={id}

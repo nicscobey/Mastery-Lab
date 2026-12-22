@@ -130,5 +130,22 @@ export async function dataOffset(read: ReadRange, entry: ZipEntry): Promise<numb
 
 /** The files phase 1 reads. Pictures, videos, documents and page text stay on the teacher's computer. */
 export const isNeeded = (name: string) =>
-  /^(imsmanifest\.xml|course_settings\/[^/]+\.xml|non_cc_assessments\/[^/]+\.(xml|qti)|[^/]+\.xml|[^/]+\/[^/]+\.xml)$/i.test(name) &&
-  !/^(web_resources|wiki_content)\//i.test(name);
+  name === SIZES_FILE ||
+  (/^(imsmanifest\.xml|course_settings\/[^/]+\.xml|non_cc_assessments\/[^/]+\.(xml|qti)|[^/]+\.xml|[^/]+\/[^/]+\.xml)$/i.test(name) &&
+    !/^(web_resources|wiki_content)\//i.test(name)) ||
+  // R5: pages, the syllabus and assignments' instructions (text only; their files stay on the teacher's computer).
+  /^(wiki_content\/[^/]+\.html?|course_settings\/syllabus\.html|[^/]+\/[^/]+\.html?)$/i.test(name) && !/^web_resources\//i.test(name);
+
+/**
+ * The sizes of the export's own files (web_resources), which aren't uploaded:
+ * the browser lists them here, so the review can say how much the pages' files
+ * come to.
+ */
+export const SIZES_FILE = "stemwise-file-sizes.json";
+
+/** The export's own files (web_resources) and their sizes, unpacked. */
+export function fileSizes(entries: { name: string; size: number }[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const e of entries) if (/^web_resources\//i.test(e.name) && !e.name.endsWith("/")) out[e.name] = e.size;
+  return out;
+}

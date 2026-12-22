@@ -153,6 +153,8 @@ free; repeats cost points. Update the "Scoring rubric" section of
 
 Found in Nic's hand test of `density-balance`. Parked: Nic wants to get back
 to the course side first. Density stays Coming soon until these are done.
+**Items 1 and 2 built 2026-12-21** on branch `density-fixes`, not live
+(`docs/review/density-fixes.md`); item 3 still needs Nic's list.
 
 ### 1. The cylinder glows too early
 
@@ -172,6 +174,255 @@ the curve at eye level.
 Nic noticed more problems in this hand test but didn't list them yet. Ask
 for the list before the next density batch.
 
+## Canvas course features, done better (agreed with Nic 2026-12-21)
+
+Nic said yes to all of these (Claude Doc "Canvas course features STEMwise
+is missing", https://claude.ai/artifact/9rUsiswDw8N5YYyGnudabm). Each gets
+its own design doc before any code. Build in this order:
+
+### 1. Overall grade, letter grades and quarters (first: the rest needs it)
+
+- **Built, not live** (branch `class-grade`, `docs/class-grade-design.md`):
+  the overall grade per student, on Grades and on the student's Grades page.
+- Letter grades: a scale in Class settings, default 90/80/70/60 with no
+  plus/minus, editable.
+- Quarters or semesters filled in from the school calendar, never typed
+  twice. Grades opens on the current one. A closed quarter's grade locks.
+- Drop the lowest N in a category, told to the student in words.
+
+### 2. Student Grades tab with "What do I need?" (replaces Canvas What-if)
+
+- **Built, not live** (branch `class-grade`): a Grades tab for students on
+  each class. The letter joins it with letter grades.
+- "What do I need?": student picks a goal (A, B, 85%) and sees what it
+  takes on the work still to come, or the best possible grade.
+- Fastest wins first: "2 more skills to Proficient in Moles practice:
+  +3% overall", with a Practice button.
+- Try a score: pretend scores on any item, live overall grade, "Pretend
+  scores, not saved" bar, Reset. Never stored; unreleased scores stay out.
+
+### 3. Test student and Student view (one feature)
+
+- Every class has one Test student, made automatically. "See as a
+  student" switches the teacher into it, with a bar on every page:
+  "You're seeing Period 3 as Test student · Switch period · Reset · Exit".
+- Everything works and saves for real (Home, units, practice, tests,
+  labs, videos, Grades). Replaces today's read-only Units preview.
+- The Test student never counts: not in averages, Needs attention,
+  roster, period races, class goals, CSV or grade export.
+- Reset asks first and says what it clears. Later: "Pretend it's…" a date.
+
+### 4. Change any grade from the Grades tab, and Grades view options
+
+- Click any cell: a panel right there with Change grade (reason only the
+  teacher sees, note to the student), Excuse, Extend due date, Open work,
+  and the cell's history in words. Same for every kind of item.
+- Type scores down a column like a spreadsheet (paper work); arrow keys
+  move, Enter opens the panel.
+- Overall grade override per student, with a reason.
+- Small extras: curve a test (Not applied yet / Apply to N grades / Undo),
+  set a default grade for a column.
+- One View menu, remembered per teacher: sort (last name, first name,
+  grade), show (everything / only Missing and Late / below a grade),
+  columns by (unit order, category, due date), scores as (percent, points,
+  words), compact rows, names and header stay put while scrolling.
+- Column header: Message students who are missing it or scored under X%
+  (the Gmail flow).
+- The grader says "Scores hidden from students · 22 of 28 graded ·
+  Release 22 scores". Labs and videos keep showing scores right away (no
+  new setting).
+
+### 5. Class news (announcements done better)
+
+- Post to class from Overview, in the one editor (Full level); periods
+  (all by default), when it appears, and when it stops (default 7 days).
+- Students see the newest unread post as a card on Home and the class
+  page, with Got it; older ones under "Class news (N)".
+- Teacher sees "24 of 30 have seen it" and can message the rest.
+- No comments on posts. Copied to next year as unscheduled drafts. Email
+  option later, once email sending exists.
+
+### 6. Accommodations once per student, co-teachers, private notes
+
+- Accommodations per student, class-wide: extra time (today per test),
+  calculator always on, reference sheet always on, read-aloud. New tests
+  pick them up; the roster shows an "Accommodations" tag.
+- Class settings › Teachers: invite a Co-teacher (everything) or a Helper
+  (see and grade, can't change settings or delete).
+- A private note per student on their page, teachers only.
+
+### 7. "Ask about this", then a Class question item (discussions done better)
+
+- "Ask about this" on a practice question, video, resource or test
+  review: the question is pinned to that spot, lands in Needs attention,
+  and the teacher can Show answer to everyone.
+- Class question, a new kind of unit item: post before seeing others',
+  pictures and equations (Question level), graded on completion by
+  default, Star good answers, Show on board (names hidden). Period-only,
+  teacher can hide posts, students can report, no student-to-student
+  messages.
+
+### 8. Skills grading (a class option)
+
+Nic: needed (Dec 21). Class setting "How are grades worked out?": Points
+and percents (default) or By skill. Each skill gets a level from all its
+evidence (practice, tagged test questions, lab objectives), newest
+counting most. Grades gets an Items | Skills switch; a pre-filled table
+turns skill levels into the report-card grade. Never "mastery" on screen.
+
+### Also agreed (smaller)
+
+- Give work to only some students (make-up tests, other versions):
+  "Who gets it: Everyone in the period / Only these students".
+- "Practice what you missed" after a test: automatic practice on the
+  skills each student got wrong, off by default, never changes the test
+  grade.
+- Student groups (lab tables), with one hand-in or lab per group.
+- Accessibility check in the one editor ("2 things to fix").
+- The planned feedback button, built with the student Grades tab.
+
+Skipped on purpose: Canvas Inbox, Attendance, Conferences, Collaborations,
+separate Pages/Files/Outcomes areas, Blueprint courses, analytics charts.
+
+## New ideas (2026-12-21): small things seen in the hand test
+
+None of these stops anyone; found while testing the live site.
+
+- **Grader:** "/ 5" beside Total wraps onto a second line.
+- **Units:** after "+ Add to unit → File", the form opens at the bottom of
+  the unit, often off screen. Scroll to it.
+- **Practice preview:** "Saved · 0 of 17 answered" shows next to "nothing is
+  saved".
+- **Hand-in, just assigned:** the name is selected, so typing renames it.
+- **Assigned items** still show "Students see nothing until you Assign".
+- **Periods & dates:** the "Last time to hand in" box sits a little higher
+  than the others.
+- **Picture panel** stays open after a picture is added.
+- **Density lab:** the tooltip says "Put the sample 3 back".
+- **Student hand-in and video pages** show the type as a colored pill, not
+  the gray icon and word used elsewhere.
+
+## New ideas (2026-12-21)
+
+### Hand-in instructions in the one editor — built (branch `hand-in-editor`, Dec 21; see `docs/review/hand-in-editor.md`)
+
+A hand-in's instructions are still a plain text box. Students read them,
+so they should use the one rich-text editor like every other instruction
+(bold, lists, links, pictures). Needs a new column and the editor's file
+rules. Found during the Dec 21 release merge
+(`docs/review/release-dec20.md`).
+
+## New ideas (2026-12-19)
+
+### Random N from a skill, pulling a whole passage group
+
+**Built 2026-12-21 (option A):** `docs/review/passage-draw.md`.
+
+When a test draws a random number of questions from a skill, a question
+that goes with a shared passage brings the whole passage group with it.
+(From `docs/canvas-import-phase-2-design.md`.)
+
+### "Finish in order" locks
+
+Canvas-style module prerequisites and requirements: a unit setting so
+students must finish its items in order. Decided later (Nic, 2026-12-19).
+
+## New ideas (2026-12-19): pictures in questions
+
+Left for later when pictures in questions were built
+(`docs/review/question-pictures.md`):
+
+- **A bank filter "Pictures without a description"**, so a teacher can
+  find the pictures students using screen readers can't hear. **Built
+  2026-12-20, not live yet:** `docs/review/pictures-no-description.md`.
+- **Clean up abandoned pictures** (**built 2026-12-21:**
+  `docs/review/picture-cleanup.md`): a picture uploaded in the editor and
+  never saved stays in storage and counts toward the teacher's 1 GB.
+  Remove such files after a day or so.
+- **Pictures in the test builder's quick "Write new" form** (today they're
+  added in the question bank editor). **Built 2026-12-20, not live yet:**
+  `docs/review/pictures-no-description.md`.
+- **Pictures in the single-quiz Canvas import** (Skills › Import from
+  Canvas). The course import brings them (P2); the single-quiz import still
+  leaves questions with pictures behind. **Built 2026-12-20, not live
+  yet:** `docs/review/quiz-import-pictures.md`.
+- **Pictures in unit-video questions.** Video questions have no pictures
+  yet, so a bank question with pictures can't be added to a video
+  (`docs/review/video-number-answers.md`, decision 7). Add the question
+  editor's picture tools to the video's question editor, and let students
+  of the period see them. **Built 2026-12-20, not live yet:**
+  `docs/review/video-question-pictures.md`.
+- **Clean up pictures from canceled Canvas imports** (**built 2026-12-21**,
+  same batch) (same clean-up as
+  abandoned uploads).
+
+## New ideas (2026-12-18)
+
+### Molecule building lab
+
+A lab for covalent compounds: students build molecules, see the electrons
+in each bond, see the molecular geometry, and rotate the molecule in 3D.
+Meets the titration lab bar (3D room, Salty, shared lab shell). Related:
+Lewis structure builder and 3D molecular shape builder under Earlier ideas.
+
+### Rich text everywhere
+
+The base standard: everywhere a teacher writes something students read,
+they get the rich editor at the right level (Full, Question, Short).
+Designed: `docs/resources-design.md` §1a; queued as R1 and R1b.
+
+### Leaving Canvas: what's still missing
+
+What a teacher still needs from Canvas once STEMwise replaces it:
+
+- Module headers and website links: the Units page redesign's Heading,
+  Link and File items. **Designed:** `docs/units-page-design.md`
+  (queued as U2 and U3).
+- Assignment groups and weights: gradebook categories.
+- Typed essays, graded in the grader.
+- Hot spot, matching, dropdowns, ordering and categorizing questions.
+- Rubrics (and outcomes seeding skills).
+- Discussions and announcements (to decide).
+- LTI apps, as links only.
+- Locking modules in order.
+- **Blockers:** grades to the school's SIS, and video hosting; rosters and
+  school sign-in; parent access, email reminders and messaging.
+
+### 1. Grader for other item kinds (labs, typed answers)
+
+The hand-in grader (`docs/hand-in-grader-calendar-design.md`, Part 2) used
+for other kinds of items too: labs and typed answers.
+
+### 2. Typed or file hand-ins (Docs, slides)
+
+Hand-ins that are typed or a file (a Google Doc, slides) instead of photos
+of paper.
+
+### 3. Peer review of hand-ins
+
+Students review each other's hand-ins.
+
+### 4. Teacher's saved comments shared across a department
+
+Teachers share their saved grader comments with others in their
+department.
+
+### 5. Partial credit for sig figs and units in number answers
+
+A number answer with the right number but the wrong significant figures or
+units earns part of the credit (today it's simply wrong, with a hint). See
+`docs/number-and-picture-questions-design.md`.
+
+### 6. Formula questions with changing numbers
+
+Number questions whose numbers change for each student (Canvas "formula"
+questions), with the answer worked out from a formula.
+
+### 7. Hot spot questions (needs pictures first)
+
+Students click the right spot on a picture (74 such questions in the Canvas
+export). Builds on pictures in questions.
+
 ## New ideas (2026-12-17)
 
 ### 1. Unit videos with questions (designed)
@@ -184,6 +435,9 @@ Queued as batches V1–V3 in `docs/queue.md`.
 
 Upload video files to a unit video (needs storage + a streaming copy +
 captions; links only for now).
+
+**Designed:** `docs/resources-design.md` §5, queued as R6. Waiting on the
+video hosting decision.
 
 ## New ideas (added 2026-12-17): Canvas import
 
@@ -340,7 +594,8 @@ deadline to just after their latest hand-in, so it counts as on time
 
 ### 2. Student Home: what's due next
 
-Design: artboard R-StudentDueNext.
+Design: artboard R-StudentDueNext. **Calendar view:** see Part 3 of
+`docs/hand-in-grader-calendar-design.md` (queue batch C1).
 
 **(a) Quizzes & tests · next 3 days**, on its own at the top. For each:
 
@@ -461,6 +716,8 @@ teacher" for students. Design notes: `docs/review/message-students.md`.
 
 ### 7. Resources (like Canvas Pages, but next to the work)
 
+**Designed:** `docs/resources-design.md` (§4), queued as R3.
+
 - **Principle:** information lives where it's used, not in a separate
   "Pages" area students never find.
 - **A Resource is a kind of item in a unit**, next to Skills, Practice,
@@ -489,6 +746,8 @@ teacher" for students. Design notes: `docs/review/message-students.md`.
   embedded item buttons.
 
 ### 8. Syllabus tab for each class
+
+**Designed:** `docs/resources-design.md` (§4), queued as R4.
 
 - A **Syllabus** tab on every class, next to its other tabs, so students
   always know where to find it.
@@ -633,6 +892,8 @@ at a time. Ideas for a better flow:
   `docs/carry-progress-design.md`.
 
 ### 3. Guess the subject from the class name
+
+**Built 2026-12-20, not live yet:** `docs/review/subject-guess.md`.
 
 - When making a new class, the **Subject** dropdown doesn't default to
   Chemistry. It starts empty and waits for the class name.

@@ -15,11 +15,11 @@ export const metadata: Metadata = {
 // year at a glance, and the due times a change would move.
 export default function SchoolCalendarPage({ searchParams }: PageProps<"/profile/school-calendar">) {
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
       <Link href="/profile" className="text-sm font-medium text-brand-700 hover:text-brand-800">
         ← Profile
       </Link>
-      <Suspense fallback={<div className="mt-6 h-96 rounded-xl border border-slate-200 bg-white" />}>
+      <Suspense fallback={<div className="mt-6 h-96 rounded-xl border border-slate-300 bg-white" />}>
         {searchParams.then((q) => (
           <Calendar year={typeof q.year === "string" ? q.year : undefined} />
         ))}

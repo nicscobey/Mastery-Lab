@@ -35,11 +35,13 @@ so finish whole batches without asking for each step.
    push again. Rerun a one-off timeout once (`gh run rerun <run id>
    --failed`) and say which. A test that fails twice is a bug to fix, not
    to skip: never delete, skip or loosen a test to make a run pass.
-   Pushing a branch is fine (the repository is private, and nothing deploys
-   from a branch); merging and deploying still wait for "deploy".
-   The full browser suite can still run locally (`npm run test:e2e`, with
-   nothing after it), e.g. if GitHub is down: it runs 2 lanes at a time on
-   this Mac, and one run at a time across sessions.
+   Pushing a branch is fine (nothing deploys from a branch); merging and
+   deploying still wait for "deploy". The repository is public: before
+   pushing, check the branch's whole history for security details that
+   would help an attacker.
+   The full browser suite can still run locally, e.g. if GitHub is down:
+   `npm run test:e2e -- --in-turn` (one lane at a time; side by side
+   overheats this Mac), one run at a time across sessions.
 7. **Write `docs/review/<branch>.md`:** migrations and what they do,
    decisions made, checks, and whether the database can go live before the
    code. Put a short entry at the top of `docs/review/README.md`.
@@ -65,6 +67,10 @@ so finish whole batches without asking for each step.
   overrides; removed or re-added students; archived items; an empty item.
 - **Every error a teacher or student can hit** shows a plain message that
   says what to do, never "Something went wrong".
+- **Rich text:** does any new place where a teacher types something
+  students read use the one editor, at the level in
+  `docs/resources-design.md` §1a (Full, Question or Short)? No plain
+  textarea for student-facing text.
 - **Wording:** never "master"/"mastery" on screen (see CLAUDE.md); teachers
   see "Assessment"; teachers never see the noun "assignment".
 - **UX:** saved state always shown; works by keyboard; works at phone width

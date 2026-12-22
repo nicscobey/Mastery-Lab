@@ -82,7 +82,7 @@ export function StudentSettings({
   const offered = EXTRA_TIME_CHOICES.some((c) => c.value === current);
 
   return (
-    <section aria-labelledby={`${id}-settings`} className="space-y-5 rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+    <section aria-labelledby={`${id}-settings`} className="space-y-5 rounded-xl border border-slate-300 bg-white p-5 shadow-xs">
       <h2 id={`${id}-settings`} className="text-base font-semibold text-slate-900">
         Settings for {name}
       </h2>

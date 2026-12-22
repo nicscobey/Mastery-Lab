@@ -1,4 +1,5 @@
 import { io } from "next/cache";
+import { unitView, type UnitView } from "@/lib/unit-weeks";
 import { cache } from "react";
 import { isUuid } from "@/lib/classes";
 import { scorePending, type MyLabStatus } from "@/lib/lab-grades";
@@ -14,8 +15,10 @@ import {
   type Marks,
   type SkillState,
 } from "@/lib/student-pages";
+import { linkedResources, type LinkedResource } from "@/lib/resources-data";
 import { allRows, rowsFor } from "@/lib/supabase/rows";
 import { createClient } from "@/lib/supabase/server";
+import { isNoteKind } from "@/lib/unit-notes";
 import { distinctClassColors } from "@/lib/student-home";
 
 // Reads for the student pages (docs/redesign-phase-6-plan.md). RLS limits
@@ -74,10 +77,24 @@ export type StudentVideoInfo = {
   excused: boolean;
 };
 
+/** A hand-in in the student's period (docs/hand-in-grader-calendar-design.md). */
+export type StudentHandInInfo = {
+  status: "not_started" | "draft" | "handed_in";
+  /** Pages in the draft not handed in yet. */
+  draftPages: number;
+  /** The latest version's pages, and whether it was late. */
+  pageCount: number | null;
+  late: boolean;
+  /** The last time to hand in (null: any time). */
+  closeAt: string | null;
+};
+
 export type StudentAssignment = {
   /** Practice: the assignment id. Lab: the lab assignment id. Test: the test in the period. Video: the video in the period. */
   id: string;
-  kind: "practice" | "lab" | "test" | "video";
+  kind: "practice" | "lab" | "test" | "video" | "handin";
+  /** Hand-ins only. */
+  handIn?: StudentHandInInfo | null;
   /** Videos only. */
   video?: StudentVideoInfo | null;
   /** Labs only. */
@@ -103,6 +120,49 @@ export type StudentAssignment = {
   unitId: string | null;
   /** The activity's position in its unit (unit order on the class page). */
   position: number;
+  /** The class item (activities row), when known. */
+  activityId?: string | null;
+  /** Visible resources the teacher shows beside it (R3): "Stuck? Review: …". */
+  resources?: LinkedResource[];
+};
+
+/** A visible resource in a class's unit (R3: docs/resources-design.md §4). */
+export type StudentResourceItem = {
+  id: string;
+  title: string;
+  unitId: string | null;
+  position: number;
+  /** The student has opened it (U4): "✓ Opened". Never graded. */
+  opened?: boolean;
+};
+
+/** Practice or a lab the student's period gets on a date (U4): "Opens Mon Jan 12". Only what the row shows. */
+export type StudentUpcomingItem = {
+  /** The class item (activities row). */
+  id: string;
+  kind: "practice" | "lab";
+  title: string;
+  opensAt: string;
+  unitId: string | null;
+  position: number;
+};
+
+/** A shown heading, text (U2), link or file (U3) in a class's unit, placed among the work by position. */
+export type StudentNoteItem = {
+  id: string;
+  kind: "heading" | "text" | "link" | "file";
+  /** A heading's, link's or file's title ("" for text). */
+  title: string;
+  /** A link's web address (opens in a new tab); null otherwise. */
+  url?: string | null;
+  /** A File item's file, for its row ("PDF · 2 MB"); null otherwise or if it can't be read. */
+  file?: { mime: string; bytes: number } | null;
+  /** Text's words, Short level rich text ("" for a heading). */
+  html: string;
+  startsOn: string | null;
+  endsOn: string | null;
+  unitId: string | null;
+  position: number;
 };
 
 export type StudentSkill = {
@@ -119,7 +179,13 @@ export type StudentSkill = {
   assignmentId: string | null;
 };
 
-export type StudentUnit = { id: string; title: string; position: number };
+export type StudentUnit = {
+  id: string;
+  title: string;
+  position: number;
+  /** The unit's overview (U2), Full level rich text; "" or missing if none. */
+  overviewHtml?: string;
+};
 
 export type StudentCourse = {
   id: string;
@@ -131,6 +197,18 @@ export type StudentCourse = {
   units: StudentUnit[];
   assignments: StudentAssignment[];
   skills: StudentSkill[];
+  /** Visible resources, in unit order with the other items (none: an empty list). */
+  resources?: StudentResourceItem[];
+  /** Visible resources pinned to the top of the class page (R4), first pinned first. */
+  pinned?: { id: string; title: string }[];
+  /** Shown headings and text (U2), in unit order with the other items. */
+  notes?: StudentNoteItem[];
+  /** The teacher has shown a syllabus (R4). */
+  hasSyllabus?: boolean;
+  /** Practice and labs that open later (U4), in unit order with the other items. */
+  upcoming?: StudentUpcomingItem[];
+  /** How the class page shows units at first (U5): the teacher's "Students see units as". */
+  unitView?: UnitView;
 };
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -194,10 +272,10 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
   if (courseIds.length === 0) return [];
   const periodIds = periods.map((p) => p.periodId);
 
-  const [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, labAttempts, myTests, myVideos] = await Promise.all([
-    supabase.from("courses").select("id, name, color, current_unit_id").in("id", courseIds),
-    supabase.from("units").select("id, course_id, title, position").in("course_id", courseIds).order("position"),
-    supabase.from("activities").select("course_id, review_id, unit_id, position").in("course_id", courseIds),
+  const [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, labAttempts, myTests, myVideos, myHandIns] = await Promise.all([
+    supabase.from("courses").select("id, name, color, current_unit_id, student_unit_view").in("id", courseIds),
+    supabase.from("units").select("id, course_id, title, position, overview_html").in("course_id", courseIds).order("position"),
+    supabase.from("activities").select("id, kind, course_id, review_id, resource_id, note_id, unit_id, position").in("course_id", courseIds),
     supabase.from("my_assignments").select("*").in("class_id", periodIds),
     supabase.from("assignments").select("id, review_id").in("class_id", periodIds),
     supabase.from("my_attempt_history").select("attempt_id, assignment_id").eq("status", "in_progress"),
@@ -220,15 +298,19 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
     supabase
       .from("my_tests")
       .select(
-        "assessment_assignment_id, class_id, course_id, unit_id, activity_position, title, kind, my_time_limit_minutes, graded, opens_at, my_close_at, status, released, score_percent, points_earned, points_possible, attempts_used, another_attempt, late_deduction",
+        "assessment_assignment_id, activity_id, class_id, course_id, unit_id, activity_position, title, kind, my_time_limit_minutes, graded, opens_at, my_close_at, status, released, score_percent, points_earned, points_possible, attempts_used, another_attempt, late_deduction",
       )
       .in("class_id", periodIds),
     supabase
       .from("my_video_assignments")
-      .select("video_assignment_id, class_id, course_id, unit_id, activity_position, title, duration_seconds, start_seconds, end_seconds, effective_due_at, position_seconds, status, questions_total, questions_done, points_earned, points_possible, finished_at, graded, excused")
+      .select("video_assignment_id, activity_id, class_id, course_id, unit_id, activity_position, title, duration_seconds, start_seconds, end_seconds, effective_due_at, position_seconds, status, questions_total, questions_done, points_earned, points_possible, finished_at, graded, excused")
+      .in("class_id", periodIds),
+    supabase
+      .from("my_hand_ins")
+      .select("hand_in_assignment_id, activity_id, class_id, course_id, unit_id, activity_position, title, effective_due_at, close_at, status, draft_pages, page_count, late")
       .in("class_id", periodIds),
   ]);
-  for (const r of [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, myTests, myVideos]) {
+  for (const r of [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, myTests, myVideos, myHandIns]) {
     if (r.error) throw new Error("Could not load your classes.");
   }
 
@@ -253,7 +335,9 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
   const attemptOf = new Map((inProgress.data ?? []).map((r) => [r.assignment_id as string, r.attempt_id as string]));
   const courseOfPeriod = new Map(periods.map((p) => [p.periodId, p.courseId]));
   const placeOf = new Map(
-    (activities.data ?? []).map((a) => [`${a.course_id}:${a.review_id}`, { unitId: a.unit_id as string | null, position: a.position as number }]),
+    (activities.data ?? [])
+      .filter((a) => a.kind === "practice")
+      .map((a) => [`${a.course_id}:${a.review_id}`, { id: a.id as string, unitId: a.unit_id as string | null, position: a.position as number }]),
   );
   const skillsOf = new Map<string, string[]>();
   for (const l of skillLinks.data ?? []) {
@@ -309,6 +393,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       state: assignmentState(base, now),
       unitId: place?.unitId ?? null,
       position: place?.position ?? Number.MAX_SAFE_INTEGER,
+      activityId: place?.id ?? null,
     };
   });
 
@@ -356,6 +441,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       state: status === "done" || scorePending(status) || status === "late" ? "done" : status === "missing" ? "past_due" : "open",
       unitId: (row.unit_id as string | null) ?? null,
       position: (row.activity_position as number | null) ?? Number.MAX_SAFE_INTEGER,
+      activityId: (row.activity_id as string | null) ?? null,
     });
   }
 
@@ -402,6 +488,45 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       state: finished || row.excused === true ? "done" : dueAt !== null && Date.parse(dueAt) < now.getTime() ? "past_due" : "open",
       unitId: (row.unit_id as string | null) ?? null,
       position: (row.activity_position as number | null) ?? Number.MAX_SAFE_INTEGER,
+      activityId: (row.activity_id as string | null) ?? null,
+    });
+  }
+
+  // Hand-ins: done once handed in (a new draft after that doesn't undo it).
+  for (const row of myHandIns.data ?? []) {
+    const status = row.status as StudentHandInInfo["status"];
+    const dueAt = (row.effective_due_at as string | null) ?? null;
+    const period = coursePeriod.get(row.class_id as string);
+    const handedIn = status === "handed_in";
+    assignments.push({
+      id: row.hand_in_assignment_id as string,
+      kind: "handin",
+      handIn: {
+        status,
+        draftPages: Number(row.draft_pages ?? 0),
+        pageCount: row.page_count === null ? null : Number(row.page_count),
+        late: row.late === true,
+        closeAt: (row.close_at as string | null) ?? null,
+      },
+      lab: null,
+      reviewId: "",
+      periodId: row.class_id as string,
+      courseId: row.course_id as string,
+      title: row.title as string,
+      className: periodName.get(row.class_id as string) ?? period?.name ?? "",
+      mode: "graded",
+      dueAt,
+      skillsTotal: 0,
+      skillsProficient: 0,
+      currentPct: 0,
+      finalized: handedIn,
+      gradePct: null,
+      inProgressAttemptId: null,
+      answered: status !== "not_started",
+      state: handedIn ? "done" : dueAt !== null && Date.parse(dueAt) < now.getTime() ? "past_due" : "open",
+      unitId: (row.unit_id as string | null) ?? null,
+      position: (row.activity_position as number | null) ?? Number.MAX_SAFE_INTEGER,
+      activityId: (row.activity_id as string | null) ?? null,
     });
   }
 
@@ -448,8 +573,58 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       state: status === "submitted" ? "done" : status === "closed" ? "past_due" : "open",
       unitId: (row.unit_id as string | null) ?? null,
       position: (row.activity_position as number | null) ?? Number.MAX_SAFE_INTEGER,
+      activityId: (row.activity_id as string | null) ?? null,
     });
   }
+
+  // Resources (R3): the visible ones in the class (RLS shows students no
+  // drafts), and those shown beside each item. Never stops the page: without
+  // them, the work still shows.
+  const resourceActs = (activities.data ?? []).filter((a) => a.kind === "resource" && a.resource_id);
+  // Headings and text (U2): RLS gives students only shown ones in shown units.
+  const noteActs = (activities.data ?? []).filter((a) => isNoteKind(a.kind as string) && a.note_id);
+  const [resourceRows, linked, syllabi, noteRows, upcomingRows, openedRows] = await Promise.all([
+    resourceActs.length
+      ? supabase.from("resources").select("id, title, pinned_at").in("id", resourceActs.map((a) => a.resource_id as string)).eq("visible", true)
+      : Promise.resolve({ data: [] as { id: string; title: string; pinned_at: string | null }[] }),
+    linkedResources(supabase, assignments.map((a) => a.activityId ?? "").filter(Boolean)),
+    supabase.from("course_syllabi").select("course_id").in("course_id", courseIds).eq("visible", true),
+    noteActs.length
+      ? supabase
+          .from("unit_notes")
+          .select("id, kind, title, body_html, starts_on, ends_on, url, file_id")
+          .in("id", noteActs.map((a) => a.note_id as string))
+          .eq("visible", true)
+      : Promise.resolve({ data: [] as Record<string, unknown>[] }),
+    // U4: what opens later, and the resources this student has opened.
+    supabase.rpc("my_upcoming_work"),
+    resourceActs.length
+      ? supabase.from("resource_opens").select("resource_id").in("resource_id", resourceActs.map((a) => a.resource_id as string))
+      : Promise.resolve({ data: [] as { resource_id: string }[] }),
+  ]);
+  const opened = new Set(((openedRows.data ?? []) as { resource_id: string }[]).map((r) => r.resource_id));
+  const upcomingAll = ((upcomingRows.data ?? []) as Record<string, unknown>[]).map((r) => ({
+    courseId: r.course_id as string,
+    item: {
+      id: r.activity_id as string,
+      kind: r.kind as "practice" | "lab",
+      title: r.kind === "lab" ? (getLab(r.lab_id as string)?.name ?? "Lab") : String(r.title ?? ""),
+      opensAt: r.opens_at as string,
+      unitId: (r.unit_id as string | null) ?? null,
+      position: Number(r.item_position ?? 0),
+    } satisfies StudentUpcomingItem,
+  }));
+  const noteFor = new Map((noteRows.data ?? []).map((n) => [n.id as string, n]));
+  // File items' files (U3): RLS gives a student only those of items they can read.
+  const noteFileIds = (noteRows.data ?? []).map((n) => n.file_id as string | null).filter((x): x is string => Boolean(x));
+  const noteFiles = noteFileIds.length
+    ? await supabase.from("content_files").select("id, mime, bytes").in("id", noteFileIds)
+    : { data: [] as Record<string, unknown>[] };
+  const noteFileFor = new Map((noteFiles.data ?? []).map((f) => [f.id as string, { mime: String(f.mime), bytes: Number(f.bytes) }]));
+  const resourceTitle = new Map((resourceRows.data ?? []).map((r) => [r.id as string, r.title as string]));
+  const pinnedAt = new Map((resourceRows.data ?? []).filter((r) => r.pinned_at).map((r) => [r.id as string, r.pinned_at as string]));
+  const withSyllabus = new Set((syllabi.data ?? []).map((r) => r.course_id as string));
+  for (const a of assignments) a.resources = a.activityId ? (linked.get(a.activityId) ?? []) : [];
 
   const sorted = (courses.data ?? [])
     .map((c) => {
@@ -491,14 +666,47 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
         color: (c.color as string | null) ?? "blue",
         periodLabel: period.section,
         currentUnitId: (c.current_unit_id as string | null) ?? null,
+        unitView: unitView(c.student_unit_view),
         units: unitOrder(
           (units.data ?? [])
             .filter((u) => u.course_id === courseId)
-            .map((u) => ({ id: u.id as string, title: u.title as string, position: u.position as number })),
+            .map((u) => ({ id: u.id as string, title: u.title as string, position: u.position as number, overviewHtml: String(u.overview_html ?? "") })),
           (c.current_unit_id as string | null) ?? null,
         ),
         assignments: mineHere,
         skills,
+        resources: resourceActs
+          .filter((a) => a.course_id === courseId && resourceTitle.has(a.resource_id as string))
+          .map((a) => ({
+            id: a.resource_id as string,
+            title: resourceTitle.get(a.resource_id as string)!,
+            unitId: (a.unit_id as string | null) ?? null,
+            position: a.position as number,
+            opened: opened.has(a.resource_id as string),
+          })),
+        upcoming: upcomingAll.filter((u) => u.courseId === courseId).map((u) => u.item),
+        pinned: resourceActs
+          .filter((a) => a.course_id === courseId && pinnedAt.has(a.resource_id as string))
+          .sort((x, y) => pinnedAt.get(x.resource_id as string)!.localeCompare(pinnedAt.get(y.resource_id as string)!))
+          .map((a) => ({ id: a.resource_id as string, title: resourceTitle.get(a.resource_id as string)! })),
+        hasSyllabus: withSyllabus.has(courseId),
+        notes: noteActs
+          .filter((a) => a.course_id === courseId && noteFor.has(a.note_id as string))
+          .map((a) => {
+            const n = noteFor.get(a.note_id as string)!;
+            return {
+              id: n.id as string,
+              kind: n.kind as StudentNoteItem["kind"],
+              title: String(n.title ?? ""),
+              url: (n.url as string | null) ?? null,
+              file: n.file_id ? (noteFileFor.get(n.file_id as string) ?? null) : null,
+              html: String(n.body_html ?? ""),
+              startsOn: (n.starts_on as string | null) ?? null,
+              endsOn: (n.ends_on as string | null) ?? null,
+              unitId: (a.unit_id as string | null) ?? null,
+              position: a.position as number,
+            };
+          }),
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));

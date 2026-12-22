@@ -3,11 +3,12 @@ import { Card } from "@/app/ui/card";
 import { StaysInCanvas } from "@/app/ui/course-import-left";
 import { primaryButtonClass } from "@/app/ui/form-styles";
 import { attentionGroups, countOf, noteText, type CourseContents, type ImportItem } from "@/lib/canvas-course/report";
-import { classUnitsPath, practicePath, skillPath, testPath } from "@/lib/paths";
+import { isTableUnit } from "@/lib/canvas-course/table-choice";
+import { classSyllabusPath, classUnitsPath, practicePath, resourcePath, skillPath, testPath } from "@/lib/paths";
 
 // The report: what came over, what needs the teacher, what stays in Canvas.
 
-const KIND = { unit: "Unit", skill: "Skill", practice: "Practice", assessment: "Assessment" } as const;
+const KIND = { unit: "Unit", skill: "Skill", practice: "Practice", assessment: "Assessment", resource: "Resource", syllabus: "Syllabus" } as const;
 
 function hrefOf(courseId: string, item: ImportItem): string | null {
   if (!item.resultId) return null;
@@ -19,15 +20,34 @@ function hrefOf(courseId: string, item: ImportItem): string | null {
     case "skill":
       return skillPath(courseId, item.resultId);
     case "unit":
+    case "note":
       return classUnitsPath(courseId);
+    case "resource":
+      return resourcePath(courseId, item.resultId);
+    case "syllabus":
+      return classSyllabusPath(courseId);
     default:
       return null;
   }
 }
 
-export function CourseImportReport({ courseId, courseTitle, items, contents }: { courseId: string; courseTitle: string; items: ImportItem[]; contents: CourseContents | null }) {
+export function CourseImportReport({
+  courseId,
+  courseTitle,
+  items,
+  contents,
+  keepPublished = false,
+}: {
+  courseId: string;
+  courseTitle: string;
+  items: ImportItem[];
+  contents: CourseContents | null;
+  /** U6: what Canvas showed was kept shown. */
+  keepPublished?: boolean;
+}) {
   const made = items.filter((i) => i.status === "imported");
-  const kinds = (["unit", "skill", "practice", "assessment"] as const).map((kind) => ({
+  const withPages = items.some((i) => i.kind === "page");
+  const kinds = (["unit", "skill", "practice", "assessment", ...(withPages ? (["resource", "syllabus"] as const) : [])] as const).map((kind) => ({
     kind,
     // Banks combined into one skill are one skill.
     items: made.filter((i) => i.resultKind === kind && !i.mergeInto),
@@ -37,7 +57,10 @@ export function CourseImportReport({ courseId, courseTitle, items, contents }: {
   const questions = made.reduce((n, i) => n + i.imported, 0);
   const attention = attentionGroups(items);
   const nothingNew = questions === 0 && made.length > 0 && made.every((i) => i.kind !== "quiz" || i.notes.some((n) => n.code === "quiz-already-here"));
-  const left = items.filter((i) => !i.include && (i.kind === "unit" || i.questions > 0 || i.kind === "quiz"));
+  // A home-page table's rows that didn't start a unit were never units.
+  const left = items.filter((i) => !i.include && ((i.kind === "unit" && !isTableUnit(i.sourceId)) || i.questions > 0 || i.kind === "quiz" || i.kind === "page"));
+  // U6: headings, text and links.
+  const notes = made.filter((i) => i.resultKind === "note");
   return (
     <div className="space-y-6" data-testid="import-report">
       <Card>
@@ -47,15 +70,19 @@ export function CourseImportReport({ courseId, courseTitle, items, contents }: {
             <p className="mt-1 text-sm text-slate-600">
               {nothingNew
                 ? "Everything in this file was already here, so nothing was copied twice."
-                : "Every practice and assessment is a draft. Students see nothing until you assign it."}
+                : keepPublished
+                  ? "What students could see in Canvas is shown. Practice and assessments are hidden until you show them."
+                  : withPages
+                  ? "Everything is a draft. Students see nothing until you assign it or make it visible."
+                  : "Every practice and assessment is a draft. Students see nothing until you assign it."}
             </p>
           </div>
           <Link href={classUnitsPath(courseId)} className={primaryButtonClass}>
             Go to Units
           </Link>
         </div>
-        <dl className="grid grid-cols-2 gap-px border-t border-slate-100 bg-slate-100 sm:grid-cols-5">
-          {[...kinds.map((k) => [KIND[k.kind] + (k.kind === "practice" ? "" : "s"), k.items.length + (k.kind === "skill" ? ownSkills.length : 0)] as const), ["New questions", questions] as const].map(([name, n]) => (
+        <dl className={`grid grid-cols-2 gap-px border-t border-slate-100 bg-slate-100 ${withPages ? "sm:grid-cols-3 lg:grid-cols-6" : "sm:grid-cols-5"}`}>
+          {[...kinds.filter((k) => k.kind !== "syllabus").map((k) => [KIND[k.kind] + (k.kind === "practice" ? "" : "s"), k.items.length + (k.kind === "skill" ? ownSkills.length : 0)] as const), ["New questions", questions] as const].map(([name, n]) => (
             <div key={name} className="bg-white px-5 py-3">
               <dt className="text-xs text-slate-500">{name}</dt>
               <dd className="text-xl font-semibold text-slate-900">{n.toLocaleString("en-US")}</dd>
@@ -130,6 +157,17 @@ export function CourseImportReport({ courseId, courseTitle, items, contents }: {
                 </ul>
               </details>
             ))}
+          {notes.length > 0 && (
+            <details className="px-5 py-3">
+              <summary className="cursor-pointer font-medium text-slate-900">{countOf(notes.length, "heading, text or link", "headings, text and links")}</summary>
+              <p className="mt-2 text-slate-600">
+                In their units, in Canvas&rsquo;s order.{" "}
+                <Link href={classUnitsPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
+                  See them in Units
+                </Link>
+              </p>
+            </details>
+          )}
           {left.length > 0 && (
             <details className="px-5 py-3">
               <summary className="cursor-pointer font-medium text-slate-900">{countOf(left.length, "thing")} left out</summary>

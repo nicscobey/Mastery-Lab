@@ -3,11 +3,17 @@
 // lib/test/test-rules.test.ts. The database checks the same rules; these let
 // the page say what's wrong before saving.
 
+import { canDraw, nearestDrawable, poolSize, type DrawPool } from "./passage-draw";
+
 export const MIN_TIME_LIMIT = 1;
 export const MAX_TIME_LIMIT = 300;
 export const MAX_DRAW = 50;
 export const MAX_POINTS = 100;
 export const MAX_ITEMS = 200;
+
+/** A random block whose N can't be made from whole passage groups (as private.test_items_problem says it). */
+export const PASSAGE_GROUPS_PROBLEM =
+  "A random block can't be made from whole passage groups. Change how many it draws, or add questions that don't use a passage to its skill.";
 
 export type TestKind = "quiz" | "test";
 
@@ -43,14 +49,25 @@ export function pointsProblem(points: number): string | null {
   return null;
 }
 
-/** What's wrong with "N random from a skill" whose pool has `pool` questions (null = fine). */
-export function randomBlockProblem(count: number, pool: number): string | null {
+/**
+ * What's wrong with "N random from a skill" (null = fine). `pool`: how many
+ * questions it can draw, or each group's size when some share a passage (a
+ * passage's questions are drawn together, so N must be made exactly).
+ */
+export function randomBlockProblem(count: number, pool: DrawPool): string | null {
   if (!Number.isInteger(count) || count < 1) return "Draw at least 1 question.";
   if (count > MAX_DRAW) return `Draw at most ${MAX_DRAW} questions from one skill.`;
-  if (count > pool) {
-    return pool === 0
+  const size = poolSize(pool);
+  if (count > size) {
+    return size === 0
       ? "This skill has no questions left to draw from."
-      : `This skill has only ${questionsLabel(pool)} to draw from.`;
+      : `This skill has only ${questionsLabel(size)} to draw from.`;
+  }
+  if (!canDraw(pool, count)) {
+    const { below, above } = nearestDrawable(pool, count, Math.min(MAX_DRAW, size));
+    const tries = [below, above].filter((n): n is number => n !== null);
+    const instead = tries.length ? `Draw ${tries.join(" or ")} instead, or add` : "Add";
+    return `A passage's questions are drawn together, so ${count} can't be made exactly from this skill. ${instead} questions that don't use a passage.`;
   }
   return null;
 }
@@ -68,15 +85,16 @@ export function timeLimitProblem(minutes: number): string | null {
  * random block's skill its pool size; `drafts` the picked questions that are
  * drafts.
  */
-export function publishProblem(items: BuilderItem[], pools: Map<string, number>, drafts: Set<string>): string | null {
+export function publishProblem(items: BuilderItem[], pools: Map<string, DrawPool>, drafts: Set<string>): string | null {
   if (items.length === 0) return "Add at least one question before publishing.";
   if (items.some((i) => i.kind === "question" && drafts.has(i.questionId))) {
     return "A draft question is on this assessment. Activate it on its skill page, or take it off the assessment.";
   }
   for (const i of items) {
-    if (i.kind === "random" && randomBlockProblem(i.count, pools.get(i.objectiveId) ?? 0)) {
-      return "A random block asks for more questions than its skill has.";
-    }
+    if (i.kind !== "random") continue;
+    const pool = pools.get(i.objectiveId) ?? 0;
+    if (i.count > poolSize(pool)) return "A random block asks for more questions than its skill has.";
+    if (!canDraw(pool, i.count)) return PASSAGE_GROUPS_PROBLEM;
   }
   return null;
 }

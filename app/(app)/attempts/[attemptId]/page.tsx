@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 export default function AttemptPage({ params }: PageProps<"/attempts/[attemptId]">) {
   return (
     <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Suspense fallback={<div className="h-96 rounded-xl border border-slate-200 bg-white" aria-busy="true" />}>
+      <Suspense fallback={<div className="h-96 rounded-xl border border-slate-300 bg-white" aria-busy="true" />}>
         {params.then(({ attemptId }) => (
           <Attempt attemptId={attemptId} />
         ))}

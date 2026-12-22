@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { makeCalendarLink, turnOffCalendarLink } from "@/lib/student-home-actions";
 
@@ -8,8 +8,26 @@ import { makeCalendarLink, turnOffCalendarLink } from "@/lib/student-home-action
 // calendar app subscribes to. Only the link's hash is stored, so the link is
 // shown once, when it's made; "Make a new link" stops the old one.
 
-export function CalendarFeed({ feed }: { feed: { on: boolean; createdAt: string | null } }) {
+export function CalendarFeed({
+  feed,
+  openRef,
+}: {
+  feed: { on: boolean; createdAt: string | null };
+  /** Lets another button open this same dialog (the calendar view's "Add to my phone's calendar"). */
+  openRef?: React.RefObject<(() => void) | null>;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const returnTo = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!openRef) return;
+    openRef.current = () => {
+      returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      dialog.current?.showModal();
+    };
+    return () => {
+      openRef.current = null;
+    };
+  }, [openRef]);
   const opener = useRef<HTMLButtonElement>(null);
   const [on, setOn] = useState(feed.on);
   const [link, setLink] = useState<string | null>(null);
@@ -58,7 +76,10 @@ export function CalendarFeed({ feed }: { feed: { on: boolean; createdAt: string 
       <button
         ref={opener}
         type="button"
-        onClick={() => dialog.current?.showModal()}
+        onClick={() => {
+          returnTo.current = null;
+          dialog.current?.showModal();
+        }}
         className={secondaryButtonClass}
         data-testid="add-to-calendar"
       >
@@ -67,7 +88,7 @@ export function CalendarFeed({ feed }: { feed: { on: boolean; createdAt: string 
       <dialog
         ref={dialog}
         aria-labelledby="calendar-feed-title"
-        onClose={() => opener.current?.focus()}
+        onClose={() => (returnTo.current ?? opener.current)?.focus()}
         className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl border border-slate-200 p-0 shadow-xl backdrop:bg-slate-900/40"
         data-testid="calendar-dialog"
       >

@@ -1,6 +1,7 @@
 import { io } from "next/cache";
 import { isUuid } from "@/lib/classes";
 import { allRows, rowsFor } from "@/lib/supabase/rows";
+import { isNoteKind } from "@/lib/unit-notes";
 import { createClient } from "@/lib/supabase/server";
 
 // Read-only queries for a class (a `courses` row), its units, practice and
@@ -9,7 +10,17 @@ import { createClient } from "@/lib/supabase/server";
 // requireTeacher(), inside a <Suspense> boundary.
 
 export type ClassPeriod = { id: string; label: string; archived: boolean; activeStudents: number };
-export type ClassUnit = { id: string; title: string; position: number };
+export type ClassUnit = {
+  id: string;
+  title: string;
+  position: number;
+  /** Hidden from students (U1). Optional: other loaders don't read it. */
+  hidden?: boolean;
+  /** Shown to students from this time (U1); null: now. */
+  showsAt?: string | null;
+  /** The unit's overview (U2), Full level rich text; "" if none. Optional: other loaders don't read it. */
+  overviewHtml?: string;
+};
 
 /** A practice (a `reviews` row) placed in this class. */
 export type ClassActivity = {
@@ -21,8 +32,10 @@ export type ClassActivity = {
   unitId: string | null;
   position: number;
   skillCount: number;
+  /** Its skills, for "can't show yet" (U1). */
+  skillIds: string[];
   /** One per period it's assigned to. */
-  assignments: { id: string; periodId: string; dueAt: string | null; archived: boolean }[];
+  assignments: { id: string; periodId: string; opensAt: string; dueAt: string | null; archived: boolean }[];
 };
 
 /** A lab from the catalog placed in this class (an `activities` row of kind lab). */
@@ -49,8 +62,49 @@ export type ClassTest = {
   unitId: string | null;
   position: number;
   timeLimitMinutes: number;
+  /** Questions and random blocks on it (none: it can't be shown yet). */
+  itemCount: number;
   /** One per period it's assigned to. */
   assignments: { id: string; periodId: string; opensAt: string; closesAt: string | null; archived: boolean; graded: boolean }[];
+};
+
+/** A resource in this class (an `activities` row of kind resource; docs/resources-design.md §4). */
+export type ClassResource = {
+  activityId: string;
+  resourceId: string;
+  title: string;
+  /** Shown to students (false: a draft). */
+  visible: boolean;
+  unitId: string | null;
+  position: number;
+  /** Its words, for "Search this class". */
+  text: string;
+  /** The items it shows beside (activity ids). */
+  linkedTo: string[];
+  /** Pinned to the top of the class page (R4): when; null if not. */
+  pinnedAt: string | null;
+};
+
+/** A heading, text, link or file in a unit's list (U2, U3: `activities` rows with a `unit_notes` row). */
+export type ClassNote = {
+  activityId: string;
+  noteId: string;
+  kind: "heading" | "text" | "link" | "file";
+  /** A heading's, link's or file's title ("" for text). */
+  title: string;
+  /** A link's web address (U3); null otherwise. */
+  url: string | null;
+  /** A File item's stored file (U3): what it is and how big; null otherwise or if it can't be read. */
+  file: { id: string; name: string; mime: string; bytes: number } | null;
+  /** Text's words (Short level rich text; "" for a heading). */
+  html: string;
+  /** Text's words in plain text, for "Search this class". */
+  text: string;
+  startsOn: string | null;
+  endsOn: string | null;
+  visible: boolean;
+  unitId: string | null;
+  position: number;
 };
 
 /** A video placed in this class (an `activities` row of kind video; docs/unit-videos-design.md). */
@@ -68,6 +122,19 @@ export type ClassVideo = {
   /** Questions on its timeline, and how many are graded (it counts toward the grade once one is). */
   questions: number;
   gradedQuestions: number;
+};
+
+/** A hand-in placed in this class (an `activities` row of kind handin; docs/hand-in-grader-calendar-design.md). */
+export type ClassHandIn = {
+  activityId: string;
+  handInId: string;
+  title: string;
+  points: number;
+  archived: boolean;
+  unitId: string | null;
+  position: number;
+  /** One per period it's assigned to. */
+  assignments: { id: string; periodId: string; opensAt: string; dueAt: string | null; closesAt: string | null; archived: boolean }[];
 };
 
 /** A skill in this class: its home class, or shared with it. */
@@ -110,6 +177,12 @@ export type ClassContent = {
   tests: ClassTest[];
   /** Videos, in the same per-unit order as the other items. */
   videos: ClassVideo[];
+  /** Resources, in the same per-unit order as the other items. */
+  resources: ClassResource[];
+  /** Headings and text (U2), in the same per-unit order as the other items. */
+  notes: ClassNote[];
+  /** Hand-ins, in the same per-unit order as the other items. */
+  handIns: ClassHandIn[];
   skills: ClassSkill[];
   /** The teacher's other classes (for Share and Copy). */
   otherClasses: OtherClass[];
@@ -146,11 +219,11 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
       .select("class_id, name, section, archived, active_students")
       .eq("course_id", courseId)
       .eq("teacher_id", teacherId),
-    supabase.from("units").select("id, title, position").eq("course_id", courseId).order("position"),
+    supabase.from("units").select("id, title, position, hidden, shows_at, overview_html").eq("course_id", courseId).order("position"),
     allRows(() =>
       supabase
         .from("activities")
-        .select("id, kind, review_id, lab_id, assessment_id, video_id, unit_id, position, archived_at")
+        .select("id, kind, review_id, lab_id, assessment_id, video_id, hand_in_id, resource_id, note_id, unit_id, position, archived_at")
         .eq("course_id", courseId)
         .order("position")
         .order("id"),
@@ -178,17 +251,19 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
   const labActivityIds = (activities.data ?? []).filter((a) => a.kind === "lab").map((a) => a.id as string);
   const testIds = (activities.data ?? []).filter((a) => a.kind === "test").map((a) => a.assessment_id as string);
   const videoIds = (activities.data ?? []).filter((a) => a.kind === "video").map((a) => a.video_id as string);
+  const resourceIds = (activities.data ?? []).filter((a) => a.kind === "resource").map((a) => a.resource_id as string);
+  const handInIds = (activities.data ?? []).filter((a) => a.kind === "handin").map((a) => a.hand_in_id as string);
   const sharedIds = (sharedIn.data ?? []).map((s) => s.objective_id);
   const homeIds = (homeSkills.data ?? []).map((s) => s.id);
   const skillIds = [...homeIds, ...sharedIds];
 
-  const [reviews, reviewSkills, assignments, sharedSkills, shares, questions, labAssignments, tests, testAssignments, held, videos, videoAssignments, videoQuestions] = await Promise.all([
+  const [reviews, reviewSkills, assignments, sharedSkills, shares, questions, labAssignments, tests, testAssignments, held, videos, videoAssignments, videoQuestions, resources, testItems, resourceLinks, handIns, handInAssignments] = await Promise.all([
     rowsFor(reviewIds, (ids) => supabase.from("reviews").select("id, title, status, archived_at").in("id", ids).order("id")),
     rowsFor(reviewIds, (ids) =>
-      supabase.from("review_objectives").select("review_id").in("review_id", ids).order("review_id").order("objective_id"),
+      supabase.from("review_objectives").select("review_id, objective_id").in("review_id", ids).order("review_id").order("objective_id"),
     ),
     rowsFor(reviewIds, (ids) =>
-      supabase.from("assignments").select("id, review_id, class_id, due_at, archived_at").in("review_id", ids).order("id"),
+      supabase.from("assignments").select("id, review_id, class_id, opens_at, due_at, archived_at").in("review_id", ids).order("id"),
     ),
     rowsFor(sharedIds, (ids) =>
       supabase.from("learning_objectives").select("id, title, code, description, archived_at, course_id").in("id", ids).order("id"),
@@ -237,6 +312,19 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
     rowsFor(videoIds, (ids) =>
       supabase.from("video_questions").select("id, video_id, kind, graded").in("video_id", ids).order("id"),
     ),
+    rowsFor(resourceIds, (ids) => supabase.from("resources").select("id, title, visible, body_text, pinned_at").in("id", ids).order("id")),
+    rowsFor(testIds, (ids) => supabase.from("assessment_items").select("id, assessment_id").in("assessment_id", ids).order("id")),
+    rowsFor(resourceIds, (ids) =>
+      supabase.from("resource_links").select("resource_id, activity_id, position").in("resource_id", ids).order("resource_id").order("position"),
+    ),
+    rowsFor(handInIds, (ids) => supabase.from("hand_ins").select("id, title, points, archived_at").in("id", ids).order("id")),
+    rowsFor(handInIds, (ids) =>
+      supabase
+        .from("hand_in_assignments")
+        .select("id, hand_in_id, class_id, opens_at, due_at, closes_at, archived_at")
+        .in("hand_in_id", ids)
+        .order("id"),
+    ),
   ]);
   if (
     reviews.error ||
@@ -251,20 +339,36 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
     held.error ||
     videos.error ||
     videoAssignments.error ||
-    videoQuestions.error
+    videoQuestions.error ||
+    resources.error ||
+    testItems.error ||
+    resourceLinks.error ||
+    handIns.error ||
+    handInAssignments.error
   ) {
     throw new Error("Could not load this class.");
   }
   const labAssignmentIds = (labAssignments.data ?? []).map((a) => a.id as string);
-  const labAttempts = await rowsFor(labAssignmentIds, (ids) =>
-    supabase.from("lab_attempts").select("assignment_id").in("assignment_id", ids).order("id"),
-  );
-  if (labAttempts.error) throw new Error("Could not load this class.");
+  const noteIds = (activities.data ?? []).filter((a) => isNoteKind(a.kind as string)).map((a) => a.note_id as string);
+  const [labAttempts, notes] = await Promise.all([
+    rowsFor(labAssignmentIds, (ids) => supabase.from("lab_attempts").select("assignment_id").in("assignment_id", ids).order("id")),
+    rowsFor(noteIds, (ids) =>
+      supabase.from("unit_notes").select("id, kind, title, body_html, body_text, starts_on, ends_on, visible, url, file_id").in("id", ids).order("id"),
+    ),
+  ]);
+  if (labAttempts.error || notes.error) throw new Error("Could not load this class.");
+  const noteFor = new Map((notes.data ?? []).map((n) => [n.id as string, n]));
+  // A File item's file (U3): its name, kind and size for the list.
+  const noteFileIds = (notes.data ?? []).map((n) => n.file_id as string | null).filter((x): x is string => Boolean(x));
+  const noteFiles = await rowsFor(noteFileIds, (ids) => supabase.from("content_files").select("id, name, mime, bytes").in("id", ids).order("id"));
+  const fileFor = new Map((noteFiles.data ?? []).map((f) => [f.id as string, f]));
   const startedAssignments = new Set((labAttempts.data ?? []).map((a) => a.assignment_id as string));
 
   const reviewFor = new Map((reviews.data ?? []).map((r) => [r.id, r]));
   const testFor = new Map((tests.data ?? []).map((t) => [t.id as string, t]));
   const videoFor = new Map((videos.data ?? []).map((v) => [v.id as string, v]));
+  const resourceFor = new Map((resources.data ?? []).map((r) => [r.id as string, r]));
+  const handInFor = new Map((handIns.data ?? []).map((h) => [h.id as string, h]));
   const skillCount = countBy((reviewSkills.data ?? []).map((r) => r.review_id));
   const heldIds = new Set((held.data ?? []).map((h) => h.question_id as string));
   const activeCount = countBy((questions.data ?? []).filter((q) => !heldIds.has(q.id)).map((q) => q.objective_id));
@@ -272,7 +376,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
   const assignmentsFor = new Map<string, ClassActivity["assignments"]>();
   for (const a of assignments.data ?? []) {
     const list = assignmentsFor.get(a.review_id) ?? [];
-    list.push({ id: a.id, periodId: a.class_id, dueAt: a.due_at, archived: a.archived_at !== null });
+    list.push({ id: a.id, periodId: a.class_id, opensAt: a.opens_at, dueAt: a.due_at, archived: a.archived_at !== null });
     assignmentsFor.set(a.review_id, list);
   }
   // Every class that has a skill: its home and the classes it's shared with.
@@ -339,7 +443,35 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
         (x, y) =>
           Number(x.archived) - Number(y.archived) || x.label.localeCompare(y.label, undefined, { numeric: true }),
       ),
-    units: units.data ?? [],
+    units: (units.data ?? []).map((u) => ({
+      id: u.id,
+      title: u.title,
+      position: u.position,
+      hidden: Boolean(u.hidden),
+      showsAt: (u.shows_at as string | null) ?? null,
+      overviewHtml: String(u.overview_html ?? ""),
+    })),
+    notes: (activities.data ?? [])
+      .filter((a) => isNoteKind(a.kind as string) && noteFor.has(a.note_id as string))
+      .map((a) => {
+        const n = noteFor.get(a.note_id as string)!;
+        const f = n.file_id ? fileFor.get(n.file_id as string) : undefined;
+        return {
+          activityId: a.id as string,
+          noteId: n.id as string,
+          kind: n.kind as ClassNote["kind"],
+          title: String(n.title ?? ""),
+          url: (n.url as string | null) ?? null,
+          file: f ? { id: f.id as string, name: String(f.name), mime: String(f.mime), bytes: Number(f.bytes) } : null,
+          html: String(n.body_html ?? ""),
+          text: String(n.body_text ?? ""),
+          startsOn: (n.starts_on as string | null) ?? null,
+          endsOn: (n.ends_on as string | null) ?? null,
+          visible: Boolean(n.visible),
+          unitId: (a.unit_id as string | null) ?? null,
+          position: a.position as number,
+        };
+      }),
     labs: (activities.data ?? [])
       .filter((a) => a.kind === "lab")
       .map((a) => {
@@ -376,6 +508,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
           unitId: a.unit_id as string | null,
           position: a.position as number,
           timeLimitMinutes: t.time_limit_minutes as number,
+          itemCount: (testItems.data ?? []).filter((x) => x.assessment_id === t.id).length,
           assignments: (testAssignments.data ?? [])
             .filter((x) => x.assessment_id === t.id)
             .map((x) => ({
@@ -411,7 +544,47 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
               archived: x.archived_at !== null,
             })),
           questions: (videoQuestions.data ?? []).filter((q) => q.video_id === v.id).length,
-          gradedQuestions: (videoQuestions.data ?? []).filter((q) => q.video_id === v.id && q.kind === "choice" && q.graded).length,
+          gradedQuestions: (videoQuestions.data ?? []).filter((q) => q.video_id === v.id && q.kind !== "reflection" && q.graded).length,
+        };
+      }),
+    resources: (activities.data ?? [])
+      .filter((a) => a.kind === "resource" && resourceFor.has(a.resource_id as string))
+      .map((a) => {
+        const r = resourceFor.get(a.resource_id as string)!;
+        return {
+          activityId: a.id as string,
+          resourceId: r.id as string,
+          title: r.title as string,
+          visible: Boolean(r.visible),
+          unitId: a.unit_id as string | null,
+          position: a.position as number,
+          text: String(r.body_text ?? "").slice(0, 20000),
+          linkedTo: (resourceLinks.data ?? []).filter((l) => l.resource_id === r.id).map((l) => l.activity_id as string),
+          pinnedAt: (r.pinned_at as string | null) ?? null,
+        };
+      }),
+    handIns: (activities.data ?? [])
+      .filter((a) => a.kind === "handin" && handInFor.has(a.hand_in_id as string))
+      .map((a) => {
+        const h = handInFor.get(a.hand_in_id as string)!;
+        return {
+          activityId: a.id as string,
+          handInId: h.id as string,
+          title: h.title as string,
+          points: Number(h.points),
+          archived: h.archived_at !== null,
+          unitId: a.unit_id as string | null,
+          position: a.position as number,
+          assignments: (handInAssignments.data ?? [])
+            .filter((x) => x.hand_in_id === h.id)
+            .map((x) => ({
+              id: x.id as string,
+              periodId: x.class_id as string,
+              opensAt: x.opens_at as string,
+              dueAt: (x.due_at as string | null) ?? null,
+              closesAt: (x.closes_at as string | null) ?? null,
+              archived: x.archived_at !== null,
+            })),
         };
       }),
     activities: (activities.data ?? [])
@@ -427,6 +600,7 @@ export async function getClassContent(teacherId: string, courseId: string): Prom
           unitId: a.unit_id,
           position: a.position,
           skillCount: skillCount.get(r.id) ?? 0,
+          skillIds: (reviewSkills.data ?? []).filter((x) => x.review_id === r.id).map((x) => x.objective_id as string),
           assignments: assignmentsFor.get(r.id) ?? [],
         };
       }),
@@ -483,6 +657,9 @@ export type SkillQuestionStat = {
   correct: number;
   topWrongChoiceId: string | null;
   topWrongPicks: number;
+  /** A number question: the most common wrong answer, by value (the plain form), and how many gave it. */
+  topWrongValue: string | null;
+  topWrongValuePicks: number;
 };
 
 export type ClassSkillDetail = {
@@ -513,7 +690,7 @@ export async function getClassSkill(
     allRows(() =>
       supabase
         .from("skill_question_stats")
-        .select("question_id, class_id, answers, correct, top_wrong_choice_id, top_wrong_picks")
+        .select("question_id, class_id, answers, correct, top_wrong_choice_id, top_wrong_picks, top_wrong_value, top_wrong_value_picks")
         .eq("course_id", content.course.id)
         .eq("objective_id", skillId)
         .order("question_id")
@@ -538,6 +715,8 @@ export async function getClassSkill(
       correct: r.correct,
       topWrongChoiceId: r.top_wrong_choice_id,
       topWrongPicks: r.top_wrong_picks,
+      topWrongValue: (r.top_wrong_value as string | null) ?? null,
+      topWrongValuePicks: (r.top_wrong_value_picks as number | null) ?? 0,
     })),
     proficiency: proficiency.map(({ periodId, active, proficient }) => ({ periodId, active, proficient })),
     held: (held.data ?? []).map((h) => ({

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireTeacher } from "@/lib/auth";
 import { uploadPath } from "@/lib/canvas-course/job";
+import type { ImportFile, ImportPicture } from "@/lib/canvas-course/report";
 import { isUuid } from "@/lib/classes";
 import { createClient } from "@/lib/supabase/server";
 
@@ -61,9 +62,10 @@ export const cancelCourseImport = async (courseId: string, importId: string) => 
 
 export type ImportChoice = {
   ids: string[];
-  set: Partial<{ include: boolean; title: string; target: "practice" | "assessment"; merge_into: string | null; existing_id: string | null }>;
+  set: Partial<{ include: boolean; title: string; target: "practice" | "assessment"; merge_into: string | null; existing_id: string | null; unit_source_id: string | null }>;
 };
-const KEYS = new Set(["include", "title", "target", "merge_into", "existing_id"]);
+// unit_source_id: R5's "Put in unit" for pages.
+const KEYS = new Set(["include", "title", "target", "merge_into", "existing_id", "unit_source_id"]);
 
 /** Changes made on the review page, in the order they were made. */
 export async function saveImportChoices(importId: string, changes: ImportChoice[]): Promise<Failure | { ok: true }> {
@@ -77,5 +79,54 @@ export async function saveImportChoices(importId: string, changes: ImportChoice[
     const { error } = await supabase.rpc("save_course_import_choices", { p_import_id: importId, p_item_ids: c.ids, p_set: c.set });
     if (error) return explainImport(error);
   }
+  return { ok: true };
+}
+
+/** Where each picture file of the review went (P2), a batch at a time. */
+export async function saveImportPictures(importId: string, pictures: Record<string, ImportPicture>): Promise<Failure | { ok: true }> {
+  const entries = pictures && typeof pictures === "object" ? Object.entries(pictures) : [];
+  const valid =
+    isUuid(importId) && entries.length >= 1 && entries.length <= 200 &&
+    entries.every(([file, p]) =>
+      typeof file === "string" && file.startsWith("web_resources/") && file.length <= 1000 && p !== null && typeof p === "object" &&
+      ("problem" in p ? p.problem === "missing" || p.problem === "unusable" : typeof p.path === "string" && Number.isInteger(p.width) && Number.isInteger(p.height)));
+  if (!valid) return invalid;
+  await requireTeacher();
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("save_course_import_pictures", { p_import_id: importId, p_pictures: pictures });
+  if (error) return explainImport(error);
+  return { ok: true };
+}
+
+/** Where each file the pages use went (R5), a batch at a time. */
+export async function saveImportFiles(importId: string, files: Record<string, ImportFile>): Promise<Failure | { ok: true }> {
+  const entries = files && typeof files === "object" ? Object.entries(files) : [];
+  const valid =
+    isUuid(importId) && entries.length >= 1 && entries.length <= 200 &&
+    entries.every(([file, f]) =>
+      typeof file === "string" && file.startsWith("web_resources/") && file.length <= 1000 && f !== null && typeof f === "object" &&
+      ("problem" in f ? f.problem === "missing" || f.problem === "unusable" : isUuid(f.id)));
+  if (!valid) return invalid;
+  await requireTeacher();
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("save_course_import_files", { p_import_id: importId, p_files: files });
+  if (error) return explainImport(error);
+  return { ok: true };
+}
+
+/** U6: "Keep what was published in Canvas", and the days a home-page table's dates move by. */
+export async function saveImportOptions(importId: string, options: { keepPublished?: boolean; dateShift?: number }): Promise<Failure | { ok: true }> {
+  const keep = options?.keepPublished;
+  const shift = options?.dateShift;
+  const valid =
+    isUuid(importId) && (keep === undefined || typeof keep === "boolean") &&
+    (shift === undefined || (Number.isInteger(shift) && Math.abs(shift) <= 3660));
+  if (!valid) return invalid;
+  await requireTeacher();
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("save_course_import_options", {
+    p_import_id: importId, p_keep_published: keep ?? null, p_date_shift_days: shift ?? null,
+  });
+  if (error) return explainImport(error);
   return { ok: true };
 }

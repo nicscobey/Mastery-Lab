@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { acceptConfirm, practiceIn, settled, skillsIn, unit, unitMenu } from "./helpers";
+import { acceptConfirm, moveTo, practiceIn, settled, skillsIn, unit, unitMenu } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // Browser test list items 10-18: the Units tab. Runs in order: each test
@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(chem.name);
 });
 
-test("17-18. rows: periods, dates vary, not assigned, draft, skills needing questions", async ({ page }) => {
+test("17-18. rows: periods, dates vary, hidden, skills needing questions", async ({ page }) => {
   await settled(page);
   const moles = unit(page, "Unit 2: Moles");
   await expect(moles.getByText("Current", { exact: true })).toBeVisible();
@@ -24,8 +24,9 @@ test("17-18. rows: periods, dates vary, not assigned, draft, skills needing ques
   await expect(row).toContainText("dates vary");
   await expect(row).toContainText(/Due /);
   const quiz = moles.locator("li").filter({ hasText: "Moles quiz" });
-  await expect(quiz).toContainText("Not assigned yet");
-  await expect(quiz).toContainText("Draft");
+  // U1: one eye and "Hidden from students" in place of "Draft" and "Not assigned yet".
+  await expect(quiz).toContainText("Hidden from students");
+  await expect(quiz.getByRole("button", { name: "Hidden from students. Click to show." })).toBeVisible();
   await expect(moles.getByText("Skills in this unit (2)")).toBeVisible();
   await expect(moles.locator("li").filter({ hasText: "Mole conversions" })).toContainText("12 questions");
 
@@ -70,7 +71,7 @@ test("14a. ↑ and ↓ reorder skills and practice, and the order survives a rel
 });
 
 test("14b. Move to… another unit", async ({ page }) => {
-  await page.getByLabel("Move Moles quiz to another unit").selectOption({ label: "Unit 3: Gases" });
+  await moveTo(page, "Move Moles quiz to another unit", "Unit 3: Gases");
   await expect(practiceIn(page, "Unit 2: Moles")).toHaveText(["Moles practice"]);
   await expect(unit(page, "Unit 3: Gases")).toContainText("1 practice · 1 lab · 1 skill · not started");
   await unit(page, "Unit 3: Gases").getByRole("button", { name: "Unit 3: Gases" }).click();
@@ -166,9 +167,9 @@ test("10 + 13. a class with no units: Create your first unit; No unit goes when 
   await page.getByRole("button", { name: "Add unit" }).click();
   await expect(unit(page, "Unit 1: Motion")).toBeVisible();
   await expect(page.getByRole("button", { name: "Create your first unit" })).toHaveCount(0);
-  await page.getByLabel("Move Vectors practice to another unit").selectOption({ label: "Unit 1: Motion" });
+  await moveTo(page, "Move Vectors practice to another unit", "Unit 1: Motion");
   await expect(practiceIn(page, "Unit 1: Motion")).toHaveText(["Vectors practice"]);
-  await page.getByLabel("Move Vectors to another unit").selectOption({ label: "Unit 1: Motion" });
+  await moveTo(page, "Move Vectors to another unit", "Unit 1: Motion");
   await expect(skillsIn(page, "Unit 1: Motion")).toHaveText(["Vectors"]);
   await expect(unit(page, "No unit")).toHaveCount(0);
 });

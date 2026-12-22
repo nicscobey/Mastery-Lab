@@ -2,7 +2,7 @@ import Link from "next/link";
 import { classPath, classUnitsPath, labActivityPath, newPracticePath, practicePeriodPath, testLivePath } from "@/lib/paths";
 import { labCountsText } from "@/lib/lab-grades";
 import { getLab } from "@/lib/labs/registry";
-import { KindTag } from "@/app/ui/units-board";
+import { KindTag } from "@/app/ui/kind-tag";
 import { Card } from "@/app/ui/card";
 import { primaryButtonClass } from "@/app/ui/form-styles";
 import { ChevronRightIcon, ClassesIcon, PlusIcon, ReviewsIcon, TargetIcon } from "@/app/ui/icons";

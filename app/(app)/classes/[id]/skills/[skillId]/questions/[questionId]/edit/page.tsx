@@ -1,3 +1,4 @@
+import { specFromKey } from "@/lib/blanks-answer";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -11,26 +12,45 @@ import { getClassContent, homeClassOfSkill } from "@/lib/class-content";
 import { questionEditPath, skillPath } from "@/lib/paths";
 import { getQuestion } from "@/lib/question-bank";
 import { questionAction } from "@/lib/question-bank-actions";
+import { skillPassages } from "@/lib/passages";
+import { editorPictures } from "@/lib/question-pictures-data";
+import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
   title: "Edit question",
 };
 
-export default function EditQuestionPage({ params }: PageProps<"/classes/[id]/skills/[skillId]/questions/[questionId]/edit">) {
+export default function EditQuestionPage({ params, searchParams }: PageProps<"/classes/[id]/skills/[skillId]/questions/[questionId]/edit">) {
   return (
-    <main className="mx-auto max-w-2xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Suspense fallback={<div className="h-96 rounded-xl border border-slate-200 bg-white" />}>
-        {params.then(({ id, skillId, questionId }) => (
-          <EditQuestion courseId={id} skillId={skillId} questionId={questionId} />
+    <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+      <Suspense fallback={<div className="h-96 rounded-xl border border-slate-300 bg-white" />}>
+        {Promise.all([params, searchParams]).then(([{ id, skillId, questionId }, search]) => (
+          <EditQuestion courseId={id} skillId={skillId} questionId={questionId} picturesFailed={search.pictures === "failed"} />
         ))}
       </Suspense>
     </main>
   );
 }
 
-async function EditQuestion({ courseId, skillId, questionId }: { courseId: string; skillId: string; questionId: string }) {
+async function EditQuestion({
+  courseId,
+  skillId,
+  questionId,
+  picturesFailed,
+}: {
+  courseId: string;
+  skillId: string;
+  questionId: string;
+  picturesFailed: boolean;
+}) {
   const user = await requireTeacher();
-  const [question, content] = await Promise.all([getQuestion(user.id, questionId), getClassContent(user.id, courseId)]);
+  const supabase = await createClient();
+  const [question, content, pictures, passages] = await Promise.all([
+    getQuestion(user.id, questionId),
+    getClassContent(user.id, courseId),
+    editorPictures(supabase, questionId),
+    skillPassages(supabase, user.id, skillId).catch(() => []),
+  ]);
   if (!question || !content || question.objectiveId !== skillId) notFound();
   // The skill is in this class (its home, or shared here); otherwise its home class.
   const skill = content.skills.find((s) => s.id === skillId);
@@ -89,12 +109,24 @@ async function EditQuestion({ courseId, skillId, questionId }: { courseId: strin
           objectiveId={skillId}
           objectives={skills}
           status={question.status}
+          teacherId={user.id}
+          initialPictures={pictures}
+          picturesFailed={picturesFailed}
+          passages={passages.filter((p) => !p.earlier || p.id === question.passageId).map((p) => ({ id: p.id, title: p.title }))}
+          passageId={question.passageId}
           initial={{
             prompt: question.prompt,
+            promptHtml: question.promptHtml,
             choices: question.choices.map((c) => c.body),
+            choicesHtml: question.choices.map((c) => c.body_html ?? null),
+            explanationHtml: question.explanationHtml,
             correctIndex: correctIndex >= 0 ? correctIndex + 1 : null,
             explanation: question.explanation ?? "",
             shuffleChoices: question.shuffleChoices,
+            answerType: question.answerType,
+            number: question.number,
+            correctSet: question.choices.flatMap((c, i) => (question.correctChoiceIds.includes(c.id) ? [i + 1] : [])),
+            blanks: question.blanks.map(specFromKey),
           }}
         />
       </Card>

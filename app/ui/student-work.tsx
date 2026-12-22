@@ -1,13 +1,16 @@
 import Link from "next/link";
+import { KindTag } from "@/app/ui/kind-tag";
+import { LinkedResourceLine } from "@/app/ui/linked-resources";
 import { LocalTime } from "@/app/ui/local-time";
 import { ProgressBar } from "@/app/ui/progress-bar";
 import { myLabAction, myLabProgressText } from "@/lib/lab-grades";
 import { labPageHref, labRunHref } from "@/lib/labs/registry";
-import type { StudentAssignment, StudentSkill, StudentTest } from "@/lib/student-pages-data";
-import { studentTestPath, studentVideoPath } from "@/lib/paths";
+import type { StudentAssignment, StudentResourceItem, StudentSkill, StudentTest } from "@/lib/student-pages-data";
+import { studentHandInPath, studentResourcePath, studentTestPath, studentVideoPath } from "@/lib/paths";
 import { questionsLabel, scoreText } from "@/lib/video-questions";
 import { formatTime, lengthLabel, VIDEO_STATUS_LABELS } from "@/lib/videos";
 import { SKILL_STATE_WORDS, skillsWord } from "@/lib/student-pages";
+import { statusWord } from "@/lib/student-unit-page";
 
 // Pieces shared by the student's Home, class page and My skills
 // (docs/redesign-phase-6-plan.md).
@@ -16,33 +19,57 @@ export const assignmentPath = (id: string) => `/assignments/${id}`;
 export const attemptPath = (id: string) => `/attempts/${id}`;
 export const studentSkillsPath = (courseId: string) => `/classes/${courseId}/skills`;
 
-/** "Practice", "Lab", "Quiz", "Test" or "Video". */
-export function KindLabel({ kind = "practice", testKind }: { kind?: "practice" | "lab" | "test" | "video"; testKind?: "quiz" | "test" }) {
-  if (kind === "video") {
-    return (
-      <span className="inline-flex w-16 shrink-0 justify-center rounded-md bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-800">Video</span>
-    );
-  }
-  if (kind === "test") {
-    return (
-      <span className="inline-flex w-16 shrink-0 justify-center rounded-md bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">
-        {testKind === "quiz" ? "Quiz" : "Test"}
-      </span>
-    );
-  }
-  return kind === "lab" ? (
-    <span className="inline-flex w-16 shrink-0 justify-center rounded-md bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">
-      Lab
-    </span>
-  ) : (
-    <span className="inline-flex w-16 shrink-0 justify-center rounded-md bg-accent-50 px-2 py-0.5 text-xs font-semibold text-accent-700">
-      Practice
-    </span>
+/**
+ * "Practice", "Lab", "Quiz", "Test", "Video", "Hand-in" or "Read", in the
+ * same quiet look as the teacher's units page (app/ui/kind-tag.tsx).
+ */
+export function KindLabel({ kind = "practice", testKind }: { kind?: "practice" | "lab" | "test" | "video" | "handin" | "resource"; testKind?: "quiz" | "test" }) {
+  const word = kind === "test" ? (testKind === "quiz" ? "Quiz" : "Test") : kind === "resource" ? "Read" : undefined;
+  return <KindTag kind={kind} word={word} width="sm:w-20" />;
+}
+
+function LinkedResources({ a }: { a: StudentAssignment }) {
+  return <LinkedResourceLine kind={a.kind} resources={a.resources} className="relative z-10 basis-full text-sm text-slate-600 sm:pl-24" />;
+}
+
+/**
+ * A row's title link covers the whole row (U4: one big link, easy to tap on
+ * a phone); its buttons and "Stuck? Review:" links sit above it.
+ */
+export const ROW_LINK =
+  "block truncate font-medium text-slate-900 hover:text-brand-700 after:absolute after:inset-0 after:content-['']";
+
+/** A resource in a unit: something to read, never due (R3). */
+export function ResourceRow({ r }: { r: StudentResourceItem }) {
+  return (
+    <li className="relative flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 hover:bg-slate-50" data-testid="student-resource">
+      <KindLabel kind="resource" />
+      <div className="min-w-0 flex-1 basis-48">
+        <Link href={studentResourcePath(r.id)} className={ROW_LINK}>
+          {r.title}
+        </Link>
+      </div>
+      {r.opened && (
+        <span className="text-sm font-medium text-accent-700" data-testid="resource-opened">
+          ✓ Opened
+        </span>
+      )}
+      <Link href={studentResourcePath(r.id)} className="relative z-10 w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800">
+        {r.opened ? "Read again" : "Read"} &rarr;
+      </Link>
+    </li>
   );
 }
 
 /** Where a row's title and button go. Labs: the lab's page, or straight back into the attempt in progress. */
 export function assignmentAction(a: StudentAssignment) {
+  if (a.kind === "handin") {
+    const page = studentHandInPath(a.id);
+    const h = a.handIn;
+    if (h?.status === "handed_in") return { label: "See what you handed in", href: page, page };
+    if (h?.status === "draft") return { label: "Finish handing in", href: page, page };
+    return { label: "Hand in", href: page, page };
+  }
   if (a.kind === "video") {
     const page = studentVideoPath(a.id);
     const v = a.video;
@@ -69,6 +96,7 @@ export function assignmentAction(a: StudentAssignment) {
 /** The progress line under the bar: skills for practice, the trial or best score for a lab. */
 export function workLine(a: StudentAssignment) {
   if (a.kind === "video") return videoLine(a);
+  if (a.kind === "handin") return handInLine(a);
   if (a.kind === "test" && a.test) return testLine(a.test);
   if (a.kind === "lab" && a.lab) return myLabProgressText(a.lab) ?? "Not started";
   return skillsLine(a);
@@ -76,6 +104,18 @@ export function workLine(a: StudentAssignment) {
 
 export function skillsLine(a: { skillsProficient: number; skillsTotal: number }) {
   return `${a.skillsProficient} of ${a.skillsTotal} ${skillsWord(a.skillsTotal)} proficient`;
+}
+
+/** "Not handed in", "2 pages saved as a draft", "Handed in · 4 pages", "Handed in late · 4 pages". */
+export function handInLine(a: StudentAssignment) {
+  const h = a.handIn;
+  if (!h) return "Hand-in";
+  if (h.status === "handed_in") {
+    const pages = h.pageCount === null ? "" : ` · ${h.pageCount} ${h.pageCount === 1 ? "page" : "pages"}`;
+    return `${h.late ? "Handed in late" : "Handed in"}${pages}`;
+  }
+  if (h.status === "draft") return `${h.draftPages} ${h.draftPages === 1 ? "page" : "pages"} saved, not handed in`;
+  return "Not handed in";
 }
 
 /** "12 min · Watching", "Watched"; with questions "12 min · 4 questions", "1 of 4 answered", "Finished · 3 of 4 pts". */
@@ -93,14 +133,15 @@ export function videoLine(a: StudentAssignment) {
 export function AssignmentRow({ a, showClass = true }: { a: StudentAssignment; showClass?: boolean }) {
   const action = assignmentAction(a);
   if (a.kind === "video") return <VideoRow a={a} action={action} showClass={showClass} />;
+  if (a.kind === "handin") return <HandInRow a={a} action={action} showClass={showClass} />;
   if (a.kind === "lab") return <LabRow a={a} action={action} showClass={showClass} />;
   if (a.kind === "test") return <TestRow a={a} action={action} showClass={showClass} />;
   const pct = a.skillsTotal > 0 ? (100 * a.skillsProficient) / a.skillsTotal : 0;
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5" data-testid="student-assignment">
+    <li className="relative flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 hover:bg-slate-50" data-testid="student-assignment">
       <KindLabel />
       <div className="min-w-0 flex-1 basis-48">
-        <Link href={action.page} className="block truncate font-medium text-slate-900 hover:text-brand-700">
+        <Link href={action.page} className={ROW_LINK}>
           {a.title}
         </Link>
         <p className="mt-0.5 truncate text-sm text-slate-500">
@@ -117,18 +158,23 @@ export function AssignmentRow({ a, showClass = true }: { a: StudentAssignment; s
           <ProgressBar value={pct} label={`${a.title}: ${skillsLine(a)}`} />
         </div>
       </div>
-      <span className="w-36 text-sm text-slate-600 tabular-nums">{skillsLine(a)}</span>
+      <span className="w-36 text-sm text-slate-600 tabular-nums" data-testid="practice-progress">
+        {a.state === "open" && statusWord(a) === "Not started" ? "Not started" : skillsLine(a)}
+      </span>
       {a.state === "done" ? (
-        <span className="w-24 text-right text-sm font-medium text-accent-700">
+        <span className="relative z-10 w-24 text-right text-sm font-medium text-accent-700">
           Done{a.mode === "graded" && a.gradePct !== null ? ` · ${Math.round(a.gradePct)}%` : ""}
         </span>
       ) : a.state === "past_due" ? (
-        <span className="w-24 text-right text-sm font-medium text-amber-700">Past due</span>
+        <span className="relative z-10 w-24 text-right text-sm font-medium text-amber-700" data-testid="status-word">
+          {statusWord(a)}
+        </span>
       ) : (
-        <Link href={action.href} className="w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800">
+        <Link href={action.href} className="relative z-10 w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800">
           {action.label} &rarr;
         </Link>
       )}
+      <LinkedResources a={a} />
     </li>
   );
 }
@@ -146,10 +192,10 @@ function LabRow({
   const lab = a.lab!;
   const shown = myLabAction(lab);
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5" data-testid="student-assignment" data-kind="lab">
+    <li className="relative flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 hover:bg-slate-50" data-testid="student-assignment" data-kind="lab">
       <KindLabel kind="lab" />
       <div className="min-w-0 flex-1 basis-48">
-        <Link href={action.page} className="block truncate font-medium text-slate-900 hover:text-brand-700">
+        <Link href={action.page} className={ROW_LINK}>
           {a.title}
         </Link>
         <p className="mt-0.5 truncate text-sm text-slate-500">
@@ -161,16 +207,17 @@ function LabRow({
           )}
         </p>
       </div>
-      <span className="w-[21rem] max-w-full text-sm text-slate-600 tabular-nums">{workLine(a)}</span>
+      <span className="relative z-10 w-[21rem] max-w-full text-sm text-slate-600 tabular-nums">{workLine(a)}</span>
       {shown.kind === "done" ? (
-        <span className="min-w-24 text-right text-sm font-medium text-accent-700">{shown.text}</span>
+        <span className="relative z-10 min-w-24 text-right text-sm font-medium text-accent-700">{shown.text}</span>
       ) : shown.kind === "past_due" ? (
-        <span className="w-24 text-right text-sm font-medium text-amber-700">{shown.text}</span>
+        <span className="relative z-10 w-24 text-right text-sm font-medium text-amber-700">{shown.text}</span>
       ) : (
-        <Link href={action.href} className="w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800">
+        <Link href={action.href} className="relative z-10 w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800">
           {action.label} &rarr;
         </Link>
       )}
+      <LinkedResources a={a} />
     </li>
   );
 }
@@ -188,11 +235,11 @@ function testLine(t: StudentTest) {
   return `${t.minutes} ${t.minutes === 1 ? "minute" : "minutes"}`;
 }
 
-/** A unit video: its length and status, and Start / Keep watching / Watched. */
-function VideoRow({ a, action, showClass }: { a: StudentAssignment; action: ReturnType<typeof assignmentAction>; showClass: boolean }) {
+/** A hand-in: its status, and Hand in / Finish handing in / Handed in. */
+function HandInRow({ a, action, showClass }: { a: StudentAssignment; action: ReturnType<typeof assignmentAction>; showClass: boolean }) {
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5" data-testid="student-assignment" data-kind="video">
-      <KindLabel kind="video" />
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5" data-testid="student-assignment" data-kind="handin">
+      <KindLabel kind="handin" />
       <div className="min-w-0 flex-1 basis-48">
         <Link href={action.page} className="block truncate font-medium text-slate-900 hover:text-brand-700">
           {a.title}
@@ -206,16 +253,49 @@ function VideoRow({ a, action, showClass }: { a: StudentAssignment; action: Retu
           )}
         </p>
       </div>
-      <span className="w-[21rem] max-w-full text-sm text-slate-600 tabular-nums">{videoLine(a)}</span>
+      <span className="w-[21rem] max-w-full text-sm text-slate-600 tabular-nums">{handInLine(a)}</span>
       {a.state === "done" ? (
         <Link href={action.page} className="min-w-24 text-right text-sm font-medium text-accent-700 hover:text-accent-800">
-          {a.video?.excused && !a.video.finished ? "Excused" : a.video && a.video.questionsTotal > 0 ? "Finished" : "Watched"}
+          Handed in
         </Link>
       ) : (
         <Link href={action.href} className="min-w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800">
+          {a.state === "past_due" ? "Past due · hand in" : action.label} &rarr;
+        </Link>
+      )}
+    </li>
+  );
+}
+
+/** A unit video: its length and status, and Start / Keep watching / Watched. */
+function VideoRow({ a, action, showClass }: { a: StudentAssignment; action: ReturnType<typeof assignmentAction>; showClass: boolean }) {
+  return (
+    <li className="relative flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 hover:bg-slate-50" data-testid="student-assignment" data-kind="video">
+      <KindLabel kind="video" />
+      <div className="min-w-0 flex-1 basis-48">
+        <Link href={action.page} className={ROW_LINK}>
+          {a.title}
+        </Link>
+        <p className="mt-0.5 truncate text-sm text-slate-500">
+          {showClass ? a.className : null}
+          {a.dueAt && (
+            <>
+              {showClass ? " · " : ""}due <LocalTime value={a.dueAt} monthDay />
+            </>
+          )}
+        </p>
+      </div>
+      <span className="relative z-10 w-[21rem] max-w-full text-sm text-slate-600 tabular-nums">{videoLine(a)}</span>
+      {a.state === "done" ? (
+        <Link href={action.page} className="relative z-10 min-w-24 text-right text-sm font-medium text-accent-700 hover:text-accent-800">
+          {a.video?.excused && !a.video.finished ? "Excused" : a.video && a.video.questionsTotal > 0 ? "Finished" : "Watched"}
+        </Link>
+      ) : (
+        <Link href={action.href} className="relative z-10 min-w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800">
           {a.state === "past_due" ? "Past due · watch" : action.label} &rarr;
         </Link>
       )}
+      <LinkedResources a={a} />
     </li>
   );
 }
@@ -232,10 +312,10 @@ function TestRow({
 }) {
   const t = a.test!;
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5" data-testid="student-assignment" data-kind="test">
+    <li className="relative flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 hover:bg-slate-50" data-testid="student-assignment" data-kind="test">
       <KindLabel kind="test" testKind={t.kind} />
       <div className="min-w-0 flex-1 basis-48">
-        <Link href={action.page} className="block truncate font-medium text-slate-900 hover:text-brand-700">
+        <Link href={action.page} className={ROW_LINK}>
           {a.title}
         </Link>
         <p className="mt-0.5 truncate text-sm text-slate-500">
@@ -248,28 +328,29 @@ function TestRow({
           )}
         </p>
       </div>
-      <span className="w-[21rem] max-w-full text-sm text-slate-600 tabular-nums">{testLine(t)}</span>
+      <span className="relative z-10 w-[21rem] max-w-full text-sm text-slate-600 tabular-nums">{testLine(t)}</span>
       {t.anotherAttempt ? (
-        <Link href={action.href} className="min-w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800" data-testid="test-another-attempt">
+        <Link href={action.href} className="relative z-10 min-w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800" data-testid="test-another-attempt">
           {action.label} &rarr;
         </Link>
       ) : t.status === "submitted" ? (
-        <Link href={action.page} className="min-w-24 text-right text-sm font-medium text-accent-700 hover:text-accent-800">
+        <Link href={action.page} className="relative z-10 min-w-24 text-right text-sm font-medium text-accent-700 hover:text-accent-800">
           {t.released && t.scorePercent !== null
             ? `Submitted · ${Math.round(t.scorePercent)}%${t.lateDeduction > 0 ? " (late)" : ""}`
             : "Submitted"}
         </Link>
       ) : t.status === "closed" ? (
-        <span className="w-24 text-right text-sm font-medium text-amber-700">Closed</span>
+        <span className="relative z-10 w-24 text-right text-sm font-medium text-amber-700">Closed</span>
       ) : t.status === "upcoming" ? (
-        <span className="min-w-24 text-right text-sm text-slate-600">
+        <span className="relative z-10 min-w-24 text-right text-sm text-slate-600">
           Opens <LocalTime value={t.opensAt} />
         </span>
       ) : (
-        <Link href={action.href} className="w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800">
+        <Link href={action.href} className="relative z-10 w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800">
           {action.label} &rarr;
         </Link>
       )}
+      <LinkedResources a={a} />
     </li>
   );
 }

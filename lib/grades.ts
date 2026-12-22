@@ -27,9 +27,9 @@ export type CellStatus =
   | "submitted"
   | "excused";
 
-/** One student's work on one practice, lab, test or video in one period (a gradebook_cells, lab_gradebook_cells, test_gradebook_cells or video_gradebook_cells row). */
+/** One student's work on one practice, lab, test, video or hand-in in one period (a gradebook_cells, lab_gradebook_cells, test_gradebook_cells, video_gradebook_cells or hand_in_gradebook_cells row). */
 export type GradeCell = {
-  kind: "practice" | "lab" | "test" | "video";
+  kind: "practice" | "lab" | "test" | "video" | "handin";
   /** The practice's or the lab's assignment in that period. */
   assignmentId: string;
   periodId: string;
@@ -60,6 +60,8 @@ export type GradeCell = {
   lateDeduction?: number;
   /** Videos: every question answered. */
   finished?: boolean;
+  /** Hand-ins: a newer version waits to be graded (the score shown is the earlier one's). */
+  toGrade?: boolean;
   /** The class has a late and missing policy applied: late work counts (reduced) and Missing has its grade. */
   policyOn?: boolean;
 };
@@ -98,9 +100,9 @@ export function cellText(cell: GradeCell | null): { main: string; late: string |
     case "handed_in":
       return { main: percent(cell.currentPct), late: null };
     case "score_pending":
-      return { main: "Handed in · score pending", late: null };
+      return { main: cell.kind === "handin" ? "To grade" : "Handed in · score pending", late: null };
     case "late_score_pending":
-      return { main: "Handed in late · score pending", late: null };
+      return { main: cell.kind === "handin" ? "To grade · late" : "Handed in late · score pending", late: null };
     case "in_progress":
       if (cell.kind !== "practice") return { main: "In progress", late: null };
       return {
@@ -138,7 +140,7 @@ function policyCellText(cell: GradeCell): { main: string; late: string | null } 
 }
 
 /** What a cell adds to an average (decision 5): only work that's past due, Missing as its grade (0 without a policy); null when it doesn't count. */
-export function countedGrade(cell: GradeCell | null): number | null {
+export function countedGrade(cell: Pick<GradeCell, "status" | "gradePct"> | null): number | null {
   if (!cell) return null;
   if (cell.status === "missing") return cell.gradePct ?? 0;
   if (cell.status === "graded" || cell.status === "late") return cell.gradePct ?? 0;
@@ -170,6 +172,12 @@ export const labHandedIn = (cell: GradeCell | null) =>
     cell.status === "complete" ||
     cell.status === "late");
 
+/** A hand-in handed in (for "12 of 29 handed in"). */
+export const handInHandedIn = (cell: GradeCell | null) =>
+  !!cell &&
+  cell.kind === "handin" &&
+  (cell.status === "score_pending" || cell.status === "late_score_pending" || cell.status === "graded" || cell.status === "late");
+
 /** A video with every question answered (for "12 of 29 finished"). Status "late" is finished only after the due time. */
 export const videoFinished = (cell: GradeCell | null) =>
   !!cell && cell.kind === "video" && !!cell.finished;
@@ -182,7 +190,7 @@ export const testSubmitted = (cell: GradeCell | null) => !!cell && cell.kind ===
  * periods can have one per period: the one in the period they're in now,
  * else the most recently opened.
  */
-export function pickCell(rows: GradeCell[], currentPeriodId: string): GradeCell | null {
+export function pickCell<T extends { periodId: string; opensAt: string }>(rows: T[], currentPeriodId: string): T | null {
   if (rows.length === 0) return null;
   return rows.find((r) => r.periodId === currentPeriodId) ?? [...rows].sort((a, b) => b.opensAt.localeCompare(a.opensAt))[0];
 }
@@ -205,8 +213,13 @@ export function columnDue(assignments: { mode: "formative" | "graded"; dueAt: st
 
 export type CsvInput = {
   columns: { title: string }[];
-  rows: { name: string; period: string; cells: (GradeCell | null)[] }[];
-  averageLabel: string;
+  rows: { name: string; period: string; cells: (GradeCell | null)[]; extra?: number[]; classGrade?: number | null }[];
+  /** The average of the columns shown; null leaves it out (All units: the class grade says it). */
+  averageLabel: string | null;
+  /** Adds a Class grade column after Period (docs/class-grade-design.md). */
+  withClassGrade?: boolean;
+  /** Extra credit for stars (GS3): their own columns, after the counts; never in the average. */
+  extraColumns?: { title: string }[];
 };
 
 /**
@@ -216,8 +229,17 @@ export type CsvInput = {
  * whose score is pending), the average
  * (past-due work only), and counts of Missing and Late.
  */
-export function gradesCsv({ columns, rows, averageLabel }: CsvInput): string {
-  const header = ["Student", "Period", ...columns.map((c) => c.title), averageLabel, "Missing", "Late"];
+export function gradesCsv({ columns, rows, averageLabel, withClassGrade = false, extraColumns = [] }: CsvInput): string {
+  const header = [
+    "Student",
+    "Period",
+    ...(withClassGrade ? ["Class grade"] : []),
+    ...columns.map((c) => c.title),
+    ...(averageLabel === null ? [] : [averageLabel]),
+    "Missing",
+    "Late",
+    ...extraColumns.map((c) => `Extra credit: ${c.title}`),
+  ];
   const lines = [header];
   for (const r of rows) {
     // A lab whose score is pending has no number yet.
@@ -233,10 +255,12 @@ export function gradesCsv({ columns, rows, averageLabel }: CsvInput): string {
     lines.push([
       r.name,
       r.period,
+      ...(withClassGrade ? [r.classGrade == null ? "" : number(r.classGrade)] : []),
       ...values,
-      avg === null ? "" : number(avg),
+      ...(averageLabel === null ? [] : [avg === null ? "" : number(avg)]),
       String(r.cells.filter((c) => c?.status === "missing").length),
       String(r.cells.filter((c) => c?.latePct != null || c?.status === "late" || c?.status === "late_score_pending").length),
+      ...extraColumns.map((_, i) => number(r.extra?.[i] ?? 0)),
     ]);
   }
   return lines.map((line) => line.map(csvField).join(",")).join("\r\n") + "\r\n";

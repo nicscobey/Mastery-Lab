@@ -1,0 +1,49 @@
+// Parents' pages (docs/roles-design.md §3): shapes and helpers with no
+// database or framework imports, so unit tests can load them.
+
+export type LinkedStudent = { id: string; name: string };
+
+export type FamilyDueItem = {
+  kind: "practice" | "lab" | "video" | "handin" | "quiz" | "test";
+  id: string;
+  title: string;
+  courseId: string;
+  className: string;
+  period: string;
+  /** Due time (or, for quizzes and tests, when it opens). */
+  at: string;
+  /** Quizzes and tests: when it closes. */
+  endsAt: string | null;
+};
+
+export type FamilyClass = { courseId: string; course: string; period: string; teacher: string };
+export type FamilySkill = { courseId: string; skill: string; status: "proficient" | "developing" };
+
+export type FamilyStudentView = {
+  name: string;
+  classes: FamilyClass[];
+  due: FamilyDueItem[];
+  skills: FamilySkill[];
+};
+
+export type MyFamily = { parents: { name: string; linkedAt: string }[]; codeExpiresAt: string | null };
+
+const KIND_WORDS: Record<FamilyDueItem["kind"], string> = {
+  practice: "Practice",
+  lab: "Lab",
+  video: "Video",
+  handin: "Hand-in",
+  quiz: "Quiz",
+  test: "Test",
+};
+export const familyKindWord = (k: FamilyDueItem["kind"]) => KIND_WORDS[k] ?? "Item";
+
+/** Splits a student's due list around now: what's coming (soonest first) and the last week's (latest first). */
+export function splitDue(due: FamilyDueItem[], now: Date = new Date()): { coming: FamilyDueItem[]; past: FamilyDueItem[] } {
+  const t = now.getTime();
+  const isPast = (d: FamilyDueItem) => new Date(d.endsAt ?? d.at).getTime() < t;
+  return {
+    coming: due.filter((d) => !isPast(d)).sort((a, b) => a.at.localeCompare(b.at)),
+    past: due.filter(isPast).sort((a, b) => b.at.localeCompare(a.at)),
+  };
+}

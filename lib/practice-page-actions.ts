@@ -9,7 +9,8 @@ import { RELOAD, TRY_AGAIN, saveError } from "@/lib/db-errors";
 import { classLabel, practicePath } from "@/lib/paths";
 import type { PracticeFill } from "@/lib/practice-page";
 import { isSheetId } from "@/lib/reference-sheets/registry";
-import { RICH_TEXT_MAX_LENGTH, richTextToPlain, sanitizeRichText } from "@/lib/rich-text";
+import { INSTRUCTIONS_MAX_LENGTH, instructionsHasContent } from "@/lib/instructions";
+import { sanitizeRich } from "@/lib/rich-text-levels";
 import { todayIn } from "@/lib/school-calendar";
 import { isDate, meetingOn, nextDate, shortDate, zonesOf, type Meeting } from "@/lib/school-meetings";
 import { createClient } from "@/lib/supabase/server";
@@ -63,9 +64,9 @@ export async function savePracticeSettings(courseId: string, reviewId: string, s
       clean.title = title;
     } else if (key === "instructions_html") {
       if (typeof value !== "string") return invalid;
-      const html = sanitizeRichText(value);
-      if (html.length > RICH_TEXT_MAX_LENGTH) return { error: "Keep the instructions shorter.", retry: false };
-      clean.instructions_html = richTextToPlain(html) || /<img /.test(html) ? html : "";
+      const html = sanitizeRich(value, "full");
+      if (html.length > INSTRUCTIONS_MAX_LENGTH) return { error: "These instructions are too long to save. Shorten them, or put the long part in a resource.", retry: false };
+      clean.instructions_html = instructionsHasContent(html) ? html : "";
     } else if (key === "calculator") {
       if (!isCalculator(value)) return invalid;
       clean[key] = value;

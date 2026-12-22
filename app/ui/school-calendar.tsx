@@ -65,7 +65,7 @@ function Message({ result, testId }: { result: CalendarActionResult | null | und
 
 function Section({ title, description, children, testId }: { title: string; description?: string; children: React.ReactNode; testId?: string }) {
   return (
-    <section className="mt-6 rounded-xl border border-slate-200 bg-white shadow-xs" data-testid={testId}>
+    <section className="mt-6 rounded-xl border border-slate-300 bg-white shadow-xs" data-testid={testId}>
       <header className="border-b border-slate-100 px-5 py-4">
         <h2 className="text-base font-semibold text-slate-900">{title}</h2>
         {description && <p className="mt-0.5 text-sm text-slate-500">{description}</p>}
@@ -1176,7 +1176,7 @@ function Settings({ calendar, hasMarks }: { calendar: SchoolCalendar; hasMarks: 
   const [cleared, setCleared] = useState<CalendarActionResult | null>(null);
   const [pending, start] = useTransition();
   return (
-    <details className="mt-6 rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-xs" data-testid="calendar-settings">
+    <details className="mt-6 rounded-xl border border-slate-300 bg-white px-5 py-4 shadow-xs" data-testid="calendar-settings">
       <summary className="cursor-pointer text-base font-semibold text-slate-900">School year settings</summary>
       <form action={save} className="mt-4 grid gap-4 sm:grid-cols-3">
         <input type="hidden" name="calendarId" value={calendar.id} />

@@ -36,12 +36,22 @@ const SAY: [part: string, text: string][] = [
   ["that objective is not in this assignment", "That skill isn't in this practice anymore. Reload the page."],
   ["has no answer key", "A question has no correct answer marked. Open it and mark one."],
   ["correct_index must be", "Mark the correct answer."],
-  ["must have 2-6 choices", "A question needs 2 to 6 answer choices."],
-  ["a question needs 2-6 choices", "A question needs 2 to 6 answer choices."],
+  // All that apply (K2).
+  ["can't be added to a video yet", "All that apply questions can't go in a video yet. Choose a one-answer or number question."],
+  ["tick at least one right answer", "Tick at least one right answer."],
+  ["tick at least one box", "Tick at least one box, then check your answer."],
+  ["needs its boxes ticked", RELOAD],
+  ["tick the boxes for this question", RELOAD],
+  ["needs one of its choices", RELOAD],
+  ["must have 2-20 choices", "A question needs 2 to 20 answer choices."],
+  ["a question needs 2-20 choices", "A question needs 2 to 20 answer choices."],
+  ["a question needs 2 to 20 choices", "A question needs 2 to 20 answer choices."],
   ["choices cannot be blank", "Fill in every answer choice, or remove the blank ones."],
   ["choices and answer key of an issued question", "Students have already seen this question, so it can't be changed. Duplicate it and edit the copy instead."],
   ["has been issued and is frozen", "Students have already seen this question, so it can't be changed. Duplicate it and edit the copy instead."],
   ["has been issued and cannot be deleted", "Students have already seen this question, so it can't be deleted. Archive it instead."],
+  // A unit that's hidden or not yet at its date (U1).
+  ["your teacher hasn't opened this yet", "Your teacher hasn't opened this yet. Check back later."],
   // Practice.
   ["only draft, non-archived reviews can be published", "This practice is already published, or it's archived. Reload the page to see."],
   ["review cannot be unarchived", "This practice can't be unarchived yet: each of its skills needs at least 10 active questions."],
@@ -83,6 +93,7 @@ const SAY: [part: string, text: string][] = [
   ["a finished attempt cannot change", "This practice session has ended. Start a new one from the practice's page."],
   // Invitations.
   ["already a teacher", "Your account already has teacher access."],
+  ["that family link is already gone", "That family link was already removed. Reload the page."],
   ["invitation not found or no longer open", "That invitation isn't open anymore. Reload the page."],
 ];
 
@@ -123,6 +134,20 @@ export function describe(error: DbError): string | null {
   if (error.message.includes("issued questions cannot be edited")) {
     return "Students have already seen this question, so it can't be changed. Duplicate it and edit the copy instead.";
   }
+  // K5: shared passages.
+  if (error.message.includes("a passage needs a title")) return "Give the passage a title (up to 200 characters). Only you see it.";
+  if (error.message.includes("a passage needs some text")) return "Write the passage first: it needs some text.";
+  if (error.message.includes("that passage is in another skill")) return "That passage is in another skill. Pick one of this skill's passages.";
+  if (error.message.includes("students have answered questions about this passage")) {
+    return "Students have answered questions about this passage, so it stays. Move the questions you haven't given yet out of it instead.";
+  }
+  if (error.message.includes("has been given to students and is frozen")) {
+    return "Students have just been given this passage, so its text can't change here. Reload the page and save again: your change will go into a new version.";
+  }
+  if (error.message.includes("a passage stays in its skill")) return "A passage stays in its skill. Make a new passage in the other skill instead.";
+  if (error.message.includes("keeps its passage")) {
+    return "Students have already seen this question with its passage, so it stays with it. Duplicate the question to use another passage.";
+  }
   if (error.message.includes("issued questions cannot be deleted")) {
     return "Students have already seen this question, so it can't be deleted. Archive it instead.";
   }
@@ -153,7 +178,7 @@ export function describe(error: DbError): string | null {
     return "Something has already happened in this period (practice, grades or deadline changes), so the practice can't be removed. Close it instead.";
   }
   if (error.message.includes("can be archived only after every effective deadline")) {
-    return "A graded practice can be closed only after every deadline, including extensions, has passed.";
+    return "Students have started this graded practice, so it can be closed only after every deadline, including extensions, has passed.";
   }
   if (error.message.includes("must be later than the current one")) {
     return "The new deadline must be later than the current one.";
@@ -210,6 +235,9 @@ export function describe(error: DbError): string | null {
   }
   if (error.message.includes("a random block asks for more questions than its skill has")) {
     return "A random block asks for more questions than its skill has. Lower its number, or add questions to the skill.";
+  }
+  if (error.message.includes("a random block can't be made from whole passage groups")) {
+    return "A random block can't be made from whole passage groups. Change how many it draws, or add questions that don't use a passage to its skill.";
   }
   if (/students have started this (test|assessment), so its questions/.test(error.message)) {
     return "Students have started this assessment, so its questions, time limit and shuffles can't change.";

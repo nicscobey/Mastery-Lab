@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { Card } from "@/app/ui/card";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
+import { useInBrowser } from "@/app/ui/local-time";
 import { useToast } from "@/app/ui/toast";
 import { applyLatePolicy, discardLatePolicyDraft, saveLatePolicyDraft } from "@/lib/late-policy-actions";
 import { applyLabel, parsePercent, policyExamples, policyIsOn, type LatePolicy, type LatePolicyState } from "@/lib/late-policy";
@@ -61,6 +62,8 @@ export function LatePolicyCard({ courseId, initial }: { courseId: string; initia
   const ids = { missing: useId(), missingPct: useId(), late: useId(), latePct: useId(), interval: useId(), lowest: useId() };
   const examples = policyExamples(form);
   const saving = save.state === "saving";
+  // Until the page is ready a tick or a typed number would be lost: say so by being off.
+  const ready = useInBrowser();
 
   return (
     <Card title="Late and missing work">
@@ -70,7 +73,7 @@ export function LatePolicyCard({ courseId, initial }: { courseId: string; initia
           aren&rsquo;t late.
         </p>
 
-        <fieldset className="space-y-3">
+        <fieldset className="space-y-3" disabled={!ready}>
           <div className="flex flex-wrap items-center gap-3">
             <input
               id={ids.missing}
@@ -103,7 +106,7 @@ export function LatePolicyCard({ courseId, initial }: { courseId: string; initia
           )}
         </fieldset>
 
-        <fieldset className="space-y-3">
+        <fieldset className="space-y-3" disabled={!ready}>
           <div className="flex flex-wrap items-center gap-3">
             <input
               id={ids.late}

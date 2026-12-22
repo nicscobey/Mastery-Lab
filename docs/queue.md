@@ -3,6 +3,10 @@
 Batches for Claude Code, top to bottom (rules: `docs/how-we-work.md`,
 "The work queue"). Claude (PM) keeps this list; Claude Code marks items done.
 
+**Any batch that adds text a teacher writes and students read uses the one
+editor, at the level in `docs/resources-design.md` §1a (Full, Question or
+Short), and adds its column to `lib/student-text.ts`.**
+
 ## To do
 
 Lab unification (design: `docs/labs/unified-lab-ux.md`, agreed with Nic
@@ -96,17 +100,138 @@ Game mode, steps 2 to 4 (design: `docs/game-mode-design.md`, "Steps 2 to
 never change a score, a skill level or Proficient. Practice only. No
 ranking of students.
 
-GS3. **Extra credit for stars** — *waiting for Nic* — branch `game-stars-extra-credit` (from
-    GS2). **Ask first:** writes a new gradebook item. The plan waits under
-    "Waiting for you" in `docs/review/README.md` until Nic says "go GS3".
 GP1. **Power-ups** — *blocked on step 5* (a card answered with help counts
     as Easy). Class switch (off); 50/50, Ask Salty (the question's hint),
     Come back later; earned by habits (a comeback, practicing on a new
     school day), never bought with stars; a card answered with 50/50 or a
     hint counts as Easy and earns Easy stars.
 
+Photo hand-in, the grader and the calendar view (design:
+`docs/hand-in-grader-calendar-design.md`, approved by Nic 2026-12-18).
+
+C1. **Calendar view on student Home** — *done: `home-calendar`, 2026-12-20* — branch `home-calendar` (from
+    `main`). No migration. "My work" gets List | Calendar (List the
+    default, remembered on the device); Month and Week, ‹ › and Today; every
+    dated item in its class color with a word status; quizzes and tests in
+    bold on the day they open; no-school days shaded; class switches
+    (aria-pressed, "N of M shown"); "Add to my phone's calendar" opens the
+    feed; Week with days listed below on a phone; arrow keys between days;
+    same data as the List.
+H1. **Photo hand-in: the item, the student flow, the PDF** — *done: `photo-hand-in`, 2026-12-19* — branch
+    `photo-hand-in` (from `main`). Item kind Hand-in (instructions, 10
+    points, optional rubric, dates, late policy, copy to next year); private
+    bucket `hand-ins`; pages shrunk and checked for sharpness in the browser
+    (thresholds tuned on fixtures, class setting Normal/Relaxed/Off);
+    drafts; "Hand in N pages" stitches one PDF with pdf-lib (under 2 s for
+    10 pages) and a page-1 preview; receipt and "Hand in again"; teacher
+    Results table; Needs attention; DB and storage tests as the student.
+H2. **Hand-in from a computer: webcam and phone handoff** — *done: `hand-in-camera`, 2026-12-19* — branch
+    `hand-in-camera` (from H1). Webcam with a live sharpness meter and
+    auto-capture; QR or short code for a phone (hashed, one student and
+    item, 15 minutes, rate-limited), pages appear on the computer; each page
+    says where it came from.
+G1. **The grader** — *done: `grader`, 2026-12-19* — branch `grader` (from H2). One screen per student:
+    thumbnails, the PDF (PDF.js), score panel; markup layer saved as you
+    go; saved comments; J/K and number keys; preloading the next student;
+    score into the gradebook with the late policy and score release.
+G2. **What the student sees, and download with comments** — *done: `grader-student-view`, 2026-12-19* — branch
+    `grader-student-view` (from G1). Score, note, comments linked to pins,
+    the PDF with marks (read only); "Download with comments" (marks baked
+    into a copy); "Download all (zip)" for a period; phone layout.
+
+Rich text everywhere, Resources and importing Canvas pages
+(`docs/resources-design.md`):
+
+R1. **The full editor** — *done: `full-editor`, 2026-12-19* — branch `full-editor` (from `main`). A maintained
+    editor library (Tiptap/ProseMirror) with everything in design §1;
+    `lib/rich-text.ts` allowlist per level (Full, Question, Short); embeds
+    (§2); old rich text renders unchanged.
+R1b. **Rich text everywhere teachers write for students** — *done: `rich-text-everywhere`, 2026-12-20* — branch
+    `rich-text-everywhere` (from R1, with `canvas-question-pictures` merged
+    in). Design §1a's whole inventory; question pictures as picture nodes.
+R1c. **Rich text on the grader line** — after `grader-student-view` (G1–G2)
+    and `rich-text-everywhere` are both live: hand-in instructions and
+    grader comments (Question level), and the note a student sees with a
+    changed grade (Short; its `grade_overrides.student_explanation_html`
+    column is already there). Add each to `lib/student-text.ts`.
+R2. **Files, pictures and uploads** — *done: `content-files`, 2026-12-20* — branch `content-files` (from R1b).
+    Design §3, reusing P1's upload and storage-limit code.
+R3. **Resources in units** — *done: `resources`, 2026-12-20* — branch `resources` (from R2). Design §4.
+R4. **Pinned class resources and the Syllabus tab** — *done: `syllabus`, 2026-12-20* — branch `syllabus`
+    (from R3). Design §4.
+R5. **Import Canvas pages, files and media** — *done: `canvas-pages`, 2026-12-20* — branch `canvas-pages`
+    (from R4). Design §6; never a link back to Canvas.
+R6. **Videos stored in STEMwise** — branch `video-uploads`. **Blocked:
+    video hosting decision (design §5).**
+
+Canvas import phase 2, more question kinds
+(`docs/canvas-import-phase-2-design.md`). After N/P and R1b; K1 starts from
+`rich-text-everywhere`:
+
+K1. **Up to 20 choices** — *done: `more-choices`, 2026-12-20* — branch `more-choices` (from R1b). 2–6 becomes
+    2–20 everywhere; letters A–T; 7-choice Canvas questions come over.
+K2. **All that apply** — *done: `all-that-apply`, 2026-12-20* — branch `all-that-apply` (from K1). A new answer
+    type with a key of several right choices; part points on tests; the
+    Canvas import brings multiple-answers questions.
+K3. **Fill in the blanks** — *done: `fill-in-blanks`, 2026-12-20* — branch `fill-in-blanks` (from K2). Blanks as
+    editor nodes; typed, dropdown and number blanks; part points on tests.
+K4. **Canvas import: fill in the blanks** — *done: `canvas-fill-in-blanks`, 2026-12-20* — branch `canvas-fill-in-blanks`
+    (from K3). Every form Canvas writes; made-up fixtures.
+K5. **Shared passages** — *done (part): `shared-passages`, 2026-12-20* — branch `shared-passages` (from K4). Passages in
+    a skill, kept together in tests, practice and print.
+K6. **Canvas import: passages and text blocks** — *done (part): `canvas-passages`, 2026-12-20* — branch `canvas-passages`
+    (from K5). Stimuli become passages; re-run the real file.
+
+Units page redesign (`docs/units-page-design.md`):
+
+U1. **Show/hide from the list, clearer rows, Select** — *done: `units-visibility`, 2026-12-20* — branch
+    `units-visibility`. The eye button, unit visibility, Select mode, "See
+    as a student"; new items start hidden.
+U2. **Headings and Text** — *done: `unit-headings`, 2026-12-20* — branch `unit-headings` (from U1). Needs R1/R1b
+    (shared editor).
+U3. **Link and File items** — *done: `unit-links-files`, 2026-12-20* — branch `unit-links-files` (from U2). Needs R2
+    (file storage).
+U4. **Student class page** — *done: `student-unit-page`, 2026-12-20* — branch `student-unit-page` (from U3).
+U5. **Week by week** — *done: `units-week-view`, 2026-12-20* — branch `units-week-view` (from U4).
+U5b. **Hiding rules (answers to Waiting for you 6 and 7)** — *done: `units-hiding-rules`, 2026-12-20* — branch
+    `units-hiding-rules` (from U5).
+U6. **Import: text headers, links and home-page tables** — *done: `canvas-units-import`, 2026-12-20* — branch
+    `canvas-units-import` (from U5b, with K6 merged in). Needs K6 and R5.
+
+Number answers and pictures in questions (design:
+`docs/number-and-picture-questions-design.md`, draft 2026-12-18).
+
+N1. **Number answers: question bank and practice** — *done: `number-answers`, 2026-12-19* — branch
+    `number-answers` (from `main`, which has `salty-splash`). Answer type
+    Multiple choice | Number; the number key (teacher-only), the one SQL
+    check, the shared TypeScript reader tested on the same cases; the editor
+    (window line, other answers, sig figs, units, Try it); the bank's
+    "Number" tag; practice boxes, "You entered", hints, the answer shown.
+N2. **Number answers everywhere else** — *done: `number-answers-2`, 2026-12-19* — branch `number-answers-2` (from
+    N1). Assessments (answer, save, grading, review, attempt detail, most
+    common wrong answer by value); print and answer key; reviews, the QTI
+    and CSV importers; copy to next year and duplicate.
+N3. **Canvas import: number answers** — *done: `canvas-number-answers`, 2026-12-19* — branch `canvas-number-answers`
+    (from N2). Tally the real export's number questions by form; map each
+    form per the design; fixtures for classic and New Quizzes; re-run the
+    real file and update the plan's §7.2 counts.
+P1. **Pictures in questions** — *done: `question-pictures`, 2026-12-19* — branch `question-pictures` (from N3).
+    Private bucket, `question_pictures`, `[[picture:<id>]]` markers; editor
+    (add, paste, drag, alt text, replace, move); every student, teacher and
+    print view; freeze; storage tests as the student.
+P2. **Canvas import: pictures** — *done: `canvas-question-pictures`, 2026-12-19* — branch `canvas-question-pictures` (from
+    P1). Pictures taken from the export in the browser during review,
+    shrunk and uploaded; "Pictures: N of M ready"; re-run the real file.
+N4. **Number answers in unit videos** — *done: `video-number-answers`, 2026-12-19* — branch `video-number-answers`
+    (from `unit-video-results` with P2 merged in). The video editor offers
+    Number; boxes, hints, tries, rewatch and scoring as for multiple choice;
+    "most common wrong answer" by value.
+
 ## Done
 
+- **GS3. Extra credit for stars**: branch `game-stars-extra-credit` (from
+  `game-stars-teacher`, with `main` merged in), 2026-12-19. Review:
+  `docs/review/game-stars-extra-credit.md`.
 - **GS2. Stars, the teacher side and the period race**: branch
   `game-stars-teacher` (from `game-stars`), 2026-12-19. Review:
   `docs/review/game-stars-teacher.md`.

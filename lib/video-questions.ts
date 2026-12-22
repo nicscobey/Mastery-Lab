@@ -2,9 +2,15 @@
 // pure rules shared by the teacher's editor, the student's question panel
 // and the tests (lib/test/video-questions.test.ts). No server or browser APIs.
 
+import type { NumberSpec, OffPart, ShownAnswer } from "@/lib/number-answer";
+import { textParts, type EditorPicture, type PictureMap } from "@/lib/question-pictures";
+import { richFromPlain, richPictureIds } from "@/lib/question-rich";
 import { formatTime } from "@/lib/videos";
 
-export type QuestionKind = "choice" | "reflection";
+export type QuestionKind = "choice" | "reflection" | "number";
+
+/** Multiple choice and number questions are scored; written ones never are. */
+export const isScored = (kind: QuestionKind) => kind !== "reflection";
 export type LaterTryCredit = "full" | "half" | "none";
 
 /** A question as the teacher edits it (the right answer included). */
@@ -14,23 +20,43 @@ export type TeacherQuestion = {
   kind: QuestionKind;
   graded: boolean;
   prompt: string;
+  /** The rich version (R1b); null: the plain text is all there is. */
+  promptHtml: string | null;
   points: number;
   objectiveId: string | null;
   /** Set by hand; null = the default (previous question, or the start). */
   rewatchFrom: number | null;
   feedback: string;
-  choices: { id: string; body: string }[];
-  /** 0-based; null for a reflection. */
+  feedbackHtml: string | null;
+  choices: { id: string; body: string; body_html?: string | null }[];
+  /** 0-based; null for a reflection or a number question. */
   correctIndex: number | null;
+  /** A number question's key; null otherwise. */
+  number: NumberSpec | null;
   bankQuestionId: string | null;
   /** How many students have answered it (score-changing edits then wait as "not applied yet"). */
   answered: number;
   /** Changes waiting to be applied (correctIndex 0-based); null: none. */
   pending: { points?: number; graded?: boolean; correctIndex?: number } | null;
+  /** Its pictures (question, choices, feedback), with links, for the editor. */
+  pictures: EditorPicture[];
 };
 
+/** What a student sends for one try. A number is the plain form the page read. */
+export type VideoAnswerInput = { choiceId: string } | { text: string } | { number: string; unit: string | null };
+
 /** One try, as the student sees it. */
-export type StudentTry = { try: number; choiceId: string | null; text: string | null; correct: boolean | null; at: string };
+export type StudentTry = {
+  try: number;
+  choiceId: string | null;
+  /** A written answer, or a number try's number (the plain form). */
+  text: string | null;
+  /** A number try: the unit typed, and which part was off. */
+  unit: string | null;
+  offPart: OffPart | null;
+  correct: boolean | null;
+  at: string;
+};
 
 /** A question as the student sees it (my_video_questions): never the key before it may be shown. */
 export type StudentQuestion = {
@@ -40,14 +66,22 @@ export type StudentQuestion = {
   graded: boolean;
   points: number;
   prompt: string;
+  promptHtml: string | null;
   rewatchFrom: number;
-  choices: { id: string; body: string }[];
+  choices: { id: string; body: string; body_html?: string | null }[];
   /** null: unlimited (or a reflection). */
   triesAllowed: number | null;
   tries: StudentTry[];
   done: boolean;
   feedback: string | null;
+  /** Like feedback: only after a wrong try. */
+  feedbackHtml: string | null;
   rightChoiceId: string | null;
+  /** A number question: whether it asks for units, and the right answer once it may be shown. */
+  asksUnit: boolean;
+  rightNumber: ShownAnswer | null;
+  /** Its pictures, with short-lived links made on the server (the database decides which: feedback ones after a wrong try). */
+  pictures?: PictureMap;
 };
 
 export type StudentQuestions = {
@@ -69,24 +103,38 @@ export function toStudentQuestion(raw: Record<string, unknown>): StudentQuestion
   return {
     id: String(raw.id),
     at: Number(raw.at),
-    kind: raw.kind === "reflection" ? "reflection" : "choice",
+    kind: raw.kind === "reflection" || raw.kind === "number" ? raw.kind : "choice",
     graded: raw.graded === true,
     points: Number(raw.points ?? 0),
     prompt: String(raw.prompt ?? ""),
+    promptHtml: typeof raw.prompt_html === "string" ? raw.prompt_html : null,
     rewatchFrom: Number(raw.rewatchFrom ?? 0),
-    choices: arr(raw.choices).map((c) => ({ id: String(c.id), body: String(c.body ?? "") })),
+    choices: arr(raw.choices).map((c) => ({ id: String(c.id), body: String(c.body ?? ""), body_html: typeof c.body_html === "string" ? c.body_html : null })),
     triesAllowed: raw.triesAllowed === null || raw.triesAllowed === undefined ? null : Number(raw.triesAllowed),
     tries: arr(raw.tries).map((t) => ({
       try: Number(t.try),
       choiceId: (t.choiceId as string | null) ?? null,
       text: (t.text as string | null) ?? null,
+      unit: (t.unit as string | null) ?? null,
+      offPart: t.offPart === "number" || t.offPart === "sig_figs" || t.offPart === "units" ? t.offPart : null,
       correct: t.correct === null || t.correct === undefined ? null : t.correct === true,
       at: String(t.at ?? ""),
     })),
     done: raw.done === true,
     feedback: (raw.feedback as string | null) ?? null,
+    feedbackHtml: typeof raw.feedback_html === "string" ? raw.feedback_html : null,
     rightChoiceId: (raw.rightChoiceId as string | null) ?? null,
+    asksUnit: raw.asksUnit === true,
+    rightNumber: shownOfRaw(raw.rightNumber),
   };
+}
+
+function shownOfRaw(v: unknown): ShownAnswer | null {
+  if (!v || typeof v !== "object") return null;
+  const r = v as Record<string, unknown>;
+  const str = (x: unknown) => (typeof x === "string" ? x : null);
+  const kind = (["exact", "absolute", "percent", "range"] as const).find((k) => k === r.kind);
+  return kind ? { written: str(r.written), kind, low: str(r.low), high: str(r.high), unit: str(r.unit) } : null;
 }
 
 export function toStudentQuestions(raw: Record<string, unknown>): StudentQuestions {
@@ -224,7 +272,7 @@ export function triesLeftText(q: Pick<StudentQuestion, "triesAllowed" | "tries">
 
 /** What a question earned, for the receipt. */
 export function questionEarned(q: StudentQuestion, credit: LaterTryCredit): number {
-  if (q.kind !== "choice" || !q.graded) return 0;
+  if (!isScored(q.kind) || !q.graded) return 0;
   const right = q.tries.find((t) => t.correct);
   if (!right) return 0;
   if (right.try === 1 || credit === "full") return q.points;
@@ -244,13 +292,63 @@ export const scoreText = (earned: number, possible: number) =>
   possible > 0 ? `${pointsText(earned)} of ${pointsLabel(possible)}` : "Not graded";
 
 /** Checks the teacher's question before it's sent; a plain sentence, or null. */
-export function questionProblem(q: { kind: QuestionKind; prompt: string; choices: string[]; correctIndex: number | null; points: number }): string | null {
+export function questionProblem(q: {
+  kind: QuestionKind;
+  prompt: string;
+  choices: string[];
+  correctIndex: number | null;
+  points: number;
+  /** A number question's key, null until it's complete. */
+  number?: NumberSpec | null;
+}): string | null {
   if (q.prompt.trim() === "") return "Write the question.";
   if (q.kind === "reflection") return null;
+  if (q.kind === "number") {
+    if (!q.number) return "Finish the number answer: type the right answer and how close counts.";
+    if (!(q.points > 0) || q.points > 100) return "Points are more than 0, up to 100.";
+    return null;
+  }
   const filled = q.choices.map((c) => c.trim());
   if (filled.length < 2) return "Add at least 2 choices.";
   if (filled.some((c) => c === "")) return "Fill in every choice, or remove the empty one.";
   if (q.correctIndex === null || q.correctIndex >= filled.length) return "Choose the right answer.";
   if (!(q.points > 0) || q.points > 100) return "Points are more than 0, up to 100.";
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Pictures in the editor (docs/review/video-question-pictures.md)
+
+const PICTURE_NODE = /<div data-picture="([0-9a-f-]{36})"><\/div>/g;
+
+/**
+ * A saved choice as the editor holds it: its picture (shown above its words,
+ * as in the question bank) and its words as rich text without the picture.
+ * Text written before rich text keeps its picture in a [[picture:<id>]] line.
+ */
+export function choiceWithPicture(body: string, bodyHtml: string | null | undefined): { picture: string | null; html: string } {
+  if (bodyHtml) {
+    const ids = [...bodyHtml.matchAll(PICTURE_NODE)].map((m) => m[1]);
+    return { picture: ids[0] ?? null, html: bodyHtml.replace(PICTURE_NODE, "") };
+  }
+  const parts = textParts(body);
+  const picture = parts.find((p) => p.kind === "picture");
+  const words = parts.flatMap((p) => (p.kind === "text" ? [p.text] : [])).join("\n");
+  return { picture: picture?.kind === "picture" ? picture.id : null, html: richFromPlain(picture ? words : body, "short") };
+}
+
+/** A choice as saved: its picture (by id) first, then its words (as the question bank saves one). */
+export const choiceHtmlWithPicture = (picture: string | null, html: string) => (picture ? `<div data-picture="${picture}"></div>` : "") + html;
+
+/**
+ * The pictures a question being edited uses, in order: the question's, the
+ * choices' (a multiple choice question only: other kinds save no choices),
+ * and the feedback's. These are the pictures saved with it.
+ */
+export function draftPictureIds(d: { kind: QuestionKind; prompt: string; choicePictures: (string | null)[]; feedback: string }): string[] {
+  return [
+    ...richPictureIds(d.prompt),
+    ...(d.kind === "choice" ? d.choicePictures.filter((p): p is string => p !== null) : []),
+    ...richPictureIds(d.feedback),
+  ];
 }

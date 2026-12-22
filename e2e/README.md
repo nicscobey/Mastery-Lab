@@ -11,6 +11,7 @@ npm run test:e2e -- --one-lane          # the full suite one file at a time, the
 npm run test:e2e -- --mac-only          # only the 3D lab specs, which the cloud can't run
 npm run test:e2e -- --lane=labs         # one lane only (how the cloud checks split the suite)
 npm run test:e2e -- --lanes-at-once=4   # more lanes side by side (default 2; or E2E_LANES_AT_ONCE)
+npm run test:e2e -- --in-turn           # the full suite, one lane after another: for a busy or hot Mac
 npx playwright show-report              # the last run's report
 ```
 

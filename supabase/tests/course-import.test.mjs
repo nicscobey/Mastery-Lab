@@ -114,6 +114,72 @@ test('units, skills, practice and assessments arrive in place, and only as draft
   assert.ok(Object.values(made).every((r) => JSON.stringify(r.content) === '{}'), 'the copied questions are cleared when it ends');
 });
 
+test('number answers (N3): banks, practice and quizzes make number questions with their keys; again makes no copies', async () => {
+  const course = await newCourse();
+  const exact = { answers: [{ kind: 'exact', written: '6' }], sig_figs: null, unit: null, unit_aliases: [] };
+  const margin = { answers: [{ kind: 'absolute', written: '12.5', tolerance: '0.5' }, { kind: 'range', low: '1', high: '3' }], sig_figs: null, unit: null, unit_aliases: [] };
+  const num = (id, number, extra = {}) => question(id, { choices: [], correct: 0, shuffle: false, number, ...extra });
+  const items = [
+    unit('m1', 'Unit 1'),
+    bank('n', 3, { content: { questions: [num('n-1', exact), num('n-2', margin), question('n-3')] } }),
+    quiz('p', 'practice', [from('n', 2), { kind: 'question', question: num('in-p', exact) }]),
+    quiz('t', 'assessment', [{ kind: 'question', question: num('in-t', margin, { points: 3 }) }, { kind: 'question', question: question('in-t2') }]),
+  ];
+  const made = await run(await staged(course, items));
+  assert.ok(Object.values(made).every((r) => r.status === 'imported'), JSON.stringify(Object.values(made).map((r) => [r.status, r.notes])));
+
+  const keys = async (where, args) => s.owner(
+    `select q.prompt, q.answer_type, q.status,
+            (select json_agg(json_build_array(k.tolerance_kind, k.written, k.tolerance::text, k.low::text, k.high::text) order by k.position)
+               from public.question_number_keys k where k.question_id = q.id) as keys,
+            (select json_build_array(r.sig_figs, r.unit) from public.question_number_rules r where r.question_id = q.id) as rules,
+            (select count(*)::int from public.question_choices c where c.question_id = q.id) as choices,
+            (select k.explanation from public.question_answer_keys k where k.question_id = q.id) as explanation
+       from public.questions q where ${where} order by q.prompt`, args);
+  const bankQs = await keys('q.objective_id = $1', [made.n.result_id]);
+  assert.deepEqual(bankQs.map((q) => [q.prompt, q.answer_type, q.status, q.keys, q.choices, q.explanation]), [
+    ['Question n-1', 'number', 'active', [['exact', '6', null, null, null]], 0, 'Because'],
+    ['Question n-2', 'number', 'active', [['absolute', '12.5', '0.5', null, null], ['range', null, null, '1', '3']], 0, 'Because'],
+    ['Question n-3', 'choice', 'active', null, 3, 'Because'],
+  ]);
+  assert.ok(bankQs.filter((q) => q.answer_type === 'number').every((q) => q.rules === null || (q.rules[0] === null && q.rules[1] === null)), 'sig figs and units stay off');
+
+  const [own] = await keys(`q.prompt = 'Question in-p' and q.objective_id in (select id from public.learning_objectives where course_id = $1)`, [course]);
+  assert.deepEqual([own.answer_type, own.keys], ['number', [['exact', '6', null, null, null]]]);
+  assert.deepEqual(codes(made.p), ['own-skill', 'skills-short']); // small skills, as in the first test
+
+  const testItems = await s.owner(
+    `select q.prompt, q.answer_type, i.points::float8 as points,
+            (select count(*)::int from public.question_number_keys k where k.question_id = q.id) as keys
+       from public.assessment_items i join public.questions q on q.id = i.question_id
+      where i.assessment_id = $1 order by i.position`, [made.t.result_id]);
+  assert.deepEqual(testItems, [
+    { prompt: 'Question in-t', answer_type: 'number', points: 3, keys: 2 },
+    { prompt: 'Question in-t2', answer_type: 'choice', points: 1, keys: 0 },
+  ]);
+
+  // The same course again: no copies of the number questions.
+  const again = await run(await staged(course, items));
+  assert.equal(again.n.imported ?? 0, 0);
+  const [{ n }] = await s.owner(`select count(*)::int as n from public.questions where objective_id = $1`, [made.n.result_id]);
+  assert.equal(n, 3);
+});
+
+test("number answers (N3): a key the database won't take fails its bank, and nothing is half made", async () => {
+  const course = await newCourse();
+  const bad = { answers: [{ kind: 'range', low: '5', high: '1' }], sig_figs: null, unit: null, unit_aliases: [] };
+  const id = await staged(course, [bank('a', 2, { content: { questions: [question('x'), question('y', { choices: [], correct: 0, number: bad })] } }), bank('b', 1)]);
+  await s.as(teacher, 'select public.begin_course_import($1)', [id]);
+  const { token } = await claim(id);
+  const [a, b] = await rows(id);
+  await rejects(s.as(teacher, 'select public.import_course_item($1, $2, $3)', [id, token, a.id]), '22023');
+  await s.as(teacher, `select public.fail_course_item($1, $2, $3, 'failed')`, [id, token, a.id]);
+  await s.as(teacher, 'select public.import_course_item($1, $2, $3)', [id, token, b.id]);
+  await s.as(teacher, 'select public.finish_course_import($1, $2)', [id, token]);
+  const skills = await s.owner(`select title from public.learning_objectives where course_id = $1 and kind = 'skill'`, [course]);
+  assert.deepEqual(skills, [{ title: 'Bank b' }]);
+});
+
 test('two blocks from one skill become one block, so a question never comes up twice', async () => {
   const course = await newCourse();
   const id = await staged(course, [unit('m1', 'U'), bank('a', 5), bank('b', 5), quiz('t', 'assessment', [from('a', 2), from('b', null), from('a', 1)])]);
@@ -299,4 +365,249 @@ test('a new import sets an unfinished one aside; canceling clears what was read'
   assert.equal((await rows(two)).length, 0);
   const states = await s.as(teacher, 'select status from public.course_imports where id = any ($1)', [[one, two]]);
   assert.deepEqual(states.map((r) => r.status), ['canceled', 'canceled']);
+});
+
+// ---- Pictures (P2) ------------------------------------------------------------------
+
+const marker = (id) => `[[picture:${id}]]`;
+const putPicture = (uid, name) =>
+  s.as(uid, `insert into storage.objects (bucket_id, name, metadata) values ('question-pictures', $1, '{"size": 1200}'::jsonb)`, [name]);
+const savePictures = (id, pictures, uid = teacher) =>
+  s.as(uid, 'select public.save_course_import_pictures($1, $2)', [id, JSON.stringify(pictures)]);
+
+test('pictures (P2): questions in banks, practice and quizzes get the files uploaded during review; missing or unusable ones stay behind', async () => {
+  const course = await newCourse();
+  const [a, b, c, d, e] = [newId(), newId(), newId(), newId(), newId()];
+  const pictured = (id, file, alt = '') => question(id, {
+    prompt: `Question ${id}\n${marker(a)}`, pictures: [{ id: a, file, alt }],
+  });
+  const items = [
+    unit('m1', 'Unit 1'),
+    bank('p', 3, { content: {
+      questions: [
+        pictured('p-1', 'web_resources/flask.png', 'A flask'),
+        question('p-2', { choices: [marker(b), 'Wrong', 'Also wrong'], explanation: `See\n${marker(c)}`,
+          pictures: [{ id: b, file: 'web_resources/flask.png', alt: '' }, { id: c, file: 'web_resources/why.png', alt: '' }] }),
+        pictured('p-3', 'web_resources/gone.png'),
+        pictured('p-4', 'web_resources/bad.gif'),
+        question('p-5'),
+      ],
+      pictures: ['web_resources/flask.png', 'web_resources/why.png', 'web_resources/gone.png', 'web_resources/bad.gif'],
+    } }),
+    quiz('t', 'assessment', [
+      { kind: 'question', question: question('in-t', { prompt: `Look\n${marker(d)}`, pictures: [{ id: d, file: 'web_resources/flask.png', alt: '' }] }) },
+      { kind: 'question', question: question('in-t2', { prompt: `Look\n${marker(e)}`, pictures: [{ id: e, file: 'web_resources/never.png', alt: '' }] }) },
+    ]),
+  ];
+  const id = await staged(course, items);
+  const flask = `${teacher}/${newId()}.webp`;
+  const why = `${teacher}/${newId()}.webp`;
+  await putPicture(teacher, flask);
+  await putPicture(teacher, why);
+  await savePictures(id, {
+    'web_resources/flask.png': { path: flask, width: 800, height: 600 },
+    'web_resources/gone.png': { problem: 'missing' },
+  });
+  // Saved in parts, as the browser does.
+  await savePictures(id, { 'web_resources/why.png': { path: why, width: 400, height: 300 }, 'web_resources/bad.gif': { problem: 'unusable' } });
+  const [{ pictures }] = await s.as(teacher, 'select pictures from public.course_imports where id = $1', [id]);
+  assert.equal(Object.keys(pictures).length, 4);
+
+  const made = await run(id);
+  assert.ok(Object.values(made).every((r) => r.status === 'imported'), JSON.stringify(Object.values(made).map((r) => [r.status, r.notes])));
+  const bankQs = await s.owner(
+    `select q.prompt, (select json_agg(json_build_array(p.place, p.path, p.width, p.alt_text) order by p.place) from public.question_pictures p where p.question_id = q.id) as pictures
+       from public.questions q where q.objective_id = $1 order by q.prompt`, [made.p.result_id]);
+  assert.deepEqual(bankQs.map((q) => [q.prompt.split('\n')[0], q.pictures]), [
+    ['Question p-1', [['prompt', flask, 800, 'A flask']]],
+    ['Question p-2', [['choice', flask, 800, ''], ['explanation', why, 400, '']]],
+    ['Question p-5', null],
+  ]);
+  assert.deepEqual(made.p.notes.filter((n) => n.code.startsWith('picture')), [{ code: 'picture-missing', count: 1 }, { code: 'picture-unusable', count: 1 }]);
+  assert.equal(made.p.imported, 3);
+
+  // A quiz's own question: its picture comes; one whose file was never got ready stays behind.
+  const testQs = await s.owner(
+    `select q.prompt, (select count(*)::int from public.question_pictures p where p.question_id = q.id) as pictures
+       from public.assessment_items i join public.questions q on q.id = i.question_id where i.assessment_id = $1 order by i.position`, [made.t.result_id]);
+  assert.deepEqual(testQs, [{ prompt: `Look\n${marker(d)}`, pictures: 1 }]);
+  assert.deepEqual(made.t.notes.filter((n) => n.code.startsWith('picture')), [{ code: 'picture-unusable', count: 1 }]);
+});
+
+test("pictures (P2): only the import's teacher, during review, with their own uploaded files", async () => {
+  const course = await newCourse();
+  const id = await staged(course, [unit('m1', 'Unit 1'), bank('x', 1)]);
+  const mine = `${teacher}/${newId()}.webp`;
+  const theirs = `${other}/${newId()}.webp`;
+  await putPicture(teacher, mine);
+  await putPicture(other, theirs);
+  const ok = { 'web_resources/a.png': { path: mine, width: 10, height: 10 } };
+  await rejects(savePictures(id, ok, other), '42501');
+  await rejects(savePictures(id, ok, student), '42501');
+  await rejects(savePictures(id, { 'web_resources/a.png': { path: theirs, width: 10, height: 10 } }), '22023');
+  await rejects(savePictures(id, { 'web_resources/a.png': { path: `${teacher}/not-uploaded.webp`, width: 10, height: 10 } }), '22023');
+  await rejects(savePictures(id, { '../a.png': { path: mine, width: 10, height: 10 } }), '22023');
+  await rejects(savePictures(id, { 'web_resources/a.png': { path: mine, width: 0, height: 10 } }), '22023');
+  await rejects(savePictures(id, { 'web_resources/a.png': { path: mine, width: 10.5, height: 10 } }), '22023');
+  await rejects(savePictures(id, { 'web_resources/a.png': { path: mine, width: 10, height: 10, extra: 1 } }), '22023');
+  await rejects(savePictures(id, { 'web_resources/a.png': { problem: 'lost' } }), '22023');
+  await rejects(savePictures(id, []), '22023');
+  await savePictures(id, ok);
+  // Not once the import has started.
+  await s.as(teacher, 'select public.begin_course_import($1)', [id]);
+  await rejects(savePictures(id, ok), '55000');
+  // A student can't read the import's pictures.
+  assert.equal((await s.as(student, 'select pictures from public.course_imports where id = $1', [id])).length, 0);
+});
+
+test('All that apply (K2): banks and quizzes make All that apply questions with every right choice', async () => {
+  const course = await newCourse();
+  const multi = (id, extra = {}) => question(id, { choices: ['Iron', 'Neon', 'Copper', 'Sulfur'], correct: 1, correctSet: [1, 3], ...extra });
+  const items = [
+    unit('m1', 'Unit 1'),
+    bank('m', 2, { content: { questions: [multi('m-1'), question('m-2')] } }),
+    quiz('t', 'assessment', [{ kind: 'question', question: multi('in-t', { points: 4 }) }]),
+  ];
+  const made = await run(await staged(course, items));
+  assert.ok(Object.values(made).every((r) => r.status === 'imported'), JSON.stringify(Object.values(made).map((r) => [r.status, r.notes])));
+  const sets = async (where, args) => s.owner(
+    `select q.prompt, q.answer_type,
+            (select json_agg(c.position order by c.position) from public.question_choice_keys k
+               join public.question_choices c on c.id = k.choice_id where k.question_id = q.id) as right_set
+       from public.questions q where ${where} order by q.prompt`, args);
+  assert.deepEqual(await sets('q.objective_id = $1', [made.m.result_id]), [
+    { prompt: 'Question m-1', answer_type: 'choices', right_set: [1, 3] },
+    { prompt: 'Question m-2', answer_type: 'choice', right_set: null },
+  ]);
+  const [onTest] = await sets('q.id in (select question_id from public.assessment_items where assessment_id = $1)', [made.t.result_id]);
+  assert.deepEqual(onTest, { prompt: 'Question in-t', answer_type: 'choices', right_set: [1, 3] });
+  const [{ points }] = await s.owner('select points::float8 as points from public.assessment_items where assessment_id = $1', [made.t.result_id]);
+  assert.equal(points, 4);
+});
+
+test('Fill in the blanks (K4): banks and quizzes make Fill in the blanks questions with each blank\'s key; blanks that don\'t match fail their item', async () => {
+  const course = await newCourse();
+  const blanks = [
+    { kind: 'typed', answers: ['hydroxide'], rule: 'exact', match_case: true },
+    { kind: 'dropdown', options: ['ionic', 'covalent'], correct: 1, shuffle: true },
+    { kind: 'typed', answers: ['4'], rule: 'exact', match_case: false },
+  ];
+  const fill = (id, extra = {}) => question(id, { prompt: `Question ${id}: iron(II) [blank 1], [blank 2], [blank 3]`, choices: [], correct: 0, shuffle: false, blanks, ...extra });
+  const items = [
+    unit('m1', 'Unit 1'),
+    bank('f', 2, { content: { questions: [fill('f-1'), question('f-2')] } }),
+    quiz('t', 'assessment', [{ kind: 'question', question: fill('in-t', { points: 3 }) }]),
+  ];
+  const made = await run(await staged(course, items));
+  assert.equal(made.f.status, 'imported');
+  assert.equal(made.t.status, 'imported');
+  const keys = async (where, args) => s.owner(
+    `select q.prompt, q.answer_type,
+            (select json_agg(json_build_array(k.kind, k.answers, k.correct_option, k.rule, k.match_case) order by k.position)
+               from public.question_blank_keys k where k.question_id = q.id) as key
+       from public.questions q where ${where} order by q.prompt`, args);
+  const expected = [
+    ['typed', ['hydroxide'], null, 'exact', true],
+    ['dropdown', ['ionic', 'covalent'], 1, 'exact', true],
+    ['number', ['4'], null, 'exact', false],
+  ];
+  assert.deepEqual(await keys('q.objective_id = $1', [made.f.result_id]), [
+    { prompt: 'Question f-1: iron(II) [blank 1], [blank 2], [blank 3]', answer_type: 'blanks', key: expected },
+    { prompt: 'Question f-2', answer_type: 'choice', key: null },
+  ]);
+  const [onTest] = await keys('q.id in (select question_id from public.assessment_items where assessment_id = $1)', [made.t.result_id]);
+  assert.deepEqual(onTest, { prompt: 'Question in-t: iron(II) [blank 1], [blank 2], [blank 3]', answer_type: 'blanks', key: expected });
+  const [{ points }] = await s.owner('select points::float8 as points from public.assessment_items where assessment_id = $1', [made.t.result_id]);
+  assert.equal(points, 3);
+
+  // The database checks the blanks again: a text whose blanks don't match its
+  // key is refused, so the job marks that item failed and nothing of it stays.
+  const other = await newCourse(teacher, 'Chemistry again');
+  const id = await staged(other, [unit('m1', 'Unit 1'), bank('bad', 1, { content: { questions: [fill('bad-1', { prompt: 'Question bad-1: only [blank 1]' })] } })]);
+  await s.as(teacher, 'select public.begin_course_import($1)', [id]);
+  const { token } = await claim(id);
+  const bad = (await rows(id)).find((r) => r.source_id === 'bad');
+  await rejects(s.as(teacher, 'select public.import_course_item($1, $2, $3)', [id, token, bad.id]), '22023');
+  const [{ n }] = await s.owner("select count(*)::int as n from public.questions where prompt like 'Question bad-1%'");
+  assert.equal(n, 0);
+});
+
+test('passages (K6): a stimulus becomes one passage per skill, linked to its questions; again makes no copies', async () => {
+  const course = await newCourse();
+  const passage = (ref, title) => ({
+    ref, title, notes: [],
+    html: `<p>${title}: <strong>Iron 45%</strong></p><table><tbody><tr><td>Cereal</td><td>8</td></tr></tbody></table><p><span data-math="m = \\rho V"></span></p>`,
+    text: `${title}: Iron 45%\nCereal | 8\nm = \\rho V`,
+  });
+  const about = (id, p, extra = {}) => question(id, { passage: p, passageRef: p.ref, ...extra });
+  const label = passage('stim1', 'The cereal box');
+  const items = [
+    unit('m1', 'Unit 1'),
+    bank('a', 3, { content: { questions: [about('a-1', label), about('a-2', label), question('a-3')] } }),
+    quiz('p', 'practice', [{ kind: 'question', question: about('in-p', passage('stim2', 'Bread recipe')) }]),
+    // The same stimulus in an assessment's own questions: a passage of its own there.
+    quiz('t', 'assessment', [{ kind: 'question', question: about('in-t', label) }, { kind: 'question', question: about('in-t2', label) }]),
+  ];
+  const made = await run(await staged(course, items));
+  assert.ok(Object.values(made).every((r) => r.status === 'imported'), JSON.stringify(Object.values(made).map((r) => [r.status, r.notes])));
+
+  const linked = (where, args) => s.owner(
+    `select q.prompt, p.title, p.body_html, p.body_text, p.objective_id = q.objective_id as same_skill, p.id as passage
+       from public.questions q left join public.question_passages p on p.id = q.passage_id
+      where ${where} order by q.prompt`, args);
+  const bankQs = await linked('q.objective_id = $1', [made.a.result_id]);
+  assert.deepEqual(bankQs.map((q) => [q.prompt, q.title, q.same_skill]), [
+    ['Question a-1', 'The cereal box', true], ['Question a-2', 'The cereal box', true], ['Question a-3', null, null],
+  ]);
+  assert.equal(bankQs[0].passage, bankQs[1].passage, 'one passage for both');
+  assert.match(bankQs[0].body_html, /<table>.*data-math/);
+  assert.match(bankQs[0].body_text, /Iron 45%/);
+
+  const [own] = await linked(`q.prompt = 'Question in-p' and q.objective_id in (select id from public.learning_objectives where course_id = $1)`, [course]);
+  assert.deepEqual([own.title, own.same_skill], ['Bread recipe', true]);
+
+  const testQs = await s.owner(
+    `select q.prompt, p.title, p.id as passage, p.objective_id = t.test_only_objective_id as test_skill
+       from public.assessment_items i join public.questions q on q.id = i.question_id
+       join public.assessments t on t.id = i.assessment_id
+       left join public.question_passages p on p.id = q.passage_id
+      where i.assessment_id = $1 order by i.position`, [made.t.result_id]);
+  assert.deepEqual(testQs.map((q) => [q.prompt, q.title, q.test_skill]), [['Question in-t', 'The cereal box', true], ['Question in-t2', 'The cereal box', true]]);
+  assert.equal(testQs[0].passage, testQs[1].passage);
+  assert.notEqual(testQs[0].passage, bankQs[0].passage, 'each skill has its own');
+
+  const passages = async () => (await s.owner('select count(*)::int as n from public.question_passages where teacher_id = $1', [teacher]))[0].n;
+  assert.equal(await passages(), 3);
+
+  // The same course again, with one more question about the cereal box: it
+  // joins the passage already there, and nothing is copied.
+  const again = await run(await staged(course, [
+    unit('m1', 'Unit 1'),
+    bank('a', 4, { content: { questions: [about('a-1', label), about('a-2', label), question('a-3'), about('a-4', label)] } }),
+    ...items.slice(2),
+  ]));
+  assert.equal(again.a.result_id, made.a.result_id);
+  assert.equal(await passages(), 3);
+  const [fourth] = await linked(`q.objective_id = $1 and q.prompt = 'Question a-4'`, [made.a.result_id]);
+  assert.equal(fourth.passage, bankQs[0].passage);
+
+  // A student can't reach the import's passage step.
+  await rejects(s.as(student, 'select private.import_question_passage($1, $2)', [own.passage, '{}']), '42501');
+});
+
+test('passages (K6): a passage the database won\'t take fails its item, and nothing is half made', async () => {
+  const course = await newCourse();
+  const empty = { ref: 'stim9', title: 'Nothing here', html: '<p> </p>', text: ' ', notes: [] };
+  const id = await staged(course, [bank('e', 2, { content: { questions: [question('e-1', { passage: empty }), question('e-2')] } }), bank('f', 1)]);
+  await s.as(teacher, 'select public.begin_course_import($1)', [id]);
+  const { token } = await claim(id);
+  const [e, f] = await rows(id);
+  await rejects(s.as(teacher, 'select public.import_course_item($1, $2, $3)', [id, token, e.id]), '22023');
+  await s.as(teacher, `select public.fail_course_item($1, $2, $3, 'failed')`, [id, token, e.id]);
+  await s.as(teacher, 'select public.import_course_item($1, $2, $3)', [id, token, f.id]);
+  await s.as(teacher, 'select public.finish_course_import($1, $2)', [id, token]);
+  const skills = await s.owner(`select title from public.learning_objectives where course_id = $1 and kind = 'skill'`, [course]);
+  assert.deepEqual(skills, [{ title: 'Bank f' }]);
+  const [{ n }] = await s.owner(`select count(*)::int as n from public.question_passages where title = 'Nothing here'`);
+  assert.equal(n, 0);
 });

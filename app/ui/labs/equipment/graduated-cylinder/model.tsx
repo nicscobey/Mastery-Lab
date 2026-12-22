@@ -14,6 +14,9 @@ const { rInner, rOuter, floorY, foot, topY } = CYLINDER_100;
 const SCALE_BOTTOM = cylinderLevelY(0);
 const SCALE_TOP = cylinderLevelY(100);
 const ARC = 1.1;
+/** How far the water climbs the glass: about 2 mm, as in a real 100 mL cylinder. */
+const RISE = 0.002;
+const rLiq = rInner - 0.0002;
 
 function scaleTexture() {
   const W = 512;
@@ -55,6 +58,17 @@ export function GraduatedCylinder({ levelML, quality, children, id = "cylinder" 
   const pick = usePick(id, ref);
   const waterTop = cylinderLevelY(levelML);
   const hasWater = levelML > 0.05;
+  // The surface: flat in the middle, rising RISE at the glass; its lowest point is the level.
+  const { water, band } = useMemo(() => {
+    const curve = Array.from({ length: 17 }, (_, i) => {
+      const r = rLiq * (1 - i / 16);
+      return new THREE.Vector2(r, waterTop + RISE * (r / rLiq) ** 4);
+    });
+    return {
+      water: [new THREE.Vector2(0, floorY), new THREE.Vector2(rLiq, floorY), ...curve],
+      band: curve.map((v) => new THREE.Vector2(v.x, v.y + 0.00005)),
+    };
+  }, [waterTop]);
   const shell = useMemo(
     () =>
       [
@@ -75,18 +89,24 @@ export function GraduatedCylinder({ levelML, quality, children, id = "cylinder" 
       </mesh>
       {hasWater && (
         <>
-          <mesh position={[0, (floorY + waterTop) / 2, 0]} renderOrder={1}>
-            <cylinderGeometry args={[rInner - 0.0002, rInner - 0.0002, waterTop - floorY, 40]} />
+          {/* Water whose surface curves up at the glass (a concave meniscus), its bottom at the reading. */}
+          <mesh renderOrder={1}>
+            <latheGeometry args={[water, 48]} />
             <meshPhysicalMaterial color="#cfe6f5" transparent opacity={0.38} roughness={0.05} depthWrite={false} />
           </mesh>
-          {/* The meniscus: a thin dark curve where the surface meets the glass. */}
-          <mesh position={[0, waterTop, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={2}>
-            <ringGeometry args={[rInner - 0.0035, rInner - 0.0002, 40]} />
-            <meshBasicMaterial color="#5b7f99" transparent opacity={0.55} depthWrite={false} side={THREE.DoubleSide} />
+          {/* Seen at eye level, the curve is a dark band: two layers for weight, as in titration's burette. */}
+          <mesh renderOrder={2}>
+            <latheGeometry args={[band, 48]} />
+            <meshBasicMaterial color="#1d3446" transparent opacity={0.7} side={THREE.DoubleSide} depthWrite={false} />
           </mesh>
-          <mesh position={[0, waterTop + 0.0006, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={2}>
-            <ringGeometry args={[rInner - 0.0014, rInner - 0.0002, 40]} />
-            <meshBasicMaterial color="#cfe6f5" transparent opacity={0.6} depthWrite={false} side={THREE.DoubleSide} />
+          <mesh renderOrder={2} position={[0, -0.0004, 0]}>
+            <latheGeometry args={[band, 48]} />
+            <meshBasicMaterial color="#1d3446" transparent opacity={0.35} side={THREE.DoubleSide} depthWrite={false} />
+          </mesh>
+          {/* A thin bright rim where the water meets the glass. */}
+          <mesh position={[0, waterTop + RISE + 0.0002, 0]} rotation={[Math.PI / 2, 0, 0]} renderOrder={2}>
+            <torusGeometry args={[rLiq, 0.0003, 6, 48]} />
+            <meshBasicMaterial color="#ffffff" transparent opacity={0.65} depthWrite={false} />
           </mesh>
         </>
       )}

@@ -1,10 +1,11 @@
 import Link from "next/link";
+import { LinkedResourceLine } from "@/app/ui/linked-resources";
 import { Card } from "@/app/ui/card";
 import { LocalTime } from "@/app/ui/local-time";
 import { PracticeButton } from "@/app/ui/practice-button";
 import { ProgressBar } from "@/app/ui/progress-bar";
 import { ModeBadge } from "@/app/ui/review-status";
-import { RichText } from "@/app/ui/rich-text";
+import { RichContent } from "@/app/ui/rich-content";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { MASTERY_RULE } from "@/lib/mastery-rule";
 import type { ObjectiveProgress, PracticeOverview as Overview } from "@/lib/practice";
@@ -91,10 +92,15 @@ export function PracticeOverview({ overview: a }: { overview: Overview }) {
         </p>
       )}
       {a.instructionsHtml && (
-        <div className="mt-4 max-w-3xl rounded-xl border border-slate-200 bg-white px-5 py-4" data-testid="practice-instructions">
-          <RichText html={a.instructionsHtml} />
+        <div className="mt-4 max-w-3xl rounded-xl border border-slate-300 bg-white px-5 py-4" data-testid="practice-instructions">
+          <RichContent html={a.instructionsHtml} files={a.instructionsFiles} />
         </div>
       )}
+      <LinkedResourceLine
+        kind="practice"
+        resources={a.resources}
+        className="mt-4 max-w-3xl rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm text-slate-700"
+      />
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_18rem]">
         <div className="space-y-6">

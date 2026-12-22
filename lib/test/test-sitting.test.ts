@@ -80,3 +80,12 @@ test("8c: paused, the clock stops at the pause; the heading when the teacher sub
   assert.equal(countsSentence("highest"), "Your highest score counts.");
   assert.equal(countsSentence("latest"), "Your latest attempt counts.");
 });
+
+test("number answers: a typed answer counts as answered; an empty one doesn't", () => {
+  const counts = paperCounts([
+    { choice_id: null, typed_answer: "0.250", flagged: false },
+    { choice_id: null, typed_answer: null, flagged: true },
+    { choice_id: "a", flagged: false },
+  ]);
+  assert.deepEqual(counts, { answered: 2, unanswered: 1, flagged: 1 });
+});

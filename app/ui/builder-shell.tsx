@@ -73,7 +73,7 @@ export function BuilderShell({
   primary,
 }: {
   /** For the tab list's name and the test ids ("assessment-name", "practice-name"). */
-  kind: "assessment" | "practice" | "video";
+  kind: "assessment" | "practice" | "video" | "handin";
   breadcrumb: React.ReactNode;
   title: string;
   /** Saves the name (after a pause in typing). */
@@ -150,7 +150,7 @@ export function BuilderShell({
           <div ref={top} className="scroll-mt-4" />
           {/* Until the page can save, everything on it waits, and the pill says so: a click then would do nothing. Links still work. */}
           <fieldset disabled={!ready} aria-busy={!ready} data-testid="builder-controls" className={`min-w-0 ${ready ? "" : "cursor-progress"}`}>
-            <legend className="sr-only">{{ assessment: "This assessment", practice: "This practice", video: "This video" }[kind]}</legend>
+            <legend className="sr-only">{{ assessment: "This assessment", practice: "This practice", video: "This video", handin: "This hand-in" }[kind]}</legend>
             <header className="sticky top-0 z-30 -mx-4 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10" data-testid={`${kind}-header`}>
               {breadcrumb}
               <div className="mt-2 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -195,7 +195,7 @@ export function BuilderShell({
 
             <div
               role="tablist"
-              aria-label={{ assessment: "Assessment", practice: "Practice", video: "Video" }[kind]}
+              aria-label={{ assessment: "Assessment", practice: "Practice", video: "Video", handin: "Hand-in" }[kind]}
               className={`mt-6 grid gap-2 border-b border-slate-200 ${tabs.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"} ${ready ? "" : "opacity-60"}`}
               onKeyDown={(e) => {
                 if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
@@ -288,7 +288,7 @@ function NameField({
   autoSelect,
   disabled,
 }: {
-  kind: "assessment" | "practice" | "video";
+  kind: "assessment" | "practice" | "video" | "handin";
   save: (title: string) => Promise<SaveResult>;
   initial: string;
   autoSelect: boolean;
@@ -306,7 +306,7 @@ function NameField({
   const empty = value.trim() === "";
   return (
     <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-none">
-      <h1 className="sr-only">{value.trim() || `Untitled ${kind}`}</h1>
+      <h1 className="sr-only">{value.trim() || `Untitled ${kind === "handin" ? "hand-in" : kind}`}</h1>
       <label htmlFor={id} className="sr-only">
         Name
       </label>

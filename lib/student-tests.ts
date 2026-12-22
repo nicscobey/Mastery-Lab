@@ -1,10 +1,18 @@
+import { resultPassages, withPaperPassages, type ShownPassage } from "@/lib/passages";
 import { io } from "next/cache";
+import type { BlankLayout } from "@/lib/blanks-answer";
+import type { PictureMap } from "@/lib/question-pictures";
+import { resultPictures, withPaperPictures } from "@/lib/question-pictures-data";
 import { isUuid } from "@/lib/classes";
 import { allowedSheets, type SheetId } from "@/lib/reference-sheets/registry";
 import { plainToRichText } from "@/lib/rich-text";
 import { toAttemptCounts, type AttemptCounts } from "@/lib/gradebook";
 import { createClient } from "@/lib/supabase/server";
+import { filesFor } from "@/lib/content-files-data";
+import { resourcesBeside, type LinkedResource } from "@/lib/resources-data";
+import type { FileMap } from "@/lib/rich-render";
 import type { ReleaseRule, TestKind } from "@/lib/test-rules";
+import type { OffPart, ShownAnswer } from "@/lib/number-answer";
 import type { AttemptState } from "@/lib/test-sitting";
 
 // The signed-in student's tests (docs/redesign-phase-8-plan.md, 8a), from the
@@ -122,22 +130,33 @@ export async function getMyTest(periodTestId: string): Promise<MyTest | null> {
 
 /** The test's instructions for the start page (students may read a test in their period). */
 /** What the start page says before the clock starts: the instructions, one question at a time, and whether an access code is asked. */
-export type TestStartInfo = { instructionsHtml: string | null; oneAtATime: boolean; allowBack: boolean; needsCode: boolean };
+export type TestStartInfo = {
+  instructionsHtml: string | null;
+  instructionsFiles: FileMap;
+  oneAtATime: boolean;
+  allowBack: boolean;
+  needsCode: boolean;
+  /** Visible resources shown with it (R3): "Study first: …". */
+  resources: LinkedResource[];
+};
 
 export async function getTestStartInfo(testId: string, periodTestId: string): Promise<TestStartInfo> {
   await io();
   const supabase = await createClient();
-  const [{ data }, code] = await Promise.all([
+  const [{ data }, code, resources] = await Promise.all([
     supabase.from("assessments").select("instructions, instructions_html, one_at_a_time, allow_back").eq("id", testId).maybeSingle(),
     supabase.rpc("assessment_needs_code", { p_assignment_id: periodTestId }),
+    resourcesBeside(supabase, "assessment_id", testId),
   ]);
   const html = (data?.instructions_html as string | null | undefined) ?? null;
   const plain = (data?.instructions as string | null | undefined) ?? null;
   return {
     instructionsHtml: html && html.trim() !== "" ? html : plain ? plainToRichText(plain) : null,
+    instructionsFiles: await filesFor(supabase, html),
     oneAtATime: Boolean(data?.one_at_a_time),
     allowBack: data?.allow_back !== false,
     needsCode: code.data === true,
+    resources,
   };
 }
 
@@ -156,7 +175,9 @@ export async function resumeAttempt(periodTestId: string): Promise<AttemptState 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("start_assessment_attempt", { p_assignment_id: periodTestId });
   if (error) return null;
-  return data as AttemptState;
+  const state = data as AttemptState;
+  await Promise.all([withPaperPictures(supabase, state?.paper), withPaperPassages(supabase, state?.paper)]);
+  return state;
 }
 
 export type MyResult = {
@@ -172,11 +193,32 @@ export type MyResult = {
     | {
         position: number;
         prompt: string;
+        promptHtml?: string | null;
         points: number;
-        choices: { id: string; body: string }[];
+        choices: { id: string; body: string; body_html?: string | null }[];
         choiceId: string | null;
-        correctChoiceId: string;
+        /** Null for a number question. */
+        correctChoiceId: string | null;
         correct: boolean;
+        answerType: "choice" | "choices" | "number" | "blanks";
+        /** Fill in the blanks: the boxes, what was written, each blank right or wrong, the right answers. */
+        blanks?: BlankLayout[];
+        blankAnswers?: string[] | null;
+        blankResults?: boolean[] | null;
+        blanksShown?: string[] | null;
+        /** All that apply: the boxes ticked, the right ones, and the points this answer earned (part points). */
+        choiceIds?: string[] | null;
+        correctChoiceIds?: string[] | null;
+        earned?: number | null;
+        /** A number question: what was typed (the plain form), its unit, the first part that was off, and the answer shown. */
+        typedAnswer: string | null;
+        typedUnit: string | null;
+        offPart: OffPart | null;
+        numberAnswer: ShownAnswer | null;
+        /** The question's pictures, by picture id. */
+        pictures?: PictureMap;
+        /** Its shared passage (K5), as the student saw it. */
+        passage?: ShownPassage;
       }[]
     | null;
 };
@@ -188,7 +230,21 @@ export async function getMyResult(attemptId: string): Promise<MyResult | null> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("get_assessment_result", { p_attempt_id: attemptId });
   if (error || !data) return null;
-  return toResult(data as Row);
+  return withResultPictures(supabase, attemptId, toResult(data as Row));
+}
+
+/** Adds each answer's pictures (when the result shows answers and they have any). */
+export async function withResultPictures(supabase: Awaited<ReturnType<typeof createClient>>, attemptId: string, result: MyResult): Promise<MyResult> {
+  if (!result.answers) return result;
+  const [pictures, passages] = await Promise.all([
+    resultPictures(supabase, attemptId, result.answers),
+    resultPassages(supabase, attemptId),
+  ]);
+  for (const a of result.answers) {
+    if (pictures[a.position]) a.pictures = pictures[a.position];
+    if (passages[a.position]) a.passage = passages[a.position];
+  }
+  return result;
 }
 
 export function toResult(r: Row): MyResult {
@@ -206,11 +262,29 @@ export function toResult(r: Row): MyResult {
       ? answers.map((a) => ({
           position: a.position as number,
           prompt: a.prompt as string,
+          promptHtml: (a.prompt_html as string | null | undefined) ?? null,
           points: Number(a.points),
-          choices: a.choices as { id: string; body: string }[],
+          choices: a.choices as { id: string; body: string; body_html?: string | null }[],
           choiceId: (a.choice_id as string | null) ?? null,
-          correctChoiceId: a.correct_choice_id as string,
+          correctChoiceId: (a.correct_choice_id as string | null) ?? null,
           correct: Boolean(a.correct),
+          answerType: a.answer_type === "number" ? "number" : a.answer_type === "choices" ? "choices" : "choice",
+          choiceIds: (a.choice_ids as string[] | null | undefined) ?? null,
+          correctChoiceIds: (a.correct_choice_ids as string[] | null | undefined) ?? null,
+          earned: num(a.earned),
+          typedAnswer: (a.typed_answer as string | null) ?? null,
+          typedUnit: (a.typed_unit as string | null) ?? null,
+          offPart: a.off_part === "number" || a.off_part === "sig_figs" || a.off_part === "units" ? a.off_part : null,
+          numberAnswer: (a.number_answer as ShownAnswer | null) ?? null,
+          ...(a.answer_type === "blanks"
+            ? {
+                answerType: "blanks" as const,
+                blanks: (a.blanks as BlankLayout[] | null) ?? [],
+                blankAnswers: (a.blank_answers as string[] | null) ?? null,
+                blankResults: (a.blank_results as boolean[] | null) ?? null,
+                blanksShown: (a.blanks_shown as string[] | null) ?? null,
+              }
+            : {}),
         }))
       : null,
   };

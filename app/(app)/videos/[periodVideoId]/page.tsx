@@ -2,10 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
+import { LinkedResourceLine } from "@/app/ui/linked-resources";
 import { StudentVideo } from "@/app/ui/video/student-video";
+import { ItemSteps, UnitBackLink } from "@/app/ui/student-item-steps";
 import { requireUser } from "@/lib/auth";
 import { videoPath } from "@/lib/paths";
+import { resourcesBeside } from "@/lib/resources-data";
 import { getMyVideo, getMyVideoQuestions, teacherVideoFor } from "@/lib/student-videos";
+import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
   title: "Video",
@@ -36,12 +40,19 @@ async function Video({ periodVideoId }: { periodVideoId: string }) {
   }
   return (
     <div className="space-y-4">
-      <nav aria-label="Breadcrumb" className="text-sm text-slate-600">
+      <nav aria-label="Breadcrumb" className="flex flex-wrap gap-x-4 text-sm text-slate-600">
         <Link href="/" className="font-medium hover:text-slate-900">
           Home
         </Link>
+        <UnitBackLink here={{ kind: "video", id: periodVideoId }} />
       </nav>
       <StudentVideo video={video} questions={video.source === "drive" ? null : await getMyVideoQuestions(periodVideoId)} now={new Date().getTime()} />
+      <LinkedResourceLine
+        kind="video"
+        resources={await resourcesBeside(await createClient(), "id", video.activityId)}
+        className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700"
+      />
+      <ItemSteps here={{ kind: "video", id: periodVideoId }} />
     </div>
   );
 }

@@ -62,7 +62,7 @@ export async function applyLatePolicy(courseId: string): Promise<LatePolicyResul
   return { state: toLatePolicyState(data) };
 }
 
-export type WaiverKind = "practice" | "lab" | "assessment" | "video";
+export type WaiverKind = "practice" | "lab" | "assessment" | "video" | "handin";
 
 /** Waive (or stop waiving) the late deduction for one student on one item in a period. */
 export async function setLateWaiver(
@@ -73,7 +73,7 @@ export async function setLateWaiver(
   waived: boolean,
 ): Promise<{ error?: string; ok?: boolean }> {
   await requireTeacher();
-  if (!isUuid(courseId) || !isUuid(itemId) || !isUuid(studentId) || !["practice", "lab", "assessment", "video"].includes(kind) || typeof waived !== "boolean") {
+  if (!isUuid(courseId) || !isUuid(itemId) || !isUuid(studentId) || !["practice", "lab", "assessment", "video", "handin"].includes(kind) || typeof waived !== "boolean") {
     return { error: RELOAD };
   }
   const supabase = await createClient();

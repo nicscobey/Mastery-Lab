@@ -10,6 +10,8 @@ import { testPath } from "@/lib/paths";
 import { questionCount } from "@/lib/test-rules";
 import { getAssessmentPage } from "@/lib/assessment-data";
 import { getTestPreview } from "@/lib/tests";
+import { filesFor } from "@/lib/content-files-data";
+import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
   title: "Preview as student",
@@ -44,6 +46,7 @@ async function Preview({ courseId, testId }: { courseId: string; testId: string 
   const sheets = settings.sheets;
   const release = settings.release;
   const instructionsHtml = settings.instructionsHtml.trim() === "" ? null : settings.instructionsHtml;
+  const instructionsFiles = await filesFor(await createClient(), instructionsHtml);
   const now = new Date();
   const back = testPath(courseId, test.id);
 
@@ -94,6 +97,7 @@ async function Preview({ courseId, testId }: { courseId: string; testId: string 
             sheetIds={sheets}
             release={release}
             instructionsHtml={instructionsHtml}
+            instructionsFiles={instructionsFiles}
             oneAtATime={settings.oneAtATime ? { allowBack: settings.allowBack } : null}
           />
         }

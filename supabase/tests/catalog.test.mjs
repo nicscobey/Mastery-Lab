@@ -14,7 +14,7 @@ const RPCS = [
   'delete_question', 'delete_unit', 'dismiss_attention', 'dismiss_watch', 'duplicate_question', 'duplicate_review',
   'extend_deadline', 'extend_student_deadline', 'finalize_assignment', 'get_assessment_live', 'get_assessment_result',
   'get_attempt', 'get_lab_attempt', 'hand_in_lab_attempt', 'hide_past_due_items', 'join_class', 'make_calendar_feed',
-  'merge_courses', 'move_activity', 'move_skill', 'move_student_period', 'my_calendar_feed', 'my_new_results', 'my_test_skills',
+  'merge_courses', 'move_activity', 'move_skill', 'move_student_period', 'my_calendar_feed', 'my_new_results', 'my_no_school_days', 'my_test_skills',
   'next_card', 'override_grade', 'override_test_score', 'pause_student', 'publish_review', 'publish_test',
   'reactivate_question', 'record_assessment_event', 'record_connection_lost', 'record_lab_score',
   'record_practice_event', 'redeem_teacher_invite', 'release_held_question', 'release_test_results',
@@ -59,6 +59,8 @@ const RPCS = [
   'begin_course_import', 'cancel_course_import', 'claim_course_import', 'course_import_uploaded', 'fail_course_import',
   'fail_course_item', 'finish_course_import', 'import_course_item', 'save_course_import_choices', 'stage_course_import',
   'start_course_import',
+  // Canvas import of pictures (P2).
+  'save_course_import_pictures',
   // Unit videos (docs/unit-videos-design.md, V1).
   'assign_video', 'duplicate_video', 'mark_video_watched', 'new_video', 'remove_video', 'replace_video_link', 'save_video_progress',
   'save_video_settings', 'set_video_archived', 'set_video_assignment_archived', 'set_video_duration',
@@ -74,9 +76,75 @@ const RPCS = [
   // Game mode, step 2: the Quest look (docs/game-mode-design.md, GQ1).
   'save_game_settings', 'set_practice_look', 'my_stars',
   'class_star_activity', 'student_star_weeks', 'period_race', 'course_period_race',
+  // Number answers (docs/number-and-picture-questions-design.md, N1).
+  'create_number_question', 'submit_number_response', 'update_number_question',
+  // Number answers in quizzes and tests (N2).
+  'create_test_number_question', 'save_assessment_number_answer',
+  // Pictures in questions (P1).
+  'set_question_pictures',
+  // Number answers in unit videos (N4).
+  'answer_video_number_question',
+  // Rich text in questions (R1b).
+  'set_question_rich_text', 'set_video_question_rich_text',
+  // Files and pictures stored in STEMwise (R2).
+  'forget_content_file', 'my_storage', 'register_content_file',
+  // Resources in units (R3).
+  'duplicate_resource', 'new_resource', 'remove_resource', 'save_resource', 'set_resource_links', 'set_resource_visible',
+  // R4: pinned resources and the syllabus.
+  'set_resource_pinned', 'save_syllabus', 'set_syllabus_options', 'syllabus_of',
+  // R5: Canvas pages, assignments, the syllabus and files.
+  'fill_course_page', 'import_course_page', 'save_course_import_files',
+  // U1: show and hide from the Units list.
+  'set_unit_visibility',
+  // U2: headings, text and unit overviews.
+  'new_unit_note', 'remove_unit_note', 'save_unit_note', 'save_unit_overview', 'set_unit_note_visible',
+  // U3: link and file items.
+  'new_unit_file', 'new_unit_link', 'save_unit_link',
+  // U4: the student's class page (scheduled work, "✓ Opened").
+  'mark_resource_opened', 'my_upcoming_work',
+  // U5: where a class's students start (List or Week by week).
+  'set_student_unit_view',
+  // U6: the Canvas import's headings, links and home-page tables, and its two choices.
+  'import_course_note', 'save_course_import_options',
+  // All that apply (K2).
+  'create_choices_question', 'update_choices_question', 'create_test_choices_question',
+  'submit_choices_response', 'save_assessment_choices_answer',
+  // Fill in the blanks (K3).
+  'create_blanks_question', 'update_blanks_question', 'create_test_blanks_question',
+  'submit_blanks_response', 'save_assessment_blanks_answer',
+  // K5: shared passages.
+  'create_passage', 'update_passage', 'revise_passage', 'delete_passage', 'set_question_passage', 'passages_for_questions',
+  // Pictures in unit-video questions.
+  'set_video_question_pictures', 'video_question_picture_files',
+  // GS3: extra credit for stars.
+  'save_star_extra_credit', 'star_extra_credit_grades', 'my_star_extra_credit',
+  // Photo hand-in, H1 (docs/hand-in-grader-calendar-design.md): the item, a student's pages, handing in.
+  'new_hand_in', 'save_hand_in', 'save_photo_sharpness', 'remove_hand_in', 'set_hand_in_archived', 'assign_hand_in',
+  'update_hand_in_assignment', 'set_hand_in_assignment_archived', 'set_hand_in_student_due', 'add_hand_in_page',
+  'arrange_hand_in_pages', 'remove_hand_in_page', 'hand_in_work', 'start_hand_in_again', 'begin_hand_in_stitch',
+  'finish_hand_in_stitch', 'dismiss_hand_in_attention',
+  // H2: the phone handoff (the computer's side; the phone's three are also anon's).
+  'start_hand_in_phone', 'stop_hand_in_phone', 'claim_hand_in_phone_pages', 'drop_hand_in_phone_page', 'hand_in_phone_state',
+  'redeem_hand_in_phone_code', 'hand_in_phone_info', 'add_hand_in_phone_page',
+  // G1: the grader (scores, marks, saved comments, when students see scores).
+  'save_hand_in_grade', 'save_hand_in_mark', 'remove_hand_in_mark', 'save_teacher_comment', 'remove_teacher_comment',
+  'save_hand_in_results_release', 'release_hand_in_results', 'my_hand_in_feedback',
+  // Cleaning up unused pictures and files: the teacher's log.
+  'my_file_cleanups',
+  // Parents (20270215120100): the student's family code, the parent's link and read-only view.
+  'make_family_code', 'my_family', 'link_family_code', 'my_linked_students', 'parent_student_view', 'student_parents', 'remove_parent_link',
+  // The class grade: a student's own, one student's for their teacher, and the Grades table's setup.
+  'my_class_grade', 'student_class_grade', 'class_grade_setup', 'set_item_points',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
-const ANON_RPCS = ['calendar_feed', 'calendars_to_sync', 'keep_alive', 'record_school_calendar_sync_error_by_key', 'sync_school_calendar_by_key'];
+// The hand-in phone (H2) has no session either: each refuses without a live code.
+// The daily cleanup of unused pictures and files likewise (claim and finish need the
+// key; file_cleanup_may_remove is the bucket's rule for Storage's removal as anon).
+const ANON_RPCS = [
+  'add_hand_in_phone_page', 'calendar_feed', 'calendars_to_sync', 'claim_unused_files', 'file_cleanup_may_remove',
+  'finish_file_cleanup', 'hand_in_phone_info', 'keep_alive',
+  'record_school_calendar_sync_error_by_key', 'redeem_hand_in_phone_code', 'sync_school_calendar_by_key',
+];
 const RLS_HELPERS = [
   'can_read_assignment', 'can_read_objective', 'can_watch_assessment', 'can_read_review', 'can_read_test', 'can_read_test_attempt', 'has_enrollment', 'has_history',
   'is_active_student', 'is_admin', 'is_class_teacher', 'is_course_student', 'is_lab_attempt_teacher', 'is_teacher', 'my_time_multiplier', 'question_held',
@@ -99,9 +167,33 @@ const RLS_HELPERS = [
   // V2: a video's score (the student's own, or their teacher's view) and
   // whether it counts toward the grade, for the video views.
   'video_is_graded', 'video_scores',
+  // P1: who can see a question's picture (its row, and its file), who may
+  // upload one (a teacher with room), and whether a file is unused (only then removed).
+  'can_see_question_picture', 'can_see_question_picture_file', 'question_picture_unused', 'question_picture_upload_ok',
+  // R2: who can see a stored file (by the item that uses it), who may upload
+  // (a teacher with room), and whether a file is unused (only then removed).
+  'can_see_content_file', 'can_see_content_item', 'can_see_content_object', 'content_object_unused', 'content_upload_ok',
+  // R3: a resource is read by its teacher, and by its class's students once shown.
+  'can_read_resource',
+  // R4: a syllabus is read by its teacher, and by its class's students once shown.
+  'can_read_syllabus',
+  // U1: a unit shown to students (hidden, or not yet at its date: nothing in it is read).
+  'practice_unit_shown', 'unit_shown',
+  // U2: a heading or text is read by its teacher, and by its class's students once shown (in a shown unit).
+  'can_read_note',
+  // Dec 20 answer: a hidden heading or text has no placement row for students.
+  'note_shown',
+  // K5: who can read a passage (its teacher, or a student given one of its questions).
+  'can_read_passage', 'can_read_question_passage',
+  // Pictures in unit-video questions: who can see one (its row, and its file).
+  'can_see_video_question_picture',
+  // Hand-ins: a student with it open; the hand-ins bucket's upload, read and delete rules.
+  'can_see_hand_in', 'can_upload_hand_in', 'can_read_hand_in', 'can_remove_hand_in_file',
 ];
 // Called by the statistics views, which run as the signed-in teacher.
 const VIEW_HELPERS = [
+  // Number answers: reading the plain form (the question stats group equal answers).
+  'number_value',
   'current_school_year', 'school_year_for', 'test_extra_minutes', 'test_student_close_at', 'test_student_multiplier',
   // Step 6: the late rules.
   'late_points', 'late_score', 'missing_grade', 'test_student_due_at',
@@ -111,6 +203,8 @@ const VIEW_HELPERS = [
   'practice_lock_at', 'practice_pct_at_lock',
   // A practice's % over time, with work carried from another period.
   'practice_steps',
+  // Hand-ins: a student's own due time and last time to hand in.
+  'hand_in_due_at', 'hand_in_close_at',
 ];
 const DEFERRED_TRIGGER_FUNCTIONS = [
   'tg_check_assignment_has_objectives', 'tg_check_deadline_consistency', 'tg_check_enrollment_events',
@@ -120,8 +214,8 @@ const DEFERRED_TRIGGER_FUNCTIONS = [
   'tg_check_shared_skill',
 ];
 const VIEWS = [
-  'assessment_item_stats', 'assessment_skill_stats', 'assignment_summary', 'class_progress_summary', 'grade_sync_states', 'gradebook_cells', 'held_questions', 'lab_gradebook_cells', 'my_assignments', 'my_attempt_history',
-  'my_grade_history', 'my_lab_assignments', 'my_recent_answers', 'my_tests', 'my_video_assignments', 'practice_answers', 'skill_proficiency_by_period', 'skill_question_stats', 'student_assignment_grades', 'student_inactive', 'student_missing_work', 'student_objective_fluency', 'student_objective_progress', 'student_skill_status',
+  'assessment_item_stats', 'assessment_skill_stats', 'assignment_summary', 'class_progress_summary', 'grade_sync_states', 'gradebook_cells', 'hand_in_cells', 'hand_in_gradebook_cells', 'held_questions', 'lab_gradebook_cells', 'my_assignments', 'my_attempt_history',
+  'my_grade_history', 'my_hand_ins', 'my_lab_assignments', 'my_recent_answers', 'my_tests', 'my_video_assignments', 'practice_answers', 'skill_proficiency_by_period', 'skill_question_stats', 'student_assignment_grades', 'student_inactive', 'student_missing_work', 'student_objective_fluency', 'student_objective_progress', 'student_skill_status',
   'student_speed_flags', 'student_struggling', 'student_watch_list', 'test_gradebook_cells', 'video_gradebook_cells',
 ];
 
@@ -133,28 +227,29 @@ after(async () => {
   await s.close();
 });
 
-test('89 tables, all with RLS enabled', async () => {
+test('119 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 89);
+  assert.equal(rows.length, 119);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
-test('RLS policies are SELECT-only and cover every table except enrollment_code_attempts', async () => {
+test('RLS policies are SELECT-only and cover every table except the two wrong-code logs', async () => {
   const nonSelect = await s.query(`select tablename, policyname, cmd from pg_policies
     where schemaname = 'public' and cmd <> 'SELECT'`);
   assert.deepEqual(nonSelect, []);
   const uncovered = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r'
-      and not exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname)`);
-  assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts']);
+      and not exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname)
+    order by 1`);
+  assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts', 'hand_in_code_guesses']);
 });
 
-test('authenticated: SELECT on 86 tables (not calendar_feeds) + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 112 tables (not calendar_feeds or parent_family_codes) + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 86);
-  assert.ok(!full.some((r) => ['calendar_feeds', 'enrollment_code_attempts', 'teacher_invitations'].includes(r.relname)));
+  assert.equal(full.length, 112);
+  assert.ok(!full.some((r) => ['calendar_feeds', 'enrollment_code_attempts', 'parent_family_codes', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
       and privilege_type = 'SELECT' order by 1`);
@@ -175,7 +270,7 @@ test('authenticated: SELECT on 86 tables (not calendar_feeds) + teacher_invitati
   assert.deepEqual(writes, []);
 });
 
-test('anon and service_role: no table, column, sequence or private-schema access; anon executes only calendar_feed, keep_alive and the calendar sync', async () => {
+test('anon and service_role: no table, column, sequence or private-schema access; anon executes only calendar_feed, keep_alive, the calendar sync and the hand-in phone', async () => {
   for (const role of ['anon', 'service_role']) {
     const tables = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where n.nspname in ('public', 'private') and c.relkind in ('r', 'v', 'S')
@@ -190,7 +285,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 218 RPCs, 36 RLS helpers and 15 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 310 RPCs, 54 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);
@@ -228,7 +323,7 @@ test('function security configuration', async () => {
   const definers = fns.filter((f) => f.prosecdef).map((f) => `${f.nspname}.${f.proname}`).sort();
   const expected = [
     ...RPCS.map((n) => `public.${n}`),
-    ...ANON_RPCS.filter((n) => n !== 'keep_alive' && n !== 'calendar_feed').map((n) => `public.${n}`),
+    ...ANON_RPCS.filter((n) => n !== 'keep_alive' && !RPCS.includes(n)).map((n) => `public.${n}`),
     ...RLS_HELPERS.map((n) => `private.${n}`),
     'private.handle_new_user',
     ...DEFERRED_TRIGGER_FUNCTIONS.map((n) => `private.${n}`),
@@ -259,7 +354,7 @@ test('every deferrable constraint trigger runs a SECURITY DEFINER function', asy
   assert.ok(rows.every((r) => r.prosecdef));
 });
 
-test('29 views, all security_invoker and readable by authenticated only', async () => {
+test('32 views, all security_invoker and readable by authenticated only', async () => {
   const rows = await s.query(`select c.relname, c.reloptions, has_table_privilege('authenticated', c.oid, 'SELECT') as sel
     from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'v' order by 1`);
   assert.deepEqual(rows.map((r) => r.relname), VIEWS);
