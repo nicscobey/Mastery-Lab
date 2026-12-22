@@ -1,6 +1,6 @@
 # Gradebook feedback (Nic, Dec 22)
 
-Branch `claude/project-thread-g6ai23`, from `main` (`6712b54d`). Design:
+Branch `claude/project-thread-g6ai23`, from `main` (`6712b54d`, with `1fb682b` merged in). Design:
 `docs/class-grade-design.md` (rules 1 and 8, Filters, Points or percent).
 
 - **Averages** (class grade and Unit average) count work once it's handed in,
@@ -21,9 +21,10 @@ are written (`courses.grade_view`, `activities.grade_view`), both starting as
 today, and two functions for the class's teacher. No score, grade or attempt
 is touched. **The database can go live before the code, and must.**
 
-The branch `faster-my-tests` has an earlier number (`20270218120000`). Deploy
-it first, or together with this one. If this one goes first, Supabase will ask
-for `--include-all` when that one follows.
+`faster-my-tests` (`20270218120000`) is on `main` now and comes just before
+this one. The dry run before a deploy should list only
+`20270219120000_mastery_lab_grade_view.sql`. If it lists that one too, it isn't
+on the hosted database yet: stop and check before pushing.
 
 Spot check after pushing (`mixed` only; then 0; then two rows, `true`, `false`):
 
@@ -56,9 +57,14 @@ select p.proname,
 
 ## Checks
 
-See the end of this file's history on the branch: typecheck, lint, unit tests,
-the database suite and the browser suite run on GitHub for each push. The Mac-
-only tests (3D labs, photo hand-ins in WebKit) run before a deploy.
+- **On GitHub, for every push:** typecheck, lint, unit tests, build, the
+  database suite and the browser suite. Results:
+  https://github.com/nicscobey/Mastery-Lab/actions?query=branch%3Aclaude%2Fproject-thread-g6ai23
+- **New tests:** averages and filters (unit), the two new functions as teacher,
+  student and another teacher (database), and filters, points or percent,
+  scrolling and links (spec 09).
+- **Not run yet:** the Mac-only tests (3D labs, photo hand-ins in WebKit). They
+  run before a deploy.
 
 ## Hand test
 
