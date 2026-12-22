@@ -38,6 +38,13 @@ Two migrations, database first.
 - Period names stay visible when scrolling right; item names are links.
 - Dropdown arrows have room, everywhere in the app.
 
+# Units view set by the teacher (Dec 22, 2026)
+
+Branch `claude/project-thread-8dsdh4`, from `main`. Students see units in
+the view their teacher picked, List or Week by week, and can't switch unless
+the class allows it (new class setting, off). One migration; the database
+must go first. Review: [`units-view-choice.md`](units-view-choice.md).
+
 # faster-my-tests (Dec 22, 2026)
 
 Branch `faster-my-tests`, from `main`. A student's list of assessments
