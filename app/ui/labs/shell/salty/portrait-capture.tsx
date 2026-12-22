@@ -2,16 +2,18 @@
 
 import { Environment } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
-import { Suspense, useRef } from "react";
+import { Suspense, useEffect, useRef } from "react";
 import * as THREE from "three";
 import type { Mood } from "@/lib/labs/core/guide";
 import { SALTY_LAYER } from "../stage/layers";
 import { MainRender, Portrait } from "./portrait";
-import { Salty, type PortraitPose } from "./salty";
+import { Salty, type HeldPose, type PortraitPose } from "./salty";
 
 // Development only (app/dev-salty): Salty's lab portrait, drawn the way the
 // lab draws it, in the mood given by ?mood=, with or without goggles
-// (?goggles=1), passed in by the page. scripts/salty-portraits.mjs photographs the square.
+// (?goggles=1), passed in by the page. scripts/salty-portraits.mjs photographs
+// the square three times from one held pose (window.holdSalty): as he is, eyes
+// shut, and mid-word, so practice can make him blink and talk.
 
 const LIGHTING = ["/labs/room/lighting/room.webp", "/labs/room/lighting/room-gain.webp", "/labs/room/lighting/room.json"];
 const MOODS: Mood[] = ["happy", "confident", "excited", "focused", "worried", "thinking"];
@@ -22,11 +24,17 @@ export function SaltyPortraitCapture(props: { mood?: string; goggles: boolean })
   const slot = useRef<HTMLDivElement>(null);
   const head = useRef<PortraitPose | null>(null);
   const voice = useRef(0);
+  const held = useRef<HeldPose | null>(null);
+  useEffect(() => {
+    const w = window as typeof window & { holdSalty?: (pose: HeldPose | null) => void };
+    w.holdSalty = (pose) => void (held.current = pose);
+    return () => void delete w.holdSalty;
+  }, []);
   return (
     <div style={{ position: "fixed", inset: 0, background: "#fff" }}>
       <Canvas
         style={{ position: "absolute", inset: 0 }}
-        dpr={2}
+        dpr={1}
         gl={{ alpha: false, antialias: true, preserveDrawingBuffer: true }}
         camera={{ fov: 32, near: 0.01, far: 30, position: [0, 3, 3] }}
         onCreated={({ gl, camera }) => {
@@ -51,12 +59,13 @@ export function SaltyPortraitCapture(props: { mood?: string; goggles: boolean })
             targets={{}}
             headRef={head}
             goggles={goggles}
+            held={held}
           />
           <Portrait slot={slot} head={head} />
           <MainRender />
         </Suspense>
       </Canvas>
-      <div ref={slot} data-testid="salty-slot" style={{ position: "absolute", left: 40, top: 40, width: 192, height: 192 }} />
+      <div ref={slot} data-testid="salty-slot" style={{ position: "absolute", left: 40, top: 40, width: 480, height: 480 }} />
     </div>
   );
 }

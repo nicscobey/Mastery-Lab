@@ -76,6 +76,11 @@ looked like confetti and the color didn't help find anything.
 
 ## 5. Salty in practice
 
+> **Changed the same evening** (branch `bigger-salty`,
+> `docs/review/bigger-salty.md`): at 48–56 px nobody could see his face
+> change. He's now up to 240 px beside the question, from larger pictures,
+> and he blinks, sways and reacts. What follows is the first version.
+
 **Problem.** Practice showed one 8 KB photo of Salty, always the same face,
 and wearing his lab goggles though practice isn't in a lab.
 
