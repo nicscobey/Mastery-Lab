@@ -28,7 +28,7 @@ const MIN_SEEN_AREA = 0.04;
 /** Paper's color: (max - min) / max of red, green, blue. Skin is about 0.3 to 0.6. */
 const MAX_SATURATION = 0.3;
 /** How much brighter than its surroundings each side must be (0 to 255), along how much of it. */
-const MIN_CONTRAST = 10;
+const MIN_CONTRAST = 6;
 const MIN_SIDE_SEEN = 0.55;
 
 export function findPage(rgba: Uint8ClampedArray | Uint8Array, w: number, h: number): Found {
@@ -111,7 +111,11 @@ function rank(src: Uint8Array, w: number, h: number, r: number, max: boolean): U
   return pass(pass(src, w, h, 1, w), h, w, w, 1);
 }
 
-/** Brightness cut-offs to try: evenly through the picture's brighter range. */
+/**
+ * Brightness cut-offs to try: evenly through the picture's brighter range, then
+ * closer together near the top, where white paper has to be told from a white
+ * shirt or wall behind it.
+ */
 function cutoffs(gray: Uint8Array): number[] {
   const hist = new Uint32Array(256);
   for (const v of gray) hist[v] += 1;
@@ -124,6 +128,7 @@ function cutoffs(gray: Uint8Array): number[] {
   const high = at(0.98);
   const cuts = new Set<number>();
   for (let i = 1; i <= 10; i += 1) cuts.add(Math.round(low + ((high - low) * i) / 11));
+  for (let v = high - 40; v < high; v += 4) cuts.add(v);
   return [...cuts].filter((c) => c >= 45);
 }
 
@@ -184,7 +189,8 @@ function asPage(left: Int32Array, right: Int32Array, size: number, gray: Uint8Ar
     contrast = Math.min(contrast, good / (steps - 1));
   }
   if (contrast < MIN_SIDE_SEEN) return null;
-  return { quad, area: a, score: (a / (w * h)) * fill * fill * contrast };
+  // How well it fills its corners counts most: a page plus a bit of white shirt is bigger, but a worse fit.
+  return { quad, area: a, score: (a / (w * h)) * fill ** 6 * contrast };
 }
 
 function look(gray: Uint8Array, w: number, h: number, x: number, y: number): number {

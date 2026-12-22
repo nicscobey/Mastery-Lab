@@ -99,6 +99,20 @@ test("a page held up in front of someone is found, with its corners: straight, t
   }
 });
 
+test("a page in front of a white shirt is found, not blended into the shirt", () => {
+  const q = P(75, 15, 165, 20, 160, 160, 70, 155);
+  for (const shirt of [[232, 232, 232], [222, 224, 228]] as Rgb[]) {
+    const r = new Scene(room).person(shirt).page(q, [244, 242, 234]).find();
+    assert.equal(r.state, "page", String(shirt));
+    if (r.state === "page") near(r.quad, q);
+  }
+});
+
+test("a wall lit by a lamp, or a pale poster running off the picture, isn't a page", () => {
+  assert.equal(new Scene((x, y) => { const v = 235 - Math.hypot(x - 120, y - 80) / 2; return [v, v, v - 4]; }).find().state, "none");
+  assert.equal(new Scene(wall).person([235, 235, 235]).poly(P(0, 20, 70, 20, 70, 130, 0, 130), [225, 225, 225]).find().state, "none");
+});
+
 test("fingers over the edges, warm or dim light still leave a page", () => {
   const q = P(70, 20, 170, 20, 170, 150, 70, 150);
   const held = new Scene(room).person().page(q).oval(70, 100, 14, 7, [214, 160, 130]).oval(170, 100, 14, 7, [214, 160, 130]).find();
