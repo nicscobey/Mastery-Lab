@@ -176,7 +176,7 @@ async function Student({
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="space-y-6">
-          <StudentGradeSummary g={grade} courseId={courseId} name={student.name} />
+          <StudentGradeSummary g={grade} courseId={courseId} />
           <section aria-labelledby="work" className="overflow-hidden rounded-xl border border-slate-300 bg-white shadow-xs">
             <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
               <h2 id="work" className="text-base font-semibold text-slate-900">

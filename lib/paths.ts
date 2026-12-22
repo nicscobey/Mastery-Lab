@@ -2,6 +2,8 @@
 // `courses` row): docs/navigation-redesign-tech.md §3 and
 // docs/redesign-phase-3-plan.md. Students keep /assignments/[id].
 
+import { filtersQuery, type GradeFilters } from "@/lib/grade-filters";
+
 /** "Chemistry · Period 3", or just the name. */
 export const classLabel = (name: string, section: string | null) => (section ? `${name} · ${section}` : name);
 
@@ -27,13 +29,13 @@ export const classStudentsPath = (courseId: string, periodId?: string | null) =>
 /** The Grades tab; `period` selects one period, `unit` is a unit id, "none" or "all", `all` shows practice that isn't graded too. */
 export const classGradesPath = (
   courseId: string,
-  options: { period?: string | null; unit?: string | null; all?: boolean } = {},
-) => withQuery(`/classes/${courseId}/grades`, { period: options.period, unit: options.unit, all: options.all ? "1" : null });
+  options: { period?: string | null; unit?: string | null; all?: boolean; filters?: GradeFilters } = {},
+) => withQuery(`/classes/${courseId}/grades`, { period: options.period, unit: options.unit, all: options.all ? "1" : null, ...(options.filters && filtersQuery(options.filters)) });
 /** The Grades tab's CSV, with the same filters. */
 export const classGradesCsvPath = (
   courseId: string,
-  options: { period?: string | null; unit?: string | null; all?: boolean } = {},
-) => withQuery(`/classes/${courseId}/grades/export`, { period: options.period, unit: options.unit, all: options.all ? "1" : null });
+  options: { period?: string | null; unit?: string | null; all?: boolean; filters?: GradeFilters } = {},
+) => withQuery(`/classes/${courseId}/grades/export`, { period: options.period, unit: options.unit, all: options.all ? "1" : null, ...(options.filters && filtersQuery(options.filters)) });
 /** One student in a class. `period` keeps Previous / Next in the period you picked; `unit` is a unit id or "all". */
 export const studentPath = (
   courseId: string,

@@ -134,7 +134,7 @@ export function MyGrades({ g }: { g: StudentClassGrade }) {
   if (g.items.length === 0) {
     return <Empty>No graded work yet. Your grades will show here once your teacher assigns something that counts.</Empty>;
   }
-  const { overall, counted, categories } = g.studentSees;
+  const { overall, counted, categories } = g.grade;
   const missing = g.items.filter((i) => i.status === "missing");
   const rest = g.items.filter((i) => i.status !== "missing");
   const waiting = g.items.filter((i) => i.status === "score_hidden" || i.status === "score_pending" || i.status === "late_score_pending").length;
@@ -193,14 +193,12 @@ function Empty({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** One student's class grade, for the teacher: the number, what the student sees, and the categories. */
-export function StudentGradeSummary({ g, courseId, name }: { g: StudentClassGrade; courseId: string; name: string }) {
+/** One student's class grade, for the teacher: the number the student sees too, and the categories. */
+export function StudentGradeSummary({ g, courseId }: { g: StudentClassGrade; courseId: string }) {
   if (!g.currentYear) return null;
   const { overall, counted, categories } = g.grade;
   const notShared = g.items.filter((i) => !i.released && itemGrade(i) !== null).length;
-  const sees = g.studentSees.overall;
-  const differs = notShared > 0 && (sees === null || overall === null || gradeText(sees) !== gradeText(overall));
-  const uncounted = g.setup.categories.length === 0 ? 0 : g.items.filter((i) => i.categoryId === null && itemGrade(i) !== null).length;
+  const uncounted = g.setup.categories.length === 0 ? 0 : g.items.filter((i) => i.categoryId === null && i.released && itemGrade(i) !== null).length;
   return (
     <section
       aria-labelledby="class-grade"
@@ -213,11 +211,11 @@ export function StudentGradeSummary({ g, courseId, name }: { g: StudentClassGrad
             Class grade
           </h2>
           <p className="mt-0.5 text-sm text-slate-600">
-            {overall === null ? "Nothing has a grade yet." : `All units, from ${plural(counted, "graded item")}.`}
+            {overall === null ? "Nothing is graded and shared yet." : `All units, from ${plural(counted, "graded item")}.`}
           </p>
-          {differs && (
-            <p className="mt-0.5 text-sm text-slate-600" data-testid="student-sees">
-              {name} sees {sees === null ? "no grade yet" : gradeText(sees)}: {plural(notShared, "score")} not shared yet.
+          {notShared > 0 && (
+            <p className="mt-0.5 text-sm text-slate-600" data-testid="not-shared">
+              {plural(notShared, "score")} {notShared === 1 ? "isn’t" : "aren’t"} in it: not shared with the student yet.
             </p>
           )}
           {uncounted > 0 && (

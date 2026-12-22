@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { MyGrades } from "@/app/ui/class-grade";
 import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
+import { GradeFilterBar } from "@/app/ui/grade-filter-bar";
 import { GradesFilters } from "@/app/ui/grades-filters";
 import { GradesTable } from "@/app/ui/grades-table";
 import { PeriodChips } from "@/app/ui/period-chips";
@@ -12,6 +13,7 @@ import { StudentClassGone, StudentClassHeader } from "@/app/ui/student-class";
 import { UncategorizedItems } from "@/app/ui/uncategorized-items";
 import { requireUser } from "@/lib/auth";
 import { getMyClassGrade } from "@/lib/class-grade-data";
+import { filterCount, NO_FILTERS, type GradeFilters } from "@/lib/grade-filters";
 import { getClassGrades, readGradesQuery, type GradesQuery } from "@/lib/grades-data";
 import { classGradesCsvPath, classGradesPath, classSettingsPath } from "@/lib/paths";
 import { formatSchoolYear } from "@/lib/school-year";
@@ -23,7 +25,8 @@ export const metadata: Metadata = {
 
 // A class's Grades tab (docs/redesign-phase-5-plan.md §1). Filters live in
 // the address: ?period=, ?unit= (a unit id, "none" or "all"), ?all=1 to show
-// practice, labs and tests that aren't graded too. A student gets their own
+// practice, labs and tests that aren't graded too, and the filter bar's
+// (lib/grade-filters.ts). A student gets their own
 // grades here (docs/class-grade-design.md).
 export default function GradesPage({ params, searchParams }: PageProps<"/classes/[id]/grades">) {
   return (
@@ -45,12 +48,18 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
   const { content, periods, selected, unit, onlyGraded } = grades;
 
   // Every link keeps the other filters.
+  const { filters, options } = grades;
+  const filtered = filterCount(filters) > 0;
   const view = { period: selected?.id ?? null, unit, all: !onlyGraded };
-  const href = (change: Partial<typeof view>) => classGradesPath(courseId, { ...view, ...change });
+  const href = (change: Partial<typeof view> & { filters?: GradeFilters }) => classGradesPath(courseId, { ...view, filters, ...change });
   const unitHref = Object.fromEntries(
-    [...content.units.map((u) => u.id), "none", "all"].map((id) => [id, href({ unit: id })]),
+    [...content.units.map((u) => u.id), "none", "all"].map((id) => [id, href({ unit: id, filters: { ...filters, items: [] } })]),
   );
   const rowCount = grades.groups.reduce((n, g) => n + g.rows.length, 0);
+  const shownStudents = new Set(grades.groups.flatMap((g) => g.rows.map((r) => r.studentId))).size;
+  // Before the filters: whether there's a table at all.
+  const anyItems = options.items.length > 0;
+  const anyStudents = options.students.length > 0;
 
   return (
     <div className="space-y-6">
@@ -84,7 +93,7 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
             />
             {/* Send to Canvas joins Export CSV here once Canvas sync is built. */}
             {grades.columns.length > 0 && rowCount > 0 && (
-              <a href={classGradesCsvPath(courseId, view)} download className={secondaryButtonClass}>
+              <a href={classGradesCsvPath(courseId, { ...view, filters })} download className={secondaryButtonClass}>
                 Export CSV
               </a>
             )}
@@ -96,14 +105,14 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
             <Empty>
               No practice, labs or tests in {grades.unitTitle} are assigned to {selected ? selected.label : "a period"} yet.
             </Empty>
-          ) : grades.columns.length === 0 ? (
+          ) : !anyItems ? (
             <Empty>
               Nothing in {grades.unitTitle} counts for a grade yet.{" "}
               <Link href={href({ all: true })} className="font-medium text-brand-700 hover:text-brand-800">
                 Show everything
               </Link>
             </Empty>
-          ) : rowCount === 0 ? (
+          ) : !anyStudents ? (
             <Empty>
               No students in {selected ? selected.label : "this class"} yet. Share a class code from the Students tab.
             </Empty>
@@ -117,14 +126,33 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
                   : grades.setup.weighted
                     ? `${grades.setup.categories.map((c) => `${c.name} ${c.weight}%`).join(" · ")}. In each, points earned out of points possible.`
                     : "points earned out of points possible; categories only group the items."}{" "}
+                Work counts once it&rsquo;s handed in, graded and shared, due or not. Missing work counts once it&rsquo;s past due.{" "}
                 <Link href={classSettingsPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
                   Change in Settings
                 </Link>
               </p>
-              <GradesTable grades={grades} courseId={courseId} />
+              <GradeFilterBar
+                courseId={courseId}
+                view={view}
+                filters={filters}
+                students={options.students}
+                items={options.items}
+                categories={grades.setup.categories.map((c) => ({ id: c.id, label: c.name }))}
+                summary={`${shownStudents} of ${options.students.length} ${options.students.length === 1 ? "student" : "students"} · ${grades.columns.length} of ${options.items.length} ${options.items.length === 1 ? "item" : "items"}`}
+              />
+              {filtered && (grades.columns.length === 0 || rowCount === 0) ? (
+                <Empty>
+                  Nothing matches these filters.{" "}
+                  <Link href={href({ filters: NO_FILTERS })} className="font-medium text-brand-700 hover:text-brand-800">
+                    Clear filters
+                  </Link>
+                </Empty>
+              ) : (
+                <GradesTable grades={grades} courseId={courseId} />
+              )}
               <p className="text-xs text-slate-500">
                 Click a cell to open that student&rsquo;s work. &ldquo;—&rdquo; means not assigned or not in the period
-                then. Columns follow the order of the unit. Only this school year is shown.
+                then. Columns follow the order of the unit. Filters hide rows and columns; they never change a grade or an average. Only this school year is shown.
               </p>
             </>
           )}

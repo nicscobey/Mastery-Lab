@@ -135,6 +135,8 @@ const RPCS = [
   'make_family_code', 'my_family', 'link_family_code', 'my_linked_students', 'parent_student_view', 'student_parents', 'remove_parent_link',
   // The class grade: a student's own, one student's for their teacher, and the Grades table's setup.
   'my_class_grade', 'student_class_grade', 'class_grade_setup', 'set_item_points',
+  // Points or percent on the Grades page: the class's default and an item's own.
+  'set_course_grade_view', 'set_item_grade_view',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 // The hand-in phone (H2) has no session either: each refuses without a live code.

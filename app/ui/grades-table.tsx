@@ -3,11 +3,12 @@ import { Fragment } from "react";
 import { LocalTime } from "@/app/ui/local-time";
 import { gradeText } from "@/lib/class-grade";
 import { shortPeriod } from "@/lib/class-units";
-import { cellText, percent, type GradeCell } from "@/lib/grades";
+import { cellText, percent, scoreText, type GradeCell, type ShownAs } from "@/lib/grades";
 import { extraCreditText } from "@/lib/star-extra-credit";
 import type { ClassGrades } from "@/lib/grades-data";
 import { reportHref } from "@/lib/labs/registry";
-import { graderPath, labActivityPath, practiceStudentPath, studentPath, testPaperPath, testResultsPath, videoPath } from "@/lib/paths";
+import { graderPath, handInPath, labActivityPath, practicePath, practiceStudentPath, studentPath, testPaperPath, testPath, testResultsPath, videoPath } from "@/lib/paths";
+import { ItemGradeView } from "@/app/ui/grade-view-controls";
 import { KindTag } from "@/app/ui/kind-tag";
 import { AcceptLateWork } from "@/app/ui/lab-assignment-forms";
 
@@ -32,12 +33,14 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
             </th>
             <th scope="col" className="min-w-32 border-r border-slate-200 px-3 py-3 font-normal" data-testid="class-grade-column">
               <span className="block font-semibold text-slate-900">Class grade</span>
-              <span className="block text-xs text-slate-500">All units, work past due.</span>
+              <span className="block text-xs text-slate-500">All units, scores you&rsquo;ve shared.</span>
             </th>
             {columns.map((c) => (
               <th key={c.activityId} scope="col" className="min-w-36 px-3 py-3 font-normal" data-testid="grades-column">
                 <KindTag kind={c.kind} testKind={c.testKind} />
-                <span className="mt-1 block font-semibold text-slate-900">{c.title}</span>
+                <Link href={itemHref(courseId, c)} className="mt-1 block font-semibold text-slate-900 underline decoration-slate-400 underline-offset-2 hover:text-brand-700">
+                  {c.title}
+                </Link>
                 <span className="block text-xs text-slate-500">
                   {c.due.kind === "none" ? (
                     "No grade"
@@ -49,6 +52,7 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                     </>
                   ) : null}
                 </span>
+                {(c.graded || c.kind === "test") && <ItemGradeView courseId={courseId} activityId={c.activityId} title={c.title} view={c.view} />}
               </th>
             ))}
             {extraCredit.map((x) => (
@@ -63,7 +67,7 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
             {unitAverage && (
               <th scope="col" className="min-w-36 border-l border-slate-200 px-3 py-3 font-normal">
                 <span className="block font-semibold text-slate-900">Unit average</span>
-                <span className="block text-xs text-slate-500">Averages work that&rsquo;s past due.</span>
+                <span className="block text-xs text-slate-500">Scores you&rsquo;ve shared, due or not.</span>
               </th>
             )}
           </tr>
@@ -73,15 +77,16 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
             <Fragment key={g.period.id}>
               {!selected && (
                 <tr className="border-b border-slate-200 bg-slate-50/60">
-                  <th scope="rowgroup" colSpan={span} className="sticky left-0 px-4 py-1.5 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                    {g.period.label}
+                  <th scope="rowgroup" colSpan={span} className="px-4 py-1.5 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    {/* The row is as wide as the table, so the words stay put, not the cell. */}
+                    <span className="sticky left-4 inline-block">{g.period.label}</span>
                   </th>
                 </tr>
               )}
               {g.rows.length === 0 && (
                 <tr className="border-b border-slate-100">
                   <td colSpan={span} className="px-4 py-4 text-slate-500">
-                    No students in {g.period.label} yet.
+                    <span className="sticky left-4 inline-block">No students in {g.period.label} yet.</span>
                   </td>
                 </tr>
               )}
@@ -102,9 +107,9 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                       className="block rounded-md px-1.5 py-1.5 font-semibold tabular-nums text-slate-900 hover:ring-1 hover:ring-brand-300"
                     >
                       {r.classGrade === null ? <span className="font-normal text-slate-500">None yet</span> : gradeText(r.classGrade)}
-                      {r.studentSees !== undefined && (
+                      {r.notShared > 0 && (
                         <span className="block text-xs font-normal text-slate-500">
-                          {r.studentSees === null ? "Student sees none yet" : `Student sees ${gradeText(r.studentSees)}`}
+                          {r.notShared === 1 ? "1 score not shared" : `${r.notShared} scores not shared`}
                         </span>
                       )}
                     </Link>
@@ -113,6 +118,7 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                     <Cell
                       key={columns[i].activityId}
                       cell={cell}
+                      show={shownAs(columns[i], cell)}
                       href={cellHref(courseId, columns[i], cell, r.studentId)}
                       accept={cell?.kind === "lab" && cell.status === "late" ? { courseId, studentId: r.studentId, name: r.name } : null}
                     />
@@ -124,7 +130,7 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                   ))}
                   {unitAverage && (
                     <td className="border-l border-slate-200 px-3 py-2.5 font-semibold tabular-nums text-slate-900" data-testid="grades-average">
-                      {r.average === null ? <span className="font-normal text-slate-500">Not due yet</span> : percent(r.average)}
+                      {r.average === null ? <span className="font-normal text-slate-500">None yet</span> : percent(r.average)}
                     </td>
                   )}
                 </tr>
@@ -141,6 +147,20 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
       </table>
     </div>
   );
+}
+
+/** The item's own page. */
+function itemHref(courseId: string, c: ClassGrades["columns"][number]): string {
+  if (c.kind === "lab") return labActivityPath(courseId, c.activityId);
+  if (c.kind === "test") return testPath(courseId, c.testId!);
+  if (c.kind === "video") return videoPath(courseId, c.videoId!);
+  if (c.kind === "handin") return handInPath(courseId, c.handInId!);
+  return practicePath(courseId, c.reviewId!);
+}
+
+/** Points or percent for a cell. Ungraded work isn't worth points, except an assessment, which has its own. */
+function shownAs(c: ClassGrades["columns"][number], cell: GradeCell | null): ShownAs {
+  return { as: c.graded || c.kind === "test" ? c.view : "percent", worth: cell?.points?.possible ?? c.worth };
 }
 
 /** Practice: the student's work in that period. Labs: the report that counts, else the lab's period results. Tests: the paper, else the period's results. */
@@ -181,7 +201,7 @@ function AverageRow({
       {a.columns.map((c, i) => (
         <td key={columns[i].activityId} className="px-3 py-2.5">
           <span className="block font-semibold tabular-nums text-slate-900">
-            {c.average === null ? <span className="font-normal text-slate-500">Not due yet</span> : percent(c.average)}
+            {c.average === null ? <span className="font-normal text-slate-500">None yet</span> : scoreText(c.average, shownAs(columns[i], null))}
           </span>
           {c.of > 0 && (
             <span className="block text-xs text-slate-500">
@@ -202,7 +222,7 @@ function AverageRow({
       ))}
       {unitAverage && (
         <td className="border-l border-slate-200 px-3 py-2.5 font-semibold tabular-nums text-slate-900">
-          {a.average === null ? <span className="font-normal text-slate-500">Not due yet</span> : percent(a.average)}
+          {a.average === null ? <span className="font-normal text-slate-500">None yet</span> : percent(a.average)}
         </td>
       )}
     </tr>
@@ -211,15 +231,17 @@ function AverageRow({
 
 function Cell({
   cell,
+  show,
   href,
   accept,
 }: {
   cell: GradeCell | null;
+  show: ShownAs;
   href: string | null;
   /** A Late lab: "Accept late work" under it. */
   accept: { courseId: string; studentId: string; name: string } | null;
 }) {
-  const { main, late } = cellText(cell);
+  const { main, late } = cellText(cell, show);
   if (!cell || !href) {
     return (
       <td className="px-3 py-2.5 text-slate-400" title="Not assigned, or not in the period then" data-testid="grades-cell">
@@ -242,6 +264,7 @@ function Cell({
       <Link href={href} className={`block rounded-md px-1.5 py-1.5 tabular-nums hover:ring-1 hover:ring-brand-300 ${tone}`}>
         {main}
         {late && <span className="block text-xs font-medium text-amber-800">{late}</span>}
+        {cell.unshared && <span className="block text-xs font-normal text-slate-500">Not shared yet</span>}
         {cell.toGrade && (cell.status === "graded" || cell.status === "late") && (
           <span className="block text-xs font-medium text-brand-700">New version to grade</span>
         )}

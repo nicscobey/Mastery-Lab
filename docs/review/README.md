@@ -25,6 +25,18 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Gradebook feedback (Dec 22, 2026)
+
+Branch `claude/project-thread-g6ai23` (from `main`). Review and hand test:
+`docs/review/gradebook-feedback.md`; design: `docs/class-grade-design.md`.
+One migration, database first.
+
+- Averages count work once it's handed in, graded and shared, due or not.
+- Filters on Grades, several at once, with search for students and items.
+- Points or percent for each item, with a default for the class.
+- Period names stay visible when scrolling right; item names are links.
+- Dropdown arrows have room, everywhere in the app.
+
 # Release Dec 21c: the next four entries together (Dec 22, 2026)
 
 Branch `release-dec21c`: photo hand-ins, two bug fixes, the class grade and a

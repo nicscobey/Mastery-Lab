@@ -1,0 +1,75 @@
+# Gradebook feedback (Nic, Dec 22)
+
+Branch `claude/project-thread-g6ai23`, from `main` (`6712b54d`). Design:
+`docs/class-grade-design.md` (rules 1 and 8, Filters, Points or percent).
+
+- **Averages** (class grade and Unit average) count work once it's handed in,
+  graded and shared, whether or not its due date has passed.
+- **Filters:** students, items, status, type, category and due dates, several
+  at once, with search. Export CSV follows them.
+- **Period names** stay visible when the table is scrolled right.
+- **Points or percent** for each item, with a default in Class settings.
+- **Item names** at the top link to the item's page.
+- **Dropdown arrows:** every dropdown in the app uses one arrow with room
+  around it. An earlier polish pass fixed only buttons that open menus.
+- **More contrast** on Grades and Units is in `docs/roadmap.md` for later.
+
+## Migration
+
+`20270219120000_mastery_lab_grade_view.sql`: two columns that say how scores
+are written (`courses.grade_view`, `activities.grade_view`), both starting as
+today, and two functions for the class's teacher. No score, grade or attempt
+is touched. **The database can go live before the code, and must.**
+
+The branch `faster-my-tests` has an earlier number (`20270218120000`). Deploy
+it first, or together with this one. If this one goes first, Supabase will ask
+for `--include-all` when that one follows.
+
+Spot check after pushing (`mixed` only; then 0; then two rows, `true`, `false`):
+
+```sql
+select distinct grade_view from public.courses;
+select count(*) from public.activities where grade_view is not null;
+select p.proname,
+       has_function_privilege('authenticated', p.oid, 'execute') as signed_in,
+       has_function_privilege('anon', p.oid, 'execute') as signed_out
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+ where n.nspname = 'public' and p.proname in ('set_course_grade_view', 'set_item_grade_view') order by 1;
+```
+
+## Decisions to look at
+
+1. **Your class grade is now the same number the student sees.** Before, yours
+   included scores you hadn't shared. Now "1 score not shared" is under it.
+2. **An item's own average** (bottom of its column) still counts scores you
+   haven't shared, so you can see how a class did before sharing.
+3. **Missing work, unchanged:** past its due date with nothing handed in, it
+   counts as 0%, or as the class's missing-work grade if you set one.
+4. **Practice under way** still waits for its due date, unless the student is
+   proficient in every skill: until then it isn't finished.
+5. **Filters never change a grade or an average.** "P2 average" is always all
+   of Period 2.
+6. **The class's default starts as today:** points for assessments, percent for
+   the rest. The other choices are Percent and Points.
+7. **Export CSV keeps percents**, whichever way the page shows scores.
+8. **Periods** are still picked with the chips, one or all, not several.
+
+## Checks
+
+See the end of this file's history on the branch: typecheck, lint, unit tests,
+the database suite and the browser suite run on GitHub for each push. The Mac-
+only tests (3D labs, photo hand-ins in WebKit) run before a deploy.
+
+## Hand test
+
+1. Open **Grades** and scroll right. The period names stay at the left.
+2. Look at a student with a graded, shared quiz that hasn't closed yet. It's in
+   their Unit average and Class grade.
+3. Click **Status**, check Missing and Late, then **Students** and pick two.
+   Is it clear what's on, and how to turn it off?
+4. Click an assignment's name at the top. Its page opens.
+5. Switch one column to **Points**. Is the switch easy to find without being in
+   the way?
+6. In **Settings › Grades page**, pick Points. The other columns follow.
+7. Open any text editor, and look at Text color, Highlight and Box. The arrows
+   have room. Do any other dropdowns look odd?
