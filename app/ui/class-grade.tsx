@@ -113,13 +113,13 @@ function ItemRow({ item, g }: { item: ClassGradeItem; g: StudentClassGrade }) {
         {words.note && <p className="mt-0.5 text-sm text-slate-600">{words.note}</p>}
       </div>
       <p className={`text-right text-sm font-semibold tabular-nums ${TONE[words.tone]}`}>
-          {words.main}
-          {showPoints && (
-            <span className="font-normal text-slate-500">
-              {" "}
-              · {points(item.earned!)} / {points(item.possible!)}
-            </span>
-          )}
+        {words.main}
+        {showPoints && (
+          <span className="font-normal text-slate-500">
+            {" "}
+            · {points(item.earned!)} / {points(item.possible!)}
+          </span>
+        )}
       </p>
     </li>
   );

@@ -76,14 +76,14 @@ function Row({ item, courseId, categories }: { item: Item; courseId: string; cat
         {item.title}
       </label>
       <div className="w-48">
-      <select id={id} className={inputClass} value={value} disabled={saving} onChange={(e) => pick(e.target.value)}>
-        <option value="">Not graded</option>
-        {categories.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.name}
-          </option>
-        ))}
-      </select>
+        <select id={id} className={inputClass} value={value} disabled={saving} onChange={(e) => pick(e.target.value)}>
+          <option value="">Not graded</option>
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
       </div>
       {saving && <span className="text-slate-600">Saving…</span>}
       {error && (
