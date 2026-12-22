@@ -1,5 +1,6 @@
 "use client";
 
+import { askConfirm } from "@/app/ui/confirm";
 import { useActionState, useId, useState, useTransition } from "react";
 import { LocalTime } from "@/app/ui/local-time";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
@@ -37,7 +38,7 @@ export function InviteTeacherForm() {
           </p>
         </div>
       )}
-      <button type="submit" disabled={pending} className={primaryButtonClass}>
+      <button type="submit" disabled={pending} aria-busy={pending} className={primaryButtonClass}>
         {pending ? "Inviting…" : "Invite teacher"}
       </button>
     </form>
@@ -115,8 +116,8 @@ export function FamilyLinks({ links }: { links: AdminFamilyLink[] }) {
                 type="button"
                 className={secondaryButtonClass}
                 disabled={busy === key}
-                onClick={() => {
-                  if (!window.confirm(`Remove ${l.parentName}'s access to ${l.studentName}? ${l.studentName} can make a new family code to link them again.`)) return;
+                onClick={async () => {
+                  if (!(await askConfirm({ message: `Remove ${l.parentName}'s access to ${l.studentName}? ${l.studentName} can make a new family code to link them again.`, action: "Remove access" }))) return;
                   start(async () => {
                     setBusy(key);
                     setError(null);

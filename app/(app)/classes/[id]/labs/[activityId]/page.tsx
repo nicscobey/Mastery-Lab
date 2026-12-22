@@ -1,3 +1,4 @@
+import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -34,7 +35,7 @@ export const metadata: Metadata = {
 // activity, since the same lab can be in a class twice (decision 8).
 export default function ClassLabPage({ params, searchParams }: PageProps<"/classes/[id]/labs/[activityId]">) {
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <Suspense fallback={<ClassSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id, activityId }, query]) => (
           <ClassLab courseId={id} activityId={activityId} periodId={typeof query.period === "string" ? query.period : null} />
@@ -58,54 +59,56 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
 
   return (
     <>
-      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-        <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
-          {content.course.name}
-        </Link>
-        <span aria-hidden>/</span>
-        <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
-          {unit?.title ?? "No unit"}
-        </Link>
-        <span aria-hidden>/</span>
-        <span className="text-slate-900">{name}</span>
-      </nav>
+      <PageTop>
+        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
+          <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
+            {content.course.name}
+          </Link>
+          <span aria-hidden>/</span>
+          <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
+            {unit?.title ?? "No unit"}
+          </Link>
+          <span aria-hidden>/</span>
+          <span className="text-slate-900">{name}</span>
+        </nav>
 
-      <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-3">
-            <KindTag kind="lab" />
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{name}</h1>
-            {lab.archived && <StatusBadge tone="slate">Archived</StatusBadge>}
+        <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-3">
+              <KindTag kind="lab" />
+              <h1 className="page-title">{name}</h1>
+              {lab.archived && <StatusBadge tone="slate">Archived</StatusBadge>}
+            </div>
+            <p className="mt-1 text-sm text-slate-600">
+              {[unit?.title ?? "No unit", info ? labSourceLine(info) : "From STEMwise"].join(" · ")}
+            </p>
+            {info && <p className="mt-2 max-w-2xl text-slate-600">{info.teacherSummary}</p>}
           </div>
-          <p className="mt-1 text-sm text-slate-600">
-            {[unit?.title ?? "No unit", info ? labSourceLine(info) : "From STEMwise"].join(" · ")}
-          </p>
-          {info && <p className="mt-2 max-w-2xl text-slate-600">{info.teacherSummary}</p>}
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {info?.status === "available" && (
+              <a href={labRunHref(lab.labId, "guided", { preview: true })} className={secondaryButtonClass} data-testid="lab-preview">
+                Preview
+              </a>
+            )}
+            {lab.archived ? null : lab.started ? (
+              <ActionButton
+                action={setLabActivityArchived.bind(null, courseId, lab.activityId, true)}
+                label="Archive"
+                pendingLabel="Archiving…"
+                confirmMessage={`Archive ${name}? Students stop seeing it; their work stays in Grades.`}
+              />
+            ) : (
+              <ActionButton
+                action={removeLabActivity.bind(null, courseId, lab.activityId)}
+                label="Remove from class"
+                pendingLabel="Removing…"
+                tone="danger"
+                confirmMessage={`Remove ${name} from this class? Nobody has started it, so nothing is lost.`}
+              />
+            )}
+          </div>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {info?.status === "available" && (
-            <a href={labRunHref(lab.labId, "guided", { preview: true })} className={secondaryButtonClass} data-testid="lab-preview">
-              Preview
-            </a>
-          )}
-          {lab.archived ? null : lab.started ? (
-            <ActionButton
-              action={setLabActivityArchived.bind(null, courseId, lab.activityId, true)}
-              label="Archive"
-              pendingLabel="Archiving…"
-              confirmMessage={`Archive ${name}? Students stop seeing it; their work stays in Grades.`}
-            />
-          ) : (
-            <ActionButton
-              action={removeLabActivity.bind(null, courseId, lab.activityId)}
-              label="Remove from class"
-              pendingLabel="Removing…"
-              tone="danger"
-              confirmMessage={`Remove ${name} from this class? Nobody has started it, so nothing is lost.`}
-            />
-          )}
-        </div>
-      </div>
+      </PageTop>
 
       {lab.archived && (
         <div className="mt-6 flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-700">

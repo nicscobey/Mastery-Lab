@@ -53,8 +53,8 @@ test.describe("teacher", () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(before);
 
     const card = page.getByRole("region", { name: /Period 5/ });
-    acceptConfirm(page, /^Replace the class code for Period 5\?/);
     await card.getByRole("button", { name: "New code" }).click();
+    await acceptConfirm(page, /^Replace the class code for Period 5\?/);
     await expect(code(page, p5.id)).not.toHaveText(before);
 
     await card.getByRole("button", { name: "Turn off" }).click();
@@ -174,8 +174,8 @@ test.describe("teacher", () => {
 
   test("Remove from class keeps their work and lists them under Show removed", async ({ page }) => {
     await page.goto(studentUrl(students.riley.id));
-    acceptConfirm(page, /^Remove Riley Mover .* from Chemistry .*\? .*Their work is kept/);
     await page.getByRole("button", { name: "Remove from class" }).click();
+    await acceptConfirm(page, /^Remove Riley Mover .* from Chemistry .*\? .*Their work is kept/);
     await expect(page).toHaveURL(studentsUrl);
     await expect(row(page, students.riley.name)).toHaveCount(0);
     await page.getByRole("button", { name: "Show removed (1)" }).click();
@@ -204,8 +204,8 @@ test.describe("teacher", () => {
     await open.getByRole("listitem", { name: added }).getByRole("button", { name: "Save" }).click();
     await expect(open.getByRole("listitem", { name: renamed })).toBeVisible();
 
-    acceptConfirm(page, new RegExp(`^Archive ${renamed}\\?`));
     await open.getByRole("listitem", { name: renamed }).getByRole("button", { name: "Archive" }).click();
+    await acceptConfirm(page, new RegExp(`^Archive ${renamed}\\?`));
     const archived = card(page, "Archived periods").getByRole("listitem", { name: renamed });
     await expect(archived).toContainText("Archived");
     await expect(open.getByRole("listitem", { name: renamed })).toHaveCount(0);

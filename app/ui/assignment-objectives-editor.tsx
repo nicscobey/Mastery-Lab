@@ -1,5 +1,6 @@
 "use client";
 
+import { askConfirm } from "@/app/ui/confirm";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
@@ -9,13 +10,14 @@ import { addAssignmentObjectives, removeAssignmentObjective } from "@/lib/assign
 type Objective = { id: string; code: string | null; title: string };
 const label = (o: Objective) => (o.code ? `${o.code} · ${o.title}` : o.title);
 
-function confirmAdd(mode: "formative" | "graded", studentsWithProgress: number, total: number) {
+async function confirmAdd(mode: "formative" | "graded", studentsWithProgress: number, total: number) {
   if (mode !== "formative" || studentsWithProgress === 0) return true;
-  return window.confirm(
-    `Students' proficiency will be recalculated over ${total} skills. ` +
+  return askConfirm({
+    message: `Students' proficiency will be recalculated over ${total} skills. ` +
       `${studentsWithProgress} ${studentsWithProgress === 1 ? "student has" : "students have"} already practiced; ` +
       "their proficiency % will go down until they are proficient in the new skills. Continue?",
-  );
+    action: "Add skills",
+  });
 }
 
 /** Rules: docs/assignment-objectives-design.md §2. */
@@ -48,10 +50,10 @@ export function AssignmentObjectivesEditor({
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  function add() {
+  async function add() {
     const ids = addable.filter((o) => chosen.has(o.id)).map((o) => o.id);
     if (ids.length === 0) return;
-    if (!confirmAdd(mode, studentsWithProgress, objectives.length + ids.length)) return;
+    if (!(await confirmAdd(mode, studentsWithProgress, objectives.length + ids.length))) return;
     setError(null);
     startTransition(async () => {
       const r = await addAssignmentObjectives(assignmentId, ids);
@@ -60,8 +62,8 @@ export function AssignmentObjectivesEditor({
     });
   }
 
-  function remove(id: string) {
-    if (!window.confirm(`Remove this skill from ${classLabel}?`)) return;
+  async function remove(id: string) {
+    if (!(await askConfirm({ message: `Remove this skill from ${classLabel}?`, action: "Remove skill" }))) return;
     setError(null);
     startTransition(async () => {
       const r = await removeAssignmentObjective(assignmentId, id);
@@ -85,7 +87,7 @@ export function AssignmentObjectivesEditor({
               <button
                 type="button"
                 onClick={() => remove(o.id)}
-                disabled={pending}
+                disabled={pending} aria-busy={pending}
                 className="shrink-0 rounded px-2 py-0.5 text-sm text-slate-500 hover:bg-slate-100"
                 aria-label={`Remove ${o.title}`}
               >
@@ -134,7 +136,7 @@ export function AssignmentObjectivesEditor({
               </p>
             )}
             <div className="flex gap-3">
-              <button type="button" onClick={add} disabled={pending || chosen.size === 0} className={primaryButtonClass}>
+              <button type="button" onClick={add} disabled={pending || chosen.size === 0} aria-busy={pending} className={primaryButtonClass}>
                 {pending ? "Adding…" : `Add to ${classLabel}`}
               </button>
               <button type="button" onClick={() => setOpen(false)} className={secondaryButtonClass}>
@@ -192,9 +194,9 @@ export function AddMissingObjectivesButton({
     <div className="mt-2 space-y-2">
       <button
         type="button"
-        disabled={pending}
-        onClick={() => {
-          if (!confirmAdd(mode, studentsWithProgress, currentCount + objectiveIds.length)) return;
+        disabled={pending} aria-busy={pending}
+        onClick={async () => {
+          if (!(await confirmAdd(mode, studentsWithProgress, currentCount + objectiveIds.length))) return;
           setError(null);
           startTransition(async () => {
             const r = await addAssignmentObjectives(assignmentId, objectiveIds);

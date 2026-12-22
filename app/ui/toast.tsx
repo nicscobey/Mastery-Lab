@@ -46,7 +46,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           <div
             key={toast.id}
             data-testid="toast"
-            className="pointer-events-auto flex max-w-md items-center gap-4 rounded-lg bg-slate-900 px-4 py-3 text-sm text-white shadow-lg"
+            className="pointer-events-auto flex max-w-md items-center gap-4 rounded-[10px] border-[1.5px] border-white bg-ink py-2 pr-2 pl-4 text-sm text-white shadow-[0_10px_28px_rgb(0_24_48/0.45)]"
             onMouseEnter={() => setHeld(true)}
             onMouseLeave={() => setHeld(false)}
             onFocus={() => setHeld(true)}
@@ -56,8 +56,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             {toast.undo && (
               <button
                 type="button"
-                className="font-semibold text-brand-200 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-white disabled:opacity-60"
+                className="inline-flex min-h-9 items-center rounded-lg border-[1.5px] border-white px-3 font-semibold text-white hover:bg-white/14 max-sm:min-h-11"
                 disabled={undoing}
+                aria-busy={undoing}
                 onClick={async () => {
                   setUndoing(true);
                   const result = await toast.undo?.();
@@ -75,7 +76,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               aria-label="Dismiss"
-              className="text-slate-300 hover:text-white focus-visible:outline-2 focus-visible:outline-white"
+              className="flex size-9 items-center justify-center rounded-lg text-xl text-white hover:bg-white/14 max-sm:size-11"
               onClick={() => setToast(null)}
             >
               ×

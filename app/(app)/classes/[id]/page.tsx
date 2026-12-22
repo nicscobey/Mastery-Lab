@@ -56,7 +56,7 @@ const COMING_UP_DAYS = 14;
 // address. Students: Unit work (phase 6).
 export default function ClassPage({ params, searchParams }: PageProps<"/classes/[id]">) {
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <Suspense fallback={<ClassSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id }, query]) => (
           <ClassOrPeriod
@@ -262,7 +262,7 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
             <ul className="divide-y divide-slate-100">
               {attention.slice(0, ATTENTION_SHOWN).map((item) => (
                 <li key={item.key} className="flex flex-wrap items-start gap-x-3 gap-y-1 px-5 py-3 text-sm">
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 basis-52">
                     <p>
                       <Link
                         href={studentPath(courseId, item.studentId)}

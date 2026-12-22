@@ -1,3 +1,4 @@
+import { PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -18,8 +19,8 @@ export const metadata: Metadata = {
 // someone else's class still sees the student page.
 export default function AssignmentPage({ params }: PageProps<"/assignments/[assignmentId]">) {
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Suspense fallback={<div className="h-64 rounded-xl border border-slate-300 bg-white" />}>
+    <main className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+      <Suspense fallback={<PageSkeleton />}>
         {params.then(({ assignmentId }) => (
           <Assignment assignmentId={assignmentId} />
         ))}
@@ -36,8 +37,7 @@ async function Assignment({ assignmentId }: { assignmentId: string }) {
   if (!overview) notFound();
   return (
     <>
-      <UnitBackLink here={{ kind: "practice", id: assignmentId }} />
-      <PracticeOverview overview={overview} />
+      <PracticeOverview overview={overview} back={<UnitBackLink here={{ kind: "practice", id: assignmentId }} />} />
       <ItemSteps here={{ kind: "practice", id: assignmentId }} />
     </>
   );

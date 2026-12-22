@@ -1,3 +1,4 @@
+import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -18,14 +19,16 @@ export const metadata: Metadata = {
 // Exactly one screen tall (fits 1280×800).
 export default function LabRunPage({ params, searchParams }: PageProps<"/labs/[labId]/lab">) {
   return (
-    <main className="flex h-dvh flex-col px-4 py-4 sm:px-6 lg:px-8">
+    <main className="flex h-dvh flex-col px-4 pb-4 sm:px-6 lg:px-10">
       <Suspense fallback={<div className="min-h-0 flex-1 rounded-xl border border-slate-200 bg-slate-900" aria-busy="true" />}>
         {Promise.all([params, labAccess(searchParams)]).then(([{ labId }, access]) => {
           const lab = getLab(labId);
           if (labId === "density" && lab && (lab.status === "available" || access.devTools)) {
             return (
               <>
-                <h1 className="mb-3 text-xl font-semibold tracking-tight text-slate-900">{lab.name}</h1>
+                <PageTop className="mb-4 py-3">
+                  <h1 className="page-title">{lab.name}</h1>
+                </PageTop>
                 <DensityLoader access={access} />
               </>
             );
@@ -33,7 +36,9 @@ export default function LabRunPage({ params, searchParams }: PageProps<"/labs/[l
           if (labId !== "titration" || lab?.status !== "available") notFound();
           return (
             <>
-              <h1 className="mb-3 text-xl font-semibold tracking-tight text-slate-900">{lab.name}</h1>
+              <PageTop className="mb-4 py-3">
+                  <h1 className="page-title">{lab.name}</h1>
+                </PageTop>
               <TitrationLoader access={access} />
             </>
           );

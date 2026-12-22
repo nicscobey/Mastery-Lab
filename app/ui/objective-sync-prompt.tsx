@@ -110,11 +110,11 @@ export function ObjectiveSyncPrompt({
       )}
       <div className="flex flex-wrap gap-3">
         {!results && (
-          <button type="button" onClick={apply} disabled={pending} className={primaryButtonClass}>
+          <button type="button" onClick={apply} disabled={pending} aria-busy={pending} className={primaryButtonClass}>
             {pending ? "Saving…" : "Apply to ticked periods"}
           </button>
         )}
-        <button type="button" onClick={onClose} disabled={pending} className={secondaryButtonClass}>
+        <button type="button" onClick={onClose} disabled={pending} aria-busy={pending} className={secondaryButtonClass}>
           {results ? "Done" : "Not now"}
         </button>
       </div>

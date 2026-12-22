@@ -156,8 +156,8 @@ test("2. shown with their eyes, the student sees the heading, its dates, the tex
 
   // Remove the text: gone for both.
   await text.getByLabel(/^More for /).click();
-  acceptConfirm(page, "Remove this text? Students won't see it any more.");
   await page.getByRole("menuitem", { name: "Remove text" }).click();
+  await acceptConfirm(page, "Remove this text? Students won't see it any more.");
   await expect(rows(page, browserName)).toHaveCount(2);
   await student.reload();
   const again = student.getByTestId("student-unit").filter({ hasText: unitName(browserName) });

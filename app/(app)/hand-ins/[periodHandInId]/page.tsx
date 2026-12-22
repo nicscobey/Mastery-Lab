@@ -1,4 +1,5 @@
 import { isLateClosed } from "@/lib/semester-close-data";
+import { PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -19,8 +20,8 @@ export const metadata: Metadata = {
 
 export default function StudentHandInPage({ params }: PageProps<"/hand-ins/[periodHandInId]">) {
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Suspense fallback={<HandInSkeleton />}>{params.then(({ periodHandInId }) => <HandIn periodHandInId={periodHandInId} />)}</Suspense>
+    <main className="mx-auto max-w-5xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+      <Suspense fallback={<PageSkeleton />}>{params.then(({ periodHandInId }) => <HandIn periodHandInId={periodHandInId} />)}</Suspense>
     </main>
   );
 }
@@ -37,30 +38,17 @@ async function HandIn({ periodHandInId }: { periodHandInId: string }) {
   }
   return (
     <div className="space-y-4">
-      <nav aria-label="Breadcrumb" className="flex flex-wrap gap-x-4 text-sm text-slate-600">
-        <Link href="/" className="font-medium hover:text-slate-900">
-          Home
-        </Link>
-        <UnitBackLink here={{ kind: "handin", id: periodHandInId }} />
-      </nav>
-      <StudentHandIn handIn={handIn} studentId={user.id} now={new Date().getTime()} lateClosed={await isLateClosed(periodHandInId)} />
+      <StudentHandIn
+        back={
+          <nav aria-label="Breadcrumb" className="flex flex-wrap gap-x-4 text-sm text-slate-600">
+            <Link href="/" className="font-medium hover:text-slate-900">
+              Home
+            </Link>
+            <UnitBackLink here={{ kind: "handin", id: periodHandInId }} />
+          </nav>
+        }
+        handIn={handIn} studentId={user.id} now={new Date().getTime()} lateClosed={await isLateClosed(periodHandInId)} />
       <ItemSteps here={{ kind: "handin", id: periodHandInId }} />
-    </div>
-  );
-}
-
-/** The page's shape while it loads. */
-function HandInSkeleton() {
-  return (
-    <div className="space-y-4" aria-busy="true" aria-label="Loading the hand-in">
-      <div className="h-8 w-2/3 animate-pulse rounded bg-slate-200" />
-      <div className="h-4 w-1/3 animate-pulse rounded bg-slate-200" />
-      <div className="h-24 w-full animate-pulse rounded-xl bg-slate-200" />
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="aspect-square animate-pulse rounded-lg bg-slate-200" />
-        ))}
-      </div>
     </div>
   );
 }

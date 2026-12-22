@@ -1,3 +1,4 @@
+import { PageTop, backLinkClass, PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -16,11 +17,8 @@ export const metadata: Metadata = {
 // to this student gets "not found", the same as an id that doesn't exist.
 export default function FamilyStudentPage({ params }: { params: Promise<{ studentId: string }> }) {
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Link href="/family" className="text-sm font-medium text-brand-700 hover:text-brand-800">
-        ← Family
-      </Link>
-      <Suspense fallback={<div aria-busy="true" aria-label="Loading" className="mt-6 h-64 rounded-xl border border-slate-300 bg-white" />}>
+    <main className="mx-auto max-w-5xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+      <Suspense fallback={<PageSkeleton />}>
         <Student params={params} />
       </Suspense>
     </main>
@@ -35,11 +33,14 @@ async function Student({ params }: { params: Promise<{ studentId: string }> }) {
   if (!view) notFound();
   const { coming, past } = splitDue(view.due);
   return (
-    <div className="mt-4 space-y-6" data-testid="family-student-page">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{view.name}</h1>
+    <div className="space-y-6" data-testid="family-student-page">
+      <PageTop>
+        <Link href="/family" className={backLinkClass}>
+          ← Family
+        </Link>
+        <h1 className="page-title">{view.name}</h1>
         <p className="mt-1 text-sm text-slate-600">What {view.name} sees, read-only.</p>
-      </div>
+      </PageTop>
       <Card title="Coming up" description="The next three weeks.">
         <div className="px-5 py-2">
           {coming.length ? <DueList items={coming} /> : <p className="py-2 text-sm text-slate-600">Nothing due in the next three weeks.</p>}

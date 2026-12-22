@@ -24,7 +24,7 @@ export function GradesFilters({
   // Flips at once; the page re-renders (and remounts this, keyed by the value) when the address changes.
   const [checked, setChecked] = useState(onlyGraded);
   return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 sideways:flex-nowrap sideways:gap-x-3">
       <UnitPicker units={units} value={unit} hrefFor={unitHref} />
       <label className="inline-flex items-center gap-2 text-sm text-slate-700">
         <input

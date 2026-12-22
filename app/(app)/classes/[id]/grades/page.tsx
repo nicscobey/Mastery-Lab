@@ -37,7 +37,7 @@ export const metadata: Metadata = {
 // grades here (docs/class-grade-design.md).
 export default function GradesPage({ params, searchParams }: PageProps<"/classes/[id]/grades">) {
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <Suspense fallback={<ClassSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id }, query]) => (
           <Grades courseId={id} query={readGradesQuery(query)} />
@@ -69,7 +69,7 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
   const anyStudents = options.students.length > 0;
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-6 sideways:gap-3">
       <ClassHeader
         content={content}
         tab="grades"
@@ -84,13 +84,13 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
       />
 
       {grades.pastYear ? (
-        <p className="rounded-xl border border-slate-300 bg-white px-5 py-6 text-sm text-slate-600">
+        <p className="panel px-5 py-6 text-sm text-slate-600">
           Grades show the current school year only. This class is from {formatSchoolYear(content.course.schoolYear)}.
         </p>
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 sideways:flex-nowrap">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 sideways:flex-nowrap sideways:gap-x-3">
               {grades.semester && (
                 <SemesterChips
                   terms={grades.semesters}
@@ -141,7 +141,7 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
           ) : (
             <>
               <UncategorizedItems courseId={courseId} items={grades.uncategorized} categories={grades.setup.categories} />
-              <p className="text-sm text-slate-600" data-testid="class-grade-rule">
+              <p className="text-sm text-slate-600 sideways:order-last" data-testid="class-grade-rule">
                 <span className="font-medium text-slate-900">{grades.semester ? `${termName(grades.semester)} grade` : "Class grade"}:</span>{" "}
                 {grades.setup.categories.length === 0
                   ? "points earned out of points possible."
@@ -207,6 +207,6 @@ async function StudentGrades({ studentId, id, semester }: { studentId: string; i
 
 function Empty({ children }: { children: React.ReactNode }) {
   return (
-    <p className="rounded-xl border border-dashed border-slate-300 bg-white px-5 py-6 text-sm text-slate-600">{children}</p>
+    <p className="empty-state px-5 py-6 text-sm">{children}</p>
   );
 }

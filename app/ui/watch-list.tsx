@@ -48,7 +48,7 @@ export async function WatchList({ teacherId }: { teacherId: string }) {
       <ul className="divide-y divide-slate-100">
         {items.map((item) => (
           <li key={item.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3" data-testid="watch-item">
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 basis-60">
               <p className="font-medium text-slate-900">{item.studentName}</p>
               <p className="text-sm text-slate-500">
                 {item.context}

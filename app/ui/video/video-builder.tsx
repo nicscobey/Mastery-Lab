@@ -254,7 +254,7 @@ function VideoTabPanel({
         </p>
         <section aria-labelledby="video-questions" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="video-questions" className="text-sm font-semibold text-slate-900">
+            <h2 id="video-questions" className="text-xl font-bold text-slate-900">
               Questions{questions.length ? ` (${questions.length})` : ""}
             </h2>
             {video.source !== "drive" && !disabled && (
@@ -297,7 +297,7 @@ function VideoTabPanel({
           )}
           <QuestionList questions={questions} selectedId={selected?.id ?? null} onSelect={select} />
           {questions.length === 0 && (
-            <p className="rounded-lg border border-dashed border-slate-300 bg-white p-4 text-sm text-slate-600" data-testid="video-no-questions">
+            <p className="empty-state p-4 text-sm" data-testid="video-no-questions">
               {video.source === "drive"
                 ? "Google Drive videos can't have questions: Drive's player can't be paused for them. Students can watch it, and it isn't graded."
                 : "Students can watch this video, but it won't count toward the grade until you add a question. Pause where you want one, then + Add question."}
@@ -679,10 +679,10 @@ function PeriodsPanel({
     <div className="space-y-6">
       {periods.length > 0 && (
         <section aria-labelledby="video-assigned">
-          <h2 id="video-assigned" className="text-sm font-semibold text-slate-900">
+          <h2 id="video-assigned" className="text-xl font-bold text-slate-900">
             Assigned
           </h2>
-          <div className="mt-2 overflow-x-auto rounded-lg border border-slate-200">
+          <div className="mt-2 overflow-x-auto panel">
             <table className="min-w-full text-sm">
               <thead className="bg-slate-50 text-left text-xs text-slate-600">
                 <tr>
@@ -830,8 +830,8 @@ function AssignPlanner({
     });
   };
   return (
-    <section aria-labelledby="video-assign" className="space-y-4 rounded-lg border border-slate-200 bg-white p-4" data-testid="video-assign">
-      <h2 id="video-assign" className="text-sm font-semibold text-slate-900">
+    <section aria-labelledby="video-assign" className="space-y-4 panel p-5" data-testid="video-assign">
+      <h2 id="video-assign" className="panel-title">
         {first ? "Assign to periods" : "Assign to more periods"}
       </h2>
       <fieldset>

@@ -73,6 +73,16 @@ step 1 of 6. One migration, database first.
 - Excuse a student from any graded work, in Grades (or type EX) and on the
   item's results. It doesn't count, even with a score, and the score is kept.
 - Students and families see "Excused". There's nothing to hand in or take.
+# The new look (Dec 22, 2026)
+
+Branch `claude/project-thread-gg6uio` (on the gradebook and the Units view).
+Review and one hand test for all three: `docs/review/new-look.md`. No
+migrations.
+
+- Navy menu, medium-blue page tops, white panels with navy title bars, on
+  every page. Appearance only.
+- The site's own "Are you sure?" pop-ups instead of the browser's.
+- Phones: a menu button, and one slim bar when held sideways.
 
 # Units view set by the teacher (Dec 22, 2026)
 

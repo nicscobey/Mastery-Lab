@@ -79,13 +79,13 @@ export function PassageEditor({
       )}
 
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={pending} className={primaryButtonClass}>
+        <button type="submit" disabled={pending} aria-busy={pending} className={primaryButtonClass}>
           {pending ? "Saving…" : "Save passage"}
         </button>
-        <button type="submit" name="next" value="question" disabled={pending} className={secondaryButtonClass}>
+        <button type="submit" name="next" value="question" disabled={pending} aria-busy={pending} className={secondaryButtonClass}>
           Save and add a question
         </button>
-        <Link href={skillPath(courseId, objectiveId)} className="text-sm font-medium text-slate-600 hover:text-slate-900">
+        <Link href={skillPath(courseId, objectiveId)} className="btn btn-plain">
           Cancel
         </Link>
       </div>

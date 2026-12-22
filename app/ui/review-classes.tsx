@@ -443,7 +443,7 @@ function ApplyToAll({ reviewId, plan }: { reviewId: string; plan: PlanClass[] })
       )}
       <div className="flex flex-wrap gap-3">
         {!results && (
-          <button type="button" onClick={apply} disabled={pending || toChange === 0} className={primaryButtonClass}>
+          <button type="button" onClick={apply} disabled={pending || toChange === 0} aria-busy={pending} className={primaryButtonClass}>
             {pending ? "Saving…" : `Apply to ${toChange} ${toChange === 1 ? "period" : "periods"}`}
           </button>
         )}

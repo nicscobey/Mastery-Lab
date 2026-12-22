@@ -21,11 +21,11 @@ export function ProgressBar({
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={clamped}
-      className="relative h-2 w-full rounded-full bg-slate-100"
+      className="relative h-2.5 w-full rounded-full border border-box bg-white"
     >
       <div
         className={`h-full rounded-full ${
-          meetsTarget ? "bg-accent-600" : "bg-accent-400"
+          meetsTarget ? "bg-[#00682f]" : "bg-[#2f7fbf]"
         }`}
         style={{ width: `${clamped}%` }}
       />

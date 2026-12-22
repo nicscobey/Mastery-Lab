@@ -9,10 +9,9 @@ export const metadata: Metadata = {
 
 export default function LoginPage() {
   return (
-    <Card className="p-6 sm:p-8">
-      <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-        Sign in
-      </h1>
+    <Card>
+      <h1 className="bar px-5 py-3 text-xl font-bold">Sign in</h1>
+      <div className="p-5 sm:p-6">
       <p className="mt-1 text-sm text-slate-500">
         Welcome back to STEMwise.
       </p>
@@ -21,10 +20,11 @@ export default function LoginPage() {
       </div>
       <p className="mt-6 text-center text-sm text-slate-500">
         New to STEMwise?{" "}
-        <Link href="/signup" className="font-medium text-brand-700 hover:text-brand-800">
+        <Link href="/signup" className="font-semibold text-brand-700 underline">
           Create an account
         </Link>
       </p>
+      </div>
     </Card>
   );
 }

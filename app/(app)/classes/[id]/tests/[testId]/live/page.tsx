@@ -1,3 +1,4 @@
+import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -18,7 +19,7 @@ export const metadata: Metadata = {
 // taking it now, updated as students start, leave, come back and submit.
 export default function TestLivePage({ params, searchParams }: PageProps<"/classes/[id]/tests/[testId]/live">) {
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <Suspense fallback={<ClassSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id, testId }, sp]) => (
           <Live courseId={id} testId={testId} period={typeof sp.period === "string" ? sp.period : null} />
@@ -39,23 +40,25 @@ async function Live({ courseId, testId, period }: { courseId: string; testId: st
   const periodLabels = Object.fromEntries(content.periods.map((p) => [p.id, p.label]));
   return (
     <>
-      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-        <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
-          {content.course.name}
-        </Link>
-        <span aria-hidden>/</span>
-        <Link href={testPath(courseId, testId)} className="font-medium hover:text-slate-900">
-          {builder.test.title}
-        </Link>
-        <span aria-hidden>/</span>
-        <span className="text-slate-900">Live view</span>
-      </nav>
-      <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900">Live: {builder.test.title}</h1>
-      {accessCode && (
-        <p className="mt-2 text-slate-700" data-testid="live-access-code">
-          Access code: <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xl font-semibold tracking-widest text-slate-900">{accessCode}</span>
-        </p>
-      )}
+      <PageTop>
+        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
+          <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
+            {content.course.name}
+          </Link>
+          <span aria-hidden>/</span>
+          <Link href={testPath(courseId, testId)} className="font-medium hover:text-slate-900">
+            {builder.test.title}
+          </Link>
+          <span aria-hidden>/</span>
+          <span className="text-slate-900">Live view</span>
+        </nav>
+        <h1 className="mt-1 page-title">Live: {builder.test.title}</h1>
+        {accessCode && (
+          <p className="mt-2 text-slate-700" data-testid="live-access-code">
+            Access code: <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xl font-semibold tracking-widest text-slate-900">{accessCode}</span>
+          </p>
+        )}
+      </PageTop>
       <LiveView
         courseId={courseId}
         testId={testId}

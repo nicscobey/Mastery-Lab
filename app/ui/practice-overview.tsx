@@ -1,3 +1,4 @@
+import { PageTop } from "@/app/ui/page-top";
 import Link from "next/link";
 import { LinkedResourceLine } from "@/app/ui/linked-resources";
 import { Card } from "@/app/ui/card";
@@ -69,24 +70,27 @@ const attemptStatus: Record<string, string> = {
 };
 
 /** The student's view of an assignment: progress per skill and practice. */
-export function PracticeOverview({ overview: a }: { overview: Overview }) {
+export function PracticeOverview({ overview: a, back }: { overview: Overview; back?: React.ReactNode }) {
   const mastered = a.objectives.filter((o) => o.mastered).length;
   return (
     <>
-      <p className="text-sm text-slate-600">{a.classSection ? `${a.className} · ${a.classSection}` : a.className}</p>
-      <div className="mt-2 flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{a.reviewTitle}</h1>
-        <ModeBadge mode={a.mode} />
-      </div>
-      <p className="mt-1 text-slate-600">
-        {a.dueAt ? (
-          <>
-            Due <LocalTime value={a.dueAt} />
-          </>
-        ) : (
-          "No due date"
-        )}
-      </p>
+      <PageTop>
+        {back}
+        <p className="text-sm text-slate-600">{a.classSection ? `${a.className} · ${a.classSection}` : a.className}</p>
+        <div className="mt-1 flex flex-wrap items-center gap-3">
+          <h1 className="page-title">{a.reviewTitle}</h1>
+          <ModeBadge mode={a.mode} />
+        </div>
+        <p className="mt-1 text-slate-600">
+          {a.dueAt ? (
+            <>
+              Due <LocalTime value={a.dueAt} />
+            </>
+          ) : (
+            "No due date"
+          )}
+        </p>
+      </PageTop>
       {a.excused && <ExcusedNote what="practice" still="You can still practice." className="mt-4 max-w-3xl" />}
       {!a.excused && a.gradeLocked && a.gradeLocksAt && (
         <p className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800" data-testid="grade-locked">
@@ -94,14 +98,14 @@ export function PracticeOverview({ overview: a }: { overview: Overview }) {
         </p>
       )}
       {a.instructionsHtml && (
-        <div className="mt-4 max-w-3xl rounded-xl border border-slate-300 bg-white px-5 py-4" data-testid="practice-instructions">
+        <div className="mt-4 max-w-3xl panel px-5 py-4" data-testid="practice-instructions">
           <RichContent html={a.instructionsHtml} files={a.instructionsFiles} />
         </div>
       )}
       <LinkedResourceLine
         kind="practice"
         resources={a.resources}
-        className="mt-4 max-w-3xl rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm text-slate-700"
+        className="mt-4 max-w-3xl panel px-5 py-3 text-sm text-slate-700"
       />
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_18rem]">
@@ -156,7 +160,7 @@ export function PracticeOverview({ overview: a }: { overview: Overview }) {
 
         <div className="space-y-6">
           <Card className="p-5">
-            <h2 className="text-base font-semibold text-slate-900">Practice</h2>
+            <h2 className="panel-title">Practice</h2>
             <p className="mt-1 mb-4 text-sm text-slate-600">
               Cards keep coming until you end the session, mixing your skills. Questions come back so you can
               show you&rsquo;ve got them, and get faster.

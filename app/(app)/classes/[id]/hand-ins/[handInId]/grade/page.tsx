@@ -78,7 +78,7 @@ async function Grade({ courseId, handInId, period, student, version }: { courseI
 function GraderSkeleton() {
   return (
     <div className="flex h-[calc(100dvh-4rem)] flex-col" aria-busy="true" aria-label="Loading the grader">
-      <div className="h-12 border-b border-slate-200 bg-white" />
+      <div className="h-14 bg-navy" />
       <div className="flex flex-1">
         <div className="hidden w-28 border-r border-slate-200 bg-slate-50 lg:block" />
         <div className="flex-1 bg-slate-100 p-4">

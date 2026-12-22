@@ -232,7 +232,7 @@ function AssignFields({
       <input type="hidden" name="questionsPerAttempt" value={DEFAULT_QUESTIONS_PER_ATTEMPT} />
 
       <ErrorText state={state} />
-      <button type="submit" disabled={pending || chosen.length === 0} className={primaryButtonClass}>
+      <button type="submit" disabled={pending || chosen.length === 0} aria-busy={pending} className={primaryButtonClass}>
         {pending
           ? "Adding…"
           : chosen.length === 0
@@ -261,7 +261,7 @@ export function AssignmentSettingsForm({
         <DateTimeField name="opensAt" label="Opens" initial={opensAt} required />
         <input type="hidden" name="questionsPerAttempt" value={questionsPerAttempt} />
         <ErrorText state={state} />
-        <button type="submit" disabled={pending} className={secondaryButtonClass}>
+        <button type="submit" disabled={pending} aria-busy={pending} className={secondaryButtonClass}>
           {pending ? "Saving…" : "Save settings"}
         </button>
       </form>
@@ -275,7 +275,7 @@ export function ReferenceSheetsForm({ assignmentId, allowed }: { assignmentId: s
     <form action={action} className="space-y-4">
       <ReferenceSheetChoices initial={allowed} />
       <ErrorText state={state} />
-      <button type="submit" disabled={pending} className={secondaryButtonClass}>
+      <button type="submit" disabled={pending} aria-busy={pending} className={secondaryButtonClass}>
         {pending ? "Saving…" : "Save reference sheets"}
       </button>
     </form>
@@ -294,7 +294,7 @@ export function PracticeDueForm({ assignmentId, dueAt }: { assignmentId: string;
           initial={dueAt}
         />
         <ErrorText state={state} />
-        <button type="submit" disabled={pending} className={secondaryButtonClass}>
+        <button type="submit" disabled={pending} aria-busy={pending} className={secondaryButtonClass}>
           {pending ? "Saving…" : "Save due date"}
         </button>
       </form>
@@ -343,7 +343,7 @@ function ExtendFields({
         />
       </div>
       <ErrorText state={state} />
-      <button type="submit" disabled={pending} className={secondaryButtonClass}>
+      <button type="submit" disabled={pending} aria-busy={pending} className={secondaryButtonClass}>
         {pending ? "Extending…" : "Extend for the whole period"}
       </button>
     </form>

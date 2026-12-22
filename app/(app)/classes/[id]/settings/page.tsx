@@ -29,7 +29,7 @@ export const metadata: Metadata = {
 // settings (periods, the school calendar).
 export default function ClassSettingsPage({ params }: PageProps<"/classes/[id]/settings">) {
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <Suspense fallback={<ClassSkeleton />}>{params.then(({ id }) => <Settings courseId={id} />)}</Suspense>
     </main>
   );

@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { closeTour, settled } from "./helpers";
+import { check } from "./look";
 import { seed } from "./seed-data";
 
 // Closing a semester (docs/letter-grades-semesters-design.md, step 5), on the
@@ -102,7 +103,7 @@ test("the teacher: the saved grade stays when something changes, and Ask to upda
   await expect(change).toContainText("Asked. Waiting for an admin.");
 });
 
-test("the admin sees both grades and updates it; the student sees their final grade", async ({ page, browser }) => {
+test("the admin sees both grades and updates it; the student sees their final grade", async ({ page, browser, browserName }) => {
   await signIn(page, made.admin);
   await page.goto("/admin");
   const request = page.getByTestId("update-request").filter({ hasText: courseName });
@@ -117,8 +118,9 @@ test("the admin sees both grades and updates it; the student sees their final gr
   await settled(student);
   await expect(student.getByTestId("class-grade-number")).toHaveText("85%");
   await expect(student.getByTestId("class-grade-letter")).toHaveText("B");
-  await expect(student.getByTestId("my-class-grade")).toContainText("Your final grade for the semester.");
+  await expect(student.getByTestId("my-class-grade")).toContainText("This is your final grade.");
   await expect(student.locator("body")).not.toContainText(/master/i);
+  if (browserName === "chromium") await check(student, "closed-student-grades", `/classes/${made.courseId}/grades?semester=1`);
   await theirs.close();
 
   // Reopened, it's the teacher's to finish again.

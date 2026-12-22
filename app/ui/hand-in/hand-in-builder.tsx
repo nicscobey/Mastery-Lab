@@ -1,5 +1,6 @@
 "use client";
 
+import { askConfirm } from "@/app/ui/confirm";
 import { GradeCategoryRow, PICK_CATEGORY, SemesterRow, type CategoryChoice } from "@/app/ui/item-grading";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
@@ -450,10 +451,10 @@ function PeriodsPanel({
     <div className="space-y-6">
       {periods.length > 0 && (
         <section aria-labelledby="hand-in-assigned">
-          <h2 id="hand-in-assigned" className="text-sm font-semibold text-slate-900">
+          <h2 id="hand-in-assigned" className="text-xl font-bold text-slate-900">
             Assigned
           </h2>
-          <div className="mt-2 overflow-x-auto rounded-lg border border-slate-200">
+          <div className="mt-2 overflow-x-auto panel">
             <table className="min-w-full text-sm">
               <thead className="bg-slate-50 text-left text-xs text-slate-600">
                 <tr>
@@ -609,8 +610,8 @@ function AssignPlanner({
     });
   };
   return (
-    <section aria-labelledby="hand-in-assign" className="space-y-4 rounded-lg border border-slate-200 bg-white p-4" data-testid="hand-in-assign">
-      <h2 id="hand-in-assign" className="text-sm font-semibold text-slate-900">
+    <section aria-labelledby="hand-in-assign" className="space-y-4 panel p-5" data-testid="hand-in-assign">
+      <h2 id="hand-in-assign" className="panel-title">
         {first ? "Assign to periods" : "Assign to more periods"}
       </h2>
       <fieldset>
@@ -886,9 +887,9 @@ function ShowScores({ courseId, period, many }: { courseId: string; period: Hand
       <button
         type="button"
         className={secondaryButtonClass}
-        disabled={pending}
-        onClick={() => {
-          if (!window.confirm(`Show scores${many ? ` in ${period.label}` : ""} now? Students see their score, your note and your comments on graded work, and on work you grade from now on.`)) return;
+        disabled={pending} aria-busy={pending}
+        onClick={async () => {
+          if (!(await askConfirm({ message: `Show scores${many ? ` in ${period.label}` : ""} now? Students see their score, your note and your comments on graded work, and on work you grade from now on.`, action: "Show scores" }))) return;
           start(async () => {
             const r = await releaseHandInResults(courseId, period.id);
             setError(r?.error ?? null);
@@ -967,11 +968,11 @@ function StudentDue({ courseId, row }: { courseId: string; row: HandInStudentRow
     <div className="space-y-1">
       <DateTimeInput label={`Due for ${row.name}`} value={value} onChange={setValue} placeholder="Period's due time" />
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={primaryButtonClass} disabled={pending || !value} onClick={() => save(value)}>
+        <button type="button" className={primaryButtonClass} disabled={pending || !value} aria-busy={pending} onClick={() => save(value)}>
           {pending ? "Saving…" : "Save"}
         </button>
         {row.ownDueAt && (
-          <button type="button" className={secondaryButtonClass} disabled={pending} onClick={() => save(null)}>
+          <button type="button" className={secondaryButtonClass} disabled={pending} aria-busy={pending} onClick={() => save(null)}>
             Use the period&rsquo;s
           </button>
         )}

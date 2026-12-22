@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useId, useState } from "react";
-import { inputClass, primaryButtonClass } from "@/app/ui/form-styles";
+import { inputClass, primaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { localInputToIso } from "@/app/ui/local-time";
 import { showButtonLabel } from "@/lib/visibility";
 import type { ShowInput } from "@/lib/visibility-actions";
@@ -189,7 +189,7 @@ function Shell({ title, onCancel, children }: { title: string; onCancel: () => v
   return (
     <section
       aria-labelledby={id}
-      className="space-y-3 border-t border-brand-100 bg-brand-50/40 px-5 py-4"
+      className="space-y-3 rounded-b-[8px] border-t-[1.5px] border-navy bg-paleblue px-5 py-4"
       data-testid="show-panel"
       onKeyDown={(e) => {
         if (e.key === "Escape") onCancel();
@@ -199,7 +199,7 @@ function Shell({ title, onCancel, children }: { title: string; onCancel: () => v
         <h3 id={id} className="text-sm font-semibold text-slate-900">
           {title}
         </h3>
-        <button type="button" onClick={onCancel} className="text-sm font-medium text-slate-600 hover:text-slate-900">
+        <button type="button" onClick={onCancel} className={smallSecondaryButtonClass}>
           Cancel
         </button>
       </div>
@@ -250,9 +250,7 @@ export function EyeButton({
       title={label}
       data-testid="eye"
       data-state={state}
-      className={`inline-flex size-8 items-center justify-center rounded-md hover:bg-slate-100 hover:text-slate-900 disabled:opacity-40 ${
-        state === "shown" ? "text-slate-500" : "text-slate-400"
-      }`}
+      className={`icon-button ${state === "shown" ? "" : "icon-off"}`}
     >
       <EyeIcon state={state} />
     </button>

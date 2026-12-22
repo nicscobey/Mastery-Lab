@@ -1,5 +1,6 @@
 "use client";
 
+import { Message } from "@/app/ui/message";
 import { useState } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
@@ -94,7 +95,8 @@ export function DropsWaiting({ drops }: { drops: Drops }) {
         </p>
       )}
       {(waiting || save.state === "error") && !problem && (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3" data-testid="drops-waiting">
+        <Message kind="warn" testId="drops-waiting">
+          <div className="flex flex-wrap items-center gap-3">
           <p className="min-w-0 flex-1 basis-60 text-slate-900" role="status">
             <span className="font-semibold">Not applied yet:</span>{" "}
             {save.state === "saving" ? "checking grades…" : changes === 0 ? "no grade changes." : `changes ${changes} ${changes === 1 ? "student’s grade" : "students’ grades"}.`}
@@ -111,7 +113,8 @@ export function DropsWaiting({ drops }: { drops: Drops }) {
           >
             {busy === "apply" ? "Applying…" : applyLabel(changes)}
           </button>
-        </div>
+          </div>
+        </Message>
       )}
       {error && (
         <p role="alert" className="font-medium text-red-700">

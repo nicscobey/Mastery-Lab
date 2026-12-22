@@ -1,3 +1,4 @@
+import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -26,8 +27,8 @@ const chooseNotes: Record<string, string> = {
 // ?choose=practice|skill|import: an old "new" link sent the teacher here to pick a class.
 export default function ClassesPage({ searchParams }: PageProps<"/classes">) {
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Suspense fallback={<ListSkeleton />}>
+    <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+      <Suspense fallback={<PageSkeleton />}>
         {searchParams.then((query) => (
           <Classes choose={typeof query.choose === "string" ? (chooseNotes[query.choose] ?? null) : null} />
         ))}
@@ -48,18 +49,20 @@ async function TeacherClasses({ userId, choose }: { userId: string; choose: stri
 
   return (
     <>
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">My Classes</h1>
-          <p className="mt-2 text-slate-600">
-            Each class has its periods. Share a period&rsquo;s join code with its students so they can enroll.
-          </p>
+      <PageTop>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h1 className="page-title">My Classes</h1>
+            <p className="mt-2 text-slate-600">
+              Each class has its periods. Share a period&rsquo;s join code with its students so they can enroll.
+            </p>
+          </div>
+          <Link href="/classes/new" className={`${primaryButtonClass} self-start sm:self-auto`}>
+            <PlusIcon className="size-4" />
+            New class
+          </Link>
         </div>
-        <Link href="/classes/new" className={`${primaryButtonClass} self-start sm:self-auto`}>
-          <PlusIcon className="size-4" />
-          New class
-        </Link>
-      </div>
+      </PageTop>
 
       {choose && (
         <p role="status" className="mt-6 rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-900">
@@ -166,7 +169,9 @@ async function StudentClasses({ userId }: { userId: string }) {
 
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight text-slate-900">My Classes</h1>
+      <PageTop>
+        <h1 className="page-title">My Classes</h1>
+      </PageTop>
       <div className="mt-8 grid gap-6 md:grid-cols-[1fr_18rem]">
         <Card title="Your classes">
           <StudentClassList classes={classes} />
@@ -180,14 +185,5 @@ async function StudentClasses({ userId }: { userId: string }) {
         </Card>
       </div>
     </>
-  );
-}
-
-function ListSkeleton() {
-  return (
-    <div aria-busy="true" aria-label="Loading classes">
-      <div className="h-8 w-48 rounded bg-slate-200/70" />
-      <div className="mt-8 h-48 rounded-xl border border-slate-300 bg-white" />
-    </div>
   );
 }

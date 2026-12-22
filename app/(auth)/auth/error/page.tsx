@@ -8,10 +8,9 @@ export const metadata: Metadata = {
 
 export default function AuthErrorPage() {
   return (
-    <Card className="p-6 sm:p-8">
-      <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-        That link didn&rsquo;t work
-      </h1>
+    <Card>
+      <h1 className="bar px-5 py-3 text-xl font-bold">That link didn&rsquo;t work</h1>
+      <div className="p-5 sm:p-6">
       <p className="mt-2 text-sm text-slate-600">
         The confirmation link may have expired or already been used. Try
         signing in; if your email still needs confirming, sign up again to get
@@ -19,10 +18,11 @@ export default function AuthErrorPage() {
       </p>
       <Link
         href="/login"
-        className="mt-6 inline-block text-sm font-medium text-brand-700 hover:text-brand-800"
+        className="mt-6 inline-block text-sm font-semibold text-brand-700 underline"
       >
         Go to sign in &rarr;
       </Link>
+      </div>
     </Card>
   );
 }

@@ -90,7 +90,7 @@ export function VideoLinkField({
           <button
             type="button"
             className={secondaryButtonClass}
-            disabled={pending || text.trim() === ""}
+            disabled={pending || text.trim() === ""} aria-busy={pending}
             onClick={() => {
               last.current = "";
               check(text);

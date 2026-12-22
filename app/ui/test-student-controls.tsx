@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmSubmit } from "@/app/ui/confirm";
 import { useActionState, useId, useState } from "react";
 import { BrowserOnly, ErrorText } from "@/app/ui/assignment-forms";
 import { inputClass, secondaryButtonClass } from "@/app/ui/form-styles";
@@ -45,7 +46,7 @@ export function StudentTestManage({
     <details className="text-left" data-testid="student-manage">
       <summary className="cursor-pointer text-xs font-medium whitespace-nowrap text-brand-700 hover:text-brand-900">Manage</summary>
       <BrowserOnly>
-        <div className="mt-3 w-72 space-y-5 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="mt-3 w-72 space-y-5 rounded-lg border border-slate-200 bg-white p-4">
           <ExtraTimeForm courseId={courseId} periodTestId={periodTestId} studentId={studentId} multiplier={multiplier} inProgress={inProgress} kindWord={kindWord} />
           {canRetake && (
             <AnotherAttemptForm
@@ -102,7 +103,7 @@ function ExtraTimeForm({
       )}
       <ErrorText state={state} />
       {!inProgress && (
-        <button type="submit" disabled={pending} className={secondaryButtonClass}>
+        <button type="submit" disabled={pending} aria-busy={pending} className={secondaryButtonClass}>
           {pending ? "Saving…" : "Save"}
         </button>
       )}
@@ -153,13 +154,11 @@ function AnotherAttemptForm({
       <ErrorText state={state} />
       <button
         type="submit"
-        disabled={pending}
+        disabled={pending} aria-busy={pending}
         className={secondaryButtonClass}
         data-testid="allow-another-attempt"
-        onClick={(event) => {
-          // Still allowed: the teacher decides (builder-2 review).
-          if (answersSeen && !window.confirm(`${name} has already seen the right answers for this assessment.`)) event.preventDefault();
-        }}
+        // Still allowed: the teacher decides (builder-2 review).
+        onClick={answersSeen ? confirmSubmit({ message: `${name} has already seen the right answers for this assessment.`, action: "Allow another attempt" }) : undefined}
       >
         {pending ? "Saving…" : "Allow another attempt"}
       </button>
@@ -216,7 +215,7 @@ export function ScoreOverrideForm({
         </label>
       )}
       <ErrorText state={state} />
-      <button type="submit" disabled={pending} className={secondaryButtonClass}>
+      <button type="submit" disabled={pending} aria-busy={pending} className={secondaryButtonClass}>
         {pending ? "Saving…" : computed ? "Use the graded score" : "Set score"}
       </button>
     </form>

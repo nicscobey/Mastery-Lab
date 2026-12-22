@@ -1,5 +1,6 @@
 "use client";
 
+import { PageTop } from "@/app/ui/page-top";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
@@ -31,7 +32,7 @@ import { formatTime, lengthLabel, playRange, VIDEO_STATUS_LABELS, watchButtonLab
 // header line says whether they're saved. Finished: a receipt with the
 // score and each question, and "Rewatch with answers".
 
-export function StudentVideo({ video, questions, now }: { video: MyVideo; questions: StudentQuestions | null; now: number }) {
+export function StudentVideo({ video, questions, now, back }: { video: MyVideo; questions: StudentQuestions | null; now: number; back?: React.ReactNode }) {
   const player = useRef<PlayerHandle>(null);
   const range = playRange(video);
   const saver = useProgressSaver(video.source === "drive" ? null : video.id);
@@ -143,8 +144,9 @@ export function StudentVideo({ video, questions, now }: { video: MyVideo; questi
 
   return (
     <article className="space-y-5" data-testid="student-video">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold text-slate-900">{video.title}</h1>
+      <PageTop className="space-y-1">
+        {back}
+        <h1 className="page-title">{video.title}</h1>
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-700">
           <span className="rounded-md bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-800">Video</span>
           {video.dueAt ? (
@@ -176,7 +178,7 @@ export function StudentVideo({ video, questions, now }: { video: MyVideo; questi
           )}
           {video.source !== "drive" && <SaveLine state={saver.state} />}
         </p>
-      </header>
+      </PageTop>
 
       {video.problem && !finished && (
         <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status" data-testid="video-problem-note">
@@ -192,7 +194,7 @@ export function StudentVideo({ video, questions, now }: { video: MyVideo; questi
 
       {video.note && (
         <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm whitespace-pre-wrap text-slate-800">
-          <p className="mb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">From your teacher</p>
+          <p className="mb-1 text-xs font-semibold text-slate-500">From your teacher</p>
           {video.note}
         </div>
       )}

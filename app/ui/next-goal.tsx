@@ -13,7 +13,7 @@ export function NextGoal({ marks }: { marks: boolean[] | null }) {
   const needed = moreRightNeeded(marks, marks.length);
   return (
     <div
-      className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-slate-50 px-3 py-2.5"
+      className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1"
       data-testid="next-goal"
     >
       <Marks marks={marks} small />

@@ -1,5 +1,6 @@
 "use client";
 
+import { CloseIcon } from "@/app/ui/pop-up";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
@@ -66,7 +67,7 @@ export function PrintDialog({
         Print…
       </button>
       {open &&
-        // On the page's body: the builder's header has a backdrop blur, which traps fixed children.
+        // On the page's body: outside the builder's sticky bar, so it covers the whole page.
         createPortal(
         <PrintPanel
           courseId={courseId}
@@ -157,13 +158,13 @@ function PrintPanel({
   };
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4 sm:p-8" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-[120] flex items-start justify-center overflow-y-auto bg-[rgb(0_24_48/0.62)] p-4 sm:p-8" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div
         ref={ref}
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${id}-title`}
-        className="w-full max-w-4xl rounded-2xl bg-white shadow-2xl"
+        className="paper w-full max-w-4xl overflow-hidden rounded-xl border-[1.5px] border-navy bg-white shadow-2xl"
         data-testid="print-dialog"
         onKeyDown={(e) => {
           if (e.key === "Escape") {
@@ -172,12 +173,12 @@ function PrintPanel({
           }
         }}
       >
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-          <h2 id={`${id}-title`} className="text-lg font-semibold text-slate-900">
+        <div className="bar pop-up-title">
+          <h2 id={`${id}-title`} className="min-w-0 text-xl font-bold [overflow-wrap:anywhere]">
             Print {title}
           </h2>
-          <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100" aria-label="Close">
-            ✕
+          <button type="button" onClick={onClose} className="pop-up-close" aria-label="Close">
+            <CloseIcon />
           </button>
         </div>
 
@@ -297,7 +298,7 @@ function PrintPanel({
           <PagePreview options={options} mode={mode} title={title} sample={sample} questionCount={questionCount} sheetCount={sheetCount} />
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 px-6 py-4">
+        <div className="pop-up-strip">
           {made ? (
             <>
               <p className="w-full text-sm text-emerald-700" role="status" data-testid="print-made">

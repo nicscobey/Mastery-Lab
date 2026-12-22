@@ -1,6 +1,8 @@
 "use client";
 
-import { KindTag } from "@/app/ui/kind-tag";
+import { askConfirm } from "@/app/ui/confirm";
+import { KindIcon, KindTag } from "@/app/ui/kind-tag";
+import { MenuLine, MenuWords } from "@/app/ui/menu";
 import { DetailsCaret } from "@/app/ui/caret";
 import Link from "next/link";
 import { useActionState, useId, useRef, useState, useTransition } from "react";
@@ -259,7 +261,7 @@ export function UnitsBoard({
     startTransition(async () => {
       let r = await hideItems(courseId, ids, confirmed);
       if (r.confirm) {
-        if (!window.confirm(r.confirm)) return;
+        if (!(await askConfirm({ message: r.confirm, action: "Hide" }))) return;
         r = await hideItems(courseId, ids, true);
       }
       report(
@@ -360,11 +362,11 @@ export function UnitsBoard({
       );
     });
   };
-  const onUnitShowAll = (x: BoardSection) => {
+  const onUnitShowAll = async (x: BoardSection) => {
     if (!x.id) return;
     const unitId = x.id;
     const message = `Show ${x.title} and everything in it to ${periods.length === 1 ? "your period" : `all ${periods.length} periods`}, now? Work that was never shown gets no Due: set one on its page.`;
-    if (!window.confirm(message)) return;
+    if (!(await askConfirm({ message, action: "Show everything" }))) return;
     startTransition(async () => report(await showUnitAndEverything(courseId, unitId, allPeriods)));
   };
   const renderUnitPanel = (x: BoardSection) => (
@@ -400,9 +402,9 @@ export function UnitsBoard({
 
   return (
     <div className="space-y-4" aria-busy={pending}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="block w-60">
+      <div className="flex flex-wrap items-center justify-between gap-3 sideways:gap-2">
+        <div className="flex flex-wrap items-center gap-3 sideways:contents">
+          <label className="block w-60 sideways:w-40">
             <span className="sr-only">Search this class</span>
             <input
               type="search"
@@ -412,31 +414,27 @@ export function UnitsBoard({
               className={`${inputClass} mt-0`}
             />
           </label>
-          <div role="group" aria-label="View" className="inline-flex rounded-full border border-slate-200 bg-white p-0.5">
+          <div role="group" aria-label="View" className="segments">
             {(["list", "week"] as const).map((v) => (
               <button
                 key={v}
                 type="button"
                 aria-pressed={view === v}
                 onClick={() => setView(v)}
-                className={`h-7 rounded-full px-3 text-sm font-medium ${view === v ? "bg-slate-900 text-white" : "text-slate-600 hover:text-slate-900"}`}
+                className="segment"
               >
                 {v === "list" ? "List" : "Week by week"}
               </button>
             ))}
           </div>
-          <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
+          <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5 sideways:order-last sideways:w-full sideways:flex-nowrap sideways:overflow-x-auto sideways:p-1">
             {(["all", "practice", "labs", "tests", "videos", "handins", "resources", "skills"] as const).map((f) => (
               <button
                 key={f}
                 type="button"
                 aria-pressed={filter === f}
                 onClick={() => setFilter(f)}
-                className={`inline-flex h-8 items-center rounded-full border px-3 text-sm font-medium ${
-                  filter === f
-                    ? "border-brand-600 bg-brand-600 text-white"
-                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                }`}
+                className="chip"
               >
                 {{ all: "All", practice: "Practice", labs: "Labs", tests: "Assessments", videos: "Videos", handins: "Hand-ins", resources: "Resources", skills: "Skills" }[f]}
               </button>
@@ -447,7 +445,7 @@ export function UnitsBoard({
               type="button"
               aria-pressed={showArchived}
               onClick={() => setShowArchived((v) => !v)}
-              className="text-sm font-medium text-slate-600 hover:text-slate-900"
+              className="min-h-9 text-sm font-semibold text-brand-700 underline"
             >
               {showArchived ? "Hide archived" : `Show archived (${archivedCount})`}
             </button>
@@ -506,7 +504,7 @@ export function UnitsBoard({
       )}
 
       {toast && (
-        <div role="status" className="flex flex-wrap items-center gap-3 rounded-lg bg-slate-900 px-4 py-2.5 text-sm text-white" data-testid="toast">
+        <div role="status" className="flex flex-wrap items-center gap-3 on-dark rounded-[10px] border-[1.5px] border-white bg-ink px-4 py-2.5 text-sm text-white" data-testid="toast">
           <span>{toast.text}</span>
           {toast.undo && (
             <button
@@ -516,12 +514,12 @@ export function UnitsBoard({
                 setToast(null);
                 undo();
               }}
-              className="font-semibold text-brand-200 underline-offset-2 hover:underline"
+              className="btn btn-small border-white text-white hover:bg-white/14"
             >
               Undo
             </button>
           )}
-          <button type="button" onClick={() => setToast(null)} aria-label="Dismiss" className="ml-auto text-slate-300 hover:text-white">
+          <button type="button" onClick={() => setToast(null)} aria-label="Dismiss" className="icon-button ml-auto text-white">
             ✕
           </button>
         </div>
@@ -559,7 +557,7 @@ export function UnitsBoard({
       )}
 
       {empty ? (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white px-5 py-8 text-center text-sm text-slate-600">
+        <div className="empty-state px-5 py-8 text-center text-sm">
           <p>This class has no units, practice, labs, assessments, videos, hand-ins or skills yet.</p>
           <p className="mt-1">
             Use + New to add a practice, a lab, an assessment, a video, a hand-in, a skill or a unit, or{" "}
@@ -572,7 +570,7 @@ export function UnitsBoard({
       ) : (
         <>
           {units.length === 0 && !creating && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-slate-300 bg-white px-5 py-4 text-sm text-slate-600">
+            <div className="flex flex-wrap items-center justify-between gap-3 empty-state px-5 py-4 text-sm">
               <span>Group this class&rsquo;s practice, labs and skills into units, in the order you teach them.</span>
               <button type="button" onClick={() => setCreating(true)} className={secondaryButtonClass}>
                 Create your first unit
@@ -657,8 +655,8 @@ function NewMenu({
       <summary className={`${primaryButtonClass} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>
         + New <DetailsCaret />
       </summary>
-      <div role="menu" className="absolute right-0 z-10 mt-2 w-64 rounded-xl border border-slate-300 bg-white p-1.5 shadow-lg">
-        <MenuLink href={practiceHref} label="Practice" hint="until proficient" />
+      <div role="menu" className="menu menu-sheet paper absolute right-0 z-40 mt-2 w-80">
+        <MenuLink icon={<KindIcon kind="practice" />} href={practiceHref} label="Practice" hint="until proficient" />
         <button
           type="button"
           role="menuitem"
@@ -666,9 +664,9 @@ function NewMenu({
             close();
             onNewLab();
           }}
-          className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50"
+          className="menu-item"
         >
-          Lab<span className="text-xs text-slate-500"> · from the STEMwise catalog</span>
+          <MenuWords icon={<KindIcon kind="lab" />} label="Lab" hint="from the STEMwise catalog" />
         </button>
         <NewAssessmentItem courseId={courseId} unitId={null} label="Assessment" hint="a timed quiz or test" />
         <button
@@ -678,14 +676,14 @@ function NewMenu({
             close();
             onNewVideo();
           }}
-          className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50"
+          className="menu-item"
           data-testid="new-video"
         >
-          Video<span className="text-xs text-slate-500"> · a YouTube, Vimeo or video link</span>
+          <MenuWords icon={<KindIcon kind="video" />} label="Video" hint="a YouTube, Vimeo or video link" />
         </button>
         <NewResourceItem courseId={courseId} unitId={null} label="Resource" hint="notes, a study guide, a how-to" />
         <NewHandInItem courseId={courseId} unitId={null} label="Hand-in" />
-        <MenuLink href={skillHref} label="Skill" hint="with its questions" />
+        <MenuLink icon={<SkillIcon />} href={skillHref} label="Skill" hint="with its questions" />
         <button
           type="button"
           role="menuitem"
@@ -693,11 +691,11 @@ function NewMenu({
             close();
             onNewUnit();
           }}
-          className="block w-full rounded-lg border-t border-slate-100 px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50"
+          className="menu-item"
         >
-          Unit
+          <MenuWords icon={<StackIcon />} label="Unit" />
         </button>
-        <MenuLink href={courseImportPath(courseId)} label="Import a Canvas course" />
+        <MenuLink icon={<ImportIcon />} href={courseImportPath(courseId)} label="Import a Canvas course" />
       </div>
     </details>
   );
@@ -712,7 +710,7 @@ function NewAssessmentItem({ courseId, unitId, label, hint }: { courseId: string
       <button
         type="button"
         role="menuitem"
-        disabled={pending}
+        disabled={pending} aria-busy={pending}
         onClick={() =>
           startTransition(async () => {
             setError(null);
@@ -720,11 +718,10 @@ function NewAssessmentItem({ courseId, unitId, label, hint }: { courseId: string
             if (r?.error) setError(r.error);
           })
         }
-        className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50 disabled:opacity-60"
+        className="menu-item"
         data-testid="new-assessment"
       >
-        {pending ? "Making a draft…" : label}
-        {!pending && <span className="text-xs text-slate-500"> · {hint}</span>}
+        <MenuWords icon={<KindIcon kind="test" />} label={pending ? "Making a draft…" : label} hint={pending ? null : hint} />
       </button>
       {error && (
         <p role="alert" className="px-3 pb-2 text-xs text-red-700">
@@ -744,7 +741,7 @@ function NewHandInItem({ courseId, unitId, label }: { courseId: string; unitId: 
       <button
         type="button"
         role="menuitem"
-        disabled={pending}
+        disabled={pending} aria-busy={pending}
         onClick={() =>
           startTransition(async () => {
             setError(null);
@@ -752,11 +749,10 @@ function NewHandInItem({ courseId, unitId, label }: { courseId: string; unitId: 
             if (r?.error) setError(r.error);
           })
         }
-        className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50 disabled:opacity-60"
+        className="menu-item"
         data-testid="new-hand-in"
       >
-        {pending ? "Making it…" : label}
-        {!pending && <span className="text-xs text-slate-500"> · photos of work on paper</span>}
+        <MenuWords icon={<KindIcon kind="handin" />} label={pending ? "Making it…" : label} hint={pending ? null : "photos of work on paper"} />
       </button>
       {error && (
         <p role="alert" className="px-3 pb-2 text-xs text-red-700">
@@ -776,7 +772,7 @@ function NewResourceItem({ courseId, unitId, label, hint }: { courseId: string; 
       <button
         type="button"
         role="menuitem"
-        disabled={pending}
+        disabled={pending} aria-busy={pending}
         onClick={() =>
           startTransition(async () => {
             setError(null);
@@ -784,11 +780,10 @@ function NewResourceItem({ courseId, unitId, label, hint }: { courseId: string; 
             if (r?.error) setError(r.error);
           })
         }
-        className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50 disabled:opacity-60"
+        className="menu-item"
         data-testid="new-resource"
       >
-        {pending ? "Making a draft…" : label}
-        {!pending && <span className="text-xs text-slate-500"> · {hint}</span>}
+        <MenuWords icon={<KindIcon kind="resource" />} label={pending ? "Making a draft…" : label} hint={pending ? null : hint} />
       </button>
       {error && (
         <p role="alert" className="px-3 pb-2 text-xs text-red-700">
@@ -799,12 +794,40 @@ function NewResourceItem({ courseId, unitId, label, hint }: { courseId: string; 
   );
 }
 
-function MenuLink({ href, label, hint }: { href: string; label: string; hint?: string }) {
+function MenuLink({ href, label, hint, icon }: { href: string; label: string; hint?: string; icon: React.ReactNode }) {
   return (
-    <Link href={href} role="menuitem" className="block rounded-lg px-3 py-2 text-sm text-slate-900 hover:bg-slate-50">
-      {label}
-      {hint && <span className="text-xs text-slate-500"> · {hint}</span>}
+    <Link href={href} role="menuitem" className="menu-item">
+      <MenuWords icon={icon} label={label} hint={hint} />
     </Link>
+  );
+}
+
+const line = { viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round", className: "size-5 shrink-0", "aria-hidden": true } as const;
+
+/** Skills: a light bulb. */
+function SkillIcon() {
+  return (
+    <svg {...line}>
+      <path d="M6 11.5C6 10 3.5 9 3.5 6.2a4.5 4.5 0 0 1 9 0C12.5 9 10 10 10 11.5zM6.5 14h3" />
+    </svg>
+  );
+}
+
+/** A unit: a stack of sheets. */
+function StackIcon() {
+  return (
+    <svg {...line}>
+      <path d="M8 2 14 5 8 8 2 5zM2 8l6 3 6-3M2 11l6 3 6-3" />
+    </svg>
+  );
+}
+
+/** Bring something in. */
+function ImportIcon() {
+  return (
+    <svg {...line}>
+      <path d="M8 2v8M5 7l3 3 3-3M2.5 11v2.5h11V11" />
+    </svg>
   );
 }
 
@@ -816,7 +839,7 @@ function NewUnitForm({ courseId, onDone }: { courseId: string; onDone: () => voi
     return result;
   }, undefined);
   return (
-    <form action={action} className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-300 bg-white p-4">
+    <form action={action} className="flex flex-wrap items-end panel gap-3 p-4">
       <div className="min-w-64 flex-1">
         <label htmlFor={`${id}-title`} className="block text-sm font-medium text-slate-700">
           New unit
@@ -831,10 +854,10 @@ function NewUnitForm({ courseId, onDone }: { courseId: string; onDone: () => voi
           className={inputClass}
         />
       </div>
-      <button type="submit" disabled={pending} className={primaryButtonClass}>
+      <button type="submit" disabled={pending} aria-busy={pending} className={primaryButtonClass}>
         {pending ? "Adding…" : "Add unit"}
       </button>
-      <button type="button" onClick={onDone} className="py-2 text-sm font-medium text-slate-600 hover:text-slate-900">
+      <button type="button" onClick={onDone} className={secondaryButtonClass}>
         Cancel
       </button>
       {state?.error && (
@@ -905,7 +928,6 @@ function UnitSection(props: SectionProps) {
   // U2: a heading or text being added (at a position, or the end), and the overview being written.
   const [adding, setAdding] = useState<{ kind: AddKind; position: number | null } | null>(null);
   const [writingOverview, setWritingOverview] = useState(false);
-  const done = section.state === "done";
   const inBrowser = useInBrowser();
   const unitHidden = section.visibility !== "shown";
   const unitLabel =
@@ -945,9 +967,8 @@ function UnitSection(props: SectionProps) {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null) && overHere) setOver(null);
       }}
       onDrop={onDropSection}
-      className={`rounded-xl border bg-white shadow-xs ${
-        dropOutline ? "border-brand-500 ring-2 ring-brand-500/40" : acceptsItem ? "border-brand-300" : "border-slate-200"
-      } ${dropLine ? "shadow-[0_-4px_0_0_var(--color-brand-500)]" : ""}`}
+      data-hidden={unitHidden ? "" : undefined}
+      className={`panel ${unitHidden ? "border-dashed" : ""} ${dropOutline ? "ring-4 ring-gold" : ""} ${dropLine ? "shadow-[0_-5px_0_0_var(--color-gold)]" : ""}`}
     >
       <div
         draggable={!isNoUnit}
@@ -958,7 +979,7 @@ function UnitSection(props: SectionProps) {
           setDragged({ kind: "unit", id: section.id! });
         }}
         onDragEnd={() => setDragged(null)}
-        className={`flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 ${open ? "border-b border-slate-100" : ""} ${
+        className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5 ${open ? "bar rounded-t-[8px]" : "rounded-[8px] bg-paleblue"} ${
           isNoUnit ? "" : "cursor-grab active:cursor-grabbing"
         }`}
       >
@@ -968,14 +989,14 @@ function UnitSection(props: SectionProps) {
             type="button"
             onClick={props.onToggle}
             aria-expanded={open}
-            className="flex min-w-0 items-center gap-2 text-left"
+            className="flex min-h-11 min-w-0 items-center gap-2 text-left"
           >
-            <span aria-hidden className="w-4 text-slate-400">
+            <span aria-hidden className="w-4 shrink-0">
               {open ? "▾" : "▸"}
             </span>
             <h2
               id={headingId}
-              className={`truncate font-semibold ${open && !isNoUnit ? "text-[22px] leading-tight" : "text-base"} ${done || unitHidden ? "text-slate-500" : "text-slate-900"}`}
+              className={`font-semibold text-slate-900 ${open && !isNoUnit ? "text-xl leading-tight" : "text-lg leading-tight"}`}
             >
               {section.title}
             </h2>
@@ -987,7 +1008,7 @@ function UnitSection(props: SectionProps) {
             </span>
           )}
           {section.state === "current" && (
-            <span className="rounded-md bg-accent-50 px-2 py-0.5 text-xs font-semibold text-accent-700">Current</span>
+            <span className={`rounded-md px-2 py-0.5 text-sm font-bold ${open ? "bg-white text-navy" : "bg-navy text-white"}`}>Current</span>
           )}
           {!open && <span className="text-sm text-slate-500">{section.summary}</span>}
         </div>
@@ -1038,7 +1059,7 @@ function UnitSection(props: SectionProps) {
             <WeekTable {...props} onAddDay={() => setAdding({ kind: "heading", position: null })} />
           )}
           {props.view === "list" && shown.activities.length > 0 && (
-            <ol>
+            <ol className="unit-list">
               {shown.activities.map((a) => {
                 const at = section.activities.findIndex((x) => x.activityId === a.activityId) + 2;
                 return (
@@ -1050,7 +1071,7 @@ function UnitSection(props: SectionProps) {
                     onInsert={(kind) => setAdding({ kind, position: at })}
                     insertForm={
                       adding && adding.position === at ? (
-                        <li className="list-none">
+                        <li className="unit-plain">
                           <AddForm courseId={props.courseId} unitId={section.id} position={at} kind={adding.kind} onDone={() => setAdding(null)} />
                         </li>
                       ) : null
@@ -1064,12 +1085,12 @@ function UnitSection(props: SectionProps) {
             <AddForm courseId={props.courseId} unitId={section.id} position={null} kind={adding.kind} onDone={() => setAdding(null)} />
           )}
           {shown.skills.length > 0 && (
-            <div className="rounded-b-xl border-t border-slate-200 bg-slate-50 px-5 py-3">
+            <div className="rounded-b-[8px] border-t border-slate-200 bg-slate-50 px-5 py-3">
               <div className="flex items-center justify-between text-sm">
                 <h3 className="font-semibold text-slate-900">
                   {isNoUnit ? "Skills not in a unit" : "Skills in this unit"} ({section.skills.length})
                 </h3>
-                <Link href={props.newSkillHref} className="font-medium text-brand-700 hover:text-brand-800">
+                <Link href={props.newSkillHref} className="font-semibold text-brand-700 underline">
                   + New skill
                 </Link>
               </div>
@@ -1107,13 +1128,13 @@ function ActivityRow(
   const [typing, setTyping] = useState(false);
   const [removing, startRemoving] = useTransition();
   const [removeError, setRemoveError] = useState<string | null>(null);
-  const remove = () => {
+  const remove = async () => {
     const entry = note ?? item;
     if (!entry) return;
     const what =
       a.kind === "heading" ? `the heading “${a.title}”` : a.kind === "link" ? `the link “${a.title}”` : a.kind === "file" ? `the file “${a.title}”` : "this text";
     const after = a.kind === "file" ? " The file stays in your storage until you remove it there." : "";
-    if (!window.confirm(`Remove ${what}? Students won't see it any more.${after}`)) return;
+    if (!(await askConfirm({ message: `Remove ${what}? Students won't see it any more.${after}`, action: "Remove" }))) return;
     startRemoving(async () => {
       const r = await removeUnitNote(props.courseId, entry.noteId);
       setRemoveError(r.error ?? null);
@@ -1169,9 +1190,9 @@ function ActivityRow(
           if (dragged.id !== a.activityId) onMove("activity", dragged.id, section.id, all.indexOf(a.activityId) + 1);
           setDragged(null);
         }}
-        className={`grid cursor-grab grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t border-slate-200 px-5 py-3 text-sm first:border-t-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 active:cursor-grabbing sm:grid-cols-[auto_minmax(0,1fr)_9rem_auto_auto] ${
-          over === `row:${a.activityId}` ? "shadow-[inset_0_3px_0_0_var(--color-brand-500)]" : ""
-        } ${ticked ? "bg-brand-50/60" : ""}`}
+        className={`${a.kind === "heading" ? "unit-heading" : "unit-item"} grid cursor-grab grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm active:cursor-grabbing sm:grid-cols-[auto_minmax(0,1fr)_9rem_auto_auto] lg:max-xl:grid-cols-[auto_minmax(0,1fr)_7rem_auto_auto] lg:max-xl:gap-x-2 ${
+          over === `row:${a.activityId}` ? "shadow-[0_-4px_0_0_var(--color-gold)]" : ""
+        } ${ticked ? "unit-ticked" : ""} ${v.hidden ? "border-dashed" : ""}`}
       >
         <span className="flex items-center gap-2">
           {kit.selecting && (
@@ -1185,15 +1206,15 @@ function ActivityRow(
             />
           )}
           <DragHandle />
-          <span className={v.hidden ? "opacity-50" : ""}>
-            <KindTag kind={a.kind} testKind={a.testKind} />
+          <span>
+            <KindTag kind={a.kind} testKind={a.testKind} tile={a.kind !== "heading"} />
           </span>
         </span>
         <span className="min-w-0">
           {note && a.kind === "heading" ? (
-            <HeadingTitle courseId={props.courseId} noteId={note.noteId} title={a.title} hidden={v.hidden} />
+            <HeadingTitle courseId={props.courseId} noteId={note.noteId} title={a.title} />
           ) : note ? (
-            <span className={`block ${v.hidden ? "opacity-60" : ""}`}>
+            <span className="block">
               <NoteText courseId={props.courseId} noteId={note.noteId} html={note.html} editing={editingText} onDone={() => setEditingText(false)} />
             </span>
           ) : a.kind === "link" ? (
@@ -1201,17 +1222,17 @@ function ActivityRow(
               href={a.href}
               target="_blank"
               rel="noopener noreferrer"
-              className={`text-[17px] leading-snug font-semibold hover:text-brand-700 ${v.hidden ? "text-slate-500" : "text-slate-900"}`}
+              className={`text-[17px] leading-snug font-semibold hover:text-brand-700 text-slate-900`}
               data-testid="link-item"
             >
               {a.title}
-              <span aria-hidden className="ml-1 text-sm font-normal text-slate-400">
+              <span aria-hidden className="ml-1 text-sm font-normal">
                 ↗
               </span>
               <span className="sr-only"> (opens in a new tab)</span>
             </a>
           ) : (
-            <Link href={a.href} className={`text-[17px] leading-snug font-semibold hover:text-brand-700 ${v.hidden ? "text-slate-500" : "text-slate-900"}`}>
+            <Link href={a.href} className={`text-[17px] leading-snug font-semibold hover:text-brand-700 text-slate-900`}>
               {a.title}
             </Link>
           )}
@@ -1300,7 +1321,7 @@ function ActivityRow(
           <HeadingDates courseId={props.courseId} noteId={note.noteId} startsOn={note.startsOn} endsOn={note.endsOn} onDone={() => setEditingDates(false)} />
         )}
         {note && a.kind === "text" && !editingText && (
-          <button type="button" onClick={() => setEditingText(true)} className="col-span-full justify-self-start text-sm font-medium text-brand-700 hover:text-brand-800 sm:col-start-2">
+          <button type="button" onClick={() => setEditingText(true)} className="col-span-full justify-self-start text-sm font-semibold text-brand-700 underline sm:col-start-2">
             Edit
           </button>
         )}
@@ -1310,7 +1331,7 @@ function ActivityRow(
           </p>
         )}
       </li>
-      {kit.panel?.key === a.activityId && <li className="list-none">{kit.renderPanel()}</li>}
+      {kit.panel?.key === a.activityId && <li className="unit-plain">{kit.renderPanel()}</li>}
       <InsertHere label={a.title} onInsert={onInsert} />
       {insertForm}
     </>
@@ -1340,8 +1361,8 @@ function WeekTable(props: SectionProps & { onAddDay: () => void }) {
     setOver(null);
   };
   return (
-    <div className="border-t border-slate-100" data-testid="week-view">
-      <div className="hidden grid-cols-[11rem_repeat(3,minmax(0,1fr))] gap-3 border-b border-slate-100 bg-slate-50 px-5 py-2 text-xs font-semibold tracking-wide text-slate-500 uppercase sm:grid">
+    <div data-testid="week-view">
+      <div className="week-heads hidden grid-cols-[11rem_repeat(3,minmax(0,1fr))] gap-3 px-5 py-2 sm:grid">
         <span>Day</span>
         {WEEK_COLUMNS.map((c) => (
           <span key={c.id}>{c.label}</span>
@@ -1366,11 +1387,11 @@ function WeekTable(props: SectionProps & { onAddDay: () => void }) {
                 e.stopPropagation();
                 dropOnDay(i);
               }}
-              className={`grid gap-3 border-t border-slate-200 px-5 py-3 text-sm first:border-t-0 sm:grid-cols-[11rem_repeat(3,minmax(0,1fr))] ${
-                over === target ? "bg-brand-50/70 shadow-[inset_0_0_0_2px_var(--color-brand-400)]" : ""
+              className={`week-row grid gap-3 px-5 py-3 text-sm sm:grid-cols-[11rem_repeat(3,minmax(0,1fr))] ${
+                over === target ? "shadow-[inset_0_0_0_3px_var(--color-gold)]" : ""
               }`}
             >
-              <div className="min-w-0">
+              <div className="week-day min-w-0">
                 {row.heading ? (
                   <WeekDay {...props} heading={row.heading} />
                 ) : (
@@ -1381,7 +1402,7 @@ function WeekTable(props: SectionProps & { onAddDay: () => void }) {
               </div>
               {WEEK_COLUMNS.map((c) => (
                 <div key={c.id} className="min-w-0" data-testid={`week-${c.id}`}>
-                  <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase sm:hidden">{c.label}</span>
+                  <span className="text-xs font-semibold sm:hidden">{c.label}</span>
                   {row[c.id].length === 0 ? (
                     <span className="block text-slate-400 sm:mt-0.5" aria-label="Nothing">
                       —
@@ -1401,7 +1422,7 @@ function WeekTable(props: SectionProps & { onAddDay: () => void }) {
       </ol>
       {section.id !== null && (
         <div className="border-t border-slate-100 px-5 py-2.5">
-          <button type="button" onClick={props.onAddDay} className="text-sm font-medium text-brand-700 hover:text-brand-800" data-testid="week-add-day">
+          <button type="button" onClick={props.onAddDay} className="text-sm font-semibold text-brand-700 underline" data-testid="week-add-day">
             + Add a day
           </button>
           <span className="ml-2 text-xs text-slate-500">A heading; give it dates from its ⋯ menu.</span>
@@ -1421,7 +1442,7 @@ function WeekDay(props: SectionProps & { heading: BoardActivity }) {
   return (
     <div>
       <div className="flex items-start justify-between gap-1">
-        <span className={`font-semibold ${v.hidden ? "text-slate-500" : "text-slate-900"}`} data-testid="week-day-title">
+        <span className={`font-semibold text-slate-900`} data-testid="week-day-title">
           {h.title}
         </span>
         <span className="flex shrink-0 items-center">
@@ -1461,14 +1482,14 @@ function WeekItem(props: SectionProps & { activity: BoardActivity }) {
   const ticked = kit.selected.includes(a.activityId);
   const title =
     a.kind === "text" ? (
-      <span className={`line-clamp-3 ${v.hidden ? "text-slate-500" : "text-slate-800"}`}>{a.title}</span>
+      <span className={`line-clamp-3 text-slate-800`}>{a.title}</span>
     ) : a.kind === "link" ? (
-      <a href={a.href} target="_blank" rel="noopener noreferrer" className={`font-medium hover:text-brand-700 ${v.hidden ? "text-slate-500" : "text-slate-900"}`}>
+      <a href={a.href} target="_blank" rel="noopener noreferrer" className={`font-medium hover:text-brand-700 text-slate-900`}>
         {a.title}
         <span className="sr-only"> (opens in a new tab)</span>
       </a>
     ) : (
-      <Link href={a.href} className={`font-medium hover:text-brand-700 ${v.hidden ? "text-slate-500" : "text-slate-900"}`}>
+      <Link href={a.href} className={`font-medium hover:text-brand-700 text-slate-900`}>
         {a.title}
       </Link>
     );
@@ -1484,7 +1505,7 @@ function WeekItem(props: SectionProps & { activity: BoardActivity }) {
         setDragged({ kind: "activity", id: a.activityId });
       }}
       onDragEnd={() => setDragged(null)}
-      className={`cursor-grab rounded-lg border border-slate-200 px-2 py-1.5 active:cursor-grabbing ${ticked ? "bg-brand-50/60" : "bg-white"}`}
+      className={`cursor-grab rounded-lg border-[1.5px] px-2.5 py-2 active:cursor-grabbing ${v.hidden ? "border-dashed border-box" : "border-itemline"} ${ticked ? "bg-paleblue" : "bg-white"}`}
     >
       <div className="flex items-start gap-1.5">
         {kit.selecting && (
@@ -1499,7 +1520,7 @@ function WeekItem(props: SectionProps & { activity: BoardActivity }) {
         )}
         <span className="min-w-0 flex-1">
           {a.kind !== "text" && (
-            <span className={`mr-1.5 ${v.hidden ? "opacity-50" : ""}`}>
+            <span className="mr-1.5">
               <KindTag kind={a.kind} testKind={a.testKind} />
             </span>
           )}
@@ -1535,15 +1556,15 @@ function InsertHere({ label, onInsert }: { label: string; onInsert: (kind: "head
       <details ref={ref} className="absolute -top-3 left-1/2 z-[5] -translate-x-1/2">
         <summary
           aria-label={`Add a heading or text after ${label}`}
-          className="flex size-6 cursor-pointer list-none items-center justify-center rounded-full border border-brand-300 bg-white text-sm font-semibold text-brand-700 opacity-0 shadow-xs group-hover:opacity-100 hover:bg-brand-50 focus-visible:opacity-100 [[open]>&]:opacity-100"
+          className="flex size-6 cursor-pointer list-none items-center justify-center rounded-full border-[1.5px] border-navy bg-white text-sm font-bold text-navy opacity-0 group-hover:opacity-100 hover:bg-lightblue focus-visible:opacity-100 [[open]>&]:opacity-100"
         >
           +
         </summary>
-        <div role="menu" className="absolute left-1/2 mt-1 w-40 -translate-x-1/2 rounded-xl border border-slate-300 bg-white p-1.5 shadow-lg">
-          <button type="button" role="menuitem" onClick={() => pick("heading")} className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50">
+        <div role="menu" className="menu paper absolute left-1/2 z-40 mt-1 w-48 -translate-x-1/2">
+          <button type="button" role="menuitem" onClick={() => pick("heading")} className="menu-item">
             Heading here
           </button>
-          <button type="button" role="menuitem" onClick={() => pick("text")} className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50">
+          <button type="button" role="menuitem" onClick={() => pick("text")} className="menu-item">
             Text here
           </button>
         </div>
@@ -1569,7 +1590,7 @@ function RowMenu({
   noteActions?: { label: string; onClick: () => void; danger?: boolean }[];
 }) {
   const ref = useRef<HTMLDetailsElement>(null);
-  const item = (label: string, onClick: () => void) => (
+  const item = (label: string, onClick: () => void, danger = false) => (
     <button
       type="button"
       key={label}
@@ -1578,7 +1599,7 @@ function RowMenu({
         ref.current?.removeAttribute("open");
         onClick();
       }}
-      className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50"
+      className={`menu-item ${danger ? "menu-remove" : ""}`}
     >
       {label}
     </button>
@@ -1587,17 +1608,18 @@ function RowMenu({
     <details ref={ref} className="relative">
       <summary
         aria-label={`More for ${a.title}`}
-        className="flex size-8 cursor-pointer list-none items-center justify-center rounded-md text-sm font-semibold text-slate-600 hover:bg-slate-100"
+        className="icon-button cursor-pointer list-none text-lg font-bold [&::-webkit-details-marker]:hidden"
       >
         ⋯
       </summary>
-      <div role="menu" className="absolute right-0 z-10 mt-2 w-56 rounded-xl border border-slate-300 bg-white p-1.5 shadow-lg">
+      <div role="menu" className="menu menu-sheet paper absolute right-0 z-40 mt-2 w-72">
         {!a.archived && (a.visibility.hidden ? item("Show to students…", () => kit.onEye(a)) : item("Hide from students", () => kit.onEye(a)))}
         {!a.archived && !a.visibility.hidden && a.visibility.only && !isFlagged(a) &&
           item("Show to other periods…", () => kit.onShowMore(a))}
         {noteActions.filter((x) => !x.danger).map((x) => item(x.label, x.onClick))}
         {item(kit.selecting && kit.selected.includes(a.activityId) ? "Unselect" : "Select", () => kit.onTick(a.activityId, false))}
-        {noteActions.filter((x) => x.danger).map((x) => item(x.label, x.onClick))}
+        {noteActions.some((x) => x.danger) && <MenuLine />}
+        {noteActions.filter((x) => x.danger).map((x) => item(x.label, x.onClick, true))}
       </div>
     </details>
   );
@@ -1642,8 +1664,8 @@ function SkillRow({
         if (dragged.id !== k.id) onMove("skill", dragged.id, section.id, all.indexOf(k.id) + 1);
         setDragged(null);
       }}
-      className={`flex cursor-grab flex-wrap items-center justify-between gap-2 rounded-lg border bg-white px-3 py-1.5 text-sm active:cursor-grabbing ${
-        k.needed > 0 && !k.archived ? "border-amber-300" : "border-slate-200"
+      className={`flex cursor-grab flex-wrap items-center justify-between gap-2 rounded-lg border-[1.5px] bg-white px-3 py-1.5 text-sm active:cursor-grabbing ${
+        k.needed > 0 && !k.archived ? "border-amber-300" : "border-itemline"
       } ${over === `row:${k.id}` ? "shadow-[0_-3px_0_0_var(--color-brand-500)]" : ""}`}
     >
       <span className="flex min-w-0 items-center gap-2">
@@ -1682,7 +1704,7 @@ function SkillRow({
 /** Shows that the row or unit can be dragged (the whole row is the drag source). */
 function DragHandle() {
   return (
-    <span aria-hidden className="select-none text-base leading-none tracking-tighter text-slate-400" title="Drag to move">
+    <span aria-hidden className="select-none text-base leading-none tracking-tighter opacity-80" title="Drag to move">
       ⋮⋮
     </span>
   );
@@ -1719,7 +1741,7 @@ function MoveControls({
         onClick={() => onStep("up")}
         disabled={!ready || index === 0}
         aria-label={`Move ${label} up`}
-        className="rounded px-1.5 py-0.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+        className="icon-button"
       >
         ↑
       </button>
@@ -1728,7 +1750,7 @@ function MoveControls({
         onClick={() => onStep("down")}
         disabled={!ready || index === length - 1}
         aria-label={`Move ${label} down`}
-        className="rounded px-1.5 py-0.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+        className="icon-button"
       >
         ↓
       </button>
@@ -1742,7 +1764,7 @@ function MoveControls({
           onFocus={fill}
           onChange={(e) => onMoveTo(e.target.value === NO_UNIT ? null : e.target.value)}
           // A long unit name would otherwise stretch the menu over the rest of the row.
-          className="w-28 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-xs text-slate-600"
+          className="box-input min-h-9 w-32 px-2 text-sm max-sm:min-h-11"
         >
           <option value="" disabled>
             Move to…
@@ -1775,45 +1797,43 @@ function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, o
     ...o.skills.map((k) => ({ value: `skill:${k.id}`, label: `Skill · ${k.title} (${o.title})` })),
   ]);
   const close = () => ref.current?.removeAttribute("open");
-  const button = (label: string, hint: string | null, onClick: () => void, testId?: string) => (
+  const button = (kind: BoardActivity["kind"], label: string, hint: string | null, onClick: () => void, testId?: string) => (
     <button
       type="button"
       onClick={() => {
         close();
         onClick();
       }}
-      className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-900 hover:bg-slate-50"
+      className="menu-item"
       data-testid={testId}
     >
-      {label}
-      {hint && <span className="text-xs text-slate-500"> · {hint}</span>}
+      <MenuWords icon={<KindIcon kind={kind} />} label={label} hint={hint} />
     </button>
   );
-  const group = (title: string) => <p className="px-3 pt-2 pb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">{title}</p>;
+  const group = (title: string) => <p className="px-3 pt-2 pb-1 text-xs font-semibold text-slate-500">{title}</p>;
   return (
     <details ref={ref} onToggle={(e) => setOpen(e.currentTarget.open)} className="group/add relative">
-      <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-brand-700 hover:bg-brand-50 [&::-webkit-details-marker]:hidden">
+      <summary className="btn btn-small btn-plain cursor-pointer list-none [&::-webkit-details-marker]:hidden">
         + Add to unit <DetailsCaret className="group-open/add:rotate-180" />
       </summary>
-      <div className="absolute right-0 z-10 mt-2 w-72 rounded-xl border border-slate-300 bg-white p-1.5 shadow-lg">
+      <div className="menu menu-sheet paper absolute right-0 z-40 mt-2 w-80">
         {group("Organize")}
-        {button("Heading", "a title for part of the unit", () => onAddNote("heading"), "add-heading-here")}
-        {button("Text", "a short note in the list", () => onAddNote("text"), "add-text-here")}
+        {button("heading", "Heading", "a title for part of the unit", () => onAddNote("heading"), "add-heading-here")}
+        {button("text", "Text", "a short note in the list", () => onAddNote("text"), "add-text-here")}
         {group("Things to read or watch")}
         <NewResourceItem courseId={courseId} unitId={section.id} label="New resource here" hint="notes, a study guide, a how-to" />
-        {button("File", "a PDF, slides, a picture… students open", () => onAddNote("file"), "add-file-here")}
-        {button("Link", "a web page, opened in a new tab", () => onAddNote("link"), "add-link-here")}
-        {button("Video here", "a YouTube, Vimeo or video link", onAddVideo)}
+        {button("file", "File", "a PDF, slides, a picture… students open", () => onAddNote("file"), "add-file-here")}
+        {button("link", "Link", "a web page, opened in a new tab", () => onAddNote("link"), "add-link-here")}
+        {button("video", "Video here", "a YouTube, Vimeo or video link", onAddVideo)}
         {group("Work students do")}
-        <MenuLink href={newPracticeHref} label="New practice here" />
+        <MenuLink icon={<KindIcon kind="practice" />} href={newPracticeHref} label="New practice here" />
         <NewAssessmentItem courseId={courseId} unitId={section.id} label="New assessment here" hint="a timed quiz or test" />
         <NewHandInItem courseId={courseId} unitId={section.id} label="Hand-in here" />
-        {button("Lab here", "from the STEMwise catalog", onAddLab)}
-        <div className="mt-1 border-t border-slate-100 pt-1">
-          <MenuLink href={newSkillHref} label="New skill here" />
-        </div>
+        {button("lab", "Lab here", "from the STEMwise catalog", onAddLab)}
+        <MenuLine />
+        <MenuLink icon={<SkillIcon />} href={newSkillHref} label="New skill here" />
         {open && anyElsewhere && (
-          <label className="block border-t border-slate-100 px-3 py-2 text-sm text-slate-700">
+          <label className="block px-3 py-2 text-sm font-semibold text-slate-900">
             Move here from elsewhere
             <select
               value=""
@@ -1822,7 +1842,7 @@ function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, o
                 ref.current?.removeAttribute("open");
                 onMove(kind as "activity" | "skill", id, section.id, null);
               }}
-              className={`${inputClass} text-sm`}
+              className={`${inputClass} font-normal`}
             >
               <option value="" disabled>
                 Choose…
@@ -1843,7 +1863,7 @@ function AddToUnit({ courseId, section, others, newPracticeHref, newSkillHref, o
 function UnitMenu(props: SectionProps & { onRename: () => void; onOverview: () => void }) {
   const { courseId, section, unitIndex, unitCount, onStepUnit, onRun, onRename, onOverview } = props;
   const ref = useRef<HTMLDetailsElement>(null);
-  const item = (label: string, onClick: () => void, tone = "text-slate-900", disabled = false) => (
+  const item = (label: string, onClick: () => void, tone = "", disabled = false) => (
     <button
       type="button"
       role="menuitem"
@@ -1852,7 +1872,7 @@ function UnitMenu(props: SectionProps & { onRename: () => void; onOverview: () =
         ref.current?.removeAttribute("open");
         onClick();
       }}
-      className={`block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-slate-50 disabled:opacity-40 ${tone}`}
+      className={`menu-item ${tone}`}
     >
       {label}
     </button>
@@ -1862,11 +1882,11 @@ function UnitMenu(props: SectionProps & { onRename: () => void; onOverview: () =
     <details ref={ref} className="relative">
       <summary
         aria-label={`Options for ${section.title}`}
-        className="cursor-pointer list-none rounded-md px-2 py-1 text-sm font-semibold text-slate-600 hover:bg-slate-100"
+        className="icon-button cursor-pointer list-none text-lg font-bold [&::-webkit-details-marker]:hidden"
       >
         ⋯
       </summary>
-      <div role="menu" className="absolute right-0 z-10 mt-2 w-56 rounded-xl border border-slate-300 bg-white p-1.5 shadow-lg">
+      <div role="menu" className="menu menu-sheet paper absolute right-0 z-40 mt-2 w-72">
         {item("Rename", onRename)}
         {item(section.overviewHtml ? "Edit overview" : "Write an overview", onOverview)}
         {item("Show the unit and everything in it", () => props.kit.onUnitShowAll(section))}
@@ -1878,14 +1898,15 @@ function UnitMenu(props: SectionProps & { onRename: () => void; onOverview: () =
           : item("Mark as current", () => onRun(() => setCurrentUnit(courseId, unitId)))}
         {item("Move unit up", () => onStepUnit("up"), undefined, unitIndex === 0)}
         {item("Move unit down", () => onStepUnit("down"), undefined, unitIndex === unitCount - 1)}
+        <MenuLine />
         {item(
           "Delete unit",
-          () => {
-            if (window.confirm(`Delete ${section.title}? Its practice, labs and skills move to No unit. Nothing is lost.`)) {
+          async () => {
+            if (await askConfirm({ message: `Delete ${section.title}? Its practice, labs and skills move to No unit. Nothing is lost.`, action: "Delete unit" })) {
               onRun(() => deleteUnit(courseId, unitId));
             }
           },
-          "text-red-700",
+          "menu-remove",
         )}
       </div>
     </details>
@@ -1907,10 +1928,10 @@ function RenameUnitForm({ courseId, unitId, title, onDone }: { courseId: string;
         </label>
         <input id={`${id}-title`} name="title" required maxLength={120} defaultValue={title} autoFocus className={inputClass} />
       </div>
-      <button type="submit" disabled={pending} className={secondaryButtonClass}>
+      <button type="submit" disabled={pending} aria-busy={pending} className={secondaryButtonClass}>
         {pending ? "Saving…" : "Save"}
       </button>
-      <button type="button" onClick={onDone} className="py-1.5 text-sm font-medium text-slate-600 hover:text-slate-900">
+      <button type="button" onClick={onDone} className={secondaryButtonClass}>
         Cancel
       </button>
       {state?.error && (
@@ -1948,7 +1969,7 @@ function SelectBar({
 }) {
   const none = count === 0;
   return (
-    <div role="region" aria-label="Selected items" className="sticky top-2 z-20 overflow-hidden rounded-xl border border-brand-200 bg-white shadow-md">
+    <div role="region" aria-label="Selected items" className="sticky top-2 z-20 panel overflow-hidden shadow-lg">
       <div className="flex flex-wrap items-center gap-2 px-4 py-2.5">
         <span className="mr-2 text-sm font-medium text-slate-700" aria-live="polite">
           {none ? "Tick rows to select them (Shift-click for a range)" : `${count} selected`}
@@ -1967,7 +1988,7 @@ function SelectBar({
           value=""
           disabled={none || busy}
           onChange={(e) => onMoveTo(e.target.value === NO_UNIT ? null : e.target.value)}
-          className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-700 disabled:opacity-60"
+          className="box-input px-2"
         >
           <option value="" disabled>
             Move to…
@@ -1978,7 +1999,7 @@ function SelectBar({
             </option>
           ))}
         </select>
-        <button type="button" onClick={onDone} className="ml-auto text-sm font-semibold text-brand-700 hover:text-brand-800">
+        <button type="button" onClick={onDone} className={`ml-auto ${primaryButtonClass}`}>
           Done
         </button>
       </div>
@@ -2016,7 +2037,7 @@ function UnitShowPanel({
       onKeyDown={(e) => {
         if (e.key === "Escape") onCancel();
       }}
-      className="flex flex-wrap items-end gap-4 border-b border-brand-100 bg-brand-50/40 px-5 py-4"
+      className="flex flex-wrap items-end gap-4 border-b-[1.5px] border-navy bg-paleblue px-5 py-4"
       data-testid="unit-show-panel"
     >
       <fieldset>
@@ -2043,7 +2064,7 @@ function UnitShowPanel({
       <button type="submit" disabled={busy} className={primaryButtonClass}>
         Show unit
       </button>
-      <button type="button" onClick={onCancel} className="py-2 text-sm font-medium text-slate-600 hover:text-slate-900">
+      <button type="button" onClick={onCancel} className={secondaryButtonClass}>
         Cancel
       </button>
       <p className="basis-full text-xs text-slate-500">Students see the items in it that are shown. Hidden items stay hidden.</p>

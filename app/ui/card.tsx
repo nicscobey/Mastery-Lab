@@ -1,6 +1,7 @@
 /**
- * Bordered surface used for dashboard sections. Contents are clipped to the
- * rounded corners, so full-width rows' hover backgrounds stay inside them.
+ * A panel: white with a navy border and, with a title, a navy title bar.
+ * Contents are clipped to the rounded corners, so full-width rows' hover
+ * backgrounds stay inside them. A button in `action` turns white by itself.
  */
 export function Card({
   title,
@@ -16,16 +17,12 @@ export function Card({
   className?: string;
 }) {
   return (
-    <section
-      className={`overflow-hidden rounded-xl border border-slate-300 bg-white shadow-sm ${className}`}
-    >
+    <section className={`panel overflow-hidden ${className}`}>
       {title && (
-        <header className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">{title}</h2>
-            {description && (
-              <p className="mt-0.5 text-sm text-slate-500">{description}</p>
-            )}
+        <header className="bar flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3">
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
+            {description && <p className="mt-0.5 text-sm text-slate-500">{description}</p>}
           </div>
           {action}
         </header>

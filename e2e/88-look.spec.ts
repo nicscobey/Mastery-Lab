@@ -1,0 +1,180 @@
+import path from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+import { seedChoicesClass } from "./choices-seed";
+import { seedFamily } from "./family-seed";
+import { seedGraderClass } from "./grader-seed";
+import { cancelConfirm, closeTour, settled, unit, unitMenu } from "./helpers";
+import { check } from "./look";
+import { authFile, screenshotDir, seed } from "./seed-data";
+
+// The look (docs/ux-principles.md §11), measured on real pages at four sizes:
+// words stand out from what's behind them (4.5 to 1; 3 to 1 for large ones),
+// nothing is smaller than 13 px, and nothing runs off the side of the screen.
+// The measuring itself is in look.ts, for other files to use on their pages.
+const { alg, chem, earth } = seed;
+const c = `/classes/${chem.id}`;
+const teacherPages: [string, string][] = [
+  ["home", "/"],
+  ["classes", "/classes"],
+  ["overview", c],
+  ["units", `${c}/units`],
+  ["grades", `/classes/${earth.id}/grades`],
+  ["students", `${c}/students`],
+  ["student", `/classes/${earth.id}/students/${earth.students.mo.id}`],
+  ["periods", `${c}/periods`],
+  ["settings", `${c}/settings`],
+  ["syllabus", `${c}/syllabus`],
+  ["skill", `${c}/skills/${chem.skills.moleConv}`],
+  ["new-skill", `${c}/skills/new`],
+  ["practice", `${c}/practice/${chem.practice.molesPractice}`],
+  ["practice-settings", `${c}/practice/${chem.practice.molesPractice}?tab=settings`],
+  ["practice-periods", `${c}/practice/${chem.practice.molesPractice}?tab=periods`],
+  ["lab", `${c}/labs/${chem.labs.gasLab}`],
+  ["import", `${c}/skills/import`],
+  ["calendar", "/profile/school-calendar"],
+  ["profile", "/profile"],
+];
+const studentPages: [string, string][] = [
+  ["student-home", "/"],
+  ["student-class", c],
+  ["student-week", `/classes/${alg.id}`],
+  ["student-skills", `/classes/${alg.id}/skills`],
+  ["student-grades", `${c}/grades`],
+  ["student-practice", `/assignments/${chem.assignments.molesP2}`],
+  ["student-labs", "/labs"],
+];
+
+test.describe("teacher", () => {
+  test.use({ storageState: authFile("teacher") });
+  for (const [name, url] of teacherPages)
+    test(`${name}: easy to see at every size`, async ({ page }) => {
+      await check(page, name, url);
+    });
+
+  // Sizes and grays on paper stay as they were before the look, so they aren't measured here.
+  test("printing a page: black words on white, no menu and no blue bar", async ({ page }) => {
+    await page.goto(`/classes/${earth.id}/grades`);
+    await settled(page);
+    await page.emulateMedia({ media: "print" });
+    const top = page.getByTestId("page-top");
+    await expect(top).toHaveCSS("color", "rgb(0, 0, 0)");
+    await expect(top).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(top).toHaveCSS("border-image-source", "none");
+    await expect(page.locator(".app-nav").first()).toBeHidden();
+    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null))).then(() => null));
+    if (process.env.LOOK_SHOTS) await page.screenshot({ path: path.join(screenshotDir, "look", "grades-printed.png"), fullPage: true });
+    // Paper has no background colors, so white words would vanish; nothing covers a row.
+    const lost = await page.getByRole("main").evaluate((main) =>
+      [...main.querySelectorAll("a, button, th, td, h1, h2, p, span")]
+        .filter((e) => e.textContent!.trim() && e.checkVisibility() && getComputedStyle(e).color === "rgb(255, 255, 255)" && !e.closest(".sr-only"))
+        .map((e) => e.textContent!.trim().slice(0, 40)),
+    );
+    expect(lost).toEqual([]);
+    await expect(page.locator(".grades-table tfoot th").first()).toHaveCSS("position", "static");
+  });
+
+  test("Cancel in the site's own pop-up changes nothing; so does Escape", async ({ page }) => {
+    await page.goto(`${c}/units`);
+    const gases = unit(page, "Unit 3: Gases");
+    await unitMenu(page, "Unit 3: Gases", "Delete unit");
+    await expect(page.getByTestId("confirm-cancel")).toBeFocused();
+    await cancelConfirm(page, /^Delete Unit 3: Gases\?/);
+    await expect(gases).toBeVisible();
+    await unitMenu(page, "Unit 3: Gases", "Delete unit");
+    await expect(page.getByTestId("confirm")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("confirm")).toHaveCount(0);
+    await page.reload();
+    await expect(gases).toBeVisible();
+  });
+});
+
+test.describe("student", () => {
+  test.use({ storageState: authFile("student") });
+  test("student pages: easy to see at every size", async ({ page }) => {
+    test.setTimeout(150_000);
+    await page.goto("/");
+    await closeTour(page);
+    for (const [name, url] of studentPages) await check(page, name, url);
+  });
+});
+
+test("signing in: easy to see at every size", async ({ page }) => {
+  await check(page, "login", "/login");
+  await check(page, "signup", "/signup");
+});
+
+async function signIn(page: Page, email: string) {
+  await page.context().clearCookies();
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(seed.password);
+  await page.locator('form button[type="submit"]').click();
+  await expect(page).not.toHaveURL(/\/login/);
+}
+
+test("menus, a pop-up, practice and an assessment, while they're open: easy to see at every size", async ({ page, browserName }) => {
+  test.setTimeout(240_000);
+  const k = await seedChoicesClass(`k88-${browserName}`);
+  const cls = `/classes/${k.courseId}`;
+  await signIn(page, k.teacherEmail);
+  await page.goto("/");
+  await closeTour(page);
+  await check(page, "question", `${cls}/skills/${k.otherSkillId}/questions/new`);
+  await check(page, "assessment", `${cls}/tests/${k.quizId}`);
+  await check(page, "assessment-settings", `${cls}/tests/${k.quizId}?tab=settings`);
+  await check(page, "assessment-results", `${cls}/tests/${k.quizId}?tab=results`);
+  await check(page, "class-grades", `${cls}/grades?unit=all`);
+  await page.goto(`${cls}/units`);
+  await settled(page);
+  await page.locator("summary", { hasText: "+ New" }).click();
+  await check(page, "new-menu");
+
+  await signIn(page, k.studentEmail);
+  await page.goto(`/assignments/${k.assignmentId}`);
+  await page.getByRole("button", { name: /^(Start|Continue) practice$/ }).click();
+  await expect(page).toHaveURL(/\/attempts\//);
+  await closeTour(page);
+  const run = page.getByRole("button", { name: "Start run" });
+  await expect(run.or(page.getByTestId("prompt")).first()).toBeVisible();
+  if (await run.isVisible()) {
+    await check(page, "practice-start");
+    await run.click();
+  }
+  await expect(page.getByTestId("prompt")).toBeVisible();
+  await check(page, "practice-question");
+  await page.locator("label", { hasText: "Iron" }).getByRole("checkbox").check({ force: true });
+  await page.locator("label", { hasText: "Neon" }).getByRole("checkbox").check({ force: true });
+  await page.getByTestId("check-answer").click();
+  await expect(page.getByTestId("answer-result")).toBeVisible();
+  await check(page, "practice-wrong");
+
+  const main = page.getByRole("main");
+  await page.goto(`/tests/${k.periodQuizId}`);
+  await expect(main.getByTestId("start-test")).toBeEnabled();
+  await check(page, "sitting-start");
+  await main.getByTestId("start-test").click();
+  await main.getByTestId("enter-fullscreen").click();
+  await expect(main.getByTestId("test-question").first()).toBeVisible();
+  await check(page, "sitting");
+  await main.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(main.getByTestId("submit-confirm")).toBeVisible();
+  await check(page, "sitting-submit");
+});
+
+test("a parent's pages and a class with hand-ins: easy to see at every size", async ({ page, browserName }) => {
+  test.setTimeout(300_000);
+  const f = await seedFamily(`k88f-${browserName}`);
+  await signIn(page, f.parent.email);
+  await closeTour(page);
+  await check(page, "family", "/family");
+  // Pictures are of a big class (62 students); the everyday run needs only two.
+  const g = await seedGraderClass({ students: process.env.LOOK_SHOTS ? 62 : 2, pages: 1, label: `k88g-${browserName}` });
+  await signIn(page, g.teacherEmail);
+  await page.goto("/");
+  await closeTour(page);
+  await check(page, "big-grades", `/classes/${g.courseId}/grades?unit=all`);
+  await check(page, "big-students", `/classes/${g.courseId}/students`);
+  await check(page, "hand-in", `/classes/${g.courseId}/hand-ins/${g.handInId}`);
+  await check(page, "hand-in-results", `/classes/${g.courseId}/hand-ins/${g.handInId}?tab=results`);
+});

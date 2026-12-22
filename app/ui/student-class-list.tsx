@@ -57,13 +57,13 @@ export function StatusBadge({
   children: React.ReactNode;
 }) {
   const tones = {
-    accent: "bg-accent-50 text-accent-700 ring-accent-600/20",
-    slate: "bg-slate-100 text-slate-600 ring-slate-500/20",
-    amber: "bg-amber-50 text-amber-700 ring-amber-600/20",
+    accent: "bg-[#d3eedd] text-[#004a22] ring-[#00682f]",
+    slate: "bg-white text-slate-900 ring-box",
+    amber: "bg-late text-lateink ring-lateink",
   };
   return (
     <span
-      className={`inline-flex shrink-0 items-center rounded-md whitespace-nowrap px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${tones[tone]}`}
+      className={`inline-flex shrink-0 items-center rounded-md whitespace-nowrap px-2 py-0.5 text-sm font-semibold ring-1 ring-inset ${tones[tone]}`}
     >
       {children}
     </span>

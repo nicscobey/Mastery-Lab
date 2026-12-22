@@ -25,7 +25,7 @@ export function UnitPicker({
       aria-label="Unit"
       value={value}
       onChange={(e) => router.push(hrefFor[e.target.value])}
-      className={`${inputClass} mt-0 h-9 w-auto py-1`}
+      className={`${inputClass} mt-0 h-9 w-auto py-1 sideways:max-w-48`}
     >
       {units.map((u) => (
         <option key={u.id} value={u.id}>
@@ -82,8 +82,8 @@ export function StudentSettings({
   const offered = EXTRA_TIME_CHOICES.some((c) => c.value === current);
 
   return (
-    <section aria-labelledby={`${id}-settings`} className="space-y-5 rounded-xl border border-slate-300 bg-white p-5 shadow-xs">
-      <h2 id={`${id}-settings`} className="text-base font-semibold text-slate-900">
+    <section aria-labelledby={`${id}-settings`} className="space-y-5 panel p-5">
+      <h2 id={`${id}-settings`} className="panel-title">
         Settings for {name}
       </h2>
 
@@ -169,7 +169,7 @@ function ChangePeriod({
             </option>
           ))}
         </select>
-        <button type="submit" disabled={pending || to === period.id} className={secondaryButtonClass}>
+        <button type="submit" disabled={pending || to === period.id} aria-busy={pending} className={secondaryButtonClass}>
           {pending ? "Moving…" : "Change period"}
         </button>
       </div>

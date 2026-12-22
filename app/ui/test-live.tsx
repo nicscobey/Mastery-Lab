@@ -1,5 +1,6 @@
 "use client";
 
+import { askConfirm } from "@/app/ui/confirm";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -411,7 +412,7 @@ export function LiveView({
 
   if (live.length === 0) {
     return (
-      <div className="mt-6 rounded-xl border border-slate-300 bg-white p-6 text-slate-700" data-testid="live-none">
+      <div className="mt-6 panel p-6 text-slate-700" data-testid="live-none">
         No period is taking this {kindWord} right now. The live view works while a period&rsquo;s window is open.
       </div>
     );
@@ -436,7 +437,7 @@ export function LiveView({
                   type="button"
                   onClick={() => setPeriod(id)}
                   aria-pressed={period === id}
-                  className={`rounded-full border px-3 py-1 ${period === id ? "border-brand-600 bg-brand-600 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}
+                  className={"chip"}
                 >
                   {id ? (periodLabels[id] ?? "Period") : "All periods"}
                 </button>
@@ -518,7 +519,7 @@ export function LiveView({
             <Summary label="Need a look" value={counts.needsLook} tone={counts.needsLook ? "red" : undefined} />
           </dl>
 
-          <div className="overflow-x-auto rounded-xl border border-slate-300 bg-white">
+          <div className="overflow-x-auto panel">
             <table className="w-full text-left text-sm" data-testid="live-students">
               <thead className="bg-slate-50 text-xs text-slate-500">
                 <tr>
@@ -550,8 +551,8 @@ export function LiveView({
           </div>
         </div>
 
-        <section className="h-fit rounded-xl border border-slate-300 bg-white" aria-labelledby="live-log" data-testid="live-log">
-          <h2 id="live-log" className="border-b border-slate-100 px-5 py-3 font-semibold text-slate-900">
+        <section className="h-fit panel" aria-labelledby="live-log" data-testid="live-log">
+          <h2 id="live-log" className="bar px-5 py-3 text-xl font-bold">
             What&rsquo;s happened
           </h2>
           {events.length === 0 ? (
@@ -578,7 +579,7 @@ export function LiveView({
 
       <div className="pointer-events-none fixed right-4 bottom-4 z-50 flex w-80 flex-col gap-2" aria-live="assertive">
         {toasts.map((t) => (
-          <p key={t.id} role="alert" className="pointer-events-auto rounded-lg bg-red-700 px-4 py-3 text-sm font-medium text-white shadow-lg" data-testid="live-toast">
+          <p key={t.id} role="alert" className="pointer-events-auto rounded-lg border-2 border-white bg-red-700 px-4 py-3 text-sm font-medium text-white shadow-lg" data-testid="live-toast">
             {t.text}
           </p>
         ))}
@@ -667,7 +668,7 @@ function Row({
   );
 }
 
-const controlClass = "rounded-md border border-slate-300 bg-white px-2 py-1 font-medium whitespace-nowrap text-slate-700 hover:bg-slate-50 disabled:opacity-50";
+const controlClass = "btn btn-small btn-plain whitespace-nowrap";
 
 /** Add time, Pause/Resume and Submit for student, on a student working. */
 function Controls({
@@ -734,8 +735,8 @@ function Controls({
           type="button"
           className={controlClass}
           disabled={busy}
-          onClick={() => {
-            if (window.confirm(`Submit ${name}'s ${kindWord} now? Their answers so far are graded, and they can't change them.`)) {
+          onClick={async () => {
+            if (await askConfirm({ message: `Submit ${name}'s ${kindWord} now? Their answers so far are graded, and they can't change them.`, action: "Submit for student" })) {
               void run(() => submitForStudent(attemptId));
             }
           }}
@@ -903,7 +904,7 @@ function CloseNowBar({
   if (periods.length === 0) return null;
   async function close(p: LivePeriod) {
     const label = periodLabels[p.periodId] ?? "this period";
-    if (!window.confirm(closeNowConfirmText(label, kindWord, inProgress(p.id)))) return;
+    if (!(await askConfirm({ message: closeNowConfirmText(label, kindWord, inProgress(p.id)), action: "Close now" }))) return;
     setBusy(p.id);
     setError(null);
     const r = await closeTestPeriodNow(courseId, p.id);

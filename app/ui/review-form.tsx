@@ -88,10 +88,10 @@ function ReviewFields({
         </p>
       )}
       <div className="flex items-center gap-4">
-        <button type="submit" disabled={pending} className={primaryButtonClass}>
+        <button type="submit" disabled={pending} aria-busy={pending} className={primaryButtonClass}>
           {pending ? "Saving…" : review ? "Save changes" : (placement?.submitLabel ?? "Create practice")}
         </button>
-        <Link href={cancelHref} className="text-sm font-medium text-slate-600 hover:text-slate-900">
+        <Link href={cancelHref} className="btn btn-plain">
           Cancel
         </Link>
       </div>

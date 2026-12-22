@@ -1,3 +1,4 @@
+import { PageSkeleton, PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LinkedResourceLine } from "@/app/ui/linked-resources";
@@ -28,12 +29,14 @@ export const metadata: Metadata = {
 
 export default function StudentTestPage({ params, searchParams }: PageProps<"/tests/[periodTestId]">) {
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Suspense fallback={<div className="h-96 rounded-xl border border-slate-300 bg-white" aria-busy="true" />}>
+    <main className="mx-auto max-w-5xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+      <Suspense fallback={<PageSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ periodTestId }, query]) => (
           <>
-            <UnitBackLink here={{ kind: "test", id: periodTestId }} />
-            <StudentTest periodTestId={periodTestId} wants={query.attempt === "next" || query.attempt === "practice" ? query.attempt : null} />
+            <StudentTest
+              periodTestId={periodTestId}
+              back={<UnitBackLink here={{ kind: "test", id: periodTestId }} />}
+              wants={query.attempt === "next" || query.attempt === "practice" ? query.attempt : null} />
             <ItemSteps here={{ kind: "test", id: periodTestId }} />
           </>
         ))}
@@ -42,7 +45,7 @@ export default function StudentTestPage({ params, searchParams }: PageProps<"/te
   );
 }
 
-async function StudentTest({ periodTestId, wants }: { periodTestId: string; wants: "next" | "practice" | null }) {
+async function StudentTest({ periodTestId, wants, back }: { back: React.ReactNode; periodTestId: string; wants: "next" | "practice" | null }) {
   await requireUser();
   const test = await getMyTest(periodTestId);
   if (!test) notFound();
@@ -53,50 +56,64 @@ async function StudentTest({ periodTestId, wants }: { periodTestId: string; want
     const state = await resumeAttempt(periodTestId);
     if (state && state.status === "in_progress") {
       return (
-        <TestTaker key={state.attempt_id} periodTestId={periodTestId} initial={state} rules={null} release={test.release} exitHref="/" />
+        <TestTaker key={state.attempt_id} periodTestId={periodTestId} initial={state} rules={null} release={test.release} exitHref="/" back={back} />
       );
     }
     // The timer closed it in the meantime: fall through to the result.
     const again = await getMyTest(periodTestId);
-    if (again) return <Result test={again} kindWord={kindWord} now={now} />;
+    if (again) return <Result test={again} kindWord={kindWord} now={now} back={back} />;
     notFound();
   }
 
   const next = nextStep(test, now);
   const practice = test.status === "submitted" && wants === "practice" && next?.kind === "practice";
   if (test.status === "submitted" && !(wants === "next" && next?.kind === "start") && !practice) {
-    return <Result test={test} kindWord={kindWord} now={now} />;
+    return <Result test={test} kindWord={kindWord} now={now} back={back} />;
   }
 
   if (!practice && (await isLateClosed(periodTestId))) {
     return (
-      <div className="rounded-xl border border-slate-300 bg-white p-6">
-        <h1 className="text-2xl font-semibold text-slate-900">{test.title}</h1>
-        <LateClosedNote what={`take this ${kindWord}`} className="mt-3" />
-        <Link href="/" className={`${secondaryButtonClass} mt-5`}>
-          Back to Home
-        </Link>
+      <div>
+        <PageTop>
+          {back}
+          <h1 className="mt-1 page-title">{test.title}</h1>
+        </PageTop>
+        <div className="panel p-6">
+          <LateClosedNote what={`take this ${kindWord}`} />
+          <Link href="/" className={`${secondaryButtonClass} mt-5`}>
+            Back to Home
+          </Link>
+        </div>
       </div>
     );
   }
 
   if (test.excused && !practice) {
     return (
-      <div className="rounded-xl border border-slate-300 bg-white p-6" data-testid="test-excused">
-        <h1 className="text-2xl font-semibold text-slate-900">{test.title}</h1>
-        <ExcusedNote what={kindWord} still="There's nothing to take." className="mt-3" />
-        <Link href="/" className={`${secondaryButtonClass} mt-5`}>
-          Back to Home
-        </Link>
+      <div data-testid="test-excused">
+        <PageTop>
+          {back}
+          <h1 className="mt-1 page-title">{test.title}</h1>
+        </PageTop>
+        <div className="panel p-6">
+          <ExcusedNote what={kindWord} still="There's nothing to take." />
+          <Link href="/" className={`${secondaryButtonClass} mt-5`}>
+            Back to Home
+          </Link>
+        </div>
       </div>
     );
   }
 
   if (test.status === "upcoming" || test.status === "closed") {
     return (
-      <div className="rounded-xl border border-slate-300 bg-white p-6" data-testid="test-not-open">
-        <h1 className="text-2xl font-semibold text-slate-900">{test.title}</h1>
-        <p className="mt-3 text-slate-700">
+      <div data-testid="test-not-open">
+        <PageTop>
+          {back}
+          <h1 className="mt-1 page-title">{test.title}</h1>
+        </PageTop>
+        <div className="panel p-6">
+        <p className="text-slate-700">
           {test.status === "upcoming" ? (
             <>
               This {kindWord} opens <LocalTime value={test.opensAt} />.
@@ -116,6 +133,7 @@ async function StudentTest({ periodTestId, wants }: { periodTestId: string; want
         <Link href="/" className={`${secondaryButtonClass} mt-5`}>
           Back to Home
         </Link>
+        </div>
       </div>
     );
   }
@@ -130,20 +148,26 @@ async function StudentTest({ periodTestId, wants }: { periodTestId: string; want
       // A practice retake needs no access code.
       needsCode={start.needsCode && !practice}
       exitHref="/"
+      back={back}
       rules={
         <>
+        <TestRules
+          back={back}
+          note={
+            <>
           {attempt && (
-            <p className="rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-900" data-testid="test-attempt-note">
+            <p className="mb-6 rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-900" data-testid="test-attempt-note">
               <span className="font-semibold">{attemptOf(attempt, test.attemptsAllowed)}.</span> New questions or a new order.{" "}
               {countsSentence(test.attemptCounts)}
             </p>
           )}
           {practice && (
-            <p className="rounded-lg border border-accent-200 bg-accent-50 px-4 py-3 text-sm text-accent-900" data-testid="test-practice-note">
+            <p className="mb-6 rounded-lg border border-accent-200 bg-accent-50 px-4 py-3 text-sm text-accent-900" data-testid="test-practice-note">
               <span className="font-semibold">Practice retake.</span> It won&rsquo;t change your grade.
             </p>
           )}
-        <TestRules
+            </>
+          }
           title={test.title}
           kind={test.kind}
           minutes={test.minutes}
@@ -168,7 +192,7 @@ async function StudentTest({ periodTestId, wants }: { periodTestId: string; want
   );
 }
 
-async function Result({ test, kindWord, now }: { test: NonNullable<Awaited<ReturnType<typeof getMyTest>>>; kindWord: string; now: number }) {
+async function Result({ test, kindWord, now, back }: { back: React.ReactNode; test: NonNullable<Awaited<ReturnType<typeof getMyTest>>>; kindWord: string; now: number }) {
   // The attempt that counts once released (with "highest", which one isn't shown before); else the latest.
   const shownAttempt = test.countedAttemptId ?? (test.practice ? null : test.attemptId);
   // The latest practice retake: shown under the result that counts.
@@ -182,9 +206,9 @@ async function Result({ test, kindWord, now }: { test: NonNullable<Awaited<Retur
   const page = studentTestPath(test.periodTestId);
   return (
     <div className="space-y-5" data-testid="test-result">
-      {test.excused && <ExcusedNote what={kindWord} />}
-      <div className="rounded-xl border border-slate-300 bg-white p-6">
-        <h1 className="text-2xl font-semibold text-slate-900">{test.title}</h1>
+      <PageTop>
+        {back}
+        <h1 className="mt-1 page-title">{test.title}</h1>
         <p className="mt-1 text-sm text-slate-600">
           {result?.status === "submitted_by_timer"
             ? "Submitted when time ran out"
@@ -203,14 +227,17 @@ async function Result({ test, kindWord, now }: { test: NonNullable<Awaited<Retur
             {attemptOf(test.attemptsUsed, test.attemptsAllowed)} · {countsSentence(test.attemptCounts)}
           </p>
         )}
+      </PageTop>
+      {test.excused && <ExcusedNote what={kindWord} />}
+      <div className="panel p-6">
         {result?.released ? (
-          <p className="mt-3 text-lg font-semibold text-slate-900" data-testid="test-score">
+          <p className="text-lg font-semibold text-slate-900" data-testid="test-score">
             {result.overridden
               ? `${Math.round(result.scorePercent ?? 0)}% (set by your teacher)`
               : `${result.pointsEarned} / ${result.pointsPossible} points · ${Math.round(result.scorePercent ?? 0)}%`}
           </p>
         ) : (
-          <p className="mt-3 text-slate-700">{releaseSentence(test.release)}</p>
+          <p className="text-slate-700">{releaseSentence(test.release)}</p>
         )}
         {result?.released && test.lateDeduction > 0 && shownAttempt === test.countedAttemptId && (
           <p className="mt-1 text-sm font-medium text-amber-800" data-testid="test-late">
@@ -250,7 +277,7 @@ async function Result({ test, kindWord, now }: { test: NonNullable<Awaited<Retur
       </div>
       {result?.answers && <AnswerList answers={result.answers} />}
       {practice && (
-        <div className="rounded-xl border border-slate-300 bg-white p-6" data-testid="test-practice-result">
+        <div className="panel p-6" data-testid="test-practice-result">
           <h2 className="text-lg font-semibold text-slate-900">Your practice retake</h2>
           <p className="mt-1 text-sm text-slate-600">It doesn&rsquo;t change your grade.</p>
           {practice.released && (

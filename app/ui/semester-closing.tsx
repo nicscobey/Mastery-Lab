@@ -29,7 +29,7 @@ export function SemesterClosing({ courseId, closing: c }: { courseId: string; cl
   const name = termName(c.term);
   const n = c.changed.length;
   return (
-    <section aria-label={name} className="space-y-3 rounded-xl border border-slate-300 bg-white px-5 py-4 text-sm text-slate-800" data-testid="semester-closing">
+    <section aria-label={name} className="space-y-3 panel px-5 py-4 text-sm text-slate-800" data-testid="semester-closing">
       {c.closedAt ? (
         <p>
           <span className="font-semibold text-slate-900">{name} is closed.</span> These are the grades saved then (<LocalTime value={c.closedAt} dateOnly />). Work graded since doesn’t change them.

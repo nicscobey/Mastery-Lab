@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { closeTour, settled } from "./helpers";
+import { check } from "./look";
 import { seed } from "./seed-data";
 
 // Quarters and the other semester choices (docs/letter-grades-semesters-design.md,
@@ -118,4 +119,20 @@ test("the student: what the semester and the year are made of", async ({ page })
   await expect(page.locator("body")).not.toContainText(/master/i);
   await page.setViewportSize({ width: 375, height: 812 });
   expect(await fits(page)).toBeLessThanOrEqual(0);
+});
+
+// docs/ux-principles.md §11, with every new part on the page: chips, letters, parts and settings.
+test("the pages this added: easy to see at every size", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "measured once");
+  test.setTimeout(240_000);
+  await signIn(page, made.teacher);
+  await check(page, "quarter-grades", `/classes/${made.courseId}/grades?unit=all`);
+  await check(page, "quarter-settings", `/classes/${made.courseId}/settings`);
+  await check(page, "quarter-student", `/classes/${made.courseId}/students/${made.anaId}?semester=1`);
+  await page.context().clearCookies();
+  await signIn(page, made.student);
+  await check(page, "quarter-my-grades", `/classes/${made.courseId}/grades?semester=1`);
+  await page.context().clearCookies();
+  await signIn(page, made.admin);
+  await check(page, "admin", "/admin");
 });

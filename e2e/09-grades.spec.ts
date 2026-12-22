@@ -46,8 +46,8 @@ test.describe("teacher", () => {
     await expect(page.getByRole("columnheader", { name: /Unit average/ })).toContainText("Scores you’ve shared, due or not.");
 
     // Grouped by period, by name within each.
-    await expect(page.getByRole("rowheader", { name: e1.label, exact: true })).toBeVisible();
-    await expect(page.getByRole("rowheader", { name: e4.label, exact: true })).toBeVisible();
+    await expect(page.getByRole("rowheader", { name: e1.label })).toBeVisible();
+    await expect(page.getByRole("rowheader", { name: e4.label })).toBeVisible();
     const names = await page.getByTestId("grades-row").getByRole("rowheader").allTextContents();
     expect(names).toEqual([ada.name, gia.name, lee.name, mo.name, quinn.name]);
   });
@@ -89,12 +89,12 @@ test.describe("teacher", () => {
     await expect(cells(page, quinn.name)).toHaveText(["Not started", "—"]);
     await expect(row(page, quinn.name).getByTestId("grades-average")).toHaveText("None yet");
     const averages = page.getByTestId("grades-period-average");
-    await expect(averages.getByRole("rowheader")).toHaveText(["P1 average", "P4 average", "All periods"]);
-    // Each period's average closes its group; All periods is last.
+    await expect(averages.getByRole("rowheader")).toHaveText([`${e1.label}Average`, `${e4.label}Average`, "All periods"]);
+    // Each period's average is in its bar, above its students; All periods is last.
     const order = await page
       .locator("tbody tr, tfoot tr")
       .evaluateAll((rows) => rows.map((r) => r.querySelector("th")?.textContent?.trim() ?? ""));
-    expect(order).toEqual([e1.label, ada.name, gia.name, lee.name, mo.name, "P1 average", e4.label, quinn.name, "P4 average", "All periods"]);
+    expect(order).toEqual([`${e1.label}Average`, ada.name, gia.name, lee.name, mo.name, `${e4.label}Average`, quinn.name, "All periods"]);
     await expect(averages.nth(1).getByRole("cell").nth(1)).toHaveText("None yet0 of 1 proficient");
     await expect(averages.nth(2).getByRole("cell").nth(1)).toHaveText("46%2 of 5 proficient");
   });
@@ -223,7 +223,7 @@ test.describe("teacher", () => {
     await page.setViewportSize({ width: 390, height: 800 });
     await page.goto(gradesUrl);
     await settled(page);
-    const label = page.getByRole("rowheader", { name: e1.label, exact: true }).locator("span");
+    const label = page.getByRole("rowheader", { name: e1.label }).locator("span").first();
     const before = (await label.boundingBox())!.x;
     await page.getByRole("table").evaluate((t) => t.parentElement!.scrollTo({ left: 300 }));
     expect(await page.getByRole("table").evaluate((t) => t.parentElement!.scrollLeft)).toBeGreaterThan(100);
@@ -242,7 +242,7 @@ test.describe("teacher", () => {
     const averages = page.getByTestId("grades-period-average").getByRole("rowheader");
     const group = page.getByRole("checkbox", { name: "Group by period" });
     await group.uncheck();
-    await expect(page.getByRole("rowheader", { name: e1.label, exact: true })).toHaveCount(0);
+    await expect(page.getByRole("rowheader", { name: e1.label })).toHaveCount(0);
     await expect(names).toHaveText([`${ada.name}P1`, `${gia.name}P1`, `${lee.name}P1`, `${mo.name}P1`, `${quinn.name}P4`]);
     await expect(averages).toHaveText(["All periods"]);
     await page.reload();
@@ -260,7 +260,7 @@ test.describe("teacher", () => {
     await page.goto(gradesUrl);
     await settled(page);
     await group.check();
-    await expect(averages).toHaveText(["P1 average", "P4 average", "All periods"]);
+    await expect(averages).toHaveText([`${e1.label}Average`, `${e4.label}Average`, "All periods"]);
   });
 
   test("another teacher can't export this class", async ({ browser }) => {

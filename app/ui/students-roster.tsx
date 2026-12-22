@@ -43,9 +43,9 @@ export function StudentsRoster({
   const shownRemoved = q ? removed.filter((r) => r.name.toLowerCase().includes(q)) : removed;
 
   return (
-    <section aria-labelledby="roster" className="overflow-hidden rounded-xl border border-slate-300 bg-white shadow-xs">
-      <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
-        <h2 id="roster" className="text-base font-semibold text-slate-900">
+    <section aria-labelledby="roster" className="overflow-hidden panel">
+      <header className="bar flex flex-wrap items-center justify-between gap-3 px-5 py-2">
+        <h2 id="roster" className="text-xl font-bold">
           Students
         </h2>
         <label className="block w-60">
@@ -65,7 +65,7 @@ export function StudentsRoster({
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[54rem] text-left text-sm">
-            <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <thead className="bg-headblue text-sm font-bold text-slate-900">
               <tr>
                 <th scope="col" className="px-5 py-2.5">Student</th>
                 <th scope="col" className="px-3 py-2.5">Period</th>

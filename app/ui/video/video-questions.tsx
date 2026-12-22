@@ -1,5 +1,6 @@
 "use client";
 
+import { askConfirm } from "@/app/ui/confirm";
 import { useRouter } from "next/navigation";
 import { useCallback, useId, useRef, useState, useTransition } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
@@ -410,12 +411,12 @@ export function QuestionEditor({
   };
 
   return (
-    <section aria-labelledby={`${id}-h`} className="space-y-4 rounded-lg border border-brand-200 bg-white p-4" data-testid="question-editor">
-      <div className="flex items-start justify-between gap-2">
-        <h2 id={`${id}-h`} className="text-sm font-semibold text-slate-900">
+    <section aria-labelledby={`${id}-h`} className="space-y-4 panel p-5" data-testid="question-editor">
+      <div className="panel-title flex items-center justify-between gap-2">
+        <h2 id={`${id}-h`}>
           {question ? `Question at ${formatTime(question.at)}` : "New question"}
         </h2>
-        <button type="button" className="text-sm font-medium text-slate-600 hover:text-slate-900" onClick={onDone}>
+        <button type="button" className="btn btn-plain" onClick={onDone}>
           Close
         </button>
       </div>
@@ -664,7 +665,7 @@ export function QuestionEditor({
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className={primaryButtonClass} disabled={pending || uploading || pictureFailed} onClick={save} data-testid="question-save">
+        <button type="button" className={primaryButtonClass} disabled={pending || uploading || pictureFailed} aria-busy={pending} onClick={save} data-testid="question-save">
           {pending ? "Saving…" : question ? "Save changes" : "Add question"}
         </button>
         {saved && (
@@ -694,7 +695,7 @@ function QuestionExtras({ courseId, question, skillId, onRemoved }: { courseId: 
             <button
               type="button"
               className={secondaryButtonClass}
-              disabled={pending}
+              disabled={pending} aria-busy={pending}
               onClick={() => {
                 if (!skillId) return setError("Choose a skill above (and save), so the question bank knows where it goes.");
                 start(async () => {
@@ -714,11 +715,11 @@ function QuestionExtras({ courseId, question, skillId, onRemoved }: { courseId: 
           ))}
         <button
           type="button"
-          className="rounded-lg px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-60"
-          disabled={pending}
-          onClick={() => {
+          className="rounded-lg px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:text-slate-500"
+          disabled={pending} aria-busy={pending}
+          onClick={async () => {
             if (question.answered > 0) return setError("Students have answered this question, so it can't be removed yet.");
-            if (!window.confirm("Remove this question?")) return;
+            if (!(await askConfirm({ message: "Remove this question?", action: "Remove question" }))) return;
             start(async () => {
               const r = await removeVideoQuestion(courseId, question.id);
               if (r.error) setError(r.error);
@@ -766,12 +767,12 @@ export function PickFromBank({
   const [pending, start] = useTransition();
   const skill = skills.find((s) => s.id === skillId);
   return (
-    <section aria-labelledby={`${id}-h`} className="space-y-3 rounded-lg border border-brand-200 bg-white p-4" data-testid="pick-from-bank">
-      <div className="flex items-start justify-between gap-2">
-        <h2 id={`${id}-h`} className="text-sm font-semibold text-slate-900">
+    <section aria-labelledby={`${id}-h`} className="space-y-3 panel p-5" data-testid="pick-from-bank">
+      <div className="panel-title flex items-center justify-between gap-2">
+        <h2 id={`${id}-h`}>
           From the question bank, at {formatTime(at)}
         </h2>
-        <button type="button" className="text-sm font-medium text-slate-600 hover:text-slate-900" onClick={onDone}>
+        <button type="button" className="btn btn-plain" onClick={onDone}>
           Close
         </button>
       </div>
@@ -827,7 +828,7 @@ export function PickFromBank({
       <button
         type="button"
         className={primaryButtonClass}
-        disabled={pending || ticked.length === 0}
+        disabled={pending || ticked.length === 0} aria-busy={pending}
         onClick={() =>
           start(async () => {
             const r = await addVideoQuestionsFromBank(courseId, videoId, ticked, Math.round(at));

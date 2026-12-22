@@ -12,7 +12,7 @@ export function PracticeButton({ assignmentId, resume }: { assignmentId: string;
   );
   return (
     <form action={action} className="space-y-2">
-      <button type="submit" disabled={pending} className={primaryButtonClass}>
+      <button type="submit" disabled={pending} aria-busy={pending} className={primaryButtonClass}>
         {pending ? "Opening…" : resume ? "Continue practice" : "Start practice"}
       </button>
       {state?.error && (

@@ -1,3 +1,4 @@
+import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -44,7 +45,7 @@ const filters: { status: QuestionStatus; label: string; empty: string }[] = [
 // A skill as seen from one class (docs/navigation-redesign-tech.md §3.3).
 export default function SkillPage({ params, searchParams }: PageProps<"/classes/[id]/skills/[skillId]">) {
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <Suspense fallback={<ClassSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id, skillId }, query]) => (
           <Skill
@@ -115,33 +116,35 @@ async function Skill({ courseId, skillId, status, undescribed }: { courseId: str
 
   return (
     <div className="space-y-6">
-      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-        <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
-          {content.course.name}
-        </Link>
-        <span aria-hidden>/</span>
-        <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
-          {unit?.title ?? "No unit"}
-        </Link>
-        <span aria-hidden>/</span>
-        <span className="text-slate-900">{skill.title}</span>
-      </nav>
+      <PageTop>
+        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
+          <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
+            {content.course.name}
+          </Link>
+          <span aria-hidden>/</span>
+          <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
+            {unit?.title ?? "No unit"}
+          </Link>
+          <span aria-hidden>/</span>
+          <span className="text-slate-900">{skill.title}</span>
+        </nav>
 
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-md bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">Skill</span>
-            {skill.code && <span className="font-mono text-sm text-slate-500">{skill.code}</span>}
-            {skill.archived && <StatusBadge tone="slate">Archived</StatusBadge>}
-            {shared && <StatusBadge tone="slate">{shared}</StatusBadge>}
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-md bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">Skill</span>
+              {skill.code && <span className="font-mono text-sm text-slate-500">{skill.code}</span>}
+              {skill.archived && <StatusBadge tone="slate">Archived</StatusBadge>}
+              {shared && <StatusBadge tone="slate">{shared}</StatusBadge>}
+            </div>
+            <h1 className="mt-1 page-title">{skill.title}</h1>
+            {skill.description && <p className="mt-2 max-w-2xl whitespace-pre-wrap text-slate-600">{skill.description}</p>}
           </div>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-slate-900">{skill.title}</h1>
-          {skill.description && <p className="mt-2 max-w-2xl whitespace-pre-wrap text-slate-600">{skill.description}</p>}
-        </div>
-        <Link href={skillEditPath(courseId, skillId)} className={`${secondaryButtonClass} shrink-0`}>
-          Edit
-        </Link>
-      </header>
+          <Link href={skillEditPath(courseId, skillId)} className={`${secondaryButtonClass} shrink-0`}>
+            Edit
+          </Link>
+        </header>
+      </PageTop>
 
       {sharedNote && (
         <p className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-700">{sharedNote}</p>
@@ -168,9 +171,9 @@ async function Skill({ courseId, skillId, status, undescribed }: { courseId: str
       <Stats content={content} detail={detail} objective={objective} />
 
       <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 bar px-5 py-3.5">
           <div className="flex flex-wrap items-center gap-3">
-            <h2 className="text-base font-semibold text-slate-900">Questions</h2>
+            <h2 className="text-xl font-bold">Questions</h2>
             <div className="flex gap-1.5">
               {filters.map((f) => (
                 <Link
@@ -178,11 +181,7 @@ async function Skill({ courseId, skillId, status, undescribed }: { courseId: str
                   href={statusHref(f.status)}
                   aria-current={f.status === status ? "page" : undefined}
                   scroll={false}
-                  className={`inline-flex h-7 items-center rounded-full border px-3 text-xs font-medium ${
-                    f.status === status
-                      ? "border-brand-600 bg-brand-600 text-white"
-                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                  }`}
+                  className="chip"
                 >
                   {f.label} ({objective.counts[f.status]})
                 </Link>
@@ -218,7 +217,7 @@ async function Skill({ courseId, skillId, status, undescribed }: { courseId: str
             </div>
           )}
         </div>
-        <div className="hidden grid-cols-[2rem_minmax(0,1fr)_7rem_9rem] gap-3 border-b border-slate-100 px-5 py-2 text-xs font-medium tracking-wide text-slate-500 uppercase sm:grid">
+        <div className="hidden grid-cols-[2rem_minmax(0,1fr)_7rem_9rem] gap-3 border-b border-slate-100 px-5 py-2 text-xs font-medium text-slate-500 sm:grid">
           <span>#</span>
           <span>Question</span>
           <span>Status</span>
@@ -361,7 +360,7 @@ function Sharing({ content, detail }: { content: ClassContent; detail: ClassSkil
 
   return (
     <Card className="space-y-5 p-5">
-      <h2 className="text-base font-semibold text-slate-900">Other classes</h2>
+      <h2 className="panel-title">Other classes</h2>
       {skill.home ? (
         sharedWith.length > 0 && (
           <ul className="space-y-1.5 text-sm">

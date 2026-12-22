@@ -4,7 +4,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { schoolYearOf, todayIn } from "../lib/school-calendar";
 import { schoolYearFeed } from "../lib/test/fixtures/school-calendar/make-feed.mjs";
-import { closeTour, resultsRow } from "./helpers";
+import { acceptConfirm, closeTour, resultsRow } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // The assessment page's new settings and Periods & dates with a school
@@ -451,8 +451,8 @@ test.describe("no due time", () => {
     await expect(row).toContainText("Open until you close it");
     await page.reload();
     await expect(row.getByLabel(`Due, ${p3.label}`, { exact: true })).toHaveValue("");
-    page.once("dialog", (d) => void d.accept());
     await row.getByRole("button", { name: "Close now" }).click();
+    await acceptConfirm(page);
     await expect(row.getByTestId("row-closed")).toHaveText("Closed");
     await expect(row.getByLabel(`Due, ${p3.label}`, { exact: true })).not.toHaveValue("");
     await noMasterWord(page);

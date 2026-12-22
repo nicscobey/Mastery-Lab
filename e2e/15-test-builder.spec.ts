@@ -278,13 +278,13 @@ test.describe("teacher", () => {
     await expect(rows.filter({ hasText: p3.label }).getByLabel(`Due, ${p3.label}`, { exact: true })).toHaveValue(inFourDays());
 
     // Release results (manual), then it's marked released.
-    acceptConfirm(page, `Release results in ${p3.label}? Students who have submitted see their scores now.`);
     await row3.getByRole("button", { name: "Release results" }).click();
+    await acceptConfirm(page, `Release results in ${p3.label}? Students who have submitted see their scores now.`);
     await expect(row3).toContainText("(released)");
 
     // Archive in Period 3, then bring it back.
-    acceptConfirm(page, /^Archive this assessment in /);
     await row3.getByRole("button", { name: "Archive" }).click();
+    await acceptConfirm(page, /^Archive this assessment in /);
     await expect(row3).toContainText("Archived");
     await row3.getByRole("button", { name: "Unarchive" }).click();
     await expect(row3.getByRole("button", { name: "Archive" })).toBeVisible();
@@ -304,8 +304,8 @@ test.describe("teacher", () => {
     const row = page.locator("li").filter({ has: page.getByTestId("held-note") });
     await expect(row.getByTestId("held-note")).toHaveText(`Held for ${QUIZ} until it closes`);
     await row.locator("summary").click();
-    acceptConfirm(page, `Students may see this question in practice before they take ${QUIZ}. Release it?`);
     await row.getByRole("button", { name: "Release to practice" }).click();
+    await acceptConfirm(page, `Students may see this question in practice before they take ${QUIZ}. Release it?`);
     await expect(page.getByTestId("held-note")).toHaveCount(0);
     await expect(page.getByTestId("skill-active")).toHaveText("11 active");
   });
@@ -322,8 +322,8 @@ test.describe("teacher", () => {
     await expect(page.getByTestId("saved-check").first()).toHaveAttribute("data-visible", "true");
     await page.reload();
     await expect(page.getByTestId("assessment-name")).toHaveValue("Throwaway quiz");
-    acceptConfirm(page, /^Remove Throwaway quiz from this class\?/);
     await page.getByRole("button", { name: "Remove from class" }).click();
+    await acceptConfirm(page, /^Remove Throwaway quiz from this class\?/);
     await expect(page).toHaveURL(new RegExp(`${cls}/units$`));
     await expect(page.getByRole("link", { name: "Throwaway quiz", exact: true })).toHaveCount(0);
   });

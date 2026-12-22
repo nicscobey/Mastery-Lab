@@ -1,3 +1,4 @@
+import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -37,8 +38,8 @@ export const metadata: Metadata = {
 // Students practice at /assignments/[id]; teachers never see that word.
 export default function PracticePeriodPage({ params }: PageProps<"/classes/[id]/practice/[reviewId]/periods/[periodId]">) {
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Suspense fallback={<div className="h-64 rounded-xl border border-slate-300 bg-white" />}>
+    <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+      <Suspense fallback={<PageSkeleton />}>
         {params.then(({ id, reviewId, periodId }) => (
           <ClassReview courseId={id} reviewId={reviewId} classId={periodId} />
         ))}
@@ -81,52 +82,54 @@ async function ClassReview({ courseId, reviewId, classId }: { courseId: string; 
 
   return (
     <>
-      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-        <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
-          {content.course.name}
-        </Link>
-        <span aria-hidden>/</span>
-        <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
-          {unit?.title ?? "No unit"}
-        </Link>
-        <span aria-hidden>/</span>
-        <Link href={practicePath(courseId, reviewId)} className="font-medium hover:text-slate-900">
-          {a.reviewTitle}
-        </Link>
-        <span aria-hidden>/</span>
-        <span className="text-slate-900">{period}</span>
-      </nav>
-      <div className="mt-2 flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-          {a.reviewTitle} · {className}
-        </h1>
-        <ModeBadge mode={a.mode} />
-        {!a.live && <StatusBadge tone="slate">Closed</StatusBadge>}
-      </div>
-      <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-slate-600">
-          <Link href={classStudentsPath(courseId, a.classId)} className="font-medium text-brand-700 hover:text-brand-800">
-            {period}&rsquo;s students
+      <PageTop>
+        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
+          <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
+            {content.course.name}
           </Link>
-          {others.length > 0 && (
-            <>
-              {" "}
-              · Other periods:{" "}
-              {others.map((o, i) => (
-                <span key={o.id}>
-                  {i > 0 && " · "}
-                  <Link href={practicePeriodPath(courseId, o.reviewId, o.classId)} className="font-medium text-brand-700 hover:text-brand-800">
-                    {o.classSection ?? o.className}
-                  </Link>
-                </span>
-              ))}
-            </>
-          )}
-        </p>
-        <Link href={practicePreviewPath(courseId, a.reviewId, a.id)} className={secondaryButtonClass}>
-          Preview as a student
-        </Link>
-      </div>
+          <span aria-hidden>/</span>
+          <Link href={classUnitsPath(courseId)} className="font-medium hover:text-slate-900">
+            {unit?.title ?? "No unit"}
+          </Link>
+          <span aria-hidden>/</span>
+          <Link href={practicePath(courseId, reviewId)} className="font-medium hover:text-slate-900">
+            {a.reviewTitle}
+          </Link>
+          <span aria-hidden>/</span>
+          <span className="text-slate-900">{period}</span>
+        </nav>
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <h1 className="page-title">
+            {a.reviewTitle} · {className}
+          </h1>
+          <ModeBadge mode={a.mode} />
+          {!a.live && <StatusBadge tone="slate">Closed</StatusBadge>}
+        </div>
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-slate-600">
+            <Link href={classStudentsPath(courseId, a.classId)} className="font-medium text-brand-700 hover:text-brand-800">
+              {period}&rsquo;s students
+            </Link>
+            {others.length > 0 && (
+              <>
+                {" "}
+                · Other periods:{" "}
+                {others.map((o, i) => (
+                  <span key={o.id}>
+                    {i > 0 && " · "}
+                    <Link href={practicePeriodPath(courseId, o.reviewId, o.classId)} className="font-medium text-brand-700 hover:text-brand-800">
+                      {o.classSection ?? o.className}
+                    </Link>
+                  </span>
+                ))}
+              </>
+            )}
+          </p>
+          <Link href={practicePreviewPath(courseId, a.reviewId, a.id)} className={secondaryButtonClass}>
+            Preview as a student
+          </Link>
+        </div>
+      </PageTop>
 
       {a.reviewObjectivesNotAssigned.length > 0 && (
         <div className="mt-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-testid="objectives-drift">
@@ -271,7 +274,7 @@ async function ClassReview({ courseId, reviewId, classId }: { courseId: string; 
         <div className="space-y-6">
           {a.live && (
             <Card className="p-5">
-              <h2 className="text-base font-semibold text-slate-900">Period settings</h2>
+              <h2 className="panel-title">Period settings</h2>
               {a.hasAttempts ? (
                 <p className="mt-2 text-sm text-slate-600">
                   Students have started practicing, so the opening time is locked.
@@ -290,14 +293,14 @@ async function ClassReview({ courseId, reviewId, classId }: { courseId: string; 
 
           {a.live && (
             <Card className="p-5">
-              <h2 className="mb-4 text-base font-semibold text-slate-900">Reference sheets</h2>
+              <h2 className="panel-title">Reference sheets</h2>
               <ReferenceSheetsForm assignmentId={a.id} allowed={a.referenceSheets} />
             </Card>
           )}
 
           {a.live && a.mode === "formative" && (
             <Card className="p-5">
-              <h2 className="mb-4 text-base font-semibold text-slate-900">Due date</h2>
+              <h2 className="panel-title">Due date</h2>
               <PracticeDueForm assignmentId={a.id} dueAt={a.dueAt} />
             </Card>
           )}
@@ -305,7 +308,7 @@ async function ClassReview({ courseId, reviewId, classId }: { courseId: string; 
           {/* Class-wide extensions stop once any grade is finalized (design §4.4). */}
           {a.live && a.mode === "graded" && a.dueAt && !gradebook?.firstFinalizedAt && (
             <Card className="p-5">
-              <h2 className="text-base font-semibold text-slate-900">Extend the deadline</h2>
+              <h2 className="panel-title">Extend the deadline</h2>
               <p className="mt-1 mb-4 text-sm text-slate-600">
                 For the whole period. To extend for one student, use Extend in the Grades table.
               </p>
@@ -314,7 +317,7 @@ async function ClassReview({ courseId, reviewId, classId }: { courseId: string; 
           )}
 
           <Card className="space-y-3 p-5">
-            <h2 className="text-base font-semibold text-slate-900">Close or remove</h2>
+            <h2 className="panel-title">Close or remove</h2>
             {a.archived ? (
               <ActionButton action={act("unarchive")} label="Reopen" pendingLabel="Reopening…" tone="primary" />
             ) : (

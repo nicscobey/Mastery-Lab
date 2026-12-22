@@ -1,5 +1,7 @@
 "use client";
 
+import { CloseIcon } from "@/app/ui/pop-up";
+import { askConfirm } from "@/app/ui/confirm";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { makeCalendarLink, turnOffCalendarLink } from "@/lib/student-home-actions";
@@ -47,8 +49,8 @@ export function CalendarFeed({
       setOn(true);
       setLink(`${window.location.origin}/cal/${r.token}.ics`);
     });
-  const turnOff = () => {
-    if (!window.confirm("Turn off your calendar link? Calendars using it stop getting your due dates.")) return;
+  const turnOff = async () => {
+    if (!(await askConfirm({ message: "Turn off your calendar link? Calendars using it stop getting your due dates.", action: "Turn off" }))) return;
     startTransition(async () => {
       setError(null);
       const r = await turnOffCalendarLink();
@@ -89,13 +91,18 @@ export function CalendarFeed({
         ref={dialog}
         aria-labelledby="calendar-feed-title"
         onClose={() => (returnTo.current ?? opener.current)?.focus()}
-        className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl border border-slate-200 p-0 shadow-xl backdrop:bg-slate-900/40"
+        className="pop-up paper max-w-[560px]"
         data-testid="calendar-dialog"
       >
-        <div className="space-y-4 p-5">
-          <h2 id="calendar-feed-title" className="text-lg font-semibold text-slate-900">
+        <div className="bar pop-up-title">
+          <h2 id="calendar-feed-title" className="min-w-0 text-xl font-bold sideways:text-base">
             Add to my calendar
           </h2>
+          <button type="button" onClick={() => dialog.current?.close()} aria-label="Close" className="pop-up-close">
+            <CloseIcon />
+          </button>
+        </div>
+        <div className="pop-up-body space-y-4">
           <p className="text-sm text-slate-600">
             Your quizzes, tests and homework due dates, in Google Calendar, Apple Calendar or any calendar app. The link is
             private to you: anyone with it can see your due dates, so don&rsquo;t share it.
@@ -150,15 +157,16 @@ export function CalendarFeed({
             </p>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
-            <div className="flex flex-wrap gap-2">
+        </div>
+        <div className="pop-up-strip">
+            <div className="mr-auto flex flex-wrap gap-2">
               {!link && (
-                <button type="button" onClick={make} disabled={pending} className={on ? secondaryButtonClass : primaryButtonClass}>
+                <button type="button" onClick={make} disabled={pending} aria-busy={pending} className={on ? secondaryButtonClass : primaryButtonClass}>
                   {pending ? "Making…" : on ? "Make a new link" : "Make my calendar link"}
                 </button>
               )}
               {link && (
-                <button type="button" onClick={make} disabled={pending} className={secondaryButtonClass}>
+                <button type="button" onClick={make} disabled={pending} aria-busy={pending} className={secondaryButtonClass}>
                   {pending ? "Making…" : "Make a new link"}
                 </button>
               )}
@@ -166,17 +174,16 @@ export function CalendarFeed({
                 <button
                   type="button"
                   onClick={turnOff}
-                  disabled={pending}
-                  className="rounded-md px-2 py-1 text-sm font-medium text-red-700 hover:bg-red-50"
+                  disabled={pending} aria-busy={pending}
+                  className="btn btn-remove"
                 >
                   Turn off calendar link
                 </button>
               )}
             </div>
-            <button type="button" onClick={() => dialog.current?.close()} className="text-sm font-medium text-slate-600 hover:text-slate-900">
+            <button type="button" onClick={() => dialog.current?.close()} className={secondaryButtonClass}>
               Close
             </button>
-          </div>
         </div>
       </dialog>
     </>

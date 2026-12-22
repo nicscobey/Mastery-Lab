@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
+import { Message } from "@/app/ui/message";
 import { useInBrowser } from "@/app/ui/local-time";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
 import { applySemesterRules, saveQuarterDates, saveSemesterRules, undoSemesterRules } from "@/lib/semester-actions";
@@ -150,7 +151,8 @@ export function RulesForm({ courseId, school, applied, draft, reach }: { courseI
       )}
       <SavedCheck state={save.state} error={save.error} />
       {waiting && (
-        <div role="status" className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" data-testid="rules-pending">
+        <Message kind="warn" role="status" testId="rules-pending">
+          <div className="flex flex-wrap items-center gap-3">
           <span className="min-w-0 flex-1 basis-56">
             <strong className="font-semibold">Not applied yet.</strong> Applying can change the class grades of {reach}. Closed semesters keep theirs.
           </span>
@@ -160,7 +162,8 @@ export function RulesForm({ courseId, school, applied, draft, reach }: { courseI
           <button type="button" className={primaryButtonClass} disabled={busy !== null || save.state === "saving" || problem !== null} onClick={() => act("apply")}>
             {busy === "apply" ? "Applying…" : "Apply"}
           </button>
-        </div>
+          </div>
+        </Message>
       )}
       {error && (
         <p role="alert" className="text-sm text-red-700">

@@ -3,6 +3,7 @@ import { expect, test, type Download, type Page } from "@playwright/test";
 import { unzipSync } from "fflate";
 import { PDFDocument } from "pdf-lib";
 import { gradeInDb, seedGraderClass, setReleaseInDb, type GraderClass } from "./grader-seed";
+import { acceptConfirm } from "./helpers";
 import { seed } from "./seed-data";
 
 // G2, what the student sees (docs/review/grader-student-view.md): before
@@ -60,8 +61,8 @@ test("1. before the teacher shows scores, the student sees “Not scored yet” 
 test("2. the teacher shows scores, downloads one copy and the period's zip, each with comments", async ({ page }) => {
   await signIn(page, g.teacherEmail);
   await page.goto(`/classes/${g.courseId}/hand-ins/${g.handInId}?tab=results`);
-  page.once("dialog", (d) => void d.accept());
   await page.getByTestId("hand-in-show-scores").click();
+  await acceptConfirm(page);
   await expect(page.getByTestId("hand-in-released")).toBeVisible();
 
   // The zip: both students, by name, each PDF with a comments page added.

@@ -1,5 +1,6 @@
 "use client";
 
+import { askConfirm } from "@/app/ui/confirm";
 import { pictureIds, plainText } from "@/lib/question-pictures";
 import Link from "next/link";
 import { useActionState, useCallback, useId, useRef, useState, useTransition } from "react";
@@ -111,9 +112,9 @@ export function TestQuestions({
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]" aria-busy={pending}>
-      <section aria-labelledby="test-questions" className="min-w-0 rounded-xl border border-slate-300 bg-white">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-100 px-5 py-4">
-          <h2 id="test-questions" className="font-semibold text-slate-900">
+      <section aria-labelledby="test-questions" className="min-w-0 panel">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 bar px-5 py-4">
+          <h2 id="test-questions" className="text-xl font-bold">
             Questions
           </h2>
           <span className="text-sm text-slate-600" data-testid="test-totals">
@@ -239,7 +240,7 @@ function ItemRow({
             onClick={() => onMove("up")}
             disabled={first}
             aria-label={`Move ${label} up`}
-            className="rounded px-1.5 py-0.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+            className="rounded px-1.5 py-0.5 text-slate-500 hover:bg-slate-100 disabled:cursor-not-allowed disabled:text-slate-500"
           >
             ↑
           </button>
@@ -248,7 +249,7 @@ function ItemRow({
             onClick={() => onMove("down")}
             disabled={last}
             aria-label={`Move ${label} down`}
-            className="rounded px-1.5 py-0.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+            className="rounded px-1.5 py-0.5 text-slate-500 hover:bg-slate-100 disabled:cursor-not-allowed disabled:text-slate-500"
           >
             ↓
           </button>
@@ -323,9 +324,9 @@ function AddQuestions({
 }) {
   const [tab, setTab] = useState<AddTab>("pick");
   return (
-    <section aria-labelledby="add-questions" className="rounded-xl border border-slate-300 bg-white">
-      <div className="border-b border-slate-100 px-5 py-4">
-        <h2 id="add-questions" className="font-semibold text-slate-900">
+    <section aria-labelledby="add-questions" className="panel">
+      <div className="bar px-5 py-4">
+        <h2 id="add-questions" className="text-xl font-bold">
           Add questions
         </h2>
         <div role="tablist" aria-label="Add questions" className="mt-3 flex gap-1.5">
@@ -342,9 +343,7 @@ function AddQuestions({
               role="tab"
               aria-selected={tab === t}
               onClick={() => setTab(t)}
-              className={`inline-flex h-8 items-center rounded-full border px-3 text-sm font-medium ${
-                tab === t ? "border-brand-600 bg-brand-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-              }`}
+              className="chip"
             >
               {label}
             </button>
@@ -615,11 +614,11 @@ function WriteFields({
   const uploading = pictures.busy(inUse);
   const pictureFailed = pictures.failed(inUse);
 
-  function chooseType(next: "choice" | "choices" | "number" | "blanks") {
+  async function chooseType(next: "choice" | "choices" | "number" | "blanks") {
     if (next === answerType) return;
     const filled = choices.filter((c) => c.body.trim()).length;
-    if (next === "blanks" && filled > 0 && answerType !== "number" && !window.confirm(`Switch to fill in the blanks? Saving removes the ${filled} ${filled === 1 ? "choice" : "choices"}.`)) return;
-    if (next === "number" && answerType !== "blanks" && filled > 0 && !window.confirm(`Switch to a number answer? Saving removes the ${filled} ${filled === 1 ? "choice" : "choices"}.`)) return;
+    if (next === "blanks" && filled > 0 && answerType !== "number" && !(await askConfirm({ message: `Switch to fill in the blanks? Saving removes the ${filled} ${filled === 1 ? "choice" : "choices"}.`, action: "Switch" }))) return;
+    if (next === "number" && answerType !== "blanks" && filled > 0 && !(await askConfirm({ message: `Switch to a number answer? Saving removes the ${filled} ${filled === 1 ? "choice" : "choices"}.`, action: "Switch" }))) return;
     // One answer <-> All that apply keeps what is marked right.
     if (next === "choices" && answerType === "choice" && correct !== null && rightKeys.length === 0 && choices[correct]) setRightKeys([choices[correct].key]);
     if (next === "choice" && answerType === "choices") {
@@ -645,7 +644,7 @@ function WriteFields({
         pictures={pictures}
         blanks={{ onKeys: onBlankKeys, canAdd: answerType === "blanks", count: blankKeys.length }}
       />
-      <div role="radiogroup" aria-label="Answer type" className="inline-flex flex-wrap rounded-lg border border-slate-300 p-0.5" data-testid="answer-type">
+      <div role="radiogroup" aria-label="Answer type" className="segments max-w-full flex-wrap" data-testid="answer-type">
         {(["choice", "choices", "number", "blanks"] as const).map((t) => (
           <button
             key={t}
@@ -653,7 +652,7 @@ function WriteFields({
             role="radio"
             aria-checked={answerType === t}
             onClick={() => chooseType(t)}
-            className={`rounded-md px-3 py-1.5 text-sm font-medium ${answerType === t ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-100"}`}
+            className="segment"
             data-testid={`answer-type-${t}`}
           >
             {t === "choice" ? "One answer" : t === "choices" ? "All that apply" : t === "number" ? "Number" : "Fill in the blanks"}
@@ -836,7 +835,7 @@ function WriteFields({
           {uploading ? "Not saved yet: a picture is still uploading…" : "Not saved yet: a picture didn't upload. Retry it or remove it."}
         </p>
       )}
-      <button type="submit" disabled={pending || uploading || pictureFailed} className={primaryButtonClass}>
+      <button type="submit" disabled={pending || uploading || pictureFailed} aria-busy={pending} className={primaryButtonClass}>
         {pending ? "Saving…" : "Save and add to test"}
       </button>
     </form>

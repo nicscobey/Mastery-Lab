@@ -1,5 +1,6 @@
 "use client";
 
+import { askConfirm, tell } from "@/app/ui/confirm";
 import Link from "next/link";
 import { useActionState, useCallback, useId, useRef, useState } from "react";
 import { useFreshAfterSubmit } from "@/app/ui/use-fresh-after-submit";
@@ -132,12 +133,12 @@ function EditorFields({
   const [shuffle, setShuffle] = useState(initial?.shuffleChoices ?? true);
   const [answerType, setAnswerType] = useState<AnswerType>(initial?.answerType ?? "choice");
 
-  function chooseType(next: AnswerType) {
+  async function chooseType(next: AnswerType) {
     if (next === answerType) return;
     const filled = choices.filter((c) => c.body.trim()).length;
     // Choices aren't thrown away until saving; still, say so first.
     if ((next === "number" || next === "blanks") && answerType !== "number" && answerType !== "blanks" && filled > 0
-        && !window.confirm(`Switch to ${next === "number" ? "a number answer" : "fill in the blanks"}? Saving removes the ${filled} ${filled === 1 ? "choice" : "choices"}.`)) return;
+        && !(await askConfirm({ message: `Switch to ${next === "number" ? "a number answer" : "fill in the blanks"}? Saving removes the ${filled} ${filled === 1 ? "choice" : "choices"}.`, action: "Switch" }))) return;
     // One answer <-> All that apply keeps what is marked right: the one right
     // choice becomes the first ticked box, and the first ticked box becomes the one.
     if (next === "choices" && answerType === "choice" && correct !== null && rightKeys.size === 0) {
@@ -278,7 +279,7 @@ function EditorFields({
         />
       </div>
 
-      <div role="radiogroup" aria-label="Answer type" className="inline-flex flex-wrap rounded-lg border border-slate-300 p-0.5" data-testid="answer-type">
+      <div role="radiogroup" aria-label="Answer type" className="segments max-w-full flex-wrap" data-testid="answer-type">
         {(["choice", "choices", "number", "blanks"] as const).map((t) => (
           <button
             key={t}
@@ -286,7 +287,7 @@ function EditorFields({
             role="radio"
             aria-checked={answerType === t}
             onClick={() => chooseType(t)}
-            className={`rounded-md px-3 py-1.5 text-sm font-medium ${answerType === t ? "bg-slate-900 text-white" : "text-slate-700 hover:bg-slate-100"}`}
+            className="segment"
             data-testid={`answer-type-${t}`}
           >
             {TYPE_LABEL[t]}
@@ -426,7 +427,7 @@ function EditorFields({
             if (!file || index === null) return;
             const added = pictures.add(file);
             if (!added) {
-              window.alert("That picture can't be used. Use a PNG, JPEG, GIF or WebP file under 10 MB.");
+              void tell("That picture can't be used. Use a PNG, JPEG, GIF or WebP file under 10 MB.");
               return;
             }
             const old = choices[index]?.picture;
@@ -500,19 +501,19 @@ function EditorFields({
       <div className="flex flex-wrap items-center gap-3">
         {status === null || status === "draft" ? (
           <>
-            <button type="submit" name="intent" value="activate" disabled={pending || uploading || pictureFailed} className={primaryButtonClass}>
+            <button type="submit" name="intent" value="activate" disabled={pending || uploading || pictureFailed} aria-busy={pending} className={primaryButtonClass}>
               {pending ? "Saving…" : "Save and activate"}
             </button>
-            <button type="submit" name="intent" value="draft" disabled={pending || uploading || pictureFailed} className={secondaryButtonClass}>
+            <button type="submit" name="intent" value="draft" disabled={pending || uploading || pictureFailed} aria-busy={pending} className={secondaryButtonClass}>
               Save as draft
             </button>
           </>
         ) : (
-          <button type="submit" name="intent" value="draft" disabled={pending || uploading || pictureFailed} className={primaryButtonClass}>
+          <button type="submit" name="intent" value="draft" disabled={pending || uploading || pictureFailed} aria-busy={pending} className={primaryButtonClass}>
             {pending ? "Saving…" : "Save changes"}
           </button>
         )}
-        <Link href={skillPath(courseId, objectiveId)} className="text-sm font-medium text-slate-600 hover:text-slate-900">
+        <Link href={skillPath(courseId, objectiveId)} className="btn btn-plain">
           Cancel
         </Link>
       </div>

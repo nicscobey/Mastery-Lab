@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 // the old period page redirects here with it.
 export default function StudentsPage({ params, searchParams }: PageProps<"/classes/[id]/students">) {
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <Suspense fallback={<ClassSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id }, query]) => (
           <Students courseId={id} periodId={typeof query.period === "string" ? query.period : null} />
@@ -64,7 +64,7 @@ async function Students({ courseId, periodId }: { courseId: string; periodId: st
 
       <section aria-labelledby="periods" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="periods" className="text-base font-semibold text-slate-900">
+          <h2 id="periods" className="text-xl font-bold text-slate-900">
             {selected ? "Period" : "Periods"}
           </h2>
           <Link href={managePeriodsPath(courseId)} className={secondaryButtonClass}>
@@ -72,7 +72,7 @@ async function Students({ courseId, periodId }: { courseId: string; periodId: st
           </Link>
         </div>
         {cards.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-300 bg-white px-5 py-6 text-sm text-slate-600">
+          <div className="empty-state px-5 py-6 text-sm">
             This class has no open periods. Add one from Manage periods.
           </div>
         ) : (

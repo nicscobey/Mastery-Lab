@@ -682,7 +682,7 @@ export default function DensityLab({ access }: { access: LabAccess }) {
   const choiceBox = useRef<HTMLDivElement>(null);
 
   return (
-    <div ref={shell} className={immersive ? `${fallback ? "fixed inset-0 z-[100]" : "h-full w-full"} isolate bg-slate-900` : "flex min-h-0 flex-1 flex-col"} data-testid="lab-shell">
+    <div ref={shell} className={immersive ? `${fallback ? "fixed inset-0 z-[100]" : "h-full w-full"} isolate lab-scene bg-slate-900` : "flex min-h-0 flex-1 flex-col"} data-testid="lab-shell">
       {!immersive ? (
         <StartCard title="Density of an unknown metal" briefing={DENSITY_BRIEFING} onlyMode={onlyMode} freeHint="Measure anything, in any order" backHref={labPageHref("density", assignmentId)} onEnter={(m) => void enterLab(m)} />
       ) : (

@@ -1,8 +1,9 @@
 @import "tailwindcss";
+@import "./look.css";
 
 :root {
-  --background: #f8fafc; /* slate-50 */
-  --foreground: #0f172a; /* slate-900 */
+  --background: #ffffff;
+  --foreground: #0b1b2e;
 }
 
 @theme inline {
@@ -19,9 +20,6 @@
   than Tailwind's indigo/emerald.
 */
 @theme {
-  --color-brand-50: #eef4fa;
-  --color-brand-100: #d9e6f2;
-  --color-brand-200: #b3cde5;
   --color-brand-300: #80aad0;
   --color-brand-400: #4d84b8;
   --color-brand-500: #1f5f99;
@@ -67,14 +65,14 @@ body {
     -webkit-appearance: none;
     appearance: none;
     flex-shrink: 0;
-    width: 1.125rem;
-    height: 1.125rem;
+    width: 1.375rem;
+    height: 1.375rem;
     margin: 0;
-    border: 1.5px solid var(--color-slate-400);
+    border: 2px solid var(--color-navy);
     background-color: #fff;
     background-position: center;
     background-repeat: no-repeat;
-    background-size: 0.75rem;
+    background-size: 0.9375rem;
     cursor: pointer;
     vertical-align: middle;
     transition: background-color 120ms, border-color 120ms, box-shadow 120ms;
@@ -88,10 +86,6 @@ body {
   input:where([type="checkbox"], [type="radio"]):hover:not(:disabled) {
     border-color: var(--check, var(--color-brand-500));
   }
-  input:where([type="checkbox"], [type="radio"]):focus-visible {
-    outline: 2px solid var(--color-brand-300);
-    outline-offset: 2px;
-  }
   input:where([type="checkbox"]):checked {
     border-color: var(--check, var(--color-brand-600));
     background-color: var(--check, var(--color-brand-600));
@@ -104,18 +98,18 @@ body {
   }
   input:where([type="radio"]):checked {
     border-color: var(--check, var(--color-brand-600));
-    background-color: var(--check, var(--color-brand-600));
-    box-shadow: inset 0 0 0 3px #fff;
+    background-color: #fff;
+    background-image: radial-gradient(circle, var(--check, var(--color-brand-600)) 0 50%, transparent 55%);
+    background-size: 100%;
   }
   input:where([type="checkbox"], [type="radio"]):disabled {
     cursor: not-allowed;
     border-color: var(--color-slate-300);
     background-color: var(--color-slate-100);
   }
-  input:where([type="checkbox"], [type="radio"]):checked:disabled,
-  input:where([type="checkbox"]):indeterminate:disabled {
-    border-color: var(--color-brand-300);
-    background-color: var(--color-brand-300);
+  input:where([type="checkbox"]):is(:checked, :indeterminate):disabled {
+    border-color: var(--color-busy);
+    background-color: var(--color-busy);
   }
 }
 
@@ -129,7 +123,7 @@ select:not([multiple]):not([size]) {
   -webkit-appearance: none;
   appearance: none;
   padding-inline: 0.625rem 2rem;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23334155' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%230b1b2e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 0.625rem center;
   background-size: 0.875rem;

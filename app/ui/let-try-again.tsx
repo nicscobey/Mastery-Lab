@@ -17,7 +17,7 @@ export function LetTryAgain({ periodTestId, studentId, name, reload = false }: {
       <span className="font-medium text-amber-800">Locked out (wrong codes)</span>
       <button
         type="button"
-        className="rounded-md border border-slate-300 bg-white px-2 py-1 font-medium whitespace-nowrap text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+        className="btn btn-small btn-plain whitespace-nowrap"
         disabled={busy}
         aria-label={`Let ${name} try the access code again`}
         onClick={async () => {

@@ -24,7 +24,7 @@ export function ReplayTutorialsButton() {
 
   return (
     <div>
-      <button type="button" onClick={replay} disabled={pending} className={secondaryButtonClass} data-testid="replay-tutorials">
+      <button type="button" onClick={replay} disabled={pending} aria-busy={pending} className={secondaryButtonClass} data-testid="replay-tutorials">
         {pending ? "Resetting…" : "Show tutorials again"}
       </button>
       {message && (

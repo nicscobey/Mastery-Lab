@@ -1,3 +1,4 @@
+import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -20,7 +21,7 @@ export const metadata: Metadata = {
 // reopen a class's periods in one place.
 export default function ManagePeriodsPage({ params }: PageProps<"/classes/[id]/periods">) {
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <Suspense fallback={<ClassSkeleton />}>{params.then(({ id }) => <ManagePeriods courseId={id} />)}</Suspense>
     </main>
   );
@@ -35,18 +36,20 @@ async function ManagePeriods({ courseId }: { courseId: string }) {
 
   return (
     <div className="space-y-6">
-      <nav aria-label="Breadcrumb" className="text-sm text-slate-500">
-        <Link href={classPath(courseId)} className="font-medium text-slate-600 hover:text-slate-900">
-          {content.course.name}
-        </Link>
-        {" / "}
-        <Link href={classStudentsPath(courseId)} className="font-medium text-slate-600 hover:text-slate-900">
-          Students
-        </Link>
-        {" / "}
-        <span className="text-slate-700">Manage periods</span>
-      </nav>
-      <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Manage periods</h1>
+      <PageTop>
+        <nav aria-label="Breadcrumb" className="text-sm text-slate-500">
+          <Link href={classPath(courseId)} className="font-medium text-slate-600 hover:text-slate-900">
+            {content.course.name}
+          </Link>
+          {" / "}
+          <Link href={classStudentsPath(courseId)} className="font-medium text-slate-600 hover:text-slate-900">
+            Students
+          </Link>
+          {" / "}
+          <span className="text-slate-700">Manage periods</span>
+        </nav>
+        <h1 className="page-title">Manage periods</h1>
+      </PageTop>
 
       <Card title="Periods" description="Each period has its own roster and class code.">
         {open.length === 0 ? (

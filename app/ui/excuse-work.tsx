@@ -1,5 +1,6 @@
 "use client";
 
+import { askConfirm } from "@/app/ui/confirm";
 import { useRef, useState, useTransition } from "react";
 import { useInBrowser } from "@/app/ui/local-time";
 import { useToast } from "@/app/ui/toast";
@@ -27,7 +28,7 @@ function useExcuse({ courseId, activityId, studentId, name, title, onDone }: Wor
       setError(null);
       let r = await setWorkExcused(courseId, activityId, studentId, excused);
       if (r.inProgress) {
-        if (!window.confirm(`${name} is partway through ${title}. Excusing it hands in what's done so far. Excuse it?`)) return;
+        if (!(await askConfirm({ message: `${name} is partway through ${title}. Excusing it hands in what's done so far. Excuse it?`, action: "Excuse" }))) return;
         r = await setWorkExcused(courseId, activityId, studentId, excused, true);
       }
       if (r.error) return setError(r.error);

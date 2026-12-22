@@ -150,8 +150,8 @@ test("Add to my calendar: a private link that works signed out; Make a new link 
   expect((await fetchFeed(first)).status()).toBe(404);
   expect((await fetchFeed(second)).status()).toBe(200);
 
-  acceptConfirm(page, "Turn off your calendar link? Calendars using it stop getting your due dates.");
   await dialog.getByRole("button", { name: "Turn off calendar link" }).click();
+  await acceptConfirm(page, "Turn off your calendar link? Calendars using it stop getting your due dates.");
   await expect(dialog.getByRole("button", { name: "Make my calendar link" })).toBeVisible();
   expect((await fetchFeed(second)).status()).toBe(404);
   await signedOut.close();

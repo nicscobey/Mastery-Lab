@@ -284,7 +284,7 @@ function CanvasImportSteps({
             name="file"
             type="file"
             accept=".zip,application/zip"
-            disabled={pending || !inBrowser}
+            disabled={pending || !inBrowser} aria-busy={pending}
             onChange={(e) => {
               void onFile(e.target.files?.[0]);
               // Allow choosing the same file again later.
@@ -377,10 +377,10 @@ function CanvasImportSteps({
                   {bank.questions.map((q, n) => (
                     <li
                       key={q.sourceId}
-                      className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
+                      className="rounded-lg border border-slate-200 bg-white p-4"
                       data-testid="import-preview-question"
                     >
-                      <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                      <p className="text-xs font-semibold text-slate-500">
                         Question {n + 1}
                       </p>
                       <PreviewText text={q.prompt} pictures={q.pictures} className="mt-1 text-slate-900" />
@@ -433,7 +433,7 @@ function CanvasImportSteps({
                       </ul>
                       {q.explanation && (
                         <div className="mt-3 rounded-md bg-slate-50 px-3 py-2" data-testid="import-preview-feedback">
-                          <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                          <p className="text-xs font-semibold text-slate-500">
                             Feedback shown after answering
                           </p>
                           <PreviewText text={q.explanation} pictures={q.pictures} className="mt-1 text-slate-700" />
@@ -571,14 +571,14 @@ function CanvasImportSteps({
                 </p>
               )}
               <div className="flex flex-wrap items-center gap-4">
-                <button type="button" onClick={runImport} disabled={pending || !picturesReady} className={primaryButtonClass}>
+                <button type="button" onClick={runImport} disabled={pending || !picturesReady} aria-busy={pending} className={primaryButtonClass}>
                   {progress
                     ? `Importing ${progress.done} of ${progress.total}…`
                     : picturesReady
                       ? `Import ${bank.questions.length} questions`
                       : "Getting pictures ready…"}
                 </button>
-                <Link href={classUnitsPath(courseId, "skills")} className="text-sm font-medium text-slate-600 hover:text-slate-900">
+                <Link href={classUnitsPath(courseId, "skills")} className="btn btn-plain">
                   Cancel
                 </Link>
               </div>

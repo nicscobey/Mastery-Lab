@@ -14,11 +14,13 @@ export const metadata: Metadata = {
 // and it stops after 15 minutes or once they hand in.
 export default function PhoneHandInPage({ params }: PageProps<"/h/[token]">) {
   return (
+    <div className="panel p-5">
     <Suspense fallback={<p className="text-center text-sm text-slate-600">Loading…</p>}>
       {params.then(({ token }) => (
         <Phone token={token} />
       ))}
     </Suspense>
+    </div>
   );
 }
 

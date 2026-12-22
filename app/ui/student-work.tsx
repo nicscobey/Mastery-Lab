@@ -25,11 +25,11 @@ export const studentSkillsPath = (courseId: string) => `/classes/${courseId}/ski
  */
 export function KindLabel({ kind = "practice", testKind }: { kind?: "practice" | "lab" | "test" | "video" | "handin" | "resource"; testKind?: "quiz" | "test" }) {
   const word = kind === "test" ? (testKind === "quiz" ? "Quiz" : "Test") : kind === "resource" ? "Read" : undefined;
-  return <KindTag kind={kind} word={word} width="sm:w-20" />;
+  return <KindTag kind={kind} word={word} tile />;
 }
 
 function LinkedResources({ a }: { a: StudentAssignment }) {
-  return <LinkedResourceLine kind={a.kind} resources={a.resources} className="relative z-10 basis-full text-sm text-slate-600 sm:pl-24" />;
+  return <LinkedResourceLine kind={a.kind} resources={a.resources} className="relative z-10 basis-full text-sm text-slate-600 sm:pl-34" />;
 }
 
 /**
@@ -37,7 +37,7 @@ function LinkedResources({ a }: { a: StudentAssignment }) {
  * a phone); its buttons and "Stuck? Review:" links sit above it.
  */
 export const ROW_LINK =
-  "block truncate font-medium text-slate-900 hover:text-brand-700 after:absolute after:inset-0 after:content-['']";
+  "block truncate font-semibold text-slate-900 hover:underline after:absolute after:inset-0 after:content-['']";
 
 /** A resource in a unit: something to read, never due (R3). */
 export function ResourceRow({ r }: { r: StudentResourceItem }) {
@@ -54,7 +54,7 @@ export function ResourceRow({ r }: { r: StudentResourceItem }) {
           ✓ Opened
         </span>
       )}
-      <Link href={studentResourcePath(r.id)} className="relative z-10 w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800">
+      <Link href={studentResourcePath(r.id)} className="relative z-10 w-24 text-right text-sm font-semibold text-brand-700 underline underline-offset-2">
         {r.opened ? "Read again" : "Read"} &rarr;
       </Link>
     </li>
@@ -172,7 +172,7 @@ export function AssignmentRow({ a, showClass = true }: { a: StudentAssignment; s
           {statusWord(a)}
         </span>
       ) : (
-        <Link href={action.href} className="relative z-10 w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800">
+        <Link href={action.href} className="relative z-10 w-24 text-right text-sm font-semibold text-brand-700 underline underline-offset-2">
           {action.label} &rarr;
         </Link>
       )}
@@ -233,7 +233,7 @@ function LabRow({
       ) : shown.kind === "past_due" ? (
         <span className="relative z-10 w-24 text-right text-sm font-medium text-amber-700">{shown.text}</span>
       ) : (
-        <Link href={action.href} className="relative z-10 w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800">
+        <Link href={action.href} className="relative z-10 w-24 text-right text-sm font-semibold text-brand-700 underline underline-offset-2">
           {action.label} &rarr;
         </Link>
       )}
@@ -279,7 +279,7 @@ function HandInRow({ a, action, showClass }: { a: StudentAssignment; action: Ret
           Handed in
         </Link>
       ) : (
-        <Link href={action.href} className="min-w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800">
+        <Link href={action.href} className="min-w-24 text-right text-sm font-semibold text-brand-700 underline underline-offset-2">
           {a.state === "past_due" ? "Past due · hand in" : action.label} &rarr;
         </Link>
       )}
@@ -311,7 +311,7 @@ function VideoRow({ a, action, showClass }: { a: StudentAssignment; action: Retu
           {a.video?.excused && !a.video.finished ? "Excused" : a.video && a.video.questionsTotal > 0 ? "Finished" : "Watched"}
         </Link>
       ) : (
-        <Link href={action.href} className="relative z-10 min-w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800">
+        <Link href={action.href} className="relative z-10 min-w-24 text-right text-sm font-semibold text-brand-700 underline underline-offset-2">
           {a.state === "past_due" ? "Past due · watch" : action.label} &rarr;
         </Link>
       )}
@@ -350,7 +350,7 @@ function TestRow({
       </div>
       <span className="relative z-10 w-[21rem] max-w-full text-sm text-slate-600 tabular-nums">{testLine(t)}</span>
       {t.anotherAttempt ? (
-        <Link href={action.href} className="relative z-10 min-w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800" data-testid="test-another-attempt">
+        <Link href={action.href} className="relative z-10 min-w-24 text-right text-sm font-semibold text-brand-700 underline underline-offset-2" data-testid="test-another-attempt">
           {action.label} &rarr;
         </Link>
       ) : t.status === "submitted" ? (
@@ -366,7 +366,7 @@ function TestRow({
           Opens <LocalTime value={t.opensAt} />
         </span>
       ) : (
-        <Link href={action.href} className="relative z-10 w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800">
+        <Link href={action.href} className="relative z-10 w-24 text-right text-sm font-semibold text-brand-700 underline underline-offset-2">
           {action.label} &rarr;
         </Link>
       )}
@@ -378,7 +378,7 @@ function TestRow({
 const CHIP_TONE = {
   proficient: "border-accent-200 bg-accent-50 text-accent-800",
   developing: "border-amber-200 bg-amber-50 text-amber-800",
-  not_started: "border-slate-200 bg-white text-slate-600",
+  not_started: "border-itemline bg-white text-slate-600",
 } as const;
 const CHIP_MARK = { proficient: "✓", developing: "◐", not_started: "○" } as const;
 
@@ -391,7 +391,7 @@ export function SkillChip({ skill }: { skill: Pick<StudentSkill, "title" | "stat
     >
       <span aria-hidden="true">{CHIP_MARK[skill.state]}</span>
       {skill.title}
-      <span className="font-normal opacity-80">· {SKILL_STATE_WORDS[skill.state]}</span>
+      <span className="font-normal">· {SKILL_STATE_WORDS[skill.state]}</span>
     </span>
   );
 }

@@ -7,8 +7,8 @@ import type { RaceInfo } from "@/lib/quest";
 
 export function PeriodRace({ race, who }: { race: RaceInfo; who: "student" | "teacher" }) {
   return (
-    <section className="rounded-xl border border-sky-200 bg-white px-4 py-3" data-testid="period-race" aria-labelledby="period-race-title">
-      <h3 id="period-race-title" className="text-sm font-bold text-slate-900">
+    <section className="panel p-5" data-testid="period-race" aria-labelledby="period-race-title">
+      <h3 id="period-race-title" className="panel-title">
         Period race{race.unitTitle ? `: ${race.unitTitle}` : ""}
       </h3>
       <p className="text-xs text-slate-600">
@@ -23,8 +23,8 @@ export function PeriodRace({ race, who }: { race: RaceInfo; who: "student" | "te
               {shortPeriod(p.label)}
               {p.mine && <span className="sr-only"> (your period)</span>}
             </span>
-            <span className="h-3 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
-              <span className={`block h-full rounded-full ${p.mine ? "bg-sky-600" : "bg-sky-300"}`} style={{ width: `${p.pct}%` }} />
+            <span className="h-3 overflow-hidden rounded-full border border-box bg-white" aria-hidden="true">
+              <span className={`block h-full rounded-full ${p.mine ? "bg-navy" : "bg-[#6f9cc7]"}`} style={{ width: `${p.pct}%` }} />
             </span>
             <span className="text-right tabular-nums text-slate-800">{p.pct}%</span>
           </li>

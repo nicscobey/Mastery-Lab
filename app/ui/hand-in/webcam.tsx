@@ -192,7 +192,7 @@ export function Webcam({
   // With no page found the button still works: the student decides, and the hand-in page checks the picture.
   const canTake = state.kind === "live" && (good || noPage) && room > 0;
   return (
-    <section aria-labelledby="webcam-heading" className="space-y-3 rounded-xl border border-slate-300 bg-white p-4" data-testid="webcam">
+    <section aria-labelledby="webcam-heading" className="space-y-3 panel p-4" data-testid="webcam">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id="webcam-heading" className="text-sm font-semibold text-slate-900">
           This computer&rsquo;s camera
@@ -241,7 +241,7 @@ export function Webcam({
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(meter * 100)}
-              className="h-2 w-full overflow-hidden rounded-full bg-slate-200"
+              className="h-2 w-full overflow-hidden rounded-full border border-box bg-white"
               data-testid="webcam-meter"
             >
               <div className={`h-full ${good ? "bg-emerald-500" : "bg-amber-500"}`} style={{ width: `${Math.round(meter * 100)}%` }} />

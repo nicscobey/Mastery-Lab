@@ -75,6 +75,7 @@ export const SPEC_PAGES = {
   '92-close-semester.both': ['login', 'admin', 'classes/*', 'classes/*/grades/**'],
   '93-quarters.both': ['login', 'admin', 'classes/*/grades/**', 'classes/*/settings/**', 'classes/*/practice/**'],
   '87-class-grade.both': ['login', 'classes/*', 'classes/*/grades/**', 'classes/*/students/*/**'],
+  '88-look': ['', 'login', 'signup', 'classes', 'classes/*/**', 'assignments/*', 'labs', 'profile/**'],
   '46-change-period.both': ['assignments/*/**', 'classes/*/grades/**', 'classes/*/students/**', 'login'],
 };
 
@@ -84,7 +85,7 @@ const FULL = [
   /^app\/\([a-z]+\)\/layout\.tsx$/,
   /^app\/(error|global-error|not-found)\.tsx$/,
   /^app\/\([a-z]+\)\/(error|not-found)\.tsx$/,
-  /^app\/globals\.css$/,
+  /^app\/(globals|look)\.css$/,
   /^proxy\.ts$/,
   /^next\.config\.ts$/,
   /^package(-lock)?\.json$/,

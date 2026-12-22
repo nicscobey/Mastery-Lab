@@ -1,3 +1,4 @@
+import { PageTop } from "@/app/ui/page-top";
 import Link from "next/link";
 import { Card } from "@/app/ui/card";
 import { LinkStudentForm } from "@/app/ui/link-student-form";
@@ -30,13 +31,15 @@ export async function ParentHome() {
 
   return (
     <div data-testid="parent-home">
-      <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
-        Family
-      </h1>
-      <p className="mt-1 text-sm text-slate-600">
-        What your student sees: their classes, what&apos;s due and their skill
-        levels. You can look, not change anything.
-      </p>
+      <PageTop>
+        <h1 className="page-title">
+          Family
+        </h1>
+        <p className="mt-1 text-sm text-slate-600">
+          What your student sees: their classes, what&apos;s due and their skill
+          levels. You can look, not change anything.
+        </p>
+      </PageTop>
       <div className="mt-8 space-y-6">
         {shown.map(({ id, view }) => (
           <StudentSummary key={id} id={id} view={view} />

@@ -188,7 +188,7 @@ function FinalizeBar({ assignmentId, data }: { assignmentId: string; data: Grade
         {counts.finalized} finalized · {counts.ready} ready to finalize · {counts.notDue} not due yet
         {counts.unreviewed > 0 && <> · <span className="font-medium text-amber-700">{counts.unreviewed} need review</span></>}
       </p>
-      <button type="button" onClick={run} disabled={pending || counts.ready === 0} className={primaryButtonClass}>
+      <button type="button" onClick={run} disabled={pending || counts.ready === 0} aria-busy={pending} className={primaryButtonClass}>
         {pending ? "Finalizing…" : counts.ready === 0 ? "Nothing to finalize" : `Finalize ${counts.ready} ${counts.ready === 1 ? "grade" : "grades"}`}
       </button>
       {summary && (
@@ -232,7 +232,7 @@ function ExtendPanel({ assignmentId, row }: { assignmentId: string; row: Gradebo
         </label>
         <input id={`${id}-reason`} name="reason" required maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} className={`${inputClass} mt-1`} />
       </div>
-      <button type="submit" disabled={pending} className={secondaryButtonClass}>
+      <button type="submit" disabled={pending} aria-busy={pending} className={secondaryButtonClass}>
         {pending ? "Saving…" : "Extend"}
       </button>
       <div className="sm:col-span-3">
@@ -283,7 +283,7 @@ function AdjustPanel({ assignmentId, row }: { assignmentId: string; row: Gradebo
           </label>
           <input id={`${id}-explanation`} name="explanation" maxLength={2000} value={explanation} onChange={(e) => setExplanation(e.target.value)} className={`${inputClass} mt-1`} />
         </div>
-        <button type="submit" disabled={pending} className={secondaryButtonClass}>
+        <button type="submit" disabled={pending} aria-busy={pending} className={secondaryButtonClass}>
           {pending ? "Saving…" : "Save grade"}
         </button>
         <Message state={state} />
@@ -336,7 +336,7 @@ function ReviewPanel({ assignmentId, row }: { assignmentId: string; row: Gradebo
           What did you check? (only you see it)
         </label>
         <input id={`${id}-note`} name="note" required maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} className={inputClass} />
-        <button type="submit" disabled={pending} className={secondaryButtonClass}>
+        <button type="submit" disabled={pending} aria-busy={pending} className={secondaryButtonClass}>
           {pending ? "Saving…" : "Mark as reviewed"}
         </button>
         <Message state={state} />

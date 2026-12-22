@@ -217,7 +217,7 @@ export function HomeCalendar({
           </button>
         </div>
         <div className="flex items-center gap-2">
-          <div role="group" aria-label="Calendar view" className="inline-flex rounded-lg border border-slate-300 p-0.5">
+          <div role="group" aria-label="Calendar view" className="segments">
             {(["month", "week"] as const).map((m) => (
               <button
                 key={m}
@@ -361,9 +361,9 @@ export function HomeCalendar({
 }
 
 const navButton =
-  "rounded-md border border-slate-300 bg-white px-2 py-1 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-brand-500";
+  "btn btn-small btn-plain";
 const segmentClass = (on: boolean) =>
-  `rounded-md px-3 py-1 text-sm font-medium ${on ? "bg-brand-600 text-white" : "text-slate-700 hover:bg-slate-100"}`;
+  `segment ${on ? "bg-navy text-white" : ""}`;
 
 const chunk = <T,>(a: T[], n: number) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 
@@ -413,7 +413,7 @@ function DayCell({
       onClick={() => open(d)}
       className={`min-w-0 cursor-pointer border-r border-slate-200 p-1.5 text-left last:border-r-0 outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-inset ${
         tall ? "min-h-40" : "min-h-24"
-      } ${noSchool ? "bg-slate-100" : inView ? "bg-white" : "bg-slate-50/60"} ${isOpen ? "ring-2 ring-brand-300 ring-inset" : ""}`}
+      } ${noSchool ? "bg-slate-100" : inView ? "bg-white" : "bg-slate-50/60"} ${isOpen ? "ring-3 ring-navy ring-inset" : ""}`}
       data-testid="calendar-day"
       data-day={dayKey(d)}
       data-no-school={noSchool || undefined}
@@ -421,12 +421,12 @@ function DayCell({
       <div className="flex items-center justify-between gap-1">
         <span
           className={`inline-flex size-6 items-center justify-center rounded-full text-xs ${
-            isToday ? "bg-brand-600 font-semibold text-white" : inView ? "text-slate-700" : "text-slate-400"
+            isToday ? "bg-navy font-semibold text-white" : inView ? "text-slate-900" : "text-slate-500"
           }`}
         >
           {d.getDate()}
         </span>
-        {noSchool && <span className="truncate text-[11px] font-medium text-slate-500">No school</span>}
+        {noSchool && <span className="truncate text-xs font-medium text-slate-500">No school</span>}
       </div>
       <ul className="mt-1 space-y-0.5">
         {items.slice(0, max).map((i) => (
@@ -435,7 +435,7 @@ function DayCell({
               href={i.href}
               tabIndex={-1}
               onClick={(e) => e.stopPropagation()}
-              className={`block truncate rounded border-l-[3px] bg-slate-50 px-1 py-0.5 text-[11px] leading-tight text-slate-900 hover:bg-brand-50 ${
+              className={`block truncate rounded border-l-4 bg-paleblue px-1 py-0.5 text-xs leading-tight text-slate-900 hover:bg-brand-50 ${
                 i.bold ? "font-bold" : ""
               }`}
               style={{ borderLeftColor: classColorHex(i.color) }}
@@ -447,7 +447,7 @@ function DayCell({
             </Link>
           </li>
         ))}
-        {items.length > max && <li className="px-1 text-[11px] font-medium text-slate-600">+{items.length - max} more</li>}
+        {items.length > max && <li className="px-1 text-xs font-medium text-slate-600">+{items.length - max} more</li>}
       </ul>
     </div>
   );
@@ -524,7 +524,7 @@ function PhoneWeek({
           if (list.length === 0 && !off) return null;
           return (
             <section key={dayKey(d)} aria-label={dayLabel(d, list.length, off)}>
-              <h4 className="text-xs font-semibold tracking-wide text-slate-600 uppercase">
+              <h4 className="text-xs font-semibold text-slate-600">
                 {d.toLocaleDateString("en-US", {
                   weekday: "long",
                   month: "short",

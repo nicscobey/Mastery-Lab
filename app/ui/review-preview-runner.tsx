@@ -1,5 +1,6 @@
 "use client";
 
+import { PageTop } from "@/app/ui/page-top";
 import { QuestionText } from "@/app/ui/question-text";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
@@ -172,29 +173,31 @@ export function ReviewPreviewRunner({
 
   return (
     <div ref={areaRef} className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="truncate text-xl font-semibold text-slate-900">Preview: {preview.title}</h1>
-          <p className="mt-1 text-sm text-slate-600" data-testid="preview-tally">
-            {tally.answered} answered, {tally.correct} right · proficient in {masteredCount} of {objectives.length}{" "}
-            skills
-          </p>
+      <PageTop>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="page-title">Preview: {preview.title}</h1>
+            <p className="mt-1 text-sm text-slate-600" data-testid="preview-tally">
+              {tally.answered} answered, {tally.correct} right · proficient in {masteredCount} of {objectives.length}{" "}
+              skills
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <StudentTools
+              item={`preview:${preview.id}`}
+              sheetIds={assignment?.sheets ?? preview.sheets}
+              calculator={preview.calculator}
+              container={areaRef}
+            />
+            {tally.answered > 0 && (
+              <button type="button" onClick={restart} className={secondaryButtonClass}>
+                Start over
+              </button>
+            )}
+            {exit}
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <StudentTools
-            item={`preview:${preview.id}`}
-            sheetIds={assignment?.sheets ?? preview.sheets}
-            calculator={preview.calculator}
-            container={areaRef}
-          />
-          {tally.answered > 0 && (
-            <button type="button" onClick={restart} className={secondaryButtonClass}>
-              Start over
-            </button>
-          )}
-          {exit}
-        </div>
-      </div>
+      </PageTop>
 
       <p className="rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-900" data-testid="preview-note">
         This is what students see. Nothing is saved, and no class is affected. Students also have to stay in full
@@ -218,10 +221,10 @@ export function ReviewPreviewRunner({
         </Card>
       ) : (
         <Card className="p-6">
-          <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">
+          <p className="text-base font-bold text-slate-900">
             {objectives.find((o) => o.id === card.objectiveId)?.title}
           </p>
-          <div className="mt-2 text-lg text-slate-900" data-testid="preview-prompt">
+          <div className="mt-3 text-xl text-slate-900 sm:text-2xl sm:leading-normal" data-testid="preview-prompt">
             {card.layout && card.question.blanks ? (
               <BlanksText
                 html={card.question.promptHtml}
@@ -259,19 +262,11 @@ export function ReviewPreviewRunner({
                 const multi = card.question.correctChoiceIds;
                 const isSelected = multi ? ticked.includes(c.id) : selected === c.id;
                 const isCorrect = multi ? multi.includes(c.id) : c.id === card.question.correctChoiceId;
-                const tone = checked
-                  ? isCorrect
-                    ? "border-accent-500 bg-accent-50"
-                    : isSelected
-                      ? "border-red-400 bg-red-50"
-                      : "border-slate-200 opacity-70"
-                  : isSelected
-                    ? "border-brand-500 bg-brand-50"
-                    : "border-slate-200 hover:border-slate-300 hover:bg-slate-50";
+                const tone = checked ? (isCorrect ? "answer-right" : isSelected ? "answer-wrong" : "answer-other") : isSelected ? "answer-on" : "";
                 return (
                   <label
                     key={c.id}
-                    className={`flex cursor-pointer items-start gap-3 rounded-lg border-2 px-4 py-3 transition-colors ${tone}`}
+                    className={`answer ${tone}`}
                   >
                     {multi ? (
                       <input
@@ -294,19 +289,15 @@ export function ReviewPreviewRunner({
                         className="sr-only"
                       />
                     )}
-                    <span
-                      className={`flex size-6 shrink-0 items-center justify-center ${multi ? "rounded-md" : "rounded-full"} text-xs font-semibold ${
-                        isSelected || (checked && isCorrect) ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600"
-                      }`}
-                    >
+                    <span className={`answer-letter ${multi ? "rounded-md" : "rounded-full"}`}>
                       {LETTERS[i]}
                     </span>
                     <span className="min-w-0 flex-1">
                       <QuestionText as="span" text={c.body} html={c.body_html} pictures={card.question.pictures} className="whitespace-pre-wrap text-slate-900" label="Picture in the choice" />
                     </span>
-                    {checked && isCorrect && <span className="text-sm font-medium text-accent-700">Correct answer</span>}
+                    {checked && isCorrect && <span className="text-sm font-bold text-accent-700">Correct answer</span>}
                     {checked && isSelected && !isCorrect && (
-                      <span className="text-sm font-medium text-red-700">Your answer</span>
+                      <span className="text-sm font-bold text-red-700">Your answer</span>
                     )}
                   </label>
                 );

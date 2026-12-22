@@ -66,13 +66,34 @@ const KIND_ICON: Record<BoardActivity["kind"], React.ReactNode> = {
   text: <path d="M3 4h10M3 8h10M3 12h6" />,
 };
 
+/** A kind's icon by itself (menus). */
+export function KindIcon({ kind, className = "size-5" }: { kind: BoardActivity["kind"]; className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 16 16"
+      className={`shrink-0 ${className}`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {KIND_ICON[kind]}
+    </svg>
+  );
+}
+
 export function KindTag({
   kind,
+  tile = false,
   width = "sm:w-24",
   word: own,
 }: {
   kind: BoardActivity["kind"];
   testKind?: "quiz" | "test";
+  /** In a list of work: the icon on a light blue square. */
+  tile?: boolean;
   width?: string;
   /** Another word for the kind (students see "Quiz" or "Test", not "Assessment"). */
   word?: string;
@@ -82,20 +103,15 @@ export function KindTag({
     return <span className={`inline-block w-24 rounded-md px-2 py-0.5 text-center text-xs font-semibold ${PILL[kind]}`}>{word}</span>;
   }
   return (
-    <span className={`inline-flex ${width} shrink-0 items-center gap-1.5 text-xs font-medium text-slate-600`}
+    <span className={`inline-flex ${tile ? "sm:w-30" : width} shrink-0 items-center gap-2 text-xs font-medium text-slate-600`}
       title={word} data-kind-tag={kind}>
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 16 16"
-        className="size-4 shrink-0 text-slate-500"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        {KIND_ICON[kind]}
-      </svg>
+      {tile ? (
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-lightblue text-navy">
+          <KindIcon kind={kind} />
+        </span>
+      ) : (
+        <KindIcon kind={kind} className="size-4" />
+      )}
       {/* At phone width only the icon shows, so the title has room; the word is still read out. */}
       <span className="sr-only sm:not-sr-only">{word}</span>
     </span>

@@ -386,7 +386,7 @@ export const VideoPlayer = forwardRef<
           type="button"
           onClick={toggle}
           disabled={!ready}
-          className="inline-flex h-9 min-w-20 items-center justify-center rounded-lg bg-brand-600 px-3 font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
+          className="btn btn-small btn-main min-w-20"
           data-testid="video-play"
         >
           {playing ? "Pause" : "Play"}
@@ -396,7 +396,7 @@ export const VideoPlayer = forwardRef<
           onClick={() => seekTo(time - 5)}
           disabled={!ready}
           aria-label="Back 5 seconds"
-          className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          className="btn btn-small btn-plain"
         >
           −5 s
         </button>
@@ -405,7 +405,7 @@ export const VideoPlayer = forwardRef<
           onClick={() => seekTo(time + 5)}
           disabled={!ready}
           aria-label="Forward 5 seconds"
-          className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          className="btn btn-small btn-plain"
         >
           +5 s
         </button>
@@ -441,7 +441,7 @@ export const VideoPlayer = forwardRef<
               aria-pressed={captions}
               onClick={switchCaptions}
               disabled={!ready}
-              className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+              className="btn btn-small btn-plain"
             >
               Captions {captions ? "on" : "off"}
             </button>

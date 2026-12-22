@@ -32,7 +32,7 @@ function Playground() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Rich text (test page)</h1>
+        <h1 className="page-title">Rich text (test page)</h1>
         <SaveStatusPill audience="Only you can see this draft" />
       </div>
       <div>

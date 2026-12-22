@@ -1,3 +1,4 @@
+import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import { QuestionText } from "@/app/ui/question-text";
 import Link from "next/link";
@@ -31,7 +32,7 @@ const LETTERS = CHOICE_LETTERS;
 // own score with a note.
 export default function TestPaperPage({ params }: PageProps<"/classes/[id]/tests/[testId]/attempts/[attemptId]">) {
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <Suspense fallback={<ClassSkeleton />}>
         {params.then(({ id, testId, attemptId }) => (
           <Paper courseId={id} testId={testId} attemptId={attemptId} />
@@ -52,43 +53,45 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
 
   return (
     <>
-      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-        <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
-          {content.course.name}
-        </Link>
-        <span aria-hidden>/</span>
-        <Link href={testPath(courseId, testId)} className="font-medium hover:text-slate-900">
-          {test.title}
-        </Link>
-        <span aria-hidden>/</span>
-        <span className="text-slate-900">{paper.studentName}</span>
-      </nav>
+      <PageTop>
+        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
+          <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
+            {content.course.name}
+          </Link>
+          <span aria-hidden>/</span>
+          <Link href={testPath(courseId, testId)} className="font-medium hover:text-slate-900">
+            {test.title}
+          </Link>
+          <span aria-hidden>/</span>
+          <span className="text-slate-900">{paper.studentName}</span>
+        </nav>
 
-      <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900">
-        {paper.studentName}: {test.title}
-      </h1>
-      <p className="mt-1 text-sm text-slate-600" data-testid="paper-summary">
-        {paper.attempts.length > 1 && `Attempt ${paper.attemptNumber} · `}
-        {paper.paper
-          ? `Scored on paper${paper.paperVersion !== null ? `, version ${paper.paperVersion}` : ""}: ${percentLabel(paper.scorePercent ?? 0)}`
-          : submitted && paper.override?.percent !== null && paper.override?.percent !== undefined
-          ? `${percentLabel(paper.override.percent)} (set by you; graded ${percentLabel(paper.computedPercent ?? 0)})`
-          : submitted && paper.pointsEarned !== null && paper.pointsPossible !== null
-            ? `${scoreLabel(paper.pointsEarned, paper.pointsPossible)} points · ${percentLabel(paper.scorePercent ?? 0)}`
-            : paper.pausedAt
-              ? "Paused"
-              : "In progress"}
-        {paper.paper ? " · typed in " : " · started "}
-        <LocalTime value={paper.startedAt} />
-        {!paper.paper && paper.submittedAt && ` · time used ${durationLabel(paper.startedAt, paper.submittedAt)}`}
-        {paper.status === "submitted_by_timer" && " · submitted when time ran out"}
-        {paper.status === "submitted_by_teacher" && !paper.paper && " · submitted by you"}
-        {paper.extraTime && ` · ${paper.extraTime}× time`}
-      </p>
+        <h1 className="mt-1 page-title">
+          {paper.studentName}: {test.title}
+        </h1>
+        <p className="mt-1 text-sm text-slate-600" data-testid="paper-summary">
+          {paper.attempts.length > 1 && `Attempt ${paper.attemptNumber} · `}
+          {paper.paper
+            ? `Scored on paper${paper.paperVersion !== null ? `, version ${paper.paperVersion}` : ""}: ${percentLabel(paper.scorePercent ?? 0)}`
+            : submitted && paper.override?.percent !== null && paper.override?.percent !== undefined
+            ? `${percentLabel(paper.override.percent)} (set by you; graded ${percentLabel(paper.computedPercent ?? 0)})`
+            : submitted && paper.pointsEarned !== null && paper.pointsPossible !== null
+              ? `${scoreLabel(paper.pointsEarned, paper.pointsPossible)} points · ${percentLabel(paper.scorePercent ?? 0)}`
+              : paper.pausedAt
+                ? "Paused"
+                : "In progress"}
+          {paper.paper ? " · typed in " : " · started "}
+          <LocalTime value={paper.startedAt} />
+          {!paper.paper && paper.submittedAt && ` · time used ${durationLabel(paper.startedAt, paper.submittedAt)}`}
+          {paper.status === "submitted_by_timer" && " · submitted when time ran out"}
+          {paper.status === "submitted_by_teacher" && !paper.paper && " · submitted by you"}
+          {paper.extraTime && ` · ${paper.extraTime}× time`}
+        </p>
+      </PageTop>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
         {paper.paper && paper.questions.length === 0 ? (
-          <p className="rounded-xl border border-slate-300 bg-white p-5 text-sm text-slate-600" data-testid="paper-on-paper">
+          <p className="panel p-5 text-sm text-slate-600" data-testid="paper-on-paper">
             This attempt was done on a printed copy, so its answers aren&rsquo;t online: only the score you typed in.
           </p>
         ) : (
@@ -122,7 +125,7 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
                   <PassageView html={q.passage.html} fold />
                 </li>
               )}
-              <li className="rounded-xl border border-slate-300 bg-white p-5">
+              <li className="panel p-5">
                 <p className="text-sm font-semibold text-slate-500">
                   Question {q.position} · {q.points} {q.points === 1 ? "point" : "points"} ·{" "}
                   {!answered ? (

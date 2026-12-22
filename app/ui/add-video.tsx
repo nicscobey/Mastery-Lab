@@ -81,7 +81,7 @@ export function AddVideoPanel({
     <form
       onSubmit={submit}
       aria-labelledby={`${id}-title`}
-      className="space-y-4 rounded-xl border border-slate-300 bg-white p-5 shadow-xs"
+      className="space-y-4 panel p-5"
       data-testid="add-video"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -170,7 +170,7 @@ export function AddVideoPanel({
         </p>
       )}
       <div className="flex justify-end">
-        <button type="submit" className={primaryButtonClass} disabled={pending || !video} data-testid="add-video-submit">
+        <button type="submit" className={primaryButtonClass} disabled={pending || !video} aria-busy={pending} data-testid="add-video-submit">
           {pending ? "Adding…" : "Add video and open it"}
         </button>
       </div>

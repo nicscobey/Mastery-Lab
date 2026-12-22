@@ -16,6 +16,7 @@ export function SignOutButton({ className = "" }: { className?: string }) {
     <button
       type="button"
       disabled={pending}
+      aria-busy={pending}
       onClick={() =>
         startTransition(async () => {
           await signOut();
@@ -25,7 +26,7 @@ export function SignOutButton({ className = "" }: { className?: string }) {
           window.location.href = "/login";
         })
       }
-      className={`rounded-md text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-60 ${className}`}
+      className={`rounded-lg text-sm font-medium text-white hover:bg-white/14 ${className}`}
     >
       {pending ? "Signing out…" : "Sign out"}
     </button>

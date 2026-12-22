@@ -24,8 +24,8 @@ export function WaiveLate({
     <span className="inline-flex flex-col items-end" data-testid="waive-late">
       <button
         type="button"
-        disabled={pending}
-        className="rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap text-brand-700 hover:bg-brand-50 disabled:opacity-60"
+        disabled={pending} aria-busy={pending}
+        className="rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap text-brand-700 hover:bg-brand-50 disabled:cursor-not-allowed disabled:text-slate-500"
         onClick={() =>
           start(async () => {
             const result = await setLateWaiver(courseId, kind, itemId, studentId, !waived);

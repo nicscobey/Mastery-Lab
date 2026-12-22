@@ -1,5 +1,6 @@
 "use client";
 
+import { PageTop } from "@/app/ui/page-top";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
@@ -68,7 +69,7 @@ async function upload(path: string, blob: Blob, contentType: string, onRetry: ()
   }
 }
 
-export function StudentHandIn({ handIn, studentId, now, lateClosed = false }: { handIn: MyHandIn; studentId: string; now: number; /** Its semester is closed to late work. */ lateClosed?: boolean }) {
+export function StudentHandIn({ handIn, studentId, now, back, lateClosed = false }: { handIn: MyHandIn; studentId: string; now: number; back?: React.ReactNode; /** Its semester is closed to late work. */ lateClosed?: boolean }) {
   const closed = lateClosed || (handIn.closeAt !== null && Date.parse(handIn.closeAt) <= now);
   const late = !handIn.excused && handIn.dueAt !== null && Date.parse(handIn.dueAt) < now;
   const latest = handIn.versions[0] ?? null;
@@ -76,8 +77,9 @@ export function StudentHandIn({ handIn, studentId, now, lateClosed = false }: { 
   const showReceipt = latest !== null && handIn.draft.length === 0;
   return (
     <article className="space-y-5" data-testid="student-hand-in">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold text-slate-900">{handIn.title}</h1>
+      <PageTop className="space-y-1">
+        {back}
+        <h1 className="page-title">{handIn.title}</h1>
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-700">
           <span className="rounded-md bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-800">Hand-in</span>
           {handIn.className && <span>{handIn.className}</span>}
@@ -98,13 +100,13 @@ export function StudentHandIn({ handIn, studentId, now, lateClosed = false }: { 
             You can still hand it in until <LocalTime value={handIn.closeAt} />. It will be marked late.
           </p>
         )}
-      </header>
+      </PageTop>
 
       {handIn.excused && <ExcusedNote what="hand-in" still={latest ? undefined : "There's nothing to hand in."} />}
 
       {instructionsHasContent(handIn.instructionsHtml) && (
         <div className="rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm text-slate-800" data-testid="hand-in-instructions">
-          <p className="mb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">From your teacher</p>
+          <p className="mb-1 text-xs font-semibold text-slate-500">From your teacher</p>
           <RichContent html={handIn.instructionsHtml} files={handIn.instructionsFiles} />
         </div>
       )}
@@ -597,7 +599,7 @@ function PageCard({
   onRemove: () => void;
 }) {
   const bad = problem !== null || card.state === "error";
-  const button = "rounded-md px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40";
+  const button = "rounded-md px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:text-slate-500";
   return (
     <li
       className={`flex flex-col overflow-hidden rounded-lg border-2 bg-white ${bad ? "border-red-500" : "border-slate-200"}`}

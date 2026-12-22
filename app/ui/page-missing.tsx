@@ -1,12 +1,16 @@
 import Link from "next/link";
+import { primaryButtonClass } from "@/app/ui/form-styles";
+import { PageTop } from "@/app/ui/page-top";
 
 /** A page that isn't there, or isn't this person's (never says which). */
 export function PageMissing() {
   return (
-    <main className="mx-auto max-w-xl px-4 py-16 text-center sm:px-6">
-      <h1 className="text-xl font-semibold text-slate-900">This page could not be found</h1>
-      <p className="mt-2 text-slate-600">The link may be old, or it may be for a different account.</p>
-      <Link href="/" className="mt-6 inline-block text-sm font-medium text-brand-700 hover:text-brand-800">
+    <main className="mx-auto max-w-xl px-4 pb-16 sm:px-6">
+      <PageTop>
+        <h1 className="page-title">This page could not be found</h1>
+      </PageTop>
+      <p className="text-slate-600">The link may be old, or it may be for a different account.</p>
+      <Link href="/" className={`${primaryButtonClass} mt-6`}>
         Back to Home
       </Link>
     </main>

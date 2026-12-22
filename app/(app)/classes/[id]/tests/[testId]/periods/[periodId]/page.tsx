@@ -1,3 +1,4 @@
+import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import { plainText } from "@/lib/question-pictures";
 import Link from "next/link";
@@ -42,7 +43,7 @@ export const metadata: Metadata = {
 // the score is the attempt that counts, marked when the teacher set it.
 export default function TestResultsPage({ params }: PageProps<"/classes/[id]/tests/[testId]/periods/[periodId]">) {
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <Suspense fallback={<ClassSkeleton />}>
         {params.then(({ id, testId, periodId }) => (
           <Results courseId={id} testId={testId} periodId={periodId} />
@@ -72,53 +73,55 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
 
   return (
     <>
-      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
-        <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
-          {content.course.name}
-        </Link>
-        <span aria-hidden>/</span>
-        <Link href={testPath(courseId, testId)} className="font-medium hover:text-slate-900">
-          {test.title}
-        </Link>
-        <span aria-hidden>/</span>
-        <span className="text-slate-900">{results.periodLabel}</span>
-      </nav>
+      <PageTop>
+        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
+          <Link href={classPath(courseId)} className="font-medium hover:text-slate-900">
+            {content.course.name}
+          </Link>
+          <span aria-hidden>/</span>
+          <Link href={testPath(courseId, testId)} className="font-medium hover:text-slate-900">
+            {test.title}
+          </Link>
+          <span aria-hidden>/</span>
+          <span className="text-slate-900">{results.periodLabel}</span>
+        </nav>
 
-      <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            {test.title}: {results.periodLabel}
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            {results.closesAt ? (
-              <>
-                Closes <LocalTime value={results.closesAt} />
-              </>
-            ) : (
-              "Open until you close it"
-            )}{" "}
-            · Results: {releaseLabel(results.release)}
-            {results.releasedAt && " (released)"}
-            {rows.some((r) => r.attemptsUsed > 1) &&
-              ` · With more than one attempt, ${results.attemptCounts === "latest" ? "the latest counts" : results.attemptCounts === "average" ? "the average counts" : "the highest counts"}`}
-          </p>
+        <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <h1 className="page-title">
+              {test.title}: {results.periodLabel}
+            </h1>
+            <p className="mt-1 text-sm text-slate-600">
+              {results.closesAt ? (
+                <>
+                  Closes <LocalTime value={results.closesAt} />
+                </>
+              ) : (
+                "Open until you close it"
+              )}{" "}
+              · Results: {releaseLabel(results.release)}
+              {results.releasedAt && " (released)"}
+              {rows.some((r) => r.attemptsUsed > 1) &&
+                ` · With more than one attempt, ${results.attemptCounts === "latest" ? "the latest counts" : results.attemptCounts === "average" ? "the average counts" : "the highest counts"}`}
+            </p>
+          </div>
+          {!results.releasedAt && results.release !== "on_submit" && (
+            <ActionButton
+              action={releaseTestResults.bind(null, courseId, results.periodTestId)}
+              label="Release results"
+              pendingLabel="Releasing…"
+              tone="primary"
+              confirmMessage={releaseConfirmText(
+                results.periodLabel,
+                name,
+                // Answers come with a release by hand ("Release results"); "After it closes" keeps them until everyone is done.
+                results.showAnswers && results.release === "manual",
+                stillTakingCount(rows),
+              )}
+            />
+          )}
         </div>
-        {!results.releasedAt && results.release !== "on_submit" && (
-          <ActionButton
-            action={releaseTestResults.bind(null, courseId, results.periodTestId)}
-            label="Release results"
-            pendingLabel="Releasing…"
-            tone="primary"
-            confirmMessage={releaseConfirmText(
-              results.periodLabel,
-              name,
-              // Answers come with a release by hand ("Release results"); "After it closes" keeps them until everyone is done.
-              results.showAnswers && results.release === "manual",
-              stillTakingCount(rows),
-            )}
-          />
-        )}
-      </div>
+      </PageTop>
 
       <dl className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="test-summary">
         <Stat label="Submitted" value={`${counts.submitted} of ${rows.filter((r) => !r.removed && r.status !== "excused").length}`} />
@@ -209,7 +212,7 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-slate-300 bg-white px-4 py-3">
+    <div className="panel px-4 py-3">
       <dt className="text-xs font-medium text-slate-500">{label}</dt>
       <dd className="mt-1 text-xl font-semibold text-slate-900 tabular-nums">{value}</dd>
     </div>

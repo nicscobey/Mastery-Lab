@@ -1,3 +1,4 @@
+import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -14,7 +15,10 @@ export const metadata: Metadata = {
 // + Add to unit) puts it there.
 export default function NewPracticePage({ params, searchParams }: PageProps<"/classes/[id]/practice/new">) {
   return (
-    <main className="mx-auto max-w-xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-5xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+      <PageTop>
+        <h1 className="page-title">New practice</h1>
+      </PageTop>
       <Suspense fallback={<p className="text-sm text-slate-600">Making a draft…</p>}>
         {Promise.all([params, searchParams]).then(([{ id }, query]) => (
           <Make courseId={id} unitId={typeof query.unit === "string" ? query.unit : null} />

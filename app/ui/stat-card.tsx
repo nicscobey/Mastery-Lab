@@ -13,10 +13,10 @@ export function StatCard({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-slate-300 bg-white p-5 shadow-xs">
+    <div className="panel p-5">
       <div className="flex items-center justify-between">
-        <p className="text-sm font-medium text-slate-500">{label}</p>
-        <span className="flex size-8 items-center justify-center rounded-lg bg-slate-50 text-slate-500">
+        <p className="text-base font-bold text-slate-900">{label}</p>
+        <span className="flex size-8 items-center justify-center rounded-lg bg-lightblue text-navy">
           <Icon className="size-[18px]" />
         </span>
       </div>

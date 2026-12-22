@@ -49,7 +49,7 @@ export function SaltySays({
         {line && (
           <p
             key={line}
-            className={`rounded-2xl border border-sky-200 bg-white px-4 py-3 text-base leading-snug text-slate-800 shadow-xs motion-safe:animate-[bubble-in_320ms_ease-out_80ms_both] ${column ? "rounded-t-md" : "rounded-l-md"}`}
+            className={`rounded-2xl border-[1.5px] border-navy bg-white px-4 py-3 text-base leading-snug text-slate-800 motion-safe:animate-[bubble-in_320ms_ease-out_80ms_both] ${column ? "rounded-t-md" : "rounded-l-md"}`}
             data-testid={`${testId}-line`}
           >
             <span className="sr-only">Salty: </span>
@@ -80,20 +80,20 @@ export function MissionHeader({ skill, marks }: { skill: string; marks: boolean[
                 <span
                   className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
                     s.done
-                      ? "bg-sky-700 text-white"
+                      ? "bg-navy text-white"
                       : i === next
-                        ? "border-[3px] border-sky-700 bg-white text-sky-700"
-                        : "border-2 border-slate-300 bg-white text-slate-500"
+                        ? "border-[3px] border-navy bg-white text-navy"
+                        : "border-2 border-box bg-white text-slate-500"
                   }`}
                   data-done={s.done}
                 >
                   {s.done ? "✓" : i + 1}
                 </span>
-                {i < steps.length - 1 && <span className={`h-1 flex-1 ${s.done ? "bg-sky-700" : "bg-slate-200"}`} />}
+                {i < steps.length - 1 && <span className={`h-1 flex-1 ${s.done ? "bg-navy" : "bg-itemline"}`} />}
               </li>
             ))}
           </ol>
-          <div className="mt-1 grid grid-cols-4 text-[11px] leading-tight text-slate-600" aria-hidden="true">
+          <div className="mt-1 grid grid-cols-4 text-xs leading-tight text-slate-600" aria-hidden="true">
             {steps.map((s, i) => (
               <span key={s.label} className={`${i === 0 ? "text-left" : i === steps.length - 1 ? "text-right" : "text-center"} ${i === next ? "font-semibold text-sky-800" : ""}`}>
                 {s.label}
@@ -124,12 +124,13 @@ export function QuestStart({
   stars?: React.ReactNode;
 }) {
   return (
-    <section className="space-y-5 rounded-xl border border-sky-200 bg-sky-50 p-6 shadow-xs" data-testid="quest-start">
-      <h2 className="text-2xl font-extrabold text-slate-900">Today&rsquo;s run: {title}</h2>
+    <section className="panel overflow-hidden" data-testid="quest-start">
+      <h2 className="bar px-5 py-3 text-xl font-bold">Today&rsquo;s run: {title}</h2>
+      <div className="space-y-5 p-5">
       <SaltySays line={startLine(skills)} mood={startMood(skills)} />
       {stars}
       {skills.length > 0 && (
-        <div className="rounded-xl border border-slate-300 bg-white px-4 py-3">
+        <div className="rounded-[10px] border-[1.5px] border-itemline bg-white px-4 py-3">
           <h3 className="text-sm font-bold text-slate-900">Your skills in this practice</h3>
           <ul className="mt-2 space-y-1.5" data-testid="quest-skills">
             {skills.map((s) => (
@@ -149,11 +150,12 @@ export function QuestStart({
         Want a question bigger? Pinch on the trackpad, or use the A&minus; and A+ buttons at the top.
       </p>
       <div className="flex justify-end">
-        <button type="button" onClick={onStart} disabled={pending} className={`${primaryButtonClass} px-6 text-base`} data-tour="enter-fullscreen">
+        <button type="button" onClick={onStart} disabled={pending} aria-busy={pending} className={`${primaryButtonClass} px-6 text-base`} data-tour="enter-fullscreen">
           {pending ? "Loading…" : "Start run"}
         </button>
       </div>
       {error}
+      </div>
     </section>
   );
 }
@@ -182,8 +184,9 @@ export function QuestResults({
   children: React.ReactNode;
 }) {
   return (
-    <section className="space-y-5 rounded-xl border border-sky-200 bg-sky-50 p-6 shadow-xs" data-testid="quest-results">
-      <h1 className="text-2xl font-extrabold text-slate-900">{ended === "idle" ? "This run ended" : "Run complete!"}</h1>
+    <section className="panel overflow-hidden" data-testid="quest-results">
+      <h1 className="bar px-5 py-3 text-xl font-bold">{ended === "idle" ? "This run ended" : "Run complete!"}</h1>
+      <div className="space-y-5 p-5">
       {ended === "idle" && <p className="text-slate-600">It ended after 30 minutes without activity.</p>}
       {reached.map((skill) => (
         <div key={skill} className="flex items-center gap-3 rounded-xl border-2 border-accent-500 bg-accent-50 px-4 py-3" data-testid="quest-reached">
@@ -194,11 +197,11 @@ export function QuestResults({
         </div>
       ))}
       <dl className="grid grid-cols-2 gap-3" data-testid="attempt-score">
-        <div className="rounded-xl border border-slate-300 bg-white px-4 py-3">
+        <div className="rounded-[10px] border-[1.5px] border-itemline bg-white px-4 py-3">
           <dt className="text-xs text-slate-600">Answered</dt>
           <dd className="text-2xl font-extrabold text-slate-900">{answered}</dd>
         </div>
-        <div className="rounded-xl border border-slate-300 bg-white px-4 py-3">
+        <div className="rounded-[10px] border-[1.5px] border-itemline bg-white px-4 py-3">
           <dt className="text-xs text-slate-600">Right</dt>
           <dd className="text-2xl font-extrabold text-slate-900">{correct}</dd>
         </div>
@@ -211,6 +214,7 @@ export function QuestResults({
       )}
       <SaltySays line={line} mood={mood} />
       {children}
+      </div>
     </section>
   );
 }
@@ -263,12 +267,10 @@ export function StarChip({ info }: { info: StarsInfo }) {
   const done = info.today >= info.goal;
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold ${
-        done ? "border-accent-300 bg-accent-50 text-accent-800" : "border-amber-200 bg-amber-50 text-amber-900"
-      }`}
+      className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-bold ${done ? "bg-[#d3eedd] text-[#004a22]" : "bg-late text-lateink"}`}
       data-testid="star-chip"
     >
-      <Star className="size-4 text-amber-500" />
+      <Star />
       <span className="sr-only">Stars today: </span>
       {info.today} / {info.goal} today
       {done && <span className="font-medium">· Goal reached</span>}
@@ -285,7 +287,7 @@ export function HowStars({ goal, intro }: { goal: number; intro: boolean }) {
   const how = howStarsWork(goal);
   return (
     <details
-      className="rounded-xl border border-amber-200 bg-white px-4 py-3 text-sm"
+      className="rounded-[10px] border-[1.5px] border-amber-200 bg-white px-4 py-3 text-sm"
       open={open}
       onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}
       data-testid="how-stars"
@@ -300,7 +302,7 @@ export function HowStars({ goal, intro }: { goal: number; intro: boolean }) {
       {intro && (
         <button
           type="button"
-          className="mt-3 min-h-10 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+          className="mt-3 btn btn-plain"
           onClick={() => {
             setOpen(false);
             void completeTutorial("stars_intro");
@@ -337,7 +339,7 @@ export function StarsSummary({ info }: { info: StarsInfo }) {
   const week = info.days.slice(-7);
   const top = Math.max(1, ...week.map((d) => d.stars));
   return (
-    <div className="rounded-xl border border-amber-200 bg-white px-4 py-3" data-testid="stars-summary">
+    <div className="rounded-[10px] border-[1.5px] border-amber-200 bg-white px-4 py-3" data-testid="stars-summary">
       <p className="inline-flex items-center gap-1.5 font-bold text-slate-900" data-testid="stars-run">
         <Star className="size-5 text-amber-500" />
         {starWord(info.run)} this run
@@ -353,11 +355,11 @@ export function StarsSummary({ info }: { info: StarsInfo }) {
             </span>
             <span className="flex h-12 w-full items-end" aria-hidden="true">
               <span
-                className={`w-full rounded-t ${d.day === info.schoolDay ? "bg-amber-500" : "bg-amber-300"}`}
+                className={`w-full rounded-t ${d.day === info.schoolDay ? "bg-[#7a5200]" : "bg-late"}`}
                 style={{ height: d.stars > 0 ? `${Math.max(8, Math.round((d.stars / top) * 100))}%` : "2px" }}
               />
             </span>
-            <span className={`text-[11px] ${d.day === info.schoolDay ? "font-bold text-slate-900" : "text-slate-600"}`} aria-hidden="true">
+            <span className={`text-xs ${d.day === info.schoolDay ? "font-bold text-slate-900" : "text-slate-600"}`} aria-hidden="true">
               {DAY_LETTERS[i]}
             </span>
           </li>
