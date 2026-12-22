@@ -43,7 +43,7 @@ test.describe("teacher", () => {
     await expect(columns.nth(0)).toContainText("due dates vary");
     await expect(columns.nth(1)).toContainText("Minerals practice");
     await expect(columns.nth(1)).toContainText(/due [A-Z][a-z]{2} \d+/);
-    await expect(page.getByRole("columnheader", { name: /Unit average/ })).toContainText("Averages work that’s past due.");
+    await expect(page.getByRole("columnheader", { name: /Unit average/ })).toContainText("Scores you’ve shared, due or not.");
 
     // Grouped by period, by name within each.
     await expect(page.getByRole("rowheader", { name: e1.label, exact: true })).toBeVisible();
@@ -52,7 +52,7 @@ test.describe("teacher", () => {
     expect(names).toEqual([ada.name, gia.name, lee.name, mo.name, quinn.name]);
   });
 
-  test("cells in words: grade, Missing, Late, Proficient, skills, Not started; averages count only past-due work", async ({ page }) => {
+  test("cells in words: grade, Missing, Late, Proficient, skills, Not started; averages count graded work, due or not", async ({ page }) => {
     await page.goto(gradesUrl);
     await chips(page).getByRole("link", { name: "P1", exact: true }).click();
     await expect(page).toHaveURL(`${gradesUrl}?period=${e1.id}&unit=${earth.units.rocks}`);
@@ -64,7 +64,7 @@ test.describe("teacher", () => {
     await expect(cells(page, mo.name)).toHaveText(["Missing", "Not started"]);
     await expect(row(page, quinn.name)).toHaveCount(0);
 
-    // Minerals isn't due yet: only Rocks counts.
+    // Minerals isn't due yet: it counts only for Gia, who is proficient in all of it.
     await expect(row(page, ada.name).getByTestId("grades-average")).toHaveText("85%");
     await expect(row(page, gia.name).getByTestId("grades-average")).toHaveText("100%");
     await expect(row(page, lee.name).getByTestId("grades-average")).toHaveText("0%");
@@ -77,7 +77,7 @@ test.describe("teacher", () => {
     await expect(average.getByRole("cell")).toHaveText([
       "46.3%",
       "46%2 of 4 proficient",
-      "Not due yet1 of 4 proficient",
+      "100%1 of 4 proficient",
       "46%",
     ]);
     await expect(page.getByText("Click a cell to open that student’s work.")).toBeVisible();
@@ -87,7 +87,7 @@ test.describe("teacher", () => {
     await page.goto(gradesUrl);
     await settled(page);
     await expect(cells(page, quinn.name)).toHaveText(["Not started", "—"]);
-    await expect(row(page, quinn.name).getByTestId("grades-average")).toHaveText("Not due yet");
+    await expect(row(page, quinn.name).getByTestId("grades-average")).toHaveText("None yet");
     const averages = page.getByTestId("grades-period-average");
     await expect(averages.getByRole("rowheader")).toHaveText(["P1 average", "P4 average", "All periods"]);
     // Each period's average closes its group; All periods is last.
@@ -95,7 +95,7 @@ test.describe("teacher", () => {
       .locator("tbody tr, tfoot tr")
       .evaluateAll((rows) => rows.map((r) => r.querySelector("th")?.textContent?.trim() ?? ""));
     expect(order).toEqual([e1.label, ada.name, gia.name, lee.name, mo.name, "P1 average", e4.label, quinn.name, "P4 average", "All periods"]);
-    await expect(averages.nth(1).getByRole("cell").nth(1)).toHaveText("Not due yet0 of 1 proficient");
+    await expect(averages.nth(1).getByRole("cell").nth(1)).toHaveText("None yet0 of 1 proficient");
     await expect(averages.nth(2).getByRole("cell").nth(1)).toHaveText("46%2 of 5 proficient");
   });
 
@@ -145,6 +145,122 @@ test.describe("teacher", () => {
       `${lee.name},Period 1,0,0,0,0,0,1`,
       `${mo.name},Period 1,0,0,0,0,1,0`,
     ]);
+  });
+
+  test("filters: several at once, kept on reload and in the export, never changing an average", async ({ page }) => {
+    await page.goto(gradesUrl);
+    await settled(page);
+    const bar = page.getByTestId("grade-filters");
+    const rows = page.getByTestId("grades-row").getByRole("rowheader");
+    await bar.getByRole("button", { name: "Status" }).click();
+    await bar.getByRole("checkbox", { name: "Missing" }).check();
+    await expect(rows).toHaveText([mo.name]);
+    await expect(page.getByTestId("grades-column")).toHaveCount(1);
+    // Missing or Late: any choice in one filter matches.
+    await bar.getByRole("checkbox", { name: "Late", exact: true }).check();
+    await expect(rows).toHaveText([lee.name, mo.name]);
+    await page.keyboard.press("Escape");
+    await expect(bar.getByRole("checkbox")).toHaveCount(0);
+    // And a student: every filter must match.
+    await bar.getByRole("button", { name: "Students" }).click();
+    await bar.getByRole("searchbox", { name: "Find a student" }).fill(lee.name.toLowerCase());
+    await bar.getByRole("checkbox", { name: lee.name }).check();
+    await expect(rows).toHaveText([lee.name]);
+    await expect(bar.getByRole("status")).toHaveText("Showing 1 of 5 students · 1 of 2 items");
+    // Whole-period numbers, and no student's name in the address.
+    await expect(page.getByTestId("grades-period-average").first().getByRole("cell").first()).toHaveText("46.3%");
+    expect(decodeURIComponent(page.url())).not.toContain(lee.name);
+    await page.reload();
+    await expect(rows).toHaveText([lee.name]);
+    const csv = await (await page.request.get((await page.getByRole("link", { name: "Export CSV" }).getAttribute("href"))!)).text();
+    expect(csv.trim().split("\r\n")).toHaveLength(2);
+
+    await bar.getByRole("button", { name: `Remove filter: ${lee.name}` }).click();
+    await expect(rows).toHaveText([lee.name, mo.name]);
+    await bar.getByRole("button", { name: "Clear filters" }).click();
+    await expect(rows).toHaveCount(5);
+    await bar.getByRole("button", { name: "Type" }).click();
+    await bar.getByRole("checkbox", { name: "Labs" }).check();
+    await expect(page.getByText("Nothing matches these filters.")).toBeVisible();
+    await page.getByRole("link", { name: "Clear filters" }).click();
+    await expect(rows).toHaveCount(5);
+    // Due long ago: nothing. Then from then on: both.
+    await bar.getByRole("button", { name: "Due dates" }).click();
+    await bar.getByLabel("Due on or before").fill("2020-01-01");
+    await expect(page.getByText("Nothing matches these filters.")).toBeVisible();
+    await bar.getByLabel("Due on or before").fill("");
+    await bar.getByLabel("Due on or after").fill("2020-01-01");
+    await expect(page.getByTestId("grades-column")).toHaveCount(2);
+  });
+
+  test("points or percent for one item, and the class's default in Settings", async ({ page }) => {
+    await page.goto(`${gradesUrl}?period=${e1.id}`);
+    const rocks = page.getByRole("group", { name: "Show Rocks practice scores as" });
+    await expect(rocks.getByRole("button", { name: "Percent" })).toHaveAttribute("aria-pressed", "true");
+    await rocks.getByRole("button", { name: "Points" }).click();
+    await expect(cells(page, ada.name).first()).toHaveText("8.5 / 10");
+    await expect(row(page, ada.name).getByTestId("grades-average")).toHaveText("85%");
+
+    // The class's default moves the other item; Rocks already says points.
+    const setView = async (label: string) => {
+      await page.goto(`${cls}/settings`);
+      const setting = page.getByTestId("grade-view-setting");
+      await setting.getByRole("radio", { name: label, exact: true }).check();
+      await expect(setting.getByText("Saved")).toBeVisible();
+      await page.goto(`${gradesUrl}?period=${e1.id}`);
+    };
+    const minerals = page.getByRole("group", { name: "Show Minerals practice scores as" });
+    await setView("Points");
+    await expect(minerals.getByRole("button", { name: "Points" })).toHaveAttribute("aria-pressed", "true");
+    await setView("Points for assessments, percent for the rest");
+    await expect(minerals.getByRole("button", { name: "Percent" })).toHaveAttribute("aria-pressed", "true");
+    await expect(rocks.getByRole("button", { name: "Points" })).toHaveAttribute("aria-pressed", "true");
+    await rocks.getByRole("button", { name: "Percent" }).click();
+    await expect(cells(page, ada.name).first()).toHaveText("85%");
+  });
+
+  test("scrolled right on a narrow screen, the period stays readable; an item's name opens its page", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto(gradesUrl);
+    await settled(page);
+    const label = page.getByRole("rowheader", { name: e1.label, exact: true }).locator("span");
+    const before = (await label.boundingBox())!.x;
+    await page.getByRole("table").evaluate((t) => t.parentElement!.scrollTo({ left: 300 }));
+    expect(await page.getByRole("table").evaluate((t) => t.parentElement!.scrollLeft)).toBeGreaterThan(100);
+    expect(Math.abs((await label.boundingBox())!.x - before)).toBeLessThan(2);
+    // The dropdown arrow has room beside it.
+    const unitPicker = page.getByRole("combobox", { name: "Unit" });
+    expect(await unitPicker.evaluate((el) => parseFloat(getComputedStyle(el).paddingRight))).toBeGreaterThanOrEqual(30);
+    await page.getByTestId("grades-column").first().getByRole("link", { name: "Rocks practice" }).click();
+    await expect(page).toHaveURL(new RegExp(`${cls}/practice/${earth.practice.rocksPractice}$`));
+  });
+
+  test("group by period, off and on: one list by name, remembered, and the export follows", async ({ page }) => {
+    await page.goto(gradesUrl);
+    await settled(page);
+    const names = page.getByTestId("grades-row").getByRole("rowheader");
+    const averages = page.getByTestId("grades-period-average").getByRole("rowheader");
+    const group = page.getByRole("checkbox", { name: "Group by period" });
+    await group.uncheck();
+    await expect(page.getByRole("rowheader", { name: e1.label, exact: true })).toHaveCount(0);
+    await expect(names).toHaveText([`${ada.name}P1`, `${gia.name}P1`, `${lee.name}P1`, `${mo.name}P1`, `${quinn.name}P4`]);
+    await expect(averages).toHaveText(["All periods"]);
+    await page.reload();
+    await expect(averages).toHaveText(["All periods"]);
+    await expect(group).not.toBeChecked();
+    const csv = await (await page.request.get((await page.getByRole("link", { name: "Export CSV" }).getAttribute("href"))!)).text();
+    expect(csv.trim().split("\r\n").slice(1).map((l) => l.split(",").slice(0, 2).join(" "))).toEqual([
+      ...[ada, gia, lee, mo].map((s) => `${s.name} Period 1`),
+      `${quinn.name} Period 4`,
+    ]);
+    // One period on its own has nothing to group.
+    await chips(page).getByRole("link", { name: "P1", exact: true }).click();
+    await expect(averages).toHaveText(["P1 average"]);
+    await expect(group).toHaveCount(0);
+    await page.goto(gradesUrl);
+    await settled(page);
+    await group.check();
+    await expect(averages).toHaveText(["P1 average", "P4 average", "All periods"]);
   });
 
   test("another teacher can't export this class", async ({ browser }) => {

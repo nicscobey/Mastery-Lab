@@ -3,6 +3,8 @@
 // average, and the CSV. Pure functions, safe in client components; the data
 // comes from the gradebook_cells and lab_gradebook_cells views.
 
+import type { GradeView } from "@/lib/grade-view";
+
 /**
  * handed_in: a lab with a score before its deadline (or one that isn't graded).
  * score_pending: a lab handed in by its deadline whose score isn't stored yet;
@@ -64,24 +66,34 @@ export type GradeCell = {
   toGrade?: boolean;
   /** The class has a late and missing policy applied: late work counts (reduced) and Missing has its grade. */
   policyOn?: boolean;
+  /** Scored, and the student can't see it yet: not in their averages until it's shared. */
+  unshared?: boolean;
 };
+
+/** How a cell's score is written: percent, or points out of what the item is worth. */
+export type ShownAs = { as: GradeView; worth: number };
 
 const num2 = (n: number) => String(Math.round(n * 100) / 100);
 
 /** A whole number with a percent sign: "67%". */
 export const percent = (n: number) => `${Math.round(n)}%`;
 
+/** "85%", or "8.5 / 10". A percent when the item is worth nothing. */
+export const scoreText = (pct: number, show?: ShownAs) =>
+  show?.as === "points" && show.worth > 0 ? `${num2((pct * show.worth) / 100)} / ${num2(show.worth)}` : percent(pct);
+
 /**
  * A cell in words (decisions 1, 3, 4): "Proficient", "2 of 3 skills",
  * "Not started" before the deadline or for formative practice; the grade
  * ("67%") or "Missing" after it; "Late: 100%" when late work raised the share.
- * Null means the student had no row: "—".
+ * Null means the student had no row: "—". `show` writes scores as points or as
+ * a percent; without it, a test is points and the rest percent.
  */
-export function cellText(cell: GradeCell | null): { main: string; late: string | null } {
+export function cellText(cell: GradeCell | null, show?: ShownAs): { main: string; late: string | null } {
   if (!cell) return { main: "—", late: null };
   if (cell.status === "excused") return { main: "Excused", late: null };
-  if (cell.policyOn) return policyCellText(cell);
-  const late = cell.latePct === null ? null : `Late: ${percent(cell.latePct)}`;
+  if (cell.policyOn) return policyCellText(cell, show);
+  const late = cell.latePct === null ? null : `Late: ${scoreText(cell.latePct, show)}`;
   switch (cell.status) {
     case "missing":
       return { main: "Missing", late };
@@ -91,14 +103,14 @@ export function cellText(cell: GradeCell | null): { main: string; late: string |
     case "complete":
       return { main: "Complete", late: null };
     case "submitted":
-      if (cell.overridden) return { main: `${percent(cell.currentPct)} (set by you)`, late: null };
-      return { main: cell.points ? `${num2(cell.points.earned)} / ${num2(cell.points.possible)}` : percent(cell.currentPct), late: null };
+      if (cell.overridden) return { main: `${scoreText(cell.currentPct, show)} (set by you)`, late: null };
+      return { main: cell.points && show?.as !== "percent" ? `${num2(cell.points.earned)} / ${num2(cell.points.possible)}` : scoreText(cell.currentPct, show), late: null };
     case "graded":
-      return { main: percent(cell.gradePct ?? 0), late };
+      return { main: scoreText(cell.gradePct ?? 0, show), late };
     case "proficient":
       return { main: "Proficient", late: null };
     case "handed_in":
-      return { main: percent(cell.currentPct), late: null };
+      return { main: scoreText(cell.currentPct, show), late: null };
     case "score_pending":
       return { main: cell.kind === "handin" ? "To grade" : "Handed in · score pending", late: null };
     case "late_score_pending":
@@ -119,27 +131,27 @@ export function cellText(cell: GradeCell | null): { main: string; late: string |
  * deduction ("77%", with "Late −10" under it), Missing shows the missing
  * grade when there is one ("Missing · 50%").
  */
-function policyCellText(cell: GradeCell): { main: string; late: string | null } {
-  const off = cell.lateDeduction && cell.lateDeduction > 0 ? `Late −${num2(cell.lateDeduction)}` : null;
+function policyCellText(cell: GradeCell, show?: ShownAs): { main: string; late: string | null } {
+  const off = cell.lateDeduction && cell.lateDeduction > 0 ? `Late −${num2(show?.as === "points" && show.worth > 0 ? (cell.lateDeduction * show.worth) / 100 : cell.lateDeduction)}` : null;
   const lateWord = off ?? (cell.latePct !== null || cell.status === "late" ? "Late" : null);
   switch (cell.status) {
     case "missing":
-      return { main: cell.gradePct ? `Missing · ${percent(cell.gradePct)}` : "Missing", late: null };
+      return { main: cell.gradePct ? `Missing · ${scoreText(cell.gradePct, show)}` : "Missing", late: null };
     case "late":
       if (cell.gradePct === null) return { main: "Late", late: null };
-      return { main: percent(cell.gradePct), late: lateWord };
+      return { main: scoreText(cell.gradePct, show), late: lateWord };
     case "graded":
-      return { main: percent(cell.gradePct ?? 0), late: lateWord };
+      return { main: scoreText(cell.gradePct ?? 0, show), late: lateWord };
     case "submitted": {
-      const base = cellText({ ...cell, policyOn: false });
+      const base = cellText({ ...cell, policyOn: false }, show);
       return { main: base.main, late: off };
     }
     default:
-      return cellText({ ...cell, policyOn: false });
+      return cellText({ ...cell, policyOn: false }, show);
   }
 }
 
-/** What a cell adds to an average (decision 5): only work that's past due, Missing as its grade (0 without a policy); null when it doesn't count. */
+/** A cell's grade once it's settled: past due (class averages count sooner: itemGrade in lib/class-grade.ts), Missing as its grade (0 without a policy); null when it doesn't count. */
 export function countedGrade(cell: Pick<GradeCell, "status" | "gradePct"> | null): number | null {
   if (!cell) return null;
   if (cell.status === "missing") return cell.gradePct ?? 0;
@@ -153,9 +165,6 @@ export function mean(values: (number | null)[]): number | null {
   const xs = values.filter((v): v is number => v !== null);
   return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
 }
-
-/** A student's average across the columns shown: past-due work only. */
-export const studentAverage = (cells: (GradeCell | null)[]) => mean(cells.map(countedGrade));
 
 /** Proficient in every skill of the practice (for "12 of 29 proficient"). */
 export const allSkillsProficient = (cell: GradeCell | null) =>
@@ -213,8 +222,8 @@ export function columnDue(assignments: { mode: "formative" | "graded"; dueAt: st
 
 export type CsvInput = {
   columns: { title: string }[];
-  rows: { name: string; period: string; cells: (GradeCell | null)[]; extra?: number[]; classGrade?: number | null }[];
-  /** The average of the columns shown; null leaves it out (All units: the class grade says it). */
+  rows: { name: string; period: string; cells: (GradeCell | null)[]; extra?: number[]; classGrade?: number | null; average?: number | null }[];
+  /** The unit average (each row's `average`); null leaves it out (All units: the class grade says it). */
   averageLabel: string | null;
   /** Adds a Class grade column after Period (docs/class-grade-design.md). */
   withClassGrade?: boolean;
@@ -226,8 +235,8 @@ export type CsvInput = {
  * What's on screen as CSV: Student, Period, one column per practice, lab or test
  * (the grade once past due, Missing as 0, else the current share of skills
  * proficient or the best lab score so far; empty for "—" and for a lab
- * whose score is pending), the average
- * (past-due work only), and counts of Missing and Late.
+ * whose score is pending), the unit average
+ * (graded and shared work), and counts of Missing and Late.
  */
 export function gradesCsv({ columns, rows, averageLabel, withClassGrade = false, extraColumns = [] }: CsvInput): string {
   const header = [
@@ -251,13 +260,12 @@ export function gradesCsv({ columns, rows, averageLabel, withClassGrade = false,
         ? ""
         : number(c.status === "complete" ? 100 : (countedGrade(c) ?? c.currentPct)),
     );
-    const avg = studentAverage(r.cells);
     lines.push([
       r.name,
       r.period,
       ...(withClassGrade ? [r.classGrade == null ? "" : number(r.classGrade)] : []),
       ...values,
-      ...(averageLabel === null ? [] : [avg === null ? "" : number(avg)]),
+      ...(averageLabel === null ? [] : [r.average == null ? "" : number(r.average)]),
       String(r.cells.filter((c) => c?.status === "missing").length),
       String(r.cells.filter((c) => c?.latePct != null || c?.status === "late" || c?.status === "late_score_pending").length),
       ...extraColumns.map((_, i) => number(r.extra?.[i] ?? 0)),

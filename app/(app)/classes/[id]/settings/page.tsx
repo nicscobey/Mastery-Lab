@@ -7,6 +7,7 @@ import { ClassSettings } from "@/app/ui/class-settings";
 import { StarExtraCredit } from "@/app/ui/star-extra-credit";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
+import { toCourseGradeView } from "@/lib/grade-view";
 import { getGameSettings } from "@/lib/game-data";
 import { getStarExtraCredit } from "@/lib/star-extra-credit-data";
 import { getGradebookSettings, getLatePolicy } from "@/lib/gradebook-data";
@@ -43,7 +44,7 @@ async function Settings({ courseId }: { courseId: string }) {
     getGameSettings(courseId),
     getCompletedTutorials(),
     getMyStorage(supabase),
-    supabase.from("courses").select("student_unit_view, student_unit_view_switch").eq("id", courseId).maybeSingle(),
+    supabase.from("courses").select("student_unit_view, student_unit_view_switch, grade_view").eq("id", courseId).maybeSingle(),
     getStarExtraCredit(courseId),
     supabase.from("courses").select("photo_sharpness").eq("id", courseId).maybeSingle(),
     getMyFileCleanups(supabase),
@@ -59,6 +60,7 @@ async function Settings({ courseId }: { courseId: string }) {
         showTip={!tutorials.has("autosave_tip")}
         latePolicy={latePolicy}
         game={game}
+        gradeView={toCourseGradeView(unitViewRow.data?.grade_view)}
         unitView={unitView(unitViewRow.data?.student_unit_view)}
         unitViewSwitch={unitViewRow.data?.student_unit_view_switch === true}
         photoCheck={((photo.data?.photo_sharpness as Sharpness | undefined) ?? "normal") as Sharpness}

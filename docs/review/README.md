@@ -32,6 +32,19 @@ the view their teacher picked, List or Week by week, and can't switch unless
 the class allows it (new class setting, off). One migration; the database
 must go first. Review: [`units-view-choice.md`](units-view-choice.md).
 
+# Gradebook feedback (Dec 22, 2026)
+
+Branch `claude/project-thread-g6ai23` (from `main`). Review and hand test:
+`docs/review/gradebook-feedback.md`; design: `docs/class-grade-design.md`.
+Two migrations, database first.
+
+- Averages count work once it's handed in, graded and shared, due or not.
+- Filters on Grades, several at once, with search for students and items.
+- Points or percent for each item, with a default for the class.
+- Group by period can be turned off, for one list by name.
+- Period names stay visible when scrolling right; item names are links.
+- Dropdown arrows have room, everywhere in the app.
+
 # faster-my-tests (Dec 22, 2026)
 
 Branch `faster-my-tests`, from `main`. A student's list of assessments

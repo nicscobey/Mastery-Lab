@@ -1,4 +1,4 @@
-import { countedGrade, pickCell, type CellStatus } from "@/lib/grades";
+import { countedGrade, mean, pickCell, type CellStatus, type GradeCell } from "@/lib/grades";
 
 // The class grade (docs/class-grade-design.md): one calculation, for the
 // teacher's Grades table, a student's page and the student's own Grades page.
@@ -116,9 +116,8 @@ export type ClassGradeItem = {
 };
 
 /**
- * What an item adds to the class grade now; null when it doesn't count. As
- * the Grades table's averages, and work that already has its score counts
- * without waiting for its due date: an assessment, lab or video that's handed
+ * What an item adds to a grade now; null when it doesn't count. Work that
+ * already has its score counts without waiting for its due date: an assessment, lab or video that's handed
  * in, and practice that's proficient in every skill. Practice under way waits.
  */
 export function itemGrade(i: Pick<ClassGradeItem, "graded" | "status" | "gradePct" | "scorePct">): number | null {
@@ -129,6 +128,13 @@ export function itemGrade(i: Pick<ClassGradeItem, "graded" | "status" | "gradePc
   if (i.status === "complete" || i.status === "proficient") return 100;
   return null;
 }
+
+/** The same for a Grades table cell, whether or not the score is shared. */
+export const cellGrade = (cell: GradeCell | null): number | null =>
+  cell && itemGrade({ graded: cell.mode === "graded", status: cell.status, gradePct: cell.gradePct, scorePct: cell.currentPct });
+
+/** The Unit average: what's handed in, graded and shared (and Missing), every item the same. */
+export const unitAverage = (cells: (GradeCell | null)[]): number | null => mean(cells.map((c) => (c?.unshared ? null : cellGrade(c))));
 
 /** One row per item: a moved student's current period's, else the latest opened. */
 export function onePerActivity(items: ClassGradeItem[], currentPeriodId: string): ClassGradeItem[] {

@@ -1742,7 +1742,7 @@ function MoveControls({
           onFocus={fill}
           onChange={(e) => onMoveTo(e.target.value === NO_UNIT ? null : e.target.value)}
           // A long unit name would otherwise stretch the menu over the rest of the row.
-          className="w-24 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-xs text-slate-600"
+          className="w-28 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-xs text-slate-600"
         >
           <option value="" disabled>
             Move to…

@@ -222,6 +222,9 @@ its own design doc before any code. Build in this order:
 - Overall grade override per student, with a reason.
 - Small extras: curve a test (Not applied yet / Apply to N grades / Undo),
   set a default grade for a column.
+- **Built, not live** (branch `claude/project-thread-g6ai23`,
+  `docs/review/gradebook-feedback.md`): filters (Missing, Late and more),
+  points or percent, and names and period labels that stay put.
 - One View menu, remembered per teacher: sort (last name, first name,
   grade), show (everything / only Missing and Late / below a grade),
   columns by (unit order, category, due date), scores as (percent, points,
@@ -283,6 +286,19 @@ turns skill levels into the report-card grade. Never "mastery" on screen.
 
 Skipped on purpose: Canvas Inbox, Attendance, Conferences, Collaborations,
 separate Pages/Files/Outcomes areas, Blueprint courses, analytics charts.
+
+## New ideas (2026-12-22): more contrast on Grades and Units
+
+From Nic's gradebook feedback. Flagged for later: needs a design first.
+
+- **Grades:** rows, period groups, averages and the header are all nearly the
+  same white and gray, so it's hard to tell them apart. Period rows, average
+  rows and the student column need to stand out, and so does the edge where
+  columns slide under the names.
+- **Units:** the same. The unit's header, its days, the cards in each day and
+  "Skills in this unit" run together.
+- Look at the other pages too: Nic called Grades "another example" of it.
+  Best done once, as a change to the shared colors and borders.
 
 ## New ideas (2026-12-21): small things seen in the hand test
 

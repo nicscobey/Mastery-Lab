@@ -10,8 +10,8 @@ later.
 
 **Teacher, Grades tab.** A **Class grade** column right after the student's
 name, whatever unit is shown, with a line above the table saying how it's
-worked out and a link to Settings. When scores the student can't see yet make
-their number different, "Student sees 84%" is under it. Clicking it opens the
+worked out and a link to Settings. It's the same number the student sees; "1
+score not shared" is under it when something waits. Clicking it opens the
 breakdown on the student's page. The export has the same column.
 
 **Teacher, one student's page.** The class grade at the top, each category
@@ -37,7 +37,8 @@ Grades table already shows. The only thing stored is a practice's or lab's point
    skill. Work still under way waits for its due date. Then Missing counts as
    its grade (0% without a late policy); Excused doesn't count. (Nic, Dec 21:
    students see their grade as soon as the first score is graded and
-   published.) The Unit average in Grades is unchanged: past-due work only.
+   published.) The Unit average in Grades follows the same rule, with every
+   item counting the same (Nic, Dec 22; it used to wait for the due date).
 2. **Points, as in Canvas:** a category is the points earned out of the points
    possible in its items that count, so bigger items count more (Nic, Dec 21).
    A late deduction comes off the points earned.
@@ -60,12 +61,51 @@ Grades table already shows. The only thing stored is a practice's or lab's point
 7. **Extra credit for stars** adds points earned to its category, never points
    possible, so a grade can pass 100. It counts from its due date, and only
    once that category has graded work.
-8. **Scores not shared yet** count in the teacher's number, never in the
-   student's. The database blanks them before anything is sent. A graded
+8. **Scores not shared yet** count in nobody's class grade or Unit average,
+   the teacher's included (Nic, Dec 22). They do count in the item's own
+   average at the bottom of its column, so a teacher can see how a class did
+   before sharing. The database blanks them for students before anything is
+   sent. A graded
    hand-in looks the same as an ungraded one until it's shared.
 9. A student who changed periods keeps their earlier work. One who joined
    after something was due isn't Missing for it.
 10. Shown to one decimal place, dropped when it's zero.
+
+## Filters (Nic, Dec 22)
+
+Under the class grade line on Grades: **Students** and **Items** (each with a
+search box), **Status**, **Type**, **Category** and **Due dates**, next to the
+unit picker and the period chips that were there. They cover what Canvas's
+gradebook filters do (assignment groups, modules, sections, status,
+submissions, start and end dates, and search by student or assignment).
+
+- Any number at once. Choices inside one filter add up ("Missing or Late");
+  different filters narrow each other. Each one that's on is a chip with ×.
+- Status keeps the students, then the items, with at least one match.
+- **Filters hide rows and columns. They never change a grade or an average.**
+- They live in the address, so a reload and Export CSV match the screen.
+  Students are ids there, never names.
+- Changing unit clears the Items filter; the rest stay.
+- Empty: "Nothing matches these filters. Clear filters".
+
+## Points or percent (Nic, Dec 22)
+
+Each graded item's column has a **Percent | Points** switch, saved for that
+item. Class settings › **Grades page** has the class's default: points for
+assessments and percent for the rest (as before), Percent, or Points. An item
+with its own choice keeps it when the default changes; choosing what the class
+already does clears it. It only changes how a score is written: no score,
+average or export changes, and students don't see it. Class grade and Unit
+average are always percents. A new class starts with the first choice.
+
+## Group by period (Nic, Dec 22)
+
+With all periods showing, Grades has a **Group by period** checkbox, saved for
+the class and on to start with, as before. Off, it's one list by name: each
+student's period is under their name, and only the all-periods average is at
+the bottom. Export CSV follows the same order. No grade or average changes.
+With one period picked, or a class with only one, there's nothing to group, so
+the checkbox isn't there.
 
 ## How it's read
 

@@ -63,6 +63,25 @@ test("1. the grader saves a score and a note and opens another student, with the
   await expect(page.getByTestId("grader-total")).toHaveValue("4");
   await expect(page.getByLabel("Note to the student")).toHaveValue("Good work on the units.");
   expect(refused.filter((r) => !r.includes("/auth/v1/token"))).toEqual([]);
+
+  // On a slow computer the boxes show before the page's scripts arrive. They
+  // take no typing until then, so a score can't vanish unsaved.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/_next\/static\/.*\.js/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.reload({ waitUntil: "commit" });
+  await expect(page.getByTestId("grader-total")).toHaveValue("4");
+  await expect(page.getByTestId("grader-total")).toBeDisabled();
+  await expect(page.getByLabel("Note to the student")).toBeDisabled();
+  release();
+  await expect(page.getByTestId("grader-total")).toBeEnabled();
+  await page.getByTestId("grader-total").fill("5");
+  await saved();
+  await page.reload();
+  await expect(page.getByTestId("grader-total")).toHaveValue("5");
 });
 
 test.describe(() => {

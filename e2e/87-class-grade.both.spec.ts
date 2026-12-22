@@ -5,8 +5,8 @@ import { seed } from "./seed-data";
 
 // The class grade (docs/class-grade-design.md), on its own class
 // (e2e/grade-fixture.mjs): Practice 40%, Tests 60%. Ana has practice 100, a
-// shared quiz 75 and an unshared quiz 0. She sees 100×.4 + 75×.6 = 85; her
-// teacher, 100×.4 + 37.5×.6 = 62.5.
+// shared quiz 75 and an unshared quiz 0. She and her teacher both see
+// 100×.4 + 75×.6 = 85; with the unshared quiz it would be 62.5.
 test.describe.configure({ mode: "serial" });
 
 type Made = { teacher: string; student: string; anaId: string; courseId: string; periodId: string; handInId: string; labId: string; looseId: string };
@@ -72,14 +72,15 @@ test("the student's page fits a phone", async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
 
-test("the teacher: the column, what the student sees, the breakdown, and a category picked in the notice", async ({ page }) => {
+test("the teacher: the column (shared scores only), the breakdown, and a category picked in the notice", async ({ page }) => {
   await signIn(page, made.teacher);
   await page.goto(`/classes/${made.courseId}/grades?unit=all`);
   await closeTour(page);
   const row = page.getByTestId("grades-row").filter({ hasText: "Ana Ortiz" });
   await expect(page.getByTestId("class-grade-column")).toContainText("Class grade");
-  await expect(row.getByTestId("class-grade")).toContainText("62.5%");
-  await expect(row.getByTestId("class-grade")).toContainText("Student sees 85%");
+  await expect(row.getByTestId("class-grade")).toContainText("85%");
+  await expect(row.getByTestId("class-grade")).toContainText("1 score not shared");
+  await expect(row.getByTestId("grades-cell").filter({ hasText: "Not shared yet" })).toHaveCount(1);
   await expect(page.getByTestId("class-grade-rule")).toContainText("Practice 40% · Tests 60%");
   // One number, not two: All units has no separate average.
   await expect(page.getByRole("columnheader", { name: /average/i })).toHaveCount(0);
@@ -87,8 +88,8 @@ test("the teacher: the column, what the student sees, the breakdown, and a categ
   await row.getByTestId("class-grade").getByRole("link").click();
   await expect(page).toHaveURL(new RegExp(`/students/${made.anaId}.*#class-grade$`));
   const summary = page.getByTestId("student-class-grade");
-  await expect(summary).toContainText("62.5%");
-  await expect(summary.getByTestId("student-sees")).toHaveText("Ana Ortiz sees 85%: 1 score not shared yet.");
+  await expect(summary).toContainText("85%");
+  await expect(summary.getByTestId("not-shared")).toHaveText("1 score isn’t in it: not shared with the student yet.");
 
   // Extra practice (Missing, 0) isn't counted until it has a category: then practice is 50.
   await page.goto(`/classes/${made.courseId}/grades?unit=all`);
@@ -96,7 +97,7 @@ test("the teacher: the column, what the student sees, the breakdown, and a categ
   await notice.getByText("1 graded item isn’t in the class grade: no category").click();
   await notice.getByLabel("Extra practice").selectOption({ label: "Practice" });
   await expect(page.getByTestId("toast")).toContainText("“Extra practice” now counts in Practice.");
-  await expect(row.getByTestId("class-grade")).toContainText("42.5%");
+  await expect(row.getByTestId("class-grade")).toContainText("65%");
   await expect(notice).toHaveCount(0);
 
   // Worth 30 points, not 10, it counts for more: 10 of 40 is 25.
@@ -110,7 +111,7 @@ test("the teacher: the column, what the student sees, the breakdown, and a categ
   await expect(page.getByText(/graded in a period, so it needs a category/)).toBeVisible();
   await expect(page.getByTestId("category").locator("option:checked")).toContainText("Practice");
   await page.goto(`/classes/${made.courseId}/grades?unit=all`);
-  await expect(row.getByTestId("class-grade")).toContainText("32.5%");
+  await expect(row.getByTestId("class-grade")).toContainText("55%");
 });
 
 test("a hand-in and a lab need a category before they're assigned; picking one there is enough", async ({ page }) => {

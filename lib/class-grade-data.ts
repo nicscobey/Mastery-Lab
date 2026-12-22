@@ -20,10 +20,8 @@ export type StudentClassGrade = {
   /** False for a class from another school year: grades show the current one only. */
   currentYear: boolean;
   setup: GradeSetup;
-  /** The class grade from everything returned (for the teacher, unshared scores too). */
+  /** From only the scores shared with the student: the same number for them and their teacher. */
   grade: ClassGrade;
-  /** From only the scores the student can see. */
-  studentSees: ClassGrade;
   /** Graded items, newest first, one per item. */
   items: ClassGradeItem[];
   /** The student's open periods: an item from an old one can't be opened. */
@@ -103,13 +101,14 @@ function toStudentClassGrade(raw: Raw): StudentClassGrade {
     points: Number(x.points),
     possible: Number(x.possible),
   }));
-  const from = (some: ClassGradeItem[]) =>
-    classGrade(setup, some.map((i) => ({ categoryId: i.categoryId, points: i.points, grade: itemGrade(i) })), extra);
   return {
     currentYear: raw.current_year,
     setup,
-    grade: from(items),
-    studentSees: from(items.filter((i) => i.released)),
+    grade: classGrade(
+      setup,
+      items.filter((i) => i.released).map((i) => ({ categoryId: i.categoryId, points: i.points, grade: itemGrade(i) })),
+      extra,
+    ),
     items,
     periodIds: raw.periods,
     extra,
@@ -141,7 +140,7 @@ export type ClassGradeTableSetup = GradeSetup & {
   pointsOf: Map<string, number>;
   /** Extra credit that counts now, by student. */
   extraOf: Map<string, CountedExtra[]>;
-  /** Counted scores students can't see yet: "period:item:student". */
+  /** Scores students can't see yet: "period:item:student". */
   hidden: Set<string>;
 };
 
