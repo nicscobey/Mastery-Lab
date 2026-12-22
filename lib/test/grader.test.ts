@@ -93,3 +93,9 @@ test("hand-in cells in Grades: To grade, the score, a newer version waiting", ()
   assert.equal(handInHandedIn(cell({ status: "graded" })), true);
   assert.equal(handInHandedIn(cell({ status: "missing" })), false);
 });
+
+test("excused students are never left to grade, and never where the grader opens", () => {
+  const excused = roster.map((s) => (s.studentId === "c" ? { ...s, excused: true } : s));
+  assert.equal(rosterLine(excused, "c"), "2 of 3 · 1 left to grade");
+  assert.equal(firstToGrade(excused)?.studentId, "d");
+});

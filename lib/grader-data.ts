@@ -34,6 +34,8 @@ export type GraderStudent = {
   lateDeduction: number;
   lateWaived: boolean;
   gradePct: number | null;
+  /** Excused: whatever it's scored, it doesn't count. */
+  excused: boolean;
 };
 
 const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
@@ -60,7 +62,7 @@ export async function loadGraderStudent(
     supabase.from("hand_in_marks").select("id, page, kind, color, shape, body, number").eq("version_id", v.id).order("created_at"),
     supabase
       .from("hand_in_gradebook_cells")
-      .select("policy_on, late_deduction, late_waived, grade_pct")
+      .select("policy_on, late_deduction, late_waived, grade_pct, status")
       .eq("hand_in_assignment_id", assignmentId)
       .eq("student_id", studentId)
       .maybeSingle(),
@@ -127,6 +129,7 @@ export async function loadGraderStudent(
     lateDeduction: Number(cell.data?.late_deduction ?? 0),
     lateWaived: cell.data?.late_waived === true,
     gradePct: n(cell.data?.grade_pct),
+    excused: cell.data?.status === "excused",
   };
 }
 
@@ -182,6 +185,7 @@ export async function loadGraderSetup(
       name: names.get(c.student_id as string) ?? "A student",
       versionId: (c.version_id as string | null) ?? null,
       graded: c.version_id !== null && c.version_id === c.graded_version_id,
+      excused: c.status === "excused",
       late: c.status === "late" || c.status === "late_score_pending",
     }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.studentId.localeCompare(b.studentId));

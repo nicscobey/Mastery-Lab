@@ -9,6 +9,7 @@ import { ClassSkeleton } from "@/app/ui/class-header";
 import { LetTryAgain } from "@/app/ui/let-try-again";
 import { LocalTime } from "@/app/ui/local-time";
 import { StudentTestManage } from "@/app/ui/test-student-controls";
+import { ExcuseButton } from "@/app/ui/excuse-work";
 import { WaiveLate } from "@/app/ui/waive-late";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
@@ -67,6 +68,7 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
     missing: rows.filter((r) => r.status === "missing").length,
   };
   const name = kindLabel(test.kind).toLowerCase();
+  const graded = test.assignments.some((a) => a.periodId === periodId && a.graded);
 
   return (
     <>
@@ -119,7 +121,7 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
       </div>
 
       <dl className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="test-summary">
-        <Stat label="Submitted" value={`${counts.submitted} of ${rows.filter((r) => !r.removed).length}`} />
+        <Stat label="Submitted" value={`${counts.submitted} of ${rows.filter((r) => !r.removed && r.status !== "excused").length}`} />
         <Stat label="Average" value={avg === null ? "—" : percentLabel(avg)} />
         <Stat label="Median" value={mid === null ? "—" : percentLabel(mid)} />
         <Stat label="In progress · missing" value={`${counts.inProgress} · ${counts.missing}`} />
@@ -146,7 +148,7 @@ async function Results({ courseId, testId, periodId }: { courseId: string; testI
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-800">
                   {rows.map((r) => (
-                    <StudentRow key={r.studentId} courseId={courseId} testId={testId} periodTestId={results.periodTestId} kindWord={name} row={r} />
+                    <StudentRow key={r.studentId} courseId={courseId} testId={testId} periodTestId={results.periodTestId} kindWord={name} row={r} excuse={graded ? { activityId: test.activityId, title: test.title } : null} />
                   ))}
                 </tbody>
               </table>
@@ -220,12 +222,15 @@ function StudentRow({
   periodTestId,
   kindWord,
   row: r,
+  excuse,
 }: {
   courseId: string;
   testId: string;
   periodTestId: string;
   kindWord: string;
   row: ResultRow;
+  /** A graded assessment: students can be excused from it. */
+  excuse: { activityId: string; title: string } | null;
 }) {
   return (
     <tr data-testid="test-result-row" className="align-top">
@@ -250,6 +255,8 @@ function StudentRow({
           ? `${percentLabel(r.scorePercent ?? 0)}`
           : r.status === "submitted" && r.pointsEarned !== null && r.pointsPossible !== null
             ? `${scoreLabel(r.pointsEarned, r.pointsPossible)} · ${percentLabel(r.scorePercent ?? 0)}`
+            : r.status === "excused" && r.scorePercent !== null
+              ? `Scored ${percentLabel(r.scorePercent)}`
             : r.status === "missing"
               ? percentLabel(r.gradePct ?? 0)
               : "—"}
@@ -259,7 +266,7 @@ function StudentRow({
             {deductionLabel(r.lateDeduction)}
           </span>
         )}
-        {r.lateWaived && (
+        {r.lateWaived && r.status !== "excused" && (
           <span className="block text-xs text-slate-500" data-testid="late-waived">
             Late deduction waived
           </span>
@@ -273,7 +280,10 @@ function StudentRow({
       </td>
       <td className="px-5 py-2.5 text-right">
         <div className="flex flex-col items-end gap-1.5">
-          {r.policyOn && (r.lateDeduction > 0 || r.lateWaived) && (
+          {excuse && !r.removed && (
+            <ExcuseButton courseId={courseId} {...excuse} studentId={r.studentId} name={r.name} excused={r.status === "excused"} />
+          )}
+          {r.status !== "excused" && r.policyOn && (r.lateDeduction > 0 || r.lateWaived) && (
             <WaiveLate courseId={courseId} kind="assessment" itemId={periodTestId} studentId={r.studentId} waived={r.lateWaived} />
           )}
           {r.codeLocked && <LetTryAgain periodTestId={periodTestId} studentId={r.studentId} name={r.name} reload />}

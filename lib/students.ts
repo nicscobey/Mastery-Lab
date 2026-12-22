@@ -192,6 +192,8 @@ export type StudentWorkItem = {
   missing: boolean;
   /** Graded, past their deadline, work only after it (the Grades tab's Late). */
   late: boolean;
+  /** Their teacher excused it: it doesn't count. */
+  excused: boolean;
   /** Labs only. */
   lab: { labId: string; activityId: string; status: LabCellStatus; bestPct: number | null; reportAttemptId: string | null } | null;
 };
@@ -304,16 +306,17 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
       .select("assignment_id, status")
       .eq("course_id", courseId)
       .eq("student_id", studentId)
-      .in("status", ["missing", "late"]),
+      .in("status", ["missing", "late", "excused"]),
   ]);
   if (skillLinks.error || progress.error || started.error || missingCells.error) throw new Error("Could not load this student.");
   const totalFor = countBy((skillLinks.data ?? []).map((l) => l.assignment_id));
   const proficientFor = countBy((progress.data ?? []).filter((p) => p.is_mastered).map((p) => p.assignment_id));
   const answeredSet = new Set((progress.data ?? []).filter((p) => p.distinct_answered > 0).map((p) => p.assignment_id as string));
   const startedSet = new Set((started.data ?? []).map((p) => p.assignment_id));
-  const pastDue = (missingCells.data ?? []) as { assignment_id: string; status: "missing" | "late" }[];
+  const pastDue = (missingCells.data ?? []) as { assignment_id: string; status: "missing" | "late" | "excused" }[];
   const missingSet = new Set(pastDue.filter((c) => c.status === "missing").map((c) => c.assignment_id));
   const lateSet = new Set(pastDue.filter((c) => c.status === "late").map((c) => c.assignment_id));
+  const excusedSet = new Set(pastDue.filter((c) => c.status === "excused").map((c) => c.assignment_id));
   const activityFor = new Map(content.activities.map((a) => [a.reviewId, a]));
 
   const work: StudentWorkItem[] = theirAssignments
@@ -335,6 +338,7 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
         started: startedSet.has(a.id),
         missing: missingSet.has(a.id),
         late: lateSet.has(a.id),
+        excused: excusedSet.has(a.id),
         lab: null,
       };
     });
@@ -370,6 +374,7 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
       started: c.status !== "not_started" && c.status !== "missing",
       missing: c.status === "missing",
       late: c.status === "late",
+      excused: c.status === "excused",
       lab: {
         labId: c.lab_id,
         activityId: c.activity_id,

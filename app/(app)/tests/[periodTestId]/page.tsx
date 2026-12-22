@@ -4,6 +4,7 @@ import { LinkedResourceLine } from "@/app/ui/linked-resources";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { ExcusedNote } from "@/app/ui/excused-note";
 import { LocalTime } from "@/app/ui/local-time";
 import { AnswerList, TestRules, TestTaker } from "@/app/ui/test-sitting";
 import { ItemSteps, UnitBackLink } from "@/app/ui/student-item-steps";
@@ -64,6 +65,18 @@ async function StudentTest({ periodTestId, wants }: { periodTestId: string; want
   const practice = test.status === "submitted" && wants === "practice" && next?.kind === "practice";
   if (test.status === "submitted" && !(wants === "next" && next?.kind === "start") && !practice) {
     return <Result test={test} kindWord={kindWord} now={now} />;
+  }
+
+  if (test.excused && !practice) {
+    return (
+      <div className="rounded-xl border border-slate-300 bg-white p-6" data-testid="test-excused">
+        <h1 className="text-2xl font-semibold text-slate-900">{test.title}</h1>
+        <ExcusedNote what={kindWord} still="There's nothing to take." className="mt-3" />
+        <Link href="/" className={`${secondaryButtonClass} mt-5`}>
+          Back to Home
+        </Link>
+      </div>
+    );
   }
 
   if (test.status === "upcoming" || test.status === "closed") {
@@ -156,6 +169,7 @@ async function Result({ test, kindWord, now }: { test: NonNullable<Awaited<Retur
   const page = studentTestPath(test.periodTestId);
   return (
     <div className="space-y-5" data-testid="test-result">
+      {test.excused && <ExcusedNote what={kindWord} />}
       <div className="rounded-xl border border-slate-300 bg-white p-6">
         <h1 className="text-2xl font-semibold text-slate-900">{test.title}</h1>
         <p className="mt-1 text-sm text-slate-600">

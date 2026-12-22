@@ -88,7 +88,7 @@ function ItemRow({ item, g }: { item: ClassGradeItem; g: StudentClassGrade }) {
   const hasCategories = g.setup.categories.length > 0;
   const category = g.setup.categories.find((c) => c.id === item.categoryId);
   const words = itemWords(item, !hasCategories || !!category);
-  const showPoints = item.earned !== null && item.possible !== null && item.possible > 0 && item.status !== "missing";
+  const showPoints = item.earned !== null && item.possible !== null && item.possible > 0 && item.status !== "missing" && item.status !== "excused";
   return (
     <li className="relative flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3.5 hover:bg-slate-50" data-testid="grade-item">
       <KindLabel kind={item.kind} testKind={item.testKind ?? undefined} />

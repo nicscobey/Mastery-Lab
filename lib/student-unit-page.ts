@@ -35,11 +35,12 @@ export function upNext<T extends WorkLike>(work: T[], now: Date, count = 3): T[]
 }
 
 /**
- * A row's status in words, before its own progress line: "Done", "Missing"
+ * A row's status in words, before its own progress line: "Excused", "Done", "Missing"
  * (past due, nothing handed in), "Late" (past due, started), "Not started".
  * null: in progress, so the row's own progress line says it ("1 of 2 skills").
  */
-export function statusWord(a: Pick<WorkLike, "state" | "answered">): "Done" | "Missing" | "Late" | "Not started" | null {
+export function statusWord(a: Pick<WorkLike, "state" | "answered"> & { excused?: boolean }): "Excused" | "Done" | "Missing" | "Late" | "Not started" | null {
+  if (a.excused) return "Excused";
   if (a.state === "done") return "Done";
   if (a.state === "past_due") return a.answered ? "Late" : "Missing";
   if (!a.answered) return "Not started";

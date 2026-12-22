@@ -28,6 +28,9 @@ export type GradebookRow = {
   /** The class has a late and missing policy applied. */
   policyOn: boolean;
   hasAdjustment: boolean;
+  /** Excused: it doesn't count, and whatever they scored is kept (keptPct). */
+  excused: boolean;
+  keptPct: number | null;
   studentExplanation: string | null;
   internalReason: string | null;
   flagged: boolean;
@@ -62,7 +65,7 @@ export async function getGradebook(assignmentId: string, classId: string): Promi
     supabase
       .from("student_assignment_grades")
       .select(
-        "student_id, student_display_name, enrollment_status, effective_due_at, has_individual_deadline, current_pct, best_pct_before_due, final_pct, adjusted_pct, effective_pct, student_explanation, internal_reason, policy_grade_pct, late_deduction, late_waived",
+        "student_id, student_display_name, enrollment_status, effective_due_at, has_individual_deadline, current_pct, best_pct_before_due, final_pct, adjusted_pct, effective_pct, student_explanation, internal_reason, policy_grade_pct, late_deduction, late_waived, excused",
       )
       .eq("assignment_id", assignmentId),
     supabase.from("assignment_results").select("student_id, verification_mismatch").eq("assignment_id", assignmentId),
@@ -135,6 +138,8 @@ export async function getGradebook(assignmentId: string, classId: string): Promi
         lateWaived: g.late_waived === true,
         policyOn: g.policy_grade_pct !== null && g.policy_grade_pct !== undefined,
         hasAdjustment: g.adjusted_pct !== null,
+        excused: g.excused === true,
+        keptPct: num(g.adjusted_pct) ?? num(g.final_pct) ?? num(g.best_pct_before_due) ?? num(g.current_pct),
         studentExplanation: g.student_explanation,
         internalReason: g.internal_reason,
         flagged,

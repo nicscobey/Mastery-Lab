@@ -95,6 +95,7 @@ export function assignmentAction(a: StudentAssignment) {
 
 /** The progress line under the bar: skills for practice, the trial or best score for a lab. */
 export function workLine(a: StudentAssignment) {
+  if (a.excused) return "Excused";
   if (a.kind === "video") return videoLine(a);
   if (a.kind === "handin") return handInLine(a);
   if (a.kind === "test" && a.test) return testLine(a.test);
@@ -132,6 +133,7 @@ export function videoLine(a: StudentAssignment) {
 /** One assignment: label, title, class, progress, due date and its button. */
 export function AssignmentRow({ a, showClass = true }: { a: StudentAssignment; showClass?: boolean }) {
   const action = assignmentAction(a);
+  if (a.excused) return <ExcusedRow a={a} href={action.page} showClass={showClass} />;
   if (a.kind === "video") return <VideoRow a={a} action={action} showClass={showClass} />;
   if (a.kind === "handin") return <HandInRow a={a} action={action} showClass={showClass} />;
   if (a.kind === "lab") return <LabRow a={a} action={action} showClass={showClass} />;
@@ -174,6 +176,24 @@ export function AssignmentRow({ a, showClass = true }: { a: StudentAssignment; s
           {action.label} &rarr;
         </Link>
       )}
+      <LinkedResources a={a} />
+    </li>
+  );
+}
+
+/** Work their teacher excused them from: nothing to do, and it doesn't count. */
+function ExcusedRow({ a, href, showClass }: { a: StudentAssignment; href: string; showClass: boolean }) {
+  return (
+    <li className="relative flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5 hover:bg-slate-50" data-testid="student-assignment" data-kind={a.kind} data-excused="">
+      <KindLabel kind={a.kind} testKind={a.test?.kind} />
+      <div className="min-w-0 flex-1 basis-48">
+        <Link href={href} className={ROW_LINK}>
+          {a.title}
+        </Link>
+        {showClass && <p className="mt-0.5 truncate text-sm text-slate-500">{a.className}</p>}
+      </div>
+      <span className="text-sm text-slate-600">Doesn&rsquo;t count toward your grade</span>
+      <span className="min-w-24 text-right text-sm font-medium text-slate-700">Excused</span>
       <LinkedResources a={a} />
     </li>
   );

@@ -11,6 +11,7 @@ import { graderPath, handInPath, labActivityPath, practicePath, practiceStudentP
 import { ItemGradeView } from "@/app/ui/grade-view-controls";
 import { KindTag } from "@/app/ui/kind-tag";
 import { AcceptLateWork } from "@/app/ui/lab-assignment-forms";
+import { ExcusableCell } from "@/app/ui/excuse-work";
 
 /**
  * The gradebook (docs/redesign-phase-5-plan.md §1): one row per student, one
@@ -121,6 +122,7 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                       cell={cell}
                       show={shownAs(columns[i], cell)}
                       href={cellHref(courseId, columns[i], cell, r.studentId)}
+                      excuse={cell?.mode === "graded" ? { courseId, activityId: columns[i].activityId, studentId: r.studentId, name: r.name, title: columns[i].title } : null}
                       accept={cell?.kind === "lab" && cell.status === "late" ? { courseId, studentId: r.studentId, name: r.name } : null}
                     />
                   ))}
@@ -234,11 +236,14 @@ function Cell({
   cell,
   show,
   href,
+  excuse,
   accept,
 }: {
   cell: GradeCell | null;
   show: ShownAs;
   href: string | null;
+  /** Work that counts for a grade: Excuse, or Stop excusing. */
+  excuse: { courseId: string; activityId: string; studentId: string; name: string; title: string } | null;
   /** A Late lab: "Accept late work" under it. */
   accept: { courseId: string; studentId: string; name: string } | null;
 }) {
@@ -260,16 +265,25 @@ function Cell({
         : cell.status === "proficient" || cell.status === "handed_in"
           ? "text-accent-700"
           : "text-slate-600";
-  return (
-    <td className="px-1.5 py-1" data-testid="grades-cell">
+  const link = (
       <Link href={href} className={`block rounded-md px-1.5 py-1.5 tabular-nums hover:ring-1 hover:ring-brand-300 ${tone}`}>
         {main}
         {late && <span className="block text-xs font-medium text-amber-800">{late}</span>}
-        {cell.unshared && <span className="block text-xs font-normal text-slate-500">Not shared yet</span>}
+        {cell.unshared && cell.status !== "excused" && <span className="block text-xs font-normal text-slate-500">Not shared yet</span>}
         {cell.toGrade && (cell.status === "graded" || cell.status === "late") && (
           <span className="block text-xs font-medium text-brand-700">New version to grade</span>
         )}
       </Link>
+  );
+  return (
+    <td className="px-1.5 py-1" data-testid="grades-cell">
+      {excuse ? (
+        <ExcusableCell {...excuse} excused={cell.status === "excused"}>
+          {link}
+        </ExcusableCell>
+      ) : (
+        link
+      )}
       {accept && cell.kind === "lab" && (
         <div className="px-1.5">
           <AcceptLateWork courseId={accept.courseId} labAssignmentId={cell.assignmentId} studentId={accept.studentId} name={accept.name} />

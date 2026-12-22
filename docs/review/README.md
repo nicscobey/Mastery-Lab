@@ -25,6 +25,16 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Excused work (Dec 22, 2026)
+
+Branch `claude/project-thread-1px87w` (from `main`). Review and hand test:
+`docs/review/excused-work.md`; design: `docs/letter-grades-semesters-design.md`,
+step 1 of 6. One migration, database first.
+
+- Excuse a student from any graded work, in Grades (or type EX) and on the
+  item's results. It doesn't count, even with a score, and the score is kept.
+- Students and families see "Excused". There's nothing to hand in or take.
+
 # Gradebook feedback (Dec 22, 2026)
 
 Branch `claude/project-thread-g6ai23` (from `main`). Review and hand test:

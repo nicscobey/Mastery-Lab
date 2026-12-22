@@ -142,3 +142,9 @@ test("a hand-in is homework on the calendar: on its due day, Late when handed in
     ],
   );
 });
+
+test("excused work says so, past due or not", () => {
+  const excused = { word: "Excused", tone: "done" };
+  assert.deepEqual(homeworkStatus({ dueAt: iso(2026, 12, 16, 22), finished: false, excused: true }, NOW), excused);
+  assert.deepEqual(testStatus({ status: "closed", opensAt: iso(2026, 12, 16), excused: true }), excused);
+});

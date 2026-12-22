@@ -7,6 +7,7 @@ import { FeedbackView, scoreText } from "@/app/ui/hand-in/feedback";
 import { PdfPages } from "@/app/ui/hand-in/pdf-pages";
 import { claimPhonePages, dropPhonePage, PhonePanel, type PhonePage } from "@/app/ui/hand-in/phone-panel";
 import { Webcam } from "@/app/ui/hand-in/webcam";
+import { ExcusedNote } from "@/app/ui/excused-note";
 import { LocalTime } from "@/app/ui/local-time";
 import { RichContent } from "@/app/ui/rich-content";
 import { instructionsHasContent } from "@/lib/instructions";
@@ -69,7 +70,7 @@ async function upload(path: string, blob: Blob, contentType: string, onRetry: ()
 
 export function StudentHandIn({ handIn, studentId, now }: { handIn: MyHandIn; studentId: string; now: number }) {
   const closed = handIn.closeAt !== null && Date.parse(handIn.closeAt) <= now;
-  const late = handIn.dueAt !== null && Date.parse(handIn.dueAt) < now;
+  const late = !handIn.excused && handIn.dueAt !== null && Date.parse(handIn.dueAt) < now;
   const latest = handIn.versions[0] ?? null;
   // The receipt shows once handed in, unless a new draft has been started.
   const showReceipt = latest !== null && handIn.draft.length === 0;
@@ -99,6 +100,8 @@ export function StudentHandIn({ handIn, studentId, now }: { handIn: MyHandIn; st
         )}
       </header>
 
+      {handIn.excused && <ExcusedNote what="hand-in" still={latest ? undefined : "There's nothing to hand in."} />}
+
       {instructionsHasContent(handIn.instructionsHtml) && (
         <div className="rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm text-slate-800" data-testid="hand-in-instructions">
           <p className="mb-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">From your teacher</p>
@@ -121,8 +124,8 @@ export function StudentHandIn({ handIn, studentId, now }: { handIn: MyHandIn; st
       )}
 
       {showReceipt ? (
-        <Receipt handIn={handIn} version={latest} closed={closed} earlier={handIn.versions.slice(1)} />
-      ) : closed ? (
+        <Receipt handIn={handIn} version={latest} closed={closed || handIn.excused} earlier={handIn.versions.slice(1)} />
+      ) : handIn.excused ? null : closed ? (
         <p className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800" role="status" data-testid="hand-in-closed">
           Hand-ins for this closed <LocalTime value={handIn.closeAt!} />. Talk to your teacher if you still need to hand it in.
         </p>
