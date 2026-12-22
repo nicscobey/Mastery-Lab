@@ -34,6 +34,11 @@ The gradebook branch's migrations (20270219…) are numbered before this one.
 Neither needs the other. If this branch goes live first, `db push` will ask
 for `--include-all` when the gradebook ones follow.
 
+The migration is **not yet on this Mac's local (hand-test) database**: the
+gradebook branch hasn't applied its own there, and one unknown migration
+would stop its `supabase migration up`. Before a hand test on this Mac, run
+`npx supabase migration up --local` from this branch.
+
 ## Decisions (please look)
 
 1. **Existing classes change too.** New columns normally keep today's
@@ -51,7 +56,13 @@ for `--include-all` when the gradebook ones follow.
 - Typecheck, lint: pass. Unit tests: 800 pass, 0 fail (1 new).
 - DB tests for this setting and the catalog: 17 pass, 0 fail (1 new: off for
   a new class; a student, an outsider or another teacher can't change it).
-- Browser spec 77 and the full cloud checks: PENDING
+- Browser spec 77 on this Mac, Chromium and WebKit: 9 passed, 0 failed.
+- Full cloud checks on the code commit: every job green. "Full suite (cloud,
+  without the Mac-only tests): 501 passed, 0 failed, 0 flaky, 18 skipped, 0
+  didn't run."
+  https://github.com/nicscobey/mastery-lab/actions/runs/51161714131
+- Not run: the Mac-only tests (3D labs, photo hand-ins in WebKit). This
+  branch doesn't touch them; they're still needed before a deploy.
 
 ## Hand test
 
