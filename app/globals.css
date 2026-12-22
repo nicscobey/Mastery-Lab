@@ -140,8 +140,77 @@ body {
     transform: scale(1.02);
   }
 }
-/* Salty in practice (app/ui/quest.tsx SaltySays): his face pops in with each
-   new line and the bubble slides in after it. motion-safe: only. */
+/* Salty in practice (app/ui/salty-face.tsx): while a question waits he only
+   blinks; when he speaks he reacts once (nod, hop or tilt), his mouth moves,
+   he sways slowly, and the bubble slides in. motion-safe: only. */
+/* Blink and talk switch frames at once (step-end): a fade would show two faces
+   through each other. */
+@keyframes salty-blink {
+  0%,
+  99.5% {
+    opacity: 0;
+  }
+  97% {
+    opacity: 1;
+  }
+}
+@keyframes salty-talk {
+  0%,
+  11%,
+  37%,
+  65%,
+  92% {
+    opacity: 0;
+  }
+  3%,
+  28%,
+  56%,
+  84% {
+    opacity: 1;
+  }
+}
+@keyframes salty-sway {
+  0%,
+  100% {
+    transform: scale(1.08) rotate(0deg);
+  }
+  30% {
+    transform: scale(1.09) rotate(-1.4deg);
+  }
+  70% {
+    transform: scale(1.1) rotate(1.4deg);
+  }
+}
+@keyframes salty-nod {
+  20%,
+  60% {
+    transform: translateY(5%);
+  }
+  40%,
+  80% {
+    transform: translateY(-1%);
+  }
+}
+@keyframes salty-tilt {
+  30%,
+  65% {
+    transform: rotate(-6deg) scale(1.06);
+  }
+}
+@keyframes salty-hop {
+  15% {
+    transform: scale(1.05, 0.93);
+  }
+  35% {
+    transform: translateY(-9%) scale(0.98, 1.04);
+  }
+  55% {
+    transform: scale(1.04, 0.95);
+  }
+  72% {
+    transform: translateY(-4%);
+  }
+}
 @keyframes salty-in {
   from {
     transform: scale(0.8) rotate(-6deg);
@@ -285,6 +354,8 @@ main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ * {
 .rich-text button.q-picture:focus-visible { outline: 2px solid var(--color-brand-500, #0ea5e9); outline-offset: 2px; }
 .rich-text.q-print .q-picture img { cursor: default; }
 .rich-text .q-picture-missing { display: flex; align-items: center; justify-content: center; padding: 0.75rem; text-align: center; font-size: 0.875rem; color: #475569; }
+/* A question drawn larger (app/ui/question-size.tsx) draws its opened picture larger too, past the screen's edge: undo it there. */
+[data-question-card] dialog { zoom: calc(1 / var(--question-size, 1)); }
 .q-rich.rich-text { font-size: inherit; line-height: inherit; color: inherit; }
 
 /* Files and pictures stored in STEMwise (R2): a picture at its size with its caption; a file as a card with Open and Download. */

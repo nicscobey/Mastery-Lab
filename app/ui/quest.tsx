@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { preload } from "react-dom";
 import { primaryButtonClass } from "@/app/ui/form-styles";
+import { SaltyFace } from "@/app/ui/salty-face";
 import {
-  awardText, howStarsWork, missionSteps, missionTitle, stars as starWord, startLine, startMood, statusWords, stepsText, weekText, SALTY_MOODS,
+  awardText, howStarsWork, missionSteps, missionTitle, stars as starWord, startLine, startMood, statusWords, stepsText, weekText,
   type QuestSkill, type SaltyMood, type StarAward, type StarsInfo,
 } from "@/lib/quest";
 import { completeTutorial } from "@/lib/tutorial-actions";
@@ -13,8 +13,8 @@ import { setPracticeLook } from "@/lib/practice-actions";
 // The Quest look for practice (docs/game-mode-design.md, step 2, GQ1): a
 // start screen, a mission header with step dots, Salty's one-line reactions
 // and a results screen. Only looks: the server still decides every answer.
-// Salty is a set of small still pictures from the lab model (about 3 KB each), so
-// the practice page loads nothing heavy (no 3D).
+// Salty is a set of pictures from the lab model, moved with CSS, so the
+// practice page loads nothing heavy (no 3D).
 
 const STATUS_TONE: Record<QuestSkill["status"], string> = {
   proficient: "text-accent-700",
@@ -23,49 +23,40 @@ const STATUS_TONE: Record<QuestSkill["status"], string> = {
 };
 
 /**
- * Salty's portrait and his one line. Read out politely as it changes.
- * His face follows the moment (lib/quest.ts: startMood, reactionMood,
- * resultsMood): a still from his lab model, without the lab's goggles. Each
- * new line pops him in and slides the bubble in, motion allowing.
+ * Salty's face (app/ui/salty-face.tsx) and his one line, read out politely as
+ * it changes. His mood follows the moment (lib/quest.ts: startMood,
+ * reactionMood, resultsMood). "row" puts the bubble beside him (the start and
+ * results screens, and under the answer on a narrow screen); "column" fills a
+ * column beside the question, with the bubble under him.
  */
 export function SaltySays({
   line,
   mood = "happy",
-  size = 56,
+  layout = "row",
   testId = "salty-says",
 }: {
-  line: string;
+  /** Null while a question is waiting for its answer: he's there, but quiet. */
+  line: string | null;
   mood?: SaltyMood;
-  size?: number;
+  layout?: "row" | "column";
   testId?: string;
 }) {
-  // Every face is about 3 KB: fetch them all now, so a new mood shows at once.
-  SALTY_MOODS.forEach((m) => preload(`/practice/salty-${m}.webp`, { as: "image" }));
+  const column = layout === "column";
   return (
-    <div className="flex items-start gap-3" data-testid={testId} data-mood={mood}>
-      {/* A plain img: the pictures are already small (192 px), and next/image
-          would add about 6 KB of script (gzipped) to the practice page. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        key={`${mood}:${line}`}
-        src={`/practice/salty-${mood}.webp`}
-        alt=""
-        width={size}
-        height={size}
-        decoding="async"
-        className="shrink-0 rounded-full bg-slate-200 ring-2 ring-white shadow-sm motion-safe:animate-[salty-in_420ms_ease-out]"
-        style={{ width: size, height: size }}
-        data-testid={`${testId}-face`}
-      />
-      <p
-        key={line}
-        className="min-w-0 rounded-2xl rounded-tl-sm border border-sky-200 bg-white px-4 py-2.5 text-sm leading-snug text-slate-800 shadow-xs motion-safe:animate-[bubble-in_320ms_ease-out_80ms_both]"
-        aria-live="polite"
-        data-testid={`${testId}-line`}
-      >
-        <span className="sr-only">Salty: </span>
-        {line}
-      </p>
+    <div className={column ? "space-y-4" : "flex items-center gap-4 sm:gap-5"} data-testid={testId} data-mood={mood}>
+      <SaltyFace mood={mood} line={line} className={column ? "w-full" : "w-28 sm:w-40"} testId={`${testId}-face`} />
+      <div aria-live="polite" className="min-w-0">
+        {line && (
+          <p
+            key={line}
+            className={`rounded-2xl border border-sky-200 bg-white px-4 py-3 text-base leading-snug text-slate-800 shadow-xs motion-safe:animate-[bubble-in_320ms_ease-out_80ms_both] ${column ? "rounded-t-md" : "rounded-l-md"}`}
+            data-testid={`${testId}-line`}
+          >
+            <span className="sr-only">Salty: </span>
+            {line}
+          </p>
+        )}
+      </div>
     </div>
   );
 }
@@ -153,6 +144,9 @@ export function QuestStart({
       <p className="text-sm text-slate-600">
         The run is in full screen. If you switch tabs, open another window or leave full screen while a question is
         showing, that question won&rsquo;t count, and your teacher will be notified.
+      </p>
+      <p className="text-sm text-slate-600">
+        Want a question bigger? Pinch on the trackpad, or use the A&minus; and A+ buttons at the top.
       </p>
       <div className="flex justify-end">
         <button type="button" onClick={onStart} disabled={pending} className={`${primaryButtonClass} px-6 text-base`} data-tour="enter-fullscreen">

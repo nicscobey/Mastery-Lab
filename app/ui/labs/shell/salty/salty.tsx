@@ -80,7 +80,12 @@ export type SaltyProps = {
   headRef: React.RefObject<PortraitPose | null>;
   /** His splash goggles (on in the lab; off for practice's portraits, which aren't in a lab). */
   goggles?: boolean;
+  /** Practice's pictures only (portrait-capture.tsx): stops him mid-movement with his eyes and mouth set, so his frames line up. */
+  held?: React.RefObject<HeldPose | null>;
 };
+
+/** Lids (0 open, 1 shut) and mouth (0 as the mood has it, 1 mid-word), each 0…1. */
+export type HeldPose = { blink: number; voice: number };
 
 // ---------------------------------------------------------------- expressions
 
@@ -438,7 +443,8 @@ const ease = (dt: number, rate: number) => 1 - Math.exp(-dt * rate);
 
 /** One frame of Salty: expression, gaze, blinking, speech, ears and arms. */
 function animate(rig: Rig, props: SaltyProps, camera: THREE.Camera, rawDt: number) {
-  const dt = Math.min(rawDt, 0.05);
+  const held = props.held?.current ?? null;
+  const dt = held ? 0 : Math.min(rawDt, 0.05);
   const { life: L, tmp, morph } = rig;
   L.t += dt;
   const t = L.t;
@@ -460,6 +466,7 @@ function animate(rig: Rig, props: SaltyProps, camera: THREE.Camera, rawDt: numbe
   (Object.keys(goalFace) as (keyof Face)[]).forEach((k) => (L.face[k] += (goalFace[k] - L.face[k]) * kf));
   const f = L.face;
   L.voice += ((props.voice.current ?? 0) - L.voice) * ease(dt, 22);
+  if (held) L.voice = held.voice;
   morph[0] = f.brow;
   morph[1] = f.inner;
   morph[2] = f.furrow;
@@ -533,6 +540,7 @@ function animate(rig: Rig, props: SaltyProps, camera: THREE.Camera, rawDt: numbe
       L.nextBlink = t + (Math.random() < 0.15 ? 0.25 : 2 + Math.random() * 3.5);
     }
   }
+  if (held) L.blink = held.blink;
   // Lid edges, as angles above (+) or below (−) the middle of the eye.
   const upperOpen = 0.5 * f.lid + 0.02 + L.eyePitch * 0.55;
   const lowerOpen = -0.6 - (f.lid - 1) * 0.15 + L.eyePitch * 0.3 + f.smile * 0.06;

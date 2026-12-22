@@ -51,6 +51,12 @@ Branch `class-grade` (from `main`), not pushed. Review and hand test:
 - Once a class has categories, graded work can't be assigned without one.
 - Students see their grade as soon as the first score is graded and shared.
 - Two migrations, one new column; the database goes first.
+# A bigger, livelier Salty and bigger practice questions (Dec 21, 2026)
+
+Branch `bigger-salty`. Review and hand test: `docs/review/bigger-salty.md`.
+Salty sits beside the question about five times wider, blinks, and reacts to
+each answer. Question text is bigger, and students can zoom by pinching or
+with A− / A+. No migration.
 
 # Roles: parents and the Admin page (Dec 21, 2026)
 

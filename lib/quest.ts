@@ -88,7 +88,7 @@ export function reactionLine(r: { isCorrect: boolean; comeback: boolean; reached
 
 /**
  * Salty's face in practice (docs/ui-polish-dec21.md, "Salty in practice").
- * Each mood is a still from his lab model, without goggles:
+ * Each mood is a strip of stills from his lab model, without goggles:
  * public/practice/salty-<mood>.webp (scripts/salty-portraits.mjs).
  */
 export type SaltyMood = "happy" | "confident" | "excited" | "focused" | "worried" | "thinking";

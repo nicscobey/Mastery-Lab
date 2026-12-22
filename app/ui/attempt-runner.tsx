@@ -7,6 +7,7 @@ import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { GoalReached, NextGoal } from "@/app/ui/next-goal";
 import { useInBrowser } from "@/app/ui/local-time";
 import { ProgressBar } from "@/app/ui/progress-bar";
+import { QuestionSizeButtons, useQuestionSize } from "@/app/ui/question-size";
 import { PassageView } from "@/app/ui/passage-view";
 import { QuestionText } from "@/app/ui/question-text";
 import { GuidedTour } from "@/app/ui/guided-tour";
@@ -174,6 +175,10 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   // with its top cut off). The area fills the screen and scrolls on its own,
   // with no sidebar.
   const areaRef = useRef<HTMLDivElement>(null);
+  // The question's card, drawn at the size the student picked.
+  const cardRef = useRef<HTMLDivElement>(null);
+  // Salty's column beside the question; 0 when there's no room for one.
+  const [saltyWidth, setSaltyWidth] = useState(0);
   const fullscreenTarget = () => areaRef.current ?? document.documentElement;
 
   // Until the first action, the screen depends on the device (browser only).
@@ -266,6 +271,19 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
 
   // Departure detection.
   const watching = phase === "gate" || phase === "card" || phase === "feedback" || phase === "voided";
+  const { size, change: setSize } = useQuestionSize({ area: areaRef, card: cardRef, active: phase === "card" || phase === "feedback" });
+  // Room for Salty beside the question? Measured, not guessed from the
+  // screen's width: the calculator and reference sheets can take a side of it.
+  useEffect(() => {
+    const area = areaRef.current;
+    if (!watching || !area) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const w = entry.contentRect.width;
+      setSaltyWidth(w >= 1000 ? 240 : w >= 860 ? 192 : w >= 700 ? 152 : 0);
+    });
+    observer.observe(area);
+    return () => observer.disconnect();
+  }, [watching]);
   useEffect(() => {
     if (!watching) return;
     // The one exception to voiding on leaving full screen: the reference panel
@@ -557,6 +575,31 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
     );
   }
 
+  // Salty's line and face for the answer on screen; quiet and focused while a question waits.
+  const answered = shown?.feedback;
+  const saltyMood = answered
+    ? reactionMood({
+        isCorrect: answered.isCorrect,
+        comeback: shown.comeback ?? false,
+        reached: shown.reached ?? false,
+        goal: Boolean(showStars && answered.stars?.goalReachedNow),
+      })
+    : "focused";
+  const saltyLine = !answered
+    ? null
+    : // Reaching Proficient comes first; then the day's goal.
+      showStars && answered.stars?.goalReachedNow && !shown.reached
+      ? goalLine(answered.stars.goal)
+      : reactionLine({
+          isCorrect: answered.isCorrect,
+          comeback: shown.comeback ?? false,
+          reached: shown.reached ?? false,
+          skill: titleFor.get(shown.objectiveId) ?? "this skill",
+          explanation: Boolean(answered.explanation),
+        });
+  const onQuestion = phase === "card" || phase === "feedback";
+  const saltyBeside = quest && onQuestion && saltyWidth > 0;
+
   const againButtons = (
     <>
       <div className="flex flex-wrap gap-3">
@@ -653,7 +696,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
       onDragStart={handleBlocked}
       data-testid="practice-area"
     >
-     <div className="mx-auto max-w-3xl space-y-6">
+     <div className={`mx-auto space-y-6 ${saltyBeside ? "max-w-6xl" : onQuestion ? "max-w-4xl" : "max-w-3xl"}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         {back}
         <div className="flex flex-wrap gap-2">
@@ -667,6 +710,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
               panelOpenRef.current = open;
             }}
           />
+          {onQuestion && <QuestionSizeButtons size={size} onChange={setSize} />}
           {attempt.quest?.classOn && <PlainLookSwitch plain={plain} onChange={setPlain} />}
           <button
             type="button"
@@ -768,7 +812,20 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
         </Panel>
       )}
 
-      {(phase === "card" || phase === "feedback") && shown && (
+      <div className={saltyBeside ? "flex items-start gap-6" : ""}>
+      {saltyBeside && (
+        <div className="sticky top-0 shrink-0 p-1" style={{ width: saltyWidth }}>
+          <SaltySays layout="column" mood={saltyMood} line={saltyLine} />
+        </div>
+      )}
+      {onQuestion && shown && (
+        <div
+          ref={cardRef}
+          className="min-w-0 flex-1"
+          style={{ zoom: size, "--question-size": size } as React.CSSProperties}
+          data-question-card
+          data-testid="question-card"
+        >
         <Panel className="p-6">
           {quest ? (
             <MissionHeader skill={titleFor.get(shown.objectiveId) ?? "this skill"} marks={marks[shown.objectiveId] ?? null} />
@@ -778,7 +835,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           <NextGoal marks={marks[shown.objectiveId] ?? null} />
           {shown.passage && <PassageView key={shown.passage.id} html={shown.passage.html} fold className="mt-4" />}
           {shown.answerType === "blanks" ? (
-            <div className="mt-4" data-testid="prompt">
+            <div className="mt-4 text-xl leading-10 text-slate-900 sm:text-[1.375rem] sm:leading-10" data-testid="prompt">
               <BlanksText
                 html={shown.promptHtml}
                 text={shown.prompt}
@@ -794,12 +851,12 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
                 disabled={phase === "feedback" || pending}
                 results={shown.feedback?.blanks?.results}
                 shown={shown.feedback?.blanks?.shown}
-                className="text-lg text-slate-900"
+                className="q-rich"
               />
             </div>
           ) : (
-          <div className="mt-4" data-testid="prompt">
-            <QuestionText text={shown.prompt} html={shown.promptHtml} pictures={shown.pictures} className="text-lg whitespace-pre-wrap text-slate-900" />
+          <div className="mt-4 text-xl leading-normal text-slate-900 sm:text-[1.375rem] sm:leading-normal" data-testid="prompt">
+            <QuestionText text={shown.prompt} html={shown.promptHtml} pictures={shown.pictures} className="whitespace-pre-wrap" />
           </div>
           )}
           {shown.answerType === "blanks" ? null : shown.answerType === "number" ? (
@@ -864,13 +921,13 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
                       />
                     )}
                     <span
-                      className={`flex size-6 shrink-0 items-center justify-center ${multi ? "rounded-md" : "rounded-full"} text-xs font-semibold ${
+                      className={`mt-0.5 flex size-6 shrink-0 items-center justify-center ${multi ? "rounded-md" : "rounded-full"} text-xs font-semibold ${
                         isSelected || isCorrect ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600"
                       }`}
                     >
                       {LETTERS[i]}
                     </span>
-                    <span className="min-w-0 flex-1">
+                    <span className="min-w-0 flex-1 text-lg leading-normal">
                       <QuestionText as="span" text={c.body} html={c.body_html} pictures={shown.pictures} className="whitespace-pre-wrap text-slate-900" label="Picture in the choice" />
                     </span>
                     {f && isCorrect && <span className="text-sm font-medium text-accent-700">Correct answer</span>}
@@ -911,27 +968,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
                 salty={
                   quest ? (
                     <>
-                      <SaltySays
-                        size={48}
-                        mood={reactionMood({
-                          isCorrect: shown.feedback.isCorrect,
-                          comeback: shown.comeback ?? false,
-                          reached: shown.reached ?? false,
-                          goal: Boolean(showStars && shown.feedback.stars?.goalReachedNow),
-                        })}
-                        line={
-                          // Reaching Proficient comes first; then the day's goal.
-                          showStars && shown.feedback.stars?.goalReachedNow && !shown.reached
-                            ? goalLine(shown.feedback.stars.goal)
-                            : reactionLine({
-                                isCorrect: shown.feedback.isCorrect,
-                                comeback: shown.comeback ?? false,
-                                reached: shown.reached ?? false,
-                                skill: titleFor.get(shown.objectiveId) ?? "this skill",
-                                explanation: Boolean(shown.feedback.explanation),
-                              })
-                        }
-                      />
+                      {!saltyBeside && <SaltySays mood={saltyMood} line={saltyLine} />}
                       {showStars && shown.feedback.stars && <StarAwardLine award={shown.feedback.stars} />}
                     </>
                   ) : null
@@ -945,7 +982,9 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
             )
           )}
         </Panel>
+        </div>
       )}
+      </div>
      </div>
     </div>
   );
@@ -999,7 +1038,7 @@ function Feedback({
         </p>
       )}
       {f.explanation && (
-        <div className="rounded-lg bg-slate-50 px-4 py-3 text-sm">
+        <div className="rounded-lg bg-slate-50 px-4 py-3 text-base">
           <QuestionText text={f.explanation} html={f.explanationHtml} pictures={f.explanationPictures} className="whitespace-pre-wrap text-slate-700" label="Picture in the explanation" />
         </div>
       )}
