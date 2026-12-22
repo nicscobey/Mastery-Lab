@@ -141,7 +141,9 @@ Local, on the latest commit:
   `.claude/worktrees` are left out, as in the cloud). Unit tests: 799
   of 799 pass. Build: pass.
 - Database suite: 627 of 627 pass.
-- Full browser suite (`npm run test:e2e -- --in-turn`): see below.
+- Full browser suite (`npm run test:e2e -- --in-turn`, includes the
+  3D labs and the Mac-only photo specs): 554 passed, 0 failed, 0 flaky,
+  18 skipped (the usual ones), in 72 min. No reruns.
 
 Note: `pdf-lib` and `pdfjs-dist` were missing from this Mac's installed
 packages (the lock file had them). `npm ci` reinstalled them; the lock
