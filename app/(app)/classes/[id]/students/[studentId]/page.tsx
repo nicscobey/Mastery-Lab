@@ -1,3 +1,4 @@
+import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AttentionNote } from "@/app/ui/attention-notes";
@@ -33,7 +34,7 @@ export const metadata: Metadata = {
 // Previous / Next within the period picked on the Students tab.
 export default function StudentPage({ params, searchParams }: PageProps<"/classes/[id]/students/[studentId]">) {
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <Suspense fallback={<ClassSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id, studentId }, query]) => (
           <Student
@@ -96,57 +97,59 @@ async function Student({
 
   return (
     <div className="space-y-6">
-      <nav aria-label="Breadcrumb" className="text-sm text-slate-500">
-        <Link href={classPath(courseId)} className="font-medium text-slate-600 hover:text-slate-900">
-          {content.course.name}
-        </Link>
-        {" / "}
-        <Link href={classStudentsPath(courseId, scope)} className="font-medium text-slate-600 hover:text-slate-900">
-          Students
-        </Link>
-        {" / "}
-        <span className="text-slate-700">{student.name}</span>
-      </nav>
+      <PageTop>
+        <nav aria-label="Breadcrumb" className="text-sm text-slate-500">
+          <Link href={classPath(courseId)} className="font-medium text-slate-600 hover:text-slate-900">
+            {content.course.name}
+          </Link>
+          {" / "}
+          <Link href={classStudentsPath(courseId, scope)} className="font-medium text-slate-600 hover:text-slate-900">
+            Students
+          </Link>
+          {" / "}
+          <span className="text-slate-700">{student.name}</span>
+        </nav>
 
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{student.name}</h1>
-            {!primary && <StatusBadge tone="slate">Removed from this class</StatusBadge>}
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="page-title">{student.name}</h1>
+              {!primary && <StatusBadge tone="slate">Removed from this class</StatusBadge>}
+            </div>
+            <p className="mt-1 text-sm text-slate-600">
+              {student.activePeriods.length > 0 ? student.activePeriods.map((p) => p.label).join(" and ") : "Not in a period"}
+              {" · last active "}
+              <RelativeDay value={student.lastActiveAt} lowercase />
+              {parents && parents.length > 0 && (
+                <span data-testid="student-family">
+                  {" · family: "}
+                  {parents.map((p) => p.name).join(", ")}
+                </span>
+              )}
+            </p>
           </div>
-          <p className="mt-1 text-sm text-slate-600">
-            {student.activePeriods.length > 0 ? student.activePeriods.map((p) => p.label).join(" and ") : "Not in a period"}
-            {" · last active "}
-            <RelativeDay value={student.lastActiveAt} lowercase />
-            {parents && parents.length > 0 && (
-              <span data-testid="student-family">
-                {" · family: "}
-                {parents.map((p) => p.name).join(", ")}
+          <div className="flex gap-2">
+            {previous ? (
+              <Link href={href(previous.studentId)} className={secondaryButtonClass}>
+                &larr; Previous
+              </Link>
+            ) : (
+              <span aria-disabled="true" className={`${secondaryButtonClass} pointer-events-none opacity-50`}>
+                &larr; Previous
               </span>
             )}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          {previous ? (
-            <Link href={href(previous.studentId)} className={secondaryButtonClass}>
-              &larr; Previous
-            </Link>
-          ) : (
-            <span aria-disabled="true" className={`${secondaryButtonClass} pointer-events-none opacity-50`}>
-              &larr; Previous
-            </span>
-          )}
-          {next ? (
-            <Link href={href(next.studentId)} className={secondaryButtonClass}>
-              Next student &rarr;
-            </Link>
-          ) : (
-            <span aria-disabled="true" className={`${secondaryButtonClass} pointer-events-none opacity-50`}>
-              Next student &rarr;
-            </span>
-          )}
-        </div>
-      </header>
+            {next ? (
+              <Link href={href(next.studentId)} className={secondaryButtonClass}>
+                Next student &rarr;
+              </Link>
+            ) : (
+              <span aria-disabled="true" className={`${secondaryButtonClass} pointer-events-none opacity-50`}>
+                Next student &rarr;
+              </span>
+            )}
+          </div>
+        </header>
+      </PageTop>
 
       {student.attention.length > 0 && (
         <section
@@ -177,7 +180,7 @@ async function Student({
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="space-y-6">
           <StudentGradeSummary g={grade} courseId={courseId} />
-          <section aria-labelledby="work" className="overflow-hidden rounded-xl border border-slate-300 bg-white shadow-xs">
+          <section aria-labelledby="work" className="overflow-hidden panel">
             <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
               <h2 id="work" className="text-base font-semibold text-slate-900">
                 Work
@@ -341,7 +344,7 @@ function SkillsTable({
     ? groups.map((g) => ({ title: g.title, rows: skills.filter((s) => s.unitId === g.id) })).filter((g) => g.rows.length > 0)
     : [{ title: null, rows: skills }];
   return (
-    <section aria-labelledby="skills" className="overflow-hidden rounded-xl border border-slate-300 bg-white shadow-xs">
+    <section aria-labelledby="skills" className="overflow-hidden panel">
       <h2 id="skills" className="px-5 py-3 text-base font-semibold text-slate-900">
         {title}
       </h2>

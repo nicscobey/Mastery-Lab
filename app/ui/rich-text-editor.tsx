@@ -260,7 +260,7 @@ export function RichTextEditor({
       <span id={labelId} className="block text-sm font-medium text-slate-700">
         {label}
       </span>
-      <div className="mt-1 rounded-lg border border-slate-300 bg-white shadow-xs focus-within:border-brand-500 focus-within:outline-2 focus-within:outline-brand-500/30">
+      <div className="mt-1 rounded-lg border border-slate-300 bg-white focus-within:border-brand-500 focus-within:outline-2 focus-within:outline-brand-500/30">
         <div role="toolbar" aria-label={`${label}: formatting`} aria-controls={`${id}-box`} className="flex flex-wrap gap-1 border-b border-slate-200 px-2 py-1.5">
           {BUTTONS.map((b) => (
             <button

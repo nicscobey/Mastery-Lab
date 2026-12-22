@@ -41,7 +41,7 @@ export function SkillClassForm({
           ))}
           </select>
         </div>
-        <button type="submit" disabled={pending} className={secondaryButtonClass}>
+        <button type="submit" disabled={pending} aria-busy={pending} className={secondaryButtonClass}>
           {kind === "share" ? (pending ? "Sharing…" : "Share") : pending ? "Copying…" : "Copy"}
         </button>
       </div>

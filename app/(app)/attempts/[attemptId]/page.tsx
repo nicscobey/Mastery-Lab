@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { AttemptRunner } from "@/app/ui/attempt-runner";
+import { AttemptRunner, PracticeSkeleton } from "@/app/ui/attempt-runner";
 import { requireUser } from "@/lib/auth";
 import { getAttempt } from "@/lib/practice";
 import { getCompletedTutorials } from "@/lib/tutorials";
@@ -12,8 +12,8 @@ export const metadata: Metadata = {
 
 export default function AttemptPage({ params }: PageProps<"/attempts/[attemptId]">) {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Suspense fallback={<div className="h-96 rounded-xl border border-slate-300 bg-white" aria-busy="true" />}>
+    <main className="mx-auto max-w-3xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+      <Suspense fallback={<PracticeSkeleton />}>
         {params.then(({ attemptId }) => (
           <Attempt attemptId={attemptId} />
         ))}

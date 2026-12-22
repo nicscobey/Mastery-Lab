@@ -207,10 +207,12 @@ export function SaveStatusPill({ audience, ready = true }: { audience?: string; 
           ? "Not saved: see the message below"
           : "✓ Saved automatically";
   const tone =
-    overall === "error" || overall === "failed"
+    overall === "failed"
       ? "border-red-200 bg-red-50 text-red-800"
-      : overall === "saving" || !ready
-        ? "border-slate-200 bg-slate-50 text-slate-700"
+      : overall === "error"
+        ? "border-amber-300 bg-amber-50 text-amber-900"
+        : overall === "saving" || !ready
+        ? "border-slate-300 bg-white text-slate-700"
         : "border-emerald-200 bg-emerald-50 text-emerald-800";
   return (
     <p
@@ -218,11 +220,11 @@ export function SaveStatusPill({ audience, ready = true }: { audience?: string; 
       aria-live="polite"
       data-testid="save-status"
       data-state={overall}
-      className={`inline-flex flex-wrap items-center gap-x-1.5 rounded-full border px-3 py-1 text-xs font-medium ${tone}`}
+      className={`inline-flex flex-wrap items-center gap-x-1.5 rounded-full border-[1.5px] px-3 py-1 text-xs font-semibold ${tone}`}
     >
       {/* As wide as its usual text in every state, so the header doesn't move when it changes. */}
       <span className="after:invisible after:block after:h-0 after:overflow-hidden after:content-['✓_Saved_automatically']">{text}</span>
-      {audience && overall !== "error" && overall !== "failed" && <span className="font-normal opacity-80">· {audience}</span>}
+      {audience && overall !== "error" && overall !== "failed" && <span className="font-normal">· {audience}</span>}
     </p>
   );
 }

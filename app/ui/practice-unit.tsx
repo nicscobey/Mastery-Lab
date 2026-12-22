@@ -27,7 +27,7 @@ export function PracticeUnitMenu({
       <select
         aria-label="Move to another unit"
         value=""
-        disabled={pending}
+        disabled={pending} aria-busy={pending}
         onChange={(e) => {
           const target = e.target.value === "none" ? null : e.target.value;
           startTransition(async () => {

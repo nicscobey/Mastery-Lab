@@ -1,3 +1,4 @@
+import { PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ParentHome } from "@/app/ui/parent-home";
@@ -11,8 +12,8 @@ export const metadata: Metadata = {
 // it's their Family page (docs/roles-design.md §3).
 export default function FamilyPage() {
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Suspense fallback={<div aria-busy="true" aria-label="Loading Family" className="h-64 rounded-xl border border-slate-300 bg-white" />}>
+    <main className="mx-auto max-w-5xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+      <Suspense fallback={<PageSkeleton />}>
         <Family />
       </Suspense>
     </main>

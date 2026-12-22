@@ -1,3 +1,4 @@
+import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -16,9 +17,11 @@ export const metadata: Metadata = {
 
 export default function ProfilePage() {
   return (
-    <main className="mx-auto max-w-2xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Profile</h1>
-      <Suspense fallback={<div className="mt-6 h-64 rounded-xl border border-slate-300 bg-white" />}>
+    <main className="mx-auto max-w-2xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+      <PageTop>
+        <h1 className="page-title">Profile</h1>
+      </PageTop>
+      <Suspense fallback={<div className="mt-6 h-64 panel" />}>
         <Profile />
       </Suspense>
     </main>

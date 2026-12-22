@@ -1,5 +1,6 @@
 "use client";
 
+import { PageTop } from "@/app/ui/page-top";
 import { PassageView } from "@/app/ui/passage-view";
 import { passageBreaks } from "@/lib/passages";
 import { QuestionText } from "@/app/ui/question-text";
@@ -90,6 +91,7 @@ export function TestTaker({
   preview = null,
   needsCode = false,
   exitHref,
+  back = null,
 }: {
   periodTestId: string;
   /** An attempt in progress (resume), or null to show the rules first. */
@@ -102,6 +104,8 @@ export function TestTaker({
   /** The teacher requires an access code to start (each new attempt). */
   needsCode?: boolean;
   exitHref: string;
+  /** "← Unit 2": above the page's name, until the paper opens. */
+  back?: React.ReactNode;
 }) {
   const inBrowser = useInBrowser();
   const [code, setCode] = useState("");
@@ -197,7 +201,7 @@ export function TestTaker({
               </p>
             </div>
           )}
-          <button type="submit" disabled={pending || !inBrowser} className={primaryButtonClass} data-testid="start-test">
+          <button type="submit" disabled={pending || !inBrowser} aria-busy={pending} className={primaryButtonClass} data-testid="start-test">
             {pending ? "Starting…" : live ? "Start" : "Start preview"}
           </button>
         </form>
@@ -223,6 +227,7 @@ export function TestTaker({
       byTimer={byTimer}
       setByTimer={setByTimer}
       exitHref={exitHref}
+      back={back}
     />
   );
 }
@@ -259,6 +264,7 @@ function Sitting({
   byTimer,
   setByTimer,
   exitHref,
+  back,
 }: {
   areaRef: React.RefObject<HTMLDivElement | null>;
   state: AttemptState;
@@ -275,6 +281,7 @@ function Sitting({
   byTimer: boolean;
   setByTimer: (b: boolean) => void;
   exitHref: string;
+  back: React.ReactNode;
 }) {
   const paper = state.paper ?? [];
   const attemptId = state.attempt_id;
@@ -695,7 +702,8 @@ function Sitting({
   return (
     <div
       ref={areaRef}
-      className="select-none [&:fullscreen]:overflow-y-auto [&:fullscreen]:bg-slate-50 [&:fullscreen]:px-4 [&:fullscreen]:py-6 sm:[&:fullscreen]:px-10"
+      className="select-none [&:fullscreen]:overflow-x-hidden [&:fullscreen]:overflow-y-auto [&:fullscreen]:bg-white [&:fullscreen]:px-4 [&:fullscreen]:pb-6 sm:[&:fullscreen]:px-10"
+      data-focus-page={phase === "done" ? undefined : ""}
       onCopy={blocked}
       onCut={blocked}
       onContextMenu={blocked}
@@ -715,18 +723,19 @@ function Sitting({
             paper={paper}
             answers={answers}
             exitHref={exitHref}
+            back={back}
           />
         ) : (
           <>
             {/* The header and its notices stay in view wherever the page is
-                scrolled. Nothing position: fixed goes in here: the header's
-                backdrop blur would trap it. */}
+                scrolled. */}
             <div className="sticky top-0 z-20 space-y-2" data-testid="test-top">
-            <header className="-mx-2 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-300 bg-white/95 px-4 py-3 shadow-xs backdrop-blur">
-              <div className="min-w-0">
+            <header className="page-top flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2 sideways:py-1">
+              <div className="min-w-0 flex-1 basis-48">
+                {phase === "gate" && back}
                 <p className="truncate font-semibold text-slate-900">
                   {state.title}
-                  {!live && <span className="ml-2 text-xs font-medium text-amber-800">Preview · nothing is saved</span>}
+                  {!live && <span className="ml-2 text-xs font-medium">Preview · nothing is saved</span>}
                 </p>
                 <p className="text-xs text-slate-500" role="status" data-testid="save-status">
                   {saving ? "Saving…" : "Saved"} · {counts.answered} of {paper.length} answered
@@ -735,14 +744,14 @@ function Sitting({
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <span
-                  className={`rounded-lg px-3 py-1.5 font-mono text-lg font-semibold tabular-nums ${
+                  className={`rounded-lg border-[1.5px] px-3 py-1.5 font-mono text-lg font-semibold tabular-nums ${
                     paused
-                      ? "bg-amber-50 text-amber-800"
+                      ? "border-late bg-late text-lateink"
                       : warning === "one"
-                        ? "bg-red-50 text-red-700"
+                        ? "border-white bg-red-700 text-white"
                         : warning === "five"
-                          ? "bg-amber-50 text-amber-800"
-                          : "bg-slate-100 text-slate-900"
+                          ? "border-late bg-late text-lateink"
+                          : "border-white bg-white text-slate-900"
                   }`}
                   aria-label={paused ? "Time left (paused)" : "Time left"}
                   data-testid="test-timer"
@@ -755,7 +764,7 @@ function Sitting({
                     item={`test:${attemptId}`}
                     sheetIds={sheets}
                     calculator={calculator}
-                    // The header's backdrop blur traps fixed children: render the windows in the test area.
+                    // The windows are drawn in the test area, not inside the bar.
                     container={areaRef}
                     onOpenChange={(open) => {
                       panelOpenRef.current = open;
@@ -804,7 +813,7 @@ function Sitting({
             </div>
 
             {phase === "gate" ? (
-              <div className="rounded-xl border border-slate-300 bg-white p-6 text-center">
+              <div className="panel p-6 text-center">
                 <h2 className="text-lg font-semibold text-slate-900">The {kindWord} opens in full screen</h2>
                 <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">
                   The clock is running. Stay on this screen until you submit: leaving full screen, switching tabs or
@@ -888,14 +897,14 @@ function Sitting({
                 </ol>
                 )}
                 <nav aria-label="Questions" className="order-first lg:order-none">
-                  <div className="sticky top-24 rounded-xl border border-slate-300 bg-white p-3">
+                  <div className="sticky top-24 panel p-3">
                     <p className="text-xs font-medium text-slate-500">Questions</p>
-                    <ol className="mt-2 grid grid-cols-6 gap-1.5 lg:grid-cols-4">
+                    <ol className="mt-2 grid grid-cols-6 gap-2 lg:grid-cols-4">
                       {paper.map((q, i) => {
                         const a = answers[q.question_id];
-                        const mapClass = `flex h-8 w-full items-center justify-center rounded-md border text-xs font-semibold ${
+                        const mapClass = `flex h-9 w-full items-center justify-center rounded-md border-[1.5px] text-sm font-semibold max-sm:h-11 ${
                           isAnswered(a) ? "border-brand-600 bg-brand-600 text-white" : "border-slate-300 text-slate-700"
-                        } ${a?.flagged ? "ring-2 ring-amber-400" : ""} ${oneAtATime && i + 1 === position ? "outline-2 outline-offset-2 outline-slate-900" : ""}`;
+                        } ${a?.flagged ? "shadow-[0_0_0_3px_var(--color-gold)]" : ""} ${oneAtATime && i + 1 === position ? "outline-2 outline-offset-2 outline-slate-900" : ""}`;
                         const name = `Question ${i + 1}${isAnswered(a) ? ", answered" : ""}${a?.flagged ? ", flagged" : ""}`;
                         if (oneAtATime) {
                           // Reached questions only; without "go back", none behind this one.
@@ -908,7 +917,7 @@ function Sitting({
                                 aria-current={i + 1 === position ? "step" : undefined}
                                 disabled={!open || submitting || paused}
                                 onClick={() => goTo(i + 1)}
-                                className={`${mapClass} disabled:cursor-default disabled:opacity-50`}
+                                className={`${mapClass} disabled:cursor-default`}
                               >
                                 {i + 1}
                               </button>
@@ -920,9 +929,9 @@ function Sitting({
                             <a
                               href={`#question-${i + 1}`}
                               aria-label={`Question ${i + 1}${isAnswered(a) ? ", answered" : ""}${a?.flagged ? ", flagged" : ""}`}
-                              className={`flex h-8 items-center justify-center rounded-md border text-xs font-semibold ${
+                              className={`flex h-9 items-center justify-center rounded-md border-[1.5px] text-sm font-semibold max-sm:h-11 ${
                                 isAnswered(a) ? "border-brand-600 bg-brand-600 text-white" : "border-slate-300 text-slate-700"
-                              } ${a?.flagged ? "ring-2 ring-amber-400" : ""}`}
+                              } ${a?.flagged ? "shadow-[0_0_0_3px_var(--color-gold)]" : ""}`}
                             >
                               {i + 1}
                             </a>
@@ -956,10 +965,10 @@ function Sitting({
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="paused-title"
-          className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-900/90 p-4"
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-navy p-4"
           data-testid="test-paused"
         >
-          <div className="max-w-md rounded-xl bg-white p-6 text-center">
+          <div className="pop-up max-w-md p-6 text-center">
             <h2 id="paused-title" className="text-lg font-semibold text-slate-900">
               Your teacher paused your {kindWord}
             </h2>
@@ -972,8 +981,8 @@ function Sitting({
       )}
 
       {(away || grace) && phase === "paper" && !unsupported && !paused && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-900/90 p-4" data-testid="test-away">
-          <div className="max-w-md rounded-xl bg-white p-6 text-center">
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-navy p-4" data-testid="test-away">
+          <div className="pop-up max-w-md p-6 text-center">
             <h2 className="text-lg font-semibold text-slate-900">{grace ? "You left full screen" : `You left the ${kindWord}`}</h2>
             <p className="mt-2 text-sm text-slate-600">
               {grace
@@ -1040,20 +1049,20 @@ function SubmitConfirm({
     }
   }
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 p-4" onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()}>
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[rgb(0_24_48/0.62)]" onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()}>
       <div
         ref={boxRef}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="submit-confirm-text"
         onKeyDown={onKeyDown}
-        className="w-full max-w-md rounded-xl bg-white p-6 shadow-lg"
+        className="pop-up max-w-[480px]"
         data-testid="submit-confirm"
       >
-        <p id="submit-confirm-text" className="font-medium text-slate-900">
+        <p id="submit-confirm-text" className="bar pop-up-title min-h-14 py-3 pr-5 text-lg font-semibold">
           {text}
         </p>
-        <div className="mt-5 flex flex-wrap justify-end gap-2">
+        <div className="pop-up-strip border-t-0">
           <button ref={cancelRef} type="button" onClick={onCancel} className={secondaryButtonClass}>
             Keep working
           </button>
@@ -1099,7 +1108,7 @@ function QuestionCard({
 }) {
   const points = Number(q.points);
   return (
-    <li id={`question-${number}`} className="scroll-mt-28 rounded-xl border border-slate-300 bg-white p-5" data-testid="test-question">
+    <li id={`question-${number}`} className="scroll-mt-28 panel p-5" data-testid="test-question">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-sm font-semibold text-slate-500">
           Question {number} · {points} {points === 1 ? "point" : "points"}
@@ -1116,7 +1125,7 @@ function QuestionCard({
         </label>
       </div>
       {passageAnchor && (
-        <a href={`#${passageAnchor}`} className="mt-1 inline-block text-xs font-medium text-brand-700 hover:underline">
+        <a href={`#${passageAnchor}`} className="mt-1 inline-block text-sm font-semibold text-brand-700 underline">
           Back to the passage
         </a>
       )}
@@ -1140,14 +1149,14 @@ function QuestionCard({
               type="button"
               disabled={disabled}
               onClick={() => onChange({ ...answer, fills: (q.blanks ?? []).map(() => "") })}
-              className="mt-2 text-xs font-medium text-slate-500 hover:text-slate-800"
+              className="mt-2 min-h-9 text-sm font-semibold text-brand-700 underline"
             >
               Clear answer
             </button>
           )}
         </div>
       ) : (
-      <div className="mt-2">
+      <div className="mt-2 text-lg">
         <QuestionText text={q.prompt} html={q.prompt_html} pictures={q.pictures} />
       </div>
       )}
@@ -1164,7 +1173,7 @@ function QuestionCard({
               type="button"
               disabled={disabled}
               onClick={() => onChange({ ...answer, typed: EMPTY_ANSWER })}
-              className="mt-2 text-xs font-medium text-slate-500 hover:text-slate-800"
+              className="mt-2 min-h-9 text-sm font-semibold text-brand-700 underline"
             >
               Clear answer
             </button>
@@ -1187,9 +1196,7 @@ function QuestionCard({
           return (
           <label
             key={c.id}
-            className={`flex cursor-pointer gap-3 rounded-lg border px-3 py-2 text-sm ${
-              on ? "border-brand-500 bg-brand-50" : "border-slate-200 hover:bg-slate-50"
-            }`}
+            className={`answer text-base ${on ? "answer-on" : ""}`}
           >
             {multi ? (
               <input
@@ -1200,7 +1207,7 @@ function QuestionCard({
                   const keep = e.target.checked ? [...ticks, c.id] : ticks.filter((x) => x !== c.id);
                   onChange({ ...answer, ticks: q.choices.flatMap((x) => (keep.includes(x.id) ? [x.id] : [])) });
                 }}
-                className="mt-0.5 accent-brand-600"
+                className="shrink-0"
               />
             ) : (
             <input
@@ -1208,10 +1215,10 @@ function QuestionCard({
               name={`answer-${q.question_id}`}
               checked={answer.choice === c.id}
               onChange={() => onChange({ ...answer, choice: c.id })}
-              className="mt-0.5 accent-brand-600"
+              className="shrink-0"
             />
             )}
-            <span className="w-4 shrink-0 font-semibold text-slate-500">{LETTERS[i]}</span>
+            <span className={`answer-letter ${multi ? "rounded-md" : "rounded-full"}`}>{LETTERS[i]}</span>
             <span className="min-w-0 flex-1">
               <QuestionText as="span" text={c.body} html={c.body_html} pictures={q.pictures} className="whitespace-pre-wrap text-slate-900" label="Picture in the choice" />
             </span>
@@ -1224,7 +1231,7 @@ function QuestionCard({
           type="button"
           disabled={disabled}
           onClick={() => onChange({ ...answer, choice: null, ticks: answer.ticks ? [] : answer.ticks })}
-          className="mt-2 text-xs font-medium text-slate-500 hover:text-slate-800"
+          className="mt-2 min-h-9 text-sm font-semibold text-brand-700 underline"
         >
           Clear answer
         </button>
@@ -1267,6 +1274,7 @@ function Done({
   paper,
   answers,
   exitHref,
+  back,
 }: {
   title: string;
   byTimer: boolean;
@@ -1278,6 +1286,7 @@ function Done({
   paper: PaperQuestion[];
   answers: Record<string, Answer>;
   exitHref: string;
+  back: React.ReactNode;
 }) {
   // However the paper ended (Submit, the timer, the teacher), the result
   // starts at the top, not wherever the paper was scrolled.
@@ -1301,20 +1310,23 @@ function Done({
     );
   return (
     <div className="space-y-5" data-testid="test-done">
-      <div className="rounded-xl border border-slate-300 bg-white p-6">
-        <h1 ref={headingRef} tabIndex={-1} className="text-xl font-semibold text-slate-900 outline-none">
+      <PageTop>
+        {back}
+        <h1 ref={headingRef} tabIndex={-1} className="page-title outline-none">
           {doneHeading(status, byTimer)}
         </h1>
         <p className="mt-1 text-sm text-slate-600">{title}</p>
+      </PageTop>
+      <div className="panel p-6">
         {!live && previewScore && (
-          <p className="mt-3 text-slate-900" data-testid="preview-score">
+          <p className="text-lg text-slate-900" data-testid="preview-score">
             Preview score: {previewScore.earned} / {previewScore.possible}. Nothing was saved.
           </p>
         )}
-        {live && !result && <p className="mt-3 text-sm text-slate-500">Loading your result…</p>}
-        {live && result && !result.released && <p className="mt-3 text-slate-700">{releaseSentence(release)}</p>}
+        {live && !result && <p className="text-sm text-slate-500">Loading your result…</p>}
+        {live && result && !result.released && <p className="text-slate-700">{releaseSentence(release)}</p>}
         {live && result?.released && (
-          <p className="mt-3 text-lg font-semibold text-slate-900" data-testid="test-score">
+          <p className="text-lg font-semibold text-slate-900" data-testid="test-score">
             {result.pointsEarned} / {result.pointsPossible} points · {Math.round(result.scorePercent ?? 0)}%
           </p>
         )}
@@ -1337,7 +1349,7 @@ export function AnswerList({ answers }: { answers: NonNullable<MyResult["answers
             <PassageView html={a.passage.html} fold />
           </li>
         )}
-        <li className="rounded-xl border border-slate-300 bg-white p-5">
+        <li className="panel p-5">
           <p className="text-sm font-semibold text-slate-500">
             Question {a.position} ·{" "}
             {a.correct ? (
@@ -1389,7 +1401,7 @@ export function AnswerList({ answers }: { answers: NonNullable<MyResult["answers
               return (
                 <li
                   key={c.id}
-                  className={`flex gap-2 rounded-md px-3 py-1.5 text-sm ${right ? "bg-accent-50 text-accent-900" : mine ? "bg-red-50 text-red-900" : "text-slate-700"}`}
+                  className={`flex gap-2 rounded-md border-[1.5px] px-3 py-1.5 text-sm ${right ? "border-accent-500 bg-accent-50 text-accent-800" : mine ? "border-red-400 bg-red-50 text-red-900" : "border-transparent text-slate-700"}`}
                 >
                   <span className="w-4 shrink-0 font-medium text-slate-500">{LETTERS[i]}</span>
                   <span className="min-w-0 flex-1">
@@ -1428,6 +1440,8 @@ export function TestRules({
   instructionsHtml,
   instructionsFiles,
   oneAtATime = null,
+  back = null,
+  note = null,
 }: {
   title: string;
   kind: "quiz" | "test";
@@ -1448,6 +1462,10 @@ export function TestRules({
   instructionsFiles?: FileMap;
   /** One question at a time, and whether students can go back. */
   oneAtATime?: { allowBack: boolean } | null;
+  /** "← Unit 2", above the name. */
+  back?: React.ReactNode;
+  /** Which attempt this is, between the name and the rules. */
+  note?: React.ReactNode;
 }) {
   const inBrowser = useInBrowser();
   const sheets = allowedSheets(sheetIds);
@@ -1456,14 +1474,19 @@ export function TestRules({
     closesAt && inBrowser ? new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(new Date(closesAt)) : "…";
   const late = closesAt ? lateStartNote(kindWord, closesAt, minutes, now, closeLabel) : null;
   return (
-    <div className="rounded-xl border border-slate-300 bg-white p-6" data-testid="test-rules">
-      <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">{kind === "test" ? "Test" : "Quiz"}</p>
-      <h1 className="mt-1 text-2xl font-semibold text-slate-900">{title}</h1>
-      <p className="mt-1 text-slate-600" data-testid="test-size">
-        {questions} {questions === 1 ? "question" : "questions"} · {minutes} {minutes === 1 ? "minute" : "minutes"}
-      </p>
-      {instructionsHtml && <RichContent html={instructionsHtml} files={instructionsFiles} className="mt-3 text-slate-700" testId="test-instructions" />}
-      <ul className="mt-4 list-disc space-y-1.5 pl-5 text-slate-700">
+    <div data-testid="test-rules">
+      <PageTop>
+        {back}
+        <h1 className="mt-1 page-title">{title}</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          {kind === "test" ? "Test" : "Quiz"} ·{" "}
+          <span data-testid="test-size">{questions} {questions === 1 ? "question" : "questions"} · {minutes} {minutes === 1 ? "minute" : "minutes"}</span>
+        </p>
+      </PageTop>
+      {note}
+      <div className="panel p-6">
+      {instructionsHtml && <RichContent html={instructionsHtml} files={instructionsFiles} className="mb-4 text-slate-700" testId="test-instructions" />}
+      <ul className="list-disc space-y-1.5 pl-5 text-slate-700">
         <li data-testid="test-minutes">
           You&rsquo;ll have {minutes} {minutes === 1 ? "minute" : "minutes"}
           {extraTime && " (your extra time is included)"}. The clock starts when you press Start and keeps
@@ -1493,6 +1516,7 @@ export function TestRules({
         <li>Your answers save as you go. If your computer restarts, open the {kindWord} again to pick up where you left off.</li>
         <li>{releaseSentence(release)}</li>
       </ul>
+      </div>
     </div>
   );
 }

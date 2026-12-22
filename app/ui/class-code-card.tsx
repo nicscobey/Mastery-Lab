@@ -14,7 +14,7 @@ export function ClassCodeCard({ period }: { period: PeriodCard }) {
   return (
     <section
       aria-labelledby={headingId}
-      className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-300 bg-white px-5 py-4 shadow-xs"
+      className="flex flex-wrap items-center justify-between gap-4 panel px-5 py-4"
     >
       <div className="min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-2">

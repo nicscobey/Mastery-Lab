@@ -24,13 +24,14 @@ export function forgetFinishedTours() {
 const WIDTH = 320;
 const GAP = 12;
 
-/** The first visible element for a data-tour name (the sidebar and the small-screen bar both have nav links). */
+/** The first visible element for a data-tour name (the menu is there twice: at the left on computers, behind the menu button on phones). */
 function findTarget(name: string): HTMLElement | null {
   for (const el of Array.from(document.querySelectorAll<HTMLElement>(`[data-tour="${name}"]`))) {
     const r = el.getBoundingClientRect();
     if (r.width > 0 && r.height > 0) return el;
   }
-  return null;
+  // On phones the menu's links are behind the menu button, so it points there.
+  return name.startsWith("nav-") ? findTarget("menu-button") : null;
 }
 
 export function GuidedTour({ tourKey, steps, show }: { tourKey: TutorialKey; steps: TourStep[]; show: boolean }) {
@@ -112,7 +113,7 @@ export function GuidedTour({ tourKey, steps, show }: { tourKey: TutorialKey; ste
       {rect ? (
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed z-40 rounded-lg ring-4 ring-brand-400"
+          className="pointer-events-none fixed z-40 rounded-lg ring-4 ring-gold"
           style={{
             top: rect.top - 4,
             left: rect.left - 4,
@@ -128,13 +129,13 @@ export function GuidedTour({ tourKey, steps, show }: { tourKey: TutorialKey; ste
         role="dialog"
         aria-labelledby={titleId}
         data-testid="tour-popup"
-        className="fixed z-50 rounded-xl border border-slate-300 bg-white p-4 shadow-xl"
+        className="fixed z-50 rounded-xl border-[1.5px] border-navy bg-white p-4 shadow-xl"
         style={{ ...position, width }}
       >
         <p className="text-xs font-medium text-slate-500">
           {index + 1} of {steps.length}
         </p>
-        <h2 id={titleId} className="mt-1 text-base font-semibold text-slate-900">
+        <h2 id={titleId} className="mt-1 text-lg font-bold text-ink">
           {step.title}
         </h2>
         <p className="mt-1 text-sm text-slate-700">{step.body}</p>

@@ -155,7 +155,7 @@ function LabAssignFields({
       <p className="text-sm text-slate-500">Students do an assigned lab in Guided mode. Free play stays open to them and never counts.</p>
       {graded && needsCategory && <CategoryFirst />}
       <ErrorText state={state} />
-      <button type="submit" disabled={pending || chosen.length === 0 || (graded && needsCategory)} className={primaryButtonClass}>
+      <button type="submit" disabled={pending || chosen.length === 0 || (graded && needsCategory)} aria-busy={pending} className={primaryButtonClass}>
         {pending
           ? "Assigning…"
           : chosen.length === 0
@@ -203,7 +203,7 @@ export function LabAssignmentEditForm({
         </div>
         {blocked && <CategoryFirst />}
         <ErrorText state={state} />
-        <button type="submit" disabled={pending || blocked} className={secondaryButtonClass}>
+        <button type="submit" disabled={pending || blocked} aria-busy={pending} className={secondaryButtonClass}>
           {pending ? "Saving…" : "Save"}
         </button>
       </form>
@@ -230,14 +230,14 @@ export function LabExtendForm({
       <div className="space-y-2">
         <form action={action} className="flex flex-wrap items-end gap-3">
           <DateTimeField name="dueAt" label="New deadline" initial={extendedTo} required />
-          <button type="submit" disabled={pending} className={secondaryButtonClass}>
+          <button type="submit" disabled={pending} aria-busy={pending} className={secondaryButtonClass}>
             {pending ? "Saving…" : "Extend"}
           </button>
         </form>
         {extendedTo && (
           <form action={clear}>
             <input type="hidden" name="dueAt" value="" />
-            <button type="submit" disabled={clearing} className="text-sm font-medium text-slate-600 hover:text-slate-900">
+            <button type="submit" disabled={clearing} className="btn btn-plain">
               {clearing ? "Removing…" : "Remove the extension"}
             </button>
           </form>
@@ -263,7 +263,7 @@ export function AcceptLateWork({ courseId, labAssignmentId, studentId, name }: {
         <form action={action} className="space-y-1.5 rounded-md bg-amber-50 p-2 text-xs text-amber-900 ring-1 ring-amber-200" role="group" aria-label="Accept late work">
           <span className="block font-medium">Count {name}&rsquo;s late hand-in as on time?</span>
           <span className="flex gap-2">
-            <button type="submit" disabled={pending} className="rounded bg-brand-600 px-2 py-1 font-semibold text-white hover:bg-brand-700" data-testid="accept-late-yes">
+            <button type="submit" disabled={pending} aria-busy={pending} className="rounded bg-brand-600 px-2 py-1 font-semibold text-white hover:bg-brand-700" data-testid="accept-late-yes">
               {pending ? "Saving…" : "Count it"}
             </button>
             <button type="button" onClick={() => setConfirming(false)} className="rounded px-2 py-1 font-medium text-slate-700 hover:bg-white">

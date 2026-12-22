@@ -24,7 +24,7 @@ export const metadata: Metadata = {
 // ?show=labs, ?show=tests or ?show=skills opens it on that filter.
 export default function UnitsPage({ params, searchParams }: PageProps<"/classes/[id]/units">) {
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <Suspense fallback={<ClassSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id }, query]) => (
           <Units

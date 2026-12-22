@@ -293,7 +293,7 @@ function VideoTabPanel({
           )}
           <QuestionList questions={questions} selectedId={selected?.id ?? null} onSelect={select} />
           {questions.length === 0 && (
-            <p className="rounded-lg border border-dashed border-slate-300 bg-white p-4 text-sm text-slate-600" data-testid="video-no-questions">
+            <p className="empty-state p-4 text-sm" data-testid="video-no-questions">
               {video.source === "drive"
                 ? "Google Drive videos can't have questions: Drive's player can't be paused for them. Students can watch it, and it isn't graded."
                 : "Students can watch this video, but it won't count toward the grade until you add a question. Pause where you want one, then + Add question."}

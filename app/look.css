@@ -1,0 +1,1336 @@
+/*
+  Look 15 (docs/ux-principles.md §11): the site's colors, sizes and shared
+  pieces. Tailwind reads text, border and background shades separately, so
+  the classes the app already uses (text-slate-500, border-slate-300) get
+  their high-contrast shade here, in one place.
+*/
+@theme {
+  --color-navy: #003260;
+  --color-topblue: #1f5587;
+  --color-headblue: #b5cce4;
+  --color-lightblue: #d6e2ef;
+  --color-paleblue: #e3ecf6;
+  --color-stripe: #dfe9f4;
+  --color-ink: #0b1b2e;
+  --color-muted: #40546b;
+  --color-box: #4a6078;
+  --color-itemline: #8497ab;
+  --color-tableline: #aebdce;
+  --color-headline: #86a6c6;
+  --color-navyline: #33597f;
+  --color-onnavy: #d3e1ef;
+  --color-danger: #b42318;
+  --color-late: #ffd25e;
+  --color-lateink: #3d2800;
+  --color-gold: #f2a100;
+  --color-busy: #56697e;
+  --color-slate-50: #f1f5fa;
+  --color-slate-100: #e3ecf6;
+  --color-slate-200: #d6e2ef;
+  --color-slate-300: #b5cce4;
+  --color-slate-400: #8497ab;
+  --color-slate-500: #56697e;
+  --color-slate-600: #40546b;
+  --color-slate-700: #22354b;
+  --color-slate-800: #14263b;
+  --color-slate-900: #0b1b2e;
+  --color-brand-50: #e3ecf6;
+  --color-brand-100: #d6e2ef;
+  --color-brand-200: #b5cce4;
+  --text-color-slate-300: #40546b;
+  --text-color-slate-400: #40546b;
+  --text-color-slate-500: #40546b;
+  --text-color-slate-600: #33475d;
+  --text-color-slate-700: #22354b;
+  --text-color-slate-800: #14263b;
+  --text-color-slate-900: #0b1b2e;
+  --text-color-brand-600: #003260;
+  --text-color-brand-700: #003e78;
+  --text-color-brand-800: #003260;
+  --text-color-brand-900: #00264a;
+  --text-color-accent-600: #00572a;
+  --text-color-accent-700: #00572a;
+  --text-color-accent-800: #004a22;
+  --text-color-emerald-700: #00572a;
+  --text-color-emerald-800: #00572a;
+  --text-color-emerald-900: #004a22;
+  --text-color-red-600: #9b1c10;
+  --text-color-red-700: #9b1c10;
+  --text-color-red-800: #9b1c10;
+  --text-color-red-900: #7d150b;
+  --text-color-amber-500: #6b4700;
+  --text-color-amber-600: #6b4700;
+  --text-color-amber-700: #6b4700;
+  --text-color-amber-800: #573a00;
+  --text-color-amber-900: #573a00;
+  --text-color-orange-700: #6b4700;
+  --text-color-sky-700: #003260;
+  --text-color-sky-800: #003260;
+  --text-color-sky-900: #00264a;
+  --text-color-violet-800: #00264a;
+  --text-color-violet-900: #00264a;
+  --border-color-slate-100: #aebdce;
+  --border-color-slate-200: #aebdce;
+  --border-color-slate-300: #4a6078;
+  --border-color-slate-400: #4a6078;
+  --border-color-slate-500: #003260;
+  --border-color-brand-100: #8497ab;
+  --border-color-brand-200: #003260;
+  --border-color-brand-300: #1f5587;
+  --border-color-red-100: #d98c83;
+  --border-color-red-200: #b42318;
+  --border-color-red-300: #b42318;
+  --border-color-red-400: #b42318;
+  --border-color-amber-200: #7a5200;
+  --border-color-amber-300: #7a5200;
+  --border-color-emerald-200: #00682f;
+  --border-color-accent-200: #00682f;
+  --border-color-accent-500: #00682f;
+  --border-color-sky-200: #003260;
+  --border-color-violet-200: #003260;
+  --background-color-red-50: #fde7e4;
+  --background-color-red-700: #b42318;
+  --background-color-red-800: #8f1a10;
+  --background-color-red-600: #b42318;
+  --background-color-amber-50: #fff0c2;
+  --background-color-amber-100: #ffe39a;
+  --background-color-emerald-50: #e0f4e7;
+  --background-color-accent-50: #e0f4e7;
+  --background-color-accent-100: #d3eedd;
+  --background-color-sky-50: #e3ecf6;
+  --background-color-sky-100: #d6e2ef;
+  --background-color-violet-50: #e3ecf6;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: calc(1.375 / 0.9375);
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: calc(1.125 / 0.8125);
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.75rem;
+}
+
+/* On white again, inside something dark or inside a lab (menus, pop-ups, buttons, badges). */
+.paper,
+.page-top :is([class^="bg-"], [class*=" bg-"], dialog, input, select, textarea),
+.bar :is([class^="bg-"], [class*=" bg-"], dialog, input, select, textarea) {
+  --color-slate-50: #f1f5fa;
+  --color-slate-100: #e3ecf6;
+  --color-slate-200: #d6e2ef;
+  --color-slate-300: #b5cce4;
+  --color-slate-400: #8497ab;
+  --color-slate-500: #56697e;
+  --color-slate-600: #40546b;
+  --color-slate-700: #22354b;
+  --color-slate-800: #14263b;
+  --color-slate-900: #0b1b2e;
+  --color-brand-50: #e3ecf6;
+  --color-brand-100: #d6e2ef;
+  --color-brand-200: #b5cce4;
+  --text-color-slate-300: #40546b;
+  --text-color-slate-400: #40546b;
+  --text-color-slate-500: #40546b;
+  --text-color-slate-600: #33475d;
+  --text-color-slate-700: #22354b;
+  --text-color-slate-800: #14263b;
+  --text-color-slate-900: #0b1b2e;
+  --text-color-brand-600: #003260;
+  --text-color-brand-700: #003e78;
+  --text-color-brand-800: #003260;
+  --text-color-brand-900: #00264a;
+  --text-color-accent-600: #00572a;
+  --text-color-accent-700: #00572a;
+  --text-color-accent-800: #004a22;
+  --text-color-emerald-700: #00572a;
+  --text-color-emerald-800: #00572a;
+  --text-color-emerald-900: #004a22;
+  --text-color-red-600: #9b1c10;
+  --text-color-red-700: #9b1c10;
+  --text-color-red-800: #9b1c10;
+  --text-color-red-900: #7d150b;
+  --text-color-amber-500: #6b4700;
+  --text-color-amber-600: #6b4700;
+  --text-color-amber-700: #6b4700;
+  --text-color-amber-800: #573a00;
+  --text-color-amber-900: #573a00;
+  --text-color-orange-700: #6b4700;
+  --text-color-sky-700: #003260;
+  --text-color-sky-800: #003260;
+  --text-color-sky-900: #00264a;
+  --text-color-violet-800: #00264a;
+  --text-color-violet-900: #00264a;
+  --border-color-slate-100: #aebdce;
+  --border-color-slate-200: #aebdce;
+  --border-color-slate-300: #4a6078;
+  --border-color-slate-400: #4a6078;
+  --border-color-slate-500: #003260;
+  --border-color-brand-100: #8497ab;
+  --border-color-brand-200: #003260;
+  --border-color-brand-300: #1f5587;
+  --border-color-red-100: #d98c83;
+  --border-color-red-200: #b42318;
+  --border-color-red-300: #b42318;
+  --border-color-red-400: #b42318;
+  --border-color-amber-200: #7a5200;
+  --border-color-amber-300: #7a5200;
+  --border-color-emerald-200: #00682f;
+  --border-color-accent-200: #00682f;
+  --border-color-accent-500: #00682f;
+  --border-color-sky-200: #003260;
+  --border-color-violet-200: #003260;
+  --background-color-red-50: #fde7e4;
+  --background-color-red-700: #b42318;
+  --background-color-red-800: #8f1a10;
+  --background-color-red-600: #b42318;
+  --background-color-amber-50: #fff0c2;
+  --background-color-amber-100: #ffe39a;
+  --background-color-emerald-50: #e0f4e7;
+  --background-color-accent-50: #e0f4e7;
+  --background-color-accent-100: #d3eedd;
+  --background-color-sky-50: #e3ecf6;
+  --background-color-sky-100: #d6e2ef;
+  --background-color-violet-50: #e3ecf6;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: calc(1.375 / 0.9375);
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: calc(1.125 / 0.8125);
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.75rem;
+}
+
+/* Words on medium blue (the top of a page) and on navy (title bars). */
+.page-top,
+.bar,
+.on-dark {
+  --text-color-slate-300: #e3ecf6;
+  --text-color-slate-400: #e3ecf6;
+  --text-color-slate-500: #e3ecf6;
+  --text-color-slate-600: #e3ecf6;
+  --text-color-slate-700: #ffffff;
+  --text-color-slate-800: #ffffff;
+  --text-color-slate-900: #ffffff;
+  --text-color-brand-600: #ffffff;
+  --text-color-brand-700: #ffffff;
+  --text-color-brand-800: #ffffff;
+  --text-color-brand-900: #ffffff;
+  --text-color-accent-600: #d3eedd;
+  --text-color-accent-700: #d3eedd;
+  --text-color-accent-800: #d3eedd;
+  --text-color-emerald-700: #d3eedd;
+  --text-color-emerald-800: #d3eedd;
+  --text-color-emerald-900: #d3eedd;
+  --text-color-red-600: #ffd9d4;
+  --text-color-red-700: #ffd9d4;
+  --text-color-red-800: #ffd9d4;
+  --text-color-red-900: #ffd9d4;
+  --text-color-amber-500: #ffe39a;
+  --text-color-amber-600: #ffe39a;
+  --text-color-amber-700: #ffe39a;
+  --text-color-amber-800: #ffe39a;
+  --text-color-amber-900: #ffe39a;
+  --text-color-orange-700: #ffe39a;
+  --text-color-sky-700: #ffffff;
+  --text-color-sky-800: #ffffff;
+  --text-color-sky-900: #ffffff;
+  --text-color-violet-800: #ffffff;
+  --text-color-violet-900: #ffffff;
+}
+
+/* The 3D labs keep their own scene, and printing stays as it was. */
+.lab-scene {
+  --color-slate-50: #f8fafc;
+  --color-slate-100: #f1f5f9;
+  --color-slate-200: #e2e8f0;
+  --color-slate-300: #cbd5e1;
+  --color-slate-400: #94a3b8;
+  --color-slate-500: #64748b;
+  --color-slate-600: #475569;
+  --color-slate-700: #334155;
+  --color-slate-800: #1e293b;
+  --color-slate-900: #0f172a;
+  --color-brand-50: #eef4fa;
+  --color-brand-100: #d9e6f2;
+  --color-brand-200: #b3cde5;
+  --text-color-slate-300: #cbd5e1;
+  --text-color-slate-400: #94a3b8;
+  --text-color-slate-500: #64748b;
+  --text-color-slate-600: #475569;
+  --text-color-slate-700: #334155;
+  --text-color-slate-800: #1e293b;
+  --text-color-slate-900: #0f172a;
+  --text-color-brand-600: #003260;
+  --text-color-brand-700: #002a52;
+  --text-color-brand-800: #002345;
+  --text-color-brand-900: #001c38;
+  --text-color-accent-600: #009041;
+  --text-color-accent-700: #007535;
+  --text-color-accent-800: #005c2a;
+  --text-color-emerald-700: #047857;
+  --text-color-emerald-800: #065f46;
+  --text-color-emerald-900: #064e3b;
+  --text-color-red-600: #dc2626;
+  --text-color-red-700: #b91c1c;
+  --text-color-red-800: #991b1b;
+  --text-color-red-900: #7f1d1d;
+  --text-color-amber-500: #f59e0b;
+  --text-color-amber-600: #d97706;
+  --text-color-amber-700: #b45309;
+  --text-color-amber-800: #92400e;
+  --text-color-amber-900: #78350f;
+  --text-color-orange-700: #c2410c;
+  --text-color-sky-700: #0369a1;
+  --text-color-sky-800: #075985;
+  --text-color-sky-900: #0c4a6e;
+  --text-color-violet-800: #5b21b6;
+  --text-color-violet-900: #4c1d95;
+  --border-color-slate-100: #f1f5f9;
+  --border-color-slate-200: #e2e8f0;
+  --border-color-slate-300: #cbd5e1;
+  --border-color-slate-400: #94a3b8;
+  --border-color-slate-500: #64748b;
+  --border-color-brand-100: #d9e6f2;
+  --border-color-brand-200: #b3cde5;
+  --border-color-brand-300: #80aad0;
+  --border-color-red-100: #fee2e2;
+  --border-color-red-200: #fecaca;
+  --border-color-red-300: #fca5a5;
+  --border-color-red-400: #f87171;
+  --border-color-amber-200: #fde68a;
+  --border-color-amber-300: #fcd34d;
+  --border-color-emerald-200: #a7f3d0;
+  --border-color-accent-200: #96d9b1;
+  --border-color-accent-500: #009a49;
+  --border-color-sky-200: #bae6fd;
+  --border-color-violet-200: #ddd6fe;
+  --background-color-red-50: #fef2f2;
+  --background-color-red-700: #b91c1c;
+  --background-color-red-800: #991b1b;
+  --background-color-red-600: #dc2626;
+  --background-color-amber-50: #fffbeb;
+  --background-color-amber-100: #fef3c7;
+  --background-color-emerald-50: #ecfdf5;
+  --background-color-accent-50: #e8f7ee;
+  --background-color-accent-100: #c9ecd7;
+  --background-color-sky-50: #f0f9ff;
+  --background-color-sky-100: #e0f2fe;
+  --background-color-violet-50: #f5f3ff;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: calc(1.25 / 0.875);
+  --text-xs: 0.75rem;
+  --text-xs--line-height: calc(1 / 0.75);
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+}
+@media print {
+  :root,
+  .page-top,
+  .bar,
+  .on-dark {
+    --color-slate-50: #f8fafc;
+    --color-slate-100: #f1f5f9;
+    --color-slate-200: #e2e8f0;
+    --color-slate-300: #cbd5e1;
+    --color-slate-400: #94a3b8;
+    --color-slate-500: #64748b;
+    --color-slate-600: #475569;
+    --color-slate-700: #334155;
+    --color-slate-800: #1e293b;
+    --color-slate-900: #0f172a;
+    --color-brand-50: #eef4fa;
+    --color-brand-100: #d9e6f2;
+    --color-brand-200: #b3cde5;
+    --text-color-slate-300: #cbd5e1;
+    --text-color-slate-400: #94a3b8;
+    --text-color-slate-500: #64748b;
+    --text-color-slate-600: #475569;
+    --text-color-slate-700: #334155;
+    --text-color-slate-800: #1e293b;
+    --text-color-slate-900: #0f172a;
+    --text-color-brand-600: #003260;
+    --text-color-brand-700: #002a52;
+    --text-color-brand-800: #002345;
+    --text-color-brand-900: #001c38;
+    --text-color-accent-600: #009041;
+    --text-color-accent-700: #007535;
+    --text-color-accent-800: #005c2a;
+    --text-color-emerald-700: #047857;
+    --text-color-emerald-800: #065f46;
+    --text-color-emerald-900: #064e3b;
+    --text-color-red-600: #dc2626;
+    --text-color-red-700: #b91c1c;
+    --text-color-red-800: #991b1b;
+    --text-color-red-900: #7f1d1d;
+    --text-color-amber-500: #f59e0b;
+    --text-color-amber-600: #d97706;
+    --text-color-amber-700: #b45309;
+    --text-color-amber-800: #92400e;
+    --text-color-amber-900: #78350f;
+    --text-color-orange-700: #c2410c;
+    --text-color-sky-700: #0369a1;
+    --text-color-sky-800: #075985;
+    --text-color-sky-900: #0c4a6e;
+    --text-color-violet-800: #5b21b6;
+    --text-color-violet-900: #4c1d95;
+    --border-color-slate-100: #f1f5f9;
+    --border-color-slate-200: #e2e8f0;
+    --border-color-slate-300: #cbd5e1;
+    --border-color-slate-400: #94a3b8;
+    --border-color-slate-500: #64748b;
+    --border-color-brand-100: #d9e6f2;
+    --border-color-brand-200: #b3cde5;
+    --border-color-brand-300: #80aad0;
+    --border-color-red-100: #fee2e2;
+    --border-color-red-200: #fecaca;
+    --border-color-red-300: #fca5a5;
+    --border-color-red-400: #f87171;
+    --border-color-amber-200: #fde68a;
+    --border-color-amber-300: #fcd34d;
+    --border-color-emerald-200: #a7f3d0;
+    --border-color-accent-200: #96d9b1;
+    --border-color-accent-500: #009a49;
+    --border-color-sky-200: #bae6fd;
+    --border-color-violet-200: #ddd6fe;
+    --background-color-red-50: #fef2f2;
+    --background-color-red-700: #b91c1c;
+    --background-color-red-800: #991b1b;
+    --background-color-red-600: #dc2626;
+    --background-color-amber-50: #fffbeb;
+    --background-color-amber-100: #fef3c7;
+    --background-color-emerald-50: #ecfdf5;
+    --background-color-accent-50: #e8f7ee;
+    --background-color-accent-100: #c9ecd7;
+    --background-color-sky-50: #f0f9ff;
+    --background-color-sky-100: #e0f2fe;
+    --background-color-violet-50: #f5f3ff;
+    --text-sm: 0.875rem;
+    --text-sm--line-height: calc(1.25 / 0.875);
+    --text-xs: 0.75rem;
+    --text-xs--line-height: calc(1 / 0.75);
+    --radius-xl: 0.75rem;
+    --radius-2xl: 1rem;
+  }
+}
+
+@custom-variant sideways (@media (orientation: landscape) and (max-height: 500px) and (max-width: 1023px));
+
+@layer components {
+/* ---- The top of every page (app/ui/page-top.tsx) ---- */
+.page-top {
+  position: relative;
+  z-index: 25;
+  color: #fff;
+}
+/* The blue runs from the menu to the right edge, however narrow the page's own column is (.app-content clips it). */
+.page-top::before {
+  content: "";
+  position: absolute;
+  inset: 0 -100vw;
+  z-index: -1;
+  background: var(--color-topblue);
+}
+.app-content {
+  overflow-x: clip;
+}
+@media print {
+  .page-top {
+    color: #000;
+    margin-bottom: 1rem;
+  }
+  .page-top::before {
+    display: none;
+  }
+}
+
+/* Phones sideways: one slim bar, with room for the menu button at its left. */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 1023px) {
+  body:not(:has([data-focus-page])) .page-top {
+    padding-left: 2.25rem;
+  }
+}
+
+.page-title {
+  font-size: 1.5rem;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 640px) {
+  .page-title {
+    font-size: 1.875rem;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 1023px) {
+  .page-title {
+    font-size: 1.125rem;
+  }
+}
+.page-top :is(a, summary):not(.btn, .page-tab, .menu-item):hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* The tabs in it: the open one is white and joins the page below. */
+.page-tabs {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.page-tabs::-webkit-scrollbar {
+  display: none;
+}
+.page-tab {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 1rem;
+  border-radius: 8px 8px 0 0;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: #fff;
+}
+.page-tab:hover {
+  background: rgb(255 255 255 / 0.14);
+}
+.page-tab:is([aria-current="page"], [aria-selected="true"]) {
+  background: #fff;
+  color: var(--color-ink);
+  font-weight: 700;
+}
+.page-tabs :focus-visible {
+  outline-offset: -4px;
+}
+
+/* A name typed in place in the blue top. */
+.page-top .title-input {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  border: 1.5px solid rgb(255 255 255 / 0.55);
+  border-radius: 8px;
+  background: transparent;
+  padding: 0.25rem 0.625rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: #fff;
+}
+.page-top .title-input:hover:not(:disabled) {
+  border-color: #fff;
+}
+.page-top .title-input:focus {
+  background: #fff;
+  color: var(--color-ink);
+}
+.page-top .title-input:disabled {
+  border-color: transparent;
+}
+.page-top .title-input[aria-invalid="true"]:not(:focus) {
+  background: #fff6f5;
+  color: var(--color-ink);
+}
+
+/* ---- Panels and their navy title bars (app/ui/card.tsx) ---- */
+.panel {
+  border: 1.5px solid var(--color-navy);
+  border-radius: 10px;
+  background: #fff;
+}
+.bar {
+  background: var(--color-navy);
+  color: #fff;
+}
+.panel > .bar:first-child {
+  border-radius: 8.5px 8.5px 0 0;
+}
+@media print {
+  .bar {
+    background: none;
+    color: #000;
+  }
+}
+
+/* ---- Buttons (app/ui/form-styles.ts) ---- */
+.btn {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: 1.5px solid var(--color-navy);
+  border-radius: 8px;
+  padding: 0.5rem 1rem;
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 120ms;
+}
+.btn-small {
+  min-height: 36px;
+  padding: 0.25rem 0.75rem;
+  border-radius: 6px;
+  font-size: 0.875rem;
+}
+@media (max-width: 639px) {
+  .btn-small {
+    min-height: 44px;
+  }
+}
+.btn-main {
+  background: var(--color-navy);
+  color: #fff;
+}
+.btn-main:hover {
+  background: #00264a;
+}
+.btn-plain {
+  background: #fff;
+  color: var(--color-ink);
+}
+.btn-plain:hover {
+  background: var(--color-lightblue);
+}
+.btn-danger {
+  border-color: var(--color-danger);
+  background: var(--color-danger);
+  color: #fff;
+}
+.btn-danger:hover {
+  background: #8f1a10;
+}
+.btn-remove {
+  border-color: var(--color-danger);
+  background: #fff;
+  color: #9b1c10;
+}
+.btn-remove:hover {
+  background: #fde7e4;
+}
+.page-top .btn-small:not(.menu *) {
+  min-height: 44px;
+}
+/* On blue or navy the main button is white with navy words; the others are outlined in white. */
+:is(.page-top, .bar) .btn-main:not(.paper *) {
+  border-color: #fff;
+  background: #fff;
+  color: var(--color-navy);
+}
+:is(.page-top, .bar) .btn-main:not(.paper *):hover {
+  background: var(--color-lightblue);
+}
+:is(.page-top, .bar) :is(.btn-plain, .btn-remove):not(.paper *) {
+  border-color: #fff;
+  background: transparent;
+  color: #fff;
+}
+:is(.page-top, .bar) :is(.btn-plain, .btn-remove):not(.paper *):hover {
+  background: rgb(255 255 255 / 0.14);
+}
+/* Not ready: pale with muted words. Busy: the button says what it's doing. */
+.btn:disabled,
+:is(.page-top, .bar) .btn:not(.paper *):disabled {
+  cursor: not-allowed;
+  border-color: var(--color-itemline);
+  background: #eef2f7;
+  color: var(--color-muted);
+}
+.btn:is(.btn-main, .btn-danger)[aria-busy="true"]:disabled {
+  border-color: var(--color-busy);
+  background: var(--color-busy);
+  color: #fff;
+}
+
+/* ---- Pop-ups (app/ui/pop-up.tsx, confirm.tsx) ---- */
+.pop-up {
+  display: flex;
+  flex-direction: column;
+  width: calc(100% - 2rem);
+  max-height: calc(100dvh - 3rem);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1.5px solid var(--color-navy);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--color-ink);
+  box-shadow: 0 16px 48px rgb(0 24 48 / 0.45);
+}
+dialog.pop-up:not([open]) {
+  display: none;
+}
+dialog.pop-up::backdrop {
+  background: rgb(0 24 48 / 0.62);
+}
+.pop-up-title {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0.5rem 0.5rem 1.25rem;
+}
+.pop-up-body {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 1.25rem;
+}
+.pop-up-strip {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.625rem;
+  border-top: 1.5px solid var(--color-navy);
+  background: var(--color-paleblue);
+  padding: 0.75rem 1.25rem;
+}
+.pop-up-close {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: #fff;
+}
+.pop-up-close:hover {
+  background: rgb(255 255 255 / 0.16);
+}
+/* Phones upright: up from the bottom, the full width. */
+@media (max-width: 639px) and (orientation: portrait) {
+  .pop-up {
+    width: 100%;
+    max-width: 100% !important;
+    max-height: 92dvh;
+    margin: auto 0 0;
+    border-width: 1.5px 0 0;
+    border-radius: 12px 12px 0 0;
+  }
+  .pop-up-strip > .btn {
+    flex: 1 1 auto;
+  }
+}
+/* Phones sideways: slim strips, so the words between them have room. */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 1023px) {
+  .pop-up {
+    max-height: calc(100dvh - 1rem);
+  }
+  .pop-up-title {
+    padding-block: 0;
+  }
+  .pop-up-strip {
+    padding-block: 0.25rem;
+  }
+}
+
+/* The site's menu on phones, from the left (app/ui/phone-menu.tsx). */
+.side-menu {
+  width: 18rem;
+  max-width: 86vw;
+  height: 100dvh;
+  max-height: none;
+  margin: 0 auto 0 0;
+  padding: 0;
+  overflow-y: auto;
+  background: var(--color-navy);
+  color: #fff;
+}
+.side-menu::backdrop {
+  background: rgb(0 24 48 / 0.62);
+}
+
+/* ---- Menus ---- */
+.menu {
+  border: 1.5px solid var(--color-navy);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--color-ink);
+  padding: 0.375rem;
+  box-shadow: 0 10px 28px rgb(0 24 48 / 0.3);
+}
+.menu-item {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: 6px;
+  padding: 0.375rem 0.75rem;
+  text-align: left;
+  font-size: 1rem;
+  color: var(--color-ink);
+}
+.menu-item:hover:not(:disabled) {
+  background: var(--color-lightblue);
+}
+@media (max-width: 639px) {
+  .menu-item {
+    min-height: 52px;
+  }
+}
+
+.menu-remove {
+  color: #9b1c10;
+}
+.menu-remove:hover:not(:disabled) {
+  background: #fde7e4;
+}
+.menu-item:disabled {
+  color: var(--color-muted);
+}
+
+/* Buttons in a menu (More) are its rows. */
+.menu .btn {
+  width: 100%;
+  justify-content: flex-start;
+  border-color: transparent;
+  background: transparent;
+  font-weight: 500;
+  color: var(--color-ink);
+}
+.menu .btn:hover {
+  background: var(--color-lightblue);
+}
+.menu .btn-remove {
+  color: #9b1c10;
+}
+.menu .btn-remove:hover {
+  background: #fde7e4;
+}
+/* Phones upright: the menu comes up from the bottom, over a dark page. */
+@media (max-width: 639px) and (orientation: portrait) {
+  .menu-sheet {
+    position: fixed !important;
+    inset: auto 0 0 0 !important;
+    z-index: 60;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: 80dvh;
+    overflow-y: auto;
+    margin: 0 !important;
+    border-width: 1.5px 0 0;
+    border-radius: 12px 12px 0 0;
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+    box-shadow: 0 0 0 100vmax rgb(0 24 48 / 0.62);
+  }
+  /* The dark page is part of the menu, so a tap on it closes the menu and nothing else (app/ui/menu.tsx). */
+  .menu-sheet::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+  }
+}
+
+/* ---- Units (app/ui/units-board.tsx, student-class.tsx) ---- */
+.unit-list {
+  background: var(--color-lightblue);
+  padding: 0.625rem 0.625rem 0.125rem;
+}
+.unit-list > li:not(.unit-heading, .unit-plain, .h-0) {
+  margin-bottom: 0.5rem;
+  border: 1.5px solid var(--color-itemline);
+  border-radius: 8px;
+  background: #fff;
+}
+.unit-list > li.border-dashed {
+  border-style: dashed;
+  border-color: var(--color-box);
+}
+.unit-list > .unit-ticked {
+  border-color: var(--color-navy);
+  background: var(--color-paleblue);
+}
+.unit-list > .unit-heading {
+  margin: 0.25rem -0.625rem 0.625rem;
+  border-block: 1px solid var(--color-headline);
+  background: var(--color-headblue);
+  color: #00264a;
+}
+.unit-list > .unit-heading:first-child {
+  margin-top: -0.625rem;
+  border-top: 0;
+}
+.unit-list > .unit-plain {
+  margin-bottom: 0.5rem;
+  list-style: none;
+}
+.unit-summary {
+  list-style: none;
+  background: var(--color-paleblue);
+  color: var(--color-ink);
+}
+.unit-summary::-webkit-details-marker {
+  display: none;
+}
+.unit-summary:hover {
+  background: var(--color-lightblue);
+}
+.unit-current {
+  background: var(--color-navy);
+  color: #fff;
+}
+details[open] > .unit-summary {
+  background: var(--color-navy);
+  color: #fff;
+}
+details[open] > .unit-summary .unit-current {
+  background: #fff;
+  color: var(--color-navy);
+}
+.week-heads {
+  background: var(--color-headblue);
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #00264a;
+}
+.week-row {
+  border-top: 1px solid var(--color-headline);
+  background: var(--color-lightblue);
+}
+@media (max-width: 639px) {
+  .week-day {
+    margin: -0.75rem -1.25rem 0;
+    background: var(--color-headblue);
+    padding: 0.5rem 1.25rem;
+  }
+}
+
+/* A choice of views in one box, and filters that are on or off. */
+.segments {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1.5px solid var(--color-navy);
+  border-radius: 8px;
+  background: #fff;
+}
+.segment,
+.chip {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0 0.875rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--color-ink);
+}
+.chip {
+  border: 1.5px solid var(--color-navy);
+  border-radius: 999px;
+  background: #fff;
+}
+:is(.segment, .chip):hover:not(:disabled) {
+  background: var(--color-lightblue);
+}
+:is(.segment, .chip):is([aria-pressed="true"], [aria-current="page"], [aria-selected="true"], [aria-checked="true"]) {
+  background: var(--color-navy);
+  color: #fff;
+}
+.segments :focus-visible {
+  outline-offset: -3px;
+}
+.icon-button {
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+}
+.icon-button:hover:not(:disabled) {
+  background: var(--color-lightblue);
+}
+:is(.page-top, .bar, .on-dark) .icon-button:not(.paper *):hover:not(:disabled) {
+  background: rgb(255 255 255 / 0.16);
+}
+.icon-button:disabled {
+  color: var(--color-itemline);
+}
+@media (max-width: 639px) {
+  .segment,
+  .chip,
+  .icon-button {
+    min-height: 44px;
+  }
+  .icon-button {
+    width: 44px;
+  }
+}
+
+/* ---- Practice and assessments ---- */
+.answer {
+  display: flex;
+  min-height: 56px;
+  cursor: pointer;
+  align-items: center;
+  gap: 0.75rem;
+  border: 1.5px solid var(--color-box);
+  border-radius: 8px;
+  background: #fff;
+  padding: 0.625rem 1rem;
+  color: var(--color-ink);
+}
+.answer:hover {
+  background: var(--color-paleblue);
+}
+.answer-letter {
+  display: inline-flex;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--color-navy);
+  background: #fff;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--color-navy);
+}
+.answer-on {
+  border-color: var(--color-navy);
+  background: var(--color-paleblue);
+  box-shadow: inset 0 0 0 1.5px var(--color-navy);
+}
+.answer-on .answer-letter {
+  background: var(--color-navy);
+  color: #fff;
+}
+.answer-right {
+  border-color: #00682f;
+  background: #e0f4e7;
+  box-shadow: inset 0 0 0 1.5px #00682f;
+}
+.answer-right .answer-letter {
+  border-color: #00682f;
+  background: #00682f;
+  color: #fff;
+}
+.answer-wrong {
+  border-color: var(--color-danger);
+  background: #fde7e4;
+  box-shadow: inset 0 0 0 1.5px var(--color-danger);
+}
+.answer-wrong .answer-letter {
+  border-color: var(--color-danger);
+  background: var(--color-danger);
+  color: #fff;
+}
+.answer-other {
+  border-color: var(--color-itemline);
+}
+fieldset:disabled .answer {
+  cursor: default;
+}
+fieldset:disabled .answer:not(.answer-right, .answer-wrong, .answer-on):hover {
+  background: #fff;
+}
+/* Phones sideways: the question and the message at the left, the answers and the button at the right. */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 1023px) {
+  .practice-sides {
+    display: grid;
+    grid-template: "question answers" auto "feedback button" 1fr / minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.5rem 1rem;
+  }
+  .side-question {
+    grid-area: question;
+  }
+  .side-answers {
+    grid-area: answers;
+    margin-top: 0;
+  }
+  .side-feedback {
+    grid-area: feedback;
+    margin-top: 0;
+  }
+  .side-button {
+    grid-area: button;
+    margin-top: 0;
+  }
+  .answer {
+    min-height: 44px;
+    padding-block: 0.25rem;
+  }
+}
+
+/* ---- The gradebook (app/ui/grades-table.tsx) ---- */
+@media print {
+  .grades-scroll {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+}
+.grades-scroll {
+  max-height: max(22rem, calc(100dvh - 5rem));
+  overflow: auto;
+  scroll-padding: calc(var(--grades-head, 7rem) + 4rem) 1rem 1rem 20rem;
+}
+.grades-table {
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+  font-variant-numeric: tabular-nums;
+}
+.grades-table :is(th, td) {
+  border-right: 1px solid var(--color-tableline);
+  border-bottom: 1px solid var(--color-tableline);
+  background: #fff;
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  font-weight: 400;
+}
+.grades-table :is(th, td).font-semibold {
+  font-weight: 600;
+}
+.grades-table tr > :last-child {
+  border-right: 0;
+}
+.grades-table .grades-stripe > * {
+  background: var(--color-stripe);
+}
+.grades-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  border-color: var(--color-headline);
+  background: var(--color-headblue);
+  vertical-align: bottom;
+  color: #00264a;
+}
+.grades-table .grades-bar > * {
+  position: sticky;
+  top: var(--grades-head, 0);
+  z-index: 10;
+  border-color: var(--color-navyline);
+  background: var(--color-navy);
+  vertical-align: top;
+  color: #fff;
+}
+.grades-table tfoot .grades-bar > * {
+  top: auto;
+  bottom: 0;
+}
+.grades-table .grades-name {
+  position: sticky;
+  left: 0;
+  z-index: 5;
+  width: 11rem;
+  min-width: 11rem;
+  max-width: 11rem;
+  overflow-wrap: anywhere;
+}
+.grades-table .grades-total {
+  position: sticky;
+  left: 11rem;
+  z-index: 5;
+  min-width: 8rem;
+  border-right: 1.5px solid var(--color-navy);
+}
+.grades-table .grades-bar > :is(.grades-name, .grades-total) {
+  z-index: 15;
+}
+.grades-table thead :is(.grades-name, .grades-total) {
+  z-index: 30;
+}
+.grades-table [data-kind-tag],
+.grades-table [data-kind-tag] svg {
+  color: inherit;
+}
+.grades-note {
+  display: block;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  font-weight: 400;
+}
+.grades-bar .grades-note {
+  color: var(--color-onnavy);
+}
+.grades-link {
+  display: block;
+  margin: -0.25rem -0.375rem;
+  border-radius: 6px;
+  padding: 0.25rem 0.375rem;
+  color: var(--color-ink);
+}
+.grades-link:hover {
+  background: var(--color-lightblue);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.grades-label {
+  display: inline-block;
+  border: 1.5px solid transparent;
+  border-radius: 6px;
+  padding: 0 0.4375rem;
+  font-weight: 600;
+}
+.grades-missing {
+  background: var(--color-danger);
+  color: #fff;
+}
+.grades-late {
+  background: var(--color-late);
+  color: var(--color-lateink);
+}
+.grades-waiting {
+  border-color: var(--color-navy);
+  background: #fff;
+  color: var(--color-ink);
+}
+/* Phones: only the names stay at the left, so there's room for scores beside them. */
+@media (max-width: 639px) {
+  .grades-table .grades-name {
+    width: 7.5rem;
+    min-width: 7.5rem;
+    max-width: 7.5rem;
+    padding-inline: 0.625rem;
+  }
+  .grades-table .grades-total {
+    position: static;
+    min-width: 7rem;
+  }
+  .grades-table thead .grades-total {
+    position: sticky;
+    left: auto;
+    z-index: 20;
+  }
+  .grades-table .grades-bar .grades-total {
+    position: sticky;
+    left: auto;
+    z-index: 10;
+  }
+  .grades-scroll {
+    scroll-padding-left: 8rem;
+  }
+}
+/* Phones sideways: about four pieces of work across, and slim headings. */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 1023px) {
+  .grades-scroll {
+    max-height: calc(100dvh - 1rem);
+  }
+  .grades-table :is(th, td) {
+    padding: 0.25rem 0.5rem;
+  }
+  .grades-table .grades-name {
+    width: 8.5rem;
+    min-width: 8.5rem;
+    max-width: 8.5rem;
+  }
+  .grades-table .grades-total {
+    left: 8.5rem;
+    min-width: 6rem;
+  }
+  .grades-table thead :is([data-kind-tag], .grades-note) {
+    display: none;
+  }
+}
+
+/* ---- Messages on the page (app/ui/message.tsx) and words next to a box ---- */
+.message {
+  display: flex;
+  gap: 0.75rem;
+  border: 1.5px solid;
+  border-radius: 10px;
+  padding: 0.75rem 1rem;
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+  color: var(--color-ink);
+}
+.message-good {
+  border-color: #00682f;
+  background: #e0f4e7;
+}
+.message-info {
+  border-color: var(--color-navy);
+  background: var(--color-paleblue);
+}
+.message-warn {
+  border-color: #7a5200;
+  background: #fff0c2;
+}
+.message-bad {
+  border-color: var(--color-danger);
+  background: #fde7e4;
+}
+.empty-state {
+  border: 1.5px dashed var(--color-box);
+  border-radius: 10px;
+  background: var(--color-paleblue);
+  color: var(--color-ink);
+}
+
+/* ---- Boxes: 16px words so iPhones don't zoom in, and red when one needs fixing ---- */
+.box-input {
+  min-height: 44px;
+  border: 1.5px solid var(--color-box);
+  border-radius: 8px;
+  background-color: #fff;
+  font-size: 1rem;
+  color: var(--color-ink);
+}
+.box-input::placeholder {
+  color: var(--color-muted);
+}
+:is(input, select, textarea)[aria-invalid="true"] {
+  border-color: var(--color-danger);
+  background-color: #fff6f5;
+}
+.box-input:disabled {
+  border-color: var(--color-itemline);
+  background-color: #eef2f7;
+  color: var(--color-muted);
+}
+
+/* A message written as one line of words: the same border and icon, wherever it is. */
+:is(p, div):is([class^="rounded"], [class*=" rounded"]):is([class^="bg-red-50"], [class*=" bg-red-50"], [class^="bg-amber-50"], [class*=" bg-amber-50"], [class^="bg-emerald-50"], [class*=" bg-emerald-50"], [class^="bg-accent-50"], [class*=" bg-accent-50"], [class^="bg-brand-50"], [class*=" bg-brand-50"]):is(p, [role="alert"], [role="status"]) {
+  border-width: 1.5px;
+  border-style: solid;
+  border-color: var(--color-navy);
+}
+p[class*="bg-red-50"][class*="rounded"] { border-color: var(--color-danger); }
+p[class*="bg-amber-50"][class*="rounded"] { border-color: #7a5200; }
+p:is([class*="bg-emerald-50"], [class*="bg-accent-50"])[class*="rounded"] { border-color: #00682f; }
+:is(p, span)[role="alert"]:not(.message *, :has(> svg))::before,
+p[class*="rounded"]:is([class*="bg-amber-50"], [class*="bg-red-50"]):not(.message *, :has(> svg), [class*="rounded-full"])::before {
+  content: "";
+  display: inline-block;
+  width: 1.125em;
+  height: 1.125em;
+  margin-right: 0.4em;
+  vertical-align: -0.2em;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10' cy='10' r='8'/%3E%3Cpath d='M10 5.8v4.8M10 13.9v.1'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+}
+
+/* ---- Focus: gold, with a navy ring inside it so it shows on white too ---- */
+:is(a, button, input, select, textarea, summary, [tabindex="0"]:not([role="tabpanel"])):focus-visible:not(.lab-scene :not(.paper *)) {
+  outline: 3px solid var(--color-gold);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--color-navy);
+}
+label:has(> input.sr-only:focus-visible) {
+  outline: 3px solid var(--color-gold);
+  outline-offset: 2px;
+}
+
+/* ---- Full-width work (practice, an assessment): no left menu ---- */
+body:has([data-focus-page]) .app-nav {
+  display: none;
+}
+@media (min-width: 1024px) {
+  body:has([data-focus-page]) .app-content {
+    padding-left: 0;
+  }
+}

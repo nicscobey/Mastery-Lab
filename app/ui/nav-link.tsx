@@ -42,12 +42,10 @@ function isActive(href: string | undefined, pathname: string | null) {
 
 function NavLink({
   item,
-  compact,
   pathname,
   teacher,
 }: {
   item: NavItem;
-  compact: boolean;
   pathname: string | null;
   teacher: boolean;
 }) {
@@ -55,9 +53,7 @@ function NavLink({
   const active = isActive(item.href, pathname);
   const tour = `nav-${item.label.toLowerCase().replace(/\s+/g, "-")}`;
   const label = teacher ? item.label : (item.studentLabel ?? item.label);
-  const base = `flex shrink-0 items-center gap-3 rounded-md text-sm font-medium transition-colors ${
-    compact ? "px-3 py-1.5" : "px-3 py-2"
-  }`;
+  const base = "flex min-h-11 items-center gap-3 rounded-lg px-3 text-base transition-colors";
 
   if (!item.href) {
     return (
@@ -65,7 +61,7 @@ function NavLink({
         aria-disabled="true"
         title="Coming soon"
         data-tour={tour}
-        className={`${base} cursor-default text-slate-400`}
+        className={`${base} cursor-default text-onnavy`}
       >
         <Icon className="size-5 shrink-0" />
         {label}
@@ -80,8 +76,8 @@ function NavLink({
       data-tour={tour}
       className={`${base} ${
         active
-          ? "bg-brand-50 text-brand-700"
-          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+          ? "bg-white font-bold text-navy"
+          : "font-medium text-white hover:bg-white/14"
       }`}
     >
       <Icon className="size-5 shrink-0" />
@@ -92,7 +88,7 @@ function NavLink({
 
 function ClassLinks({ classes, pathname, label }: { classes: NavClass[]; pathname: string | null; label: string }) {
   return (
-    <ul aria-label={label} className="mb-1 ml-8 space-y-0.5 border-l border-slate-200 pl-2">
+    <ul aria-label={label} className="mt-1 mb-2 ml-3 space-y-0.5">
       {classes.map((c) => {
         const href = `/classes/${c.id}`;
         const active = pathname === href || Boolean(pathname?.startsWith(`${href}/`));
@@ -101,11 +97,11 @@ function ClassLinks({ classes, pathname, label }: { classes: NavClass[]; pathnam
             <Link
               href={href}
               aria-current={active ? "page" : undefined}
-              className={`block truncate rounded-md px-2 py-1 text-sm ${
-                active ? "font-medium text-brand-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              className={`flex min-h-10 items-center border-l-4 pr-2 pl-4 text-sm ${
+                active ? "border-white font-bold text-white" : "border-transparent text-onnavy hover:bg-white/14 hover:text-white"
               }`}
             >
-              {c.name}
+              <span className="truncate">{c.name}</span>
             </Link>
           </li>
         );
@@ -115,7 +111,6 @@ function ClassLinks({ classes, pathname, label }: { classes: NavClass[]; pathnam
 }
 
 function NavItems({
-  compact,
   pathname,
   teacher,
   classes,
@@ -123,7 +118,6 @@ function NavItems({
   parentOnly = false,
   admin = false,
 }: {
-  compact: boolean;
   pathname: string | null;
   teacher: boolean;
   classes: NavClass[];
@@ -139,9 +133,9 @@ function NavItems({
   return (
     <>
       {items.map((item) => (
-        <div key={item.label} className={compact ? "contents" : undefined}>
-          <NavLink item={item} compact={compact} pathname={pathname} teacher={teacher} />
-          {!compact && item.href === "/classes" && classes.length > 0 && (
+        <div key={item.label}>
+          <NavLink item={item} pathname={pathname} teacher={teacher} />
+          {item.href === "/classes" && classes.length > 0 && (
             <ClassLinks classes={classes} pathname={pathname} label={teacher ? "This year's classes" : "Your classes"} />
           )}
         </div>
@@ -150,7 +144,7 @@ function NavItems({
   );
 }
 
-type ItemsProps = { compact: boolean; teacher: boolean; classes: NavClass[]; family: boolean; parentOnly: boolean; admin: boolean };
+type ItemsProps = { teacher: boolean; classes: NavClass[]; family: boolean; parentOnly: boolean; admin: boolean };
 
 function CurrentNavItems(props: ItemsProps) {
   return <NavItems {...props} pathname={usePathname()} />;
@@ -163,19 +157,19 @@ function CurrentNavItems(props: ItemsProps) {
  * used to flash on teacher pages). Teachers and students both have two
  * more links, so the bars keep the same height.
  */
-export function NavPlaceholder({ compact = false }: { compact?: boolean }) {
+export function NavPlaceholder() {
   return (
     <>
-      <NavLink item={navItems[0]} compact={compact} pathname={null} teacher={false} />
+      <NavLink item={navItems[0]} pathname={null} teacher={false} />
       {[0, 1].map((i) => (
         <span
           key={i}
           aria-hidden="true"
           data-testid="nav-placeholder"
-          className={`flex shrink-0 items-center gap-3 rounded-md ${compact ? "px-3 py-1.5" : "px-3 py-2"}`}
+          className="flex min-h-11 items-center gap-3 px-3"
         >
-          <span className="size-5 shrink-0 rounded bg-slate-100" />
-          <span className={`h-3 rounded bg-slate-100 ${compact ? "w-12" : "w-24"}`} />
+          <span className="size-5 shrink-0 rounded bg-white/20" />
+          <span className="h-3 w-24 rounded bg-white/20" />
         </span>
       ))}
     </>
@@ -183,21 +177,18 @@ export function NavPlaceholder({ compact = false }: { compact?: boolean }) {
 }
 
 /**
- * Main navigation links; `compact` renders the small-screen variant and
- * `teacher` adds the teacher-only items; `classes` are listed under My Classes
- * (Classes for students; large screens only).
+ * Main navigation links; `teacher` adds the teacher-only items; `classes` are listed under My Classes
+ * (Classes for students).
  * On dynamic routes the pathname is only known at request time, so the
  * prerendered shell shows the links without an active item.
  */
 export function NavLinks({
-  compact = false,
   teacher = false,
   classes = [],
   family = false,
   parentOnly = false,
   admin = false,
 }: {
-  compact?: boolean;
   teacher?: boolean;
   classes?: NavClass[];
   /** Adds Admin. */
@@ -207,7 +198,7 @@ export function NavLinks({
   /** Only Home (a parent in no class of their own). */
   parentOnly?: boolean;
 }) {
-  const props = { compact, teacher, classes, family, parentOnly, admin };
+  const props = { teacher, classes, family, parentOnly, admin };
   return (
     <Suspense fallback={<NavItems {...props} pathname={null} />}>
       <CurrentNavItems {...props} />

@@ -35,7 +35,7 @@ export function StudentHomeDue({ data, children }: { data: StudentHomeData; chil
     return (
       <div aria-busy="true" data-drawing="" className="space-y-8">
         <p className="mt-2 h-5 w-64 rounded bg-slate-100" />
-        <div className="h-48 rounded-xl border border-slate-300 bg-white" />
+        <div className="h-48 panel" />
       </div>
     );
   }
@@ -130,17 +130,17 @@ function Due({ data, children }: { data: StudentHomeData; children?: React.React
 
       {soon.length > 0 && <TestsCard soon={soon} after={after} now={now} />}
 
-      <section className="mt-8 rounded-xl border border-slate-300 bg-white shadow-xs" data-tour="my-assignments" data-testid="homework">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
-          <h2 className="text-base font-semibold text-slate-900">My work</h2>
-          <div role="group" aria-label="Show my work as" className="inline-flex rounded-lg border border-slate-300 p-0.5">
+      <section className="mt-8 panel overflow-hidden" data-tour="my-assignments" data-testid="homework">
+        <div className="bar flex flex-wrap items-center justify-between gap-3 px-5 py-2">
+          <h2 className="text-xl font-bold">My work</h2>
+          <div role="group" aria-label="Show my work as" className="segments">
             {(["list", "calendar"] as const).map((v) => (
               <button
                 key={v}
                 type="button"
                 aria-pressed={view === v}
                 onClick={() => setView(v)}
-                className={`rounded-md px-3 py-1 text-sm font-medium ${view === v ? "bg-brand-600 text-white" : "text-slate-700 hover:bg-slate-100"}`}
+                className="segment"
                 data-testid={`my-work-${v}`}
               >
                 {v === "list" ? "List" : "Calendar"}
@@ -167,7 +167,7 @@ function Due({ data, children }: { data: StudentHomeData; children?: React.React
             action={
               <button
                 type="button"
-                disabled={pending}
+                disabled={pending} aria-busy={pending}
                 onClick={() => setHidden(lists.pastDue, true)}
                 className="rounded-md px-2 py-1 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
               >
@@ -179,7 +179,7 @@ function Due({ data, children }: { data: StudentHomeData; children?: React.React
               <HomeworkRow key={keyOf(h)} h={h} now={now} past>
                 <button
                   type="button"
-                  disabled={pending}
+                  disabled={pending} aria-busy={pending}
                   onClick={() => setHidden([h], true)}
                   aria-label={`Hide ${h.title}`}
                   className="rounded-md px-2 py-1 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
@@ -241,7 +241,7 @@ function Due({ data, children }: { data: StudentHomeData; children?: React.React
                     <HomeworkRow key={keyOf(h)} h={h} now={now} past>
                       <button
                         type="button"
-                        disabled={pending}
+                        disabled={pending} aria-busy={pending}
                         onClick={() => setHidden([h], false)}
                         aria-label={`Show ${h.title} on Home`}
                         className="rounded-md px-2 py-1 text-sm font-medium text-brand-700 hover:bg-brand-50"
@@ -284,8 +284,8 @@ function NewResults({ results }: { results: StudentHomeData["newResults"] }) {
 
 function TestsCard({ soon, after, now }: { soon: HomeTestItem[]; after: HomeTestItem | null; now: Date }) {
   return (
-    <section className="mt-8 rounded-xl border border-amber-200 bg-white shadow-xs" data-testid="home-tests">
-      <h2 className="border-b border-amber-100 bg-amber-50/60 px-5 py-4 text-base font-semibold text-slate-900">
+    <section className="mt-8 panel" data-testid="home-tests">
+      <h2 className="bar px-5 py-4 text-xl font-bold">
         Quizzes &amp; tests · next 3 days
       </h2>
       <ul className="divide-y divide-slate-100">

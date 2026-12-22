@@ -1,9 +1,12 @@
+import { PageTabs, PagePicker } from "@/app/ui/page-tabs";
+import { PageTop, backLinkClass } from "@/app/ui/page-top";
 import Link from "next/link";
 import { KindTag } from "@/app/ui/kind-tag";
 import { classGradesPath, classSyllabusPath, studentResourcePath } from "@/lib/paths";
 import { extraCreditText } from "@/lib/star-extra-credit";
 import type { MyExtraCredit } from "@/lib/star-extra-credit-data";
 import { Card } from "@/app/ui/card";
+import { DetailsCaret } from "@/app/ui/caret";
 import { RichContent } from "@/app/ui/rich-content";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { StatusBadge } from "@/app/ui/student-class-list";
@@ -29,33 +32,19 @@ export function StudentClassHeader({ course, tab }: { course: StudentCourse; tab
     ...(course.hasSyllabus || tab === "syllabus" ? [{ id: "syllabus", label: "Syllabus", href: classSyllabusPath(course.id) }] : []),
   ];
   return (
-    <header className="space-y-4">
-      <Link href="/classes" className="text-sm font-medium text-slate-600 hover:text-slate-900">
+    <PageTop tabs>
+      <Link href="/classes" className={`${backLinkClass} sideways:hidden`}>
         &larr; Classes
       </Link>
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{course.name}</h1>
-        <p className="mt-1 text-sm text-slate-600">
+      <div className="sideways:flex sideways:min-h-11 sideways:items-center sideways:justify-between sideways:gap-4 sideways:pb-1">
+        <h1 className="page-title sideways:truncate">{course.name}</h1>
+        <p className="mt-1 text-sm text-slate-600 sideways:hidden">
           {[course.periodLabel, current && `Now: ${current.title}`].filter(Boolean).join(" · ")}
         </p>
+        <PagePicker tabs={tabs} current={tab} label="Class" />
       </div>
-      <nav aria-label="Class" className="flex gap-7 overflow-x-auto border-b border-slate-200">
-        {tabs.map((t) => (
-          <Link
-            key={t.id}
-            href={t.href}
-            aria-current={t.id === tab ? "page" : undefined}
-            className={`-mb-px border-b-2 px-0.5 py-2.5 text-sm font-medium ${
-              t.id === tab
-                ? "border-brand-600 font-semibold text-brand-800"
-                : "border-transparent text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            {t.label}
-          </Link>
-        ))}
-      </nav>
-    </header>
+      <PageTabs tabs={tabs} current={tab} label="Class" />
+    </PageTop>
   );
 }
 
@@ -63,13 +52,15 @@ export function StudentClassHeader({ course, tab }: { course: StudentCourse; tab
 export function StudentClassGone({ name, archived = false }: { name: string; archived?: boolean }) {
   return (
     <>
-      <Link href="/classes" className="text-sm font-medium text-slate-600 hover:text-slate-900">
-        &larr; Classes
-      </Link>
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{name}</h1>
-        <StatusBadge tone="slate">{archived ? "Archived" : "Removed"}</StatusBadge>
-      </div>
+      <PageTop>
+        <Link href="/classes" className="text-sm font-medium text-slate-600 hover:text-slate-900">
+          &larr; Classes
+        </Link>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <h1 className="page-title">{name}</h1>
+          <StatusBadge tone="slate">{archived ? "Archived" : "Removed"}</StatusBadge>
+        </div>
+      </PageTop>
       <Card className="mt-8">
         <p className="px-5 py-6 text-sm text-slate-500">
           {archived
@@ -154,14 +145,14 @@ export function UnitWork({
     <div className="mt-8 space-y-4">
       <UpNext course={course} />
       {(course.pinned?.length ?? 0) > 0 && (
-        <section aria-labelledby="pinned-title" className="rounded-xl border border-violet-200 bg-violet-50/60 px-5 py-4" data-testid="pinned-resources">
+        <section aria-labelledby="pinned-title" className="empty-state border-solid px-5 py-4" data-testid="pinned-resources">
           <h2 id="pinned-title" className="text-sm font-semibold text-slate-900">
             Class resources
           </h2>
           <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
             {course.pinned!.map((r) => (
               <li key={r.id}>
-                <Link href={studentResourcePath(r.id)} className="font-medium text-brand-700 underline-offset-2 hover:underline">
+                <Link href={studentResourcePath(r.id)} className="font-semibold text-brand-700 underline underline-offset-2">
                   {r.title}
                 </Link>
               </li>
@@ -186,15 +177,16 @@ export function UnitWork({
             key={g.id}
             id={`unit-${g.id}`}
             open={g.id === openId}
-            className="group overflow-hidden rounded-xl border border-slate-300 bg-white shadow-xs"
+            className="group panel overflow-hidden"
             data-testid="student-unit"
           >
-            <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-5 py-4 hover:bg-slate-50">
+            <summary className="unit-summary flex cursor-pointer flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 py-3">
               <span className="flex items-center gap-2">
-                <span className="font-semibold text-slate-900">{g.title}</span>
-                {isCurrent && <StatusBadge tone="accent">Current</StatusBadge>}
+                <DetailsCaret />
+                <span className="text-lg leading-tight font-semibold">{g.title}</span>
+                {isCurrent && <span className="unit-current rounded-md px-2 py-0.5 text-sm font-bold">Current</span>}
               </span>
-              <span className="text-sm text-slate-500">
+              <span className="text-sm">
                 {g.skills.length > 0 && `Proficient in ${proficient} of ${g.skills.length} ${skillsWord(g.skills.length)} · `}
                 {g.assignments.length > 0
                   ? done === g.assignments.length
@@ -205,34 +197,14 @@ export function UnitWork({
                     : "Nothing to do yet"}
               </span>
             </summary>
-            <div className="border-t border-slate-100">
+            <div>
               {g.overviewHtml && (
-                <RichContent html={g.overviewHtml} level="full" className="px-5 pt-4 text-sm text-slate-700" testId="unit-overview" />
-              )}
-              {g.skills.length > 0 && (
-                <div className="px-5 py-4" data-testid="my-skills-here">
-                  <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">My skills here</h3>
-                  <p className="mt-1 text-sm text-slate-700">
-                    You&rsquo;re proficient in{" "}
-                    <strong>
-                      {proficient} of {g.skills.length} {skillsWord(g.skills.length)}
-                    </strong>{" "}
-                    ·{" "}
-                    <Link href={studentSkillsPath(course.id)} className="font-medium text-brand-700 hover:text-brand-800">
-                      What to practice next
-                    </Link>
-                  </p>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {g.skills.map((s) => (
-                      <SkillChip key={s.id} skill={s} />
-                    ))}
-                  </div>
-                </div>
+                <RichContent html={g.overviewHtml} level="full" className="px-5 py-4 text-sm text-slate-700" testId="unit-overview" />
               )}
               {view === "week" ? (
                 <StudentWeek g={g} />
               ) : (
-              <ul className="divide-y divide-slate-100 border-t border-slate-100">
+              <ul className="unit-list">
                 {[
                   ...g.assignments.map((a) => ({ position: a.position, key: `a:${a.id}`, row: <AssignmentRow key={`a:${a.id}`} a={a} showClass={false} /> })),
                   ...g.resources.map((r) => ({ position: r.position, key: `r:${r.id}`, row: <ResourceRow key={`r:${r.id}`} r={r} /> })),
@@ -247,7 +219,7 @@ export function UnitWork({
               {extraCredit
                 .filter((x) => (x.unitId ? x.unitId === g.id : g.assignments.some((a) => a.kind === "practice" && a.reviewId === x.reviewId)))
                 .map((x) => (
-                  <p key={x.id} className="border-t border-slate-100 px-5 py-3 text-sm text-slate-700" data-testid="student-extra-credit">
+                  <p key={x.id} className="border-t border-slate-200 px-5 py-3 text-sm text-slate-700" data-testid="student-extra-credit">
                     <span className="font-semibold text-amber-900">Extra credit:</span> {x.title} stars ·{" "}
                     <strong className="tabular-nums">{extraCreditText(x.points, x.possible)}</strong> points
                     {x.starTarget !== null && (
@@ -258,6 +230,26 @@ export function UnitWork({
                     )}
                   </p>
                 ))}
+              {g.skills.length > 0 && (
+                <div className="border-t border-headline bg-lightblue px-5 py-4" data-testid="my-skills-here">
+                  <h3 className="text-base font-semibold text-slate-900">My skills here</h3>
+                  <p className="mt-1 text-sm text-slate-700">
+                    You&rsquo;re proficient in{" "}
+                    <strong>
+                      {proficient} of {g.skills.length} {skillsWord(g.skills.length)}
+                    </strong>{" "}
+                    ·{" "}
+                    <Link href={studentSkillsPath(course.id)} className="font-semibold text-brand-700 underline">
+                      What to practice next
+                    </Link>
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {g.skills.map((s) => (
+                      <SkillChip key={s.id} skill={s} />
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </details>
         );
@@ -289,7 +281,7 @@ function ViewSwitch({ courseId, view }: { courseId: string; view: UnitView }) {
   return (
     <nav aria-label="View" className="flex items-center gap-2 text-sm" data-testid="unit-view-switch">
       <span className="text-slate-600">View:</span>
-      <span className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
+      <span className="segments">
         {options.map((o) => (
           <Link
             key={o.id}
@@ -297,7 +289,7 @@ function ViewSwitch({ courseId, view }: { courseId: string; view: UnitView }) {
             replace
             scroll={false}
             aria-current={view === o.id ? "page" : undefined}
-            className={`rounded-md px-3 py-1 font-medium ${view === o.id ? "bg-brand-600 text-white" : "text-slate-700 hover:bg-slate-100"}`}
+            className="segment"
           >
             {o.label}
           </Link>
@@ -333,8 +325,8 @@ function StudentWeek({ g }: { g: UnitGroup }) {
   );
   if (rows.length === 0) return <p className="border-t border-slate-100 px-5 py-4 text-sm text-slate-500">Nothing here yet.</p>;
   return (
-    <div className="border-t border-slate-100" data-testid="student-week">
-      <div className="hidden grid-cols-[10rem_repeat(3,minmax(0,1fr))] gap-3 bg-slate-50 px-5 py-2 text-xs font-semibold tracking-wide text-slate-500 uppercase sm:grid">
+    <div data-testid="student-week">
+      <div className="week-heads hidden grid-cols-[10rem_repeat(3,minmax(0,1fr))] gap-3 px-5 py-2 sm:grid">
         <span>Day</span>
         {WEEK_COLUMNS.map((c) => (
           <span key={c.id}>{c.label}</span>
@@ -347,10 +339,10 @@ function StudentWeek({ g }: { g: UnitGroup }) {
           return (
             <li
               key={h?.id ?? `lead-${i}`}
-              className="grid gap-3 border-t border-slate-100 px-5 py-3 text-sm sm:grid-cols-[10rem_repeat(3,minmax(0,1fr))]"
+              className="week-row grid gap-3 px-5 py-3 text-sm sm:grid-cols-[10rem_repeat(3,minmax(0,1fr))]"
               data-testid="student-week-row"
             >
-              <div>
+              <div className="week-day">
                 <h3 className="font-semibold text-slate-900" data-testid="student-week-day">
                   {h ? h.title : leadRowLabel(rows)}
                 </h3>
@@ -358,7 +350,7 @@ function StudentWeek({ g }: { g: UnitGroup }) {
               </div>
               {WEEK_COLUMNS.map((c) => (
                 <div key={c.id} className="min-w-0" data-testid={`student-week-${c.id}`}>
-                  <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase sm:hidden">{c.label}</span>
+                  <span className="text-xs font-semibold sm:hidden">{c.label}</span>
                   {row[c.id].length === 0 ? (
                     <span className="block text-slate-400" aria-label="Nothing">
                       —
@@ -382,7 +374,7 @@ function StudentWeek({ g }: { g: UnitGroup }) {
 
 /** One thing in a day's column: its title (one tap opens it) and one short line. */
 function WeekCell({ t }: { t: WeekThing }) {
-  const box = "relative rounded-lg border border-slate-200 px-2.5 py-1.5 hover:bg-slate-50";
+  const box = "relative rounded-lg border-[1.5px] border-itemline bg-white px-2.5 py-2 hover:bg-paleblue";
   if (t.kind === "note" && t.n.kind === "text") {
     return (
       <li data-testid="student-week-item">
@@ -422,7 +414,7 @@ function WeekCell({ t }: { t: WeekThing }) {
   }
   if (t.kind === "upcoming") {
     return (
-      <li className="rounded-lg border border-dashed border-slate-200 px-2.5 py-1.5 text-slate-500" data-testid="student-week-item">
+      <li className="rounded-lg border-[1.5px] border-dashed border-box bg-white px-2.5 py-2 text-slate-500" data-testid="student-week-item">
         <span className="block truncate font-medium">{t.u.title}</span>
         <span className="block text-xs">
           Opens <LocalTime value={t.u.opensAt} weekday />
@@ -460,7 +452,7 @@ function NoteRow({ n }: { n: StudentNoteItem }) {
   if (n.kind === "link" || n.kind === "file") {
     // Like a resource's row (R3): a word tag, the title, and one action.
     const detail = n.kind === "link" ? siteName(n.url ?? "") : n.file ? `${fileKindText(n.file.mime)} · ${fileSizeText(n.file.bytes)}` : "";
-    const tag = <KindTag kind={n.kind} width="sm:w-20" />;
+    const tag = <KindTag kind={n.kind} tile />;
     const titleClass = ROW_LINK;
     const actionClass = "relative z-10 w-24 text-right text-sm font-semibold text-brand-700 hover:text-brand-800";
     return (
@@ -494,10 +486,10 @@ function NoteRow({ n }: { n: StudentNoteItem }) {
   if (n.kind === "heading") {
     const dates = headingDates(n.startsOn, n.endsOn);
     return (
-      <li className="bg-slate-50 px-5 pt-4 pb-2" data-testid="student-heading">
-        <h3 className="text-sm font-semibold tracking-wide text-slate-900">
+      <li className="unit-heading px-4 py-2" data-testid="student-heading">
+        <h3 className="text-base font-semibold">
           {n.title}
-          {dates && <span className="font-normal text-slate-500"> · {dates}</span>}
+          {dates && <span className="font-normal"> · {dates}</span>}
         </h3>
       </li>
     );
@@ -530,14 +522,14 @@ function UpcomingRow({ u }: { u: StudentUpcomingItem }) {
 function UpNext({ course }: { course: StudentCourse }) {
   const items = upNext(course.assignments, new Date());
   return (
-    <section aria-labelledby="up-next-title" className="rounded-xl border border-brand-200 bg-brand-50/50 px-5 py-4" data-testid="up-next">
-      <h2 id="up-next-title" className="text-base font-semibold text-slate-900">
+    <section aria-labelledby="up-next-title" className="panel overflow-hidden" data-testid="up-next">
+      <h2 id="up-next-title" className="bar px-5 py-3 text-lg font-semibold">
         Up next
       </h2>
       {items.length === 0 ? (
-        <p className="mt-1 text-sm text-slate-600">Nothing due right now.</p>
+        <p className="px-5 py-4 text-sm text-slate-600">Nothing due right now.</p>
       ) : (
-        <ul className="mt-2 divide-y divide-brand-100">
+        <ul className="divide-y divide-slate-200 px-5">
           {items.map((a) => (
             <UpNextRow key={`${a.kind}:${a.id}`} a={a} />
           ))}

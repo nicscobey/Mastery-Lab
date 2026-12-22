@@ -1,5 +1,6 @@
 "use client";
 
+import { askConfirm } from "@/app/ui/confirm";
 import { useActionState, useState, useTransition } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import {
@@ -65,9 +66,9 @@ function Message({ result, testId }: { result: CalendarActionResult | null | und
 
 function Section({ title, description, children, testId }: { title: string; description?: string; children: React.ReactNode; testId?: string }) {
   return (
-    <section className="mt-6 rounded-xl border border-slate-300 bg-white shadow-xs" data-testid={testId}>
-      <header className="border-b border-slate-100 px-5 py-4">
-        <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+    <section className="mt-6 panel" data-testid={testId}>
+      <header className="bar px-5 py-4">
+        <h2 className="text-xl font-bold">{title}</h2>
         {description && <p className="mt-0.5 text-sm text-slate-500">{description}</p>}
       </header>
       <div className="px-5 py-4">{children}</div>
@@ -238,7 +239,7 @@ function SyncStatus({ calendar }: { calendar: SchoolCalendar }) {
         <button
           type="button"
           className={secondaryButtonClass}
-          disabled={pending}
+          disabled={pending} aria-busy={pending}
           onClick={() => start(async () => setResult(await syncNow(calendar.id)))}
         >
           {pending ? "Syncing…" : "Sync now"}
@@ -296,7 +297,7 @@ function MarkByHandInstead({ calendar, prominent, form }: { calendar: SchoolCale
         </div>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <button type="submit" className={primaryButtonClass} disabled={pending}>
+        <button type="submit" className={primaryButtonClass} disabled={pending} aria-busy={pending}>
           {pending ? "Switching…" : "Mark days by hand"}
         </button>
         <button type="button" className={secondaryButtonClass} onClick={() => setOpen(false)}>
@@ -331,7 +332,7 @@ function UseGoogleInstead({ calendar, form }: { calendar: SchoolCalendar; form: 
         and still win over the school calendar until you clear them.
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <button type="submit" className={primaryButtonClass} disabled={pending}>
+        <button type="submit" className={primaryButtonClass} disabled={pending} aria-busy={pending}>
           {pending ? "Reading the calendar…" : "Connect"}
         </button>
         <button type="button" className={secondaryButtonClass} onClick={() => setOpen(false)}>
@@ -433,13 +434,13 @@ function Moves({ page, calendar }: { page: SchoolCalendarPage; calendar: SchoolC
         </p>
       )}
       <div className="mt-4 flex flex-wrap gap-3">
-        <button type="button" className={secondaryButtonClass} disabled={pending} onClick={() => start(async () => setResult(await keepTimes(calendar.id)))}>
+        <button type="button" className={secondaryButtonClass} disabled={pending} aria-busy={pending} onClick={() => start(async () => setResult(await keepTimes(calendar.id)))}>
           Keep the old times
         </button>
         <button
           type="button"
           className={primaryButtonClass}
-          disabled={pending || chosen.length === 0}
+          disabled={pending || chosen.length === 0} aria-busy={pending}
           onClick={() => start(async () => setResult(await applyMoves(calendar.id, chosen.map((m) => ({ kind: m.kind, id: m.itemId })))))}
         >
           {pending ? "Saving…" : `Move ${chosen.length}`}
@@ -504,9 +505,9 @@ function DayTypes({ page, calendar }: { page: SchoolCalendarPage; calendar: Scho
               <button
                 type="button"
                 className="rounded-md px-2 py-1 text-sm font-medium text-red-700 hover:bg-red-50"
-                disabled={pending}
-                onClick={() => {
-                  if (window.confirm(`Delete “${d.title}” and its times?`)) start(async () => setResult(await deleteDayType(d.id)));
+                disabled={pending} aria-busy={pending}
+                onClick={async () => {
+                  if (await askConfirm({ message: `Delete “${d.title}” and its times?`, action: "Delete" })) start(async () => setResult(await deleteDayType(d.id)));
                 }}
               >
                 Delete
@@ -551,7 +552,7 @@ function DayTypes({ page, calendar }: { page: SchoolCalendarPage; calendar: Scho
             Add a kind of day
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Day A, Minimum Day, …" className={inputClass} />
           </label>
-          <button type="submit" className={secondaryButtonClass} disabled={pending || !name.trim()}>
+          <button type="submit" className={secondaryButtonClass} disabled={pending || !name.trim()} aria-busy={pending}>
             Add
           </button>
         </form>
@@ -572,7 +573,7 @@ function DayTypes({ page, calendar }: { page: SchoolCalendarPage; calendar: Scho
                   <button
                     type="button"
                     className="text-sm font-medium text-brand-700 hover:text-brand-800"
-                    disabled={pending}
+                    disabled={pending} aria-busy={pending}
                     onClick={() => start(async () => setResult(await addDayType(calendar.id, e.title)))}
                   >
                     Use as a kind of day
@@ -841,16 +842,16 @@ function SetEditor({
         </p>
       )}
       <div className="mt-4 flex flex-wrap gap-3">
-        <button type="button" className={primaryButtonClass} disabled={pending || (isWeekdays && weekdays.length === 0)} onClick={save}>
+        <button type="button" className={primaryButtonClass} disabled={pending || (isWeekdays && weekdays.length === 0)} aria-busy={pending} onClick={save}>
           {pending ? "Saving…" : "Save times"}
         </button>
         {set && (
           <button
             type="button"
             className="rounded-md px-2 py-1 text-sm font-medium text-red-700 hover:bg-red-50"
-            disabled={pending}
-            onClick={() => {
-              if (window.confirm(`Remove ${dayType.title}'s times for ${weekdaysLabel(set.weekdays).toLowerCase()}?`)) {
+            disabled={pending} aria-busy={pending}
+            onClick={async () => {
+              if (await askConfirm({ message: `Remove ${dayType.title}'s times for ${weekdaysLabel(set.weekdays).toLowerCase()}?`, action: "Remove times" })) {
                 startSave(async () => {
                   const r = await deleteTimeSet(dayType.id, set.weekdays);
                   setResult(r);
@@ -919,7 +920,7 @@ function LinkPeriods({ page }: { page: SchoolCalendarPage }) {
                   aria-label={`School period for ${p.className} ${p.section ?? ""}`}
                   className={`${inputClass} mt-0 w-auto`}
                   value={p.schoolPeriodId ?? ""}
-                  disabled={pending}
+                  disabled={pending} aria-busy={pending}
                   onChange={(e) => start(async () => setResult(await linkSchoolPeriod(p.id, e.target.value || null)))}
                 >
                   <option value="">Not linked</option>
@@ -940,7 +941,7 @@ function LinkPeriods({ page }: { page: SchoolCalendarPage }) {
         <button
           type="button"
           className={`${secondaryButtonClass} mt-3`}
-          disabled={pending}
+          disabled={pending} aria-busy={pending}
           onClick={() =>
             start(async () =>
               setResult(await linkSchoolPeriods(guesses.map((g) => ({ periodId: g.p.id, schoolPeriodId: g.sp!.id })))),
@@ -996,7 +997,7 @@ function YearView({ page, calendar, today }: { page: SchoolCalendarPage; calenda
         {months.map((m) => (
           <div key={m.key}>
             <h3 className="text-sm font-semibold text-slate-900">{m.label}</h3>
-            <div className="mt-1 grid grid-cols-7 gap-1 text-center text-[11px] text-slate-500" aria-hidden="true">
+            <div className="mt-1 grid grid-cols-7 gap-1 text-center text-xs text-slate-500" aria-hidden="true">
               {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
                 <span key={i}>{d}</span>
               ))}
@@ -1083,7 +1084,7 @@ function DayPanel({ picked, page, calendar, onClose }: { picked: { from: string;
         <button
           type="button"
           className={primaryButtonClass}
-          disabled={pending}
+          disabled={pending} aria-busy={pending}
           onClick={() => start(async () => setResult(await markDays(calendar.id, picked.from, picked.to, choice)))}
         >
           Mark
@@ -1092,7 +1093,7 @@ function DayPanel({ picked, page, calendar, onClose }: { picked: { from: string;
           <button
             type="button"
             className={secondaryButtonClass}
-            disabled={pending}
+            disabled={pending} aria-busy={pending}
             onClick={() => start(async () => setResult(await clearMarks(calendar.id, picked.from, picked.to)))}
           >
             Go back to the school calendar
@@ -1159,7 +1160,7 @@ function UsualWeek({ page, calendar }: { page: SchoolCalendarPage; calendar: Sch
       <button
         type="button"
         className={`${primaryButtonClass} mt-4`}
-        disabled={pending || !calendar.firstDay || !calendar.lastDay}
+        disabled={pending || !calendar.firstDay || !calendar.lastDay} aria-busy={pending}
         onClick={() => start(async () => setResult(await fillYear(calendar.id, week.map((w) => w || null), alternate ? ab : null)))}
       >
         {pending ? "Filling…" : "Fill the year"}
@@ -1176,7 +1177,7 @@ function Settings({ calendar, hasMarks }: { calendar: SchoolCalendar; hasMarks: 
   const [cleared, setCleared] = useState<CalendarActionResult | null>(null);
   const [pending, start] = useTransition();
   return (
-    <details className="mt-6 rounded-xl border border-slate-300 bg-white px-5 py-4 shadow-xs" data-testid="calendar-settings">
+    <details className="mt-6 panel px-5 py-4" data-testid="calendar-settings">
       <summary className="cursor-pointer text-base font-semibold text-slate-900">School year settings</summary>
       <form action={save} className="mt-4 grid gap-4 sm:grid-cols-3">
         <input type="hidden" name="calendarId" value={calendar.id} />
@@ -1204,9 +1205,9 @@ function Settings({ calendar, hasMarks }: { calendar: SchoolCalendar; hasMarks: 
           <button
             type="button"
             className="text-sm font-medium text-red-700 hover:text-red-800"
-            disabled={pending}
-            onClick={() => {
-              if (window.confirm("Clear every day you marked by hand and use the school calendar?")) start(async () => setCleared(await clearMarks(calendar.id, null, null)));
+            disabled={pending} aria-busy={pending}
+            onClick={async () => {
+              if (await askConfirm({ message: "Clear every day you marked by hand and use the school calendar?", action: "Clear my marks", danger: true })) start(async () => setCleared(await clearMarks(calendar.id, null, null)));
             }}
           >
             Clear my marks and use the school calendar

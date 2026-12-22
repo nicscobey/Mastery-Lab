@@ -69,7 +69,7 @@ export function LabPicker({
     <form
       onSubmit={add}
       aria-labelledby="lab-picker-title"
-      className="rounded-xl border border-slate-300 bg-white p-5 shadow-xs"
+      className="panel p-5"
       data-testid="lab-picker"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -93,7 +93,7 @@ export function LabPicker({
             />
             Show all labs
           </label>
-          <button type="button" onClick={onDone} className="text-sm font-medium text-slate-600 hover:text-slate-900">
+          <button type="button" onClick={onDone} className={secondaryButtonClass}>
             Close
           </button>
         </div>
@@ -118,7 +118,7 @@ export function LabPicker({
       )}
 
       {labs.length === 0 ? (
-        <p className="mt-4 rounded-lg border border-dashed border-slate-300 px-4 py-5 text-sm text-slate-600">
+        <p className="mt-4 empty-state px-4 py-5 text-sm">
           No STEMwise labs for {subjectLabel(subject)} yet. Turn on Show all labs to see the others.
         </p>
       ) : (
@@ -129,7 +129,7 @@ export function LabPicker({
             return (
               <li
                 key={lab.id}
-                className={`flex overflow-hidden rounded-xl border border-slate-200 ${previewable ? "" : "opacity-60"}`}
+                className={`flex overflow-hidden rounded-lg border-[1.5px] border-itemline`}
                 data-testid="lab-picker-card"
                 data-available={ready}
               >

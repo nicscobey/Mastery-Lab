@@ -101,7 +101,7 @@ function PdfPage({ doc, number }: { doc: PDFDocumentProxy | null; number: number
   return (
     <div
       ref={box}
-      className="relative w-full overflow-hidden rounded-md border border-slate-200 bg-white shadow-sm"
+      className="relative w-full overflow-hidden rounded-md border border-slate-200 bg-white"
       style={{ aspectRatio: `1 / ${ratio}` }}
       data-testid="pdf-page"
       data-drawn={drawn ? "true" : "false"}

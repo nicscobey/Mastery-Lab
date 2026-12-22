@@ -1,3 +1,4 @@
+import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -26,8 +27,8 @@ export const metadata: Metadata = {
 // stores a score that didn't get stored at hand-in (the retry).
 export default function LabReportPage({ params }: PageProps<"/labs/[labId]/attempts/[attemptId]">) {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Suspense fallback={<div className="h-96 rounded-xl bg-slate-200/50" aria-busy="true" aria-label="Loading the report" />}>
+    <main className="mx-auto max-w-3xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+      <Suspense fallback={<PageSkeleton />}>
         {params.then(({ labId, attemptId }) => (
           <AttemptReport labId={labId} attemptId={attemptId} />
         ))}
@@ -95,22 +96,24 @@ async function AttemptReport({ labId, attemptId }: { labId: string; attemptId: s
 
   return (
     <>
-      <Link href={back.href} className="text-sm font-medium text-slate-600 hover:text-slate-900" data-testid="report-back">
-        &larr; {back.text}
-      </Link>
-      <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900">
-        {studentName ? `${studentName}: ` : ""}
-        {lab.name}
-      </h1>
-      <p className="mt-1 text-sm text-slate-600">
-        {MODE_NAMES[attempt.mode]} · started <LocalTime value={attempt.startedAt} />
-        {attempt.endedAt && (
-          <>
-            {" "}
-            · handed in <LocalTime value={attempt.endedAt} />
-          </>
-        )}
-      </p>
+      <PageTop>
+        <Link href={back.href} className="text-sm font-medium text-slate-600 hover:text-slate-900" data-testid="report-back">
+          &larr; {back.text}
+        </Link>
+        <h1 className="mt-1 page-title">
+          {studentName ? `${studentName}: ` : ""}
+          {lab.name}
+        </h1>
+        <p className="mt-1 text-sm text-slate-600">
+          {MODE_NAMES[attempt.mode]} · started <LocalTime value={attempt.startedAt} />
+          {attempt.endedAt && (
+            <>
+              {" "}
+              · handed in <LocalTime value={attempt.endedAt} />
+            </>
+          )}
+        </p>
+      </PageTop>
       <Card className="mt-6 p-6">{body}</Card>
     </>
   );

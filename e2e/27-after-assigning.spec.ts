@@ -66,8 +66,8 @@ test("Periods & results first: each period's stage and next step; the header say
   await expect(row3.getByRole("link", { name: "Results" })).toHaveAttribute("href", new RegExp(`/periods/${p3.id}$`));
 
   // Release scores: the next step becomes Results.
-  acceptConfirm(page, /^Release results in /);
   await row2.getByRole("button", { name: "Release scores" }).click();
+  await acceptConfirm(page, /^Release results in /);
   await expect(row2.getByTestId("results-stage")).toHaveText("Scores released");
   await expect(row2.getByTestId("next-step")).toHaveText("Results");
 

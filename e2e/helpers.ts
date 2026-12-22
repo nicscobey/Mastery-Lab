@@ -15,13 +15,22 @@ export const practiceIn = (page: Page, title: string) =>
 export const card = (page: Page, heading: string | RegExp) =>
   page.locator("section").filter({ has: page.getByRole("heading", { level: 2, name: heading }) });
 
-/** Accepts the next confirm() and checks its text. */
-export function acceptConfirm(page: Page, message: string | RegExp) {
-  page.once("dialog", async (dialog) => {
-    if (typeof message === "string") expect(dialog.message()).toBe(message);
-    else expect(dialog.message()).toMatch(message);
-    await dialog.accept();
-  });
+/** The site's own "Are you sure?" pop-up is open: checks its words, then presses its button. */
+export async function acceptConfirm(page: Page, message?: string | RegExp) {
+  await answerConfirm(page, "confirm-yes", message);
+}
+
+/** The same, but presses Cancel. */
+export async function cancelConfirm(page: Page, message?: string | RegExp) {
+  await answerConfirm(page, "confirm-cancel", message);
+}
+
+async function answerConfirm(page: Page, button: string, message?: string | RegExp) {
+  const popUp = page.getByTestId("confirm");
+  await expect(popUp).toBeVisible();
+  if (message !== undefined) await expect(popUp.getByTestId("confirm-message")).toHaveAttribute("data-message", message);
+  await popUp.getByTestId(button).click();
+  await expect(popUp).toHaveCount(0);
 }
 
 /** Opens a unit's ⋯ menu and picks an item. */

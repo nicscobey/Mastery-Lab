@@ -98,14 +98,14 @@ test("23. stop sharing, from the second class and from the home class", async ({
   await page.goto(skillUrl(phys.id, chem.skills.moleConv));
   await expect(page.getByText(`Shared from ${chem.name}.`)).toBeVisible();
   await expect(page.getByRole("button", { name: "Archive skill" })).toHaveCount(0);
-  acceptConfirm(page, `Remove this skill from ${phys.name}? It stays in ${chem.name}.`);
   await page.getByRole("button", { name: "Stop sharing with this class" }).click();
+  await acceptConfirm(page, `Remove this skill from ${phys.name}? It stays in ${chem.name}.`);
   await expect(page).toHaveURL(moleConv);
 
   await chooseClass(page, "Share with another class", phys.name, "Share");
   await expect(page.getByText(`Shared with ${phys.name}`).first()).toBeVisible();
-  acceptConfirm(page, `Stop sharing this skill with ${phys.name}? It stays here.`);
   await page.getByRole("button", { name: "Stop sharing", exact: true }).click();
+  await acceptConfirm(page, `Stop sharing this skill with ${phys.name}? It stays here.`);
   await expect(page.getByText(`Shared with ${phys.name}`)).toHaveCount(0);
 });
 
@@ -123,8 +123,8 @@ test("25. archive only from the home class", async ({ page }) => {
   await page.goto(sig);
   await chooseClass(page, "Share with another class", phys.name, "Share");
   await expect(page.getByText(`Shared with ${phys.name}`).first()).toBeVisible();
-  acceptConfirm(page, /^Archive this skill\?/);
   await page.getByRole("button", { name: "Archive skill" }).click();
+  await acceptConfirm(page, /^Archive this skill\?/);
   await expect(page.getByText("This skill is archived. Unarchive it to add or change questions.")).toBeVisible();
 
   await page.goto(skillUrl(phys.id, chem.skills.sigFigs));

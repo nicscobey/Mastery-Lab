@@ -60,7 +60,7 @@ export function ResultsPanel({
   const shown = useMemo(() => (period === "all" ? students : students.filter((s) => s.periodId === period)), [period, students]);
   if (periods.length === 0) {
     return (
-      <p className="rounded-lg border border-dashed border-slate-300 bg-white px-4 py-6 text-center text-sm text-slate-600" data-testid="video-results-empty">
+      <p className="empty-state px-4 py-6 text-center text-sm" data-testid="video-results-empty">
         Opens once assigned. Assign the video on Periods &amp; dates, and each student&rsquo;s progress shows here.
       </p>
     );
@@ -118,7 +118,7 @@ export function ResultsPanel({
                 Questions
               </h2>
               {list.length === 0 ? (
-                <p className="rounded-lg border border-dashed border-slate-300 bg-white p-4 text-sm text-slate-600" data-testid="video-results-no-questions">
+                <p className="empty-state p-4 text-sm" data-testid="video-results-no-questions">
                   No questions on this video yet. Add one on Video &amp; questions to see how students answer it here.
                 </p>
               ) : (
@@ -420,7 +420,7 @@ function StudentDetail({
             <button
               type="button"
               className={secondaryButtonClass}
-              disabled={pending || student.extraTries >= 10}
+              disabled={pending || student.extraTries >= 10} aria-busy={pending}
               onClick={() => run(() => setVideoStudentExtraTries(courseId, student.assignmentId, student.studentId, student.extraTries + 1))}
               data-testid="video-student-extra-try"
             >
@@ -431,7 +431,7 @@ function StudentDetail({
         <button
           type="button"
           className={secondaryButtonClass}
-          disabled={pending}
+          disabled={pending} aria-busy={pending}
           onClick={() => run(() => setVideoStudentExcused(courseId, student.assignmentId, student.studentId, !student.ownExcused))}
           data-testid="video-student-excuse"
         >
@@ -446,7 +446,7 @@ function StudentDetail({
         <button
           type="button"
           className={secondaryButtonClass}
-          disabled={pending || due === student.ownDueAt}
+          disabled={pending || due === student.ownDueAt} aria-busy={pending}
           onClick={() => run(() => setVideoStudentDue(courseId, student.assignmentId, student.studentId, due))}
           data-testid="video-student-due-save"
         >
@@ -456,7 +456,7 @@ function StudentDetail({
           <button
             type="button"
             className={secondaryButtonClass}
-            disabled={pending}
+            disabled={pending} aria-busy={pending}
             onClick={() => {
               setDue(null);
               run(() => setVideoStudentDue(courseId, student.assignmentId, student.studentId, null));

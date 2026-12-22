@@ -12,7 +12,7 @@ import { newUnitFile, newUnitLink, saveUnitLink } from "@/lib/unit-note-actions"
 // A link opens in a new tab; a file is one uploaded file (R2's storage and
 // checks), opened in the browser's viewer.
 
-const formClass = "space-y-3 border-t border-slate-100 bg-brand-50/40 px-5 py-3";
+const formClass = "space-y-3 bg-paleblue px-5 py-3";
 
 function Problem({ text }: { text: string | null }) {
   return text ? (
@@ -116,10 +116,10 @@ export function AddLinkItem({
       <p className="text-sm font-medium text-slate-900">New link</p>
       <LinkFields title={title} url={url} onTitle={setTitle} onUrl={setUrl} onEnter={add} onEscape={onDone} autoFocus />
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={add} disabled={pending} className={primaryButtonClass}>
+        <button type="button" onClick={add} disabled={pending} aria-busy={pending} className={primaryButtonClass}>
           {pending ? "Adding…" : "Add link"}
         </button>
-        <button type="button" onClick={onDone} className="py-2 text-sm font-medium text-slate-600 hover:text-slate-900">
+        <button type="button" onClick={onDone} className={secondaryButtonClass}>
           Cancel
         </button>
         <span className="text-xs text-slate-500">It opens in a new tab, and starts hidden from students.</span>
@@ -217,10 +217,10 @@ export function AddFileItem({
         </label>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={add} disabled={pending || busy || !file} className={primaryButtonClass}>
+        <button type="button" onClick={add} disabled={pending || busy || !file} aria-busy={pending} className={primaryButtonClass}>
           {pending ? "Adding…" : "Add file"}
         </button>
-        <button type="button" onClick={onDone} className="py-2 text-sm font-medium text-slate-600 hover:text-slate-900">
+        <button type="button" onClick={onDone} className={secondaryButtonClass}>
           Cancel
         </button>
         <span className="text-xs text-slate-500">It starts hidden from students.</span>
@@ -292,10 +292,10 @@ export function EditLinkItem({
         </label>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={save} disabled={pending} className={primaryButtonClass}>
+        <button type="button" onClick={save} disabled={pending} aria-busy={pending} className={primaryButtonClass}>
           {pending ? "Saving…" : "Save"}
         </button>
-        <button type="button" onClick={onDone} className="py-2 text-sm font-medium text-slate-600 hover:text-slate-900">
+        <button type="button" onClick={onDone} className={secondaryButtonClass}>
           Cancel
         </button>
         {kind === "file" && <span className="text-xs text-slate-500">To use a different file, remove this one and add the new file.</span>}

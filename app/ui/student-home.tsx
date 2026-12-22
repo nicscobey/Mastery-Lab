@@ -1,3 +1,4 @@
+import { PageTop } from "@/app/ui/page-top";
 import Link from "next/link";
 import { GuidedTour } from "@/app/ui/guided-tour";
 import { JoinClassForm } from "@/app/ui/join-class-form";
@@ -15,7 +16,7 @@ import { getCompletedTutorials } from "@/lib/tutorials";
 // Home for students ("Student — Home", docs/redesign-phase-6-plan.md §1,
 // reworked as "what's due next", docs/due-days-design.md §5). Rendered inside
 // the dashboard's <Suspense> boundary.
-export async function StudentHome({ userId, displayName }: { userId: string; displayName: string }) {
+export async function StudentHome({ userId, displayName, note }: { userId: string; displayName: string; note?: React.ReactNode }) {
   const [courses, resume, tutorials] = await Promise.all([
     getStudentCourses(userId),
     getContinue(userId),
@@ -29,7 +30,10 @@ export async function StudentHome({ userId, displayName }: { userId: string; dis
   return (
     <>
       <GuidedTour key={`student_home:${showTour}`} tourKey="student_home" steps={steps} show={showTour} />
-      <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">Hi, {firstName}</h1>
+      <PageTop>
+        <h1 className="page-title">Hi, {firstName}</h1>
+      </PageTop>
+      {note}
       <StudentHomeDue data={home}>
         {resume ? (
           <section
@@ -38,7 +42,7 @@ export async function StudentHome({ userId, displayName }: { userId: string; dis
             className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-brand-200 bg-brand-50 px-5 py-4"
           >
             <div className="min-w-0">
-              <p className="text-xs font-semibold tracking-wide text-brand-700 uppercase">Continue</p>
+              <p className="text-xs font-semibold text-brand-700">Continue</p>
               <p className="mt-1 font-semibold text-slate-900">Pick up where you left off: {resume.title}</p>
               <p className="mt-0.5 text-sm text-slate-600">
                 {resume.className} · {resume.kind === "lab" ? "Lab · " : resume.kind === "video" ? "Video · " : resume.kind === "handin" ? "Hand-in · " : ""}
@@ -65,7 +69,7 @@ export async function StudentHome({ userId, displayName }: { userId: string; dis
             {courses.map((c) => (
               <ClassCard key={c.id} course={c} />
             ))}
-            <div data-tour="join-class" className="rounded-xl border-2 border-dashed border-slate-300 bg-white/60 p-5">
+            <div data-tour="join-class" className="empty-state p-5 text-left">
               <h3 className="font-semibold text-slate-900">Join a class</h3>
               <p className="mt-1 mb-3 text-sm text-slate-600">Enter the 8-character code from your teacher.</p>
               <JoinClassForm />
@@ -100,7 +104,7 @@ function ClassCard({ course }: { course: StudentCourse }) {
   return (
     <Link
       href={`/classes/${course.id}`}
-      className="block rounded-xl border border-slate-300 bg-white p-5 shadow-xs hover:border-brand-300"
+      className="block panel p-5 hover:bg-paleblue"
       data-testid="student-class-card"
     >
       <p className="flex items-center gap-2 font-semibold text-slate-900">

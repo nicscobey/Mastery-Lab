@@ -9,7 +9,8 @@ import { authFile, seed } from "./seed-data";
 const { chem } = seed;
 
 const sidebarNav = (page: Page) => page.locator("aside").getByRole("navigation", { name: "Main" });
-const topBarNav = (page: Page) => page.locator("header").getByRole("navigation", { name: "Main" });
+// On phones the links are in the menu behind the menu button; without JavaScript it stays closed, so look inside it.
+const phoneNav = (page: Page) => page.getByTestId("phone-menu").getByRole("navigation", { name: "Main", includeHidden: true });
 
 test.describe("teacher", () => {
   test.use({ storageState: authFile("teacher") });
@@ -26,14 +27,32 @@ test.describe("teacher", () => {
       await expect(nav.getByRole("link", { name: "Classes", exact: true })).toHaveCount(0);
     });
 
-    test("the small-screen top bar: no Labs link either", async ({ page }) => {
+    test("the phone menu: no Labs link either", async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(`/classes/${chem.id}`);
-      const nav = topBarNav(page);
-      await expect(nav.getByRole("link", { name: "Home", exact: true })).toBeVisible();
-      await expect(nav.getByRole("link", { name: "Labs", exact: true })).toHaveCount(0);
+      const nav = phoneNav(page);
+      await expect(nav.getByRole("link", { name: "Home", exact: true, includeHidden: true })).toHaveCount(1);
+      await expect(nav.getByRole("link", { name: "Labs", exact: true, includeHidden: true })).toHaveCount(0);
       await expect(nav.getByTestId("nav-placeholder")).toHaveCount(2);
     });
+  });
+
+  test("on a phone, the menu button opens the links and Escape closes them", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    await expect(page.locator("aside")).toBeHidden();
+    const menu = page.getByRole("dialog", { name: "Menu" });
+    const button = page.getByRole("button", { name: "Menu", exact: true });
+    await expect(async () => {
+      await button.click();
+      await expect(menu).toBeVisible({ timeout: 1000 });
+    }).toPass();
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await button.click();
+    await menu.getByRole("link", { name: "My Classes", exact: true }).click();
+    await expect(page).toHaveURL(/\/classes$/);
+    await expect(menu).toBeHidden();
   });
 
   test("after loading: My Classes and Reports, no Labs, no placeholder", async ({ page }) => {

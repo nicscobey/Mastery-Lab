@@ -87,9 +87,9 @@ export function PracticeSkills({
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start" data-testid="practice-skills">
-      <section aria-labelledby={`${id}-in`} className="rounded-xl border border-slate-300 bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3">
-          <h2 id={`${id}-in`} className="text-base font-semibold text-slate-900">
+      <section aria-labelledby={`${id}-in`} className="panel">
+        <div className="flex flex-wrap items-center justify-between gap-2 bar px-5 py-3">
+          <h2 id={`${id}-in`} className="text-xl font-bold">
             Skills in this practice
           </h2>
           <SavedCheck state={save.state} error={save.error} />
@@ -166,9 +166,9 @@ export function PracticeSkills({
       </section>
 
       {editable && (
-        <section aria-labelledby={`${id}-add`} className="rounded-xl border border-slate-300 bg-white lg:sticky lg:top-40" data-testid="add-skills">
-          <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
-            <h2 id={`${id}-add`} className="text-base font-semibold text-slate-900">
+        <section aria-labelledby={`${id}-add`} className="panel lg:sticky lg:top-40" data-testid="add-skills">
+          <div className="flex items-center justify-between gap-2 bar px-4 py-3">
+            <h2 id={`${id}-add`} className="text-xl font-bold">
               Add skills
             </h2>
             <Link href={newSkillPath(courseId, unitId)} className="text-sm font-medium text-brand-700 hover:text-brand-800">

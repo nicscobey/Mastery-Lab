@@ -111,8 +111,8 @@ test("Pause, Add time, Resume and Submit for student reach the student's page at
     // She answers one question; then the bell: Submit for student.
     await main.getByTestId("test-question").first().getByRole("radio").first().check();
     await expect(main.getByTestId("save-status")).toContainText("Saved");
-    page.once("dialog", (d) => void d.accept());
     await row.getByTestId("live-submit-for").click();
+    await acceptConfirm(page);
     await expect(sp.getByTestId("test-done")).toContainText("Your teacher submitted your answers", { timeout: 5_000 });
     await expect(row).toContainText("Submitted by you", { timeout: 5_000 });
     await expect(page.getByTestId("live-log")).toContainText("was submitted by you");
@@ -192,8 +192,8 @@ test("a reload isn't leaving (\"reloaded\", not counted, no alert); a quick tab 
   const avery = page.getByTestId("test-result-row").filter({ hasText: students.avery.name });
   await avery.getByTestId("student-manage").locator("summary").click();
   // Period 2's results were released by hand (spec 16) with the answers: she has seen them.
-  acceptConfirm(page, `${students.avery.name} has already seen the right answers for this assessment.`);
   await avery.getByTestId("allow-another-attempt").click();
+  await acceptConfirm(page, `${students.avery.name} has already seen the right answers for this assessment.`);
   await expect(avery.getByTestId("student-another-attempt").getByRole("status")).toHaveText("Saved.");
 
   await openTest(page);
@@ -268,11 +268,8 @@ test("Assign to more periods: Period 5 by date and time; Close now on its row cl
 
   const row = page.getByTestId("test-period-row").filter({ hasText: chem.periods[2].label });
   await expect(row.getByRole("button", { name: "Close now" })).toBeVisible();
-  page.once("dialog", (d) => {
-    expect(d.message()).toMatch(new RegExp(`^Close this assessment in ${chem.periods[2].label} now\\?`));
-    void d.accept();
-  });
   await row.getByRole("button", { name: "Close now" }).click();
+  await acceptConfirm(page, new RegExp(`^Close this assessment in ${chem.periods[2].label} now\\?`));
   await expect(row.getByTestId("row-closed")).toHaveText("Closed");
   await expect(row.getByRole("button", { name: "Close now" })).toHaveCount(0);
 });

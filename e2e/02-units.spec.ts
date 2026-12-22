@@ -139,8 +139,8 @@ test("15. + Add to unit → move here from elsewhere", async ({ page }) => {
 });
 
 test("12. delete a unit: confirm text, contents move to No unit", async ({ page }) => {
-  acceptConfirm(page, "Delete Unit 4: Stoichiometry? Its practice, labs and skills move to No unit. Nothing is lost.");
   await unitMenu(page, "Unit 4: Stoichiometry", "Delete unit");
+  await acceptConfirm(page, "Delete Unit 4: Stoichiometry? Its practice, labs and skills move to No unit. Nothing is lost.");
   await expect(unit(page, "Unit 4: Stoichiometry")).toHaveCount(0);
   await expect(practiceIn(page, "No unit")).toHaveText(["Moles quiz"]);
 });

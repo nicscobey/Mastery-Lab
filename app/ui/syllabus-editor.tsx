@@ -70,7 +70,7 @@ function Inner(props: Parameters<typeof SyllabusEditor>[0]) {
           <Link href={props.printHref} className={secondaryButtonClass} data-testid="syllabus-preview">
             Preview and print
           </Link>
-          <button type="button" className={shown ? secondaryButtonClass : primaryButtonClass} onClick={toggle} disabled={pending} data-testid="syllabus-visible">
+          <button type="button" className={shown ? secondaryButtonClass : primaryButtonClass} onClick={toggle} disabled={pending} aria-busy={pending} data-testid="syllabus-visible">
             {pending ? (shown ? "Moving to draft…" : "Showing…") : shown ? "Back to draft" : "Show to students"}
           </button>
         </div>
@@ -97,9 +97,9 @@ function Inner(props: Parameters<typeof SyllabusEditor>[0]) {
         </div>
       </section>
 
-      <section className="rounded-xl border border-slate-300 bg-white" aria-labelledby="blocks-title" data-testid="syllabus-blocks">
-        <div className="border-b border-slate-100 px-5 py-4">
-          <h2 id="blocks-title" className="font-semibold text-slate-900">
+      <section className="panel" aria-labelledby="blocks-title" data-testid="syllabus-blocks">
+        <div className="bar px-5 py-4">
+          <h2 id="blocks-title" className="text-xl font-bold">
             Filled in by STEMwise
           </h2>
           <p className="mt-1 text-sm text-slate-600">
@@ -129,7 +129,7 @@ function Inner(props: Parameters<typeof SyllabusEditor>[0]) {
           ))}
         </div>
         <div className="space-y-6 border-t border-slate-100 bg-slate-50/60 px-5 py-5">
-          <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">What students see below your text</p>
+          <p className="text-xs font-semibold text-slate-500">What students see below your text</p>
           <SyllabusBlocks s={{ ...syllabus, ...blocks }} />
           {!blocks.showGrading && !blocks.showLate && !(blocks.showUnits && syllabus.units.length > 0) && (
             <p className="text-sm text-slate-600">Nothing: every block is switched off.</p>

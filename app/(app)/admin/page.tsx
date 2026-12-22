@@ -1,3 +1,4 @@
+import { PageTop } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -20,20 +21,22 @@ export const metadata: Metadata = {
 // in other teachers' classes.
 export default function AdminPage() {
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-        Admin
-      </h1>
-      <p className="mt-1 text-sm text-slate-600">
-        Your school&apos;s teachers. Teachers run their own classes; you invite
-        them here.
-      </p>
+    <main className="mx-auto max-w-5xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+      <PageTop>
+        <h1 className="page-title">
+          Admin
+        </h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Your school&apos;s teachers. Teachers run their own classes; you invite
+          them here.
+        </p>
+      </PageTop>
       <Suspense
         fallback={
           <div
             aria-busy="true"
             aria-label="Loading Admin"
-            className="mt-6 h-64 rounded-xl border border-slate-300 bg-white"
+            className="mt-6 h-64 panel"
           />
         }
       >

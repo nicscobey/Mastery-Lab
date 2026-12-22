@@ -608,7 +608,7 @@ function ToolButton({
       disabled={disabled}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
-      className={`min-h-9 min-w-9 rounded px-2 text-sm ${active ? "bg-sky-100 text-sky-900" : "text-slate-700 hover:bg-slate-100"} disabled:opacity-40`}
+      className={`min-h-9 min-w-9 rounded px-2 text-sm ${active ? "bg-sky-100 text-sky-900" : "text-slate-700 hover:bg-slate-100"} disabled:cursor-not-allowed disabled:text-slate-500`}
     >
       {children}
     </button>

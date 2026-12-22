@@ -355,10 +355,10 @@ export function PictureCard({
             </button>
             {onMove && (
               <>
-                <button type="button" onClick={() => onMove(-1)} disabled={first} className="rounded-md px-2 py-1 text-slate-700 hover:bg-slate-200 disabled:opacity-40" aria-label={`Move ${name.toLowerCase()} up`}>
+                <button type="button" onClick={() => onMove(-1)} disabled={first} className="rounded-md px-2 py-1 text-slate-700 hover:bg-slate-200 disabled:cursor-not-allowed disabled:text-slate-500" aria-label={`Move ${name.toLowerCase()} up`}>
                   Move up
                 </button>
-                <button type="button" onClick={() => onMove(1)} disabled={last} className="rounded-md px-2 py-1 text-slate-700 hover:bg-slate-200 disabled:opacity-40" aria-label={`Move ${name.toLowerCase()} down`}>
+                <button type="button" onClick={() => onMove(1)} disabled={last} className="rounded-md px-2 py-1 text-slate-700 hover:bg-slate-200 disabled:cursor-not-allowed disabled:text-slate-500" aria-label={`Move ${name.toLowerCase()} down`}>
                   Move down
                 </button>
               </>

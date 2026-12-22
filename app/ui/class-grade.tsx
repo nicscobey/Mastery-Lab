@@ -63,7 +63,7 @@ function HowItWorks({ g }: { g: StudentClassGrade }) {
     "A score your teacher hasn’t shared yet isn’t in the grade you see, so your grade can change when it is.",
   ];
   return (
-    <details className="order-4 rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm shadow-sm" data-testid="how-grade-works">
+    <details className="order-4 panel px-5 py-3 text-sm" data-testid="how-grade-works">
       <summary className="cursor-pointer font-medium text-brand-700 hover:text-brand-800">How your grade is worked out</summary>
       <ul className="mt-2 list-disc space-y-1 pl-5 text-slate-700">
         {lines.map((l) => (
@@ -142,17 +142,19 @@ export function MyGrades({ g }: { g: StudentClassGrade }) {
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
       {/* On a phone: the grade, Missing work, then the categories and the rest. */}
       <div className="contents lg:block lg:space-y-6">
-        <section aria-labelledby="class-grade" className="order-1 rounded-xl border border-slate-300 bg-white px-5 py-5 shadow-sm" data-testid="my-class-grade">
-          <h2 id="class-grade" className="text-sm font-medium text-slate-600">
+        <section aria-labelledby="class-grade" className="order-1 panel overflow-hidden" data-testid="my-class-grade">
+          <h2 id="class-grade" className="bar px-5 py-3 text-xl font-bold">
             Class grade so far
           </h2>
-          <p className={`mt-1 font-semibold tracking-tight tabular-nums text-slate-900 ${overall === null ? "text-2xl" : "text-5xl"}`} data-testid="class-grade-number">
+          <div className="p-5">
+          <p className={`font-semibold tracking-tight tabular-nums text-slate-900 ${overall === null ? "text-2xl" : "text-5xl"}`} data-testid="class-grade-number">
             {overall === null ? "No grade yet" : gradeText(overall)}
           </p>
           <p className="mt-2 text-sm text-slate-600">
             {overall === null ? "Your grade starts as soon as your first score is in and your teacher has shared it." : `From ${plural(counted, "graded item")}.`}
             {waiting > 0 && ` ${waiting === 1 ? "1 item you handed in isn’t" : `${waiting} items you handed in aren’t`} in it yet.`}
           </p>
+          </div>
         </section>
         {categories.length > 0 && (
           <Card title="Categories" className="order-3">
@@ -187,7 +189,7 @@ export function MyGrades({ g }: { g: StudentClassGrade }) {
 
 function Empty({ children }: { children: React.ReactNode }) {
   return (
-    <p className="rounded-xl border border-dashed border-slate-300 bg-white px-5 py-6 text-sm text-slate-600" data-testid="grades-empty">
+    <p className="empty-state px-5 py-6 text-sm" data-testid="grades-empty">
       {children}
     </p>
   );
@@ -202,7 +204,7 @@ export function StudentGradeSummary({ g, courseId }: { g: StudentClassGrade; cou
   return (
     <section
       aria-labelledby="class-grade"
-      className="scroll-mt-6 overflow-hidden rounded-xl border border-slate-300 bg-white shadow-xs"
+      className="scroll-mt-6 overflow-hidden panel"
       data-testid="student-class-grade"
     >
       <header className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">

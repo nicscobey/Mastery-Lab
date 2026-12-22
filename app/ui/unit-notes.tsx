@@ -57,7 +57,7 @@ export function HeadingTitle({ courseId, noteId, title, hidden }: { courseId: st
         maxLength={200}
         aria-label="Heading"
         data-testid="heading-title"
-        className={`min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1 py-0.5 text-lg font-semibold hover:border-slate-200 focus:border-brand-500 focus:outline-none ${hidden ? "text-slate-500" : "text-slate-900"}`}
+        className={`min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1 py-0.5 text-lg font-semibold text-slate-900 hover:border-slate-500 focus:border-slate-500 focus:bg-white`}
       />
       {problem ? (
         <span role="alert" className="text-xs font-medium text-red-700">
@@ -107,7 +107,7 @@ export function HeadingDates({
         <input id={`${id}-to`} type="date" value={to} onChange={(e) => change(from, e.target.value)} className={`${inputClass} mt-0.5 w-40`} />
       </label>
       {(from || to) && (
-        <button type="button" onClick={() => change("", "")} className="py-2 text-sm font-medium text-slate-600 hover:text-slate-900">
+        <button type="button" onClick={() => change("", "")} className={secondaryButtonClass}>
           Clear dates
         </button>
       )}
@@ -195,7 +195,7 @@ export function AddNote({
     });
   };
   return (
-    <div className="space-y-2 border-t border-slate-100 bg-brand-50/40 px-5 py-3" data-testid={`add-${kind}`}>
+    <div className="space-y-2 bg-paleblue px-5 py-3" data-testid={`add-${kind}`}>
       {kind === "heading" ? (
         <>
           <label htmlFor={`${id}-title`} className="block text-sm font-medium text-slate-700">
@@ -229,10 +229,10 @@ export function AddNote({
         />
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={add} disabled={pending} className={primaryButtonClass}>
+        <button type="button" onClick={add} disabled={pending} aria-busy={pending} className={primaryButtonClass}>
           {pending ? "Adding…" : kind === "heading" ? "Add heading" : "Add text"}
         </button>
-        <button type="button" onClick={onDone} className="py-2 text-sm font-medium text-slate-600 hover:text-slate-900">
+        <button type="button" onClick={onDone} className={secondaryButtonClass}>
           Cancel
         </button>
         <span className="text-xs text-slate-500">It starts hidden from students. Show it with its eye.</span>

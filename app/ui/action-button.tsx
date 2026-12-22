@@ -1,13 +1,14 @@
 "use client";
 
 import { useActionState } from "react";
+import { confirmSubmit } from "@/app/ui/confirm";
 
 type State = { error?: string } | undefined;
 
 const tones = {
-  default: "text-slate-700 hover:bg-slate-100",
-  primary: "text-brand-700 hover:bg-brand-50",
-  danger: "text-red-700 hover:bg-red-50",
+  default: "btn-plain",
+  primary: "btn-main",
+  danger: "btn-remove",
 };
 
 /**
@@ -33,11 +34,10 @@ export function ActionButton({
     <form action={run} className="contents">
       <button
         type="submit"
-        disabled={pending}
-        onClick={(event) => {
-          if (confirmMessage && !window.confirm(confirmMessage)) event.preventDefault();
-        }}
-        className={`rounded-md px-2 py-1 text-sm font-medium disabled:opacity-60 ${tones[tone]}`}
+        disabled={pending} aria-busy={pending}
+        aria-busy={pending}
+        onClick={confirmMessage ? confirmSubmit({ message: confirmMessage, action: label, danger: tone === "danger" || undefined }) : undefined}
+        className={`btn btn-small ${tones[tone]}`}
       >
         {pending ? pendingLabel : label}
       </button>

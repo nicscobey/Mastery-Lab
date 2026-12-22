@@ -198,7 +198,7 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
   return (
     <fieldset disabled={!ready || busy !== null} className="min-w-0 space-y-6" aria-busy={!ready || busy !== null}>
       <legend className="sr-only">What to import</legend>
-      <div className="sticky top-0 z-10 -mx-4 border-b border-slate-200 bg-slate-50/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-xl sm:border">
+      <div className="sticky top-0 z-10 panel bg-paleblue px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 text-sm">
             <p className="font-semibold text-slate-900">{courseTitle}</p>
@@ -353,7 +353,7 @@ function Review({ courseId, importId, courseTitle, initial, contents, units, ski
           const on = inside.filter((i) => i.include);
           const summary = countsSentence({ units: 0, ...pick(importCounts(on)) });
           return (
-            <section key={s.key || "none"} className="rounded-xl border border-slate-300 bg-white shadow-xs" aria-label={name} data-testid="import-unit">
+            <section key={s.key || "none"} className="panel" aria-label={name} data-testid="import-unit">
               <div className="flex items-center gap-3 px-4 py-3">
                 {s.unit && (
                   <input

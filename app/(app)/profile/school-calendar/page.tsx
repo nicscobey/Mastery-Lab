@@ -1,3 +1,4 @@
+import { PageTop, backLinkClass, PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -15,11 +16,8 @@ export const metadata: Metadata = {
 // year at a glance, and the due times a change would move.
 export default function SchoolCalendarPage({ searchParams }: PageProps<"/profile/school-calendar">) {
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Link href="/profile" className="text-sm font-medium text-brand-700 hover:text-brand-800">
-        ← Profile
-      </Link>
-      <Suspense fallback={<div className="mt-6 h-96 rounded-xl border border-slate-300 bg-white" />}>
+    <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+      <Suspense fallback={<PageSkeleton />}>
         {searchParams.then((q) => (
           <Calendar year={typeof q.year === "string" ? q.year : undefined} />
         ))}
@@ -34,7 +32,12 @@ async function Calendar({ year }: { year?: string }) {
   const today = todayIn(page.calendar?.timeZone ?? "America/Los_Angeles", new Date());
   return (
     <>
-      <h1 className="mt-3 text-2xl font-semibold tracking-tight text-slate-900">School calendar {page.schoolYear}</h1>
+      <PageTop>
+        <Link href="/profile" className={backLinkClass}>
+          ← Profile
+        </Link>
+        <h1 className="mt-1 page-title">School calendar {page.schoolYear}</h1>
+      </PageTop>
       {page.calendar ? (
         <SchoolCalendarView page={page} calendar={page.calendar} today={today} />
       ) : (

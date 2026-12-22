@@ -1,3 +1,4 @@
+import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -15,8 +16,8 @@ export const metadata: Metadata = {
 // the class's skills. ?skill=<id> (Import on a skill page) picks that skill.
 export default function ImportPage({ params, searchParams }: PageProps<"/classes/[id]/skills/import">) {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Suspense fallback={<div className="h-40 rounded-xl border border-slate-300 bg-white" />}>
+    <main className="mx-auto max-w-3xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+      <Suspense fallback={<PageSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id }, query]) => (
           <Importer courseId={id} skillId={typeof query.skill === "string" ? query.skill : null} />
         ))}
@@ -35,14 +36,16 @@ async function Importer({ courseId, skillId }: { courseId: string; skillId: stri
     .map((s) => ({ id: s.id, label: s.code ? `${s.code} · ${s.title}` : s.title }));
   return (
     <>
-      <Link href={classUnitsPath(courseId)} className="text-sm font-medium text-slate-600 hover:text-slate-900">
-        &larr; {content.course.name}
-      </Link>
-      <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900">Import from Canvas</h1>
-      <p className="mt-2 text-slate-600">
-        Bring in multiple-choice, true/false, all-that-apply, number and fill-in-the-blank questions, with their
-        pictures, from a Canvas New Quizzes export. Other kinds of question are listed and skipped.
-      </p>
+      <PageTop>
+        <Link href={classUnitsPath(courseId)} className="text-sm font-medium text-slate-600 hover:text-slate-900">
+          &larr; {content.course.name}
+        </Link>
+        <h1 className="mt-1 page-title">Import from Canvas</h1>
+        <p className="mt-2 text-slate-600">
+          Bring in multiple-choice, true/false, all-that-apply, number and fill-in-the-blank questions, with their
+          pictures, from a Canvas New Quizzes export. Other kinds of question are listed and skipped.
+        </p>
+      </PageTop>
       <div className="mt-6">
         <CanvasImport
           courseId={courseId}

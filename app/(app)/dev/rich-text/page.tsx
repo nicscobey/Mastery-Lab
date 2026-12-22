@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 // these come with the builder pages (step 3).
 export default function RichTextDevPage() {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-3xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <Suspense>
         <Gate />
       </Suspense>

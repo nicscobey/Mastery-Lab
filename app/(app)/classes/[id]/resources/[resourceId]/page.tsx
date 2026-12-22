@@ -1,3 +1,4 @@
+import { PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -20,7 +21,7 @@ export const metadata: Metadata = {
 export default function ResourcePage({ params, searchParams }: PageProps<"/classes/[id]/resources/[resourceId]">) {
   return (
     <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
-      <Suspense fallback={<ResourceSkeleton />}>{Promise.all([params, searchParams]).then(([{ id, resourceId }, query]) => (
+      <Suspense fallback={<PageSkeleton label="Loading the resource" />}>{Promise.all([params, searchParams]).then(([{ id, resourceId }, query]) => (
           <Resource courseId={id} resourceId={resourceId} isNew={query.new === "1"} />
         ))}</Suspense>
     </main>
@@ -78,15 +79,5 @@ async function Resource({ courseId, resourceId, isNew }: { courseId: string; res
         </MoreMenu>
       }
     />
-  );
-}
-
-function ResourceSkeleton() {
-  return (
-    <div className="space-y-4 pt-4" aria-busy="true" aria-label="Loading the resource">
-      <div className="h-4 w-1/3 animate-pulse rounded bg-slate-200" />
-      <div className="h-8 w-2/3 animate-pulse rounded bg-slate-200" />
-      <div className="h-96 w-full animate-pulse rounded-xl bg-slate-200" />
-    </div>
   );
 }

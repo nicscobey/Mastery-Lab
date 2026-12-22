@@ -1,3 +1,4 @@
+import { PageTop } from "@/app/ui/page-top";
 import Link from "next/link";
 import { classPath, classUnitsPath, labActivityPath, newPracticePath, practicePeriodPath, testLivePath } from "@/lib/paths";
 import { labCountsText } from "@/lib/lab-grades";
@@ -30,7 +31,7 @@ const pct = (n: number | null) => (n === null ? "—" : `${Math.round(n)}%`);
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 // Rendered inside Home's <Suspense> boundary.
-export async function TeacherDashboard({ userId, displayName }: { userId: string; displayName: string }) {
+export async function TeacherDashboard({ userId, displayName, note }: { userId: string; displayName: string; note?: React.ReactNode }) {
   const [data, labs, tutorials, live] = await Promise.all([
     getTeacherDashboard(userId),
     getTeacherLabs(userId),
@@ -46,27 +47,30 @@ export async function TeacherDashboard({ userId, displayName }: { userId: string
   return (
     <>
       <GuidedTour key={`teacher_home:${showTour}`} tourKey="teacher_home" steps={TEACHER_HOME_TOUR} show={showTour} />
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
-            Welcome back, {displayName}
-          </h1>
-          <p className="mt-2 max-w-xl text-slate-600">
-            {totals.liveAssignments > 0
-              ? `Practice is live in ${plural(data.classes.filter((c) => c.liveAssignments > 0).length, "period", "periods")}. Here's where your students stand.`
-              : "Here's where your classes stand."}
-          </p>
+      <PageTop>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h1 className="page-title">
+              Welcome back, {displayName}
+            </h1>
+            <p className="mt-2 max-w-xl text-slate-600">
+              {totals.liveAssignments > 0
+                ? `Practice is live in ${plural(data.classes.filter((c) => c.liveAssignments > 0).length, "period", "periods")}. Here's where your students stand.`
+                : "Here's where your classes stand."}
+            </p>
+          </div>
+          <Link
+            href={onlyClass ? newPracticePath(onlyClass) : "/classes?choose=practice"}
+            className={`${primaryButtonClass} self-start sm:self-auto`}
+            data-tour="create-review"
+          >
+            <PlusIcon className="size-4" />
+            New practice
+          </Link>
         </div>
-        <Link
-          href={onlyClass ? newPracticePath(onlyClass) : "/classes?choose=practice"}
-          className={`${primaryButtonClass} self-start sm:self-auto`}
-          data-tour="create-review"
-        >
-          <PlusIcon className="size-4" />
-          New practice
-        </Link>
-      </div>
+      </PageTop>
 
+      {note}
       {live.length > 0 && <LiveNow tests={live} />}
       <GettingStarted setup={data.setup} onlyClass={onlyClass} />
       <SchoolCalendarAttention teacherId={userId} />

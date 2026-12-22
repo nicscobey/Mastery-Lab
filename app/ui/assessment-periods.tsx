@@ -126,7 +126,7 @@ export function AssessmentPeriodsTab({
   const timeLimit = live?.timeLimit ?? pageTimeLimit;
   const item = live?.item ?? pageItem;
   const sheetTitle = (id: string) => sheets.find((s) => s.id === id)?.title ?? id;
-  if (!inBrowser) return <div className="h-64 rounded-xl border border-slate-300 bg-white" aria-busy="true" data-drawing="" />;
+  if (!inBrowser) return <div className="h-64 panel" aria-busy="true" data-drawing="" />;
   return (
     <div className="space-y-6" data-testid="periods-tab">
       {blockers.length > 0 && !archived && (
@@ -143,8 +143,8 @@ export function AssessmentPeriodsTab({
       )}
 
       {assigned.length > 0 && (
-        <section aria-labelledby="assigned-heading" className="rounded-xl border border-slate-300 bg-white">
-          <h2 id="assigned-heading" className="border-b border-slate-100 px-5 py-3 text-base font-semibold text-slate-900">
+        <section aria-labelledby="assigned-heading" className="panel">
+          <h2 id="assigned-heading" className="bar px-5 py-3 text-xl font-bold">
             Dates and settings by period
           </h2>
           <ul className="divide-y divide-slate-100" data-testid="assigned-rows">
@@ -342,7 +342,7 @@ function AssignPlanner({
         : null;
 
   return (
-    <section id="assign-planner" aria-labelledby={`${id}-heading`} className="scroll-mt-24 space-y-5 rounded-xl border border-slate-300 bg-white p-5" data-testid="assign-planner">
+    <section id="assign-planner" aria-labelledby={`${id}-heading`} className="scroll-mt-24 space-y-5 panel p-5" data-testid="assign-planner">
       <h2 id={`${id}-heading`} className="text-base font-semibold text-slate-900">
         {more ? "Assign to more periods" : "Assign"}
       </h2>
@@ -656,14 +656,14 @@ export function MonthPicker({ days, busy, onPick, onClose }: { days: SchoolDays;
   if (!month) return null;
   return (
     <div
-      className="mt-3 w-full max-w-sm rounded-xl border border-slate-300 bg-white p-3 shadow-sm"
+      className="mt-3 w-full max-w-sm panel p-3"
       data-testid="month-picker"
       onKeyDown={(e) => {
         if (e.key === "Escape") onClose();
       }}
     >
       <div className="flex items-center justify-between">
-        <button type="button" aria-label="Previous month" className="rounded px-2 py-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30" disabled={index === 0} onClick={() => setIndex((i) => i - 1)}>
+        <button type="button" aria-label="Previous month" className="rounded px-2 py-1 text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:text-slate-500" disabled={index === 0} onClick={() => setIndex((i) => i - 1)}>
           ‹
         </button>
         <p className="text-sm font-semibold text-slate-900" aria-live="polite">
@@ -672,7 +672,7 @@ export function MonthPicker({ days, busy, onPick, onClose }: { days: SchoolDays;
         <button
           type="button"
           aria-label="Next month"
-          className="rounded px-2 py-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+          className="rounded px-2 py-1 text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:text-slate-500"
           disabled={index === months.length - 1}
           onClick={() => setIndex((i) => i + 1)}
         >
@@ -709,7 +709,7 @@ export function MonthPicker({ days, busy, onPick, onClose }: { days: SchoolDays;
                       }`}
                     >
                       <span>{Number(date.slice(8))}</span>
-                      {day && <span className="text-[10px] leading-none text-brand-700">{day.short}</span>}
+                      {day && <span className="text-xs leading-none text-brand-700">{day.short}</span>}
                     </button>
                   </td>
                 );

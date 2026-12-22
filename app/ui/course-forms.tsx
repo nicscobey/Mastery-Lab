@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmSubmit } from "@/app/ui/confirm";
 import Link from "next/link";
 import { useActionState, useId, useState } from "react";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
@@ -206,10 +207,10 @@ function CreateCourseFields({ defaultYear, onSubmit }: { defaultYear: string; on
       </fieldset>
       <Message state={state} />
       <div className="flex items-center gap-4">
-        <button type="submit" disabled={pending} className={primaryButtonClass}>
+        <button type="submit" disabled={pending} aria-busy={pending} className={primaryButtonClass}>
           {pending ? "Creating…" : "Create class"}
         </button>
-        <Link href="/classes" className="text-sm font-medium text-slate-600 hover:text-slate-900">
+        <Link href="/classes" className="btn btn-plain">
           Cancel
         </Link>
       </div>
@@ -278,7 +279,7 @@ function EditCourseForm({
       <KeyedCourseFields returned={state?.values} fallback={course} />
       <ColorField key={state?.values?.color ?? course.color} value={state?.values?.color ?? course.color} />
       <Message state={state} />
-      <button type="submit" disabled={pending} className={secondaryButtonClass}>
+      <button type="submit" disabled={pending} aria-busy={pending} className={secondaryButtonClass}>
         {pending ? "Saving…" : "Save class"}
       </button>
     </form>
@@ -312,7 +313,7 @@ function AddPeriodFields({ courseId, onSubmit }: { courseId: string; onSubmit: (
         />
       </div>
       <Message state={state} savedText="Period added." />
-      <button type="submit" disabled={pending} className={secondaryButtonClass}>
+      <button type="submit" disabled={pending} aria-busy={pending} className={secondaryButtonClass}>
         {pending ? "Adding…" : "Add period"}
       </button>
     </form>
@@ -335,16 +336,6 @@ function MergeForm({
   return (
     <form
       action={action}
-      onSubmit={(e) => {
-        if (
-          !window.confirm(
-            `Move every period of ${course.name} into ${target?.name ?? "that class"}? ` +
-              `${course.name} will be left empty and archived. Students, their work and join codes don't change.`,
-          )
-        ) {
-          e.preventDefault();
-        }
-      }}
       className="space-y-3"
     >
       <div>
@@ -370,10 +361,20 @@ function MergeForm({
       </div>
       <Message state={state} savedText="Merged." />
       <div className="flex gap-3">
-        <button type="submit" disabled={pending || !into} className={secondaryButtonClass}>
+        <button
+          type="submit"
+          disabled={pending || !into} aria-busy={pending}
+          className={secondaryButtonClass}
+          onClick={confirmSubmit({
+            message:
+              `Move every period of ${course.name} into ${target?.name ?? "that class"}? ` +
+              `${course.name} will be left empty and archived. Students, their work and join codes don't change.`,
+            action: "Move periods",
+          })}
+        >
           {pending ? "Merging…" : "Merge"}
         </button>
-        <button type="button" onClick={onDone} className="text-sm font-medium text-slate-600 hover:text-slate-900">
+        <button type="button" onClick={onDone} className="btn btn-plain">
           Cancel
         </button>
       </div>
@@ -438,7 +439,7 @@ export function RenamePeriodForm({ periodId, label }: { periodId: string; label:
           className={`${inputClass} max-w-xs`}
         />
       </div>
-      <button type="submit" disabled={pending} className={secondaryButtonClass}>
+      <button type="submit" disabled={pending} aria-busy={pending} className={secondaryButtonClass}>
         {pending ? "Saving…" : "Save"}
       </button>
       <button

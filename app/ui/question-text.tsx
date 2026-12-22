@@ -127,7 +127,7 @@ export function QuestionPicture({ picture, label, inline = false }: { picture: S
       </button>
       <dialog
         ref={dialog}
-        className="m-auto max-h-[95vh] max-w-[95vw] rounded-lg bg-white p-2 shadow-xl backdrop:bg-slate-900/70"
+        className="m-auto max-h-[95vh] max-w-[95vw] paper rounded-xl border-[1.5px] border-navy bg-white p-2 shadow-xl backdrop:bg-[rgb(0_24_48/0.62)]"
         onClick={(e) => {
           if (e.target === e.currentTarget) dialog.current?.close();
         }}
@@ -136,7 +136,7 @@ export function QuestionPicture({ picture, label, inline = false }: { picture: S
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={picture.url} alt={alt} width={width} height={height} className="max-h-[85vh] w-auto max-w-full object-contain" />
         <form method="dialog" className="mt-2 text-right">
-          <button className="rounded-md px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100">Close</button>
+          <button className="btn btn-plain">Close</button>
         </form>
       </dialog>
     </>
@@ -212,7 +212,7 @@ function RichQuestionText({
       {big ? (
         <dialog
           ref={dialog}
-          className="m-auto max-h-[95vh] max-w-[95vw] rounded-lg bg-white p-2 shadow-xl backdrop:bg-slate-900/70"
+          className="m-auto max-h-[95vh] max-w-[95vw] paper rounded-xl border-[1.5px] border-navy bg-white p-2 shadow-xl backdrop:bg-[rgb(0_24_48/0.62)]"
           onClick={(e) => {
             if (e.target === e.currentTarget) dialog.current?.close();
           }}
@@ -222,7 +222,7 @@ function RichQuestionText({
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={big.src} alt={big.alt} className="max-h-[85vh] w-auto max-w-full object-contain" />
           <form method="dialog" className="mt-2 text-right">
-            <button className="rounded-md px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100">Close</button>
+            <button className="btn btn-plain">Close</button>
           </form>
         </dialog>
       ) : null}

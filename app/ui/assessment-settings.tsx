@@ -330,7 +330,7 @@ function DefaultsBar({ courseId, testId, different, started, disabled }: { cours
           <button
             type="button"
             className={primaryButtonClass}
-            disabled={pending}
+            disabled={pending} aria-busy={pending}
             onClick={async () => {
               setPending(true);
               const r = await resetToDefaults(courseId, testId, started);
@@ -369,7 +369,7 @@ function AlsoChange({ courseId, testId, periods, onDone }: { courseId: string; t
       <button
         type="button"
         className={primaryButtonClass}
-        disabled={pending}
+        disabled={pending} aria-busy={pending}
         onClick={async () => {
           setPending(true);
           const r = await copySettingsToPeriods(courseId, testId, periods.map((p) => p.id));

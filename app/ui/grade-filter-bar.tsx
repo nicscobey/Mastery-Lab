@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useOptimistic, useRef, useState, useTransition } from "react";
 import { Caret } from "@/app/ui/caret";
 import { inputClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
+import { onDarkPage } from "@/app/ui/menu";
 import { LocalTime, useInBrowser } from "@/app/ui/local-time";
 import { filterCount, KIND_FILTERS, NO_FILTERS, STATUS_FILTERS, type GradeFilters } from "@/lib/grade-filters";
 import { classGradesPath } from "@/lib/paths";
@@ -85,7 +86,7 @@ export function GradeFilterBar({
               {filters.dueTo && <>to <LocalTime value={filters.dueTo} monthDay /></>}
             </Chip>
           )}
-          <button type="button" onClick={() => set(NO_FILTERS)} className="font-medium text-brand-700 hover:text-brand-800">
+          <button type="button" onClick={() => set(NO_FILTERS)} className="min-h-9 font-semibold text-brand-700 underline">
             Clear filters
           </button>
           <span role="status" className="text-slate-600">
@@ -99,13 +100,13 @@ export function GradeFilterBar({
 
 function Chip({ name, onRemove, children }: { name: string; onRemove: () => void; children: React.ReactNode }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-brand-300 bg-brand-50 py-0.5 pr-1 pl-3 text-slate-900" data-testid="filter-chip">
+    <span className="inline-flex items-center gap-1 rounded-full border-[1.5px] border-navy bg-lightblue py-0.5 pr-1 pl-3 text-slate-900" data-testid="filter-chip">
       <span>{children}</span>
       <button
         type="button"
         onClick={onRemove}
         aria-label={`Remove filter: ${name}`}
-        className="inline-flex size-6 items-center justify-center rounded-full text-slate-600 hover:bg-brand-100 hover:text-slate-900"
+        className="inline-flex size-7 items-center justify-center rounded-full text-slate-600 hover:bg-white hover:text-slate-900 max-sm:size-9"
       >
         <span aria-hidden="true">×</span>
       </button>
@@ -148,7 +149,7 @@ function Popup({ label, count, disabled, children }: { label: string; count: num
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(!open)}
-        className={`${smallSecondaryButtonClass} gap-2 ${count > 0 ? "border-brand-600 bg-brand-50" : ""}`}
+        className={`${smallSecondaryButtonClass} gap-2 ${count > 0 ? "bg-lightblue" : ""}`}
       >
         {count > 0 ? `${label} (${count})` : label}
         <Caret open={open} />
@@ -158,7 +159,11 @@ function Popup({ label, count, disabled, children }: { label: string; count: num
           id={id}
           role="group"
           aria-label={label}
-          className="absolute inset-x-4 z-30 mt-1 rounded-xl border border-slate-300 bg-white p-3 shadow-lg sm:inset-x-auto sm:left-0 sm:w-72"
+          onClick={(e) => {
+            // On a phone the panel comes up from the bottom: a tap on the dark page above it closes it.
+            if (onDarkPage(e, e.currentTarget)) setOpen(false);
+          }}
+          className="menu menu-sheet paper absolute inset-x-4 z-40 mt-1 p-3 sm:inset-x-auto sm:left-0 sm:w-72"
         >
           {children}
         </div>
@@ -187,7 +192,7 @@ function Picker({ label, choices, search, on, onToggle }: { label: string; choic
       <ul className="max-h-64 overflow-y-auto" aria-label={label}>
         {found.map((c) => (
           <li key={c.id}>
-            <label className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm text-slate-800 hover:bg-slate-100">
+            <label className="menu-item cursor-pointer gap-2.5 px-2">
               <input type="checkbox" checked={on.includes(c.id)} onChange={() => onToggle(c.id)} />
               <span className="min-w-0">{c.label}</span>
             </label>

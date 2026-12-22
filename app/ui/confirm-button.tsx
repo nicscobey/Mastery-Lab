@@ -1,8 +1,9 @@
 "use client";
 
 import { useFormStatus } from "react-dom";
+import { confirmSubmit } from "@/app/ui/confirm";
 
-/** Submit button that asks for confirmation before its form submits. */
+/** Submit button that asks first, in our own pop-up; `children` names the action there too. */
 export function ConfirmButton({
   confirmMessage,
   pendingLabel,
@@ -11,18 +12,17 @@ export function ConfirmButton({
 }: {
   confirmMessage: string;
   pendingLabel: string;
-  children: React.ReactNode;
+  children: string;
   className?: string;
 }) {
   const { pending } = useFormStatus();
   return (
     <button
       type="submit"
-      disabled={pending}
+      disabled={pending} aria-busy={pending}
+      aria-busy={pending}
       className={className}
-      onClick={(event) => {
-        if (!window.confirm(confirmMessage)) event.preventDefault();
-      }}
+      onClick={confirmSubmit({ message: confirmMessage, action: children })}
     >
       {pending ? pendingLabel : children}
     </button>
@@ -41,7 +41,7 @@ export function SubmitButton({
 }) {
   const { pending } = useFormStatus();
   return (
-    <button type="submit" disabled={pending} className={className}>
+    <button type="submit" disabled={pending} aria-busy={pending} className={className}>
       {pending ? pendingLabel : children}
     </button>
   );

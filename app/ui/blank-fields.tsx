@@ -171,7 +171,7 @@ export function BlankFields({
                           type="button"
                           aria-pressed={mode === m}
                           onClick={() => setMode((x) => (x === m ? null : m))}
-                          className={`rounded border px-1.5 py-0.5 ${mode === m ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300"}`}
+                          className={`rounded border px-1.5 py-0.5 ${mode === m ? "border-navy bg-navy text-white" : "border-slate-300"}`}
                         >
                           {m === "sub" ? "x₂" : "x²"}
                         </button>

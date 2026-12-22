@@ -1,3 +1,4 @@
+import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import { LinkedResourceLine } from "@/app/ui/linked-resources";
 import { resourcesBeside, type LinkedResource } from "@/lib/resources-data";
@@ -29,8 +30,8 @@ export const metadata: Metadata = {
 // it's the student's assigned lab: guided only, its own attempts.
 export default function LabPage({ params, searchParams }: PageProps<"/labs/[labId]">) {
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Suspense fallback={<div className="mt-6 h-96 rounded-xl bg-slate-200/50" aria-busy="true" aria-label="Loading the lab" />}>
+    <main className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+      <Suspense fallback={<PageSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ labId }, query]) => (
           <LabDetail labId={labId} assignmentParam={typeof query.assignment === "string" ? query.assignment : null} />
         ))}
@@ -131,15 +132,22 @@ async function LabDetail({ labId, assignmentParam }: { labId: string; assignment
 
   return (
     <>
-      {assignment ? (
-        <Link href={`/classes/${assignment.courseId}`} className="text-sm font-medium text-slate-600 hover:text-slate-900">
-          &larr; {assignment.className}
-        </Link>
-      ) : (
-        <Link href="/labs" className="text-sm font-medium text-slate-600 hover:text-slate-900">
-          &larr; Labs
-        </Link>
-      )}
+      <PageTop>
+        {assignment ? (
+          <Link href={`/classes/${assignment.courseId}`} className="text-sm font-medium text-slate-600 hover:text-slate-900">
+            &larr; {assignment.className}
+          </Link>
+        ) : (
+          <Link href="/labs" className="text-sm font-medium text-slate-600 hover:text-slate-900">
+            &larr; Labs
+          </Link>
+        )}
+        <p className="mt-2 flex items-center gap-2 text-xs font-medium text-brand-700">
+          {lab.unit}
+          {lab.status === "coming_soon" && <StatusBadge tone="slate">Coming soon</StatusBadge>}
+        </p>
+        <h1 className="mt-1 page-title">{lab.name}</h1>
+      </PageTop>
       {assignment && (
         <div className="mt-4 rounded-xl border border-brand-200 bg-brand-50 px-5 py-4 text-sm text-slate-700" data-testid="lab-assignment-banner">
           <p className="font-semibold text-slate-900">
@@ -166,12 +174,7 @@ async function LabDetail({ labId, assignmentParam }: { labId: string; assignment
           <div className="overflow-hidden rounded-xl border border-slate-200">
             <LabPicture lab={lab} className="h-44" />
           </div>
-          <p className="mt-5 flex items-center gap-2 text-xs font-medium tracking-wide text-brand-700 uppercase">
-            {lab.unit}
-            {lab.status === "coming_soon" && <StatusBadge tone="slate">Coming soon</StatusBadge>}
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">{lab.name}</h1>
-          <p className="mt-3 max-w-2xl text-slate-700">{user.isTeacher ? lab.teacherSummary : lab.story}</p>
+          <p className="mt-5 max-w-2xl text-slate-700">{user.isTeacher ? lab.teacherSummary : lab.story}</p>
           {user.isTeacher && lab.story && <p className="mt-3 max-w-2xl text-slate-600">Students read: “{lab.story}”</p>}
           <p className="mt-3 text-sm text-slate-600">
             About {lab.minutes} minutes · {lab.trials}

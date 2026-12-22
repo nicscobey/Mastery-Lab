@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Logo } from "@/app/ui/logo";
+import { PhoneMenu } from "@/app/ui/phone-menu";
 import { NavLinks, NavPlaceholder } from "@/app/ui/nav-link";
 import { getCurrentUser } from "@/lib/auth";
 import { getClassChoices } from "@/lib/class-content";
@@ -25,60 +26,40 @@ async function UserCard() {
   ).toUpperCase();
 
   return (
-    <div className="border-t border-slate-200 px-4 py-4">
+    <div className="border-t border-white/30 px-3 py-3">
       <Link
         href="/profile"
         title="Your profile"
         data-tour="nav-profile"
-        className="flex items-center gap-3 rounded-md px-2 py-1 hover:bg-slate-50"
+        className="flex items-center gap-3 min-h-11 rounded-lg px-3 py-1 hover:bg-white/14"
       >
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-medium text-slate-700">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full border-[1.5px] border-white text-sm font-semibold text-white">
           {initials}
         </span>
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-slate-900">
+          <p className="truncate text-sm font-semibold text-white">
             {user.displayName}
           </p>
-          <p className="truncate text-xs text-slate-500">{roleLabel(user)}</p>
+          <p className="truncate text-xs text-onnavy">{roleLabel(user)}</p>
         </div>
       </Link>
-      <SignOutButton className="mt-3 w-full px-2 py-1.5 text-left" />
-    </div>
-  );
-}
-
-async function CompactSignOut() {
-  const user = await getCurrentUser();
-  if (!user) return null;
-  return (
-    <div className="flex items-center gap-1">
-      <Link
-        href="/profile"
-        data-tour="nav-profile"
-        className="rounded-md px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-      >
-        Profile
-      </Link>
-      <SignOutButton className="px-3 py-1.5" />
+      <SignOutButton className="mt-1 min-h-11 w-full px-3 text-left" />
     </div>
   );
 }
 
 // The role comes from the session, so the role-specific links stream in; the
 // shell shows only Home and grey bars (NavPlaceholder), never a role's links. Teachers also get this school year's
-// open classes under My Classes, students their current classes under Classes
-// (large screens).
-async function RoleNav({ compact = false }: { compact?: boolean }) {
+// open classes under My Classes, students their current classes under Classes.
+async function RoleNav() {
   const user = await getCurrentUser();
-  if (!user) return <NavLinks compact={compact} />;
+  if (!user) return <NavLinks />;
   if (!user.isTeacher) {
     const courses = await getStudentCourses(user.id);
     // A parent in no class of their own: Home is their Family page; a student who is also a parent gets Family.
-    if (user.isParent && courses.length === 0 && !user.isAdmin) return <NavLinks compact={compact} parentOnly />;
-    if (compact) return <NavLinks compact family={user.isParent} admin={user.isAdmin} />;
+    if (user.isParent && courses.length === 0 && !user.isAdmin) return <NavLinks parentOnly />;
     return <NavLinks classes={courses.map((c) => ({ id: c.id, name: c.name }))} family={user.isParent} admin={user.isAdmin} />;
   }
-  if (compact) return <NavLinks compact teacher admin={user.isAdmin} family={user.isParent} />;
   const open = await getClassChoices(user.id);
   const thisYear = schoolYearFor(new Date());
   const classes = open
@@ -90,53 +71,56 @@ async function RoleNav({ compact = false }: { compact?: boolean }) {
 
 function UserCardSkeleton() {
   return (
-    <div className="border-t border-slate-200 px-6 py-4" aria-hidden="true">
+    <div className="border-t border-white/30 px-6 py-4" aria-hidden="true">
       <div className="flex items-center gap-3">
-        <span className="size-9 rounded-full bg-slate-100" />
-        <span className="h-3 w-28 rounded bg-slate-100" />
+        <span className="size-9 rounded-full bg-white/20" />
+        <span className="h-3 w-28 rounded bg-white/20" />
       </div>
     </div>
   );
 }
 
+function Menu() {
+  return (
+    <>
+      <nav aria-label="Main" className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-3">
+        <Suspense fallback={<NavPlaceholder />}>
+          <RoleNav />
+        </Suspense>
+      </nav>
+      <Suspense fallback={<UserCardSkeleton />}>
+        <UserCard />
+      </Suspense>
+    </>
+  );
+}
+
 /**
- * App navigation. Renders a fixed sidebar on large screens and a compact
- * top bar with horizontally scrollable links on smaller screens.
+ * App navigation (docs/ux-principles.md §11): a navy menu at the left on
+ * computers; on smaller screens a navy bar whose menu button opens the same
+ * menu. Hidden in practice and assessments (data-focus-page).
  */
 export function Sidebar() {
   return (
     <>
-      {/* Small screens: top bar */}
-      <header className="border-b border-slate-200 bg-white lg:hidden print:hidden">
-        <div className="flex h-14 items-center justify-between px-4 sm:px-6">
-          <Logo />
-          <Suspense fallback={null}>
-            <CompactSignOut />
-          </Suspense>
+      {/* Small screens: the bar */}
+      <header className="app-nav bg-navy lg:hidden sideways:h-0 print:hidden">
+        <div className="flex h-14 items-center gap-1 px-2 sm:px-4">
+          <PhoneMenu>
+            <Menu />
+          </PhoneMenu>
+          <div className="sideways:hidden">
+            <Logo onDark />
+          </div>
         </div>
-        <nav
-          aria-label="Main"
-          className="flex gap-1 overflow-x-auto px-3 pb-2 sm:px-5"
-        >
-          <Suspense fallback={<NavPlaceholder compact />}>
-            <RoleNav compact />
-          </Suspense>
-        </nav>
       </header>
 
-      {/* Large screens: fixed sidebar */}
-      <aside className="hidden lg:fixed lg:inset-y-0 lg:flex lg:w-64 lg:flex-col lg:border-r lg:border-slate-200 lg:bg-white print:hidden">
+      {/* Computers: always there */}
+      <aside className="app-nav hidden bg-navy lg:fixed lg:inset-y-0 lg:z-30 lg:flex lg:w-58 lg:flex-col print:hidden">
         <div className="flex h-16 items-center px-6">
-          <Logo />
+          <Logo onDark />
         </div>
-        <nav aria-label="Main" className="flex flex-1 flex-col gap-1 px-3 py-4">
-          <Suspense fallback={<NavPlaceholder />}>
-            <RoleNav />
-          </Suspense>
-        </nav>
-        <Suspense fallback={<UserCardSkeleton />}>
-          <UserCard />
-        </Suspense>
+        <Menu />
       </aside>
     </>
   );

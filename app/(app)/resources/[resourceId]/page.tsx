@@ -1,3 +1,4 @@
+import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import "katex/dist/katex.min.css";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -26,8 +27,8 @@ const CONTENTS_FROM = 3;
 // as a preview, with a way back to editing.
 export default function ReadResourcePage({ params }: PageProps<"/resources/[resourceId]">) {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:py-10 print:max-w-none print:p-0">
-      <Suspense fallback={<ReadSkeleton />}>{params.then(({ resourceId }) => <Read resourceId={resourceId} />)}</Suspense>
+    <main className="mx-auto max-w-3xl px-4 pb-8 sm:px-6 lg:pb-10 print:max-w-none print:p-0">
+      <Suspense fallback={<PageSkeleton />}>{params.then(({ resourceId }) => <Read resourceId={resourceId} />)}</Suspense>
     </main>
   );
 }
@@ -43,6 +44,38 @@ async function Read({ resourceId }: { resourceId: string }) {
 
   return (
     <article className="space-y-6" data-testid="resource-read">
+      {!r.isTeacher && <MarkOpened resourceId={r.id} />}
+      <PageTop>
+        <header className="space-y-1">
+          {!r.isTeacher && <UnitBackLink here={{ kind: "resource", id: r.id }} />}
+          <nav aria-label="Breadcrumb" className="text-sm text-slate-600 print:hidden">
+            <Link href="/" className="font-medium hover:text-slate-900">
+              Home
+            </Link>
+            {r.courseName && (
+              <>
+                <span aria-hidden> / </span>
+                <span>{r.courseName}</span>
+              </>
+            )}
+            {r.unitTitle && (
+              <>
+                <span aria-hidden> / </span>
+                <span>{r.unitTitle}</span>
+              </>
+            )}
+          </nav>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <h1 className="page-title" data-testid="resource-read-title">
+              {r.title}
+            </h1>
+            <div className="print:hidden">
+              <PrintNow label="Print" />
+            </div>
+          </div>
+        </header>
+      </PageTop>
+
       {r.isTeacher && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900 print:hidden" data-testid="resource-preview-note">
           <span>Preview: this is what students see{" "}once it&rsquo;s visible.</span>
@@ -51,36 +84,6 @@ async function Read({ resourceId }: { resourceId: string }) {
           </Link>
         </div>
       )}
-      {!r.isTeacher && <MarkOpened resourceId={r.id} />}
-      {!r.isTeacher && <UnitBackLink here={{ kind: "resource", id: r.id }} />}
-      <header className="space-y-1">
-        <nav aria-label="Breadcrumb" className="text-sm text-slate-600 print:hidden">
-          <Link href="/" className="font-medium hover:text-slate-900">
-            Home
-          </Link>
-          {r.courseName && (
-            <>
-              <span aria-hidden> / </span>
-              <span>{r.courseName}</span>
-            </>
-          )}
-          {r.unitTitle && (
-            <>
-              <span aria-hidden> / </span>
-              <span>{r.unitTitle}</span>
-            </>
-          )}
-        </nav>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <h1 className="text-2xl font-semibold text-slate-900" data-testid="resource-read-title">
-            {r.title}
-          </h1>
-          <div className="print:hidden">
-            <PrintNow label="Print" />
-          </div>
-        </div>
-      </header>
-
       {headings.length >= CONTENTS_FROM && (
         <nav aria-labelledby="contents-title" className="rounded-xl border border-slate-200 bg-slate-50 px-5 py-4 print:hidden" data-testid="resource-contents">
           <h2 id="contents-title" className="text-sm font-semibold text-slate-900">
@@ -110,16 +113,5 @@ async function Read({ resourceId }: { resourceId: string }) {
       )}
       {!r.isTeacher && <ItemSteps here={{ kind: "resource", id: r.id }} />}
     </article>
-  );
-}
-
-function ReadSkeleton() {
-  return (
-    <div className="space-y-4" aria-busy="true" aria-label="Loading the resource">
-      <div className="h-8 w-2/3 animate-pulse rounded bg-slate-200" />
-      <div className="h-4 w-full animate-pulse rounded bg-slate-200" />
-      <div className="h-4 w-5/6 animate-pulse rounded bg-slate-200" />
-      <div className="h-4 w-4/6 animate-pulse rounded bg-slate-200" />
-    </div>
   );
 }

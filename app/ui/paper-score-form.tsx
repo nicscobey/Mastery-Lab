@@ -50,7 +50,7 @@ export function PaperScoreForm({
           ✓ Saved
         </p>
       )}
-      <button type="submit" disabled={pending} className={secondaryButtonClass}>
+      <button type="submit" disabled={pending} aria-busy={pending} className={secondaryButtonClass}>
         {pending ? "Saving…" : "Save paper score"}
       </button>
     </form>

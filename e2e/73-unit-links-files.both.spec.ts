@@ -155,8 +155,8 @@ test("2. shown with their eyes, the student opens the link and the file; hidden 
   // Remove the link: gone for both.
   const linkRow = row(page, browserName, "link");
   await linkRow.getByLabel(/^More for /).click();
-  acceptConfirm(page, `Remove the link “PhET gas properties (${browserName})”? Students won't see it any more.`);
   await page.getByRole("menuitem", { name: "Remove link" }).click();
+  await acceptConfirm(page, `Remove the link “PhET gas properties (${browserName})”? Students won't see it any more.`);
   await expect(rows(page, browserName)).toHaveCount(1);
   await student.goto(`/classes/${chem.id}`);
   const again = student.getByTestId("student-unit").filter({ hasText: unitName(browserName) });

@@ -8,5 +8,9 @@ export const metadata: Metadata = {
 // The phone's way in without the QR code (docs/hand-in-grader-calendar-design.md):
 // type the short code shown on the computer. No sign-in.
 export default function PhoneCodePage() {
-  return <PhoneCodeForm />;
+  return (
+    <div className="panel p-5">
+      <PhoneCodeForm />
+    </div>
+  );
 }

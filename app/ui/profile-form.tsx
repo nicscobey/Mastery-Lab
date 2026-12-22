@@ -43,7 +43,7 @@ export function ProfileForm({ displayName, isTeacher }: { displayName: string; i
           Saved.
         </p>
       )}
-      <button type="submit" disabled={pending} className={primaryButtonClass}>
+      <button type="submit" disabled={pending} aria-busy={pending} className={primaryButtonClass}>
         {pending ? "Saving…" : "Save"}
       </button>
     </form>

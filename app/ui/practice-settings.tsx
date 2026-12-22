@@ -176,7 +176,7 @@ function DefaultsBar({
           <button
             type="button"
             className={primaryButtonClass}
-            disabled={pending}
+            disabled={pending} aria-busy={pending}
             onClick={async () => {
               setPending(true);
               const a = await savePracticeSettings(courseId, reviewId, { calculator: defaults.calculator, reference_sheet_ids: defaults.sheets });

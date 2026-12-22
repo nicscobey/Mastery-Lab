@@ -75,12 +75,12 @@ export function StudentQuestionPanel({
   return (
     <section
       aria-labelledby={`${id}-h`}
-      className="space-y-4 rounded-xl border border-slate-300 bg-white p-4 shadow-xs"
+      className="space-y-4 panel p-4"
       data-testid="video-question"
       data-question-id={question.id}
     >
       <div>
-        <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+        <p className="text-xs font-semibold text-slate-500">
           Question {number} of {of} · {formatTime(question.at)}
           {question.kind === "reflection" ? " · not graded" : question.graded ? "" : " · not graded"}
         </p>

@@ -68,7 +68,7 @@ export function PublishCard({
             <AssignNow kind="practice" periods={periods} assign={assign} onAssignChange={setAssign} onCountChange={setCount} />
           )}
           {message}
-          <button type="submit" disabled={pending || (assign && count === 0)} className={primaryButtonClass}>
+          <button type="submit" disabled={pending || (assign && count === 0)} aria-busy={pending} className={primaryButtonClass}>
             {pending
               ? "Publishing…"
               : assign && canPublish

@@ -435,7 +435,7 @@ export function Grader({
   return (
     <div className="flex h-[calc(100dvh-4rem)] min-h-[600px] flex-col" data-testid="grader" data-first-page-ms={timing.first ?? ""} data-switch-ms={timing.switch ?? ""}>
       {/* Top bar */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-200 bg-white px-4 py-2">
+      <div className="bar flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2">
         <TopLinks resultsHref={resultsHref} title={handIn.title} />
         <div className="flex items-center gap-1" role="group" aria-label="Student">
           <button type="button" className={iconButton} onClick={() => step(-1)} disabled={list.length < 2} aria-label="Previous student (K)" title="Previous student (K)" data-testid="grader-prev">
@@ -473,12 +473,12 @@ export function Grader({
       </div>
 
       {/* Tools */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-4 py-1.5" role="toolbar" aria-label="Markup tools">
+      <div className="flex flex-wrap items-center gap-2 border-b-[1.5px] border-navy bg-lightblue px-4 py-1.5" role="toolbar" aria-label="Markup tools">
         {TOOLS.map((t) => (
           <button
             key={t}
             type="button"
-            className={`rounded-md px-2.5 py-1 text-sm font-medium ${tool === t ? "bg-brand-600 text-white" : "text-slate-800 hover:bg-white"}`}
+            className={`btn btn-small ${tool === t ? "btn-main" : "btn-plain"}`}
             aria-pressed={tool === t}
             title={TOOL_KEYS[t] ? `${TOOL_LABELS[t]} (${TOOL_KEYS[t]})` : TOOL_LABELS[t]}
             onClick={() => setTool(t)}
@@ -504,7 +504,7 @@ export function Grader({
           ))}
         </div>
         <span className="mx-1 h-5 w-px bg-slate-300" aria-hidden />
-        <button type="button" className="rounded-md px-2.5 py-1 text-sm font-medium text-slate-800 hover:bg-white disabled:opacity-50" onClick={undoLast} disabled={undo.length === 0} data-testid="grader-undo">
+        <button type="button" className="btn btn-small btn-plain" onClick={undoLast} disabled={undo.length === 0} data-testid="grader-undo">
           Undo
         </button>
         <span className="mx-1 h-5 w-px bg-slate-300" aria-hidden />
@@ -838,15 +838,15 @@ function isTyping(target: EventTarget | null): boolean {
   return !["checkbox", "radio", "button", "submit", "reset", "range", "color"].includes((t as HTMLInputElement).type);
 }
 
-const iconButton = "rounded-md px-2 py-1 text-lg leading-none text-slate-700 hover:bg-slate-100 disabled:opacity-40";
+const iconButton = "icon-button text-xl leading-none";
 
 function TopLinks({ resultsHref, title }: { resultsHref: string; title: string }) {
   return (
     <div className="flex min-w-0 items-center gap-2">
-      <Link href={resultsHref} className="text-sm font-medium text-brand-700 hover:underline" data-testid="grader-back">
+      <Link href={resultsHref} className="text-sm font-semibold whitespace-nowrap" data-testid="grader-back">
         ← Results
       </Link>
-      <h1 className="truncate text-base font-semibold text-slate-900">{title}</h1>
+      <h1 className="truncate text-lg font-bold">{title}</h1>
     </div>
   );
 }
@@ -891,8 +891,8 @@ function LateLine({
       {work.policyOn && (
         <button
           type="button"
-          disabled={pending}
-          className="text-xs font-medium text-brand-700 hover:underline disabled:opacity-60"
+          disabled={pending} aria-busy={pending}
+          className="text-xs font-medium text-brand-700 hover:underline disabled:cursor-not-allowed disabled:text-slate-500"
           onClick={() =>
             start(async () => {
               const r = await setLateWaiver(courseId, "handin", assignmentId, work.studentId, !work.lateWaived);
@@ -1026,7 +1026,7 @@ function ScorePanel({
                   <button
                     key={c}
                     type="button"
-                    className={`min-w-9 rounded-md border px-2 py-1 text-sm tabular-nums ${points[i] === c ? "border-brand-600 bg-brand-600 text-white" : "border-slate-300 text-slate-800 hover:border-brand-400"}`}
+                    className={`min-w-9 rounded-md border px-2 py-1 text-sm tabular-nums ${points[i] === c ? "border-navy bg-navy text-white" : "border-box text-slate-800 hover:border-brand-400"}`}
                     aria-pressed={points[i] === c}
                     aria-label={`${r.title}: ${num(c)} of ${num(r.points)}`}
                     onClick={() => setRow(i, points[i] === c ? null : c)}

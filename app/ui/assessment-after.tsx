@@ -15,7 +15,7 @@ export function MoreMenu({ children }: { children: React.ReactNode }) {
       <summary className={`${secondaryButtonClass} cursor-pointer list-none [&::-webkit-details-marker]:hidden`} aria-label="More actions">
         More <DetailsCaret />
       </summary>
-      <div className="absolute right-0 z-40 mt-1 flex min-w-44 flex-col items-stretch gap-1 rounded-lg border border-slate-200 bg-white p-2 shadow-lg">
+      <div className="menu menu-sheet paper absolute right-0 z-40 mt-1 flex min-w-52 flex-col items-stretch">
         {children}
       </div>
     </details>

@@ -44,13 +44,13 @@ export function LabMenu({
         <>
           {/* A click anywhere else closes it. */}
           <div className="fixed inset-0" onPointerDown={close} aria-hidden />
-          <div id="lab-menu" role="group" aria-label="Menu" className="absolute top-full right-0 mt-2 w-80 space-y-3 rounded-xl bg-white p-4 shadow-xl ring-1 ring-slate-200" data-testid="menu-panel">
+          <div id="lab-menu" role="group" aria-label="Menu" className="absolute top-full right-0 paper mt-2 w-80 space-y-3 rounded-[10px] border-[1.5px] border-navy bg-white p-4 shadow-xl" data-testid="menu-panel">
             <label className="flex items-center justify-between gap-3 text-sm font-medium text-slate-700">
               Graphics
               <select
                 value={graphics}
                 onChange={(e) => onGraphics(e.target.value as GraphicsSetting)}
-                className="rounded-md border border-slate-300 px-2 py-1 font-semibold text-brand-700"
+                className="min-h-10 rounded-md border-[1.5px] border-box bg-white px-2 font-semibold text-brand-700"
                 data-testid="graphics"
               >
                 <option value="auto">Auto{graphics === "auto" ? ` (${quality})` : ""}</option>
@@ -64,7 +64,7 @@ export function LabMenu({
               <select
                 value={channel}
                 onChange={(e) => onChannel(e.target.value as ChannelId)}
-                className="max-w-52 rounded-md border border-slate-300 px-2 py-1 font-semibold text-brand-700"
+                className="max-w-52 min-h-10 rounded-md border-[1.5px] border-box bg-white px-2 font-semibold text-brand-700"
                 data-testid="radio"
               >
                 {CHANNELS.map((c) => (

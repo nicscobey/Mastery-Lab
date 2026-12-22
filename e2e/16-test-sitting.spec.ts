@@ -178,8 +178,8 @@ test.describe("teacher releases", () => {
     const row = page.getByTestId("test-period-row").filter({ hasText: p2.label });
     await expect(row.getByTestId("test-period-counts")).toContainText("1 submitted");
     // Answers are shown here and classmates haven't taken it yet: the confirm says so (8c).
-    acceptConfirm(page, /^\d+ students? can still take this assessment\. Release answers anyway\?$/);
     await row.getByRole("button", { name: "Release results" }).click();
+    await acceptConfirm(page, /^\d+ students? can still take this assessment\. Release answers anyway\?$/);
     await expect(row).toContainText("(released)");
   });
 });

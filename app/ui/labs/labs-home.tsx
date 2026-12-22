@@ -1,3 +1,4 @@
+import { PageTop } from "@/app/ui/page-top";
 import Link from "next/link";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
@@ -47,8 +48,10 @@ export async function StudentLabs({ userId }: { userId: string }) {
 function LabsHeader({ text }: { text: string }) {
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">Labs</h1>
-      <p className="mt-2 max-w-xl text-slate-600">{text}</p>
+      <PageTop>
+        <h1 className="page-title">Labs</h1>
+        <p className="mt-2 max-w-xl text-slate-600">{text}</p>
+      </PageTop>
     </>
   );
 }

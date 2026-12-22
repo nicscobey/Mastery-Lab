@@ -176,8 +176,8 @@ test.describe("teacher", () => {
     await noMasterWord(page);
     await shot(page, "27-lab-picker-assign-now");
 
-    acceptConfirm(periods, new RegExp(`^Archive ${extra}\\?`));
     await card(periods, /^Periods$/).getByRole("listitem", { name: extra }).getByRole("button", { name: "Archive" }).click();
+    await acceptConfirm(periods, new RegExp(`^Archive ${extra}\\?`));
     await expect(card(periods, "Archived periods").getByRole("listitem", { name: extra })).toBeVisible();
     await periods.close();
 

@@ -43,7 +43,7 @@ function Fields({ onSubmit }: { onSubmit: () => void }) {
           You&apos;re linked to {state.linked}.
         </p>
       )}
-      <button type="submit" disabled={pending} className={primaryButtonClass}>
+      <button type="submit" disabled={pending} aria-busy={pending} className={primaryButtonClass}>
         {pending ? "Linking…" : "Link student"}
       </button>
     </form>

@@ -25,7 +25,7 @@ export function Marks({ marks, small = false }: { marks: boolean[]; small?: bool
           aria-hidden="true"
           data-testid="mark"
           className={`flex ${size} items-center justify-center rounded-md font-bold ${
-            r ? "bg-accent-100 text-accent-800" : "bg-rose-100 text-rose-700"
+            r ? "border border-[#00682f] bg-accent-100 text-accent-800" : "border border-danger bg-red-50 text-red-800"
           }`}
         >
           {r ? "✓" : "✕"}
@@ -36,7 +36,7 @@ export function Marks({ marks, small = false }: { marks: boolean[]; small?: bool
           key={`empty-${i}`}
           aria-hidden="true"
           data-testid="mark-empty"
-          className={`${size} rounded-md border border-slate-200 bg-slate-100`}
+          className={`${size} rounded-md border border-dashed border-box bg-white`}
         />
       ))}
     </span>

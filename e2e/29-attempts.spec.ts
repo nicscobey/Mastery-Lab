@@ -51,18 +51,14 @@ test.describe("teacher", () => {
     const row = page.getByTestId("test-result-row").filter({ hasText: "Submitted" }).first();
     await row.getByTestId("student-manage").locator("summary").click();
     const another = row.getByTestId("student-another-attempt");
-    let message = "";
-    page.once("dialog", (dialog) => {
-      message = dialog.message();
-      void dialog.dismiss();
-    });
     await another.getByTestId("allow-another-attempt").click();
-    expect(message).toMatch(/ has already seen the right answers for this assessment\.$/);
+    await cancelConfirm(page, / has already seen the right answers for this assessment\.$/);
+    // Cancel really cancels: nothing was saved.
     await expect(another.getByRole("status")).toBeHidden();
-    page.once("dialog", (dialog) => void dialog.accept());
     await another.getByLabel("Opens").fill("2030-01-01T09:00");
     await another.getByLabel("Closes").fill("2030-01-01T10:00");
     await another.getByTestId("allow-another-attempt").click();
+    await acceptConfirm(page);
     await expect(another.getByRole("status")).toHaveText("Saved.");
   });
 });

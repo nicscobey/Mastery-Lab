@@ -82,7 +82,7 @@ export function PracticePeriodsTab({
   const inBrowser = useInBrowser();
   const { categoryId } = usePracticeCategory();
   const graded = practiceGraded(categoryId, hasCategories);
-  if (!inBrowser) return <div className="h-64 rounded-xl border border-slate-300 bg-white" aria-busy="true" data-drawing="" />;
+  if (!inBrowser) return <div className="h-64 panel" aria-busy="true" data-drawing="" />;
   return (
     <div className="space-y-6" data-testid="periods-tab">
       {blockers.length > 0 && !archived && (
@@ -99,8 +99,8 @@ export function PracticePeriodsTab({
 
       {assigned.length > 0 && <ProgressTable courseId={courseId} reviewId={reviewId} rows={assigned} now={now} archived={archived} />}
       {assigned.length > 0 && datesEditor && (
-        <section id="period-dates" aria-labelledby="period-dates-h" className="scroll-mt-40 rounded-xl border border-slate-300 bg-white">
-          <h2 id="period-dates-h" className="border-b border-slate-100 px-5 py-3 text-base font-semibold text-slate-900">
+        <section id="period-dates" aria-labelledby="period-dates-h" className="scroll-mt-40 panel">
+          <h2 id="period-dates-h" className="bar px-5 py-3 text-xl font-bold">
             Dates and settings by period
           </h2>
           {datesEditor}
@@ -134,8 +134,8 @@ export function PracticePeriodsTab({
 function ProgressTable({ courseId, reviewId, rows, now, archived }: { courseId: string; reviewId: string; rows: PracticeRow[]; now: number; archived: boolean }) {
   const id = useId();
   return (
-    <section aria-labelledby={`${id}-h`} className="rounded-xl border border-slate-300 bg-white" data-testid="progress-table">
-      <h2 id={`${id}-h`} className="border-b border-slate-100 px-5 py-3 text-base font-semibold text-slate-900">
+    <section aria-labelledby={`${id}-h`} className="panel" data-testid="progress-table">
+      <h2 id={`${id}-h`} className="bar px-5 py-3 text-xl font-bold">
         Periods &amp; progress
       </h2>
       <ul className="divide-y divide-slate-100">
@@ -356,7 +356,7 @@ function AssignPlanner({
   );
 
   return (
-    <section id="assign-planner" aria-labelledby={`${id}-heading`} className="scroll-mt-24 space-y-5 rounded-xl border border-slate-300 bg-white p-5" data-testid="assign-planner">
+    <section id="assign-planner" aria-labelledby={`${id}-heading`} className="scroll-mt-24 space-y-5 panel p-5" data-testid="assign-planner">
       <h2 id={`${id}-heading`} className="text-base font-semibold text-slate-900">
         {more ? "Assign to more periods" : "Assign"}
       </h2>

@@ -151,13 +151,13 @@ export function BuilderShell({
           {/* Until the page can save, everything on it waits, and the pill says so: a click then would do nothing. Links still work. */}
           <fieldset disabled={!ready} aria-busy={!ready} data-testid="builder-controls" className={`min-w-0 ${ready ? "" : "cursor-progress"}`}>
             <legend className="sr-only">{{ assessment: "This assessment", practice: "This practice", video: "This video", handin: "This hand-in" }[kind]}</legend>
-            <header className="sticky top-0 z-30 -mx-4 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10" data-testid={`${kind}-header`}>
+            <header className="page-top sticky top-0 z-30 pt-3 pb-3 sideways:relative" data-testid={`${kind}-header`}>
               {breadcrumb}
               <div className="mt-2 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
                   <NameField kind={kind} save={saveTitle} initial={title} autoSelect={isNew && ready} disabled={archived} />
                   <span
-                    className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                    className={`rounded-md px-2 py-0.5 text-xs font-semibold ${
                       archived ? "bg-slate-100 text-slate-700" : assigned > 0 ? "bg-brand-50 text-brand-800" : "bg-slate-100 text-slate-700"
                     }`}
                     data-testid={`${kind}-status`}
@@ -185,18 +185,10 @@ export function BuilderShell({
               </div>
             </header>
 
-            <WaitingTooLong ready={ready} className="mt-4" />
-            <div className="mt-4">
-              <OneTimeTip tipKey="autosave_tip" show={showTip}>
-                There&rsquo;s no Save button: STEMwise saves every change as you make it. Students see nothing until you Assign.
-              </OneTimeTip>
-            </div>
-            {note && !(assigned > 0 && tab === "periods") && note}
-
             <div
               role="tablist"
               aria-label={{ assessment: "Assessment", practice: "Practice", video: "Video", handin: "Hand-in" }[kind]}
-              className={`mt-6 grid gap-2 border-b border-slate-200 ${tabs.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"} ${ready ? "" : "opacity-60"}`}
+              className={`page-top grid gap-1 ${tabs.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}
               onKeyDown={(e) => {
                 if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
                 e.preventDefault();
@@ -221,12 +213,12 @@ export function BuilderShell({
                     tabIndex={tab === t ? 0 : -1}
                     onClick={() => go(t, true)}
                     data-testid={`tab-${t}`}
-                    className={`-mb-px min-w-0 border-b-2 px-1 pb-2 text-left ${
-                      tab === t ? "border-brand-600" : "border-transparent hover:border-slate-300"
+                    className={`min-h-14 min-w-0 rounded-t-lg px-3 py-2 text-left sideways:min-h-11 sideways:py-1 ${
+                      tab === t ? "bg-white" : "hover:bg-white/14"
                     }`}
                   >
-                    <span className={`block text-sm font-semibold ${tab === t ? "text-brand-800" : "text-slate-700"}`}>
-                      {assigned === 0 && <span className="mr-1 text-slate-400">{i + 1}.</span>}
+                    <span className={`block truncate text-sm ${tab === t ? "font-bold text-slate-900" : "font-semibold text-slate-700"}`}>
+                      {assigned === 0 && <span className="mr-1">{i + 1}.</span>}
                       {labels[t]}
                     </span>
                     <span
@@ -243,6 +235,14 @@ export function BuilderShell({
               })}
             </div>
 
+            <WaitingTooLong ready={ready} className="mt-4" />
+            <div className="mt-4">
+              <OneTimeTip tipKey="autosave_tip" show={showTip}>
+                There&rsquo;s no Save button: STEMwise saves every change as you make it. Students see nothing until you Assign.
+              </OneTimeTip>
+            </div>
+            {note && !(assigned > 0 && tab === "periods") && note}
+
             {tabs.map((t, i) => (
               <section
                 key={t}
@@ -255,7 +255,7 @@ export function BuilderShell({
                 data-testid={`panel-${t}`}
               >
                 {panels[t]}
-                <div className="mt-8 flex items-center justify-between border-t border-slate-200 pt-4">
+                <div className="mt-8 flex items-center justify-between border-t-[1.5px] border-slate-200 pt-4">
                   {i > 0 ? (
                     <button type="button" className={secondaryButtonClass} onClick={() => go(tabs[i - 1])}>
                       ← {labels[tabs[i - 1]]}
@@ -324,7 +324,7 @@ function NameField({
         onBlur={() => !empty && save.saveNow()}
         aria-invalid={empty || undefined}
         data-testid={`${kind}-name`}
-        className="min-w-0 max-w-full rounded-lg border border-transparent bg-transparent px-2 py-1 text-2xl font-semibold tracking-tight text-slate-900 hover:border-slate-300 focus:border-brand-500 focus:outline-2 focus:outline-brand-500/30 disabled:hover:border-transparent"
+        className="title-input"
       />
       {empty ? (
         <span className="text-xs font-medium text-red-700">Not saved: give it a name.</span>

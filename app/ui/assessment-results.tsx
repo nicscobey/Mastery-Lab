@@ -53,9 +53,9 @@ export function PeriodsResults({
   archived: boolean;
 }) {
   return (
-    <section aria-labelledby="results-heading" className="rounded-xl border border-slate-300 bg-white" data-testid="periods-results">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-100 px-5 py-3">
-        <h2 id="results-heading" className="text-base font-semibold text-slate-900">
+    <section aria-labelledby="results-heading" className="panel" data-testid="periods-results">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 bar px-5 py-3">
+        <h2 id="results-heading" className="text-xl font-bold">
           Periods &amp; results
         </h2>
         <span className="text-sm text-slate-600">Each row is one period. Its main button changes as the assessment moves along.</span>
@@ -63,7 +63,7 @@ export function PeriodsResults({
       <div className="overflow-x-auto px-5">
         <table className="w-full min-w-[640px] border-collapse text-sm">
           <thead>
-            <tr className="text-left text-xs uppercase tracking-wide text-slate-600">
+            <tr className="text-left text-xs text-slate-600">
               <th scope="col" className="py-2 pr-2 font-semibold">Period</th>
               <th scope="col" className="px-2 py-2 font-semibold">When</th>
               <th scope="col" className="w-1/3 px-2 py-2 font-semibold">Students</th>
@@ -177,7 +177,7 @@ export function PeriodsResults({
 /** Once students have started: the questions are fixed; view them or make an editable copy. */
 export function LockedQuestionsCard({ courseId, testId, summary }: { courseId: string; testId: string; summary: string }) {
   return (
-    <section className="flex flex-wrap items-center gap-4 rounded-xl border border-slate-300 bg-white px-5 py-4" data-testid="locked-questions">
+    <section className="flex flex-wrap items-center gap-4 panel px-5 py-4" data-testid="locked-questions">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-slate-500" aria-hidden>
         <rect x="5" y="11" width="14" height="10" rx="2" />
         <path d="M8 11V7a4 4 0 0 1 8 0v4" />

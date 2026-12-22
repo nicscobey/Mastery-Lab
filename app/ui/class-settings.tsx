@@ -230,7 +230,7 @@ function Categories({
               commit(rows, !weighted, true);
             }}
             className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
-              weighted ? "bg-brand-600" : "bg-slate-300"
+              weighted ? "bg-navy" : "bg-slate-500"
             }`}
           >
             <span className={`inline-block size-5 rounded-full bg-white shadow transition-transform ${weighted ? "translate-x-5" : "translate-x-0.5"}`} />
@@ -246,7 +246,7 @@ function Categories({
         </label>
 
         {rows.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-slate-300 px-4 py-5 text-sm text-slate-600" data-testid="categories-empty">
+          <div className="empty-state px-4 py-5 text-sm" data-testid="categories-empty">
             <p className="font-medium text-slate-900">Set up your gradebook categories</p>
             <p className="mt-1">
               Until you do, the class grade is points earned out of points possible. Start from a common set and change it, or add your own.
@@ -294,7 +294,7 @@ function Categories({
                           aria-label={`Move ${r.name || "category"} up`}
                           disabled={i === 0}
                           onClick={() => move(i, -1)}
-                          className="rounded px-1.5 py-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+                          className="rounded px-1.5 py-1 text-slate-500 hover:bg-slate-100 disabled:cursor-not-allowed disabled:text-slate-500"
                         >
                           ↑
                         </button>
@@ -303,7 +303,7 @@ function Categories({
                           aria-label={`Move ${r.name || "category"} down`}
                           disabled={i === rows.length - 1}
                           onClick={() => move(i, 1)}
-                          className="rounded px-1.5 py-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30"
+                          className="rounded px-1.5 py-1 text-slate-500 hover:bg-slate-100 disabled:cursor-not-allowed disabled:text-slate-500"
                         >
                           ↓
                         </button>
@@ -447,7 +447,7 @@ function RemoveCategory({
         <button
           type="button"
           className={primaryButtonClass}
-          disabled={pending}
+          disabled={pending} aria-busy={pending}
           onClick={async () => {
             setPending(true);
             const problem = await onRemove(target || null);
@@ -493,7 +493,7 @@ function Defaults({
         <div
           role="tablist"
           aria-label="Course defaults for"
-          className="flex gap-6 border-b border-slate-200"
+          className="flex gap-6 border-b-[1.5px] border-navy"
           onKeyDown={(e) => {
             if (e.key !== "ArrowRight" && e.key !== "ArrowLeft" && e.key !== "Home" && e.key !== "End") return;
             e.preventDefault();
@@ -517,8 +517,8 @@ function Defaults({
               aria-selected={tab === k}
               tabIndex={tab === k ? 0 : -1}
               onClick={() => setTab(k)}
-              className={`-mb-px border-b-2 px-0.5 py-2 text-sm font-medium ${
-                tab === k ? "border-brand-600 text-brand-800" : "border-transparent text-slate-600 hover:text-slate-900"
+              className={`-mb-px border-b-4 px-0.5 py-2 text-base font-semibold ${
+                tab === k ? "border-navy text-navy" : "border-transparent text-slate-600 hover:text-slate-900"
               }`}
             >
               {KIND_LABELS[k]}
@@ -985,7 +985,7 @@ function ApplyToDrafts({ courseId, kind, count }: { courseId: string; kind: Defa
           <button
             type="button"
             className={primaryButtonClass}
-            disabled={pending}
+            disabled={pending} aria-busy={pending}
             onClick={async () => {
               setPending(true);
               const result = await applyDefaultsToDrafts(courseId, kind);

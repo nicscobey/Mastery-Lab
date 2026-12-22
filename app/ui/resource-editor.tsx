@@ -94,7 +94,7 @@ function Inner(props: Parameters<typeof ResourceEditor>[0]) {
 
   return (
     <div className="space-y-6">
-      <header className="sticky top-0 z-30 -mx-4 border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10" data-testid="resource-header">
+      <header className="page-top sticky top-0 z-30 pt-3 pb-1 sideways:relative" data-testid="resource-header">
         {breadcrumb}
         <div className="mt-2 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
@@ -110,13 +110,13 @@ function Inner(props: Parameters<typeof ResourceEditor>[0]) {
                 if (e.target.value.trim()) titleSave.schedule(e.target.value);
               }}
               onBlur={() => titleText.trim() && titleSave.saveNow()}
-              className="min-w-0 flex-1 rounded-md border border-transparent px-2 py-1 text-xl font-semibold text-slate-900 hover:border-slate-200 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-200 sm:min-w-64"
+              className="title-input flex-1 sm:min-w-64"
               autoFocus={props.isNew}
               onFocus={(e) => props.isNew && e.currentTarget.select()}
               data-testid="resource-title"
             />
             <span
-              className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${shown ? "bg-brand-50 text-brand-800" : "bg-slate-100 text-slate-700"}`}
+              className={`rounded-md px-2 py-0.5 text-xs font-semibold ${shown ? "bg-brand-50 text-brand-800" : "bg-slate-100 text-slate-700"}`}
               data-testid="resource-status"
             >
               Resource · {shown ? "Visible" : "Draft"}
@@ -131,7 +131,7 @@ function Inner(props: Parameters<typeof ResourceEditor>[0]) {
               type="button"
               className={shown ? secondaryButtonClass : primaryButtonClass}
               onClick={toggle}
-              disabled={pending}
+              disabled={pending} aria-busy={pending}
               data-testid="resource-visible"
             >
               {pending ? (shown ? "Moving to draft…" : "Showing…") : shown ? "Back to draft" : "Show to students"}
@@ -182,7 +182,7 @@ function PinField({ courseId, resourceId, initial }: { courseId: string; resourc
   const [pinned, setPinned] = useState(initial);
   const save = useAutosave((v: boolean) => setResourcePinned(courseId, resourceId, v), { delay: 0 });
   return (
-    <section className="rounded-xl border border-slate-300 bg-white px-5 py-4" data-testid="pin-field">
+    <section className="panel px-5 py-4" data-testid="pin-field">
       <label className="flex min-h-11 cursor-pointer items-start gap-3">
         <input
           type="checkbox"
@@ -230,9 +230,9 @@ function ShowWith({
     .filter((g) => g.items.length > 0);
 
   return (
-    <section className="rounded-xl border border-slate-300 bg-white" aria-labelledby="show-with-title" data-testid="show-with">
-      <div className="border-b border-slate-100 px-5 py-4">
-        <h2 id="show-with-title" className="font-semibold text-slate-900">
+    <section className="panel" aria-labelledby="show-with-title" data-testid="show-with">
+      <div className="bar px-5 py-4">
+        <h2 id="show-with-title" className="text-xl font-bold">
           Show it with
         </h2>
         <p className="mt-1 text-sm text-slate-600">

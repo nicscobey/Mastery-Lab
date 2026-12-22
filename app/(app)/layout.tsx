@@ -6,7 +6,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <>
       <Sidebar />
-      <div className="lg:pl-64 print:pl-0">{children}</div>
+      <div className="app-content lg:pl-58 print:pl-0">{children}</div>
     </>
   );
 }

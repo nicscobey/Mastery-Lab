@@ -66,7 +66,7 @@ export function FamilyAccess({ family }: { family: MyFamily }) {
           {error}
         </p>
       )}
-      <button type="button" onClick={make} disabled={pending} className={secondaryButtonClass} data-testid="make-family-code">
+      <button type="button" onClick={make} disabled={pending} aria-busy={pending} className={secondaryButtonClass} data-testid="make-family-code">
         {pending ? "Making a code…" : made || waiting ? "Make a new code" : "Make a family code"}
       </button>
     </div>

@@ -88,7 +88,7 @@ export function PhoneHandIn({ token, info }: { token: string; info: PhoneInfo })
     <div className="space-y-4" data-testid="phone-hand-in">
       <div className="space-y-1 text-center">
         <p className="text-sm text-slate-600">Taking photos for {info.firstName}</p>
-        <h1 className="text-xl font-semibold text-slate-900" data-testid="phone-title">
+        <h1 className="page-title" data-testid="phone-title">
           {info.title}
         </h1>
         <p className="text-sm text-slate-600" data-testid="phone-pages">

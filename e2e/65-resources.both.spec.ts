@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { closeTour } from "./helpers";
+import { acceptConfirm, closeTour } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // Resources in units (docs/resources-design.md §4, R3):
@@ -154,9 +154,9 @@ test("3. search finds it by its text; Resources filter; Duplicate makes a draft 
   const copyUrl = page.url().split("?")[0];
   expect(copyUrl).not.toBe(resourceUrl);
 
-  page.once("dialog", (d) => d.accept());
   await shown("more-menu").locator("summary").click();
   await page.getByRole("button", { name: "Remove from class" }).filter({ visible: true }).click();
+  await acceptConfirm(page);
   await expect(page).toHaveURL(new RegExp(`/classes/${chem.id}/units$`));
   await expect(page.getByRole("link", { name: `Copy of ${name}` })).toHaveCount(0);
   await expect(page.getByRole("link", { name, exact: true })).toBeVisible();

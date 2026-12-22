@@ -1,3 +1,4 @@
+import { PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
@@ -13,8 +14,8 @@ export const metadata: Metadata = {
 // from a class, and its parts moved to Home, Overview and the lab's page.
 export default function LabsPage() {
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Suspense fallback={<LabsSkeleton />}>
+    <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+      <Suspense fallback={<PageSkeleton />}>
         <Labs />
       </Suspense>
     </main>
@@ -25,14 +26,4 @@ async function Labs() {
   const user = await requireUser();
   if (user.isTeacher) redirect("/classes?choose=lab");
   return <StudentLabs userId={user.id} />;
-}
-
-function LabsSkeleton() {
-  return (
-    <div aria-busy="true" aria-label="Loading labs">
-      <div className="h-8 w-32 rounded bg-slate-200/70" />
-      <div className="mt-3 h-4 w-80 rounded bg-slate-200/70" />
-      <div className="mt-8 h-40 rounded-xl bg-slate-200/50" />
-    </div>
-  );
 }

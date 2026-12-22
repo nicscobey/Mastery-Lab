@@ -43,7 +43,7 @@ function JoinClassFormFields({ onSubmit }: { onSubmit: () => void }) {
           You joined {state.joined}.
         </p>
       )}
-      <button type="submit" disabled={pending} className={primaryButtonClass}>
+      <button type="submit" disabled={pending} aria-busy={pending} className={primaryButtonClass}>
         {pending ? "Joining…" : "Join class"}
       </button>
     </form>

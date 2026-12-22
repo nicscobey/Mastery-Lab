@@ -60,8 +60,8 @@ test("1. before the teacher shows scores, the student sees “Not scored yet” 
 test("2. the teacher shows scores, downloads one copy and the period's zip, each with comments", async ({ page }) => {
   await signIn(page, g.teacherEmail);
   await page.goto(`/classes/${g.courseId}/hand-ins/${g.handInId}?tab=results`);
-  page.once("dialog", (d) => void d.accept());
   await page.getByTestId("hand-in-show-scores").click();
+  await acceptConfirm(page);
   await expect(page.getByTestId("hand-in-released")).toBeVisible();
 
   // The zip: both students, by name, each PDF with a comments page added.

@@ -1,5 +1,7 @@
 "use client";
 
+import { MessageIcon } from "@/app/ui/message";
+import { PageTop } from "@/app/ui/page-top";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { Card as Panel } from "@/app/ui/card";
@@ -535,8 +537,8 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   }
 
   const back = (
-    <Link href={`/assignments/${attempt.assignmentId}`} className="text-sm font-medium text-slate-600 hover:text-slate-900">
-      &larr; {attempt.reviewTitle}
+    <Link href={`/assignments/${attempt.assignmentId}`} className="inline-flex min-h-8 max-w-full items-center text-sm font-semibold">
+      <span className="truncate">&larr; {attempt.reviewTitle}</span>
     </Link>
   );
   const errorBox = error && (
@@ -546,16 +548,18 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   );
 
   if (phase === "loading") {
-    return <div className="h-96 rounded-xl border border-slate-300 bg-white" aria-busy="true" />;
+    return <PracticeSkeleton />;
   }
 
   if (phase === "device") {
     return (
       <div className="space-y-6">
-        {back}
+        <PageTop>
+          {back}
+          <h1 className="mt-1 page-title">Practice needs full screen</h1>
+        </PageTop>
         <Panel className="p-6">
-          <h1 className="text-xl font-semibold text-slate-900">Practice needs full screen</h1>
-          <p className="mt-2 text-slate-600">
+          <p className="text-slate-600">
             This device can&rsquo;t show practice in full screen. Use a laptop, Chromebook or iPad.
           </p>
         </Panel>
@@ -566,7 +570,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   if (phase === "closed") {
     return (
       <div className="space-y-6">
-        {back}
+        <PageTop>{back}</PageTop>
         <Panel className="p-6">
           <p className="text-slate-700">This assignment isn&rsquo;t open for practice right now.</p>
         </Panel>
@@ -603,7 +607,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   const againButtons = (
     <>
       <div className="flex flex-wrap gap-3">
-        <button type="button" onClick={practiceAgain} disabled={pending} className={primaryButtonClass}>
+        <button type="button" onClick={practiceAgain} disabled={pending} aria-busy={pending} className={primaryButtonClass}>
           {pending ? "Starting…" : phase === "idle" ? "Start a new session" : "Practice again"}
         </button>
         <Link href={`/assignments/${attempt.assignmentId}`} className={secondaryButtonClass}>
@@ -617,7 +621,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   if ((phase === "summary" || phase === "idle") && quest) {
     return (
       <div className="space-y-6">
-        {back}
+        <PageTop>{back}</PageTop>
         <QuestResults
           ended={phase === "idle" ? "idle" : "done"}
           answered={counts.answered}
@@ -648,13 +652,15 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   if (phase === "summary" || phase === "idle") {
     return (
       <div className="space-y-6">
-        {back}
-        <Panel className="p-6">
-          <h1 className="text-xl font-semibold text-slate-900">
+        <PageTop>
+          {back}
+          <h1 className="mt-1 page-title">
             {phase === "idle" ? "This session ended" : "Session complete"}
           </h1>
-          {phase === "idle" && <p className="mt-2 text-slate-600">It ended after 30 minutes without activity.</p>}
-          <p className="mt-2 text-slate-700" data-testid="attempt-score">
+        </PageTop>
+        <Panel className="p-6">
+          {phase === "idle" && <p className="mb-2 text-slate-600">It ended after 30 minutes without activity.</p>}
+          <p className="text-lg text-slate-900" data-testid="attempt-score">
             You got <strong>{counts.correct}</strong> of <strong>{counts.answered}</strong>{" "}
             {counts.answered === 1 ? "answer" : "answers"} right
             {counts.voided > 0
@@ -672,7 +678,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
             </div>
           )}
           <div className="mt-6 flex flex-wrap gap-3">
-            <button type="button" onClick={practiceAgain} disabled={pending} className={primaryButtonClass}>
+            <button type="button" onClick={practiceAgain} disabled={pending} aria-busy={pending} className={primaryButtonClass}>
               {pending ? "Starting…" : phase === "idle" ? "Start a new session" : "Practice again"}
             </button>
             <Link href={`/assignments/${attempt.assignmentId}`} className={secondaryButtonClass}>
@@ -689,7 +695,8 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
   return (
     <div
       ref={areaRef}
-      className="select-none [&:fullscreen]:overflow-y-auto [&:fullscreen]:bg-slate-50 [&:fullscreen]:px-4 [&:fullscreen]:py-8 sm:[&:fullscreen]:px-10"
+      className="select-none [&:fullscreen]:overflow-x-hidden [&:fullscreen]:overflow-y-auto [&:fullscreen]:bg-white [&:fullscreen]:px-4 [&:fullscreen]:pb-8 sm:[&:fullscreen]:px-10"
+      data-focus-page
       onCopy={handleBlocked}
       onCut={handleBlocked}
       onContextMenu={handleBlocked}
@@ -697,9 +704,18 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
       data-testid="practice-area"
     >
      <div className={`mx-auto space-y-6 ${saltyBeside ? "max-w-6xl" : onQuestion ? "max-w-4xl" : "max-w-3xl"}`}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {back}
-        <div className="flex flex-wrap gap-2">
+      {/* The one bar at the top: back, today's stars, the tools, the question's size and End session. */}
+      <header className="page-top flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2 sideways:py-1" data-testid="practice-bar">
+        <div className="min-w-0 flex-1 basis-44">
+          {back}
+          <p className="truncate text-sm text-slate-600" data-testid="session-tally" data-tour="session-tally">
+            This session: {counts.answered} answered, {counts.correct} right
+            {counts.voided > 0 && <>, {counts.voided} didn&rsquo;t count</>}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {/* The start screen shows its own. */}
+          {showStars && starInfo && !(phase === "gate" && !started) && <StarChip info={starInfo} />}
           {/* Opening a tool window stays inside the full-screen page, so it never counts as leaving. */}
           <StudentTools
             item={`practice:${attempt.assignmentId}`}
@@ -715,26 +731,18 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           <button
             type="button"
             onClick={endSession}
-            disabled={pending}
+            disabled={pending} aria-busy={pending}
             className={secondaryButtonClass}
             data-tour="end-session"
           >
             End session
           </button>
         </div>
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-slate-600" data-testid="session-tally" data-tour="session-tally">
-          This session: {counts.answered} answered, {counts.correct} right
-          {counts.voided > 0 && <>, {counts.voided} didn&rsquo;t count</>}
-        </p>
-        {/* The start screen shows its own. */}
-        {showStars && starInfo && !(phase === "gate" && !started) && <StarChip info={starInfo} />}
-      </div>
+      </header>
 
       {grace && phase === "card" && (
         // Covers the page (and the question) until the student is back in full screen.
-        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-900/90 p-4" data-testid="fullscreen-grace">
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-navy p-4" data-testid="fullscreen-grace">
           <Panel className="max-w-md p-6 text-center">
             <h2 className="text-lg font-semibold text-slate-900">You left full screen</h2>
             <p className="mt-2 text-sm text-slate-600">
@@ -786,7 +794,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           <button
             type="button"
             onClick={enterFullscreen}
-            disabled={pending}
+            disabled={pending} aria-busy={pending}
             className={`${primaryButtonClass} mt-5`}
             data-tour="enter-fullscreen"
           >
@@ -805,7 +813,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
               notified. The question will come back later.
             </p>
           </div>
-          <button type="button" onClick={enterFullscreen} disabled={pending} className={`${primaryButtonClass} mt-5`}>
+          <button type="button" onClick={enterFullscreen} disabled={pending} aria-busy={pending} className={`${primaryButtonClass} mt-5`}>
             {pending ? "Loading…" : "Continue in full screen"}
           </button>
           {errorBox && <div className="mt-4">{errorBox}</div>}
@@ -826,16 +834,21 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           data-question-card
           data-testid="question-card"
         >
-        <Panel className="p-6">
+        <Panel>
+          <div className="border-b-[1.5px] border-navy bg-paleblue px-5 py-3 sideways:px-4 sideways:py-2">
           {quest ? (
             <MissionHeader skill={titleFor.get(shown.objectiveId) ?? "this skill"} marks={marks[shown.objectiveId] ?? null} />
           ) : (
-            <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">{titleFor.get(shown.objectiveId)}</p>
+            <p className="text-base font-bold text-slate-900">{titleFor.get(shown.objectiveId)}</p>
           )}
           <NextGoal marks={marks[shown.objectiveId] ?? null} />
-          {shown.passage && <PassageView key={shown.passage.id} html={shown.passage.html} fold className="mt-4" />}
+          </div>
+          {/* A phone held sideways: the question and what's said about it at the left, the answers and the button at the right. */}
+          <div className={`p-5 sideways:p-3 ${shown.answerType === "blanks" ? "" : "practice-sides"}`}>
+          <div className="side-question">
+          {shown.passage && <PassageView key={shown.passage.id} html={shown.passage.html} fold className="mb-4" />}
           {shown.answerType === "blanks" ? (
-            <div className="mt-4 text-xl leading-10 text-slate-900 sm:text-[1.375rem] sm:leading-10" data-testid="prompt">
+            <div className="text-xl leading-10 text-slate-900 sm:text-2xl sm:leading-11" data-testid="prompt">
               <BlanksText
                 html={shown.promptHtml}
                 text={shown.prompt}
@@ -855,12 +868,13 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
               />
             </div>
           ) : (
-          <div className="mt-4 text-xl leading-normal text-slate-900 sm:text-[1.375rem] sm:leading-normal" data-testid="prompt">
+          <div className="text-xl leading-normal text-slate-900 sm:text-2xl sm:leading-normal sideways:text-lg" data-testid="prompt">
             <QuestionText text={shown.prompt} html={shown.promptHtml} pictures={shown.pictures} className="whitespace-pre-wrap" />
           </div>
           )}
+          </div>
           {shown.answerType === "blanks" ? null : shown.answerType === "number" ? (
-            <div className="mt-5">
+            <div className="side-answers mt-5">
               <NumberAnswerInput
                 value={typed}
                 onChange={setTyped}
@@ -870,7 +884,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
               />
             </div>
           ) : (
-          <fieldset className="mt-5" disabled={phase === "feedback" || pending}>
+          <fieldset className="side-answers mt-5" disabled={phase === "feedback" || pending}>
             {shown.answerType === "choices" ? (
               <legend className="mb-2 text-sm text-slate-600" data-testid="select-all">
                 {SELECT_ALL}
@@ -888,17 +902,9 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
                 // shake on a wrong one; none with reduced motion (the words stay).
                 const motion =
                   quest && f && isSelected ? (isCorrect ? " motion-safe:animate-[quest-pop_400ms_ease-out]" : " motion-safe:animate-[quest-shake_400ms_ease-in-out]") : "";
-                const tone = f
-                  ? isCorrect
-                    ? "border-accent-500 bg-accent-50"
-                    : isSelected
-                      ? "border-red-400 bg-red-50"
-                      : "border-slate-200 opacity-70"
-                  : isSelected
-                    ? "border-brand-500 bg-brand-50"
-                    : "border-slate-200 hover:border-slate-300 hover:bg-slate-50";
+                const tone = f ? (isCorrect ? "answer-right" : isSelected ? "answer-wrong" : "answer-other") : isSelected ? "answer-on" : "";
                 return (
-                  <label key={c.id} className={`flex cursor-pointer items-start gap-3 rounded-lg border-2 px-4 py-3 transition-colors ${tone}${motion}`}>
+                  <label key={c.id} className={`answer ${tone}${motion}`}>
                     {multi ? (
                       <input
                         type="checkbox"
@@ -920,18 +926,14 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
                         className="sr-only"
                       />
                     )}
-                    <span
-                      className={`mt-0.5 flex size-6 shrink-0 items-center justify-center ${multi ? "rounded-md" : "rounded-full"} text-xs font-semibold ${
-                        isSelected || isCorrect ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600"
-                      }`}
-                    >
+                    <span className={`answer-letter ${multi ? "rounded-md" : "rounded-full"}`}>
                       {LETTERS[i]}
                     </span>
                     <span className="min-w-0 flex-1 text-lg leading-normal">
                       <QuestionText as="span" text={c.body} html={c.body_html} pictures={shown.pictures} className="whitespace-pre-wrap text-slate-900" label="Picture in the choice" />
                     </span>
-                    {f && isCorrect && <span className="text-sm font-medium text-accent-700">Correct answer</span>}
-                    {f && isSelected && !isCorrect && <span className="text-sm font-medium text-red-700">Your answer</span>}
+                    {f && isCorrect && <span className="text-sm font-bold text-accent-700">Correct answer</span>}
+                    {f && isSelected && !isCorrect && <span className="text-sm font-bold text-red-700">Your answer</span>}
                   </label>
                 );
               })}
@@ -940,7 +942,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
           )}
 
           {phase === "card" ? (
-            <div className="mt-5 space-y-3">
+            <div className="side-button mt-5 space-y-3">
               {errorBox}
               <button
                 type="button"
@@ -959,6 +961,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
             </div>
           ) : (
             shown.feedback && (
+              <>
               <Feedback
                 feedback={shown.feedback}
                 choices={shown.choices}
@@ -973,14 +976,17 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
                     </>
                   ) : null
                 }
-              >
-                <button ref={nextRef} type="button" onClick={next} disabled={pending} className={primaryButtonClass}>
+              />
+              <div className="side-button mt-5 space-y-3">
+                <button ref={nextRef} type="button" onClick={next} disabled={pending} aria-busy={pending} className={primaryButtonClass}>
                   {pending ? "Loading…" : "Next card"}
                 </button>
                 {errorBox}
-              </Feedback>
+              </div>
+              </>
             )
           )}
+          </div>
         </Panel>
         </div>
       )}
@@ -997,7 +1003,6 @@ function Feedback({
   overallPct,
   reached,
   salty,
-  children,
 }: {
   feedback: AnswerFeedback;
   choices: { id: string }[];
@@ -1006,15 +1011,16 @@ function Feedback({
   reached: boolean;
   /** Salty's reaction (the Quest look only). */
   salty?: React.ReactNode;
-  children: React.ReactNode;
 }) {
   const letter = LETTERS[choices.findIndex((c) => c.id === f.correctChoiceId)];
   const multi = f.choices ?? null;
   const o = f.objective;
   const speed = speedText(f);
   return (
-    <div className="mt-5 space-y-4" role="status">
-      <p className={`text-base font-semibold ${f.isCorrect ? "text-accent-700" : "text-red-700"}`} data-testid="answer-result">
+    <div className="side-feedback mt-5 space-y-4" role="status">
+      <p className={`message items-center text-lg font-bold ${f.isCorrect ? "message-good text-accent-700" : "message-bad text-red-700"}`}>
+        <MessageIcon kind={f.isCorrect ? "good" : "bad"} />
+        <span data-testid="answer-result">
         {f.isCorrect
           ? "Correct!"
           : f.blanks
@@ -1024,6 +1030,7 @@ function Feedback({
             : f.numberAnswer
               ? `${hintFor(f.offPart)} The answer: ${shownAnswerText(f.numberAnswer)}.`
               : `Not quite. The answer is ${letter}.`}
+        </span>
       </p>
       {multi && !f.isCorrect && (
         <p className="text-sm font-medium text-accent-800" data-testid="right-answers">
@@ -1061,7 +1068,16 @@ function Feedback({
           {overallPct !== null && <>{reached ? "" : " · "}Overall proficiency {Math.round(overallPct)}%</>}
         </p>
       )}
-      {children}
+    </div>
+  );
+}
+
+/** Practice while it loads: the bar and an empty panel, with no left menu. */
+export function PracticeSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Loading" data-focus-page>
+      <div className="page-top mb-6 h-16" />
+      <div className="panel h-96" />
     </div>
   );
 }

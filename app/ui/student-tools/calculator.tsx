@@ -127,17 +127,17 @@ export function Calculator({
   };
 
   const keyClass = (k: CalcKey) => {
-    const base = "h-10 rounded-lg text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-500";
+    const base = "h-10 rounded-lg border-[1.5px] border-navy text-[0.9375rem] font-semibold";
     const span = k.wide ? " col-span-2" : "";
-    if (k.action === "equals") return `${base}${span} bg-brand-600 text-white hover:bg-brand-700`;
-    if (k.action === "second" && second) return `${base}${span} bg-slate-900 text-white`;
-    if (/^[0-9.]$/.test(k.label)) return `${base}${span} bg-white text-slate-900 ring-1 ring-slate-200 hover:bg-slate-50`;
-    return `${base}${span} bg-slate-100 text-slate-800 hover:bg-slate-200`;
+    if (k.action === "equals") return `${base}${span} bg-navy text-white hover:bg-brand-800`;
+    if (k.action === "second" && second) return `${base}${span} bg-navy text-white`;
+    if (/^[0-9.]$/.test(k.label)) return `${base}${span} bg-white text-slate-900 hover:bg-paleblue`;
+    return `${base}${span} bg-lightblue text-slate-900 hover:bg-headblue`;
   };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3" data-testid="calculator" data-kind={kind}>
-      <div className="rounded-lg bg-slate-50 px-3 py-2 ring-1 ring-slate-200">
+      <div className="rounded-lg border-[1.5px] border-box bg-white px-3 py-2">
         <label htmlFor={inputId} className="sr-only">
           Calculation
         </label>
@@ -194,7 +194,7 @@ export function Calculator({
       {kind === "scientific" && (
         <div className="flex items-center gap-2 text-xs">
           <span className="text-slate-500">Angles:</span>
-          <div role="radiogroup" aria-label="Angle mode" className="flex rounded-lg bg-slate-100 p-0.5">
+          <div role="radiogroup" aria-label="Angle mode" className="segments">
             {(["deg", "rad"] as const).map((m) => (
               <button
                 key={m}
@@ -202,7 +202,7 @@ export function Calculator({
                 role="radio"
                 aria-checked={mode === m}
                 onClick={() => setMode(m)}
-                className={`rounded-md px-2 py-0.5 font-semibold ${mode === m ? "bg-white text-slate-900 shadow-xs" : "text-slate-500"}`}
+                className={"segment px-3 text-sm"}
                 data-testid={`angle-${m}`}
               >
                 {m.toUpperCase()}

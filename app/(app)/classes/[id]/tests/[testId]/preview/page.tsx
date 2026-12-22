@@ -23,7 +23,7 @@ export const metadata: Metadata = {
 // saved and nothing is reported.
 export default function TestPreviewPage({ params }: PageProps<"/classes/[id]/tests/[testId]/preview">) {
   return (
-    <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
+    <main className="mx-auto max-w-5xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
       <Suspense fallback={<ClassSkeleton />}>
         {params.then(({ id, testId }) => (
           <Preview courseId={id} testId={testId} />
@@ -52,10 +52,6 @@ async function Preview({ courseId, testId }: { courseId: string; testId: string 
 
   return (
     <div className="space-y-4">
-      <p className="rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-900" data-testid="preview-banner">
-        Preview as student, with this assessment&rsquo;s settings (a period with its own settings may differ). Nothing is
-        saved. <Link href={back} className="font-medium underline">Back to the assessment</Link>
-      </p>
       <TestTaker
         periodTestId=""
         initial={null}
@@ -87,6 +83,12 @@ async function Preview({ courseId, testId }: { courseId: string; testId: string 
         rules={
           <TestRules
             key="rules"
+            note={
+      <p className="mb-6 rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-900" data-testid="preview-banner">
+        Preview as student, with this assessment&rsquo;s settings (a period with its own settings may differ). Nothing is
+        saved. <Link href={back} className="font-medium underline">Back to the assessment</Link>
+      </p>
+            }
             title={test.title}
             kind={test.kind}
             minutes={test.timeLimitMinutes}

@@ -264,9 +264,9 @@ test.describe("teacher pages", () => {
 
     const quiz = `${cls}/practice/${chem.practice.molesQuiz}`;
     await page.goto(quiz);
-    acceptConfirm(page, /^Archive this practice\?/);
     await page.getByTestId("more-menu").locator("summary").click();
     await page.getByTestId("more-menu").getByRole("button", { name: "Archive" }).click();
+    await acceptConfirm(page, /^Archive this practice\?/);
     await expect(page.getByTestId("practice-status")).toHaveText("Archived");
 
     await page.goto(`${cls}/units`);

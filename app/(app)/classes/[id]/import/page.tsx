@@ -1,3 +1,4 @@
+import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -23,8 +24,8 @@ export const metadata: Metadata = {
 // earlier import's report.
 export default function CourseImportPage({ params, searchParams }: PageProps<"/classes/[id]/import">) {
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <Suspense fallback={<div aria-busy="true" aria-label="Loading" className="h-64 rounded-xl border border-slate-300 bg-white" />}>
+    <main className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-10 lg:pb-10">
+      <Suspense fallback={<PageSkeleton />}>
         {Promise.all([params, searchParams]).then(([{ id }, query]) => (
           <CourseImport courseId={id} report={typeof query.report === "string" ? query.report : null} />
         ))}
@@ -53,22 +54,24 @@ async function CourseImport({ courseId, report }: { courseId: string; report: st
 
   return (
     <>
-      <Link href={classUnitsPath(courseId)} className="text-sm font-medium text-slate-600 hover:text-slate-900">
-        &larr; {content.course.name}
-      </Link>
-      <h1 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900">
-        {asked ? "Import report" : "Import a Canvas course"}
-      </h1>
-      {!asked && (
-        <ol className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm" aria-label="Steps">
-          {STEPS.map((name, i) => (
-            <li key={name} aria-current={i === step ? "step" : undefined} className={i === step ? "font-semibold text-brand-800" : "text-slate-500"}>
-              {i + 1}. {name}
-              {i < step && <span className="sr-only"> (done)</span>}
-            </li>
-          ))}
-        </ol>
-      )}
+      <PageTop>
+        <Link href={classUnitsPath(courseId)} className="text-sm font-medium text-slate-600 hover:text-slate-900">
+          &larr; {content.course.name}
+        </Link>
+        <h1 className="mt-1 page-title">
+          {asked ? "Import report" : "Import a Canvas course"}
+        </h1>
+        {!asked && (
+          <ol className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm" aria-label="Steps">
+            {STEPS.map((name, i) => (
+              <li key={name} aria-current={i === step ? "step" : undefined} className={i === step ? "font-semibold text-brand-800" : "text-slate-500"}>
+                {i + 1}. {name}
+                {i < step && <span className="sr-only"> (done)</span>}
+              </li>
+            ))}
+          </ol>
+        )}
+      </PageTop>
 
       <div className="mt-6">
         {step === 0 && (

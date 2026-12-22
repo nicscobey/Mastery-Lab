@@ -192,7 +192,7 @@ export function Webcam({
   // With no page found the button still works: the student decides, and the hand-in page checks the picture.
   const canTake = state.kind === "live" && (good || noPage) && room > 0;
   return (
-    <section aria-labelledby="webcam-heading" className="space-y-3 rounded-xl border border-slate-300 bg-white p-4" data-testid="webcam">
+    <section aria-labelledby="webcam-heading" className="space-y-3 panel p-4" data-testid="webcam">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id="webcam-heading" className="text-sm font-semibold text-slate-900">
           This computer&rsquo;s camera

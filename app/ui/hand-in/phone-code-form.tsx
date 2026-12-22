@@ -33,7 +33,7 @@ export function PhoneCodeForm() {
           {state.error}
         </p>
       )}
-      <button type="submit" className={`${primaryButtonClass} w-full justify-center`} disabled={pending} data-testid="phone-code-submit">
+      <button type="submit" className={`${primaryButtonClass} w-full justify-center`} disabled={pending} aria-busy={pending} data-testid="phone-code-submit">
         {pending ? "Checking…" : "Go"}
       </button>
     </form>
