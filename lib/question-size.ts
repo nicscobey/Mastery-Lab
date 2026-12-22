@@ -6,7 +6,9 @@ export const SMALLEST = 0.8;
 export const LARGEST = 2.4;
 const STEP = 0.2;
 
-const tidy = (n: number) => Math.round(Math.min(LARGEST, Math.max(SMALLEST, n)) * 100) / 100;
+// Finer than the whole percent on screen: a slow pinch sends moves of a tenth
+// of a percent, which would each round away to nothing.
+const tidy = (n: number) => Math.round(Math.min(LARGEST, Math.max(SMALLEST, n)) * 10000) / 10000;
 
 /** The next size up or down for the buttons, always a whole step (113% goes to 120%, not 133%). */
 export function stepSize(size: number, dir: 1 | -1) {

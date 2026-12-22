@@ -31,3 +31,9 @@ test("a stored size that can't be read is the normal size", () => {
   for (const bad of [null, "", "big", "-1", "0"]) assert.equal(parseSize(bad), 1);
   assert.equal(sizeWords(1.4), "140%");
 });
+
+test("a slow pinch, many tiny moves, still adds up", () => {
+  let size = 1;
+  for (let i = 0; i < 100; i++) size = wheelSize(size, -0.1);
+  assert.ok(size > 1.09, `${size}`);
+});
