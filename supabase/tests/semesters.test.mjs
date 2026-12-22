@@ -118,7 +118,8 @@ test('"Counts in": the teacher picks, and can go back to the date; periods can d
   const x = await setup(['P1', 'P2']);
   await save(admin);
   const i = await x.item('Final review', '2026-12-10T23:59:00-08:00');
-  assert.deepEqual(await viewOf(x.t, i.act), { counts_in: null, by_date: [1], has_due: true });
+  const { counts_in, by_date, has_due } = await viewOf(x.t, i.act);
+  assert.deepEqual([counts_in, by_date, has_due], [null, [1], true]);
   const second = await createAssignment(s, x.t, { reviewId: i.review, classId: x.c.periods[1].id });
   await due(second, '2027-01-15T23:59:00-08:00');
   assert.deepEqual((await viewOf(x.t, i.act)).by_date, [1, 2]);

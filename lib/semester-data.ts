@@ -39,6 +39,8 @@ export type ItemSemester = {
   /** By date, in its open periods: usually one; none before it's assigned. */
   byDate: Term[];
   hasDue: boolean;
+  /** The closed semester it counted in; it stays there. */
+  closed: Term | null;
 };
 
 /** Where an item counts, for its own page; null when the class has no semesters. Call after requireTeacher(). */
@@ -48,6 +50,6 @@ export async function getItemSemester(activityId: string): Promise<ItemSemester 
   const { data, error } = await supabase.rpc("item_term_view", { p_activity_id: activityId });
   if (error) throw new Error("Could not load this item's semester.");
   if (!data) return null;
-  const raw = data as { counts_in: unknown; by_date: unknown[]; has_due: boolean };
-  return { countsIn: toTerm(raw.counts_in), byDate: raw.by_date.map((t) => toTerm(t) ?? 1).sort(), hasDue: raw.has_due };
+  const raw = data as { counts_in: unknown; by_date: unknown[]; has_due: boolean; closed: unknown };
+  return { countsIn: toTerm(raw.counts_in), byDate: raw.by_date.map((t) => toTerm(t) ?? 1).sort(), hasDue: raw.has_due, closed: toTerm(raw.closed) };
 }

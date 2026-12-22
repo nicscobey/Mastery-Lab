@@ -135,6 +135,12 @@ function ItemRow({ item, g }: { item: ClassGradeItem; g: StudentClassGrade }) {
   );
 }
 
+const CLOSED_TEXT = {
+  saved: "Your final grade for the semester. Work graded after it closed doesn’t change it.",
+  waiting: "Your teacher hasn’t shared this yet: a score in your final grade isn’t shared.",
+  none: "This semester closed before you had a grade in it.",
+};
+
 /** The student's Grades page, under the class header. */
 export function MyGrades({ g, courseId }: { g: StudentClassGrade; courseId: string }) {
   if (!g.currentYear) {
@@ -165,10 +171,10 @@ export function MyGrades({ g, courseId }: { g: StudentClassGrade; courseId: stri
       <div className="contents lg:block lg:space-y-6">
         <section aria-labelledby="class-grade" className="order-1 rounded-xl border border-slate-300 bg-white px-5 py-5 shadow-sm" data-testid="my-class-grade">
           <h2 id="class-grade" className="text-sm font-medium text-slate-600">
-            {g.term ? `${termName(g.term)} grade so far` : "Class grade so far"}
+            {g.closed ? `${g.term ? `${termName(g.term)} grade` : "Class grade"} · Closed` : g.term ? `${termName(g.term)} grade so far` : "Class grade so far"}
           </h2>
           <p className={`mt-1 font-semibold tracking-tight tabular-nums text-slate-900 ${overall === null ? "text-2xl" : "text-5xl"}`}>
-            <span data-testid="class-grade-number">{overall === null ? "No grade yet" : gradeText(overall)}</span>
+            <span data-testid="class-grade-number">{overall !== null ? gradeText(overall) : g.closed === "waiting" ? "Not shared yet" : g.closed ? "No grade" : "No grade yet"}</span>
             {letter && (
               <span className="ml-4" data-testid="class-grade-letter">
                 {letter}
@@ -176,12 +182,12 @@ export function MyGrades({ g, courseId }: { g: StudentClassGrade; courseId: stri
             )}
           </p>
           <p className="mt-2 text-sm text-slate-600">
-            {overall === null ? "Your grade starts as soon as your first score is in and your teacher has shared it." : `From ${plural(counted, "graded item")}.`}
+            {g.closed ? CLOSED_TEXT[g.closed] : overall === null ? "Your grade starts as soon as your first score is in and your teacher has shared it." : `From ${plural(counted, "graded item")}.`}
             {g.term && !hasStarted(g.terms!, g.term) && ` ${termName(g.term)} hasn’t started: this work counts there, not in ${termName(g.terms!.current)}.`}
-            {waiting > 0 && ` ${waiting === 1 ? "1 item you handed in isn’t" : `${waiting} items you handed in aren’t`} in it yet.`}
+            {!g.closed && waiting > 0 && ` ${waiting === 1 ? "1 item you handed in isn’t" : `${waiting} items you handed in aren’t`} in it yet.`}
           </p>
         </section>
-        {categories.length > 0 && (
+        {categories.length > 0 && !(g.closed && g.closed !== "saved") && (
           <Card title="Categories" className="order-3">
             <Categories categories={categories} weighted={g.setup.weighted} />
           </Card>
@@ -246,11 +252,13 @@ export function StudentGradeSummary({ g, courseId, semesterHref }: { g: StudentC
             {g.term ? `${termName(g.term)} grade` : "Class grade"}
           </h2>
           <p className="mt-0.5 text-sm text-slate-600">
-            {overall === null ? "Nothing is graded and shared yet." : `All units, from ${plural(counted, "graded item")}.`}
+            {g.closed ? (overall === null ? "Closed, with no grade." : "Closed: this is the grade saved then.") : overall === null ? "Nothing is graded and shared yet." : `All units, from ${plural(counted, "graded item")}.`}
           </p>
           {notShared > 0 && (
             <p className="mt-0.5 text-sm text-slate-600" data-testid="not-shared">
-              {plural(notShared, "score")} {notShared === 1 ? "isn’t" : "aren’t"} in it: not shared with the student yet.
+              {g.closed
+                ? `The student may not see this grade until you share ${plural(notShared, "more score")}.`
+                : `${plural(notShared, "score")} ${notShared === 1 ? "isn’t" : "aren’t"} in it: not shared with the student yet.`}
             </p>
           )}
           {uncounted > 0 && (

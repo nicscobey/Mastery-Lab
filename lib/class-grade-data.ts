@@ -11,6 +11,8 @@ import {
 } from "@/lib/class-grade";
 import { toLetters } from "@/lib/letters";
 import { shownTerm, toTerm, toTerms, type Term, type Terms } from "@/lib/semesters";
+import { fromSaved } from "@/lib/semester-close";
+import { getSemesterState } from "@/lib/semester-close-data";
 import { getLab } from "@/lib/labs/registry";
 import { createClient } from "@/lib/supabase/server";
 
@@ -26,6 +28,8 @@ export type StudentClassGrade = {
   terms: Terms | null;
   /** The semester this is for; null without them. */
   term: Term | null;
+  /** The semester is closed, and `grade` is the one saved then. "waiting": a score in it isn't shared yet; "none": they had none. Null while it's open. */
+  closed: "saved" | "waiting" | "none" | null;
   /** Graded items in the other semester. */
   elsewhere: number;
   /** From only the scores shared with the student: the same number for them and their teacher. */
@@ -78,10 +82,13 @@ const toSetup = (r: Pick<Raw, "weighted" | "letters" | "categories">): GradeSetu
   categories: r.categories.map((c) => ({ id: c.id, name: c.name, weight: Number(c.weight), drop: Number(c.drop ?? 0) })),
 });
 
-function toStudentClassGrade(raw: Raw, asked: Term | null): StudentClassGrade {
+type Closed = { term: Term; waiting: boolean; grade: ClassGrade | null };
+
+function toStudentClassGrade(raw: Raw, asked: Term | null, closed: Closed[]): StudentClassGrade {
   const setup = toSetup(raw);
   const terms = toTerms(raw.terms);
   const term = shownTerm(terms, asked);
+  const was = closed.find((c) => c.term === (term ?? terms?.only));
   const all = newestFirst(
     onePerActivity(
       raw.items.map((r) => ({
@@ -122,8 +129,9 @@ function toStudentClassGrade(raw: Raw, asked: Term | null): StudentClassGrade {
     setup,
     terms,
     term,
+    closed: was ? (was.waiting ? "waiting" : was.grade?.overall == null ? "none" : "saved") : null,
     elsewhere: all.length - items.length,
-    grade: classGrade(
+    grade: was ? (was.grade ?? classGrade(setup, [])) : classGrade(
       setup,
       items.filter((i) => i.released).map((i) => ({ id: i.activityId, categoryId: i.categoryId, points: i.points, grade: itemGrade(i) })),
       extra,
@@ -140,7 +148,13 @@ export async function getMyClassGrade(courseId: string, term: Term | null = null
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("my_class_grade", { p_course_id: courseId });
   if (error || !data) throw new Error("Could not load your grades.");
-  return toStudentClassGrade(data as Raw, term);
+  if (!(data as Raw).terms) return toStudentClassGrade(data as Raw, term, []);
+  const saved = await supabase.rpc("my_semester_grades", { p_course_id: courseId });
+  if (saved.error) throw new Error("Could not load your grades.");
+  const closed = (saved.data as { term: number; waiting: boolean; grade: { percent: unknown; letter: unknown; detail: unknown } | null }[]).map((c) => ({
+    term: toTerm(c.term) ?? 1, waiting: c.waiting === true, grade: c.grade ? fromSaved(c.grade) : null,
+  }));
+  return toStudentClassGrade(data as Raw, term, closed);
 }
 
 /** One student's class grade, for the class's teacher. Call after requireTeacher(). */
@@ -149,7 +163,11 @@ export async function getStudentClassGrade(courseId: string, studentId: string, 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("student_class_grade", { p_course_id: courseId, p_student_id: studentId });
   if (error || !data) throw new Error("Could not load this student's class grade.");
-  return toStudentClassGrade(data as Raw, term);
+  const state = (data as Raw).terms ? await getSemesterState(courseId) : null;
+  const closed = (state?.terms ?? []).filter((t) => t.closedAt).map((t) => ({
+    term: t.term, waiting: false, grade: state!.grades.find((g) => g.term === t.term && g.studentId === studentId) ?? null,
+  }));
+  return toStudentClassGrade(data as Raw, term, closed);
 }
 
 export type ClassGradeTableSetup = GradeSetup & {

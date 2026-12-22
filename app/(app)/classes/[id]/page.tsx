@@ -20,7 +20,11 @@ import { KindTag } from "@/app/ui/kind-tag";
 import { getWatchList } from "@/lib/dashboard";
 import { getCoursePeriodRace } from "@/lib/game-data";
 import { getMyStarExtraCredit } from "@/lib/star-extra-credit-data";
+import { leftText } from "@/lib/semester-close";
+import { getSemesterState } from "@/lib/semester-close-data";
+import { termName } from "@/lib/semesters";
 import {
+  classGradesPath,
   classPath,
   classStudentsPath,
   resourcePath,
@@ -87,12 +91,14 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
   const current = content.units.find((u) => u.id === content.course.currentUnitId) ?? null;
   const currentSkills = current ? content.skills.filter((s) => s.unitId === current.id && !s.archived) : [];
 
-  const [watch, flags, proficiency, race] = await Promise.all([
+  const [watch, flags, proficiency, race, semesters] = await Promise.all([
     getWatchList(teacherId),
     getAttentionFlags(teacherId, courseId),
     getClassProficiency(courseId, currentSkills.map((s) => s.id)),
     getCoursePeriodRace(courseId),
+    getSemesterState(courseId),
   ]);
+  const ended = (semesters?.terms ?? []).filter((t) => t.ended && !t.readyAt);
   // Watch flags first (the most recent first), then missing work and inactive students.
   const attention = [
     ...watch
@@ -240,6 +246,14 @@ async function Overview({ teacherId, courseId, periodId }: { teacherId: string; 
       <div className="grid items-start gap-6 md:grid-cols-2">
         <div id="needs-attention" className="scroll-mt-4">
         <Card title="Needs your attention">
+          {ended.map((t) => (
+            <p key={t.term} className="border-b border-slate-100 px-5 py-3 text-sm text-slate-800" data-testid="semester-ended">
+              <span className="font-medium text-slate-900">{termName(t.term)} has ended.</span> {leftText(t.toGrade, t.unshared) ?? "Everything handed in is graded and shared"}.{" "}
+              <Link href={classGradesPath(courseId, { unit: "all", semester: t.term })} className="font-medium text-brand-700 hover:text-brand-800">
+                Check the grades and mark them ready
+              </Link>
+            </p>
+          ))}
           {attention.length === 0 ? (
             <p className="px-5 py-4 text-sm text-slate-500">
               Nobody right now. Students who are stuck or whose activity needs a look show here.

@@ -9,6 +9,7 @@ import { GradeFilterBar } from "@/app/ui/grade-filter-bar";
 import { GroupByPeriod } from "@/app/ui/grade-view-controls";
 import { GradesFilters } from "@/app/ui/grades-filters";
 import { GradesTable } from "@/app/ui/grades-table";
+import { SemesterClosing } from "@/app/ui/semester-closing";
 import { SemesterChips } from "@/app/ui/semester-chips";
 import { PeriodChips } from "@/app/ui/period-chips";
 import { StudentClassGone, StudentClassHeader } from "@/app/ui/student-class";
@@ -114,6 +115,10 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
               </a>
             )}
           </div>
+
+          {grades.closing && (
+            <SemesterClosing key={JSON.stringify([grades.closing.term, grades.closing.readyAt, grades.closing.closedAt])} courseId={courseId} closing={grades.closing} />
+          )}
 
           {periods.length === 0 ? (
             <Empty>This class has no open periods yet.</Empty>

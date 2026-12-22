@@ -148,11 +148,11 @@ export function SemesterRow({ courseId, activityId, semester, disabled = false }
   const byDate =
     semester.byDate.length === 0 ? "The semester it’s due in" : semester.byDate.length === 1 ? `${termName(semester.byDate[0])} (${from})` : `Each period’s own (${from})`;
   return (
-    <Row label="Counts in" htmlFor={id} hint="Extra days for one student don’t move it." saved={<SavedCheck state={save.state} error={save.error} />}>
+    <Row label="Counts in" htmlFor={id} hint={semester.closed ? `${termName(semester.closed)} is closed, so this can’t change.` : "Extra days for one student don’t move it."} saved={<SavedCheck state={save.state} error={save.error} />}>
       <select
         id={id}
-        value={picked ?? ""}
-        disabled={disabled}
+        value={semester.closed ?? picked ?? ""}
+        disabled={disabled || semester.closed !== null}
         onChange={(e) => {
           const term = toTerm(e.target.value);
           setPicked(term);

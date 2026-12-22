@@ -25,6 +25,14 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Closing a semester (Dec 22, 2026)
+
+Branch `claude/project-thread-1px87w`. Review and hand test:
+`docs/review/close-semesters.md`; step 5 of 6. One migration, database first.
+
+- Teachers say their grades are ready, an admin closes the semester, and the
+  grades saved then stay unless an admin approves a change.
+
 # Semester dates (Dec 22, 2026)
 
 Branch `claude/project-thread-1px87w`. Review and hand test:
