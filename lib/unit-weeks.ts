@@ -87,3 +87,7 @@ export type UnitView = "list" | "week";
 
 /** A view from the address (?view=week) or a stored setting; anything else is List. */
 export const unitView = (v: unknown): UnitView => (v === "week" ? "week" : "list");
+
+/** What a student's class page shows: the class's view, unless the class lets students switch and they asked for the other (?view=). */
+export const studentUnitView = (setting: UnitView, canSwitch: boolean, asked: unknown): UnitView =>
+  canSwitch && (asked === "list" || asked === "week") ? asked : setting;

@@ -209,8 +209,10 @@ export type StudentCourse = {
   hasSyllabus?: boolean;
   /** Practice and labs that open later (U4), in unit order with the other items. */
   upcoming?: StudentUpcomingItem[];
-  /** How the class page shows units at first (U5): the teacher's "Students see units as". */
+  /** How the class page shows units (U5): the teacher's "Students see units as". */
   unitView?: UnitView;
+  /** The teacher lets students switch between List and Week by week. */
+  canSwitchUnitView?: boolean;
 };
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -275,7 +277,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
   const periodIds = periods.map((p) => p.periodId);
 
   const [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, labAttempts, myTests, myVideos, myHandIns] = await Promise.all([
-    supabase.from("courses").select("id, name, color, current_unit_id, student_unit_view").in("id", courseIds),
+    supabase.from("courses").select("id, name, color, current_unit_id, student_unit_view, student_unit_view_switch").in("id", courseIds),
     supabase.from("units").select("id, course_id, title, position, overview_html").in("course_id", courseIds).order("position"),
     supabase.from("activities").select("id, kind, course_id, review_id, resource_id, note_id, unit_id, position").in("course_id", courseIds),
     supabase.from("my_assignments").select("*").in("class_id", periodIds),
@@ -673,6 +675,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
         periodLabel: period.section,
         currentUnitId: (c.current_unit_id as string | null) ?? null,
         unitView: unitView(c.student_unit_view),
+        canSwitchUnitView: c.student_unit_view_switch === true,
         units: unitOrder(
           (units.data ?? [])
             .filter((u) => u.course_id === courseId)

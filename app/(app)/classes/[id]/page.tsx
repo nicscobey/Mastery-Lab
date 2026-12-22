@@ -42,7 +42,7 @@ import {
   videoPath,
 } from "@/lib/paths";
 import { getStudentCourses, resolveStudentClass } from "@/lib/student-pages-data";
-import type { UnitView } from "@/lib/unit-weeks";
+import { studentUnitView, type UnitView } from "@/lib/unit-weeks";
 import { dismissFlag, dismissWatch } from "@/lib/watch-actions";
 
 export const metadata: Metadata = {
@@ -390,7 +390,7 @@ async function StudentClassDetail({ userId, id, unit, view }: { userId: string; 
   return (
     <>
       <StudentClassHeader course={course} tab="work" />
-      <UnitWork course={course} openUnit={unit} view={view ?? course.unitView ?? "list"} extraCredit={extraCredit} />
+      <UnitWork course={course} openUnit={unit} view={studentUnitView(course.unitView ?? "list", course.canSwitchUnitView === true, view)} extraCredit={extraCredit} />
     </>
   );
 }

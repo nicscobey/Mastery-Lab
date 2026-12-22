@@ -66,6 +66,13 @@ step 1 of 6. One migration, database first.
   item's results. It doesn't count, even with a score, and the score is kept.
 - Students and families see "Excused". There's nothing to hand in or take.
 
+# Units view set by the teacher (Dec 22, 2026)
+
+Branch `claude/project-thread-8dsdh4`, from `main`. Students see units in
+the view their teacher picked, List or Week by week, and can't switch unless
+the class allows it (new class setting, off). One migration; the database
+must go first. Review: [`units-view-choice.md`](units-view-choice.md).
+
 # Gradebook feedback (Dec 22, 2026)
 
 Branch `claude/project-thread-g6ai23` (from `main`). Review and hand test:

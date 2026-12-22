@@ -63,6 +63,7 @@ export function ClassSettings({
   latePolicy,
   game,
   unitView = "list",
+  unitViewSwitch = false,
   gradeView,
   letters,
   photoCheck,
@@ -77,6 +78,8 @@ export function ClassSettings({
   game: GameSettings;
   /** "Students see units as" (U5). */
   unitView?: UnitView;
+  /** "Let students switch views". */
+  unitViewSwitch?: boolean;
   /** How the Grades page writes scores. */
   gradeView: CourseGradeView;
   /** Letter grades: the class's switch and the school's scale. */
@@ -112,7 +115,7 @@ export function ClassSettings({
             <GradeViewSetting courseId={courseId} initial={gradeView} />
             <LatePolicyCard courseId={courseId} initial={latePolicy} />
             <Defaults courseId={courseId} defaults={settings.defaults} drafts={settings.drafts} categories={saved} sheets={sheets} />
-            <UnitViewSetting courseId={courseId} initial={unitView} />
+            <UnitViewSetting courseId={courseId} initial={unitView} initialSwitch={unitViewSwitch} />
             <GameModeSettings courseId={courseId} initial={game} />
             <PhotoCheckSettings courseId={courseId} initial={photoCheck} />
           </fieldset>

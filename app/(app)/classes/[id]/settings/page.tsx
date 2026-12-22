@@ -46,7 +46,7 @@ async function Settings({ courseId }: { courseId: string }) {
     getGameSettings(courseId),
     getCompletedTutorials(),
     getMyStorage(supabase),
-    supabase.from("courses").select("student_unit_view, grade_view").eq("id", courseId).maybeSingle(),
+    supabase.from("courses").select("student_unit_view, student_unit_view_switch, grade_view").eq("id", courseId).maybeSingle(),
     getStarExtraCredit(courseId),
     supabase.from("courses").select("photo_sharpness").eq("id", courseId).maybeSingle(),
     getMyFileCleanups(supabase),
@@ -69,6 +69,7 @@ async function Settings({ courseId }: { courseId: string }) {
         letters={letters}
         gradeView={toCourseGradeView(unitViewRow.data?.grade_view)}
         unitView={unitView(unitViewRow.data?.student_unit_view)}
+        unitViewSwitch={unitViewRow.data?.student_unit_view_switch === true}
         photoCheck={((photo.data?.photo_sharpness as Sharpness | undefined) ?? "normal") as Sharpness}
       />
       <StarExtraCredit
