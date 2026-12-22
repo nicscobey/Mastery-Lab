@@ -28,7 +28,7 @@ export function StartCard({
   onEnter: (mode: LabMode) => void;
 }) {
   return (
-    <div className="flex min-h-0 flex-1 items-center justify-center rounded-xl border border-slate-200 bg-gradient-to-b from-slate-800 to-brand-900 p-8 text-center">
+    <div className="lab-scene flex min-h-0 flex-1 items-center justify-center rounded-xl border border-slate-200 bg-gradient-to-b from-slate-800 to-brand-900 p-8 text-center">
       <div className="max-w-xl">
         <h2 className="text-2xl font-semibold text-white">{title}</h2>
         {/* The briefing every lab gives before its procedure (Salty says it too, in guided mode). */}

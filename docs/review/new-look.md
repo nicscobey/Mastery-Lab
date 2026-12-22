@@ -46,11 +46,19 @@ None. The code can go live by itself; the dry run should list nothing.
 - **`e2e/88-look.spec.ts`** measures those pages on every run: words stand
   out (4.5 to 1, or 3 to 1 when large), none smaller than 13 px, and nothing
   slides sideways. It also checks that Cancel and Escape change nothing.
-- **Not looked at by eye:** the 3D labs' own screens, the grader, an archived
-  item and an empty class. The first two have their own browser tests.
-- **GitHub, all lanes:** every job green on the commit before the last fixes
-  (https://github.com/nicscobey/Mastery-Lab/actions/runs/51185060796). The
-  final commit's run and the Mac-only tests must be green before the deploy.
+- **Not looked at by eye:** the grader, an archived item and an empty class.
+  The grader has its own browser tests.
+- **The labs:** the bench and the notebook match their saved pictures from
+  before the look. The start card has new saved pictures: it is a little wider
+  and shorter, because the page around it changed. Its gray words had come
+  out too dark on navy, which the pictures caught; they're back as they were.
+- **GitHub, all lanes:** every job green on the commit before the start card
+  fix (https://github.com/nicscobey/Mastery-Lab/actions/runs/51191166110).
+- **Mac-only tests:** the first run failed on the start card pictures and on
+  lab speed. Speed was measured again on a quieter Mac, on the same branch:
+  titration 41 and density 45 frames a second (30 needed).
+- **Both run again on the final commit** before the deploy; it goes live only
+  if both are green.
 - **Database:** no migrations.
 
 ## Hand test: the new look, the gradebook and the Units view together
