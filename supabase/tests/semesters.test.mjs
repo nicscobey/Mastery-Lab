@@ -171,6 +171,8 @@ test('a class that runs for one semester has one grade', async () => {
 test('the calendar sync keeps semester events with their dates, and the Admin page gets them without a name', async () => {
   const t = await createTeacher(s, admin);
   const { id: cal } = await one(t, "select public.save_school_calendar('2026-27', 'google', 'c_terms@group.calendar.google.com', 'America/Los_Angeles') as id");
+  // The year's calendar is the school's: another file's days may be in it.
+  await s.owner('delete from public.school_days where school_calendar_id = $1', [cal]);
   const ev = (date, title) => ({ date, title, uid: `${title}-${date}` });
   const sync = (events) => s.as(t, "select public.sync_school_calendar($1, $2::jsonb, 'America/Los_Angeles')", [cal, JSON.stringify(events)]);
   await sync([ev('2027-06-03', 'Day A'), ev('2027-06-04', 'Day B'), ev('2027-06-01', 'Semester 2 Finals'), ev('2027-06-02', 'Semester 2 Finals'), ev('2027-06-04', 'Semester 2 ends'), ev('2027-05-31', 'Memorial Day')]);

@@ -47,7 +47,7 @@ export function AdminSemestersSection({ terms, classes }: { terms: AdminTerms; c
           <h3 id={`${pickId}-r`} className="mb-3 text-sm font-semibold text-slate-900">
             How semester grades work
           </h3>
-          <RulesForm key={JSON.stringify([rules.settings, rules.draft === null])} courseId={null} school={rules.settings} applied={rules.settings} draft={rules.draft} reach={`${plural(classes.reduce((n, c) => n + c.students, 0), "student")} in ${plural(classes.length, "class", "classes")}`} />
+          <RulesForm key={JSON.stringify([rules.settings])} courseId={null} school={rules.settings} applied={rules.settings} draft={rules.draft} reach={`${plural(classes.reduce((n, c) => n + c.students, 0), "student")} in ${plural(classes.length, "class", "classes")}`} />
         </section>
         <section aria-labelledby={`${pickId}-h`} className="border-t border-slate-200 pt-5">
           <h3 id={`${pickId}-h`} className="text-sm font-semibold text-slate-900">

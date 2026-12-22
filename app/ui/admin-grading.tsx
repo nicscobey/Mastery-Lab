@@ -33,7 +33,7 @@ export function AdminGradingSection({ grading, rules }: { grading: AdminGrading;
     <Card title="Grading" description="How every class turns a class grade into a letter. Teachers can see this in Class settings, but not change it.">
       <div className="space-y-6 px-5 py-4" data-testid="admin-grading">
         <SettingsForm
-          key={JSON.stringify([grading.settings, grading.draft === null])}
+          key={JSON.stringify([grading.settings])}
           courseId={null}
           school={grading.settings}
           applied={grading.settings}
@@ -124,7 +124,7 @@ function OwnClass({ cls, school, rules }: { cls: GradingClass; school: Letters; 
         </p>
       )}
       <SettingsForm
-        key={JSON.stringify([cls.settings, cls.draft === null, school])}
+        key={JSON.stringify([cls.settings, school])}
         courseId={cls.id}
         school={school}
         applied={cls.settings}
@@ -133,7 +133,7 @@ function OwnClass({ cls, school, rules }: { cls: GradingClass; school: Letters; 
       />
       <h4 className="mt-5 mb-3 border-t border-slate-200 pt-4 text-sm font-semibold text-slate-900">How semester grades work</h4>
       <RulesForm
-        key={JSON.stringify([own.settings, own.draft === null, rules.settings])}
+        key={JSON.stringify([own.settings, rules.settings])}
         courseId={cls.id}
         school={rules.settings}
         applied={own.settings}
@@ -191,7 +191,13 @@ function SettingsForm({ courseId, school, applied, draft, reach }: { courseId: s
     const r = await (what === "apply" ? applyGrading(courseId) : undoGradingDraft(courseId));
     setBusy(null);
     setError(r.error ?? null);
-    // The page comes back with the settings as they are now, and the form starts from them.
+    if (r.error) return;
+    setWaiting(false);
+    // After Apply the page comes back with the new settings, and the form starts from them.
+    if (what === "apply") return;
+    setPick(pickOf(applied.scale));
+    setRows(typed(applied.scale ?? school.scale));
+    setRoundUp(applied.roundUp);
   };
 
   return (
@@ -211,7 +217,7 @@ function SettingsForm({ courseId, school, applied, draft, reach }: { courseId: s
             {label}
           </label>
         ))}
-        <div className="overflow-x-auto pt-1">
+        <div className="relative overflow-x-auto pt-1">
           <table className="text-left text-sm" data-testid="scale-table">
             <thead className="text-xs text-slate-600">
               <tr>

@@ -67,7 +67,14 @@ export function RulesForm({ courseId, school, applied, draft, reach }: { courseI
     const r = await (what === "apply" ? applySemesterRules(courseId) : undoSemesterRules(courseId));
     setBusy(null);
     setError(r.error ?? null);
-    // The page comes back with the settings as they are now, and the form starts from them.
+    if (r.error) return;
+    setWaiting(false);
+    // After Apply the page comes back with the new settings, and the form starts from them.
+    if (what === "apply") return;
+    const shares = { ...school, ...applied }.shares;
+    setRules(applied);
+    setWay(wayOf(shares));
+    setTyped((shares ?? [40, 40, 20]).map(String));
   };
 
   const choice = <K extends "terms" | "carryOn" | "yearGrade" | "lateWork">(key: K, label: string, options: [SemesterRules[K], string][]) => {
