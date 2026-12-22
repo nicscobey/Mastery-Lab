@@ -90,7 +90,7 @@ test('every kind of graded work can be excused: no grade in the gradebook, "excu
     ['practice', x.practiceId, 'gradebook_cells', 'assignment_id'],
     ['lab', x.labId, 'lab_gradebook_cells', 'lab_assignment_id'],
     ['quiz', x.quizId, 'test_gradebook_cells', 'assessment_assignment_id'],
-    ['handIn', x.handInId, 'hand_in_gradebook_cells', 'assignment_id'],
+    ['handIn', x.handInId, 'hand_in_gradebook_cells', 'hand_in_assignment_id'],
   ];
   for (const [kind, id, view, col] of kinds) {
     const before = await cell(x.t, view, col, id, x.a);
@@ -121,7 +121,7 @@ test('past due with nothing done: Missing until excused, Missing again when that
     throw error;
   }
   await s.owner("update public.hand_in_assignments set opens_at = now() - interval '2 days', due_at = now() - interval '1 day' where id = $1", [x.handInId]);
-  const now = async () => (await cell(x.t, 'hand_in_gradebook_cells', 'assignment_id', x.handInId, x.a)).status;
+  const now = async () => (await cell(x.t, 'hand_in_gradebook_cells', 'hand_in_assignment_id', x.handInId, x.a)).status;
   assert.equal(await now(), 'missing');
   await excuse(x.t, x.acts.handIn, x.a);
   assert.equal(await now(), 'excused');
@@ -146,9 +146,9 @@ test('a recorded score is kept, and comes back when excusing stops', async () =>
   const [{ points }] = await s.owner('select points::float as points from public.hand_ins where id = $1', [x.work]);
   await s.as(x.t, "select public.save_hand_in_grade($1, '[]'::jsonb, $2, '')", [v, points / 2]);
   await excuse(x.t, x.acts.handIn, x.a);
-  assert.equal((await cell(x.t, 'hand_in_gradebook_cells', 'assignment_id', x.handInId, x.a)).grade, null);
+  assert.equal((await cell(x.t, 'hand_in_gradebook_cells', 'hand_in_assignment_id', x.handInId, x.a)).grade, null);
   await excuse(x.t, x.acts.handIn, x.a, false);
-  assert.equal((await cell(x.t, 'hand_in_gradebook_cells', 'assignment_id', x.handInId, x.a)).grade, 50);
+  assert.equal((await cell(x.t, 'hand_in_gradebook_cells', 'hand_in_assignment_id', x.handInId, x.a)).grade, 50);
 });
 
 test('an excused student can\'t start the assessment or the lab, or hand anything in; once it stops, they can', async () => {
@@ -239,7 +239,7 @@ test('who may: only the class\'s own teacher, for a student in the class; studen
 
 test('work that isn\'t graded, or isn\'t assigned to the student, has nothing to excuse', async () => {
   const x = await setup();
-  const review = await createPublishedReview(s, x.t, [(await createObjective(s, x.t, 5, 'Gases', x.c.courseId)).objectiveId], 'Gases', x.c.courseId);
+  const review = await createPublishedReview(s, x.t, [(await createObjective(s, x.t, 10, 'Gases', x.c.courseId)).objectiveId], 'Gases', x.c.courseId);
   const loose = await act('review_id', review);
   await rejects(excuse(x.t, loose, x.a), '22023', /isn't graded for this student/);
   await createAssignment(s, x.t, { reviewId: review, classId: x.p1.id, mode: 'formative' });
@@ -268,7 +268,7 @@ test('a video: the same switch as on its own page; "excused for everyone" can\'t
   assert.equal(await setting(), true);
   assert.deepEqual(await excuse(x.t, id, x.a, false), { excused: false });
   assert.equal(await setting(), false);
-  await s.as(x.t, 'select public.set_video_excused($1, true)', [va]);
+  await s.as(x.t, 'select public.set_video_excused($1, true)', [video]);
   await rejects(excuse(x.t, id, x.a, false), '22023', /excused for everyone/);
   const elsewhere = await enrollStudent(s, x.p2.code, 'cy');
   await rejects(excuse(x.t, id, elsewhere), '22023', /isn't assigned to this student/);
