@@ -70,6 +70,8 @@ export type GradeCell = {
   keptPct?: number | null;
   /** Scored, and the student can't see it yet: not in their averages until it's shared. */
   unshared?: boolean;
+  /** Left out of the class grade by "drop the lowest". */
+  dropped?: boolean;
 };
 
 /** How a cell's score is written: percent, or points out of what the item is worth. */

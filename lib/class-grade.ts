@@ -1,3 +1,4 @@
+import { toDrop } from "@/lib/drop-lowest";
 import { letterFor, oneDecimal, type Letters } from "@/lib/letters";
 import { countedGrade, mean, pickCell, type CellStatus, type GradeCell } from "@/lib/grades";
 
@@ -5,7 +6,8 @@ import { countedGrade, mean, pickCell, type CellStatus, type GradeCell } from "@
 // teacher's Grades table, a student's page and the student's own Grades page.
 // Pure functions, safe in client components; nothing here is stored.
 
-export type GradeCategory = { id: string; name: string; weight: number };
+/** `drop`: how many of its scores are left out, whichever hurt it most. */
+export type GradeCategory = { id: string; name: string; weight: number; drop?: number };
 export type GradeSetup = {
   weighted: boolean;
   categories: GradeCategory[];
@@ -13,8 +15,8 @@ export type GradeSetup = {
   letters?: Letters | null;
 };
 
-/** One item: its category, what it's worth, and its grade once it counts (null: it doesn't count yet). */
-export type CountedItem = { categoryId: string | null; points: number; grade: number | null };
+/** One item: its category, what it's worth, and its grade once it counts (null: it doesn't count yet). `id` says which was dropped. */
+export type CountedItem = { id?: string; categoryId: string | null; points: number; grade: number | null };
 /** Extra credit for stars that counts now: points earned in its category, on top of what's possible. */
 export type CountedExtra = { categoryId: string; points: number };
 
@@ -24,8 +26,10 @@ export type CategoryGrade = GradeCategory & {
   /** Points earned, extra credit included, and possible, in items that count now. */
   earned: number;
   possible: number;
-  /** Items that count now. */
+  /** Items that count now, without any dropped. */
   counted: number;
+  /** Items left out by "drop the lowest". */
+  dropped: number;
   /** Extra credit points in it (0 until something is graded). */
   extra: number;
 };
@@ -37,6 +41,8 @@ export type ClassGrade = {
   letter: string | null;
   /** Items in it. */
   counted: number;
+  /** The ids of the items left out by "drop the lowest". */
+  dropped: string[];
   categories: CategoryGrade[];
 };
 
@@ -62,24 +68,31 @@ function add(items: CountedItem[]): Total & { counted: number } {
  * weight, leaving out one with nothing graded yet. Not weighted, or with no
  * categories: all the points together. Extra credit adds points earned, never
  * points possible, once its category has something graded. An item in no
- * category doesn't count once the class has them.
+ * category doesn't count once the class has them. A category that drops its
+ * lowest leaves out the scores that hurt it most, before any extra credit.
  */
 export function classGrade(setup: GradeSetup, items: CountedItem[], extra: CountedExtra[] = []): ClassGrade {
   const withLetter = (g: Omit<ClassGrade, "letter">): ClassGrade => ({ ...g, letter: letterFor(g.overall, setup.letters ?? null) });
   if (setup.categories.length === 0) {
     const all = add(items);
-    return withLetter({ overall: percentOf(all), counted: all.counted, categories: [] });
+    return withLetter({ overall: percentOf(all), counted: all.counted, dropped: [], categories: [] });
   }
+  const dropped: string[] = [];
   const categories = setup.categories.map((c): CategoryGrade => {
-    const { earned, possible, counted } = add(items.filter((i) => i.categoryId === c.id));
+    const inIt = items.flatMap((i, at) =>
+      i.categoryId === c.id && i.grade !== null && i.points > 0 ? [{ ...i, id: i.id ?? String(at), grade: i.grade }] : [],
+    );
+    const out = toDrop(inIt, c.drop ?? 0);
+    for (const id of out) dropped.push(id);
+    const { earned, possible, counted } = add(inIt.filter((i) => !out.has(i.id)));
     const bonus = possible > 0 ? extra.filter((x) => x.categoryId === c.id).reduce((n, x) => n + x.points, 0) : 0;
     const total = { earned: earned + bonus, possible };
-    return { ...c, ...total, average: percentOf(total), counted, extra: bonus };
+    return { ...c, ...total, average: percentOf(total), counted, dropped: out.size, extra: bonus };
   });
   const counted = categories.reduce((n, c) => n + c.counted, 0);
   if (!setup.weighted) {
     const total = { earned: categories.reduce((n, c) => n + c.earned, 0), possible: categories.reduce((n, c) => n + c.possible, 0) };
-    return withLetter({ overall: percentOf(total), counted, categories });
+    return withLetter({ overall: percentOf(total), counted, dropped, categories });
   }
   let sum = 0;
   let weights = 0;
@@ -88,7 +101,7 @@ export function classGrade(setup: GradeSetup, items: CountedItem[], extra: Count
     sum += c.weight * c.average;
     weights += c.weight;
   }
-  return withLetter({ overall: weights > 0 ? sum / weights : null, counted, categories });
+  return withLetter({ overall: weights > 0 ? sum / weights : null, counted, dropped, categories });
 }
 
 /** "89.6%", "90%": one decimal place, dropped when it's zero. */
@@ -164,9 +177,16 @@ export type ItemWords = {
   tone: "grade" | "missing" | "late" | "waiting";
 };
 
-/** An item on the student's Grades page, in words. `inCategory`: false when the class has categories and it's in none. */
-export function itemWords(i: ClassGradeItem, inCategory = true): ItemWords {
+/**
+ * An item on the student's Grades page, in words. `inCategory`: false when the
+ * class has categories and it's in none. `droppedFrom`: the category that left it out.
+ */
+export function itemWords(i: ClassGradeItem, inCategory = true, droppedFrom: string | null = null): ItemWords {
   const words = countedWords(i);
+  if (droppedFrom) {
+    const why = i.status === "missing" ? "Dropped for now. You can still hand it in." : `Dropped. Leaving this one out helps your ${droppedFrom} score most.`;
+    return { ...words, note: i.status !== "missing" && words.note ? `${why} ${words.note}` : why };
+  }
   const counts = itemGrade(i) !== null;
   return !inCategory && counts ? { ...words, note: "Doesn’t count toward your class grade" } : words;
 }

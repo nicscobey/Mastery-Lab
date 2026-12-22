@@ -25,6 +25,21 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Drop the lowest (Dec 22, 2026)
+
+Branch `claude/project-thread-1px87w`. Review and hand test:
+`docs/review/drop-lowest.md`; step 3 of 6. One migration, database first.
+
+- A number for each gradebook category; nothing changes until you press Apply.
+
+# Letter grades (Dec 22, 2026)
+
+Branch `claude/project-thread-1px87w`. Review and hand test:
+`docs/review/letter-grades.md`; step 2 of 6. One migration, database first.
+
+- A letter beside every class grade, a switch for each class, and the scale
+  and rounding on the Admin page.
+
 # Excused work (Dec 22, 2026)
 
 Branch `claude/project-thread-1px87w` (from `main`). Review and hand test:

@@ -16,7 +16,7 @@ export type Syllabus = {
   showUnits: boolean;
   updatedAt: string | null;
   weighted: boolean;
-  categories: { name: string; weight: number }[];
+  categories: { name: string; weight: number; drop?: number }[];
   /** The letter scale; null when the class shows no letters. */
   letters: Letters | null;
   /** The policy grading uses; null when none is applied. */
@@ -38,7 +38,7 @@ export function toSyllabus(raw: unknown): Syllabus | null {
     showUnits: r.show_units === true,
     updatedAt: typeof r.updated_at === "string" ? r.updated_at : null,
     weighted: r.weighted === true,
-    categories: list<{ name: unknown; weight: unknown }>(r.categories).map((c) => ({ name: String(c.name), weight: Number(c.weight) })),
+    categories: list<{ name: unknown; weight: unknown; drop?: unknown }>(r.categories).map((c) => ({ name: String(c.name), weight: Number(c.weight), drop: Number(c.drop ?? 0) })),
     letters: toLetters(r.letters),
     late: r.late && typeof r.late === "object" ? toLatePolicy(r.late) : null,
     units: list<unknown>(r.units).map(String),

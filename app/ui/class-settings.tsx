@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useId, useRef, useState } from "react";
 import { Card } from "@/app/ui/card";
+import { DropInput, DropsWaiting, useDrops } from "@/app/ui/drop-lowest";
 import { CodeLockControl } from "@/app/ui/code-lock-control";
 import { GameModeSettings } from "@/app/ui/game-mode-settings";
 import { GradeViewSetting } from "@/app/ui/grade-view-controls";
@@ -56,6 +57,7 @@ type Sheet = { id: string; title: string };
 export function ClassSettings({
   courseId,
   settings,
+  dropChanges,
   sheets,
   showTip,
   latePolicy,
@@ -67,6 +69,8 @@ export function ClassSettings({
 }: {
   courseId: string;
   settings: GradebookSettings;
+  /** Students' grades a waiting "drop the lowest" would change. */
+  dropChanges: number;
   sheets: Sheet[];
   showTip: boolean;
   latePolicy: LatePolicyState;
@@ -103,7 +107,7 @@ export function ClassSettings({
             <OneTimeTip tipKey="autosave_tip" show={showTip}>
               There&rsquo;s no Save button: STEMwise saves every change as you make it.
             </OneTimeTip>
-            <Categories courseId={courseId} settings={settings} onSaved={setSaved} />
+            <Categories courseId={courseId} settings={settings} dropChanges={dropChanges} onSaved={setSaved} />
             <LetterSetting courseId={courseId} initial={letters} />
             <GradeViewSetting courseId={courseId} initial={gradeView} />
             <LatePolicyCard courseId={courseId} initial={latePolicy} />
@@ -147,10 +151,12 @@ type Row = { key: number; id: string | null; name: string; weight: string; items
 function Categories({
   courseId,
   settings,
+  dropChanges,
   onSaved,
 }: {
   courseId: string;
   settings: GradebookSettings;
+  dropChanges: number;
   onSaved: (categories: SavedCategory[]) => void;
 }) {
   const toast = useToast();
@@ -175,6 +181,7 @@ function Categories({
     onSaved(result.categories);
   });
 
+  const drops = useDrops(courseId, settings.categories, dropChanges, rows.flatMap((r) => (r.id ? [r.id] : [])));
   const problem = categoryProblem(rows);
   /** Save the list as it is now (typing waits for a pause). */
   const commit = (next: Row[], w = weighted, now = false) => {
@@ -274,7 +281,7 @@ function Categories({
           <>
             {/* relative: the sr-only headers stay inside the scroll box. */}
             <div className="relative overflow-x-auto">
-              <table className="w-full min-w-[32rem] text-left text-sm">
+              <table className="w-full min-w-[38rem] text-left text-sm">
                 <thead className="text-xs text-slate-500">
                   <tr>
                     <th scope="col" className="w-20 py-1 font-medium">
@@ -282,6 +289,7 @@ function Categories({
                     </th>
                     <th scope="col" className="py-1 font-medium">Name</th>
                     {weighted && <th scope="col" className="w-28 py-1 font-medium">Weight</th>}
+                    <th scope="col" className="w-32 py-1 font-medium">Drop the lowest</th>
                     <th scope="col" className="w-20 py-1 font-medium">Items</th>
                     <th scope="col" className="w-24 py-1">
                       <span className="sr-only">Remove</span>
@@ -337,6 +345,9 @@ function Categories({
                           </span>
                         </td>
                       )}
+                      <td className="py-2 pr-3">
+                        <DropInput drops={drops} id={r.id} name={r.name || `Category ${i + 1}`} />
+                      </td>
                       <td className="py-2 pr-3 text-slate-600">{r.items}</td>
                       <td className="py-2 text-right">
                         <button
@@ -371,6 +382,7 @@ function Categories({
                 )}
               </div>
             </div>
+            <DropsWaiting drops={drops} />
           </>
         )}
         {removing && (

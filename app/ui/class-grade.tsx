@@ -5,6 +5,7 @@ import { LetterScale } from "@/app/ui/letter-scale";
 import { ProgressBar } from "@/app/ui/progress-bar";
 import { assignmentPath, KindLabel, ROW_LINK } from "@/app/ui/student-work";
 import { gradeText, itemGrade, itemWords, type CategoryGrade, type ClassGradeItem } from "@/lib/class-grade";
+import { dropLines } from "@/lib/drop-lowest";
 import type { StudentClassGrade } from "@/lib/class-grade-data";
 import { labPageHref } from "@/lib/labs/registry";
 import { classGradesPath, classSettingsPath, studentHandInPath, studentTestPath, studentVideoPath } from "@/lib/paths";
@@ -37,6 +38,7 @@ function Categories({ categories, weighted }: { categories: CategoryGrade[]; wei
               </div>
               <p className="mt-1.5 text-xs text-slate-500">
                 {points(c.earned)} of {plural(c.possible, "point", points)}, from {plural(c.counted, "graded item")}
+                {c.dropped > 0 && `, with ${plural(c.dropped, "score")} dropped`}
                 {c.extra > 0 && `, with ${plural(c.extra, "extra credit point", points)}`}
               </p>
             </>
@@ -60,6 +62,7 @@ function HowItWorks({ g }: { g: StudentClassGrade }) {
     ...(weighted && categories.length > 0
       ? ["A category with nothing graded yet is left out, and the others share its part until something is graded."]
       : []),
+    ...dropLines(categories).map((l) => `${l} STEMwise leaves out what hurts the category most, and that can change as new scores come in.`),
     "Missing work counts as shown beside it until you hand it in and it’s graded.",
     "A score your teacher hasn’t shared yet isn’t in the grade you see, so your grade can change when it is.",
   ];
@@ -89,7 +92,8 @@ const TONE = { grade: "text-slate-900", missing: "text-red-800", late: "text-amb
 function ItemRow({ item, g }: { item: ClassGradeItem; g: StudentClassGrade }) {
   const hasCategories = g.setup.categories.length > 0;
   const category = g.setup.categories.find((c) => c.id === item.categoryId);
-  const words = itemWords(item, !hasCategories || !!category);
+  const dropped = g.grade.dropped.includes(item.activityId);
+  const words = itemWords(item, !hasCategories || !!category, dropped ? (category?.name ?? null) : null);
   const showPoints = item.earned !== null && item.possible !== null && item.possible > 0 && item.status !== "missing" && item.status !== "excused";
   return (
     <li className="relative flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3.5 hover:bg-slate-50" data-testid="grade-item">

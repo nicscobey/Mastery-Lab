@@ -144,6 +144,8 @@ const RPCS = [
   // Letter grades: the admin's settings, the class's switch, and what a class uses.
   'admin_grading', 'save_grading_draft', 'apply_grading', 'undo_grading_draft', 'clear_course_grading',
   'set_course_letters', 'course_grading_view',
+  // Drop the lowest: a class's own categories.
+  'save_drop_draft', 'apply_drops', 'undo_drops',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 // The hand-in phone (H2) has no session either: each refuses without a live code.
@@ -294,7 +296,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 318 RPCs, 54 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 321 RPCs, 54 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

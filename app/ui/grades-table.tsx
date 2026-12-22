@@ -278,6 +278,7 @@ function Cell({
       {cell.toGrade && (cell.status === "graded" || cell.status === "late") && (
         <span className="block text-xs font-medium text-brand-700">New version to grade</span>
       )}
+      {cell.dropped && <span className="block text-xs font-normal text-slate-600">Dropped</span>}
     </Link>
   );
   return (

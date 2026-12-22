@@ -56,7 +56,7 @@ type Raw = {
   current_year: boolean;
   weighted: boolean;
   letters: unknown;
-  categories: { id: string; name: string; weight: number }[];
+  categories: { id: string; name: string; weight: number; drop?: number }[];
   periods: string[];
   items: RawItem[];
   extra: { id: string; category_id: string; title: string; points: number; possible: number }[];
@@ -66,7 +66,7 @@ const num = (n: number | null) => (n === null ? null : Number(n));
 const toSetup = (r: Pick<Raw, "weighted" | "letters" | "categories">): GradeSetup => ({
   weighted: r.weighted,
   letters: toLetters(r.letters),
-  categories: r.categories.map((c) => ({ id: c.id, name: c.name, weight: Number(c.weight) })),
+  categories: r.categories.map((c) => ({ id: c.id, name: c.name, weight: Number(c.weight), drop: Number(c.drop ?? 0) })),
 });
 
 function toStudentClassGrade(raw: Raw): StudentClassGrade {
@@ -109,7 +109,7 @@ function toStudentClassGrade(raw: Raw): StudentClassGrade {
     setup,
     grade: classGrade(
       setup,
-      items.filter((i) => i.released).map((i) => ({ categoryId: i.categoryId, points: i.points, grade: itemGrade(i) })),
+      items.filter((i) => i.released).map((i) => ({ id: i.activityId, categoryId: i.categoryId, points: i.points, grade: itemGrade(i) })),
       extra,
     ),
     items,

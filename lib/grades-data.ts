@@ -12,7 +12,7 @@ import {
   type CellStatus,
   type GradeCell,
 } from "@/lib/grades";
-import { cellGrade, classGrade, unitAverage, type GradeSetup } from "@/lib/class-grade";
+import { cellGrade, classGrade, gradeText, unitAverage, type GradeSetup } from "@/lib/class-grade";
 import { applyFilters, oneList, readGradeFilters, type GradeFilters } from "@/lib/grade-filters";
 import { itemGradeView, toCourseGradeView, toItemGradeView, type GradeView } from "@/lib/grade-view";
 import { getClassGradeSetup } from "@/lib/class-grade-data";
@@ -125,6 +125,8 @@ export type ClassGrades = {
   averages: GradesAverageRow[];
   /** How the class grade is worked out: the categories, and whether they're weighted. */
   setup: GradeSetup;
+  /** How many students' class grades would read differently if each category dropped this many (by its id). */
+  changedBy: (drops: Record<string, number>) => number;
   /** Graded items in no category, in a class that has them: they don't count in the class grade. */
   uncategorized: { activityId: string; title: string }[];
   /** The filters that are on, and what there is to pick from (before them). */
@@ -365,7 +367,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     pastYear,
     practiceInUnit: inUnit.length,
   };
-  if (pastYear || shown.length === 0) return { ...base, byPeriod: true, columns: [], extraCredit: [], groups: [], averages: [], setup: { weighted: false, categories: [] }, uncategorized: [], filters: query.filters, options: { students: [], items: [] } };
+  if (pastYear || shown.length === 0) return { ...base, byPeriod: true, columns: [], extraCredit: [], groups: [], averages: [], setup: { weighted: false, categories: [] }, changedBy: () => 0, uncategorized: [], filters: query.filters, options: { students: [], items: [] } };
 
   const supabase = await createClient();
   const [cellsRes, labCellsRes, testCellsRes, videoCellsRes, handInCellsRes, enrollmentsRes, modesRes, setup, courseView, itemViews] = await Promise.all([
@@ -629,19 +631,30 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     }));
 
   // Work handed in, graded and shared, whether or not it's due yet (Nic, Dec 22).
-  const classGradeOf = (studentId: string, periodId: string) => {
+  const countedOf = (studentId: string, periodId: string) => {
     let notShared = 0;
+    const cells = new Map<string, GradeCell | null>();
     const counted = inClass.map((a) => {
       const cell = pickCell(byKey.get(`${studentId}:${a.activityId}`) ?? [], periodId);
+      cells.set(a.activityId, cell);
       const grade = cellGrade(cell);
       if (cell?.unshared && grade !== null) notShared += 1;
       return {
+        id: a.activityId,
         categoryId: setup.categoryOf.get(a.activityId) ?? null,
         points: setup.pointsOf.get(a.activityId) ?? 0,
         grade: cell?.unshared ? null : grade,
       };
     });
-    const { overall, letter } = classGrade(setup, counted, setup.extraOf.get(studentId) ?? []);
+    return { counted, cells, notShared };
+  };
+  const classGradeOf = (studentId: string, periodId: string) => {
+    const { counted, cells, notShared } = countedOf(studentId, periodId);
+    const { overall, letter, dropped } = classGrade(setup, counted, setup.extraOf.get(studentId) ?? []);
+    for (const id of dropped) {
+      const cell = cells.get(id);
+      if (cell) cell.dropped = true;
+    }
     return { classGrade: overall, letter, notShared };
   };
   const hasGrades = new Set(
@@ -703,10 +716,23 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     students: [...students].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label)),
     items: columns.map((c) => ({ id: c.activityId, label: c.title })),
   };
+  const everyone = groups.flatMap((g) => g.rows);
+  const changedBy = (drops: Record<string, number>) => {
+    const other = { ...setup, categories: setup.categories.map((c) => ({ ...c, drop: drops[c.id] ?? c.drop })) };
+    const reads = (n: number | null) => (n === null ? "" : gradeText(n));
+    return new Set(
+      everyone
+        .filter((r) => {
+          const { overall } = classGrade(other, countedOf(r.studentId, r.periodId).counted, setup.extraOf.get(r.studentId) ?? []);
+          return reads(overall) !== reads(r.classGrade);
+        })
+        .map((r) => r.studentId),
+    ).size;
+  };
   // Last, so a filter never changes a grade or an average.
   const { grades, filters } = applyFilters({ columns, extraCredit, groups, averages }, query.filters);
   const byPeriod = courseView.data.grades_by_period !== false;
-  return { ...base, ...(byPeriod || selected ? grades : oneList(grades)), byPeriod, setup, uncategorized, filters, options };
+  return { ...base, ...(byPeriod || selected ? grades : oneList(grades)), byPeriod, setup, changedBy, uncategorized, filters, options };
 }
 
 async function displayNames(supabase: Awaited<ReturnType<typeof createClient>>, ids: string[]) {
