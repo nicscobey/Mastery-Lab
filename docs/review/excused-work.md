@@ -52,7 +52,10 @@ select count(*) from public.test_gradebook_cells where excused;
 
 ## Checks
 
-Written after the cloud run: see below.
+Cloud run [51187645997](https://github.com/nicscobey/Mastery-Lab/actions/runs/51187645997)
+(with the Units view, before the new look): every job green. "Full suite (cloud,
+without the Mac-only tests): 507 passed, 0 failed". To be repeated with the new
+look merged in, with the Mac-only tests, before it goes live.
 
 ## Hand test
 
