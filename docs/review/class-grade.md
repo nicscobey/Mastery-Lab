@@ -89,7 +89,8 @@ select count(*) from public.activities where points is distinct from 10;
 
 ## Checks
 
-CHECKS_RESULT
+- Typecheck, lint, unit tests and the affected database tests pass on this
+  branch. The full database and browser suites run on the release branch.
 
 - Changed on purpose in other tests: `09-grades` and `05-student` (the new
   column, export and tab), the syllabus wording, and test classes that

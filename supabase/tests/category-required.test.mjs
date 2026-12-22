@@ -96,8 +96,8 @@ test('graded practice and an assessment need one; both can still be Not graded',
 
 test('a video needs one once it has a graded question, whichever comes first', async () => {
   const x = await setup();
-  const video = async () => (await one(x.t, "select public.new_video($1, null, 'youtube', 'dQw4w9WgXcQ', 'Clip', 200) as id", [x.c.courseId])).id;
-  const ask = (id, graded) => s.as(x.t, "select public.add_video_question($1, 'choice', 10, $2::jsonb)", [id, JSON.stringify({ prompt: 'Q', choices: ['A', 'B'], correct_index: 0, graded })]);
+  const video = async () => (await one(x.t, "select public.new_video($1, null, null, 'file', 'https://videos.example.org/clip.mp4', null, 'Clip', null, 300, null, null) as id", [x.c.courseId])).id;
+  const ask = (id, graded) => s.as(x.t, "select public.add_video_question($1, 'choice', 10, $2::jsonb)", [id, JSON.stringify({ prompt: 'Q', choices: ['A', 'B'], correct_index: 1, graded })]);
   const assign = (id) => one(x.t, 'select public.assign_video($1, $2, $3, $4) as id', [id, x.p1.id, at(-1), at(5)]);
   const first = await video();
   await ask(first, true);

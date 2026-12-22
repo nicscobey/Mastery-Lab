@@ -24,12 +24,12 @@ test("no policy (or nothing switched on): late work isn't marked down", () => {
   assert.match(latePolicyLines({ ...POLICY, missing_on: false, late_on: false })[0], /isn't marked down/);
 });
 
-test("how grades work: weights, groups without weights, or one average", () => {
+test("how grades work: weights, groups without weights, or all the points together", () => {
   assert.deepEqual(gradingLines({ weighted: true, categories: [{ name: "Tests", weight: 60 }] }), ["Your grade is made of these parts:"]);
   assert.deepEqual(gradingLines({ weighted: false, categories: [{ name: "Tests", weight: 0 }, { name: "Labs", weight: 0 }, { name: "Practice", weight: 0 }] }), [
     "Graded work is grouped as Tests, Labs and Practice. Your grade is the points you earn out of the points possible, so bigger items count more.",
   ]);
-  assert.match(gradingLines({ weighted: false, categories: [] })[0], /average/);
+  assert.match(gradingLines({ weighted: false, categories: [] })[0], /^Your grade is the points you earn out of the points possible/);
 });
 
 test("syllabus_of's answer: defaults for a class without one; null stays null", () => {
