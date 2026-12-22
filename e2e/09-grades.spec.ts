@@ -235,6 +235,34 @@ test.describe("teacher", () => {
     await expect(page).toHaveURL(new RegExp(`${cls}/practice/${earth.practice.rocksPractice}$`));
   });
 
+  test("group by period, off and on: one list by name, remembered, and the export follows", async ({ page }) => {
+    await page.goto(gradesUrl);
+    await settled(page);
+    const names = page.getByTestId("grades-row").getByRole("rowheader");
+    const averages = page.getByTestId("grades-period-average").getByRole("rowheader");
+    const group = page.getByRole("checkbox", { name: "Group by period" });
+    await group.uncheck();
+    await expect(page.getByRole("rowheader", { name: e1.label, exact: true })).toHaveCount(0);
+    await expect(names).toHaveText([`${ada.name}P1`, `${gia.name}P1`, `${lee.name}P1`, `${mo.name}P1`, `${quinn.name}P4`]);
+    await expect(averages).toHaveText(["All periods"]);
+    await page.reload();
+    await expect(averages).toHaveText(["All periods"]);
+    await expect(group).not.toBeChecked();
+    const csv = await (await page.request.get((await page.getByRole("link", { name: "Export CSV" }).getAttribute("href"))!)).text();
+    expect(csv.trim().split("\r\n").slice(1).map((l) => l.split(",").slice(0, 2).join(" "))).toEqual([
+      ...[ada, gia, lee, mo].map((s) => `${s.name} Period 1`),
+      `${quinn.name} Period 4`,
+    ]);
+    // One period on its own has nothing to group.
+    await chips(page).getByRole("link", { name: "P1", exact: true }).click();
+    await expect(averages).toHaveText(["P1 average"]);
+    await expect(group).toHaveCount(0);
+    await page.goto(gradesUrl);
+    await settled(page);
+    await group.check();
+    await expect(averages).toHaveText(["P1 average", "P4 average", "All periods"]);
+  });
+
   test("another teacher can't export this class", async ({ browser }) => {
     const other = await browser.newContext({ storageState: authFile("oneTeacher") });
     const res = await other.request.get(`${gradesUrl}/export`);

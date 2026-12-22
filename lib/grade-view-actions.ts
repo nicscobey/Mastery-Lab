@@ -19,6 +19,17 @@ export async function setCourseGradeView(courseId: string, view: CourseGradeView
   return { ok: true };
 }
 
+/** Whether the Grades page groups students by period. */
+export async function setGradesByPeriod(courseId: string, on: boolean): Promise<Result> {
+  await requireTeacher();
+  if (!isUuid(courseId) || typeof on !== "boolean") return { error: RELOAD, retry: false };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_course_grades_by_period", { p_course_id: courseId, p_on: on });
+  if (error) return saveError(error);
+  revalidatePath(`/classes/${courseId}/grades`);
+  return { ok: true };
+}
+
 /** One item's own choice; the class's default clears it. */
 export async function setItemGradeView(courseId: string, activityId: string, view: GradeView): Promise<Result> {
   await requireTeacher();

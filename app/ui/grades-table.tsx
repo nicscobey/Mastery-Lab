@@ -74,8 +74,8 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
         </thead>
         <tbody>
           {groups.map((g, gi) => (
-            <Fragment key={g.period.id}>
-              {!selected && (
+            <Fragment key={g.period?.id ?? "all"}>
+              {!selected && g.period && (
                 <tr className="border-b border-slate-200 bg-slate-50/60">
                   <th scope="rowgroup" colSpan={span} className="px-4 py-1.5 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                     {/* The row is as wide as the table, so the words stay put, not the cell. */}
@@ -83,7 +83,7 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                   </th>
                 </tr>
               )}
-              {g.rows.length === 0 && (
+              {g.rows.length === 0 && g.period && (
                 <tr className="border-b border-slate-100">
                   <td colSpan={span} className="px-4 py-4 text-slate-500">
                     <span className="sticky left-4 inline-block">No students in {g.period.label} yet.</span>
@@ -91,7 +91,7 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                 </tr>
               )}
               {g.rows.map((r) => (
-                <tr key={`${g.period.id}:${r.studentId}`} className="border-b border-slate-100" data-testid="grades-row">
+                <tr key={`${r.periodId}:${r.studentId}`} className="border-b border-slate-100" data-testid="grades-row">
                   <th scope="row" className="sticky left-0 z-10 bg-white px-4 py-2.5 text-left font-medium">
                     <Link
                       href={studentPath(courseId, r.studentId, { period: selected?.id })}
@@ -99,6 +99,7 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                     >
                       {r.name}
                     </Link>
+                    {!g.period && <span className="block text-xs font-normal text-slate-500">{shortPeriod(r.periodLabel)}</span>}
                   </th>
                   <td className="border-r border-slate-200 px-1.5 py-1" data-testid="class-grade">
                     <Link

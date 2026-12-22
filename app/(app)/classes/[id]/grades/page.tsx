@@ -6,6 +6,7 @@ import { MyGrades } from "@/app/ui/class-grade";
 import { ClassHeader, ClassSkeleton } from "@/app/ui/class-header";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { GradeFilterBar } from "@/app/ui/grade-filter-bar";
+import { GroupByPeriod } from "@/app/ui/grade-view-controls";
 import { GradesFilters } from "@/app/ui/grades-filters";
 import { GradesTable } from "@/app/ui/grades-table";
 import { PeriodChips } from "@/app/ui/period-chips";
@@ -83,14 +84,18 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <GradesFilters
-              key={String(onlyGraded)}
-              units={content.units}
-              unit={unit}
-              unitHref={unitHref}
-              onlyGraded={onlyGraded}
-              toggleHref={href({ all: onlyGraded })}
-            />
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <GradesFilters
+                key={String(onlyGraded)}
+                units={content.units}
+                unit={unit}
+                unitHref={unitHref}
+                onlyGraded={onlyGraded}
+                toggleHref={href({ all: onlyGraded })}
+              />
+              {/* One period, or one chosen: nothing to group. */}
+              {!selected && periods.length > 1 && anyItems && anyStudents && <GroupByPeriod courseId={courseId} initial={grades.byPeriod} />}
+            </div>
             {/* Send to Canvas joins Export CSV here once Canvas sync is built. */}
             {grades.columns.length > 0 && rowCount > 0 && (
               <a href={classGradesCsvPath(courseId, { ...view, filters })} download className={secondaryButtonClass}>

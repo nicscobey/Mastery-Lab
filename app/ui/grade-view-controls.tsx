@@ -6,7 +6,7 @@ import { Card } from "@/app/ui/card";
 import { useInBrowser } from "@/app/ui/local-time";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
 import { COURSE_GRADE_VIEWS, type CourseGradeView, type GradeView } from "@/lib/grade-view";
-import { setCourseGradeView, setItemGradeView } from "@/lib/grade-view-actions";
+import { setCourseGradeView, setGradesByPeriod, setItemGradeView } from "@/lib/grade-view-actions";
 
 /** In an item's column on Grades: its scores as percent or points. Saved for the item; its scores don't change. */
 export function ItemGradeView({ courseId, activityId, title, view }: { courseId: string; activityId: string; title: string; view: GradeView }) {
@@ -42,6 +42,31 @@ export function ItemGradeView({ courseId, activityId, title, view }: { courseId:
         </span>
       )}
     </>
+  );
+}
+
+/** Grades, all periods: a group for each period, or one list by name. Saved for the class. */
+export function GroupByPeriod({ courseId, initial }: { courseId: string; initial: boolean }) {
+  const ready = useInBrowser();
+  const [on, setOn] = useState(initial);
+  const save = useAutosave(async (value: boolean) => setGradesByPeriod(courseId, value));
+  return (
+    <span className="inline-flex items-center gap-2 text-sm text-slate-700">
+      <label className="inline-flex items-center gap-2">
+        <input
+          type="checkbox"
+          checked={on}
+          disabled={!ready}
+          onChange={() => {
+            setOn(!on);
+            save.saveNow(!on);
+          }}
+          className="size-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+        />
+        Group by period
+      </label>
+      <SavedCheck state={save.state} error={save.error} />
+    </span>
   );
 }
 

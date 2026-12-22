@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyFilters, filterCount, filtersQuery, hasStatus, NO_FILTERS, readGradeFilters, type GradeFilters } from "../grade-filters";
+import { applyFilters, filterCount, filtersQuery, hasStatus, NO_FILTERS, oneList, readGradeFilters, type GradeFilters } from "../grade-filters";
 import type { GradeCell } from "../grades";
 import type { ClassGrades, GradesColumn, GradesRow } from "../grades-data";
 
@@ -44,6 +44,19 @@ const run = (f: Partial<GradeFilters>) => {
     grades: g,
   };
 };
+
+test("Group by period off: one list by name, each row with its period and the same numbers", () => {
+  const list = oneList(grades);
+  assert.deepEqual(list.groups.map((g) => [g.period, g.rows.map((r) => `${r.name} ${r.periodId}`)]), [[null, ["ana p1", "ben p1", "cy p2"]]]);
+  assert.deepEqual(list.averages.map((a) => a.label), ["All periods"]);
+  assert.equal(list.groups[0].rows[0], grades.groups[0].rows[0]);
+  // Only one period has students, so there's no all-periods row: its own average stays.
+  assert.deepEqual(oneList({ groups: [grades.groups[0]], averages: [grades.averages[0]] }).averages.map((a) => a.label), ["p1"]);
+  // A filter that hides everyone in one period keeps the all-periods average.
+  assert.deepEqual(oneList(applyFilters(grades, { ...NO_FILTERS, students: ["cy"] }).grades).averages.map((a) => a.label), ["All periods"]);
+  // Nobody left: still nothing.
+  assert.deepEqual(oneList(applyFilters(grades, { ...NO_FILTERS, status: ["excused"] }).grades).groups, []);
+});
 
 test("no filters: nothing changes", () => {
   assert.equal(applyFilters(grades, NO_FILTERS).grades, grades);

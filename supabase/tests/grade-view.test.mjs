@@ -66,3 +66,17 @@ test('only the class\'s teacher, and only these values', async () => {
   await assert.rejects(s.as(x.t, "update public.courses set grade_view = 'points' where id = $1", [x.courseId]));
   assert.deepEqual([await classView(x.courseId), await itemView(x.practice)], ['mixed', null]);
 });
+
+test("group by period: on as today; only the class's teacher changes it", async () => {
+  const x = await setup();
+  const other = await createTeacher(s, admin);
+  const GROUP = 'select public.set_course_grades_by_period($1, $2)';
+  const on = async () => (await s.owner('select grades_by_period as v from public.courses where id = $1', [x.courseId]))[0].v;
+  assert.equal(await on(), true);
+  await s.as(x.t, GROUP, [x.courseId, false]);
+  assert.equal(await on(), false);
+  for (const who of [other, x.student]) await rejects(s.as(who, GROUP, [x.courseId, true]), '42501');
+  await rejects(s.as(x.t, GROUP, [x.courseId, null]), '22023');
+  await assert.rejects(s.as(x.t, 'update public.courses set grades_by_period = true where id = $1', [x.courseId]));
+  assert.equal(await on(), false);
+});

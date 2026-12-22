@@ -98,6 +98,15 @@ already does clears it. It only changes how a score is written: no score,
 average or export changes, and students don't see it. Class grade and Unit
 average are always percents. A new class starts with the first choice.
 
+## Group by period (Nic, Dec 22)
+
+With all periods showing, Grades has a **Group by period** checkbox, saved for
+the class and on to start with, as before. Off, it's one list by name: each
+student's period is under their name, and only the all-periods average is at
+the bottom. Export CSV follows the same order. No grade or average changes.
+With one period picked, or a class with only one, there's nothing to group, so
+the checkbox isn't there.
+
 ## How it's read
 
 The gradebook views show rows only to the class's teacher. `my_class_grade`

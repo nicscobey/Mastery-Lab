@@ -13,7 +13,7 @@ import {
   type GradeCell,
 } from "@/lib/grades";
 import { cellGrade, classGrade, unitAverage, type GradeSetup } from "@/lib/class-grade";
-import { applyFilters, readGradeFilters, type GradeFilters } from "@/lib/grade-filters";
+import { applyFilters, oneList, readGradeFilters, type GradeFilters } from "@/lib/grade-filters";
 import { itemGradeView, toCourseGradeView, toItemGradeView, type GradeView } from "@/lib/grade-view";
 import { getClassGradeSetup } from "@/lib/class-grade-data";
 import { getLab } from "@/lib/labs/registry";
@@ -116,8 +116,10 @@ export type ClassGrades = {
    * a column's grade or the unit average. It counts in the class grade.
    */
   extraCredit: { id: string; title: string; categoryId: string; categoryName: string; possible: number }[];
-  /** Grouped by period, by name within each. */
-  groups: { period: ClassPeriod; rows: GradesRow[] }[];
+  /** Whether the class groups by period. */
+  byPeriod: boolean;
+  /** Grouped by period, by name within each; or one list, with no period (byPeriod off, all periods). */
+  groups: { period: ClassPeriod | null; rows: GradesRow[] }[];
   averages: GradesAverageRow[];
   /** How the class grade is worked out: the categories, and whether they're weighted. */
   setup: GradeSetup;
@@ -359,7 +361,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     pastYear,
     practiceInUnit: inUnit.length,
   };
-  if (pastYear || shown.length === 0) return { ...base, columns: [], extraCredit: [], groups: [], averages: [], setup: { weighted: false, categories: [] }, uncategorized: [], filters: query.filters, options: { students: [], items: [] } };
+  if (pastYear || shown.length === 0) return { ...base, byPeriod: true, columns: [], extraCredit: [], groups: [], averages: [], setup: { weighted: false, categories: [] }, uncategorized: [], filters: query.filters, options: { students: [], items: [] } };
 
   const supabase = await createClient();
   const [cellsRes, labCellsRes, testCellsRes, videoCellsRes, handInCellsRes, enrollmentsRes, modesRes, setup, courseView, itemViews] = await Promise.all([
@@ -427,7 +429,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     ),
     allRows(() => supabase.from("assignments").select("id, mode").in("class_id", [...shownIds]).order("id")),
     getClassGradeSetup(courseId),
-    supabase.from("courses").select("grade_view").eq("id", courseId).single(),
+    supabase.from("courses").select("grade_view, grades_by_period").eq("id", courseId).single(),
     allRows(() => supabase.from("activities").select("id, grade_view").eq("course_id", courseId).not("grade_view", "is", null).order("id")),
   ]);
   if (cellsRes.error || labCellsRes.error || testCellsRes.error || videoCellsRes.error || handInCellsRes.error || enrollmentsRes.error || modesRes.error || courseView.error || itemViews.error) {
@@ -692,7 +694,8 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
   };
   // Last, so a filter never changes a grade or an average.
   const { grades, filters } = applyFilters({ columns, extraCredit, groups, averages }, query.filters);
-  return { ...base, ...grades, setup, uncategorized, filters, options };
+  const byPeriod = courseView.data.grades_by_period !== false;
+  return { ...base, ...(byPeriod || selected ? grades : oneList(grades)), byPeriod, setup, uncategorized, filters, options };
 }
 
 async function displayNames(supabase: Awaited<ReturnType<typeof createClient>>, ids: string[]) {

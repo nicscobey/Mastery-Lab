@@ -91,6 +91,17 @@ export function hasStatus(cell: GradeCell | null, status: StatusFilter): boolean
   }
 }
 
+/**
+ * "Group by period" off: every student in one list by name, with the
+ * all-periods average (or the one period's, when only one has students). Each
+ * row keeps its period, and its numbers.
+ */
+export function oneList<T extends Pick<ClassGrades, "groups" | "averages">>(grades: T): T {
+  if (grades.groups.length === 0) return grades;
+  const rows = grades.groups.flatMap((g) => g.rows).sort((a, b) => a.name.localeCompare(b.name) || a.periodLabel.localeCompare(b.periodLabel));
+  return { ...grades, groups: [{ period: null, rows }], averages: grades.averages.slice(-1) };
+}
+
 type Shown = Pick<ClassGrades, "columns" | "extraCredit" | "groups" | "averages">;
 
 /**

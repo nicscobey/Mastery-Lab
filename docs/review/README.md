@@ -29,11 +29,12 @@ Each has a recommended answer in the place named.
 
 Branch `claude/project-thread-g6ai23` (from `main`). Review and hand test:
 `docs/review/gradebook-feedback.md`; design: `docs/class-grade-design.md`.
-One migration, database first.
+Two migrations, database first.
 
 - Averages count work once it's handed in, graded and shared, due or not.
 - Filters on Grades, several at once, with search for students and items.
 - Points or percent for each item, with a default for the class.
+- Group by period can be turned off, for one list by name.
 - Period names stay visible when scrolling right; item names are links.
 - Dropdown arrows have room, everywhere in the app.
 

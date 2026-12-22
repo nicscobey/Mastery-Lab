@@ -9,33 +9,40 @@ Branch `claude/project-thread-g6ai23`, from `main` (`6712b54d`, with `1fb682b` m
   at once, with search. Export CSV follows them.
 - **Period names** stay visible when the table is scrolled right.
 - **Points or percent** for each item, with a default in Class settings.
+- **Group by period** can be turned off: one list by name, remembered for the
+  class. On to start with, as today.
 - **Item names** at the top link to the item's page.
 - **Dropdown arrows:** every dropdown in the app uses one arrow with room
   around it. An earlier polish pass fixed only buttons that open menus.
 - **More contrast** on Grades and Units is in `docs/roadmap.md` for later.
 
-## Migration
+## Migrations
 
 `20270219120000_mastery_lab_grade_view.sql`: two columns that say how scores
 are written (`courses.grade_view`, `activities.grade_view`), both starting as
 today, and two functions for the class's teacher. No score, grade or attempt
-is touched. **The database can go live before the code, and must.**
+is touched.
 
-`faster-my-tests` (`20270218120000`) is on `main` now and comes just before
-this one. The dry run before a deploy should list only
-`20270219120000_mastery_lab_grade_view.sql`. If it lists that one too, it isn't
-on the hosted database yet: stop and check before pushing.
+`20270219130000_mastery_lab_grades_by_period.sql`: one column for Group by
+period (`courses.grades_by_period`, on to start with) and one function for the
+class's teacher. Again no score, grade or attempt is touched.
 
-Spot check after pushing (`mixed` only; then 0; then two rows, `true`, `false`):
+**The database can go live before the code, and must.**
+
+`faster-my-tests` went live on Dec 22, just before these. They change none of
+the functions it replaced. The dry run before a deploy should list only these
+two; anything else, stop.
+
+Spot check after pushing (`mixed` and `true` only; then 0; then three rows, each `true`, `false`):
 
 ```sql
-select distinct grade_view from public.courses;
+select distinct grade_view, grades_by_period from public.courses;
 select count(*) from public.activities where grade_view is not null;
 select p.proname,
        has_function_privilege('authenticated', p.oid, 'execute') as signed_in,
        has_function_privilege('anon', p.oid, 'execute') as signed_out
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
- where n.nspname = 'public' and p.proname in ('set_course_grade_view', 'set_item_grade_view') order by 1;
+ where n.nspname = 'public' and p.proname in ('set_course_grade_view', 'set_item_grade_view', 'set_course_grades_by_period') order by 1;
 ```
 
 ## Decisions to look at
@@ -53,16 +60,18 @@ select p.proname,
 6. **The class's default starts as today:** points for assessments, percent for
    the rest. The other choices are Percent and Points.
 7. **Export CSV keeps percents**, whichever way the page shows scores.
-8. **Periods** are still picked with the chips, one or all, not several.
+8. **Group by period is remembered for the class**, not for one visit. Off, the
+   average for each period isn't shown, only the one for all periods.
+9. **Periods** are still picked with the chips, one or all, not several.
 
 ## Checks
 
 - **On GitHub, for every push:** typecheck, lint, unit tests, build, the
   database suite and the browser suite. Results:
   https://github.com/nicscobey/Mastery-Lab/actions?query=branch%3Aclaude%2Fproject-thread-g6ai23
-- **New tests:** averages and filters (unit), the two new functions as teacher,
+- **New tests:** averages and filters (unit), the three new functions as teacher,
   student and another teacher (database), and filters, points or percent,
-  scrolling and links (spec 09).
+  grouping, scrolling and links (spec 09).
 - **Not run yet:** the Mac-only tests (3D labs, photo hand-ins in WebKit). They
   run before a deploy.
 
@@ -77,5 +86,7 @@ select p.proname,
 5. Switch one column to **Points**. Is the switch easy to find without being in
    the way?
 6. In **Settings › Grades page**, pick Points. The other columns follow.
-7. Open any text editor, and look at Text color, Highlight and Box. The arrows
+7. With all periods showing, uncheck **Group by period**. Is one list, with the
+   period under each name, easy to read? Check it again to go back.
+8. Open any text editor, and look at Text color, Highlight and Box. The arrows
    have room. Do any other dropdowns look odd?
