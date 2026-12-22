@@ -134,7 +134,7 @@ const RPCS = [
   // Parents (20270215120100): the student's family code, the parent's link and read-only view.
   'make_family_code', 'my_family', 'link_family_code', 'my_linked_students', 'parent_student_view', 'student_parents', 'remove_parent_link',
   // The class grade: a student's own, one student's for their teacher, and the Grades table's setup.
-  'my_class_grade', 'student_class_grade', 'class_grade_setup',
+  'my_class_grade', 'student_class_grade', 'class_grade_setup', 'set_item_points',
 ].sort();
 // The daily calendar sync has no session: anon, and each refuses without the sync key.
 // The hand-in phone (H2) has no session either: each refuses without a live code.
@@ -285,7 +285,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 309 RPCs, 54 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 310 RPCs, 54 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

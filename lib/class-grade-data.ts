@@ -42,6 +42,7 @@ type RawItem = {
   test_kind: "quiz" | "test" | null;
   lab_id: string | null;
   graded: boolean;
+  points: number;
   opens_at: string;
   due_at: string | null;
   status: ClassGradeItem["status"];
@@ -81,6 +82,7 @@ function toStudentClassGrade(raw: Raw): StudentClassGrade {
         testKind: r.test_kind,
         labId: r.lab_id,
         graded: r.graded,
+        points: Number(r.points),
         opensAt: r.opens_at,
         dueAt: r.due_at,
         status: r.status,
@@ -102,7 +104,7 @@ function toStudentClassGrade(raw: Raw): StudentClassGrade {
     possible: Number(x.possible),
   }));
   const from = (some: ClassGradeItem[]) =>
-    classGrade(setup, some.map((i) => ({ categoryId: i.categoryId, grade: itemGrade(i) })), extra);
+    classGrade(setup, some.map((i) => ({ categoryId: i.categoryId, points: i.points, grade: itemGrade(i) })), extra);
   return {
     currentYear: raw.current_year,
     setup,
@@ -135,6 +137,8 @@ export async function getStudentClassGrade(courseId: string, studentId: string):
 export type ClassGradeTableSetup = GradeSetup & {
   /** Each class item's category. */
   categoryOf: Map<string, string>;
+  /** What each class item is worth. */
+  pointsOf: Map<string, number>;
   /** Extra credit that counts now, by student. */
   extraOf: Map<string, CountedExtra[]>;
   /** Counted scores students can't see yet: "period:item:student". */
@@ -149,6 +153,7 @@ export async function getClassGradeSetup(courseId: string): Promise<ClassGradeTa
   if (error || !data) throw new Error("Could not load this class's gradebook categories.");
   const raw = data as Pick<Raw, "weighted" | "categories"> & {
     item_categories: Record<string, string>;
+    item_points: Record<string, number>;
     extra: { student_id: string; category_id: string; points: number }[];
     hidden: string[];
   };
@@ -156,5 +161,49 @@ export async function getClassGradeSetup(courseId: string): Promise<ClassGradeTa
   for (const x of raw.extra) {
     extraOf.set(x.student_id, [...(extraOf.get(x.student_id) ?? []), { categoryId: x.category_id, points: Number(x.points) }]);
   }
-  return { ...toSetup(raw), categoryOf: new Map(Object.entries(raw.item_categories)), extraOf, hidden: new Set(raw.hidden) };
+  return {
+    ...toSetup(raw),
+    categoryOf: new Map(Object.entries(raw.item_categories)),
+    pointsOf: new Map(Object.entries(raw.item_points).map(([id, points]) => [id, Number(points)])),
+    extraOf,
+    hidden: new Set(raw.hidden),
+  };
+}
+
+export type ItemGrading = {
+  /** The class's gradebook categories, in order; empty before the teacher sets them up. */
+  categories: { id: string; name: string }[];
+  categoryId: string | null;
+  points: number;
+};
+
+/** An item's category and points, for its own page. Call after requireTeacher(). */
+export async function getItemGrading(courseId: string, activityId: string): Promise<ItemGrading> {
+  await io();
+  const supabase = await createClient();
+  const [categories, activity] = await Promise.all([
+    supabase.from("gradebook_categories").select("id, name").eq("course_id", courseId).order("position"),
+    supabase.from("activities").select("category_id, points").eq("id", activityId).single(),
+  ]);
+  if (categories.error || activity.error) throw new Error("Could not load this item's grade category.");
+  return {
+    categories: (categories.data ?? []).map((c) => ({ id: c.id as string, name: c.name as string })),
+    categoryId: (activity.data.category_id as string | null) ?? null,
+    points: Number(activity.data.points),
+  };
+}
+
+/** The class's categories and the one a new lab starts in, for the lab picker's Assign now. */
+export async function getLabPickerCategories(courseId: string): Promise<{ categories: { id: string; name: string }[]; labDefault: string | null }> {
+  await io();
+  const supabase = await createClient();
+  const [categories, defaults] = await Promise.all([
+    supabase.from("gradebook_categories").select("id, name").eq("course_id", courseId).order("position"),
+    supabase.rpc("course_defaults_of", { p_course_id: courseId }),
+  ]);
+  if (categories.error || defaults.error) throw new Error("Could not load the gradebook categories.");
+  return {
+    categories: (categories.data ?? []).map((c) => ({ id: c.id as string, name: c.name as string })),
+    labDefault: (defaults.data as { lab?: { category_id?: string | null } } | null)?.lab?.category_id ?? null,
+  };
 }

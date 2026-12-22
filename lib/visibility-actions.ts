@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireTeacher } from "@/lib/auth";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain, type DbError } from "@/lib/db-errors";
+import { getLab } from "@/lib/labs/registry";
 import { createClient } from "@/lib/supabase/server";
 
 // Show / hide from the Units list (docs/units-page-design.md §1, U1). Nothing
@@ -46,6 +47,10 @@ type Item = {
   resourceId: string | null;
   /** A heading or text (U2), a link or a file (U3). */
   noteId: string | null;
+  /** For a message about one of several. */
+  title: string | null;
+  /** In no category, in a class that has them: Not graded until it has one. */
+  uncategorized: boolean;
 };
 
 /** Shown by a flag, to the whole class, at once: resources, headings, text, links and files. */
@@ -75,12 +80,16 @@ function say(error: DbError): string {
 }
 
 async function loadItems(supabase: Supabase, courseId: string, activityIds: string[]): Promise<Item[] | null> {
-  const { data, error } = await supabase
-    .from("activities")
-    .select("id, kind, review_id, assessment_id, video_id, hand_in_id, resource_id, note_id")
-    .eq("course_id", courseId)
-    .in("id", activityIds);
-  if (error || !data || data.length !== activityIds.length) return null;
+  const [{ data, error }, categories] = await Promise.all([
+    supabase
+      .from("activities")
+      .select("id, kind, review_id, assessment_id, video_id, hand_in_id, resource_id, note_id, lab_id, category_id, videos(title), hand_ins(title)")
+      .eq("course_id", courseId)
+      .in("id", activityIds),
+    supabase.from("gradebook_categories").select("id").eq("course_id", courseId).limit(1),
+  ]);
+  if (error || categories.error || !data || data.length !== activityIds.length) return null;
+  const titleOf = (x: unknown) => (x as { title: string } | null)?.title ?? null;
   return data.map((a) => ({
     id: a.id as string,
     kind: a.kind as Item["kind"],
@@ -90,6 +99,8 @@ async function loadItems(supabase: Supabase, courseId: string, activityIds: stri
     handInId: (a.hand_in_id as string | null) ?? null,
     resourceId: (a.resource_id as string | null) ?? null,
     noteId: (a.note_id as string | null) ?? null,
+    title: a.lab_id ? (getLab(a.lab_id as string)?.name ?? null) : (titleOf(a.videos) ?? titleOf(a.hand_ins)),
+    uncategorized: a.category_id === null && (categories.data ?? []).length > 0,
   }));
 }
 
@@ -146,7 +157,7 @@ async function showOne(supabase: Supabase, item: Item, input: ShowInput): Promis
       ({ error } = await supabase.rpc("create_assignment", {
         p_review_id: item.reviewId,
         p_class_id: periodId,
-        p_mode: input.dueAt ? "graded" : "formative",
+        p_mode: input.dueAt && !item.uncategorized ? "graded" : "formative",
         p_opens_at: opensAt,
         p_due_at: input.dueAt,
         p_questions_per_attempt: 10,
@@ -258,7 +269,7 @@ export async function showItems(courseId: string, activityIds: string[], input: 
   const failed: string[] = [];
   for (const item of items) {
     const problem = await showOne(supabase, item, input);
-    if (problem) failed.push(problem);
+    if (problem) failed.push(items.length > 1 && item.title ? `${item.title}: ${problem}` : problem);
   }
   refresh(courseId);
   const shown = items.length - failed.length;
@@ -297,7 +308,7 @@ export async function hideItems(courseId: string, activityIds: string[], confirm
   const failed: string[] = [];
   for (const item of items) {
     const problem = await hideOne(supabase, item);
-    if (problem) failed.push(problem);
+    if (problem) failed.push(items.length > 1 && item.title ? `${item.title}: ${problem}` : problem);
   }
   refresh(courseId);
   const hidden = items.length - failed.length;

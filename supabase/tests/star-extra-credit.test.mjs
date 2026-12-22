@@ -38,6 +38,7 @@ async function setup() {
   const { id: review } = await one(t, 'select public.create_review($1, $2, $3, null) as id', [c.courseId, unit, 'Moles practice']);
   await s.as(t, 'select public.set_review_objectives($1, $2::uuid[])', [review, [skill]]);
   await s.as(t, 'select public.publish_review($1)', [review]);
+  await s.as(t, 'select public.set_item_category((select id from public.activities where review_id = $1), $2)', [review, categories[0].id]);
   const practice = await createAssignment(s, t, { reviewId: review, classId: p1.id, dueInSeconds: 86400 });
   const a = await enrollStudent(s, p1.code, 'a');
   const b = await enrollStudent(s, p1.code, 'b');
@@ -163,6 +164,7 @@ test('students: hidden until the due date unless the teacher shows it; the targe
   const { id: quick } = await one(x.t, 'select public.create_review($1, $2, $3, null) as id', [x.c.courseId, x.unit, 'Quick practice']);
   await s.as(x.t, 'select public.set_review_objectives($1, $2::uuid[])', [quick, [x.skill]]);
   await s.as(x.t, 'select public.publish_review($1)', [quick]);
+  await s.as(x.t, 'select public.set_item_category((select id from public.activities where review_id = $1), $2)', [quick, x.practiceCat]);
   await createAssignment(s, x.t, { reviewId: quick, classId: x.p1.id, dueInSeconds: 2 });
   await save(x.t, x.c.courseId, null, { review_id: quick, category_id: x.practiceCat, points: 1, star_target: 5 });
   assert.equal((await mine(x.a, x.c.courseId)).length, 0);

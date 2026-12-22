@@ -472,8 +472,8 @@ Periods and the School calendar.
   items are in it, remove.
 - **Weight the categories** switch; with it on, the total must be 100%
   ("Total 100% ✓", or what's missing). With it off, weights are hidden and
-  every graded item counts the same (docs/class-grade-design.md; this first
-  said "total points", which practice and labs don't have).
+  the grade is total points (docs/class-grade-design.md; practice and labs
+  have a Points setting for it).
 - **+ Add category**. Removing a category that has items asks which
   category they move to.
 - The order is used in Grades and reports. Names should match the

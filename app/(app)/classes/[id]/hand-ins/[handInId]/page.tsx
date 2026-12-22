@@ -7,6 +7,7 @@ import { MoreMenu } from "@/app/ui/assessment-after";
 import { HandInBuilder } from "@/app/ui/hand-in/hand-in-builder";
 import { VideoBuilderSkeleton } from "@/app/ui/video/video-builder-skeleton";
 import { requireTeacher } from "@/lib/auth";
+import { getItemGrading } from "@/lib/class-grade-data";
 import { getClassContent } from "@/lib/class-content";
 import { removeHandIn, setHandInArchived, setHandInPeriodArchived } from "@/lib/hand-in-actions";
 import { getHandInPage } from "@/lib/hand-in-data";
@@ -40,6 +41,7 @@ async function HandIn({ courseId, handInId, tab, isNew }: { courseId: string; ha
   const page = await getHandInPage(content, handInId);
   if (!page) notFound();
   const { handIn, periods, students, started } = page;
+  const grading = await getItemGrading(courseId, page.activityId);
   const unit = content.units.find((u) => u.id === page.unitId);
   const taken = new Set(periods.map((p) => p.periodId));
   const unassigned = content.periods.filter((p) => !p.archived && !taken.has(p.id)).map((p) => ({ id: p.id, label: p.label }));
@@ -104,6 +106,9 @@ async function HandIn({ courseId, handInId, tab, isNew }: { courseId: string; ha
       periods={periods}
       unassigned={unassigned}
       students={students}
+      activityId={page.activityId}
+      categories={grading.categories}
+      categoryId={grading.categoryId}
       initialTab={parseHandInTab(tab, periods.length > 0)}
       isNew={isNew}
       showTip={!tutorials.has("autosave_tip")}

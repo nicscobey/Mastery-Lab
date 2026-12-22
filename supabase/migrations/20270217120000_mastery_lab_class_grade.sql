@@ -1,9 +1,14 @@
 -- =============================================================================
 -- STEMwise: the class grade (docs/class-grade-design.md).
 --
--- New functions only: no table, column, view, stored score or existing
--- function changes. Can go live before the code.
+-- One new column (points for practice and labs, 10 until a teacher changes it)
+-- and new functions; duplicate_review also copies the points. No view or
+-- stored score changes. Can go live before the code.
 --
+--   activities.points             what a practice or a lab is worth. Every other
+--                                 kind has its own points, so it isn't used there
+--   private.item_points           what any item is worth in the class grade
+--   public.set_item_points        a practice's or lab's points (its teacher)
 --   private.class_grade_items     one student's graded items in a class, read
 --                                 from the gradebook views, so there is one
 --                                 set of grading rules
@@ -22,6 +27,92 @@
 -- and returns only their rows; my_class_grade always passes the caller's own
 -- id, after checking they are active in the class.
 -- =============================================================================
+
+alter table public.activities
+  add column points numeric(6,2) not null default 10
+    constraint activities_points_check check (points > 0 and points <= 1000);
+comment on column public.activities.points is
+  'What a practice or a lab is worth in the class grade. Tests, videos and hand-ins have their own points (private.item_points).';
+
+create function private.item_points(p_activity_id uuid)
+returns numeric
+language sql
+stable
+set search_path = ''
+as $$
+  select coalesce(case a.kind
+           when 'test' then (select sum(i.points * case when i.kind = 'random' then i.draw_count else 1 end)
+                               from public.assessment_items i where i.assessment_id = a.assessment_id)
+           when 'video' then (select sum(q.points) from public.video_questions q
+                               where q.video_id = a.video_id and q.kind in ('choice', 'number') and q.graded)
+           when 'handin' then (select h.points from public.hand_ins h where h.id = a.hand_in_id)
+           else a.points end, 0)
+    from public.activities a where a.id = p_activity_id;
+$$;
+
+create function public.set_item_points(p_activity_id uuid, p_points numeric)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid  uuid := private.require_role('teacher');
+  v_kind text;
+begin
+  select a.kind into v_kind from public.activities a where a.id = p_activity_id and a.teacher_id = v_uid;
+  if v_kind is null or v_kind not in ('practice', 'lab') then
+    perform private.deny();
+  end if;
+  if p_points is null or p_points <= 0 or p_points > 1000 or p_points <> round(p_points, 2) then
+    raise exception 'mastery_lab: use a number of points from 0.01 to 1000' using errcode = '22023';
+  end if;
+  update public.activities a set points = p_points where a.id = p_activity_id and a.points is distinct from p_points;
+end;
+$$;
+
+-- A copy is worth what its source is. Otherwise unchanged.
+create or replace function public.duplicate_review(p_review_id uuid)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_role('teacher');
+  v_act public.activities;
+  v_id  uuid;
+begin
+  if not exists (select 1 from public.reviews r where r.id = p_review_id and r.teacher_id = v_uid) then
+    perform private.deny();
+  end if;
+  select * into v_act from public.activities a where a.review_id = p_review_id;
+  perform private.lock_own_course(v_act.course_id, v_uid);
+  perform 1 from public.reviews r where r.id = p_review_id for share;                              -- L2 sh
+
+  insert into public.reviews (teacher_id, title, description, instructions_html, calculator, reference_sheet_ids)
+  select v_uid, r.title, r.description, r.instructions_html, r.calculator, r.reference_sheet_ids
+    from public.reviews r where r.id = p_review_id
+  returning id into v_id;
+
+  update public.activities a
+     set position = a.position + 1
+   where a.course_id = v_act.course_id and a.unit_id is not distinct from v_act.unit_id
+     and a.position > v_act.position;
+  insert into public.activities (teacher_id, course_id, unit_id, position, kind, review_id)
+  values (v_uid, v_act.course_id, v_act.unit_id, v_act.position + 1, 'practice', v_id);
+  update public.activities a set points = v_act.points where a.review_id = v_id;
+  -- The copy keeps its source's calculator and sheets, not the class defaults
+  -- activities_practice_defaults just gave the new draft.
+  update public.reviews r set calculator = src.calculator, reference_sheet_ids = src.reference_sheet_ids
+    from public.reviews src where r.id = v_id and src.id = p_review_id;
+
+  insert into public.review_objectives (review_id, objective_id, teacher_id, position)
+  select v_id, ro.objective_id, v_uid, ro.position
+  from public.review_objectives ro where ro.review_id = p_review_id;
+  return v_id;
+end;
+$$;
 
 create function private.class_grade_items(p_course_id uuid, p_student_id uuid, p_teacher_id uuid)
 returns jsonb
@@ -84,6 +175,7 @@ begin
            'review_id', act.review_id, 'assessment_id', act.assessment_id, 'video_id', act.video_id, 'hand_in_id', act.hand_in_id,
            'graded', c.graded, 'opens_at', c.opens_at, 'due_at', c.due_at, 'status', c.status,
            'grade_pct', c.grade_pct, 'score_pct', c.score_pct, 'earned', c.earned, 'possible', c.possible,
+           'points', private.item_points(act.id),
            'late_deduction', coalesce(c.late_deduction, 0), 'policy_on', c.policy_on, 'released', c.released,
            'shown', private.unit_shown(act.unit_id)) order by c.opens_at, c.item_id), '[]'::jsonb)
     into v_out
@@ -186,7 +278,8 @@ begin
       from jsonb_array_elements(v -> 'items') with ordinality x(i, n)
      -- Work in a unit that isn't shown, or that hasn't opened, is listed only once it counts.
      where ((i -> 'shown') = 'true'::jsonb and (i ->> 'opens_at')::timestamptz <= now())
-        or ((i -> 'released') = 'true'::jsonb and jsonb_typeof(i -> 'grade_pct') = 'number')));
+        or ((i -> 'released') = 'true'::jsonb
+            and (jsonb_typeof(i -> 'grade_pct') = 'number' or i ->> 'status' in ('submitted', 'handed_in', 'complete', 'proficient')))));
 end;
 $$;
 
@@ -225,6 +318,9 @@ begin
                      from public.gradebook_categories g where g.course_id = p_course_id),
     'item_categories', (select coalesce(jsonb_object_agg(a.id, a.category_id), '{}'::jsonb)
                           from public.activities a where a.course_id = p_course_id and a.category_id is not null),
+    'item_points', (select coalesce(jsonb_object_agg(a.id, private.item_points(a.id)), '{}'::jsonb)
+                      from public.activities a where a.course_id = p_course_id
+                       and a.kind in ('practice', 'lab', 'test', 'video', 'handin')),
     'extra', (select coalesce(jsonb_agg(jsonb_build_object('student_id', x.student_id, 'category_id', x.category_id, 'points', x.points)), '[]'::jsonb)
                 from private.class_grade_extra(p_course_id, null) x),
     -- Counted scores the student can't see yet: "period:item:student".
@@ -241,6 +337,9 @@ begin
 end;
 $$;
 
+revoke all on function private.item_points(uuid) from public, anon, authenticated, service_role;
+revoke all on function public.set_item_points(uuid, numeric) from public, anon, authenticated, service_role;
+grant execute on function public.set_item_points(uuid, numeric) to authenticated;
 revoke all on function private.class_grade_items(uuid, uuid, uuid) from public, anon, authenticated, service_role;
 revoke all on function private.class_grade_extra(uuid, uuid) from public, anon, authenticated, service_role;
 revoke all on function private.class_grade_of(uuid, uuid) from public, anon, authenticated, service_role;

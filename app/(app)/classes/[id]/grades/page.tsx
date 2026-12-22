@@ -113,10 +113,10 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
               <p className="text-sm text-slate-600" data-testid="class-grade-rule">
                 <span className="font-medium text-slate-900">Class grade:</span>{" "}
                 {grades.setup.categories.length === 0
-                  ? "every graded item counts the same."
+                  ? "points earned out of points possible."
                   : grades.setup.weighted
-                    ? `${grades.setup.categories.map((c) => `${c.name} ${c.weight}%`).join(" · ")}. A category with nothing graded yet is left out.`
-                    : "every graded item counts the same; categories only group them."}{" "}
+                    ? `${grades.setup.categories.map((c) => `${c.name} ${c.weight}%`).join(" · ")}. In each, points earned out of points possible.`
+                    : "points earned out of points possible; categories only group the items."}{" "}
                 <Link href={classSettingsPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
                   Change in Settings
                 </Link>

@@ -14,7 +14,7 @@ import {
   type CellStatus,
   type GradeCell,
 } from "@/lib/grades";
-import { classGrade, gradeText, type GradeSetup } from "@/lib/class-grade";
+import { itemGrade, classGrade, gradeText, type GradeSetup } from "@/lib/class-grade";
 import { getClassGradeSetup } from "@/lib/class-grade-data";
 import { getLab } from "@/lib/labs/registry";
 import { schoolYearFor } from "@/lib/school-year";
@@ -595,7 +595,8 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       const cell = pickCell(byKey.get(`${studentId}:${a.activityId}`) ?? [], periodId);
       return {
         categoryId: setup.categoryOf.get(a.activityId) ?? null,
-        grade: countedGrade(cell),
+        points: setup.pointsOf.get(a.activityId) ?? 0,
+        grade: cell && itemGrade({ graded: cell.mode === "graded", status: cell.status, gradePct: cell.gradePct, scorePct: cell.currentPct }),
         hidden: !!cell && setup.hidden.has(`${cell.periodId}:${a.activityId}:${studentId}`),
       };
     });

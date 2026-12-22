@@ -121,6 +121,32 @@ test('a quiz score not shared yet never reaches the student; once shared it does
   assert.deepEqual((await setupOf(x.t, x.c.courseId)).hidden, []);
 });
 
+test('a score shared while the quiz is still open reaches the student right away, with what the quiz is worth', async () => {
+  const x = await setup();
+  const aa = await assignQuiz(x, 'on_submit');
+  await sitQuiz(x, x.a, aa, true);
+  const i = item(await mine(x.a, x.c.courseId), aa);
+  assert.deepEqual([i.status, i.released, Number(i.score_pct), Number(i.points)], ['submitted', true, 100, 4]);
+});
+
+test('points: practice and labs are worth 10 until their teacher changes them; a copy keeps them', async () => {
+  const x = await setup();
+  const act = await x.act('review_id', x.review);
+  const worth = async (id) => Number((await setupOf(x.t, x.c.courseId)).item_points[id]);
+  assert.equal(await worth(act), 10);
+  assert.equal(await worth(await x.act('assessment_id', x.quiz)), 4);
+  assert.equal(await worth(await x.act('hand_in_id', x.work)), 10);
+  await s.as(x.t, 'select public.set_item_points($1, 25.5)', [act]);
+  assert.equal(await worth(act), 25.5);
+  const copy = (await one(x.t, 'select public.duplicate_review($1) as id', [x.review])).id;
+  assert.equal(await worth(await x.act('review_id', copy)), 25.5);
+  for (const bad of [0, -1, 1001, 1.234, null]) await rejects(s.as(x.t, 'select public.set_item_points($1, $2)', [act, bad]), '22023');
+  // A quiz has its own points; and only the item's teacher may.
+  await rejects(s.as(x.t, 'select public.set_item_points($1, 5)', [await x.act('assessment_id', x.quiz)]), '42501');
+  await rejects(s.as(await createTeacher(s, admin), 'select public.set_item_points($1, 5)', [act]), '42501');
+  await rejects(s.as(x.a, 'select public.set_item_points($1, 5)', [act]), '42501');
+});
+
 test('a hand-in looks the same to the student whether or not it has a hidden grade', async () => {
   const x = await setup();
   await s.as(x.t, "select public.save_hand_in_results_release($1, 'manual')", [x.work]);
@@ -187,6 +213,7 @@ test('work in a unit that isn\'t shown is listed only once it counts', async () 
   const quiz = (await one(x.t, "select public.create_test($1, $2, 'Secret quiz', 'quiz') as id", [x.c.courseId, unit])).id;
   await s.as(x.t, 'select public.create_test_question($1, null, $2, $3, 1, null, 4)', [quiz, 'Q', CHOICES]);
   await s.as(x.t, 'select public.publish_test($1)', [quiz]);
+  await s.as(x.t, 'select public.set_item_category($1, $2)', [await x.act('assessment_id', quiz), x.cats[1].id]);
   await s.as(x.t, "select public.assign_test($1, $2, now() - interval '1 hour', now() + interval '1 day', true, '{}', 'manual', false)", [quiz, x.p1.id]);
   await s.owner('update public.units set hidden = true where id = $1', [unit]);
   assert.ok(!JSON.stringify(await mine(x.a, x.c.courseId)).includes('Secret'));

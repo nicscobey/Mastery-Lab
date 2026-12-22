@@ -27,7 +27,7 @@ test("no policy (or nothing switched on): late work isn't marked down", () => {
 test("how grades work: weights, groups without weights, or one average", () => {
   assert.deepEqual(gradingLines({ weighted: true, categories: [{ name: "Tests", weight: 60 }] }), ["Your grade is made of these parts:"]);
   assert.deepEqual(gradingLines({ weighted: false, categories: [{ name: "Tests", weight: 0 }, { name: "Labs", weight: 0 }, { name: "Practice", weight: 0 }] }), [
-    "Graded work is grouped as Tests, Labs and Practice. Every graded item counts the same.",
+    "Graded work is grouped as Tests, Labs and Practice. Your grade is the points you earn out of the points possible, so bigger items count more.",
   ]);
   assert.match(gradingLines({ weighted: false, categories: [] })[0], /average/);
 });

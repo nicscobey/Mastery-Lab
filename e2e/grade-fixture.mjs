@@ -1,8 +1,9 @@
 // A class in the LOCAL database for the class grade (docs/class-grade-design.md):
 // weighted Practice 40 and Tests 60; Ana did the practice (100%) and got a
-// shared quiz (75%) and an unshared one (0%); Ben did nothing. A lab-like item
-// in no category: "Extra practice", done by neither. Prints
-// {"teacher","student","anaId","courseId","periodId"}.
+// shared quiz (75%) and an unshared one (0%); Ben did nothing. "Extra practice",
+// graded before the class had categories, is in none and done by neither. A
+// hand-in, "Write-up", and a lab in unit Moles aren't assigned yet. Prints
+// {"teacher","student","anaId","courseId","periodId","handInId","labId","looseId"}.
 //   node e2e/grade-fixture.mjs <password>
 import { localSupabase } from './local-supabase.mjs';
 
@@ -43,10 +44,6 @@ try {
   await s.as(t, 'select public.redeem_teacher_invite($1)', [code]);
   const { courseId, periods } = await createCourse(s, t, `Grades ${tag}`, ['Period 1']);
   const [p1] = periods;
-  await s.as(t, "select public.save_gradebook_categories($1, true, $2::jsonb, '{}'::jsonb)", [
-    courseId, JSON.stringify([{ id: null, name: 'Practice', weight: 40 }, { id: null, name: 'Tests', weight: 60 }]),
-  ]);
-  const cats = await s.owner('select id from public.gradebook_categories where course_id = $1 order by position', [courseId]);
   const ana = await account(studentEmail, 'Ana Ortiz');
   await s.as(ana, 'select public.join_class($1)', [p1.code]);
   await enrollStudent(s, p1.code, 'Ben');
@@ -58,10 +55,15 @@ try {
   const skill = await createObjective(s, t, 12, 'Moles', courseId);
   const review = await createPublishedReview(s, t, [skill.objectiveId], 'Moles practice', courseId);
   const loose = await createPublishedReview(s, t, [skill.objectiveId], 'Extra practice', courseId);
+  // Graded before the class had categories, so it's in none.
+  await createAssignment(s, t, { reviewId: loose, classId: p1.id, dueInSeconds: 12 });
+  await s.as(t, "select public.save_gradebook_categories($1, true, $2::jsonb, '{}'::jsonb)", [
+    courseId, JSON.stringify([{ id: null, name: 'Practice', weight: 40 }, { id: null, name: 'Tests', weight: 60 }]),
+  ]);
+  const cats = await s.owner('select id from public.gradebook_categories where course_id = $1 order by position', [courseId]);
   await setCategory('review_id', review, cats[0].id);
   const done = await createAssignment(s, t, { reviewId: review, classId: p1.id, dueInSeconds: 12 });
   await practice(s, ana, done, 10);
-  await createAssignment(s, t, { reviewId: loose, classId: p1.id, dueInSeconds: 12 });
 
   // A 4-question quiz with `right` answers right, closed; shared or not.
   const quiz = async (title, right, shared) => {
@@ -93,9 +95,12 @@ try {
   };
   await quiz('Shared quiz', 3, true);
   await quiz('Hidden quiz', 0, false);
+  const [{ id: handInId }] = await s.as(t, 'select public.new_hand_in($1, null, null, $2) as id', [courseId, 'Write-up']);
+  const [{ id: unit }] = await s.as(t, 'select public.create_unit($1, $2) as id', [courseId, 'Moles']);
+  const [{ id: labId }] = await s.as(t, 'select public.add_lab_activity($1, $2, $3) as id', [courseId, unit, 'titration']);
   // Both practices past due.
   await s.owner('select pg_sleep(greatest(0, extract(epoch from (select max(due_at) from public.assignments where class_id = $1) - clock_timestamp())) + 0.5)', [p1.id]);
-  process.stdout.write(JSON.stringify({ teacher: teacherEmail, student: studentEmail, anaId: ana, courseId, periodId: p1.id }));
+  process.stdout.write(JSON.stringify({ teacher: teacherEmail, student: studentEmail, anaId: ana, courseId, periodId: p1.id, handInId, labId, looseId: loose }));
 } finally {
   await s.close();
 }

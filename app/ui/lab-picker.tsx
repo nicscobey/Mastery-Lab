@@ -24,6 +24,7 @@ export function LabPicker({
   catalog,
   subject,
   periods,
+  gradeCategories,
   onDone,
 }: {
   courseId: string;
@@ -34,6 +35,7 @@ export function LabPicker({
   subject: string;
   /** The class's live periods, for Assign now. */
   periods: { id: string; label: string }[];
+  gradeCategories: { categories: { id: string; name: string }[]; labDefault: string | null };
   onDone: () => void;
 }) {
   const ofSubject = labsForPicker(subject, false, catalog);
@@ -98,7 +100,15 @@ export function LabPicker({
       </div>
 
       <div className="mt-4">
-        <AssignNow kind="lab" periods={periods} assign={assign} onAssignChange={setAssign} onCountChange={setCount} />
+        <AssignNow
+          kind="lab"
+          periods={periods}
+          assign={assign}
+          onAssignChange={setAssign}
+          onCountChange={setCount}
+          categories={gradeCategories.categories}
+          defaultCategoryId={gradeCategories.labDefault}
+        />
       </div>
 
       {error && (

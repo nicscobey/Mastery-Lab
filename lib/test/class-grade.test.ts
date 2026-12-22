@@ -9,7 +9,7 @@ const cats = [
 ];
 const w = { weighted: true, categories: cats };
 const u = { weighted: false, categories: cats };
-const it = (categoryId: string | null, grade: number | null) => ({ categoryId, grade });
+const it = (categoryId: string | null, grade: number | null, points = 10) => ({ categoryId, grade, points });
 
 test("weighted: each category's average by its weight, however many items it has", () => {
   const g = classGrade(w, [it("p", 100), it("p", 80), it("t", 70)]);
@@ -31,7 +31,19 @@ test("weights that don't add up to 100 still share the grade; all zero gives non
   assert.equal(classGrade(zero, [it("p", 100)]).overall, null);
 });
 
-test("not weighted, or no categories: every item counts the same", () => {
+test("bigger items count more: a 5/10 quiz and a 90/100 test are 95 of 110 points", () => {
+  const g = classGrade(w, [it("t", 50, 10), it("t", 90, 100)]);
+  assert.equal(g.overall?.toFixed(4), "86.3636");
+  assert.deepEqual([g.categories[1].earned, g.categories[1].possible, g.categories[1].counted], [95, 110, 2]);
+  // Weighted: a category's size doesn't change its share.
+  assert.equal(classGrade(w, [it("p", 100, 1), it("t", 50, 500)]).overall, 70);
+  // An item worth nothing can't be divided by.
+  assert.equal(classGrade(w, [it("t", 50, 0)]).overall, null);
+});
+
+test("not weighted, or no categories: all the points together", () => {
+  assert.equal(classGrade(u, [it("p", 100, 30), it("t", 60, 10)]).overall, 90);
+  assert.equal(classGrade({ weighted: false, categories: [] }, [it(null, 100, 30), it(null, 60, 10)]).overall, 90);
   assert.equal(classGrade(u, [it("p", 100), it("p", 80), it("t", 60)]).overall, 80);
   assert.equal(classGrade({ weighted: true, categories: [] }, [it(null, 100), it(null, 50), it(null, null)]).overall, 75);
 });
@@ -48,13 +60,14 @@ test("nothing counts yet: no grade, never 0", () => {
   assert.equal(classGrade({ weighted: false, categories: [] }, []).overall, null);
 });
 
-test("extra credit adds points to its category's average, over 100 too, only once something in it is graded", () => {
+test("extra credit adds points earned, not points possible, over 100 too, only once its category has a grade", () => {
   const extra = [{ categoryId: "p", points: 2 }];
-  assert.equal(classGrade(w, [it("p", 90), it("t", 70)], extra).overall?.toFixed(6), "78.800000");
+  // 9 of 10, plus 2: 110%.
+  assert.equal(classGrade(w, [it("p", 90), it("t", 70)], extra).overall?.toFixed(6), "86.000000");
+  assert.equal(classGrade(w, [it("p", 90, 100)], extra).overall, 92);
   assert.equal(classGrade(w, [it("t", 70)], extra).overall, 70);
-  assert.equal(classGrade(w, [it("p", 100)], extra).overall, 102);
-  // Not weighted: the category counts once per item, so 2 points on 1 item of 4 is half a point.
-  assert.equal(classGrade(u, [it("p", 80), it("t", 80), it("t", 80), it("t", 80)], extra).overall, 80.5);
+  assert.equal(classGrade(u, [it("p", 80), it("t", 80), it("t", 80), it("t", 80)], extra).overall, 85);
+  assert.equal(classGrade(u, [it("t", 80)], extra).overall, 80);
 });
 
 test("the number: one decimal, dropped when it's zero", () => {
@@ -62,7 +75,7 @@ test("the number: one decimal, dropped when it's zero", () => {
 });
 
 const base: ClassGradeItem = {
-  kind: "practice", itemId: "i", activityId: "a", periodId: "p1", categoryId: "p", title: "Moles", testKind: null, labId: null, graded: true,
+  kind: "practice", itemId: "i", activityId: "a", periodId: "p1", categoryId: "p", title: "Moles", testKind: null, labId: null, graded: true, points: 10,
   opensAt: "2026-12-01T08:00:00Z", dueAt: "2026-12-05T08:00:00Z", status: "graded", gradePct: 92, scorePct: 92, earned: null, possible: null,
   lateDeduction: 0, released: true,
 };
@@ -83,7 +96,15 @@ test("an item's status in words", () => {
   assert.deepEqual(words({ status: "not_started", gradePct: null, scorePct: null }), ["Not started", "Not due yet"]);
   assert.deepEqual(words({ status: "in_progress", gradePct: null, scorePct: 50 }), ["50% so far", "Counts after it’s due"]);
   assert.deepEqual(words({}, false), ["92%", "Doesn’t count toward your class grade"]);
-  assert.equal(itemGrade({ status: "score_hidden", gradePct: 100 }), null);
+  assert.equal(itemGrade({ graded: true, status: "score_hidden", gradePct: 100, scorePct: 100 }), null);
+});
+
+test("a score counts as soon as it's in; practice under way waits for its due date", () => {
+  const now = (status: ClassGradeItem["status"], scorePct: number | null, graded = true) => itemGrade({ graded, status, gradePct: null, scorePct });
+  assert.deepEqual([now("submitted", 75), now("handed_in", 88), now("complete", null), now("proficient", 100)], [75, 88, 100, 100]);
+  assert.deepEqual([now("in_progress", 50), now("not_started", null), now("score_pending", null), now("excused", null)], [null, null, null, null]);
+  assert.deepEqual([now("submitted", 75, false), now("proficient", 100, false)], [null, null], "not graded never counts");
+  assert.deepEqual(words({ kind: "test", status: "submitted", gradePct: null, scorePct: 75 }), ["75%", null]);
 });
 
 test("one row per item: the period they're in now; newest first by due date", () => {

@@ -1,5 +1,6 @@
 "use client";
 
+import { GradeCategoryRow, PICK_CATEGORY, type CategoryChoice } from "@/app/ui/item-grading";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState, useTransition } from "react";
 import { DateTimeInput } from "@/app/ui/assessment-periods";
@@ -105,6 +106,9 @@ export function VideoBuilder({
   const watched = students.filter((s) => s.status === "watched").length;
   const finished = students.filter((s) => s.finishedAt !== null).length;
   const graded = questions.filter((q) => q.kind !== "reflection" && q.graded).length;
+  const [categoryId, setCategoryId] = useState(video.categoryId);
+  // Only graded questions need a category; a video with none isn't graded.
+  const category = graded > 0 ? { courseId, activityId, categories, value: categoryId, onSaved: setCategoryId } : null;
   const statuses: Record<VideoTab, TabStatus> = {
     video: {
       tone: "done",
@@ -164,9 +168,11 @@ export function VideoBuilder({
             questions={questions}
             categories={categories}
             defaultCategoryId={defaultCategoryId}
+            category={categoryId}
+            onCategorySaved={setCategoryId}
           />
         ),
-        periods: <PeriodsPanel courseId={courseId} video={video} periods={periods} unassigned={unassigned} rowActions={rowActions} />,
+        periods: <PeriodsPanel courseId={courseId} video={video} periods={periods} unassigned={unassigned} rowActions={rowActions} category={category} />,
         results: (
           <ResultsPanel
             courseId={courseId}
@@ -462,6 +468,8 @@ function SettingsPanel({
   questions,
   categories,
   defaultCategoryId,
+  category: savedCategory,
+  onCategorySaved,
 }: {
   courseId: string;
   video: TeacherVideo;
@@ -469,6 +477,8 @@ function SettingsPanel({
   questions: TeacherQuestion[];
   categories: { id: string; name: string }[];
   defaultCategoryId: string | null;
+  category: string | null;
+  onCategorySaved: (categoryId: string | null) => void;
 }) {
   const [values, setValues] = useState({
     skipMode: video.skipMode,
@@ -479,7 +489,9 @@ function SettingsPanel({
     showAnswerAfter: video.showAnswerAfter,
     rewatchWithAnswers: video.rewatchWithAnswers,
   });
-  const [category, setCategory] = useState(video.categoryId ?? "");
+  // What was picked here, until it's saved (or refused).
+  const [pickedCategory, setPickedCategory] = useState<string | null>(null);
+  const category = pickedCategory ?? savedCategory ?? "";
   const changed = videoSettingsNotDefault(values);
   const tag = (k: Parameters<typeof changed.has>[0]) => (changed.has(k) ? <NotDefault /> : null);
   const speedId = useId();
@@ -487,7 +499,12 @@ function SettingsPanel({
   const categoryId = useId();
   const speed = useAutosave((v: number) => saveVideoSettings(courseId, video.id, { max_speed: v }));
   const tries = useAutosave((v: number | null) => saveVideoSettings(courseId, video.id, { tries_per_question: v }));
-  const cat = useAutosave((v: string | null) => setVideoCategory(courseId, activityId, v));
+  const cat = useAutosave(async (v: string | null) => {
+    const r = await setVideoCategory(courseId, activityId, v);
+    if (!r.error) onCategorySaved(v);
+    setPickedCategory(null);
+    return r;
+  });
   const disabled = video.archived;
   const graded = questions.filter((q) => q.kind !== "reflection" && q.graded).length;
   const hasQuestions = questions.length > 0 && video.source !== "drive";
@@ -510,13 +527,14 @@ function SettingsPanel({
             value={category}
             disabled={disabled}
             onChange={(e) => {
-              setCategory(e.target.value);
+              setPickedCategory(e.target.value);
               cat.saveNow(e.target.value || null);
             }}
             className={`${inputClass} mt-0 w-56`}
             data-testid="video-category"
           >
-            <option value="">No category</option>
+            {/* Graded questions keep the video in a category. */}
+            {(graded === 0 || category === "") && <option value="">{graded === 0 ? "No category" : "Choose a category"}</option>}
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -641,7 +659,9 @@ function PeriodsPanel({
   periods,
   unassigned,
   rowActions,
+  category,
 }: {
+  category: Category | null;
   courseId: string;
   video: TeacherVideo;
   periods: VideoPeriodRow[];
@@ -683,7 +703,7 @@ function PeriodsPanel({
           <p className="mt-2 text-xs text-slate-600">Not graded, so there&rsquo;s no late penalty. Due times show on students&rsquo; Home.</p>
         </section>
       )}
-      {!video.archived && unassigned.length > 0 && <AssignPlanner courseId={courseId} videoId={video.id} unassigned={unassigned} first={periods.length === 0} />}
+      {!video.archived && unassigned.length > 0 && <AssignPlanner courseId={courseId} videoId={video.id} unassigned={unassigned} first={periods.length === 0} category={category} />}
       {!video.archived && unassigned.length === 0 && periods.length > 0 && (
         <p className="text-sm text-slate-600">Assigned to every period of this class.</p>
       )}
@@ -746,7 +766,32 @@ function AssignedRow({ courseId, row, disabled, actions }: { courseId: string; r
   );
 }
 
-function AssignPlanner({ courseId, videoId, unassigned, first }: { courseId: string; videoId: string; unassigned: { id: string; label: string }[]; first: boolean }) {
+/** Its place in the gradebook (graded questions only), for the assign step. */
+type Category = {
+  courseId: string;
+  activityId: string;
+  categories: CategoryChoice[];
+  value: string | null;
+  onSaved: (categoryId: string) => void;
+};
+
+function AssignPlanner({
+  courseId,
+  videoId,
+  unassigned,
+  first,
+  category,
+}: {
+  courseId: string;
+  videoId: string;
+  unassigned: { id: string; label: string }[];
+  first: boolean;
+  category: Category | null;
+}) {
+  const needsCategory = category !== null && category.categories.length > 0 && category.value === null;
+  // Asked for here when it had none; it stays so the pick can be seen and changed.
+  const [asked, setAsked] = useState(false);
+  if (needsCategory && !asked) setAsked(true);
   const router = useRouter();
   const toast = useToast();
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(first ? unassigned.map((p) => p.id) : []));
@@ -755,7 +800,7 @@ function AssignPlanner({ courseId, videoId, unassigned, first }: { courseId: str
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const n = chosen.size;
-  const label = n === 0 ? "Choose periods" : `Assign to ${n} ${n === 1 ? "period" : "periods"}`;
+  const label = n === 0 ? "Choose periods" : needsCategory ? PICK_CATEGORY : `Assign to ${n} ${n === 1 ? "period" : "periods"}`;
   const submit = () => {
     if (n === 0) return;
     const opens = opensAt ?? new Date().toISOString();
@@ -815,12 +860,13 @@ function AssignPlanner({ courseId, videoId, unassigned, first }: { courseId: str
           <DateTimeInput label="Due" value={dueAt} onChange={setDueAt} placeholder="No due date" testId="video-assign-due" />
         </div>
       </div>
+      {asked && category && <GradeCategoryRow {...category} />}
       {error && (
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
           {error}
         </p>
       )}
-      <button type="button" className={primaryButtonClass} disabled={n === 0 || pending} onClick={submit} data-testid="video-assign-submit">
+      <button type="button" className={primaryButtonClass} disabled={n === 0 || needsCategory || pending} onClick={submit} data-testid="video-assign-submit">
         {pending ? "Assigning…" : label}
       </button>
     </section>

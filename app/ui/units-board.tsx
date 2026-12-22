@@ -123,6 +123,7 @@ export function UnitsBoard({
   catalog,
   subject,
   periods,
+  gradeCategories,
 }: {
   courseId: string;
   /** Units in order, then No unit (always last). */
@@ -139,6 +140,8 @@ export function UnitsBoard({
   subject: string;
   /** The class's live periods, for the picker's Assign now. */
   periods: { id: string; label: string }[];
+  /** For a graded lab's category in the picker's Assign now. */
+  gradeCategories: { categories: { id: string; name: string }[]; labDefault: string | null };
 }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>(initialFilter);
@@ -534,6 +537,7 @@ export function UnitsBoard({
           catalog={catalog}
           subject={subject}
           periods={periods}
+          gradeCategories={gradeCategories}
           onDone={() => setPicking(null)}
         />
       )}

@@ -11,8 +11,8 @@ import { classGradesPath, classSettingsPath, studentHandInPath, studentTestPath,
 // The class grade (docs/class-grade-design.md): the student's Grades page,
 // and the same breakdown on the teacher's page for one student.
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const points = (n: number) => String(Math.round(n * 100) / 100);
+const plural = (n: number, word: string, say: (n: number) => string = String) => `${say(n)} ${word}${n === 1 ? "" : "s"}`;
 
 /** Each category: its weight, average and how many items are in it. */
 function Categories({ categories, weighted }: { categories: CategoryGrade[]; weighted: boolean }) {
@@ -35,8 +35,8 @@ function Categories({ categories, weighted }: { categories: CategoryGrade[]; wei
                 <ProgressBar value={c.average} label={`${c.name} average`} />
               </div>
               <p className="mt-1.5 text-xs text-slate-500">
-                Average of {plural(c.counted, "graded item")}
-                {c.extra > 0 && `, with ${points(c.extra)} extra credit ${c.extra === 1 ? "point" : "points"} added`}
+                {points(c.earned)} of {plural(c.possible, "point", points)}, from {plural(c.counted, "graded item")}
+                {c.extra > 0 && `, with ${plural(c.extra, "extra credit point", points)}`}
               </p>
             </>
           )}
@@ -50,12 +50,12 @@ function Categories({ categories, weighted }: { categories: CategoryGrade[]; wei
 function HowItWorks({ g }: { g: StudentClassGrade }) {
   const { weighted, categories } = g.setup;
   const lines = [
-    "Work counts once it’s due. Until then your score so far doesn’t change your grade.",
+    "Work counts as soon as it’s graded and your teacher has shared the score. Practice counts once it’s due, or sooner if you’re proficient in every skill.",
     categories.length === 0
-      ? "Every graded item counts the same: your grade is their average."
+      ? "Your grade is the points you’ve earned out of the points possible, so bigger items count more."
       : weighted
-        ? "Each category is the average of its graded items, and counts for its share of the grade."
-        : "Every graded item counts the same. The categories only group them.",
+        ? "In each category, your score is the points you’ve earned out of the points possible, so bigger items count more. Then each category counts for its share of the grade."
+        : "Your grade is the points you’ve earned out of the points possible, so bigger items count more. The categories only group the items.",
     ...(weighted && categories.length > 0
       ? ["A category with nothing graded yet is left out, and the others share its part until something is graded."]
       : []),
@@ -109,6 +109,7 @@ function ItemRow({ item, g }: { item: ClassGradeItem; g: StudentClassGrade }) {
               {item.kind === "test" ? "closes" : "due"} <LocalTime value={item.dueAt} monthDay />
             </>
           )}
+          {!showPoints && item.points > 0 && `${category || item.dueAt ? " · " : ""}${plural(item.points, "point", points)}`}
         </p>
         {words.note && <p className="mt-0.5 text-sm text-slate-600">{words.note}</p>}
       </div>
@@ -149,7 +150,7 @@ export function MyGrades({ g }: { g: StudentClassGrade }) {
             {overall === null ? "No grade yet" : gradeText(overall)}
           </p>
           <p className="mt-2 text-sm text-slate-600">
-            {overall === null ? "Your grade starts once something you’ve been assigned is due and graded." : `From ${plural(counted, "graded item")}.`}
+            {overall === null ? "Your grade starts as soon as your first score is in and your teacher has shared it." : `From ${plural(counted, "graded item")}.`}
             {waiting > 0 && ` ${waiting === 1 ? "1 item you handed in isn’t" : `${waiting} items you handed in aren’t`} in it yet.`}
           </p>
         </section>
@@ -212,7 +213,7 @@ export function StudentGradeSummary({ g, courseId, name }: { g: StudentClassGrad
             Class grade
           </h2>
           <p className="mt-0.5 text-sm text-slate-600">
-            {overall === null ? "Nothing graded is past due yet." : `All units, from ${plural(counted, "graded item")} past due.`}
+            {overall === null ? "Nothing has a grade yet." : `All units, from ${plural(counted, "graded item")}.`}
           </p>
           {differs && (
             <p className="mt-0.5 text-sm text-slate-600" data-testid="student-sees">
@@ -237,10 +238,10 @@ export function StudentGradeSummary({ g, courseId, name }: { g: StudentClassGrad
       )}
       <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
         {categories.length === 0
-          ? "Every graded item counts the same. "
+          ? "Points earned out of points possible. "
           : g.setup.weighted
-            ? "A category with nothing graded yet is left out. "
-            : "Every graded item counts the same; categories only group them. "}
+            ? "In each category, points earned out of points possible. One with nothing graded yet is left out. "
+            : "Points earned out of points possible; categories only group the items. "}
         <Link href={classSettingsPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
           Change in Settings
         </Link>

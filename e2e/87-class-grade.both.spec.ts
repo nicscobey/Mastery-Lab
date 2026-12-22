@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
-import { closeTour, settled } from "./helpers";
+import { closeTour, settled, unit } from "./helpers";
 import { seed } from "./seed-data";
 
 // The class grade (docs/class-grade-design.md), on its own class
@@ -9,7 +9,7 @@ import { seed } from "./seed-data";
 // teacher, 100×.4 + 37.5×.6 = 62.5.
 test.describe.configure({ mode: "serial" });
 
-type Made = { teacher: string; student: string; anaId: string; courseId: string; periodId: string };
+type Made = { teacher: string; student: string; anaId: string; courseId: string; periodId: string; handInId: string; labId: string; looseId: string };
 let made: Made;
 test.beforeAll(() => {
   test.setTimeout(90_000);
@@ -39,6 +39,7 @@ test("a student's Grades page: the grade, categories, Missing first, and nothing
   const categories = page.getByTestId("grade-category");
   await expect(categories.nth(0)).toContainText("Practice · 40% of the grade");
   await expect(categories.nth(0)).toContainText("100%");
+  await expect(categories.nth(0)).toContainText("10 of 10 points, from 1 graded item");
   await expect(categories.nth(1)).toContainText("Tests · 60% of the grade");
   await expect(categories.nth(1)).toContainText("75%");
 
@@ -53,7 +54,7 @@ test("a student's Grades page: the grade, categories, Missing first, and nothing
   await expect(page.locator("body")).not.toContainText(/master/i);
 
   await page.getByText("How your grade is worked out").click();
-  await expect(page.getByTestId("how-grade-works")).toContainText("Each category is the average of its graded items");
+  await expect(page.getByTestId("how-grade-works")).toContainText("so bigger items count more");
   await items(page, "Moles practice").getByRole("link").click();
   await expect(page).toHaveURL(/\/assignments\//);
 });
@@ -97,7 +98,60 @@ test("the teacher: the column, what the student sees, the breakdown, and a categ
   await expect(page.getByTestId("toast")).toContainText("“Extra practice” now counts in Practice.");
   await expect(row.getByTestId("class-grade")).toContainText("42.5%");
   await expect(notice).toHaveCount(0);
-  await page.getByTestId("toast").getByRole("button", { name: "Undo" }).click();
-  await expect(row.getByTestId("class-grade")).toContainText("62.5%");
-  await expect(notice).toHaveCount(1);
+
+  // Worth 30 points, not 10, it counts for more: 10 of 40 is 25.
+  await page.goto(`/classes/${made.courseId}/practice/${made.looseId}?tab=settings`);
+  const points = page.getByTestId("item-points");
+  await points.fill("30");
+  await points.press("Enter");
+  await expect(page.getByTestId("practice-settings").getByText("Saved").first()).toBeVisible();
+  // It's graded in a period, so it can't lose its category: the choice goes back.
+  await page.getByTestId("category").selectOption({ label: "Not graded" });
+  await expect(page.getByText(/graded in a period, so it needs a category/)).toBeVisible();
+  await expect(page.getByTestId("category").locator("option:checked")).toContainText("Practice");
+  await page.goto(`/classes/${made.courseId}/grades?unit=all`);
+  await expect(row.getByTestId("class-grade")).toContainText("32.5%");
+});
+
+test("a hand-in and a lab need a category before they're assigned; picking one there is enough", async ({ page }) => {
+  await signIn(page, made.teacher);
+  await page.goto(`/classes/${made.courseId}/hand-ins/${made.handInId}?tab=periods`);
+  await closeTour(page);
+  const plan = page.getByTestId("hand-in-assign");
+  await expect(plan.getByTestId("hand-in-assign-submit")).toHaveText("Pick a grade category first");
+  await expect(plan.getByTestId("hand-in-assign-submit")).toBeDisabled();
+  await plan.getByLabel("Grade category").selectOption({ label: "Tests" });
+  await plan.getByRole("button", { name: "Assign to 1 period" }).click();
+  await expect(page.getByText("Assigned to every period of this class.")).toBeVisible();
+
+  await page.goto(`/classes/${made.courseId}/labs/${made.labId}`);
+  const form = page.getByTestId("lab-assign-form");
+  await expect(form.getByTestId("category-first")).toContainText("Graded work needs a category");
+  await expect(form.getByRole("button", { name: "Pick a grade category first" })).toBeDisabled();
+  await page.getByTestId("lab-item-grading").getByLabel("Grade category").selectOption({ label: "Practice" });
+  await expect(form.getByRole("button", { name: "Assign to 1 period" })).toBeEnabled();
+  await expect(form.getByTestId("category-first")).toHaveCount(0);
+});
+
+test("adding a lab with Assign now asks for its category too", async ({ page }) => {
+  await signIn(page, made.teacher);
+  await page.goto(`/classes/${made.courseId}/units`);
+  await closeTour(page);
+  await unit(page, "Moles").getByText("+ Add to unit").click();
+  await page.getByRole("button", { name: /^Lab here/ }).click();
+  const picker = page.getByTestId("lab-picker");
+  await picker.getByTestId("assign-now-toggle").check();
+  const category = picker.getByTestId("assign-now-category");
+  await expect(category.locator("option:checked")).toHaveText("Choose a category");
+  // Not graded needs none.
+  await picker.getByRole("radio", { name: /^Not graded/ }).check();
+  await expect(category).toHaveCount(0);
+  await picker.getByRole("radio", { name: /^Score/ }).check();
+  await category.selectOption({ label: "Practice" });
+  await picker.getByLabel("Due", { exact: true }).fill("2099-01-05T15:00");
+  await picker.getByTestId("lab-picker-add").first().click();
+  await expect(picker).toBeHidden();
+  await unit(page, "Moles").locator('a[href*="/labs/"]').last().click();
+  await expect(page.getByTestId("lab-item-grading").getByLabel("Grade category").locator("option:checked")).toHaveText("Practice");
+  await expect(page.getByTestId("lab-period-row")).toContainText("Graded on the score");
 });

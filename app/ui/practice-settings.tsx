@@ -15,6 +15,7 @@ import { SavedCheck, useAutosave } from "@/app/ui/save-status";
 import { useToast } from "@/app/ui/toast";
 import { CALCULATOR_CHOICES, defaultsBarText, type Calculator } from "@/lib/assessment-page";
 import { classSettingsPath } from "@/lib/paths";
+import { PointsRow } from "@/app/ui/item-grading";
 import { savePracticeCategory, savePracticeSettings } from "@/lib/practice-page-actions";
 import type { PracticeDefaults, PracticeSettings } from "@/lib/practice-page-data";
 import { GRADING_RULE, practiceSettingsSummary } from "@/lib/practice-page";
@@ -95,6 +96,9 @@ export function PracticeSettingsTab({
             disabled={archived}
             tag={tag("categoryId")}
           />
+          {(categories.length === 0 || values.categoryId !== null) && (
+            <PointsRow courseId={courseId} activityId={initial.activityId} value={initial.points} disabled={archived} />
+          )}
           <p className="py-4 text-sm text-slate-600" data-testid="grading-rule">
             {GRADING_RULE}
             {assigned > 0 && categories.length > 0 && " Periods already assigned keep whether they're graded."}
