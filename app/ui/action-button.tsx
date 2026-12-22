@@ -34,7 +34,7 @@ export function ActionButton({
     <form action={run} className="contents">
       <button
         type="submit"
-        disabled={pending} aria-busy={pending}
+        disabled={pending}
         aria-busy={pending}
         onClick={confirmMessage ? confirmSubmit({ message: confirmMessage, action: label, danger: tone === "danger" || undefined }) : undefined}
         className={`btn btn-small ${tones[tone]}`}

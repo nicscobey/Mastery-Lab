@@ -15,7 +15,7 @@ export function SignOutButton({ className = "" }: { className?: string }) {
   return (
     <button
       type="button"
-      disabled={pending} aria-busy={pending}
+      disabled={pending}
       aria-busy={pending}
       onClick={() =>
         startTransition(async () => {

@@ -3,6 +3,7 @@ import { expect, test, type Download, type Page } from "@playwright/test";
 import { unzipSync } from "fflate";
 import { PDFDocument } from "pdf-lib";
 import { gradeInDb, seedGraderClass, setReleaseInDb, type GraderClass } from "./grader-seed";
+import { acceptConfirm } from "./helpers";
 import { seed } from "./seed-data";
 
 // G2, what the student sees (docs/review/grader-student-view.md): before

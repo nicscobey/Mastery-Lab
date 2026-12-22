@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { acceptConfirm, cancelConfirm } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
 // Class-wide attempts (docs/one-page-builder-design.md §7, step 7 of §16):

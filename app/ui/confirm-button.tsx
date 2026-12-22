@@ -19,7 +19,7 @@ export function ConfirmButton({
   return (
     <button
       type="submit"
-      disabled={pending} aria-busy={pending}
+      disabled={pending}
       aria-busy={pending}
       className={className}
       onClick={confirmSubmit({ message: confirmMessage, action: children })}
