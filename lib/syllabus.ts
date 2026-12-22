@@ -1,3 +1,4 @@
+import { toLetters, type Letters } from "@/lib/letters";
 import { lateScore, latePoints, toLatePolicy, type LatePolicy } from "@/lib/late-policy";
 
 // The Syllabus tab (docs/resources-design.md §4, R4): the teacher's own text,
@@ -16,6 +17,8 @@ export type Syllabus = {
   updatedAt: string | null;
   weighted: boolean;
   categories: { name: string; weight: number }[];
+  /** The letter scale; null when the class shows no letters. */
+  letters: Letters | null;
   /** The policy grading uses; null when none is applied. */
   late: LatePolicy | null;
   units: string[];
@@ -36,6 +39,7 @@ export function toSyllabus(raw: unknown): Syllabus | null {
     updatedAt: typeof r.updated_at === "string" ? r.updated_at : null,
     weighted: r.weighted === true,
     categories: list<{ name: unknown; weight: unknown }>(r.categories).map((c) => ({ name: String(c.name), weight: Number(c.weight) })),
+    letters: toLetters(r.letters),
     late: r.late && typeof r.late === "object" ? toLatePolicy(r.late) : null,
     units: list<unknown>(r.units).map(String),
   };

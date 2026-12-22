@@ -80,6 +80,8 @@ export type GradesRow = {
   average: number | null;
   /** The class grade (docs/class-grade-design.md): every item in the class, whatever the filters show. */
   classGrade: number | null;
+  /** Its letter; null with no grade, or when the class shows none. */
+  letter: string | null;
   /** Scores left out of it because they aren't shared with the student yet. */
   notShared: number;
   /** Extra credit for stars (GS3), one per extraCredit column: points earned (0 when none). */
@@ -639,7 +641,8 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
         grade: cell?.unshared ? null : grade,
       };
     });
-    return { classGrade: classGrade(setup, counted, setup.extraOf.get(studentId) ?? []).overall, notShared };
+    const { overall, letter } = classGrade(setup, counted, setup.extraOf.get(studentId) ?? []);
+    return { classGrade: overall, letter, notShared };
   };
   const hasGrades = new Set(
     [...byKey].filter(([, cells]) => cells.some((c) => c.mode === "graded")).map(([key]) => key.split(":")[1]),

@@ -1,3 +1,4 @@
+import { letterFor, oneDecimal, type Letters } from "@/lib/letters";
 import { countedGrade, mean, pickCell, type CellStatus, type GradeCell } from "@/lib/grades";
 
 // The class grade (docs/class-grade-design.md): one calculation, for the
@@ -5,7 +6,12 @@ import { countedGrade, mean, pickCell, type CellStatus, type GradeCell } from "@
 // Pure functions, safe in client components; nothing here is stored.
 
 export type GradeCategory = { id: string; name: string; weight: number };
-export type GradeSetup = { weighted: boolean; categories: GradeCategory[] };
+export type GradeSetup = {
+  weighted: boolean;
+  categories: GradeCategory[];
+  /** The school's letter scale and rounding; null when the class shows no letters. */
+  letters?: Letters | null;
+};
 
 /** One item: its category, what it's worth, and its grade once it counts (null: it doesn't count yet). */
 export type CountedItem = { categoryId: string | null; points: number; grade: number | null };
@@ -27,6 +33,8 @@ export type CategoryGrade = GradeCategory & {
 export type ClassGrade = {
   /** Null until something counts. */
   overall: number | null;
+  /** Its letter; null with no grade, or when the class shows none. */
+  letter: string | null;
   /** Items in it. */
   counted: number;
   categories: CategoryGrade[];
@@ -57,9 +65,10 @@ function add(items: CountedItem[]): Total & { counted: number } {
  * category doesn't count once the class has them.
  */
 export function classGrade(setup: GradeSetup, items: CountedItem[], extra: CountedExtra[] = []): ClassGrade {
+  const withLetter = (g: Omit<ClassGrade, "letter">): ClassGrade => ({ ...g, letter: letterFor(g.overall, setup.letters ?? null) });
   if (setup.categories.length === 0) {
     const all = add(items);
-    return { overall: percentOf(all), counted: all.counted, categories: [] };
+    return withLetter({ overall: percentOf(all), counted: all.counted, categories: [] });
   }
   const categories = setup.categories.map((c): CategoryGrade => {
     const { earned, possible, counted } = add(items.filter((i) => i.categoryId === c.id));
@@ -70,7 +79,7 @@ export function classGrade(setup: GradeSetup, items: CountedItem[], extra: Count
   const counted = categories.reduce((n, c) => n + c.counted, 0);
   if (!setup.weighted) {
     const total = { earned: categories.reduce((n, c) => n + c.earned, 0), possible: categories.reduce((n, c) => n + c.possible, 0) };
-    return { overall: percentOf(total), counted, categories };
+    return withLetter({ overall: percentOf(total), counted, categories });
   }
   let sum = 0;
   let weights = 0;
@@ -79,11 +88,11 @@ export function classGrade(setup: GradeSetup, items: CountedItem[], extra: Count
     sum += c.weight * c.average;
     weights += c.weight;
   }
-  return { overall: weights > 0 ? sum / weights : null, counted, categories };
+  return withLetter({ overall: weights > 0 ? sum / weights : null, counted, categories });
 }
 
 /** "89.6%", "90%": one decimal place, dropped when it's zero. */
-export const gradeText = (n: number) => `${Math.round(n * 10) / 10}%`;
+export const gradeText = (n: number) => `${oneDecimal(n)}%`;
 
 // ---------------------------------------------------------------------------
 // One student's items (my_class_grade, student_class_grade)

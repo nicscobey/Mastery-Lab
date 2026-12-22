@@ -9,6 +9,7 @@ import {
   type CountedExtra,
   type GradeSetup,
 } from "@/lib/class-grade";
+import { toLetters } from "@/lib/letters";
 import { getLab } from "@/lib/labs/registry";
 import { createClient } from "@/lib/supabase/server";
 
@@ -54,6 +55,7 @@ type RawItem = {
 type Raw = {
   current_year: boolean;
   weighted: boolean;
+  letters: unknown;
   categories: { id: string; name: string; weight: number }[];
   periods: string[];
   items: RawItem[];
@@ -61,8 +63,9 @@ type Raw = {
 };
 
 const num = (n: number | null) => (n === null ? null : Number(n));
-const toSetup = (r: Pick<Raw, "weighted" | "categories">): GradeSetup => ({
+const toSetup = (r: Pick<Raw, "weighted" | "letters" | "categories">): GradeSetup => ({
   weighted: r.weighted,
+  letters: toLetters(r.letters),
   categories: r.categories.map((c) => ({ id: c.id, name: c.name, weight: Number(c.weight) })),
 });
 
@@ -150,7 +153,7 @@ export async function getClassGradeSetup(courseId: string): Promise<ClassGradeTa
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("class_grade_setup", { p_course_id: courseId });
   if (error || !data) throw new Error("Could not load this class's gradebook categories.");
-  const raw = data as Pick<Raw, "weighted" | "categories"> & {
+  const raw = data as Pick<Raw, "weighted" | "letters" | "categories"> & {
     item_categories: Record<string, string>;
     item_points: Record<string, number>;
     extra: { student_id: string; category_id: string; points: number }[];

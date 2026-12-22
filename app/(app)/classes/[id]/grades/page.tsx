@@ -16,6 +16,7 @@ import { UncategorizedItems } from "@/app/ui/uncategorized-items";
 import { requireUser } from "@/lib/auth";
 import { getMyClassGrade } from "@/lib/class-grade-data";
 import { filterCount, NO_FILTERS, type GradeFilters } from "@/lib/grade-filters";
+import { scaleText } from "@/lib/letters";
 import { getClassGrades, readGradesQuery, type GradesQuery } from "@/lib/grades-data";
 import { classGradesCsvPath, classGradesPath, classSettingsPath } from "@/lib/paths";
 import { formatSchoolYear } from "@/lib/school-year";
@@ -132,6 +133,7 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
                   : grades.setup.weighted
                     ? `${grades.setup.categories.map((c) => `${c.name} ${c.weight}%`).join(" · ")}. In each, points earned out of points possible.`
                     : "points earned out of points possible; categories only group the items."}{" "}
+                {grades.setup.letters && `Letters: ${scaleText(grades.setup.letters.scale)}. `}
                 Work counts once it&rsquo;s handed in, graded and shared, due or not. Missing work counts once it&rsquo;s past due.{" "}
                 <Link href={classSettingsPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
                   Change in Settings

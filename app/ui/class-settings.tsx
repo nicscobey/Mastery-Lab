@@ -6,6 +6,7 @@ import { Card } from "@/app/ui/card";
 import { CodeLockControl } from "@/app/ui/code-lock-control";
 import { GameModeSettings } from "@/app/ui/game-mode-settings";
 import { GradeViewSetting } from "@/app/ui/grade-view-controls";
+import { LetterSetting } from "@/app/ui/letter-setting";
 import { UnitViewSetting } from "@/app/ui/unit-view-setting";
 import { PhotoCheckSettings } from "@/app/ui/photo-check-settings";
 import type { Sharpness } from "@/lib/hand-in/settings";
@@ -39,6 +40,7 @@ import type { GameSettings } from "@/lib/game-settings";
 import type { GradebookSettings } from "@/lib/gradebook-data";
 import type { LatePolicyState } from "@/lib/late-policy";
 import type { CourseGradeView } from "@/lib/grade-view";
+import type { CourseGrading } from "@/lib/letters-data";
 import type { UnitView } from "@/lib/unit-weeks";
 import { courseImportPath, managePeriodsPath } from "@/lib/paths";
 import { CREDIT_LABELS, TRIES_CHOICES, triesFromValue, triesValue } from "@/lib/video-questions";
@@ -60,6 +62,7 @@ export function ClassSettings({
   game,
   unitView = "list",
   gradeView,
+  letters,
   photoCheck,
 }: {
   courseId: string;
@@ -72,6 +75,8 @@ export function ClassSettings({
   unitView?: UnitView;
   /** How the Grades page writes scores. */
   gradeView: CourseGradeView;
+  /** Letter grades: the class's switch and the school's scale. */
+  letters: CourseGrading;
   /** The class's photo check for hand-ins. */
   photoCheck: Sharpness;
 }) {
@@ -99,6 +104,7 @@ export function ClassSettings({
               There&rsquo;s no Save button: STEMwise saves every change as you make it.
             </OneTimeTip>
             <Categories courseId={courseId} settings={settings} onSaved={setSaved} />
+            <LetterSetting courseId={courseId} initial={letters} />
             <GradeViewSetting courseId={courseId} initial={gradeView} />
             <LatePolicyCard courseId={courseId} initial={latePolicy} />
             <Defaults courseId={courseId} defaults={settings.defaults} drafts={settings.drafts} categories={saved} sheets={sheets} />

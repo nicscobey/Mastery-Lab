@@ -13,7 +13,7 @@ const column = (id: string, over: Partial<GradesColumn>): GradesColumn => ({
   view: "percent", worth: 10, ...over,
 });
 const student = (id: string, periodId: string, cells: (GradeCell | null)[]): GradesRow => ({
-  studentId: id, name: id, periodId, periodLabel: periodId, cells, average: 50, classGrade: 50, notShared: 0, extra: [1],
+  studentId: id, name: id, periodId, periodLabel: periodId, cells, average: 50, classGrade: 50, letter: "F", notShared: 0, extra: [1],
 });
 const period = (id: string) => ({ id, label: id }) as ClassGrades["groups"][number]["period"];
 const average = (label: string) => ({

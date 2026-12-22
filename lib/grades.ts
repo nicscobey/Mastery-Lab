@@ -224,11 +224,13 @@ export function columnDue(assignments: { mode: "formative" | "graded"; dueAt: st
 
 export type CsvInput = {
   columns: { title: string }[];
-  rows: { name: string; period: string; cells: (GradeCell | null)[]; extra?: number[]; classGrade?: number | null; average?: number | null }[];
+  rows: { name: string; period: string; cells: (GradeCell | null)[]; extra?: number[]; classGrade?: number | null; letter?: string | null; average?: number | null }[];
   /** The unit average (each row's `average`); null leaves it out (All units: the class grade says it). */
   averageLabel: string | null;
   /** Adds a Class grade column after Period (docs/class-grade-design.md). */
   withClassGrade?: boolean;
+  /** Adds a Letter grade column after it. */
+  withLetter?: boolean;
   /** Extra credit for stars (GS3): their own columns, after the counts; never in the average. */
   extraColumns?: { title: string }[];
 };
@@ -240,11 +242,12 @@ export type CsvInput = {
  * whose score is pending; EX when it's excused), the unit average
  * (graded and shared work), and counts of Missing and Late.
  */
-export function gradesCsv({ columns, rows, averageLabel, withClassGrade = false, extraColumns = [] }: CsvInput): string {
+export function gradesCsv({ columns, rows, averageLabel, withClassGrade = false, withLetter = false, extraColumns = [] }: CsvInput): string {
   const header = [
     "Student",
     "Period",
     ...(withClassGrade ? ["Class grade"] : []),
+    ...(withLetter ? ["Letter grade"] : []),
     ...columns.map((c) => c.title),
     ...(averageLabel === null ? [] : [averageLabel]),
     "Missing",
@@ -266,6 +269,7 @@ export function gradesCsv({ columns, rows, averageLabel, withClassGrade = false,
       r.name,
       r.period,
       ...(withClassGrade ? [r.classGrade == null ? "" : number(r.classGrade)] : []),
+      ...(withLetter ? [r.letter ?? ""] : []),
       ...values,
       ...(averageLabel === null ? [] : [r.average == null ? "" : number(r.average)]),
       String(r.cells.filter((c) => c?.status === "missing").length),

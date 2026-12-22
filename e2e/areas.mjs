@@ -69,6 +69,7 @@ export const SPEC_PAGES = {
   '43-early-clicks.both': ['', 'classes/*/tests/**', 'classes/*/practice/**'],
   '44-long-lists': ['classes/*/grades/**', 'classes/*/units/**', 'classes/*', 'login'],
   '45-course-import.both': ['classes/*/import/**', 'classes/*/units/**', 'api/course-imports/**'],
+  '89-letter-grades.both': ['login', 'admin', 'classes/*/grades/**', 'classes/*/settings/**', 'classes/*/students/*/**'],
   '87-class-grade.both': ['login', 'classes/*', 'classes/*/grades/**', 'classes/*/students/*/**'],
   '46-change-period.both': ['assignments/*/**', 'classes/*/grades/**', 'classes/*/students/**', 'login'],
 };

@@ -105,10 +105,11 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                   <td className="border-r border-slate-200 px-1.5 py-1" data-testid="class-grade">
                     <Link
                       href={`${studentPath(courseId, r.studentId, { period: selected?.id })}#class-grade`}
-                      aria-label={`${r.name}: class grade ${r.classGrade === null ? "not yet" : gradeText(r.classGrade)}, how it's worked out`}
+                      aria-label={`${r.name}: class grade ${r.classGrade === null ? "not yet" : `${gradeText(r.classGrade)}${r.letter ? `, ${r.letter}` : ""}`}, how it's worked out`}
                       className="block rounded-md px-1.5 py-1.5 font-semibold tabular-nums text-slate-900 hover:ring-1 hover:ring-brand-300"
                     >
                       {r.classGrade === null ? <span className="font-normal text-slate-500">None yet</span> : gradeText(r.classGrade)}
+                      {r.letter && <span className="ml-2" data-testid="letter">{r.letter}</span>}
                       {r.notShared > 0 && (
                         <span className="block text-xs font-normal text-slate-500">
                           {r.notShared === 1 ? "1 score not shared" : `${r.notShared} scores not shared`}

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Card } from "@/app/ui/card";
 import { LocalTime } from "@/app/ui/local-time";
+import { LetterScale } from "@/app/ui/letter-scale";
 import { ProgressBar } from "@/app/ui/progress-bar";
 import { assignmentPath, KindLabel, ROW_LINK } from "@/app/ui/student-work";
 import { gradeText, itemGrade, itemWords, type CategoryGrade, type ClassGradeItem } from "@/lib/class-grade";
@@ -48,7 +49,7 @@ function Categories({ categories, weighted }: { categories: CategoryGrade[]; wei
 
 /** How the number is worked out, in words. */
 function HowItWorks({ g }: { g: StudentClassGrade }) {
-  const { weighted, categories } = g.setup;
+  const { weighted, categories, letters } = g.setup;
   const lines = [
     "Work counts as soon as it’s graded and your teacher has shared the score. Practice counts once it’s due, or sooner if you’re proficient in every skill.",
     categories.length === 0
@@ -70,6 +71,7 @@ function HowItWorks({ g }: { g: StudentClassGrade }) {
           <li key={l}>{l}</li>
         ))}
       </ul>
+      {letters && <LetterScale letters={letters} className="mt-3" />}
     </details>
   );
 }
@@ -134,7 +136,7 @@ export function MyGrades({ g }: { g: StudentClassGrade }) {
   if (g.items.length === 0) {
     return <Empty>No graded work yet. Your grades will show here once your teacher assigns something that counts.</Empty>;
   }
-  const { overall, counted, categories } = g.grade;
+  const { overall, letter, counted, categories } = g.grade;
   const missing = g.items.filter((i) => i.status === "missing");
   const rest = g.items.filter((i) => i.status !== "missing");
   const waiting = g.items.filter((i) => i.status === "score_hidden" || i.status === "score_pending" || i.status === "late_score_pending").length;
@@ -146,8 +148,13 @@ export function MyGrades({ g }: { g: StudentClassGrade }) {
           <h2 id="class-grade" className="text-sm font-medium text-slate-600">
             Class grade so far
           </h2>
-          <p className={`mt-1 font-semibold tracking-tight tabular-nums text-slate-900 ${overall === null ? "text-2xl" : "text-5xl"}`} data-testid="class-grade-number">
-            {overall === null ? "No grade yet" : gradeText(overall)}
+          <p className={`mt-1 font-semibold tracking-tight tabular-nums text-slate-900 ${overall === null ? "text-2xl" : "text-5xl"}`}>
+            <span data-testid="class-grade-number">{overall === null ? "No grade yet" : gradeText(overall)}</span>
+            {letter && (
+              <span className="ml-4" data-testid="class-grade-letter">
+                {letter}
+              </span>
+            )}
           </p>
           <p className="mt-2 text-sm text-slate-600">
             {overall === null ? "Your grade starts as soon as your first score is in and your teacher has shared it." : `From ${plural(counted, "graded item")}.`}
@@ -196,7 +203,7 @@ function Empty({ children }: { children: React.ReactNode }) {
 /** One student's class grade, for the teacher: the number the student sees too, and the categories. */
 export function StudentGradeSummary({ g, courseId }: { g: StudentClassGrade; courseId: string }) {
   if (!g.currentYear) return null;
-  const { overall, counted, categories } = g.grade;
+  const { overall, letter, counted, categories } = g.grade;
   const notShared = g.items.filter((i) => !i.released && itemGrade(i) !== null).length;
   const uncounted = g.setup.categories.length === 0 ? 0 : g.items.filter((i) => i.categoryId === null && i.released && itemGrade(i) !== null).length;
   return (
@@ -227,7 +234,9 @@ export function StudentGradeSummary({ g, courseId }: { g: StudentClassGrade; cou
             </p>
           )}
         </div>
-        <p className="text-3xl font-semibold tabular-nums text-slate-900">{overall === null ? "—" : gradeText(overall)}</p>
+        <p className="text-3xl font-semibold tabular-nums text-slate-900">{overall === null ? "—" : gradeText(overall)}
+          {letter && <span className="ml-3" data-testid="letter">{letter}</span>}
+        </p>
       </header>
       {categories.length > 0 && (
         <div className="border-t border-slate-100">
