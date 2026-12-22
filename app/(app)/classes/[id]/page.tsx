@@ -21,7 +21,7 @@ import { getWatchList } from "@/lib/dashboard";
 import { getCoursePeriodRace } from "@/lib/game-data";
 import { getMyStarExtraCredit } from "@/lib/star-extra-credit-data";
 import { leftText } from "@/lib/semester-close";
-import { getSemesterState } from "@/lib/semester-close-data";
+import { getClosedUnits, getSemesterState } from "@/lib/semester-close-data";
 import { termName } from "@/lib/semesters";
 import {
   classGradesPath,
@@ -384,13 +384,13 @@ async function StudentClassDetail({ userId, id, unit, view }: { userId: string; 
   if (!found) notFound();
   if (found.kind === "period") redirect(`/classes/${found.courseId}`);
   if (found.status !== "active") return <StudentClassGone name={found.name} archived={found.status === "archived"} />;
-  const [courses, extraCredit] = await Promise.all([getStudentCourses(userId), getMyStarExtraCredit(id)]);
+  const [courses, extraCredit, closedUnits] = await Promise.all([getStudentCourses(userId), getMyStarExtraCredit(id), getClosedUnits(id)]);
   const course = courses.find((c) => c.id === id);
   if (!course) notFound();
   return (
     <>
       <StudentClassHeader course={course} tab="work" />
-      <UnitWork course={course} openUnit={unit} view={studentUnitView(course.unitView ?? "list", course.canSwitchUnitView === true, view)} extraCredit={extraCredit} />
+      <UnitWork course={course} openUnit={unit} view={studentUnitView(course.unitView ?? "list", course.canSwitchUnitView === true, view)} extraCredit={extraCredit} closedUnits={closedUnits} />
     </>
   );
 }

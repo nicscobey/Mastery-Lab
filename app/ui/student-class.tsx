@@ -13,6 +13,7 @@ import { openUnitId, skillsWord } from "@/lib/student-pages";
 import type { StudentAssignment, StudentCourse, StudentNoteItem, StudentResourceItem, StudentSkill, StudentUpcomingItem } from "@/lib/student-pages-data";
 import { statusWord, upNext } from "@/lib/student-unit-page";
 import { fileKindText, fileSizeText } from "@/lib/rich-render";
+import { TERMS, termName, type Term } from "@/lib/semesters";
 import { siteName, unitFilePath } from "@/lib/unit-links";
 import { headingDates } from "@/lib/unit-notes";
 import { leadRowLabel, WEEK_COLUMNS, weekRows, type UnitView } from "@/lib/unit-weeks";
@@ -136,19 +137,109 @@ export function UnitWork({
   openUnit = null,
   view = "list",
   extraCredit = [],
+  closedUnits = {},
 }: {
   course: StudentCourse;
   openUnit?: string | null;
   view?: UnitView;
   extraCredit?: MyExtraCredit[];
+  /** Units whose work all counts in a closed semester, which fold up together. */
+  closedUnits?: Record<string, Term>;
 }) {
   const groups = unitGroups(course);
   // "‹ Unit" on an item page comes back with that unit open (U4).
   const asked = openUnit && groups.some((g) => g.id === openUnit) ? openUnit : null;
+  const active = groups.filter((g) => !closedUnits[g.id]);
   const openId = asked ?? openUnitId(
-    groups.map((g) => ({ id: g.id, open: g.assignments.filter((a) => a.state === "open") })),
+    active.map((g) => ({ id: g.id, open: g.assignments.filter((a) => a.state === "open") })),
     course.currentUnitId,
-  ) ?? groups[0]?.id;
+  ) ?? active[0]?.id;
+
+  const unit = (g: UnitGroup) => {
+    const proficient = g.skills.filter((s) => s.state === "proficient").length;
+    const done = g.assignments.filter((a) => a.state === "done").length;
+    const isCurrent = g.id === course.currentUnitId;
+    return (
+      <details
+        key={g.id}
+        id={`unit-${g.id}`}
+        open={g.id === openId}
+        className="group overflow-hidden rounded-xl border border-slate-300 bg-white shadow-xs"
+        data-testid="student-unit"
+      >
+        <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-5 py-4 hover:bg-slate-50">
+          <span className="flex items-center gap-2">
+            <span className="font-semibold text-slate-900">{g.title}</span>
+            {isCurrent && <StatusBadge tone="accent">Current</StatusBadge>}
+          </span>
+          <span className="text-sm text-slate-500">
+            {g.skills.length > 0 && `Proficient in ${proficient} of ${g.skills.length} ${skillsWord(g.skills.length)} · `}
+            {g.assignments.length > 0
+              ? done === g.assignments.length
+                ? `All ${done} done`
+                : `${done} of ${g.assignments.length} done`
+              : g.resources.length + toOpen(g) > 0
+                ? `${g.resources.length + toOpen(g)} to read`
+                : "Nothing to do yet"}
+          </span>
+        </summary>
+        <div className="border-t border-slate-100">
+          {g.overviewHtml && (
+            <RichContent html={g.overviewHtml} level="full" className="px-5 pt-4 text-sm text-slate-700" testId="unit-overview" />
+          )}
+          {g.skills.length > 0 && (
+            <div className="px-5 py-4" data-testid="my-skills-here">
+              <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">My skills here</h3>
+              <p className="mt-1 text-sm text-slate-700">
+                You&rsquo;re proficient in{" "}
+                <strong>
+                  {proficient} of {g.skills.length} {skillsWord(g.skills.length)}
+                </strong>{" "}
+                ·{" "}
+                <Link href={studentSkillsPath(course.id)} className="font-medium text-brand-700 hover:text-brand-800">
+                  What to practice next
+                </Link>
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {g.skills.map((s) => (
+                  <SkillChip key={s.id} skill={s} />
+                ))}
+              </div>
+            </div>
+          )}
+          {view === "week" ? (
+            <StudentWeek g={g} />
+          ) : (
+          <ul className="divide-y divide-slate-100 border-t border-slate-100">
+            {[
+              ...g.assignments.map((a) => ({ position: a.position, key: `a:${a.id}`, row: <AssignmentRow key={`a:${a.id}`} a={a} showClass={false} /> })),
+              ...g.resources.map((r) => ({ position: r.position, key: `r:${r.id}`, row: <ResourceRow key={`r:${r.id}`} r={r} /> })),
+              ...g.notes.map((n) => ({ position: n.position, key: `n:${n.id}`, row: <NoteRow key={`n:${n.id}`} n={n} /> })),
+              ...g.upcoming.map((u) => ({ position: u.position, key: `u:${u.id}`, row: <UpcomingRow key={`u:${u.id}`} u={u} /> })),
+            ]
+              .sort((x, y) => x.position - y.position)
+              .map((x) => x.row)}
+          </ul>
+          )}
+          {/* Extra credit for stars (GS3), only what the teacher lets students see. */}
+          {extraCredit
+            .filter((x) => (x.unitId ? x.unitId === g.id : g.assignments.some((a) => a.kind === "practice" && a.reviewId === x.reviewId)))
+            .map((x) => (
+              <p key={x.id} className="border-t border-slate-100 px-5 py-3 text-sm text-slate-700" data-testid="student-extra-credit">
+                <span className="font-semibold text-amber-900">Extra credit:</span> {x.title} stars ·{" "}
+                <strong className="tabular-nums">{extraCreditText(x.points, x.possible)}</strong> points
+                {x.starTarget !== null && (
+                  <span className="text-slate-500">
+                    {" "}
+                    · {x.stars} of {x.starTarget} stars
+                  </span>
+                )}
+              </p>
+            ))}
+        </div>
+      </details>
+    );
+  };
 
   return (
     <div className="mt-8 space-y-4">
@@ -177,89 +268,19 @@ export function UnitWork({
           </p>
         </Card>
       )}
-      {groups.map((g) => {
-        const proficient = g.skills.filter((s) => s.state === "proficient").length;
-        const done = g.assignments.filter((a) => a.state === "done").length;
-        const isCurrent = g.id === course.currentUnitId;
+      {active.map(unit)}
+      {TERMS.map((t) => {
+        const closed = groups.filter((g) => closedUnits[g.id] === t);
         return (
-          <details
-            key={g.id}
-            id={`unit-${g.id}`}
-            open={g.id === openId}
-            className="group overflow-hidden rounded-xl border border-slate-300 bg-white shadow-xs"
-            data-testid="student-unit"
-          >
-            <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-5 py-4 hover:bg-slate-50">
-              <span className="flex items-center gap-2">
-                <span className="font-semibold text-slate-900">{g.title}</span>
-                {isCurrent && <StatusBadge tone="accent">Current</StatusBadge>}
-              </span>
-              <span className="text-sm text-slate-500">
-                {g.skills.length > 0 && `Proficient in ${proficient} of ${g.skills.length} ${skillsWord(g.skills.length)} · `}
-                {g.assignments.length > 0
-                  ? done === g.assignments.length
-                    ? `All ${done} done`
-                    : `${done} of ${g.assignments.length} done`
-                  : g.resources.length + toOpen(g) > 0
-                    ? `${g.resources.length + toOpen(g)} to read`
-                    : "Nothing to do yet"}
-              </span>
-            </summary>
-            <div className="border-t border-slate-100">
-              {g.overviewHtml && (
-                <RichContent html={g.overviewHtml} level="full" className="px-5 pt-4 text-sm text-slate-700" testId="unit-overview" />
-              )}
-              {g.skills.length > 0 && (
-                <div className="px-5 py-4" data-testid="my-skills-here">
-                  <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">My skills here</h3>
-                  <p className="mt-1 text-sm text-slate-700">
-                    You&rsquo;re proficient in{" "}
-                    <strong>
-                      {proficient} of {g.skills.length} {skillsWord(g.skills.length)}
-                    </strong>{" "}
-                    ·{" "}
-                    <Link href={studentSkillsPath(course.id)} className="font-medium text-brand-700 hover:text-brand-800">
-                      What to practice next
-                    </Link>
-                  </p>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {g.skills.map((s) => (
-                      <SkillChip key={s.id} skill={s} />
-                    ))}
-                  </div>
-                </div>
-              )}
-              {view === "week" ? (
-                <StudentWeek g={g} />
-              ) : (
-              <ul className="divide-y divide-slate-100 border-t border-slate-100">
-                {[
-                  ...g.assignments.map((a) => ({ position: a.position, key: `a:${a.id}`, row: <AssignmentRow key={`a:${a.id}`} a={a} showClass={false} /> })),
-                  ...g.resources.map((r) => ({ position: r.position, key: `r:${r.id}`, row: <ResourceRow key={`r:${r.id}`} r={r} /> })),
-                  ...g.notes.map((n) => ({ position: n.position, key: `n:${n.id}`, row: <NoteRow key={`n:${n.id}`} n={n} /> })),
-                  ...g.upcoming.map((u) => ({ position: u.position, key: `u:${u.id}`, row: <UpcomingRow key={`u:${u.id}`} u={u} /> })),
-                ]
-                  .sort((x, y) => x.position - y.position)
-                  .map((x) => x.row)}
-              </ul>
-              )}
-              {/* Extra credit for stars (GS3), only what the teacher lets students see. */}
-              {extraCredit
-                .filter((x) => (x.unitId ? x.unitId === g.id : g.assignments.some((a) => a.kind === "practice" && a.reviewId === x.reviewId)))
-                .map((x) => (
-                  <p key={x.id} className="border-t border-slate-100 px-5 py-3 text-sm text-slate-700" data-testid="student-extra-credit">
-                    <span className="font-semibold text-amber-900">Extra credit:</span> {x.title} stars ·{" "}
-                    <strong className="tabular-nums">{extraCreditText(x.points, x.possible)}</strong> points
-                    {x.starTarget !== null && (
-                      <span className="text-slate-500">
-                        {" "}
-                        · {x.stars} of {x.starTarget} stars
-                      </span>
-                    )}
-                  </p>
-                ))}
-            </div>
-          </details>
+          closed.length > 0 && (
+            <details key={t} open={closed.some((g) => g.id === openId)} className="rounded-xl border border-slate-300 bg-slate-50" data-testid="closed-semester">
+              <summary className="cursor-pointer px-5 py-4 hover:bg-slate-100">
+                <span className="font-semibold text-slate-900">{termName(t)} · Closed</span>{" "}
+                <span className="text-sm text-slate-600">{closed.length === 1 ? "1 unit" : `${closed.length} units`} to review and practice. Your grade for it doesn&rsquo;t change.</span>
+              </summary>
+              <div className="space-y-4 px-3 pb-3">{closed.map(unit)}</div>
+            </details>
+          )
         );
       })}
 

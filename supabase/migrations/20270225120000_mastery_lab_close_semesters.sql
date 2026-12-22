@@ -17,6 +17,7 @@
 --   public.mark_semester_ready, undo_semester_ready, request_semester_update (teacher)
 --   public.admin_closing, close_semester, reopen_semester, decide_semester_update (admin; counts only, except a request)
 --   public.my_semester_grades       a student's own closed grades, once every score in them is shared
+--   public.closed_units             units a class page folds up (its teacher and students)
 --   item_terms, item_term_view, save_term_dates, clear_term_dates, set_course_runs, set_item_term
 --                                   as before, and a closed semester keeps its items
 -- =============================================================================
@@ -493,6 +494,40 @@ begin
 end;
 $$;
 
+-- Units to fold up: every graded item in them, in every open period, counts in
+-- a closed semester. {"unit id": 1}. No item is named.
+create function public.closed_units(p_course_id uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid   uuid := (select auth.uid());
+  v_terms public.term_dates;
+begin
+  if v_uid is null or not (exists (select 1 from public.courses co where co.id = p_course_id and co.teacher_id = v_uid)
+                           or exists (select 1 from public.class_enrollments e join public.classes c on c.id = e.class_id
+                                       where c.course_id = p_course_id and e.student_id = v_uid and e.status = 'active')) then
+    perform private.deny();
+  end if;
+  v_terms := private.terms_of(p_course_id);
+  if v_terms.id is null then
+    return '{}'::jsonb;
+  end if;
+  return (select coalesce(jsonb_object_agg(x.unit_id, x.term), '{}'::jsonb)
+            from (select a.unit_id, max(it.term) as term
+                    from private.item_terms(p_course_id, v_terms) it
+                    join public.activities a on a.id = it.activity_id
+                    join public.classes c on c.id = it.class_id and c.archived_at is null
+                    join public.courses co on co.id = p_course_id
+                   where a.unit_id is not null and a.unit_id is distinct from co.current_unit_id
+                   group by a.unit_id
+                  having bool_and(private.is_closed(p_course_id, it.term))) x);
+end;
+$$;
+
 -- -----------------------------------------------------------------------------
 -- A closed semester stays as it is
 -- -----------------------------------------------------------------------------
@@ -683,10 +718,12 @@ revoke all on function
   private.is_closed(uuid, integer), private.check_semester_grade(uuid, jsonb), private.dates_can_change(uuid[]), private.courses_on_dates(uuid),
   public.semester_state(uuid), public.mark_semester_ready(uuid, integer, jsonb), public.undo_semester_ready(uuid, integer),
   public.request_semester_update(uuid, integer, jsonb), public.admin_closing(), public.close_semester(uuid, integer),
-  public.reopen_semester(uuid, integer), public.decide_semester_update(uuid, boolean), public.my_semester_grades(uuid)
+  public.reopen_semester(uuid, integer), public.decide_semester_update(uuid, boolean), public.my_semester_grades(uuid),
+  public.closed_units(uuid)
   from public, anon, authenticated, service_role;
 grant execute on function
   public.semester_state(uuid), public.mark_semester_ready(uuid, integer, jsonb), public.undo_semester_ready(uuid, integer),
   public.request_semester_update(uuid, integer, jsonb), public.admin_closing(), public.close_semester(uuid, integer),
-  public.reopen_semester(uuid, integer), public.decide_semester_update(uuid, boolean), public.my_semester_grades(uuid)
+  public.reopen_semester(uuid, integer), public.decide_semester_update(uuid, boolean), public.my_semester_grades(uuid),
+  public.closed_units(uuid)
   to authenticated;

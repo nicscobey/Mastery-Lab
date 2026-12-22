@@ -233,3 +233,28 @@ test('closing every ready class leaves the others open; a class that runs for on
   assert.equal((await state(y.t, y.courseId)).terms[0].closed_at, null);
   assert.equal(await reopen(null), 1);
 });
+
+test('a unit folds up once all its work counts in a closed semester', async () => {
+  const x = await setup();
+  await dates();
+  const units = async (uid) => (await one(uid, 'select public.closed_units($1) as r', [x.courseId])).r;
+  const unit = async (title) => (await one(x.t, 'select public.create_unit($1, $2) as id', [x.courseId, title])).id;
+  const [done, mixed, now] = [await unit('Atoms'), await unit('Bonds'), await unit('Moles')];
+  let n = 0;
+  const put = async (due, u) => s.owner('update public.activities set unit_id = $2, position = $3 where id = $1', [(await handIn(x, due)).act, u, (n += 1)]);
+  await put(-5, done);
+  await put(-5, mixed);
+  await put(3, mixed);
+  await put(-5, now);
+  await s.as(x.t, 'select public.set_current_unit($1, $2)', [x.courseId, now]);
+  assert.deepEqual(await units(x.a), {});
+  await ready(x.t, x.courseId, [grade(x.a, 80)]);
+  await close(x.courseId);
+  assert.deepEqual(await units(x.a), { [done]: 1 });
+  assert.deepEqual(await units(x.t), { [done]: 1 });
+  const other = await setup();
+  await rejects(units(other.a), '42501');
+  await rejects(units(other.t), '42501');
+  await reopen(x.courseId);
+  assert.deepEqual(await units(x.a), {});
+});

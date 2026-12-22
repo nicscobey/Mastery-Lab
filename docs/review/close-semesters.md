@@ -12,6 +12,8 @@ Branch `claude/project-thread-1px87w`, after semester dates. Design:
   page, on the student's Grades tab and in the export. If work graded later
   would change it, the teacher sees "closed with 85.5% B, would now be 88% B+"
   and **Ask to update**. An admin says yes or no.
+- **On the student's class page,** units whose work all counted in a closed
+  semester fold up under "Semester 1 · Closed". They still open.
 - **Reopen** works for one class or all of them. The teacher then says their
   grades are ready again.
 
@@ -19,7 +21,7 @@ Branch `claude/project-thread-1px87w`, after semester dates. Design:
 
 `20270225120000_mastery_lab_close_semesters.sql`: four new empty tables (what's
 ready and closed, the saved grades, the items a closed semester keeps, and
-requests), nine functions, and new versions of six from semester dates.
+requests), ten functions, and new versions of six from semester dates.
 Nothing is closed or saved by it, and no existing score is read differently.
 
 **The database can go live before the code, and must.** Spot check (all 0):
@@ -48,6 +50,8 @@ select (select count(*) from public.semester_closings) as closings,
    replaced. No page shows them yet.
 7. **A student who left** keeps their saved grade, listed under the closed
    semester in Grades. The student can't see the class any more.
+8. **Only students' pages fold closed units.** The teacher's Units tab stays as
+   it is, since past units already sit apart there. The current unit never folds.
 
 ## Checks
 
@@ -65,4 +69,5 @@ admin's yes changes a closed grade. Browser: `e2e/92`.
 5. Back in Grades, change a score. Does "Would be different now" make sense?
 6. Press **Ask to update**, then answer it in Admin.
 7. As a student, open **Grades**. Is it clear that this is the final grade?
-8. Reopen the class, and go back to the school's dates.
+8. As a student, open the class page. Is "Semester 1 · Closed" clear?
+9. Reopen the class, and go back to the school's dates.
