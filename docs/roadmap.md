@@ -182,10 +182,8 @@ its own design doc before any code. Build in this order:
 
 ### 1. Overall grade, letter grades and quarters (first: the rest needs it)
 
-- Overall grade per student, weighted by the class's categories, on Grades
-  and on the student's Grades page. A category with nothing graded yet
-  doesn't count against anyone. (Today Grades shows a unit average and
-  doesn't use categories.)
+- **Built, not live** (branch `class-grade`, `docs/class-grade-design.md`):
+  the overall grade per student, on Grades and on the student's Grades page.
 - Letter grades: a scale in Class settings, default 90/80/70/60 with no
   plus/minus, editable.
 - Quarters or semesters filled in from the school calendar, never typed
@@ -194,8 +192,8 @@ its own design doc before any code. Build in this order:
 
 ### 2. Student Grades tab with "What do I need?" (replaces Canvas What-if)
 
-- A Grades tab for students on each class: overall grade and letter,
-  categories with weights, items newest first with status in words.
+- **Built, not live** (branch `class-grade`): a Grades tab for students on
+  each class. The letter joins it with letter grades.
 - "What do I need?": student picks a goal (A, B, 85%) and sees what it
   takes on the work still to come, or the best possible grade.
 - Fastest wins first: "2 more skills to Proficient in Moles practice:

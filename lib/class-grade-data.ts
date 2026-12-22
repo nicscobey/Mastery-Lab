@@ -1,0 +1,160 @@
+import { io } from "next/cache";
+import {
+  classGrade,
+  itemGrade,
+  newestFirst,
+  onePerActivity,
+  type ClassGrade,
+  type ClassGradeItem,
+  type CountedExtra,
+  type GradeSetup,
+} from "@/lib/class-grade";
+import { getLab } from "@/lib/labs/registry";
+import { createClient } from "@/lib/supabase/server";
+
+// Reads for the class grade (docs/class-grade-design.md). The database gives
+// a student only their own rows, with scores not shared yet blanked; a
+// teacher, only their own classes.
+
+export type StudentClassGrade = {
+  /** False for a class from another school year: grades show the current one only. */
+  currentYear: boolean;
+  setup: GradeSetup;
+  /** The class grade from everything returned (for the teacher, unshared scores too). */
+  grade: ClassGrade;
+  /** From only the scores the student can see. */
+  studentSees: ClassGrade;
+  /** Graded items, newest first, one per item. */
+  items: ClassGradeItem[];
+  /** The student's open periods: an item from an old one can't be opened. */
+  periodIds: string[];
+  /** Extra credit for stars that counts now. */
+  extra: { id: string; title: string; categoryId: string; points: number; possible: number }[];
+};
+
+type RawItem = {
+  kind: ClassGradeItem["kind"];
+  item_id: string;
+  activity_id: string;
+  class_id: string;
+  category_id: string | null;
+  title: string | null;
+  test_kind: "quiz" | "test" | null;
+  lab_id: string | null;
+  graded: boolean;
+  opens_at: string;
+  due_at: string | null;
+  status: ClassGradeItem["status"];
+  grade_pct: number | null;
+  score_pct: number | null;
+  earned: number | null;
+  possible: number | null;
+  late_deduction: number | null;
+  released: boolean;
+};
+type Raw = {
+  current_year: boolean;
+  weighted: boolean;
+  categories: { id: string; name: string; weight: number }[];
+  periods: string[];
+  items: RawItem[];
+  extra: { id: string; category_id: string; title: string; points: number; possible: number }[];
+};
+
+const num = (n: number | null) => (n === null ? null : Number(n));
+const toSetup = (r: Pick<Raw, "weighted" | "categories">): GradeSetup => ({
+  weighted: r.weighted,
+  categories: r.categories.map((c) => ({ id: c.id, name: c.name, weight: Number(c.weight) })),
+});
+
+function toStudentClassGrade(raw: Raw): StudentClassGrade {
+  const setup = toSetup(raw);
+  const items = newestFirst(
+    onePerActivity(
+      raw.items.map((r) => ({
+        kind: r.kind,
+        itemId: r.item_id,
+        activityId: r.activity_id,
+        periodId: r.class_id,
+        categoryId: r.category_id,
+        title: r.title ?? (r.lab_id ? (getLab(r.lab_id)?.name ?? r.lab_id) : "Untitled"),
+        testKind: r.test_kind,
+        labId: r.lab_id,
+        graded: r.graded,
+        opensAt: r.opens_at,
+        dueAt: r.due_at,
+        status: r.status,
+        gradePct: num(r.grade_pct),
+        scorePct: num(r.score_pct),
+        earned: num(r.earned),
+        possible: num(r.possible),
+        lateDeduction: Number(r.late_deduction ?? 0),
+        released: r.released,
+      })),
+      raw.periods[0] ?? "",
+    ),
+  ).filter((i) => i.graded);
+  const extra = raw.extra.map((x) => ({
+    id: x.id,
+    title: `${x.title} stars`,
+    categoryId: x.category_id,
+    points: Number(x.points),
+    possible: Number(x.possible),
+  }));
+  const from = (some: ClassGradeItem[]) =>
+    classGrade(setup, some.map((i) => ({ categoryId: i.categoryId, grade: itemGrade(i) })), extra);
+  return {
+    currentYear: raw.current_year,
+    setup,
+    grade: from(items),
+    studentSees: from(items.filter((i) => i.released)),
+    items,
+    periodIds: raw.periods,
+    extra,
+  };
+}
+
+/** The signed-in student's own class grade. Call after requireUser(), inside <Suspense>. */
+export async function getMyClassGrade(courseId: string): Promise<StudentClassGrade> {
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("my_class_grade", { p_course_id: courseId });
+  if (error || !data) throw new Error("Could not load your grades.");
+  return toStudentClassGrade(data as Raw);
+}
+
+/** One student's class grade, for the class's teacher. Call after requireTeacher(). */
+export async function getStudentClassGrade(courseId: string, studentId: string): Promise<StudentClassGrade> {
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("student_class_grade", { p_course_id: courseId, p_student_id: studentId });
+  if (error || !data) throw new Error("Could not load this student's class grade.");
+  return toStudentClassGrade(data as Raw);
+}
+
+export type ClassGradeTableSetup = GradeSetup & {
+  /** Each class item's category. */
+  categoryOf: Map<string, string>;
+  /** Extra credit that counts now, by student. */
+  extraOf: Map<string, CountedExtra[]>;
+  /** Counted scores students can't see yet: "period:item:student". */
+  hidden: Set<string>;
+};
+
+/** What the teacher's Grades table needs besides its cells. */
+export async function getClassGradeSetup(courseId: string): Promise<ClassGradeTableSetup> {
+  await io();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("class_grade_setup", { p_course_id: courseId });
+  if (error || !data) throw new Error("Could not load this class's gradebook categories.");
+  const raw = data as Pick<Raw, "weighted" | "categories"> & {
+    item_categories: Record<string, string>;
+    extra: { student_id: string; category_id: string; points: number }[];
+    hidden: string[];
+  };
+  const extraOf = new Map<string, CountedExtra[]>();
+  for (const x of raw.extra) {
+    extraOf.set(x.student_id, [...(extraOf.get(x.student_id) ?? []), { categoryId: x.category_id, points: Number(x.points) }]);
+  }
+  return { ...toSetup(raw), categoryOf: new Map(Object.entries(raw.item_categories)), extraOf, hidden: new Set(raw.hidden) };
+}

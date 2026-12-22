@@ -14,6 +14,8 @@ import {
   type CellStatus,
   type GradeCell,
 } from "@/lib/grades";
+import { classGrade, gradeText, type GradeSetup } from "@/lib/class-grade";
+import { getClassGradeSetup } from "@/lib/class-grade-data";
 import { getLab } from "@/lib/labs/registry";
 import { schoolYearFor } from "@/lib/school-year";
 import { allRows, rowsFor } from "@/lib/supabase/rows";
@@ -67,7 +69,12 @@ export type GradesRow = {
   periodId: string;
   periodLabel: string;
   cells: (GradeCell | null)[];
+  /** The average of the columns shown. */
   average: number | null;
+  /** The class grade (docs/class-grade-design.md): every item in the class, whatever the filters show. */
+  classGrade: number | null;
+  /** What the student sees now, when scores not shared yet make it different; else undefined. */
+  studentSees?: number | null;
   /** Extra credit for stars (GS3), one per extraCredit column: points earned (0 when none). */
   extra: number[];
 };
@@ -79,6 +86,8 @@ export type GradesAverageRow = {
   columns: { average: number | null; proficient: number; handedIn: number; submitted: number; finished: number; of: number }[];
   /** The mean of the students' averages. */
   average: number | null;
+  /** The mean of the students' class grades. */
+  classGrade: number | null;
 };
 
 export type ClassGrades = {
@@ -97,12 +106,16 @@ export type ClassGrades = {
   columns: GradesColumn[];
   /**
    * Extra credit for stars (GS3), after the columns: its own items, never in
-   * a column's grade or the average (Grades doesn't compute categories yet).
+   * a column's grade or the unit average. It counts in the class grade.
    */
   extraCredit: { id: string; title: string; categoryName: string; possible: number }[];
   /** Grouped by period, by name within each. */
   groups: { period: ClassPeriod; rows: GradesRow[] }[];
   averages: GradesAverageRow[];
+  /** How the class grade is worked out: the categories, and whether they're weighted. */
+  setup: GradeSetup;
+  /** Graded items in no category, in a class that has them: they don't count in the class grade. */
+  uncategorized: { activityId: string; title: string }[];
 };
 
 type LabViewRow = {
@@ -305,6 +318,14 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
         assigned: liveIn(h).map((x) => ({ id: x.id, mode: "graded" as const, dueAt: x.dueAt })),
       })),
   ];
+  // Everything assigned to an open period counts in the class grade, whatever the filters show.
+  const openIds = new Set(periods.map((p) => p.id));
+  const assignedAnywhere = new Set(
+    [...content.activities, ...content.labs, ...content.tests, ...content.videos, ...content.handIns]
+      .filter((a) => a.assignments.some((x) => !x.archived && openIds.has(x.periodId)))
+      .map((a) => a.activityId),
+  );
+  const inClass = items.filter((a) => assignedAnywhere.has(a.activityId));
   const inUnit = items
     .filter((a) => a.assigned.length > 0)
     .filter((a) => unit === "all" || (unit === "none" ? a.unitId === null : a.unitId === unit))
@@ -325,10 +346,10 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     pastYear,
     practiceInUnit: inUnit.length,
   };
-  if (pastYear || shown.length === 0) return { ...base, columns: [], extraCredit: [], groups: [], averages: [] };
+  if (pastYear || shown.length === 0) return { ...base, columns: [], extraCredit: [], groups: [], averages: [], setup: { weighted: false, categories: [] }, uncategorized: [] };
 
   const supabase = await createClient();
-  const [cellsRes, labCellsRes, testCellsRes, videoCellsRes, handInCellsRes, enrollmentsRes, modesRes] = await Promise.all([
+  const [cellsRes, labCellsRes, testCellsRes, videoCellsRes, handInCellsRes, enrollmentsRes, modesRes, setup] = await Promise.all([
     allRows(() =>
       supabase
         .from("gradebook_cells")
@@ -392,6 +413,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
         .order("student_id"),
     ),
     allRows(() => supabase.from("assignments").select("id, mode").in("class_id", [...shownIds]).order("id")),
+    getClassGradeSetup(courseId),
   ]);
   if (cellsRes.error || labCellsRes.error || testCellsRes.error || videoCellsRes.error || handInCellsRes.error || enrollmentsRes.error || modesRes.error) {
     throw new Error("Could not load this class's grades.");
@@ -568,6 +590,32 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       possible: i.points,
     }));
 
+  const classGradeOf = (studentId: string, periodId: string) => {
+    const all = inClass.map((a) => {
+      const cell = pickCell(byKey.get(`${studentId}:${a.activityId}`) ?? [], periodId);
+      return {
+        categoryId: setup.categoryOf.get(a.activityId) ?? null,
+        grade: countedGrade(cell),
+        hidden: !!cell && setup.hidden.has(`${cell.periodId}:${a.activityId}:${studentId}`),
+      };
+    });
+    const extra = setup.extraOf.get(studentId) ?? [];
+    const overall = classGrade(setup, all, extra).overall;
+    if (!all.some((i) => i.hidden && i.grade !== null)) return { classGrade: overall };
+    const sees = classGrade(setup, all.filter((i) => !i.hidden), extra).overall;
+    const same = overall !== null && sees !== null && gradeText(overall) === gradeText(sees);
+    return same ? { classGrade: overall } : { classGrade: overall, studentSees: sees };
+  };
+  const hasGrades = new Set(
+    [...byKey].filter(([, cells]) => cells.some((c) => c.mode === "graded")).map(([key]) => key.split(":")[1]),
+  );
+  const uncategorized =
+    setup.categories.length === 0
+      ? []
+      : inClass
+          .filter((a) => hasGrades.has(a.activityId) && !setup.categoryOf.has(a.activityId))
+          .map((a) => ({ activityId: a.activityId, title: a.title }));
+
   const enrolled = (enrollmentsRes.data ?? []) as { class_id: string; student_id: string }[];
   const names = await displayNames(supabase, [...new Set(enrolled.map((e) => e.student_id))]);
   const groups = shown
@@ -584,6 +632,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
             periodLabel: period.label,
             cells,
             average: studentAverage(cells),
+            ...classGradeOf(e.student_id, period.id),
             extra: extraCredit.map((x) => extraPoints.get(x.id)?.get(e.student_id)?.points ?? 0),
           };
         })
@@ -605,11 +654,12 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       };
     }),
     average: mean(rows.map((r) => r.average)),
+    classGrade: mean(rows.map((r) => r.classGrade)),
   });
   const averages = groups.map((g) => averageRow(g.period.label, g.rows));
   if (!selected && groups.length > 1) averages.push(averageRow("All periods", groups.flatMap((g) => g.rows)));
 
-  return { ...base, columns, extraCredit, groups, averages };
+  return { ...base, columns, extraCredit, groups, averages, setup, uncategorized };
 }
 
 async function displayNames(supabase: Awaited<ReturnType<typeof createClient>>, ids: string[]) {

@@ -17,8 +17,9 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/classes/[id]
 
   const csv = gradesCsv({
     columns: grades.columns,
-    rows: grades.groups.flatMap((g) => g.rows.map((r) => ({ name: r.name, period: r.periodLabel, cells: r.cells, extra: r.extra }))),
-    averageLabel: grades.unit === "all" ? "Average" : "Unit average",
+    rows: grades.groups.flatMap((g) => g.rows.map((r) => ({ name: r.name, period: r.periodLabel, cells: r.cells, extra: r.extra, classGrade: r.classGrade }))),
+    withClassGrade: true,
+    averageLabel: grades.unit === "all" ? null : "Unit average",
     extraColumns: grades.extraCredit.map((x) => ({ title: `${x.title} (${x.categoryName})` })),
   });
   const name = csvFileName(
