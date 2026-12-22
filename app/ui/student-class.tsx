@@ -169,7 +169,7 @@ export function UnitWork({
           </ul>
         </section>
       )}
-      {groups.length > 0 && <ViewSwitch courseId={course.id} view={view} />}
+      {groups.length > 0 && course.canSwitchUnitView && <ViewSwitch courseId={course.id} view={view} />}
       {groups.length === 0 && (
         <Card>
           <p className="px-5 py-6 text-sm text-slate-500">
@@ -277,8 +277,8 @@ export function UnitWork({
 }
 
 /**
- * List or Week by week (U5). The class setting picks where a student starts;
- * switching keeps their choice in the address (?view=week), so Back and a
+ * List or Week by week (U5), only in a class that lets students switch. The
+ * class setting picks where a student starts; switching keeps their choice in the address (?view=week), so Back and a
  * refresh keep it too.
  */
 function ViewSwitch({ courseId, view }: { courseId: string; view: UnitView }) {

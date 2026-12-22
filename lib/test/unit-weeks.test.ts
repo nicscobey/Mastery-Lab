@@ -1,7 +1,7 @@
 // Week by week (U5): a unit's entries as rows of days (lib/unit-weeks.ts).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hasDatedHeading, leadRowLabel, unitView, weekColumn, weekRows } from "../unit-weeks";
+import { hasDatedHeading, leadRowLabel, studentUnitView, unitView, weekColumn, weekRows } from "../unit-weeks";
 
 const e = (kind: string, name: string, extra: Record<string, unknown> = {}) => ({ kind, name, ...extra });
 const names = (xs: { name: string }[]) => xs.map((x) => x.name);
@@ -63,4 +63,16 @@ test("dated headings, and ?view=week", () => {
   assert.equal(unitView("list"), "list");
   assert.equal(unitView(undefined), "list");
   assert.equal(unitView("grid"), "list");
+});
+
+test("a student gets the class's view, and the other only where students may switch", () => {
+  for (const setting of ["list", "week"] as const) {
+    for (const asked of ["list", "week", null, undefined, "grid"]) {
+      assert.equal(studentUnitView(setting, false, asked), setting, "no switching: the address changes nothing");
+    }
+    assert.equal(studentUnitView(setting, true, null), setting);
+    assert.equal(studentUnitView(setting, true, "grid"), setting);
+    assert.equal(studentUnitView(setting, true, "list"), "list");
+    assert.equal(studentUnitView(setting, true, "week"), "week");
+  }
 });
