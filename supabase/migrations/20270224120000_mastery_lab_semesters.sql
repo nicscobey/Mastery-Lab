@@ -49,8 +49,7 @@ alter table public.school_calendars add column term_events jsonb not null defaul
 -- Which semester
 -- -----------------------------------------------------------------------------
 
--- The dates a class uses: its own, else its school year's. None without them,
--- or for a class that runs for one semester (all its work is one grade).
+-- The dates a class uses: its own, else its school year's. None without them.
 create function private.terms_of(p_course_id uuid)
 returns public.term_dates
 language sql
@@ -59,7 +58,7 @@ set search_path = ''
 as $$
   select t.* from public.courses co join public.term_dates t
       on t.course_id = co.id or (t.course_id is null and t.school_year = co.school_year)
-   where co.id = p_course_id and co.runs = 'year'
+   where co.id = p_course_id
    order by t.course_id nulls last limit 1;
 $$;
 
@@ -75,15 +74,19 @@ as $$
 $$;
 
 -- Each item in each period (an assignment's id) and its semester. By the
--- period's own date, so one student's later Due doesn't move it.
+-- period's own date, so one student's later Due doesn't move it. A class that
+-- runs for one semester has all its work there.
 create function private.item_terms(p_course_id uuid, p_terms public.term_dates)
 returns table (item_id uuid, class_id uuid, activity_id uuid, term integer)
 language sql
 stable
 set search_path = ''
 as $$
-  select x.id, x.class_id, a.id, coalesce(a.counts_in::integer, private.term_on(coalesce(x.due_at, x.opens_at), p_terms))
+  select x.id, x.class_id, a.id, 
+         case co.runs when 's1' then 1 when 's2' then 2
+           else coalesce(a.counts_in::integer, private.term_on(coalesce(x.due_at, x.opens_at), p_terms)) end
     from public.activities a
+    join public.courses co on co.id = a.course_id
     join lateral (
       select s.id, s.class_id, s.due_at, s.opens_at from public.assignments s where s.review_id = a.review_id
       union all
@@ -108,6 +111,7 @@ stable
 set search_path = ''
 as $$
   select coalesce(
+    (select case co.runs when 's1' then 1 when 's2' then 2 end from public.courses co where co.id = x.course_id),
     (select ac.counts_in::integer from public.activities ac where ac.review_id = x.review_id and ac.course_id = x.course_id),
     private.term_on(coalesce(
       (select max(a.due_at)
@@ -120,8 +124,9 @@ as $$
     from public.star_extra_credit x where x.id = p_item_id;
 $$;
 
--- For the pages. Semester 1 is the current one until Semester 2 starts.
-create function private.terms_json(p_terms public.term_dates)
+-- For the pages. Semester 1 is the current one until Semester 2 starts. `only`:
+-- the one a class runs for.
+create function private.terms_json(p_terms public.term_dates, p_course_id uuid)
 returns jsonb
 language sql
 stable
@@ -130,6 +135,7 @@ as $$
   select case when (p_terms).id is not null then jsonb_build_object(
     'starts_on', (p_terms).starts_on, 's1_ends_on', (p_terms).s1_ends_on,
     's2_starts_on', (p_terms).s2_starts_on, 'ends_on', (p_terms).ends_on,
+    'only', (select case co.runs when 's1' then 1 when 's2' then 2 end from public.courses co where co.id = p_course_id),
     'today', (now() at time zone (p_terms).time_zone)::date,
     'current', case when (now() at time zone (p_terms).time_zone)::date < (p_terms).s2_starts_on then 1 else 2 end) end;
 $$;
@@ -161,8 +167,8 @@ begin
    order by count(distinct d.date) desc, c.created_at, c.id limit 1;
   return jsonb_build_object(
     'school_year', v_year,
-    'dates', (select private.terms_json(t) from public.term_dates t where t.course_id is null and t.school_year = v_year),
-    'own', (select coalesce(jsonb_object_agg(t.course_id, private.terms_json(t)), '{}'::jsonb)
+    'dates', (select private.terms_json(t, null) from public.term_dates t where t.course_id is null and t.school_year = v_year),
+    'own', (select coalesce(jsonb_object_agg(t.course_id, private.terms_json(t, null)), '{}'::jsonb)
               from public.term_dates t join public.courses co on co.id = t.course_id
              where co.school_year = v_year and co.archived_at is null),
     'one_semester', (select coalesce(jsonb_agg(co.id), '[]'::jsonb) from public.courses co
@@ -299,7 +305,7 @@ begin
     perform private.deny();
   end if;
   v_terms := private.terms_of(v_act.course_id);
-  if v_terms.id is null then
+  if v_terms.id is null or exists (select 1 from public.courses co where co.id = v_act.course_id and co.runs <> 'year') then
     return null;
   end if;
   return jsonb_build_object(
@@ -345,7 +351,7 @@ begin
   end if;
   v_terms := private.terms_of(p_course_id);
   return jsonb_build_object(
-    'terms', private.terms_json(v_terms),
+    'terms', private.terms_json(v_terms, p_course_id),
     'current_year', v_course.school_year = private.current_school_year(),
     'weighted', v_course.weighted_categories,
     'letters', private.letters_of(p_course_id),
@@ -380,7 +386,7 @@ begin
   perform private.require_course_teacher(p_course_id);
   v_terms := private.terms_of(p_course_id);
   return jsonb_build_object(
-    'terms', private.terms_json(v_terms),
+    'terms', private.terms_json(v_terms, p_course_id),
     'item_terms', (select coalesce(jsonb_object_agg(it.item_id, it.term), '{}'::jsonb)
                      from private.item_terms(p_course_id, v_terms) it where v_terms.id is not null),
     'weighted', (select co.weighted_categories from public.courses co where co.id = p_course_id),
@@ -528,7 +534,7 @@ $$;
 
 revoke all on function
   private.terms_of(uuid), private.term_on(timestamptz, public.term_dates), private.item_terms(uuid, public.term_dates),
-  private.extra_term(uuid, uuid, public.term_dates), private.terms_json(public.term_dates),
+  private.extra_term(uuid, uuid, public.term_dates), private.terms_json(public.term_dates, uuid),
   public.admin_terms(), public.save_term_dates(uuid, date, date, date, date), public.clear_term_dates(uuid),
   public.set_course_runs(uuid, text), public.set_item_term(uuid, integer), public.item_term_view(uuid)
   from public, anon, authenticated, service_role;

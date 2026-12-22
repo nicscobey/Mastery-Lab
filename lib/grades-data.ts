@@ -12,7 +12,7 @@ import {
   type CellStatus,
   type GradeCell,
 } from "@/lib/grades";
-import { TERMS, toTerm, type Term } from "@/lib/semesters";
+import { shownTerm, TERMS, toTerm, type Term } from "@/lib/semesters";
 import { cellGrade, classGrade, gradeText, unitAverage, type GradeSetup } from "@/lib/class-grade";
 import { applyFilters, oneList, readGradeFilters, type GradeFilters } from "@/lib/grade-filters";
 import { itemGradeView, toCourseGradeView, toItemGradeView, type GradeView } from "@/lib/grade-view";
@@ -450,7 +450,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
   const modeOf = new Map((modesRes.data ?? []).map((a) => [a.id as string, a.mode as "formative" | "graded"]));
   const classView = toCourseGradeView(courseView.data.grade_view);
   const ownView = new Map((itemViews.data ?? []).map((a) => [a.id as string, toItemGradeView(a.grade_view)]));
-  const semester = setup.terms ? (query.semester ?? setup.terms.current) : null;
+  const semester = shownTerm(setup.terms, query.semester);
   const inSemester = (assignmentId: string, t: Term | null = semester) => t === null || (setup.termOf.get(assignmentId) ?? t) === t;
   const columns: GradesColumn[] = inUnit
     .filter((a) => a.assigned.some((x) => inSemester(x.id)))
@@ -735,7 +735,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     return new Set(
       everyone
         .filter((r) =>
-          (setup.terms ? TERMS : [null]).some((t) => {
+          (semester ? TERMS : [null]).some((t) => {
             const { counted, extra } = countedOf(r.studentId, r.periodId, t);
             return reads(classGrade(other, counted, extra).overall) !== reads(classGrade(setup, counted, extra).overall);
           }),

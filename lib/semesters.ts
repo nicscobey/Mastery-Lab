@@ -5,8 +5,8 @@
 export type Term = 1 | 2;
 export const TERMS: Term[] = [1, 2];
 export type TermDates = { startsOn: string; s1EndsOn: string; s2StartsOn: string; endsOn: string };
-/** `current`: Semester 1 until Semester 2 starts. */
-export type Terms = TermDates & { today: string; current: Term };
+/** `current`: Semester 1 until Semester 2 starts. `only`: the class runs for that semester, so it has one grade. */
+export type Terms = TermDates & { today: string; current: Term; only: Term | null };
 
 export const termName = (t: Term) => `Semester ${t}`;
 export const toTerm = (v: unknown): Term | null => (Number(v) === 1 ? 1 : Number(v) === 2 ? 2 : null);
@@ -18,11 +18,14 @@ export function toTerms(raw: unknown): Terms | null {
   const day = (k: string) => (typeof r[k] === "string" ? (r[k] as string).slice(0, 10) : null);
   const [startsOn, s1EndsOn, s2StartsOn, endsOn, today] = ["starts_on", "s1_ends_on", "s2_starts_on", "ends_on", "today"].map(day);
   if (!startsOn || !s1EndsOn || !s2StartsOn || !endsOn || !today) return null;
-  return { startsOn, s1EndsOn, s2StartsOn, endsOn, today, current: toTerm(r.current) ?? 1 };
+  return { startsOn, s1EndsOn, s2StartsOn, endsOn, today, current: toTerm(r.only) ?? toTerm(r.current) ?? 1, only: toTerm(r.only) };
 }
 
 /** The semester has started. */
 export const hasStarted = (terms: Terms, t: Term) => t === 1 || terms.today >= terms.s2StartsOn;
+
+/** The semester a page shows: the one asked for, else the current one. Null: one grade for the class. */
+export const shownTerm = (terms: Terms | null, asked: Term | null | undefined): Term | null => (terms && !terms.only ? (asked ?? terms.current) : null);
 
 /** "Dec 18, 2026" */
 export const dayText = (day: string) =>

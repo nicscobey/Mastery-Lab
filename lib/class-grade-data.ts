@@ -10,7 +10,7 @@ import {
   type GradeSetup,
 } from "@/lib/class-grade";
 import { toLetters } from "@/lib/letters";
-import { toTerm, toTerms, type Term, type Terms } from "@/lib/semesters";
+import { shownTerm, toTerm, toTerms, type Term, type Terms } from "@/lib/semesters";
 import { getLab } from "@/lib/labs/registry";
 import { createClient } from "@/lib/supabase/server";
 
@@ -81,7 +81,7 @@ const toSetup = (r: Pick<Raw, "weighted" | "letters" | "categories">): GradeSetu
 function toStudentClassGrade(raw: Raw, asked: Term | null): StudentClassGrade {
   const setup = toSetup(raw);
   const terms = toTerms(raw.terms);
-  const term = terms ? (asked ?? terms.current) : null;
+  const term = shownTerm(terms, asked);
   const all = newestFirst(
     onePerActivity(
       raw.items.map((r) => ({

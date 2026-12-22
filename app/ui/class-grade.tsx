@@ -65,7 +65,7 @@ function HowItWorks({ g }: { g: StudentClassGrade }) {
       ? ["A category with nothing graded yet is left out, and the others share its part until something is graded."]
       : []),
     ...dropLines(categories).map((l) => `${l} STEMwise leaves out what hurts the category most, and that can change as new scores come in.`),
-    ...(g.terms ? [`Each semester has its own grade. Work counts in the semester it’s due in, even if you get extra days. Semester 1 ends ${dayText(g.terms.s1EndsOn)}.`] : []),
+    ...(g.term && g.terms ? [`Each semester has its own grade. Work counts in the semester it’s due in, even if you get extra days. Semester 1 ends ${dayText(g.terms.s1EndsOn)}.`] : []),
     "Missing work counts as shown beside it until you hand it in and it’s graded.",
     "A score your teacher hasn’t shared yet isn’t in the grade you see, so your grade can change when it is.",
   ];

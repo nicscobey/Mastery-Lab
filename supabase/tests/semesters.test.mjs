@@ -152,17 +152,19 @@ test("a class's own dates win over the school's, and it can go back; so can the 
 test('a class that runs for one semester has one grade', async () => {
   const x = await setup();
   await save(admin);
-  await x.item('One', '2027-02-01T23:59:00-08:00');
+  const one1 = await x.item('One', '2026-10-01T23:59:00-07:00');
   const other = await createTeacher(s, admin);
   await rejects(s.as(other, "select public.set_course_runs($1, 's1')", [x.courseId]), '42501');
   await rejects(s.as(x.a, "select public.set_course_runs($1, 's1')", [x.courseId]), '42501');
   await rejects(s.as(x.t, "select public.set_course_runs($1, 'q1')", [x.courseId]), '22023');
   await s.as(x.t, "select public.set_course_runs($1, 's2')", [x.courseId]);
-  assert.equal((await setupOf(x.t, x.courseId)).terms, null);
-  assert.equal((await mine(x.a, x.courseId)).terms, null);
+  const only = await setupOf(x.t, x.courseId);
+  assert.deepEqual([only.terms.only, Object.values(only.item_terms)], [2, [2]]);
+  assert.equal((await mine(x.a, x.courseId)).terms.only, 2);
+  assert.equal(await viewOf(x.t, one1.act), null);
   assert.ok((await page()).one_semester.includes(x.courseId));
   await s.as(x.t, "select public.set_course_runs($1, 'year')", [x.courseId]);
-  assert.equal((await setupOf(x.t, x.courseId)).terms.s1_ends_on, '2026-12-18');
+  assert.deepEqual((await setupOf(x.t, x.courseId)).terms.only, null);
 });
 
 test('the calendar sync keeps semester events with their dates, and the Admin page gets them without a name', async () => {
