@@ -151,7 +151,9 @@ test("adding a lab with Assign now asks for its category too", async ({ page }) 
   await picker.getByLabel("Due", { exact: true }).fill("2099-01-05T15:00");
   await picker.getByTestId("lab-picker-add").first().click();
   await expect(picker).toBeHidden();
-  await unit(page, "Moles").locator('a[href*="/labs/"]').last().click();
+  // The unit already has a lab, not assigned: open the new one, once it's listed.
+  await unit(page, "Moles").locator(`a[href*="/labs/"]:not([href*="${made.labId}"])`).click();
+  await expect(page).toHaveURL(/\/labs\//);
   await expect(page.getByTestId("lab-item-grading").getByLabel("Grade category").locator("option:checked")).toHaveText("Practice");
   await expect(page.getByTestId("lab-period-row")).toContainText("Graded on the score");
 });
