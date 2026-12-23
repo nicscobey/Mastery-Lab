@@ -137,7 +137,9 @@ test("4. the teacher finds it to grade, by question and by student, and the scor
   await page.goto(`/classes/${c.courseId}/tests/${c.quizId}/periods/${c.periodId}`);
   await expect(seen(page, "result-score")).toContainText("6 / 10");
   await seen(page, "test-result-row").getByRole("link", { name: "View paper" }).click();
-  await expect(seen(page, "paper-graded")).toHaveText(["3 of 4", "2 of 3"]);
+  await expect(seen(page, "paper-graded")).toHaveCount(2);
+  // In the student's own (shuffled) order.
+  expect((await seen(page, "paper-graded").allTextContents()).sort()).toEqual(["2 of 3", "3 of 4"]);
   await expect(page.getByRole("main").filter({ visible: true })).toContainText("Say what stays the same.");
   await page.screenshot({ path: "test-results/paper-graded.png", fullPage: true });
   await page.goto("/");

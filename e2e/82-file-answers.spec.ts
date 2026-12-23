@@ -117,14 +117,16 @@ test("3. the teacher grades with the file and the photo in view", async ({ page 
   await page.getByRole("button", { name: "One student at a time" }).click();
   const card = page.getByTestId("grading-card");
   await expect(card).toHaveCount(2);
-  await expect(card.nth(0).getByTestId("answer-file-page")).toHaveCount(1);
-  await expect(card.nth(0).locator("canvas").first()).toBeVisible({ timeout: 30_000 });
-  const img = card.nth(1).getByRole("img", { name: /^Page 1/ });
+  const file = card.filter({ hasText: "Hand in your graph." });
+  const paper = card.filter({ hasText: "Draw the particles" });
+  await expect(file.getByTestId("answer-file-page")).toHaveCount(1);
+  await expect(file.locator("canvas").first()).toBeVisible({ timeout: 30_000 });
+  const img = paper.getByRole("img", { name: /^Page 1/ });
   await img.scrollIntoViewIfNeeded();
   await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(100);
   await page.screenshot({ path: "test-results/grade-files.png", fullPage: true });
-  await card.nth(0).getByRole("button", { name: /^2 of 2 points/ }).click();
-  await card.nth(1).getByRole("button", { name: /^3 of 3 points/ }).click();
+  await file.getByRole("button", { name: /^2 of 2 points/ }).click();
+  await paper.getByRole("button", { name: /^3 of 3 points/ }).click();
   await expect(page.getByTestId("left-to-grade")).toHaveText("All graded");
 
   await page.goto(`/classes/${c.courseId}/tests/${c.quizId}/periods/${c.periodId}`);
