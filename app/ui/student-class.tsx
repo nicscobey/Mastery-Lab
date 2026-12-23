@@ -9,7 +9,7 @@ import type { MyExtraCredit } from "@/lib/star-extra-credit-data";
 import { Card } from "@/app/ui/card";
 import { DetailsCaret } from "@/app/ui/caret";
 import { RichContent } from "@/app/ui/rich-content";
-import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { primaryButtonClass } from "@/app/ui/form-styles";
 import { StatusBadge } from "@/app/ui/student-class-list";
 import { LocalTime } from "@/app/ui/local-time";
 import { AssignmentRow, KindLabel, ROW_LINK, ResourceRow, SkillChip, assignmentAction, studentSkillsPath, workLine } from "@/app/ui/student-work";
@@ -272,16 +272,6 @@ export function UnitWork({
           )
         );
       })}
-
-      <Card className="p-5">
-        <h2 className="panel-title">Practice on your own</h2>
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-slate-600">Try a lab in free play. It doesn&rsquo;t count for a grade.</p>
-          <Link href="/labs" className={secondaryButtonClass}>
-            Labs
-          </Link>
-        </div>
-      </Card>
     </div>
   );
 }

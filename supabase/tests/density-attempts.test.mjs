@@ -8,7 +8,7 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { Session } from './lib/db.mjs';
-import { createAdmin, createClass, createTeacher, createUser, enrollStudent, newId } from './lib/fixtures.mjs';
+import { assignLabTo, createAdmin, createClass, createTeacher, createUser, enrollStudent, newId, oldFreeAttempt } from './lib/fixtures.mjs';
 
 let s;
 let admin;
@@ -32,8 +32,12 @@ after(async () => {
 const METALS = { aluminum: 2.7, zinc: 7.14, iron: 7.87, copper: 8.96, lead: 11.34 };
 const METAL_WORDS = [...Object.keys(METALS), 'metal'];
 
-const start = async (uid, mode = 'guided', startNew = false) =>
-  (await s.as(uid, `select public.start_lab_attempt('density', '1.0.0', $1::public.lab_mode, $2) as r`, [mode, startNew]))[0].r;
+// Each student has the lab assigned, in a class of its own.
+const assigned = new Map();
+const start = async (uid, mode = 'guided', startNew = false) => {
+  if (!assigned.has(uid)) assigned.set(uid, await assignLabTo(s, admin, uid, 'density'));
+  return (await s.as(uid, `select public.start_lab_attempt('density', '1.0.0', $1::public.lab_mode, $2, $3) as r`, [mode, startNew, assigned.get(uid)]))[0].r;
+};
 const handIn = async (uid, attemptId, revision, tab, events = [], rows = null, answers = null) =>
   (await s.as(uid, 'select public.hand_in_lab_attempt($1, $2, $3, $4::jsonb, $5::jsonb, $6::jsonb) as r',
     [attemptId, revision, tab, JSON.stringify(events), rows && JSON.stringify(rows), answers && JSON.stringify(answers)]))[0].r;
@@ -159,7 +163,7 @@ test('save and hand in: only the owner, only while in progress (fails closed)', 
 test('score: a handed-in guided density attempt takes a signed score once; free play never', async () => {
   const student = await createUser(s, 'student');
   const g = await start(student, 'guided');
-  const f = await start(student, 'free_play');
+  const f = { attempt_id: await oldFreeAttempt(s, student, 'free_play', 'density') };
   const text = JSON.stringify({ total: 91, outOf: 100, areas: [] });
   const record = (id, sig = sign(id, '1.0.0', text)) =>
     s.as(student, 'select public.record_lab_score($1, $2, $3, $4, $5) as r', [id, '1.0.0', text, KEY_ID, sig]);
@@ -174,7 +178,7 @@ test('score: a handed-in guided density attempt takes a signed score once; free 
 
 test('titration is unchanged: the same payload keys, its unknown in lab_attempt_secrets', async () => {
   const student = await createUser(s, 'student');
-  const [{ r: t }] = await s.as(student, "select public.start_lab_attempt('titration', '1.0.0', 'guided') as r");
+  const [{ r: t }] = await s.as(student, "select public.start_lab_attempt('titration', '1.0.0', 'guided', false, $1) as r", [await assignLabTo(s, admin, student)]);
   assert.deepEqual(Object.keys(t.sim), ['c']);
   assert.equal(t.unknown, null);
   assert.equal((await s.owner('select count(*)::int as n from private.density_secrets where attempt_id = $1', [t.attempt_id])).at(0).n, 0);

@@ -1,49 +1,12 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
 import { NotDefault } from "@/app/ui/assessment-settings";
 import { Card } from "@/app/ui/card";
 import { useInBrowser } from "@/app/ui/local-time";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
-import { COURSE_GRADE_VIEWS, type CourseGradeView, type GradeView } from "@/lib/grade-view";
-import { setCourseGradeView, setGradesByPeriod, setItemGradeView } from "@/lib/grade-view-actions";
-
-/** In an item's column on Grades: its scores as percent or points. Saved for the item; its scores don't change. */
-export function ItemGradeView({ courseId, activityId, title, view }: { courseId: string; activityId: string; title: string; view: GradeView }) {
-  const ready = useInBrowser();
-  const [pending, start] = useTransition();
-  const [error, setError] = useState<string | null>(null);
-  const pick = (next: GradeView) =>
-    start(async () => {
-      const r = await setItemGradeView(courseId, activityId, next);
-      setError(r.error ?? null);
-    });
-  return (
-    <>
-      <span role="group" aria-label={`Show ${title} scores as`} className="mt-1.5 inline-flex overflow-hidden rounded-md border border-box text-xs">
-        {(["percent", "points"] as const).map((v) => (
-          <button
-            key={v}
-            type="button"
-            aria-pressed={view === v}
-            disabled={!ready || pending}
-            onClick={() => view !== v && pick(v)}
-            className={`min-h-7 px-2 font-semibold focus-visible:-outline-offset-3 max-sm:min-h-8 ${
-              view === v ? "bg-navy text-white" : "bg-white text-ink hover:bg-gray"
-            }`}
-          >
-            {v === "percent" ? "Percent" : "Points"}
-          </button>
-        ))}
-      </span>
-      {error && (
-        <span role="alert" className="mt-1 block text-xs text-red-700">
-          {error}
-        </span>
-      )}
-    </>
-  );
-}
+import { COURSE_GRADE_VIEWS, type CourseGradeView } from "@/lib/grade-view";
+import { setCourseGradeView, setGradesByPeriod } from "@/lib/grade-view-actions";
 
 /** Grades, all periods: a group for each period, or one list by name. Saved for the class. */
 export function GroupByPeriod({ courseId, initial }: { courseId: string; initial: boolean }) {
@@ -101,7 +64,7 @@ export function GradeViewSetting({ courseId, initial }: { courseId: string; init
             <SavedCheck state={save.state} error={save.error} />
           </div>
           <p id={`${id}-help`} className="text-sm text-slate-500">
-            Only you see this; no score changes. You can switch any one item at the top of its column in Grades, and it keeps your choice.
+            Only you see this; no score changes. You can switch any one item from the menu on its heading in Grades, and it keeps your choice.
           </p>
         </div>
       </div>

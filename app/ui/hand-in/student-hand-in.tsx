@@ -7,6 +7,7 @@ import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { FeedbackView, scoreText } from "@/app/ui/hand-in/feedback";
 import { PdfPages } from "@/app/ui/hand-in/pdf-pages";
 import { claimPhonePages, dropPhonePage, PhonePanel, type PhonePage } from "@/app/ui/hand-in/phone-panel";
+import { CropChoice } from "@/app/ui/hand-in/crop-choice";
 import { Webcam } from "@/app/ui/hand-in/webcam";
 import { ExcusedNote, LateClosedNote } from "@/app/ui/excused-note";
 import { LocalTime } from "@/app/ui/local-time";
@@ -171,6 +172,7 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
   const [saving, setSaving] = useState(0);
   // The computer's camera or the phone, when open.
   const [tool, setTool] = useState<"webcam" | "phone" | null>(null);
+  const [crop, setCrop] = useState(true);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const urls = useRef<string[]>([]);
   const cameraInput = useRef<HTMLInputElement>(null);
@@ -247,7 +249,7 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
   };
 
   /** A picture from this computer's camera: the same steps as a chosen photo. */
-  const addCapture = async (blob: Blob) => {
+  const addCapture = async (blob: Blob, cropped: boolean) => {
     if (cards.filter((c) => c.state !== "error").length >= MAX_PAGES) {
       setNote(`A hand-in can have at most ${MAX_PAGES} pages.`);
       return;
@@ -255,7 +257,7 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
     const key = uuid();
     setCards((cs) => [...cs, { key, id: null, state: "preparing", kind: "image", source: "camera", rotation: 0, thumbUrl: null, sharpness: null, brightness: null }]);
     try {
-      const p = await prepareImage(blob);
+      const p = await prepareImage(blob, { page: cropped });
       const url = URL.createObjectURL(p.thumb);
       urls.current.push(url);
       update(key, { thumbUrl: url, sharpness: p.sharpness, brightness: p.brightness });
@@ -335,7 +337,7 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
       room -= 1;
       setCards((cs) => [...cs, { key, id: null, state: "preparing", kind: "image", source, rotation: 0, thumbUrl: null, sharpness: null, brightness: null }]);
       try {
-        const p = await prepareImage(file);
+        const p = await prepareImage(file, { crop });
         const url = URL.createObjectURL(p.thumb);
         urls.current.push(url);
         update(key, { thumbUrl: url, sharpness: p.sharpness, brightness: p.brightness });
@@ -488,6 +490,7 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
             Use your phone
           </button>
         </div>
+        <CropChoice crop={crop} onChange={setCrop} />
         <p className="mt-2 text-center text-xs text-slate-500">JPG, PNG, HEIC or PDF · up to {MAX_PAGES} pages</p>
         <input
           ref={cameraInput}
@@ -523,7 +526,7 @@ function Draft({ handIn, studentId, handedInBefore }: { handIn: MyHandIn; studen
         <Webcam
           level={handIn.sharpness}
           room={MAX_PAGES - cards.filter((c) => c.state !== "error").length}
-          onCapture={(blob) => void addCapture(blob)}
+          onCapture={(blob, cropped) => void addCapture(blob, cropped)}
           onClose={() => setTool(null)}
         />
       )}

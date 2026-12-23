@@ -1,12 +1,12 @@
 // The browser's side of a hand-in page (docs/hand-in-grader-calendar-design.md,
 // "Pipeline"), before anything is uploaded: the photo turned the right way
-// up, shrunk to 2000 px on its long side, saved as a JPEG (which leaves the
+// up, cropped to the sheet of paper when one is found, shrunk to 2000 px on its long side, saved as a JPEG (which leaves the
 // camera's location and other details behind), a small thumbnail, and the
-// sharpness and brightness measured on a 640 px grayscale copy. A chosen PDF
+// sharpness and brightness measured on a small grayscale copy. A chosen PDF
 // is split into one-page PDFs, each with a thumbnail. Browser only.
 
-import { FIND_LONG_SIDE, findPage, flatten, pageSize, withMargin, type Found, type Quad } from "@/lib/hand-in/page-finder";
-import { ANALYSIS_LONG_SIDE, analysisSize, measure, toGray, type PageMetrics } from "@/lib/hand-in/sharpness";
+import { FIND_LONG_SIDE, findPage, flatten, pageInPhoto, pageSize, withMargin, type Found, type Quad } from "@/lib/hand-in/page-finder";
+import { ANALYSIS_LONG_SIDE, analysisSize, measure, PAGE_INSET, PHOTO_BRIGHTNESS, PHOTO_INSET, toGray, type PageMetrics } from "@/lib/hand-in/sharpness";
 
 /** The long side of the photo that's uploaded. */
 export const LONG_SIDE = 2000;
@@ -20,6 +20,8 @@ export type PreparedImage = PageMetrics & {
   thumb: Blob;
   width: number;
   height: number;
+  /** The page was found and cut out of the photo. */
+  cropped: boolean;
 };
 
 export type PreparedPdfPage = {
@@ -71,12 +73,12 @@ function draw(source: CanvasImageSource, width: number, height: number, white = 
   return { c, ctx };
 }
 
-/** The sharpness and brightness of a picture already on a canvas or video frame. */
-export function metricsOf(source: CanvasImageSource, width: number, height: number): PageMetrics {
+/** The sharpness and brightness of a picture already on a canvas or video frame. `page`: it's the page alone, not a photo with a desk round it. */
+export function metricsOf(source: CanvasImageSource, width: number, height: number, page = false): PageMetrics {
   const size = analysisSize(width, height);
   const { ctx } = draw(source, size.width, size.height, true);
   const data = ctx.getImageData(0, 0, size.width, size.height).data;
-  return measure(toGray(data, size.width, size.height), size.width, size.height);
+  return measure(toGray(data, size.width, size.height), size.width, size.height, page ? PAGE_INSET : PHOTO_INSET);
 }
 
 /** Where the sheet of paper is in a camera's picture, if there is one. */
@@ -105,7 +107,7 @@ export function cropToPage(source: CanvasImageSource, width: number, height: num
 /** The sharpness and brightness of the page alone (not the room behind it), in a live picture. */
 export function pageMetricsIn(source: CanvasImageSource, width: number, height: number, quad: Quad): PageMetrics {
   const c = cropToPage(source, width, height, quad, ANALYSIS_LONG_SIDE);
-  return metricsOf(c, c.width, c.height);
+  return metricsOf(c, c.width, c.height, true);
 }
 
 async function decode(file: Blob, name = ""): Promise<ImageBitmap> {
@@ -117,20 +119,32 @@ async function decode(file: Blob, name = ""): Promise<ImageBitmap> {
   }
 }
 
-/** A photo (a chosen file or a camera picture) made ready to upload. */
-export async function prepareImage(file: Blob): Promise<PreparedImage> {
+/**
+ * A photo made ready to upload. `crop`: cut the page out if it can be found.
+ * `page`: it's already the page alone (the computer's camera cut it out).
+ */
+export async function prepareImage(file: Blob, { crop = false, page = false }: { crop?: boolean; page?: boolean } = {}): Promise<PreparedImage> {
   const bitmap = await decode(file, file instanceof File ? file.name : "");
   try {
+    const quad = crop ? photoPage(bitmap, bitmap.width, bitmap.height) : null;
     const size = fit(bitmap.width, bitmap.height, LONG_SIDE);
-    const big = draw(bitmap, size.width, size.height, true);
-    const photo = await toJpeg(big.c, JPEG_QUALITY);
-    const t = fit(bitmap.width, bitmap.height, THUMB_LONG_SIDE);
-    const thumb = await toJpeg(draw(big.c, t.width, t.height, true).c, 0.75);
-    const metrics = metricsOf(big.c, size.width, size.height);
-    return { kind: "image", photo, thumb, width: size.width, height: size.height, ...metrics };
+    const big = quad ? cropToPage(bitmap, bitmap.width, bitmap.height, quad) : draw(bitmap, size.width, size.height, true).c;
+    const photo = await toJpeg(big, JPEG_QUALITY);
+    const t = fit(big.width, big.height, THUMB_LONG_SIDE);
+    const thumb = await toJpeg(draw(big, t.width, t.height, true).c, 0.75);
+    const metrics = metricsOf(big, big.width, big.height, page || quad !== null);
+    if (!page) metrics.brightness *= PHOTO_BRIGHTNESS;
+    return { kind: "image", photo, thumb, width: big.width, height: big.height, cropped: quad !== null, ...metrics };
   } finally {
     bitmap.close();
   }
+}
+
+/** The page in a phone's photo, or null to keep it whole. */
+function photoPage(source: CanvasImageSource, width: number, height: number): Quad | null {
+  const size = fit(width, height, FIND_LONG_SIDE);
+  const { ctx } = draw(source, size.width, size.height, true);
+  return pageInPhoto(ctx.getImageData(0, 0, size.width, size.height).data, size.width, size.height);
 }
 
 type PdfJs = typeof import("pdfjs-dist");

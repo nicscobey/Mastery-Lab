@@ -2,16 +2,15 @@ import { savedText } from "@/lib/semester-close";
 import { termName } from "@/lib/semesters";
 import Link from "next/link";
 import { Fragment } from "react";
-import { LocalTime } from "@/app/ui/local-time";
 import { gradeText } from "@/lib/class-grade";
 import { shortPeriod } from "@/lib/class-units";
 import { cellText, percent, scoreText, type GradeCell, type ShownAs } from "@/lib/grades";
 import { extraCreditText } from "@/lib/star-extra-credit";
 import type { ClassGrades } from "@/lib/grades-data";
 import { reportHref } from "@/lib/labs/registry";
-import { graderPath, handInPath, labActivityPath, practicePath, practiceStudentPath, studentPath, testPaperPath, testPath, testResultsPath, videoPath } from "@/lib/paths";
-import { ItemGradeView } from "@/app/ui/grade-view-controls";
-import { GradesScroll } from "@/app/ui/grades-scroll";
+import { graderPath, handInPath, labActivityPath, practicePath, practicePeriodPath, practiceStudentPath, studentPath, testPaperPath, testPath, testResultsPath, videoPath } from "@/lib/paths";
+import { ColumnMenu } from "@/app/ui/grades-column-menu";
+import { ColumnEdge, GradesScroll } from "@/app/ui/grades-scroll";
 import { KindTag } from "@/app/ui/kind-tag";
 import { AcceptLateWork } from "@/app/ui/lab-assignment-forms";
 import { ExcusableCell } from "@/app/ui/excuse-work";
@@ -24,55 +23,75 @@ import { ExcusableCell } from "@/app/ui/excuse-work";
  */
 export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseId: string }) {
   const { columns, extraCredit, groups, averages, selected } = grades;
+  const { sort } = grades.filters;
   // All units: the class grade is the one number (docs/class-grade-design.md).
   const unitAverage = grades.unit !== "all";
   const span = columns.length + extraCredit.length + (unitAverage ? 3 : 2);
 
+  const widthOf = ["name", "total", ...columns.map((c) => c.activityId), ...extraCredit.map((x) => x.id), ...(unitAverage ? ["unit-average"] : [])];
+
   return (
-    <GradesScroll>
+    <GradesScroll courseId={courseId} columns={widthOf}>
       <table className="grades-table">
         <thead>
           <tr>
-            <th scope="col" className="grades-name font-semibold">
+            <th scope="col" className="grades-name font-semibold" data-column="name">
               Student
+              <ColumnEdge column="name" title="Student" />
             </th>
-            <th scope="col" className="grades-total" data-testid="class-grade-column">
+            <th scope="col" className="grades-total" data-column="total" data-testid="class-grade-column">
               <span className="block font-semibold">{grades.semester ? `${termName(grades.semester)} grade` : "Class grade"}</span>
               <span className="grades-note">All units, scores you&rsquo;ve shared.</span>
+              <ColumnEdge column="total" title="Class grade" />
             </th>
             {columns.map((c) => (
-              <th key={c.activityId} scope="col" className="min-w-36 sideways:min-w-32" data-testid="grades-column">
-                <KindTag kind={c.kind} testKind={c.testKind} />
+              <th
+                key={c.activityId}
+                scope="col"
+                aria-sort={sort?.item !== c.activityId ? undefined : sort.by === "low" ? "ascending" : sort.by === "high" ? "descending" : "other"}
+                className="min-w-36 sideways:min-w-32" data-column={c.activityId}
+                data-testid="grades-column"
+              >
+                <KindTag kind={c.kind} testKind={c.testKind} width="max-w-full flex-wrap" />
                 <Link href={itemHref(courseId, c)} className="mt-1 block font-semibold underline underline-offset-2 hover:decoration-2">
                   {c.title}
                 </Link>
-                <span className="block text-xs text-slate-500">
-                  {c.due.kind === "none" ? (
-                    "No grade"
-                  ) : c.due.kind === "vary" ? (
-                    "due dates vary"
-                  ) : c.due.kind === "date" ? (
-                    <>
-                      {c.kind === "test" ? "closes" : "due"} <LocalTime value={c.due.dueAt} monthDay />
-                    </>
-                  ) : null}
+                <span className="mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                  <span className="text-xs text-slate-600">
+                    {!c.graded ? "No grade" : c.worth > 0 ? `${Number(c.worth.toFixed(2))} ${c.worth === 1 ? "point" : "points"}` : null}
+                  </span>
+                  <ColumnMenu
+                    courseId={courseId}
+                    activityId={c.activityId}
+                    title={c.title}
+                    period={selected && { id: selected.id, label: selected.label }}
+                    semester={grades.semester}
+                    dates={c.dates}
+                    dateWord={c.kind === "test" ? "Closes" : "Due"}
+                    sort={sort?.item === c.activityId ? sort.by : null}
+                    view={(c.graded || c.kind === "test") && c.worth > 0 ? c.view : null}
+                    work={workOf(courseId, c)}
+                    share={shareOf(courseId, c)}
+                  />
                 </span>
-                {(c.graded || c.kind === "test") && <ItemGradeView courseId={courseId} activityId={c.activityId} title={c.title} view={c.view} />}
+                <ColumnEdge column={c.activityId} title={c.title} />
               </th>
             ))}
             {extraCredit.map((x) => (
-              <th key={x.id} scope="col" className="min-w-36 sideways:min-w-32" data-testid="grades-extra-column">
+              <th key={x.id} scope="col" className="min-w-36 sideways:min-w-32" data-column={x.id} data-testid="grades-extra-column">
                 <span className="grades-label grades-late">Extra credit</span>
                 <span className="mt-1 block font-semibold">{x.title}</span>
                 <span className="block text-xs text-slate-500">
                   {x.categoryName} · up to {Number(x.possible.toFixed(2))} points
                 </span>
+                <ColumnEdge column={x.id} title={x.title} />
               </th>
             ))}
             {unitAverage && (
-              <th scope="col" className="min-w-36 sideways:min-w-32">
+              <th scope="col" className="min-w-36 sideways:min-w-32" data-column="unit-average">
                 <span className="block font-semibold">Unit average</span>
                 <span className="grades-note">Scores you&rsquo;ve shared, due or not.</span>
+                <ColumnEdge column="unit-average" title="Unit average" />
               </th>
             )}
           </tr>
@@ -170,6 +189,26 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
       </table>
     </GradesScroll>
   );
+}
+
+/** Where its menu goes to grade it or see its results: the period with work waiting, else the first. */
+function workOf(courseId: string, c: ClassGrades["columns"][number]): { label: string; href: string } {
+  const period = c.toGradeIn ?? c.firstPeriod;
+  if (c.kind === "handin") return { label: "Grade this work", href: graderPath(courseId, c.handInId!, period) };
+  if (c.kind === "test") return { label: c.toGradeIn ? "Grade this work" : "See results", href: testResultsPath(courseId, c.testId!, period) };
+  if (c.kind === "lab") return { label: "See results", href: labActivityPath(courseId, c.activityId, period) };
+  if (c.kind === "video") return { label: "See results", href: videoPath(courseId, c.videoId!, "results") };
+  return { label: "See results", href: practicePeriodPath(courseId, c.reviewId!, period) };
+}
+
+/** Assessments and hand-ins can hold scores back until you share them. The page it opens asks first, period by period. */
+function shareOf(courseId: string, c: ClassGrades["columns"][number]) {
+  const at = { count: c.notShared, any: c.anyScores };
+  if (c.kind === "test") {
+    return { ...at, href: testResultsPath(courseId, c.testId!, c.notSharedIn ?? c.firstPeriod), settingsHref: testPath(courseId, c.testId!, "settings") };
+  }
+  if (c.kind === "handin") return { ...at, href: handInPath(courseId, c.handInId!, "results"), settingsHref: handInPath(courseId, c.handInId!, "settings") };
+  return null;
 }
 
 /** The item's own page. */

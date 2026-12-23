@@ -9,7 +9,7 @@ import { acceptLateLabWork, createLabAssignments, setLabStudentDeadline, updateL
 
 // Assigning a lab to periods and changing one period's dates
 // (docs/redesign-phase-7-plan.md §2, decisions 2-4). An assigned lab is
-// always done in Guided mode; free play stays open to everyone and never counts.
+// always done in Guided mode.
 
 /** How a lab is graded in a period: on its score, on completion, or not at all. */
 export type LabGrading = "score" | "completion" | "none";
@@ -152,7 +152,7 @@ function LabAssignFields({
 
       <DateTimeField name="dueAt" label={graded ? "Due" : "Due (optional)"} required={graded} />
 
-      <p className="text-sm text-slate-500">Students do an assigned lab in Guided mode. Free play stays open to them and never counts.</p>
+      <p className="text-sm text-slate-500">Students do an assigned lab in Guided mode.</p>
       {graded && needsCategory && <CategoryFirst />}
       <ErrorText state={state} />
       <button type="submit" disabled={pending || chosen.length === 0 || (graded && needsCategory)} aria-busy={pending} className={primaryButtonClass}>

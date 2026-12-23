@@ -2,7 +2,6 @@ import { io } from "next/cache";
 import { getClassContent, type ClassContent, type ClassPeriod } from "@/lib/class-content";
 import {
   allSkillsProficient,
-  columnDue,
   handInHandedIn,
   labHandedIn,
   mean,
@@ -16,7 +15,7 @@ import { closingOf, toSaved, type Closing, type SavedGrade } from "@/lib/semeste
 import { getSemesterState } from "@/lib/semester-close-data";
 import { countsIn, semesterOf, shownTerm, termsOf, toTerm, type Place, type Term } from "@/lib/semesters";
 import { cellGrade, classGrade, gradeText, termGrade, unitAverage, type ClassGrade, type GradeSetup } from "@/lib/class-grade";
-import { applyFilters, oneList, readGradeFilters, type GradeFilters } from "@/lib/grade-filters";
+import { applyFilters, hasStatus, oneList, readGradeFilters, sortRows, type GradeFilters } from "@/lib/grade-filters";
 import { itemGradeView, toCourseGradeView, toItemGradeView, type GradeView } from "@/lib/grade-view";
 import { getClassGradeSetup } from "@/lib/class-grade-data";
 import { getLab } from "@/lib/labs/registry";
@@ -66,7 +65,8 @@ export type GradesColumn = {
   /** Labs only (the catalog id). */
   labId: string | null;
   title: string;
-  due: ReturnType<typeof columnDue>;
+  /** Each period shown, with its own due date (assessments: when it closes). */
+  dates: { period: string; dueAt: string | null }[];
   /** Every due date in the periods shown, for the due date filter. */
   dueDates: string[];
   /** Graded in at least one of the periods shown. */
@@ -75,6 +75,13 @@ export type GradesColumn = {
   /** Scores as points or percent, and what the item is worth. */
   view: GradeView;
   worth: number;
+  /** For its menu, before the filters: a period with work to grade, and scores that aren't shared. */
+  toGradeIn: string | null;
+  notShared: number;
+  notSharedIn: string | null;
+  anyScores: boolean;
+  /** The first period shown that has it. */
+  firstPeriod: string;
 };
 
 export type GradesRow = {
@@ -281,7 +288,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     title: string;
     unitId: string | null;
     position: number;
-    assigned: { id: string; mode: "formative" | "graded" | null; dueAt: string | null }[];
+    assigned: { id: string; periodId: string; mode: "formative" | "graded" | null; dueAt: string | null }[];
   };
   const items: Item[] = [
     ...content.activities
@@ -294,7 +301,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
         title: a.title,
         unitId: a.unitId,
         position: a.position,
-        assigned: liveIn(a).map((x) => ({ id: x.id, mode: null, dueAt: x.dueAt })),
+        assigned: liveIn(a).map((x) => ({ id: x.id, periodId: x.periodId, mode: null, dueAt: x.dueAt })),
       })),
     ...content.labs
       .filter((l) => !l.archived)
@@ -306,7 +313,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
         title: getLab(l.labId)?.name ?? l.labId,
         unitId: l.unitId,
         position: l.position,
-        assigned: liveIn(l).map((x) => ({ id: x.id, mode: x.graded ? ("graded" as const) : ("formative" as const), dueAt: x.dueAt })),
+        assigned: liveIn(l).map((x) => ({ id: x.id, periodId: x.periodId, mode: x.graded ? ("graded" as const) : ("formative" as const), dueAt: x.dueAt })),
       })),
     // Tests: published ones; the due date is when the window closes.
     ...content.tests
@@ -321,7 +328,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
         title: t.title,
         unitId: t.unitId,
         position: t.position,
-        assigned: liveIn(t).map((x) => ({ id: x.id, mode: x.graded ? ("graded" as const) : ("formative" as const), dueAt: x.closesAt })),
+        assigned: liveIn(t).map((x) => ({ id: x.id, periodId: x.periodId, mode: x.graded ? ("graded" as const) : ("formative" as const), dueAt: x.closesAt })),
       })),
     // Videos (docs/unit-videos-design.md): graded once a question is.
     ...content.videos
@@ -337,6 +344,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
         position: v.position,
         assigned: liveIn(v).map((x) => ({
           id: x.id,
+          periodId: x.periodId,
           mode: v.gradedQuestions > 0 && v.source !== "drive" ? ("graded" as const) : ("formative" as const),
           dueAt: x.dueAt,
         })),
@@ -353,7 +361,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
         title: h.title,
         unitId: h.unitId,
         position: h.position,
-        assigned: liveIn(h).map((x) => ({ id: x.id, mode: "graded" as const, dueAt: x.dueAt })),
+        assigned: liveIn(h).map((x) => ({ id: x.id, periodId: x.periodId, mode: "graded" as const, dueAt: x.dueAt })),
       })),
   ];
   // Everything assigned to an open period counts in the class grade, whatever the filters show.
@@ -483,12 +491,17 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
         reviewId: a.reviewId,
         labId: a.labId,
         title: a.title,
-        due: columnDue(assigned),
+        dates: shown.flatMap((p) => a.assigned.filter((x) => x.periodId === p.id).map((x) => ({ period: p.label, dueAt: x.dueAt }))),
         dueDates: assigned.flatMap((x) => (x.dueAt ? [x.dueAt] : [])),
         graded: assigned.some((x) => x.mode === "graded"),
         categoryId: setup.categoryOf.get(a.activityId) ?? null,
         view: itemGradeView(a.kind, ownView.get(a.activityId) ?? null, classView),
         worth: setup.pointsOf.get(a.activityId) ?? 0,
+        toGradeIn: null,
+        notShared: 0,
+        notSharedIn: null,
+        anyScores: false,
+        firstPeriod: shown.find((p) => a.assigned.some((x) => x.periodId === p.id))!.id,
       };
     })
     .filter((c) => !query.onlyGraded || c.graded);
@@ -745,6 +758,15 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     }))
     .filter((g) => g.rows.length > 0 || selected);
 
+  columns.forEach((c, i) => {
+    const cells = groups.flatMap((g) => g.rows.map((r) => r.cells[i])).filter((x): x is GradeCell => x !== null);
+    const hidden = cells.filter((x) => x.unshared && cellGrade(x) !== null);
+    c.toGradeIn = cells.find((x) => hasStatus(x, "to_grade"))?.periodId ?? null;
+    c.notShared = hidden.length;
+    c.notSharedIn = hidden[0]?.periodId ?? null;
+    c.anyScores = cells.some((x) => x.status !== "missing" && cellGrade(x) !== null);
+  });
+
   const averageRow = (label: string, rows: GradesRow[]): GradesAverageRow => ({
     label,
     columns: columns.map((_, i) => {
@@ -792,7 +814,10 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
   // Last, so a filter never changes a grade or an average.
   const { grades, filters } = applyFilters({ columns, extraCredit, groups, averages }, query.filters);
   const byPeriod = courseView.data.grades_by_period !== false;
-  return { ...base, ...(byPeriod || selected ? grades : oneList(grades)), byPeriod, semester, semesters: termsOf(setup.terms), closing, toSave: nowGrades.map((g) => g.grade), setup, changedBy, uncategorized, filters, options };
+  const sorted = sortRows(byPeriod || selected ? grades : oneList(grades), filters.sort);
+  // An item that isn't shown (another unit, a filter) sorts nothing: don't say it does.
+  if (!grades.columns.some((c) => c.activityId === filters.sort?.item)) filters.sort = null;
+  return { ...base, ...sorted, byPeriod, semester, semesters: termsOf(setup.terms), closing, toSave: nowGrades.map((g) => g.grade), setup, changedBy, uncategorized, filters, options };
 }
 
 async function displayNames(supabase: Awaited<ReturnType<typeof createClient>>, ids: string[]) {

@@ -19,12 +19,12 @@ test.describe("teacher", () => {
   test.describe("first paint (no JavaScript)", () => {
     test.use({ javaScriptEnabled: false });
 
-    test("no Labs link, only Home and the placeholder bars", async ({ page }) => {
+    test("no Labs link, only Home and the placeholder bar", async ({ page }) => {
       await page.goto(`/classes/${chem.id}`);
       const nav = sidebarNav(page);
       await expect(nav.getByRole("link", { name: "Home", exact: true })).toBeVisible();
       await expect(nav.getByRole("link", { name: "Labs", exact: true })).toHaveCount(0);
-      await expect(nav.getByTestId("nav-placeholder")).toHaveCount(2);
+      await expect(nav.getByTestId("nav-placeholder")).toHaveCount(1);
       await expect(nav.getByRole("link", { name: "Classes", exact: true })).toHaveCount(0);
     });
 
@@ -34,7 +34,7 @@ test.describe("teacher", () => {
       const nav = phoneNav(page);
       await expect(nav.getByRole("link", { name: "Home", exact: true, includeHidden: true })).toHaveCount(1);
       await expect(nav.getByRole("link", { name: "Labs", exact: true, includeHidden: true })).toHaveCount(0);
-      await expect(nav.getByTestId("nav-placeholder")).toHaveCount(2);
+      await expect(nav.getByTestId("nav-placeholder")).toHaveCount(1);
     });
   });
 
@@ -69,11 +69,11 @@ test.describe("teacher", () => {
 test.describe("student", () => {
   test.use({ storageState: authFile("student") });
 
-  test("after loading: Labs is still there for free play", async ({ page }) => {
+  test("after loading: Classes, no Labs, no placeholder", async ({ page }) => {
     await page.goto("/");
     const nav = sidebarNav(page);
-    await expect(nav.getByRole("link", { name: "Labs", exact: true })).toHaveAttribute("href", "/labs");
     await expect(nav.getByRole("button", { name: "Classes", exact: true })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Labs", exact: true })).toHaveCount(0);
     await expect(nav.getByTestId("nav-placeholder")).toHaveCount(0);
   });
 });

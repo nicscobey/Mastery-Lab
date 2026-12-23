@@ -34,6 +34,22 @@ No migrations.
   top.
 - A slim menu; My Classes opens the class list beside it.
 
+# Gradebook column widths and item menus (Dec 22, 2026)
+
+Branch `claude/project-thread-g6ai23` (on `main`). Drag a heading's edge on
+Grades to change its column's width, and open the menu on it for due dates,
+sorting, messaging and more. No migration. See
+`gradebook-column-widths.md`.
+
+# Dragging in Units, and labs only when assigned (Dec 22, 2026)
+
+Branch `claude/project-thread-i9mjx3`. Review and hand test:
+`docs/review/units-drag-labs.md`. One migration; the database can go first.
+
+- Units: one item lifts, by its name too, and lands on the gold line.
+- Students do only the labs their teacher assigns: no Labs page or free play.
+- A big class with no current unit opens only its first unit, so Units loads faster.
+
 # Sizes, gray text and scrolling (Dec 22, 2026)
 
 Branch `claude/project-thread-gg6uio`. Review: `docs/review/look-sizes.md`.
@@ -42,6 +58,16 @@ No migrations.
 - Text, buttons and boxes are back to about their old sizes; gray text is
   darker.
 - The tabs stay in view while an assessment is edited.
+
+# Hand-in photos, round two (Dec 22, 2026): live
+
+Branch `hand-in-scan-2`, from `main`. Fixes from Nic's hand test. No
+migration. Review: [`hand-in-scan-2.md`](hand-in-scan-2.md).
+
+- The computer's camera finds a page held up in front of a white wall.
+- The blur check looks at the writing alone, so a sharp desk or a full page
+  can't hide a blurry photo.
+- Phone photos are cropped to the page (a checkbox turns it off).
 
 # Quarters and the other semester choices (Dec 22, 2026): live
 

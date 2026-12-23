@@ -6,7 +6,7 @@ import { Caret } from "@/app/ui/caret";
 import { inputClass, smallSecondaryButtonClass } from "@/app/ui/form-styles";
 import { onDarkPage } from "@/app/ui/menu";
 import { LocalTime, useInBrowser } from "@/app/ui/local-time";
-import { filterCount, KIND_FILTERS, NO_FILTERS, STATUS_FILTERS, type GradeFilters } from "@/lib/grade-filters";
+import { filterCount, KIND_FILTERS, NO_FILTERS, SORTS, STATUS_FILTERS, type GradeFilters } from "@/lib/grade-filters";
 import { classGradesPath } from "@/lib/paths";
 
 // The Grades page's filters: students, items, status, type, category and due
@@ -51,6 +51,8 @@ export function GradeFilterBar({
     { key: "kind", label: "Type", choices: KIND_FILTERS },
     ...(categories.length > 0 ? [{ key: "category" as const, label: "Category", choices: categories }] : []),
   ];
+  const sortedItem = items.find((i) => i.id === filters.sort?.item);
+  const sorted = sortedItem && `${sortedItem.label}: ${SORTS.find((s) => s.id === filters.sort!.by)!.label.toLowerCase()}`;
   const toggle = (key: ListKey, id: string) => {
     const on = filters[key] as string[];
     set({ ...filters, [key]: on.includes(id) ? on.filter((x) => x !== id) : [...on, id] });
@@ -68,7 +70,7 @@ export function GradeFilterBar({
           <DueDates from={filters.dueFrom} to={filters.dueTo} onChange={(due) => set({ ...filters, ...due })} />
         </Popup>
       </div>
-      {filterCount(filters) > 0 && (
+      {(filterCount(filters) > 0 || sorted) && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           {lists.flatMap((l) =>
             l.choices
@@ -86,9 +88,14 @@ export function GradeFilterBar({
               {filters.dueTo && <>to <LocalTime value={filters.dueTo} monthDay /></>}
             </Chip>
           )}
-          <button type="button" onClick={() => set(NO_FILTERS)} className="min-h-9 font-semibold text-brand-700 underline">
+          {sorted && (
+            <Chip name={`Sorted by ${sorted}`} remove="Go back to sorting by name" onRemove={() => set({ ...filters, sort: null })}>
+              Sorted by {sorted}
+            </Chip>
+          )}
+          {filterCount(filters) > 0 && <button type="button" onClick={() => set({ ...NO_FILTERS, sort: filters.sort })} className="min-h-9 font-semibold text-brand-700 underline">
             Clear filters
-          </button>
+          </button>}
           <span role="status" className="text-slate-600">
             {pending ? "Updating…" : `Showing ${summary}`}
           </span>
@@ -98,14 +105,14 @@ export function GradeFilterBar({
   );
 }
 
-function Chip({ name, onRemove, children }: { name: string; onRemove: () => void; children: React.ReactNode }) {
+function Chip({ name, remove = `Remove filter: ${name}`, onRemove, children }: { name: string; remove?: string; onRemove: () => void; children: React.ReactNode }) {
   return (
     <span className="inline-flex items-center gap-1 rounded-full border border-transparent bg-gray py-0.5 pr-1 pl-3 text-slate-900" data-testid="filter-chip">
       <span>{children}</span>
       <button
         type="button"
         onClick={onRemove}
-        aria-label={`Remove filter: ${name}`}
+        aria-label={remove}
         className="inline-flex size-7 items-center justify-center rounded-full text-slate-600 hover:bg-white hover:text-slate-900 max-sm:size-9"
       >
         <span aria-hidden="true">×</span>

@@ -60,7 +60,7 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
   const view = { period: selected?.id ?? null, unit, all: !onlyGraded, semester: grades.semester };
   const href = (change: Partial<typeof view> & { filters?: GradeFilters }) => classGradesPath(courseId, { ...view, filters, ...change });
   const unitHref = Object.fromEntries(
-    [...content.units.map((u) => u.id), "none", "all"].map((id) => [id, href({ unit: id, filters: { ...filters, items: [] } })]),
+    [...content.units.map((u) => u.id), "none", "all"].map((id) => [id, href({ unit: id, filters: { ...filters, items: [], sort: null } })]),
   );
   const rowCount = grades.groups.reduce((n, g) => n + g.rows.length, 0);
   const shownStudents = new Set(grades.groups.flatMap((g) => g.rows.map((r) => r.studentId))).size;
@@ -177,7 +177,7 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
                 </ToastProvider>
               )}
               <p className="text-xs text-slate-500">
-                Click a cell to open that student&rsquo;s work. To excuse work, point at its cell and press Excuse, or move to the cell with Tab and type EX: it stops counting, and any score is kept. &ldquo;—&rdquo; means not assigned or not in the period
+                Click a cell to open that student&rsquo;s work. To excuse work, point at its cell and press Excuse, or move to the cell with Tab and type EX: it stops counting, and any score is kept. <span className="max-sm:hidden sideways:hidden">Drag the right edge of a heading to make its column wider or narrower. </span>&ldquo;—&rdquo; means not assigned or not in the period
                 then. Columns follow the order of the unit. Filters hide rows and columns; they never change a grade or an average. Only this school year is shown.
               </p>
             </>

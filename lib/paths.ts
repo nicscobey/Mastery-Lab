@@ -71,7 +71,7 @@ export const labActivityPath = (courseId: string, activityId: string, periodId?:
   withQuery(`/classes/${courseId}/labs/${activityId}`, { period: periodId });
 
 // Tests (an `assessments` row, placed in a class as an activity).
-export const testPath = (courseId: string, testId: string) => `/classes/${courseId}/tests/${testId}`;
+export const testPath = (courseId: string, testId: string, tab?: "questions" | "settings" | "periods") => withQuery(`/classes/${courseId}/tests/${testId}`, { tab });
 
 // Videos (a `videos` row, placed in a class as an activity: docs/unit-videos-design.md).
 /** `tab` opens one tab of its page. */

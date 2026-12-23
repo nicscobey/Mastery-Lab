@@ -295,16 +295,41 @@ test.describe("student", () => {
     await expect(page.getByTestId("continue")).toContainText(LAB);
   });
 
-  test("students keep Labs for free play", async ({ page }) => {
-    await page.goto("/labs");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Labs");
+  test("no lab without an assignment: not in the menu, not on Home, not by typing an address", async ({ page }) => {
+    await page.goto("/");
     const nav = page.getByRole("navigation", { name: "Main" });
-    await expect(nav.getByRole("link", { name: "Labs", exact: true })).toHaveAttribute("href", "/labs");
+    await expect(nav.getByRole("button", { name: "Classes", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Labs", exact: true })).toHaveCount(0);
+    await expect(page.getByText("Practice on your own")).toHaveCount(0);
+    await page.goto("/labs");
+    await expect(page).toHaveURL(/\/classes$/);
+
+    // The lab's page says where assigned labs are, and has no way in.
+    const notHere = page.getByTestId("lab-not-assigned");
     await page.goto("/labs/titration");
-    await expect(page.getByTestId("mode-free_play")).toBeVisible();
-    await expect(page.getByTestId("lab-assignment-banner")).toHaveCount(0);
-    // Free play doesn't offer to resume the assigned attempt.
+    await expect(notHere).toContainText("Your teacher hasn’t opened this lab for you.");
+    await expect(page.getByTestId("lab-enter")).toHaveCount(0);
     await expect(page.getByTestId("lab-resume")).toHaveCount(0);
-    await expect(card(page, "Your attempts").getByText("Assigned")).toBeVisible();
+    await settled(page);
+    await noMasterWord(page);
+    await shot(page, "27-student-lab-not-assigned");
+
+    // The lab itself goes back there: free play, guided with no assignment,
+    // another period's assignment, a teacher's preview, and free play on the
+    // assignment that is theirs.
+    const mine = await (async () => {
+      await page.goto("/");
+      const row = page.getByTestId("student-assignment").filter({ has: page.getByRole("link", { name: LAB, exact: true }) });
+      const href = await row.getByRole("link", { name: LAB, exact: true }).getAttribute("href");
+      return new URL(href!, "http://x").searchParams.get("assignment")!;
+    })();
+    for (const query of ["mode=free", "mode=free&new=1", "mode=guided", "", `mode=guided&assignment=${chem.labs.gasLabP3}`, "mode=guided&preview=1"]) {
+      await page.goto(`/labs/titration/lab?${query}`);
+      await expect(notHere, query).toBeVisible();
+      await expect(page).toHaveURL(/\/labs\/titration(\?assignment=.*)?$/);
+    }
+    await page.goto(`/labs/titration/lab?mode=free&assignment=${mine}`);
+    await expect(page.getByTestId("lab-assignment-banner")).toBeVisible();
+    await expect(page.getByTestId("mode-free_play")).toHaveCount(0);
   });
 });
