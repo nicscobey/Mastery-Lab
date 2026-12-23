@@ -3,6 +3,7 @@ import { Card } from "@/app/ui/card";
 import { LocalTime } from "@/app/ui/local-time";
 import { LetterScale } from "@/app/ui/letter-scale";
 import { SemesterChips } from "@/app/ui/semester-chips";
+import { RichContent } from "@/app/ui/rich-content";
 import { ProgressBar } from "@/app/ui/progress-bar";
 import { assignmentPath, KindLabel, ROW_LINK } from "@/app/ui/student-work";
 import { gradeText, itemGrade, itemWords, type CategoryGrade, type ClassGrade, type ClassGradeItem } from "@/lib/class-grade";
@@ -94,14 +95,14 @@ function itemHref(i: ClassGradeItem): string {
   return assignmentPath(i.itemId);
 }
 
-const TONE = { grade: "text-slate-900", missing: "text-red-800", late: "text-amber-900", waiting: "font-medium text-slate-600" };
+const TONE = { grade: "text-slate-900", missing: "text-red-800", late: "words-late", waiting: "font-medium text-slate-600" };
 
 function ItemRow({ item, g }: { item: ClassGradeItem; g: StudentClassGrade }) {
   const hasCategories = g.setup.categories.length > 0;
   const category = g.setup.categories.find((c) => c.id === item.categoryId);
   const dropped = g.grade.dropped.includes(item.activityId);
   const words = itemWords(item, !hasCategories || !!category, dropped ? (category?.name ?? null) : null);
-  const showPoints = item.earned !== null && item.possible !== null && item.possible > 0 && !item.change?.curve && item.status !== "missing" && item.status !== "excused";
+  const showPoints = item.earned !== null && item.possible !== null && item.possible > 0 && !item.change && item.status !== "missing" && item.status !== "excused";
   return (
     <li className="relative flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3.5 hover:bg-slate-50" data-testid="grade-item">
       <KindLabel kind={item.kind} testKind={item.testKind ?? undefined} />
@@ -125,6 +126,12 @@ function ItemRow({ item, g }: { item: ClassGradeItem; g: StudentClassGrade }) {
           {!showPoints && item.points > 0 && `${category || item.dueAt ? " · " : ""}${plural(item.points, "point", points)}`}
         </p>
         {words.note && <p className="mt-0.5 text-sm text-slate-600">{words.note}</p>}
+        {item.note && (
+          <div className="relative z-10 mt-1.5 w-fit max-w-full border-l-[3px] border-itemline pl-3 text-sm text-slate-900" data-testid="grade-item-note">
+            <span className="font-semibold">Note from your teacher</span>
+            <RichContent html={item.note} level="short" />
+          </div>
+        )}
       </div>
       <p className={`text-right text-sm font-semibold tabular-nums ${TONE[words.tone]}`}>
         {words.main}

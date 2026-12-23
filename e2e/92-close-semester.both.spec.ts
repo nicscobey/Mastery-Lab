@@ -95,7 +95,10 @@ test("the teacher: the saved grade stays when something changes, and Ask to upda
   await expect(closing).toContainText("Semester 1 is closed.");
   await expect(closing.getByTestId("would-be")).toHaveCount(0);
 
-  await ana(page).getByTestId("grades-cell").filter({ hasText: "Not shared yet" }).getByRole("button", { name: /Excuse/ }).click();
+  await settled(page);
+  await ana(page).getByTestId("grades-cell").filter({ hasText: "Not shared yet" }).click();
+  await page.keyboard.type("ex");
+  await page.keyboard.press("Enter");
   const change = closing.getByTestId("would-be").getByRole("listitem").filter({ hasText: "Ana Ortiz" });
   await expect(change).toContainText("closed with 62.5% D, would now be 85% B");
   await expect(ana(page).getByTestId("class-grade")).toContainText("62.5%");

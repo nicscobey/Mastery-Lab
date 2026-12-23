@@ -94,6 +94,7 @@ const SAY: [part: string, text: string][] = [
   // Taking an assignment back (Undo, Unassign).
   ["a student has started this in that period", "A student has already started this, so it can't be taken back. Archive it for that period instead: students stop seeing it, and their work is kept."],
   ["the test student has started this in that period", "The Test student has started this. Reset the Test student on the Students tab, then try again."],
+  ["a student there has a grade for this", "A student there already has a grade, a note or an excuse for this, so it can't be taken back. Archive it for that period instead: their grades are kept."],
   ["this period has changes that would be lost", "Something has been changed for that period or a student there since it was assigned, so it can't be taken back. Archive it for that period instead."],
   // Invitations.
   ["already a teacher", "Your account already has teacher access."],

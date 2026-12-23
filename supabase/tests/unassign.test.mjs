@@ -37,6 +37,7 @@ async function setup() {
   await s.as(t, 'select public.set_test_items($1, $2::jsonb)', [quiz, JSON.stringify([{ kind: 'question', question_id: skill.questionIds[0], points: 1 }])]);
   const lab = (await one(t, "select public.add_lab_activity($1, null, 'titration') as id", [c.courseId])).id;
   const video = (await one(t, "select public.new_video($1, null, null, 'file', 'https://videos.example.org/clip.mp4', null, 'Clip', null, 300, null, null) as id", [c.courseId])).id;
+  const item = async (column, id) => (await s.owner(`select id from public.activities where ${column} = $1`, [id]))[0].id;
   const handIn = (await one(t, "select public.new_hand_in($1, null, null, 'Write-up') as id", [c.courseId])).id;
   const assign = {
     practice: () => one(t, "select public.create_assignment($1, $2, 'graded', $3, $4, 10) as id", [review, p1.id, at(-1), at(5)]),
@@ -46,7 +47,11 @@ async function setup() {
     handin: () => one(t, 'select public.assign_hand_in($1, $2, $3, $4, null) as id', [handIn, p1.id, at(-1), at(5)]),
   };
   const student = await enrollStudent(s, p1.code, 'ana');
-  return { t, c, p1, student, assign };
+  const items = {
+    practice: await item('review_id', review), test: await item('assessment_id', quiz), lab,
+    video: await item('video_id', video), handin: await item('hand_in_id', handIn),
+  };
+  return { t, c, p1, student, assign, items };
 }
 
 test('every kind of work can be taken back before anyone starts, then assigned again', async () => {
@@ -79,6 +84,37 @@ test("a student's own due time is never lost: the period stays", async () => {
   await s.as(x.t, 'select public.set_hand_in_student_due($1, $2, $3)', [id, x.student, at(8)]);
   await rejects(unassign(x.t, 'handin', id), '23503', 'changes that would be lost');
   assert.equal(await left('handin', id), 1);
+});
+
+test('a grade typed for a student who never started keeps the period, for every kind of work', async () => {
+  const x = await setup();
+  const type = (kind, change) =>
+    s.as(x.t, 'select public.set_grade_entries($1::jsonb)', [JSON.stringify([{ activity_id: x.items[kind], student_id: x.student, ...change }])]);
+  for (const kind of Object.keys(TABLES)) {
+    const { id } = await x.assign[kind]();
+    await type(kind, { set: 90 });
+    await rejects(unassign(x.t, kind, id), '23503', 'a student there has a grade');
+    assert.equal(await left(kind, id), 1, kind);
+    // Taken away again: nothing is in the way.
+    await type(kind, { set: null });
+    await unassign(x.t, kind, id);
+    assert.equal(await left(kind, id), 0, kind);
+  }
+});
+
+test('an excuse, a picked status, a filled-in score and a waived late deduction keep it too', async () => {
+  const x = await setup();
+  const { id } = await x.assign.test();
+  const type = (change) =>
+    s.as(x.t, 'select public.set_grade_entries($1::jsonb)', [JSON.stringify([{ activity_id: x.items.test, student_id: x.student, ...change }])]);
+  for (const [on, off] of [[{ excused: true }, { excused: false }], [{ mark: 'missing' }, { mark: null }], [{ fill: 0 }, { fill: null }]]) {
+    await type(on);
+    await rejects(unassign(x.t, 'test', id), '23503', 'a student there has a grade');
+    await type(off);
+  }
+  await s.owner('insert into public.late_waivers (teacher_id, student_id, assessment_assignment_id, waived) values ($1, $2, $3, true)', [x.t, x.student, id]);
+  await rejects(unassign(x.t, 'test', id), '23503', 'changes that would be lost');
+  assert.equal(await left('test', id), 1);
 });
 
 test('the Test student alone: reset it first', async () => {

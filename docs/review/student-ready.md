@@ -44,8 +44,9 @@ assigned too.
    marked down while the class gave it 0. It now says what the class does.
 4. **The Show panel on the Units page is unchanged** and still starts with every
    period chosen: you approved it earlier, and hiding takes it back.
-5. **Unassign refuses** once a student starts, or when the period has a
-   student's own due time, an excuse or a recorded date change.
+5. **Unassign refuses** once a student starts, when a student there has a grade
+   (also one you typed for work on paper), a note or an excuse, or when the
+   period has a student's own due time or a recorded date change.
 
 ## Checks
 

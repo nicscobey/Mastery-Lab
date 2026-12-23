@@ -37,8 +37,10 @@ class's teacher only. It refuses, and changes nothing, when:
 
 - a student in that period has started;
 - the Test student has started (reset it first);
-- the period holds something that would be lost: a student's own due time, an
-  excused student, or a recorded date change.
+- a student there has a typed or filled-in grade, a status, a note or an excuse,
+  even if they never started (a quiz done on paper);
+- the period holds something else that would be lost: a student's own due time,
+  a waived late deduction, or a recorded date change.
 
 ## Not changed
 

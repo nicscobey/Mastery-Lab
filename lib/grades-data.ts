@@ -14,7 +14,7 @@ import {
 import { closingOf, toSaved, type Closing, type SavedGrade } from "@/lib/semester-close";
 import { getSemesterState } from "@/lib/semester-close-data";
 import { countsIn, semesterOf, shownTerm, termsOf, toTerm, type Place, type Term } from "@/lib/semesters";
-import type { ScoreChange } from "@/lib/score-changes";
+import type { GradeMark, ScoreChange } from "@/lib/score-changes";
 import { cellChanged, cellGrade, classGrade, gradeText, realScore, termGrade, unitAverage, type ClassGrade, type GradeSetup } from "@/lib/class-grade";
 import { applyFilters, hasStatus, oneList, readGradeFilters, sortRows, type GradeFilters } from "@/lib/grade-filters";
 import { itemGradeView, toCourseGradeView, toItemGradeView, type GradeView } from "@/lib/grade-view";
@@ -419,7 +419,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
   const everyPeriod = content.periods.map((p) => p.id);
   const assigned = (kind: { assignments: unknown[] }[]) => kind.reduce((n, a) => n + a.assignments.length, 0);
   const supabase = await createClient({ showTestStudent: testStudents });
-  const [testIds, cellsRes, labCellsRes, testCellsRes, videoCellsRes, handInCellsRes, enrollmentsRes, modesRes, setup, state, courseView, itemViews, changesRes] = await Promise.all([
+  const [testIds, cellsRes, labCellsRes, testCellsRes, videoCellsRes, handInCellsRes, enrollmentsRes, modesRes, setup, state, courseView, itemViews, changesRes, marksRes] = await Promise.all([
     testStudents ? testStudentIds(supabase) : new Set<string>(),
     rowsByPeriod(everyPeriod, assigned(content.activities), "assignment_id", (ids) =>
       supabase
@@ -502,8 +502,17 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
         .order("student_id")
         .order("kind"),
     ),
+    allRows(() =>
+      supabase
+        .from("grade_marks")
+        .select("activity_id, student_id, mark, percent, over_score, activities!inner(course_id)")
+        .eq("activities.course_id", courseId)
+        .not("mark", "is", null)
+        .order("activity_id")
+        .order("student_id"),
+    ),
   ]);
-  if (cellsRes.error || labCellsRes.error || testCellsRes.error || videoCellsRes.error || handInCellsRes.error || enrollmentsRes.error || modesRes.error || courseView.error || itemViews.error || changesRes.error) {
+  if (cellsRes.error || labCellsRes.error || testCellsRes.error || videoCellsRes.error || handInCellsRes.error || enrollmentsRes.error || modesRes.error || courseView.error || itemViews.error || changesRes.error || marksRes.error) {
     throw new Error("Could not load this class's grades.");
   }
 
@@ -692,12 +701,19 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     byKey.set(key, list);
   }
   const changeOf = new Map<string, ScoreChange>();
-  for (const r of (changesRes.data ?? []) as unknown as { activity_id: string; student_id: string; kind: "fill" | "curve"; percent: number; allow_over: boolean }[]) {
+  const changeAt = (r: { activity_id: string; student_id: string }) => {
     const key = `${r.student_id}:${r.activity_id}`;
-    const change = changeOf.get(key) ?? { filled: null, curve: null };
-    if (r.kind === "fill") change.filled = Number(r.percent);
-    else change.curve = { add: Number(r.percent), over: r.allow_over };
+    const change = changeOf.get(key) ?? { filled: null, curve: null, set: null, mark: null };
     changeOf.set(key, change);
+    return change;
+  };
+  for (const r of (changesRes.data ?? []) as unknown as { activity_id: string; student_id: string; kind: "fill" | "curve" | "set"; percent: number; allow_over: boolean }[]) {
+    if (r.kind === "fill") changeAt(r).filled = Number(r.percent);
+    else if (r.kind === "set") changeAt(r).set = Number(r.percent);
+    else changeAt(r).curve = { add: Number(r.percent), over: r.allow_over };
+  }
+  for (const r of (marksRes.data ?? []) as unknown as { activity_id: string; student_id: string; mark: GradeMark["is"]; percent: number; over_score: boolean }[]) {
+    changeAt(r).mark = { is: r.mark, percent: Number(r.percent), over: r.over_score };
   }
   for (const [key, cells] of byKey) {
     const [studentId, activityId] = key.split(":");

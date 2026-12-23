@@ -1,7 +1,9 @@
 # White page tops, tabs and steps (Dec 23, 2026)
 
 Branch `claude/white-top-and-tabs`, on top of the navy unit bars and tables
-(`e30cb6e`). **No migrations.** Nic picked 65A: "make sure any page that has
+(`e30cb6e`). **No migrations of its own.** The same branch also carries typing
+grades in the gradebook (`gradebook-typing.md`), which has one migration, database
+first, so both are tested and can go live together. Nic picked 65A: "make sure any page that has
 steps uses the same view as the editor here, but those without discrete steps
 just show tabs."
 
@@ -18,6 +20,10 @@ just show tabs."
 - **A parent's page for each student has three tabs:** Coming up, Last week
   and Skills. Same facts as before, still nothing to change.
 - **Small tabs** in Course defaults and Add questions match.
+- **Link underlines look the same everywhere.** Nic saw "1 to grade" drawn two
+  ways on Units: the browser left a gap around the "g" in some rows only,
+  depending on where the row landed on the screen. Every link now has one solid
+  line, 4 pixels below the letters.
 
 ## Decisions
 

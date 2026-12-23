@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Fragment } from "react";
 import { gradeText } from "@/lib/class-grade";
 import { shortPeriod } from "@/lib/class-units";
-import { cellText, percent, scoreText, type GradeCell, type ShownAs } from "@/lib/grades";
+import { percent, scoreText, type GradeCell, type ShownAs } from "@/lib/grades";
 import { extraCreditText } from "@/lib/star-extra-credit";
 import type { ClassGrades } from "@/lib/grades-data";
 import { reportHref } from "@/lib/labs/registry";
@@ -12,16 +12,18 @@ import { graderPath, handInPath, labActivityPath, practicePath, practicePeriodPa
 import { ColumnMenu } from "@/app/ui/grades-column-menu";
 import { ColumnEdge, GradesScroll } from "@/app/ui/grades-scroll";
 import { KindTag } from "@/app/ui/kind-tag";
-import { AcceptLateWork } from "@/app/ui/lab-assignment-forms";
-import { ExcusableCell } from "@/app/ui/excuse-work";
+import { Gradebook, GradeBox } from "@/app/ui/gradebook-grid";
+import type { GridData } from "@/lib/grade-grid";
+import type { LatePolicy } from "@/lib/late-policy";
 
 /**
  * The gradebook (docs/redesign-phase-5-plan.md §1): one row per student, one
  * column per practice or lab (phase 7) in unit order, and the unit average.
  * Each period starts with a gray bar holding its averages; the headings, the
- * bar and the names stay in view while the rest scrolls. Every cell is words or a number, so nothing is told by color alone.
+ * bar and the names stay in view while the rest scrolls. A teacher types in the
+ * cells (app/ui/gradebook-grid.tsx); every colored one also says its status in words.
  */
-export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseId: string }) {
+export function GradesTable({ grades, courseId, policy }: { grades: ClassGrades; courseId: string; policy: LatePolicy | null }) {
   const { columns, extraCredit, groups, averages, selected } = grades;
   const { sort } = grades.filters;
   // All units: the class grade is the one number (docs/class-grade-design.md).
@@ -30,9 +32,27 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
 
   const widthOf = ["name", "total", ...columns.map((c) => c.activityId), ...extraCredit.map((x) => x.id), ...(unitAverage ? ["unit-average"] : [])];
 
+  const grid: GridData = {
+    courseId,
+    policy,
+    closed: grades.closing?.closedAt ? (grades.closing.term ? termName(grades.closing.term) : "This class") : null,
+    columns: columns.map((c) => ({ id: c.activityId, title: c.title, kind: c.kind, as: shownAs(c).as, worth: c.worth })),
+    rows: groups.flatMap((g) =>
+      g.rows.map((r) => ({
+        key: rowKey(r),
+        studentId: r.studentId,
+        name: r.name,
+        isTest: r.isTest === true,
+        cells: r.cells,
+        hrefs: r.cells.map((cell, i) => cellHref(courseId, columns[i], cell, r.studentId)),
+      })),
+    ),
+  };
+
   return (
+    <Gradebook data={grid}>
     <GradesScroll courseId={courseId} columns={widthOf}>
-      <table className="grades-table">
+      <table className="grades-table" role="grid" aria-label="Grades">
         <thead>
           <tr>
             <th scope="col" className="grades-name font-semibold" data-column="name">
@@ -81,7 +101,7 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
             ))}
             {extraCredit.map((x) => (
               <th key={x.id} scope="col" className="min-w-36 sideways:min-w-32" data-column={x.id} data-testid="grades-extra-column">
-                <span className="grades-label grades-late">Extra credit</span>
+                <span className="grades-label grades-notice">Extra credit</span>
                 <span className="mt-1 block font-semibold">{x.title}</span>
                 <span className="block text-xs text-slate-500">
                   {x.categoryName} · up to {Number(x.possible.toFixed(2))} points
@@ -128,7 +148,7 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                 </tr>
               )}
               {g.rows.map((r) => (
-                <tr key={`${r.periodId}:${r.studentId}`} data-testid="grades-row">
+                <tr key={rowKey(r)} data-row={rowKey(r)} data-testid="grades-row">
                   <th scope="row" className="grades-name">
                     {r.isTest ? (
                       <>
@@ -164,15 +184,8 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                       )}
                     </ClassGradeBox>
                   </td>
-                  {r.cells.map((cell, i) => (
-                    <Cell
-                      key={columns[i].activityId}
-                      cell={cell}
-                      show={shownAs(columns[i], cell)}
-                      href={cellHref(courseId, columns[i], cell, r.studentId)}
-                      excuse={cell?.mode === "graded" ? { courseId, activityId: columns[i].activityId, studentId: r.studentId, name: r.name, title: columns[i].title } : null}
-                      accept={cell?.kind === "lab" && cell.status === "late" ? { courseId, studentId: r.studentId, name: r.name } : null}
-                    />
+                  {columns.map((c) => (
+                    <GradeBox key={c.activityId} row={rowKey(r)} column={c.activityId} />
                   ))}
                   {extraCredit.map((x, i) => (
                     <td key={x.id} data-testid="grades-extra">
@@ -195,6 +208,7 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
         )}
       </table>
     </GradesScroll>
+    </Gradebook>
   );
 }
 
@@ -237,10 +251,13 @@ function itemHref(courseId: string, c: ClassGrades["columns"][number]): string {
   return practicePath(courseId, c.reviewId!);
 }
 
-/** Points or percent for a cell. Ungraded work isn't worth points, except an assessment, which has its own. */
-function shownAs(c: ClassGrades["columns"][number], cell: GradeCell | null): ShownAs {
-  return { as: c.graded || c.kind === "test" ? c.view : "percent", worth: cell?.points?.possible ?? c.worth };
+/** Points or percent for a column. Ungraded work isn't worth points, except an assessment, which has its own. */
+function shownAs(c: ClassGrades["columns"][number]): ShownAs {
+  return { as: c.graded || c.kind === "test" ? c.view : "percent", worth: c.worth };
 }
+
+/** A student can be in two periods, so a row is one of theirs. */
+const rowKey = (r: ClassGrades["groups"][number]["rows"][number]) => `${r.periodId}:${r.studentId}`;
 
 /** Practice: the student's work in that period. Labs: the report that counts, else the lab's period results. Tests: the paper, else the period's results. */
 function cellHref(courseId: string, column: ClassGrades["columns"][number], cell: GradeCell | null, studentId: string): string | null {
@@ -292,7 +309,7 @@ function AverageRow({
       {a.columns.map((c, i) => (
         <td key={columns[i].activityId}>
           <span className="block font-semibold">
-            {c.average === null ? <span className="font-normal">None yet</span> : scoreText(c.average, shownAs(columns[i], null))}
+            {c.average === null ? <span className="font-normal">None yet</span> : scoreText(c.average, shownAs(columns[i]))}
           </span>
           {c.of > 0 && (
             <span className="grades-note">
@@ -317,72 +334,5 @@ function AverageRow({
         </td>
       )}
     </tr>
-  );
-}
-
-function Cell({
-  cell,
-  show,
-  href,
-  excuse,
-  accept,
-}: {
-  cell: GradeCell | null;
-  show: ShownAs;
-  href: string | null;
-  /** Work that counts for a grade: Excuse, or Stop excusing. */
-  excuse: { courseId: string; activityId: string; studentId: string; name: string; title: string } | null;
-  /** A Late lab: "Accept late work" under it. */
-  accept: { courseId: string; studentId: string; name: string } | null;
-}) {
-  const { main, late, note } = cellText(cell, show);
-  if (!cell || !href) {
-    return (
-      <td title="Not assigned, or not in the period then" data-testid="grades-cell">
-        <span data-testid="grades-cell-text">—</span>
-      </td>
-    );
-  }
-  // A status is a label with a word in it; a score is a number.
-  const label =
-    cell.changed
-      ? "font-semibold"
-      : cell.status === "missing"
-      ? "grades-label grades-missing"
-      : main.startsWith("Late")
-        ? "grades-label grades-late"
-        : main.startsWith("To grade") || main.startsWith("Handed in")
-          ? "grades-label grades-waiting"
-          : cell.status === "graded" || cell.status === "late" || cell.status === "complete" || cell.status === "submitted"
-            ? "font-semibold"
-            : "text-slate-600";
-  const link = (
-    <Link href={href} className="grades-link" data-testid="grades-cell-text">
-      <span className={label}>{main}</span>
-      {late && <span className="mt-1 block text-xs"><span className="grades-label grades-late">{late}</span></span>}
-      {note && <span className="block text-xs font-normal text-slate-600">{note}</span>}
-      {cell.unshared && cell.status !== "excused" && <span className="block text-xs font-normal text-slate-500">Not shared yet</span>}
-      {cell.toGrade && (cell.status === "graded" || cell.status === "late") && (
-        <span className="block text-xs font-semibold text-brand-700">New version to grade</span>
-      )}
-      {cell.otherSemester && <span className="block text-xs font-normal text-slate-600">Counts in {termName(cell.otherSemester)}</span>}
-      {cell.dropped && <span className="block text-xs font-normal text-slate-600">Dropped</span>}
-    </Link>
-  );
-  return (
-    <td data-testid="grades-cell">
-      {excuse ? (
-        <ExcusableCell {...excuse} excused={cell.status === "excused"}>
-          {link}
-        </ExcusableCell>
-      ) : (
-        link
-      )}
-      {accept && cell.kind === "lab" && (
-        <div>
-          <AcceptLateWork courseId={accept.courseId} labAssignmentId={cell.assignmentId} studentId={accept.studentId} name={accept.name} />
-        </div>
-      )}
-    </td>
   );
 }

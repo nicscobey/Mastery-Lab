@@ -14,6 +14,7 @@ const button = (page: Page) => page.getByRole("button", { name: "Options for Roc
 const menu = (page: Page) => page.getByTestId("column-menu");
 const box = (page: Page) => page.getByTestId("change-scores");
 const score = (page: Page, name: string) => page.getByTestId("grades-row").filter({ hasText: name }).getByTestId("grades-cell-text").first();
+const cell = (page: Page, name: string) => page.getByTestId("grades-row").filter({ hasText: name }).getByTestId("grades-cell").first();
 const preview = (page: Page) => box(page).getByTestId("score-preview").locator("tbody tr");
 
 async function choose(page: Page, name: string | RegExp) {
@@ -38,13 +39,13 @@ test.describe("teacher", () => {
     await expect(box(page).getByRole("button", { name: "Apply" })).toBeDisabled();
     await box(page).getByRole("textbox", { name: "Score" }).fill("50");
     await expect(preview(page).getByRole("cell")).toHaveText(["0%", "50%"]);
-    await expect(score(page, mo.name), "nothing is saved before Apply").toHaveText("Missing");
+    await expect(score(page, mo.name), "nothing is saved before Apply").toHaveText("0%Missing");
     await box(page).getByRole("button", { name: "Apply to 1 score" }).click();
     await expect(box(page)).toHaveCount(0);
     await expect(score(page, mo.name)).toContainText("50%");
-    await expect(score(page, mo.name)).toContainText("Filled in · was Missing");
+    await expect(score(page, mo.name)).toHaveText("50%Missing");
     await page.getByTestId("toast").getByRole("button", { name: "Undo" }).click();
-    await expect(score(page, mo.name)).toHaveText("Missing");
+    await expect(score(page, mo.name)).toHaveText("0%Missing");
   });
 
   test("curve: everyone with a score, never over 100% unless allowed; taken back from the menu", async ({ page }) => {
@@ -64,14 +65,14 @@ test.describe("teacher", () => {
     await box(page).getByRole("checkbox", { name: "Allow more than 100%" }).uncheck();
     await box(page).getByRole("button", { name: /^Apply to \d scores$/ }).click();
     await expect(box(page)).toHaveCount(0);
-    await expect(score(page, ada.name)).toContainText("Curved · was 85%");
-    await expect(score(page, lee.name)).toContainText("Curved");
-    await expect(score(page, mo.name)).toHaveText("Missing");
+    await expect(cell(page, ada.name)).toContainText("Curved · was 85%");
+    await expect(cell(page, lee.name)).toContainText("Curved");
+    await expect(score(page, mo.name)).toHaveText("0%Missing");
     await page.reload();
     await expect(score(page, ada.name)).toContainText("95%");
     await choose(page, /^Undo curve/);
     await expect(score(page, ada.name)).toHaveText("85%");
-    await expect(score(page, ada.name)).not.toContainText("Curved");
+    await expect(cell(page, ada.name)).not.toContainText("Curved");
   });
 });
 
@@ -134,7 +135,7 @@ test.describe("hide scores", () => {
 
     // The teacher still sees the score, and it can be undone (the message stays 10 seconds).
     await hide();
-    await expect(teacher.getByTestId("grades-row").filter({ hasText: "Ana Ortiz" }).getByTestId("grades-cell-text").filter({ hasText: "3 / 4" })).toContainText("Not shared yet");
+    await expect(teacher.getByTestId("grades-row").filter({ hasText: "Ana Ortiz" }).getByTestId("grades-cell").filter({ hasText: "3 / 4" })).toContainText("Not shared yet");
     await teacher.getByTestId("toast").getByRole("button", { name: "Undo" }).click();
     await open("Shared quiz");
     await expect(hideRow).toBeVisible();

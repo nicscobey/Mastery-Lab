@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cellChanged, cellGrade, itemGrade, itemWords, realScore, type ClassGradeItem } from "@/lib/class-grade";
-import { cellText, gradesCsv, type GradeCell } from "@/lib/grades";
+import { cellLook } from "@/lib/grade-entry";
+import { gradesCsv, type GradeCell } from "@/lib/grades";
 import { curveAdd, curved, readScore, toCurve, toFill, toPercent, withChange, type ScoreChange, type ScoreRow } from "@/lib/score-changes";
 
 const fill = (filled: number): ScoreChange => ({ filled, curve: null });
@@ -63,11 +64,11 @@ test("typed scores, in points or percent", () => {
 
 test("Grades and the export show the new score and what it was", () => {
   const missing = cell({ status: "missing", gradePct: 0, change: fill(50) });
-  assert.deepEqual(cellText(missing), { main: "50%", late: null, note: "Filled in · was Missing" });
+  assert.deepEqual(cellLook(missing), { main: "50%", pct: 50, status: "missing", word: "Missing", notes: [], entered: true });
   const c = cell({ gradePct: 72, currentPct: 72, change: curve(5) });
-  assert.deepEqual(cellText(c), { main: "77%", late: null, note: "Curved · was 72%" });
+  assert.deepEqual(cellLook(c), { main: "77%", pct: 77, status: null, word: null, notes: ["Curved · was 72%"], entered: false });
   assert.deepEqual([cellGrade(c), realScore(c), realScore(missing)], [77, 72, null]);
-  assert.equal(cellText(cell({ gradePct: 85, change: fill(0) })).main, "85%", "handed in since");
+  assert.equal(cellLook(cell({ gradePct: 85, change: fill(0) })).main, "85%", "handed in since");
   const csv = gradesCsv({ columns: [{ title: "Lab" }], rows: [{ name: "Ana", period: "P1", cells: [c] }, { name: "Ben", period: "P1", cells: [missing] }], averageLabel: null });
   assert.match(csv, /Ana,P1,77,/);
   assert.match(csv, /Ben,P1,50,/);

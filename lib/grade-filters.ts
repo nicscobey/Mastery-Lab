@@ -1,5 +1,6 @@
 import type { ClassGrades } from "@/lib/grades-data";
-import type { GradeCell } from "@/lib/grades";
+import { anyLate, isMissing, type GradeCell } from "@/lib/grades";
+import { markOf, typedScore } from "@/lib/score-changes";
 import { cellGrade } from "@/lib/class-grade";
 
 // The Grades page's filters (docs/class-grade-design.md, "Filters"). They
@@ -102,15 +103,20 @@ export function hasStatus(cell: GradeCell | null, status: StatusFilter): boolean
   const s = cell.status;
   // Excused work is only that: its kept score is neither late nor waiting to be shared.
   if (s === "excused") return status === "excused";
+  const typed = typedScore(s, cell.change) !== null;
   switch (status) {
+    case "missing":
+      return isMissing(cell);
     case "late":
-      return s === "late" || s === "late_score_pending" || cell.latePct !== null || (cell.lateDeduction ?? 0) > 0;
+      return anyLate(cell);
     case "to_grade":
       return s === "score_pending" || s === "late_score_pending" || cell.toGrade === true;
     case "not_shared":
       return cell.unshared === true;
     case "graded":
-      return s === "graded" || s === "late" || s === "submitted" || s === "handed_in" || s === "complete" || s === "proficient";
+      return typed || s === "graded" || s === "late" || s === "submitted" || s === "handed_in" || s === "complete" || s === "proficient";
+    case "not_started":
+      return s === status && !typed && !markOf(s, cell.change);
     default:
       return s === status;
   }

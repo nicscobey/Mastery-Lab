@@ -52,6 +52,15 @@ Review and hand test: `docs/review/white-top-and-tabs.md`. No migrations.
 - Editors and the Canvas import show steps with circles.
 - A parent's page for each student has three tabs.
 
+# Type grades in the gradebook (Dec 23, 2026): not live
+
+Branch `gradebook-typing`, on top of `claude/project-thread-gg6uio`. Review and hand test:
+[`gradebook-typing.md`](gradebook-typing.md). One migration, database first.
+
+- Click a cell on Grades and type a score, or EX, MI or LA. Whole cells are colored
+  for Late, Missing and Excused, and the score still shows.
+- Details beside the table: status, late points, a note to the student, history.
+
 # Navy unit bars and striped tables (Dec 23, 2026): live
 
 Branch `claude/project-thread-gg6uio`, on top of the second release (`99bc214`).

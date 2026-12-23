@@ -141,7 +141,10 @@ test.describe("teacher", () => {
     await expect(headers.nth(index)).toContainText("Lab");
     const lenaRow = page.getByTestId("grades-row").filter({ has: page.getByRole("rowheader", { name: students.lena.name, exact: true }) });
     await expect(lenaRow.getByTestId("grades-cell").nth(index)).toHaveText(/\d+%/);
-    await expect(lenaRow.getByTestId("grades-cell").nth(index).getByRole("link")).toHaveAttribute("href", /\/labs\/titration\/attempts\//);
+    await settled(page);
+    await lenaRow.getByTestId("grades-cell").nth(index).click();
+    await page.keyboard.press("Space");
+    await expect(page.getByTestId("grade-panel").getByRole("link", { name: /^Open .* work$/ })).toHaveAttribute("href", /\/labs\/titration\/attempts\//);
     await settled(page);
     await noMasterWord(page);
     await shot(page, "22-grades-with-a-lab");
