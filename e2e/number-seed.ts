@@ -126,7 +126,7 @@ export async function closeNumberQuiz(periodQuizId: string): Promise<void> {
   try {
     await s.owner(
       `update public.assessment_assignments
-          set opens_at = now() - interval '2 hours', closes_at = now() - interval '1 minute' where id = $1`,
+          set opens_at = now() - interval '2 hours', closes_at = now() - interval '1 second' where id = $1`,
       [periodQuizId],
     );
   } finally {

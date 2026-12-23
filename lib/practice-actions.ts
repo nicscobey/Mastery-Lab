@@ -6,6 +6,8 @@ import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import type { OffPart, ShownAnswer } from "@/lib/number-answer";
+import { readAnyPlaced, type PlacedAsk, type PlacedMarks } from "@/lib/placed-answers";
+import { toPracticeType, type PracticeAnswerType } from "@/lib/question-types";
 import { parseStarAward, parseStarsInfo, type StarAward, type StarsInfo } from "@/lib/quest";
 import type { PictureMap } from "@/lib/question-pictures";
 import { cardPassages, type ShownPassage } from "@/lib/passages";
@@ -32,6 +34,8 @@ export type AnswerFeedback = {
   choices?: ChoicesFeedback | null;
   /** Fill in the blanks: each blank right or wrong, and the right answers. */
   blanks?: { results: boolean[]; shown: string[] } | null;
+  /** Matching, order, sort, click the picture: each part right or wrong, and the right answers. */
+  placed?: PlacedMarks | null;
   objective: {
     objectiveId: string;
     distinctAnswered: number;
@@ -63,7 +67,9 @@ export type Card = {
   prompt: string;
   promptHtml?: string | null;
   choices: { id: string; body: string; body_html?: string | null }[];
-  answerType: "choice" | "choices" | "number" | "blanks";
+  answerType: PracticeAnswerType;
+  /** Matching, order, sort, click the picture: what to place (never the answers). */
+  ask?: PlacedAsk | null;
   /** Fill in the blanks: how to draw each blank (never its answers). */
   blanks?: BlankLayout[] | null;
   /** A number question that asks for units. */
@@ -107,13 +113,14 @@ export async function nextCard(
     prompt: string;
     prompt_html?: string | null;
     choices: { id: string; body: string; body_html?: string | null }[] | null;
-    answer_type?: "choice" | "choices" | "number" | "blanks";
+    answer_type?: string;
+    ask?: PlacedAsk | null;
     asks_unit?: boolean;
     blanks?: BlankLayout[] | null;
   };
   if (c.session_ended) return { ok: true, value: { sessionEnded: true } };
   const [pictures, passages] = await Promise.all([
-    cardPictures(supabase, [{ itemId: c.item_id, texts: [c.prompt, ...(c.choices ?? []).map((x) => x.body)] }]),
+    cardPictures(supabase, [{ itemId: c.item_id, ask: c.ask, texts: [c.prompt, ...(c.choices ?? []).map((x) => x.body)] }]),
     cardPassages(supabase, [c.item_id]),
   ]);
   return {
@@ -124,8 +131,9 @@ export async function nextCard(
       prompt: c.prompt,
       promptHtml: c.prompt_html ?? null,
       choices: c.choices ?? [],
-      answerType: c.answer_type === "number" ? "number" : c.answer_type === "choices" ? "choices" : c.answer_type === "blanks" ? "blanks" : "choice",
+      answerType: toPracticeType(c.answer_type),
       blanks: c.blanks ?? null,
+      ask: c.ask ?? null,
       asksUnit: c.asks_unit === true,
       ...(pictures[c.item_id] ? { pictures: pictures[c.item_id] } : {}),
       ...(passages[c.item_id] ? { passage: passages[c.item_id] } : {}),
@@ -183,6 +191,16 @@ export async function submitBlanksAnswer(
   return feedbackFrom(supabase, assignmentId, itemId, data);
 }
 
+/** Matching, order, sort, click the picture: everything placed (the database checks it's whole). */
+export async function submitGivenAnswer(assignmentId: string, itemId: string, given: unknown): Promise<ActionResult<AnswerFeedback>> {
+  const clean = readAnyPlaced(given);
+  if (!isUuid(assignmentId) || !isUuid(itemId) || !clean) return { ok: false, error: RELOAD };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("submit_given_response", { p_attempt_item_id: itemId, p_given: clean });
+  if (error || !data) return { ok: false, error: error ? explain(error) : TRY_AGAIN };
+  return feedbackFrom(supabase, assignmentId, itemId, data);
+}
+
 /** A number answer: the plain form ("2.5e-1") and the unit as typed (or null). Never counted if it can't be read. */
 export async function submitNumberAnswer(
   assignmentId: string,
@@ -220,6 +238,7 @@ async function feedbackFrom(
     right_total?: number | null;
     blank_results?: boolean[] | null;
     blanks_shown?: string[] | null;
+    placed?: PlacedMarks | null;
     explanation: string | null;
     explanation_html?: string | null;
     objective: {
@@ -257,6 +276,7 @@ async function feedbackFrom(
       offPart: r.off_part ?? null,
       numberAnswer: r.number_answer ?? null,
       blanks: r.blank_results ? { results: r.blank_results, shown: r.blanks_shown ?? [] } : null,
+      placed: r.placed ?? null,
       choices: r.correct_choice_ids
         ? {
             correctChoiceIds: r.correct_choice_ids,

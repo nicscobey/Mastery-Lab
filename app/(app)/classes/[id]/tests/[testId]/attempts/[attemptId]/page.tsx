@@ -12,6 +12,8 @@ import { ScoreOverrideForm } from "@/app/ui/test-student-controls";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
 import { isGraded } from "@/lib/graded-answers";
+import { isPlaced, marksLine } from "@/lib/placed-answers";
+import { PlacedAnswer } from "@/app/ui/placed-answer";
 import { AnswerPages } from "@/app/ui/answer-pages";
 import { GivenAnswer } from "@/app/ui/written-answer";
 import { classPath, testGradePath, testPaperPath, testPath } from "@/lib/paths";
@@ -114,8 +116,11 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
             const blanks = q.answerType === "blanks";
             const rightBlanks = (q.blankResults ?? []).filter(Boolean).length;
             const graded = isGraded(q.answerType);
-            const answered = graded ? Boolean(q.given) : blanks ? (q.blankAnswers ?? []).some((b) => b.trim() !== "") : number ? q.typedAnswer !== null : multi ? (q.choiceIds?.length ?? 0) > 0 : q.choiceId !== null;
-            const right = blanks
+            const placed = isPlaced(q.answerType) ? q.placed : undefined;
+            const answered = placed ? placed.given !== null : graded ? Boolean(q.given) : blanks ? (q.blankAnswers ?? []).some((b) => b.trim() !== "") : number ? q.typedAnswer !== null : multi ? (q.choiceIds?.length ?? 0) > 0 : q.choiceId !== null;
+            const right = placed
+              ? placed.marks.correct
+              : blanks
               ? q.correct === true
               : number
               ? q.correct === true
@@ -124,7 +129,11 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
                 : q.choiceId !== null && q.choiceId === q.correctChoiceId;
             // All that apply: part points, as graded (before grading, worked out the same way).
             // Fill in the blanks: right blanks / blanks of the points.
-            const part = blanks
+            const part = placed
+              ? answered && !right
+                ? (q.earned ?? (placed.allOrNothing ? 0 : Math.round(q.points * placed.marks.part * 100) / 100))
+                : null
+              : blanks
               ? answered && !right
                 ? (q.earned ?? blanksPoints(q.points, rightBlanks, q.blanks?.length ?? 0))
                 : null
@@ -191,7 +200,12 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
                   <QuestionText text={q.prompt} html={q.promptHtml} pictures={q.pictures} />
                 </div>
                 )}
-                {graded && q.ask ? (
+                {placed && isPlaced(q.answerType) ? (
+                  <>
+                    <PlacedAnswer type={q.answerType} ask={placed.ask} given={placed.given} marks={placed.marks} own={false} pictures={q.pictures} disabled />
+                    {answered && !right && <p className="mt-2 text-sm text-slate-700">{marksLine(q.answerType, placed.marks)}</p>}
+                  </>
+                ) : graded && q.ask ? (
                   <div className="mt-3 space-y-2">
                     <GivenAnswer ask={q.ask} given={q.given} />
                     <AnswerPages pages={paper.pages.filter((p) => p.questionId === ("how" in q.ask! && q.ask.how === "paper" ? null : q.questionId))} />

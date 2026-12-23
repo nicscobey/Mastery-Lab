@@ -198,3 +198,35 @@ Checks: `answer-files.test.mjs`, `answer-files.test.ts`, spec 82-file-answers.
 
 By hand, with a real iPhone: turn photos on, submit a quiz, scan the code and
 photograph two pages.
+
+# Part 7: matching, put in order, sort into groups, click the picture (Dec 23, 2026)
+
+- All four work in quizzes, tests and practice, and print. They check themselves.
+- **Matching:** the answers are mixed up in a list beside the items. Students
+  click an answer, or drag it, and it goes to the open item. You can add extra
+  wrong answers. If two items share an answer, every answer can be used again.
+- **Put in order:** drag, or use the up and down buttons. The labels at the top
+  and bottom are yours to change or clear.
+- **Sort into groups:** you can add items that fit no group. A student who
+  leaves them out gets them right.
+- **Click the picture:** draw boxes, ovals or outlines on a picture. Labels are
+  optional. Students can zoom in and out. If there is more than one area, one
+  click in any of them is right, or you can ask for a click in every area.
+- **After it's checked**, each part is marked. The right areas are shaded, with
+  the student's click on the same picture. There are no arrows or directions.
+- **Partial points** is a switch on each question, and starts on. Click the
+  picture is always right or wrong. In practice the whole question must be
+  right, and Check answer waits until everything is placed.
+- In a quiz, an answer with only some parts placed counts as answered.
+- **See as a student** is on every question while you write it, for all kinds.
+  It shows the question as it is now, saved or not, and you can try it.
+- The right answers are never on the student's page before it's checked.
+- Items and answers are plain words, with no pictures or formatting. H₂O and
+  Na⁺ can be pasted in.
+
+Migration `20270522120000_mastery_lab_placed_answers.sql`, database first.
+Checks: `placed-answers.test.mjs`, `placed-answers.test.ts`, spec
+82-placed-answers.
+
+By hand: write one of each on a skill, answer them on an iPhone (drag, zoom and
+click), and print the quiz with its key.

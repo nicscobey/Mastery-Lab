@@ -3,10 +3,12 @@
 // is a One answer question with two ready-made choices; the rest are stored
 // as `questions.answer_type`.
 
-export const ANSWER_TYPES = ["choice", "choices", "number", "blanks", "written", "paper"] as const;
+export const ANSWER_TYPES = ["choice", "choices", "number", "blanks", "match", "order", "sort", "click", "written", "paper"] as const;
 /** `questions.answer_type`. */
 export type AnswerType = (typeof ANSWER_TYPES)[number];
 export type QuestionKind = AnswerType | "truefalse";
+/** What practice can ask: it checks itself, so not the kinds a teacher grades. */
+export type PracticeAnswerType = Exclude<AnswerType, "written" | "paper">;
 
 type KindInfo = { kind: QuestionKind; label: string; hint: string };
 
@@ -17,6 +19,10 @@ export const KIND_GROUPS: { title: string; graded?: boolean; kinds: KindInfo[] }
       { kind: "choice", label: "One answer", hint: "Pick one choice" },
       { kind: "truefalse", label: "True or false", hint: "Two choices, ready made" },
       { kind: "choices", label: "All that apply", hint: "Tick every right one" },
+      { kind: "match", label: "Matching", hint: "Pair items with answers" },
+      { kind: "order", label: "Put in order", hint: "First to last" },
+      { kind: "sort", label: "Sort into groups", hint: "Two or more groups" },
+      { kind: "click", label: "Click the picture", hint: "A map, diagram or table" },
     ],
   },
   {
@@ -40,6 +46,10 @@ export const KIND_LABEL = Object.fromEntries(KIND_GROUPS.flatMap((g) => g.kinds.
 
 const isIn = <T extends string>(list: readonly T[], v: unknown): v is T => (list as readonly unknown[]).includes(v);
 export const toAnswerType = (v: unknown): AnswerType => (isIn(ANSWER_TYPES, v) ? v : "choice");
+export const toPracticeType = (v: unknown): PracticeAnswerType => {
+  const type = toAnswerType(v);
+  return type === "written" || type === "paper" ? "choice" : type;
+};
 /** From a page address ("?type=number"); null when it isn't one. */
 export const readKind = (v: unknown): QuestionKind | null => (v === "truefalse" || isIn(ANSWER_TYPES, v) ? v : null);
 

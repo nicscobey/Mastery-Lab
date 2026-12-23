@@ -37,6 +37,14 @@ const ICON: Record<QuestionKind, React.ReactNode> = {
       <path d="M1.500 5h4M10.500 5h4M1.500 11h13"/><path d="M6 3h4v4H6z"/>
     </>
   ),
+  match: <path d="M2 4h3.500M10.500 11h3.500M2 11h3.500M10.500 4h3.500M6 4l4 7M6 11l4-7" />,
+  order: <path d="M7 3.500h7M7 8h7M7 12.500h7M3 2.500v11M1.500 11.500l1.500 2 1.500-2" />,
+  sort: <path d="M1.500 3h5.500v10H1.500zM9 3h5.500v10H9zM3 6h2.500M10.500 6H13M3 9h2.500" />,
+  click: (
+    <>
+      <path d="M1.500 2.500h13v11h-13zM1.500 10l3.500-3 3 3 2-2 4.500 4" /><circle cx="11" cy="5.500" r="1" />
+    </>
+  ),
   written: <path d="M2 3.500h12M2 7h12M2 10.500h7" />,
   paper: <path d="M4 2h6l3 3v9H4zM6.500 8h4M6.500 11h4" />,
 };

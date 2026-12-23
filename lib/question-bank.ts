@@ -1,5 +1,6 @@
 import { BLANK_KEY_COLUMNS, type BlankKey } from "@/lib/blanks-answer";
 import { isGraded, type GradedSpec } from "@/lib/graded-answers";
+import { isPlaced, type PlacedSpec } from "@/lib/placed-answers";
 import { toAnswerType, type AnswerType } from "@/lib/question-types";
 import { hasPictures, type PictureMap } from "@/lib/question-pictures";
 import { picturesFor } from "@/lib/question-pictures-data";
@@ -45,8 +46,8 @@ export type BankQuestion = {
   /** "number": the student types a number; `number` holds its key. "choices": All that apply. */
   answerType: AnswerType;
   number: NumberSpec | null;
-  /** A question the teacher grades: its settings. */
-  spec: GradedSpec | null;
+  /** A question the teacher grades, or one with things to place: its settings. */
+  spec: GradedSpec | PlacedSpec | null;
   /** Fill in the blanks (K3): each blank's key, in order (empty for other questions). */
   blanks: BlankKey[];
   choices: { id: string; body: string; body_html?: string | null; position: number }[];
@@ -215,7 +216,7 @@ async function loadQuestions(
     rowsFor([...numberIds, ...blankIds], (some) =>
       supabase.from("question_accepted_answers").select("question_id, position, answer, unit").in("question_id", some).order("question_id").order("id"),
     ),
-    rowsFor(rows.filter((q) => isGraded(q.answer_type)).map((q) => q.id), (some) =>
+    rowsFor(rows.filter((q) => isGraded(q.answer_type) || isPlaced(q.answer_type)).map((q) => q.id), (some) =>
       supabase.from("question_specs").select("question_id, spec").in("question_id", some).order("question_id"),
     ),
   ]);
@@ -223,7 +224,7 @@ async function loadQuestions(
   const numberFor = (id: string): NumberSpec | null => numbers.get(id) ?? null;
   // Pictures only for the questions whose text points at one.
   const pictured = new Set([
-    ...rows.filter((q) => hasPictures(q.prompt)).map((q) => q.id),
+    ...rows.filter((q) => hasPictures(q.prompt) || q.answer_type === "click").map((q) => q.id),
     ...(choices.data ?? []).filter((c) => hasPictures(c.body)).map((c) => c.question_id),
     ...(keys.data ?? []).filter((k) => hasPictures(k.explanation)).map((k) => k.question_id),
   ]);

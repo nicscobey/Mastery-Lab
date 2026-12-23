@@ -1,4 +1,5 @@
 import { paperAsk, writtenAsk } from "@/lib/graded-answers";
+import { isPlaced, placedAsk, type PlacedSpec } from "@/lib/placed-answers";
 import { passagesFor } from "@/lib/passages";
 import { withPaperPictures } from "@/lib/question-pictures-data";
 import { drawExactly, drawGroups } from "@/lib/passage-draw";
@@ -285,7 +286,7 @@ const empty = () => Promise.resolve({ data: [] as never[], error: null });
 export async function getTestPreview(builder: TestBuilder): Promise<{
   paper: PaperQuestion[];
   /** The right choice's id, All that apply's right ids, or a number question's key. */
-  keys: Record<string, string | string[] | NumberSpec | BlankSpec[]>;
+  keys: Record<string, string | string[] | NumberSpec | BlankSpec[] | PlacedSpec>;
 }> {
   await io();
   const picked: { questionId: string; points: number }[] = [];
@@ -332,7 +333,14 @@ export async function getTestPreview(builder: TestBuilder): Promise<{
   const promptHtml = new Map((questions.data ?? []).map((q) => [q.id as string, (q.prompt_html as string | null) ?? null]));
   const typeOf = new Map((questions.data ?? []).map((q) => [q.id as string, toAnswerType(q.answer_type)]));
   // A question the teacher grades: what the student is told (not what the teacher looks for).
-  const asks = new Map((specs.data ?? []).map((s) => [s.question_id as string, typeOf.get(s.question_id as string) === "paper" ? paperAsk({ ...(s.spec as object), upload: builder.test.paperUploadMinutes !== null }) : writtenAsk(s.spec)]));
+  // Things to place come mixed up.
+  const asks = new Map<string, PaperQuestion["ask"]>(
+    (specs.data ?? []).map((s): [string, PaperQuestion["ask"]] => {
+      const type = typeOf.get(s.question_id as string);
+      if (isPlaced(type)) return [s.question_id as string, placedAsk(type, s.spec as PlacedSpec, String(Math.random()))];
+      return [s.question_id as string, type === "paper" ? paperAsk({ ...(s.spec as object), upload: builder.test.paperUploadMinutes !== null }) : writtenAsk(s.spec)];
+    }),
+  );
   const allOrNothing = new Set((keys.data ?? []).filter((k) => k.part_points === false).map((k) => k.question_id as string));
   // Fill in the blanks: each question's blanks, as the teacher wrote them.
   const blanksOf = new Map<string, BlankSpec[]>();
@@ -366,7 +374,8 @@ export async function getTestPreview(builder: TestBuilder): Promise<{
       ...(passages.has(p.questionId) ? { passage: passages.get(p.questionId) } : {}),
     };
   });
-  const keyOf: Record<string, string | string[] | NumberSpec | BlankSpec[]> = {};
+  const keyOf: Record<string, string | string[] | NumberSpec | BlankSpec[] | PlacedSpec> = {};
+  for (const s of specs.data ?? []) if (isPlaced(typeOf.get(s.question_id as string))) keyOf[s.question_id as string] = s.spec as PlacedSpec;
   for (const k of keys.data ?? []) if (k.correct_choice_id) keyOf[k.question_id as string] = k.correct_choice_id as string;
   for (const k of choiceKeys.data ?? []) {
     const id = k.question_id as string;

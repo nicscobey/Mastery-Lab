@@ -10,6 +10,7 @@ import { createClient } from "@/lib/supabase/server";
 import { readRichQuestion } from "@/lib/question-rich";
 import { itemsPayload, pointsProblem, readItems } from "@/lib/test-rules";
 import { isGraded, readGradedSpec } from "@/lib/graded-answers";
+import { isPlaced, readPlacedSpec } from "@/lib/placed-answers";
 import { MAX_CHOICES, MIN_CHOICES } from "@/lib/choice-letters";
 
 // Tests in a class (docs/redesign-phase-8-plan.md, 8a): their questions
@@ -72,7 +73,12 @@ export async function writeTestQuestion(courseId: string, testId: string, held: 
   const isBlanks = formData.get("answerType") === "blanks";
   const blanks = isBlanks ? readBlanks(formData) : null;
   const answerType = String(formData.get("answerType") ?? "");
-  const graded = isGraded(answerType) ? { type: answerType, spec: readGradedSpec(answerType, formData.get("spec")) } : null;
+  // One the teacher grades, or one with things to place: its settings.
+  const settings = isGraded(answerType)
+    ? { type: answerType, spec: readGradedSpec(answerType, formData.get("spec")) }
+    : isPlaced(answerType)
+      ? { type: answerType, spec: readPlacedSpec(answerType, formData.get("spec")) }
+      : null;
   const correctSet = [...new Set(String(formData.get("correctSet") ?? "").split(",").map((x) => Number(x.trim())))]
     .filter((n) => Number.isInteger(n) && n >= 1 && n <= MAX_CHOICES)
     .sort((a, b) => a - b);
@@ -93,8 +99,8 @@ export async function writeTestQuestion(courseId: string, testId: string, held: 
     if (problem) return { error: problem };
   } else if (blankNumbers(prompt).length) {
     return { error: BLANKS_LEFT };
-  } else if (graded) {
-    if (typeof graded.spec === "string") return { error: graded.spec };
+  } else if (settings) {
+    if (typeof settings.spec === "string") return { error: settings.spec };
   } else if (isNumber) {
     if (!spec || typeof spec !== "object") return { error: "Finish the number answer: the line under it says what's missing." };
   } else {
@@ -150,8 +156,8 @@ export async function writeTestQuestion(courseId: string, testId: string, held: 
   const shuffle = formData.get("shuffle") !== "off";
   const [type, fn, args]: [string, string, Record<string, unknown>] = isBlanks
     ? ["blanks", "create_test_blanks_question", { ...common, p_blanks: blanks }]
-    : graded
-      ? [graded.type, "create_test_spec_question", { ...common, p_type: graded.type, p_spec: graded.spec }]
+    : settings
+      ? [settings.type, "create_test_spec_question", { ...common, p_type: settings.type, p_spec: settings.spec }]
     : isNumber
       ? ["number", "create_test_number_question", { ...common, p_number: spec }]
       : isMulti
@@ -187,7 +193,7 @@ export async function writeTestQuestion(courseId: string, testId: string, held: 
       p_question_id: questionId,
       p_prompt_html: rich.promptHtml,
       p_explanation_html: rich.explanationHtml,
-      p_choices_html: isNumber || isBlanks || graded ? null : rich.choicesHtml,
+      p_choices_html: isNumber || isBlanks || settings ? null : rich.choicesHtml,
     });
     if (saved.error) {
       refresh(courseId);

@@ -105,6 +105,8 @@ const RPCS = [
   'mark_resource_opened', 'my_upcoming_work',
   // U5: where a class's students start (List or Week by week).
   'set_student_unit_view',
+  // Matching, order, sort and click the picture in practice.
+  'submit_given_response',
   // Whether a class's students may switch between the two.
   'set_student_unit_view_switch',
   // U6: the Canvas import's headings, links and home-page tables, and its two choices.
@@ -332,7 +334,7 @@ test('anon and service_role: no table, column, sequence or private-schema access
   }
 });
 
-test('authenticated can execute exactly the 369 RPCs, 55 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
+test('authenticated can execute exactly the 370 RPCs, 55 RLS helpers and 18 view helpers; no function is executable by PUBLIC', async () => {
   const rows = await s.query(`select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE')
     order by 1, 2`);

@@ -10,6 +10,7 @@ import { createClient } from "@/lib/supabase/server";
 import { numberKeySummary, shownAnswerText, shownOf } from "@/lib/number-answer";
 import { printOptionsOf, type PrintedQuestion, type PrintMode, type PrintOptions } from "@/lib/print";
 import { isGraded, writtenAsk } from "@/lib/graded-answers";
+import { isPlaced, placedAsk, type PlacedSpec } from "@/lib/placed-answers";
 import { loadNumberSpecs } from "@/lib/question-bank";
 import { BLANK_KEY_COLUMNS, blankKeyLine, shownAnswer, specFromKey, wordBank, type BlankKey } from "@/lib/blanks-answer";
 
@@ -128,13 +129,19 @@ export async function getPrintSet(testId: string, setId: string): Promise<PrintS
     const spec = (specs.data ?? []).find((x) => x.question_id === id)?.spec as Record<string, unknown> | undefined;
     return { type, minWords: writtenAsk(spec).min, looking: typeof spec?.looking === "string" ? spec.looking : null };
   };
+  const placedOf = (id: string, version: number) => {
+    const type = question.get(id)?.answer_type;
+    const spec = (specs.data ?? []).find((x) => x.question_id === id)?.spec as PlacedSpec | undefined;
+    // Mixed up the same way each time this version is printed.
+    return isPlaced(type) && spec ? { type, spec, ask: placedAsk(type, spec, `${setId}.${version}.${id}`) } : null;
+  };
   const rightIds = (id: string) => (choiceKeys.data ?? []).filter((k) => k.question_id === id).map((k) => k.choice_id as string);
   const choice = new Map((choices.data ?? []).map((c) => [c.id, c]));
   const key = new Map((keys.data ?? []).map((k) => [k.question_id, k.correct_choice_id as string | null]));
   const why = new Map((keys.data ?? []).map((k) => [k.question_id, k.explanation as string | null]));
   const whyHtml = new Map((keys.data ?? []).map((k) => [k.question_id, k.explanation_html as string | null]));
   const pictured = [
-    ...(questions.data ?? []).filter((q) => hasPictures(q.prompt)).map((q) => q.id as string),
+    ...(questions.data ?? []).filter((q) => hasPictures(q.prompt) || q.answer_type === "click").map((q) => q.id as string),
     ...(choices.data ?? []).filter((c) => hasPictures(c.body)).map((c) => c.question_id as string),
     ...(keys.data ?? []).filter((k) => hasPictures(k.explanation)).map((k) => k.question_id as string),
   ];
@@ -171,6 +178,7 @@ export async function getPrintSet(testId: string, setId: string): Promise<PrintS
           explanation: why.get(e.question_id) ?? null,
           explanationHtml: whyHtml.get(e.question_id) ?? null,
           graded: gradedOf(e.question_id),
+          placed: placedOf(e.question_id, p.number),
           number: numberOf(e.question_id),
           blanks: blanksOf(e.question_id),
           pictures: pictures[e.question_id] ?? {},

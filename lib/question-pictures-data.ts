@@ -1,3 +1,4 @@
+import { askedPicture } from "@/lib/placed-answers";
 import { hasPictures, type EditorPicture, type PictureMap } from "@/lib/question-pictures";
 import { rowsFor } from "@/lib/supabase/rows";
 import type { createClient } from "@/lib/supabase/server";
@@ -133,9 +134,9 @@ export async function editorPictures(supabase: Supabase, questionId: string): Pr
  */
 export async function cardPictures(
   supabase: Supabase,
-  cards: { itemId: string; texts: (string | null | undefined)[] }[],
+  cards: { itemId: string; texts: (string | null | undefined)[]; ask?: unknown }[],
 ): Promise<Record<string, PictureMap>> {
-  const pictured = cards.filter((c) => c.texts.some((t) => hasPictures(t))).map((c) => c.itemId);
+  const pictured = cards.filter((c) => askedPicture(c.ask) || c.texts.some((t) => hasPictures(t))).map((c) => c.itemId);
   if (pictured.length === 0) return {};
   const { data, error } = await rowsFor(pictured, (some) => supabase.from("attempt_items").select("id, question_id").in("id", some).order("id"));
   if (error || !data) return {};
@@ -144,11 +145,11 @@ export async function cardPictures(
 }
 
 /** A test paper's pictures: each question gets its own (no explanation pictures: a test shows none). */
-export async function withPaperPictures<T extends { question_id: string; prompt: string; choices: { body: string }[]; pictures?: PictureMap }>(
+export async function withPaperPictures<T extends { question_id: string; prompt: string; choices: { body: string }[]; ask?: unknown; pictures?: PictureMap }>(
   supabase: Supabase,
   paper: T[] | null | undefined,
 ): Promise<void> {
-  const pictured = (paper ?? []).filter((q) => hasPictures(q.prompt) || q.choices.some((c) => hasPictures(c.body)));
+  const pictured = (paper ?? []).filter((q) => hasPictures(q.prompt) || askedPicture(q.ask) || q.choices.some((c) => hasPictures(c.body)));
   if (pictured.length === 0) return;
   const byQuestion = await picturesFor(supabase, pictured.map((q) => q.question_id));
   for (const q of pictured) q.pictures = byQuestion[q.question_id] ?? {};
@@ -158,9 +159,9 @@ export async function withPaperPictures<T extends { question_id: string; prompt:
 export async function resultPictures(
   supabase: Supabase,
   attemptId: string,
-  answers: { position: number; prompt: string; choices: { body: string }[] }[],
+  answers: { position: number; prompt: string; choices: { body: string }[]; ask?: unknown }[],
 ): Promise<Record<number, PictureMap>> {
-  const pictured = answers.filter((a) => hasPictures(a.prompt) || a.choices.some((c) => hasPictures(c.body)));
+  const pictured = answers.filter((a) => hasPictures(a.prompt) || askedPicture(a.ask) || a.choices.some((c) => hasPictures(c.body)));
   if (pictured.length === 0) return {};
   const { data, error } = await supabase
     .from("assessment_attempt_items")

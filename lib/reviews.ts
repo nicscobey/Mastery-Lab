@@ -1,3 +1,4 @@
+import { isPlaced, type PlacedSpec, type PlacedType } from "@/lib/placed-answers";
 import { GRADED_TYPES } from "@/lib/graded-answers";
 import { io } from "next/cache";
 import { specFromKey, type BlankSpec } from "@/lib/blanks-answer";
@@ -463,6 +464,8 @@ export async function getPreviewReferenceSheets(
 }
 
 export type PreviewQuestion = {
+  /** Matching, order, sort, click the picture: its settings. */
+  placed: { type: PlacedType; spec: PlacedSpec } | null;
   id: string;
   prompt: string;
   promptHtml: string | null;
@@ -515,7 +518,7 @@ export async function getReviewPreview(teacherId: string, reviewId: string): Pro
       id: o.id,
       title: o.title,
       questions: (details[i]?.questions ?? [])
-        .filter((q) => q.status === "active" && (q.correctChoiceId || q.number || q.correctChoiceIds.length || q.blanks.length))
+        .filter((q) => q.status === "active" && (q.correctChoiceId || q.number || q.correctChoiceIds.length || q.blanks.length || (isPlaced(q.answerType) && q.spec)))
         .map((q) => ({
           id: q.id,
           prompt: q.prompt,
@@ -527,6 +530,7 @@ export async function getReviewPreview(teacherId: string, reviewId: string): Pro
           correctChoiceIds: q.answerType === "choices" ? q.correctChoiceIds : null,
           number: q.answerType === "number" ? q.number : null,
           blanks: q.answerType === "blanks" ? q.blanks.map(specFromKey) : null,
+          placed: isPlaced(q.answerType) ? { type: q.answerType, spec: q.spec as PlacedSpec } : null,
           explanation: q.explanation,
           pictures: q.pictures,
         })),

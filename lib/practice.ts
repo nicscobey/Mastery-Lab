@@ -14,6 +14,8 @@ import { resourcesBeside, type LinkedResource } from "@/lib/resources-data";
 import type { FileMap } from "@/lib/rich-render";
 import { getCompletedTutorials } from "@/lib/tutorials";
 import type { OffPart, ShownAnswer } from "@/lib/number-answer";
+import type { PlacedAsk, PlacedGiven, PlacedMarks } from "@/lib/placed-answers";
+import { toPracticeType, type PracticeAnswerType } from "@/lib/question-types";
 
 // Student-side reads. RLS limits everything to the signed-in student's own
 // rows (design §9); question content and answers only ever come from the
@@ -92,7 +94,7 @@ export type AttemptItem = {
   promptHtml?: string | null;
   choices: { id: string; body: string; body_html?: string | null }[];
   /** "number": the student types a number (no choices). "choices": All that apply (tick boxes). */
-  answerType: "choice" | "choices" | "number" | "blanks";
+  answerType: PracticeAnswerType;
   /** A number question that asks for units. */
   asksUnit: boolean;
   /** Fill in the blanks: how to draw each blank; once answered, what was written, each blank right or wrong, the answers. */
@@ -100,6 +102,10 @@ export type AttemptItem = {
   blankAnswers?: string[] | null;
   blankResults?: boolean[] | null;
   blanksShown?: string[] | null;
+  /** Matching, order, sort, click the picture: what's asked; once answered, what was given and the marks. */
+  ask?: PlacedAsk | null;
+  given?: PlacedGiven | null;
+  placed?: PlacedMarks | null;
   answered: boolean;
   voided: boolean;
   selectedChoiceId?: string;
@@ -330,7 +336,10 @@ type PayloadItem = {
   voided: boolean;
   prompt?: string;
   choices?: { id: string; body: string; body_html?: string | null }[] | null;
-  answer_type?: "choice" | "choices" | "number" | "blanks";
+  answer_type?: string;
+  ask?: PlacedAsk | null;
+  given?: PlacedGiven | null;
+  placed?: PlacedMarks | null;
   asks_unit?: boolean;
   blanks?: BlankLayout[] | null;
   blank_answers?: string[] | null;
@@ -371,12 +380,15 @@ export function toAttemptItem(i: PayloadItem): AttemptItem {
     prompt: i.prompt ?? null,
     promptHtml: i.prompt_html ?? null,
     choices: i.choices ?? [],
-    answerType: i.answer_type === "number" ? "number" : i.answer_type === "choices" ? "choices" : i.answer_type === "blanks" ? "blanks" : "choice",
+    answerType: toPracticeType(i.answer_type),
     asksUnit: i.asks_unit === true,
     blanks: i.blanks ?? null,
     blankAnswers: i.blank_answers ?? null,
     blankResults: i.blank_results ?? null,
     blanksShown: i.blanks_shown ?? null,
+    ask: i.ask ?? null,
+    given: i.given ?? null,
+    placed: i.placed ?? null,
     answered: i.answered,
     voided: i.voided,
     selectedChoiceId: i.selected_choice_id,
@@ -426,7 +438,7 @@ export async function getAttempt(attemptId: string): Promise<AttemptView | null>
   const items = p.items.map(toAttemptItem);
   const pictures = await cardPictures(
     supabase,
-    items.map((i) => ({ itemId: i.itemId, texts: [i.prompt, ...i.choices.map((c) => c.body), i.explanation] })),
+    items.map((i) => ({ itemId: i.itemId, ask: i.ask, texts: [i.prompt, ...i.choices.map((c) => c.body), i.explanation] })),
   );
   for (const i of items) if (pictures[i.itemId]) i.pictures = pictures[i.itemId];
   const passages = await cardPassages(supabase, items.map((i) => i.itemId));

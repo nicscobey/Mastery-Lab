@@ -30,13 +30,16 @@ import {
   type AttemptState,
   type PaperQuestion,
 } from "@/lib/test-sitting";
-import { FileAnswerInput, PaperPhotos } from "@/app/ui/answer-files";
-import { GivenAnswer, OnPaperInput, WrittenAnswerInput } from "@/app/ui/written-answer";
-import { countWords, isGraded, paperAsk, shortAnswers, writtenAsk, type Given } from "@/lib/graded-answers";
+import { PaperPhotos } from "@/app/ui/answer-files";
+import { filledIn, QuestionCard, type Answer, type SittingFiles } from "@/app/ui/test-question-card";
+import { PlacedAnswer } from "@/app/ui/placed-answer";
+import { GivenAnswer } from "@/app/ui/written-answer";
+import { countWords, isGraded, paperAsk, shortAnswers, writtenAsk } from "@/lib/graded-answers";
+import { checkPlaced, isPlaced, marksLine, type PlacedAsk, type PlacedGiven, type PlacedSpec } from "@/lib/placed-answers";
 import { BlanksText } from "@/app/ui/blanks-text";
 import { blanksPoints, checkBlanks, type BlankSpec } from "@/lib/blanks-answer";
 import { reachQuestion, saveTestAnswer, saveTestBlanksAnswer, saveTestChoicesAnswer, saveTestGivenAnswer, saveTestNumberAnswer, startTestAttempt, submitTestAttempt, testHeartbeat } from "@/lib/test-sitting-actions";
-import { EMPTY_ANSWER, NumberAnswerInput, readAnswer, type TypedAnswer } from "@/app/ui/number-answer-input";
+import { EMPTY_ANSWER, readAnswer } from "@/app/ui/number-answer-input";
 import { checkNumber, hintFor, readNumber, showNumber, shownAnswerText, type NumberSpec } from "@/lib/number-answer";
 import { CHOICE_LETTERS } from "@/lib/choice-letters";
 import { answersLine, partPoints, rightLetters, SELECT_ALL, tickCounts } from "@/lib/choices-answer";
@@ -52,16 +55,11 @@ import { answersLine, partPoints, rightLetters, SELECT_ALL, tickCounts } from "@
 // and Submit for student ends the sitting.
 
 type Phase = "rules" | "gate" | "paper" | "done";
-/** A choice, or (a number question) what's in the boxes; never both. */
-/** `ticks`: All that apply's ticked boxes (null for other questions). */
-/** fills: Fill in the blanks, what's in each blank (all empty: no answer). */
-type Answer = { choice: string | null; typed: TypedAnswer | null; flagged: boolean; ticks?: string[] | null; fills?: string[] | null; /** A question the teacher grades. */ given?: Given | null };
-type PreviewKey = string | string[] | NumberSpec | BlankSpec[];
+type PreviewKey = string | string[] | NumberSpec | BlankSpec[] | PlacedSpec;
 type Preview = { keys: Record<string, PreviewKey>; minutes: number };
 
 /** The boxes as saved: the plain form, or null (empty, or it can't be read). */
 const typedPlain = (a: Answer | undefined) => (a?.typed && a.typed.number.trim() ? (readNumber(a.typed.number, a.typed.exponent)?.plain ?? null) : null);
-const filledIn = (a: Answer | undefined) => (a?.fills ?? []).some((b) => b.trim() !== "");
 const isAnswered = (a: Answer | undefined) => Boolean(a && (a.choice !== null || typedPlain(a) !== null || (a.ticks?.length ?? 0) > 0 || filledIn(a) || a.given));
 
 type EventKind =
@@ -278,7 +276,7 @@ function answersOf(state: AttemptState | null): Record<string, Answer> {
         typed: q.answer_type === "number" ? (q.typed_answer ? { number: q.typed_answer, exponent: "", unit: q.typed_unit ?? "" } : EMPTY_ANSWER) : null,
         ticks: q.answer_type === "choices" ? (q.choice_ids ?? []) : null,
         fills: q.answer_type === "blanks" ? (q.blanks ?? []).map((_, i) => q.blank_answers?.[i] ?? "") : null,
-        ...(isGraded(q.answer_type) ? { given: q.given ?? null } : {}),
+        ...(isGraded(q.answer_type) || isPlaced(q.answer_type) ? { given: q.given ?? null } : {}),
         flagged: q.flagged,
       },
     ]),
@@ -1198,190 +1196,13 @@ function passageRange(paper: { passage?: { id: string } }[], i: number): string 
   return end === i ? `Question ${i + 1} is about this passage.` : `Questions ${i + 1}–${end + 1} are about this passage.`;
 }
 
-/** What a file answer needs from the sitting. */
-type SittingFiles = { /** Null in a preview. */ attemptId: string | null; onPick: () => void; onBusy: (questionId: string, busy: boolean) => void };
-
-function QuestionCard({
-  number,
-  question: q,
-  answer,
-  onChange,
-  disabled,
-  saved,
-  files,
-  passageAnchor,
-}: {
-  number: number;
-  question: PaperQuestion;
-  answer: Answer;
-  onChange: (a: Answer) => void;
-  disabled: boolean;
-  /** Nothing waiting to be saved. */
-  saved: boolean;
-  files: SittingFiles;
-  /** Shared passages (K5): where this question's passage is on the page, for "Back to the passage". */
-  passageAnchor?: string;
-}) {
-  const points = Number(q.points);
-  return (
-    <li id={`question-${number}`} className="scroll-mt-28 panel p-5" data-testid="test-question">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold text-slate-500">
-          Question {number} · {points} {points === 1 ? "point" : "points"}
-        </h2>
-        <label className="flex items-center gap-2 text-sm text-slate-600">
-          <input
-            type="checkbox"
-            checked={answer.flagged}
-            disabled={disabled}
-            onChange={(e) => onChange({ ...answer, flagged: e.target.checked })}
-            className="[--check:var(--color-amber-500)]"
-          />
-          Flag for review
-        </label>
-      </div>
-      {passageAnchor && (
-        <a href={`#${passageAnchor}`} className="mt-1 inline-block text-sm font-semibold text-brand-700 underline">
-          Back to the passage
-        </a>
-      )}
-      {q.answer_type === "blanks" ? (
-        <div className="mt-2">
-          <BlanksText
-            html={q.prompt_html}
-            text={q.prompt}
-            pictures={q.pictures}
-            layout={q.blanks ?? []}
-            values={answer.fills ?? []}
-            onChange={(i, v) => {
-              const fills = (q.blanks ?? []).map((_, j) => (j === i ? v : (answer.fills?.[j] ?? "")));
-              onChange({ ...answer, fills });
-            }}
-            disabled={disabled}
-            testId={`test-blanks-${number}`}
-          />
-          {filledIn(answer) && (
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => onChange({ ...answer, fills: (q.blanks ?? []).map(() => "") })}
-              className="mt-2 min-h-9 text-sm font-semibold text-brand-700 underline"
-            >
-              Clear answer
-            </button>
-          )}
-        </div>
-      ) : (
-      <div className="mt-2 text-lg">
-        <QuestionText text={q.prompt} html={q.prompt_html} pictures={q.pictures} />
-      </div>
-      )}
-      {q.answer_type === "blanks" ? null : q.answer_type === "written" ? (
-        <WrittenAnswerInput
-          ask={writtenAsk(q.ask)}
-          value={answer.given && "text" in answer.given ? answer.given : null}
-          onChange={(given) => onChange({ ...answer, given })}
-          disabled={disabled}
-          saved={saved}
-        />
-      ) : q.answer_type === "paper" && paperAsk(q.ask).how === "file" ? (
-        <FileAnswerInput
-          attemptId={files.attemptId}
-          questionId={q.question_id}
-          types={paperAsk(q.ask).file_types ?? []}
-          given={answer.given && "files" in answer.given ? answer.given.files : 0}
-          onCount={(n) => onChange({ ...answer, given: n > 0 ? { files: n } : null })}
-          onBusy={(busy) => files.onBusy(q.question_id, busy)}
-          onPick={files.onPick}
-          disabled={disabled}
-        />
-      ) : q.answer_type === "paper" ? (
-        <OnPaperInput upload={paperAsk(q.ask).upload === true} number={number} done={Boolean(answer.given)} onChange={(done) => onChange({ ...answer, given: done ? { done: true } : null })} disabled={disabled} />
-      ) : q.answer_type === "number" ? (
-        <div className="mt-3">
-          <NumberAnswerInput
-            value={answer.typed ?? EMPTY_ANSWER}
-            onChange={(typed) => onChange({ ...answer, typed })}
-            asksUnit={Boolean(q.asks_unit)}
-            disabled={disabled}
-          />
-          {answer.typed && (answer.typed.number || answer.typed.exponent || answer.typed.unit) && (
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => onChange({ ...answer, typed: EMPTY_ANSWER })}
-              className="mt-2 min-h-9 text-sm font-semibold text-brand-700 underline"
-            >
-              Clear answer
-            </button>
-          )}
-        </div>
-      ) : (
-      <>
-      <fieldset className="mt-3 space-y-2" disabled={disabled}>
-        {q.answer_type === "choices" ? (
-          <legend className="mb-1 text-sm text-slate-600" data-testid="select-all">
-            {SELECT_ALL}
-          </legend>
-        ) : (
-          <legend className="sr-only">Answer for question {number}</legend>
-        )}
-        {q.choices.map((c, i) => {
-          const multi = q.answer_type === "choices";
-          const ticks = answer.ticks ?? [];
-          const on = multi ? ticks.includes(c.id) : answer.choice === c.id;
-          return (
-          <label
-            key={c.id}
-            className={`answer text-base ${on ? "answer-on" : ""}`}
-          >
-            {multi ? (
-              <input
-                type="checkbox"
-                checked={on}
-                // Saved in the order shown, so the same boxes always save the same.
-                onChange={(e) => {
-                  const keep = e.target.checked ? [...ticks, c.id] : ticks.filter((x) => x !== c.id);
-                  onChange({ ...answer, ticks: q.choices.flatMap((x) => (keep.includes(x.id) ? [x.id] : [])) });
-                }}
-                className="shrink-0"
-              />
-            ) : (
-            <input
-              type="radio"
-              name={`answer-${q.question_id}`}
-              checked={answer.choice === c.id}
-              onChange={() => onChange({ ...answer, choice: c.id })}
-              className="shrink-0"
-            />
-            )}
-            <span className={`answer-letter ${multi ? "rounded-md" : "rounded-full"}`}>{LETTERS[i]}</span>
-            <span className="min-w-0 flex-1">
-              <QuestionText as="span" text={c.body} html={c.body_html} pictures={q.pictures} className="whitespace-pre-wrap text-slate-900" label="Picture in the choice" />
-            </span>
-          </label>
-          );
-        })}
-      </fieldset>
-      {(answer.choice || (answer.ticks?.length ?? 0) > 0) && (
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => onChange({ ...answer, choice: null, ticks: answer.ticks ? [] : answer.ticks })}
-          className="mt-2 min-h-9 text-sm font-semibold text-brand-700 underline"
-        >
-          Clear answer
-        </button>
-      )}
-      </>
-      )}
-    </li>
-  );
-}
-
 /** The teacher's preview: right by the key passed in (a choice's id, or a number key, checked as the database would). */
 function previewPoints(q: PaperQuestion, a: Answer | undefined, key: PreviewKey | undefined): number {
   const pts = Number(q.points);
+  if (isPlaced(q.answer_type)) {
+    const m = key ? checkPlaced(q.answer_type, key as PlacedSpec, (a?.given as PlacedGiven | null | undefined) ?? null) : null;
+    return !m || (q.part_points === false && !m.correct) ? 0 : Math.round(pts * m.part * 100) / 100;
+  }
   // Fill in the blanks: right blanks / blanks of the points, as the database gives them.
   if (q.answer_type === "blanks") {
     if (!Array.isArray(key) || !filledIn(a)) return 0;
@@ -1394,11 +1215,12 @@ function previewPoints(q: PaperQuestion, a: Answer | undefined, key: PreviewKey 
     return q.part_points === false && earned < pts ? 0 : earned;
   }
   if (typeof key === "string") return a?.choice === key ? pts : 0;
-  const reading = key && a?.typed ? readAnswer(a.typed, Boolean(q.asks_unit)) : null;
-  if (!key || !reading) return 0;
-  const c = checkNumber(key, reading.plain, reading.unit);
+  const number = key as NumberSpec | undefined;
+  const reading = number && a?.typed ? readAnswer(a.typed, Boolean(q.asks_unit)) : null;
+  if (!number || !reading) return 0;
+  const c = checkNumber(number, reading.plain, reading.unit);
   // The right number with its units or significant figures off earns the share the teacher set.
-  return c.isCorrect ? pts : c.offPart === "number" ? 0 : Math.round(pts * (key.part_percent ?? 0)) / 100;
+  return c.isCorrect ? pts : c.offPart === "number" ? 0 : Math.round(pts * (number.part_percent ?? 0)) / 100;
 }
 
 function Done({
@@ -1541,6 +1363,11 @@ export function AnswerList({ answers }: { answers: NonNullable<MyResult["answers
                 </p>
               )}
             </div>
+          ) : isPlaced(a.answerType) ? (
+            <>
+              <PlacedAnswer type={a.answerType} ask={a.ask as PlacedAsk} given={(a.given as PlacedGiven | null | undefined) ?? null} marks={a.placed ?? null} pictures={a.pictures} disabled />
+              {a.given ? a.placed && !a.correct && <p className="mt-2 text-sm text-slate-700">{marksLine(a.answerType, a.placed)}</p> : <p className="mt-2 text-xs text-slate-500">Not answered</p>}
+            </>
           ) : a.answerType === "number" ? (
             <div className="mt-3 space-y-1 text-sm" data-testid="test-answer-number">
               <p className={a.correct ? "text-accent-800" : "text-slate-800"}>

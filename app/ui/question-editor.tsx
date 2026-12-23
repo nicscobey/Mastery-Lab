@@ -11,9 +11,11 @@ import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/f
 import { NumberAnswerFields } from "@/app/ui/number-answer-fields";
 import { BlankFields } from "@/app/ui/blank-fields";
 import { BLANKS_PARTS, CHOICES_PARTS, PartialPoints } from "@/app/ui/partial-points";
-import { blankFromWord, type BlankSpec } from "@/lib/blanks-answer";
+import { blankFromWord, newBlank, type BlankSpec } from "@/lib/blanks-answer";
+import { DraftAsStudent, draftQuestion } from "@/app/ui/draft-as-student";
 import { FullEditor } from "@/app/ui/editor/full-editor";
 import { GradedAnswerFields } from "@/app/ui/graded-answer-fields";
+import { PlacedAnswerFields } from "@/app/ui/placed-answer-fields";
 import { PictureCard } from "@/app/ui/picture-text-field";
 import { QuestionRichField } from "@/app/ui/question-rich-field";
 import { usePictureUploads } from "@/app/ui/use-picture-uploads";
@@ -23,6 +25,7 @@ import { choicePlainFromRich, richFromPlain } from "@/lib/question-rich";
 import { CHOICE_LETTERS, LONG_CHOICE_LIST, MAX_CHOICES } from "@/lib/choice-letters";
 import { NO_FORM } from "@/lib/choices-answer";
 import { isGraded, type GradedSpec } from "@/lib/graded-answers";
+import { askedPicture, isPlaced, type PlacedSpec } from "@/lib/placed-answers";
 import { backParam, isTrueFalse, KIND_LABEL, TRUE_FALSE, type AnswerType, type QuestionBack, type QuestionKind } from "@/lib/question-types";
 import { writeTestQuestion } from "@/lib/test-actions";
 
@@ -91,8 +94,8 @@ type EditorProps = {
     /** Fill in the blanks: each blank, in order. */
     blanks?: BlankSpec[];
     partPoints?: boolean;
-    /** A question the teacher grades: its settings. */
-    spec?: GradedSpec | null;
+    /** A question the teacher grades, or one with things to place: its settings. */
+    spec?: GradedSpec | PlacedSpec | null;
   };
   status: "draft" | "active" | "archived" | null;
   /** The teacher's own folder for new pictures. */
@@ -172,6 +175,8 @@ function EditorFields({
     initial?.answerType === "choice" && !initial.shuffleChoices && isTrueFalse(initial.choices) ? "truefalse" : (initial?.answerType ?? firstKind ?? "choice"),
   );
   // How it's saved: True or false is One answer with its two choices ready made.
+  // Click the picture: its picture.
+  const [clickPicture, setClickPicture] = useState<string | null>(() => askedPicture(initial?.spec));
   const answerType: AnswerType = kind === "truefalse" ? "choice" : kind;
   const [rightTrueFalse, setRightTrueFalse] = useState<number | null>(kind === "truefalse" && initial?.correctIndex ? initial.correctIndex - 1 : null);
 
@@ -234,10 +239,27 @@ function EditorFields({
     ...pictureIds(prompt),
     ...(kind === "choice" || kind === "choices" ? choices.flatMap((c) => (c.picture ? [c.picture] : [])) : []),
     ...pictureIds(explanation),
+    ...(kind === "click" && clickPicture ? [clickPicture] : []),
   ];
   const uploading = pictures.busy(inUse);
   const pictureFailed = pictures.failed(inUse);
   const waiting = pending || uploading || pictureFailed;
+
+  // "See as a student": the question as it's written now.
+  const form = useRef<HTMLFormElement>(null);
+  const [draft, setDraft] = useState<ReturnType<typeof draftQuestion> | null>(null);
+  const seeAsStudent = () =>
+    setDraft(
+      draftQuestion({
+        type: answerType,
+        prompt,
+        promptHtml,
+        choices: kind === "truefalse" ? TRUE_FALSE.map((body) => ({ body, html: "" })) : choices.map((c) => ({ body: choiceText(c), html: choiceHtml(c) })),
+        blanks: blankKeys.map((k) => blankSpecs[k] ?? newBlank()),
+        form: new FormData(form.current!),
+        pictures: pictures.pictures,
+      }),
+    );
 
   /** Cancel, asking first when there's something written. */
   async function leave() {
@@ -247,7 +269,9 @@ function EditorFields({
   }
 
   return (
-    <form action={action} onSubmit={onSubmit} className="space-y-6" data-testid={test ? "write-question" : undefined}>
+    <>
+    {draft !== null && <DraftAsStudent question={draft} onClose={() => setDraft(null)} />}
+    <form ref={form} action={action} onSubmit={onSubmit} className="space-y-6" data-testid={test ? "write-question" : undefined}>
       <input type="hidden" name="back" value={backParam(back) ?? ""} />
       <input type="hidden" name="pictures" value={JSON.stringify(pictures.saved(inUse))} />
       {picturesFailed && (
@@ -318,7 +342,12 @@ function EditorFields({
           </>
         ))}
 
-      <KindField kind={kind} onChange={chooseType} startOpen={choose} practice={back?.kind === "practice"} />
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <KindField kind={kind} onChange={chooseType} startOpen={choose} practice={back?.kind === "practice"} />
+        <button type="button" onClick={seeAsStudent} className={secondaryButtonClass}>
+          See as a student
+        </button>
+      </div>
 
       <div>
         <QuestionRichField
@@ -351,7 +380,9 @@ function EditorFields({
       ) : answerType === "number" ? (
         <NumberAnswerFields initial={initial?.number ?? null} />
       ) : isGraded(kind) ? (
-        <GradedAnswerFields key={kind} type={kind} initial={initial?.spec ?? null} />
+        <GradedAnswerFields key={kind} type={kind} initial={(initial?.spec as GradedSpec | null | undefined) ?? null} />
+      ) : isPlaced(kind) ? (
+        <PlacedAnswerFields key={kind} type={kind} initial={initial?.answerType === kind ? (initial.spec as PlacedSpec | null) : null} partPoints={initial?.partPoints ?? true} pictures={pictures} onPicture={setClickPicture} />
       ) : kind === "truefalse" ? (
         <fieldset data-testid="true-false">
           <legend className="text-sm font-medium text-slate-700">Select the correct answer</legend>
@@ -613,6 +644,7 @@ function EditorFields({
         )}
       </div>
     </form>
+    </>
   );
 }
 

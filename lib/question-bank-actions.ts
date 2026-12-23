@@ -11,6 +11,7 @@ import { readRichQuestion, type RichQuestion } from "@/lib/question-rich";
 import { createClient } from "@/lib/supabase/server";
 import { MAX_CHOICES, MIN_CHOICES } from "@/lib/choice-letters";
 import { isGraded, readGradedSpec, type GradedType } from "@/lib/graded-answers";
+import { isPlaced, readPlacedSpec, type PlacedType } from "@/lib/placed-answers";
 import { BLANKS_LEFT, blankNumbers, blanksProblem, readBlanks } from "@/lib/blanks-answer";
 
 // Every write goes through a database RPC, which checks ownership, question
@@ -214,7 +215,7 @@ export async function saveQuestion(
   if (formData.get("answerType") === "blanks") return saveBlanksQuestion(questionId, { objectiveId, courseId, prompt, explanation, activate, rich }, formData);
   if (blankNumbers(prompt).length) return { error: BLANKS_LEFT };
   const type = formData.get("answerType");
-  if (typeof type === "string" && isGraded(type)) return saveGradedQuestion(type, questionId, { objectiveId, courseId, prompt, explanation, activate, rich }, formData);
+  if (typeof type === "string" && (isGraded(type) || isPlaced(type))) return saveSpecQuestion(type, questionId, { objectiveId, courseId, prompt, explanation, activate, rich }, formData);
   if (isNumber) return saveNumberQuestion(questionId, { objectiveId, courseId, prompt, explanation, activate, rich }, formData);
   if (choices.length < MIN_CHOICES || choices.length > MAX_CHOICES) return { error: `A question needs ${MIN_CHOICES} to ${MAX_CHOICES} answer choices.` };
   if (choices.some((c) => !c)) return { error: "Fill in every answer choice, or remove the empty ones." };
@@ -443,14 +444,14 @@ async function saveNumberQuestion(
   redirect(afterSave(formData, v, id, questionId === null));
 }
 
-/** A question the teacher grades: its settings come as JSON in "spec". */
-async function saveGradedQuestion(
-  type: GradedType,
+/** A question the teacher grades, or one with things to place: its settings come as JSON in "spec". */
+async function saveSpecQuestion(
+  type: GradedType | PlacedType,
   questionId: string | null,
   v: { objectiveId: string; courseId: string; prompt: string; explanation: string; activate: boolean; rich: RichQuestion | null },
   formData: FormData,
 ): Promise<FormState> {
-  const spec = readGradedSpec(type, formData.get("spec"));
+  const spec = isPlaced(type) ? readPlacedSpec(type, formData.get("spec")) : readGradedSpec(type, formData.get("spec"));
   if (typeof spec === "string") return { error: spec };
   const supabase = await createClient();
   let id = questionId;
@@ -487,7 +488,7 @@ async function saveGradedQuestion(
       return { error: `Saved, but not its pictures: ${problem}` };
     }
   }
-  const richProblem = (await saveRichQuestion(supabase, id, v.rich, false)) ?? (await joinPassage(supabase, id, readPassage(formData)));
+  const richProblem = (await saveRichQuestion(supabase, id, v.rich, false)) ?? (await savePartPoints(supabase, id, formData)) ?? (await joinPassage(supabase, id, readPassage(formData)));
   if (richProblem) {
     refresh();
     return { error: richProblem };

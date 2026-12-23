@@ -15,6 +15,7 @@ import { hiddenByReload } from "@/lib/test-live";
 import type { AnswerPage } from "@/lib/answer-files";
 import { answerPagesOf } from "@/lib/answer-files-data";
 import { isGraded, paperAsk, writtenAsk, type Given, type PaperAsk, type WrittenAsk } from "@/lib/graded-answers";
+import { checkPlaced, isPlaced, placedAsk, type PlacedAsk, type PlacedGiven, type PlacedMarks, type PlacedSpec } from "@/lib/placed-answers";
 import { toAnswerType, type AnswerType } from "@/lib/question-types";
 import type { ReleaseRule, TestStudentStatus } from "@/lib/test-rules";
 
@@ -418,6 +419,8 @@ export type PaperView = {
     /** A question the teacher grades: what it asked, what they gave, whether it waits, and the comment. */
     ask?: WrittenAsk | PaperAsk;
     given?: Given | null;
+    /** Matching, order, sort, click the picture: what was asked and given, and each part right or wrong. */
+    placed?: { ask: PlacedAsk; given: PlacedGiven | null; marks: PlacedMarks & { part: number }; allOrNothing: boolean };
     waiting?: boolean;
     comment?: string | null;
     /**
@@ -516,7 +519,7 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
   const [prompts, choices, keys, choiceKeys, blankKeys, specs, notes] = await Promise.all([
     supabase.from("questions").select("id, prompt, prompt_html, answer_type").in("id", questionIds),
     supabase.from("question_choices").select("id, question_id, body, body_html").in("question_id", questionIds),
-    supabase.from("question_answer_keys").select("question_id, correct_choice_id").in("question_id", questionIds),
+    supabase.from("question_answer_keys").select("question_id, correct_choice_id, part_points").in("question_id", questionIds),
     supabase.from("question_choice_keys").select("question_id, choice_id").in("question_id", questionIds),
     supabase
       .from("question_blank_keys")
@@ -548,12 +551,20 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
   const key = new Map((keys.data ?? []).map((k) => [k.question_id as string, k.correct_choice_id as string]));
   const answer = new Map((answers.data ?? []).map((a) => [a.question_id as string, a]));
   const pictured = (items.data ?? [])
-    .filter((i) => hasPictures(prompt.get(i.question_id as string)) || (i.choice_order as string[]).some((id) => hasPictures(choice.get(id))))
+    .filter((i) => hasPictures(prompt.get(i.question_id as string)) || typeOf.get(i.question_id as string) === "click" || (i.choice_order as string[]).some((id) => hasPictures(choice.get(id))))
     .map((i) => i.question_id as string);
   const [pictures, passages] = await Promise.all([
     picturesFor(supabase, pictured),
     passagesFor(supabase, (items.data ?? []).map((i) => i.question_id as string)),
   ]);
+  const placedView = (id: string, saved: unknown) => {
+    const type = typeOf.get(id);
+    const spec = specOf.get(id) as PlacedSpec | undefined;
+    if (!isPlaced(type) || !spec) return {};
+    const given = (saved as PlacedGiven | null | undefined) ?? null;
+    const allOrNothing = (keys.data ?? []).some((k) => k.question_id === id && k.part_points === false);
+    return { placed: { ask: placedAsk(type, spec, attemptId), given, marks: checkPlaced(type, spec, given), allOrNothing } };
+  };
   const multiplier = Number(at.time_multiplier);
   return {
     attemptId,
@@ -607,6 +618,7 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
               comment: noteOf.get(i.question_id as string) ?? null,
             }
           : {}),
+        ...placedView(i.question_id as string, a?.given),
         choiceIds: (a?.choice_ids as string[] | null | undefined) ?? null,
         correctChoiceIds: multiIds.has(i.question_id as string) ? rightSet(i.question_id as string) : null,
         earned: (() => {

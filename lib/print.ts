@@ -3,6 +3,7 @@
 // Pure: unit-tested in lib/test/print.test.ts. The papers themselves are
 // drawn and saved by the database (create_print_set).
 
+import { placedKeyText, type PlacedAsk, type PlacedSpec, type PlacedType, type MatchAsk, type MatchSpec, type OrderAsk, type OrderSpec } from "@/lib/placed-answers";
 import type { PictureMap } from "@/lib/question-pictures";
 import { CHOICE_LETTERS } from "@/lib/choice-letters";
 
@@ -116,16 +117,25 @@ export type PrintedQuestion = {
   blanks?: { options: (string[] | null)[]; bank: string[]; answers: string[]; key: string[] } | null;
   /** A question the teacher grades: the space students get, and what the teacher looks for (on the key). */
   graded?: { type: "written" | "paper"; minWords: number | null; looking: string | null } | null;
+  /** Matching, order, sort, click the picture: what this version prints, and the answers. */
+  placed?: { type: PlacedType; ask: PlacedAsk; spec: PlacedSpec } | null;
   /** Its pictures (the teacher's own question), by picture id. */
   pictures?: PictureMap;
   /** Its shared passage (K5), printed once before its run of questions. */
   passage?: { id: string; html: string };
 };
 
+/** On the key, as it's written on paper: a match's letters, an order's numbers, else the answer in words. */
+export function placedShort({ type, ask, spec }: NonNullable<PrintedQuestion["placed"]>): string {
+  if (type === "match") return (spec as MatchSpec).answers.map((a, i) => `${i + 1}${letter((ask as MatchAsk).answers.indexOf(a))}`).join(", ");
+  if (type === "order") return (ask as OrderAsk).items.map((x) => (spec as OrderSpec).items.indexOf(x) + 1).join(", ");
+  return placedKeyText(type, spec);
+}
+
 /** One version's answers as letters ("?" where a question has no key; a number question's answer as written). */
 export function answerLetters(questions: PrintedQuestion[]): string[] {
   return questions.map((q) =>
-    q.graded ? "You grade it" : q.blanks ? q.blanks.answers.join(" / ") : q.number ? q.number.short : q.rightSet ? (q.rightSet.length ? q.rightSet.map(letter).join(", ") : "?") : q.correct === null ? "?" : letter(q.correct),
+    q.graded ? "You grade it" : q.placed ? placedShort(q.placed) : q.blanks ? q.blanks.answers.join(" / ") : q.number ? q.number.short : q.rightSet ? (q.rightSet.length ? q.rightSet.map(letter).join(", ") : "?") : q.correct === null ? "?" : letter(q.correct),
   );
 }
 

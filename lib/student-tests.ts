@@ -1,4 +1,5 @@
 import { isGraded } from "@/lib/graded-answers";
+import { isPlaced, type PlacedMarks } from "@/lib/placed-answers";
 import { toAnswerType, type AnswerType } from "@/lib/question-types";
 import { resultPassages, withPaperPassages, type ShownPassage } from "@/lib/passages";
 import { io } from "next/cache";
@@ -211,6 +212,8 @@ export type MyResult = {
         /** A question the teacher grades: what it asked for, what they gave, and the comment. */
         ask?: unknown;
         given?: unknown;
+        /** Matching, order, sort, click the picture: each part right or wrong, and the right answers. */
+        placed?: PlacedMarks | null;
         comment?: string | null;
         /** No points for it (a practice retake). */
         ungraded?: boolean;
@@ -284,6 +287,7 @@ export function toResult(r: Row): MyResult {
           correct: Boolean(a.correct),
           answerType: toAnswerType(a.answer_type),
           ...(isGraded(a.answer_type as string) ? { ask: a.ask, given: a.given, comment: (a.comment as string | null) ?? null, ungraded: a.ungraded === true } : {}),
+          ...(isPlaced(a.answer_type as string) ? { ask: a.ask, given: a.given, placed: (a.placed as PlacedMarks | null) ?? null } : {}),
           choiceIds: (a.choice_ids as string[] | null | undefined) ?? null,
           correctChoiceIds: (a.correct_choice_ids as string[] | null | undefined) ?? null,
           earned: num(a.earned),

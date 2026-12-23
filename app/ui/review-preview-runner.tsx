@@ -16,6 +16,8 @@ import type { PreviewQuestion, ReviewPreview } from "@/lib/reviews";
 import { CHOICE_LETTERS } from "@/lib/choice-letters";
 import { BlanksText } from "@/app/ui/blanks-text";
 import { blanksLine, checkBlanks, shownAnswer, shuffledLayout, type BlankLayout } from "@/lib/blanks-answer";
+import { PlacedAnswer } from "@/app/ui/placed-answer";
+import { checkPlaced, leftToPlace, marksLine, placedAsk, type PlacedAsk, type PlacedGiven } from "@/lib/placed-answers";
 import { answersLine, notQuiteLine, rightLetters, SELECT_ALL, tickCounts } from "@/lib/choices-answer";
 
 // The teacher's "Try it" preview: the practice screen students see, run
@@ -33,6 +35,8 @@ type DealtCard = {
   choices: { id: string; body: string; body_html?: string | null }[];
   /** Fill in the blanks: the boxes, dropdown options shuffled when the teacher asked. */
   layout: BlankLayout[] | null;
+  /** Matching, order, sort, click the picture: what to place, mixed up. */
+  ask: PlacedAsk | null;
 };
 
 function isMastered(answers: Answer[]) {
@@ -84,6 +88,7 @@ export function ReviewPreviewRunner({
   // Fill in the blanks: what's in each blank, and the check.
   const [fills, setFills] = useState<string[]>([]);
   const [blankCheck, setBlankCheck] = useState<ReturnType<typeof checkBlanks> | null>(null);
+  const [given, setGiven] = useState<PlacedGiven | null>(null);
   const [result, setResult] = useState<{ isCorrect: boolean; offPart: OffPart | null } | null>(null);
   const [checked, setChecked] = useState(false);
   const [tally, setTally] = useState({ answered: 0, correct: 0 });
@@ -91,6 +96,8 @@ export function ReviewPreviewRunner({
   const mastered = (id: string) => isMastered(answers[id] ?? []);
   const masteredCount = objectives.filter((o) => mastered(o.id)).length;
   const overallPct = practiceScore(objectives.map((o) => skillCredit(mastered(o.id), rightNow(answers[o.id] ?? []))));
+
+  const placedMarks = card?.question.placed ? checkPlaced(card.question.placed.type, card.question.placed.spec, given) : null;
 
   function deal() {
     const open = objectives.filter((o) => !mastered(o.id));
@@ -108,8 +115,10 @@ export function ReviewPreviewRunner({
       layout: question.blanks
         ? shuffledLayout(question.blanks, shuffle)
         : null,
+      ask: question.placed ? placedAsk(question.placed.type, question.placed.spec, String(Math.random())) : null,
     });
     setFills([]);
+    setGiven(null);
     setBlankCheck(null);
     setRecent((r) => [...r, question.id].slice(-5));
     setDealt((d) => d + 1);
@@ -128,6 +137,16 @@ export function ReviewPreviewRunner({
     const reading = spec ? readAnswer(typed, Boolean(spec.unit)) : null;
     const rightSet = card.question.correctChoiceIds;
     const specs = card.question.blanks;
+    if (card.question.placed) {
+      if (!placedMarks || leftToPlace(card.question.placed.type, card.ask!, given) !== 0) return;
+      setAnswers((a) => ({
+        ...a,
+        [card.objectiveId]: [...(a[card.objectiveId] ?? []), { questionId: card.question.id, correct: placedMarks.correct }],
+      }));
+      setTally((t) => ({ answered: t.answered + 1, correct: t.correct + (placedMarks.correct ? 1 : 0) }));
+      setChecked(true);
+      return;
+    }
     if (specs) {
       const given = specs.map((_, i) => fills[i] ?? "");
       if (given.some((g) => !g.trim())) return;
@@ -249,7 +268,9 @@ export function ReviewPreviewRunner({
               <QuestionText text={card.question.prompt} html={card.question.promptHtml} pictures={card.question.pictures} className="whitespace-pre-wrap" />
             )}
           </div>
-          {card.layout ? null : card.question.number ? (
+          {card.layout ? null : card.question.placed && card.ask ? (
+            <PlacedAnswer key={dealt} type={card.question.placed.type} ask={card.ask} given={given} onChange={setGiven} disabled={checked} marks={checked ? placedMarks : null} pictures={card.question.pictures} />
+          ) : card.question.number ? (
             <div className="mt-5">
               <NumberAnswerInput value={typed} onChange={setTyped} asksUnit={Boolean(card.question.number.unit)} disabled={checked} onEnter={check} />
             </div>
@@ -314,7 +335,9 @@ export function ReviewPreviewRunner({
               type="button"
               onClick={check}
               disabled={
-                card.layout
+                card.question.placed
+                  ? leftToPlace(card.question.placed.type, card.ask!, given) !== 0
+                  : card.layout
                   ? card.layout.some((_, i) => !(fills[i] ?? "").trim())
                   : card.question.number
                   ? !readAnswer(typed, Boolean(card.question.number.unit))
@@ -331,6 +354,10 @@ export function ReviewPreviewRunner({
               {blankCheck ? (
                 <p className={`text-base font-semibold ${blankCheck.isCorrect ? "text-accent-700" : "text-red-700"}`}>
                   {blankCheck.isCorrect ? "Correct!" : blanksLine(blankCheck.right, blankCheck.total)}
+                </p>
+              ) : card.question.placed && placedMarks ? (
+                <p className={`text-base font-semibold ${placedMarks.correct ? "text-accent-700" : "text-red-700"}`}>
+                  {placedMarks.correct ? "Correct!" : `Not quite. ${marksLine(card.question.placed.type, placedMarks)}`}
                 </p>
               ) : card.question.number && result ? (
                 <p className={`text-base font-semibold ${result.isCorrect ? "text-accent-700" : "text-red-700"}`}>

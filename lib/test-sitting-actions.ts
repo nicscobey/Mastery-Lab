@@ -3,6 +3,7 @@
 import { withPaperPassages } from "@/lib/passages";
 import { withPaperPictures } from "@/lib/question-pictures-data";
 import { readGiven } from "@/lib/graded-answers";
+import { readAnyPlaced } from "@/lib/placed-answers";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
 import { toResult, withResultPictures, type MyResult } from "@/lib/student-tests";
@@ -145,7 +146,7 @@ export async function saveTestBlanksAnswer(
   return { ok: true, value: data as SaveReply };
 }
 
-/** A question the teacher grades: what was typed, or "done on paper" (null clears it), and flag. */
+/** A question the teacher grades (what was typed, or "done on paper"), or what was matched, ordered, sorted or clicked. Null clears it. */
 export async function saveTestGivenAnswer(attemptId: string, questionId: string, given: unknown, flagged: boolean, clientAt: string): Promise<Result<SaveReply>> {
   if (!isUuid(attemptId) || !isUuid(questionId) || typeof flagged !== "boolean") return { ok: false, error: RELOAD };
   const at = Number.isNaN(Date.parse(clientAt)) ? null : clientAt;
@@ -153,7 +154,7 @@ export async function saveTestGivenAnswer(attemptId: string, questionId: string,
   const { data, error } = await supabase.rpc("save_assessment_given_answer", {
     p_attempt_id: attemptId,
     p_question_id: questionId,
-    p_given: readGiven(given),
+    p_given: readGiven(given) ?? readAnyPlaced(given),
     p_flagged: flagged,
     p_client_at: at,
   });

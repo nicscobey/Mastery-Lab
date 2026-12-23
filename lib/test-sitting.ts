@@ -5,6 +5,7 @@
 /** The paper and attempt as start_assessment_attempt returns them. */
 import type { ShownPassage } from "@/lib/passages";
 import type { Given, PaperAsk, WrittenAsk } from "@/lib/graded-answers";
+import type { PlacedAsk, PlacedGiven } from "@/lib/placed-answers";
 import type { AnswerType } from "@/lib/question-types";
 import type { PictureMap } from "@/lib/question-pictures";
 import type { BlankLayout } from "@/lib/blanks-answer";
@@ -21,9 +22,9 @@ export type PaperQuestion = {
   flagged: boolean;
   /** "number": the student types a number (no choices); asks_unit: and its unit. */
   answer_type?: AnswerType;
-  /** A question the teacher grades: what it asks for (word limits, on paper), and the answer as saved. */
-  ask?: WrittenAsk | PaperAsk | null;
-  given?: Given | null;
+  /** A question the teacher grades (word limits, on paper), or one with things to place (its items, mixed up): what it asks, and the answer as saved. */
+  ask?: WrittenAsk | PaperAsk | PlacedAsk | null;
+  given?: Given | PlacedGiven | null;
   /** Fill in the blanks: the boxes (kind, width, dropdown options), and what was written in them as saved. */
   blanks?: BlankLayout[] | null;
   blank_answers?: string[] | null;
@@ -182,9 +183,9 @@ export function releaseSentence(rule: "after_close" | "on_submit" | "manual"): s
 
 /** Answered and flagged counts for the navigator and the submit check. */
 export function paperCounts(
-  paper: { choice_id: string | null; typed_answer?: string | null; choice_ids?: string[] | null; blank_answers?: string[] | null; given?: Given | null; flagged: boolean }[],
+  paper: { choice_id: string | null; typed_answer?: string | null; choice_ids?: string[] | null; blank_answers?: string[] | null; given?: Given | PlacedGiven | null; flagged: boolean }[],
 ) {
-  const answered = (q: { choice_id: string | null; typed_answer?: string | null; choice_ids?: string[] | null; blank_answers?: string[] | null; given?: Given | null }) =>
+  const answered = (q: { choice_id: string | null; typed_answer?: string | null; choice_ids?: string[] | null; blank_answers?: string[] | null; given?: Given | PlacedGiven | null }) =>
     q.choice_id !== null || (q.typed_answer ?? null) !== null || (q.choice_ids?.length ?? 0) > 0 || (q.blank_answers ?? []).some((b) => b.trim() !== "") || Boolean(q.given);
   return {
     answered: paper.filter(answered).length,
