@@ -156,7 +156,7 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
                 <GradesTable grades={grades} courseId={courseId} />
               )}
               <p className="text-xs text-slate-500">
-                Click a cell to open that student&rsquo;s work. &ldquo;—&rdquo; means not assigned or not in the period
+                Click a cell to open that student&rsquo;s work. <span className="max-sm:hidden sideways:hidden">Drag the right edge of a heading to make its column wider or narrower. </span>&ldquo;—&rdquo; means not assigned or not in the period
                 then. Columns follow the order of the unit. Filters hide rows and columns; they never change a grade or an average. Only this school year is shown.
               </p>
             </>

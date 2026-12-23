@@ -20,7 +20,7 @@ export function ItemGradeView({ courseId, activityId, title, view }: { courseId:
     });
   return (
     <>
-      <span role="group" aria-label={`Show ${title} scores as`} className="mt-1.5 inline-flex overflow-hidden rounded-md border-[1.5px] border-navy text-xs">
+      <span role="group" aria-label={`Show ${title} scores as`} className="mt-1.5 inline-flex flex-wrap overflow-hidden rounded-md border-[1.5px] border-navy text-xs">
         {(["percent", "points"] as const).map((v) => (
           <button
             key={v}

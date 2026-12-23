@@ -9,7 +9,7 @@ import type { ClassGrades } from "@/lib/grades-data";
 import { reportHref } from "@/lib/labs/registry";
 import { graderPath, handInPath, labActivityPath, practicePath, practiceStudentPath, studentPath, testPaperPath, testPath, testResultsPath, videoPath } from "@/lib/paths";
 import { ItemGradeView } from "@/app/ui/grade-view-controls";
-import { GradesScroll } from "@/app/ui/grades-scroll";
+import { ColumnEdge, GradesScroll } from "@/app/ui/grades-scroll";
 import { KindTag } from "@/app/ui/kind-tag";
 import { AcceptLateWork } from "@/app/ui/lab-assignment-forms";
 
@@ -25,20 +25,24 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
   const unitAverage = grades.unit !== "all";
   const span = columns.length + extraCredit.length + (unitAverage ? 3 : 2);
 
+  const widthOf = ["name", "total", ...columns.map((c) => c.activityId), ...extraCredit.map((x) => x.id), ...(unitAverage ? ["unit-average"] : [])];
+
   return (
-    <GradesScroll>
+    <GradesScroll courseId={courseId} columns={widthOf}>
       <table className="grades-table">
         <thead>
           <tr>
-            <th scope="col" className="grades-name font-semibold">
+            <th scope="col" className="grades-name font-semibold" data-column="name">
               Student
+              <ColumnEdge column="name" title="Student" />
             </th>
-            <th scope="col" className="grades-total" data-testid="class-grade-column">
+            <th scope="col" className="grades-total" data-column="total" data-testid="class-grade-column">
               <span className="block font-semibold">Class grade</span>
               <span className="grades-note">All units, scores you&rsquo;ve shared.</span>
+              <ColumnEdge column="total" title="Class grade" />
             </th>
             {columns.map((c) => (
-              <th key={c.activityId} scope="col" className="min-w-36 sideways:min-w-32" data-testid="grades-column">
+              <th key={c.activityId} scope="col" className="min-w-36 sideways:min-w-32" data-column={c.activityId} data-testid="grades-column">
                 <KindTag kind={c.kind} testKind={c.testKind} />
                 <Link href={itemHref(courseId, c)} className="mt-1 block font-semibold underline underline-offset-2 hover:decoration-2">
                   {c.title}
@@ -55,21 +59,24 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                   ) : null}
                 </span>
                 {(c.graded || c.kind === "test") && <ItemGradeView courseId={courseId} activityId={c.activityId} title={c.title} view={c.view} />}
+                <ColumnEdge column={c.activityId} title={c.title} />
               </th>
             ))}
             {extraCredit.map((x) => (
-              <th key={x.id} scope="col" className="min-w-36 sideways:min-w-32" data-testid="grades-extra-column">
+              <th key={x.id} scope="col" className="min-w-36 sideways:min-w-32" data-column={x.id} data-testid="grades-extra-column">
                 <span className="grades-label grades-late">Extra credit</span>
                 <span className="mt-1 block font-semibold">{x.title}</span>
                 <span className="block text-xs text-slate-500">
                   {x.categoryName} · up to {Number(x.possible.toFixed(2))} points
                 </span>
+                <ColumnEdge column={x.id} title={x.title} />
               </th>
             ))}
             {unitAverage && (
-              <th scope="col" className="min-w-36 sideways:min-w-32">
+              <th scope="col" className="min-w-36 sideways:min-w-32" data-column="unit-average">
                 <span className="block font-semibold">Unit average</span>
                 <span className="grades-note">Scores you&rsquo;ve shared, due or not.</span>
+                <ColumnEdge column="unit-average" title="Unit average" />
               </th>
             )}
           </tr>

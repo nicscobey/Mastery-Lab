@@ -25,6 +25,12 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Gradebook column widths (Dec 22, 2026)
+
+Branch `claude/project-thread-g6ai23` (on `main`). Drag a heading's edge on
+Grades to change its column's width. No migration. See
+`gradebook-column-widths.md`.
+
 # The new look (Dec 22, 2026)
 
 Branch `claude/project-thread-gg6uio` (on the gradebook and the Units view).
