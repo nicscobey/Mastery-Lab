@@ -95,7 +95,8 @@ test("an admin: a change waits for Apply; one class can differ and go back", asy
   const option = section.getByLabel("Class", { exact: true }).locator("option").filter({ hasText: courseName });
   await section.getByLabel("Class", { exact: true }).selectOption((await option.getAttribute("value"))!);
   await section.getByRole("button", { name: "Use different settings" }).click();
-  const own = section.getByTestId("own-grading").filter({ hasText: courseName });
+  // Its semester settings are in the same box, with their own Saved.
+  const own = section.getByTestId("own-grading").filter({ hasText: courseName }).getByTestId("grading-form");
   await own.getByRole("radio", { name: "Make your own" }).click();
   const from = own.getByLabel("A starts at", { exact: true });
   await from.fill("89.5");

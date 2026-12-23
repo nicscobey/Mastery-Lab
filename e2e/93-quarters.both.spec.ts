@@ -32,6 +32,8 @@ const inDays = (n: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Amer
 const ana = (page: Page) => page.getByTestId("grades-row").filter({ hasText: "Ana Ortiz" });
 
 test("the admin gives one class quarters, their dates, and a semester grade that averages them", async ({ page, browser }) => {
+  // Two people signing in, and about twenty steps.
+  test.setTimeout(120_000);
   const theirs = await browser.newContext();
   const teacher = await theirs.newPage();
   await signIn(teacher, made.teacher);
