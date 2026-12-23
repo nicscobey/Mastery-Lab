@@ -30,7 +30,7 @@ export const SPEC_PAGES = {
   '07-phase3': ['', 'classes/*', 'question-bank/**', 'reviews/**', 'classes/*/practice/**'],
   '08-students': ['', 'classes', 'classes/*/students/**', 'classes/*/periods/**'],
   '09-grades': ['', 'classes/*', 'classes/*/settings/**', 'classes/*/grades/**', 'classes/*/students/**'],
-  '09-grades-widths': ['classes/*/grades/**'],
+  '09-grades-widths.both': ['classes/*/grades/**'],
   '10-student-pages': ['', 'classes/*', 'classes/*/skills/**', 'assignments/*/**'],
   '11-practice': ['assignments/*/**', 'attempts/*/**'],
   '12-labs-in-units': ['', 'classes/*', 'classes/*/units/**', 'classes/*/practice/*/**', 'classes/*/labs/*/**', 'classes/*/grades/**', 'classes/*/periods/**', 'labs/**'],
