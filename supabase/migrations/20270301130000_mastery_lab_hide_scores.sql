@@ -21,6 +21,7 @@ returns boolean
 language sql
 stable
 security definer
+cost 5000
 set search_path = ''
 as $$
   select coalesce((

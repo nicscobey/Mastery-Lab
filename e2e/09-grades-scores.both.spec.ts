@@ -132,11 +132,9 @@ test.describe("hide scores", () => {
     await expect(hideRow).toHaveCount(0);
     await teacher.keyboard.press("Escape");
 
+    // The teacher still sees the score, and it can be undone (the message stays 10 seconds).
     await hide();
-    await anaSees("100%", "Your teacher hasn’t shared this score yet");
-    await expect(quiz).not.toContainText("%");
-    // The teacher still sees the score, and it can be undone.
-    await expect(teacher.getByTestId("grades-row").filter({ hasText: "Ana Ortiz" })).toContainText("75%");
+    await expect(teacher.getByTestId("grades-row").filter({ hasText: "Ana Ortiz" }).getByTestId("grades-cell-text").filter({ hasText: "3 / 4" })).toContainText("Not shared yet");
     await teacher.getByTestId("toast").getByRole("button", { name: "Undo" }).click();
     await open("Shared quiz");
     await expect(hideRow).toBeVisible();
@@ -149,6 +147,7 @@ test.describe("hide scores", () => {
     await menu(teacher).getByRole("menuitem", { name: /^Share scores/ }).click();
     await expect(teacher.getByText("(hidden from students now)")).toBeVisible();
     await anaSees("100%", "Your teacher hasn’t shared this score yet");
+    await expect(quiz).not.toContainText("%");
     await teacher.getByRole("button", { name: "Release results" }).click();
     await acceptConfirm(teacher, /^Release results in Period 1/);
     await expect(teacher.getByText("(hidden from students now)")).toHaveCount(0);
