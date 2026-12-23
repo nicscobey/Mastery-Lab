@@ -21,6 +21,8 @@ export type PhoneInfo = {
   pages: number;
   maxPages: number;
   expiresAt: string;
+  /** Photos of paper answers after a quiz or test: which questions. */
+  questions: number[] | null;
 };
 
 export function toPhoneInfo(r: Record<string, unknown> | null): PhoneInfo | null {
@@ -32,5 +34,6 @@ export function toPhoneInfo(r: Record<string, unknown> | null): PhoneInfo | null
     pages: Number(r.pages ?? 0),
     maxPages: Number(r.max_pages ?? 20),
     expiresAt: String(r.expires_at),
+    questions: Array.isArray(r.questions) ? r.questions.map(Number) : null,
   };
 }

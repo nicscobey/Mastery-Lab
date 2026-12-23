@@ -13,7 +13,7 @@ import {
 // either asks about one student, or leaves Test students out. A new one must
 // do the same (public.test_students) and be added here.
 const READS_ENROLLMENTS = [
-  'private.can_read_assignment', 'private.can_read_test', 'private.can_see_hand_in',
+  'private.answer_photos_until', 'private.can_read_assignment', 'private.can_read_test', 'private.can_see_hand_in',
   'private.can_see_video_question_picture', 'private.can_upload_hand_in', 'private.can_watch_video',
   'private.check_semester_grade', 'private.class_grade_of', 'private.extra_part', 'private.extra_term',
   'private.finalize_student_core', 'private.has_enrollment', 'private.is_active_student', 'private.is_course_student',

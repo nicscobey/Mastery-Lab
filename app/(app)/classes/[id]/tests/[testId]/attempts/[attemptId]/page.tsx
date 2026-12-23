@@ -12,6 +12,7 @@ import { ScoreOverrideForm } from "@/app/ui/test-student-controls";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
 import { isGraded } from "@/lib/graded-answers";
+import { AnswerPages } from "@/app/ui/answer-pages";
 import { GivenAnswer } from "@/app/ui/written-answer";
 import { classPath, testGradePath, testPaperPath, testPath } from "@/lib/paths";
 import { showNumber } from "@/lib/number-answer";
@@ -193,6 +194,7 @@ async function Paper({ courseId, testId, attemptId }: { courseId: string; testId
                 {graded && q.ask ? (
                   <div className="mt-3 space-y-2">
                     <GivenAnswer ask={q.ask} given={q.given} />
+                    <AnswerPages pages={paper.pages.filter((p) => p.questionId === ("how" in q.ask! && q.ask.how === "paper" ? null : q.questionId))} />
                     {q.comment && (
                       <p className="whitespace-pre-wrap text-slate-800">
                         <span className="font-semibold">Your comment:</span> {q.comment}

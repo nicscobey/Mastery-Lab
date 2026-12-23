@@ -78,6 +78,8 @@ export type TestBuilder = {
     shuffleChoices: boolean;
     /** With another attempt, which counts. */
     attemptCounts: AttemptCounts;
+    /** Students add photos of paper answers for this long after they submit; null: they hand in the paper. */
+    paperUploadMinutes: number | null;
     archived: boolean;
     /** The hidden skill: "Only on this assessment". */
     ownSkillId: string;
@@ -110,7 +112,7 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
   const [test, items] = await Promise.all([
     supabase
       .from("assessments")
-      .select("id, title, kind, instructions, status, time_limit_minutes, shuffle_questions, shuffle_choices, attempt_counts, archived_at, test_only_objective_id")
+      .select("id, title, kind, instructions, status, time_limit_minutes, shuffle_questions, shuffle_choices, attempt_counts, archived_at, test_only_objective_id, paper_upload_minutes")
       .eq("id", testId)
       .maybeSingle(),
     supabase
@@ -212,6 +214,7 @@ export async function getTestBuilder(content: ClassContent, testId: string): Pro
       shuffleQuestions: Boolean(test.data.shuffle_questions),
       shuffleChoices: Boolean(test.data.shuffle_choices),
       attemptCounts: toAttemptCounts(test.data.attempt_counts),
+      paperUploadMinutes: (test.data.paper_upload_minutes as number | null) ?? null,
       archived: test.data.archived_at !== null,
       ownSkillId,
     },
@@ -329,7 +332,7 @@ export async function getTestPreview(builder: TestBuilder): Promise<{
   const promptHtml = new Map((questions.data ?? []).map((q) => [q.id as string, (q.prompt_html as string | null) ?? null]));
   const typeOf = new Map((questions.data ?? []).map((q) => [q.id as string, toAnswerType(q.answer_type)]));
   // A question the teacher grades: what the student is told (not what the teacher looks for).
-  const asks = new Map((specs.data ?? []).map((s) => [s.question_id as string, typeOf.get(s.question_id as string) === "paper" ? paperAsk(s.spec) : writtenAsk(s.spec)]));
+  const asks = new Map((specs.data ?? []).map((s) => [s.question_id as string, typeOf.get(s.question_id as string) === "paper" ? paperAsk({ ...(s.spec as object), upload: builder.test.paperUploadMinutes !== null }) : writtenAsk(s.spec)]));
   const allOrNothing = new Set((keys.data ?? []).filter((k) => k.part_points === false).map((k) => k.question_id as string));
   // Fill in the blanks: each question's blanks, as the teacher wrote them.
   const blanksOf = new Map<string, BlankSpec[]>();

@@ -30,6 +30,13 @@ export const FILE_TYPE_NOTES: Record<FileType, string> = {
   word: "Turned into pages you can mark up, and you can download the original (.docx).",
 };
 
+/** For a file input's `accept`. */
+export const ACCEPT: Record<FileType, string> = {
+  photo: "image/jpeg,image/png,image/heic,image/heif,.heic,.heif",
+  pdf: "application/pdf",
+  word: ".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+};
+
 /** Known types only, each once, in the usual order. Null when none is left. */
 export function cleanFileTypes(value: unknown): FileType[] | null {
   if (!Array.isArray(value) || value.some((v) => !(FILE_TYPES as readonly unknown[]).includes(v))) return null;

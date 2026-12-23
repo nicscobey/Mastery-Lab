@@ -1,3 +1,4 @@
+import { toPaperMinutes } from "@/lib/answer-files";
 import { isCalculator } from "@/lib/assessment-page";
 import { RELOAD } from "@/lib/db-errors";
 import { cleanFileTypes, cleanRubric } from "@/lib/hand-in/settings";
@@ -47,6 +48,9 @@ export function cleanAssessmentSettings(settings: unknown): Cleaned {
       clean[key] = value;
     } else if (key === "results_release") {
       if (value !== "on_submit" && value !== "after_close" && value !== "manual") return invalid;
+      clean[key] = value;
+    } else if (key === "paper_upload_minutes") {
+      if (value !== null && toPaperMinutes(value) === null) return { error: "1 to 120 minutes.", retry: false };
       clean[key] = value;
     } else if (key === "code_lock_after") {
       if (value !== null && (typeof value !== "number" || !Number.isInteger(value) || value < 3 || value > 20)) {

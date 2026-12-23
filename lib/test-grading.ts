@@ -3,6 +3,7 @@
 // time or one student at a time. Pure; the data comes from
 // lib/test-grading-data.ts, and each score is saved by gradeTestAnswer.
 
+import type { AnswerPage } from "@/lib/answer-files";
 import type { GradedType, PaperAsk, WrittenAsk, Given } from "@/lib/graded-answers";
 import type { ShownPassage } from "@/lib/passages";
 import type { PictureMap } from "@/lib/question-pictures";
@@ -30,6 +31,8 @@ export type GradingPaper = {
   /** The teacher set a score for the whole paper: nothing waits. */
   settled: boolean;
   answers: GradingAnswer[];
+  /** Files, and photos of the paper answers. */
+  pages: AnswerPage[];
 };
 
 export type GradingAnswer = {

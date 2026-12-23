@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CropChoice } from "@/app/ui/hand-in/crop-choice";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
+import { questionsText } from "@/lib/answer-files";
 import { toByteaHex } from "@/lib/hand-in/bytes";
 import { HEIC_MESSAGE, isImageFile, PageFileError, prepareImage } from "@/lib/hand-in/image";
 import { phoneClient, type PhoneInfo } from "@/lib/hand-in/phone-db";
@@ -94,6 +95,7 @@ export function PhoneHandIn({ token, info }: { token: string; info: PhoneInfo })
         <h1 className="page-title" data-testid="phone-title">
           {info.title}
         </h1>
+        {info.questions && <p className="font-medium text-slate-900">Take a photo of each page with {questionsText(info.questions).replace(/^Q/, "q")}</p>}
         <p className="text-sm text-slate-600" data-testid="phone-pages">
           {pages} of {info.maxPages} pages · {expired ? "this code has stopped" : `code works for ${minutesLeft} more ${minutesLeft === 1 ? "minute" : "minutes"}`}
         </p>
@@ -112,7 +114,7 @@ export function PhoneHandIn({ token, info }: { token: string; info: PhoneInfo })
             Choose photos
           </button>
           <CropChoice crop={crop} onChange={setCrop} />
-          {room <= 0 && <p className="text-center text-sm text-slate-700">That&rsquo;s {info.maxPages} pages, the most a hand-in can have.</p>}
+          {room <= 0 && <p className="text-center text-sm text-slate-700">That&rsquo;s {info.maxPages} pages, the most you can add.</p>}
           <input ref={camera} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => { add(e.target.files); e.target.value = ""; }} data-testid="phone-camera-input" />
           <input ref={files} type="file" accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" multiple className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => { add(e.target.files); e.target.value = ""; }} data-testid="phone-file-input" />
         </div>
@@ -138,7 +140,7 @@ export function PhoneHandIn({ token, info }: { token: string; info: PhoneInfo })
       )}
       {sent > 0 && (
         <p className="text-center text-sm text-slate-700" role="status">
-          Your pages are on your computer. Hand in from there when you&rsquo;re done.
+          {info.questions ? "Your pages are on your computer. Check there that each one says Saved." : "Your pages are on your computer. Hand in from there when you’re done."}
         </p>
       )}
     </div>

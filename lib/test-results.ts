@@ -12,6 +12,8 @@ import { testLast, testStudentIds } from "@/lib/test-students-data";
 import { checkNumber, numberKeySummary, showNumber, type NumberSpec, type OffPart } from "@/lib/number-answer";
 import { loadNumberSpecs } from "@/lib/question-bank";
 import { hiddenByReload } from "@/lib/test-live";
+import type { AnswerPage } from "@/lib/answer-files";
+import { answerPagesOf } from "@/lib/answer-files-data";
 import { isGraded, paperAsk, writtenAsk, type Given, type PaperAsk, type WrittenAsk } from "@/lib/graded-answers";
 import { toAnswerType, type AnswerType } from "@/lib/question-types";
 import type { ReleaseRule, TestStudentStatus } from "@/lib/test-rules";
@@ -384,6 +386,8 @@ export type PaperView = {
   scorePercent: number | null;
   /** The graded score, when the teacher set another. */
   computedPercent: number | null;
+  /** Files, and photos of the paper answers. */
+  pages: AnswerPage[];
   /** Answers still to grade: no score until they have their points. */
   toGrade: number;
   studentId: string;
@@ -400,6 +404,7 @@ export type PaperView = {
   /** Every attempt by this student in this period, oldest first; which count ("Attempt 3 (on paper)"). */
   attempts: { id: string; number: number; label: string; status: string; scorePercent: number | null; counts: boolean }[];
   questions: {
+    questionId: string;
     position: number;
     prompt: string;
     promptHtml?: string | null;
@@ -562,6 +567,7 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
     extraTime: multiplier > 1 ? multiplier : null,
     pointsEarned: num(score.data?.points_earned),
     pointsPossible: num(score.data?.points_possible),
+    pages: (await answerPagesOf(supabase, [attemptId], 3600)).get(attemptId) ?? [],
     toGrade: Number(score.data?.to_grade ?? 0),
     studentId: at.student_id as string,
     assignmentId: at.assignment_id as string,
@@ -591,6 +597,7 @@ export async function getTestPaper(content: ClassContent, testId: string, attemp
         choiceId: (a?.choice_id as string | null | undefined) ?? null,
         correctChoiceId: key.get(i.question_id as string) ?? null,
         flagged: Boolean(a?.flagged),
+        questionId: i.question_id as string,
         answerType: typeOf.get(i.question_id as string) ?? "choice",
         ...(isGraded(typeOf.get(i.question_id as string))
           ? {

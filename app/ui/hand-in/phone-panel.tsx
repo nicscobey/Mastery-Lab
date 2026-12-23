@@ -60,7 +60,7 @@ export async function dropPhonePage(id: string): Promise<void> {
   await phoneCall({ action: "drop", id });
 }
 
-export function PhonePanel({ assignmentId, onPage, onClose }: { assignmentId: string; onPage: (page: PhonePage) => void; onClose: () => void }) {
+export function PhonePanel({ assignmentId, onPage, onClose, note = "It works for 15 minutes, and stops once you hand in. No sign-in on the phone." }: { /** A period's hand-in, or a submitted quiz or test (its attempt). */ assignmentId: string; onPage: (page: PhonePage) => void; onClose: () => void; note?: string }) {
   const [phone, setPhone] = useState<PhoneCode | null>(null);
   const [svg, setSvg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -132,7 +132,7 @@ export function PhonePanel({ assignmentId, onPage, onClose }: { assignmentId: st
       ) : !live ? (
         <div className="space-y-2">
           <p className="text-sm text-slate-800" role="status" data-testid="phone-code-stopped">
-            The code stopped (they work for 15 minutes).
+            The code stopped (they work for up to 15 minutes).
           </p>
           <button type="button" className={secondaryButtonClass} onClick={() => {
             setError(null);
@@ -163,7 +163,7 @@ export function PhonePanel({ assignmentId, onPage, onClose }: { assignmentId: st
               {phone.code}
             </p>
             <p className="text-slate-600">
-              It works for 15 minutes, and stops once you hand in. No sign-in on the phone.
+              {note}
             </p>
             <p role="status" className="font-medium text-emerald-700" data-testid="phone-received">
               {received > 0 ? `${received} ${received === 1 ? "page" : "pages"} from your phone` : "Waiting for your phone…"}

@@ -23,7 +23,7 @@ export type NumberClass = {
   draftQuizId?: string;
 };
 
-export async function seedNumberClass(label: string, options: { quiz?: boolean; morePeriods?: string[] } = {}): Promise<NumberClass> {
+export async function seedNumberClass(label: string, options: { quiz?: boolean; /** The quiz also has a typed answer (4 points, at least 5 words) and one on paper (3 points). */ graded?: boolean; /** The quiz also takes a PDF or Word file (2 points) and has a paper answer (3 points) with photos after submitting. */ files?: boolean; morePeriods?: string[] } = {}): Promise<NumberClass> {
   const local = localSupabase();
   process.env.DATABASE_URL = local.dbUrl;
   const { Session } = await import("../supabase/tests/lib/db.mjs");
@@ -90,6 +90,18 @@ export async function seedNumberClass(label: string, options: { quiz?: boolean; 
         JSON.stringify(spec),
         "Molarity = moles ÷ liters.",
       ]);
+      if (options.graded) {
+        const ask = (type: string, prompt: string, spec: object, points: number) =>
+          s.as(teacher.id, "select public.create_test_spec_question($1, null, $2, $3, $4::jsonb, null, $5)", [quizId, type, prompt, JSON.stringify(spec), points]);
+        await ask("written", "Explain why molarity changes with temperature.", { min: 5, max: null, spell: true, looking: "The volume changes; the moles don't." }, 4);
+        await ask("paper", "Draw the particles in a dilute solution.", { how: "paper", looking: null }, 3);
+      }
+      if (options.files) {
+        const ask = (prompt: string, spec: object, points: number) =>
+          s.as(teacher.id, "select public.create_test_spec_question($1, null, 'paper', $2, $3::jsonb, null, $4)", [quizId, prompt, JSON.stringify(spec), points]);
+        await ask("Hand in your graph.", { how: "file", file_types: ["pdf", "word"], looking: null }, 2);
+        await ask("Draw the particles in a dilute solution.", { how: "paper", looking: null }, 3);
+      }
       await s.as(teacher.id, "select public.publish_test($1)", [quizId]);
       const [{ id: periodQuizId }] = await s.as(
         teacher.id,

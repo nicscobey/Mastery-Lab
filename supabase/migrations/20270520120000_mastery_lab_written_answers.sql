@@ -11,6 +11,11 @@ alter table public.questions drop constraint questions_answer_type_check;
 alter table public.questions
   add constraint questions_answer_type_check check (answer_type in ('choice', 'number', 'choices', 'blanks', 'written', 'paper'));
 
+-- How long students have, after they submit, to add photos of their paper
+-- answers. Null: they hand the paper to the teacher.
+alter table public.assessments
+  add column paper_upload_minutes smallint check (paper_upload_minutes between 1 and 120);
+
 create table public.question_specs (
   question_id uuid primary key references public.questions (id) on delete cascade,
   spec        jsonb not null check (jsonb_typeof(spec) = 'object' and octet_length(spec::text) <= 100000)
@@ -605,6 +610,7 @@ begin
     attempts_allowed = v_src.attempts_allowed,
     attempt_wait = v_src.attempt_wait,
     code_lock_after = v_src.code_lock_after,
+    paper_upload_minutes = v_src.paper_upload_minutes,
     updated_at = now()
    where t.id = v_id
   returning t.test_only_objective_id into v_skill;
@@ -1067,6 +1073,22 @@ $$;
 revoke all on function public.save_assessment_given_answer(uuid, uuid, jsonb, boolean, timestamptz) from public, anon, authenticated, service_role;
 grant execute on function public.save_assessment_given_answer(uuid, uuid, jsonb, boolean, timestamptz) to authenticated;
 
+-- Students add photos of their paper answers after they submit. Not on a
+-- practice retake (nobody grades it), or a score the teacher typed in.
+create function private.takes_paper_photos(p_attempt_id uuid)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.assessment_attempts at
+      join public.assessment_assignments aa on aa.id = at.assignment_id
+      join public.assessments t on t.id = aa.assessment_id
+     where at.id = p_attempt_id and t.paper_upload_minutes is not null and not at.practice and not at.paper);
+$$;
+revoke all on function private.takes_paper_photos(uuid) from public, anon, authenticated, service_role;
+
 create or replace function private.assessment_paper(p_attempt_id uuid)
 returns jsonb
 language sql
@@ -1084,7 +1106,8 @@ as $$
            'choices', coalesce((select jsonb_agg(jsonb_build_object('id', ch.id, 'body', ch.body, 'body_html', ch.body_html) order by o.n)
                                   from unnest(i.choice_order) with ordinality o(choice_id, n)
                                   join public.question_choices ch on ch.id = o.choice_id), '[]'::jsonb),
-           'ask', private.question_ask(q.id, q.answer_type),
+           'ask', private.question_ask(q.id, q.answer_type)
+                  || case when q.answer_type = 'paper' and private.takes_paper_photos(p_attempt_id) then '{"upload": true}'::jsonb else '{}'::jsonb end,
            'given', an.given,
            'choice_id', an.choice_id,
            'typed_answer', an.typed_answer,

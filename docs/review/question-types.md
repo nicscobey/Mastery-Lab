@@ -140,3 +140,61 @@ Two fixes from the first part's review:
 - Edit from an assessment goes back to it, also for a question kept only there.
 
 No migration. Checks: spec 83-add-question, and 15, 31, 57, 58, 60, 69, 71, 81, 82.
+
+# Part 5: answers you grade (Dec 23, 2026)
+
+- **Typed answer:** students write in a box with simple formatting, for example
+  bold and lists. You can set "At least" and "At most" words. A short answer is
+  pointed out before they submit, and they can still submit it. Spell-check is a
+  switch. "What you're looking for" is only for you.
+- **On paper:** the test says "Label it Question 4. Hand the page to your
+  teacher at the end." and has a box to tick, "I did this one".
+- Both are only for quizzes and tests, because practice checks itself.
+- **No score until it's graded.** The student reads that the answers are being
+  graded, and Grades says "To grade", not a number. Nothing typed counts as 0
+  and doesn't wait; you can still give points.
+- **Grade answers:** one question at a time (every answer to question 3) or one
+  student at a time. Points save as you click, a comment goes with the score,
+  and names can be hidden. Links: Needs grading, a row on Units, a cell in
+  Grades, the period's results, and a student's paper.
+- Points can be changed later; the score follows. A score you set for the whole
+  paper wins, and then nothing waits.
+- These answers aren't in "By question" (there's no right or wrong), and a
+  practice retake leaves them out of its score.
+- Printed: lines or a blank space to write in; the key shows what you're looking
+  for.
+
+Migration `20270520120000_mastery_lab_written_answers.sql`, database first.
+Checks: `written-answers.test.mjs`, `graded-answers.test.ts`, spec
+82-typed-and-paper-answers.
+
+By hand: give a quiz with one of each to the Test student or yourself, submit,
+and grade it from Home.
+
+# Part 6: file answers, and photos of paper answers (Dec 23, 2026)
+
+- **A file:** students add it during the quiz or test. You pick PDF, photos or
+  Word. Each page is saved as it's added, up to 20.
+- **Paper answers setting:** a quiz or test with questions on paper has a
+  "Paper answers" card under Settings. Students hand in the paper (as today),
+  or upload photos after they submit, for the minutes you choose (it starts
+  at 10).
+- **Photos after submitting:** the student sees which questions are on paper and
+  how many minutes are left. They can use a phone with a short code and no
+  sign-in, the computer's camera, or files. Blurry and dark photos are caught.
+  Each photo is handed in when it says Saved.
+- If you give more minutes later, the photo step opens again for students still
+  inside the new time.
+- The phone page shows the test's title, the student's first name and the
+  question numbers, not the questions.
+- Photos belong to the whole paper, so every paper question shows all of them.
+  They sit beside the points when you grade, and on the student's paper.
+- **Choosing a file isn't reported as leaving**, for up to 2 minutes, because
+  the file window closes full screen. The student is asked to go back to full
+  screen, and the clock keeps running.
+
+Migration `20270521120000_mastery_lab_answer_files.sql`, after the one above.
+Checks: `answer-files.test.mjs`, `answer-files.test.ts`, spec 82-file-answers.
+
+By hand, with a real iPhone: turn photos on, submit a quiz, scan the code and
+photograph two pages.

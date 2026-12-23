@@ -1,5 +1,6 @@
 import { io } from "next/cache";
 import type { ClassContent, ClassTest } from "@/lib/class-content";
+import { answerPagesOf } from "@/lib/answer-files-data";
 import { isUuid } from "@/lib/classes";
 import { isGraded, paperAsk, writtenAsk, type Given } from "@/lib/graded-answers";
 import { passagesFor } from "@/lib/passages";
@@ -44,7 +45,7 @@ export async function getGrading(content: ClassContent, testId: string, periodId
   const mine = rows.data ?? [];
   const questionIds = mine.map((q) => q.id as string);
   const inIt = new Set(questionIds);
-  const [specs, answers, grades, overrides, names, pictures, passages] = await Promise.all([
+  const [specs, answers, grades, overrides, names, pictures, passages, pages] = await Promise.all([
     rowsFor(questionIds, (some) => supabase.from("question_specs").select("question_id, spec").in("question_id", some).order("question_id")),
     rowsFor(ids, (some) =>
       supabase.from("assessment_answers").select("attempt_id, question_id, given").in("attempt_id", some).not("given", "is", null).order("attempt_id").order("question_id"),
@@ -54,6 +55,8 @@ export async function getGrading(content: ClassContent, testId: string, periodId
     rowsFor([...here], (some) => supabase.from("profiles").select("id, display_name").in("id", some).order("id")),
     picturesFor(supabase, mine.filter((q) => hasPictures(q.prompt as string)).map((q) => q.id as string)),
     passagesFor(supabase, questionIds),
+    // A long grading session: six hours.
+    answerPagesOf(supabase, ids, 6 * 3600),
   ]);
   if (specs.error || answers.error || grades.error || overrides.error || names.error) throw new Error("Could not load the answers to grade.");
 
@@ -100,6 +103,7 @@ export async function getGrading(content: ClassContent, testId: string, periodId
       name: nameOf.get(a.student_id as string) ?? "Unknown student",
       attempt: tries.get(a.student_id as string)! > 1 ? `attempt ${a.attempt_number as number}` : null,
       settled: settled.get(a.id as string) === true,
+      pages: pages.get(a.id as string) ?? [],
       answers: (given.data ?? [])
         .filter((i) => i.attempt_id === a.id && inIt.has(i.question_id as string))
         .map((i) => {

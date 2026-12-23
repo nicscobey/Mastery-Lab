@@ -10,7 +10,7 @@ export const MAX_WORDS = 2000;
 
 /** What a student is told: null when there's no limit. */
 export type WrittenAsk = { min: number | null; max: number | null; spell: boolean };
-export type PaperAsk = { how: "paper" | "file"; file_types?: FileType[] };
+export type PaperAsk = { how: "paper" | "file"; file_types?: FileType[]; /** On paper: photos of it are added after submitting. */ upload?: true };
 /** What the teacher sets; `looking` is for them alone. */
 export type WrittenSpec = WrittenAsk & { looking: string | null };
 export type PaperSpec = PaperAsk & { looking: string | null };
@@ -32,7 +32,7 @@ export const writtenAsk = (v: unknown): WrittenAsk => {
 };
 export const paperAsk = (v: unknown): PaperAsk => {
   const o = (v ?? {}) as Record<string, unknown>;
-  return o.how === "file" ? { how: "file", file_types: cleanFileTypes(o.file_types) ?? FIRST_FILE_TYPES } : { how: "paper" };
+  return o.how === "file" ? { how: "file", file_types: cleanFileTypes(o.file_types) ?? FIRST_FILE_TYPES } : { how: "paper", ...(o.upload === true && { upload: true as const }) };
 };
 
 /** The editor's form ("spec", as JSON), or what to fix. */
@@ -48,7 +48,7 @@ export function readGradedSpec(type: GradedType, raw: unknown): GradedSpec | str
   if (looking && looking.length > 5000) return "Keep what you're looking for to 5,000 characters or fewer.";
   if (type === "paper") {
     if (v.how === "file" && !cleanFileTypes(v.file_types)) return "Tick at least one kind of file.";
-    return { ...paperAsk(v), looking };
+    return { ...paperAsk({ how: v.how, file_types: v.file_types }), looking };
   }
   for (const n of [v.min, v.max]) if (n !== null && n !== undefined && words(n) === null) return `A number of words is a whole number from 1 to ${MAX_WORDS.toLocaleString("en-US")}.`;
   const ask = writtenAsk(v);
@@ -93,7 +93,8 @@ export function shortAnswers(answers: { number: number; words: number; min: numb
 
 /** What a student gave, as it's saved. */
 export type WrittenGiven = { text: string; html: string | null };
-export type Given = WrittenGiven | { done: true };
+/** `files`: how many pages were handed in (the database counts them itself). */
+export type Given = WrittenGiven | { done: true } | { files: number };
 
 /** A student's formatting: bold, lists and the like, without links or pictures. */
 export const answerHtml = (html: string | null | undefined) => sanitizeRichText(sanitizeRichText(html).replace(/<\/?(?:a|img)\b[^>]*>/g, ""));
@@ -102,6 +103,7 @@ export const answerHtml = (html: string | null | undefined) => sanitizeRichText(
 export function readGiven(v: unknown): Given | null {
   const o = (v ?? {}) as Record<string, unknown>;
   if (o.done === true) return { done: true };
+  if (typeof o.files === "number" && Number.isInteger(o.files) && o.files > 0) return { files: o.files };
   if (typeof o.html !== "string" && typeof o.text !== "string") return null;
   const html = answerHtml(typeof o.html === "string" ? o.html : plainToRichText(o.text as string));
   const text = richTextToPlain(html);

@@ -47,6 +47,7 @@ import {
   type AttemptCounts,
   type AttemptWait,
 } from "@/lib/gradebook";
+import { PAPER_MINUTES, questionsText, toPaperMinutes } from "@/lib/answer-files";
 import { textChange, wordsOf } from "@/lib/open-work";
 import { classSettingsPath } from "@/lib/paths";
 
@@ -66,6 +67,7 @@ export function AssessmentSettingsTab({
   testId,
   semesterRow,
   initial,
+  paper,
   defaults,
   categories,
   sheets,
@@ -78,6 +80,8 @@ export function AssessmentSettingsTab({
   /** "Counts in", when the class has semesters. */
   semesterRow: React.ReactNode;
   initial: AssessmentSettings;
+  /** It has questions answered on paper: how the pages come in. */
+  paper: { numbers: number[]; minutes: number | null } | null;
   defaults: ItemSettings;
   categories: { id: string; name: string; weight: number }[];
   sheets: Sheet[];
@@ -257,6 +261,8 @@ export function AssessmentSettingsTab({
         </div>
       </Card>
 
+      {paper && <PaperAnswersCard courseId={courseId} testId={testId} numbers={paper.numbers} initial={paper.minutes} disabled={archived} />}
+
       <Card title="Grading and results">
         <div className="divide-y divide-slate-100 px-5">
           <CategoryField
@@ -349,6 +355,79 @@ export function AssessmentSettingsTab({
         />
       )}
     </div>
+  );
+}
+
+/** Answers on paper: handed to the teacher, or photos after they submit. */
+function PaperAnswersCard({ courseId, testId, numbers, initial, disabled }: { courseId: string; testId: string; numbers: number[]; initial: number | null; disabled: boolean }) {
+  const work = useOpenWork();
+  const hold = holdFor(
+    work,
+    settingSpec<number | null>("paper_upload_minutes", "Paper answers", initial, (v) => (v === null ? "Students hand in the paper" : `Students upload photos, ${v} ${v === 1 ? "minute" : "minutes"}`)),
+  );
+  const id = useId();
+  const [value, setValue] = useState(hold.start);
+  const [text, setText] = useState(String(hold.start ?? PAPER_MINUTES));
+  const save = useAutosave((v: number | null) => saveAssessmentSettings(courseId, testId, { paper_upload_minutes: v }), { hold });
+  const typed = /^\d{1,3}$/.test(text.trim()) ? toPaperMinutes(Number(text)) : null;
+  const choose = (v: number | null) => {
+    setValue(v);
+    save.saveNow(v);
+  };
+  const option = (on: boolean, label: string, hint: string) => (
+    <label className="flex items-start gap-3 text-slate-800">
+      <input
+        type="radio"
+        name={`${id}-paper`}
+        checked={(value !== null) === on}
+        disabled={disabled}
+        onChange={() => choose(on ? (typed ?? PAPER_MINUTES) : null)}
+        className="mt-1 size-4 shrink-0 accent-brand-600"
+      />
+      <span>
+        <span className="font-medium">{label}</span>
+        <span className="block text-sm text-slate-600">{hint}</span>
+      </span>
+    </label>
+  );
+  return (
+    <Card title="Paper answers">
+      <fieldset className="space-y-3 px-5 py-4" data-testid="paper-answers">
+        <legend className="mb-3 text-sm text-slate-700">
+          {numbers.length ? `${questionsText(numbers)} ${numbers.length === 1 ? "is" : "are"} answered on paper.` : "Some questions are answered on paper."} How do you get the pages?
+        </legend>
+        {option(false, "Students hand in the paper", "You collect the pages. Nobody needs a phone during the test.")}
+        {option(true, "Students upload photos", "After they submit the test, they take a photo of each page.")}
+        {value !== null && (
+          <div className="flex flex-wrap items-center gap-2 pl-7 text-sm text-slate-700">
+            <label htmlFor={`${id}-minutes`} className="font-medium">
+              Time to upload
+            </label>
+            <span className="w-20">
+              <input
+                id={`${id}-minutes`}
+                inputMode="numeric"
+                className={`${inputClass} mt-0 text-right`}
+                value={text}
+                disabled={disabled}
+                aria-invalid={typed === null || undefined}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  const v = /^\d{1,3}$/.test(e.target.value.trim()) ? toPaperMinutes(Number(e.target.value)) : null;
+                  if (v !== null) {
+                    setValue(v);
+                    save.schedule(v);
+                  }
+                }}
+                onBlur={() => typed !== null && save.saveNow()}
+              />
+            </span>
+            minutes after they submit
+          </div>
+        )}
+        {value !== null && typed === null ? <p className="text-xs font-medium text-red-700">Not saved: 1 to 120 minutes.</p> : <SavedCheck state={save.state} error={save.error} />}
+      </fieldset>
+    </Card>
   );
 }
 

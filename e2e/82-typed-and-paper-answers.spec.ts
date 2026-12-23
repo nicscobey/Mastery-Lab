@@ -1,0 +1,152 @@
+import { expect, test, type Page } from "@playwright/test";
+import { closeTour, writeNew } from "./helpers";
+import { seedNumberClass, type NumberClass } from "./number-seed";
+import { seed } from "./seed-data";
+
+// Typed answers and paper answers (docs/review/question-types.md, part 5):
+// the teacher writes one, a student types and ticks "I did this one", the
+// score waits, the teacher grades by question or by student, and then the
+// score shows everywhere. Chromium (quizzes run full screen).
+
+test.describe.configure({ mode: "serial" });
+
+let c: NumberClass;
+test.beforeAll(async () => {
+  test.setTimeout(120_000);
+  c = await seedNumberClass("w82", { quiz: true, graded: true });
+});
+
+async function signIn(page: Page, email: string) {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(seed.password);
+  await page.locator('form button[type="submit"]').click();
+  await expect(page).not.toHaveURL(/\/login/);
+}
+
+const seen = (page: Page, id: string) => page.getByTestId(id).filter({ visible: true });
+
+test("1. the teacher writes a typed answer question, and one on paper", async ({ page }) => {
+  await signIn(page, c.teacherEmail);
+  await page.goto(`/classes/${c.courseId}/tests/${c.draftQuizId}?tab=questions`);
+  await closeTour(page);
+  await writeNew(page, "written");
+  const form = page.getByTestId("write-question");
+  await form.getByLabel("Question", { exact: true }).fill("Why do metals conduct?");
+  await form.getByLabel("At least").fill("40");
+  await form.getByLabel("At most").fill("20");
+  await form.getByLabel("Points").fill("4");
+  const add = form.getByRole("button", { name: /^Add to (quiz|test)$/ });
+  await add.click();
+  await expect(form.getByRole("alert")).toContainText("can't be more than");
+  await form.getByLabel("At most").fill("120");
+  await form.getByLabel(/looking for/).fill("Electrons move freely.");
+  await add.click();
+  await expect(page.getByTestId("test-item").filter({ hasText: "Why do metals conduct?" })).toBeVisible();
+
+  await writeNew(page, "paper");
+  await form.getByLabel("Question", { exact: true }).fill("Draw a metal lattice.");
+  await add.click();
+  await expect(page.getByTestId("test-item").filter({ hasText: "Draw a metal lattice." })).toBeVisible();
+
+  // What was set is there again.
+  await page.getByTestId("test-item").filter({ hasText: "Why do metals conduct?" }).getByRole("link", { name: /^Edit/ }).click();
+  const fields = seen(page, "written-fields");
+  await expect(fields.getByLabel("At least")).toHaveValue("40");
+  await expect(fields.getByLabel("At most")).toHaveValue("120");
+  await expect(fields.getByLabel(/looking for/)).toHaveValue("Electrons move freely.");
+});
+
+test("2. practice can't use questions the teacher grades", async ({ page }) => {
+  await signIn(page, c.teacherEmail);
+  await page.goto(`/classes/${c.courseId}/practice/${c.reviewId}?tab=skills`);
+  await closeTour(page);
+  await page.getByTestId("chosen-skill").filter({ visible: true }).first().getByRole("button", { name: /^Add question to/ }).click();
+  await expect(page.getByTestId("answer-type-written")).toBeDisabled();
+  await expect(page.getByTestId("answer-type-paper")).toBeDisabled();
+});
+
+test("3. the student types an answer, ticks the paper one, and waits for the score", async ({ page }) => {
+  await signIn(page, c.studentEmail);
+  await page.goto(`/tests/${c.periodQuizId}`);
+  const main = page.getByRole("main");
+  await main.getByTestId("start-test").click();
+  const typed = main.getByTestId("test-question").filter({ hasText: "Explain why molarity" });
+  await expect(typed).not.toContainText("The volume changes");
+  const box = typed.getByRole("textbox");
+  await box.click();
+  await page.keyboard.type("It expands.");
+  await expect(typed.getByTestId("word-count")).toContainText("2 words. Write at least 5.");
+  await expect(main.getByTestId("save-status")).toHaveText("Saved · 1 of 4 answered");
+  await main.getByTestId("test-question").filter({ hasText: "Draw the particles" }).getByLabel("I did this one").check();
+  await expect(main.getByTestId("save-status")).toHaveText("Saved · 2 of 4 answered");
+
+  // A reload keeps both.
+  await page.reload();
+  await main.getByTestId("enter-fullscreen").click();
+  await expect(typed.getByRole("textbox")).toHaveText("It expands.");
+  await expect(main.getByLabel("I did this one")).toBeChecked();
+  await main.getByTestId("test-question").filter({ hasText: "Which unit" }).locator("label", { hasText: "mol/L" }).getByRole("radio").check();
+  await expect(main.getByTestId("save-status")).toHaveText("Saved · 3 of 4 answered");
+
+  await main.getByRole("button", { name: "Submit", exact: true }).click();
+  await expect(main).toContainText("is short: 2 of at least 5 words");
+  await main.getByRole("button", { name: "Submit now" }).click();
+  await expect(main.getByTestId("test-done")).toBeVisible();
+  await expect(main).toContainText("Your teacher still has some of your answers to grade.");
+  await expect(main.getByTestId("test-score")).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText(/master/i);
+});
+
+test("4. the teacher finds it to grade, by question and by student, and the score follows", async ({ page }) => {
+  await signIn(page, c.teacherEmail);
+  await closeTour(page);
+  await page.getByRole("link", { name: /^Grade Period 2/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/tests/${c.quizId}/periods/${c.periodId}/grade`));
+  await expect(page.getByTestId("left-to-grade")).toHaveText("2 answers left to grade");
+  const card = page.getByTestId("grading-card");
+  await expect(card).toHaveCount(1);
+  await expect(page.getByTestId("looking-for")).toContainText("The volume changes; the moles don't.");
+  await expect(card.getByTestId("given-answer")).toContainText("It expands.");
+  await page.screenshot({ path: "test-results/grade-by-question.png", fullPage: true });
+
+  // Before both are graded, Grades and the results say so.
+  await page.goto(`/classes/${c.courseId}/tests/${c.quizId}/periods/${c.periodId}`);
+  await expect(seen(page, "result-to-grade")).toHaveText("To grade");
+  await page.goto(`/classes/${c.courseId}/grades`);
+  await expect(page.getByRole("main").getByText("To grade", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+
+  await page.goto(`/classes/${c.courseId}/tests/${c.quizId}/periods/${c.periodId}`);
+  await seen(page, "grade-answers-link").click();
+  await card.getByRole("button", { name: /^3 of 4 points/ }).click();
+  await card.getByRole("button", { name: "Add a comment" }).click();
+  await card.getByTestId("answer-comment").fill("Say what stays the same.");
+  await card.getByTestId("answer-comment").blur();
+  await expect(card).toContainText("Saved");
+  await expect(page.getByTestId("left-to-grade")).toHaveText("1 answer left to grade");
+
+  await page.getByRole("button", { name: "One student at a time" }).click();
+  await expect(card).toHaveCount(2);
+  const paper = card.filter({ hasText: "Draw the particles" });
+  await paper.getByRole("button", { name: /^2 of 3 points/ }).click();
+  await expect(page.getByTestId("left-to-grade")).toHaveText("All graded");
+  await expect(paper).toContainText("Saved");
+  await page.screenshot({ path: "test-results/grade-by-student.png", fullPage: true });
+
+  // 1 + 0 + 3 + 2 of 10.
+  await page.goto(`/classes/${c.courseId}/tests/${c.quizId}/periods/${c.periodId}`);
+  await expect(seen(page, "result-score")).toContainText("6 / 10");
+  await seen(page, "test-result-row").getByRole("link", { name: "View paper" }).click();
+  await expect(seen(page, "paper-graded")).toHaveText(["3 of 4", "2 of 3"]);
+  await expect(page.getByRole("main").filter({ visible: true })).toContainText("Say what stays the same.");
+  await page.screenshot({ path: "test-results/paper-graded.png", fullPage: true });
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: /^Grade Period 2/ })).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText(/master/i);
+});
+
+test("5. the student sees the score", async ({ page }) => {
+  await signIn(page, c.studentEmail);
+  await page.goto(`/tests/${c.periodQuizId}`);
+  await expect(page.getByTestId("test-score")).toContainText("6 / 10 points");
+});

@@ -30,6 +30,7 @@ import {
   type AttemptState,
   type PaperQuestion,
 } from "@/lib/test-sitting";
+import { FileAnswerInput, PaperPhotos } from "@/app/ui/answer-files";
 import { GivenAnswer, OnPaperInput, WrittenAnswerInput } from "@/app/ui/written-answer";
 import { countWords, isGraded, paperAsk, shortAnswers, writtenAsk, type Given } from "@/lib/graded-answers";
 import { BlanksText } from "@/app/ui/blanks-text";
@@ -352,6 +353,13 @@ function Sitting({
 
   const panelOpenRef = useRef(false);
   const awayRef = useRef(false);
+  // Choosing a file for an answer isn't leaving, for up to 2 minutes; if full
+  // screen ended meanwhile, they come back to it with nothing reported.
+  const picking = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const quietRef = useRef(false);
+  const [quiet, setQuiet] = useState(false);
+  const departRef = useRef<(reason: string) => void>(() => {});
+  const [uploading, setUploading] = useState<ReadonlySet<string>>(new Set());
   const copyLogged = useRef(new Set<string>());
   const queue = useRef(new Map<string, Answer>());
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -557,6 +565,24 @@ function Sitting({
     void flush();
   }
 
+  const files: SittingFiles = {
+    attemptId: live ? attemptId : null,
+    onPick: () => {
+      if (picking.current) clearTimeout(picking.current);
+      picking.current = setTimeout(() => {
+        picking.current = null;
+        if (!document.hasFocus()) departRef.current("window_blur");
+      }, 120_000);
+    },
+    onBusy: (id, busy) =>
+      setUploading((now) => {
+        const next = new Set(now);
+        if (busy) next.add(id);
+        else next.delete(id);
+        return next;
+      }),
+  };
+
   /** One at a time: show question `n` (1-based). Moving on is recorded after the answers so far have saved. */
   function goTo(n: number) {
     if (n < 1 || n > paper.length || (!canGoBack && n < position)) return;
@@ -624,6 +650,17 @@ function Sitting({
   useEffect(() => {
     if (!watching) return;
     const depart = (reason: string, keepalive = false) => {
+      // The browser's own window for choosing a file: they asked for it here.
+      if (picking.current && reason !== "page_left") {
+        if (reason === "fullscreen_exit") {
+          quietRef.current = true;
+          setQuiet(true);
+          awayRef.current = true;
+          setAway(true);
+          setConfirming(false);
+        }
+        return;
+      }
       if (awayRef.current && reason !== "page_left") return;
       awayRef.current = true;
       setAway(true);
@@ -637,6 +674,11 @@ function Sitting({
       if (!document.fullscreenElement && !unsupportedRef.current) return;
       awayRef.current = false;
       setAway(false);
+      if (quietRef.current) {
+        quietRef.current = false;
+        setQuiet(false);
+        return;
+      }
       setNotice(true);
       event("returned");
     };
@@ -666,7 +708,15 @@ function Sitting({
     });
     const onVisibility = () => (document.hidden ? g.disturbed("tab_hidden") || depart("tab_hidden") : comeBack());
     const onBlur = () => g.disturbed("window_blur") || depart("window_blur");
-    const onFocus = () => comeBack();
+    departRef.current = depart;
+    const onFocus = () => {
+      // Chosen, or cancelled. A moment more: full screen can end just after.
+      if (picking.current) {
+        clearTimeout(picking.current);
+        picking.current = setTimeout(() => (picking.current = null), 1500);
+      }
+      comeBack();
+    };
     const onFullscreen = () => {
       if (document.fullscreenElement) {
         if (!g.returned()) comeBack();
@@ -733,6 +783,8 @@ function Sitting({
     }
     setSubmitError(null);
     awayRef.current = false;
+    quietRef.current = false;
+    setQuiet(false);
     setAway(false);
     setPhase("paper");
   }
@@ -769,6 +821,7 @@ function Sitting({
             result={result}
             release={release}
             live={live}
+            photosOf={live ? attemptId : null}
             preview={preview}
             paper={paper}
             answers={answers}
@@ -889,6 +942,7 @@ function Sitting({
                           onChange={(next) => change(q.question_id, next)}
                           disabled={submitting || paused}
                           saved={!saving}
+                          files={files}
                         />
                       ))}
                     </ol>
@@ -941,6 +995,7 @@ function Sitting({
                         onChange={(next) => change(q.question_id, next)}
                         disabled={submitting || paused}
                         saved={!saving}
+                        files={files}
                         passageAnchor={q.passage ? `passage-at-${passageStart(breaks, i) + 1}` : undefined}
                       />
                     </Fragment>
@@ -1001,8 +1056,8 @@ function Sitting({
 
       {confirming && phase === "paper" && !paused && !away && !grace && (
         <SubmitConfirm
-          text={submitConfirmText(counts.unanswered, counts.flagged, short)}
-          submitting={submitting}
+          text={uploading.size > 0 ? "A file is still uploading. Wait until it says Saved, then submit." : submitConfirmText(counts.unanswered, counts.flagged, short)}
+          submitting={submitting || uploading.size > 0}
           onCancel={() => setConfirming(false)}
           onSubmit={() => {
             setConfirming(false);
@@ -1034,9 +1089,11 @@ function Sitting({
       {(away || grace) && phase === "paper" && !unsupported && !paused && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center bg-navy p-4" data-testid="test-away">
           <div className="pop-up max-w-md p-6 text-center">
-            <h2 className="text-lg font-semibold text-slate-900">{grace ? "You left full screen" : `You left the ${kindWord}`}</h2>
+            <h2 className="text-lg font-semibold text-slate-900">{quiet ? "Go back to full screen" : grace ? "You left full screen" : `You left the ${kindWord}`}</h2>
             <p className="mt-2 text-sm text-slate-600">
-              {grace
+              {quiet
+                ? "Choosing a file closed full screen. That isn't reported. The clock keeps running."
+                : grace
                 ? "Go back within 5 seconds and it isn't reported. The clock keeps running."
                 : "Your teacher has been notified. The clock keeps running; go back to full screen to continue."}
             </p>
@@ -1141,6 +1198,9 @@ function passageRange(paper: { passage?: { id: string } }[], i: number): string 
   return end === i ? `Question ${i + 1} is about this passage.` : `Questions ${i + 1}–${end + 1} are about this passage.`;
 }
 
+/** What a file answer needs from the sitting. */
+type SittingFiles = { /** Null in a preview. */ attemptId: string | null; onPick: () => void; onBusy: (questionId: string, busy: boolean) => void };
+
 function QuestionCard({
   number,
   question: q,
@@ -1148,6 +1208,7 @@ function QuestionCard({
   onChange,
   disabled,
   saved,
+  files,
   passageAnchor,
 }: {
   number: number;
@@ -1157,6 +1218,7 @@ function QuestionCard({
   disabled: boolean;
   /** Nothing waiting to be saved. */
   saved: boolean;
+  files: SittingFiles;
   /** Shared passages (K5): where this question's passage is on the page, for "Back to the passage". */
   passageAnchor?: string;
 }) {
@@ -1222,8 +1284,19 @@ function QuestionCard({
           disabled={disabled}
           saved={saved}
         />
+      ) : q.answer_type === "paper" && paperAsk(q.ask).how === "file" ? (
+        <FileAnswerInput
+          attemptId={files.attemptId}
+          questionId={q.question_id}
+          types={paperAsk(q.ask).file_types ?? []}
+          given={answer.given && "files" in answer.given ? answer.given.files : 0}
+          onCount={(n) => onChange({ ...answer, given: n > 0 ? { files: n } : null })}
+          onBusy={(busy) => files.onBusy(q.question_id, busy)}
+          onPick={files.onPick}
+          disabled={disabled}
+        />
       ) : q.answer_type === "paper" ? (
-        <OnPaperInput number={number} done={Boolean(answer.given)} onChange={(done) => onChange({ ...answer, given: done ? { done: true } : null })} disabled={disabled} />
+        <OnPaperInput upload={paperAsk(q.ask).upload === true} number={number} done={Boolean(answer.given)} onChange={(done) => onChange({ ...answer, given: done ? { done: true } : null })} disabled={disabled} />
       ) : q.answer_type === "number" ? (
         <div className="mt-3">
           <NumberAnswerInput
@@ -1335,6 +1408,7 @@ function Done({
   result,
   release,
   live,
+  photosOf,
   preview,
   paper,
   answers,
@@ -1347,6 +1421,8 @@ function Done({
   result: MyResult | null;
   release: "after_close" | "on_submit" | "manual";
   live: boolean;
+  /** The attempt whose paper answers can still get photos. */
+  photosOf: string | null;
   preview: Preview | null;
   paper: PaperQuestion[];
   answers: Record<string, Answer>;
@@ -1383,6 +1459,8 @@ function Done({
         </h1>
         <p className="mt-1 text-sm text-slate-600">{title}</p>
       </PageTop>
+      {/* Once it's submitted for sure: there's a result. */}
+      {photosOf && result && <PaperPhotos attemptId={photosOf} />}
       <div className="panel p-6">
         {!live && previewScore && (
           <p className="text-lg text-slate-900" data-testid="preview-score">

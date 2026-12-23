@@ -5,6 +5,7 @@ import type { FileMap } from "@/lib/rich-render";
 import type { ClassContent } from "@/lib/class-content";
 import { toAttemptsAllowed, toAttemptWait, type CourseDefaults, type ResultsRelease } from "@/lib/gradebook";
 import { allowedSheets } from "@/lib/reference-sheets/registry";
+import { paperAsk } from "@/lib/graded-answers";
 import { plainToRichText } from "@/lib/rich-text";
 import { shortLabel, todayIn } from "@/lib/school-calendar";
 import { createClient } from "@/lib/supabase/server";
@@ -38,6 +39,8 @@ export type SchoolDays = { from: string; to: string; timeZone: string; days: Rec
 
 export type AssessmentPage = {
   builder: TestBuilder;
+  /** Questions answered on paper: their numbers (up to the first random draw, after which numbers differ). Null: none. */
+  onPaper: { numbers: number[] } | null;
   settings: AssessmentSettings;
   defaults: ItemSettings;
   activityId: string;
@@ -109,8 +112,18 @@ export async function getAssessmentPage(content: ClassContent, testId: string): 
     categoryId: (activity.data.category_id as string | null) ?? null,
   };
 
+  const paperIds = builder.questions.filter((q) => q.answerType === "paper").map((q) => q.id);
+  const specs = paperIds.length ? await supabase.from("question_specs").select("question_id, spec").in("question_id", paperIds) : { data: [], error: null };
+  if (specs.error) throw new Error("Could not load this assessment.");
+  const byHand = new Set((specs.data ?? []).filter((s) => paperAsk(s.spec).how === "paper").map((s) => s.question_id as string));
+  const firstRandom = builder.items.findIndex((i) => i.kind === "random");
+  const onPaper = builder.items.some((i) => i.kind === "question" && byHand.has(i.questionId))
+    ? { numbers: builder.items.flatMap((i, n) => (i.kind === "question" && byHand.has(i.questionId) && (firstRandom < 0 || n < firstRandom) ? [n + 1] : [])) }
+    : null;
+
   return {
     builder,
+    onPaper,
     settings,
     defaults: settingsFromDefaults(course.assessment),
     activityId: activity.data.id as string,

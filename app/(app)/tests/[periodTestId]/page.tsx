@@ -7,6 +7,7 @@ import { Suspense } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { ExcusedNote, LateClosedNote } from "@/app/ui/excused-note";
 import { isLateClosed } from "@/lib/semester-close-data";
+import { PaperPhotos } from "@/app/ui/answer-files";
 import { LocalTime } from "@/app/ui/local-time";
 import { AnswerList, TestRules, TestTaker } from "@/app/ui/test-sitting";
 import { ItemSteps, UnitBackLink } from "@/app/ui/student-item-steps";
@@ -229,6 +230,7 @@ async function Result({ test, kindWord, now, back }: { back: React.ReactNode; te
         )}
       </PageTop>
       {test.excused && <ExcusedNote what={kindWord} />}
+      {test.attemptId && !test.practice && !test.excused && <PaperPhotos attemptId={test.attemptId} />}
       <div className="panel p-6">
         {result?.released ? (
           <p className="text-lg font-semibold text-slate-900" data-testid="test-score">

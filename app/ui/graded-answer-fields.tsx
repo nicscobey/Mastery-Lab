@@ -86,8 +86,8 @@ function PaperFields({ initial }: { initial: PaperSpec }) {
       <input type="hidden" name="spec" value={JSON.stringify({ how, file_types: types, looking })} />
       <fieldset className="space-y-3">
         <legend className="mb-2 text-sm font-medium text-slate-700">How students answer</legend>
-        {option("paper", "On paper", "Drawings, worked problems.")}
-        {option("file", "A file", "A PDF, photo or document.")}
+        {option("paper", "On paper", "Drawings, worked problems. On each quiz or test you pick: students hand you the paper, or upload photos.")}
+        {option("file", "A file", "Students add the file during the quiz or test, before they submit.")}
       </fieldset>
       {how === "file" && (
         <fieldset className="space-y-2.5">

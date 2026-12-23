@@ -49,11 +49,11 @@ export function WrittenAnswerInput({
 }
 
 /** Done on paper: what to write on the page, and a box to tick when it's done. */
-export function OnPaperInput({ number, done, onChange, disabled }: { number: number; done: boolean; onChange: (done: boolean) => void; disabled: boolean }) {
+export function OnPaperInput({ number, done, upload, onChange, disabled }: { number: number; /** They add photos after they submit. */ upload: boolean; done: boolean; onChange: (done: boolean) => void; disabled: boolean }) {
   return (
     <div className="mt-3 rounded-lg border-[1.5px] border-box p-4" data-testid="on-paper">
       <p className="font-semibold text-slate-900">Answer this one on paper</p>
-      <p className="mt-0.5 text-slate-700">Label it Question {number}. Hand the page to your teacher at the end.</p>
+      <p className="mt-0.5 text-slate-700">Label it Question {number}. {upload ? "You’ll take a photo of the page after you submit." : "Hand the page to your teacher at the end."}</p>
       <label className="mt-3 flex min-h-9 items-center gap-2 text-slate-900">
         <input type="checkbox" checked={done} disabled={disabled} onChange={(e) => onChange(e.target.checked)} className="size-4" />I did this one
       </label>
@@ -63,7 +63,10 @@ export function OnPaperInput({ number, done, onChange, disabled }: { number: num
 
 /** What a student gave, as it's read back. */
 export function GivenAnswer({ ask, given, own = false }: { ask: PaperAsk | WrittenAsk; given: unknown; /** The student reading their own. */ own?: boolean }) {
-  if ("how" in ask) return <p className="text-slate-700">On paper</p>;
+  if ("how" in ask) {
+    const files = (given as { files?: number } | null)?.files ?? 0;
+    return <p className="text-slate-700">{ask.how === "paper" ? "On paper" : files ? `${files} ${files === 1 ? "page" : "pages"} handed in` : "No file"}</p>;
+  }
   const g = given as WrittenGiven | null;
   if (!g?.text) return <p className="text-slate-600">Nothing typed</p>;
   const n = countWords(g.text);

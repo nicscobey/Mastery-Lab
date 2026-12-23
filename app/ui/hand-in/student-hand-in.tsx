@@ -15,7 +15,7 @@ import { HandInUpdated } from "@/app/ui/work-updated";
 import { RichContent } from "@/app/ui/rich-content";
 import { instructionsHasContent } from "@/lib/instructions";
 import { HEIC_MESSAGE, isImageFile, isPdfFile, PageFileError, prepareImage, preparePdf } from "@/lib/hand-in/image";
-import { addWorkText, fileKindsText, MAX_FILE_BYTES, MAX_PAGES, pointsText, type FileType } from "@/lib/hand-in/settings";
+import { ACCEPT, addWorkText, fileKindsText, MAX_FILE_BYTES, MAX_PAGES, pointsText, type FileType } from "@/lib/hand-in/settings";
 import { pageProblem, problemText, RETAKE_TIP, type PageProblem } from "@/lib/hand-in/sharpness";
 import { isOldWordFile, isWordFile, prepareWord, WORD_TYPE } from "@/lib/hand-in/word";
 import {
@@ -28,7 +28,7 @@ import {
   startHandInAgain,
 } from "@/lib/hand-in-student-actions";
 import type { HandedInVersion, MyHandIn } from "@/lib/student-hand-ins";
-import { createClient } from "@/lib/supabase/client";
+import { upload } from "@/lib/hand-in/upload";
 
 // A student's hand-in (docs/hand-in-grader-calendar-design.md, Part 1): the
 // teacher's instructions, then either the draft (take or choose a photo of
@@ -56,31 +56,11 @@ type Card = {
 
 const SOURCE_LABELS: Record<Card["source"], string> = { file: "chosen file", camera: "from this camera", phone: "from phone" };
 
-const ACCEPT: Record<FileType, string> = {
-  photo: "image/jpeg,image/png,image/heic,image/heif,.heic,.heif",
-  pdf: "application/pdf",
-  word: `.docx,${WORD_TYPE}`,
-};
-
 /** Its Word file, uploaded once for all its pages. */
 type Original = { path: string; name: string; failed: boolean };
 
 function uuid() {
   return crypto.randomUUID();
-}
-
-/** Uploads with a few tries (a dropped connection shows "Retrying…"). */
-async function upload(path: string, blob: Blob, contentType: string, onRetry: () => void) {
-  const bucket = createClient().storage.from("hand-ins");
-  for (let attempt = 0; ; attempt++) {
-    const { error } = await bucket.upload(path, blob, { contentType, upsert: false });
-    if (!error) return;
-    // Already there from a try whose answer was lost: that's fine.
-    if (/exists|duplicate/i.test(error.message)) return;
-    if (attempt >= 4) throw new PageFileError("That page didn't upload. Check your connection, then add it again.");
-    onRetry();
-    await new Promise((r) => setTimeout(r, 800 * 2 ** attempt));
-  }
 }
 
 export function StudentHandIn({ handIn, studentId, version = null, now, back, lateClosed = false }: { handIn: MyHandIn; studentId: string; /** Which version of the instructions this is. */ version?: string | null; now: number; back?: React.ReactNode; /** Its semester is closed to late work. */ lateClosed?: boolean }) {

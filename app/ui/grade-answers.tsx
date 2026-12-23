@@ -5,6 +5,7 @@ import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/f
 import { PassageView } from "@/app/ui/passage-view";
 import { QuestionText } from "@/app/ui/question-text";
 import { SavedCheck, type SaveState } from "@/app/ui/save-status";
+import { AnswerPages } from "@/app/ui/answer-pages";
 import { GivenAnswer } from "@/app/ui/written-answer";
 import { KIND_LABEL } from "@/lib/question-types";
 import { num, parseScore, pointChoices } from "@/lib/grader";
@@ -27,10 +28,10 @@ export function GradeAnswers({ questions, papers, student = null }: { questions:
   const cards = useMemo(() => gradingCards(questions, papers, grades), [questions, papers, grades]);
   // Opens on the first question (and student) with something to grade.
   const [at, setAt] = useState<Record<By, number>>(() => {
-    const first = gradingCards(questions, papers, grades).find((c) => c.waiting);
+    const waiting = gradingCards(questions, papers, grades).filter((c) => c.waiting);
     return {
-      question: Math.max(0, questions.findIndex((q) => q.id === first?.question.id)),
-      student: startStudent >= 0 ? startStudent : Math.max(0, papers.findIndex((p) => p.attemptId === first?.paper.attemptId)),
+      question: Math.max(0, questions.findIndex((q) => waiting.some((c) => c.question.id === q.id))),
+      student: startStudent >= 0 ? startStudent : Math.max(0, papers.findIndex((p) => waiting.some((c) => c.paper.attemptId === p.attemptId))),
     };
   });
   const heading = useRef<HTMLHeadingElement>(null);
@@ -240,10 +241,12 @@ function Card({
           <p className="text-slate-700">
             On paper{answer.position !== question.number && ` (Question ${answer.position} on their paper)`}. Read the page, then give points.
             {!answer.given && " They didn’t tick “I did this one”."}
+            {paper.pages.some((p) => p.questionId === null) && " Their photos of all their paper answers:"}
           </p>
         ) : (
           <GivenAnswer ask={question.ask} given={answer.given} />
         )}
+        <AnswerPages pages={paper.pages.filter((p) => p.questionId === (onPaper ? null : question.id))} who={head} />
       </div>
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Points for ${head}`}>
@@ -260,6 +263,7 @@ function Card({
             </button>
           ))}
           <label className="flex items-center gap-2 text-sm whitespace-nowrap text-slate-600">
+            <span className="w-16">
             <input
               type="text"
               inputMode="decimal"
@@ -268,8 +272,9 @@ function Card({
               onBlur={leaveBox}
               onKeyDown={(e) => e.key === "Enter" && leaveBox()}
               aria-label={`Type points for ${head}, out of ${num(answer.max)}`}
-              className={`${inputClass} mt-0 w-16 text-right`}
+              className={`${inputClass} mt-0 text-right`}
             />
+            </span>
             of {num(answer.max)}
           </label>
         </div>
