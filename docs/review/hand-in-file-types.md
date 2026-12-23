@@ -63,8 +63,7 @@ viewBox. They're now scaled with a transform. A file with no page breaks also lo
 header and footer, in every browser; they're now on its first and last page. New in spec
 56: a file of 150 lines keeps its header, its footer and its whole last line.
 
-**Left:** Safari (the Mac runs specs 52, 53 and 56 in WebKit, the new one included; drawing
-a Word file is the part to watch there), the full GitHub checks, Mac-only.
+**Live Dec 23, 2026** (`fb08a50`): [GitHub, all jobs](https://github.com/nicscobey/Mastery-Lab/actions/runs/51450959740) passed (browser 712, 0 failed; database 779; unit 965), and Mac-only 72 passed, 0 failed.
 
 ## Hand test
 
