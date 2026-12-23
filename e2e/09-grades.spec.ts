@@ -59,7 +59,8 @@ test.describe("teacher", () => {
 
     await expect(cells(page, ada.name)).toHaveText(["85%", "Not started"]);
     await expect(cells(page, gia.name)).toHaveText(["100%", "Proficient"]);
-    await expect(cells(page, lee.name)).toHaveText(["0%", "0 of 2 skills"]);
+    await expect(cells(page, lee.name)).toHaveText(["0%", "15% so far"]);
+    await expect(row(page, lee.name).getByTestId("grades-cell").nth(1)).toContainText("0 of 2 skills");
     await expect(row(page, lee.name).getByTestId("grades-cell").first()).toContainText("Late: 100%");
     await expect(cells(page, mo.name)).toHaveText(["0%Missing", "Not started"]);
     await expect(row(page, quinn.name)).toHaveCount(0);

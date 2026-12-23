@@ -188,6 +188,8 @@ export type StudentWorkItem = {
   dueAt: string | null;
   skillsProficient: number;
   skillsTotal: number;
+  /** Practice: the score now, with part credit. */
+  currentPct: number;
   started: boolean;
   /** Graded, past their deadline, nothing answered (or handed in) before it (the Grades tab's Missing). */
   missing: boolean;
@@ -300,7 +302,7 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
         .order("objective_id"),
     ),
     rowsFor(ids, (some) =>
-      supabase.from("assignment_progress").select("assignment_id").in("assignment_id", some).eq("student_id", studentId).order("assignment_id"),
+      supabase.from("assignment_progress").select("assignment_id, current_pct").in("assignment_id", some).eq("student_id", studentId).order("assignment_id"),
     ),
     supabase
       .from("gradebook_cells")
@@ -314,6 +316,7 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
   const proficientFor = countBy((progress.data ?? []).filter((p) => p.is_mastered).map((p) => p.assignment_id));
   const answeredSet = new Set((progress.data ?? []).filter((p) => p.distinct_answered > 0).map((p) => p.assignment_id as string));
   const startedSet = new Set((started.data ?? []).map((p) => p.assignment_id));
+  const pctFor = new Map((started.data ?? []).map((p) => [p.assignment_id as string, Number(p.current_pct)]));
   const pastDue = (missingCells.data ?? []) as { assignment_id: string; status: "missing" | "late" | "excused" }[];
   const missingSet = new Set(pastDue.filter((c) => c.status === "missing").map((c) => c.assignment_id));
   const lateSet = new Set(pastDue.filter((c) => c.status === "late").map((c) => c.assignment_id));
@@ -336,6 +339,7 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
         dueAt: a.due_at,
         skillsProficient: proficientFor.get(a.id) ?? 0,
         skillsTotal: totalFor.get(a.id) ?? 0,
+        currentPct: pctFor.get(a.id) ?? 0,
         started: startedSet.has(a.id),
         missing: missingSet.has(a.id),
         late: lateSet.has(a.id),
@@ -372,6 +376,7 @@ export async function getClassStudent(teacherId: string, courseId: string, stude
       dueAt: c.effective_due_at ?? c.class_due_at,
       skillsProficient: 0,
       skillsTotal: 0,
+      currentPct: 0,
       started: c.status !== "not_started" && c.status !== "missing",
       missing: c.status === "missing",
       late: c.status === "late",

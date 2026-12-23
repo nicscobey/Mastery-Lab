@@ -110,6 +110,8 @@ test.describe("teacher", () => {
     await expect(work.getByRole("combobox", { name: "Unit" })).toHaveValue(chem.units.moles);
     await expect(work).toContainText("Moles practice");
     await expect(work).toContainText("0 of 2 skills proficient");
+    // Part credit, as on Grades: not 0% with skills under way.
+    await expect(work.getByRole("link", { name: /Moles practice/ })).toContainText(/[1-9]\d?%$/);
     await expect(work).toContainText("Tests will show here once they’re added to units.");
     const skills = page.getByRole("region", { name: "Skills in Unit 2: Moles" });
     await expect(skills.getByRole("row", { name: /Mole conversions/ })).toContainText("Developing");

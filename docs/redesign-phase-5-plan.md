@@ -218,7 +218,7 @@ inactivity threshold; weights or categories for averages.
 
 | # | Question | Options | Recommendation |
 |---|---|---|---|
-| 1 | **What a practice cell shows** | a) words before the deadline ("Proficient", "2 of 3 skills", "Not started"), the grade as a % after it (graded only). b) always a % | **a.** Matches the wireframe and the proficiency idea; the % appears once it is a grade. The CSV always has numbers. |
+| 1 | **What a practice cell shows** | a) words before the deadline ("Proficient", "2 of 3 skills", "Not started"), the grade as a % after it (graded only). b) always a % | **a.** Matches the wireframe and the proficiency idea; the % appears once it is a grade. The CSV always has numbers. (Dec 23, 2026, with part credit: under way it shows the score too, "15% so far", with "0 of 2 skills" under it.) |
 | 2 | **"Only what counts for a grade"** default | a) on, kept in the address; with nothing graded in the unit, a note says so and offers to show all practice. b) off | **a.** It's the gradebook; the wireframe has it on. |
 | 3 | **Missing** | a) graded, past the student's own deadline (with extensions), was in the period then, and answered nothing before it. b) also formative practice past its due date and not started | **a.** Formative practice has no grade, so "missing" would be a second meaning. Formative past due just stays "Not started". |
 | 4 | **Late** | a) graded, and work after the deadline raised their share; the cell shows both ("67% · Late: 100%"), the grade doesn't change. b) late work replaces the grade | **a.** That's today's grading rule; the teacher can adjust the grade on the practice page if they accept late work. |

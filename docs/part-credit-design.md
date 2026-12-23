@@ -53,3 +53,10 @@ score counts, so guessing for a long time can reach about 50% (a simulation of
 The migration works out stored scores again from the same answers, including
 finished ones. A score can only go up. Answers, skill levels, grades a teacher
 typed, and saved grades of closed semesters don't change.
+
+## One number everywhere
+
+Before a practice counts, the student's lists and practice page, the teacher's
+Grades cell ("15% so far", with "0 of 2 skills" under it), the student's page
+for the teacher and the export all give this same score. The averages on the
+teacher's Home are averages of it, called "Average practice score".

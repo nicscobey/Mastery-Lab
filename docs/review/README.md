@@ -25,6 +25,14 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Practice and quizzes, the last bits (Dec 23, 2026)
+
+Branch `claude/practice-quiz-finish`, on `d74bb8f`. Review and hand test:
+`docs/review/practice-quiz-finish.md`. No migrations.
+
+- A started quiz has no links to other work.
+- A practice's score so far is the same number everywhere a teacher looks.
+
 # Canvas import: grade setup and hand-ins (Dec 23, 2026): live
 
 Branch `claude/canvas-grade-setup`, on top of `claude/student-ready`. Review

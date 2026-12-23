@@ -2274,7 +2274,8 @@ label:has(> input.sr-only:focus-visible) {
 }
 
 /* ---- Full-width work (practice, an assessment): no left menu ---- */
-body:has([data-focus-page]) .app-nav {
+/* Nor Previous and Next under it: a student in a quiz has nowhere to wander off to. */
+body:has([data-focus-page]) :is(.app-nav, .item-steps) {
   display: none;
 }
 @media (min-width: 1024px) {

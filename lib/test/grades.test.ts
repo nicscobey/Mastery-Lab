@@ -33,8 +33,8 @@ const cell = (over: Partial<GradeCell>): GradeCell => ({
 test("cells in words before the deadline, the grade after it", () => {
   assert.deepEqual(cellText(null), { main: "—", late: null });
   assert.deepEqual(cellText(cell({})), { main: "Not started", late: null });
-  assert.deepEqual(cellText(cell({ status: "in_progress", skillsProficient: 2 })), { main: "2 of 3 skills", late: null });
-  assert.deepEqual(cellText(cell({ status: "in_progress", skillsTotal: 1 })), { main: "0 of 1 skill", late: null });
+  assert.deepEqual(cellText(cell({ status: "in_progress", skillsProficient: 2, currentPct: 76.67 })), { main: "77% so far", late: null });
+  assert.deepEqual(cellText(cell({ status: "in_progress", skillsTotal: 1 })), { main: "0% so far", late: null });
   assert.deepEqual(cellText(cell({ status: "proficient", skillsProficient: 3 })), { main: "Proficient", late: null });
   assert.deepEqual(cellText(cell({ status: "graded", gradePct: 66.67 })), { main: "67%", late: null });
   assert.deepEqual(cellText(cell({ status: "graded", gradePct: 66.67, latePct: 100 })), { main: "67%", late: "Late: 100%" });
@@ -72,7 +72,7 @@ test("points or percent: the same score, written either way", () => {
   assert.deepEqual(cellText(cell({ policyOn: true, status: "late", gradePct: 70, latePct: 80, lateDeduction: 10 }), points), { main: "14 / 20", late: "Late −2" });
   assert.equal(cellText(cell({ policyOn: true, status: "missing", gradePct: 50 }), points).main, "Missing · 10 / 20");
   assert.equal(cellText(cell({ status: "graded", gradePct: 80 }), { as: "points", worth: 0 }).main, "80%", "worth nothing: a percent");
-  assert.equal(cellText(cell({ status: "in_progress", skillsProficient: 1 }), points).main, "1 of 3 skills", "progress stays in words");
+  assert.equal(cellText(cell({ status: "in_progress", skillsProficient: 1, currentPct: 40 }), points).main, "8 / 20 so far", "progress in points too");
 });
 
 test("a moved student's cell comes from their current period, else the latest opened", () => {
