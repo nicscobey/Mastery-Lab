@@ -14,7 +14,9 @@ import { liveStatus, meterValue, pageProblem, type LiveView, type SharpnessLevel
 // steady" on, the picture is taken by itself after a second of a sharp,
 // steady page: once per page, and never with no page in view. The picture
 // that's kept is just the page, flattened. If the page can't be found (white
-// paper on a white desk), the button still takes the whole picture. The
+// paper on a white desk), the button still takes the whole picture. The live
+// picture is shown as a mirror, so moving the page is easy; the picture that's
+// kept is not, so the writing reads the right way. The
 // camera stops when the panel closes, or the page is hidden or left.
 
 /** How often it looks. */
@@ -69,6 +71,7 @@ export function Webcam({
   const [view, setView] = useState<LiveView>("no-page");
   const [outline, setOutline] = useState<Quad | null>(null);
   const [shape, setShape] = useState("4 / 3");
+  const [mirror, setMirror] = useState(true);
   const [meter, setMeter] = useState(0);
   const [auto, setAuto] = useState(true);
   const [taken, setTaken] = useState(0);
@@ -88,6 +91,8 @@ export function Webcam({
       return;
     }
     stream.current = opened;
+    // A tablet's back camera points away from the student: a mirror would be the wrong way round.
+    setMirror(opened.getVideoTracks()[0]?.getSettings?.().facingMode !== "environment");
     if (video.current) {
       video.current.srcObject = opened;
       await video.current.play().catch(() => {});
@@ -217,23 +222,31 @@ export function Webcam({
       ) : (
         <>
           <div className="relative mx-auto w-full max-w-xl overflow-hidden rounded-lg bg-slate-900" style={{ aspectRatio: shape }}>
-            <video ref={video} playsInline muted className="h-full w-full object-cover" aria-label="The camera's picture" data-testid="webcam-video" />
-            {/* The page that was found. */}
-            {outline && (
-              <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full" data-testid="webcam-page">
-                <polygon
-                  points={outline.map((p) => `${p.x * 100},${p.y * 100}`).join(" ")}
-                  fill="none"
-                  strokeWidth={4}
-                  strokeLinejoin="round"
-                  vectorEffect="non-scaling-stroke"
-                  className={good ? "stroke-emerald-400" : "stroke-amber-300"}
-                />
-              </svg>
-            )}
+            {/* The picture and the outline turn over together. Only the screen does: the picture taken comes from the camera itself. */}
+            <div className="absolute inset-0" style={mirror ? { transform: "scaleX(-1)" } : undefined} data-testid="webcam-mirror">
+              <video ref={video} playsInline muted className="h-full w-full object-cover" aria-label="The camera's picture" data-testid="webcam-video" />
+              {/* The page that was found. */}
+              {outline && (
+                <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full" data-testid="webcam-page">
+                  <polygon
+                    points={outline.map((p) => `${p.x * 100},${p.y * 100}`).join(" ")}
+                    fill="none"
+                    strokeWidth={4}
+                    strokeLinejoin="round"
+                    vectorEffect="non-scaling-stroke"
+                    className={good ? "stroke-emerald-400" : "stroke-amber-300"}
+                  />
+                </svg>
+              )}
+            </div>
             {flash && <div aria-hidden className="absolute inset-0 bg-white/70" />}
             {state.kind === "starting" && <p className="absolute inset-0 flex items-center justify-center text-sm text-white">Starting the camera…</p>}
           </div>
+          {mirror && (
+            <p className="text-center text-sm text-slate-600" data-testid="webcam-mirror-note">
+              Writing looks backwards here, like in a mirror. It will be the right way round in your hand-in.
+            </p>
+          )}
           <div className="space-y-1">
             <div
               role="meter"

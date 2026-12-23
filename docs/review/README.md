@@ -25,6 +25,13 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# The computer camera is a mirror (Dec 22, 2026)
+
+Branch `hand-in-mirror`, from `main`. No migration. Review:
+[`hand-in-mirror.md`](hand-in-mirror.md).
+
+- The live picture is a mirror; the picture handed in is the right way round.
+
 # Gradebook column widths and item menus (Dec 22, 2026)
 
 Branch `claude/project-thread-g6ai23` (on `main`). Drag a heading's edge on
