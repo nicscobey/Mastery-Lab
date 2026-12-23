@@ -202,6 +202,7 @@ function Row({ row, items, has, weighted, set }: { row: CategoryChoice; items: n
   const [weight, setWeight] = useState(String(row.weight));
   const place = !row.include ? NONE : (row.existing_id ?? NEW);
   const mine = has.categories.find((c) => c.id === row.existing_id);
+  const zero = weighted && row.include && (mine ? mine.weight : row.weight) === 0;
   return (
     <tr data-testid="import-category">
       <th scope="row" className="py-2 pr-3 text-left font-medium text-slate-900">
@@ -247,6 +248,7 @@ function Row({ row, items, has, weighted, set }: { row: CategoryChoice; items: n
           )}
         </div>
         {row.include && !mine && row.drop > 0 && <span className="mt-1 block text-slate-600">Drops the lowest {row.drop === 1 ? "score" : `${row.drop} scores`}.</span>}
+        {zero && <span className="mt-1 block text-slate-600">Stays out of the class grade while it&rsquo;s worth 0%.</span>}
       </td>
       {weighted && (
         <td className="py-2 pr-3">

@@ -25,6 +25,12 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Canvas import: ungraded groups (Dec 23, 2026)
+
+Branch `claude/canvas-ungraded-groups`, on top of 0439591. Review report:
+`docs/review/canvas-ungraded-groups.md`. One migration, database first. Not
+deployed.
+
 # Canvas import: grade setup and hand-ins (Dec 23, 2026)
 
 Branch `claude/canvas-grade-setup`, on top of `claude/student-ready`. Review

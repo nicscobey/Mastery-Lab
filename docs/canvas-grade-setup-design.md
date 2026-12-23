@@ -25,8 +25,11 @@ assignments into hand-ins.
   whether they're weighted. A Canvas group with the same name goes in the one
   that's there. A new one starts at 0%.
 - **A class's own late rules stay** unless the teacher ticks Canvas's.
-- **Left out by default:** groups worth 0%, and empty ones. Their items come
-  over in no category.
+- **Groups worth 0% come over as 0% categories**: that's how Canvas keeps work out
+  of the grade, and graded work here needs a category before it can be assigned.
+  Not in a class whose own categories aren't weighted: there it would count, so
+  it starts as "No category".
+- **Empty groups** are left out by default.
 - **At most 20 categories**, and no two with one name. Import waits until it's
   sorted out, and says why.
 - **Late off, missing on, in Canvas** means late work keeps full credit there,

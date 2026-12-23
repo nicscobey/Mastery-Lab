@@ -118,9 +118,10 @@ export type GradeSetup = {
 const RESERVED = "not graded";
 
 /**
- * Groups that count and have something in them become categories. A group
- * worth 0% (Canvas's way to keep things out of the grade) and an empty one
- * start unticked. `used`: the groups of the items that can come over.
+ * Groups with something in them become categories. One worth 0% (Canvas's way
+ * to keep things out of the grade) does too: its items can be assigned and
+ * scored like any other, and count for nothing. An empty one starts unticked.
+ * `used`: the groups of the items that can come over.
  */
 export function planGradeSetup(grades: CanvasGrades, used: (string | null)[]): GradeSetup | null {
   if (grades.groups.length === 0 && !grades.late) return null;
@@ -132,7 +133,7 @@ export function planGradeSetup(grades: CanvasGrades, used: (string | null)[]): G
     let name = g.title;
     for (let n = 2; names.has(name.toLowerCase()); n += 1) name = `${g.title.slice(0, 54).trim()} (${n})`;
     names.add(name.toLowerCase());
-    const include = (counts.get(g.id) ?? 0) > 0 && (!grades.weighted || g.weight > 0) && on < MAX_CATEGORIES;
+    const include = (counts.get(g.id) ?? 0) > 0 && on < MAX_CATEGORIES;
     if (include) on += 1;
     return { source_id: g.id, canvas: g.title, name, weight: grades.weighted ? g.weight : 0, drop: g.dropLowest, include, existing_id: null };
   });

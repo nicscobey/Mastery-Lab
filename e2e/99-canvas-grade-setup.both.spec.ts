@@ -28,11 +28,12 @@ test("grade setup comes over: categories, late rules, hand-ins with points, and 
 
   const setup = page.getByTestId("import-grades");
   await expect(setup).toBeVisible({ timeout: 40_000 });
-  await expect(page.getByTestId("import-counts")).toContainText("2 hand-ins");
+  await expect(page.getByTestId("import-counts")).toContainText("3 hand-ins");
   await expect(setup.getByTestId("import-category")).toHaveCount(3);
   await expect(page.getByTestId("import-weight-total")).toHaveText("Total 100% ✓");
   await expect(setup).toContainText("10% off for each day late, never below 50%. Missing work counts as 0%.");
-  await expect(setup.getByLabel("Where Old stuff goes")).toHaveValue("none");
+  await expect(setup.getByLabel("Where Old stuff goes")).toHaveValue("new");
+  await expect(setup).toContainText("Stays out of the class grade while it’s worth 0%.");
 
   // Two categories with one name can't be made, and Import waits.
   const start = page.getByRole("button", { name: "Import", exact: true });
@@ -51,7 +52,7 @@ test("grade setup comes over: categories, late rules, hand-ins with points, and 
   await setup.getByTestId("import-paper").uncheck();
   await expect(page.getByTestId("import-counts")).toContainText("1 hand-in");
   await setup.getByTestId("import-paper").check();
-  await expect(page.getByTestId("import-counts")).toContainText("2 hand-ins");
+  await expect(page.getByTestId("import-counts")).toContainText("3 hand-ins");
 
   await expect(page.getByTestId("save-status")).toContainText("Saved automatically");
   await page.reload();
@@ -62,11 +63,11 @@ test("grade setup comes over: categories, late rules, hand-ins with points, and 
   const report = page.getByTestId("import-report");
   await expect(report).toBeVisible({ timeout: 60_000 });
   const made = page.getByTestId("import-grades-made");
-  await expect(made).toContainText("2 new grade categories.");
+  await expect(made).toContainText("3 new grade categories.");
   await expect(made).toContainText("2 Canvas due dates kept.");
 
   // Bake a loaf: its instructions, points and category; Due is filled in.
-  await report.getByText("2 hand-ins", { exact: true }).click();
+  await report.getByText("3 hand-ins", { exact: true }).click();
   await report.getByRole("link", { name: "Bake a loaf" }).click();
   await page.waitForURL(/\/hand-ins\//);
   // The page itself, not only its address: WebKit stops a goto that comes while it's still arriving.

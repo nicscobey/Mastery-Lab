@@ -39,7 +39,7 @@ test("graded work: online and on-paper become hand-ins, an outside tool and ungr
   assert.deepEqual([quiz.group, quiz.points, quiz.dueAt], ["grp2", 50, "2027-01-15T07:59:59.000Z"]);
 
   const setup = planGrades(c, items)!;
-  assert.deepEqual(setup.categories.map((x) => [x.name, x.weight, x.drop, x.include]), [["Labs", 40, 1, true], ["Tests", 60, 0, true], ["Old stuff", 0, 0, false]]);
+  assert.deepEqual(setup.categories.map((x) => [x.name, x.weight, x.drop, x.include]), [["Labs", 40, 1, true], ["Tests", 60, 0, true], ["Old stuff", 0, 0, true]]);
   assert.deepEqual([setup.weighted, setup.use_late, setup.use_points, setup.use_due], [true, true, true, true]);
 });
 
@@ -65,6 +65,9 @@ test("names a class can't have twice, too many groups, and groups that aren't we
   const many = Array.from({ length: 25 }, (_, i) => group(`g${i}`, `Group ${i}`));
   const capped = planGradeSetup({ weighted: true, late: null, groups: many }, many.map((g) => g.id))!;
   assert.equal(capped.categories.filter((c) => c.include).length, 20);
+  // Worth 0% but used: a category that counts for nothing. Empty: left out.
+  const zero = planGradeSetup({ weighted: true, late: null, groups: [group("a", "Labs", 100), group("b", "Ungraded", 0), group("c", "Empty", 0)] }, ["a", "b"])!;
+  assert.deepEqual(zero.categories.map((c) => [c.name, c.weight, c.include]), [["Labs", 100, true], ["Ungraded", 0, true], ["Empty", 0, false]]);
   const points = planGradeSetup({ weighted: false, late: null, groups: [group("a", "Labs", 30)] }, ["a"])!;
   assert.deepEqual([points.weighted, points.categories[0].weight, points.categories[0].include], [false, 0, true]);
 });
