@@ -37,12 +37,20 @@ async function addLink(page: Page, title: string, name: string) {
   await expect(link(page, title, name)).toBeVisible();
 }
 
-/** Picks up `from` and holds it over a point, as a hand does (a few small moves). */
+/**
+ * Picks up `from` and holds it over a point, as a hand does (a few small moves).
+ * Browsers report a drag only every so often, and keep reporting it while a real
+ * hand holds still. The test's mouse goes silent, so it nudges once it's there.
+ */
 async function hold(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(from.x + 6, from.y + 6, { steps: 3 });
   await page.mouse.move(to.x, to.y, { steps: 8 });
+  for (const dx of [1, 0]) {
+    await page.waitForTimeout(400);
+    await page.mouse.move(to.x + dx, to.y);
+  }
 }
 const middle = async (l: ReturnType<Page["locator"]>) => {
   const b = (await l.boundingBox())!;
