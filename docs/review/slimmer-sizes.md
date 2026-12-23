@@ -53,6 +53,9 @@ Run in the cloud, Chromium only.
 - `88-look`: tabs are checked at 38 px instead of 46, and there are new checks for the
   sizes, touch screens, the keyboard outline and the **+ New** menu.
 
+- **The labs' start cards** (spec 40) are photographed again: the slimmer menu makes the
+  page 12 px wider and 14 px taller. The bench and notebook pictures still match.
+
 **Not run yet:** WebKit, the database tests on the merged version, the full GitHub
 checks, and the Mac-only specs.
 
