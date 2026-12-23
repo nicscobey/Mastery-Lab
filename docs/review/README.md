@@ -25,6 +25,15 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
+# Student view (Dec 22, 2026)
+
+Branch `claude/project-thread-9q9hmy`. Review and hand test:
+`docs/review/student-view.md`. One migration, database first, after the grading
+steps.
+
+- **See as a student** opens the student's own pages as a Test student that
+  saves real work and counts nowhere. Reset clears it.
+
 # Quarters and the other semester choices (Dec 22, 2026)
 
 Branch `claude/project-thread-1px87w`. Review and hand test:
