@@ -35,6 +35,7 @@ type HomeworkRow = {
   dueAt: string | null;
   finished: boolean;
   late?: boolean;
+  excused?: boolean;
   page: string;
 };
 
@@ -46,6 +47,7 @@ type TestRow = {
   className: string;
   color: string;
   status: "upcoming" | "open" | "in_progress" | "submitted" | "closed";
+  excused?: boolean;
   opensAt: string;
   href: string;
 };
@@ -58,14 +60,16 @@ export const timeText = (iso: string) =>
   });
 
 /** Done, Late (handed in after the due time), Missing (past due, not done), or the due time. */
-export function homeworkStatus(h: Pick<HomeworkRow, "dueAt" | "finished" | "late">, now: Date): CalendarStatus {
+export function homeworkStatus(h: Pick<HomeworkRow, "dueAt" | "finished" | "late" | "excused">, now: Date): CalendarStatus {
+  if (h.excused) return { word: "Excused", tone: "done" };
   if (h.finished) return h.late ? { word: "Late", tone: "late" } : { word: "Done", tone: "done" };
   if (h.dueAt && Date.parse(h.dueAt) < now.getTime()) return { word: "Missing", tone: "missing" };
   return { word: h.dueAt ? timeText(h.dueAt) : "", tone: "due" };
 }
 
 /** Handed in: Done. Closed without it: Missing. Otherwise the time it opens. */
-export function testStatus(t: Pick<TestRow, "status" | "opensAt">): CalendarStatus {
+export function testStatus(t: Pick<TestRow, "status" | "opensAt" | "excused">): CalendarStatus {
+  if (t.excused) return { word: "Excused", tone: "done" };
   if (t.status === "submitted") return { word: "Done", tone: "done" };
   if (t.status === "closed") return { word: "Missing", tone: "missing" };
   if (t.status === "open" || t.status === "in_progress") return { word: "Open", tone: "due" };

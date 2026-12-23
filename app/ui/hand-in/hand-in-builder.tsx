@@ -1,7 +1,7 @@
 "use client";
 
 import { askConfirm } from "@/app/ui/confirm";
-import { GradeCategoryRow, PICK_CATEGORY, type CategoryChoice } from "@/app/ui/item-grading";
+import { GradeCategoryRow, PICK_CATEGORY, SemesterRow, type CategoryChoice } from "@/app/ui/item-grading";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { DateTimeInput } from "@/app/ui/assessment-periods";
@@ -10,11 +10,13 @@ import { BuilderShell } from "@/app/ui/builder-shell";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
+import type { ItemSemester } from "@/lib/semester-data";
 import { FullEditor } from "@/app/ui/editor/full-editor";
 import { useFileUploads } from "@/app/ui/use-file-uploads";
 import { instructionsHasContent } from "@/lib/instructions";
 import { useToast } from "@/app/ui/toast";
 import type { TabStatus } from "@/lib/assessment-page";
+import { ExcuseButton } from "@/app/ui/excuse-work";
 import { assignHandIn, releaseHandInResults, saveHandIn, saveHandInPeriod, saveHandInResultsRelease, setHandInStudentDue } from "@/lib/hand-in-actions";
 import type { HandInPeriodRow, HandInRelease, HandInStudentRow, ResultsReleaseChoice, TeacherHandIn } from "@/lib/hand-in-data";
 import { num } from "@/lib/grader";
@@ -47,6 +49,7 @@ export function HandInBuilder({
   unassigned,
   students,
   activityId,
+  semester,
   categories,
   categoryId: savedCategoryId,
   initialTab,
@@ -63,6 +66,7 @@ export function HandInBuilder({
   unassigned: { id: string; label: string }[];
   students: HandInStudentRow[];
   activityId: string;
+  semester: ItemSemester | null;
   /** The class's gradebook categories (none: it just counts), and the hand-in's. */
   categories: CategoryChoice[];
   categoryId: string | null;
@@ -112,6 +116,7 @@ export function HandInBuilder({
         instructions: <InstructionsPanel courseId={courseId} handIn={handIn} />,
         settings: (
           <SettingsPanel
+            semesterRow={<SemesterRow courseId={courseId} activityId={activityId} semester={semester} disabled={handIn.archived} />}
             courseId={courseId}
             handIn={handIn}
             points={points}
@@ -126,7 +131,7 @@ export function HandInBuilder({
         periods: (
           <PeriodsPanel courseId={courseId} handIn={handIn} periods={periods} unassigned={unassigned} rowActions={rowActions} category={category} />
         ),
-        results: <ResultsPanel courseId={courseId} handIn={handIn} periods={periods} students={students} />,
+        results: <ResultsPanel courseId={courseId} activityId={activityId} handIn={handIn} periods={periods} students={students} />,
       }}
     />
   );
@@ -176,6 +181,7 @@ function InstructionsPanel({ courseId, handIn }: { courseId: string; handIn: Tea
 // Settings
 
 function SettingsPanel({
+  semesterRow,
   courseId,
   handIn,
   points,
@@ -186,6 +192,7 @@ function SettingsPanel({
   setSharpness,
   category,
 }: {
+  semesterRow: React.ReactNode;
   courseId: string;
   handIn: TeacherHandIn;
   points: number;
@@ -257,6 +264,7 @@ function SettingsPanel({
         )}
       </Row>
       {category.categories.length > 0 && <GradeCategoryRow {...category} disabled={disabled} />}
+      {semesterRow}
       <RubricEditor
         courseId={courseId}
         handInId={handIn.id}
@@ -716,15 +724,18 @@ const STATUS_TEXT: Record<HandInStudentRow["status"], string> = {
   late: "Handed in late",
   missing: "Missing",
   not_yet: "Not handed in",
+  excused: "Excused",
 };
 
 function ResultsPanel({
   courseId,
+  activityId,
   handIn,
   periods,
   students,
 }: {
   courseId: string;
+  activityId: string;
   handIn: TeacherHandIn;
   periods: HandInPeriodRow[];
   students: HandInStudentRow[];
@@ -734,8 +745,10 @@ function ResultsPanel({
   if (periods.length === 0) return <p className="text-sm text-slate-600">Assign it to a period first. Students&rsquo; hand-ins show here.</p>;
   if (students.length === 0) return <p className="text-sm text-slate-600">No students yet, or it hasn&rsquo;t opened. Students&rsquo; hand-ins show here once it opens.</p>;
   const shown = period === "all" ? students : students.filter((s) => s.periodId === period);
-  const handedIn = shown.filter((s) => s.version !== null).length;
-  const toGrade = shown.filter((s) => s.version !== null && (s.score === null || s.toGrade)).length;
+  // Excused students are out of the counts.
+  const counted = shown.filter((s) => s.status !== "excused");
+  const handedIn = counted.filter((s) => s.version !== null).length;
+  const toGrade = counted.filter((s) => s.version !== null && (s.score === null || s.toGrade)).length;
   const manual = (handIn.resultsRelease === "class" ? handIn.classRelease : handIn.resultsRelease) === "manual";
   const gradable = periods.filter((p) => (period === "all" || p.periodId === period) && students.some((s) => s.periodId === p.periodId && s.version !== null));
   return (
@@ -755,7 +768,7 @@ function ResultsPanel({
           </label>
         )}
         <p className="text-sm text-slate-700" role="status" data-testid="hand-in-results-count">
-          {handedIn} of {shown.length} handed in · {toGrade === 0 ? "all graded" : `${toGrade} to grade`}
+          {handedIn} of {counted.length} handed in · {toGrade === 0 ? "all graded" : `${toGrade} to grade`}
         </p>
       </div>
       {gradable.length > 0 && (
@@ -832,14 +845,15 @@ function ResultsPanel({
                   <StudentDue courseId={courseId} row={s} />
                 </td>
                 <td className="px-3 py-2 whitespace-nowrap tabular-nums" data-testid="hand-in-score">
-                  {s.version === null ? (
+                  {s.version === null || (s.status === "excused" && s.score === null) ? (
                     "—"
                   ) : s.score === null ? (
                     <span className="text-slate-600">To grade</span>
                   ) : (
                     <>
+                      {s.status === "excused" && "Scored "}
                       {num(s.score)} / {num(handIn.points)}
-                      {s.toGrade && <span className="block text-xs text-brand-700">New version to grade</span>}
+                      {s.toGrade && s.status !== "excused" && <span className="block text-xs text-brand-700">New version to grade</span>}
                     </>
                   )}
                 </td>
@@ -851,6 +865,7 @@ function ResultsPanel({
                       </a>
                     )}
                     <WorkLink row={s} />
+                    <ExcuseButton courseId={courseId} activityId={activityId} studentId={s.studentId} name={s.name} title={handIn.title} excused={s.status === "excused"} />
                   </span>
                 </td>
               </tr>

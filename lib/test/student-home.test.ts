@@ -216,3 +216,8 @@ test("a student's classes get different colors, later classes moving to the next
   assert.equal(new Set(nine.slice(0, 8).map((x) => x.color)).size, 8);
   assert.equal(nine[8].color, "red");
 });
+
+test("an excused assessment isn't coming up", () => {
+  const { soon, after } = upcomingTests([quiz({ id: "x", opensAt: iso(9), status: "open", excused: true })], at(9));
+  assert.deepEqual([soon, after], [[], null]);
+});

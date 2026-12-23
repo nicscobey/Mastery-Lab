@@ -7,6 +7,7 @@ import { MoreMenu } from "@/app/ui/assessment-after";
 import { VideoBuilder } from "@/app/ui/video/video-builder";
 import { VideoBuilderSkeleton } from "@/app/ui/video/video-builder-skeleton";
 import { requireTeacher } from "@/lib/auth";
+import { getItemSemester } from "@/lib/semester-data";
 import { getClassContent } from "@/lib/class-content";
 import { classPath, classUnitsPath } from "@/lib/paths";
 import { getCompletedTutorials } from "@/lib/tutorials";
@@ -40,6 +41,7 @@ async function Video({ courseId, videoId, tab, isNew }: { courseId: string; vide
   const page = await getVideoPage(content, videoId);
   if (!page) notFound();
   const { video, periods, students, started } = page;
+  const semester = await getItemSemester(page.activityId);
   const unit = content.units.find((u) => u.id === page.unitId);
   const taken = new Set(periods.map((p) => p.periodId));
   const unassigned = content.periods.filter((p) => !p.archived && !taken.has(p.id)).map((p) => ({ id: p.id, label: p.label }));
@@ -112,6 +114,7 @@ async function Video({ courseId, videoId, tab, isNew }: { courseId: string; vide
       more={more}
       rowActions={rowActions}
       activityId={page.activityId}
+      semester={semester}
       questions={page.questions}
       skills={page.skills}
       categories={page.categories}

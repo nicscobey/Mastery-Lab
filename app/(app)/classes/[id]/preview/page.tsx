@@ -7,6 +7,7 @@ import { Suspense } from "react";
 import { ClassSkeleton } from "@/app/ui/class-header";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { UnitWork } from "@/app/ui/student-class";
+import { getClosedUnits } from "@/lib/semester-close-data";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
 import { classPreviewPath, classUnitsPath } from "@/lib/paths";
@@ -76,7 +77,7 @@ async function Preview({ courseId, periodId }: { courseId: string; periodId: str
       </Message>
       {course ? (
         <div inert data-testid="student-preview">
-          <UnitWork course={course} />
+          <UnitWork course={course} closedUnits={await getClosedUnits(course.id)} />
         </div>
       ) : (
         <p className="text-sm text-slate-600">This class has no periods yet, so there&rsquo;s no student view to show.</p>

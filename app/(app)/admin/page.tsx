@@ -8,8 +8,14 @@ import {
   InviteTeacherForm,
   WaitingInvites,
 } from "@/app/ui/admin-teachers";
+import { AdminGradingSection } from "@/app/ui/admin-grading";
+import { AdminClosingSection } from "@/app/ui/admin-closing";
+import { AdminSemestersSection } from "@/app/ui/admin-semesters";
 import { LocalTime } from "@/app/ui/local-time";
 import { getAdminPage } from "@/lib/admin";
+import { getAdminGrading } from "@/lib/letters-data";
+import { getAdminClosing } from "@/lib/semester-close-data";
+import { getAdminTerms } from "@/lib/semester-data";
 import { requireUser } from "@/lib/auth";
 
 export const metadata: Metadata = {
@@ -27,8 +33,8 @@ export default function AdminPage() {
           Admin
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Your school&apos;s teachers. Teachers run their own classes; you invite
-          them here.
+          Your school&apos;s grading settings and teachers. Teachers run their
+          own classes; you invite them here.
         </p>
       </PageTop>
       <Suspense
@@ -49,13 +55,16 @@ export default function AdminPage() {
 async function Admin() {
   const user = await requireUser();
   if (!user.isAdmin) redirect("/");
-  const { teachers, waiting, links } = await getAdminPage();
+  const [{ teachers, waiting, links }, grading, terms, closing] = await Promise.all([getAdminPage(), getAdminGrading(), getAdminTerms(), getAdminClosing()]);
   return (
     <div
       className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]"
       data-testid="admin-page"
     >
-      <div className="space-y-6">
+      <div className="min-w-0 space-y-6">
+        <AdminClosingSection closing={closing} />
+        <AdminSemestersSection terms={terms} classes={grading.classes} />
+        <AdminGradingSection grading={grading} rules={terms.rules} />
         <Card title={`Teachers (${teachers.length})`}>
           {teachers.length === 0 ? (
             <p className="px-5 py-4 text-sm text-slate-600">

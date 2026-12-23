@@ -13,7 +13,7 @@ const column = (id: string, over: Partial<GradesColumn>): GradesColumn => ({
   view: "percent", worth: 10, ...over,
 });
 const student = (id: string, periodId: string, cells: (GradeCell | null)[]): GradesRow => ({
-  studentId: id, name: id, periodId, periodLabel: periodId, cells, average: 50, classGrade: 50, notShared: 0, extra: [1],
+  studentId: id, name: id, periodId, periodLabel: periodId, cells, average: 50, classGrade: 50, letter: "F", notShared: 0, beside: null, extra: [1],
 });
 const period = (id: string) => ({ id, label: id }) as ClassGrades["groups"][number]["period"];
 const average = (label: string) => ({
@@ -108,4 +108,10 @@ test("the address: written, read back, and anything unknown ignored", () => {
   assert.deepEqual(readGradeFilters({ status: "nope,missing", dueTo: "soon", students: ["a", "b"] }), { ...NO_FILTERS, status: ["missing"] });
   const { filters, grades: g } = applyFilters(grades, { ...NO_FILTERS, students: ["someone-else"] });
   assert.deepEqual([filterCount(filters), g.groups.length], [0, 2], "a student who isn't in this view");
+});
+
+test("excused work is only that, whatever its kept score", () => {
+  const c = cell({ status: "excused", keptPct: 62, unshared: true, toGrade: true, lateDeduction: 10, latePct: 62 });
+  assert.equal(hasStatus(c, "excused"), true);
+  for (const s of ["late", "missing", "to_grade", "graded", "not_shared"] as const) assert.equal(hasStatus(c, s), false, s);
 });

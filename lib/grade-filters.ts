@@ -77,6 +77,8 @@ export const filterCount = (f: GradeFilters) => LIST_KEYS.reduce((n, k) => n + f
 export function hasStatus(cell: GradeCell | null, status: StatusFilter): boolean {
   if (!cell) return false;
   const s = cell.status;
+  // Excused work is only that: its kept score is neither late nor waiting to be shared.
+  if (s === "excused") return status === "excused";
   switch (status) {
     case "late":
       return s === "late" || s === "late_score_pending" || cell.latePct !== null || (cell.lateDeduction ?? 0) > 0;

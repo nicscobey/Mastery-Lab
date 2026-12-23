@@ -1,3 +1,5 @@
+import { LetterScale } from "@/app/ui/letter-scale";
+import { dropLines } from "@/lib/drop-lowest";
 import { gradingLines, latePolicyLines, type Syllabus } from "@/lib/syllabus";
 
 // The syllabus's filled-in blocks (R4): read from the class's settings each
@@ -38,6 +40,17 @@ export function SyllabusBlocks({ s }: { s: Syllabus }) {
                 ))}
               </tbody>
             </table>
+          )}
+          {dropLines(s.categories).map((line) => (
+            <p key={line} className="mt-2 text-slate-700">
+              {line}
+            </p>
+          ))}
+          {s.letters && (
+            <>
+              <h3 className="mt-4 mb-2 font-semibold text-slate-900">Letter grades</h3>
+              <LetterScale letters={s.letters} />
+            </>
           )}
         </section>
       )}

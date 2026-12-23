@@ -77,10 +77,11 @@ test("after a reload before the pictures are ready, the page asks for the same f
   await page.locator('input[type="file"]').setInputFiles(fileOf(withOven()));
   await expect(page.getByTestId("import-counts")).toBeVisible({ timeout: 40_000 });
   await expect(page.getByText("getting the rest", { exact: false })).toBeVisible();
-  await page.unrouteAll({ behavior: "ignoreErrors" });
   page.on("dialog", (d) => void d.accept());
   await page.reload();
   await expect(page.getByText("Choose the same Canvas file to finish getting the pictures.", { exact: false })).toBeVisible();
+  // Uploads work again only now: any sooner, and the held one could finish before the reload.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
   await expect(importButton(page)).toBeDisabled();
   // Not that one: a file without the picture.
   await page.getByTestId("import-pictures-file").setInputFiles(fileOf(madeUpCourse().filter((f) => f.name !== "web_resources/oven.png")));

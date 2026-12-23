@@ -26,7 +26,7 @@ export function GradeFilterBar({
   summary,
 }: {
   courseId: string;
-  view: { period: string | null; unit: string; all: boolean };
+  view: { period: string | null; unit: string; all: boolean; semester: number | null };
   filters: GradeFilters;
   students: Choice[];
   items: Choice[];

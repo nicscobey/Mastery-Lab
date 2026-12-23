@@ -20,6 +20,7 @@ type RawEvent = {
   period: string | null;
   starts_at: string;
   ends_at: string | null;
+  excused?: boolean;
 };
 
 /** The signed-in person's linked students (none for anyone who isn't a parent). */
@@ -56,6 +57,7 @@ export async function getFamilyStudent(studentId: string): Promise<FamilyStudent
       period: e.period ?? "",
       at: e.starts_at,
       endsAt: e.ends_at,
+      excused: e.excused === true,
     })),
     skills: v.skills.map((x) => ({ courseId: x.course_id, skill: x.skill, status: x.status })),
   };
