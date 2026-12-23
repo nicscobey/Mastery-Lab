@@ -75,7 +75,8 @@ test('the teacher: Grades opens on this semester; "Counts in" moves an item to t
   await expect(counts).toHaveValue("");
   await expect(counts.locator("option").first()).toHaveText("Semester 1 (from its due date)");
   await counts.selectOption({ label: "Semester 2" });
-  await expect(page.getByText("Saved").first()).toBeVisible();
+  // The check beside it: see-through until the save is done.
+  await expect(counts.locator("..").getByTestId("saved-check")).toHaveAttribute("data-visible", "true");
   await page.reload();
   await expect(counts).toHaveValue("2");
 
