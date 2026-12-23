@@ -43,6 +43,8 @@ Merged with `main` as of student view. No migrations, so there is no database
 step. The full suite runs on GitHub and the Mac-only tests on the Mac, both on
 the branch's last commit. New tests: the menu's lists, the gradebook heading
 menu, student view with a list open, and the gold line over the next row.
+The two labs' saved start card pictures are new: same card, 140 px wider and
+13 px taller, because the menu is slimmer and the page top shorter.
 
 ## Hand test
 
