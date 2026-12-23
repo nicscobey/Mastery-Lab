@@ -1,3 +1,4 @@
+import { isLateClosed } from "@/lib/semester-close-data";
 import { PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -46,7 +47,7 @@ async function HandIn({ periodHandInId }: { periodHandInId: string }) {
             <UnitBackLink here={{ kind: "handin", id: periodHandInId }} />
           </nav>
         }
-        handIn={handIn} studentId={user.id} now={new Date().getTime()} />
+        handIn={handIn} studentId={user.id} now={new Date().getTime()} lateClosed={await isLateClosed(periodHandInId)} />
       <ItemSteps here={{ kind: "handin", id: periodHandInId }} />
     </div>
   );

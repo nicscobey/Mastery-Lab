@@ -1,6 +1,6 @@
 "use client";
 
-import { GradeCategoryRow, PICK_CATEGORY, type CategoryChoice } from "@/app/ui/item-grading";
+import { GradeCategoryRow, PICK_CATEGORY, SemesterRow, type CategoryChoice } from "@/app/ui/item-grading";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState, useTransition } from "react";
 import { DateTimeInput } from "@/app/ui/assessment-periods";
@@ -8,6 +8,7 @@ import { ChoiceField, NotDefault, Row, SwitchField } from "@/app/ui/assessment-s
 import { BuilderShell } from "@/app/ui/builder-shell";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
+import type { ItemSemester } from "@/lib/semester-data";
 import { useToast } from "@/app/ui/toast";
 import { PickFromBank, QuestionEditor, QuestionList, QuestionTimeline } from "@/app/ui/video/video-questions";
 import { LinkProblem, PendingChanges, ReplaceVideo } from "@/app/ui/video/video-attention";
@@ -61,6 +62,7 @@ export function VideoBuilder({
   more,
   rowActions,
   activityId,
+  semester,
   questions,
   skills,
   categories,
@@ -76,6 +78,7 @@ export function VideoBuilder({
   breadcrumb: React.ReactNode;
   video: TeacherVideo;
   activityId: string;
+  semester: ItemSemester | null;
   questions: TeacherQuestion[];
   skills: VideoSkill[];
   categories: { id: string; name: string }[];
@@ -162,6 +165,7 @@ export function VideoBuilder({
         video: <VideoTabPanel courseId={courseId} video={video} questions={questions} skills={skills} teacherId={teacherId} />,
         settings: (
           <SettingsPanel
+            semesterRow={<SemesterRow courseId={courseId} activityId={activityId} semester={semester} disabled={video.archived} />}
             courseId={courseId}
             video={video}
             activityId={activityId}
@@ -462,6 +466,7 @@ function NoteField({ courseId, video, disabled }: { courseId: string; video: Tea
 // Settings
 
 function SettingsPanel({
+  semesterRow,
   courseId,
   video,
   activityId,
@@ -471,6 +476,7 @@ function SettingsPanel({
   category: savedCategory,
   onCategorySaved,
 }: {
+  semesterRow: React.ReactNode;
   courseId: string;
   video: TeacherVideo;
   activityId: string;
@@ -543,6 +549,7 @@ function SettingsPanel({
           </select>
         </Row>
       )}
+      {graded > 0 && semesterRow}
       {hasQuestions && (
         <>
           <Row

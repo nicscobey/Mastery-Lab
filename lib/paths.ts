@@ -27,19 +27,20 @@ export const classStudentsPath = (courseId: string, periodId?: string | null) =>
 /** The Grades tab; `period` selects one period, `unit` is a unit id, "none" or "all", `all` shows practice that isn't graded too. */
 export const classGradesPath = (
   courseId: string,
-  options: { period?: string | null; unit?: string | null; all?: boolean; filters?: GradeFilters } = {},
-) => withQuery(`/classes/${courseId}/grades`, { period: options.period, unit: options.unit, all: options.all ? "1" : null, ...(options.filters && filtersQuery(options.filters)) });
+  options: { period?: string | null; unit?: string | null; all?: boolean; semester?: number | null; filters?: GradeFilters } = {},
+) => withQuery(`/classes/${courseId}/grades`, { period: options.period, unit: options.unit, all: options.all ? "1" : null, semester: options.semester ? String(options.semester) : null, ...(options.filters && filtersQuery(options.filters)) });
 /** The Grades tab's CSV, with the same filters. */
 export const classGradesCsvPath = (
   courseId: string,
-  options: { period?: string | null; unit?: string | null; all?: boolean; filters?: GradeFilters } = {},
-) => withQuery(`/classes/${courseId}/grades/export`, { period: options.period, unit: options.unit, all: options.all ? "1" : null, ...(options.filters && filtersQuery(options.filters)) });
+  options: { period?: string | null; unit?: string | null; all?: boolean; semester?: number | null; filters?: GradeFilters } = {},
+) => withQuery(`/classes/${courseId}/grades/export`, { period: options.period, unit: options.unit, all: options.all ? "1" : null, semester: options.semester ? String(options.semester) : null, ...(options.filters && filtersQuery(options.filters)) });
 /** One student in a class. `period` keeps Previous / Next in the period you picked; `unit` is a unit id or "all". */
 export const studentPath = (
   courseId: string,
   studentId: string,
-  options: { period?: string | null; unit?: string | null } = {},
-) => withQuery(`/classes/${courseId}/students/${studentId}`, { period: options.period, unit: options.unit });
+  options: { period?: string | null; unit?: string | null; semester?: number | null } = {},
+) =>
+  withQuery(`/classes/${courseId}/students/${studentId}`, { period: options.period, unit: options.unit, semester: options.semester ? String(options.semester) : null });
 /** Class settings: gradebook categories and course defaults. */
 export const classSettingsPath = (courseId: string) => `/classes/${courseId}/settings`;
 /** The Syllabus tab (R4): the teacher's editor, or the student's reading page. */

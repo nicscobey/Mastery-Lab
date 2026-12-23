@@ -1,3 +1,5 @@
+import { savedText } from "@/lib/semester-close";
+import { termName } from "@/lib/semesters";
 import Link from "next/link";
 import { Fragment } from "react";
 import { LocalTime } from "@/app/ui/local-time";
@@ -35,7 +37,7 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
               Student
             </th>
             <th scope="col" className="grades-total" data-testid="class-grade-column">
-              <span className="block font-semibold">Class grade</span>
+              <span className="block font-semibold">{grades.semester ? `${termName(grades.semester)} grade` : "Class grade"}</span>
               <span className="grades-note">All units, scores you&rsquo;ve shared.</span>
             </th>
             {columns.map((c) => (
@@ -117,11 +119,17 @@ export function GradesTable({ grades, courseId }: { grades: ClassGrades; courseI
                   </th>
                   <td className="grades-total" data-testid="class-grade">
                     <Link
-                      href={`${studentPath(courseId, r.studentId, { period: selected?.id })}#class-grade`}
-                      aria-label={`${r.name}: class grade ${r.classGrade === null ? "not yet" : gradeText(r.classGrade)}, how it's worked out`}
+                      href={`${studentPath(courseId, r.studentId, { period: selected?.id, semester: grades.semester })}#class-grade`}
+                      aria-label={`${r.name}: class grade ${r.classGrade === null ? "not yet" : `${gradeText(r.classGrade)}${r.letter ? `, ${r.letter}` : ""}`}, how it's worked out`}
                       className="grades-link text-base font-bold"
                     >
                       {r.classGrade === null ? <span className="font-normal text-slate-500">None yet</span> : gradeText(r.classGrade)}
+                      {r.letter && <span className="ml-2" data-testid="letter">{r.letter}</span>}
+                      {r.beside && (
+                        <span className="block text-xs font-normal text-slate-600" data-testid="beside">
+                          {termName(r.beside.term)}: {savedText(r.beside)}
+                        </span>
+                      )}
                       {r.notShared > 0 && (
                         <span className="block text-xs font-normal text-slate-500">
                           {r.notShared === 1 ? "1 score not shared" : `${r.notShared} scores not shared`}
@@ -298,6 +306,8 @@ function Cell({
       {cell.toGrade && (cell.status === "graded" || cell.status === "late") && (
         <span className="block text-xs font-semibold text-brand-700">New version to grade</span>
       )}
+      {cell.otherSemester && <span className="block text-xs font-normal text-slate-600">Counts in {termName(cell.otherSemester)}</span>}
+      {cell.dropped && <span className="block text-xs font-normal text-slate-600">Dropped</span>}
     </Link>
   );
   return (

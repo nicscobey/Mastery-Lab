@@ -12,6 +12,7 @@ import { PracticeSkills, type SkillChoice } from "@/app/ui/practice-skills";
 import { PracticeUnitMenu } from "@/app/ui/practice-unit";
 import { ReviewClasses } from "@/app/ui/review-classes";
 import { requireTeacher } from "@/lib/auth";
+import { getItemSemester } from "@/lib/semester-data";
 import { getClassContent } from "@/lib/class-content";
 import { classPath, classUnitsPath, practicePath, practicePeriodPath, practicePreviewPath } from "@/lib/paths";
 import { practiceSettingsSummary, parsePracticeTab, practiceStatusTag, skillBlockers, skillsStatus, type PracticeTab } from "@/lib/practice-page";
@@ -58,6 +59,7 @@ async function Practice({ courseId, reviewId, tab: tabParam, isNew }: { courseId
   const now = new Date().getTime();
   const unit = content.units.find((u) => u.id === review.unitId) ?? null;
   const assignedCount = review.assignments.length;
+  const semester = await getItemSemester(settings.activityId);
   const tab = parsePracticeTab(tabParam, assignedCount > 0);
   const act = (op: Parameters<typeof reviewAction>[0]) => reviewAction.bind(null, op, review.id);
 
@@ -164,6 +166,7 @@ async function Practice({ courseId, reviewId, tab: tabParam, isNew }: { courseId
             courseId={courseId}
             reviewId={review.id}
             initial={settings}
+            semester={semester}
             defaults={page.defaults}
             categories={page.categories}
             sheets={SHEETS.map((s) => ({ id: s.id, title: s.title }))}

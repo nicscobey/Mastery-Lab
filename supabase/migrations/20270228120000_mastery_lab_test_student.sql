@@ -847,6 +847,101 @@ as $$
 $$;
 
 -- -----------------------------------------------------------------------------
+-- Semesters and letter grades: its ungraded work never holds up "My grades are
+-- ready", it has no saved semester grade, and the admin's counts leave it out.
+-- -----------------------------------------------------------------------------
+
+create or replace function private.term_left(p_course_id uuid, p_terms public.term_dates, p_term integer)
+returns jsonb
+language sql
+stable
+set search_path = ''
+as $$
+  with items as (
+    select it.item_id, it.activity_id, e.student_id
+      from private.item_terms(p_course_id, p_terms) it
+      join public.classes c on c.id = it.class_id and c.archived_at is null
+      join public.class_enrollments e on e.class_id = it.class_id and e.status = 'active'
+       and not private.is_test_student(e.student_id)
+     where p_term in (it.term, it.part)
+       and not exists (select 1 from public.excused_work ew where ew.activity_id = it.activity_id and ew.student_id = e.student_id)
+  ), hand_ins as (
+    select distinct on (v.assignment_id, v.student_id) v.id, g.total
+      from items i
+      join public.hand_in_assignments ha on ha.id = i.item_id and ha.archived_at is null
+      join public.hand_ins h on h.id = ha.hand_in_id and h.archived_at is null
+      join public.hand_in_versions v on v.assignment_id = ha.id and v.student_id = i.student_id
+      left join public.hand_in_grades g on g.version_id = v.id
+     order by v.assignment_id, v.student_id, v.version desc
+  ), tests as (
+    select distinct on (at.assignment_id, at.student_id) at.id
+      from items i
+      join public.assessment_assignments aa on aa.id = i.item_id and aa.archived_at is null
+      join public.assessment_attempts at on at.assignment_id = aa.id and at.student_id = i.student_id
+       and at.status <> 'in_progress' and not at.practice
+     order by at.assignment_id, at.student_id, at.attempt_number desc
+  )
+  select jsonb_build_object(
+    'to_grade', (select count(*) from hand_ins h where h.total is null),
+    'unshared', (select count(*) from hand_ins h where h.total is not null and not private.hand_in_released(h.id))
+              + (select count(*) from tests t where not private.results_released(t.id)));
+$$;
+
+create or replace function private.check_semester_grade(p_course_id uuid, p_grade jsonb)
+returns void
+language plpgsql
+stable
+set search_path = ''
+as $$
+begin
+  if jsonb_typeof(p_grade) is distinct from 'object'
+     or jsonb_typeof(p_grade -> 'percent') not in ('number', 'null')
+     or jsonb_typeof(p_grade -> 'letter') not in ('string', 'null')
+     or jsonb_typeof(p_grade -> 'detail') is distinct from 'object'
+     or jsonb_typeof(p_grade -> 'hidden') is distinct from 'array'
+     or pg_column_size(p_grade) > 65536
+     or not exists (select 1 from public.class_enrollments e join public.classes c on c.id = e.class_id
+                     where c.course_id = p_course_id and e.student_id = (p_grade ->> 'student_id')::uuid
+                       and not private.is_test_student(e.student_id)) then
+    perform private.deny();
+  end if;
+end;
+$$;
+
+create or replace function public.admin_grading()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := private.require_role('admin');
+begin
+  return (
+    with classes as (
+      select co.id, co.name, co.show_letters,
+             (select p.display_name from public.profiles p where p.id = co.teacher_id) as teacher,
+             (select count(distinct e.student_id) from public.class_enrollments e join public.classes c on c.id = e.class_id
+               where c.course_id = co.id and c.archived_at is null and e.status = 'active'
+                 and not private.is_test_student(e.student_id)) as students,
+             cg.course_id is not null as own, cg.settings, cg.draft
+        from public.courses co
+        left join public.course_grading cg on cg.course_id = co.id
+       where co.archived_at is null and co.school_year = private.current_school_year())
+    select jsonb_build_object(
+      'default', private.default_grading(),
+      'settings', sg.settings,
+      'draft', sg.draft,
+      'classes', (select coalesce(jsonb_agg(jsonb_build_object(
+                           'id', k.id, 'name', k.name, 'teacher', k.teacher, 'students', k.students, 'letters', k.show_letters,
+                           'own', k.own, 'settings', coalesce(k.settings, '{}'::jsonb), 'draft', k.draft)
+                           order by k.name, k.teacher, k.id), '[]'::jsonb) from classes k))
+      from public.school_grading sg);
+end;
+$$;
+
+-- -----------------------------------------------------------------------------
 -- 6. Privileges ("create or replace" keeps the rest as they were)
 -- -----------------------------------------------------------------------------
 

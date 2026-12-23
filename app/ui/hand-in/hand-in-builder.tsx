@@ -1,7 +1,7 @@
 "use client";
 
 import { askConfirm } from "@/app/ui/confirm";
-import { GradeCategoryRow, PICK_CATEGORY, type CategoryChoice } from "@/app/ui/item-grading";
+import { GradeCategoryRow, PICK_CATEGORY, SemesterRow, type CategoryChoice } from "@/app/ui/item-grading";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { DateTimeInput } from "@/app/ui/assessment-periods";
@@ -10,6 +10,7 @@ import { BuilderShell } from "@/app/ui/builder-shell";
 import { inputClass, primaryButtonClass, secondaryButtonClass } from "@/app/ui/form-styles";
 import { LocalTime } from "@/app/ui/local-time";
 import { SavedCheck, useAutosave } from "@/app/ui/save-status";
+import type { ItemSemester } from "@/lib/semester-data";
 import { FullEditor } from "@/app/ui/editor/full-editor";
 import { useFileUploads } from "@/app/ui/use-file-uploads";
 import { instructionsHasContent } from "@/lib/instructions";
@@ -48,6 +49,7 @@ export function HandInBuilder({
   unassigned,
   students,
   activityId,
+  semester,
   categories,
   categoryId: savedCategoryId,
   initialTab,
@@ -64,6 +66,7 @@ export function HandInBuilder({
   unassigned: { id: string; label: string }[];
   students: HandInStudentRow[];
   activityId: string;
+  semester: ItemSemester | null;
   /** The class's gradebook categories (none: it just counts), and the hand-in's. */
   categories: CategoryChoice[];
   categoryId: string | null;
@@ -113,6 +116,7 @@ export function HandInBuilder({
         instructions: <InstructionsPanel courseId={courseId} handIn={handIn} />,
         settings: (
           <SettingsPanel
+            semesterRow={<SemesterRow courseId={courseId} activityId={activityId} semester={semester} disabled={handIn.archived} />}
             courseId={courseId}
             handIn={handIn}
             points={points}
@@ -177,6 +181,7 @@ function InstructionsPanel({ courseId, handIn }: { courseId: string; handIn: Tea
 // Settings
 
 function SettingsPanel({
+  semesterRow,
   courseId,
   handIn,
   points,
@@ -187,6 +192,7 @@ function SettingsPanel({
   setSharpness,
   category,
 }: {
+  semesterRow: React.ReactNode;
   courseId: string;
   handIn: TeacherHandIn;
   points: number;
@@ -258,6 +264,7 @@ function SettingsPanel({
         )}
       </Row>
       {category.categories.length > 0 && <GradeCategoryRow {...category} disabled={disabled} />}
+      {semesterRow}
       <RubricEditor
         courseId={courseId}
         handInId={handIn.id}

@@ -9,6 +9,8 @@ import { GradeFilterBar } from "@/app/ui/grade-filter-bar";
 import { GroupByPeriod } from "@/app/ui/grade-view-controls";
 import { GradesFilters } from "@/app/ui/grades-filters";
 import { GradesTable } from "@/app/ui/grades-table";
+import { SemesterClosing } from "@/app/ui/semester-closing";
+import { SemesterChips } from "@/app/ui/semester-chips";
 import { PeriodChips } from "@/app/ui/period-chips";
 import { StudentClassGone, StudentClassHeader } from "@/app/ui/student-class";
 import { ToastProvider } from "@/app/ui/toast";
@@ -16,6 +18,9 @@ import { UncategorizedItems } from "@/app/ui/uncategorized-items";
 import { requireUser } from "@/lib/auth";
 import { getMyClassGrade } from "@/lib/class-grade-data";
 import { filterCount, NO_FILTERS, type GradeFilters } from "@/lib/grade-filters";
+import { dropLines } from "@/lib/drop-lowest";
+import { termName, type Term } from "@/lib/semesters";
+import { scaleText } from "@/lib/letters";
 import { getClassGrades, readGradesQuery, type GradesQuery } from "@/lib/grades-data";
 import { classGradesCsvPath, classGradesPath, classSettingsPath } from "@/lib/paths";
 import { formatSchoolYear } from "@/lib/school-year";
@@ -44,7 +49,7 @@ export default function GradesPage({ params, searchParams }: PageProps<"/classes
 
 async function Grades({ courseId, query }: { courseId: string; query: GradesQuery }) {
   const user = await requireUser();
-  if (!user.isTeacher) return <StudentGrades studentId={user.id} id={courseId} />;
+  if (!user.isTeacher) return <StudentGrades studentId={user.id} id={courseId} semester={query.semester ?? null} />;
   const grades = await getClassGrades(user.id, courseId, query);
   if (!grades) notFound();
   const { content, periods, selected, unit, onlyGraded } = grades;
@@ -52,7 +57,7 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
   // Every link keeps the other filters.
   const { filters, options } = grades;
   const filtered = filterCount(filters) > 0;
-  const view = { period: selected?.id ?? null, unit, all: !onlyGraded };
+  const view = { period: selected?.id ?? null, unit, all: !onlyGraded, semester: grades.semester };
   const href = (change: Partial<typeof view> & { filters?: GradeFilters }) => classGradesPath(courseId, { ...view, filters, ...change });
   const unitHref = Object.fromEntries(
     [...content.units.map((u) => u.id), "none", "all"].map((id) => [id, href({ unit: id, filters: { ...filters, items: [] } })]),
@@ -86,6 +91,13 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
         <>
           <div className="flex flex-wrap items-center justify-between gap-3 sideways:flex-nowrap">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 sideways:flex-nowrap sideways:gap-x-3">
+              {grades.semester && (
+                <SemesterChips
+                  terms={grades.semesters}
+                  selected={grades.semester}
+                  hrefFor={(t) => href({ semester: t, unit: "all", filters: { ...filters, items: [] } })}
+                />
+              )}
               <GradesFilters
                 key={String(onlyGraded)}
                 units={content.units}
@@ -105,6 +117,10 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
             )}
           </div>
 
+          {grades.closing && (
+            <SemesterClosing key={JSON.stringify([grades.closing.term, grades.closing.readyAt, grades.closing.closedAt])} courseId={courseId} closing={grades.closing} />
+          )}
+
           {periods.length === 0 ? (
             <Empty>This class has no open periods yet.</Empty>
           ) : grades.practiceInUnit === 0 ? (
@@ -113,7 +129,7 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
             </Empty>
           ) : !anyItems ? (
             <Empty>
-              Nothing in {grades.unitTitle} counts for a grade yet.{" "}
+              Nothing in {grades.unitTitle} counts {grades.semester ? `in ${termName(grades.semester)}` : "for a grade"} yet.{" "}
               <Link href={href({ all: true })} className="font-medium text-brand-700 hover:text-brand-800">
                 Show everything
               </Link>
@@ -126,12 +142,14 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
             <>
               <UncategorizedItems courseId={courseId} items={grades.uncategorized} categories={grades.setup.categories} />
               <p className="text-sm text-slate-600 sideways:order-last" data-testid="class-grade-rule">
-                <span className="font-medium text-slate-900">Class grade:</span>{" "}
+                <span className="font-medium text-slate-900">{grades.semester ? `${termName(grades.semester)} grade` : "Class grade"}:</span>{" "}
                 {grades.setup.categories.length === 0
                   ? "points earned out of points possible."
                   : grades.setup.weighted
                     ? `${grades.setup.categories.map((c) => `${c.name} ${c.weight}%`).join(" · ")}. In each, points earned out of points possible.`
                     : "points earned out of points possible; categories only group the items."}{" "}
+                {dropLines(grades.setup.categories).map((l) => `${l} `)}
+                {grades.setup.letters && `Letters: ${scaleText(grades.setup.letters.scale)}. `}
                 Work counts once it&rsquo;s handed in, graded and shared, due or not. Missing work counts once it&rsquo;s past due.{" "}
                 <Link href={classSettingsPath(courseId)} className="font-medium text-brand-700 hover:text-brand-800">
                   Change in Settings
@@ -171,18 +189,18 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
 }
 
 /** The student's own grades in this class. */
-async function StudentGrades({ studentId, id }: { studentId: string; id: string }) {
+async function StudentGrades({ studentId, id, semester }: { studentId: string; id: string; semester: Term | null }) {
   const found = await resolveStudentClass(studentId, id);
   if (!found) notFound();
   if (found.kind === "period") redirect(classGradesPath(found.courseId));
   if (found.status !== "active") return <StudentClassGone name={found.name} archived={found.status === "archived"} />;
-  const [courses, grade] = await Promise.all([getStudentCourses(studentId), getMyClassGrade(id)]);
+  const [courses, grade] = await Promise.all([getStudentCourses(studentId), getMyClassGrade(id, semester)]);
   const course = courses.find((c) => c.id === id);
   if (!course) notFound();
   return (
     <div className="space-y-6">
       <StudentClassHeader course={course} tab="grades" />
-      <MyGrades g={grade} />
+      <MyGrades g={grade} courseId={id} />
     </div>
   );
 }
