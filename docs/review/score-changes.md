@@ -1,6 +1,6 @@
 # Fill in empty scores, curve scores, hide scores (Nic, Dec 22)
 
-On a branch from `claude/project-thread-g6ai23` (column widths and item menus).
+Branch `claude/project-thread-g6ai23`, from `main` (`8d314a4`).
 Three more choices in an item's menu on **Grades**. The design is in
 `docs/grade-changes-design.md`. **Not run yet:** see Checks. Not to go live until
 Nic has seen how they work.

@@ -25,14 +25,20 @@ Each has a recommended answer in the place named.
 9. ~~Cleaning up unused picture files~~ **Answered Dec 20: clean up.**
    Built on `picture-cleanup` (below).
 
-# Gradebook column widths and item menus (Dec 22, 2026)
+# Fill in, curve and hide scores (Dec 22, 2026)
+
+Branch `claude/project-thread-g6ai23`. Review and hand test:
+`docs/review/score-changes.md`. Two migrations, database first. Nic sees how
+these work before they go live.
+
+# Gradebook column widths and item menus (Dec 22, 2026): live
 
 Branch `claude/project-thread-g6ai23` (on `main`). Drag a heading's edge on
 Grades to change its column's width, and open the menu on it for due dates,
 sorting, messaging and more. No migration. See
 `gradebook-column-widths.md`.
 
-# Dragging in Units, and labs only when assigned (Dec 22, 2026)
+# Dragging in Units, and labs only when assigned (Dec 22, 2026): live
 
 Branch `claude/project-thread-i9mjx3`. Review and hand test:
 `docs/review/units-drag-labs.md`. One migration; the database can go first.
@@ -41,7 +47,7 @@ Branch `claude/project-thread-i9mjx3`. Review and hand test:
 - Students do only the labs their teacher assigns: no Labs page or free play.
 - A big class with no current unit opens only its first unit, so Units loads faster.
 
-# Sizes, gray text and scrolling (Dec 22, 2026)
+# Sizes, gray text and scrolling (Dec 22, 2026): live
 
 Branch `claude/project-thread-gg6uio`. Review: `docs/review/look-sizes.md`.
 No migrations.

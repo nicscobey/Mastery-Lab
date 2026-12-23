@@ -223,8 +223,9 @@ its own design doc before any code. Build in this order:
 - Type scores down a column like a spreadsheet (paper work); arrow keys
   move, Enter opens the panel.
 - Overall grade override per student, with a reason.
-- **Next** (Nic, Dec 22), in each item's menu on Grades: Fill in empty scores,
-  Curve scores (both with a preview and Undo) and Hide scores from students.
+- **Built, not live** (Nic, Dec 22; `docs/review/score-changes.md`), in each
+  item's menu on Grades: Fill in empty scores, Curve scores (both with a
+  preview and Undo) and Hide scores from students.
 - Download everyone's hand-ins for one item at once.
 - **Built, not live** (branch `claude/project-thread-g6ai23`,
   `docs/review/gradebook-feedback.md`): filters (Missing, Late and more),

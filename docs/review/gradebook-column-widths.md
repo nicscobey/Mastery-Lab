@@ -1,6 +1,7 @@
 # Gradebook column widths and item menus (Nic, Dec 22)
 
 Branch `claude/project-thread-g6ai23`, from `main` (`80db254`, the new look).
+**Live Dec 22, 2026** (`8d314a4`), with Units dragging and the look's size fixes.
 
 On **Grades**, a teacher can drag the right edge of any heading to make its
 column wider or narrower. The others keep their width. **Reset column widths**,
