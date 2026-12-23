@@ -79,7 +79,8 @@ export async function prepareWord(file: File, room: number): Promise<{ pages: Pr
     const pages: PreparedWordPage[] = [];
     for (const section of body.querySelectorAll<HTMLElement>(":scope section")) {
       const style = getComputedStyle(section);
-      const [width, total] = [section.offsetWidth, section.offsetHeight];
+      // Rounded up: a part of a pixel left out would shave the last line.
+      const [width, total] = [section.offsetWidth, Math.ceil(section.getBoundingClientRect().height)];
       const pageHeight = Math.min(px(style.minHeight) || total, total);
       const [top, bottom] = [px(style.paddingTop), px(style.paddingBottom)];
       if (width === 0 || total === 0) continue;

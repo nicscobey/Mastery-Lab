@@ -56,6 +56,9 @@ export function cutPages({
     cuts.push({ from, height, at: top });
     from += height;
   }
+  // The margins hold the header and footer, and the last line's tails.
+  cuts[0] = { from: 0, height: cuts[0].height + top, at: 0 };
+  cuts[cuts.length - 1].height += bottom;
   return cuts;
 }
 

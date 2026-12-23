@@ -49,19 +49,22 @@ const text = (gap: (row: number) => boolean) => (from: number, height: number) =
 test("a long run is cut between lines, and every row lands on exactly one page", () => {
   const cuts = cutPages({ width: 20, total: 500, pageHeight: 200, top: 20, bottom: 20, pixels: text((row) => row % 12 >= 9) });
   assert.ok(cuts.length >= 3);
-  let next = 20;
-  for (const c of cuts) {
+  let next = 0;
+  for (const [i, c] of cuts.entries()) {
+    // The header's margin is on the first page, the footer's on the last.
+    const [first, last] = [i === 0, i === cuts.length - 1];
     assert.equal(c.from, next);
-    assert.equal(c.at, 20);
-    assert.ok(c.height > 0 && c.height <= 160);
+    assert.equal(c.at, first ? 0 : 20);
+    assert.ok(c.height > 0 && c.height <= 160 + (first ? 20 : 0) + (last ? 20 : 0));
+    assert.ok(c.at + c.height <= 200, "fits on the page");
     next = c.from + c.height;
-    if (next < 480) assert.ok((next - 1) % 12 >= 9, `cut at ${next} is inside a line`);
+    if (!last) assert.ok((next - 1) % 12 >= 9, `cut at ${next} is inside a line`);
   }
-  assert.ok(Math.abs(next - 480) <= 1);
+  assert.equal(next, 500);
 });
 
 test("one page stays whole; a page with no gap is still cut and still ends", () => {
   assert.deepEqual(cutPages({ width: 20, total: 200, pageHeight: 200, top: 20, bottom: 20, pixels: text(() => false) }), [{ from: 0, height: 200, at: 0 }]);
   const solid = cutPages({ width: 20, total: 700, pageHeight: 200, top: 20, bottom: 20, pixels: text(() => false) });
-  assert.equal(solid.reduce((n, c) => n + c.height, 0), 660);
+  assert.equal(solid.reduce((n, c) => n + c.height, 0), 700);
 });

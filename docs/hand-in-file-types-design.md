@@ -33,7 +33,9 @@ Why this way:
 
 What it can't do: a font the student's computer doesn't have looks different, a
 page can break in a slightly different place than in Word, and text in the
-pages can't be selected. The original is there for all three.
+pages can't be selected. The original is there for all three. When the file has
+no page breaks of its own (Google Docs), its header is on the first page and its
+footer on the last, not on every page.
 
 Only `.docx`. The older `.doc` can't be opened in a browser; the student is told
 how to save it as `.docx`.
