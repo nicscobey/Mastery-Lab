@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { closeTour } from "./helpers";
 import { authFile, seed } from "./seed-data";
 
@@ -24,6 +25,31 @@ const open = async (browser: Browser, who: "teacher" | "student", url: string, v
   await closeTour(page);
   return page;
 };
+
+/** The report with 150 numbered lines and no page breaks, a header and a footer; the parts to look for each in their own color. */
+function longReport() {
+  const files = unzipSync(readFileSync(report));
+  const edit = (name: string, change: (xml: string) => string) => {
+    const xml = strFromU8(files[name]);
+    const next = change(xml);
+    if (next === xml) throw new Error(`${name} didn't change`);
+    files[name] = strToU8(next);
+  };
+  const line = (text: string, color?: string) =>
+    `<w:p><w:r>${color ? `<w:rPr><w:color w:val="${color}"/><w:sz w:val="48"/></w:rPr>` : ""}<w:t>${text}</w:t></w:r></w:p>`;
+  const lines = Array.from({ length: 150 }, (_, i) => line(`Line ${i + 1} gypq`, i === 0 ? "FF00FF" : i === 149 ? "00B000" : undefined)).join("");
+  const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  files["word/header1.xml"] = strToU8(`<?xml version="1.0" encoding="UTF-8"?><w:hdr ${ns}>${line("Avery, period 2", "FF0000")}</w:hdr>`);
+  files["word/footer1.xml"] = strToU8(`<?xml version="1.0" encoding="UTF-8"?><w:ftr ${ns}>${line("End of report", "0000FF")}</w:ftr>`);
+  const rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  edit("word/_rels/document.xml.rels", (x) =>
+    x.replace("</Relationships>", `<Relationship Id="rIdH" Type="${rel}/header" Target="header1.xml"/><Relationship Id="rIdF" Type="${rel}/footer" Target="footer1.xml"/></Relationships>`));
+  edit("[Content_Types].xml", (x) =>
+    x.replace("</Types>", ["header", "footer"].map((k) => `<Override ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${k}+xml" PartName="/word/${k}1.xml"/>`).join("") + "</Types>"));
+  edit("word/document.xml", (x) =>
+    x.replace(/<w:body>[\s\S]*<w:sectPr>/, `<w:body>${lines}<w:sectPr><w:headerReference w:type="default" r:id="rIdH"/><w:footerReference w:type="default" r:id="rIdF"/>`));
+  return { name: "long-report.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", buffer: Buffer.from(zipSync(files)) };
+}
 
 let work = { handIn: "", assignment: "", resource: "" };
 let pages = 0;
@@ -133,5 +159,50 @@ test("5. at phone width, the page for a Word file fits the screen", async ({ bro
   await expect(cards(page)).toHaveCount(pages);
   await expect(page.getByTestId("word-note")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  await page.context().close();
+});
+
+test("6. a long Word file loses nothing: its header, its footer and its last line are all there", async ({ browser }) => {
+  const file = path.join(__dirname, "open-work-fixture.mjs");
+  const long = JSON.parse(execFileSync("node", [file, chem.id, p2.id, `Long ${test.info().project.name}`], { encoding: "utf8" })) as typeof work;
+  const teacher = await open(browser, "teacher", `/classes/${chem.id}/hand-ins/${long.handIn}?tab=settings`);
+  await types(teacher).getByLabel("Word files").check();
+  await teacher.getByTestId("save-changes").click();
+  await expect(teacher.getByTestId("unsaved-count")).toHaveCount(0);
+  await teacher.context().close();
+
+  const page = await open(browser, "student", `/hand-ins/${long.assignment}`);
+  await page.getByTestId("file-input").setInputFiles(longReport());
+  await expect(page.getByTestId("draft-status")).toHaveText("✓ Saved as a draft", { timeout: 40_000 });
+  await expect(cards(page).nth(2)).toBeVisible();
+  const count = await cards(page).count();
+  // On each page: the rows (first to last) with each color on them.
+  const found: Record<string, number>[] = [];
+  for (let i = 0; i < count; i++) {
+    const img = cards(page).nth(i).getByRole("img", { name: `Page ${i + 1}` });
+    await expect.poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    found.push(await img.evaluate(async (el) => {
+      const bmp = await createImageBitmap(await (await fetch((el as HTMLImageElement).src)).blob());
+      const canvas = Object.assign(document.createElement("canvas"), { width: bmp.width, height: bmp.height });
+      const g = canvas.getContext("2d")!;
+      g.drawImage(bmp, 0, 0);
+      const { data } = g.getImageData(0, 0, bmp.width, bmp.height);
+      const is = {
+        header: (r: number, gr: number, b: number) => r > 150 && r - gr > 70 && r - b > 70,
+        footer: (r: number, gr: number, b: number) => b > 150 && b - gr > 70 && b - r > 70,
+        first: (r: number, gr: number, b: number) => r - gr > 70 && b - gr > 70,
+        last: (r: number, gr: number, b: number) => gr - r > 50 && gr - b > 50,
+      };
+      return Object.fromEntries(Object.entries(is).map(([name, test]) => {
+        const rows: number[] = [];
+        for (let p = 0; p < data.length; p += 4) if (test(data[p], data[p + 1], data[p + 2])) rows.push(Math.floor(p / 4 / bmp.width));
+        return [name, rows.length ? rows[rows.length - 1] - rows[0] + 1 : 0];
+      }));
+    }));
+  }
+  const on = (name: string) => found.flatMap((f, i) => (f[name] > 0 ? [i + 1] : []));
+  expect({ header: on("header"), first: on("first"), last: on("last"), footer: on("footer") }).toEqual({ header: [1], first: [1], last: [count], footer: [count] });
+  // The last line is as tall as the first: its tails aren't cut off.
+  expect(Math.abs(found[count - 1].last - found[0].first)).toBeLessThanOrEqual(2);
   await page.context().close();
 });

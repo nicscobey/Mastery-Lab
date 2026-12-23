@@ -35,8 +35,15 @@ async function answerConfirm(page: Page, button: string, message?: string | RegE
 
 /** Work students can open: its changes wait in the bar until this (app/ui/save-changes.tsx). */
 export async function saveChanges(page: Page) {
+  // The page then fetches itself again. Wait for that too: WebKit cancels it when a goto comes first,
+  // and Next.js answers a cancelled one by loading the old page over the new one.
+  const refreshed = page.waitForResponse(async (r) => {
+    const h = await r.request().allHeaders();
+    return r.request().method() === "GET" && h.rsc === "1" && !h["next-router-prefetch"] && new URL(r.url()).pathname === new URL(page.url()).pathname;
+  });
   await page.getByTestId("save-bar").getByTestId("save-changes").click();
   await expect(page.getByTestId("saved-bar")).toBeVisible();
+  await (await refreshed).finished();
 }
 
 /** Opens a unit's ⋯ menu and picks an item. */

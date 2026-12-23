@@ -33,7 +33,7 @@ Branch `claude/class-overview`, on `claude/question-types` (`609b800`). Review a
 - A class opens on Overview for students and parents: unit, dates, work, skills, you.
 - Your own first tab is now Dashboard; the new Overview tab is where you fill it in.
 
-# Slimmer sizes everywhere (Dec 23, 2026)
+# Slimmer sizes everywhere (Dec 23, 2026): live
 
 Branch `claude/slimmer-sizes`, on top of `save-changes`. Review and hand test:
 `docs/review/slimmer-sizes.md`. No migrations.
@@ -41,7 +41,7 @@ Branch `claude/slimmer-sizes`, on top of `save-changes`. Review and hand test:
 - Headings, tabs, buttons and spacing are smaller on every page; normal text stays 14 px.
 - Touch screens keep full-size buttons.
 
-# Fairer checking of fill in the blanks and number answers (Dec 23, 2026)
+# Fairer checking of fill in the blanks and number answers (Dec 23, 2026): live
 
 Branch `claude/question-types`, on top of `save-changes`. Review and hand test:
 `docs/review/question-types.md`. One migration, database first.

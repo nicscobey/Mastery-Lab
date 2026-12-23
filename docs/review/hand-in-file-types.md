@@ -57,6 +57,12 @@ database tests and 81 browser tests again, for what the two share. One test in
 `safe-fetch.test.ts` can't run in that container (no network). Older tests
 changed only for new words: 52, `settings.test.ts`, `hand-ins.test.mjs`.
 
+**Found on the Mac, in WebKit, and fixed before going live:** the pages came out at half
+size with the top missing, because Safari doesn't scale positioned parts through a picture's
+viewBox. They're now scaled with a transform. A file with no page breaks also lost its
+header and footer, in every browser; they're now on its first and last page. New in spec
+56: a file of 150 lines keeps its header, its footer and its whole last line.
+
 **Left:** Safari (the Mac runs specs 52, 53 and 56 in WebKit, the new one included; drawing
 a Word file is the part to watch there), the full GitHub checks, Mac-only.
 
