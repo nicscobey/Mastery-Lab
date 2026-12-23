@@ -1,7 +1,7 @@
 # Fill in empty scores, curve scores, hide scores (Nic, Dec 22)
 
 Branch `claude/project-thread-g6ai23`, on top of the first release
-(`faster-big-grades`). It goes live with faster class tabs
+(`faster-big-grades`). **Live Dec 23, 2026** (`99bc214`), with faster class tabs
 (`class-tabs-load-less.md`) and the mirrored camera (`hand-in-mirror.md`).
 
 Three more choices in an item's menu on **Grades**. The design is in
@@ -44,8 +44,12 @@ select (select relrowsecurity from pg_class where oid = 'public.score_changes'::
 
 ## Checks
 
-- GitHub, on `d44326b`, before this release was combined: 613 passed, 0 failed.
-- **Not run yet:** the Mac-only tests on the final commit, needed before a deploy.
+On `99bc214`, the whole release:
+
+- GitHub: 622 passed, 0 failed (run 51274841325). `44-unit-videos` test 2 failed
+  once and passed on its rerun: it reloaded the page while the video's place was
+  still being saved.
+- Mac-only: 63 passed, 0 failed.
 
 ## Hand test
 
