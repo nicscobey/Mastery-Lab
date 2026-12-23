@@ -21,6 +21,7 @@ import { filterCount, NO_FILTERS, type GradeFilters } from "@/lib/grade-filters"
 import { dropLines } from "@/lib/drop-lowest";
 import { termName, type Term } from "@/lib/semesters";
 import { scaleText } from "@/lib/letters";
+import { getLatePolicy } from "@/lib/gradebook-data";
 import { getClassGrades, readGradesQuery, type GradesQuery } from "@/lib/grades-data";
 import { classGradesCsvPath, classGradesPath, classSettingsPath } from "@/lib/paths";
 import { formatSchoolYear } from "@/lib/school-year";
@@ -50,8 +51,9 @@ export default function GradesPage({ params, searchParams }: PageProps<"/classes
 async function Grades({ courseId, query }: { courseId: string; query: GradesQuery }) {
   const user = await requireUser();
   if (!user.isTeacher) return <StudentGrades studentId={user.id} id={courseId} semester={query.semester ?? null} />;
-  const grades = await getClassGrades(user.id, courseId, query, { testStudents: true });
+  const [grades, late] = await Promise.all([getClassGrades(user.id, courseId, query, { testStudents: true }), getLatePolicy(courseId).catch(() => null)]);
   if (!grades) notFound();
+  const policy = late?.applied ?? null;
   const { content, periods, selected, unit, onlyGraded } = grades;
 
   // Every link keeps the other filters.
@@ -173,11 +175,11 @@ async function Grades({ courseId, query }: { courseId: string; query: GradesQuer
                 </Empty>
               ) : (
                 <ToastProvider>
-                  <GradesTable grades={grades} courseId={courseId} />
+                  <GradesTable grades={grades} courseId={courseId} policy={policy} />
                 </ToastProvider>
               )}
               <p className="text-xs text-slate-500">
-                Click a cell to open that student&rsquo;s work. To excuse work, point at its cell and press Excuse, or move to the cell with Tab and type EX: it stops counting, and any score is kept. <span className="max-sm:hidden sideways:hidden">Drag the right edge of a heading to make its column wider or narrower. </span>&ldquo;—&rdquo; means not assigned or not in the period
+                What you enter sits beside the student&rsquo;s own score, which is always kept. A score typed over theirs stays until you take it away; one typed where there was none gives way to their real score. A small corner mark means you entered it. To open a student&rsquo;s work, open the cell&rsquo;s details. <span className="max-sm:hidden sideways:hidden">Drag the right edge of a heading to make its column wider or narrower. </span>&ldquo;—&rdquo; means not assigned or not in the period
                 then. Columns follow the order of the unit. Filters hide rows and columns; they never change a grade or an average. Only this school year is shown.
               </p>
             </>

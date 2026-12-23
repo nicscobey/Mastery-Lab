@@ -130,11 +130,11 @@ test.describe("levels and rows", () => {
     await page.goto(`/classes/${earth.id}/grades?unit=all`);
     await settled(page);
     const bodies = await page.locator(".grades-table tbody").evaluateAll((all) =>
-      all.map((b) => [...b.querySelectorAll("tr")].map((r) => ({ key: r.classList.contains("grades-bar"), fills: [...new Set([...r.children].map((x) => getComputedStyle(x).backgroundColor))] }))),
+      all.map((b) => [...b.querySelectorAll("tr")].map((r) => ({ key: r.classList.contains("grades-bar"), fills: [...new Set([...r.children].filter((x) => !(x as HTMLElement).dataset.status).map((x) => getComputedStyle(x).backgroundColor))] }))),
     );
     expect(bodies.length).toBeGreaterThan(0);
     for (const rows of bodies) {
-      // One solid color across each row, so scores can't show through the names that stay in view.
+      // One solid color across each row (but for Late, Missing and Excused cells, which have their own), so scores can't show through the names that stay in view.
       for (const r of rows.filter((x) => x.key)) expect(r.fills).toEqual([navy]);
       rows.filter((x) => !x.key).forEach((r, i) => expect(r.fills).toEqual([i % 2 ? gray : white]));
     }

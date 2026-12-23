@@ -131,7 +131,7 @@ test.describe("teacher", () => {
     await page.setViewportSize({ width: 390, height: 800 });
     await page.goto(gradesUrl);
     await ready(page);
-    await page.getByRole("table").evaluate((t) => t.parentElement!.scrollTo({ left: 110 }));
+    await page.getByRole("grid").evaluate((t) => t.parentElement!.scrollTo({ left: 110 }));
     await button(page).click();
     await onScreen(page, "column-menu");
     const box = (await menu(page).boundingBox())!;

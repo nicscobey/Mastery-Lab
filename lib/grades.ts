@@ -4,7 +4,7 @@
 // comes from the gradebook_cells and lab_gradebook_cells views.
 
 import type { GradeView } from "@/lib/grade-view";
-import type { ScoreChange } from "@/lib/score-changes";
+import { markOf, type ScoreChange } from "@/lib/score-changes";
 import type { Place } from "@/lib/semesters";
 
 /**
@@ -72,9 +72,9 @@ export type GradeCell = {
   keptPct?: number | null;
   /** Scored, and the student can't see it yet: not in their averages until it's shared. */
   unshared?: boolean;
-  /** The teacher filled in or curved it (lib/score-changes.ts), and what it counts as then. */
+  /** What the teacher entered (lib/score-changes.ts), and what it counts as then: null when it doesn't. */
   change?: ScoreChange | null;
-  changed?: { word: "Filled in" | "Curved"; pct: number } | null;
+  changed?: { word: "Filled in" | "Curved" | "Entered"; pct: number | null } | null;
   /** Left out of the class grade by "drop the lowest". */
   dropped?: boolean;
   /** Counts in this semester, not the one shown. */
@@ -97,16 +97,14 @@ export const scoreText = (pct: number, show?: ShownAs) =>
  * A cell in words (decisions 1, 3, 4): "Proficient", "2 of 3 skills",
  * "Not started" before the deadline or for formative practice; the grade
  * ("67%") or "Missing" after it; "Late: 100%" when late work raised the share.
- * Null means the student had no row: "—". `show` writes scores as points or as
+ * Only the student's own work: cellLook (lib/grade-entry.ts) adds what the teacher
+ * entered. Null means the student had no row: "—". `show` writes scores as points or as
  * a percent; without it, a test is points and the rest percent.
  */
-export function cellText(cell: GradeCell | null, show?: ShownAs): { main: string; late: string | null; note?: string } {
+export function cellText(cell: GradeCell | null, show?: ShownAs): { main: string; late: string | null } {
   if (!cell) return { main: "—", late: null };
-  if (cell.changed) {
-    const was = cellText({ ...cell, changed: null }, show);
-    return { main: scoreText(cell.changed.pct, show), late: cell.changed.word === "Curved" ? was.late : null, note: `${cell.changed.word} · was ${was.main}` };
-  }
-  if (cell.status === "excused") return { main: cell.keptPct == null ? "Excused" : `Excused (scored ${scoreText(cell.keptPct, show)})`, late: null };
+  // A score excused work had is kept, and never shown here (Nic, Dec 23).
+  if (cell.status === "excused") return { main: "Excused", late: null };
   if (cell.policyOn) return policyCellText(cell, show);
   const late = cell.latePct === null ? null : `Late: ${scoreText(cell.latePct, show)}`;
   switch (cell.status) {
@@ -165,6 +163,19 @@ function policyCellText(cell: GradeCell, show?: ShownAs): { main: string; late: 
       return cellText({ ...cell, policyOn: false }, show);
   }
 }
+
+/** Missing: what the teacher picked, else what the due date made it. A score typed there leaves it Missing until they say otherwise. */
+export const isMissing = (cell: GradeCell | null): boolean => !!cell && (markOf(cell.status, cell.change) ? markOf(cell.status, cell.change)!.is === "missing" : cell.status === "missing");
+/** Late, the same way. Practice that only got better after Due isn't. */
+export const isLate = (cell: GradeCell | null): boolean => {
+  if (!cell || cell.status === "excused") return false;
+  const mark = markOf(cell.status, cell.change);
+  return mark ? mark.is === "late" : cell.status === "late" || cell.status === "late_score_pending" || (cell.lateDeduction ?? 0) > 0;
+};
+
+/** Late, or some of it done late: what the Late filter and the export's count go by. */
+export const anyLate = (cell: GradeCell | null): boolean =>
+  isLate(cell) || (!!cell && cell.status !== "excused" && cell.latePct !== null && !markOf(cell.status, cell.change));
 
 /** A cell's grade once it's settled: past due (class averages count sooner: itemGrade in lib/class-grade.ts), Missing as its grade (0 without a policy); null when it doesn't count. */
 export function countedGrade(cell: Pick<GradeCell, "status" | "gradePct"> | null): number | null {
@@ -261,7 +272,7 @@ export function gradesCsv({ columns, rows, averageLabel, withClassGrade = false,
     // A test counts as its percent once submitted (Missing: 0); empty before.
     // Excused work is EX, as in Canvas.
     const values = r.cells.map((c) =>
-      c?.status === "excused" ? "EX" : c?.changed ? number(c.changed.pct) : !c || c.status === "score_pending" || c.status === "late_score_pending" || (c.kind === "test" && c.status !== "submitted" && c.status !== "missing")
+      c?.status === "excused" ? "EX" : c?.changed ? (c.changed.pct === null ? "" : number(c.changed.pct)) : !c || c.status === "score_pending" || c.status === "late_score_pending" || (c.kind === "test" && c.status !== "submitted" && c.status !== "missing")
         ? ""
         : number(c.status === "complete" ? 100 : (countedGrade(c) ?? c.currentPct)),
     );
@@ -272,8 +283,8 @@ export function gradesCsv({ columns, rows, averageLabel, withClassGrade = false,
       ...(withLetter ? [r.letter ?? ""] : []),
       ...values,
       ...(averageLabel === null ? [] : [r.average == null ? "" : number(r.average)]),
-      String(r.cells.filter((c) => c?.status === "missing").length),
-      String(r.cells.filter((c) => c?.latePct != null || c?.status === "late" || c?.status === "late_score_pending").length),
+      String(r.cells.filter((c) => isMissing(c)).length),
+      String(r.cells.filter((c) => anyLate(c)).length),
       ...extraColumns.map((_, i) => number(r.extra?.[i] ?? 0)),
     ]);
   }

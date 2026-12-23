@@ -145,6 +145,8 @@ const RPCS = [
   'set_work_excused',
   // Fill in empty scores, and curve scores.
   'set_score_changes',
+  // Type grades and statuses in the gradebook's cells.
+  'set_grade_entries',
   // Hide an assessment's or hand-in's scores from students.
   'set_scores_hidden',
   // Student view: each period's Test student.
@@ -256,10 +258,10 @@ after(async () => {
   await s.close();
 });
 
-test('129 tables, all with RLS enabled', async () => {
+test('131 tables, all with RLS enabled', async () => {
   const rows = await s.query(`select c.relname, c.relrowsecurity from pg_class c
     join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r'`);
-  assert.equal(rows.length, 129);
+  assert.equal(rows.length, 131);
   assert.deepEqual(rows.filter((r) => !r.relrowsecurity).map((r) => r.relname), []);
 });
 
@@ -274,10 +276,10 @@ test('RLS policies are SELECT-only and cover every table except the two wrong-co
   assert.deepEqual(uncovered.map((r) => r.relname), ['enrollment_code_attempts', 'hand_in_code_guesses']);
 });
 
-test('authenticated: SELECT on 122 tables (not calendar_feeds or parent_family_codes) + teacher_invitations without code_hash; no other table privilege', async () => {
+test('authenticated: SELECT on 124 tables (not calendar_feeds or parent_family_codes) + teacher_invitations without code_hash; no other table privilege', async () => {
   const full = await s.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege('authenticated', c.oid, 'SELECT')`);
-  assert.equal(full.length, 122);
+  assert.equal(full.length, 124);
   assert.ok(!full.some((r) => ['calendar_feeds', 'enrollment_code_attempts', 'parent_family_codes', 'teacher_invitations'].includes(r.relname)));
   const cols = await s.query(`select column_name from information_schema.column_privileges
     where grantee = 'authenticated' and table_schema = 'public' and table_name = 'teacher_invitations'
@@ -355,6 +357,8 @@ test('function security configuration', async () => {
     ...ANON_RPCS.filter((n) => n !== 'keep_alive' && !RPCS.includes(n)).map((n) => `public.${n}`),
     ...RLS_HELPERS.map((n) => `private.${n}`),
     'private.handle_new_user',
+    // Writes a grade's history, which nobody else may.
+    'private.log_grade_change',
     ...DEFERRED_TRIGGER_FUNCTIONS.map((n) => `private.${n}`),
   ].sort();
   assert.deepEqual(definers, expected);

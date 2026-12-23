@@ -18,14 +18,14 @@ export function AttentionNote({ note }: { note: { text: string; dueAt: string | 
   );
 }
 
-/** Several reasons, each in a yellow label; read aloud with " · " between them. */
+/** Several reasons, each in a yellow label (Late in its blue); read aloud with " · " between them. */
 export function AttentionNotes({ notes }: { notes: { text: string; dueAt: string | null }[] }) {
   return (
     <span className="flex flex-wrap gap-1">
       {notes.map((n, i) => (
         <Fragment key={i}>
           {i > 0 && <span className="sr-only"> · </span>}
-          <span className="grades-label grades-late">
+          <span className={n.text.startsWith("Late") ? "tag-late" : "grades-label grades-notice"}>
             <AttentionNote note={n} />
           </span>
         </Fragment>

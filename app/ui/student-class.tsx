@@ -449,7 +449,7 @@ function WeekCell({ t }: { t: WeekThing }) {
             <LocalTime value={a.dueAt} monthDay />
           </>
         )}
-        {word && <span className={word === "Done" ? "text-accent-700" : word === "Missing" || word === "Late" ? "text-amber-700" : ""}> · {word}</span>}
+        {word && <span className={word === "Done" ? "text-accent-700" : word === "Late" ? "words-late" : word === "Missing" ? "text-amber-700" : ""}> · {word}</span>}
       </span>
     </li>
   );
@@ -558,7 +558,6 @@ function UpNext({ course }: { course: StudentCourse }) {
 function UpNextRow({ a }: { a: StudentAssignment }) {
   const action = assignmentAction(a);
   const word = statusWord(a);
-  const late = word === "Missing" || word === "Late";
   return (
     <li className="relative flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5" data-testid="up-next-item">
       <KindLabel kind={a.kind} testKind={a.test?.kind} />
@@ -575,7 +574,7 @@ function UpNextRow({ a }: { a: StudentAssignment }) {
             "No due date"
           )}
           {" · "}
-          <span className={late ? "font-medium text-amber-700" : undefined} data-testid="up-next-status">
+          <span className={word === "Late" ? "font-medium words-late" : word === "Missing" ? "font-medium text-amber-700" : undefined} data-testid="up-next-status">
             {word ?? workLine(a)}
           </span>
         </p>

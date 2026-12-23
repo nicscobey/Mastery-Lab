@@ -1,9 +1,25 @@
-// Fill in empty scores and curve scores (docs/grade-changes-design.md). The
-// score itself is never changed: a change sits beside it, and this works out
-// what counts. Pure functions, safe in client components.
+// Fill in empty scores, curve scores, and type scores and statuses in the
+// gradebook (docs/grade-changes-design.md, docs/gradebook-typing-design.md).
+// The score itself is never changed: a change sits beside it, and this works
+// out what counts. Pure functions, safe in client components.
 
-/** `filled`: the score given while there's no real one. `curve`: added to a real one. Percents. */
-export type ScoreChange = { filled: number | null; curve: { add: number; over: boolean } | null };
+/**
+ * A status the teacher picked. "none" takes away one STEMwise gave.
+ * `percent`: late, the points taken off; missing, what it counts as with no
+ * score. `over`: picked over a real score; otherwise a real score ends it.
+ */
+export type GradeMark = { is: "none" | "late" | "missing"; percent: number; over: boolean };
+
+/**
+ * `filled`: the score given while there's no real one. `set`: a score typed in
+ * place of a real one. `curve`: added to either. Percents.
+ */
+export type ScoreChange = {
+  filled: number | null;
+  curve: { add: number; over: boolean } | null;
+  set?: number | null;
+  mark?: GradeMark | null;
+};
 
 const EMPTY = new Set(["missing", "not_started", "in_progress", "score_pending", "late_score_pending"]);
 /** No real score yet, so a filled-in one counts. */
@@ -14,15 +30,36 @@ const round = (n: number) => Math.round(n * 100) / 100;
 /** A curved score: never lower than it was, and never over 100% unless that's allowed. */
 export const curved = (score: number, add: number, over: boolean) => round(over ? score + add : Math.max(score, Math.min(100, score + add)));
 
+/** The status the teacher picked, while it applies. */
+export const markOf = (status: string, change: ScoreChange | null | undefined): GradeMark | null =>
+  change?.mark && status !== "excused" && (change.mark.over || noScore(status)) ? change.mark : null;
+
+/** The score the teacher typed or filled in, while it applies. */
+export const typedScore = (status: string, change: ScoreChange | null | undefined): number | null =>
+  status === "excused" ? null : (change?.set ?? (noScore(status) ? (change?.filled ?? null) : null));
+
 /**
  * What a score counts as with its change. A real score always takes over from
- * a filled-in one. `lateScore`: late work's own score, for a class with no late
- * policy, where late work otherwise counts as 0: it takes over too.
+ * a filled-in one, never from one typed over it. `lateScore`: late work's own
+ * score, for a class with no late policy, where late work otherwise counts as
+ * 0: it takes over too. `whole`: late work's score before any points off,
+ * which counts once the teacher says it isn't late, or how much to take off.
  */
-export function withChange(grade: number | null, status: string, change: ScoreChange | null | undefined, lateScore: number | null = null): number | null {
+export function withChange(
+  grade: number | null, status: string, change: ScoreChange | null | undefined, lateScore: number | null = null, whole: number | null = lateScore,
+): number | null {
   if (!change || status === "excused" || status === "score_hidden") return grade;
-  if (noScore(status)) return change.filled ?? grade;
-  const real = change.filled !== null && status === "late" && lateScore !== null ? Math.max(grade ?? 0, lateScore) : grade;
+  const mark = markOf(status, change);
+  const off = (score: number) => (mark?.is === "late" && mark.percent > 0 ? round(Math.max(0, score - mark.percent)) : score);
+  const typed = typedScore(status, change);
+  if (noScore(status)) {
+    if (typed !== null) return off(typed);
+    if (mark?.is === "missing") return mark.percent;
+    return mark && status === "missing" ? null : grade;
+  }
+  let real = change.filled !== null && status === "late" && lateScore !== null ? Math.max(grade ?? 0, lateScore) : grade;
+  if (typed !== null) real = off(typed);
+  else if (real !== null && mark && mark.is !== "missing") real = off(Math.max(real, whole ?? 0));
   return real === null || !change.curve ? real : curved(real, change.curve.add, change.curve.over);
 }
 
@@ -47,7 +84,7 @@ export type FillWho = "missing" | "all";
 export function toFill(rows: ScoreRow[], who: FillWho, percent: number | null): NewScore[] {
   if (percent === null) return [];
   return rows
-    .filter((r) => (r.status === "missing" || (who === "all" && r.status === "not_started")) && r.change?.filled !== percent)
+    .filter((r) => (r.status === "missing" || (who === "all" && r.status === "not_started")) && (r.change?.set ?? null) === null && r.change?.filled !== percent)
     .map((r) => ({ id: r.id, name: r.name, from: r.now, to: percent }));
 }
 

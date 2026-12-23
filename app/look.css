@@ -1554,6 +1554,283 @@ fieldset:disabled .answer:not(.answer-right, .answer-wrong, .answer-on):hover {
   padding: 0.25rem 0.375rem;
   color: var(--color-ink);
 }
+/* ---- Typing in the cells (app/ui/gradebook-grid.tsx). A status colors its whole cell, the same on
+   white and gray rows, with its word beside the score. */
+:root {
+  --late: #cbe2f7;
+  --late-word: #003e73;
+  --missing: #facfc9;
+  --missing-word: #8a170c;
+  --excused: #fbe8a6;
+  --excused-word: #573a00;
+}
+[data-status="late"] {
+  --cell: var(--late);
+  --word: var(--late-word);
+}
+[data-status="missing"] {
+  --cell: var(--missing);
+  --word: var(--missing-word);
+}
+[data-status="excused"] {
+  --cell: var(--excused);
+  --word: var(--excused-word);
+}
+/* "Late" everywhere else in the app: the same blue. */
+.tag-late {
+  display: inline-block;
+  border-radius: 6px;
+  background: var(--late);
+  padding: 0 0.4375rem;
+  font-weight: 600;
+  color: var(--late-word);
+}
+.words-late {
+  color: var(--late-word);
+}
+.grades-table .grade-cell {
+  position: relative;
+  min-width: 9rem;
+  cursor: cell;
+  color: var(--color-ink);
+}
+.grades-table .grade-cell[data-status] {
+  /* The thin white edge keeps two colored cells side by side apart. */
+  border-right: 2px solid #fff;
+  background: var(--cell);
+}
+.grades-table .grade-cell[data-status] > :is(.text-xs, .text-slate-600) {
+  color: var(--color-ink);
+}
+.grade-line {
+  display: flex;
+  min-height: 1.5rem;
+  align-items: center;
+  gap: 0.5rem;
+}
+.grade-word {
+  margin-left: auto;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--word);
+}
+.grade-cell[aria-selected="true"] {
+  box-shadow: inset 0 0 0 3px var(--color-navy);
+}
+.grade-cell[aria-selected="true"] .grade-line {
+  padding-right: 2rem;
+}
+/* The navy box already says where the keyboard is, so the cell and its text box don't add the gold ring. */
+.grade-cell.grade-cell:focus-visible {
+  outline: 2px solid transparent !important; /* shows in Windows' high-contrast mode */
+  box-shadow: inset 0 0 0 3px var(--color-navy) !important;
+}
+.grade-mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 5px solid transparent;
+  border-top-color: var(--color-navy);
+  border-left-color: var(--color-navy);
+}
+.grade-details {
+  position: absolute;
+  top: 0.4375rem;
+  right: 0.4375rem;
+  display: inline-flex;
+  width: 1.75rem;
+  height: 1.75rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-box);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--color-navy);
+}
+.grade-details[aria-expanded="true"] {
+  background: var(--color-navy);
+  color: #fff;
+}
+.grade-input {
+  width: 100%;
+  height: 1.75rem;
+  border: 0;
+  background: transparent;
+  font-weight: 600;
+  color: var(--color-ink);
+  outline: none !important;
+  box-shadow: none !important;
+}
+.grade-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.75rem;
+}
+:is(.grade-bar, .grade-choices, .grade-keys) kbd {
+  border: 1px solid var(--color-box);
+  border-radius: 5px;
+  background: #fff;
+  padding: 0 0.3125rem;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.grade-choices {
+  position: fixed;
+  z-index: 40;
+  width: 15rem;
+  border: 1px solid var(--color-box);
+  border-radius: 10px;
+  background: #fff;
+  padding: 0.375rem;
+  font-size: 0.875rem;
+  box-shadow: 0 10px 28px rgb(20 26 34 / 0.2);
+}
+.grade-choices > p {
+  padding: 0.375rem 0.5rem;
+}
+.grade-choices > button {
+  display: flex;
+  width: 100%;
+  min-height: 2.25rem;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 6px;
+  padding: 0 0.5rem;
+  font-weight: 600;
+}
+.grade-choices > button:is(:hover, [data-meant]) {
+  background: var(--color-gray);
+}
+.grade-keys > div {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  gap: 0.75rem;
+  border-bottom: 1px solid var(--color-tableline);
+  padding: 0.5rem 0;
+}
+.grade-keys dt {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+/* The details: beside the table, and a sheet from the bottom on phones. */
+.grade-work {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+}
+.grade-panel {
+  position: sticky;
+  top: 1rem;
+  display: flex;
+  width: 20rem;
+  max-height: calc(100dvh - 2rem);
+  flex-shrink: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--color-itemline);
+  border-radius: 10px;
+  background: #fff;
+}
+.grade-panel-top {
+  border-bottom: 3px solid var(--color-greenline);
+  background: var(--color-gray);
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
+}
+.grade-panel-top > div {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+}
+.grade-step {
+  display: inline-flex;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: var(--color-navy);
+}
+.grade-step:hover:not(:disabled) {
+  background: #fff;
+}
+.grade-step:disabled {
+  opacity: 0.35;
+}
+.grade-panel-body {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 1rem;
+  overflow-y: auto;
+  padding: 0.875rem 1rem 1rem;
+}
+/* There's room for the word here on a phone too. */
+.grade-panel [data-kind-tag] > .sr-only {
+  position: static !important;
+  width: auto !important;
+  height: auto !important;
+  margin: 0 !important;
+  overflow: visible !important;
+  clip-path: none !important;
+}
+.grade-label {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-ink);
+}
+.grade-status {
+  display: flex;
+  min-height: 2.75rem;
+  cursor: pointer;
+  align-items: center;
+  gap: 0.5rem;
+  border: 1px solid var(--color-box);
+  border-radius: 8px;
+  background: var(--cell, #fff);
+  padding: 0 0.75rem;
+  font-weight: 600;
+}
+.grade-status:has(:checked) {
+  border-color: var(--color-navy);
+  box-shadow: inset 0 0 0 1px var(--color-navy);
+}
+.grade-status input {
+  width: 1.125rem;
+  height: 1.125rem;
+  accent-color: var(--color-navy);
+}
+@media (max-width: 899px) and (min-height: 501px) {
+  .grade-panel {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 40;
+    width: auto;
+    max-height: 62dvh;
+    border-radius: 14px 14px 0 0;
+    box-shadow: 0 -10px 28px rgb(20 26 34 / 0.25);
+  }
+  .grade-panel-top .grade-step {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+}
+@media (max-height: 500px) and (max-width: 1023px) {
+  .grade-panel {
+    top: 0.5rem;
+    width: 17rem;
+    max-height: calc(100dvh - 1rem);
+  }
+  .grade-work {
+    gap: 0.5rem;
+  }
+}
 .grades-link:hover {
   background: var(--color-weekgray);
   text-decoration: underline;
@@ -1571,7 +1848,7 @@ fieldset:disabled .answer:not(.answer-right, .answer-wrong, .answer-on):hover {
   background: #fdeeec;
   color: #9b1c10;
 }
-.grades-late {
+.grades-notice {
   border-color: #d0a02b;
   background: #fff4d1;
   color: #573a00;
@@ -2032,7 +2309,7 @@ body:has([data-focus-page]) .app-nav {
 /* On paper: browsers leave out background colors, so white words on a color would vanish. Black on white
    instead, and nothing stays pinned over the rows below it. */
 @media print {
-  :is(.grades-edge, .grades-reset, .grades-menu-button) {
+  :is(.grades-edge, .grades-reset, .grades-menu-button, .grade-bar, .grade-panel, .grade-details) {
     display: none !important;
   }
   .grades-table :is(th, td) {

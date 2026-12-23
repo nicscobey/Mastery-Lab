@@ -70,10 +70,10 @@ test.describe("teacher", () => {
     const lena = row(page, students.lena.name);
     await expect(page.getByRole("row").nth(1)).toHaveText(new RegExp(students.lena.name));
     // The reason is in a yellow label (the rows themselves are white and gray).
-    const reason = lena.locator(".grades-late");
+    const reason = lena.locator(".grades-notice");
     await expect(reason).toHaveText("Struggling in Moles practice: 7 of the last 20 right");
     await expect(reason).toHaveCSS("background-color", "rgb(255, 244, 209)");
-    await expect(row(page, students.avery.name).locator(".grades-late")).toHaveCount(0);
+    await expect(row(page, students.avery.name).locator(".grades-notice")).toHaveCount(0);
 
     await page.getByRole("searchbox", { name: "Search students" }).fill("riley");
     await expect(page.getByRole("rowheader")).toHaveCount(1);
@@ -119,7 +119,7 @@ test.describe("teacher", () => {
     await expect(banner).toHaveCount(0);
     await page.goto(studentsUrl);
     await expect(row(page, students.lena.name)).toBeVisible();
-    await expect(row(page, students.lena.name).locator(".grades-late")).toHaveCount(0);
+    await expect(row(page, students.lena.name).locator(".grades-notice")).toHaveCount(0);
   });
 
   test("the unit picker shows all units, grouped", async ({ page }) => {

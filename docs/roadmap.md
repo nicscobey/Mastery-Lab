@@ -228,6 +228,8 @@ its own design doc before any code. Build in this order:
 - **Live** (Dec 23, 2026; `docs/review/score-changes.md`), in each
   item's menu on Grades: Fill in empty scores, Curve scores (both with a
   preview and Undo) and Hide scores from students.
+- **Built, not live** (Dec 23, 2026; `docs/gradebook-typing-design.md`): type grades
+  and statuses in the cells, with a note to the student and each grade's history.
 - Download everyone's hand-ins for one item at once.
 - **Live** (branch `claude/project-thread-g6ai23`,
   `docs/review/gradebook-feedback.md`): filters (Missing, Late and more),
