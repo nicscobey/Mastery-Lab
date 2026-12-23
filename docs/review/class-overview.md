@@ -1,6 +1,6 @@
 # An Overview for students and parents (Nic, Dec 23)
 
-Branch `claude/class-overview`, on top of `hand-in-file-types` (`5a1a790`). How it
+Branch `claude/class-overview`, on top of `claude/question-types` (`609b800`). How it
 works and why: `docs/class-overview-design.md`.
 
 - **Students:** a class opens on **Overview**: the current unit, key dates for their
@@ -13,7 +13,7 @@ works and why: `docs/class-overview-design.md`.
 
 ## Migration
 
-`20270425120000_mastery_lab_class_overview.sql`: three new tables (contact details,
+`20270510120000_mastery_lab_class_overview.sql`: three new tables (contact details,
 added dates, their days), the functions behind the three pages, and new versions of
 `parent_student_view` (adds how many things are missing) and
 `private.can_see_content_item` (adds linked parents). **Database first;** the app

@@ -1,5 +1,5 @@
 // The class's Overview page (docs/class-overview-design.md; migration
-// 20270425120000): the teacher's contact details and added dates, a student's
+// 20270510120000): the teacher's contact details and added dates, a student's
 // page, and a linked parent's. Everything that limits a student or a parent
 // runs as them, and fails closed.
 import test, { after, before } from 'node:test';

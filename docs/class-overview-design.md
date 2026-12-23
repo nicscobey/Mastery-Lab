@@ -58,7 +58,7 @@ A student's page starts with **Classes** (with "1 missing"). A class opens
 readings and files the student can open. Nothing to start or change, and no
 scores: those come with the parents' Grades page (docs/roadmap.md).
 
-## 5. How it's kept safe (migration `20270425120000`)
+## 5. How it's kept safe (migration `20270510120000`)
 
 - `teacher_contacts`, `course_dates`, `course_date_periods`: only the teacher
   reads them; everything is written by functions that check the class is theirs.

@@ -27,7 +27,7 @@ Each has a recommended answer in the place named.
 
 # An Overview for students and parents (Dec 23, 2026)
 
-Branch `claude/class-overview`, on `hand-in-file-types` (`5a1a790`). Review and hand test:
+Branch `claude/class-overview`, on `claude/question-types` (`609b800`). Review and hand test:
 `docs/review/class-overview.md`. One migration, database first.
 
 - A class opens on Overview for students and parents: unit, dates, work, skills, you.

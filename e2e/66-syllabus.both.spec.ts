@@ -93,7 +93,7 @@ test("2. shown to students: the tab, the text and the blocks, ready to print", a
   await context.close();
 });
 
-test("3. a pinned, visible resource sits at the top of the class page for students and the teacher", async ({ page, browserName }) => {
+test("3. a pinned, visible resource is on the class's first page for students and the teacher", async ({ page, browserName }) => {
   const title = `Supply list ${browserName}`;
   await page.goto(`/classes/${chem.id}/units`);
   await closeTour(page);
@@ -119,8 +119,8 @@ test("3. a pinned, visible resource sits at the top of the class page for studen
   await expect(page.getByTestId("resource-status")).toHaveText("Resource · Visible");
 
   await student.reload();
-  const pinned = student.getByTestId("pinned-resources");
-  await expect(pinned).toContainText("Class resources");
+  const pinned = student.getByTestId("class-resources");
+  await expect(pinned).toContainText("Course syllabus");
   await pinned.getByRole("link", { name: title }).click();
   await expect(student.getByTestId("resource-read-title")).toHaveText(title);
   await context.close();
