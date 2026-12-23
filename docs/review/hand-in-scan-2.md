@@ -13,7 +13,7 @@ it found 28.
 **Now:** when it finds nothing that way, it looks for the page's four straight
 edges, however faint, and whichever side is brighter
 (`lib/hand-in/page-edges.ts`). What's inside must be one even, nearly
-colorless shade with writing on it. On the same 216 pictures it finds 209, and
+colorless shade with writing on it. On the same 216 pictures it finds 206, and
 on 256 pictures of a person with no page it finds none, as before.
 
 ## 2. A blurry phone photo got no warning

@@ -212,6 +212,19 @@ test("a page held up in front of a white wall is found, whether it's a little da
   }
 });
 
+test("close rows of dark blue ink don't hide the page's own edges, or cut its top row off", () => {
+  const [c, s] = [Math.cos(0.05), Math.sin(0.05)];
+  const at = (x: number, y: number) => ({ x: (640 + x * c - y * s) / 1280, y: (370 + x * s + y * c) / 720 });
+  const box = (x: number, y: number, w: number, h: number) => [at(x, y), at(x + w, y), at(x + w, y + h), at(x, y + h)];
+  const q = box(-240, -310, 480, 620);
+  for (const ink of [0.9, 0.45]) for (const noise of [1, 5]) {
+    const p = new Picture(PW, PH, [220, 219, 214]).poly(corners(0.03, 0.08, 0.23, 0.08, 0.23, 0.54, 0.03, 0.54), [58, 90, 122]).person([232, 232, 232]).poly(q, [200, 198, 191]);
+    for (let y = -276; y < 290; y += 34) for (let x = -215; x < 200; x += 13) p.poly(box(x, y, 9, 16), [29, 42, 85], ink);
+    const r = findPage(p.shoot({ noise, soft: 0 }), PW, PH);
+    assert.ok(r.state === "page" && close(r, q, 0.02), `ink ${ink}, noise ${noise}: ${JSON.stringify(r)}`);
+  }
+});
+
 test("a grainy camera, and blinds behind: still found", () => {
   const blinds = (x: number, y: number): Rgb => { const v = x < 0.4 ? (Math.floor(y * 40) % 2 ? 235 : 200) : 205; return [v, v, v - 3]; };
   const held = (bg: (x: number, y: number) => Rgb, noise: number) => findPage(new Picture(PW, PH, bg).person().page(HELD.up, [190, 188, 183]).fingers(HELD.up).shoot({ noise, soft: 2 }), PW, PH);

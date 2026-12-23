@@ -27,7 +27,8 @@ const MAX_INSIDE = 2;
 /** The least of the page that must have writing: a few lines of it. A blank panel or tile has none. */
 const MIN_WRITTEN = 0.2;
 
-type Line = { nx: number; ny: number; d: number; seen: Uint16Array; along: number; flat: boolean };
+/** `seen`: edge points along it up to each place; `solid`: only those still there with the writing filled in. */
+type Line = { nx: number; ny: number; d: number; seen: Uint16Array; solid: Uint16Array; along: number; flat: boolean };
 
 export type EdgeQuad = { quad: Point[]; area: number };
 
@@ -41,9 +42,9 @@ export function findByEdges(w: number, h: number, luma: Uint8Array, colored: Uin
   const plain = edgePoints(luma, w, h);
   const either = plain.bin.map((b, i) => (b < 0 ? filled.bin[i] : b));
   const lines: Line[] = [];
-  straightLines(filled.points, filled.bin, either, w, h, lines);
-  const solid = lines.length;
-  straightLines(plain.points, plain.bin, either, w, h, lines);
+  straightLines(filled.points, filled.bin, either, filled.bin, w, h, lines);
+  const firstLook = lines.length;
+  straightLines(plain.points, plain.bin, either, filled.bin, w, h, lines);
   const across = lines.filter((l) => l.flat);
   const down = lines.filter((l) => !l.flat);
   const tries: { quad: Point[]; area: number; score: number }[] = [];
@@ -59,7 +60,7 @@ export function findByEdges(w: number, h: number, luma: Uint8Array, colored: Uin
   let best: (typeof tries)[number] | null = null;
   for (const t of tries.slice(0, 40)) {
     // Paper has no long edges inside it: a page plus a piece of the wall beside it does.
-    const inside = linesInside(t.quad, lines.slice(0, solid));
+    const inside = linesInside(t.quad, lines.slice(0, firstLook));
     if (inside > MAX_INSIDE) continue;
     const written = writingOn(t.quad, w, h, calm, closed, colored);
     if (written < MIN_WRITTEN) continue;
@@ -125,7 +126,7 @@ function soften(from: Uint8Array | Float32Array, along: number, across: number, 
 const binGap = (a: number, b: number) => Math.min(Math.abs(a - b), ANGLES - Math.abs(a - b));
 
 /** Adds to `lines` the longest straight lines through these points, skipping ones already there. */
-function straightLines(points: number[], bin: Int16Array, either: Int16Array, w: number, h: number, lines: Line[]) {
+function straightLines(points: number[], bin: Int16Array, either: Int16Array, filled: Int16Array, w: number, h: number, lines: Line[]) {
   const size = Math.ceil(Math.hypot(w, h));
   const wide = 2 * size + 1;
   const cos = Array.from({ length: ANGLES }, (_, t) => Math.cos(t * STEP));
@@ -161,13 +162,14 @@ function straightLines(points: number[], bin: Int16Array, either: Int16Array, w:
     const way = Math.abs(ny) >= Math.SQRT1_2 ? 0 : 1;
     if (count[way] >= MAX_LINES) continue;
     count[way] += 1;
-    lines.push(profile(t, d, nx, ny, either, w, h));
+    const flat = way === 0;
+    lines.push({ nx, ny, d, flat, along: flat ? w : h, seen: profile(t, d, nx, ny, either, w, h), solid: profile(t, d, nx, ny, filled, w, h) });
     if (count[0] >= MAX_LINES && count[1] >= MAX_LINES) break;
   }
 }
 
 /** How many edge points lie along the line up to each place, so any stretch of it is quick to ask about. */
-function profile(t: number, d: number, nx: number, ny: number, bin: Int16Array, w: number, h: number): Line {
+function profile(t: number, d: number, nx: number, ny: number, bin: Int16Array, w: number, h: number): Uint16Array {
   const flat = Math.abs(ny) >= Math.SQRT1_2;
   const along = flat ? w : h;
   const seen = new Uint16Array(along + 1);
@@ -182,7 +184,7 @@ function profile(t: number, d: number, nx: number, ny: number, bin: Int16Array, 
     }
     seen[i + 1] = seen[i] + hit;
   }
-  return { nx, ny, d, seen, along, flat };
+  return seen;
 }
 
 /** Two opposite sides of a page: within about 25° of each other. */
@@ -195,10 +197,10 @@ function meet(a: Line, b: Line): Point | null {
 }
 
 /** The part of the line between two places on it that shows an edge. */
-function shown(l: Line, from: number, to: number): number {
+function shown(l: Line, from: number, to: number, seen = l.seen): number {
   const a = Math.max(0, Math.min(l.along, Math.round(Math.min(from, to))));
   const b = Math.max(0, Math.min(l.along, Math.round(Math.max(from, to))));
-  return b > a ? (l.seen[b] - l.seen[a]) / (b - a) : 0;
+  return b > a ? (seen[b] - seen[a]) / (b - a) : 0;
 }
 
 function fourSides(l: [Line, Line, Line, Line], w: number, h: number, minArea: number) {
@@ -221,6 +223,7 @@ function fourSides(l: [Line, Line, Line, Line], w: number, h: number, minArea: n
   const ratio = (len[0] + len[2]) / (len[1] + len[3]);
   if (ratio > 1.9 || ratio < 1 / 1.9) return null;
   let all = 0;
+  let solid = 0;
   let over = 0;
   for (let i = 0; i < 4; i += 1) {
     const flat = l[i].flat;
@@ -228,13 +231,15 @@ function fourSides(l: [Line, Line, Line, Line], w: number, h: number, minArea: n
     const s = shown(l[i], a, b);
     if (s < MIN_SIDE) return null;
     all += s / 4;
+    // A row of writing isn't a side: with the writing filled in, it's gone.
+    solid += shown(l[i], a, b, l[i].solid) / 4;
     // A page's edge stops at its corners; a shelf's, a door's or a line of writing's goes on.
     const [lo, hi] = [Math.min(a, b), Math.max(a, b)];
     const past = (hi - lo) * 0.15;
     over += (shown(l[i], lo - past - 3, lo - 3) + shown(l[i], hi + 3, hi + past + 3)) / 8;
   }
   if (all < MIN_ALL || over > 0.25) return null;
-  return { quad, area, score: (all - 0.5 * over) * (area / (w * h)) ** 0.25 };
+  return { quad, area, score: ((all + solid) / 2 - 0.5 * over) * (area / (w * h)) ** 0.25 };
 }
 
 /** Long edges that run through the inside, well away from its sides: 1 for each that shows all the way across. */
@@ -255,7 +260,7 @@ function linesInside(quad: Point[], lines: Line[]): number {
     // One that hugs a side is the side itself, seen a little off.
     const [a, b] = [0, 1, 2, 3].map((i) => Math.max(Math.abs(off[i]), Math.abs(off[(i + 1) % 4]))).sort((p, q) => p - q);
     if (a < long || b < long) continue;
-    const s = shown(l, at[0], at[1]);
+    const s = shown(l, at[0], at[1], l.solid);
     if (s > 0.35) total += s;
   }
   return total;

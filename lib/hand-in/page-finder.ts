@@ -50,6 +50,8 @@ export function findPage(rgba: Uint8ClampedArray | Uint8Array, w: number, h: num
   }
   const radius = Math.max(2, Math.round(Math.max(w, h) / 80));
   const closed = rank(rank(luma, w, h, radius, true), w, h, radius, false);
+  // Blue ink isn't a colored page.
+  for (let j = 0; j < n; j += 1) if (closed[j] - luma[j] > 24) colored[j] = 0;
 
   let best: { quad: Point[]; area: number; score: number } | null = null;
   const label = new Int32Array(n);
