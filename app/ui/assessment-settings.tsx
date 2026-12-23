@@ -392,10 +392,10 @@ function PaperAnswersCard({ courseId, testId, numbers, initial, disabled }: { co
   );
   return (
     <Card title="Paper answers">
-      <fieldset className="space-y-3 px-5 py-4" data-testid="paper-answers">
-        <legend className="mb-3 text-sm text-slate-700">
+      <div role="radiogroup" aria-labelledby={`${id}-ask`} className="space-y-3 px-5 py-4" data-testid="paper-answers">
+        <p id={`${id}-ask`} className="text-sm text-slate-700">
           {numbers.length ? `${questionsText(numbers)} ${numbers.length === 1 ? "is" : "are"} answered on paper.` : "Some questions are answered on paper."} How do you get the pages?
-        </legend>
+        </p>
         {option(false, "Students hand in the paper", "You collect the pages. Nobody needs a phone during the test.")}
         {option(true, "Students upload photos", "After they submit the test, they take a photo of each page.")}
         {value !== null && (
@@ -426,7 +426,7 @@ function PaperAnswersCard({ courseId, testId, numbers, initial, disabled }: { co
           </div>
         )}
         {value !== null && typed === null ? <p className="text-xs font-medium text-red-700">Not saved: 1 to 120 minutes.</p> : <SavedCheck state={save.state} error={save.error} />}
-      </fieldset>
+      </div>
     </Card>
   );
 }
