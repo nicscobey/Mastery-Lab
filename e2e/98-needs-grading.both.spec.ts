@@ -59,6 +59,9 @@ test("2. the class page, the Grades tab, the menu and Units count down as work i
   // Without loading the whole page again: the menu keeps up too.
   await page.getByRole("navigation", { name: "Class", exact: true }).getByRole("link", { name: "Units", exact: true }).click();
   await expect(page.getByTestId("row-to-grade")).toHaveText("2 to grade");
+  // One solid underline: no gap around the "g" in some rows and not in others.
+  await expect(page.getByTestId("row-to-grade")).toHaveCSS("text-underline-offset", "4px");
+  await expect(page.getByTestId("row-to-grade")).toHaveCSS("text-decoration-skip-ink", "none");
   await expect(gradesTab(page)).toHaveAccessibleName("Grades (2 to grade)");
   await menuCount(page, 2);
   await page.getByTestId("row-to-grade").click();

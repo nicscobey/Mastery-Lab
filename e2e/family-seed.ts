@@ -16,7 +16,8 @@ export type Family = {
   courseName: string;
 };
 
-export async function seedFamily(label: string): Promise<Family> {
+/** `linked`: the parent has already entered the student's family code. */
+export async function seedFamily(label: string, linked = false): Promise<Family> {
   const local = localSupabase();
   process.env.DATABASE_URL = local.dbUrl;
   const { Session } = await import("../supabase/tests/lib/db.mjs");
@@ -67,6 +68,10 @@ export async function seedFamily(label: string): Promise<Family> {
     await startAttempt(s, student.id, assignment);
     await practice(s, student.id, assignment, 3);
     const parent = await loginUser("family-parent", "Jordan Park");
+    if (linked) {
+      const [{ made }] = await s.as(student.id, "select public.make_family_code() as made");
+      await s.as(parent.id, "select public.link_family_code($1)", [made.code]);
+    }
     const stranger = await loginUser("family-stranger", "Sam Stranger");
     return {
       student: { ...student, name: "Kim Park" },

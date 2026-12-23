@@ -8,6 +8,7 @@ import { CourseImportReport } from "@/app/ui/course-import-report";
 import { CourseImportReview } from "@/app/ui/course-import-review";
 import { CourseImportUpload } from "@/app/ui/course-import-upload";
 import { LocalTime } from "@/app/ui/local-time";
+import { StepFace } from "@/app/ui/step-tabs";
 import { requireTeacher } from "@/lib/auth";
 import { getClassContent } from "@/lib/class-content";
 import { getCourseImportItems, getCourseImports } from "@/lib/course-import-data";
@@ -34,7 +35,29 @@ export default function CourseImportPage({ params, searchParams }: PageProps<"/c
   );
 }
 
-const STEPS = ["Get your course", "Review", "Import"];
+type Import = Awaited<ReturnType<typeof getCourseImports>>[number];
+
+/** The three steps, each with where it is. Progress only: they don't open anything. */
+function ImportSteps({ step, current }: { step: number; current: Import | undefined }) {
+  const finished = current?.status === "done";
+  const steps = [
+    { name: "Get your course", status: step > 0 && current ? current.fileName : "Choose the file from Canvas" },
+    { name: "Review", status: current?.status === "reading" ? "Reading your file" : step > 1 ? "Chosen" : "Choose what to bring in" },
+    { name: "Import", status: finished ? "Finished" : step === 2 ? "Bringing it in" : "After you review it" },
+  ];
+  return (
+    <ol className="step-tabs mt-3" data-steps={steps.length} style={{ "--steps": steps.length } as React.CSSProperties} aria-label="Steps">
+      {steps.map((s, i) => {
+        const tone = i < step || finished ? "done" : "todo";
+        return (
+          <li key={s.name} aria-current={i === step ? "step" : undefined} data-tone={tone} className="step-tab">
+            <StepFace number={i + 1} tone={tone} name={s.name} status={s.status} />
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
 async function CourseImport({ courseId, report }: { courseId: string; report: string | null }) {
   const user = await requireTeacher();
@@ -54,7 +77,7 @@ async function CourseImport({ courseId, report }: { courseId: string; report: st
 
   return (
     <>
-      <PageTop>
+      <PageTop tabs={!asked}>
         <Link href={classUnitsPath(courseId)} className="text-sm font-medium text-slate-600 hover:text-slate-900">
           &larr; {content.course.name}
         </Link>
@@ -62,14 +85,7 @@ async function CourseImport({ courseId, report }: { courseId: string; report: st
           {asked ? "Import report" : "Import a Canvas course"}
         </h1>
         {!asked && (
-          <ol className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm" aria-label="Steps">
-            {STEPS.map((name, i) => (
-              <li key={name} aria-current={i === step ? "step" : undefined} className={i === step ? "font-semibold text-brand-800" : "text-slate-500"}>
-                {i + 1}. {name}
-                {i < step && <span className="sr-only"> (done)</span>}
-              </li>
-            ))}
-          </ol>
+          <ImportSteps step={step} current={current} />
         )}
       </PageTop>
 

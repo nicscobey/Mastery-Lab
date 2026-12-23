@@ -308,7 +308,7 @@ main :has([data-drawing]:not(details:not([open]) *, [hidden] *)) ~ * {
 /* Shown (not edited) items have no checkbox part, so a picture or table goes under the words, not beside them. */
 .rich-text ul[data-type="taskList"] li:not(:has(> label)) { display: block; }
 .rich-text li > .box, .rich-text li > .cols, .rich-text li > blockquote, .rich-text li > details, .rich-text li > table { margin: 0.5rem 0; }
-.rich-text a { font-weight: 500; color: #003260; text-decoration: underline; text-underline-offset: 2px; }
+.rich-text a { font-weight: 500; color: #003260; text-decoration: underline; }
 .rich-text strong, .rich-text b { font-weight: 600; }
 .rich-text hr { border-color: #cbd5e1; margin: 1rem 0; }
 .rich-text table { border-collapse: collapse; width: 100%; display: block; overflow-x: auto; }

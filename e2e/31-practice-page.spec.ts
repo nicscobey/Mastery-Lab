@@ -43,7 +43,7 @@ test("1. + Add to unit → New practice here: a draft with its name selected, Sk
   await page.keyboard.type(NAME);
   await expect(page.getByTestId("save-status")).toHaveAttribute("data-state", "saved");
   await expect(page.getByTestId("practice-status")).toHaveText("Draft");
-  await expect(tabs(page).getByRole("tab")).toHaveText([/1\.Skills/, /2\.Settings/, /3\.Periods & dates/]);
+  await expect(tabs(page).getByRole("tab")).toHaveText([/^1Skills/, /Settings/, /^3Periods & dates/]);
   await expect(page.getByTestId("tab-skills-status")).toHaveText(/No skills yet/);
   await expect(page.getByTestId("tab-periods-status")).toHaveText(/Not assigned yet/);
   await expect(page.getByText("Add a skill to try it")).toBeVisible();

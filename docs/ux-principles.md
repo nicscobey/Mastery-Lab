@@ -171,10 +171,16 @@ defaults, and never leave anyone wondering whether something worked.**
 The look since Dec 2026 ("look 38"). Colors and shared shapes live in
 `app/look.css`; use the pieces below, never one-off colors.
 
-- **Navy is the frame:** the slim menu at the left and the top of every
-  page (`PageTop`), with the page's name, its main button and its tabs.
-  Inside the frame, navy marks only the main button, an open unit's bar, and
-  a table's key rows. The rest is white and gray. No light or medium blues.
+- **Navy is the frame:** the slim menu at the left (on phones, the bar at the
+  top). On the page, navy marks only names and titles, the main button, an open
+  unit's bar, and a table's key rows. The rest is white and gray. No light or
+  medium blues.
+- **The top of every page** (`PageTop`) is white with a gray line under it:
+  the page's name, its main button and its tabs.
+- **Tabs** always have an outline. Closed ones are gray; the open one is white
+  with a green line on top, and joins the page. A page whose parts are steps
+  to finish (the editors, the Canvas import) uses `StepFace`, with a circle
+  that says how far each step is. Every other page uses plain `PageTabs`.
 - **Units:** an open unit has a navy bar and navy edge; a closed one is white.
   Its weeks run edge to edge: a darker gray heading with a green line, then
   plain rows. No boxes inside the unit.

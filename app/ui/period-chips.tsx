@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { shortPeriod } from "@/lib/class-units";
 
-/** "All periods, P2, P3 …" as links; the selected one is marked as the current page. They sit in the navy top. */
+/** "All periods, P2, P3 …" as links; the selected one is marked as the current page. They sit in the page's top. */
 export function PeriodChips({
   periods,
   selectedId,
@@ -33,9 +33,7 @@ function Chip({ href, pressed, children }: { href: string; pressed: boolean; chi
     <Link
       href={href}
       aria-current={pressed ? "page" : undefined}
-      className={`inline-flex h-9 items-center rounded-full border-[1.5px] border-white px-3 text-sm max-sm:h-11 sideways:h-9 ${
-        pressed ? "bg-white font-bold text-navy" : "font-medium text-white hover:bg-white/14"
-      }`}
+      className="chip shrink-0"
     >
       {children}
     </Link>

@@ -705,7 +705,7 @@ export function AttemptRunner({ attempt, showTour = false }: { attempt: AttemptV
     >
      <div className={`mx-auto space-y-6 ${saltyBeside ? "max-w-6xl" : onQuestion ? "max-w-4xl" : "max-w-3xl"}`}>
       {/* The one bar at the top: back, today's stars, the tools, the question's size and End session. */}
-      <header className="page-top flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2 sideways:py-1" data-testid="practice-bar">
+      <header className="page-top focus-bar flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2 sideways:py-1" data-testid="practice-bar">
         <div className="min-w-0 flex-1 basis-44">
           {back}
           <p className="truncate text-sm text-slate-600" data-testid="session-tally" data-tour="session-tally">
@@ -1076,7 +1076,7 @@ function Feedback({
 export function PracticeSkeleton() {
   return (
     <div aria-busy="true" aria-label="Loading" data-focus-page>
-      <div className="page-top mb-6 h-16" />
+      <div className="page-top focus-bar mb-6 h-16" />
       <div className="panel h-96" />
     </div>
   );

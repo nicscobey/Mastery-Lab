@@ -1,13 +1,13 @@
 "use client";
 
 import { askConfirm } from "@/app/ui/confirm";
-import { useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useInBrowser } from "@/app/ui/local-time";
 import { useToast } from "@/app/ui/toast";
 import { setWorkExcused } from "@/lib/excuse-actions";
 
 // Excuse one student from one item, or stop (docs/letter-grades-semesters-design.md):
-// on the item's results, and in its cell on Grades, where typing EX does it too.
+// on the item's results. In the gradebook it's a status, like Late (app/ui/gradebook-grid.tsx).
 
 type Work = {
   courseId: string;
@@ -65,50 +65,5 @@ export function ExcuseButton({ excused, className = "", ...work }: Work & { excu
         </span>
       )}
     </span>
-  );
-}
-
-/**
- * A graded cell on Grades. "Excuse" shows when the cell is pointed at or
- * focused, and always on a touch screen; with the cell focused, typing E
- * then X excuses the work, as in Canvas.
- */
-export function ExcusableCell({ excused, children, ...work }: Work & { excused: boolean; children: React.ReactNode }) {
-  const ready = useInBrowser();
-  const { pending, error, set } = useExcuse(work);
-  const typedE = useRef(0);
-  return (
-    <div
-      className="group/cell relative"
-      onKeyDown={(e) => {
-        if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest("input, select, textarea")) return;
-        const key = e.key.toLowerCase();
-        if (key === "x" && Date.now() - typedE.current < 2000 && !excused && !pending) {
-          e.preventDefault();
-          set(true);
-        }
-        typedE.current = key === "e" ? Date.now() : 0;
-      }}
-    >
-      {children}
-      <button
-        type="button"
-        disabled={!ready || pending}
-        aria-label={excused ? `Stop excusing ${work.name} from ${work.title}` : `Excuse ${work.name} from ${work.title}`}
-        className={`rounded px-1.5 py-0.5 text-xs font-medium text-brand-700 hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-brand-600 ${
-          excused || pending
-            ? "block"
-            : "absolute top-1.5 right-0 bg-white opacity-0 group-focus-within/cell:opacity-100 group-hover/cell:opacity-100 [@media(hover:none)]:static [@media(hover:none)]:opacity-100"
-        }`}
-        onClick={() => set(!excused)}
-      >
-        {pending ? "Saving…" : excused ? "Stop excusing" : "Excuse"}
-      </button>
-      {error && (
-        <span role="alert" className="block max-w-48 px-1.5 text-xs text-red-700">
-          {error}
-        </span>
-      )}
-    </div>
   );
 }

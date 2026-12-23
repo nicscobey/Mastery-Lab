@@ -6,8 +6,11 @@ import { ToGradeCount } from "@/app/ui/to-grade-count";
 
 export type PageTab = { id: string; label: string; href: string; toGrade?: number };
 
-/** A class's pages as tabs in the navy top; the open one is white and joins the page. On phones they scroll sideways, starting at the open one. */
-export function PageTabs({ tabs, current, label }: { tabs: PageTab[]; current: string; label: string }) {
+/**
+ * A page's parts as tabs in its top: each outlined, the open one white and joining the page. On phones they
+ * scroll sideways, starting at the open one; `shared` (three or four short names) fits them all in the width.
+ */
+export function PageTabs({ tabs, current, label, shared = false }: { tabs: PageTab[]; current: string; label: string; shared?: boolean }) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     const nav = ref.current;
@@ -15,7 +18,7 @@ export function PageTabs({ tabs, current, label }: { tabs: PageTab[]; current: s
     if (nav && open) nav.scrollLeft = open.offsetLeft - (nav.clientWidth - open.offsetWidth) / 2;
   }, [current]);
   return (
-    <nav ref={ref} aria-label={label} className="page-tabs relative mt-2 sideways:hidden print:hidden">
+    <nav ref={ref} aria-label={label} className={`page-tabs relative mt-3 sideways:hidden print:hidden ${shared ? "page-tabs-shared" : ""}`}>
       {tabs.map((t) => (
         <Link key={t.id} href={t.href} aria-current={t.id === current ? "page" : undefined} className="page-tab">
           {t.label}
@@ -26,7 +29,7 @@ export function PageTabs({ tabs, current, label }: { tabs: PageTab[]; current: s
   );
 }
 
-/** The same pages on a phone turned sideways: one white button with the open page's name, which opens the list. */
+/** The same pages on a phone turned sideways: one button with the open page's name, which opens the list. */
 export function PagePicker({ tabs, current, label }: { tabs: PageTab[]; current: string; label: string }) {
   const ref = useRef<HTMLDetailsElement>(null);
   const close = () => ref.current?.removeAttribute("open");

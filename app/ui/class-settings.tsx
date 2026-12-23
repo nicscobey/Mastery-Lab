@@ -585,7 +585,7 @@ function Defaults({
         <div
           role="tablist"
           aria-label="Course defaults for"
-          className="flex gap-6 border-b border-itemline"
+          className="page-tabs small-tabs"
           onKeyDown={(e) => {
             if (e.key !== "ArrowRight" && e.key !== "ArrowLeft" && e.key !== "Home" && e.key !== "End") return;
             e.preventDefault();
@@ -609,9 +609,7 @@ function Defaults({
               aria-selected={tab === k}
               tabIndex={tab === k ? 0 : -1}
               onClick={() => setTab(k)}
-              className={`-mb-px border-b-4 px-0.5 py-2 text-base font-semibold ${
-                tab === k ? "border-greenline text-navy" : "border-transparent text-slate-600 hover:text-slate-900"
-              }`}
+              className="page-tab"
             >
               {KIND_LABELS[k]}
             </button>

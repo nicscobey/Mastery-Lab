@@ -27,14 +27,32 @@ Each has a recommended answer in the place named.
 
 # Dates and weights wait for a click (Dec 23, 2026)
 
-Branch `confirm-dates-and-weights`, on top of the navy unit bars. Review and
+Branch `confirm-dates-and-weights`, on top of the white page tops and typed grades. Review and
 hand test: `docs/review/confirm-dates-and-weights.md`. One migration,
 database first.
 
 - Changing a date on assigned work waits for a button that says what it does.
 - New category weights wait, and say how many grades they'd change.
 
-# Navy unit bars and striped tables (Dec 23, 2026)
+# White page tops, tabs and steps (Dec 23, 2026)
+
+Branch `claude/white-top-and-tabs`, on top of the navy unit bars and tables.
+Review and hand test: `docs/review/white-top-and-tabs.md`. No migrations.
+
+- The top of every page is white, and every tab has an outline.
+- Editors and the Canvas import show steps with circles.
+- A parent's page for each student has three tabs.
+
+# Type grades in the gradebook (Dec 23, 2026): not live
+
+Branch `gradebook-typing`, on top of `claude/project-thread-gg6uio`. Review and hand test:
+[`gradebook-typing.md`](gradebook-typing.md). One migration, database first.
+
+- Click a cell on Grades and type a score, or EX, MI or LA. Whole cells are colored
+  for Late, Missing and Excused, and the score still shows.
+- Details beside the table: status, late points, a note to the student, history.
+
+# Navy unit bars and striped tables (Dec 23, 2026): live
 
 Branch `claude/project-thread-gg6uio`, on top of the second release (`99bc214`).
 Review and hand test: `docs/review/unit-bars-and-tables.md`. No migrations of
