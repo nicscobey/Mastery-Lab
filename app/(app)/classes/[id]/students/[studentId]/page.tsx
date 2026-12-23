@@ -17,6 +17,7 @@ import { requireTeacher } from "@/lib/auth";
 import { KindTag } from "@/app/ui/kind-tag";
 import { AcceptLateWork } from "@/app/ui/lab-assignment-forms";
 import { formatScore, labStatusText } from "@/lib/lab-grades";
+import { toTerm, type Term } from "@/lib/semesters";
 import { getStudentClassGrade } from "@/lib/class-grade-data";
 import { reportHref } from "@/lib/labs/registry";
 import { classPath, classStudentsPath, labActivityPath, practiceStudentPath, studentPath } from "@/lib/paths";
@@ -42,6 +43,7 @@ export default function StudentPage({ params, searchParams }: PageProps<"/classe
             studentId={studentId}
             unit={typeof query.unit === "string" ? query.unit : null}
             period={typeof query.period === "string" ? query.period : null}
+            semester={toTerm(query.semester)}
           />
         ))}
       </Suspense>
@@ -54,18 +56,20 @@ async function Student({
   studentId,
   unit,
   period,
+  semester,
 }: {
   courseId: string;
   studentId: string;
   unit: string | null;
   period: string | null;
+  semester: Term | null;
 }) {
   const user = await requireTeacher();
   // First: the class grade is only for a student of this teacher's class.
   const student = await getClassStudent(user.id, courseId, studentId);
   if (!student) notFound();
   const [grade, roster, parents] = await Promise.all([
-    getStudentClassGrade(courseId, studentId),
+    getStudentClassGrade(courseId, studentId, semester),
     getClassStudents(user.id, courseId),
     getStudentParents(studentId),
   ]);
@@ -179,7 +183,11 @@ async function Student({
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="space-y-6">
-          <StudentGradeSummary g={grade} courseId={courseId} />
+          <StudentGradeSummary
+            g={grade}
+            courseId={courseId}
+            semesterHref={(t) => `${studentPath(courseId, studentId, { period, unit, semester: t })}#class-grade`}
+          />
           <section aria-labelledby="work" className="overflow-hidden panel">
             <header className="bar flex flex-wrap items-center justify-between gap-3 px-5 py-2">
               <h2 id="work" className="text-xl font-bold">
@@ -309,10 +317,11 @@ function WorkRow({ item, href, student }: { item: StudentWorkItem; href: string;
               <span className="rounded bg-red-50 px-1.5 py-0.5 font-semibold text-red-800">Missing</span>
             )}
             {item.late && lateTag}
-            {(item.missing || item.late) && item.started && " · "}
+            {item.excused && "Excused"}
+            {(item.missing || item.late || item.excused) && item.started && " · "}
             {item.started
               ? `${item.skillsProficient} of ${item.skillsTotal} ${item.skillsTotal === 1 ? "skill" : "skills"} proficient${item.missing || item.late ? " after the deadline" : ""}`
-              : !item.missing && !item.late && "Not started"}
+              : !item.missing && !item.late && !item.excused && "Not started"}
             {item.dueAt && (
               <>
                 {" · due "}

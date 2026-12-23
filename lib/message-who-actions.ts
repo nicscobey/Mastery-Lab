@@ -7,6 +7,7 @@ import { NO_FILTERS } from "@/lib/grade-filters";
 import { getClassGrades } from "@/lib/grades-data";
 import type { ItemStudent } from "@/lib/message-who";
 import { getStudentEmails } from "@/lib/student-emails";
+import { toTerm, type Term } from "@/lib/semesters";
 import { createClient } from "@/lib/supabase/server";
 
 /** Everyone given an item, in one period or all of them, for "Message students who…". Only for the class's teacher. */
@@ -14,11 +15,12 @@ export async function itemStudents(
   courseId: string,
   activityId: string,
   periodId: string | null,
+  semester: Term | null,
 ): Promise<{ students: ItemStudent[]; teacherEmail: string | null } | { error: string }> {
   const user = await requireTeacher();
   const gone = { error: "Couldn't load the students. Reload the page and try again." };
   if (!isUuid(courseId) || !isUuid(activityId) || (periodId !== null && !isUuid(periodId))) return gone;
-  const grades = await getClassGrades(user.id, courseId, { period: periodId, unit: "all", onlyGraded: false, filters: NO_FILTERS });
+  const grades = await getClassGrades(user.id, courseId, { period: periodId, unit: "all", onlyGraded: false, semester: toTerm(semester === null ? null : String(semester)), filters: NO_FILTERS });
   const i = grades?.columns.findIndex((c) => c.activityId === activityId) ?? -1;
   if (!grades || i < 0) return gone;
   const rows = [...new Map(grades.groups.flatMap((g) => g.rows).map((r) => [r.studentId, r] as const)).values()].filter((r) => r.cells[i] !== null);

@@ -13,7 +13,7 @@ const column = (id: string, over: Partial<GradesColumn>): GradesColumn => ({
   view: "percent", worth: 10, toGradeIn: null, notShared: 0, notSharedIn: null, anyScores: false, firstPeriod: "p1", ...over,
 });
 const student = (id: string, periodId: string, cells: (GradeCell | null)[]): GradesRow => ({
-  studentId: id, name: id, periodId, periodLabel: periodId, cells, average: 50, classGrade: 50, notShared: 0, extra: [1],
+  studentId: id, name: id, periodId, periodLabel: periodId, cells, average: 50, classGrade: 50, letter: "F", notShared: 0, beside: null, extra: [1],
 });
 const period = (id: string) => ({ id, label: id }) as ClassGrades["groups"][number]["period"];
 const average = (label: string) => ({
@@ -139,4 +139,10 @@ test("the sort lives in the address too, and isn't a filter", () => {
   assert.equal(filterCount(f), 0);
   assert.equal(readGradeFilters({ sort: "prac.nope" }).sort, null);
   assert.equal(readGradeFilters({ sort: "low" }).sort, null);
+});
+
+test("excused work is only that, whatever its kept score", () => {
+  const c = cell({ status: "excused", keptPct: 62, unshared: true, toGrade: true, lateDeduction: 10, latePct: 62 });
+  assert.equal(hasStatus(c, "excused"), true);
+  for (const s of ["late", "missing", "to_grade", "graded", "not_shared"] as const) assert.equal(hasStatus(c, s), false, s);
 });

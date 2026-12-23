@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isUuid } from "@/lib/classes";
 import { RELOAD, TRY_AGAIN, explain } from "@/lib/db-errors";
+import { toRuns, type Runs } from "@/lib/course-form";
 import { isSubject, normalizeSchoolYear } from "@/lib/school-year";
 import { createClient } from "@/lib/supabase/server";
 
@@ -18,12 +19,12 @@ export type JoinClassState = { error?: string; joined?: string } | undefined;
 // screen a `courses` row is a "class" and a `classes` row is a "period".
 
 export type CourseFormState =
-  | { error?: string; saved?: boolean; values?: { name: string; subject: string; schoolYear: string; periods: string[] } }
+  | { error?: string; saved?: boolean; values?: { name: string; subject: string; schoolYear: string; runs: Runs; periods: string[] } }
   | undefined;
 export type SimpleState = { error?: string; saved?: boolean } | undefined;
 /** Edit class: the values the form should show next (saved, or typed after an error). */
 export type UpdateCourseState =
-  | { error?: string; saved?: boolean; values?: { name: string; subject: string; schoolYear: string; color?: string } }
+  | { error?: string; saved?: boolean; values?: { name: string; subject: string; schoolYear: string; runs: Runs; color?: string } }
   | undefined;
 
 function readCourseFields(formData: FormData) {
@@ -31,6 +32,7 @@ function readCourseFields(formData: FormData) {
     name: String(formData.get("name") ?? "").trim(),
     subject: String(formData.get("subject") ?? "").trim(),
     schoolYear: String(formData.get("schoolYear") ?? "").trim(),
+    runs: toRuns(formData.get("runs")),
     periods: formData.getAll("period").map((p) => String(p).trim()),
   };
 }
@@ -75,6 +77,8 @@ export async function createCourse(_previous: CourseFormState, formData: FormDat
   if (error || typeof data !== "string") {
     return { error: error ? explain(error) : "The class couldn't be created. Please try again.", values };
   }
+  // The class is made either way; Edit class can set this again.
+  if (values.runs !== "year") await supabase.rpc("set_course_runs", { p_course_id: data, p_runs: values.runs });
   refreshClasses();
   redirect("/classes");
 }
@@ -86,7 +90,7 @@ export async function updateCourse(
 ): Promise<UpdateCourseState> {
   if (!isUuid(courseId)) return { error: RELOAD };
   const values = readCourseFields(formData);
-  const typed = { name: values.name, subject: values.subject, schoolYear: values.schoolYear };
+  const typed = { name: values.name, subject: values.subject, schoolYear: values.schoolYear, runs: values.runs };
   const problem = checkCourseFields(values);
   if (problem) return { error: problem, values: typed };
   const supabase = await createClient();
@@ -97,6 +101,11 @@ export async function updateCourse(
     p_school_year: values.schoolYear,
   });
   if (error) return { error: explain(error), values: typed };
+  // Only when the form has the field.
+  if (formData.has("runs")) {
+    const { error: runsError } = await supabase.rpc("set_course_runs", { p_course_id: courseId, p_runs: values.runs });
+    if (runsError) return { error: explain(runsError), values: typed };
+  }
   const color = formData.get("color");
   if (typeof color === "string" && color) {
     const { error: colorError } = await supabase.rpc("set_course_color", { p_course_id: courseId, p_color: color });
@@ -104,12 +113,12 @@ export async function updateCourse(
   }
   const [{ data: periods }, { data: saved }] = await Promise.all([
     supabase.from("classes").select("id").eq("course_id", courseId),
-    supabase.from("courses").select("name, subject, school_year, color").eq("id", courseId).maybeSingle(),
+    supabase.from("courses").select("name, subject, school_year, color, runs").eq("id", courseId).maybeSingle(),
   ]);
   refreshClasses(...(periods ?? []).map((p) => p.id));
   return {
     saved: true,
-    values: saved ? { name: saved.name, subject: saved.subject, schoolYear: saved.school_year, color: saved.color } : typed,
+    values: saved ? { name: saved.name, subject: saved.subject, schoolYear: saved.school_year, runs: toRuns(saved.runs), color: saved.color } : typed,
   };
 }
 

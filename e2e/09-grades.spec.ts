@@ -15,7 +15,7 @@ const gradesUrl = `${cls}/grades`;
 /** A gradebook row, found by the student's name. */
 const row = (page: Page, name: string) =>
   page.getByTestId("grades-row").filter({ has: page.getByRole("rowheader", { name, exact: true }) });
-const cells = (page: Page, name: string) => row(page, name).getByTestId("grades-cell");
+const cells = (page: Page, name: string) => row(page, name).getByTestId("grades-cell-text");
 const chips = (page: Page) => page.getByRole("group", { name: "Show period" });
 
 test.describe("teacher", () => {
@@ -122,7 +122,7 @@ test.describe("teacher", () => {
 
   test("a cell opens that student's work on the practice", async ({ page }) => {
     await page.goto(`${gradesUrl}?period=${e1.id}`);
-    await cells(page, mo.name).first().getByRole("link").click();
+    await cells(page, mo.name).first().click();
     await expect(page).toHaveURL(`${cls}/practice/${earth.practice.rocksPractice}/periods/${e1.id}/students/${mo.id}`);
   });
 
@@ -138,11 +138,11 @@ test.describe("teacher", () => {
     const text = readFileSync(await download.path(), "utf8").replace(/^﻿/, "");
     const lines = text.trim().split("\r\n");
     expect(lines).toEqual([
-      "Student,Period,Class grade,Rocks practice,Minerals practice,Unit average,Missing,Late",
-      `${ada.name},Period 1,85,85,0,85,0,0`,
-      `${gia.name},Period 1,100,100,100,100,0,0`,
-      `${lee.name},Period 1,0,0,0,0,0,1`,
-      `${mo.name},Period 1,0,0,0,0,1,0`,
+      "Student,Period,Class grade,Letter grade,Rocks practice,Minerals practice,Unit average,Missing,Late",
+      `${ada.name},Period 1,85,B,85,0,85,0,0`,
+      `${gia.name},Period 1,100,A,100,100,100,0,0`,
+      `${lee.name},Period 1,0,F,0,0,0,0,1`,
+      `${mo.name},Period 1,0,F,0,0,0,1,0`,
     ]);
   });
 

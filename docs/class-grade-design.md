@@ -35,7 +35,8 @@ Grades table already shows. The only thing stored is a practice's or lab's point
    lab or a video counts once it's handed in and scored, a hand-in once it's
    graded, and practice once it's due, or sooner when it's proficient in every
    skill. Work still under way waits for its due date. Then Missing counts as
-   its grade (0% without a late policy); Excused doesn't count. (Nic, Dec 21:
+   its grade (0% without a late policy); Excused doesn't count, and any graded
+   work can be excused (`docs/letter-grades-semesters-design.md`). (Nic, Dec 21:
    students see their grade as soon as the first score is graded and
    published.) The Unit average in Grades follows the same rule, with every
    item counting the same (Nic, Dec 22; it used to wait for the due date).

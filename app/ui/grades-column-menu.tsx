@@ -12,6 +12,7 @@ import { SORTS, sortQuery, type SortBy } from "@/lib/grade-filters";
 import type { GradeView } from "@/lib/grade-view";
 import { setItemGradeView } from "@/lib/grade-view-actions";
 import { classGradesPath } from "@/lib/paths";
+import type { Term } from "@/lib/semesters";
 
 // The menu on an item's heading in Grades (docs/class-grade-design.md, "An
 // item's menu"): its due date in each period, then what a teacher does with a
@@ -33,6 +34,7 @@ export function ColumnMenu({
   activityId,
   title,
   period,
+  semester,
   dates,
   dateWord,
   sort,
@@ -45,6 +47,7 @@ export function ColumnMenu({
   title: string;
   /** The one period shown, or null for all of them. */
   period: { id: string; label: string } | null;
+  semester: Term | null;
   /** Each period shown, with its own date. */
   dates: { period: string; dueAt: string | null }[];
   dateWord: "Due" | "Closes";
@@ -106,6 +109,7 @@ export function ColumnMenu({
   useEffect(() => {
     if (!open) return;
     const width = innerWidth;
+    const from = button.current!.getBoundingClientRect();
     const away = () => {
       setPlace(null);
       setSub(null);
@@ -116,8 +120,10 @@ export function ColumnMenu({
       if (!menu.current?.contains(at) && !button.current?.contains(at)) away();
     };
     // It's placed beside the button, so it goes when the button moves. (A phone's address bar changes only the height.)
-    const scrolled = (e: Event) => {
-      if (!menu.current?.contains(e.target as Node)) away();
+    // Moved, not just scrolled: news of a scroll from just before it opened can still be on its way.
+    const scrolled = () => {
+      const now = button.current?.getBoundingClientRect();
+      if (!now || Math.abs(now.top - from.top) + Math.abs(now.left - from.left) > 2) away();
     };
     const resized = () => {
       if (innerWidth !== width) away();
@@ -315,7 +321,7 @@ export function ColumnMenu({
         )}
       {messaging &&
         createPortal(
-          <MessageWho courseId={courseId} activityId={activityId} title={title} period={period} onClose={() => setMessaging(false)} />,
+          <MessageWho courseId={courseId} activityId={activityId} title={title} period={period} semester={semester} onClose={() => setMessaging(false)} />,
           document.body,
         )}
     </>

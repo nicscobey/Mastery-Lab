@@ -117,6 +117,8 @@ export type StudentAssignment = {
   /** Any answer yet (Start or Practice). */
   answered: boolean;
   state: "open" | "done" | "past_due";
+  /** Their teacher excused them: it's done, and doesn't count (a video says so in video.excused). */
+  excused?: boolean;
   unitId: string | null;
   /** The activity's position in its unit (unit order on the class page). */
   position: number;
@@ -300,7 +302,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
     supabase
       .from("my_tests")
       .select(
-        "assessment_assignment_id, activity_id, class_id, course_id, unit_id, activity_position, title, kind, my_time_limit_minutes, graded, opens_at, my_close_at, status, released, score_percent, points_earned, points_possible, attempts_used, another_attempt, late_deduction",
+        "assessment_assignment_id, activity_id, class_id, course_id, unit_id, activity_position, title, kind, my_time_limit_minutes, graded, opens_at, my_close_at, status, released, score_percent, points_earned, points_possible, attempts_used, another_attempt, late_deduction, excused",
       )
       .in("class_id", periodIds),
     supabase
@@ -309,7 +311,7 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       .in("class_id", periodIds),
     supabase
       .from("my_hand_ins")
-      .select("hand_in_assignment_id, activity_id, class_id, course_id, unit_id, activity_position, title, effective_due_at, close_at, status, draft_pages, page_count, late")
+      .select("hand_in_assignment_id, activity_id, class_id, course_id, unit_id, activity_position, title, effective_due_at, close_at, status, draft_pages, page_count, late, excused")
       .in("class_id", periodIds),
   ]);
   for (const r of [courses, units, activities, mine, links, inProgress, statuses, progress, recent, shared, myLabs, myTests, myVideos, myHandIns]) {
@@ -392,7 +394,8 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       gradePct: row.policy_grade_pct != null ? num(row.policy_grade_pct) : row.effective_pct === null ? null : num(row.effective_pct),
       inProgressAttemptId: attemptOf.get(id) ?? null,
       answered: (skillsOf.get(id) ?? []).some((o) => (distinctOf.get(`${id}:${o}`) ?? 0) > 0),
-      state: assignmentState(base, now),
+      state: row.excused === true ? "done" : assignmentState(base, now),
+      excused: row.excused === true,
       unitId: place?.unitId ?? null,
       position: place?.position ?? Number.MAX_SAFE_INTEGER,
       activityId: place?.id ?? null,
@@ -440,7 +443,8 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
             : null,
       inProgressAttemptId: null,
       answered: status !== "not_started",
-      state: status === "done" || scorePending(status) || status === "late" ? "done" : status === "missing" ? "past_due" : "open",
+      excused: row.excused === true,
+      state: row.excused === true || status === "done" || scorePending(status) || status === "late" ? "done" : status === "missing" ? "past_due" : "open",
       unitId: (row.unit_id as string | null) ?? null,
       position: (row.activity_position as number | null) ?? Number.MAX_SAFE_INTEGER,
       activityId: (row.activity_id as string | null) ?? null,
@@ -525,7 +529,8 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       gradePct: null,
       inProgressAttemptId: null,
       answered: status !== "not_started",
-      state: handedIn ? "done" : dueAt !== null && Date.parse(dueAt) < now.getTime() ? "past_due" : "open",
+      excused: row.excused === true,
+      state: handedIn || row.excused === true ? "done" : dueAt !== null && Date.parse(dueAt) < now.getTime() ? "past_due" : "open",
       unitId: (row.unit_id as string | null) ?? null,
       position: (row.activity_position as number | null) ?? Number.MAX_SAFE_INTEGER,
       activityId: (row.activity_id as string | null) ?? null,
@@ -572,7 +577,8 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Studen
       gradePct: released ? score : null,
       inProgressAttemptId: null,
       answered: status === "in_progress" || status === "submitted",
-      state: status === "submitted" ? "done" : status === "closed" ? "past_due" : "open",
+      excused: row.excused === true,
+      state: status === "submitted" || row.excused === true ? "done" : status === "closed" ? "past_due" : "open",
       unitId: (row.unit_id as string | null) ?? null,
       position: (row.activity_position as number | null) ?? Number.MAX_SAFE_INTEGER,
       activityId: (row.activity_id as string | null) ?? null,

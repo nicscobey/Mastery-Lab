@@ -174,7 +174,11 @@ const sortRows = (rows) => rows.sort((x, y) => String(x.assessment_assignment_id
 // The student's own list, before and after, read in one transaction (the same now()).
 function lists(uid) {
   return withBefore(uid, async () => ({
-    now: sortRows(await s.query('select * from public.my_tests')),
+    // Excused work (20270221120000) added a last column, false for everyone here; the rest must be as before.
+    now: sortRows(await s.query('select * from public.my_tests')).map(({ excused, ...row }) => {
+      assert.equal(excused, false);
+      return row;
+    }),
     was: sortRows(await s.query('select * from before_change.my_tests')),
   }));
 }

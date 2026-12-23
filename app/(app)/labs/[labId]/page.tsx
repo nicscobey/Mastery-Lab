@@ -1,3 +1,5 @@
+import { LateClosedNote } from "@/app/ui/excused-note";
+import { isLateClosed } from "@/lib/semester-close-data";
 import { PageTop, PageSkeleton } from "@/app/ui/page-top";
 import type { Metadata } from "next";
 import { LinkedResourceLine } from "@/app/ui/linked-resources";
@@ -49,6 +51,9 @@ type AssignedLab = {
   completion: boolean;
   dueAt: string | null;
   status: string;
+  excused: boolean;
+  /** Its semester is closed to late work. */
+  lateClosed: boolean;
   bestPct: number | null;
   /** Visible resources shown with it (R3). */
   resources: LinkedResource[];
@@ -59,15 +64,16 @@ async function assignedLab(labId: string, id: string): Promise<AssignedLab | nul
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("my_lab_assignments")
-    .select("lab_assignment_id, activity_id, course_id, graded, completion, effective_due_at, status, best_pct")
+    .select("lab_assignment_id, activity_id, course_id, graded, completion, effective_due_at, status, best_pct, excused")
     .eq("lab_assignment_id", id)
     .eq("lab_id", labId)
     .maybeSingle();
   if (error) throw new Error("Could not load this lab.");
   if (!data) return null;
-  const [course, resources] = await Promise.all([
+  const [course, resources, lateClosed] = await Promise.all([
     supabase.from("courses").select("name").eq("id", data.course_id).maybeSingle(),
     resourcesBeside(supabase, "id", data.activity_id as string),
+    data.graded ? isLateClosed(id) : false,
   ]);
   return {
     id: data.lab_assignment_id as string,
@@ -77,6 +83,8 @@ async function assignedLab(labId: string, id: string): Promise<AssignedLab | nul
     completion: Boolean(data.completion),
     dueAt: (data.effective_due_at as string | null) ?? null,
     status: data.status as string,
+    excused: data.excused === true,
+    lateClosed,
     bestPct: data.best_pct === null ? null : Number(data.best_pct),
     resources,
   };
@@ -84,6 +92,7 @@ async function assignedLab(labId: string, id: string): Promise<AssignedLab | nul
 
 /** What the assignment banner tells the student (lab MVP: completion labs, and Late instead of Missing). */
 function bannerText(a: AssignedLab): string {
+  if (a.excused) return "Your teacher excused you from this lab: it won't count toward your grade, and there's nothing to hand in.";
   const late = "Your teacher will see it was late and decide how it counts.";
   switch (a.status) {
     case "score_pending":
@@ -152,7 +161,7 @@ async function LabDetail({ labId, assignmentParam }: { labId: string; assignment
         <div className="mt-4 rounded-xl border border-brand-200 bg-brand-50 px-5 py-4 text-sm text-slate-700" data-testid="lab-assignment-banner">
           <p className="font-semibold text-slate-900">
             Assignment from {assignment.className}
-            {assignment.completion ? " · Graded on completion" : assignment.graded ? " · Graded" : " · Not graded"}
+            {assignment.excused ? " · Excused" : assignment.completion ? " · Graded on completion" : assignment.graded ? " · Graded" : " · Not graded"}
             {assignment.dueAt && (
               <>
                 {" "}
@@ -192,7 +201,28 @@ async function LabDetail({ labId, assignmentParam }: { labId: string; assignment
           )}
         </div>
         <aside>
-          {lab.status === "available" ? (
+          {assignment?.excused ? (
+            <Card className="p-5">
+              <p className="text-sm text-slate-700" data-testid="lab-excused">
+                You&apos;re excused, so there&apos;s nothing to do here. To try the lab anyway,{" "}
+                <Link href={`/labs/${lab.id}`} className="font-medium text-brand-700 hover:text-brand-800">
+                  do it on your own
+                </Link>
+                .
+              </p>
+            </Card>
+          ) : assignment?.lateClosed ? (
+            <Card className="p-5">
+              <LateClosedNote what="hand this lab in" />
+              <p className="mt-3 text-sm text-slate-700">
+                You can still{" "}
+                <Link href={`/labs/${lab.id}`} className="font-medium text-brand-700 hover:text-brand-800">
+                  do it on your own
+                </Link>
+                .
+              </p>
+            </Card>
+          ) : lab.status === "available" ? (
             <Card className="p-5">
               <LabStartPanel
                 labId={lab.id}

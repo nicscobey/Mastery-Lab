@@ -7,6 +7,7 @@ import { PopUp } from "@/app/ui/pop-up";
 import { ToastProvider } from "@/app/ui/toast";
 import { readPercent, studentsWho, type ItemStudent, type Who } from "@/lib/message-who";
 import { itemStudents } from "@/lib/message-who-actions";
+import type { Term } from "@/lib/semesters";
 
 const CHOICES: { id: Who; label: string }[] = [
   { id: "missing", label: "Are missing it" },
@@ -21,6 +22,7 @@ export function MessageWho({
   activityId,
   title,
   period,
+  semester,
   onClose,
 }: {
   courseId: string;
@@ -28,6 +30,7 @@ export function MessageWho({
   title: string;
   /** The one period shown, or null for all of them. */
   period: { id: string; label: string } | null;
+  semester: Term | null;
   onClose: () => void;
 }) {
   const [data, setData] = useState<{ students: ItemStudent[]; teacherEmail: string | null } | { error: string } | null>(null);
@@ -36,14 +39,14 @@ export function MessageWho({
   const periodId = period?.id ?? null;
   useEffect(() => {
     let live = true;
-    itemStudents(courseId, activityId, periodId).then(
+    itemStudents(courseId, activityId, periodId, semester).then(
       (r) => live && setData(r),
       () => live && setData({ error: "Couldn't load the students. Check your connection, then close this and try again." }),
     );
     return () => {
       live = false;
     };
-  }, [courseId, activityId, periodId]);
+  }, [courseId, activityId, periodId, semester]);
 
   const percent = readPercent(text);
   const byScore = who === "below" || who === "above";

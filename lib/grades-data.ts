@@ -11,8 +11,11 @@ import {
   type CellStatus,
   type GradeCell,
 } from "@/lib/grades";
-import { cellGrade, classGrade, unitAverage, type GradeSetup } from "@/lib/class-grade";
-import { applyFilters, hasStatus, sortRows, oneList, readGradeFilters, type GradeFilters } from "@/lib/grade-filters";
+import { closingOf, toSaved, type Closing, type SavedGrade } from "@/lib/semester-close";
+import { getSemesterState } from "@/lib/semester-close-data";
+import { countsIn, semesterOf, shownTerm, termsOf, toTerm, type Place, type Term } from "@/lib/semesters";
+import { cellGrade, classGrade, gradeText, termGrade, unitAverage, type ClassGrade, type GradeSetup } from "@/lib/class-grade";
+import { applyFilters, hasStatus, oneList, readGradeFilters, sortRows, type GradeFilters } from "@/lib/grade-filters";
 import { itemGradeView, toCourseGradeView, toItemGradeView, type GradeView } from "@/lib/grade-view";
 import { getClassGradeSetup } from "@/lib/class-grade-data";
 import { getLab } from "@/lib/labs/registry";
@@ -35,12 +38,16 @@ export type GradesQuery = {
   unit: string | null;
   /** "Only what counts for a grade": on unless the address says all=1. */
   onlyGraded: boolean;
+  /** ?semester=: 1 or 2; null = the current one. */
+  semester?: Term | null;
   filters: GradeFilters;
 };
 
+const NO_GRADE: ClassGrade = { overall: null, letter: null, counted: 0, dropped: [], categories: [] };
+
 export function readGradesQuery(query: Record<string, string | string[] | undefined>): GradesQuery {
   const one = (key: string) => (typeof query[key] === "string" ? (query[key] as string) : null);
-  return { period: one("period"), unit: one("unit"), onlyGraded: one("all") !== "1", filters: readGradeFilters(query) };
+  return { period: one("period"), unit: one("unit"), onlyGraded: one("all") !== "1", semester: toTerm(one("semester")), filters: readGradeFilters(query) };
 }
 
 export type GradesColumn = {
@@ -87,6 +94,10 @@ export type GradesRow = {
   average: number | null;
   /** The class grade (docs/class-grade-design.md): every item in the class, whatever the filters show. */
   classGrade: number | null;
+  /** With a quarter's grade: its semester's. */
+  beside: { term: Term; overall: number | null; letter: string | null } | null;
+  /** Its letter; null with no grade, or when the class shows none. */
+  letter: string | null;
   /** Scores left out of it because they aren't shared with the student yet. */
   notShared: number;
   /** Extra credit for stars (GS3), one per extraCredit column: points earned (0 when none). */
@@ -128,8 +139,18 @@ export type ClassGrades = {
   /** Grouped by period, by name within each; or one list, with no period (byPeriod off, all periods). */
   groups: { period: ClassPeriod | null; rows: GradesRow[] }[];
   averages: GradesAverageRow[];
+  /** The semester shown; null when the class has none. */
+  semester: Term | null;
+  /** The grades to pick from: its semesters, and any quarters and year. */
+  semesters: Term[];
+  /** That semester (or the class's only one) once it has ended; null before, or without semesters. */
+  closing: Closing | null;
+  /** Each student's grade as it would be saved now. */
+  toSave: SavedGrade[];
   /** How the class grade is worked out: the categories, and whether they're weighted. */
   setup: GradeSetup;
+  /** How many students' class grades would read differently if each category dropped this many (by its id). */
+  changedBy: (drops: Record<string, number>) => number;
   /** Graded items in no category, in a class that has them: they don't count in the class grade. */
   uncategorized: { activityId: string; title: string }[];
   /** The filters that are on, and what there is to pick from (before them). */
@@ -149,7 +170,7 @@ type LabViewRow = {
   student_id: string;
   graded: boolean;
   opens_at: string;
-  status: "not_started" | "in_progress" | "handed_in" | "score_pending" | "late_score_pending" | "complete" | "graded" | "late" | "missing";
+  status: "not_started" | "in_progress" | "handed_in" | "score_pending" | "late_score_pending" | "complete" | "graded" | "late" | "missing" | "excused";
   completion: boolean;
   grade_pct: number | string | null;
   best_pct: number | string | null;
@@ -166,7 +187,7 @@ type TestViewRow = {
   student_id: string;
   graded: boolean;
   opens_at: string;
-  status: "submitted" | "missing" | "in_progress" | "not_started";
+  status: "submitted" | "missing" | "in_progress" | "not_started" | "excused";
   grade_pct: number | string | null;
   score_percent: number | string | null;
   points_earned: number | string | null;
@@ -182,7 +203,7 @@ type HandInViewRow = {
   activity_id: string;
   student_id: string;
   opens_at: string;
-  status: "not_started" | "score_pending" | "late_score_pending" | "graded" | "late" | "missing";
+  status: "not_started" | "score_pending" | "late_score_pending" | "graded" | "late" | "missing" | "excused";
   grade_pct: number | string | null;
   score_pct: number | string | null;
   late_pct: number | string | null;
@@ -228,6 +249,8 @@ type ViewRow = {
   late_pct: number | string | null;
   skills_proficient: number;
   skills_total: number;
+  started: boolean;
+  adjusted_pct: number | string | null;
 };
 
 const num = (v: number | string | null) => (v === null ? null : Number(v));
@@ -369,15 +392,15 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     pastYear,
     practiceInUnit: inUnit.length,
   };
-  if (pastYear || shown.length === 0) return { ...base, byPeriod: true, columns: [], extraCredit: [], groups: [], averages: [], setup: { weighted: false, categories: [] }, uncategorized: [], filters: query.filters, options: { students: [], items: [] } };
+  if (pastYear || shown.length === 0) return { ...base, byPeriod: true, semester: null, semesters: [], closing: null, toSave: [], columns: [], extraCredit: [], groups: [], averages: [], setup: { weighted: false, categories: [] }, changedBy: () => 0, uncategorized: [], filters: query.filters, options: { students: [], items: [] } };
 
   const supabase = await createClient();
-  const [cellsRes, labCellsRes, testCellsRes, videoCellsRes, handInCellsRes, enrollmentsRes, modesRes, setup, courseView, itemViews] = await Promise.all([
+  const [cellsRes, labCellsRes, testCellsRes, videoCellsRes, handInCellsRes, enrollmentsRes, modesRes, setup, state, courseView, itemViews] = await Promise.all([
     allRows(() =>
       supabase
         .from("gradebook_cells")
         .select(
-          "assignment_id, class_id, review_id, activity_id, student_id, mode, opens_at, status, grade_pct, current_pct, late_pct, skills_proficient, skills_total, late_deduction, policy_on",
+          "assignment_id, class_id, review_id, activity_id, student_id, mode, opens_at, status, grade_pct, current_pct, late_pct, skills_proficient, skills_total, started, adjusted_pct, late_deduction, policy_on",
         )
         .eq("course_id", courseId)
         .order("assignment_id")
@@ -437,6 +460,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     ),
     allRows(() => supabase.from("assignments").select("id, mode").in("class_id", [...shownIds]).order("id")),
     getClassGradeSetup(courseId),
+    getSemesterState(courseId),
     supabase.from("courses").select("grade_view, grades_by_period").eq("id", courseId).single(),
     allRows(() => supabase.from("activities").select("id, grade_view").eq("course_id", courseId).not("grade_view", "is", null).order("id")),
   ]);
@@ -447,7 +471,14 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
   const modeOf = new Map((modesRes.data ?? []).map((a) => [a.id as string, a.mode as "formative" | "graded"]));
   const classView = toCourseGradeView(courseView.data.grade_view);
   const ownView = new Map((itemViews.data ?? []).map((a) => [a.id as string, toItemGradeView(a.grade_view)]));
+  const semester = shownTerm(setup.terms, query.semester);
+  const inTerm = (v: Place | null, term: Place | null, part: Place | null) => (v !== null && v > 20 ? part === v : countsIn(setup.terms, v as Term | null, term, part));
+  const inSemester = (assignmentId: string, t: Place | null = semester) => {
+    const place = setup.termOf.get(assignmentId);
+    return !place || inTerm(t, place.term, place.part);
+  };
   const columns: GradesColumn[] = inUnit
+    .filter((a) => a.assigned.some((x) => inSemester(x.id)))
     .map((a) => {
       const assigned = a.assigned.map((x) => ({ mode: x.mode ?? modeOf.get(x.id) ?? "formative", dueAt: x.dueAt }));
       return {
@@ -474,6 +505,12 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       };
     })
     .filter((c) => !query.onlyGraded || c.graded);
+  // A closed semester's grades are the ones saved then.
+  const closeTerm = semester ?? setup.terms?.only ?? null;
+  const isClosed = (t: Term | null) => state?.terms.some((x) => x.term === t && x.closedAt) === true;
+  const savedGrades = new Map(state?.grades.map((g) => [`${g.term}:${g.studentId}`, g]));
+  // A closed one with nobody's grade in it for them: none, not a new one.
+  const savedOf = (studentId: string) => (t: Term) => (isClosed(t) ? (savedGrades.get(`${t}:${studentId}`) ?? NO_GRADE) : null);
 
   // Cells by student and practice (every period the student was in).
   const byKey = new Map<string, GradeCell[]>();
@@ -495,6 +532,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       skillsTotal: r.skills_total,
       opensAt: r.opens_at,
       lateDeduction: Number(r.late_deduction ?? 0),
+      keptPct: num(r.adjusted_pct) ?? (r.started ? Number(r.current_pct) : null),
       policyOn: r.policy_on === true,
     });
     byKey.set(key, list);
@@ -518,6 +556,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       opensAt: r.opens_at,
       completion: r.completion,
       lateDeduction: Number(r.late_deduction ?? 0),
+      keptPct: r.completion ? null : num(r.best_pct),
       policyOn: r.policy_on === true,
     });
     byKey.set(key, list);
@@ -547,6 +586,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       testAttemptId: r.counted_attempt_id ?? r.attempt_id,
       overridden: r.overridden === true,
       lateDeduction: Number(r.late_deduction ?? 0),
+      keptPct: num(r.score_percent),
       policyOn: r.policy_on === true,
     });
     byKey.set(key, list);
@@ -574,6 +614,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       points: earned !== null && possible !== null && possible > 0 ? { earned, possible } : null,
       finished: r.finished_at !== null,
       lateDeduction: Number(r.late_deduction ?? 0),
+      keptPct: r.finished_at === null ? null : num(r.score_pct),
       policyOn: r.policy_on === true,
     });
     byKey.set(key, list);
@@ -601,13 +642,20 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
       points: earned !== null && possible !== null && possible > 0 ? { earned, possible } : null,
       toGrade: r.to_grade === true,
       lateDeduction: Number(r.late_deduction ?? 0),
+      keptPct: num(r.score_pct),
       policyOn: r.policy_on === true,
     });
     byKey.set(key, list);
   }
   for (const [key, cells] of byKey) {
     const [studentId, activityId] = key.split(":");
-    for (const c of cells) c.unshared = setup.hidden.has(`${c.periodId}:${activityId}:${studentId}`);
+    for (const c of cells) {
+      c.unshared = setup.hidden.has(`${c.periodId}:${activityId}:${studentId}`);
+      if (!inSemester(c.assignmentId)) {
+        const place = setup.termOf.get(c.assignmentId)!;
+        c.otherSemester = place.part ?? place.term;
+      }
+    }
   }
 
   // Extra credit for stars in what's shown: a unit's item with that unit, a
@@ -633,19 +681,48 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     }));
 
   // Work handed in, graded and shared, whether or not it's due yet (Nic, Dec 22).
-  const classGradeOf = (studentId: string, periodId: string) => {
+  const countedOf = (studentId: string, periodId: string, t: Place | null = semester, withUnshared = false) => {
     let notShared = 0;
+    const hidden: string[] = [];
+    const cells = new Map<string, GradeCell | null>();
     const counted = inClass.map((a) => {
       const cell = pickCell(byKey.get(`${studentId}:${a.activityId}`) ?? [], periodId);
-      const grade = cellGrade(cell);
-      if (cell?.unshared && grade !== null) notShared += 1;
+      cells.set(a.activityId, cell);
+      const grade = cell && inSemester(cell.assignmentId, t) ? cellGrade(cell) : null;
+      if (cell?.unshared && grade !== null) {
+        notShared += 1;
+        hidden.push(cell.assignmentId);
+      }
       return {
+        id: a.activityId,
         categoryId: setup.categoryOf.get(a.activityId) ?? null,
         points: setup.pointsOf.get(a.activityId) ?? 0,
-        grade: cell?.unshared ? null : grade,
+        grade: cell?.unshared && !withUnshared ? null : grade,
       };
     });
-    return { classGrade: classGrade(setup, counted, setup.extraOf.get(studentId) ?? []).overall, notShared };
+    const extra = (setup.extraOf.get(studentId) ?? []).filter((x) => inTerm(t, x.term ?? null, x.part ?? null));
+    return { counted, extra, cells, notShared, hidden };
+  };
+  const gradeIn = (studentId: string, periodId: string, t: Term | null, withUnshared = false, using: GradeSetup = setup) =>
+    termGrade(setup.letters, setup.terms, t, (v) => {
+      const { counted, extra } = countedOf(studentId, periodId, v, withUnshared);
+      return classGrade(using, counted, extra);
+    }, savedOf(studentId));
+  // For "My grades are ready": every score counts, shared or not.
+  const toSave = (studentId: string, periodId: string) => {
+    return toSaved(studentId, gradeIn(studentId, periodId, semester, true), countedOf(studentId, periodId, semester, true).hidden);
+  };
+  const classGradeOf = (studentId: string, periodId: string) => {
+    const { cells, notShared } = countedOf(studentId, periodId);
+    const { overall, letter, dropped } = (closeTerm && savedOf(studentId)(closeTerm)) || gradeIn(studentId, periodId, semester);
+    // Beside a quarter's grade, its semester's.
+    const whole = semester && semester > 10 && semester < 20 ? semesterOf(semester) : null;
+    const beside = whole ? (savedOf(studentId)(whole) ?? gradeIn(studentId, periodId, whole)) : null;
+    for (const id of dropped) {
+      const cell = cells.get(id);
+      if (cell) cell.dropped = true;
+    }
+    return { classGrade: overall, letter, notShared, beside: whole && beside ? { term: whole, overall: beside.overall, letter: beside.letter } : null };
   };
   const hasGrades = new Set(
     [...byKey].filter(([, cells]) => cells.some((c) => c.mode === "graded")).map(([key]) => key.split(":")[1]),
@@ -672,7 +749,7 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
             periodId: period.id,
             periodLabel: period.label,
             cells,
-            average: unitAverage(cells),
+            average: unitAverage(cells.map((c) => (c && inSemester(c.assignmentId) ? c : null))),
             ...classGradeOf(e.student_id, period.id),
             extra: extraCredit.map((x) => extraPoints.get(x.id)?.get(e.student_id)?.points ?? 0),
           };
@@ -693,7 +770,8 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
   const averageRow = (label: string, rows: GradesRow[]): GradesAverageRow => ({
     label,
     columns: columns.map((_, i) => {
-      const cells = rows.map((r) => r.cells[i]).filter((c): c is GradeCell => c !== null);
+      // Excused work is out of the averages and the counts.
+      const cells = rows.map((r) => r.cells[i]).filter((c): c is GradeCell => c !== null && c.status !== "excused");
       return {
         average: mean(cells.map(cellGrade)),
         proficient: cells.filter(allSkillsProficient).length,
@@ -714,13 +792,32 @@ export async function getClassGrades(teacherId: string, courseId: string, query:
     students: [...students].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label)),
     items: columns.map((c) => ({ id: c.activityId, label: c.title })),
   };
+  const everyone = groups.flatMap((g) => g.rows);
+  // Once each, for a student in two periods.
+  const nowGrades = state && closeTerm ? [...new Map(everyone.map((r) => [r.studentId, r])).values()].map((r) => ({ name: r.name, grade: toSave(r.studentId, r.periodId) })) : [];
+  const closing = closingOf(state, closeTerm, nowGrades);
+  const changedBy = (drops: Record<string, number>) => {
+    const other = { ...setup, categories: setup.categories.map((c) => ({ ...c, drop: drops[c.id] ?? c.drop })) };
+    const reads = (n: number | null) => (n === null ? "" : gradeText(n));
+    return new Set(
+      everyone
+        .filter((r) =>
+          (semester ? termsOf(setup.terms) : [null]).some(
+            (t) =>
+              !isClosed(closeTerm && t === null ? closeTerm : t) &&
+              reads(gradeIn(r.studentId, r.periodId, t, false, other).overall) !== reads(gradeIn(r.studentId, r.periodId, t).overall),
+          ),
+        )
+        .map((r) => r.studentId),
+    ).size;
+  };
   // Last, so a filter never changes a grade or an average.
   const { grades, filters } = applyFilters({ columns, extraCredit, groups, averages }, query.filters);
   const byPeriod = courseView.data.grades_by_period !== false;
   const sorted = sortRows(byPeriod || selected ? grades : oneList(grades), filters.sort);
   // An item that isn't shown (another unit, a filter) sorts nothing: don't say it does.
   if (!grades.columns.some((c) => c.activityId === filters.sort?.item)) filters.sort = null;
-  return { ...base, ...sorted, byPeriod, setup, uncategorized, filters, options };
+  return { ...base, ...sorted, byPeriod, semester, semesters: termsOf(setup.terms), closing, toSave: nowGrades.map((g) => g.grade), setup, changedBy, uncategorized, filters, options };
 }
 
 async function displayNames(supabase: Awaited<ReturnType<typeof createClient>>, ids: string[]) {

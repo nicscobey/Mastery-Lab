@@ -8,6 +8,7 @@ import { Card } from "@/app/ui/card";
 import { ClassSkeleton } from "@/app/ui/class-header";
 import { secondaryButtonClass } from "@/app/ui/form-styles";
 import { AcceptLateWork, LabAssignForm, LabAssignmentEditForm, LabExtendForm } from "@/app/ui/lab-assignment-forms";
+import { ExcuseButton } from "@/app/ui/excuse-work";
 import { WaiveLate } from "@/app/ui/waive-late";
 import { deductionLabel } from "@/lib/late-policy";
 import { LocalTime } from "@/app/ui/local-time";
@@ -22,7 +23,8 @@ import { labRunHref, labSourceLine, reportHref } from "@/lib/labs/registry";
 import { classPath, classUnitsPath, labActivityPath, studentPath } from "@/lib/paths";
 import { getItemGrading } from "@/lib/class-grade-data";
 import { getCourseDefaults } from "@/lib/gradebook-data";
-import { GradeCategoryRow, PointsRow } from "@/app/ui/item-grading";
+import { getItemSemester } from "@/lib/semester-data";
+import { GradeCategoryRow, PointsRow, SemesterRow } from "@/app/ui/item-grading";
 
 export const metadata: Metadata = {
   title: "Lab",
@@ -51,7 +53,7 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
   if (!detail) notFound();
   const { lab, info, unit, periods, selected } = detail;
   const name = info?.name ?? lab.labId;
-  const grading = await getItemGrading(courseId, lab.activityId);
+  const [grading, semester] = await Promise.all([getItemGrading(courseId, lab.activityId), getItemSemester(lab.activityId)]);
   const needsCategory = grading.categories.length > 0 && grading.categoryId === null;
   const unassigned = periods.filter((p) => !p.assignment && !p.period.archived);
 
@@ -133,6 +135,7 @@ async function ClassLab({ courseId, activityId, periodId }: { courseId: string; 
                 disabled={lab.archived}
               />
             )}
+            <SemesterRow courseId={courseId} activityId={lab.activityId} semester={semester} disabled={lab.archived} />
           </div>
         </Card>
         <Card title="Periods" description="Each period has its own dates. Students do an assigned lab in Guided mode.">
@@ -314,7 +317,11 @@ function ResultRow({
         {r.inProgress && r.status !== "in_progress" && <span className="block text-xs text-slate-500">Another attempt in progress</span>}
       </td>
       <td className="px-3 py-2.5 tabular-nums">
-        {r.policyOn && (r.status === "missing" || r.status === "late") && r.gradePct !== null
+        {r.status === "excused"
+          ? completion || r.bestPct === null
+            ? "—"
+            : `Scored ${formatScore(r.bestPct)}`
+          : r.policyOn && (r.status === "missing" || r.status === "late") && r.gradePct !== null
           ? formatScore(r.gradePct)
           : completion
           ? "—"
@@ -331,20 +338,30 @@ function ResultRow({
             {deductionLabel(r.lateDeduction)}
           </span>
         )}
-        {r.lateWaived && <span className="block text-xs text-slate-500">Late deduction waived</span>}
+        {r.lateWaived && r.status !== "excused" && <span className="block text-xs text-slate-500">Late deduction waived</span>}
       </td>
       <td className="px-3 py-2.5 whitespace-nowrap text-slate-600">{r.lastActivityAt ? <LocalTime value={r.lastActivityAt} /> : "—"}</td>
       <td className="px-5 py-2.5 text-right">
         <div className="flex flex-col items-end gap-1">
-          {r.policyOn && (r.lateDeduction > 0 || r.lateWaived) && !r.removed && (
+          {r.status !== "excused" && r.policyOn && (r.lateDeduction > 0 || r.lateWaived) && !r.removed && (
             <WaiveLate courseId={courseId} kind="lab" itemId={labAssignmentId} studentId={r.studentId} waived={r.lateWaived} />
+          )}
+          {graded && !r.removed && (
+            <ExcuseButton
+              courseId={courseId}
+              activityId={detail.lab.activityId}
+              studentId={r.studentId}
+              name={r.name}
+              title={detail.info?.name ?? "this lab"}
+              excused={r.status === "excused"}
+            />
           )}
           {r.reportAttemptId && (
             <Link href={reportHref(detail.lab.labId, r.reportAttemptId)} className="font-medium whitespace-nowrap text-brand-700 hover:text-brand-900">
               View report
             </Link>
           )}
-          {graded && !r.removed && (
+          {graded && !r.removed && r.status !== "excused" && (
             <details className="text-left">
               <summary className="cursor-pointer text-xs font-medium text-slate-600 hover:text-slate-900">
                 {r.extendedTo ? (
