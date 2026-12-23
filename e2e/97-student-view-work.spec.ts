@@ -42,6 +42,9 @@ test("1. takes a quiz in full screen: the bar is still there, on top", async ({ 
   await expect(page).toHaveURL(new RegExp(`/tests/${c.periodQuizId}$`));
   // The bar is the first place Tab goes. One period: nothing to switch to.
   await expect(bar(page).locator("summary", { hasText: "Switch period" })).toHaveCount(0);
+  // Once the page is there: a Tab pressed while it loads goes nowhere.
+  await expect(bar(page)).toBeVisible();
+  await expect(page.getByRole("main").getByTestId("start-test")).toBeEnabled();
   await page.keyboard.press("Tab");
   await expect(bar(page).getByRole("button", { name: "Reset" })).toBeFocused();
 
