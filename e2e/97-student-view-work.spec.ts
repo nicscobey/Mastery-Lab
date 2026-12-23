@@ -1,6 +1,6 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { closeTour } from "./helpers";
+import { acceptConfirm, closeTour } from "./helpers";
 import { seedGraderClass, type GraderClass } from "./grader-seed";
 import { seedNumberClass, type NumberClass } from "./number-seed";
 import { seed } from "./seed-data";
@@ -105,8 +105,7 @@ test("3. only the Test student has started it: the quiz is locked until Reset th
   await expect(notice).toContainText("Only the Test student has started this");
   await expect(page.getByTestId("write-question")).toHaveCount(0);
   await notice.getByRole("button", { name: "Reset the Test student and edit" }).click();
-  await expect(page.getByTestId("confirm-message")).toContainText("Reset the Test student in Period 2?");
-  await page.getByTestId("confirm-yes").click();
+  await acceptConfirm(page, /^Reset the Test student in Period 2\? Everything it has done there is cleared/);
   await expect(notice).toHaveCount(0);
   await expect(page.getByRole("tab", { name: "Write new" })).toBeVisible();
   await page.goto(`/classes/${c.courseId}/grades`);
